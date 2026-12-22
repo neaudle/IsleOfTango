@@ -1,4 +1,5 @@
-//! A fixed free-camera pose for screenshots only.
+//! The free camera: a fixed pose for screenshots, and the player's own
+//! flying camera in ordinary Preview.
 //!
 //! `--capture-pose EX EY EZ at TX TY TZ FOV` or
 //! `--capture-pose EX EY EZ angles YAW PITCH FOV` puts the main camera at the
@@ -8,11 +9,24 @@
 //! only read when the flag is given, and the capture exits after saving
 //! `target/pose.png`. The resolved pose is printed as one line starting with
 //! [`REPORT_PREFIX`] so the capture script can store it beside the image.
+//! `--game-only` hides the interface in that capture.
+//!
+//! [`Flight`] is the player's version: C (or the Free camera button) leaves
+//! the ordinary camera where it is and flies a perspective eye from the same
+//! spot. P saves a photo of the world without the interface, with the pose
+//! written beside it as a `--capture-pose` command that redraws the same
+//! frame. C or Escape puts the ordinary camera back as it was.
 
-use bevy::prelude::*;
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
+};
 
 /// The flag that requests a free-camera capture.
 pub const FLAG: &str = "--capture-pose";
+/// Hides the interface in a `--capture-pose` frame, as a player's photo does.
+pub const GAME_ONLY_FLAG: &str = "--game-only";
 /// Prefix of the stdout line holding the resolved pose as JSON.
 pub const REPORT_PREFIX: &str = "Free camera pose: ";
 /// Narrowest and widest vertical field of view accepted, in degrees.
@@ -89,6 +103,13 @@ impl Pose {
             "projection": "perspective",
         })
     }
+}
+
+/// The ordinary-camera span the scenery is loaded for while this pose is
+/// shown. The capture and the player's flight share it, so a replayed photo
+/// draws the same roads, grass and smoke as the frame the player saw.
+pub fn scenery_span(pose: &Pose) -> f32 {
+    (pose.eye.distance(pose.target).max(20.) * 2.).clamp(30., 600.)
 }
 
 /// Reads `--capture-pose` and its fields from the arguments. `Ok(None)` when
@@ -192,6 +213,580 @@ pub fn parse(fields: &[&str]) -> Result<Pose, String> {
     })
 }
 
+/// Closest the player's eye may come to the ground or the sea, in metres:
+/// low enough to stand at a doorway at eye level, high enough that the near
+/// plane never cuts into the road.
+pub const EYE_CLEARANCE: f32 = 0.6;
+/// Steepest look in flight, in degrees. One degree inside [`PITCH_LIMIT`], so
+/// the rounded target in a recorded photo still parses.
+pub const FLY_PITCH: f32 = 84.;
+/// Slowest and fastest flying speeds, in metres per second.
+pub const SPEED_RANGE: (f32, f32) = (1., 400.);
+/// The player's lens, in degrees (vertical).
+pub const FLY_FOV: f32 = 55.;
+/// Farthest the eye starts from the ordinary camera's focus, in metres, so
+/// entering from the whole-island view stays inside the lens's far plane.
+const ENTRY_REACH: f32 = 2_500.;
+/// Degrees of turn per pixel of mouse movement while looking.
+const LOOK_PER_PIXEL: f32 = 0.12;
+/// Degrees per second when looking with the arrow keys.
+const KEY_LOOK: f32 = 70.;
+/// Shift multiplies the speed by this much.
+const FAST: f32 = 4.;
+/// Each mouse-wheel notch multiplies or divides the speed by this much.
+const SPEED_STEP: f32 = 1.25;
+/// Where photos and their pose records are written.
+pub const PHOTO_DIR: &str = "target/free-camera";
+/// Prefix of the stdout line holding a photo's record as JSON.
+pub const PHOTO_PREFIX: &str = "Free camera photo: ";
+
+/// The player's flying eye. Yaw and pitch follow [`Pose`]: yaw 0 looks
+/// toward -Z and 90 toward +X; positive pitch looks up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fly {
+    pub eye: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    /// Metres per second before Shift.
+    pub speed: f32,
+    pub fov_deg: f32,
+}
+
+/// One frame of the player's input, already read from the keys and mouse.
+/// Each axis is -1 to 1; `look` is in degrees of yaw and pitch.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Controls {
+    pub right: f32,
+    pub up: f32,
+    pub forward: f32,
+    pub look: Vec2,
+    pub fast: bool,
+    /// Mouse-wheel notches: positive is faster.
+    pub speed_notches: f32,
+}
+
+fn forward_of(yaw: f32, pitch: f32) -> Vec3 {
+    let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
+    Vec3::new(
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        -yaw.cos() * pitch.cos(),
+    )
+}
+
+/// Keeps a heading within -180 to 180 degrees.
+fn wrap(yaw: f32) -> f32 {
+    (yaw + 180.).rem_euclid(360.) - 180.
+}
+
+impl Fly {
+    /// Starts at the ordinary camera's eye, looking at its focus, so the
+    /// picture barely jumps. `floor` gives the ground or sea height at x, z.
+    pub fn from_ordinary(
+        focus: Vec3,
+        yaw: f32,
+        tilt: f32,
+        span: f32,
+        floor: impl Fn(f32, f32) -> f32,
+    ) -> Self {
+        // The same offset `main_camera_transform` uses, shortened when the
+        // ordinary view is far out.
+        let back = Quat::from_rotation_y(yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
+        let eye = focus + back * (span * 0.95 + 20.).min(ENTRY_REACH);
+        let look = -back;
+        let mut fly = Self {
+            eye,
+            yaw: wrap(look.x.atan2(-look.z).to_degrees()),
+            pitch: look
+                .y
+                .clamp(-1., 1.)
+                .asin()
+                .to_degrees()
+                .clamp(-FLY_PITCH, FLY_PITCH),
+            speed: 1.,
+            fov_deg: FLY_FOV,
+        };
+        fly.keep_clear(&floor);
+        // Fast enough to cross the view in a few seconds, slow at eye level.
+        let height = fly.eye.y - floor(fly.eye.x, fly.eye.z);
+        fly.speed = (height * 0.6).clamp(4., 150.);
+        fly
+    }
+
+    /// Where the eye looks, as a unit vector.
+    pub fn forward(&self) -> Vec3 {
+        forward_of(self.yaw, self.pitch)
+    }
+
+    /// Moves and turns for `dt` seconds of held input. Movement is flat
+    /// along the heading, so looking down never drives the eye into the road;
+    /// rise and descend are separate. The eye never goes below the ground or
+    /// the sea, nor off the map.
+    pub fn step(&mut self, input: Controls, dt: f32, floor: impl Fn(f32, f32) -> f32) {
+        self.speed =
+            (self.speed * SPEED_STEP.powf(input.speed_notches)).clamp(SPEED_RANGE.0, SPEED_RANGE.1);
+        self.yaw = wrap(self.yaw + input.look.x);
+        self.pitch = (self.pitch - input.look.y).clamp(-FLY_PITCH, FLY_PITCH);
+        let mut flat = Vec3::new(input.right, 0., input.forward);
+        if flat.length() > 1. {
+            flat = flat.normalize();
+        }
+        let local = flat + Vec3::Y * input.up.clamp(-1., 1.);
+        let pace = self.speed * if input.fast { FAST } else { 1. };
+        self.travel(local * pace * dt, &floor);
+    }
+
+    /// Moves by `local` metres: x to the right, y up, z along the flat
+    /// heading. Used by `step` and by playtest sessions, which give metres
+    /// rather than held keys.
+    pub fn travel(&mut self, local: Vec3, floor: &impl Fn(f32, f32) -> f32) {
+        let yaw = self.yaw.to_radians();
+        let ahead = Vec3::new(yaw.sin(), 0., -yaw.cos());
+        let right = Vec3::new(yaw.cos(), 0., yaw.sin());
+        self.eye += right * local.x + Vec3::Y * local.y + ahead * local.z;
+        self.keep_clear(floor);
+    }
+
+    /// Turns by yaw and pitch degrees (positive pitch looks up).
+    pub fn turn(&mut self, yaw: f32, pitch: f32) {
+        self.yaw = wrap(self.yaw + yaw);
+        self.pitch = (self.pitch + pitch).clamp(-FLY_PITCH, FLY_PITCH);
+    }
+
+    fn keep_clear(&mut self, floor: &impl Fn(f32, f32) -> f32) {
+        self.eye.x = self.eye.x.clamp(-XZ_LIMIT, XZ_LIMIT);
+        self.eye.z = self.eye.z.clamp(-XZ_LIMIT, XZ_LIMIT);
+        let lowest = floor(self.eye.x, self.eye.z) + EYE_CLEARANCE;
+        self.eye.y = self.eye.y.clamp(lowest, Y_RANGE.1 - 1.);
+    }
+
+    /// The pose shown and recorded. The target sits further ahead the higher
+    /// the eye is, which sets the scenery span through [`scenery_span`]: close
+    /// detail at eye level, the wider roads and fields from the air.
+    pub fn pose(&self, floor: impl Fn(f32, f32) -> f32) -> Pose {
+        let forward = self.forward();
+        let height = (self.eye.y - floor(self.eye.x, self.eye.z)).max(0.);
+        let reach = (height * 2. + 30.).clamp(30., 300.);
+        Pose {
+            eye: self.eye,
+            forward,
+            target: self.eye + forward * reach,
+            fov_deg: self.fov_deg,
+            form: "at",
+        }
+    }
+}
+
+/// The `--capture-pose` arguments that redraw this pose, in millimetres and
+/// to 1/1000 of a degree so the replay matches the photo.
+pub fn replay_args(pose: &Pose) -> Vec<String> {
+    let n = |v: f32| format!("{:.3}", v);
+    let mut args = vec![FLAG.to_string()];
+    args.extend([pose.eye.x, pose.eye.y, pose.eye.z].map(n));
+    args.push("at".into());
+    args.extend([pose.target.x, pose.target.y, pose.target.z].map(n));
+    args.push(n(pose.fov_deg));
+    args.push(GAME_ONLY_FLAG.into());
+    args
+}
+
+/// What the ordinary camera was doing when the player took over, so leaving
+/// puts it back. Only camera fields: panels opened while flying stay open.
+#[derive(Debug, Clone, PartialEq)]
+struct Prior {
+    aim: Vec3,
+    focus: Vec3,
+    zoom: f32,
+    span: f32,
+    yaw: f32,
+    tilt: f32,
+    selected: usize,
+    room: Option<usize>,
+    ferry: Option<crate::ferry::Crossing>,
+    follow: bool,
+    floor: usize,
+    roofs: bool,
+    cut: bool,
+    lens: Projection,
+}
+
+/// The camera fields the flight writes every frame. If they differ on the
+/// next frame, something else (Find, News, Back, a panel link) moved the
+/// ordinary camera on purpose, and the flight hands over to that view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Written {
+    aim: Vec3,
+    zoom: f32,
+    yaw: f32,
+    tilt: f32,
+    follow: bool,
+    room: Option<usize>,
+    ferry: Option<crate::ferry::Crossing>,
+}
+
+impl Written {
+    fn read(v: &crate::View) -> Self {
+        Self {
+            aim: v.aim,
+            zoom: v.zoom,
+            yaw: v.yaw,
+            tilt: v.tilt,
+            follow: v.follow,
+            room: v.room,
+            ferry: v.ferry,
+        }
+    }
+}
+
+/// A photo in progress: the interface is hidden for a few frames around the
+/// one that is saved.
+#[derive(Debug, Clone)]
+struct Photo {
+    path: String,
+    /// Frames until the screenshot is taken; the interface is already
+    /// hidden on the frame the photo is asked for.
+    shoot_in: u8,
+    /// Frames the interface stays hidden after the screenshot.
+    linger: u8,
+}
+
+/// The player's free camera, off unless they turn it on.
+#[derive(Resource, Default)]
+pub struct Flight {
+    fly: Option<Fly>,
+    prior: Option<Prior>,
+    written: Option<Written>,
+    photo: Option<Photo>,
+    /// The right mouse button is held for looking, started over the world.
+    looking: bool,
+    /// This flight locked and hid the pointer and must give it back.
+    grabbed: bool,
+    /// A toolbar or hint button asked to enter (true) or leave (false).
+    pub request: Option<bool>,
+    /// The toolbar asked for a photo.
+    pub photo_request: bool,
+    /// The last photo's image path, shown in the hint.
+    pub last_photo: Option<String>,
+    claimed: std::collections::HashSet<String>,
+}
+
+/// The ground or sea under x, z: the eye stays above whichever is higher.
+pub fn floor(feed: &crate::bridge::Feed) -> impl Fn(f32, f32) -> f32 + '_ {
+    move |x: f32, z: f32| {
+        (crate::terrain::surface(&feed.ground, x as f64, z as f64) as f32).max(crate::water::LEVEL)
+    }
+}
+
+impl Flight {
+    pub fn active(&self) -> bool {
+        self.fly.is_some()
+    }
+
+    pub fn fly(&self) -> Option<&Fly> {
+        self.fly.as_ref()
+    }
+
+    pub fn fly_mut(&mut self) -> Option<&mut Fly> {
+        self.fly.as_mut()
+    }
+
+    pub fn looking(&self) -> bool {
+        self.looking
+    }
+
+    /// The interface is hidden for a photo this frame.
+    pub fn hiding_ui(&self) -> bool {
+        self.photo.is_some()
+    }
+
+    /// A photo is waiting for its frame; the eye holds still meanwhile so
+    /// the record matches the image.
+    pub fn photo_pending(&self) -> bool {
+        self.photo.as_ref().is_some_and(|p| p.shoot_in > 0)
+    }
+
+    /// Takes over from the ordinary camera. The simulation speed, the
+    /// selected resident and the ordinary camera's own settings are left
+    /// alone; they come back on [`Flight::leave`].
+    pub fn enter(
+        &mut self,
+        v: &mut crate::View,
+        feed: &crate::bridge::Feed,
+        lens: &mut Projection,
+    ) {
+        if self.fly.is_some() {
+            return;
+        }
+        let fly = Fly::from_ordinary(v.focus, v.yaw, v.tilt, v.span, floor(feed));
+        self.prior = Some(Prior {
+            aim: v.aim,
+            focus: v.focus,
+            zoom: v.zoom,
+            span: v.span,
+            yaw: v.yaw,
+            tilt: v.tilt,
+            selected: v.selected,
+            room: v.room,
+            ferry: v.ferry,
+            follow: v.follow,
+            floor: v.floor,
+            roofs: v.roofs,
+            cut: v.cut,
+            lens: lens.clone(),
+        });
+        // Whole buildings with their roofs: a cutaway would follow the eye.
+        v.follow = false;
+        v.ferry = None;
+        v.room = None;
+        v.roofs = true;
+        v.cut = false;
+        v.floor = 1;
+        *lens = fly.pose(floor(feed)).projection();
+        self.fly = Some(fly);
+        self.written = None;
+        self.write(v, feed);
+    }
+
+    /// Puts the ordinary camera back as it was. If the resident or ferry it
+    /// followed has gone, it stays where it was looking instead.
+    pub fn leave(
+        &mut self,
+        v: &mut crate::View,
+        feed: &crate::bridge::Feed,
+        lens: &mut Projection,
+    ) {
+        self.fly = None;
+        self.written = None;
+        self.looking = false;
+        if let Some(prior) = self.prior.take() {
+            let people = feed.data.people.len().min(feed.view.poses.len());
+            let ferry = prior
+                .ferry
+                .filter(|trip| feed.fleet.live.contains_key(trip));
+            let resident = prior.selected < people && feed.data.people[prior.selected].is_active();
+            v.aim = prior.aim;
+            v.focus = prior.focus;
+            v.zoom = prior.zoom;
+            v.span = prior.span;
+            v.yaw = prior.yaw;
+            v.tilt = prior.tilt;
+            v.room = prior.room.filter(|&r| r < feed.data.rooms.len());
+            v.ferry = ferry;
+            v.follow = prior.follow && (ferry.is_some() || resident);
+            if v.follow && ferry.is_none() {
+                v.selected = prior.selected;
+            }
+            v.floor = prior.floor;
+            v.roofs = prior.roofs;
+            v.cut = prior.cut;
+            *lens = prior.lens;
+        }
+    }
+
+    /// Hands over to a view something else chose while flying, keeping it
+    /// rather than the one from before the flight.
+    fn hand_over(&mut self, lens: &mut Projection) {
+        self.fly = None;
+        self.written = None;
+        self.looking = false;
+        if let Some(prior) = self.prior.take() {
+            *lens = prior.lens;
+        }
+    }
+
+    /// Points the ordinary camera's fields at what the eye sees, so the
+    /// scenery near the eye is loaded as it is for `--capture-pose`.
+    fn write(&mut self, v: &mut crate::View, feed: &crate::bridge::Feed) {
+        let Some(fly) = self.fly else { return };
+        let pose = fly.pose(floor(feed));
+        v.aim = pose.target;
+        v.focus = pose.target;
+        v.span = scenery_span(&pose);
+        v.zoom = v.span;
+        self.written = Some(Written::read(v));
+    }
+
+    /// One frame of flight: hand over if something else moved the camera,
+    /// otherwise move by the input and return the camera transform.
+    pub fn frame(
+        &mut self,
+        v: &mut crate::View,
+        feed: &crate::bridge::Feed,
+        lens: &mut Projection,
+        input: Controls,
+        dt: f32,
+    ) -> Option<Transform> {
+        if self.fly.is_none() {
+            return None;
+        }
+        if self.written.is_some_and(|w| w != Written::read(v)) {
+            self.hand_over(lens);
+            return None;
+        }
+        if !self.photo_pending()
+            && let Some(fly) = self.fly.as_mut()
+        {
+            fly.step(input, dt, floor(feed));
+        }
+        self.write(v, feed);
+        let pose = self.fly?.pose(floor(feed));
+        Some(pose.transform())
+    }
+
+    /// Starts a photo of the current eye and writes its pose record. Returns
+    /// the record, or None when not flying or a photo is already under way.
+    pub fn photo(&mut self, feed: &crate::bridge::Feed) -> Option<serde_json::Value> {
+        let fly = self.fly?;
+        if self.photo.is_some() {
+            return None;
+        }
+        let ground = floor(feed);
+        let pose = fly.pose(&ground);
+        let path = photo_name(feed.seed, feed.view.minute, |p| {
+            self.claimed.contains(p) || std::path::Path::new(p).exists()
+        });
+        self.claimed.insert(path.clone());
+        let terrain =
+            crate::terrain::surface(&feed.ground, pose.eye.x as f64, pose.eye.z as f64) as f32;
+        let mut record = pose.report(feed.seed, feed.view.minute, Some(terrain));
+        let mut replay = vec![
+            feed.seed.to_string(),
+            "--minute".into(),
+            feed.view.minute.to_string(),
+        ];
+        replay.extend(replay_args(&pose));
+        record["image"] = serde_json::json!(path);
+        record["camera"] = serde_json::json!("player free camera");
+        record["speed_m_per_s"] = serde_json::json!((fly.speed * 100.).round() / 100.);
+        record["replay"] = serde_json::json!(replay);
+        let json_path = path.trim_end_matches(".png").to_string() + ".json";
+        let written = std::fs::create_dir_all(PHOTO_DIR).and_then(|_| {
+            std::fs::write(
+                &json_path,
+                serde_json::to_string_pretty(&record).unwrap_or_default(),
+            )
+        });
+        if let Err(why) = written {
+            eprintln!("free camera: could not write {json_path}: {why}");
+        }
+        record["record"] = serde_json::json!(json_path);
+        println!("{PHOTO_PREFIX}{record}");
+        self.photo = Some(Photo {
+            path: path.clone(),
+            shoot_in: 1,
+            linger: 2,
+        });
+        self.last_photo = Some(path);
+        Some(record)
+    }
+}
+
+/// `target/free-camera/sSEED-mMINUTE.png`, numbered when that is taken.
+pub fn photo_name(seed: u64, minute: u64, taken: impl Fn(&str) -> bool) -> String {
+    let plain = format!("{PHOTO_DIR}/s{seed}-m{minute}.png");
+    if !taken(&plain) {
+        return plain;
+    }
+    (2u32..)
+        .map(|n| format!("{PHOTO_DIR}/s{seed}-m{minute}-{n}.png"))
+        .find(|p| !taken(p))
+        .expect("some numbered name is free")
+}
+
+/// Hides the interface while a photo is taken, or for a `--game-only`
+/// capture. Runs after egui has drawn: the shapes are dropped, the texture
+/// updates are kept so the next frame's interface draws normally.
+pub fn hide_ui(
+    flight: Res<Flight>,
+    game_only: Option<Res<GameOnly>>,
+    mut outputs: Query<&mut bevy_egui::EguiRenderOutput, With<crate::pip::MainCam>>,
+) {
+    if !(flight.hiding_ui() || game_only.is_some()) {
+        return;
+    }
+    for mut output in &mut outputs {
+        output.paint_jobs.clear();
+    }
+}
+
+/// Set by `--game-only`.
+#[derive(Resource)]
+pub struct GameOnly;
+
+/// Takes the photo's screenshot once the interface has been hidden.
+pub fn photos(mut commands: Commands, mut flight: ResMut<Flight>) {
+    let Some(photo) = flight.photo.as_mut() else {
+        return;
+    };
+    if photo.shoot_in > 0 {
+        photo.shoot_in -= 1;
+        if photo.shoot_in == 0 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(photo.path.clone()));
+        }
+    } else if photo.linger > 0 {
+        photo.linger -= 1;
+    } else {
+        flight.photo = None;
+    }
+}
+
+/// Looking with the mouse: hold the right button over the world. The
+/// pointer is locked and hidden only while it is held, and given back as
+/// soon as it is released, the window loses focus or the flight ends.
+pub fn pointer(
+    mut flight: ResMut<Flight>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    view: Res<crate::View>,
+    mut windows: Query<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
+) {
+    let Ok((window, mut cursor)) = windows.single_mut() else {
+        flight.looking = false;
+        return;
+    };
+    if !flight.active() || !window.focused || !mouse.pressed(MouseButton::Right) {
+        flight.looking = false;
+    } else if mouse.just_pressed(MouseButton::Right) && !view.pointer {
+        flight.looking = true;
+    }
+    let want = flight.looking;
+    if want != flight.grabbed {
+        cursor.grab_mode = if want {
+            CursorGrabMode::Locked
+        } else {
+            CursorGrabMode::None
+        };
+        cursor.visible = !want;
+        flight.grabbed = want;
+    }
+}
+
+/// Reads this frame's flying input. Only called while flying and while no
+/// text field has the keyboard.
+pub fn keys(
+    keys: &ButtonInput<KeyCode>,
+    looking: bool,
+    mouse: Vec2,
+    wheel: f32,
+    dt: f32,
+) -> Controls {
+    use KeyCode::*;
+    let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
+    let mut look = Vec2::new(0., (held(ArrowDown) - held(ArrowUp)) * KEY_LOOK * dt);
+    if looking {
+        look += mouse * LOOK_PER_PIXEL;
+    }
+    Controls {
+        right: held(KeyD) - held(KeyA),
+        up: held(KeyE) - held(KeyQ),
+        forward: held(KeyW) - held(KeyS),
+        look,
+        fast: keys.any_pressed([ShiftLeft, ShiftRight]),
+        speed_notches: wheel.clamp(-6., 6.),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,6 +877,135 @@ mod tests {
         ];
         for text in bad {
             assert!(from_args(&args(text)).is_err(), "accepted {text:?}");
+        }
+    }
+
+    fn flat(_: f32, _: f32) -> f32 {
+        0.
+    }
+
+    #[test]
+    fn free_camera_flight_moves_by_elapsed_time() {
+        let start = Fly {
+            eye: Vec3::new(0., 10., 0.),
+            yaw: 90.,
+            pitch: 0.,
+            speed: 8.,
+            fov_deg: FLY_FOV,
+        };
+        let input = Controls {
+            forward: 1.,
+            up: 1.,
+            ..default()
+        };
+        let mut once = start;
+        once.step(input, 1., flat);
+        let mut twice = start;
+        twice.step(input, 0.5, flat);
+        twice.step(input, 0.5, flat);
+        assert!(once.eye.abs_diff_eq(twice.eye, 1e-4));
+        // Yaw 90 faces +X; forward stays flat, rise is separate.
+        assert!(once.eye.abs_diff_eq(Vec3::new(8., 18., 0.), 1e-4));
+        let mut fast = start;
+        fast.step(
+            Controls {
+                fast: true,
+                ..input
+            },
+            1.,
+            flat,
+        );
+        assert!((fast.eye.x - 32.).abs() < 1e-3);
+    }
+
+    #[test]
+    fn free_camera_flight_stays_above_ground_and_within_pitch() {
+        let mut fly = Fly {
+            eye: Vec3::new(0., 3., 0.),
+            yaw: 0.,
+            pitch: 0.,
+            speed: 20.,
+            fov_deg: FLY_FOV,
+        };
+        let hill = |x: f32, _: f32| x * 0.5;
+        fly.step(
+            Controls {
+                up: -1.,
+                look: Vec2::new(0., 500.),
+                ..default()
+            },
+            1.,
+            hill,
+        );
+        assert_eq!(fly.eye.y, EYE_CLEARANCE);
+        assert_eq!(fly.pitch, -FLY_PITCH);
+        // Walking uphill lifts the eye with the ground.
+        fly.yaw = 90.;
+        fly.step(
+            Controls {
+                forward: 1.,
+                ..default()
+            },
+            1.,
+            hill,
+        );
+        assert!((fly.eye.y - (10. + EYE_CLEARANCE)).abs() < 1e-4);
+        fly.turn(0., 400.);
+        assert_eq!(fly.pitch, FLY_PITCH);
+        fly.turn(200., 0.);
+        assert!((-180. ..=180.).contains(&fly.yaw));
+    }
+
+    #[test]
+    fn free_camera_flight_starts_where_the_ordinary_camera_looks() {
+        let focus = Vec3::new(100., 0., 50.);
+        let (yaw, tilt, span) = (-0.57, 0.67, 316.);
+        let fly = Fly::from_ordinary(focus, yaw, tilt, span, flat);
+        let back = Quat::from_rotation_y(yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
+        assert!(fly.forward().abs_diff_eq(-back, 1e-4));
+        assert!(
+            fly.eye
+                .abs_diff_eq(focus + back * (span * 0.95 + 20.), 1e-2)
+        );
+        assert!((SPEED_RANGE.0..=SPEED_RANGE.1).contains(&fly.speed));
+        // Straight down is held just inside the limit.
+        let top = Fly::from_ordinary(focus, 0., 1.57, 45_000., flat);
+        assert_eq!(top.pitch, -FLY_PITCH);
+        assert!(top.eye.distance(focus) <= ENTRY_REACH + 1e-2);
+    }
+
+    #[test]
+    fn free_camera_photo_replay_redraws_the_same_pose() {
+        for (pitch, height) in [
+            (0., 1.7),
+            (-FLY_PITCH, 0.6),
+            (FLY_PITCH, 40.),
+            (-12.5, 300.),
+        ] {
+            let fly = Fly {
+                eye: Vec3::new(512.34, height, -88.8),
+                yaw: 133.3,
+                pitch,
+                speed: 5.,
+                fov_deg: FLY_FOV,
+            };
+            let pose = fly.pose(flat);
+            let args = replay_args(&pose);
+            assert_eq!(args.last().map(String::as_str), Some(GAME_ONLY_FLAG));
+            let replay = from_args(&args).unwrap().unwrap();
+            assert!(replay.eye.abs_diff_eq(pose.eye, 1e-3));
+            assert!(replay.forward.abs_diff_eq(pose.forward, 1e-4));
+            assert!((scenery_span(&replay) - scenery_span(&pose)).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn free_camera_photo_names_never_overwrite() {
+        let mut taken = std::collections::HashSet::new();
+        for expected in ["s7-m100.png", "s7-m100-2.png", "s7-m100-3.png"] {
+            let name = photo_name(7, 100, |p| taken.contains(p));
+            assert_eq!(name, format!("{PHOTO_DIR}/{expected}"));
+            taken.insert(name);
         }
     }
 }

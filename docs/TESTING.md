@@ -92,9 +92,11 @@ or is still pending.
 
 ## Playtest an isolated Preview window
 
-`python scripts/playtest-session.py` builds Preview with `ISLE_BUILD_COMMIT` set to the checked-out commit, opens its own window with `--playtest TOKEN --playtest-build SHA`, and drives it with JSON commands on standard input: find a place, follow a resident, change the speed, compare an ordinary and a scripted frame, then leave. It also checks that a wrong session, a wrong build and an unknown command are refused. The commands and routines are listed at the top of `crates/sim_preview/src/playtest.rs`.
+`python scripts/playtest-session.py` builds Preview with `ISLE_BUILD_COMMIT` set to the checked-out commit, opens its own window with `--playtest TOKEN --playtest-build SHA`, and drives it with JSON commands on standard input: find a place, follow a resident, change the speed, compare an ordinary and a scripted frame, fly the player's free camera down to eye level at the place and save a photo, return, then leave. It also checks that a wrong session, a wrong build and an unknown command are refused. The commands and routines are listed at the top of `crates/sim_preview/src/playtest.rs`.
 
 The window only takes commands that carry its own token and the exact build it was compiled from. A normal Preview never reads them. A session refuses scene and capture flags and has no command that changes the simulation, so the residents' behaviour is always their own. Each reply marks a step `ordinary` (a viewer could do the same), `staged` (a scripted free-camera frame) or `observe`. Captures, `session.jsonl` and `proof.json` stay under the ignored `target/playtest/TOKEN/`.
+
+Free camera photos (P in Preview, or the session's `photo` command) are saved to the ignored `target/free-camera/` as `sSEED-mMINUTE.png` with a `.json` pose record beside it. The record's `replay` field is the exact command that redraws the frame without the interface (`--capture-pose EX EY EZ at TX TY TZ FOV --game-only`), so a reviewer can save a useful angle once and replay it before and after a fix. Keep that matched replay separate from the look-around itself: the look-around is exploration, the replay is the comparison.
 
 ## Native Preview check for navigation and parcel rounds
 

@@ -908,6 +908,18 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("R", "Reset the camera"),
     ("F12", "Save a screenshot to target/"),
     ("F9", "Switch the ground to the photo texture and back"),
+    (
+        "C",
+        "Free camera: fly the view yourself; C or Escape returns",
+    ),
+    (
+        "In free camera",
+        "WASD move, E/Q rise and fall, right-drag or Up/Down to look, wheel sets speed, Shift is faster",
+    ),
+    (
+        "P",
+        "In free camera, save a photo of the island without the interface",
+    ),
 ];
 
 /// The "?" tooltip text: one control per line, keys lined up.
@@ -1079,6 +1091,64 @@ fn frame_settlement(
     }
 }
 
+/// The free camera's controls, its speed and height, and buttons to save a
+/// photo or return, at the bottom of the window while flying.
+fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_camera::Flight) {
+    let Some(fly) = flight.fly().copied() else {
+        return;
+    };
+    let ground = crate::free_camera::floor(feed);
+    let height = fly.eye.y - ground(fly.eye.x, fly.eye.z);
+    egui::Area::new(egui::Id::new("free camera hint"))
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0., -14.))
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(C::from_rgba_unmultiplied(18, 35, 43, 225))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(9)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("FREE CAMERA").color(MINT).strong());
+                        ui.label(format!(
+                            "{:.0} m/s · eye {:.1} m above ground · facing {:.0}°, {:+.0}°",
+                            fly.speed,
+                            height,
+                            fly.yaw.rem_euclid(360.),
+                            fly.pitch
+                        ));
+                    });
+                    ui.label(
+                        RichText::new(
+                            "WASD move · E/Q rise and fall · hold right mouse or Up/Down to look · \
+                             wheel speed · Shift faster",
+                        )
+                        .small(),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui
+                            .button("Save photo (P)")
+                            .on_hover_text(
+                                "Save this view without the interface, with its pose for replay",
+                            )
+                            .clicked()
+                        {
+                            flight.photo_request = true;
+                        }
+                        if ui
+                            .button("Return (C or Esc)")
+                            .on_hover_text("Back to the camera you had before")
+                            .clicked()
+                        {
+                            flight.request = Some(false);
+                        }
+                        if let Some(path) = &flight.last_photo {
+                            ui.label(RichText::new(format!("Saved {path}")).small().color(GOLD));
+                        }
+                    });
+                });
+        });
+}
+
 fn watch_strip(ctx: &egui::Context, subject: &str, headline: &str) {
     egui::TopBottomPanel::bottom("watch subject and headline")
         .frame(
@@ -1110,6 +1180,7 @@ pub fn panel(
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
     mut styled: Local<bool>,
+    mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     if !*styled {
@@ -1149,11 +1220,22 @@ pub fn panel(
         )
         .show(ctx, |ui| {
             if v.quiet_ui {
-                toolbar::watch_bar(ui, v, &feed, &mut watch);
+                toolbar::watch_bar(ui, v, &feed, &mut watch, &mut flight);
             } else {
-                toolbar::inspect_bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref());
+                toolbar::inspect_bar(
+                    ui,
+                    v,
+                    &feed,
+                    &mut watch,
+                    &mut feedback,
+                    arrivals.as_deref(),
+                    &mut flight,
+                );
             }
         });
+    if flight.active() {
+        free_camera_hint(ctx, &feed, &mut flight);
+    }
     if v.history {
         remember_supply_story(v, &f.events);
     }
@@ -4235,11 +4317,15 @@ mod tests {
     fn shortcut_table_covers_keys_read_in_control_and_capture() {
         let main = include_str!("main.rs");
         let cc0 = include_str!("cc0.rs");
+        // Its functions are `pub`; drop that so `body` finds them.
+        let free = include_str!("free_camera.rs").replace("\npub fn ", "\nfn ");
         let read = format!(
-            "{}{}{}",
+            "{}{}{}{}{}",
             body(main, "control"),
+            body(main, "sim_keys"),
             body(main, "capture"),
-            body(cc0, "apply")
+            body(cc0, "apply"),
+            body(&free, "keys")
         );
         // Each key name `control` or `capture` reads, and the table row that
         // documents it. A key added there without a row here fails this test.
@@ -4264,6 +4350,8 @@ mod tests {
             ("ArrowDown", "Up/Down arrows"),
             ("scroll", "Mouse wheel"),
             ("MouseButton::Middle", "Middle-drag"),
+            ("KeyC", "C"),
+            ("KeyP", "P"),
         ];
         let keys = keys();
         for (code, row) in rows {

@@ -91,6 +91,7 @@ pub(super) fn watch_bar(
     v: &mut View,
     feed: &Feed,
     watch: &mut crate::observer::Watch,
+    flight: &mut crate::free_camera::Flight,
 ) {
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
@@ -108,7 +109,23 @@ pub(super) fn watch_bar(
         group(ui, "WATCH");
         watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
+        free_camera_button(ui, flight);
     });
+}
+
+/// Switches to the free camera and back, as C does.
+fn free_camera_button(ui: &mut egui::Ui, flight: &mut crate::free_camera::Flight) {
+    let flying = flight.active();
+    if ui
+        .selectable_label(flying, "Free camera")
+        .on_hover_text(
+            "Fly the view yourself (C). WASD move, E/Q rise and fall, \
+             hold right mouse to look, P saves a photo. C or Esc returns.",
+        )
+        .clicked()
+    {
+        flight.request = Some(!flying);
+    }
 }
 
 /// The full Inspect layout.
@@ -119,6 +136,7 @@ pub(super) fn inspect_bar(
     watch: &mut crate::observer::Watch,
     feedback: &mut feedback::Feedback,
     arrivals: Option<&crate::landmark::Arrivals>,
+    flight: &mut crate::free_camera::Flight,
 ) {
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
@@ -161,6 +179,7 @@ pub(super) fn inspect_bar(
             .on_hover_text("Road wear and worn trails; hover a section to inspect it");
 
         ui.separator();
+        free_camera_button(ui, flight);
         view_menu(ui, v, feed);
         if ui
             .button("Feedback")

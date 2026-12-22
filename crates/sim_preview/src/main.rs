@@ -1039,6 +1039,21 @@ fn main() {
     if let Some(pose) = free_pose {
         app.insert_resource(pose);
     }
+    if given.iter().any(|a| a == free_camera::GAME_ONLY_FLAG) {
+        app.insert_resource(free_camera::GameOnly);
+    }
+    app.init_resource::<free_camera::Flight>()
+        .add_systems(
+            Update,
+            (
+                free_camera::pointer.before(control),
+                free_camera::photos.after(control),
+            ),
+        )
+        .add_systems(
+            PostUpdate,
+            free_camera::hide_ui.after(bevy_egui::EguiPostUpdateSet::ProcessOutput),
+        );
     let playtesting = playtest.is_some();
     if let Some(session) = playtest {
         app.insert_resource(playtest::Link::start(session))
@@ -1612,10 +1627,9 @@ fn capture(
             return;
         }
         if *frame == 1 {
-            let reach = pose.eye.distance(pose.target).max(20.);
             v.aim = pose.target;
             v.focus = pose.target;
-            v.span = (reach * 2.).clamp(30., 600.);
+            v.span = free_camera::scenery_span(&pose);
             v.zoom = v.span;
             v.options[8] = false;
             v.options[10] = false;
@@ -3062,11 +3076,61 @@ fn control(
     cam: Single<(&mut Transform, &mut Projection), With<pip::MainCam>>,
     free_pose: Option<Res<free_camera::Pose>>,
     staged: Option<Res<playtest::Staged>>,
+    mut flight: ResMut<free_camera::Flight>,
 ) {
     feed.refresh();
     let dt = time.delta_secs().min(0.1);
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
+    let (mut camera, mut proj) = cam.into_inner();
+    // The player's free camera: C or the toolbar button switches to it and
+    // back, Escape also returns. Scripted frames (a capture pose or a
+    // playtest's staged frame) take precedence and leave it alone.
+    if staged.is_none() && free_pose.is_none() {
+        use KeyCode::*;
+        let typing = v.keyboard || v.finder.open;
+        let plain = !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight]);
+        let mut asked = flight.request.take();
+        if !typing && plain && keys.just_pressed(KeyC) {
+            asked = Some(!flight.active());
+        }
+        if !typing && flight.active() && keys.just_pressed(Escape) {
+            asked = Some(false);
+        }
+        match asked {
+            Some(true) if !flight.active() => flight.enter(&mut v, &feed, &mut proj),
+            Some(false) if flight.active() => {
+                // Return this frame, so the Escape that left the flight
+                // does not also unfollow or close the Inspector.
+                flight.leave(&mut v, &feed, &mut proj);
+                *camera = main_camera_transform(&v, &mut proj);
+                return;
+            }
+            _ => {}
+        }
+        if flight.active() {
+            if !typing {
+                sim_keys(&feed, &keys);
+                if plain && keys.just_pressed(KeyP) {
+                    flight.photo_request = true;
+                }
+            }
+            if std::mem::take(&mut flight.photo_request) {
+                flight.photo(&feed);
+            }
+            let input = if typing {
+                free_camera::Controls::default()
+            } else {
+                let wheel = if v.pointer { 0. } else { scroll.delta.y };
+                free_camera::keys(&keys, flight.looking(), motion.delta, wheel, dt)
+            };
+            if let Some(transform) = flight.frame(&mut v, &feed, &mut proj, input, dt) {
+                *camera = transform;
+                return;
+            }
+            // Something else moved the ordinary camera; it takes over now.
+        }
+    }
     if !v.keyboard && keys.just_pressed(KeyCode::KeyR) {
         navigation::change_camera(&mut v, View::reset_camera);
         watch.auto = false;
@@ -3074,14 +3138,7 @@ fn control(
     let rot = Quat::from_rotation_y(v.yaw);
     if !v.keyboard && !v.finder.open {
         use KeyCode::*;
-        if keys.just_pressed(Space) {
-            let _ = feed
-                .input
-                .try_send(Cmd::Rate(if feed.view.speed == 0 { 10 } else { 0 }));
-        }
-        if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {
-            let _ = feed.input.try_send(Cmd::Rate(speed));
-        }
+        sim_keys(&feed, &keys);
         if keys.just_pressed(KeyM) {
             panel::toggle_overview(&mut v, &feed, &mut watch);
         }
@@ -3112,9 +3169,6 @@ fn control(
             v.ferry = None;
             v.room = None;
             v.follow = false;
-        }
-        if keys.just_pressed(ArrowRight) {
-            let _ = feed.input.try_send(Cmd::Step);
         }
         if keys.any_pressed([KeyQ, KeyE, ArrowUp, ArrowDown])
             || (mouse.pressed(MouseButton::Middle) && !v.pointer)
@@ -3173,7 +3227,6 @@ fn control(
         v.focus = v.focus.lerp(v.aim, alpha);
     }
     v.span += (span - v.span) * alpha;
-    let (mut camera, mut proj) = cam.into_inner();
     if let Some(staged) = staged {
         // A playtest's scripted frame; the session swapped the lens itself
         // and restores it when the frame is dropped.
@@ -3189,6 +3242,23 @@ fn control(
         return;
     }
     *camera = main_camera_transform(&v, &mut proj);
+}
+
+/// Pause, speed and step: the simulation keys, which work the same in the
+/// ordinary camera and the free camera.
+fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
+    use KeyCode::*;
+    if keys.just_pressed(Space) {
+        let _ = feed
+            .input
+            .try_send(Cmd::Rate(if feed.view.speed == 0 { 10 } else { 0 }));
+    }
+    if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {
+        let _ = feed.input.try_send(Cmd::Rate(speed));
+    }
+    if keys.just_pressed(ArrowRight) {
+        let _ = feed.input.try_send(Cmd::Step);
+    }
 }
 
 fn main_camera_transform(v: &View, proj: &mut Projection) -> Transform {

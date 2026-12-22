@@ -16,7 +16,8 @@
 //! What a session may do is deliberately small: move or reset the ordinary
 //! camera, follow or stop following a resident, open the existing panels,
 //! change or pause the speed, step a paused minute, set a scripted free-camera
-//! frame, wait, and save stills or a short sequence. No command writes to the
+//! frame, fly the player's free camera with the same moves its keys make and
+//! save its photo, wait, and save stills or a short sequence. No command writes to the
 //! simulation, forces an event or touches saves and bookmarks. Launch flags
 //! that stage a scene are refused, so every resident action a session sees is
 //! the island's own. Replies label each action `ordinary` (a viewer could do
@@ -70,7 +71,7 @@ const ALLOWED_FLAGS: [(&str, usize); 6] = [
 
 /// Every command name, so an unknown one gets its own error rather than a
 /// parse failure.
-pub const COMMANDS: [&str; 20] = [
+pub const COMMANDS: [&str; 23] = [
     "state",
     "routines",
     "find",
@@ -83,6 +84,9 @@ pub const COMMANDS: [&str; 20] = [
     "free-camera",
     "stage-frame",
     "ordinary-camera",
+    "player-camera",
+    "fly",
+    "photo",
     "speed",
     "step",
     "panel",
@@ -244,6 +248,21 @@ pub enum Command {
         target: String,
     },
     OrdinaryCamera,
+    /// The player's free camera, as C turns it on and off.
+    PlayerCamera {
+        on: bool,
+    },
+    /// Moves the player's free camera: `move` is metres right, up and
+    /// forward along the flat heading, `turn` degrees of yaw and pitch (up
+    /// positive), turned first. The same limits as the keys apply.
+    Fly {
+        #[serde(default, rename = "move")]
+        offset: Option<[f32; 3]>,
+        #[serde(default)]
+        turn: Option<[f32; 2]>,
+    },
+    /// The free camera's photo, as P saves it.
+    Photo,
     Speed {
         rate: Rate,
     },
@@ -406,6 +425,19 @@ fn check(command: &Command) -> Result<(), String> {
             let refs: Vec<&str> = fields.iter().map(String::as_str).collect();
             free_camera::parse(&refs).map(|_| ())
         }
+        Command::Fly { offset, turn } => {
+            let mut values = offset.iter().flatten().chain(turn.iter().flatten());
+            if values.any(|v| !v.is_finite()) {
+                return Err("fly values must be finite".into());
+            }
+            if offset.is_some_and(|m| m.iter().any(|v| v.abs() > 2000.)) {
+                return Err("fly moves at most 2000 m along each axis at a time".into());
+            }
+            if turn.is_some_and(|t| t.iter().any(|v| v.abs() > 360.)) {
+                return Err("fly turns at most 360 degrees at a time".into());
+            }
+            Ok(())
+        }
         Command::Speed { rate } => rate_value(rate).map(|_| ()),
         Command::Wait { minutes, seconds } => match (minutes, seconds) {
             (Some(m), None) if (1..=1440).contains(m) => Ok(()),
@@ -541,6 +573,7 @@ pub fn origin(command: &Command) -> &'static str {
         | Command::Find { .. }
         | Command::Wait { .. }
         | Command::Capture { .. }
+        | Command::Photo
         | Command::Sequence { .. } => "observe",
         Command::Leave => "session",
         _ => "ordinary",
@@ -561,6 +594,9 @@ fn name(command: &Command) -> &'static str {
         Command::FreeCamera { .. } => "free-camera",
         Command::StageFrame { .. } => "stage-frame",
         Command::OrdinaryCamera => "ordinary-camera",
+        Command::PlayerCamera { .. } => "player-camera",
+        Command::Fly { .. } => "fly",
+        Command::Photo => "photo",
         Command::Speed { .. } => "speed",
         Command::Step => "step",
         Command::Panel { .. } => "panel",
@@ -605,6 +641,8 @@ pub struct Link {
     shots: u32,
     /// The ordinary lens, kept while a staged frame swaps in a perspective one.
     lens: Option<Projection>,
+    /// The player's free-camera pose while it is on, for state and captures.
+    flying: Option<free_camera::Pose>,
 }
 
 impl Link {
@@ -638,6 +676,7 @@ impl Link {
             view: 0,
             shots: 0,
             lens: None,
+            flying: None,
         }
     }
 
@@ -720,15 +759,31 @@ fn state(
         u32::MAX => json!("max"),
         n => json!(n),
     };
-    let camera = match staged {
-        Some(Staged(pose)) => json!({
+    let camera = match (staged, link.flying) {
+        (None, Some(pose)) => {
+            let mut replay = vec![
+                feed.seed.to_string(),
+                "--minute".into(),
+                feed.view.minute.to_string(),
+            ];
+            replay.extend(free_camera::replay_args(&pose));
+            json!({
+                "framing": "player free camera",
+                "eye": [round(pose.eye.x), round(pose.eye.y), round(pose.eye.z)],
+                "target": [round(pose.target.x), round(pose.target.y), round(pose.target.z)],
+                "yaw_deg": round(pose.yaw_deg()), "pitch_deg": round(pose.pitch_deg()),
+                "fov_deg": round(pose.fov_deg),
+                "replay": replay,
+            })
+        }
+        (Some(Staged(pose)), _) => json!({
             "framing": "scripted",
             "eye": [round(pose.eye.x), round(pose.eye.y), round(pose.eye.z)],
             "target": [round(pose.target.x), round(pose.target.y), round(pose.target.z)],
             "yaw_deg": round(pose.yaw_deg()), "pitch_deg": round(pose.pitch_deg()),
             "fov_deg": round(pose.fov_deg),
         }),
-        None => json!({
+        (None, None) => json!({
             "framing": "ordinary",
             "aim": [round(v.aim.x), round(v.aim.z)],
             "span": round(v.zoom),
@@ -774,8 +829,11 @@ pub(crate) fn drive(
     staged: Option<Res<Staged>>,
     cam: Single<(&Transform, &mut Projection), With<pip::MainCam>>,
     mut exit: MessageWriter<AppExit>,
+    mut flight: ResMut<free_camera::Flight>,
 ) {
     let now = real.elapsed_secs_f64();
+    let flight = &mut *flight;
+    link.flying = flight.fly().map(|f| f.pose(free_camera::floor(&feed)));
     let (link, v, watch) = (&mut *link, &mut *v, &mut *watch);
     let (camera, mut lens) = cam.into_inner();
     let mut staged = staged.map(|s| *s);
@@ -859,10 +917,12 @@ pub(crate) fn drive(
         // A capture right after a camera change would save this frame, which
         // was drawn from the old camera; take it on the next frame instead.
         if moved_now
-            && link
-                .job
-                .as_ref()
-                .is_some_and(|job| matches!(job.steps.front(), Some(Command::Capture { .. })))
+            && link.job.as_ref().is_some_and(|job| {
+                matches!(
+                    job.steps.front(),
+                    Some(Command::Capture { .. } | Command::Photo)
+                )
+            })
         {
             return;
         }
@@ -889,7 +949,9 @@ pub(crate) fn drive(
             camera.translation,
             now,
             &step,
+            flight,
         );
+        link.flying = flight.fly().map(|f| f.pose(free_camera::floor(&feed)));
         if outcome.is_ok() && matches!(origin(&step), "ordinary" | "staged") {
             moved_now = true;
         }
@@ -970,6 +1032,7 @@ fn run(
     eye: Vec3,
     now: f64,
     step: &Command,
+    flight: &mut free_camera::Flight,
 ) -> Result<Value, String> {
     use navigation::{Destination, Source};
     let mut moved = true;
@@ -1070,6 +1133,7 @@ fn run(
             ];
             let refs: Vec<&str> = fields.iter().map(String::as_str).collect();
             let pose = free_camera::parse(&refs)?;
+            flight.leave(v, feed, lens);
             stage(link, commands, feed, staged, lens, pose)
         }
         Command::StageFrame { target } => {
@@ -1097,6 +1161,7 @@ fn run(
             ];
             let refs: Vec<&str> = fields.iter().map(String::as_str).collect();
             let pose = free_camera::parse(&refs)?;
+            flight.leave(v, feed, lens);
             stage(link, commands, feed, staged, lens, pose).map(|mut r| {
                 r["target"] = json!(target_id(t));
                 r
@@ -1108,10 +1173,57 @@ fn run(
                 if let Some(ordinary) = link.lens.take() {
                     *lens = ordinary;
                 }
+            } else if flight.active() {
+                flight.leave(v, feed, lens);
             } else {
                 moved = false;
             }
             Ok(Value::Null)
+        }
+        Command::PlayerCamera { on: true } => {
+            if staged.is_some() {
+                return Err("a staged frame is showing; send ordinary-camera first".into());
+            }
+            flight.enter(v, feed, lens);
+            let pose = flight
+                .fly()
+                .map(|f| f.pose(free_camera::floor(feed)))
+                .ok_or("the free camera did not start")?;
+            Ok(pose.report(feed.seed, feed.view.minute, None))
+        }
+        Command::PlayerCamera { on: false } => {
+            if flight.active() {
+                flight.leave(v, feed, lens);
+            } else {
+                moved = false;
+            }
+            Ok(Value::Null)
+        }
+        Command::Fly { offset, turn } => {
+            let ground = free_camera::floor(feed);
+            let Some(fly) = flight.fly_mut() else {
+                return Err("the free camera is off; send player-camera with on true".into());
+            };
+            if let Some([yaw, pitch]) = turn {
+                fly.turn(*yaw, *pitch);
+            }
+            if let Some([right, up, forward]) = offset {
+                fly.travel(Vec3::new(*right, *up, *forward), &ground);
+            }
+            let pose = fly.pose(&ground);
+            let mut report = pose.report(feed.seed, feed.view.minute, None);
+            report["eye_above_floor"] = json!(round(pose.eye.y - ground(pose.eye.x, pose.eye.z)));
+            Ok(report)
+        }
+        Command::Photo => {
+            moved = false;
+            if !flight.active() {
+                return Err("the free camera is off; send player-camera with on true".into());
+            }
+            link.shots += 1;
+            flight
+                .photo(feed)
+                .ok_or_else(|| "a photo is still being saved; wait a moment".to_string())
         }
         Command::Speed { rate } => {
             let rate = rate_value(rate)?;
@@ -1256,6 +1368,8 @@ fn shoot(
         .observe(save_to_disk(file.clone()));
     let framing = if staged.is_some() {
         "scripted"
+    } else if link.flying.is_some() {
+        "player free camera"
     } else {
         "ordinary"
     };

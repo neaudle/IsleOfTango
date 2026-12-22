@@ -10,7 +10,9 @@ that way). The window only accepts JSON commands on its standard input that
 carry this token and SHA; a normal Preview never reads them.
 
 The fixture finds a place, inspects it, follows one resident, changes and
-pauses the speed, compares an ordinary and a scripted frame, and leaves. Along
+pauses the speed, compares an ordinary and a scripted frame, flies the
+player's free camera down to eye level at the place and saves a photo with
+its replayable pose, returns to the ordinary view, and leaves. Along
 the way it sends a wrong-session line, a wrong-build line and an unknown
 command and checks each is refused without changing the view. Everything the
 window answers goes to target/playtest/TOKEN/ (session.jsonl, the PNGs and
@@ -68,6 +70,56 @@ class Window:
         if got is None:
             raise SystemExit(f"the window closed during {command}")
         return got
+
+
+def free_camera_route(run, expect, record, place):
+    """An ordinary look-around in the player's free camera: from the normal
+    view of a place, fly down to eye level in front of it, look along the
+    street and back at the entrance, save one photo, and return. Nothing is
+    forced: whoever happens to be there is in the frame.
+
+    Each photo's pose record (target/free-camera/*.json) holds a `replay`
+    command that redraws the same frame with --capture-pose, for a matched
+    before-and-after check later.
+    """
+    run("locate place for free camera", {"do": "locate", "target": place})
+    run("let the view settle", {"do": "wait", "seconds": 2})
+    before = run("ordinary view before", {"do": "state"})["steps"][0]["result"]
+    entered = run("free camera on", {"do": "player-camera", "on": True})
+    on = entered["state"]
+    expect("free camera kept the speed", on["speed"] == before["speed"])
+    expect("free camera kept the selection", on["selected"] == before["selected"])
+    expect("free camera kept following as it was", on["following"] == before["following"])
+    expect("free camera is showing", on["camera"]["framing"] == "player free camera")
+    eye = on["camera"]["eye"]
+    aim = before["camera"]["aim"]
+    pitch = on["camera"]["pitch_deg"]
+    # Level the eye, cross most of the way to the place, then come down to
+    # standing height in front of it.
+    reach = ((aim[0] - eye[0]) ** 2 + (aim[1] - eye[2]) ** 2) ** 0.5
+    level = run("level the view", {"do": "fly", "turn": [0, -pitch]})
+    above = level["steps"][0]["result"]["eye_above_floor"]
+    run("fly toward the place", {"do": "fly", "move": [0, 0, max(reach - 16, 0)]})
+    down = run("come down to eye level", {"do": "fly", "move": [0, -(above - 1.7), 0]})
+    height = down["steps"][0]["result"]["eye_above_floor"]
+    expect("eye is near standing height", height is not None and height < 4)
+    run("look along the street", {"do": "fly", "turn": [70, 0]})
+    run("street view settles", {"do": "wait", "seconds": 1})
+    run("free camera street capture", {"do": "capture", "name": "free-street"})
+    run("look back at the entrance", {"do": "fly", "turn": [-70, 3]})
+    run("entrance view settles", {"do": "wait", "seconds": 1})
+    shot = run("free camera photo", {"do": "photo"})
+    photo = shot["steps"][0].get("result", {})
+    expect("photo records a replay command", "--capture-pose" in photo.get("replay", []))
+    run("photo is written", {"do": "wait", "seconds": 1})
+    back = run("free camera off", {"do": "player-camera", "on": False})["state"]
+    expect("returned to the ordinary camera", back["camera"]["framing"] == "ordinary")
+    expect("returned to the same view",
+           back["camera"]["aim"] == before["camera"]["aim"]
+           and back["camera"]["span"] == before["camera"]["span"]
+           and back["camera"]["yaw_deg"] == before["camera"]["yaw_deg"])
+    expect("speed unchanged after the free camera", back["speed"] == before["speed"])
+    record["free_camera_replay"] = photo.get("replay")
 
 
 def main():
@@ -139,6 +191,8 @@ def main():
         expect("camera back to ordinary", compare["state"]["camera"]["framing"] == "ordinary")
         run("sequence", {"do": "sequence", "name": "after", "frames": 3, "every_seconds": 0.5})
     run("unfollow", {"do": "unfollow"})
+    if place:
+        free_camera_route(run, expect, record, place)
     bye = run("leave", {"do": "leave"})
     try:
         code = win.proc.wait(timeout=30)
@@ -149,6 +203,10 @@ def main():
 
     steps = [s for entry in record["steps"] for s in entry["reply"].get("steps", [])]
     record["captures"] = [s["result"] for s in steps if s["do"] == "capture" and "result" in s]
+    photos = [s["result"] for s in steps if s["do"] == "photo" and "result" in s]
+    record["free_camera_photos"] = photos
+    missing_photos = [p[k] for p in photos for k in ("image", "record") if not (ROOT / p[k]).is_file()]
+    expect("every free camera photo and pose record is on disk", not missing_photos)
     record["actions"] = {kind: sum(1 for s in steps if s["origin"] == kind)
                          for kind in ("ordinary", "staged", "observe", "session")}
     record["closing"] = bye.get("state")

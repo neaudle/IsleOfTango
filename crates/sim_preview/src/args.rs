@@ -71,6 +71,11 @@ Controls:
   R             reset the camera
   F9            switch the ground between generated and photo detail
   F12           save a screenshot to target/tango-FRAME.png
+  C             free camera: fly the view yourself; C or Escape returns
+                  W A S D move, E / Q rise and fall, hold the right mouse
+                  button (or Up / Down) to look, wheel sets the speed,
+                  Shift is faster, P saves a photo without the interface to
+                  target/free-camera/ with its pose and a replay command
 
 General flags:
   -h, --help                 print this help and exit
@@ -113,6 +118,8 @@ Capture flags (save a PNG under target/ and exit):
                              metres) aimed at TX,TY,TZ or along YAW (0 = -Z, 90 = +X) and
                              PITCH (up positive, within ±85) in degrees, FOV 10-120 degrees;
                              prints the resolved pose (target/pose.png)
+  --game-only                with --capture-pose, leave the interface out, as a free
+                             camera photo does
   --capture-settlement KEY [wide]
                              settlement toolbar view, optionally wide (target/town.png)
   --capture-falls N SPAN     look upstream at site N, or use cascade for the largest cascade
