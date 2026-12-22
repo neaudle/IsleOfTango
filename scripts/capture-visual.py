@@ -261,6 +261,9 @@ SCENES = {
     # 9480 blows 47 km/h from the east. Beach rye round the Workshop lies
     # over westward, pale, with gusts sweeping it, except in the building's
     # lee; `--force-wind 0` is the same place in still air (crates/sim_preview/src/wind_grass.rs).
+    # While someone works inside, the Workshop's orange "open" flag and the
+    # canvas sheet on its back-yard post stream west in the open and hang limp
+    # in calm or with a wall close upwind (crates/sim_preview/src/storefront.rs).
     "wind-workshop": (42, 9480, ["--capture-resident", "39"], "resident.png"),
     "wind-workshop-calm": (42, 9480, ["--capture-resident", "39", "--force-wind", "0"], "resident.png"),
     "wind-workshop-sequence": (42, 9480, ["--capture-resident", "39", "--sequence"], "seq-024.png"),

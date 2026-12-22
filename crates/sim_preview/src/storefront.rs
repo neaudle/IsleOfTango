@@ -31,17 +31,100 @@ pub enum Sign {
     },
 }
 
-/// The cloth on the pole sways in the wind while the room is open.
+/// One third of a cloth tied to a pole, out while the room is open: the
+/// "open" flag at the front, and at a workshop the canvas drop sheet hung
+/// to air on a post in its back yard. The three panels stream downwind in
+/// the kernel's wind (the way the smoke, sea and beach rye already show),
+/// flapping harder as it rises; in calm air, or with a building wall close
+/// upwind, the cloth hangs limp by the pole. Front and back of one building
+/// rarely get the same wind, so a workshop usually shows both at once.
 #[derive(Component)]
 pub struct Flag {
     room: usize,
+    /// Top of the hoist, where the cloth is tied to the pole.
     pivot: Vec3,
-    base: Quat,
     phase: f32,
+    /// Which panel, counted out from the pole.
+    panel: usize,
+    /// Length out from the pole and height of the whole cloth, metres.
+    size: Vec2,
+    /// Shelter from each wind sector, as `wind_grass::building_shelter`.
+    shelter: u32,
 }
 
 const POLE: f32 = 7.;
 const FLAG: Vec2 = Vec2::new(2.6, 1.6);
+/// The yard post and the canvas sheet aired from it.
+const POST: f32 = 4.2;
+const SHEET: Vec2 = Vec2::new(2.1, 1.3);
+const PANELS: usize = 3;
+
+/// How much of the open-ground wind reaches a flag at each shelter level:
+/// a wall within five metres upwind leaves it hanging.
+const EXPOSURE: [f32; 4] = [1., 0.6, 0.2, 0.];
+
+/// How far the cloth stands out, 0 limp to 1 straight out: the beach rye's
+/// wind strength, cut by shelter from the wind's sector.
+pub(crate) fn lift(wind_kmh: f32, shelter: u32, sector: usize) -> f32 {
+    crate::wind_grass::strength(wind_kmh)
+        * EXPOSURE[crate::wind_grass::shelter_level(shelter, sector) as usize]
+}
+
+/// The three panels' poses for a cloth of `size` tied at `pivot`, with the
+/// wind blowing toward `down` (ground plane, x east, z south) and standing it
+/// out by `lift`. A pure function of the clock, so nothing is kept per frame.
+pub(crate) fn panels(
+    pivot: Vec3,
+    size: Vec2,
+    down: Vec2,
+    lift: f32,
+    secs: f32,
+    phase: f32,
+) -> [Transform; PANELS] {
+    let yaw = Quat::from_rotation_y((-down.y).atan2(down.x));
+    let slack = 1. - lift;
+    // Limp cloth bunches into a narrow hank; full wind spreads it.
+    let h = 0.45 + (size.y - 0.45) * lift;
+    let length = size.x / PANELS as f32;
+    let hang = slack * 1.45;
+    // The hanging hank sits beside the pole rather than through it.
+    let mut hinge = pivot + yaw * Vec3::X * (0.09 + h * hang.sin());
+    let rate = 1.4 + 7. * lift;
+    std::array::from_fn(|k| {
+        let out = (k + 1) as f32 / PANELS as f32;
+        let wave = (secs * rate + phase - k as f32 * 1.3).sin();
+        // Further out the cloth droops more when slack and ripples more in a blow.
+        let droop = hang + slack * 0.09 * k as f32 + lift * 0.05 * wave;
+        let ripple = wave * (0.04 + 0.34 * lift) * out;
+        let turn = yaw * Quat::from_rotation_z(-droop) * Quat::from_rotation_y(ripple);
+        let pose = Transform::from_translation(hinge + turn * Vec3::new(length / 2., -h / 2., 0.))
+            .with_rotation(turn)
+            .with_scale(Vec3::new(length + 0.03, h, 0.05));
+        hinge += turn * Vec3::X * length;
+        pose
+    })
+}
+
+/// Where the open flag's pole stands in the front wall's frame (along the
+/// wall, out from it): just past the porch, away from the signboard.
+fn pole_spot(wall: &Wall, room: &sim_core::Room) -> Option<Vec2> {
+    let door = wall.canopy_x()?;
+    let (porch_width, porch_depth) = wall.role().porch(room);
+    let half = wall.length() / 2. - 0.6;
+    let x = [-1., 1.]
+        .map(|s| door + s * (porch_width / 2. + 0.6))
+        .into_iter()
+        .find(|x| x.abs() < half)
+        .unwrap_or(door - porch_width / 2. + 0.6);
+    Some(Vec2::new(x, porch_depth * 0.5))
+}
+
+/// Where a workshop's yard post stands in the front wall's frame: behind the
+/// back wall, near the corner on the far side from the flag.
+fn yard_spot(room: &sim_core::Room, pole_x: f32) -> Vec2 {
+    let x = (room.width as f32 / 2. - 3.).max(0.) * if pole_x > 0. { -1. } else { 1. };
+    Vec2::new(x, -(room.depth as f32) - 2.5)
+}
 
 fn trade(role: Role) -> bool {
     matches!(role, Role::Shop | Role::Workshop)
@@ -101,6 +184,8 @@ pub fn build(
     let pole = paint(0x3b3f42);
     let shop_flag = paint(0xe8b33a);
     let work_flag = paint(0xd8642c);
+    // Undyed sailcloth, the island's canvas.
+    let canvas = paint(0xd6cfbb);
     let wood = paint(0x8a6a48);
     let fresh = paint(0xc9a067);
     let crate_wood = paint(0x9c7a52);
@@ -154,16 +239,14 @@ pub fn build(
         if !public || !entrance {
             continue;
         }
-        let (porch_width, porch_depth) = role.porch(room);
+        let (_, porch_depth) = role.porch(room);
         let half = wall.length() / 2. - 0.6;
         let at = |x: f32, z: f32| wall_pose.mul_transform(Transform::from_xyz(x, 0., z));
-        // The flag pole stands just past the porch, away from the signboard.
-        let pole_x = [-1., 1.]
-            .map(|s| door + s * (porch_width / 2. + 0.6))
-            .into_iter()
-            .find(|x| x.abs() < half)
-            .unwrap_or(door - porch_width / 2. + 0.6);
-        let foot = at(pole_x, porch_depth * 0.5);
+        let Some(spot) = pole_spot(wall, room) else {
+            continue;
+        };
+        let pole_x = spot.x;
+        let foot = at(spot.x, spot.y);
         commands.spawn((
             Mesh3d(cube.clone()),
             MeshMaterial3d(pole.clone()),
@@ -176,19 +259,46 @@ pub fn build(
         } else {
             &work_flag
         };
-        commands.spawn((
-            Flag {
-                room: j,
-                pivot: foot.transform_point(Vec3::Y * (POLE - FLAG.y / 2. - 0.1)),
-                base: foot.rotation,
-                phase: j as f32 * 1.37,
-            },
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(cloth.clone()),
-            Transform::from_scale(Vec3::new(FLAG.x, FLAG.y, 0.05)),
-            Visibility::Hidden,
-            NotShadowCaster,
-        ));
+        let mut tie = |foot: Transform,
+                       height: f32,
+                       size: Vec2,
+                       cloth: &Handle<StandardMaterial>,
+                       phase: f32| {
+            let shelter = crate::wind_grass::building_shelter(
+                &feed,
+                Vec2::new(foot.translation.x, foot.translation.z),
+            );
+            for panel in 0..PANELS {
+                commands.spawn((
+                    Flag {
+                        room: j,
+                        pivot: foot.transform_point(Vec3::Y * (height - 0.1)),
+                        phase,
+                        panel,
+                        size,
+                        shelter,
+                    },
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(cloth.clone()),
+                    Transform::from_scale(Vec3::ZERO),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                ));
+            }
+        };
+        tie(foot, POLE, FLAG, cloth, j as f32 * 1.37);
+        if role == Role::Workshop {
+            let spot = yard_spot(room, pole_x);
+            let post = at(spot.x, spot.y);
+            tie(post, POST, SHEET, &canvas, j as f32 * 1.37 + 2.1);
+            commands.spawn((
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(pole.clone()),
+                post.mul_transform(
+                    Transform::from_xyz(0., POST / 2., 0.).with_scale(Vec3::new(0.16, POST, 0.16)),
+                ),
+            ));
+        }
         let specialty = d.specialty_proprietor(j).is_some();
         // What is set out in front while work goes on: a goods stall either
         // side of a shop door, sawhorses and fresh timber by a workshop.
@@ -399,18 +509,17 @@ pub fn show(
         vis.set_if_neq(shown(on));
     }
     let secs = time.map_or(0., |t| t.elapsed_secs());
-    let wind = 0.08 + (feed.view.weather.wind_kmh as f32 / 60.).min(0.3);
+    let sector = crate::smoke::sector(&feed);
+    let down = crate::smoke::sector_drift(sector);
+    let kmh = crate::water::wind_kmh(&feed);
     for (flag, mut tr, mut vis) in &mut flags {
         let on = is_open(flag.room);
         vis.set_if_neq(shown(on));
         if !on {
             continue;
         }
-        let sway = Quat::from_rotation_y(wind * (secs * 1.7 + flag.phase).sin());
-        let rotation = flag.base * sway;
-        // Hang the cloth off the pole by its near edge.
-        tr.translation = flag.pivot + rotation * Vec3::X * (FLAG.x / 2. + 0.07);
-        tr.rotation = rotation;
+        let lift = lift(kmh, flag.shelter, sector);
+        *tr = panels(flag.pivot, flag.size, down, lift, secs, flag.phase)[flag.panel];
     }
 }
 
@@ -458,4 +567,105 @@ fn trades_open_by_day_and_shut_by_night() {
         morning > night,
         "{morning} trades open at 11:00, {night} at 03:00"
     );
+}
+
+#[cfg(test)]
+mod wind {
+    use super::*;
+    use crate::scene::{center, facing};
+
+    /// The cloth's far top corner, where it shows the wind from afar.
+    fn fly_end(pose: &Transform) -> Vec3 {
+        pose.transform_point(Vec3::new(0.5, 0.5, 0.))
+    }
+
+    #[test]
+    fn workshop_cloth_streams_west_in_the_east_wind_and_hangs_in_calm_or_lee() {
+        let feed = Feed::at(42, 9480);
+        let d = &feed.data;
+        let sector = crate::smoke::sector(&feed);
+        let kmh = feed.view.weather.wind_kmh as f32;
+        assert_eq!(sector, 2, "the wind-workshop pair blows from the east");
+        assert!(kmh >= 40., "{kmh} km/h");
+        let down = crate::smoke::sector_drift(sector);
+        // Every cloth's tie point on the island, placed as `build` places them.
+        let mut ties: Vec<(usize, Vec3, Vec2)> = vec![];
+        for j in 0..d.rooms.len() {
+            let r = &d.rooms[j];
+            let role = Role::of(d, j);
+            if !trade(role)
+                || r.z != 0.
+                || r.private
+                || d.people.iter().any(|p| p.home == j)
+                || d.rooms
+                    .get(r.parent)
+                    .is_some_and(|parent| parent.building == r.building)
+            {
+                continue;
+            }
+            let Some(spot) = pole_spot(&crate::interior::walls(d, j)[0], r) else {
+                continue;
+            };
+            let world = |s: Vec2, y: f32| {
+                center(r) + facing(d, j) * Vec3::new(s.x, y, r.depth as f32 / 2. + s.y)
+            };
+            ties.push((j, world(spot, POLE - 0.1), FLAG));
+            if role == Role::Workshop {
+                ties.push((j, world(yard_spot(r, spot.x), POST - 0.1), SHEET));
+            }
+        }
+        let level = |at: Vec3| {
+            let mask = crate::wind_grass::building_shelter(&feed, Vec2::new(at.x, at.z));
+            (mask, crate::wind_grass::shelter_level(mask, sector))
+        };
+        for &(j, at, size) in &ties {
+            println!("{} cloth {size}: shelter {}", d.rooms[j].key, level(at).1);
+        }
+        let workshop: Vec<_> = ties
+            .iter()
+            .filter(|(j, ..)| d.rooms[*j].key == "reach-workshop")
+            .collect();
+        assert_eq!(
+            workshop.len(),
+            2,
+            "the Reach Workshop flies a flag and airs a sheet"
+        );
+        // One of its cloths is out in the blow and streams west, standing out.
+        let &&(_, pivot, size) = workshop
+            .iter()
+            .max_by(|a, b| {
+                lift(kmh, level(a.1).0, sector).total_cmp(&lift(kmh, level(b.1).0, sector))
+            })
+            .unwrap();
+        let windy = lift(kmh, level(pivot).0, sector);
+        assert!(windy > 0.5, "a workshop cloth stands out: lift {windy}");
+        let end = fly_end(&panels(pivot, size, down, windy, 3.2, 0.)[PANELS - 1]);
+        assert!(
+            end.x < pivot.x - size.x * 0.75,
+            "streams west: {end} from {pivot}"
+        );
+        assert!(
+            end.y > pivot.y - size.y * 0.8,
+            "stands out, not down: {end}"
+        );
+        // The same cloth in still air hangs down beside its pole.
+        assert_eq!(lift(0., level(pivot).0, sector), 0.);
+        let limp = fly_end(&panels(pivot, size, down, 0., 3.2, 0.)[PANELS - 1]);
+        assert!(
+            limp.y < pivot.y - size.x * 0.7,
+            "hangs: {limp} from {pivot}"
+        );
+        assert!(
+            Vec2::new(limp.x - pivot.x, limp.z - pivot.z).length() < 1.,
+            "beside the pole: {limp}"
+        );
+        // A cloth with a wall close upwind stays limp in the same blow.
+        let lee = ties
+            .iter()
+            .find(|t| level(t.1).1 == 3)
+            .expect("a cloth in a building's lee");
+        assert_eq!(lift(kmh, level(lee.1).0, sector), 0.);
+        let hung = fly_end(&panels(lee.1, lee.2, down, 0., 3.2, 0.)[PANELS - 1]);
+        assert!(hung.y < lee.1.y - lee.2.x * 0.7);
+    }
 }

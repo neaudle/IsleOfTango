@@ -123,6 +123,36 @@ fn shelter_mask(p: Vec2, near: &[Footprint]) -> u32 {
     mask
 }
 
+/// Shelter for something standing tall at `p` (a flag on its pole), as a
+/// mask like the tufts' (two bits per wind sector, 0 open to 3 deep lee).
+/// Only building walls count: porch roofs are too low to steal a flag's wind.
+pub(crate) fn building_shelter(feed: &Feed, p: Vec2) -> u32 {
+    let d = &feed.data;
+    let near: Vec<Footprint> = d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.z == 0. && !r.outdoor && r.building != "outside")
+        .map(|(j, r)| {
+            let c = center(r);
+            Footprint {
+                at: Vec2::new(c.x, c.z),
+                inverse: facing(d, j).inverse(),
+                half: Vec2::new(r.width as f32, r.depth as f32) / 2.,
+                porch: None,
+            }
+        })
+        .filter(|f| f.at.distance(p) < f.radius() + LEE + 1.)
+        .collect();
+    shelter_mask(p, &near)
+}
+
+/// The shelter level (0 open to 3 deep lee) a mask gives against a wind
+/// from sector `k`.
+pub(crate) fn shelter_level(mask: u32, k: usize) -> u32 {
+    (mask >> (2 * (k % 8))) & 3
+}
+
 fn hash(x: i32, z: i32, salt: u32) -> f32 {
     let mut v = (x as u32).wrapping_mul(0x9e37_79b9)
         ^ (z as u32).wrapping_mul(0x85eb_ca6b)
