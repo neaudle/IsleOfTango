@@ -977,10 +977,25 @@ fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
         return format!("{subject} · Story camera");
     }
     if let (Some(person), Some(pose)) = (d.people.get(v.selected), f.poses.get(v.selected)) {
+        let cooking = pose
+            .chore
+            .and_then(|id| d.chores.get(id))
+            .filter(|chore| chore.kind == "cook")
+            .and_then(|chore| chore.produces.first())
+            .and_then(|output| d.items.get(output.item_id));
+        let activity = if let Some(activity) = transit_activity(feed, v.selected) {
+            activity.to_owned()
+        } else if let Some(dish) = cooking {
+            format!("Cooking {}", dish.name)
+        } else if let Some(dish) = pose.eating.and_then(|id| d.items.get(id)) {
+            format!("Eating {}", dish.name)
+        } else {
+            why::act_word(pose.act).to_owned()
+        };
         return format!(
             "{} · {}{}",
             person.name,
-            transit_activity(feed, v.selected).unwrap_or_else(|| why::act_word(pose.act)),
+            activity,
             if v.follow { " · Camera locked" } else { "" }
         );
     }

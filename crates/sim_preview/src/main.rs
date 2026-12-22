@@ -959,6 +959,19 @@ fn main() {
         ..default()
     };
     scenario::frame(&mut view, &feed);
+    if !capturing
+        && arg_after(&given, "--freight-supper").is_some()
+        && let Some(nessa) = feed.data.people.iter().position(|p| p.name == "Nessa Sill")
+    {
+        panel::select_resident(&mut view, &feed, nessa);
+        view.inspect = false;
+        view.follow = true;
+        view.roofs = false;
+        view.zoom = 38.;
+        view.span = view.zoom;
+        view.aim = location(&feed, nessa) + Vec3::Y;
+        view.focus = view.aim;
+    }
     if construction_scene.is_some()
         && let Some(site) = feed.view.construction
     {
