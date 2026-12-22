@@ -69,6 +69,28 @@ fn speed_menu(ui: &mut egui::Ui, feed: &Feed) {
     .on_hover_text("Simulation speed (keys 1 to 9)");
 }
 
+fn play_stories(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    if watch.auto {
+        if ui.button("Stop tour").on_hover_text("Keep this view and let the island run").clicked() {
+            watch.auto = false;
+        }
+    } else if ui.button(RichText::new("Play stories").color(MINT).strong())
+        .on_hover_text("Follow live events and everyday life. Starts time at 10× if paused. Back returns to your view.")
+        .clicked() {
+        watch.play_stories(v, feed);
+    }
+}
+
+fn feedback_button(ui: &mut egui::Ui, feedback: &mut feedback::Feedback) {
+    if ui
+        .button("Feedback")
+        .on_hover_text("Save a private note about this moment")
+        .clicked()
+    {
+        feedback.open();
+    }
+}
+
 fn watch_now_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     ui.menu_button("Watch now", |ui| {
         if let Some(target) = observer::watch_now::links(ui, feed) {
@@ -91,6 +113,7 @@ pub(super) fn watch_bar(
     v: &mut View,
     feed: &Feed,
     watch: &mut crate::observer::Watch,
+    feedback: &mut feedback::Feedback,
     flight: &mut crate::free_camera::Flight,
 ) {
     let f = &feed.view;
@@ -99,6 +122,7 @@ pub(super) fn watch_bar(
         back_view_button(ui, v, feed, watch);
         ui.separator();
         ui.strong(calendar(f.minute));
+        play_stories(ui, v, feed, watch);
         pause_button(ui, feed);
         speed_menu(ui, feed);
         ui.weak("?")
@@ -109,6 +133,7 @@ pub(super) fn watch_bar(
         group(ui, "WATCH");
         watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
+        feedback_button(ui, feedback);
         ambience_toggle(ui, v);
         free_camera_button(ui, flight);
     });
@@ -162,6 +187,7 @@ pub(super) fn inspect_bar(
             why::wind_label(f.weather.wind_kmh, f.bulletin_kmh),
             if f.weather.fog { "   fog" } else { "" }
         ));
+        play_stories(ui, v, feed, watch);
         pause_button(ui, feed);
         speed_menu(ui, feed);
         ui.weak("?")
@@ -193,13 +219,7 @@ pub(super) fn inspect_bar(
         ui.separator();
         free_camera_button(ui, flight);
         view_menu(ui, v, feed);
-        if ui
-            .button("Feedback")
-            .on_hover_text("Note what you saw for the developers")
-            .clicked()
-        {
-            feedback.open();
-        }
+        feedback_button(ui, feedback);
     });
 }
 

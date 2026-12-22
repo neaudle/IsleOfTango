@@ -2,6 +2,7 @@ use super::{
     home_routine::{self, Routine},
     news,
     shot::{AFTERMATH_SECONDS, Cue, MAX_AFTERMATH_SECONDS, Shot},
+    watch_now,
 };
 use crate::{
     View,
@@ -342,6 +343,9 @@ pub(super) struct Director {
     /// An ordinary home meal or bedtime shown while no live story wants the
     /// camera, with whether it was still under way at the last frame.
     routine: Option<(Routine, bool)>,
+    activity: Option<watch_now::Activity>,
+    last_activity: Option<usize>,
+    previous: Option<String>,
     /// Households shown recently (wall-clock expiry), so the camera visits
     /// different homes instead of returning to the same table.
     homes_aired: std::collections::VecDeque<(f64, usize)>,
@@ -351,6 +355,33 @@ pub(super) struct Director {
 const HOME_REST_SECONDS: f64 = 40.;
 
 impl Director {
+    pub(super) fn next(&mut self) {
+        self.episode = None;
+        self.routine = None;
+        self.activity = None;
+        self.previous = None;
+        self.shot = Shot::default();
+        self.aim = None;
+        self.pending_jump = None;
+    }
+
+    pub(super) fn target(&self) -> Option<crate::finder::Target> {
+        use crate::finder::Target;
+        if let Some(e) = &self.episode {
+            return Some(match e.subject {
+                Subject::Resident(who) if e.cue.live => Target::Resident(who),
+                _ => Target::Place(e.last_room),
+            });
+        }
+        self.routine
+            .map(|(r, _)| Target::Resident(r.who))
+            .or_else(|| self.activity.map(|a| Target::Resident(a.who)))
+    }
+
+    pub(super) fn previous(&self) -> Option<&str> {
+        self.previous.as_deref()
+    }
+
     pub fn frame(&mut self, now: f64, feed: &Feed, view: &mut View) {
         let frame = &feed.view;
         let scan = (frame.total, frame.minute);
@@ -391,20 +422,28 @@ impl Director {
         if let Some((routine, live)) = &mut self.routine {
             *live = routine.live(&feed.data, frame);
         }
+        if let Some(activity) = self.activity
+            && (!view.quiet_ui || watch_now::Activity::read(feed, activity.who) != Some(activity))
+        {
+            self.activity = None;
+            self.shot = Shot::default();
+        }
         let current = self.episode.as_ref().map(|episode| episode.cue);
         let routine_live = self.routine.is_some_and(|(_, live)| live);
         // At Max an island hour passes in a fraction of a second, so an ended
         // story gets a one-second look before a live one may take over.
         let max = frame.speed == u32::MAX;
-        let cut = self.shot.permits_cut(
-            now,
-            current.is_some_and(|cue| cue.live) || routine_live,
-            if max {
-                MAX_AFTERMATH_SECONDS
-            } else {
-                AFTERMATH_SECONDS
-            },
-        );
+        // Pause also holds the story. An explicit Next clears the current subject.
+        let cut = !(view.quiet_ui && frame.speed == 0 && self.showing())
+            && self.shot.permits_cut(
+                now,
+                current.is_some_and(|cue| cue.live) || routine_live || self.activity.is_some(),
+                if max {
+                    MAX_AFTERMATH_SECONDS
+                } else {
+                    AFTERMATH_SECONDS
+                },
+            );
         let best = self
             .candidates
             .iter()
@@ -428,17 +467,23 @@ impl Director {
                         .map_or(0, |pose| pose.end.saturating_sub(frame.minute)),
                     _ => 0,
                 };
+                let follows = self.episode.as_ref().is_some_and(|old| {
+                    event.id > old.event.id && event.parents.contains(&old.event.id)
+                });
+                // A real consequence can unfold in the same room. A duplicate cannot.
                 (cue.live
                     && fresh_scene
                     && !self.aired.iter().any(|(_, aired)| {
                         news::repeat(event, aired)
-                            || (event.system == aired.system && event.room == aired.room)
+                            || (!follows
+                                && event.system == aired.system
+                                && event.room == aired.room)
                     }))
-                .then_some((varied, cue, lasts, event))
+                .then_some((follows, varied, cue, lasts, event))
             })
-            .max_by_key(|(varied, cue, lasts, _)| {
+            .max_by_key(|(follows, varied, cue, lasts, _)| {
                 let (live, priority, id) = rank(*cue);
-                (*varied, live, priority, *lasts, id)
+                (*follows, *varied, live, priority, *lasts, id)
             });
 
         if best.is_none() && cut && current.is_some_and(|cue| !cue.live) {
@@ -447,6 +492,7 @@ impl Director {
             // drop it: the caption clears and News says the island is quiet
             // until a live story is found.
             self.episode = None;
+            self.previous = None;
             self.aim = None;
             self.pending_jump = None;
             self.frame_note.clear();
@@ -456,9 +502,15 @@ impl Director {
             self.routine = None;
         }
 
-        if let Some((_, _, _, event)) = best {
+        if let Some((follows, _, _, _, event)) = best {
+            self.previous = self
+                .episode
+                .as_ref()
+                .filter(|_| follows)
+                .map(|old| news::sentence(&feed.data, &old.event, &frame.vessels));
             // A live story outranks a quiet home routine.
             self.routine = None;
+            self.activity = None;
             self.episode = Some(Episode::new(
                 frame,
                 event,
@@ -473,6 +525,7 @@ impl Director {
         if self.episode.is_none() && self.routine.is_none() && cut {
             let recent: Vec<_> = self.homes_aired.iter().map(|(_, home)| *home).collect();
             if let Some(routine) = home_routine::pick(&feed.data, frame, &recent) {
+                self.activity = None;
                 self.routine = Some((routine, true));
                 self.homes_aired
                     .push_back((now + HOME_REST_SECONDS, routine.home));
@@ -482,9 +535,26 @@ impl Director {
             }
         }
 
+        if view.quiet_ui && cut && self.episode.is_none() && self.routine.is_none() {
+            let mut choices = watch_now::activities(feed);
+            let first = choices.next();
+            let choice = first
+                .filter(|a| Some(a.who) != self.last_activity)
+                .or_else(|| choices.find(|a| Some(a.who) != self.last_activity))
+                .or(first);
+            if let Some(activity) = choice {
+                self.activity = Some(activity);
+                self.last_activity = Some(activity.who);
+                self.shot.start(now);
+                self.aim = None;
+            }
+        }
+
         let Some(episode) = &mut self.episode else {
             if let Some((routine, live)) = self.routine {
                 self.frame_routine(feed, view, routine, live);
+            } else if let Some(activity) = self.activity {
+                self.frame_resident(feed, view, activity.who, activity.room);
             }
             return;
         };
@@ -577,9 +647,15 @@ impl Director {
             self.frame_note = "At home · the action ended".into();
             return;
         }
-        let at = location(feed, routine.who);
+        self.frame_note = "At home".into();
+        self.frame_resident(feed, view, routine.who, routine.room);
+    }
+
+    fn frame_resident(&mut self, feed: &Feed, view: &mut View, who: usize, room: usize) {
+        view.story_room = Some(room);
+        let at = location(feed, who);
         let (target, span) = if at.y > 1. {
-            (center(&feed.data.rooms[routine.room]), 38.)
+            (center(&feed.data.rooms[room]), 38.)
         } else {
             (at + Vec3::Y, 30.)
         };
@@ -587,15 +663,14 @@ impl Director {
             view.focus = target;
         }
         self.aim = Some(target);
-        self.frame_note = "At home".into();
         view.aim = target;
         view.zoom = span;
-        view.floor = usize::from(feed.data.rooms[routine.room].z > 0.);
+        view.floor = usize::from(feed.data.rooms[room].z > 0.);
     }
 
     /// Whether the broadcast has anything on screen: a story or a home routine.
     pub fn showing(&self) -> bool {
-        self.episode.is_some() || self.routine.is_some()
+        self.episode.is_some() || self.routine.is_some() || self.activity.is_some()
     }
 
     /// The home routine on screen, for captures: resident, household, kind,
@@ -623,6 +698,9 @@ impl Director {
     /// The caption's first line. An ended story names when it happened, so
     /// its headline is not read as the activity now on screen.
     pub(super) fn phase(&self) -> Option<String> {
+        if self.activity.is_some() {
+            return Some("LIVE".into());
+        }
         let Some(episode) = self.episode.as_ref() else {
             return self.routine.map(|(_, live)| {
                 if live {
@@ -642,6 +720,12 @@ impl Director {
     }
 
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
+        if let Some(activity) = self.activity {
+            return Some((
+                activity.caption(feed),
+                feed.data.people[activity.who].name.clone(),
+            ));
+        }
         let Some(episode) = self.episode.as_ref() else {
             let (routine, live) = self.routine?;
             let d = &feed.data;

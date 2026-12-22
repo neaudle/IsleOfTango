@@ -44,12 +44,16 @@ pub(crate) struct Feedback {
 
 impl Feedback {
     pub(crate) fn open(&mut self) {
+        // An abandoned empty draft should never label a later scene with an old time.
+        if self.note.trim().is_empty() && self.shot.is_none() {
+            self.note_context = None;
+        }
         self.open = true;
         self.inbox = false;
     }
 }
 
-fn view_context(feed: &Feed, view: &View, camera: &Transform) -> Value {
+fn view_context(feed: &Feed, view: &View, camera: &Transform, watch: &observer::Watch) -> Value {
     let mut camera_state = json!({
         "aim": view.aim.to_array(), "focus": view.focus.to_array(),
         "span": view.span, "zoom": view.zoom, "yaw": view.yaw, "tilt": view.tilt,
@@ -63,6 +67,7 @@ fn view_context(feed: &Feed, view: &View, camera: &Transform) -> Value {
     let resident = feed.view.poses.get(view.selected);
     let mut context = json!({
         "seed": feed.seed, "minute": feed.view.minute, "speed": feed.view.speed,
+        "watch_layout": view.quiet_ui, "on_air": watch.on_air(feed),
         "camera": camera_state, "resident": view.selected, "room": view.room, "event": view.event,
         "resident_room": resident.map(|r| r.room),
         "resident_activity": resident.map(|r| format!("{:?}", r.act)),
@@ -80,6 +85,7 @@ pub(crate) fn capture(
     mut commands: Commands,
     mut draft: ResMut<Feedback>,
     feed: Res<Feed>,
+    watch: Res<observer::Watch>,
     view: Res<View>,
     camera: Single<&Transform, With<pip::MainCam>>,
 ) {
@@ -89,7 +95,7 @@ pub(crate) fn capture(
     draft.requested = false;
     let token = rand::random::<u128>();
     draft.pending = Some((token, Instant::now()));
-    let mut context = view_context(&feed, &view, &camera);
+    let mut context = view_context(&feed, &view, &camera, &watch);
     commands.spawn(Screenshot::primary_window()).observe(
         move |event: On<ScreenshotCaptured>, mut draft: ResMut<Feedback>| {
             if draft.pending.is_none_or(|(current, _)| current != token) {
@@ -384,6 +390,7 @@ pub(crate) fn ui(
     mut contexts: EguiContexts,
     mut draft: ResMut<Feedback>,
     feed: Res<Feed>,
+    watch: Res<observer::Watch>,
     mut view: ResMut<View>,
     camera: Single<&Transform, With<pip::MainCam>>,
     mut root_cache: Local<Option<Result<PathBuf, &'static str>>>,
@@ -404,7 +411,7 @@ pub(crate) fn ui(
         draft.message = "The screenshot did not arrive. Try again or send the note alone.".into();
     }
     if draft.note_context.is_none() {
-        draft.note_context = Some(view_context(&feed, &view, &camera));
+        draft.note_context = Some(view_context(&feed, &view, &camera, &watch));
     }
     let root = root_cache.get_or_insert_with(feedback_root).clone();
     let ctx = contexts.ctx_mut()?;
@@ -470,6 +477,9 @@ pub(crate) fn ui(
                 .or(draft.note_context.as_ref())
             {
                 ui.weak(format!("Seed {} · minute {}", c["seed"], c["minute"]));
+                if let Some(headline) = c["on_air"]["headline"].as_str() {
+                    ui.label(headline);
+                }
             }
             ui.add(
                 egui::TextEdit::multiline(&mut draft.note)
@@ -507,7 +517,7 @@ pub(crate) fn ui(
                     .as_ref()
                     .map(|s| s.context.clone())
                     .or_else(|| draft.note_context.clone())
-                    .unwrap_or_else(|| view_context(&feed, &view, &camera));
+                    .unwrap_or_else(|| view_context(&feed, &view, &camera, &watch));
                 let encoded = draft
                     .shot
                     .as_ref()
@@ -564,6 +574,59 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn story_tour_keeps_the_shown_subject_in_private_feedback() {
+        let d = Directory::new();
+        let feed = Feed::at(42, 5060);
+        let mut v = View {
+            follow: true,
+            inspect: true,
+            ..Default::default()
+        };
+        let mut watch = observer::Watch::new(false);
+        watch.play_stories(&mut v, &feed);
+        assert!(v.quiet_ui && watch.auto && !v.follow && !v.inspect);
+        watch.direct(1., 1., &feed, &mut v);
+        let shown = watch.on_air(&feed).expect("a real subject around noon");
+        assert!(v.story_room.is_some());
+        let context = view_context(&feed, &v, &Transform::default(), &watch);
+        assert_eq!(context["on_air"], shown);
+        let id = publish(&d.0, "Check the action at normal zoom", &context, &[], None).unwrap();
+        watch.direct(30., 1., &feed, &mut v);
+        assert_eq!(
+            watch.on_air(&feed).unwrap(),
+            shown,
+            "a paused frame stays put"
+        );
+        watch.next_story();
+        watch.direct(31., 1., &feed, &mut v);
+        let next = watch.on_air(&feed).expect("another live subject");
+        assert!(watch.stay(&mut v, &feed));
+        assert!(!watch.auto);
+        if v.follow {
+            assert_eq!(next["target"], format!("resident:{}", v.selected));
+        } else {
+            assert_eq!(next["target"], format!("place:{}", v.room.unwrap()));
+        }
+        let saved = read_record(&d.0.join("reports").join(format!("{id}.json")), &id).unwrap();
+        assert_eq!(saved["context"]["on_air"], shown);
+        assert!(crate::navigation::back(&mut v, &feed, &mut watch));
+        assert!(crate::navigation::back(&mut v, &feed, &mut watch));
+        assert!(v.follow && v.inspect && !v.quiet_ui);
+    }
+
+    #[test]
+    fn empty_feedback_draft_reopens_at_the_new_moment() {
+        let mut draft = Feedback::default();
+        draft.note_context = Some(json!({"minute": 1}));
+        draft.open();
+        assert!(draft.note_context.is_none());
+        draft.note_context = Some(json!({"minute": 5}));
+        draft.note = "Keep this moment".into();
+        draft.open();
+        assert_eq!(draft.note_context.unwrap()["minute"], 5);
     }
 
     #[test]

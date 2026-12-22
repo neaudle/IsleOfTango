@@ -74,7 +74,10 @@ const ALLOWED_FLAGS: [(&str, usize); 6] = [
 
 /// Every command name, so an unknown one gets its own error rather than a
 /// parse failure.
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 26] = [
+    "play-stories",
+    "next-story",
+    "stay",
     "state",
     "routines",
     "find",
@@ -215,6 +218,9 @@ pub enum Routine {
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Command {
     State,
+    PlayStories,
+    NextStory,
+    Stay,
     #[serde(skip)]
     WatchNow,
     Routines,
@@ -588,6 +594,9 @@ pub fn origin(command: &Command) -> &'static str {
 fn name(command: &Command) -> &'static str {
     match command {
         Command::State => "state",
+        Command::PlayStories => "play-stories",
+        Command::NextStory => "next-story",
+        Command::Stay => "stay",
         Command::WatchNow => "watch-now",
         Command::Routines => "routines",
         Command::Find { .. } => "find",
@@ -824,6 +833,8 @@ fn state(
             "inspector": v.inspect, "finder": v.finder.open,
         },
         "auto_camera": watch.auto,
+        "watch_layout": v.quiet_ui,
+        "on_air": watch.on_air(feed),
         // Launch flags that stage scenes are refused and no command writes to
         // the simulation, so what residents do here is always their own choice.
         "behavior": "natural",
@@ -1092,6 +1103,24 @@ fn run(
         Command::State => {
             moved = false;
             Ok(state(link, feed, v, watch, staged.as_ref(), eye))
+        }
+        Command::PlayStories => {
+            if staged.is_some() || flight.active() {
+                return Err("Return to the ordinary camera first".into());
+            }
+            watch.play_stories(v, feed);
+            Ok(Value::Null)
+        }
+        Command::NextStory | Command::Stay => {
+            if !watch.auto || !v.quiet_ui {
+                return Err("Start Play stories first".into());
+            }
+            if matches!(step, Command::NextStory) {
+                watch.next_story();
+            } else if !watch.stay(v, feed) {
+                return Err("No subject on screen yet".into());
+            }
+            Ok(Value::Null)
         }
         Command::WatchNow => {
             let target = crate::observer::watch_now::first(feed)

@@ -1307,7 +1307,14 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
         });
 }
 
-fn watch_strip(ctx: &egui::Context, subject: &str, headline: &str) {
+fn watch_strip(
+    ctx: &egui::Context,
+    subject: &str,
+    headline: &str,
+    watch: &mut observer::Watch,
+    v: &mut View,
+    feed: &Feed,
+) {
     egui::TopBottomPanel::bottom("watch subject and headline")
         .frame(
             egui::Frame::new()
@@ -1322,9 +1329,9 @@ fn watch_strip(ctx: &egui::Context, subject: &str, headline: &str) {
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new("NEWS").color(GOLD).strong());
-                ui.add(egui::Label::new(headline).truncate())
-                    .on_hover_text(headline);
+                ui.label(headline);
             });
+            watch.story_controls(ui, v, feed);
         });
 }
 
@@ -1379,7 +1386,7 @@ pub fn panel(
         )
         .show(ctx, |ui| {
             if v.quiet_ui {
-                toolbar::watch_bar(ui, v, &feed, &mut watch, &mut flight);
+                toolbar::watch_bar(ui, v, &feed, &mut watch, &mut feedback, &mut flight);
             } else {
                 toolbar::inspect_bar(
                     ui,
@@ -1413,6 +1420,9 @@ pub fn panel(
             ctx,
             &subject_line(v, &feed, story_subject.as_deref()),
             &headline,
+            &mut watch,
+            v,
+            &feed,
         );
     } else {
         if v.history {

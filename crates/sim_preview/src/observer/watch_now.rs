@@ -82,57 +82,14 @@ fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
         row(target, format!("Live · {caption}"), None);
     }
 
-    // Offer one of each activity, rotating among eligible subjects every half
-    // hour of island time. Every row is still checked against the current frame.
-    let mut routines = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    for person in d.active_residents().filter(|p| p.machine.is_none()) {
-        let who = person.id;
-        let Some(pose) = frame.poses.get(who) else {
-            continue;
-        };
-        if frame.minute < pose.start || frame.minute >= pose.end {
+    for activity in activities(feed) {
+        if rooms.len() == 3 || rooms.contains(&activity.room) {
             continue;
         }
-        let kind = if frame
-            .parcels
-            .iter()
-            .any(|parcel| parcel.carrier == Some(who) && !parcel.returning)
-        {
-            0
-        } else {
-            match pose.act {
-                Act::Eat if activity::at_table(d, pose) => 1,
-                Act::Work if pose.bench.is_some() || pose.duty.is_some() => 2,
-                Act::Talk if pose.partner.is_some() => 3,
-                _ => continue,
-            }
-        };
-        routines[kind].push((who, pose.room));
-    }
-    let rotation = (frame.minute / 30) as usize;
-    for index in 0..routines.len() {
-        let kind = (rotation + index) % routines.len();
-        let candidates = &routines[kind];
-        if candidates.is_empty() || rooms.len() == 3 {
-            continue;
-        }
-        let offset = rotation % candidates.len();
-        let Some(&(who, room)) = candidates[offset..]
-            .iter()
-            .chain(&candidates[..offset])
-            .find(|(_, room)| !rooms.contains(room))
-        else {
-            continue;
-        };
-        rooms.push(room);
-        let doing = if kind == 0 {
-            format!("is carrying a parcel through {}", d.rooms[room].name)
-        } else {
-            news::doing(d, frame, who)
-        };
+        rooms.push(activity.room);
         row(
-            Target::Resident(who),
-            format!("Live · {} {doing}", d.people[who].name),
+            Target::Resident(activity.who),
+            format!("Live · {}", activity.caption(feed)),
             None,
         );
     }
@@ -147,4 +104,86 @@ fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
             Some(format!("See {} as it looks now", d.rooms[room].name)),
         );
     }
+}
+
+/// The same live choices feed both the manual menu and the story camera.
+/// Remember the start so a new shift in the same room cannot inherit a caption.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Activity {
+    pub who: usize,
+    pub room: usize,
+    start: u64,
+    kind: usize,
+}
+
+impl Activity {
+    pub fn read(feed: &Feed, who: usize) -> Option<Self> {
+        let person = feed.data.people.get(who)?;
+        let f = &feed.view;
+        let pose = f.poses.get(who)?;
+        if !person.is_active()
+            || person.machine.is_some()
+            || pose.room >= feed.data.rooms.len()
+            || !(pose.start..pose.end).contains(&f.minute)
+        {
+            return None;
+        }
+        let kind = if f
+            .parcels
+            .iter()
+            .any(|p| p.carrier == Some(who) && !p.returning)
+        {
+            0
+        } else {
+            match pose.act {
+                Act::Eat if activity::at_table(&feed.data, pose) => 1,
+                Act::Work if pose.bench.is_some() || pose.duty.is_some() => 2,
+                Act::Talk if pose.partner.is_some() => 3,
+                _ => return None,
+            }
+        };
+        Some(Self {
+            who,
+            room: pose.room,
+            start: pose.start,
+            kind,
+        })
+    }
+
+    pub fn caption(self, feed: &Feed) -> String {
+        let d = &feed.data;
+        let doing = if self.kind == 0 {
+            format!("is carrying a parcel through {}", d.rooms[self.room].name)
+        } else {
+            news::doing(d, &feed.view, self.who)
+        };
+        format!("{} {doing}", d.people[self.who].name)
+    }
+}
+
+pub(super) fn activities(feed: &Feed) -> impl Iterator<Item = Activity> {
+    let mut groups = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    for person in feed.data.active_residents() {
+        if let Some(activity) = Activity::read(feed, person.id) {
+            groups[activity.kind].push(activity);
+        }
+    }
+    let rotation = (feed.view.minute / 30) as usize;
+    let count = groups.len();
+    groups.rotate_left(rotation % count);
+    // The first round offers a different kind of action at each stop.
+    for group in &mut groups {
+        if !group.is_empty() {
+            let offset = rotation % group.len();
+            group.rotate_left(offset);
+        }
+    }
+    let rounds = groups.iter().map(Vec::len).max().unwrap_or(0);
+    (0..rounds).flat_map(move |round| {
+        groups
+            .each_ref()
+            .map(|group| group.get(round).copied())
+            .into_iter()
+            .flatten()
+    })
 }

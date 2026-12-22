@@ -129,15 +129,104 @@ impl Watch {
         self.manual_until = now + 4.;
     }
 
+    /// The tour uses the same live subjects and navigation as the player's Watch menu.
+    pub(crate) fn play_stories(&mut self, view: &mut View, feed: &Feed) {
+        navigation::jump(view, self, |v, w| {
+            v.quiet_ui = true;
+            v.ferry = None;
+            v.room = None;
+            v.follow = false;
+            v.inspect = false;
+            v.peek = None;
+            v.atlas = false;
+            v.finder.open = false;
+            w.chronicle.open = false;
+            w.news = false;
+            w.island_life.open = false;
+        });
+        self.auto = true;
+        self.broadcast_pip = false;
+        self.manual_until = 0.;
+        self.director = director::Director::default();
+        if feed.view.speed == 0 {
+            let _ = feed.input.try_send(Cmd::Rate(10));
+        }
+    }
+
+    pub(crate) fn next_story(&mut self) {
+        self.director.next();
+        self.manual_until = 0.;
+    }
+
+    pub(crate) fn stay(&mut self, view: &mut View, feed: &Feed) -> bool {
+        let Some(target) = self.director.target() else {
+            return false;
+        };
+        navigation::go(
+            view,
+            feed,
+            self,
+            crate::finder::destination(target, crate::finder::Action::Follow),
+            Source::WatchActivity,
+        );
+        self.auto = false;
+        self.director = director::Director::default();
+        true
+    }
+
+    pub(crate) fn on_air(&self, feed: &Feed) -> Option<serde_json::Value> {
+        if !self.auto {
+            return None;
+        }
+        let (headline, subject) = self.director.compact(feed)?;
+        let target = match self.director.target()? {
+            crate::finder::Target::Resident(i) => format!("resident:{i}"),
+            crate::finder::Target::Place(i) => format!("place:{i}"),
+        };
+        Some(serde_json::json!({
+            "subject": subject, "target": target, "headline": headline,
+            "event": self.director.status().map(|(id, _)| id),
+            "phase": self.director.phase(), "previous": self.director.previous(),
+        }))
+    }
+
+    pub(crate) fn story_controls(&mut self, ui: &mut egui::Ui, view: &mut View, feed: &Feed) {
+        if !self.auto {
+            return;
+        }
+        if let Some(previous) = self.director.previous() {
+            ui.weak(format!("Previously · {previous}"));
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(
+                self.director
+                    .phase()
+                    .unwrap_or_else(|| "Between stories".into()),
+            );
+            if let Some(target) = self.director.target() {
+                let label = match target {
+                    crate::finder::Target::Resident(_) => "Follow this resident",
+                    crate::finder::Target::Place(_) => "Stay here",
+                };
+                if ui.button(label).clicked() {
+                    self.stay(view, feed);
+                }
+            }
+            if ui.button("Next story").clicked() {
+                self.next_story();
+            }
+        });
+    }
+
     pub fn direct(&mut self, now: f64, alpha: f32, feed: &Feed, view: &mut View) {
         view.story_room = None;
-        let blocked = view.quiet_ui
+        let blocked = (view.quiet_ui && !self.auto)
             || view.follow
             || (self.auto && view.room.is_some())
             || view.atlas
             || view.finder.open
             || view.keyboard
-            || (view.history && view.event.is_some())
+            || (!view.quiet_ui && view.history && view.event.is_some())
             || (self.news && self.story_thread.is_some())
             || self.chronicle.open;
         if (!self.auto && !self.broadcast_pip) || blocked || now < self.manual_until {
@@ -254,6 +343,18 @@ impl Watch {
     }
 
     pub(crate) fn compact_story(&mut self, feed: &Feed, view: &View) -> (String, Option<String>) {
+        if self.auto && view.quiet_ui {
+            return self
+                .director
+                .compact(feed)
+                .map(|(headline, subject)| (headline, Some(subject)))
+                .unwrap_or_else(|| {
+                    (
+                        "Looking for activity on the island…".into(),
+                        Some("Island".into()),
+                    )
+                });
+        }
         if let Some(id) = view.event
             && let Some(event) = view
                 .story_events

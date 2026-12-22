@@ -12,7 +12,9 @@ Install stable Rust and Cargo. On Windows, you'll also need the MSVC C++ build t
 cargo run --release -p sim_preview -- 42
 ```
 
-The first build takes a while. When the window opens, press **Space** to start time. Click a resident and press **F** to follow them. The number `42` picks this version of the island; change it for a different one.
+The first build takes a while. Choose **Play stories** for a tour of the living island. It starts a paused world at 10×. **Next story** changes the scene. **Follow this resident** or **Stay here** keeps you with a person or place. Press **Backspace** to return to your previous view.
+
+For a free camera, press **Space** to start time. Click a resident and press **F** to follow them. The number `42` picks this version of the island; change it for a different one.
 
 | What you want to do | How |
 | --- | --- |
@@ -23,6 +25,8 @@ The first build takes a while. When the window opens, press **Space** to start t
 | Go back to the previous camera view | **Backspace** |
 | Stop following and close the inspector | **Escape** |
 | Move or zoom the camera | **WASD** or middle-drag to move; scroll to zoom |
+
+**Feedback** is available in either layout. With a private feedback folder configured, you can attach a marked screenshot or submit a note alone. The note includes the seed, time and current story. Check **Sent notes** for updates.
 
 Choose **Watch** for a simpler view or **Inspect** for the full controls. Neither changes the speed or who you're following. Hover over **?** for the rest of the shortcuts. Shortcuts don't fire while you type in a text box.
 
