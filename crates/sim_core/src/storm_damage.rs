@@ -206,7 +206,9 @@ impl Sim {
 
     /// The next stripped house with a sound frame that a crew can re-roof
     /// now, in room order. A house whose rafters snapped waits here until
-    /// its new frame is up.
+    /// its new frame is up. Live crews pick their house through the rebuild
+    /// stages in `storm_rebuild`; the tests use this to read the same queue.
+    #[cfg(test)]
     pub(crate) fn reroof_house(&self) -> Option<Id> {
         self.storm_job(REROOF)
     }
