@@ -263,6 +263,7 @@ impl Sim {
         self.share_harbor_account(i, j, event);
         self.mention_visitor(i, j, event);
         self.lost_found_talk(i, j, event);
+        self.inquiry_talk(i, j, event);
         if !helping {
             self.maybe_gift(i, j, event);
         }

@@ -74,6 +74,14 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    /// One step of an inquiry into missing things (`inquiry.rs`). `case` is
+    /// zero for a report or weak lead no case took up; `origin` is the claim
+    /// event the case's thread is rooted at.
+    Inquiry {
+        case: u32,
+        origin: u64,
+        step: crate::inquiry::Step,
+    },
     ShoreSwim,
     GridPower {
         site: Id,

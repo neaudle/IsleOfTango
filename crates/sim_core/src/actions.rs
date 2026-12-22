@@ -578,6 +578,7 @@ impl Sim {
             }
         }
         self.lost_found_here(i);
+        self.inquiry_here(i);
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)
         }

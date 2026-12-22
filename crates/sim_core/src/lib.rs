@@ -44,6 +44,7 @@ pub mod history;
 mod home_rooms;
 mod households;
 pub use home_rooms::{HomeRoom, RoomUse};
+pub mod inquiry;
 mod invariants;
 mod inventory;
 mod knowledge;
@@ -381,6 +382,7 @@ impl Sim {
             self.update_field_game();
             self.update_range();
             self.expire_lost_thanks();
+            self.inquiry_deadline();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);

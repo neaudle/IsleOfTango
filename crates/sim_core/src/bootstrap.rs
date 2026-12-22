@@ -708,6 +708,7 @@ impl Sim {
                 surge_incidents: Default::default(),
                 seasonal: Default::default(),
                 lost: Default::default(),
+                inquiry: Default::default(),
                 boat_assists: Default::default(),
                 kittiwake_posted_issue: None,
                 wash_house: Default::default(),

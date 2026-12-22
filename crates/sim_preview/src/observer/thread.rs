@@ -11,7 +11,8 @@ pub(super) struct StoryThread {
 }
 
 pub(super) fn can_open(event: &Event) -> bool {
-    event.system == "lost" || (relevant(event) && !event.parents.is_empty())
+    matches!(event.system.as_str(), "lost" | "inquiry")
+        || (relevant(event) && !event.parents.is_empty())
 }
 
 fn thanks_outing(event: &Event) -> Option<&sim_core::Plan> {
@@ -29,7 +30,13 @@ fn thanks_outing(event: &Event) -> Option<&sim_core::Plan> {
 fn relevant(event: &Event) -> bool {
     matches!(
         event.system.as_str(),
-        "lost" | "social" | "harbor-help" | "thanks" | "boat-assist" | sim_core::swimming::OFFER
+        "lost"
+            | "inquiry"
+            | "social"
+            | "harbor-help"
+            | "thanks"
+            | "boat-assist"
+            | sim_core::swimming::OFFER
     ) || (event.system == "potluck" && matches!(event.kind.as_str(), "invited" | "served"))
         || thanks_outing(event).is_some()
 }
@@ -105,6 +112,14 @@ pub(super) fn phase(event: &Event) -> &'static str {
             return "What happened later";
         }
         _ => {}
+    }
+    if let Payload::Inquiry { step, .. } = event.payload {
+        use sim_core::inquiry::Step;
+        return match step {
+            Step::Reported | Step::WeakLead | Step::Opened => "How it started",
+            Step::RuledOut | Step::LeftOpen => "What happened",
+            _ => "What they did",
+        };
     }
     match event.payload {
         Payload::LostFound {

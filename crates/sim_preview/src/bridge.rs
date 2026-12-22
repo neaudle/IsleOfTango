@@ -275,6 +275,8 @@ pub struct Frame {
     /// The lost thing being followed (or the last one returned), its name and
     /// where it is now.
     pub lost: Option<(sim_core::LostFind, String, sim_core::Place)>,
+    /// The inquiry under way, or the last one closed.
+    pub inquiry: Option<sim_core::inquiry::Case>,
 }
 pub struct TradeFrame {
     pub trade: sim_core::SecondTrade,
@@ -1342,6 +1344,7 @@ impl Frame {
                         .and_then(|g| Some((s.thing(g.serial)?.name, g.left, g.uses))),
                 })
                 .collect(),
+            inquiry: s.inquiry().cloned(),
             lost: s.lost_find().and_then(|l| {
                 let thing = s.thing(l.thing)?;
                 Some((l.clone(), thing.name, thing.place))

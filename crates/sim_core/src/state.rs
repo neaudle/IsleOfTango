@@ -1224,6 +1224,9 @@ pub struct State {
     pub(super) seasonal: second_trade::SeasonalTrades,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
+    /// Missing-thing reports and the inquiries they opened (`inquiry.rs`).
+    #[serde(default, skip_serializing_if = "inquiry::Inquiries::is_empty")]
+    pub(super) inquiry: inquiry::Inquiries,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boat_assists: BTreeMap<Id, BoatAssist>,
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.

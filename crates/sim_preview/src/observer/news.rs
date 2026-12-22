@@ -427,6 +427,9 @@ fn stories_for(
             ("home", "room taken") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
+            // A lone report is local; a case's steps and a weak lead are news.
+            ("inquiry", "reported missing") => Local,
+            ("inquiry", _) => Highlights,
             (sim_core::swimming::OFFER, "entered") => Local,
             (sim_core::swimming::OFFER, _) | ("clinic", "shore transfer") => Highlights,
             ("lost" | "harbor-help" | "boat-assist", _)
@@ -556,6 +559,11 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
 }
 
 pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
+    // An inquiry step says what kind of knowledge it is - a claim, a
+    // witness, a sighting or a conclusion - so a weak lead never reads as proof.
+    if let Payload::Inquiry { step, .. } = &e.payload {
+        return format!("{}: {}.", step.evidence().label(), e.detail);
+    }
     let a = d.people.get(e.actor).map_or("Someone", |p| p.name.as_str());
     let peer = e
         .peer

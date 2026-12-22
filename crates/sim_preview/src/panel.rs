@@ -285,6 +285,58 @@ fn lost_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(S
     }
 }
 
+/// How long a closed inquiry's caption stays over the people in it.
+const INQUIRY_AFTERGLOW: u64 = 240;
+
+/// The caption over the investigator of missing things, and over an owner
+/// they told: what is being looked into, what kind of evidence there is so
+/// far, and where the investigator is going next. Only people who have
+/// spoken are named; the witnesses still to be asked are not.
+fn inquiry_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(String, String)> {
+    use sim_core::inquiry::CaseEnd;
+    let case = f.inquiry.as_ref()?;
+    let who = |j: usize| d.people[j].name.as_str();
+    let fresh = case.closed_at == 0 || f.minute < case.closed_at + INQUIRY_AFTERGLOW;
+    if !fresh {
+        return None;
+    }
+    if case.investigator == i {
+        let things = case
+            .reports
+            .iter()
+            .map(|r| format!("{}'s {}", who(r.owner), r.what))
+            .collect::<Vec<_>>()
+            .join(" and ");
+        let witnesses: usize = case.reports.iter().map(|r| r.statements.len()).sum();
+        let seen = case.reports.iter().filter(|r| r.seen.is_some()).count();
+        let load = format!(
+            "Looking into {things}\n{} claims · {witnesses} witness · {seen} seen",
+            case.reports.len()
+        );
+        let leg = match case.end {
+            Some(CaseEnd::RuledOut) => "Ruled out: each was left behind".to_string(),
+            Some(CaseEnd::LeftOpen) => "Left open: nobody blamed".to_string(),
+            None => match case.sites_left().next() {
+                Some(site) if f.poses[i].room == site => {
+                    format!("Looking round the {}", d.rooms[site].name)
+                }
+                Some(site) => format!("Next: the {}", d.rooms[site].name),
+                None => "Asking who sat at those tables".to_string(),
+            },
+        };
+        return Some((load, leg));
+    }
+    let r = case.reports.iter().find(|r| r.owner == i && r.told)?;
+    let by = r.statements.first().map_or_else(
+        || who(case.investigator).to_string(),
+        |&(w, _)| who(w).to_string(),
+    );
+    Some((
+        format!("Told their {} was left behind", r.what),
+        format!("{by} saw it · not taken"),
+    ))
+}
+
 fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     let area = p.clip_rect().shrink(8.);
     let padding = egui::vec2(8., 5.);
@@ -1949,7 +2001,8 @@ pub fn panel(
                     })
                     .flatten()
             })
-            .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
+            .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten())
+            .or_else(|| show_lost.then(|| inquiry_caption(d, f, i)).flatten());
         let marked =
             caption.is_some() || assist.is_some() || (clinic_caption.is_some() && v.span < 120.);
         if let Some((load, leg)) = caption {

@@ -591,6 +591,10 @@ impl Sim {
             out.provider = "lost and found";
             out.add(Need::Purpose, act, to, score, peer);
         }
+        if let Some((act, to, score, peer)) = self.inquiry_offer(i) {
+            out.provider = crate::inquiry::INQUIRY;
+            out.add(Need::Purpose, act, to, score, peer);
+        }
         if let Some(account) = self.harbor_repair_offer(i) {
             out.provider = "harbor account";
             out.add(

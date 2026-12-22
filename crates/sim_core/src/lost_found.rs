@@ -400,6 +400,9 @@ impl Sim {
     fn close_lost(&mut self, end: FindEnd) {
         let now = self.s.clock.now;
         if let Some(mut f) = self.s.lost.open.take() {
+            if end != FindEnd::Gone {
+                self.lost_thing_home(f.thing);
+            }
             f.stage = FindStage::Closed(end);
             f.closed_at = now;
             self.s.lost.last = Some(f);
@@ -422,6 +425,7 @@ impl Sim {
         let now = self.s.clock.now;
         if self.s.lost.open.is_some()
             || now < self.s.lost.quiet_until
+            || self.keeps_hold(i)
             || self.s.data.people[i].machine.is_some()
             || !self.venue_ok(room)
         {
@@ -507,7 +511,8 @@ impl Sim {
             self.who(i),
             self.s.data.rooms[room].name
         );
-        self.log_lost(i, None, FindMoment::LeftBehind, note, None);
+        let left = self.log_lost(i, None, FindMoment::LeftBehind, note, None);
+        self.note_left_behind(f.thing, i, room, left);
     }
 
     /// After any action, what the resident standing here can see of the lost
