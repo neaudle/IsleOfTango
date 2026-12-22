@@ -2,6 +2,7 @@ mod activity;
 mod air_service;
 mod ambient;
 mod args;
+mod asset_watch;
 mod boat;
 mod bridge;
 mod cast;
@@ -274,8 +275,14 @@ fn main() {
             sim_doctor::scenario::spec::Arm::Intervention
         };
         let asked = arg_after(&given, "--minute").and_then(|m| m.parse::<u64>().ok());
+        // A scenario is required world data: Preview never fills a gap in it
+        // with made-up state, unlike a missing model (see `asset_watch`).
         scenario::open(path, arm, asked).unwrap_or_else(|why| {
             eprintln!("{why}");
+            eprintln!(
+                "Preview did not open: the scenario world could not be built. Fix the file, \
+                 or open the last playable island without it: cargo run -p sim_preview -- 42"
+            );
             std::process::exit(2);
         })
     });
@@ -1164,6 +1171,8 @@ fn main() {
             auto_create_primary_context: false,
             ..default()
         })
+        // After egui, which owns the pass the placeholder notice draws in.
+        .add_plugins(asset_watch::AssetWatchPlugin)
         .add_systems(Startup, air_service::build)
         .add_systems(Update, air_service::update)
         .add_systems(

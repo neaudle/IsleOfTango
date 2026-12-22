@@ -363,6 +363,9 @@ impl Mailbox {
             reply["images"] = json!(images);
             reply["scene"] = json!("island-preview");
         }
+        if let Some(faults) = result.get("asset_faults") {
+            reply["asset_faults"] = faults.clone();
+        }
         if state.is_object() {
             // Enough to compare a windowless frame with a windowed one of the
             // same seed, minute and camera, and to see the clock move.

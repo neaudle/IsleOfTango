@@ -700,6 +700,17 @@ impl Link {
     }
 
     fn send(&mut self, reply: &Value) {
+        // Broken model files go to Runner once each, with the next reply.
+        let faults = crate::asset_watch::take_reports();
+        let with_faults;
+        let reply = if faults.is_empty() || !reply.is_object() {
+            reply
+        } else {
+            let mut copy = reply.clone();
+            copy["asset_faults"] = json!(faults);
+            with_faults = copy;
+            &with_faults
+        };
         if let Some(mailbox) = &mut self.mailbox {
             mailbox.reply(&self.session.build, reply);
             return;

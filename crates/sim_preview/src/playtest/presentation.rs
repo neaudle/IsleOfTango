@@ -139,7 +139,9 @@ fn watch_ready(
     mut state: ResMut<Windowless>,
     real: Res<Time<Real>>,
     server: Res<AssetServer>,
-    scenes: Query<&SceneRoot>,
+    // A model given up on (broken or stuck) shows a placeholder instead and
+    // must not hold the opening back.
+    scenes: Query<&SceneRoot, Without<crate::asset_watch::GaveUp>>,
     ui: Query<&bevy_egui::EguiRenderOutput, With<bevy_egui::PrimaryEguiContext>>,
     main: Query<&Camera, With<pip::MainCam>>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,

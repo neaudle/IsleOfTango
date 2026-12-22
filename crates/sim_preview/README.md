@@ -14,7 +14,7 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 | Ground, water, weather | `terrain.rs`, `water.rs` (+`water.wgsl`) | `streams.rs`, `falls.rs`, `surf.rs`, `ambient.rs`, `clouds.rs` (+`clouds.wgsl`), `flora.rs`, `wind_grass.rs`, `wildlife.rs`, `wild.rs` |
 | Buildings and settlements | `interior.rs`, `exterior.rs` | `roof_cutaway.rs`, `room_cutaway.rs`, `landmark.rs`, `infra.rs`, `ruins.rs` (quarry, airstrip and coastal ruins at named landmarks) |
 | Shared events | `cookout.rs`, `field_game.rs`, `table_game.rs` | |
-| Third-party and project models | `kenney.rs`, `cc0.rs`, `assets/LICENSES.md` | `tango_models.rs` (test-only GLB size checks) |
+| Third-party and project models | `kenney.rs`, `cc0.rs`, `assets/LICENSES.md` | `tango_models.rs` (GLB size checks and the documented sizes), `asset_watch.rs` (a missing, corrupt or stuck model becomes a pink placeholder of its size while Preview carries on; reported once to Runner as `asset_faults`; fixture: `scripts/asset-fault-fixture.py`) |
 | Driving an isolated window from a playtest harness | `playtest.rs` (`--playtest TOKEN --playtest-build SHA`, JSON lines on stdin) | `free_camera.rs`, `navigation.rs`, `finder.rs`; fixture: `scripts/playtest-session.py` |
 | App wiring, options, look | `args.rs`, `style.rs` | `speed_keys.rs`, `feedback.rs`, `main.rs`, `scene.rs`, `panel.rs` (large; search them, don't read them whole) |
 
