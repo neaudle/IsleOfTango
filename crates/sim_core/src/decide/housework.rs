@@ -281,6 +281,9 @@ impl Sim {
                             continue;
                         }
                     }
+                    if self.retail_open(room) == Some(false) {
+                        continue;
+                    }
                     if data.rooms[room].key == "bay-market"
                         && self.sill_pottage(i).is_some()
                         && let Some(salt) = self.alder_salt_needed(i)
@@ -298,9 +301,10 @@ impl Sim {
                         }) else {
                             continue;
                         };
-                        if matches!(data.rooms[room].key.as_str(), "bay-market" | "alder-pantry")
-                            && (self.specialty_shop_open(room) == Some(false)
-                                || !self.market_has_wanted(room, &list))
+                        if matches!(
+                            data.rooms[room].key.as_str(),
+                            "bay-market" | "alder-pantry" | "reach-co-op-shop"
+                        ) && !self.market_has_wanted(room, &list)
                         {
                             continue;
                         }

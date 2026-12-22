@@ -288,7 +288,7 @@ impl Sim {
         let Some(shelf) = self.shelf(here) else {
             return "found the shop shut".into();
         };
-        if self.specialty_shop_open(here) == Some(false) {
+        if self.retail_open(here) == Some(false) {
             return format!("found {} shut", self.s.data.rooms[here].name);
         }
         let mut list = self.shopping_list(i);

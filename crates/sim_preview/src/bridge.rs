@@ -258,6 +258,7 @@ pub struct Frame {
     pub seats: Vec<usize>,
     pub stock: Vec<usize>,
     pub specialty_shops: Vec<(Id, bool)>,
+    pub staffed_retail: Vec<(Id, Id)>,
     pub resources: Vec<sim_core::ResourceStock>,
     /// Actual named boats, not decorative hulls placed by the renderer.
     pub vessels: Vec<sim_core::ThingRecord>,
@@ -1336,7 +1337,11 @@ impl Frame {
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
-                .filter_map(|room| s.specialty_shop_open(room).map(|open| (room, open)))
+                .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
+                .collect(),
+            staffed_retail: (0..s.state().data.rooms.len())
+                .filter(|&room| s.retail_open(room) == Some(true))
+                .filter_map(|room| s.shop_worker(room).map(|worker| (room, worker)))
                 .collect(),
             resources: s.state().resources.clone(),
             bay_apron: s.bay_apron_status(),

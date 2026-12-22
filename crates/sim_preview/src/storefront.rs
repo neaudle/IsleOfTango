@@ -3,11 +3,15 @@
 //! pose). Open, its window shutters fold away, an "open" flag flies from a pole
 //! by the porch and its stall or sawhorses stand out front. Shut, the shutters
 //! cover every window, the flag comes down and the street front is bare.
-//! Bay specialty shops and the Reach café use the kernel’s service state.
+//! Staffed retail, Bay specialty shops and the Reach café use kernel service state.
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
 use bevy::{light::NotShadowCaster, prelude::*};
+use bevy_egui::{EguiContexts, egui};
 use sim_core::{Act, Availability, Content, ServiceReason};
 use std::collections::HashSet;
+
+#[derive(Component)]
+pub struct StorefrontLabel(usize);
 
 #[derive(Component, Clone, Copy)]
 pub enum Sign {
@@ -253,6 +257,10 @@ pub fn build(
             foot.mul_transform(
                 Transform::from_xyz(0., POLE / 2., 0.).with_scale(Vec3::new(0.14, POLE, 0.14)),
             ),
+        ));
+        commands.spawn((
+            StorefrontLabel(j),
+            foot.mul_transform(Transform::from_xyz(0., POLE + 0.25, 0.)),
         ));
         let cloth = if role == Role::Shop {
             &shop_flag
@@ -523,6 +531,120 @@ pub fn show(
     }
 }
 
+fn label_text(data: &Content, frame: &Frame, room: usize, open: bool) -> String {
+    let building = &data.rooms[room].building;
+    if open {
+        let worker = if frame.specialty_shops.iter().any(|&(id, _)| id == room) {
+            frame
+                .staffed_retail
+                .iter()
+                .find(|&&(id, _)| id == room)
+                .map(|&(_, worker)| worker)
+        } else {
+            frame
+                .poses
+                .iter()
+                .enumerate()
+                .filter(|(_, pose)| {
+                    let here = &data.rooms[pose.room];
+                    !here.outdoor
+                        && here.building == *building
+                        && matches!(pose.act, Act::Work | Act::Assist)
+                })
+                .min_by_key(|&(_, pose)| (pose.room != room, pose.act != Act::Work))
+                .map(|(worker, _)| worker)
+        };
+        return worker.map_or_else(
+            || {
+                if data.rooms[room].key == "bay-market" {
+                    "Self-service".into()
+                } else {
+                    "Open".into()
+                }
+            },
+            |worker| {
+                let pose = &frame.poses[worker];
+                let duty = pose.duty.map_or(
+                    if pose.act == Act::Assist {
+                        "Helping"
+                    } else {
+                        "Working"
+                    },
+                    |duty| data.duties[duty].name.as_str(),
+                );
+                format!("{} · {duty}", data.people[worker].name)
+            },
+        );
+    }
+    let opening = if data.rooms[room].key == "bay-market" {
+        Some(sim_core::BAY_MARKET_HOURS.start)
+    } else {
+        data.active_residents()
+            .filter(|p| {
+                p.machine.is_none()
+                    && !data.rooms[p.job].outdoor
+                    && data.rooms[p.job].building == *building
+            })
+            .map(|p| data.work_schedule(p.id, false))
+            .filter(|&(_, minutes)| minutes > 0)
+            .map(|(minute, _)| minute)
+            .min()
+    };
+    opening.map_or_else(
+        || "Shut".into(),
+        |minute| format!("Shut · Usually opens {:02}:{:02}", minute / 60, minute % 60),
+    )
+}
+
+pub fn labels(
+    mut contexts: EguiContexts,
+    feed: Res<Feed>,
+    view: Res<crate::View>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+    anchors: Query<(&StorefrontLabel, &GlobalTransform)>,
+) -> Result {
+    if view.span > 160. {
+        return Ok(());
+    }
+    let open = open(&feed.data, &feed.view);
+    let (camera, transform) = *camera;
+    let ctx = contexts.ctx_mut()?;
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Background,
+        egui::Id::new("storefront-labels"),
+    ));
+    let mut candidates: Vec<_> = anchors
+        .iter()
+        .filter_map(|(label, anchor)| {
+            let at = anchor.translation();
+            let point = camera.world_to_viewport(transform, at).ok()?;
+            Some((
+                label.0,
+                egui::pos2(point.x, point.y),
+                at.distance_squared(view.focus),
+            ))
+        })
+        .collect();
+    candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
+    let mut drawn: Vec<egui::Rect> = Vec::new();
+    for (room, point, _) in candidates {
+        let text = label_text(&feed.data, &feed.view, room, open[room]);
+        let galley =
+            painter.layout_no_wrap(text, egui::FontId::proportional(13.), egui::Color32::WHITE);
+        let origin = point - egui::vec2(galley.size().x / 2., galley.size().y);
+        let rect = egui::Rect::from_min_size(origin, galley.size()).expand(4.);
+        if !ctx.content_rect().contains_rect(rect)
+            || drawn.iter().any(|other| other.intersects(rect))
+        {
+            continue;
+        }
+        painter.rect_filled(rect, 4., egui::Color32::from_black_alpha(220));
+        painter.galley(origin, galley, egui::Color32::WHITE);
+        drawn.push(rect);
+    }
+    Ok(())
+}
+
 /// Over one ordinary day, the island's shops and workshops are seen both
 /// open and shut, and more of them are open in the late morning than at
 /// three in the morning.
@@ -533,6 +655,7 @@ fn trades_open_by_day_and_shut_by_night() {
     let mut sim = Sim::new(42, VILLAGE);
     let day = 2 * 1440;
     let mut seen_open = HashSet::new();
+    let mut coop_staffed = false;
     let mut seen_shut = HashSet::new();
     let (mut night, mut morning) = (0, 0);
     for half_hour in 0..48 {
@@ -540,24 +663,63 @@ fn trades_open_by_day_and_shut_by_night() {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
-        let open = open(d, &frame);
+        let opened = open(d, &frame);
+        let coop = d
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-co-op-shop")
+            .unwrap();
+        assert_eq!(opened[coop], sim.retail_open(coop).unwrap());
+        let label = label_text(d, &frame, coop, opened[coop]);
+        if let Some(worker) = sim.shop_worker(coop) {
+            if !coop_staffed {
+                let (state, mut residents) = sim.snapshot();
+                for person in d.active_residents().filter(|person| person.job == coop) {
+                    let resident = &mut residents[person.id];
+                    if resident.room == coop && matches!(resident.act, Act::Work | Act::Assist) {
+                        resident.act = Act::Wait;
+                        resident.duty = None;
+                    }
+                }
+                let unstaffed = Sim::restore(state, residents).unwrap();
+                let control = Frame::read(&unstaffed, 0);
+                assert_eq!(unstaffed.retail_open(coop), Some(false));
+                let control_open = open(&unstaffed.state().data, &control)[coop];
+                assert!(!control_open);
+                assert!(label_text(d, &control, coop, control_open).starts_with("Shut"));
+            }
+            coop_staffed = true;
+            assert!(label.starts_with(&d.people[worker].name));
+            if let Some(duty) = frame.poses[worker].duty {
+                assert!(label.ends_with(&d.duties[duty].name));
+            }
+        } else {
+            assert!(label.starts_with("Shut · Usually opens "));
+        }
+        if half_hour == 6 {
+            assert!(!opened[coop]);
+        }
         for j in 0..d.rooms.len() {
             if !trade(Role::of(d, j)) {
                 continue;
             }
-            if open[j] {
+            if opened[j] {
                 seen_open.insert(j);
             } else {
                 seen_shut.insert(j);
             }
         }
-        let count = open.iter().filter(|&&o| o).count();
+        let count = opened.iter().filter(|&&o| o).count();
         match half_hour {
             6 => night = count,
             22 => morning = count,
             _ => {}
         }
     }
+    assert!(
+        coop_staffed,
+        "the co-op never opened during an ordinary weekday"
+    );
     let both = seen_open.intersection(&seen_shut).count();
     assert!(
         both >= 3,

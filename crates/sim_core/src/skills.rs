@@ -187,12 +187,17 @@ impl Sim {
     /// begins and how much of the day it keeps them. Content names the shifts
     /// in `content/craft/`. The third entry describes free days.
     pub fn workday(&self, i: Id) -> (u64, u64) {
-        let data = &self.s.data;
+        self.s.data.work_schedule(i, self.free_day())
+    }
+}
+
+impl Content {
+    pub fn work_schedule(&self, i: Id, off: bool) -> (u64, u64) {
+        let data = self;
         if data.people[i].born_at.is_some() {
             return (0, 0);
         }
         let hours = data.people[i].hours;
-        let off = self.free_day();
         let shift = if hours == [0; 3] {
             let key = if off { "off" } else { "day" };
             data.hours.iter().find(|s| s.key == key)
@@ -206,6 +211,9 @@ impl Sim {
         };
         shift.map(|s| (s.open, s.minutes)).unwrap_or((480, 480))
     }
+}
+
+impl Sim {
     /// The level a resident's skill has settled at, from one to ten.
     pub fn skill_level(&self, i: Id, domain: Domain) -> u32 {
         let points = self.get(i).practice[domain.index()] as u64 * SPEND_PER_MINUTE;

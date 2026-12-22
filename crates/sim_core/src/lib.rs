@@ -25,6 +25,7 @@ mod decide;
 mod duties;
 pub mod ecology;
 mod economy;
+pub use economy::BAY_MARKET_HOURS;
 mod errands;
 mod events;
 mod fabric;

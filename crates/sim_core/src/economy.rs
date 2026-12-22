@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const BAY_MARKET_HOURS: std::ops::Range<Minute> = 420..1140;
+pub const BAY_MARKET_HOURS: std::ops::Range<Minute> = 420..1140;
 
 /// Pay is counted in tenths of a unit per hour worked, so 600 accrued
 /// (tenths times minutes) is one whole unit in the purse.
@@ -78,10 +78,25 @@ impl Sim {
         Some(if self.s.data.rooms[room].key == "bay-market" {
             BAY_MARKET_HOURS.contains(&(self.s.clock.now % 1440))
         } else {
-            self.present[room]
-                .iter()
-                .any(|&i| self.staffing_shop(i, room))
+            self.shop_worker(room).is_some()
         })
+    }
+
+    /// Retail at the co-op needs a worker. Its reserve meal counter has its
+    /// own availability rules so a hungry resident can still use the fallback.
+    pub fn retail_open(&self, room: Id) -> Option<bool> {
+        if self.s.data.rooms[room].key == "reach-co-op-shop" {
+            return Some(self.shop_worker(room).is_some());
+        }
+        self.specialty_shop_open(room)
+    }
+
+    pub fn shop_worker(&self, room: Id) -> Option<Id> {
+        self.present[room]
+            .iter()
+            .copied()
+            .filter(|&i| self.staffing_shop(i, room))
+            .min_by_key(|&i| (self.get(i).act != Work, i))
     }
 
     /// The last unit on the market shelf costs one more than the usual price.

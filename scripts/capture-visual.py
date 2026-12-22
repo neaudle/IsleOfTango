@@ -338,6 +338,8 @@ SCENES = {
     "service-ferry-interrupted": (42, 721, ["--service-availability", "interrupted", "--capture-room", "reach-harbor"], "room.png"),
     "movement-crowd-cafe": (42, 0, ["--movement-crowd", "cafe", "--capture-room", "reach-cafe"], "room.png"),
     "movement-crowd-ferry": (42, 0, ["--movement-crowd", "ferry", "--capture-town", "40", "370", "80"], "town.png"),
+    "reach-co-op-storefront-day": (42, 3540, ["--capture-building", "reach-co-op-shop", "0", "95"], "town.png"),
+    "reach-co-op-storefront-night": (42, 3060, ["--capture-building", "reach-co-op-shop", "0", "95"], "town.png"),
     "reach-co-op-pantry": (42, 4770, ["--capture-room", "reach-co-op-shop"], "room.png"),
     "bay-market-pantry": (42, 4770, ["--capture-room", "bay-market"], "room.png"),
     "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),
