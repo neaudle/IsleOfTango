@@ -1359,6 +1359,7 @@ impl Sim {
         self.note_snow_company(i, &plan);
         if plan.act == Sleep {
             self.note_storm_sleep(i);
+            self.note_bed_shortage(i);
             self.note_first_night(i);
         }
         if plan.act == Eat {

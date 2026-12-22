@@ -43,6 +43,7 @@ mod harbor_news;
 pub mod history;
 mod home_rooms;
 mod households;
+mod housing_pressure;
 pub use home_rooms::{HomeRoom, RoomUse};
 pub mod inquiry;
 mod invariants;

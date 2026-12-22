@@ -1217,6 +1217,8 @@ pub struct State {
     pub(super) visit_pins: BTreeMap<u64, Event>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(super) room_move_decided: BTreeSet<Id>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) bed_shortages: BTreeMap<Id, housing_pressure::BedShortage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) room_claim: Option<room_move::RoomClaim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

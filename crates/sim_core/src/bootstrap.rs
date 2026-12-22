@@ -707,6 +707,7 @@ impl Sim {
                 returns: Default::default(),
                 visit_pins: Default::default(),
                 room_move_decided: Default::default(),
+                bed_shortages: Default::default(),
                 room_claim: None,
                 settling: None,
                 surge: None,

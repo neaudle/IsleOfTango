@@ -104,6 +104,7 @@ impl Sim {
         }
         s.validate_freight(&agents)?;
         s.validate_parcels(&agents)?;
+        s.validate_bed_shortages()?;
         s.potluck.validate(&s.data, s.clock.now)?;
         s.birthdays.validate(&s.data, s.clock.now)?;
         s.validate_families(&agents)?;
