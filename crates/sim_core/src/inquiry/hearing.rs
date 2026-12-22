@@ -523,25 +523,13 @@ impl Sim {
             if now + walk + SET_OUT_BEFORE < due.at {
                 return false;
             }
-            let note = format!(
-                "{} set out for the {} to take the mainland boat, as the hearing on day {} had decided",
-                self.who_is(i),
-                self.s.data.rooms[harbor].name,
-                e.ruled_at / 1440
-            );
-            let ev = self.log_outcome(
-                e.case,
-                e.origin,
-                i,
-                None,
-                Step::SetOut,
-                note.clone(),
-                vec![Cause::new(e.ruling, Why::Follows).who(i)],
-            );
-            self.remember(i, ev, note);
-            let x = &mut self.s.inquiry.exiles[n];
-            x.set_out_for = Some(due.at);
-            x.set_out = ev;
+            // After a missed boat they went back to wait for the next one:
+            // the case keeps its one set-out and they simply head down again.
+            if e.missed > 0 {
+                self.s.inquiry.exiles[n].set_out_for = Some(due.at);
+            } else {
+                self.log_set_out(i, n, &e, harbor, due.at);
+            }
         }
         let Some(t) = self.s.inquiry.exiles[n].set_out_for else {
             return false;
@@ -557,6 +545,29 @@ impl Sim {
         }
         // At the harbour, the boat in and still waiting: handled above.
         false
+    }
+
+    /// The exile's one set-out for the boat, logged under the case.
+    fn log_set_out(&mut self, i: Id, n: usize, e: &Exile, harbor: Id, boat: Minute) {
+        let note = format!(
+            "{} set out for the {} to take the mainland boat, as the hearing on day {} had decided",
+            self.who_is(i),
+            self.s.data.rooms[harbor].name,
+            e.ruled_at / 1440
+        );
+        let ev = self.log_outcome(
+            e.case,
+            e.origin,
+            i,
+            None,
+            Step::SetOut,
+            note.clone(),
+            vec![Cause::new(e.ruling, Why::Follows).who(i)],
+        );
+        self.remember(i, ev, note);
+        let x = &mut self.s.inquiry.exiles[n];
+        x.set_out_for = Some(boat);
+        x.set_out = ev;
     }
 
     /// Boarding: the resident leaves the roster for good. Their home, their
