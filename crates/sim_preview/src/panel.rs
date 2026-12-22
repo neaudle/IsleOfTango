@@ -2906,6 +2906,29 @@ if let Some(stock) = &f.cold_stores[j] {
         ui.label(line);
     }
 }
+// The sim's own reading of each appliance: the same feeder state that lights
+// the windows and keeps the fridge cold, never a separate Preview flag.
+if let Some(home) = f.home_appliances.get(d.household_room(j)).and_then(Option::as_ref) {
+    let load: u32 = home.iter().map(|r| r.watts).sum();
+    ui.label(format!(
+        "Home supply · {} · drawing {load} W",
+        f.reach_power.home_service().label()
+    ));
+    for r in home {
+        let line = format!("{} · {} · {}", r.appliance.label(), r.running.label(), r.why);
+        match r.running {
+            sim_core::power::Running::Disconnected | sim_core::power::Running::LoadShed => {
+                ui.colored_label(GOLD, line);
+            }
+            sim_core::power::Running::Operating => {
+                ui.colored_label(MINT, line);
+            }
+            sim_core::power::Running::Idle => {
+                ui.label(line);
+            }
+        }
+    }
+}
 observations::power(ui, feed, j);
 feeder_record(ui, v, feed, watch, j);
 place_account(ui, feed, j, v.selected);

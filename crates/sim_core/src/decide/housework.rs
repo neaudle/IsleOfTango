@@ -32,6 +32,7 @@ impl Sim {
         if let Some(t) = &a.task {
             let kind = data.chores[t.chore].kind.as_str();
             if (kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
+                && (kind != "cook" || self.stove_live(t.room))
                 && (!crate::building_care::is_care(kind) || self.care_wanted(i, kind))
                 && now < t.started + STALE
                 && minute < CHORE_END
@@ -89,9 +90,11 @@ impl Sim {
                         && matches!(minute / 60, 13..=19)
                         && self.sill_supper_delay(i).is_some();
                     let wanted = (members * 2).saturating_sub(ready);
-                    // Nobody cooks under a dripping roof; the counter feeds them.
+                    // Nobody cooks under a dripping roof or on a Reach stove
+                    // the feeder cannot supply; the counter feeds them.
                     if wanted == 0
                         || self.stove_dripping(home)
+                        || !self.stove_live(home)
                         || up.dishes >= 12
                         || !self.can_supply(home, c)
                         || (!substitute

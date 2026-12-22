@@ -55,7 +55,8 @@ impl Sim {
         if r.outdoor {
             self.weather().celsius
         } else {
-            r.temperature
+            // A Reach home without its heater drifts towards the weather.
+            self.chilled_home_temperature(j, r.temperature)
         }
     }
 }

@@ -275,6 +275,11 @@ impl Sim {
             }
             return self.fail_chore(i, k, "nothing there needs it now", None);
         }
+        // The supply dropped on the way home: a pot already started stays
+        // in the task for when the stove is live again.
+        if chore.kind == "cook" && !self.stove_live(here) {
+            return self.fail_chore(i, k, "the stove has no power", None);
+        }
         // Taking up what was broken off.
         if let Some(t) = self.get(i).task.clone()
             && t.chore == k
@@ -588,6 +593,11 @@ impl Sim {
     /// The minutes running for a chore are cut short (a conversation takes
     /// the resident): what was done is kept, the objects stay in the hands.
     pub(super) fn break_off(&mut self, i: Id) {
+        self.break_off_because(i, None);
+    }
+
+    /// As `break_off`, naming what cut the chore short in its record.
+    pub(super) fn break_off_because(&mut self, i: Id, reason: Option<&str>) {
         let now = self.s.clock.now;
         let a = self.edit(i);
         let Some(k) = a.chore_run.take() else {
@@ -620,6 +630,10 @@ impl Sim {
                 "{} broke off {} after {done} of {} minutes",
                 self.s.data.people[i].name, c.verb, c.minutes
             )
+        };
+        let note = match reason {
+            Some(reason) => format!("{note}: {reason}"),
+            None => note,
         };
         self.log_chore(i, k, ChoreStage::Broken, done, with, note);
     }

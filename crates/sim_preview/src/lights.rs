@@ -239,10 +239,17 @@ pub(crate) fn shine(
         .as_ref()
         .map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
     for (glow, mut vis, light, inward, full, pane) in &mut panes {
+        // A Reach home's lamps share the Workshop feeder with its fridge.
+        let service = |j: usize| {
+            if f.home_circuit.get(j).copied().unwrap_or(false) {
+                f.reach_power.home_service()
+            } else {
+                f.reach_power.room_service(&feed.data.rooms[j].key)
+            }
+        };
         let dim = match *glow {
             Glow::Occupied(room) | Glow::PublicEntry(Some(room)) => {
-                f.reach_power.room_service(&feed.data.rooms[room].key)
-                    == sim_core::power::Service::Reduced
+                service(room) == sim_core::power::Service::Reduced
             }
             _ => false,
         };
@@ -254,7 +261,7 @@ pub(crate) fn shine(
             }
         }
         let on = match glow {
-            Glow::Occupied(j) => awake[*j] && f.reach_power.room_powered(&feed.data.rooms[*j].key),
+            Glow::Occupied(j) => awake[*j] && service(*j) != sim_core::power::Service::Unavailable,
             Glow::GridPilot(room) => room.map_or_else(
                 || f.reach_power.supply() > 0,
                 |j| f.reach_power.room_powered(&feed.data.rooms[j].key),

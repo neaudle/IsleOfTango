@@ -1,8 +1,10 @@
 //! Reach's isolated grid. Fuel is measured in load-minutes. An isolated
 //! workshop feeder leaves the café's range and cold store on the generator.
 
+mod appliances;
 mod range_mount;
 mod repair;
+pub use appliances::{Appliance, HEAT_BELOW, HOME_COOL, Reading, Running};
 pub use range_mount::{RANGE_SCENE_MINUTE, RangeRepair};
 pub(super) use repair::{PART, SPARES};
 
@@ -49,6 +51,9 @@ pub struct Grid {
     cafe_warmth: Minute,
     #[serde(default)]
     home_warmth: Minute,
+    /// Minutes of heat Reach homes have lost to a heater without supply.
+    #[serde(default)]
+    home_chill: Minute,
     #[serde(default)]
     pub(super) cafe_warm_age: Minute,
     #[serde(default)]
@@ -74,6 +79,7 @@ impl Default for Grid {
             fuel: TANK,
             cafe_warmth: 0,
             home_warmth: 0,
+            home_chill: 0,
             cafe_warm_age: 0,
             repair: Default::default(),
             fault_at: repair::ordinary_fault_minute(),
@@ -203,6 +209,8 @@ fn settle_temperature(warmth: &mut Minute, powered: bool, elapsed: Minute) -> Mi
 impl Sim {
     pub(super) fn settle_refrigeration(&mut self, previous: Minute) {
         let elapsed = self.s.clock.now - previous;
+        let heated = self.homes_heated();
+        appliances::settle_chill(&mut self.s.power.home_chill, heated, elapsed);
         let grid = &mut self.s.power;
         let cafe_powered = grid.room_powered(CAFE);
         let homes_powered = grid.room_powered(WORKSHOP);
@@ -337,6 +345,7 @@ impl Sim {
             || (workshop_before == Service::Normal && workshop_after != Service::Normal)
         {
             self.replace_unpowered_duties();
+            self.stop_unpowered_stoves();
         }
     }
 

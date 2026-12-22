@@ -135,6 +135,10 @@ pub struct Frame {
     /// Each open-ground line's walkers so far, by `Content::crossings` index.
     pub(crate) crossing_choices: Vec<crossings::Choices>,
     pub cold_stores: Vec<Option<Vec<String>>>,
+    /// Rooms in Reach homes, whose lamps hang off the Workshop feeder.
+    pub home_circuit: Vec<bool>,
+    /// Each Reach home hall's appliances as the sim reads them now.
+    pub home_appliances: Vec<Option<Vec<sim_core::power::Reading>>>,
     pub ferry_launch: sim_core::ferry_parts::Launch,
     pub reach_power: sim_core::power::Grid,
     pub wastewater: sim_core::wastewater::Branch,
@@ -1016,6 +1020,16 @@ impl Frame {
                             })
                             .collect(),
                     )
+                })
+                .collect(),
+            home_circuit: (0..s.state().data.rooms.len())
+                .map(|room| s.on_home_circuit(room))
+                .collect(),
+            home_appliances: (0..s.state().data.rooms.len())
+                .map(|room| {
+                    (s.state().data.household_room(room) == room)
+                        .then(|| s.home_appliances(room))
+                        .flatten()
                 })
                 .collect(),
             ferry_launch: s.state().ferry_launch.clone(),
