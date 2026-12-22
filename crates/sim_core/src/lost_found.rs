@@ -182,6 +182,11 @@ impl LostAndFound {
     pub(super) fn is_empty(&self) -> bool {
         self.open.is_none() && self.last.is_none() && self.quiet_until == 0 && self.thanks.is_none()
     }
+
+    /// The find still being asked about, if any.
+    pub(super) fn open_find(&self) -> Option<&LostFind> {
+        self.open.as_ref()
+    }
 }
 
 impl Sim {

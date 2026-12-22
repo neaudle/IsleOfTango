@@ -510,13 +510,7 @@ impl Sim {
     /// Who, other than its owner, has a reported thing in hand, if it is not
     /// a find still being asked about in the ordinary lost-and-found.
     fn holder_of(&self, r: &Report) -> Option<Id> {
-        if self
-            .s
-            .lost
-            .open
-            .as_ref()
-            .is_some_and(|f| f.thing == r.thing)
-        {
+        if self.s.lost.open_find().is_some_and(|f| f.thing == r.thing) {
             return None;
         }
         match self.thing(r.thing)?.place {
