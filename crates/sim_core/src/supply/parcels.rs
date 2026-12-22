@@ -30,7 +30,7 @@ impl State {
     pub(crate) fn validate_parcels(&self, agents: &[Agent]) -> Result<(), String> {
         let mut claims = BTreeSet::new();
         let mut addresses = BTreeSet::new();
-        for order in &self.orders {
+        for (index, order) in self.orders.iter().enumerate() {
             let Some(parcel) = order.parcel else { continue };
             let valid_address = self.data.people.get(parcel.recipient).is_some()
                 && self
@@ -51,6 +51,12 @@ impl State {
                     .is_some_and(|item| item.key == SHOP_GOOD)
                 && order.asked <= parcel.dispatched
                 && parcel.dispatched <= self.clock.now;
+            if !valid_address {
+                return Err(format!(
+                    "invalid household parcel order {}: address or dispatch time",
+                    index + 1
+                ));
+            }
             let valid_load = if order.filled.is_some() {
                 order.batch == 0 && order.reserved.is_none() && order.carrier.is_none()
             } else {
@@ -83,8 +89,22 @@ impl State {
                             })
                     })
             };
-            if !valid_address || !valid_load {
-                return Err("invalid household parcel order".into());
+            if !valid_load {
+                let wrapper = order
+                    .reserved
+                    .and_then(|id| self.things.iter().find(|thing| thing.serial == id));
+                return Err(format!(
+                    "invalid household parcel order {}: batch {}, filled {:?}, carrier {:?}, \
+                     wrapper {:?}, wrapper place {:?}, wrapper owner {:?}, returning {}",
+                    index + 1,
+                    order.batch,
+                    order.filled,
+                    order.carrier,
+                    order.reserved,
+                    wrapper.map(|thing| thing.place),
+                    wrapper.map(|thing| thing.owner),
+                    parcel.returning,
+                ));
             }
         }
         Ok(())
