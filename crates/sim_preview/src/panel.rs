@@ -3859,8 +3859,8 @@ fn cart_order_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, order: &sim_cor
     let mut events: Vec<_> = feed.view.events.iter().filter(|e| {
         matches!(e.payload, sim_core::Payload::Freight { order: id, .. }
             | sim_core::Payload::Supply { order: id, .. } if id == order.order || id == order.supplier_order)
-    }).filter(|e| matches!(e.kind.as_str(), "ask" | "carry" | "deliver" | "shift" | "loading"
-        | "drive" | "delayed" | "cancelled" | "join" | "in-use")).collect();
+    }).filter(|e| matches!(e.kind.as_str(), "ask" | "made" | "short" | "carry" | "deliver" | "shift"
+        | "loading" | "drive" | "delayed" | "cancelled" | "join" | "in-use")).collect();
     events.sort_by_key(|e| e.id);
     egui::ScrollArea::vertical()
         .id_salt("cart-order-steps")

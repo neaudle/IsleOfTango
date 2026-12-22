@@ -54,6 +54,10 @@ impl Sim {
         if self.s.data.field_workplace(work, job) {
             return self.harvest(i, job);
         }
+        // A commissioned part owed to another workshop comes before stock work.
+        if self.make_commission_wheelset(i, work) {
+            return;
+        }
         // Steel repairs still use the bench shift. Basalt leaves with the road crew at dispatch.
         if !self.finish_forge_repair(i, work)
             && !self.maintain(i, work)
@@ -406,9 +410,10 @@ impl Sim {
             .enumerate()
             .find(|(_, r)| r.work == work && r.field.is_some())?;
         let stock = &self.s.resources[id];
-        let craft = self.s.data.recipes.iter().any(|recipe| {
-            recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
-        });
+        let craft = self.commission_wheelset_ready(work)
+            || self.s.data.recipes.iter().any(|recipe| {
+                recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
+            });
         let repair = self.road_work(work).is_some();
         // A pile reserved for the cutters' return cannot occupy a haul shift.
         let haul = r.service.is_none() && self.haul_available(id) > 0;
@@ -729,11 +734,12 @@ impl Sim {
     /// Whether this resident has anything to make where they work: the same
     /// read of the bench the work itself is scored on.
     pub(super) fn craft_ready(&self, who: Option<Id>, work: Id) -> bool {
-        self.s.data.recipes.iter().any(|recipe| {
-            recipe.work_room == work
-                && who.is_none_or(|i| self.may_make(i, recipe))
-                && self.recipe_ready(recipe)
-        })
+        self.commission_wheelset_ready(work)
+            || self.s.data.recipes.iter().any(|recipe| {
+                recipe.work_room == work
+                    && who.is_none_or(|i| self.may_make(i, recipe))
+                    && self.recipe_ready(recipe)
+            })
     }
     /// The job at this resident's own bench that cannot be worked for want of
     /// one material: the first recipe they are allowed to make there that has

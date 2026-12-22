@@ -437,27 +437,33 @@ fn main() {
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
     } else if cart_scene.is_some() || cart_shot.is_some() {
-        let mut sim = if cart_scene == Some("freight-cancelled")
-            || cart_shot == Some("freight-cancelled")
-        {
-            sim_core::Sim::cart_freight_cancellation_scene(seed).unwrap_or_else(|| {
-                eprintln!("Wheelset loading was not reached before minute 2880");
-                std::process::exit(2);
-            })
-        } else if cart_scene.is_some_and(|scene| scene.starts_with("freight"))
-            || cart_shot.is_some_and(|stage| stage.starts_with("freight-"))
-        {
-            sim_core::Sim::cart_freight_scene(seed, cart_scene == Some("freight-missing-wheelset"))
-        } else if cart_scene.is_some_and(|scene| matches!(scene, "habit" | "habit-control"))
-            || cart_shot.is_some_and(|stage| stage.starts_with("habit-"))
-        {
-            sim_core::Sim::cart_method_scene(seed, cart_scene == Some("habit-control"))
-        } else {
-            sim_core::Sim::cart_assembly_scene(
-                seed,
-                cart_scene == Some("missing-wheelset") || cart_shot == Some("blocked"),
-            )
-        };
+        let mut sim =
+            if cart_scene == Some("freight-cancelled") || cart_shot == Some("freight-cancelled") {
+                sim_core::Sim::cart_freight_cancellation_scene(seed).unwrap_or_else(|| {
+                    eprintln!("Wheelset loading was not reached before minute 2880");
+                    std::process::exit(2);
+                })
+            } else if cart_scene.is_some_and(|scene| scene.starts_with("freight"))
+                || cart_shot.is_some_and(|stage| stage.starts_with("freight-"))
+            {
+                // The control keeps the same order but leaves the Cooperative without cable.
+                sim_core::Sim::cart_freight_scene(
+                    seed,
+                    matches!(
+                        cart_scene,
+                        Some("freight-missing-cable" | "freight-missing-wheelset")
+                    ),
+                )
+            } else if cart_scene.is_some_and(|scene| matches!(scene, "habit" | "habit-control"))
+                || cart_shot.is_some_and(|stage| stage.starts_with("habit-"))
+            {
+                sim_core::Sim::cart_method_scene(seed, cart_scene == Some("habit-control"))
+            } else {
+                sim_core::Sim::cart_assembly_scene(
+                    seed,
+                    cart_scene == Some("missing-wheelset") || cart_shot == Some("blocked"),
+                )
+            };
         if let Some(stage) = cart_shot {
             let mut found = false;
             for at in minute.max(sim.state().clock.now)..2880 {

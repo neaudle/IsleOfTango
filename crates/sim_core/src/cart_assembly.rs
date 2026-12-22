@@ -20,7 +20,20 @@ pub(crate) struct Commission {
     cart: Option<u32>,
     used: bool,
     events: Vec<Event>,
+    /// Who made the wheelset at the Cooperative bench, and when. Older saves
+    /// opened with a stocked wheelset and have no maker.
+    #[serde(default)]
+    made: Option<(Id, Minute)>,
+    /// The day the Cooperative last reported it could not make the wheelset.
+    #[serde(default)]
+    short_day: Option<u64>,
 }
+
+/// What the Cooperative bench uses up to make one commission wheelset: the
+/// axle and rim bands are drawn from salvaged cable in its store.
+const WHEELSET_INPUTS: [(&str, usize); 1] = [("salvaged-cable", 6)];
+/// A drum of cable already hauled to the Cooperative before the order opens.
+const OPENING_CABLE_KG: usize = 12;
 
 pub const COMMISSION_NAME: &str = "Basalt crew hand cart";
 
@@ -198,8 +211,11 @@ impl Sim {
         })
     }
 
-    /// The Cooperative opens its dispatch cabinet after the morning bench shift begins.
-    pub fn cart_freight_scene(seed: u64, missing_wheels: bool) -> Self {
+    /// The Workshop orders a wheelset that the Cooperative has yet to make.
+    /// Its first bench shift turns stored cable into the wheelset; dispatch
+    /// opens at 11:00. `missing_input` opens the same order with no cable in
+    /// the Cooperative store and none waiting at the relay yard's salvage pile.
+    pub fn cart_freight_scene(seed: u64, missing_input: bool) -> Self {
         let (mut state, mut agents) = Self::cart_assembly_scene(seed, true).snapshot();
         let [inspector, fitter] = state.cart_assembly.unwrap();
         let st = Stations::find(&state.data).unwrap();
@@ -221,30 +237,21 @@ impl Sim {
         };
         let collector = worker(depot, &[]);
         let driver = worker(st.shop, &[inspector, fitter]);
+        // Not made yet: the Cooperative bench replaces this placeholder serial
+        // with the serial of the wheelset it makes.
         let wheelset = state.thing_next - 1;
         let part = state.data.item_id(WHEELS).unwrap();
-        let cabinet = state
-            .data
-            .containers
-            .iter()
-            .position(|c| c.key == "reach-fishery-cabinet")
-            .unwrap();
-        if !missing_wheels {
-            state.things.push(ThingRecord {
-                serial: wheelset,
-                kind: state.data.implement_kind(),
-                item: Some(part),
-                name: state.data.items[part].name.clone(),
-                left: state.data.items[part].uses as i32,
-                defects: vec![],
-                place: Place::Stored(cabinet),
-                user: None,
-                owner: Owner::Workplace(st.shop),
-                loan: None,
-                handler: None,
-                refit: None,
-                garment_mended: false,
-            });
+        for (key, _) in WHEELSET_INPUTS {
+            if let Some(r) = state.data.resources.iter().position(|r| r.key == key) {
+                let stock = &mut state.resources[r];
+                if missing_input {
+                    stock.stored = 0;
+                    stock.gathered = 0;
+                    stock.source = 0;
+                } else {
+                    stock.stored = stock.stored.max(OPENING_CABLE_KG);
+                }
+            }
         }
         let supplier_order = state.orders.len();
         for (from, to) in [(supplier, depot), (depot, st.shop)] {
@@ -273,6 +280,8 @@ impl Sim {
             cart: None,
             used: false,
             events: vec![],
+            made: None,
+            short_day: None,
         });
         // Start the named crew on shift, with dispatch opening after bench work starts.
         for (i, room, end) in [(collector, depot, 11 * 60), (driver, st.shop, 482)] {
@@ -283,12 +292,11 @@ impl Sim {
             a.end = end;
         }
         let mut sim = Self::restore(state, agents).expect("valid Reach freight commission");
-        let request = if missing_wheels {
-            "ordered a wheelset for the basalt crew’s hand cart. The Cooperative has none in stock"
-        } else {
-            "ordered a wheelset for the basalt crew’s hand cart. The Cooperative dispatch opens at 11:00"
-        };
-        sim.cart_order_news(fitter, "ask", request.into());
+        sim.cart_order_news(
+            fitter,
+            "ask",
+            "ordered a wheelset for the basalt crew’s hand cart. The Cooperative will make it at its bench; dispatch opens at 11:00".into(),
+        );
         sim
     }
 
@@ -336,6 +344,139 @@ impl Sim {
             peer: None,
             score: 0,
         })
+    }
+
+    /// The Cooperative still owes the order its wheelset: nothing has been made,
+    /// collected or fitted yet.
+    fn wheelset_owed(&self, work: Id) -> bool {
+        self.s.cart_freight.as_ref().is_some_and(|c| {
+            let source = &self.s.orders[c.supplier_order];
+            source.depot == work
+                && source.filled.is_none()
+                && c.cart.is_none()
+                && c.made.is_none()
+                && self.thing(c.wheelset).is_none()
+        })
+    }
+
+    /// Each wheelset input the Cooperative store cannot spare, with what it
+    /// holds and what the bench needs. The store keeps its daily use back, the
+    /// same margin the Cooperative's own recipes leave.
+    fn wheelset_shortfall(&self) -> Vec<(Id, usize, usize)> {
+        WHEELSET_INPUTS
+            .iter()
+            .filter_map(|&(key, kg)| {
+                let r = self.s.data.resources.iter().position(|r| r.key == key)?;
+                let stored = self.s.resources[r].stored;
+                (stored < kg + self.s.data.resources[r].daily_use).then_some((r, stored, kg))
+            })
+            .collect()
+    }
+
+    /// A Cooperative bench shift can make the owed wheelset now.
+    pub(super) fn commission_wheelset_ready(&self, work: Id) -> bool {
+        self.wheelset_owed(work) && self.wheelset_shortfall().is_empty()
+    }
+
+    fn shortfall_words(&self, short: &[(Id, usize, usize)]) -> String {
+        short
+            .iter()
+            .map(|&(r, stored, kg)| {
+                format!(
+                    "{} (the store has {stored} kg; the wheelset takes {kg} kg)",
+                    self.s.data.resources[r].name
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" and ")
+    }
+
+    /// At the end of a Cooperative shift, the worker makes the commissioned
+    /// wheelset from the store's cable and shelves it in the dispatch cabinet,
+    /// or reports once a day which input is missing. Returns whether the shift
+    /// went on the wheelset.
+    pub(super) fn make_commission_wheelset(&mut self, i: Id, work: Id) -> bool {
+        if !self.wheelset_owed(work) {
+            return false;
+        }
+        let short = self.wheelset_shortfall();
+        let today = self.s.clock.now / 1440;
+        if !short.is_empty() {
+            if self.s.cart_freight.as_ref().unwrap().short_day != Some(today) {
+                self.s.cart_freight.as_mut().unwrap().short_day = Some(today);
+                let detail = format!(
+                    "could not make the Workshop’s wheelset: short of {}. The repair bench stays waiting",
+                    self.shortfall_words(&short)
+                );
+                self.supplier_news(i, "short", detail);
+            }
+            return false;
+        }
+        let Some((part, cabinet, shop)) = (|| {
+            let data = &self.s.data;
+            Some((
+                data.item_id(WHEELS)?,
+                data.containers
+                    .iter()
+                    .position(|c| c.key == "reach-fishery-cabinet")?,
+                Stations::find(data)?.shop,
+            ))
+        })() else {
+            return false;
+        };
+        let mut used = Vec::new();
+        for (key, kg) in WHEELSET_INPUTS {
+            if let Some(r) = self.s.data.resources.iter().position(|r| r.key == key) {
+                self.s.resources[r].stored -= kg;
+                used.push(format!("{kg} kg of {}", self.s.data.resources[r].name));
+            }
+        }
+        let serial = self.spawn_object(part, Owner::Workplace(shop), Place::Stored(cabinet));
+        let name = self.s.data.people[i].name.clone();
+        self.log_object_made(
+            i,
+            serial,
+            format!("{name} made the Workshop’s cart wheelset at the Cooperative"),
+        );
+        let now = self.s.clock.now;
+        let c = self.s.cart_freight.as_mut().unwrap();
+        c.wheelset = serial;
+        c.made = Some((i, now));
+        let opening = c.opening;
+        let dispatch = if now < opening {
+            " It waits in the dispatch cabinet until 11:00"
+        } else {
+            " It is in the dispatch cabinet for the Harbor collector"
+        };
+        self.supplier_news(
+            i,
+            "made",
+            format!(
+                "made the Workshop’s cart wheelset from {}.{dispatch}",
+                used.join(" and ")
+            ),
+        );
+        true
+    }
+
+    /// News about the Cooperative's leg of the commission, filed under its order.
+    fn supplier_news(&mut self, i: Id, kind: &str, detail: String) {
+        if let Some(c) = &self.s.cart_freight {
+            let line = self.s.orders[c.supplier_order];
+            self.log(
+                i,
+                "cart-assembly",
+                kind,
+                None,
+                detail,
+                Payload::Freight {
+                    order: c.supplier_order as u64 + 1,
+                    to: line.station,
+                },
+                vec![],
+            );
+            self.pin_cart_freight_event();
+        }
     }
 
     pub(super) fn cart_order_news(&mut self, i: Id, kind: &str, detail: String) {
@@ -408,6 +549,14 @@ impl Sim {
         let line = self.s.orders[c.workshop_order];
         let st = Stations::find(&self.s.data)?;
         let fitter = &self.s.data.people[c.fitter].name;
+        let maker = c.made.map(|(who, at)| {
+            format!(
+                "{} made it at the Cooperative bench at {:02}:{:02}. ",
+                self.s.data.people[who].name,
+                at % 1440 / 60,
+                at % 60
+            )
+        });
         let (status, waiting) = if c.used {
             (
                 "The basalt crew is hauling stone with the finished hand cart.".into(),
@@ -418,11 +567,17 @@ impl Sim {
         } else if let Some(wheel) = self.thing(c.wheelset) {
             match wheel.place {
                 Place::Stored(_) if self.s.clock.now < c.opening => (
-                    "The wheelset is at the Cooperative. Dispatch opens at 11:00.".into(),
+                    format!(
+                        "{}The wheelset is in the Cooperative dispatch cabinet. Dispatch opens at 11:00.",
+                        maker.unwrap_or_default()
+                    ),
                     true,
                 ),
                 Place::Stored(_) if source.filled.is_none() => (
-                    "The wheelset is at the Cooperative awaiting collection.".into(),
+                    format!(
+                        "{}The wheelset is at the Cooperative awaiting collection.",
+                        maker.unwrap_or_default()
+                    ),
                     true,
                 ),
                 Place::Stored(_) if line.filled.is_none() => (
@@ -452,7 +607,22 @@ impl Sim {
                 ),
             }
         } else {
-            ("The Cooperative has no wheelset to send.".into(), true)
+            let short = self.wheelset_shortfall();
+            if short.is_empty() {
+                (
+                    "The Cooperative will make the wheelset from stored cable at its next bench shift."
+                        .into(),
+                    true,
+                )
+            } else {
+                (
+                    format!(
+                        "The Cooperative cannot make the wheelset: it is short of {}.",
+                        self.shortfall_words(&short)
+                    ),
+                    true,
+                )
+            }
         };
         let status = if waiting {
             format!("{status} {fitter} is waiting to fit it at the repair bench.")
@@ -1116,13 +1286,43 @@ fn cart_commission_uses_both_parts_and_survives_resume() {
 #[test]
 fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
     let (mut state, agents) = Sim::cart_freight_scene(42, false).snapshot();
-    let commission = state.cart_freight.clone().unwrap();
+    let placeholder = state.cart_freight.clone().unwrap();
     state.freight_truck_unavailable = true;
     let mut sim = Sim::restore(state, agents).unwrap();
     let st = Stations::find(&sim.s.data).unwrap();
+    // Nothing exists until a Cooperative shift makes it from stored cable.
+    assert!(sim.thing(placeholder.wheelset).is_none());
+    let cable = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "salvaged-cable")
+        .unwrap();
+    let before = sim.s.resources[cable].stored;
+    while sim.s.cart_freight.as_ref().unwrap().made.is_none() {
+        assert!(
+            sim.s.clock.now < 1440,
+            "the Cooperative never made the wheelset"
+        );
+        sim.advance(sim.s.clock.now + 1);
+    }
+    let commission = sim.s.cart_freight.clone().unwrap();
+    let (maker, _) = commission.made.unwrap();
+    assert_eq!(
+        sim.s.data.rooms[sim.s.data.people[maker].job].key,
+        "reach-cooperative"
+    );
+    assert!(sim.s.resources[cable].stored <= before - WHEELSET_INPUTS[0].1);
     let wheel = sim.thing(commission.wheelset).unwrap();
     assert!(
         matches!(wheel.place, Place::Stored(c) if sim.s.data.containers[c].room == Some(sim.s.orders[commission.supplier_order].depot))
+    );
+    assert!(
+        sim.s
+            .events
+            .iter()
+            .any(|e| e.kind == "made" && e.actor == maker && e.system == "cart-assembly")
     );
     let order = commission.workshop_order as u64 + 1;
     let delayed = |sim: &Sim| {
@@ -1171,8 +1371,33 @@ fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
             .count(),
         1
     );
+    // Same order with no cable at the Cooperative: no wheelset appears, the
+    // Cooperative says why, and the repair bench keeps waiting.
     let mut control = Sim::cart_freight_scene(42, true);
     control.advance(2880);
+    assert!(control.s.cart_freight.as_ref().unwrap().made.is_none());
+    assert!(
+        !control
+            .things()
+            .iter()
+            .any(|r| r.item == control.s.data.item_id(WHEELS))
+    );
+    assert!(
+        control
+            .cart_freight_events()
+            .iter()
+            .any(|e| e.kind == "short"
+                && e.detail.contains("salvaged cable")
+                && control.s.data.rooms[control.s.data.people[e.actor].job].key
+                    == "reach-cooperative")
+    );
+    assert!(
+        control
+            .cart_freight()
+            .unwrap()
+            .status
+            .contains("short of salvaged cable")
+    );
     assert!(control.cart_assembly_shortage().is_some());
     assert!(control.s.orders[commission.supplier_order].filled.is_none());
     assert!(control.s.orders[commission.workshop_order].filled.is_none());
