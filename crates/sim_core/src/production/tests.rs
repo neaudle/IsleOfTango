@@ -540,10 +540,31 @@ fn forge(stock: usize, pile: usize, open: bool) -> (Sim, Id, [Id; 3]) {
         .unwrap()
         .id;
     // Keep the forge focused on the recipe whose material request is under test.
-    sim.s
+    // `clear_stored_tools` below empties every shelf on the island, not just
+    // the forge's, so without this every bench that makes things from steel
+    // or driftwood (the ferry yard's saw, the market's ladle, the infirmary's
+    // lint basket and more) would want to restock at the same moment. Steel
+    // and driftwood are one shared store, so whichever of those shifts ended
+    // first after the smith's delivery took the 7 kg. The tongs then waited
+    // past midnight, when the day's use left the store short again. Which
+    // shift won depended on schedule details far from the forge, which is why
+    // this scenario failed and passed as unrelated routines changed.
+    let tongs_inputs: Vec<Id> = sim
+        .s
         .data
         .recipes
-        .retain(|recipe| recipe.work_room != forge || recipe.key == "tongs");
+        .iter()
+        .find(|recipe| recipe.key == "tongs")
+        .map(|recipe| recipe.inputs.iter().map(|i| i.resource_id).collect())
+        .unwrap();
+    sim.s.data.recipes.retain(|recipe| {
+        recipe.key == "tongs"
+            || (recipe.work_room != forge
+                && !recipe
+                    .inputs
+                    .iter()
+                    .any(|input| tongs_inputs.contains(&input.resource_id)))
+    });
     sim.advance(540);
     // A forge with a shelf full of finished tools has no deferred job to ask
     // after, so the scenario's shelf starts empty.

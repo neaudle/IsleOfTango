@@ -643,6 +643,10 @@ impl Sim {
         if self.s.data.resources[resource].key == "basalt" {
             return false;
         }
+        if store && self.patch_would_starve_bench(i, work, resource) {
+            // The road waits for a later shift; this one makes the tool.
+            return false;
+        }
         let stock = &mut self.s.resources[resource];
         if store {
             stock.stored -= REPAIR_KG;
@@ -651,6 +655,29 @@ impl Sim {
         }
         self.apply_road_patch(i, id, resource, store);
         true
+    }
+
+    /// Whether spending a patch's worth of `resource` from the store would
+    /// leave a tool this resident could make at their bench right now short.
+    /// When a smith has just carried steel back for the tongs, that steel is
+    /// meant for the tongs: patching first would leave the store short again,
+    /// and the day's use at midnight would undo the trip. With an ordinary
+    /// store (hundreds of kilograms) this never holds, so road repairs keep
+    /// their usual pace.
+    fn patch_would_starve_bench(&self, i: Id, work: Id, resource: Id) -> bool {
+        let stored = self.s.resources[resource].stored;
+        let keep = self.s.data.resources[resource]
+            .daily_use
+            .saturating_add(self.commission_reserve(resource));
+        self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work
+                && self.may_make(i, recipe)
+                && self.recipe_ready(recipe)
+                && recipe.inputs.iter().any(|input| {
+                    input.resource_id == resource
+                        && stored < input.kg.saturating_add(keep).saturating_add(REPAIR_KG)
+                })
+        })
     }
 
     fn apply_road_patch(&mut self, i: Id, id: Id, resource: Id, store: bool) {

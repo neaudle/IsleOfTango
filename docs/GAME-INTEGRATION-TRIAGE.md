@@ -1,5 +1,17 @@
 # Game integration triage
 
+## Recurring forge, neighbourly and Reach month failures (through `3fb55f8`)
+
+This section uses the integration batches from `23b8341` (the last fully green batch) to
+`3fb55f8`. It reads only failure names and panic lines. A batch counts here only if
+its `sim_core` or `sim_doctor` executable actually ran.
+
+| Exact test | Last pass → first fail | Since then | Finding |
+| --- | --- | --- | --- |
+| `sim_core` lib `production::tests::a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand` | `cc84971` → `72ce51f` | Failed in almost every batch, but passed again at `fcd06f0` and `dcb8658`. Panic: `tests.rs:693`, "the forge must finish the requested tongs by the end of the next workday". | It flips between batches, so no single commit caused it. The 7 kg the smith carries back is in one shared steel store, and two things could spend it before the tongs: **(1)** the fixture's `clear_stored_tools` empties every shelf on the island. About 40 steel recipes at other benches (the ferry yard, Market, radio, infirmary, council, meadow and kelp shed) then become ready together, and whichever of those shifts ended first took the steel. **(2)** At the forge, `maintain` runs before `craft_at`, and reclaimed steel is the forge's road-patch material. A worn Bay road could take 2 kg and leave the tongs short. Either way, the midnight daily use then left the store short for good. The earlier explanation for `72ce51f` (snow at home) doesn't fit, because the cold snap starts on day 5 and this scenario ends by day 2. Fixed: the fixture now drops other benches' recipes that use the tongs' inputs. In the sim, `maintain` skips a store-paid patch when it would leave a ready tool short (`patch_would_starve_bench`). An ordinary store of hundreds of kilograms never meets that condition. No assertion changed. **Pending in Validation**: the named probe was deferred while compiling (exit 75). |
+| `sim_core` lib `neighbourly::tests::icons_call_on_households_in_an_ordinary_run` | never passed before → first run `3513569` | Failed through `b51785d`/`fcd06f0` (and the broken `5955035` build), then passed in every full batch from `bc7c6e5` onward except those. It passed at `3fb55f8`. | No change made. Panic was `neighbourly.rs:482`, "no Icon called at a door in five days". This follows seed-42 drift. Validation should confirm it on the pushed commit. |
+| `sim_doctor` evaluation `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | chronic since before `1d019a1` | Kettle Reach at `3fb55f8`: peak hunger 853, 178 unmet meals, mean hunger 147. | Not traced here, because month runs can't fit in a Game attempt. Continue from [Locating the later increase](#locating-the-later-increase) with `crates/sim_doctor/examples/reach_hunger_trace.rs` on the exact pushed commit. |
+
 ## Missed salt load verification
 
 Validation passed `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order`
