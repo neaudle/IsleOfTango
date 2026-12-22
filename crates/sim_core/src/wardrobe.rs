@@ -90,7 +90,7 @@ pub fn misfit(person: &Person, body: &Body, garment: &Garment) -> Option<String>
 impl Sim {
     pub(super) fn rain_exposed(&self, room: Id) -> bool {
         let room = &self.s.data.rooms[room];
-        room.outdoor || room.building == "outside"
+        (room.outdoor || room.building == "outside") && room.key != "kitt-ferry"
     }
 
     fn owns_usable_gear(&self, i: Id, serial: u32) -> bool {

@@ -1778,6 +1778,33 @@ pub fn panel(
                 ));
             }
         }
+        if r.key == "kitt-ferry"
+            && v.span <= 220.
+            && let Some(at) = project(p + Vec3::Y * 7.)
+        {
+            use sim_core::Availability;
+            let crossing = match f.kittiwake_crossing {
+                Availability::Available => "Crossing open".into(),
+                Availability::Queueable { .. } => "Full boats · wait for space".into(),
+                Availability::Unavailable(reason) => reason.describe(d),
+                Availability::Unknown => "Crossing status unavailable".into(),
+            };
+            let outlook = f.kittiwake_outlook_kmh.map_or_else(
+                || "No current wind outlook".into(),
+                |wind| format!("Posted wind outlook · {wind} km/h"),
+            );
+            label(&painter, at, &crossing, MINT);
+            label(&painter, at + egui::vec2(0., 19.), &outlook, C::WHITE);
+            if let Some(passenger) = f.poses.iter().position(|pose| pose.ferry_lookout_waiting) {
+                let name = &d.people[passenger].name;
+                label(
+                    &painter,
+                    at + egui::vec2(0., 38.),
+                    &format!("{name} is waiting to board"),
+                    C::WHITE,
+                );
+            }
+        }
         if r.key == "kitt-weather-hut"
             && v.span <= 220.
             && let Some(at) = project(p + Vec3::Y * 15.)

@@ -454,3 +454,53 @@ fn beer_hall_requires_staff_and_spends_stock_on_shared_supper() {
         e.actor == second && e.peer == Some(first) && e.room == hall && e.kind == "shared supper"
     }));
 }
+
+#[test]
+fn kittiwake_lookout_checks_a_live_crossing_and_leaves_when_wind_stops_it() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let ferry = room(&sim.s.data, "kitt-ferry");
+    let landing = room(&sim.s.data, "kitt-landing");
+    let pier = sim.s.data.rooms[ferry].parent;
+    let passenger = sim
+        .active_residents()
+        .find(|p| p.machine.is_none() && sim.s.data.can_enter(p.id, pier))
+        .unwrap()
+        .id;
+    relocate(&mut sim, passenger, ferry);
+    let trip = Plan {
+        why: None,
+        packed: None,
+        errand: None,
+        chore: None,
+        visit: None,
+        act: Personal,
+        to: pier,
+        peer: None,
+        score: 1,
+    };
+    let service = sim.s.data.rooms[ferry].ferry.as_mut().unwrap();
+    service.max_wind_kmh = 100;
+    let (state, agents) = sim.snapshot();
+    let mut unposted = Sim::restore(state.clone(), agents.clone()).unwrap();
+    unposted.run_plan(passenger, trip.clone());
+    assert_eq!(unposted.get(passenger).act, Travel);
+    assert_eq!(unposted.get(passenger).target, pier);
+
+    sim.s.kittiwake_posted_issue = Some(sim.bulletin_issued());
+    sim.run_plan(passenger, trip.clone());
+    assert_eq!(sim.get(passenger).act, Wait);
+    assert_eq!(sim.get(passenger).crowd_wait.unwrap().next, pier);
+    assert!(!sim.rain_exposed(ferry));
+
+    let mut stopped = Sim::restore(state, agents).unwrap();
+    stopped.s.kittiwake_posted_issue = Some(stopped.bulletin_issued());
+    assert!(stopped.weather().wind_kmh > 0);
+    stopped.s.data.rooms[ferry]
+        .ferry
+        .as_mut()
+        .unwrap()
+        .max_wind_kmh = 0;
+    stopped.run_plan(passenger, trip);
+    assert_eq!(stopped.get(passenger).act, Travel);
+    assert_eq!(stopped.get(passenger).target, landing);
+}

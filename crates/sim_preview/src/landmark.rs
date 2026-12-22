@@ -483,6 +483,56 @@ pub fn build(
             &coping,
         );
     }
+    if let Some((j, room)) = d
+        .rooms
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.key == "kitt-ferry")
+    {
+        let center = center(room);
+        let foot = center.with_y(
+            crate::terrain::surface(ground, center.x as f64, center.z as f64).max(0.) as f32,
+        );
+        let w = room.width as f32;
+        let depth = room.depth as f32;
+        let timber = paint(crate::style::WOOD);
+        let mut piece = |size: Vec3, at: Vec3, finish: &Handle<StandardMaterial>, roof| {
+            commands.spawn((
+                Mesh3d(meshes.add(Cuboid::from_size(size))),
+                MeshMaterial3d(finish.clone()),
+                Transform::from_translation(foot + at),
+                Part {
+                    room: j,
+                    roof,
+                    wall: false,
+                },
+            ));
+        };
+        piece(
+            Vec3::new(w + 1., 0.35, depth + 1.),
+            Vec3::Y * 5.8,
+            &iron,
+            true,
+        );
+        for x in [-w * 0.44, w * 0.44] {
+            for z in [-depth * 0.42, depth * 0.42] {
+                piece(
+                    Vec3::new(0.45, 5.8, 0.45),
+                    Vec3::new(x, 2.9, z),
+                    &timber,
+                    false,
+                );
+            }
+        }
+        let board = Vec3::new(-w * 0.44, 2.8, -depth * 0.42);
+        piece(Vec3::new(4.8, 2.5, 0.22), board, &timber, false);
+        piece(
+            Vec3::new(4.4, 2.1, 0.08),
+            board + Vec3::Z * 0.15,
+            &white,
+            false,
+        );
+    }
     // Kittiwake's weather mast, behind the hut whose people read it.
     if let Some(j) = d.rooms.iter().position(|r| r.key == "kitt-weather-hut")
         && let Some(door) = d.door(j).map(world)

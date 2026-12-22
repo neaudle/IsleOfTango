@@ -1,5 +1,5 @@
 key = "kitt-ferry"
-name = "Kittiwake ferry"
+name = "Kittiwake ferry lookout"
 town = "kittiwake"
 building = "outside"
 parent = "bay-isle-pier"

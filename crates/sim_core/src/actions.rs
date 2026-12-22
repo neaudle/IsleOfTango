@@ -860,6 +860,13 @@ impl Sim {
             }
             if let Some(ferry) = ferry {
                 let availability = self.ferry_leg_availability(here, next, ferry, weather.wind_kmh);
+                if access.mode == Mode::Foot
+                    && self.s.data.rooms[here].key == "kitt-ferry"
+                    && self.kittiwake_outlook_current()
+                    && self.check_lookout(i, &plan, here, next, ferry, availability)
+                {
+                    return;
+                }
                 if availability == Availability::Unavailable(ServiceReason::HighWind) {
                     let delay = 180 - self.s.clock.now % 180;
                     self.share_hardship(i, weather.wind_kmh);
@@ -1496,6 +1503,77 @@ impl Sim {
             vec![],
         );
         self.start(i, Wait, self.get(i).room, FAIL_PAUSE)
+    }
+
+    fn check_lookout(
+        &mut self,
+        i: Id,
+        plan: &Plan,
+        here: Id,
+        next: Id,
+        ferry: Id,
+        availability: Availability,
+    ) -> bool {
+        let now = self.s.clock.now;
+        let (retry, queues) = match availability {
+            Availability::Available => (now + 2, false),
+            Availability::Queueable { retry } => (retry, true),
+            Availability::Unavailable(ServiceReason::HighWind) => (now, false),
+            _ => return false,
+        };
+        let wind_warning = queues && self.wind_outlook(retry) > self.s.data.ferry_max_wind(ferry);
+        if availability == Availability::Unavailable(ServiceReason::HighWind) || wind_warning {
+            let Some(landing) = self
+                .s
+                .data
+                .rooms
+                .iter()
+                .position(|r| r.key == "kitt-landing")
+            else {
+                return false;
+            };
+            if !self.s.data.adjacent(here, landing) {
+                return false;
+            }
+            let reason = if wind_warning {
+                "the posted outlook warns of high winds before there is room aboard"
+            } else {
+                self.share_hardship(i, self.weather().wind_kmh);
+                "the crossing is suspended in high winds"
+            };
+            self.log(
+                i,
+                "ferry",
+                "turned back",
+                None,
+                format!("{} left the ferry lookout because {reason}.", self.name(i)),
+                Payload::Failure,
+                vec![],
+            );
+            if plan.visit.is_some() {
+                self.cancel_visit_journey(i, reason);
+            }
+            self.run_activity_plan(
+                i,
+                Plan {
+                    why: None,
+                    act: Rest,
+                    to: landing,
+                    packed: None,
+                    peer: None,
+                    score: 0,
+                    errand: None,
+                    chore: None,
+                    visit: None,
+                },
+            );
+            return true;
+        }
+        if !queues && self.get(i).crowd_wait.is_some_and(|wait| wait.next == next) {
+            return false;
+        }
+        let detail = format!("{} is waiting at the ferry lookout.", self.name(i));
+        self.yield_for_crowd(i, plan, next, retry, &detail)
     }
 
     pub(super) fn fail(&mut self, i: Id, reason: &str) {

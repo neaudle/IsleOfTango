@@ -39,6 +39,7 @@ pub struct Pose {
     pub stove_rest: bool,
     pub storm_lodging: Option<sim_core::StormLodging>,
     pub counter_joined: Option<sim_core::Minute>,
+    pub ferry_lookout_waiting: bool,
     /// Where Preview draws this standing resident. Actual seats and room
     /// capacity still belong to the simulation.
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
@@ -244,6 +245,7 @@ pub struct Frame {
     pub bulletin_kmh: Option<u64>,
     /// The wind outlook Marit has posted for the current ferry forecast window.
     pub kittiwake_outlook_kmh: Option<u64>,
+    pub kittiwake_crossing: sim_core::Availability,
     /// Kittiwake's wash house: the copper, the tubs and the bench.
     pub wash_house: Option<sim_core::wash_house::WashHouseView>,
     pub feuds: Vec<Id>,
@@ -726,9 +728,8 @@ impl Frame {
         events.extend(favor_records);
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
         events.dedup_by_key(|event| event.id);
-        let mut poses: Vec<Pose> = s
-            .state()
-            .data
+        let d = &s.state().data;
+        let mut poses: Vec<Pose> = d
             .people
             .iter()
             .map(|p| {
@@ -798,6 +799,9 @@ impl Frame {
                         }),
                     storm_lodging: a.storm_lodging,
                     counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
+                    ferry_lookout_waiting: d.rooms[a.room].key == "kitt-ferry"
+                        && a.crowd_wait
+                            .is_some_and(|wait| d.ferry_between(a.room, wait.next).is_some()),
                     spot: None,
                     potluck_place: s.potluck_place(p.id),
                     visitor_story: s.visitor_story_place(p.id),
@@ -1325,6 +1329,16 @@ impl Frame {
             kittiwake_outlook_kmh: s
                 .kittiwake_outlook_current()
                 .then(|| s.wind_outlook(s.state().clock.now)),
+            kittiwake_crossing: s
+                .state()
+                .data
+                .rooms
+                .iter()
+                .enumerate()
+                .find(|(_, room)| room.key == "kitt-ferry")
+                .map_or(sim_core::Availability::Unknown, |(id, room)| {
+                    s.ferry_availability(id, room.parent)
+                }),
             wash_house: s.wash_house_view(),
             storm: {
                 let now = s.state().clock.now;
