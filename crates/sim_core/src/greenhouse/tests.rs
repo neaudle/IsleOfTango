@@ -170,6 +170,16 @@ fn hydroponic_bed_to_meal() {
             .sum::<usize>()
     };
 
+    // Serve the grower while the salad is still available in the larder.
+    sim.assign_home_meal(grower, salad);
+    until(&mut sim, grower, 30, &mut trace, |_, e| {
+        e.system == "items"
+            && e.kind == "use"
+            && e.room == home
+            && matches!(e.payload, Payload::Item { item, used: true, .. } if item == salad)
+    });
+    assert_eq!(held(&sim, salad) + portions_eaten(&sim), 2);
+
     // A second salad cannot be made from the same greens.
     assert!(sim.assign_chore(grower, "toss-a-green-salad"));
     let second = until(&mut sim, grower, 30, &mut trace, |sim, e| {
@@ -190,15 +200,6 @@ fn hydroponic_bed_to_meal() {
         (held(&sim, greens), held(&sim, salad) + portions_eaten(&sim)),
         (0, 2)
     );
-
-    // And the grower sits down to it at home.
-    sim.assign_home_meal(grower, salad);
-    until(&mut sim, grower, 30, &mut trace, |_, e| {
-        e.system == "items"
-            && e.kind == "use"
-            && matches!(e.payload, Payload::Item { item, .. } if item == salad)
-    });
-    assert_eq!(held(&sim, salad) + portions_eaten(&sim), 2);
 
     let trace = trace.join("\n");
     let larder_name = &sim.s.data.containers[larder].name;
