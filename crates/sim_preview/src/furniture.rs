@@ -1043,6 +1043,10 @@ fn authored_appliances_keep_the_existing_kitchen_anchors() {
             capacity: 24,
             game_table: false,
             beer_hall: false,
+            // A centred front door keeps the same doorway clearance that
+            // `entry_clearance` gives a real café.
+            door_x: 0.,
+            entry: Rect::from_center_size(Vec2::new(0., 20. / 2. - 1.5), Vec2::new(2., 3.)),
         },
         Vec2::new(32., 20.),
     );
