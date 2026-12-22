@@ -1,0 +1,29 @@
+{
+  "approval_to_claim_s": 978.1,
+  "attempt": 1,
+  "checks_recorded": 0,
+  "elapsed_s": 1469.6,
+  "extra_builds": [],
+  "focused_check": "check",
+  "landing_replay_s": 1.9,
+  "last_check_exit": null,
+  "last_reported_round_tokens": {
+    "cache_read_input_tokens": 6292731,
+    "input_tokens": 122,
+    "output_tokens": 59493
+  },
+  "model": "claude-opus-5-5",
+  "phase_seconds": {
+    "Prepare candidate": 3.0,
+    "Setup": 0.3,
+    "Worker": 1466.3
+  },
+  "post_push_verification": {
+    "exit_code": null,
+    "seconds": null,
+    "status": "pending"
+  },
+  "review_wait_s": 11.1,
+  "size": "medium",
+  "version": 1
+}
