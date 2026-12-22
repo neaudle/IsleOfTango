@@ -1,7 +1,7 @@
 use super::{
     home_routine::{self, Routine},
     news,
-    shot::{Cue, Shot},
+    shot::{AFTERMATH_SECONDS, Cue, MAX_AFTERMATH_SECONDS, Shot},
 };
 use crate::{
     View,
@@ -12,6 +12,13 @@ use crate::{
 use bevy::prelude::*;
 use sim_core::{Act, Event, FreightStage, Payload, Place};
 use sim_preview::incidents::salt_pickup;
+
+/// How long, in island minutes, any story counts as just happened.
+const FRESH_MINUTES: u64 = 90;
+/// The longest a story can stay live because its stint is still going on.
+/// At Max a shift outlasts the 90 fresh minutes, so this keeps a resident
+/// still at work, at supper or on the way on air while it is true.
+const LIVE_HORIZON_MINUTES: u64 = 1440;
 
 #[derive(Clone, Copy)]
 pub(super) enum Subject {
@@ -41,7 +48,11 @@ impl Episode {
 
     fn read(frame: &Frame, event: &Event) -> (Cue, Subject) {
         let age = frame.minute.checked_sub(event.time);
-        if !age.is_some_and(|age| age <= 90) {
+        // A story is "fresh" for 90 island minutes. Past that it can only stay
+        // live while the resident is still in the very stint it reported (the
+        // shift, lesson, evening or walk), and never past a day.
+        let fresh = age.is_some_and(|age| age <= FRESH_MINUTES);
+        if !age.is_some_and(|age| age <= LIVE_HORIZON_MINUTES) {
             return (
                 Cue {
                     event: event.id,
@@ -52,6 +63,16 @@ impl Episode {
             );
         }
         let pose = |who: usize| frame.poses.get(who);
+        // Still at the activity the event began or reported: settled in `room`
+        // since no later than the event's own minute, not walking or asleep.
+        // A later act, even in the same room, starts after the event and fails.
+        let stint = |who: usize, room: usize| {
+            pose(who).is_some_and(|pose| {
+                pose.room == room
+                    && pose.start <= event.time
+                    && !matches!(pose.act, Act::Travel | Act::Sleep | Act::Wake)
+            })
+        };
         let (priority, live_subject) = match &event.payload {
             Payload::BoatAssist {
                 occupant, incident, ..
@@ -131,7 +152,9 @@ impl Episode {
                     && pose(event.actor).is_some_and(|pose| pose.start >= event.time);
                 (4, worker.then_some(Subject::Resident(event.actor)))
             }
-            Payload::Fault { thing, fault, .. } if event.system == "vessel" => {
+            // A moored fault is a standing condition, not an action: only news
+            // while fresh.
+            Payload::Fault { thing, fault, .. } if fresh && event.system == "vessel" => {
                 let mooring = frame.vessels.iter().find_map(|boat| {
                     if boat.serial == *thing
                         && boat.user.is_none()
@@ -181,13 +204,76 @@ impl Episode {
                 });
                 (2, shared.then_some(Subject::Resident(aid.recipient)))
             }
+            // Work stints: a second-trade shift or gathering, or a shift
+            // worked with no part on the shelf, while that shift goes on.
+            Payload::SecondTrade { .. }
+                if event.system == "work"
+                    && matches!(
+                        event.kind.as_str(),
+                        "second_trade_begins" | "second_shift" | "gathering_resumed"
+                    ) =>
+            {
+                let working = stint(event.actor, event.room)
+                    && pose(event.actor).is_some_and(|pose| pose.act == Act::Work);
+                (2, working.then_some(Subject::Resident(event.actor)))
+            }
+            Payload::Dark { duty, room, .. } if event.kind == "dark" => {
+                let working = stint(event.actor, *room)
+                    && pose(event.actor)
+                        .is_some_and(|pose| pose.act == Act::Work && pose.duty == Some(*duty));
+                (2, working.then_some(Subject::Resident(event.actor)))
+            }
+            // A chisel lesson at the bench, while the same pair is still at it.
+            _ if event.system == "skills"
+                && matches!(event.kind.as_str(), "practiced" | "demonstrated") =>
+            {
+                let lesson = stint(event.actor, event.room)
+                    && pose(event.actor).is_some_and(|pose| {
+                        pose.chisel_lesson
+                            .is_some_and(|lesson| Some(lesson.peer) == event.peer)
+                    });
+                (2, lesson.then_some(Subject::Resident(event.actor)))
+            }
+            // Gatherings: a courting pair's first evening, a birthday supper
+            // and a visit's welcome, while the people it names are still there
+            // together since it began.
+            Payload::Romance if event.kind == "first evening" => {
+                let together = event
+                    .peer
+                    .is_some_and(|peer| stint(event.actor, event.room) && stint(peer, event.room));
+                (2, together.then_some(Subject::Resident(event.actor)))
+            }
+            Payload::BirthdayParty { celebrant, venue } if event.kind == "held" => {
+                let supper = stint(event.actor, *venue) && stint(*celebrant, *venue);
+                (2, supper.then_some(Subject::Resident(*celebrant)))
+            }
+            Payload::Visit { venue, .. } if event.kind == "welcomed" => {
+                let together = event
+                    .peer
+                    .is_some_and(|visitor| stint(event.actor, *venue) && stint(visitor, *venue));
+                (
+                    2,
+                    together
+                        .then_some(event.peer.map(Subject::Resident))
+                        .flatten(),
+                )
+            }
+            // Travel: a visitor who set out, still on the way to the venue.
+            Payload::Visit { venue, .. } if matches!(event.kind.as_str(), "departed" | "ferry") => {
+                let walking = pose(event.actor).is_some_and(|pose| {
+                    pose.act == Act::Travel && pose.dest == *venue && pose.decided <= event.time
+                });
+                (2, walking.then_some(Subject::Resident(event.actor)))
+            }
             _ => (1, None),
         };
+        let live = live_subject.is_some();
         (
             Cue {
                 event: event.id,
-                priority,
-                live: live_subject.is_some(),
+                // Older stories that are no longer under way rank as before.
+                priority: if fresh || live { priority } else { 0 },
+                live,
             },
             live_subject.unwrap_or(Subject::Site(news::place(event))),
         )
@@ -275,7 +361,7 @@ impl Director {
                     frame
                         .minute
                         .checked_sub(e.time)
-                        .is_some_and(|age| age <= 90)
+                        .is_some_and(|age| age <= LIVE_HORIZON_MINUTES)
                 })
                 .cloned()
                 .collect();
@@ -307,15 +393,24 @@ impl Director {
         }
         let current = self.episode.as_ref().map(|episode| episode.cue);
         let routine_live = self.routine.is_some_and(|(_, live)| live);
-        let cut = self
-            .shot
-            .permits_cut(now, current.is_some_and(|cue| cue.live) || routine_live);
+        // At Max an island hour passes in a fraction of a second, so an ended
+        // story gets a one-second look before a live one may take over.
+        let max = frame.speed == u32::MAX;
+        let cut = self.shot.permits_cut(
+            now,
+            current.is_some_and(|cue| cue.live) || routine_live,
+            if max {
+                MAX_AFTERMATH_SECONDS
+            } else {
+                AFTERMATH_SECONDS
+            },
+        );
         let best = self
             .candidates
             .iter()
             .filter(|_| cut)
             .filter_map(|event| {
-                let (cue, _) = story_subject(feed, event);
+                let (cue, subject) = story_subject(feed, event);
                 let fresh_scene = self
                     .episode
                     .as_ref()
@@ -323,15 +418,28 @@ impl Director {
                 let varied = self.episode.as_ref().is_none_or(|episode| {
                     event.system != episode.event.system && event.room != episode.last_room
                 });
+                // At Max, among equally ranked live stories, prefer the one
+                // whose resident's current act runs longest, so the shot is
+                // still live when a viewer looks.
+                let lasts = match subject {
+                    Subject::Resident(who) if max => frame
+                        .poses
+                        .get(who)
+                        .map_or(0, |pose| pose.end.saturating_sub(frame.minute)),
+                    _ => 0,
+                };
                 (cue.live
                     && fresh_scene
                     && !self.aired.iter().any(|(_, aired)| {
                         news::repeat(event, aired)
                             || (event.system == aired.system && event.room == aired.room)
                     }))
-                .then_some((varied, cue, event))
+                .then_some((varied, cue, lasts, event))
             })
-            .max_by_key(|(varied, cue, _)| (*varied, rank(*cue)));
+            .max_by_key(|(varied, cue, lasts, _)| {
+                let (live, priority, id) = rank(*cue);
+                (*varied, live, priority, *lasts, id)
+            });
 
         if best.is_none() && cut && current.is_some_and(|cue| !cue.live) {
             // The ended story has had its aftermath. Keeping it would leave an
@@ -348,7 +456,7 @@ impl Director {
             self.routine = None;
         }
 
-        if let Some((_, _, event)) = best {
+        if let Some((_, _, _, event)) = best {
             // A live story outranks a quiet home routine.
             self.routine = None;
             self.episode = Some(Episode::new(
@@ -574,5 +682,86 @@ impl Director {
         } else {
             ui.weak("Quiet on the island. Holding the current view.");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The ordinary island from the news-follow-max start: work stints,
+    /// lessons, gatherings and walks are called live past the 90 fresh
+    /// minutes only while the resident is still at them, and stop the moment
+    /// they move on.
+    #[test]
+    fn ongoing_stints_stay_live_until_the_resident_moves_on() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let mut seen: Vec<(u64, usize, String)> = Vec::new();
+        let mut minute = 5100;
+        sim.advance(minute);
+        while minute < 5100 + 4 * 1440 && seen.len() < 2 {
+            minute += 15;
+            sim.advance(minute);
+            let frame = Frame::read(&sim, 0);
+            for event in story_candidates(&frame) {
+                let age = frame.minute.saturating_sub(event.time);
+                let ongoing_kind = matches!(
+                    event.system.as_str(),
+                    "work" | "skills" | "romance" | "birthday" | "visit"
+                );
+                if !ongoing_kind
+                    || age <= FRESH_MINUTES
+                    || seen.iter().any(|(id, ..)| *id == event.id)
+                {
+                    continue;
+                }
+                let Some(who) = live_resident(&frame, event) else {
+                    continue;
+                };
+                // A different resident from the first case.
+                if seen.iter().any(|(_, prior, _)| *prior == who) {
+                    continue;
+                }
+                let pose = &frame.poses[who];
+                assert!(
+                    (pose.start <= event.time && pose.act != Act::Travel)
+                        || (pose.act == Act::Travel && pose.decided <= event.time),
+                    "{}/{} is live but {who} began their act after it",
+                    event.system,
+                    event.kind
+                );
+                seen.push((event.id, who, format!("{}/{}", event.system, event.kind)));
+            }
+        }
+        assert!(
+            seen.len() >= 2,
+            "two stints still under way past 90 minutes, found {seen:?}"
+        );
+        // Cause absent: once each resident has left that act, the same story
+        // is no longer live, however recent it still is.
+        let events: Vec<Event> = Frame::read(&sim, 0)
+            .events
+            .iter()
+            .filter(|e| seen.iter().any(|(id, ..)| *id == e.id))
+            .cloned()
+            .collect();
+        for event in &events {
+            let started = minute;
+            loop {
+                minute += 15;
+                sim.advance(minute);
+                let frame = Frame::read(&sim, 0);
+                if live_resident(&frame, event).is_none() {
+                    break;
+                }
+                assert!(
+                    minute < started + LIVE_HORIZON_MINUTES,
+                    "{}/{} stayed live a whole day",
+                    event.system,
+                    event.kind
+                );
+            }
+        }
+        println!("live past 90 minutes: {seen:?}");
     }
 }

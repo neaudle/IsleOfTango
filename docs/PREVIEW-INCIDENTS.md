@@ -86,6 +86,15 @@ Browse past incidents opens the existing episode list. Back view (Backspace)
 returns to the prior camera and resident. A resident pin takes priority and
 manual camera movement gives the viewer four seconds before Auto resumes.
 
+A story is live for 90 island minutes only if its action is still visible.
+Some stories can stay live for up to a day while the resident remains in the
+same stint, without moving or sleeping since the event. These include
+second-trade shifts and shifts worked in the dark, chisel lessons, a couple's
+first evening, a birthday supper, a visit welcome, and a visitor still on the
+way. At Max, an ended story is shown for one second instead of three. Among
+live stories of equal rank, the director picks the one whose act lasts
+longest (`crates/sim_preview/src/observer/director.rs`).
+
 For exact-commit Validation, start the ordinary island at seed 42 and
 minute 5100, the starting point for `news-follow-max`. Run at Max using the
 normal controls. Record two distinct live subjects and the corresponding
