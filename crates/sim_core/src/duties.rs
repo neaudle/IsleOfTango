@@ -1,7 +1,8 @@
 //! What a shift is spent on. The island authors the kinds of work a workplace
 //! has; the resident picks one with their own roll when the shift begins. The
 //! pick decides how long the shift runs, how hard it is on the body and how it
-//! is told. It never decides what the shift produces: production does that.
+//! is told. At the smokehouse, production checks whether the worker spent
+//! the shift salting the catch.
 
 use super::*;
 

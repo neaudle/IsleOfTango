@@ -86,7 +86,7 @@ impl Sim {
     pub(super) fn smokehouse_delay(&self) -> Option<&'static str> {
         let recipe = &self.s.data.recipes[self.smokehouse_batch()?];
         if !self.curing_salt_ready(recipe) {
-            Some("the Island store had no salt")
+            Some("there was no salt at the bench")
         } else if !self.output_vacant(recipe) {
             Some("the store shelf had no room for another batch")
         } else if !self.recipe_ready_except_salt(recipe) {
@@ -263,7 +263,7 @@ impl Sim {
     fn curing_salt_ready(&self, recipe: &Recipe) -> bool {
         match recipe.key.as_str() {
             KITT_SMOKE_RECIPE => self
-                .island_store_run()
+                .smokehouse_salt_run()
                 .is_some_and(|run| self.s.container_inventory[run.shelf][run.part].count > 0),
             BAY_KELP_CURE => self
                 .curing_salt_bin(recipe.work_room)
@@ -404,9 +404,11 @@ impl Sim {
             }
         }
         let count = recipe.count;
-        let island_salt = (recipe.key == KITT_SMOKE_RECIPE)
-            .then(|| self.island_store_run().expect("smoking needs store salt"));
-        let intake = island_salt.and_then(|run| self.latest_island_salt_intake(run));
+        let island_salt = (recipe.key == KITT_SMOKE_RECIPE).then(|| {
+            self.smokehouse_salt_run()
+                .expect("smoking needs salt at the bench")
+        });
+        let intake = island_salt.and_then(|run| self.latest_salt_delivery(run));
         if let Some(run) = island_salt {
             self.s.container_inventory[run.shelf][run.part].count -= 1;
         }
@@ -450,7 +452,7 @@ impl Sim {
             (
                 "smoked fish",
                 format!(
-                    "{} used one bag of salt from the Island store to smoke {count} portions of fish for its shelf.",
+                    "{} used one bag of salt at the salting bench to smoke {count} portions of fish for its shelf.",
                     self.s.data.people[i].name
                 ),
             )

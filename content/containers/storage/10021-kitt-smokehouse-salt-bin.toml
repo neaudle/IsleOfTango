@@ -1,0 +1,5 @@
+key = "kitt-smokehouse-salt-bin"
+name = "Salting bench salt bin"
+category = "storage"
+capacity = 1
+location = "kitt-smokehouse"

@@ -1054,6 +1054,21 @@ impl Frame {
                 pose.hand_object = Some(thing.serial);
             }
         }
+        if let Some(salt) = d.item_id("coarse-salt") {
+            for line in &s.state().orders {
+                if line.part == salt
+                    && line.filled.is_none()
+                    && line.batch > 0
+                    && d.rooms[line.station].key == "kitt-smokehouse"
+                    && let Some(carrier) = line.carrier
+                    && s.get(carrier)
+                        .order
+                        .is_some_and(|trip| trip.lifted < u64::MAX)
+                {
+                    household_hands[carrier][1] = Some(crate::household_goods::SMOKEHOUSE_SALT_BAG);
+                }
+            }
+        }
         let mut service_availability = Vec::new();
         for (id, room) in s.state().data.rooms.iter().enumerate() {
             if matches!(

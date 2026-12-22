@@ -148,7 +148,7 @@ struct StoreFacing {
 pub const STORE_SALT_BAY: usize = 1;
 const STORE_ROW_UNITS: usize = 5;
 const STORE_PITCH: f32 = 0.74;
-const SALT_MODEL: &str = "models/tango/food/coarse_salt.glb#Scene0";
+pub(crate) const SALT_MODEL: &str = "models/tango/food/coarse_salt.glb#Scene0";
 
 /// Every good a household keeps a reserve of (`KEPT_STORES` in the sim) has
 /// a labelled place, so a good the store has run out of shows as a bare
@@ -511,6 +511,41 @@ pub fn build(
     let data = &feed.data;
     stage_wood(&mut commands, &server, data);
     stage_stores(&mut commands, &server, &cube, &label, data);
+    if let Some((container, room)) = data.containers.iter().enumerate().find_map(|(id, c)| {
+        (c.key == "kitt-smokehouse-salt-bin")
+            .then_some(c.room)
+            .flatten()
+            .map(|room| (id, room))
+    }) && let Some(item) = data.item_id("coarse-salt")
+    {
+        let r = &data.rooms[room];
+        let q = facing(data, room);
+        let at = Vec3::new(
+            crate::activity::bench_x(2) + 1.25,
+            crate::interior::FLOOR,
+            -r.depth as f32 * 0.38,
+        );
+        commands
+            .spawn((
+                Transform::from_translation(center(r) + q * at).with_rotation(q),
+                Visibility::Inherited,
+                Part {
+                    room,
+                    roof: false,
+                    wall: false,
+                },
+            ))
+            .with_child((
+                SceneRoot(server.load(SALT_MODEL)),
+                Transform::from_scale(Vec3::splat(1.8)),
+                Visibility::Hidden,
+                StockUnit {
+                    container,
+                    item,
+                    index: 0,
+                },
+            ));
+    }
     for (container, room, path, transform) in placements(data) {
         let part = || Part {
             room,

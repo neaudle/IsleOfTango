@@ -296,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn stacked_island_salt_changes_a_smokehouse_shift() {
+    fn delivered_bench_salt_changes_a_smokehouse_shift() {
         for shelved in [false, true] {
             let (mut sim, run, keeper, _) = consignment();
             let recipe = sim.smokehouse_batch().expect("the Kittiwake batch");
@@ -313,12 +313,42 @@ mod tests {
             assert_eq!(sim.stock(run.shelf, run.part), 0);
             let intake = if shelved {
                 assert!(sim.finish_store_stack(keeper, Work, run.station));
-                sim.latest_island_salt_intake(run)
+                sim.latest_salt_delivery(run)
             } else {
                 None
             };
             assert_eq!(intake.is_some(), shelved);
-            relocate(&mut sim, worker, room);
+            let local = sim.smokehouse_salt_run().unwrap();
+            relocate(&mut sim, worker, run.station);
+            sim.write_orders();
+            assert_eq!(sim.reserve_for_order(worker), shelved);
+            if shelved {
+                assert!(sim.lift_order(worker));
+                assert_eq!(sim.stock(local.shelf, run.part), 0);
+                let lift = sim
+                    .s
+                    .events
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "carry")
+                    .unwrap();
+                assert!(lift.parents.contains(&intake.unwrap()));
+                assert_eq!(sim.carry_home(worker), Some(room));
+                assert_eq!(
+                    sim.smokehouse_delay(),
+                    Some("there was no salt at the bench")
+                );
+                let pickup = lift.id;
+                relocate(&mut sim, worker, room);
+                sim.fill_order(worker);
+                let delivery = sim.s.events.back().unwrap();
+                assert!(delivery.parents.contains(&pickup));
+            } else {
+                relocate(&mut sim, worker, room);
+            }
+            let bench_delivery = sim.latest_salt_delivery(local);
+            assert_eq!(bench_delivery.is_some(), shelved);
+            assert_eq!(sim.stock(local.shelf, run.part), usize::from(shelved));
             // Choose the same ordinary salting-duty draw in both arms.
             let salting = sim
                 .s
@@ -353,7 +383,8 @@ mod tests {
                 sim.s.resources[catch].source,
                 before - if shelved { 3 } else { 0 }
             );
-            if let Some(intake) = intake {
+            assert_eq!(sim.stock(local.shelf, run.part), 0);
+            if let Some(intake) = bench_delivery {
                 let event = sim
                     .s
                     .events

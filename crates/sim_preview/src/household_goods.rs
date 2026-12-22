@@ -162,6 +162,7 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 
 // The first five cupboard models are individually tracked equipment.
 const EQUIPMENT_COUNT: usize = 5;
+pub(crate) const SMOKEHOUSE_SALT_BAG: usize = GOODS.len();
 
 pub(crate) fn equipment_slot(key: &str) -> Option<usize> {
     GOODS[..EQUIPMENT_COUNT]
@@ -225,7 +226,11 @@ pub fn show_equipment(
         } else {
             commands.spawn((
                 ChildOf(socket),
-                SceneRoot(server.load(GOODS[slot].1)),
+                SceneRoot(server.load(if slot == SMOKEHOUSE_SALT_BAG {
+                    crate::storage_scenes::SALT_MODEL
+                } else {
+                    GOODS[slot].1
+                })),
                 HeldEquipment(slot),
                 pose,
                 Visibility::Inherited,

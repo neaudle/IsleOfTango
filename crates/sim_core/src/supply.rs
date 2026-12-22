@@ -231,8 +231,8 @@ impl Sim {
             .is_some_and(|run| run.station == room && self.stock(run.shelf, run.part) == 0)
     }
 
-    /// Link the shelf's latest restock as context for the draw from pooled stock.
-    pub(super) fn latest_island_salt_intake(&self, run: Run) -> Option<u64> {
+    /// Link the latest delivery as context for a draw from the destination stock.
+    pub(super) fn latest_salt_delivery(&self, run: Run) -> Option<u64> {
         self.s.events.iter().rev().find_map(|event| {
             matches!(event.payload, Payload::Supply { to, part: item, stage: Supply::Delivered, .. }
                 if to == run.station && item == run.part)
@@ -254,6 +254,29 @@ impl Sim {
             batch: SHOP_BATCH,
             low: 1,
             ..self.shop_run()?
+        })
+    }
+
+    pub(super) fn smokehouse_salt_run(&self) -> Option<Run> {
+        let source = self.island_store_run()?;
+        let data = &self.s.data;
+        let station = data
+            .rooms
+            .iter()
+            .position(|room| room.key == "kitt-smokehouse")?;
+        let shelf = data
+            .containers
+            .iter()
+            .position(|c| c.key == "kitt-smokehouse-salt-bin" && c.room == Some(station))?;
+        Some(Run {
+            part: source.part,
+            depot: source.station,
+            cabinet: source.shelf,
+            station,
+            shelf,
+            crew: Some(station),
+            batch: 1,
+            low: 1,
         })
     }
 
@@ -351,6 +374,7 @@ impl Sim {
         self.supply_run()
             .into_iter()
             .chain(self.shop_runs())
+            .chain(self.smokehouse_salt_run())
             .chain(self.greenhouse_run())
             .chain(
                 self.cart_runs()
@@ -811,6 +835,12 @@ impl Sim {
             self.freight_depart(i);
         }
         let mut parents = vec![carried.request];
+        if self.s.data.rooms[carried.to].key == "kitt-smokehouse" {
+            parents.extend(
+                self.island_store_run()
+                    .and_then(|run| self.latest_salt_delivery(run)),
+            );
+        }
         if let Some(miss) = self
             .s
             .missed_freight
@@ -1132,6 +1162,13 @@ impl Sim {
                 .then_some(event.id)
         });
         let mut parents = vec![carried.request];
+        if self.s.data.rooms[carried.to].key == "kitt-smokehouse" {
+            parents.extend(self.s.events.iter().rev().find_map(|event| {
+                matches!(event.payload, Payload::Supply { order: n, stage: Supply::Lifted, .. }
+                    if n == order.number())
+                .then_some(event.id)
+            }));
+        }
         parents.extend(recovery);
         if let Some(miss) = missed {
             parents.push(miss.delay.id);
