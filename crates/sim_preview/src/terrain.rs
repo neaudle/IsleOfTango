@@ -361,6 +361,20 @@ fn ungraded_surface(g: &Surface, x: f64, z: f64) -> f64 {
     h + weight * detail(&g.reach_burn, x, z, h, g.kernel.gap(x, z))
 }
 
+/// The ground as the player sees it. Between 40 m lattice points the coarse
+/// mesh's flat triangles stand above every hollow in `surface`, so anything
+/// small set on `surface` alone (a seal lying on the sand) is buried under
+/// them. Inside a finely meshed window the drawn ground already follows
+/// `surface`.
+pub fn drawn_surface(g: &Surface, drawn: &HillsideGround, x: f64, z: f64) -> f64 {
+    let h = surface(g, x, z);
+    if in_patch(x, z) {
+        h
+    } else {
+        h.max(drawn.height(x, z))
+    }
+}
+
 /// What covers a patch of open moor. See `ground_cover`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cover {
@@ -1184,6 +1198,10 @@ mod tests {
             let true_h = ungraded_surface(&ground, pt.pos[0], pt.pos[1]);
             assert!((pt.pos[2] - true_h).abs() < 1e-9);
         }
+        // Animals lie on whichever ground is drawn on top.
+        let (x, z) = (19800., -650.);
+        assert_eq!(drawn_surface(&ground, &drawn, x, z), lifted);
+        assert_eq!(drawn_surface(&ground, &sunk, x, z), surface(&ground, x, z));
     }
 
     #[test]

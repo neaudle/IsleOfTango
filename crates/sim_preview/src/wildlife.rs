@@ -238,6 +238,7 @@ pub fn build(
 
 pub fn animate(
     feed: Res<Feed>,
+    drawn: Option<Res<terrain::HillsideGround>>,
     mut animals: Query<(&Animal, &mut Transform, &mut Visibility), Without<Wing>>,
     mut wings: Query<(&Wing, &mut Transform), Without<Animal>>,
 ) {
@@ -274,7 +275,12 @@ pub fn animate(
             Fauna::Seals => {
                 let radius = k.sqrt() * 1.4;
                 at += Vec3::new(phase.cos() * radius, 0., phase.sin() * radius);
-                at.y = terrain::surface(&feed.ground, at.x as f64, at.z as f64) as f32;
+                // Lie on the sand as drawn, not under the coarse triangles.
+                let (x, z) = (f64::from(at.x), f64::from(at.z));
+                at.y = match drawn.as_deref() {
+                    Some(drawn) => terrain::drawn_surface(&feed.ground, drawn, x, z),
+                    None => terrain::surface(&feed.ground, x, z),
+                } as f32;
                 phase
             }
             Fauna::Shoals => {
