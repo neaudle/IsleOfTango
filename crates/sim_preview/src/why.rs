@@ -27,6 +27,7 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
         Act::Sleep => format!("sleep {at}"),
         Act::Service => format!("recharge {at}"),
         Act::Work => format!("work {at}"),
+        Act::Rest if d.room_use(o.to) == sim_core::RoomUse::Bathroom => format!("wash {at}"),
         Act::Rest => format!("rest {at}"),
         Act::Fetch => format!("fetch a material from {room}"),
         Act::MendBoat => format!("mend a grounded skiff {at}"),
@@ -251,6 +252,9 @@ fn live_activity(d: &Content, a: &Agent) -> String {
             return hobby.name.clone();
         }
     }
+    if a.act == Act::Rest && d.room_use(a.room) == sim_core::RoomUse::Bathroom {
+        return "Washing up".into();
+    }
     act_word(a.act).into()
 }
 
@@ -337,6 +341,7 @@ pub fn trip_destination(d: &Content, who: usize, a: &Agent) -> String {
         Act::Work => " to work",
         Act::Sleep => " to sleep",
         Act::Service => " to recharge",
+        Act::Rest if d.room_use(plan.to) == sim_core::RoomUse::Bathroom => " to wash",
         Act::Rest => " to rest",
         Act::Talk => {
             return format!(

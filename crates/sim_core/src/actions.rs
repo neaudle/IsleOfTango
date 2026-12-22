@@ -1191,6 +1191,14 @@ impl Sim {
                 return self
                     .listen_to_visitor(i, plan.peer.expect("a visitor story names its speaker"));
             }
+            Rest if plan
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == home_rooms::MORNING_WASH)
+                && self.s.data.room_use(here) == RoomUse::Bathroom =>
+            {
+                10
+            }
             Rest => 50,
             // A pastime lasts the hours the day leaves over, and no more: a
             // body that has to be at the mill at six goes home at ten.

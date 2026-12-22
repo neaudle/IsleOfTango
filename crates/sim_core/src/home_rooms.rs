@@ -27,6 +27,7 @@ pub enum RoomUse {
 const WASH_STRAIN: i32 = 240;
 /// Cold at which a resident in from the weather wants a hot wash.
 const WASH_COLD: i32 = 30;
+pub(super) const MORNING_WASH: &str = "morning wash";
 /// Fatigue at which a rest is a lie-down in a bedroom.
 const LIE_DOWN: i32 = 600;
 /// Below this sociability a resident would rather rest out of company.
@@ -61,16 +62,18 @@ impl Content {
             .collect()
     }
 
-    /// Bedrooms take priority over beds in the hall.
+    /// Prefer bedrooms, then other private inner rooms, then the hall.
     pub(super) fn home_bed_rooms(&self, home: Id) -> impl Iterator<Item = Id> + '_ {
-        self.rooms
-            .iter()
-            .enumerate()
-            .filter(move |(room, r)| {
-                !r.beds.is_empty()
-                    && self.household_room(*room) == home
-                    && self.room_use(*room) == RoomUse::Bedroom
-            })
+        let inner = self.rooms.iter().enumerate().filter(move |(room, r)| {
+            *room != home
+                && !r.beds.is_empty()
+                && r.rule() == Entry::Household
+                && self.household_room(*room) == home
+        });
+        inner
+            .clone()
+            .filter(|(room, _)| self.room_use(*room) == RoomUse::Bedroom)
+            .chain(inner.filter(|(room, _)| self.room_use(*room) != RoomUse::Bedroom))
             .map(|(room, _)| room)
             .chain(std::iter::once(home).filter(|&room| !self.rooms[room].beds.is_empty()))
     }
@@ -149,6 +152,51 @@ impl Sim {
         out
     }
 
+    fn wash_route_open(&self, i: Id, to: Id) -> bool {
+        let here = self.get(i).room;
+        self.wastewater_room_open(to)
+            && self.access(i, here, to, Some(Rest)).is_ok_and(|route| {
+                std::iter::once(here)
+                    .chain(route.path.iter().copied())
+                    .zip(route.path.iter().copied())
+                    .all(|(from, next)| self.closure_on(i, from, next).is_none())
+            })
+    }
+
+    /// A short wash before the day's first choice, when waking in a home bed.
+    pub(super) fn morning_wash_plan(&self, i: Id) -> Option<Plan> {
+        let d = &self.s.data;
+        let a = self.get(i);
+        if !matches!(a.act, Wake | Sleep)
+            || !(5..11).contains(&(self.s.clock.now % 1440 / 60))
+            || d.bed_location(i)?.0 != a.room
+        {
+            return None;
+        }
+        let to = d.home_annexes(d.people[i].home).into_iter().find(|&room| {
+            d.room_use(room) == RoomUse::Bathroom
+                && self.room_holders(i, room).is_empty()
+                && self.wash_route_open(i, room)
+        })?;
+        Some(Plan {
+            visit: None,
+            packed: None,
+            act: Rest,
+            to,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+            why: Some(Reason {
+                provider: MORNING_WASH.into(),
+                need: Need::Ease,
+                room_choice: Some("They went for a wash after waking up.".into()),
+                committed: true,
+                ..Reason::default()
+            }),
+        })
+    }
+
     /// The room a resident rests in at home. Read-only, so the decision can
     /// weigh it.
     pub fn home_rest_room(&self, i: Id) -> HomeRoom {
@@ -182,7 +230,7 @@ impl Sim {
                 .find(|&&r| d.room_use(r) == RoomUse::Bathroom)
         {
             let held = self.room_holders(i, bath);
-            if held.is_empty() {
+            if held.is_empty() && self.wash_route_open(i, bath) {
                 let why = if cold {
                     "They came in cold and wanted a hot wash."
                 } else {
@@ -193,7 +241,9 @@ impl Sim {
                     why: Some(why.into()),
                 };
             }
-            taken = Some((bath, held));
+            if !held.is_empty() {
+                taken = Some((bath, held));
+            }
         }
         let ill = a.ill_until > self.s.clock.now;
         let tired = a.fatigue >= LIE_DOWN;
@@ -299,14 +349,29 @@ impl Sim {
         let d = &self.s.data;
         let to = plan.to;
         let home = d.people[i].home;
-        if plan.act != Rest
-            || to == home
-            || d.household_room(to) != home
-            || d.rooms[to].parent != self.get(i).room
-        {
+        if plan.act != Rest || to == home || d.household_room(to) != home {
             return false;
         }
-        let held = self.room_taken_by(i, to);
+        let morning = plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == MORNING_WASH);
+        if morning && !self.wash_route_open(i, to) {
+            plan.to = home;
+            if let Some(reason) = &mut plan.why {
+                reason.room_choice =
+                    Some("The bathroom was closed, so they went to the hall.".into());
+            }
+            return true;
+        }
+        if !morning && d.rooms[to].parent != self.get(i).room {
+            return false;
+        }
+        let held = if morning {
+            self.room_holders(i, to)
+        } else {
+            self.room_taken_by(i, to)
+        };
         if held.is_empty() {
             return false;
         }

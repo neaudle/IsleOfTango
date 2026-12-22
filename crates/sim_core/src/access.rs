@@ -501,6 +501,42 @@ mod tests {
     }
 
     #[test]
+    fn cottage_indoor_keepers_sleep_and_wash_on_their_ordinary_schedule() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let [hall, bed, bath, _] = cottage(&sim.s.data);
+        let keepers = sim.household(hall);
+        let mut routines = vec![[false; 5]; keepers.len()];
+        for &i in &keepers {
+            assert_eq!(sim.s.data.bed_location(i).unwrap().0, bed);
+            assert_eq!((sim.get(i).act, sim.get(i).room), (Wake, bed));
+        }
+        for minute in 1..=3 * 1440 {
+            sim.advance(minute);
+            for (&i, steps) in keepers.iter().zip(&mut routines) {
+                let a = sim.get(i);
+                let purpose = a.plan.as_ref().map(|p| (p.act, p.to));
+                let washing = purpose == Some((Rest, bath))
+                    && a.plan
+                        .as_ref()
+                        .and_then(|p| p.why.as_ref())
+                        .is_some_and(|why| why.provider == crate::home_rooms::MORNING_WASH);
+                steps[0] |= (a.act, a.room, a.target) == (Travel, hall, bed)
+                    && purpose == Some((Sleep, bed));
+                steps[1] |= steps[0] && (a.act, a.room) == (Sleep, bed);
+                steps[2] |= steps[1] && washing && (a.act, a.room, a.target) == (Travel, bed, hall);
+                steps[3] |=
+                    steps[2] && washing && (a.act, a.room, a.target) == (Travel, hall, bath);
+                steps[4] |= steps[3] && (a.act, a.room) == (Rest, bath);
+            }
+            if routines.iter().all(|steps| steps[4]) {
+                sim.check();
+                return;
+            }
+        }
+        panic!("keepers' bedtime and morning steps: {routines:?}");
+    }
+
+    #[test]
     fn cottage_indoor_outsiders_cannot_enter_or_cross_the_bedroom() {
         let mut sim = Sim::new(42, VILLAGE);
         let [hall, bed, bath, yard] = cottage(&sim.s.data);

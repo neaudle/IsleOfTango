@@ -556,6 +556,9 @@ impl Sim {
         if let Some(plan) = self.weather_exchange_plan(i) {
             return standing("weather exchange", plan);
         }
+        if let Some(plan) = self.morning_wash_plan(i) {
+            return standing(crate::home_rooms::MORNING_WASH, plan);
+        }
         let cx = self.context(i);
         let (a, p, now) = (cx.a, cx.p, cx.now);
         let mut out = Offers {
