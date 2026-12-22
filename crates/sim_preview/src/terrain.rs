@@ -265,7 +265,9 @@ pub fn patches(g: &Surface) -> Vec<Patch> {
     })
 }
 
-fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec<Patch> {
+/// Bounds (west, east, north, south) and subdivision of each finely meshed
+/// window.
+fn patch_bounds() -> impl Iterator<Item = ([f64; 4], usize)> {
     let harbours = HARBOURS
         .get()
         .into_iter()
@@ -274,8 +276,22 @@ fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec
     let west_stack = ([-9100., -8300., 220., 1380.], 4);
     // Basalt Cut's floor and walls are narrower than a coarse cell.
     let basalt_cut = ([4790., 4960., -3270., -3150.], 16);
-    harbours
-        .chain([west_stack, basalt_cut])
+    harbours.chain([west_stack, basalt_cut])
+}
+
+/// Whether a point lies in a finely meshed window, where the drawn ground
+/// follows `surface` closely rather than the coarse 40 m triangles.
+fn in_patch(x: f64, z: f64) -> bool {
+    patch_bounds().any(|([west, east, north, south], _)| {
+        let (w, e) = (((west - X0) / CELL).floor(), ((east - X0) / CELL).ceil());
+        let (n, s) = (((north - Y0) / CELL).floor(), ((south - Y0) / CELL).ceil());
+        let (i, j) = ((x - X0) / CELL, (z - Y0) / CELL);
+        (w..=e).contains(&i) && (n..=s).contains(&j)
+    })
+}
+
+fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec<Patch> {
+    patch_bounds()
         .map(|([west, east, north, south], sub)| {
             let i0 = ((west - X0) / CELL).floor() as usize;
             let i1 = ((east - X0) / CELL).ceil() as usize;
@@ -1112,6 +1128,43 @@ mod tests {
     }
 
     #[test]
+    fn regional_ribbon_rests_on_the_drawn_mesh_out_of_town() {
+        // Alder Cut's approach lies on coarse ground. Where the drawn 40 m
+        // triangles stand above the fine relief, the ribbon must follow them
+        // or it sinks under the grass and reads as separate pieces.
+        let ground = feed_ground();
+        let nx = ((X1 - X0) / CELL) as usize + 1;
+        let ny = ((Y1 - Y0) / CELL) as usize + 1;
+        let lifted = 600.;
+        let drawn = HillsideGround {
+            heights: vec![lifted; nx * ny],
+            columns: nx,
+        };
+        let points = [
+            [19700., -650., 0.],
+            [19800., -640., 0.],
+            [19900., -660., 0.],
+        ];
+        assert!(!in_patch(19800., -650.));
+        let laid = lay_regional_span(&points, &ground, &drawn);
+        assert!(laid.len() > 60);
+        for pt in &laid {
+            let true_h = ungraded_surface(&ground, pt.pos[0], pt.pos[1]);
+            assert!((0. ..lifted).contains(&true_h), "ground {true_h}");
+            assert!((pt.pos[2] - lifted).abs() < 1e-9, "laid {}", pt.pos[2]);
+        }
+        // Mesh below the surface: the true surface still holds the ribbon up.
+        let sunk = HillsideGround {
+            heights: vec![0.; nx * ny],
+            columns: nx,
+        };
+        for pt in lay_regional_span(&points, &ground, &sunk) {
+            let true_h = ungraded_surface(&ground, pt.pos[0], pt.pos[1]);
+            assert!((pt.pos[2] - true_h).abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn road_recut_edge_heights_match_per_edge_sampling() {
         let paths = synthetic_paths();
         let class = sim_core::geography::network::Class::Road;
@@ -1835,14 +1888,17 @@ const CLASSES: [(sim_core::geography::network::Class, f64, u32); 3] = {
     ]
 };
 
-/// Lay a densified route on the ground and precompute, for every point, what a
-/// ribbon of any width needs. This is the only place the relief is sampled.
+/// Lay a densified route on the true surface alone, as the drawn ribbons did
+/// before they also rested on the coarse mesh (`lay_regional_span`).
+#[cfg(test)]
 fn lay_route(dense: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
     // Keep the road deck at its existing grade where an incised stream
     // passes below it.
     lay_with(dense, &|x, z| ungraded_surface(ground, x, z))
 }
 
+/// Precompute, for every densified route point, what a ribbon of any width
+/// needs. This is the only place the relief is sampled.
 fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
     let last = dense.len() - 1;
     (0..dense.len())
@@ -1895,8 +1951,21 @@ pub(crate) fn regional_centerline(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
     dense
 }
 
-fn lay_regional_span(points: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
-    lay_route(&regional_centerline(points), ground)
+/// Lay a regional route on whichever is higher: the true surface or the drawn
+/// coarse mesh. Between 40 m lattice points the mesh's flat triangles stand
+/// above every hollow in the fine relief, and a ribbon laid on the true
+/// surface alone sinks beneath them there, leaving a road drawn in pieces.
+/// Over water the deck height stands; in a finely meshed window the drawn
+/// ground already follows the surface.
+fn lay_regional_span(points: &[[f64; 3]], ground: &Surface, drawn: &HillsideGround) -> Vec<Pt> {
+    lay_with(&regional_centerline(points), &|x, z| {
+        let h = ungraded_surface(ground, x, z);
+        if h < 0. || in_patch(x, z) {
+            h
+        } else {
+            h.max(drawn.height(x, z))
+        }
+    })
 }
 
 pub fn build_roads(
@@ -1905,6 +1974,7 @@ pub fn build_roads(
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
     local: Res<crate::scene::ReachTrailSurfaces>,
+    drawn: Res<HillsideGround>,
 ) {
     let mut all = vec![];
     for (class, _, _) in CLASSES {
@@ -1917,13 +1987,17 @@ pub fn build_roads(
             for (i, w) in r.points.windows(2).enumerate() {
                 if local.covers(w[0], w[1]) {
                     if i > start {
-                        routes.push(lay_regional_span(&r.points[start..=i], &feed.ground));
+                        routes.push(lay_regional_span(
+                            &r.points[start..=i],
+                            &feed.ground,
+                            &drawn,
+                        ));
                     }
                     start = i + 1;
                 }
             }
             if r.points.len() - start >= 2 {
-                routes.push(lay_regional_span(&r.points[start..], &feed.ground));
+                routes.push(lay_regional_span(&r.points[start..], &feed.ground, &drawn));
             }
         }
         all.push((class, routes));
