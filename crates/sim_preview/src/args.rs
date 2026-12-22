@@ -79,6 +79,7 @@ Controls:
 
 General flags:
   -h, --help                 print this help and exit
+  --ambience                 start with island ambience enabled (macOS)
   --minute M                 start at simulated minute M (default 5060)
   --force-rain               draw rain even when the weather is dry
   --force-snow               draw rain or snow as snow even when it is warm
