@@ -149,6 +149,7 @@ Capture flags (save a PNG under target/ and exit):
     --close                  close-up camera at eye level
     --behind                 with --close, look from behind the resident
     --sequence               save frames of the captured resident (target/seq-NNN.png)
+    --sequence-dir DIR       save sequence frames in DIR (default target)
     --sequence-speed N       use N× speed for that capture (default 20)
     --sequence-step N        save every N frames (default 12)
     --sequence-last-frame N  stop saving at frame N (20–3600, default 120)

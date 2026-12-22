@@ -2019,7 +2019,13 @@ fn capture(
     // `--sequence` follows the `--capture-resident` resident for a short run at
     // 20x by default and saves a frame every twelve, to judge cadence.
     if resident.is_some() && args.iter().any(|s| s == "--sequence") {
+        let output = arg_after(&args, "--sequence-dir").unwrap_or("target");
         if *frame == 2 {
+            if let Err(error) = std::fs::create_dir_all(output) {
+                eprintln!("Cannot prepare sequence directory {output}: {error}");
+                exit.write(AppExit::error());
+                return;
+            }
             let speed = arg_after(&args, "--sequence-speed")
                 .and_then(|s| s.parse::<u32>().ok())
                 .filter(|rate| (1..=1000).contains(rate))
@@ -2037,7 +2043,7 @@ fn capture(
         if *frame >= 20 && *frame % step == 0 && *frame <= last_frame {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(format!("target/seq-{:03}.png", *frame)));
+                .observe(save_to_disk(format!("{output}/seq-{:03}.png", *frame)));
         }
         if *frame == last_frame + 20 {
             exit.write(AppExit::Success);
