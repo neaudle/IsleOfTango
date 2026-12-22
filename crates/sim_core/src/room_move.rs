@@ -137,13 +137,19 @@ impl Sim {
         if b.end < self.s.clock.now + minutes + ADVICE_MINUTES {
             return false;
         }
+        // A keepsake, not a coat: outerwear is worn out and hung back up at
+        // home by the wardrobe, which would take it out of the resident's
+        // hands before they could set it down in the new room.
         let Some(thing) = self
             .things_at(Place::Room(from))
             .into_iter()
             .find(|&serial| {
                 self.thing(serial).is_some_and(|t| {
                     t.owner == Owner::Person(i) && t.loan.is_none() && t.user.is_none()
-                })
+                }) && !self.spoken_for(serial)
+                    && !self
+                        .item_of(serial)
+                        .is_some_and(|item| item.category == "outerwear")
             })
         else {
             return false;

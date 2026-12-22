@@ -19,7 +19,12 @@ fn joy_asks_teo_and_moves_one_belonging() {
     let kit = sim
         .things()
         .iter()
-        .find(|t| t.owner == Owner::Person(joy) && t.place == Place::Room(from))
+        .find(|t| {
+            t.owner == Owner::Person(joy)
+                && t.place == Place::Room(from)
+                && t.item
+                    .is_none_or(|item| data.items[item].category != "outerwear")
+        })
         .unwrap()
         .serial;
 
