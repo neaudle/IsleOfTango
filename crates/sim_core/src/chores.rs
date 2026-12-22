@@ -191,11 +191,14 @@ impl Sim {
         for t in self.things.serials() {
             let Some(r) = self.thing(t) else { continue };
             let Place::Room(room) = r.place else { continue };
-            if r.item.is_none()
-                || !self.is_ours(i, &r)
-                || self
-                    .item_of(t)
-                    .is_some_and(|item| item.category == "outerwear")
+            let Some(item) = self.item_of(t) else {
+                continue;
+            };
+            // Pieces on the home table are where the carver will look for them
+            // at the next session, including the split prototype.
+            if !self.is_ours(i, &r)
+                || item.category == "outerwear"
+                || (room == home && crate::carving::PIECES.contains(&item.key.as_str()))
             {
                 continue;
             }
