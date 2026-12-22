@@ -23,6 +23,7 @@
 use bevy::{
     asset::{
         AssetLoadError, AssetPath, LoadState, RecursiveDependencyLoadState, UntypedAssetId,
+        UntypedAssetLoadFailedEvent,
         io::{AssetReaderError, file::FileAssetReader},
     },
     light::NotShadowCaster,
@@ -116,6 +117,17 @@ pub fn judge(
     }
 }
 
+/// A handle still waiting on a file whose load already failed is broken.
+/// Bevy reports a failed file only on the handle the load was started for; a
+/// labeled handle such as `crate.glb#Scene0`, whose file is read but cut
+/// short, would otherwise wait until `STUCK_SECS` and be called stuck.
+pub fn settle(status: Status, failed: Option<&(Failure, String)>) -> Status {
+    match (status, failed) {
+        (Status::Waiting, Some((failure, detail))) => Status::Broken(*failure, detail.clone()),
+        (status, _) => status,
+    }
+}
+
 /// Marks a watched entity whose model has loaded.
 #[derive(Component)]
 struct Settled;
@@ -155,6 +167,9 @@ pub struct AssetHealth {
     /// Broken files by asset path without its label, such as
     /// `models/tango/skiff.glb`.
     pub faults: BTreeMap<String, Fault>,
+    /// Files whose last load failed, by asset path without its label, as
+    /// heard from the server. Cleared when the file is loaded again.
+    failed: HashMap<String, (Failure, String)>,
     next_retry: f64,
 }
 
@@ -326,19 +341,22 @@ fn watch(
             }
             return;
         };
+        let file = path.without_label().to_string();
         let status = judged
             .entry(id)
             .or_insert_with(|| {
                 let waited = now - *health.since.entry(id).or_insert(now);
                 let states = server.get_load_states(id);
-                judge(
-                    states.as_ref().map(|s| &s.0),
-                    states.as_ref().map(|s| &s.2),
-                    waited,
+                settle(
+                    judge(
+                        states.as_ref().map(|s| &s.0),
+                        states.as_ref().map(|s| &s.2),
+                        waited,
+                    ),
+                    health.failed.get(&file),
                 )
             })
             .clone();
-        let file = path.without_label().to_string();
         match status {
             // A settled entity is only seen again when its model was swapped
             // for another; unsettle it so the new one is watched every frame.
@@ -349,6 +367,7 @@ fn watch(
             }
             Status::Ready => {
                 health.since.remove(&id);
+                health.failed.remove(&file);
                 if let Some(gave_up) = gave_up {
                     if let Some(stand_in) = gave_up.stand_in {
                         commands.entity(stand_in).try_despawn();
@@ -463,6 +482,23 @@ fn watch(
     }
 }
 
+/// Notes every failed load by file, so a labeled handle waiting on that file
+/// (see `settle`) is judged broken at once.
+fn hear_failures(
+    mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
+    mut health: ResMut<AssetHealth>,
+) {
+    for failed in failures.read() {
+        let file = failed.path.without_label().to_string();
+        // The handle the event names may be the file's own, already gone;
+        // its state never read as loaded, so this is the file's fault.
+        let failure = classify(&LoadState::NotLoaded, &failed.error);
+        health
+            .failed
+            .insert(file, (failure, failed.error.to_string()));
+    }
+}
+
 /// Asks the server to load a broken file again once it appears or changes on
 /// disk. A stuck load is left running; `watch` still notices if it finishes.
 fn retry(server: Res<AssetServer>, real: Res<Time<Real>>, mut health: ResMut<AssetHealth>) {
@@ -471,7 +507,8 @@ fn retry(server: Res<AssetServer>, real: Res<Time<Real>>, mut health: ResMut<Ass
         return;
     }
     health.next_retry = now + RETRY_SECS;
-    for (file, fault) in health.faults.iter_mut() {
+    let AssetHealth { faults, failed, .. } = &mut *health;
+    for (file, fault) in faults.iter_mut() {
         if fault.restored || fault.failure == Failure::Stuck {
             continue;
         }
@@ -479,6 +516,9 @@ fn retry(server: Res<AssetServer>, real: Res<Time<Real>>, mut health: ResMut<Ass
         if stamp.is_some() && stamp != fault.stamp {
             fault.stamp = stamp;
             info!("Model {file} changed on disk; loading it again.");
+            // The old failure no longer speaks for the file; a new one is
+            // heard again if this load fails too.
+            failed.remove(file);
             match &fault.held {
                 Some(held) => server.reload(held.clone()),
                 None => server.reload(file.clone()),
@@ -528,7 +568,7 @@ pub struct AssetWatchPlugin;
 impl Plugin for AssetWatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AssetHealth>()
-            .add_systems(Last, (watch, retry))
+            .add_systems(Last, (hear_failures, watch, retry).chain())
             .add_systems(bevy_egui::EguiPrimaryContextPass, notice);
     }
 }
@@ -589,6 +629,34 @@ mod tests {
         );
         // Built in code: nothing to watch.
         assert_eq!(judge(None, None, STUCK_SECS * 9.), Status::Ready);
+    }
+
+    #[test]
+    fn asset_watch_labeled_handle_of_a_failed_file_is_broken_at_once() {
+        // A cut-short `crate.glb`: the failure lands on the file, while the
+        // placed `crate.glb#Scene0` still reads as loading.
+        let cut = (Failure::Unreadable, "invalid glTF".to_owned());
+        let waiting = judge(
+            Some(&LoadState::Loading),
+            Some(&RecursiveDependencyLoadState::Loading),
+            0.,
+        );
+        assert_eq!(waiting, Status::Waiting);
+        assert_eq!(
+            settle(waiting.clone(), Some(&cut)),
+            Status::Broken(Failure::Unreadable, "invalid glTF".to_owned())
+        );
+        // No failure heard: keep waiting. A loaded or already broken handle
+        // speaks for itself.
+        assert_eq!(settle(waiting, None), Status::Waiting);
+        assert_eq!(settle(Status::Ready, Some(&cut)), Status::Ready);
+        let missing = Status::Broken(Failure::Missing, "gone".to_owned());
+        assert_eq!(settle(missing.clone(), Some(&cut)), missing);
+        // A cut-short file is unreadable, not missing.
+        assert_eq!(
+            classify(&LoadState::NotLoaded, &AssetLoadError::AssetMetaReadError),
+            Failure::Unreadable
+        );
     }
 
     #[test]
