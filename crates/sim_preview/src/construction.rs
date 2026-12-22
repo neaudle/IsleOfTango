@@ -4,12 +4,33 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::{Act, BuildStage, ConstructionView};
 
+/// Heading of the site's own frame: the yard's facing, turned half round when
+/// needed so its local -Z (the back) points away from the room the yard opens
+/// onto. A yard with a loft keeps the stair yaw of 0, which can put its -Z on
+/// the market walk side, where the road comes in.
+fn yaw(data: &sim_core::Content, site: ConstructionView) -> f32 {
+    let room = &data.rooms[site.room];
+    let walk = &data.rooms[room.parent];
+    let yaw = data.yaw(site.room) as f32;
+    let toward = Vec3::new((walk.x - room.x) as f32, 0., (walk.y - room.y) as f32);
+    if (Quat::from_rotation_y(yaw) * Vec3::NEG_Z).dot(toward) > 0. {
+        yaw + std::f32::consts::PI
+    } else {
+        yaw
+    }
+}
+
+fn facing(data: &sim_core::Content, site: ConstructionView) -> Quat {
+    Quat::from_rotation_y(yaw(data, site))
+}
+
 /// The shelter stands 9 m in from the back edge of its yard, away from the
-/// market walk, so it follows the authored yard depth instead of a fixed offset.
+/// market walk, so it follows the authored yard depth instead of a fixed
+/// offset and leaves the road's entrance onto the yard open.
 pub fn center(data: &sim_core::Content, site: ConstructionView) -> Vec3 {
     let room = &data.rooms[site.room];
     let back = room.depth as f32 / 2. - 9.;
-    scene::center(room) + scene::facing(data, site.room) * Vec3::new(0., 0., -back)
+    scene::center(room) + facing(data, site) * Vec3::new(0., 0., -back)
 }
 
 pub fn frame(view: &mut View, feed: &Feed, site: ConstructionView) {
@@ -18,7 +39,7 @@ pub fn frame(view: &mut View, feed: &Feed, site: ConstructionView) {
     view.span = 56.;
     view.zoom = view.span;
     view.tilt = 0.46;
-    view.yaw = feed.data.yaw(site.room) as f32 + std::f32::consts::PI - 0.35;
+    view.yaw = yaw(&feed.data, site) + std::f32::consts::PI - 0.35;
 }
 
 /// Observe existing decisions in a fresh island. The capture stops only
@@ -91,7 +112,7 @@ pub fn build(
     };
     let room = &feed.data.rooms[site.room];
     let origin = center(&feed.data, site);
-    let facing = scene::facing(&feed.data, site.room);
+    let facing = facing(&feed.data, site);
     let half_width = room.width as f32 * 0.29;
     let half_depth = 5.;
     let cube = meshes.add(Cuboid::default());
@@ -189,7 +210,7 @@ pub fn station(data: &sim_core::Content, site: ConstructionView) -> Option<(Vec3
         BuildStage::Finish => (8.9, -4.5, Vec3::X),
         BuildStage::Open => return None,
     };
-    let facing = scene::facing(data, site.room);
+    let facing = facing(data, site);
     let at = center(data, site) + facing * Vec3::new(x, 0., z);
     let toward = facing * toward;
     let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
@@ -213,7 +234,7 @@ pub fn visitor(feed: &Feed, i: usize) -> Option<Vec3> {
     }
     let slot = poses[..i].iter().filter(|a| visiting(a)).count();
     let offset = Vec3::new((slot % 8) as f32 * 2.1 - 7.35, 0., (slot / 8) as f32 - 3.5);
-    Some(center(&feed.data, site) + scene::facing(&feed.data, site.room) * offset)
+    Some(center(&feed.data, site) + facing(&feed.data, site) * offset)
 }
 
 pub fn show(feed: Res<Feed>, mut props: Query<(&SiteProp, &mut Visibility)>) {
