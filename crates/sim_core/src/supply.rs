@@ -50,7 +50,7 @@ pub use parcels::ParcelView;
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from
 /// across the water.
-const ISLAND_STORE: &str = "kitt-store";
+pub(super) const ISLAND_STORE: &str = "kitt-store";
 const DEPOT: &str = "bay-ferry";
 /// The working station this slice keeps supplied.
 const STATION: &str = "light";

@@ -235,6 +235,10 @@ impl Sim {
         }
         for (room, shelf) in data.index.shelves.iter().enumerate() {
             let Some(shelf) = *shelf else { continue };
+            // The island store shelf starts empty and receives salt by ferry.
+            if data.rooms[room].key == supply::ISLAND_STORE {
+                continue;
+            }
             for key in STAPLES {
                 // Alder's pantry sells staples. Curing salt comes from the Bay.
                 if key != "coarse-salt" || data.rooms[room].key != "alder-pantry" {
