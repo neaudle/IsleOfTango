@@ -464,11 +464,19 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
             let mut reports = BTreeMap::new();
             let mut choices = BTreeSet::new();
             let mut first = None;
+            let mut story_walks = 0;
             // A busy hour can produce more events than the history ring holds.
             sim.event_capture = Some(crate::events::EventCapture {
                 filter: |e| match &e.payload {
                     Payload::BoatAssist { .. } | Payload::HarborAccount { .. } => true,
-                    Payload::Decision(plan) => plan.act == MendBoat,
+                    Payload::Decision(plan) => {
+                        plan.act == MendBoat
+                            || (plan.act == Talk
+                                && plan
+                                    .why
+                                    .as_ref()
+                                    .is_some_and(|why| why.provider == "harbor account"))
+                    }
                     _ => false,
                 },
                 captured: Vec::new(),
@@ -503,6 +511,9 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                             // still exists at the harbor.
                             reports.insert(e.id, e);
                         }
+                        Payload::Decision(plan) if plan.act == Talk => {
+                            story_walks += 1;
+                        }
                         Payload::Decision(plan) if plan.act == MendBoat => {
                             for report in e.parents.iter().filter_map(|id| reports.get(id)) {
                                 if report.peer == Some(e.actor) {
@@ -526,16 +537,24 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                 }
             }
             assert_eq!(sim.event_capture.unwrap().last, sim.s.stats.events);
-            Some((seed, hours, home.len(), reports.len(), choices.len(), first))
+            Some((
+                seed,
+                hours,
+                home.len(),
+                story_walks,
+                reports.len(),
+                choices.len(),
+                first,
+            ))
         })
         .collect();
 
     // Keep the per-seed counts in the Validation log even when the test passes.
     let mut log = std::io::stdout().lock();
-    for (seed, hours, home, reports, choices, example) in counts.iter().flatten() {
+    for (seed, hours, home, story_walks, reports, choices, example) in counts.iter().flatten() {
         writeln!(
             log,
-            "Seed {seed} after {hours} hours: {home} rowed home, {reports} told, {choices} led to a MendBoat decision{}",
+            "Seed {seed} after {hours} hours: {home} rowed home, {story_walks} chose to tell, {reports} told, {choices} led to a MendBoat decision{}",
             example.as_ref().map_or(String::new(), |s| format!(" ({s})"))
         )
         .unwrap();
