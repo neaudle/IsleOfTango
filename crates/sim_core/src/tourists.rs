@@ -39,6 +39,18 @@ const CHANCE: u64 = 28;
 const PURSE: u64 = 12;
 /// How long a visitor lingers at a place they came to see.
 const LINGER: Minute = 50;
+pub const STORY: &str = "visitor's ferry story";
+const AUDIENCE: usize = 3;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct StoryStop {
+    room: Id,
+    until: Minute,
+    event: u64,
+    next: Option<Id>,
+    listeners: Vec<(Id, u64)>,
+    previous: Vec<(Id, u64)>,
+}
 /// A visitor who has not reached the inn or the boat by then gives up the walk.
 const STRANDED: Minute = 8 * 60;
 const CHECK_IN_WAIT: Minute = 120;
@@ -84,6 +96,8 @@ pub struct Trip {
     /// The resident a returning visitor came back to see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub friend: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    story: Option<StoryStop>,
 }
 
 /// The visitor a resident last met in person, so they can tell others.
@@ -177,6 +191,23 @@ impl State {
                     .is_none_or(|p| !p.is_tourist() || !p.is_active())
             {
                 return Err("invalid tourist".into());
+            }
+            if let Some(story) = &trip.story {
+                let valid_audience = |audience: &[(Id, u64)]| {
+                    audience.len() <= AUDIENCE
+                        && audience.iter().enumerate().all(|(index, &(who, _))| {
+                            who < agents
+                                && self.data.people.get(who).is_some_and(|p| !p.is_tourist())
+                                && !audience[..index].iter().any(|&(prior, _)| prior == who)
+                        })
+                };
+                if !trip.seen.contains(&story.room)
+                    || story.next.is_some_and(|next| !trip.sights.contains(&next))
+                    || !valid_audience(&story.listeners)
+                    || !valid_audience(&story.previous)
+                {
+                    return Err("invalid visitor story stop or audience".into());
+                }
             }
             let resident_guest = self.inn_stays.values().any(|stay| {
                 matches!(stay, inn::Stay::Booked { room, slot, .. }
@@ -479,6 +510,7 @@ impl Sim {
                 event,
                 greeted: vec![],
                 friend: Some(friend),
+                story: None,
             },
         );
         id
@@ -620,6 +652,7 @@ impl Sim {
                 event,
                 greeted: vec![],
                 friend: None,
+                story: None,
             },
         );
         id
@@ -747,6 +780,7 @@ impl Sim {
                     t.seen.push(here);
                     t.event = event;
                 }
+                self.open_visitor_story(i, &trip, here, event);
                 self.buy_keepsake(i, here, event);
                 self.edit(i).plan = None;
                 self.start(i, Rest, here, LINGER);
@@ -761,6 +795,207 @@ impl Sim {
                 true
             }
         }
+    }
+
+    fn open_visitor_story(&mut self, visitor: Id, trip: &Trip, room: Id, visit: u64) {
+        // A small subset of existing arrivals have a story to share. The draw
+        // belongs to the stay, so saving and loading cannot reroll it.
+        if draw(self.s.seed ^ 0x5354_4f52_59, visitor, trip.arrived) % 4 != 0
+            || self.s.clock.now + LINGER > trip.leave_at
+        {
+            return;
+        }
+        let previous = match &trip.story {
+            None => vec![],
+            Some(stop) if stop.next == Some(room) && !stop.listeners.is_empty() => {
+                stop.listeners.clone()
+            }
+            Some(_) => return,
+        };
+        let next = if previous.is_empty() {
+            self.next_sight(visitor)
+        } else {
+            None
+        };
+        let place = &self.s.data.rooms[room].name;
+        let mut detail = if let Some(first) = &trip.story {
+            format!(
+                "At {place}, {} picked up the story with their first stop after the inn, {}.",
+                self.name(visitor),
+                self.s.data.rooms[first.room].name
+            )
+        } else {
+            format!(
+                "At {place}, {} told how they changed boats at the Reach and found a bed at the Bakery Inn.",
+                self.name(visitor)
+            )
+        };
+        if let Some(next) = next {
+            detail.push_str(&format!(
+                " They said they were heading to {} next.",
+                self.s.data.rooms[next].name
+            ));
+        }
+        let event = self.log(
+            visitor,
+            "tourist",
+            "told ferry story",
+            None,
+            detail,
+            Payload::InnStay,
+            vec![visit],
+        );
+        let now = self.s.clock.now;
+        let trip = self.s.tourists.trips.get_mut(&visitor).unwrap();
+        trip.story = Some(StoryStop {
+            room,
+            until: now + LINGER,
+            event,
+            next,
+            listeners: vec![],
+            previous,
+        });
+        trip.event = event;
+    }
+
+    fn live_story(&self, visitor: Id) -> Option<&StoryStop> {
+        let trip = self.s.tourists.trips.get(&visitor)?;
+        let stop = trip.story.as_ref()?;
+        let a = self.get(visitor);
+        (trip.stage == Stage::Staying
+            && self.s.clock.now < stop.until
+            && a.act == Rest
+            && a.room == stop.room
+            && a.end == stop.until)
+            .then_some(stop)
+    }
+
+    pub(super) fn story_option(&self, i: Id, visitor: Id) -> Option<(Id, Minute, &'static str)> {
+        let stop = self.live_story(visitor)?;
+        let p = self.active_resident(i)?;
+        let a = self.get(i);
+        let returning = stop.previous.iter().any(|&(who, _)| who == i);
+        if p.is_tourist()
+            || p.machine.is_some()
+            || p.born_at.is_some()
+            || self.on_shift(i)
+            || a.hunger >= 190
+            || a.fatigue >= 740
+            || a.ill_until > self.s.clock.now
+            || stop.listeners.len() >= AUDIENCE
+            || stop.listeners.iter().any(|&(who, _)| who == i)
+            || (!returning && a.room != stop.room)
+            || self.s.data.district(a.room) != self.s.data.district(stop.room)
+        {
+            return None;
+        }
+        let walk = if a.room == stop.room {
+            0
+        } else {
+            self.walk_estimate(i, a.room, stop.room)?
+        };
+        if walk > 12 || self.s.clock.now + walk + 8 > stop.until {
+            return None;
+        }
+        let (opens, _) = self.workday(i);
+        let now = self.s.clock.now;
+        let until_shift = (opens % 1440 + 1440 - now % 1440) % 1440;
+        if !self.free_day() && until_shift < stop.until - now {
+            return None;
+        }
+        let motive = if returning {
+            "wanted to hear the visitor again"
+        } else if p.social >= p.community && p.social >= 45 {
+            "was curious about the mainland crossing"
+        } else if p.community >= 50 {
+            "wanted to hear a newcomer's first impressions"
+        } else {
+            return None;
+        };
+        Some((stop.room, walk, motive))
+    }
+
+    pub(super) fn listen_to_visitor(&mut self, i: Id, visitor: Id) {
+        let Some((room, 0, motive)) = self.story_option(i, visitor) else {
+            return self.fail(i, "the visitor's story is no longer an option");
+        };
+        let stop = self.live_story(visitor).unwrap();
+        let (until, story) = (stop.until, stop.event);
+        let earlier = stop
+            .previous
+            .iter()
+            .find(|&&(who, _)| who == i)
+            .map(|&(_, event)| event);
+        let mut parents = vec![story];
+        parents.extend(earlier);
+        let subject = if stop.previous.is_empty() {
+            "account of changing boats at the Reach"
+        } else {
+            "story of their first stop after the inn"
+        };
+        let detail = format!(
+            "{} {} and stopped to hear {}'s {subject} at {}.",
+            self.name(i),
+            motive,
+            self.name(visitor),
+            self.s.data.rooms[room].name
+        );
+        let kind = if earlier.is_some() {
+            "heard visitor again"
+        } else {
+            "stopped for ferry story"
+        };
+        let event = self.log(
+            i,
+            "tourist",
+            kind,
+            Some(visitor),
+            detail.clone(),
+            Payload::InnStay,
+            parents,
+        );
+        self.remember(i, event, detail);
+        self.s.tourists.met.insert(
+            i,
+            Met {
+                visitor,
+                event,
+                at: self.s.clock.now,
+                told: vec![],
+            },
+        );
+        self.s
+            .tourists
+            .trips
+            .get_mut(&visitor)
+            .unwrap()
+            .story
+            .as_mut()
+            .unwrap()
+            .listeners
+            .push((i, event));
+        self.start(i, Rest, room, until - self.s.clock.now);
+    }
+
+    /// Speaker, room, and position in the audience. Position zero is the speaker.
+    pub fn visitor_story_place(&self, i: Id) -> Option<(Id, Id, usize)> {
+        for &visitor in self.s.tourists.trips.keys() {
+            let Some(stop) = self.live_story(visitor) else {
+                continue;
+            };
+            if visitor == i {
+                return Some((visitor, stop.room, 0));
+            }
+            let a = self.get(i);
+            if a.act == Rest
+                && a.end == stop.until
+                && a.room == stop.room
+                && let Some(slot) = stop.listeners.iter().position(|&(who, _)| who == i)
+            {
+                return Some((visitor, stop.room, slot + 1));
+            }
+        }
+        None
     }
 
     /// Whoever keeps the place a visitor has walked into, or the friend they
@@ -1241,6 +1476,55 @@ pub(crate) mod tests {
         );
         let (state, agents) = sim.snapshot();
         Sim::restore(state, agents).expect("a return survives a save");
+    }
+
+    #[test]
+    fn ordinary_ferry_story_following_survives_reload() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut occasions = BTreeSet::new();
+        let mut heard_again = false;
+        let mut checked_reload = false;
+        for now in (5..=28 * 1440).step_by(5) {
+            sim.advance(now);
+            let mut first = None;
+            for (visitor, _) in sim.tourists() {
+                if let Some(stop) = sim.live_story(visitor)
+                    && let Some(&(listener, _)) = stop.listeners.first()
+                {
+                    occasions.insert(visitor);
+                    heard_again |= stop
+                        .listeners
+                        .iter()
+                        .any(|&(who, _)| stop.previous.iter().any(|&(prior, _)| prior == who));
+                    first = Some((visitor, listener));
+                }
+            }
+            if !checked_reload && let Some((visitor, listener)) = first {
+                let (state, agents) = sim.snapshot();
+                let mut control = Sim::restore(state.clone(), agents.clone()).unwrap();
+                let restored = Sim::restore(state, agents).unwrap();
+                let place = sim.visitor_story_place(listener).unwrap();
+                assert_eq!(restored.visitor_story_place(listener), Some(place));
+                assert!(
+                    restored.story_option(listener, visitor).is_none(),
+                    "already heard this telling"
+                );
+                control.s.tourists.trips.get_mut(&visitor).unwrap().story = None;
+                assert!(control.visitor_story_place(listener).is_none());
+                assert!(
+                    (0..control.agents.len()).all(|i| control.story_option(i, visitor).is_none())
+                );
+                sim = restored;
+                checked_reload = true;
+            }
+            if checked_reload && heard_again && occasions.len() >= 2 {
+                return;
+            }
+        }
+        panic!(
+            "seed 42 in 28 days: {} visitor occasions, repeat listener {heard_again}, reload {checked_reload}",
+            occasions.len()
+        );
     }
 
     /// The acceptance run: an ordinary island over a few days, with no forced

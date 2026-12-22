@@ -188,6 +188,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Festival,
     &Sightseeing,
     &Company,
+    &company::VisitorStory,
     &NeighbourlyCall,
     &company::RomanceCompany,
     &VisitToMakeAmends,

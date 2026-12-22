@@ -41,6 +41,8 @@ pub struct Pose {
     /// capacity still belong to the simulation.
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub potluck_place: Option<usize>,
+    pub visitor_story: Option<(Id, Id, usize)>,
+    pub visitor_story_walk: Option<Id>,
     pub potluck_portions: usize,
     /// The first of the goods this guest is carrying to a cook's door to
     /// repay a cookout supper, and whether they are taking them home again.
@@ -760,6 +762,18 @@ impl Frame {
                     counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
                     spot: None,
                     potluck_place: s.potluck_place(p.id),
+                    visitor_story: s.visitor_story_place(p.id),
+                    visitor_story_walk: a
+                        .plan
+                        .as_ref()
+                        .filter(|plan| {
+                            a.act == Act::Travel
+                                && plan
+                                    .why
+                                    .as_ref()
+                                    .is_some_and(|why| why.provider == sim_core::tourists::STORY)
+                        })
+                        .and_then(|plan| plan.peer),
                     favor_basket: s.favor_basket(p.id),
                     voyage: s.voyage(p.id),
                     target: a.target,

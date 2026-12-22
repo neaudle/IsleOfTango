@@ -1154,6 +1154,14 @@ impl Sim {
                 // sets how long it runs.
                 self.prepare_duty(i, here)
             }
+            Rest if plan
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == tourists::STORY) =>
+            {
+                return self
+                    .listen_to_visitor(i, plan.peer.expect("a visitor story names its speaker"));
+            }
             Rest => 50,
             // A pastime lasts the hours the day leaves over, and no more: a
             // body that has to be at the mill at six goes home at ten.

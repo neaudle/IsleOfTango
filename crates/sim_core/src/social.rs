@@ -8,7 +8,7 @@ impl Sim {
             return false;
         }
         let a = self.get(j);
-        if self.family_care(j).is_some() {
+        if self.family_care(j).is_some() || self.visitor_story_place(j).is_some() {
             return false;
         }
         let now = self.s.clock.now;

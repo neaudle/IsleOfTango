@@ -2017,6 +2017,19 @@ pub fn panel(
                 None
             }
         });
+        let story_caption = a
+            .visitor_story
+            .map(|(_, _, slot)| {
+                if slot == 0 {
+                    "Telling a story about the trip"
+                } else {
+                    "Listening to the visitor's story"
+                }
+            })
+            .or_else(|| {
+                a.visitor_story_walk
+                    .map(|_| "Going to hear the visitor again")
+            });
         let lamp_caption = tending_lamp.then_some("Tending the lamp");
         if let Some(status) = assist
             .as_deref()
@@ -2025,9 +2038,13 @@ pub fn panel(
             .or(clinic_caption)
             .or(water_caption)
             .or(lamp_caption)
+            .or(story_caption)
             && !overlays[2]
             && (v.span < 120.
-                || ((water_caption.is_some() || swim_caption.is_some() || tending_lamp)
+                || ((water_caption.is_some()
+                    || swim_caption.is_some()
+                    || tending_lamp
+                    || story_caption.is_some())
                     && v.span <= 220.))
             && painter.clip_rect().contains(c)
         {

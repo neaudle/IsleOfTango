@@ -118,6 +118,14 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
+    if let Some((visitor, room, slot)) = pose.visitor_story {
+        let place = &d.rooms[room].name;
+        return if slot == 0 {
+            format!("is telling their ferry story at {place}")
+        } else {
+            format!("is listening to {} at {place}", d.people[visitor].name)
+        };
+    }
     if let Some(activity) = frame
         .reach_power
         .repair_activity(who)
@@ -372,6 +380,7 @@ fn stories_for(
             // found its guest, and the favor the host later returned.
             ("thanks", "raised a cup" | "missed") => Highlights,
             ("thanks", _) => Local,
+            ("tourist", "stopped for ferry story" | "heard visitor again") => Local,
             ("social", "accepted") if thanks_returned(events, e).is_some() => Highlights,
             ("social", "accepted" | "declined") => match intent(e) {
                 "make amends" => Highlights,
@@ -559,6 +568,9 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
 }
 
 pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
+    if e.system == "tourist" {
+        return e.detail.clone();
+    }
     // An inquiry step says what kind of knowledge it is - a claim, a
     // witness, a sighting or a conclusion - so a weak lead never reads as proof.
     if let Payload::Inquiry { step, .. } = &e.payload {

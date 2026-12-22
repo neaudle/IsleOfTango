@@ -88,6 +88,36 @@ impl Provider for Company {
     }
 }
 
+pub(super) struct VisitorStory;
+
+impl Provider for VisitorStory {
+    fn name(&self) -> &'static str {
+        tourists::STORY
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.bedtime {
+            return;
+        }
+        for (visitor, _) in sim.tourists() {
+            if let Some((room, walk, motive)) = sim.story_option(cx.i, visitor) {
+                let offer = out.add_walked(
+                    Need::Company,
+                    Rest,
+                    room,
+                    102 + cx.p.social / 4,
+                    Some(visitor),
+                    "walk to the visitor",
+                    walk as i32,
+                );
+                if let Some(why) = &mut offer.why {
+                    why.factors.push((motive.into(), 0));
+                }
+            }
+        }
+    }
+}
+
 /// An Icon on a free turn walks to the door of a household it has heard
 /// is going without and offers to introduce a neighbour with a spare
 /// (`neighbourly.rs`). On duty turns the shift's worth wins; between them
