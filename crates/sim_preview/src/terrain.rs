@@ -868,7 +868,13 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
         let [r, g, b] = rgb(base).map(|v| v * shade * m);
         ([r, g, b, 1.], 0.)
     };
-    let beach = (1. - smooth(3.5, 6.5, h + (fine - 0.5) * 1.4)) * (1. - smooth(0.24, 0.55, slope));
+    // Foundations flatten the centre of every settlement to exactly zero.
+    // Elevation alone made even the inland streets look like bare foreshore.
+    // Keep sandy margins off the graded ground, easing back to the real
+    // coastline away from it. Submerged points already returned above.
+    let beach = (1. - smooth(3.5, 6.5, h + (fine - 0.5) * 1.4))
+        * (1. - smooth(0.24, 0.55, slope))
+        * smooth(0., 38., gap);
     let sand = mix(wet_sand, lin(0xb3a18a), smooth(0.10, 2.5 + fine, h));
     for (channel, sand) in rest[..3].iter_mut().zip(rgb(sand)) {
         *channel += (sand * m - *channel) * beach as f32;
@@ -885,7 +891,9 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
             elevation,
             snow_threshold,
         },
-        (1. - smooth(0., 500., gap) as f32) * (1. - beach as f32),
+        (1. - smooth(0., 500., gap) as f32)
+            * (1. - beach as f32)
+            * (0.67 + patch as f32 * 0.24 + fine as f32 * 0.09),
     )
 }
 
@@ -1175,6 +1183,13 @@ mod tests {
         assert!(now.chroma < old.chroma, "{now:?} vs {old:?}");
     }
 
+    #[test]
+    fn settlement_foundations_are_not_a_beach() {
+        assert!(paint(80., 60., 0., 0., 0., None).1 > 0.6);
+        assert_eq!(paint(80., 60., 0., 0., 300., None).1, 0.);
+        assert_eq!(paint(80., 60., -1., 0., 0., None).1, 0.);
+    }
+
     fn synthetic(x: f64, z: f64) -> f64 {
         // A tilted plane with a gentle bump; water below x = -50.
         if x < -50. {
@@ -1182,6 +1197,23 @@ mod tests {
         } else {
             20. + 0.12 * x - 0.08 * z + 2. * (x / 40.).sin()
         }
+    }
+
+    #[test]
+    fn regional_route_clears_a_rotated_home_across_a_cell_boundary() {
+        let room = crate::scene::Footprint {
+            centre: Vec3::new(64., 0., 10.),
+            yaw: std::f32::consts::FRAC_PI_4,
+            half: Vec2::splat(4.),
+        };
+        let index = BuildingIndex::new(&[room]);
+        let route: Vec<_> = (0..40).map(|i| [3. * i as f64, 10., 0.]).collect();
+        let runs = index.outside(lay_with(&route, &synthetic));
+        assert_eq!(runs.len(), 2);
+        assert!(runs[0].last().unwrap().pos[0] < 57.);
+        assert!(runs[1][0].pos[0] > 71.);
+        assert_eq!(runs[0][0].pos[0], 0.);
+        assert_eq!(runs[1].last().unwrap().pos[0], 117.);
     }
 
     fn synthetic_paths() -> Paths {
@@ -2130,6 +2162,77 @@ fn outside_squares(pts: Vec<Pt>, squares: &[([f64; 2], f64)]) -> Vec<Vec<Pt>> {
     runs
 }
 
+// The regional ribbons used to ignore the same walls that local streets
+// already avoid. Index the occupied cells once, not every room per kilometre.
+#[derive(Default)]
+struct BuildingIndex(std::collections::HashMap<(i32, i32), Vec<crate::scene::Footprint>>);
+
+impl BuildingIndex {
+    fn cell(x: f32) -> i32 {
+        (x / 64.).floor() as i32
+    }
+
+    fn new(rooms: &[crate::scene::Footprint]) -> Self {
+        let mut index = Self::default();
+        for room in rooms {
+            // Regional centreline samples are at most 3m apart. Include
+            // that approach as well as the clearance for the ribbon edges.
+            let reach = room.half.length() + 5.;
+            let c = room.centre;
+            for x in Self::cell(c.x - reach)..=Self::cell(c.x + reach) {
+                for z in Self::cell(c.z - reach)..=Self::cell(c.z + reach) {
+                    index.0.entry((x, z)).or_default().push(*room);
+                }
+            }
+        }
+        index
+    }
+
+    fn outside(&self, points: Vec<Pt>) -> Vec<Vec<Pt>> {
+        let mut runs = Vec::new();
+        let mut run = Vec::new();
+        for pair in points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let flat = |p: Pt| Vec3::new(p.pos[0] as f32, 0., p.pos[1] as f32);
+            let (start, end) = (flat(a), flat(b));
+            let key = (Self::cell(start.x), Self::cell(start.z));
+            let mut append = |left: Pt, right: Pt| {
+                if run.last().is_none_or(|p: &Pt| p.pos != left.pos) {
+                    if !run.is_empty() {
+                        runs.push(std::mem::take(&mut run));
+                    }
+                    run.push(left);
+                }
+                run.push(right);
+            };
+            let Some(nearby) = self.0.get(&key) else {
+                append(a, b);
+                continue;
+            };
+            let at = |v: Vec3| {
+                if v == start {
+                    return a;
+                }
+                if v == end {
+                    return b;
+                }
+                let t = (v.distance(start) / start.distance(end).max(0.0001)).clamp(0., 1.) as f64;
+                let mut p = if t < 0.5 { a } else { b };
+                p.pos = [0, 1, 2].map(|i| a.pos[i] + t * (b.pos[i] - a.pos[i]));
+                p.ground = a.ground + t * (b.ground - a.ground);
+                p
+            };
+            for (x, y) in crate::scene::outside_rooms(start, end, nearby, 1.5) {
+                append(at(x), at(y));
+            }
+        }
+        if !run.is_empty() {
+            runs.push(run);
+        }
+        runs
+    }
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -2139,6 +2242,7 @@ pub fn build_roads(
     squares: Option<Res<crate::scene::JunctionSquares>>,
     drawn: Res<HillsideGround>,
 ) {
+    let buildings = BuildingIndex::new(&crate::scene::ground_footprints(&feed.data));
     let squares = squares.as_deref().map_or(&[][..], |s| &s.0[..]);
     let mut all = vec![];
     for (class, _, _) in CLASSES {
@@ -2167,6 +2271,7 @@ pub fn build_roads(
         let routes = routes
             .into_iter()
             .flat_map(|pts| outside_squares(pts, squares))
+            .flat_map(|pts| buildings.outside(pts))
             .collect();
         all.push((class, routes));
     }

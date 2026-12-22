@@ -1271,7 +1271,6 @@ fn main() {
                 wildlife::animate,
                 (
                     ambient::rain,
-                    ambient::sway,
                     ambient::surge,
                     ambient::dampen,
                     ambient::tint,

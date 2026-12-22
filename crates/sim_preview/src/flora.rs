@@ -107,9 +107,13 @@ impl Geometry {
             scale,
         } = plant;
         let rgb = |hex| crate::scene::color(hex).to_linear().to_f32_array();
-        if form == 1 {
+        if form == 1 || form == 3 {
             // Low crowberry mound, dark underneath and olive on the sunward facets.
-            let top = p + Vec3::Y * 0.76 * scale;
+            let top = p + if form == 3 {
+                Vec3::new(roll.cos() * 0.28, 0.94, roll.sin() * 0.28)
+            } else {
+                Vec3::Y * 0.76
+            } * scale;
             for j in 0..6 {
                 let a = roll + std::f32::consts::TAU * j as f32 / 6.;
                 let b = a + std::f32::consts::TAU / 6.;
@@ -118,7 +122,13 @@ impl Geometry {
                     rim(a),
                     top,
                     rim(b),
-                    rgb(if j % 2 == 0 { 0x57653a } else { 0x6d7846 }),
+                    rgb(if form == 3 {
+                        [0x565359, 0x686569, 0x827c71][j % 3]
+                    } else if j % 2 == 0 {
+                        0x405638
+                    } else {
+                        0x657b41
+                    }),
                 );
             }
             return;
@@ -164,7 +174,7 @@ pub(super) fn build(
     if std::env::args().any(|a| a == "--no-flora") {
         return;
     }
-    let threshold = 68.;
+    let threshold = 6.;
     let mut segments = Vec::new();
     for route in &feed.network.routes {
         segments.extend(route.points.windows(2).map(|pair| {
@@ -187,14 +197,121 @@ pub(super) fn build(
                 p.distance_squared(a + t * v) > threshold * threshold
             })
     };
-    let plants = scatter(feed.seed, dims.0, dims.1, pos, green, land, clear);
+    let mut plants = scatter(feed.seed, dims.0, dims.1, pos, green, land, clear);
+    // The 40 m regional lattice deliberately skips town foundations.
+    // Fill this gap with stands of low coastal heath and exposed basalt.
+    // One stable lattice per island keeps adjacent house plots continuous.
+    let d = &feed.data;
+    let rooms: Vec<_> = d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.z == 0.)
+        .map(|(i, r)| {
+            (
+                crate::scene::center(r).xz(),
+                crate::scene::facing(d, i).inverse(),
+                Vec2::new(r.width as f32, r.depth as f32) * 0.5,
+            )
+        })
+        .collect();
+    let mut lanes = Vec::new();
+    for s in d.streets() {
+        lanes.push((
+            Vec2::new(s.a[0] as f32, s.a[1] as f32),
+            Vec2::new(s.b[0] as f32, s.b[1] as f32),
+            if s.road { 5.5 } else { 3.5 },
+        ));
+    }
+    lanes.extend(segments.iter().map(|&[a, b]| (a, b, 5.5)));
+    let mut seen = std::collections::BTreeSet::new();
+    for (j, r) in d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.z == 0. && !r.outdoor && r.building != "outside")
+    {
+        let home = crate::scene::center(&d.rooms[j]).xz();
+        let radius = 49. + (r.width.max(r.depth) as f32 * 0.5).min(30.);
+        let nearby: Vec<_> = rooms
+            .iter()
+            .filter(|(c, _, half)| c.distance(home) < radius + half.length() + 6.)
+            .collect();
+        let roads: Vec<_> = lanes
+            .iter()
+            .filter(|(a, b, _)| {
+                (a.min(*b) - 6.).cmple(home + radius).all()
+                    && (a.max(*b) + 6.).cmpge(home - radius).all()
+            })
+            .collect();
+        let step = 4.5;
+        let start = ((home - radius) / step).floor().as_ivec2();
+        let end = ((home + radius) / step).ceil().as_ivec2();
+        for x in start.x..=end.x {
+            for z in start.y..=end.y {
+                let noise = |salt| roll(feed.seed, x as usize, z as usize, salt);
+                let point = Vec2::new(x as f32 + noise(901), z as f32 + noise(902)) * step;
+                if point.distance(home) > radius || !seen.insert((x, z)) {
+                    continue;
+                }
+                let patch = roll(
+                    feed.seed,
+                    x.div_euclid(4) as usize,
+                    z.div_euclid(4) as usize,
+                    908,
+                );
+                if noise(903) > 0.13 + patch * patch * 0.72 {
+                    continue;
+                }
+                if nearby.iter().any(|&&(c, inv, half)| {
+                    let offset = point - c;
+                    let local = inv * Vec3::new(offset.x, 0., offset.y);
+                    local.xz().abs().cmple(half + 3.8).all()
+                }) || roads.iter().any(|&&(a, b, gap)| {
+                    let delta = b - a;
+                    let t =
+                        ((point - a).dot(delta) / delta.length_squared().max(0.001)).clamp(0., 1.);
+                    point.distance(a + delta * t) < gap
+                }) {
+                    continue;
+                }
+                let (px, pz) = (point.x as f64, point.y as f64);
+                if feed.ground.kernel.gap(px, pz) > 30. {
+                    continue;
+                }
+                let y = super::surface(&feed.ground, px, pz) as f32;
+                if y < 0. {
+                    continue;
+                }
+                let rock = noise(904) < 0.18;
+                let turn = noise(905) * std::f32::consts::TAU;
+                for k in 0..3 {
+                    let a = turn + k as f32 * 2.4;
+                    let offset = Vec3::new(a.cos(), 0., a.sin()) * k as f32 * 0.76;
+                    let scale = (0.85 + noise(910 + k) * 0.95) * (1. - 0.2 * k as f32);
+                    plants.push(Plant {
+                        p: Vec3::new(point.x, y - 0.14, point.y) + offset,
+                        form: if rock {
+                            3
+                        } else if k == 2 {
+                            0
+                        } else {
+                            1
+                        },
+                        roll: a,
+                        scale,
+                    });
+                }
+            }
+        }
+    }
     // A sparse, seeded share of the placements also gets a Kenney model
-    // (trees, pines, rocks, bushes); the heath batches below stay as the
+    // (bushes, grass, flowers); the heath batches below stay as the
     // ground cover and as what is left if a model fails to load.
     let mut models = Vec::new();
     for p in &plants {
         let r = p.roll / std::f32::consts::TAU;
-        if r < 0.035 && models.len() < 2500 {
+        if p.form < 3 && r < 0.035 && models.len() < 2500 {
             models.push((p.p, p.form, (r * 1.0e5) as usize, p.scale));
         }
     }

@@ -628,7 +628,7 @@ pub fn setup(
     }
     let cube = meshes.add(Cuboid::default());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
-    let pine = meshes.add(Cone::new(0.5, 1.0));
+    let cone = meshes.add(Cone::new(0.5, 1.0));
     let mut palette = HashMap::new();
     let mut mat = |c| {
         palette
@@ -1726,12 +1726,6 @@ pub fn setup(
             },
         ));
     }
-    commands.insert_resource(crate::ambient::Seasonal {
-        grass: Some(mat(0x728769)),
-        pines: [0x435f51, 0x4d705c, 0x627a51].map(|c| Some(mat(c))),
-        shrub: Some(mat(0x70834b)),
-    });
-    commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
     let outerwear = mat(0xca7135);
     for j in 0..d.rooms.len() {
         if !crate::interior::home_door(d, j) || interior::light_cottage_annex(&d.rooms[j].key) {
@@ -1828,7 +1822,7 @@ pub fn setup(
     commands.insert_resource(ResidentMeshes {
         cube,
         rock,
-        pine,
+        cone,
         oval: meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap()),
         point: meshes.add(Cone::new(0.5, 1.).mesh().resolution(8)),
         body: meshes.add(Capsule3d::new(0.29, 0.53)),
@@ -1843,7 +1837,7 @@ pub fn setup(
 pub struct ResidentMeshes {
     cube: Handle<Mesh>,
     rock: Handle<Mesh>,
-    pine: Handle<Mesh>,
+    cone: Handle<Mesh>,
     oval: Handle<Mesh>,
     point: Handle<Mesh>,
     body: Handle<Mesh>,
@@ -1873,7 +1867,7 @@ pub fn spawn_residents(
     let ResidentMeshes {
         cube,
         rock,
-        pine,
+        cone,
         oval,
         point,
         body,
@@ -2268,7 +2262,7 @@ pub fn spawn_residents(
                     );
                     for digit in 0..3 {
                         armor(
-                            &pine,
+                            &cone,
                             shell,
                             [side * 0.46 + (digit as f32 - 1.) * 0.049, 0.68, 0.27],
                             [0.059, 0.20, 0.062],
@@ -2489,7 +2483,7 @@ pub fn spawn_residents(
                     }
                     if kind != FigureKind::Human && !organic {
                         c.spawn((
-                            Mesh3d(pine.clone()),
+                            Mesh3d(cone.clone()),
                             MeshMaterial3d(skin.clone()),
                             Transform::from_xyz(0.19 * f, 2., 0.).with_scale(Vec3::splat(0.25)),
                         ));
@@ -2887,7 +2881,7 @@ pub struct Footprint {
 const ROAD_MARGIN: f32 = 1.5;
 
 /// The ground-floor footprint of every closed building.
-fn ground_footprints(d: &sim_core::Content) -> Vec<Footprint> {
+pub(crate) fn ground_footprints(d: &sim_core::Content) -> Vec<Footprint> {
     d.rooms
         .iter()
         .enumerate()
@@ -2904,6 +2898,19 @@ fn ground_footprints(d: &sim_core::Content) -> Vec<Footprint> {
 /// Splits the edge `a`-`b` into the parts outside every footprint (grown by
 /// `margin`). A clear edge comes back whole, as a single piece.
 pub fn road_strip_pieces(a: Vec3, b: Vec3, rooms: &[Footprint], margin: f32) -> Vec<(Vec3, Vec3)> {
+    let mut out = outside_rooms(a, b, rooms, margin);
+    // Drop slivers on isolated streets only. Small sections of a continuous
+    // regional ribbon must survive or the ribbon will have gaps.
+    out.retain(|(p, q)| (*q - *p).xz().length() > 0.5);
+    out
+}
+
+pub(crate) fn outside_rooms(
+    a: Vec3,
+    b: Vec3,
+    rooms: &[Footprint],
+    margin: f32,
+) -> Vec<(Vec3, Vec3)> {
     let mut cuts: Vec<(f32, f32)> = vec![];
     for r in rooms {
         let q = Quat::from_rotation_y(-r.yaw);
@@ -2939,10 +2946,8 @@ pub fn road_strip_pieces(a: Vec3, b: Vec3, rooms: &[Footprint], margin: f32) -> 
         from = from.max(c1);
     }
     if from < 1. {
-        out.push((a.lerp(b, from), a.lerp(b, 1.)));
+        out.push((if from == 0. { a } else { a.lerp(b, from) }, b));
     }
-    // Drop slivers too short to read as road.
-    out.retain(|(p, q)| (*q - *p).xz().length() > 0.5);
     out
 }
 

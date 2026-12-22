@@ -260,34 +260,6 @@ pub fn rain(
     }
 }
 
-/// The shared pine mesh, which marks a tree that leans with the wind.
-#[derive(Resource)]
-pub struct PineMesh(pub Handle<Mesh>);
-
-pub fn sway(
-    feed: Res<Feed>,
-    time: Res<Time>,
-    view: Res<crate::View>,
-    pine: Res<PineMesh>,
-    mut trees: Query<(&Mesh3d, &mut Transform)>,
-) {
-    // Only trees you can see sway; far away the motion is invisible work.
-    if view.span > 500. {
-        return;
-    }
-    let wind = feed.view.weather.wind_kmh as f32;
-    let amp = (0.012 + wind * 0.0045).min(0.18);
-    let secs = time.elapsed_secs();
-    for (mesh, mut tr) in &mut trees {
-        if mesh.0 != pine.0 {
-            continue;
-        }
-        let phase = tr.translation.x * 0.31 + tr.translation.z * 0.17;
-        let gust = (secs * 1.3 + phase).sin() + 0.5 * (secs * 2.9 + phase * 1.7).sin();
-        tr.rotation = Quat::from_rotation_z(-gust * amp) * Quat::from_rotation_x(gust * amp * 0.4);
-    }
-}
-
 /// Surf running up and back along the shore, quicker and higher in more wind.
 pub fn surge(
     feed: Res<Feed>,
@@ -396,14 +368,6 @@ fn night_rain_is_dim() {
     }
 }
 
-/// Shared materials of the living ground cover, re-tinted by the kernel's
-/// season so the island looks different in January than in July.
-#[derive(Resource)]
-pub struct Seasonal {
-    pub grass: Option<Handle<StandardMaterial>>,
-    pub pines: [Option<Handle<StandardMaterial>>; 3],
-    pub shrub: Option<Handle<StandardMaterial>>,
-}
 fn mix(a: u32, b: u32, t: f32) -> Color {
     Color::LinearRgba(
         crate::scene::color(a)
@@ -421,9 +385,7 @@ fn season(minute: u64) -> (f32, f32, bool) {
 pub fn tint(
     feed: Res<crate::Feed>,
     view: Res<crate::View>,
-    seasonal: Res<Seasonal>,
     paint_map: Option<ResMut<crate::terrain::GroundPaint>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     mut seen: Local<Option<u64>>,
 ) {
     let minute = if view.atmosphere {
@@ -437,11 +399,6 @@ pub fn tint(
     }
     *seen = Some(day);
     let (t, turning, autumn) = season(minute);
-    let mut paint = |h: &Option<Handle<StandardMaterial>>, c: Color| {
-        if let Some(m) = h.as_ref().and_then(|h| materials.get_mut(h)) {
-            m.base_color = c;
-        }
-    };
     let blade = mix(0x6f9072, 0x6c9a58, t);
     let grass = if autumn {
         blade
@@ -452,16 +409,6 @@ pub fn tint(
             .to_linear()
             .mix(&crate::scene::color(0x86ab62).to_linear(), turning * 0.5)
     };
-    paint(&seasonal.grass, Color::LinearRgba(grass));
-    for (h, c) in seasonal.pines.iter().zip([0x435f51, 0x4d705c, 0x627a51]) {
-        paint(h, mix(c, 0x2f4a43, (1. - t) * 0.55));
-    }
-    let shrub = if autumn {
-        mix(0x70834b, 0xb8782f, turning)
-    } else {
-        mix(0x70834b, 0x7fa84f, turning * 0.5)
-    };
-    paint(&seasonal.shrub, shrub);
     // The regional ground's heath takes the day of the year's colour
     // (`terrain::ground_cover`); peat, rock and shingle keep theirs. Beside a
     // settlement it is repainted to the plate's own grass, so no seam shows
