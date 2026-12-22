@@ -2971,6 +2971,116 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     }
 }
 
+/// The plain word for a wind on the hut's dial.
+fn wind_word(kmh: u64) -> &'static str {
+    match kmh {
+        0..=5 => "calm",
+        6..=19 => "light wind",
+        20..=38 => "fresh wind",
+        39..=61 => "strong wind",
+        _ => "gale",
+    }
+}
+
+/// The Kittiwake weather hut as an observation station: which part of the
+/// hut is which, what the observer is doing in it now, what the gauges read
+/// and the reading the observer last posted for the ferry. Every value comes
+/// from the frame the simulation wrote; nothing here works out weather.
+fn weather_station(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    use crate::furniture::WEATHER_HUT;
+    let (d, f) = (&feed.data, &feed.view);
+    if d.rooms[room].key != WEATHER_HUT {
+        return;
+    }
+    ui.label("Observation room · recording console, log desk and chart board");
+    ui.weak("Instrument bay · service bench and spares shelf behind the partition");
+    let observer = d.people.iter().find(|person| person.job == room);
+    let on_duty = observer.and_then(|person| {
+        let pose = f.poses.get(person.id)?;
+        (pose.room == room && pose.act == Act::Work).then_some((person, pose.duty?))
+    });
+    match on_duty {
+        Some((person, duty)) => {
+            let duty = &d.duties[duty];
+            let place = match duty.key.as_str() {
+                "kitt-weather-hut-glass" => "at the recording console",
+                "kitt-weather-hut-radio" => "at the log desk",
+                "kitt-weather-hut-instruments" => "in the instrument bay",
+                "kitt-weather-hut-mast" => "out at the windsock mast",
+                "kitt-weather-hut-tide" => "between the console and the log",
+                _ => "in the hut",
+            };
+            ui.colored_label(
+                MINT,
+                format!(
+                    "Now: {} · {} {place}",
+                    person.name,
+                    duty.name.to_lowercase()
+                ),
+            );
+        }
+        None => {
+            let name = observer.map_or("The observer", |person| person.name.as_str());
+            ui.label(format!(
+                "Now: {name} is not on watch; the gauges run unread"
+            ));
+        }
+    }
+    let w = &f.weather;
+    let mut sky = vec![format!("{}°C", w.celsius)];
+    if w.precip {
+        sky.push("precipitation".into());
+    }
+    if w.fog {
+        sky.push("fog".into());
+    }
+    ui.label(format!(
+        "Gauges: {} km/h, {} · {}",
+        w.wind_kmh,
+        wind_word(w.wind_kmh),
+        sky.join(", ")
+    ));
+    let limit = d
+        .rooms
+        .iter()
+        .find(|r| r.key == "kitt-ferry")
+        .and_then(|r| r.ferry.as_ref())
+        .map(|service| service.max_wind_kmh);
+    match (f.kittiwake_outlook_kmh, f.kittiwake_outlook_post) {
+        (Some(wind), Some((who, at))) => {
+            let verdict = match limit {
+                Some(limit) if wind > limit => {
+                    format!("over the ferry's {limit} km/h limit: passengers wait ashore")
+                }
+                Some(limit) => format!("within the ferry's {limit} km/h limit"),
+                None => String::new(),
+            };
+            ui.colored_label(
+                if limit.is_some_and(|limit| wind > limit) {
+                    GOLD
+                } else {
+                    MINT
+                },
+                format!(
+                    "Logged {}: {} posted {wind} km/h ({}) · {verdict}",
+                    crate::chronicle::clock(at),
+                    d.people[who].name,
+                    wind_word(wind)
+                ),
+            );
+        }
+        (Some(wind), None) => {
+            ui.label(format!("Posted ferry outlook · {wind} km/h"));
+        }
+        (None, _) => {
+            ui.colored_label(
+                GOLD,
+                "No reading posted for this bulletin yet · ferry passengers go by the sky",
+            );
+        }
+    }
+}
+
 /// Relay Yard and the Workshop as the feeder record left them. The live grid
 /// says what is true now; the recorded outage says what happened, and its link
 /// opens the Log's cause chain through navigation, so Back returns here.
@@ -3240,6 +3350,7 @@ if let Some(heat) = f.room_heat[j] {
     }
 }
 place_service(ui, feed, j);
+weather_station(ui, feed, j);
 ferry_service(ui, feed, j);
 if let Some(stock) = &f.cold_stores[j] {
     let cafe = r.key == sim_core::power::CAFE;

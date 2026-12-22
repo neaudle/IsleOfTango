@@ -282,6 +282,11 @@ pub fn build(
         perceptual_roughness: 0.9,
         ..default()
     });
+    let needle = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(0xa8, 0x32, 0x2c),
+        perceptual_roughness: 0.6,
+        ..default()
+    });
     for (j, r) in d.rooms.iter().enumerate() {
         if r.outdoor || r.building == "outside" {
             continue;
@@ -352,6 +357,7 @@ pub fn build(
                     .shop_shelf_scene(&r.key)
                     .or_else(|| piece.appliance_scene())
                     .or_else(|| piece.smoker_scene())
+                    .or_else(|| piece.console_scene())
             {
                 models.push((server.load(path), local));
                 continue;
@@ -408,6 +414,34 @@ pub fn build(
                     wall: false,
                 },
             ));
+        }
+        // The console's wind dial is flat paint; a live needle over it turns
+        // with the same wind the mast's sock shows (`landmark::WindDial`).
+        if let Some((_, console)) = furniture::layout(kind, size)
+            .into_iter()
+            .find_map(|piece| piece.console_scene())
+        {
+            let dial = console.transform_point(furniture::CONSOLE_WIND_DIAL + Vec3::Z * 0.012);
+            let length = 0.1 * console.scale.y;
+            commands
+                .spawn((
+                    crate::landmark::WindDial(q * console.rotation),
+                    Transform::from_translation(center(r) + q * (dial + FLOOR * Vec3::Y))
+                        .with_rotation(q * console.rotation),
+                    Visibility::Inherited,
+                    Part {
+                        room: j,
+                        roof: false,
+                        wall: false,
+                    },
+                ))
+                .with_children(|pivot| {
+                    pivot.spawn((
+                        Mesh3d(meshes.add(Cuboid::new(0.025, length, 0.012))),
+                        MeshMaterial3d(needle.clone()),
+                        Transform::from_xyz(0., length / 2., 0.),
+                    ));
+                });
         }
     }
 }

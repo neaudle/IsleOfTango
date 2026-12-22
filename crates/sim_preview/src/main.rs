@@ -3700,7 +3700,10 @@ fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
 }
 
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
-    if let Some(pose) = landmark::keeper_pose(feed, i).or_else(|| services::rider_pose(feed, i)) {
+    if let Some(pose) = landmark::keeper_pose(feed, i)
+        .or_else(|| landmark::mast_round_pose(feed, i))
+        .or_else(|| services::rider_pose(feed, i))
+    {
         return pose;
     }
     let (at, heading, walking) = sample_resident_pose(feed, i);

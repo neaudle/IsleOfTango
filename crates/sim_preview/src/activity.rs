@@ -384,6 +384,9 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if !at_station(d, a) {
         return None;
     }
+    if let Some(at) = weather_station(feed, a) {
+        return Some(at);
+    }
     let kind_of = |b: &Pose| {
         // An Assist pose has a duty only while it shares a real job.
         if b.act == Act::Work || (b.act == Act::Assist && b.duty.is_some()) {
@@ -537,6 +540,48 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(x, 0., z);
     // Facing is the yaw plus the angle of the local direction; a bench faces
     // local -z, which is yaw + pi in the preview's frame.
+    let facing = yaw + dir.0.atan2(dir.1);
+    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64, moving))
+}
+
+/// Where the weather observer works in the Kittiwake hut, by the duty the
+/// shift is on: under the barometer at the recording console to read the
+/// glass, at the log desk to relay the report, at the instrument bay's bench
+/// to service the gauges, and between the console and the log to write up
+/// the tide. The mast check walks outside (`landmark::mast_round_pose`); when
+/// that cannot be drawn the observer waits at the console.
+fn weather_station(feed: &Feed, a: &Pose) -> Option<(Vec3, f64, bool)> {
+    use crate::furniture::{WEATHER_HUT, WeatherStand, weather_stand};
+    let d = &feed.data;
+    let r = &d.rooms[a.room];
+    if r.key != WEATHER_HUT || a.act != Act::Work {
+        return None;
+    }
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let stand = |at| weather_stand(size, at);
+    let ((x, z), dir, moving) = match d.duties[a.duty?].key.as_str() {
+        "kitt-weather-hut-glass" | "kitt-weather-hut-mast" => {
+            let (p, f) = stand(WeatherStand::Console);
+            ((p.x, p.y), (f.x, f.y), false)
+        }
+        "kitt-weather-hut-radio" => {
+            let (p, f) = stand(WeatherStand::LogDesk);
+            ((p.x, p.y), (f.x, f.y), false)
+        }
+        "kitt-weather-hut-instruments" => {
+            let (p, f) = stand(WeatherStand::Bench);
+            ((p.x, p.y), (f.x, f.y), false)
+        }
+        "kitt-weather-hut-tide" => {
+            let (console, _) = stand(WeatherStand::Console);
+            let (desk, _) = stand(WeatherStand::LogDesk);
+            let phase = (feed.view.visual_time() as f32 / 14.).fract();
+            route(&[(console.x, console.y), (desk.x, desk.y)], phase)
+        }
+        _ => return None,
+    };
+    let yaw = d.yaw(a.room) as f32;
+    let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(x, 0., z);
     let facing = yaw + dir.0.atan2(dir.1);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64, moving))
 }

@@ -230,7 +230,9 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
     } else {
         f64::NEG_INFINITY
     };
-    if r.key == sim_core::table_game::VENUE || store {
+    // The weather hut's partition and console would otherwise stand in the
+    // spots of anyone calling there.
+    if r.key == sim_core::table_game::VENUE || store || r.key == crate::furniture::WEATHER_HUT {
         for piece in crate::furniture::layout(crate::furniture::kind(d, room), size) {
             piece.blocks(|_, at, size| {
                 furniture.push((Vec2::new(at.x, at.z), Vec2::new(size.x, size.z) / 2.));

@@ -55,6 +55,109 @@ pub fn tending_lamp(d: &Content, pose: &crate::bridge::Pose, i: usize) -> bool {
         && d.people[i].is_active()
 }
 
+/// The weather hut and the foot of its mast: 3.5 m out behind the hut's
+/// back wall, straight back from its door, on the real ground.
+pub fn mast_site(d: &Content, ground: &Surface) -> Option<(usize, Vec3)> {
+    let j = d
+        .rooms
+        .iter()
+        .position(|r| r.key == crate::furniture::WEATHER_HUT)?;
+    let door = d.door(j).map(world)?;
+    let c = center(&d.rooms[j]);
+    let back = (c - door).with_y(0.);
+    let p = c + back.normalize_or(Vec3::Z) * (back.length() + 3.5);
+    Some((
+        j,
+        p.with_y(crate::terrain::surface(ground, p.x as f64, p.z as f64).max(0.) as f32),
+    ))
+}
+
+/// The duty that takes the weather observer out to the mast.
+const MAST_DUTY: &str = "kitt-weather-hut-mast";
+
+/// The observer on "Checking the mast" leaves the console, goes out of the
+/// front door and round the hut to the mast's foot, stays there looking up
+/// at the sock and the anemometer for most of the shift, and walks back in
+/// before it ends. The shift's own start and end time the walk, so one trip
+/// is made per mast check, never on a loop.
+pub fn mast_round_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
+    let (d, f) = (&feed.data, &feed.view);
+    let a = f.poses.get(i)?;
+    if !matches!(a.act, Act::Work | Act::Assist)
+        || !a.duty.is_some_and(|k| d.duties[k].key == MAST_DUTY)
+        || d.rooms[a.room].key != crate::furniture::WEATHER_HUT
+        || a.end <= a.start
+    {
+        return None;
+    }
+    let (j, foot) = mast_site(d, &feed.ground)?;
+    let r = &d.rooms[j];
+    let q = crate::scene::facing(d, j);
+    let (w, l) = (r.width as f32 / 2., r.depth as f32 / 2.);
+    let door_x = r.door_x as f32;
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let (console, _) =
+        crate::furniture::weather_stand(size, crate::furniture::WeatherStand::Console);
+    // Room-local points; the mast's foot is brought into the same frame. The
+    // walk goes round the side away from the instrument bay.
+    let mast = q.inverse() * (foot - center(r));
+    let side = -w - 2.;
+    let inside = |x: f32, z: f32| center(r) + q * Vec3::new(x, 0., z);
+    let outside = |x: f32, z: f32| {
+        let p = center(r) + q * Vec3::new(x, 0., z);
+        p.with_y(crate::terrain::surface(&feed.ground, p.x as f64, p.z as f64).max(0.) as f32)
+    };
+    let path = [
+        inside(console.x, console.y),
+        inside(door_x, l - 1.2),
+        outside(door_x, l + 2.),
+        outside(side, l + 2.),
+        outside(side, mast.z),
+        // Stand a pace off the mast, on the hut's side of it.
+        outside(mast.x - 1.2, mast.z + 0.8),
+    ];
+    let t = ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.) as f32;
+    // A fifth of the shift walking out, three fifths at the mast, the last
+    // fifth walking back in.
+    const WALK: f32 = 0.2;
+    let (leg_t, back) = if t < WALK {
+        (t / WALK, false)
+    } else if t > 1. - WALK {
+        ((1. - t) / WALK, true)
+    } else {
+        let at = path[path.len() - 1];
+        let up = foot - at;
+        return Some((at, Some(f64::from(up.z.atan2(up.x))), false));
+    };
+    let lengths: Vec<f32> = path.windows(2).map(|p| p[0].distance(p[1])).collect();
+    let mut along = leg_t * lengths.iter().sum::<f32>();
+    for (k, &length) in lengths.iter().enumerate() {
+        if along <= length || k == lengths.len() - 1 {
+            let u = (along / length.max(1e-3)).clamp(0., 1.);
+            let at = path[k].lerp(path[k + 1], u);
+            let step = if back {
+                path[k] - path[k + 1]
+            } else {
+                path[k + 1] - path[k]
+            };
+            return Some((at, Some(f64::from(step.z.atan2(step.x))), true));
+        }
+        along -= length;
+    }
+    None
+}
+
+/// The live needle over the recording console's painted wind dial, with the
+/// turn of the console face it sits on.
+#[derive(Component)]
+pub struct WindDial(pub Quat);
+
+/// The dial's sweep: calm points down-left, 100 km/h down-right.
+pub fn dial_angle(wind_kmh: f32) -> f32 {
+    let sweep = 0.75 * PI;
+    sweep - (wind_kmh / 100.).clamp(0., 1.) * 2. * sweep
+}
+
 pub fn keeper_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
     if !tending_lamp(&feed.data, &feed.view.poses[i], i) {
         return None;
@@ -534,13 +637,9 @@ pub fn build(
         );
     }
     // Kittiwake's weather mast, behind the hut whose people read it.
-    if let Some(j) = d.rooms.iter().position(|r| r.key == "kitt-weather-hut")
+    if let Some((j, foot)) = mast_site(d, ground)
         && let Some(door) = d.door(j).map(world)
     {
-        let c = center(&d.rooms[j]);
-        let back = (c - door).with_y(0.);
-        let p = c + back.normalize_or(Vec3::Z) * (back.length() + 3.5);
-        let foot = p.with_y(crate::terrain::surface(ground, p.x as f64, p.z as f64).max(0.) as f32);
         let part = || Part {
             room: j,
             // The mast stands outside: opening a nearby roof must not hide it.
@@ -742,10 +841,26 @@ pub fn shine(
         (&mut Transform, Option<&SockSeam>),
         (Or<(With<Windsock>, With<SockSeam>)>, Without<Beam>),
     >,
+    mut dials: Query<
+        (&WindDial, &mut Transform),
+        (
+            With<WindDial>,
+            Without<Beam>,
+            Without<Windsock>,
+            Without<SockSeam>,
+        ),
+    >,
 ) {
     let drift = crate::smoke::drift(&feed);
     let heading = (-drift.y).atan2(drift.x);
     let wind = crate::water::wind_kmh(&feed);
+    for (WindDial(face), mut dial) in &mut dials {
+        // Keep the console's turn; only the spin about the dial face changes.
+        let q = *face * Quat::from_rotation_z(dial_angle(wind));
+        if !dial.rotation.abs_diff_eq(q, 1e-4) {
+            dial.rotation = q;
+        }
+    }
     let seconds = time.elapsed_secs();
     for (mut sock, seam) in &mut socks {
         // Root turns downwind; each seam contributes only its relative bend.

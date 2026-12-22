@@ -43,6 +43,10 @@ pub enum Kind<'a> {
     /// Kittiwake's smokehouse: the work benches, shelf and crates of a public
     /// workroom, plus the smoking cabinet against its left wall.
     Smokehouse,
+    /// Kittiwake's weather hut: an observation room with the recording
+    /// console and log desk, and an instrument bay behind a partition
+    /// (`weather_plan`).
+    WeatherStation,
 }
 
 pub fn kind(d: &Content, j: usize) -> Kind<'_> {
@@ -76,6 +80,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::WashHouse
     } else if r.key == SMOKEHOUSE {
         Kind::Smokehouse
+    } else if r.key == WEATHER_HUT {
+        Kind::WeatherStation
     } else {
         Kind::Public
     }
@@ -183,6 +189,13 @@ enum Item {
     Partition(f32),
     Pallet,
     Desk,
+    /// Stand-in footprint of the authored recording console.
+    Console,
+    /// The chart board on the wall above the log desk.
+    ChartBoard,
+    /// The weather hut's service bench, with a barometer opened up on it
+    /// and a spare anemometer head waiting its turn.
+    InstrumentBench,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -305,6 +318,72 @@ const SMOKER_BACK: f32 = 1.15;
 /// facing into the room, midway between the benches and the door.
 pub fn smoker_spot(size: Vec2) -> Vec2 {
     Vec2::new(-size.x / 2. + 0.32 + SMOKER_BACK * SMOKER_SCALE, -1.5)
+}
+
+/// The room laid out as a weather station.
+pub const WEATHER_HUT: &str = "kitt-weather-hut";
+/// The shared recording console (docs/visual/blender-props, batch 8): origin
+/// at the floor centre of its box, gauge faces, open log and shelf toward +Z.
+pub const CONSOLE_MODEL: &str = "models/tango/weather/weather_recording_console.glb#Scene0";
+/// The props page allows up to 1.5x so the dials and the white screen carry
+/// at play zoom in the 24 x 16 m hut.
+pub const CONSOLE_SCALE: f32 = 1.4;
+/// The console's back, metres behind its origin at true size.
+const CONSOLE_BACK: f32 = 0.365;
+/// The wind dial's face centre on the console at true size (its anchor
+/// table); the live needle (`landmark::WindDial`) turns over it.
+pub const CONSOLE_WIND_DIAL: Vec3 = Vec3::new(0.02, 1.06, -0.245);
+/// Where the observer stands at true size to read the glass and write the log.
+const CONSOLE_STAND: Vec2 = Vec2::new(-0.26, 0.75);
+
+/// Where everything in the weather hut stands, in room coordinates (front
+/// wall and door at +z). The observation room takes the left and middle of
+/// the hut, where the door opens; the instrument bay is the right-hand end,
+/// behind a boarded partition with a doorway toward the front.
+pub struct WeatherPlan {
+    /// The recording console, its back against the back wall.
+    pub console: Vec2,
+    /// The log desk against the left wall, with the chart board above it.
+    pub log_desk: Vec2,
+    /// The x of the partition that closes off the instrument bay.
+    pub partition_x: f32,
+    /// The doorway in the partition, as z from and to.
+    pub doorway: (f32, f32),
+    /// The service bench in the bay, against the back wall.
+    pub bench: Vec2,
+    /// The spares shelf on the bay's right wall.
+    pub shelf: Vec2,
+}
+
+pub fn weather_plan(size: Vec2) -> WeatherPlan {
+    let (x, z) = (size.x / 2., size.y / 2.);
+    let partition_x = x - 8.;
+    WeatherPlan {
+        console: Vec2::new(-3., -z + 0.3 + CONSOLE_BACK * CONSOLE_SCALE),
+        log_desk: Vec2::new(-x + 0.85, -z * 0.25),
+        partition_x,
+        doorway: (z - 4.6, z - 2.2),
+        bench: Vec2::new(partition_x + 3.6, -z + 1.1),
+        shelf: Vec2::new(x - 0.75, 0.6),
+    }
+}
+
+/// Room-local place and the direction faced where the weather observer
+/// stands for each duty, as `activity::station` draws it: under the
+/// barometer at the console, at the log desk, or at the bay's bench.
+pub enum WeatherStand {
+    Console,
+    LogDesk,
+    Bench,
+}
+
+pub fn weather_stand(size: Vec2, at: WeatherStand) -> (Vec2, Vec2) {
+    let plan = weather_plan(size);
+    match at {
+        WeatherStand::Console => (plan.console + CONSOLE_STAND * CONSOLE_SCALE, Vec2::NEG_Y),
+        WeatherStand::LogDesk => (plan.log_desk + Vec2::X * 1.05, Vec2::NEG_X),
+        WeatherStand::Bench => (plan.bench + Vec2::Y * 1.2, Vec2::NEG_Y),
+    }
 }
 
 /// The waiting bench by the wash-house door.
@@ -632,6 +711,25 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
         Kind::Inspection => {
             put(Bench, Vec2::new(0., -z + 1.25), Vec2::Y);
         }
+        Kind::WeatherStation => {
+            let plan = weather_plan(size);
+            put(Console, plan.console, Vec2::Y);
+            put(Desk, plan.log_desk, Vec2::X);
+            put(ChartBoard, Vec2::new(-x + 0.32, plan.log_desk.y), Vec2::X);
+            // Leave the wall's thickness at each end of the partition.
+            let (back, front) = (-z + 0.3, z - 0.3);
+            let (from, to) = plan.doorway;
+            for (a, b) in [(back, from - 0.02), (to + 0.02, front)] {
+                put(
+                    Partition(b - a),
+                    Vec2::new(plan.partition_x, (a + b) / 2.),
+                    Vec2::X,
+                );
+            }
+            put(InstrumentBench, plan.bench, Vec2::Y);
+            put(Shelf, plan.shelf, Vec2::NEG_X);
+            put(Crate, Vec2::new(plan.partition_x + 1.2, z - 1.2), Vec2::Y);
+        }
         Kind::Public | Kind::Repair | Kind::Smokehouse => {
             // Small inspection rooms only have space for a single bench.
             if x < 10. {
@@ -707,6 +805,19 @@ impl Piece {
                 Transform::from_xyz(self.at.x, 0., self.at.y)
                     .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y)))
                     .with_scale(Vec3::splat(SMOKER_SCALE)),
+            )
+        })
+    }
+
+    /// The authored recording console, scaled, its gauges facing the
+    /// piece's front. `blocks` keeps a stand-in of the same footprint.
+    pub fn console_scene(self) -> Option<(&'static str, Transform)> {
+        (self.item == Item::Console).then(|| {
+            (
+                CONSOLE_MODEL,
+                Transform::from_xyz(self.at.x, 0., self.at.y)
+                    .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y)))
+                    .with_scale(Vec3::splat(CONSOLE_SCALE)),
             )
         })
     }
@@ -944,6 +1055,59 @@ impl Piece {
                     block(WOOD, 0., 0.13, z, 1.6, 0.06, 0.24);
                 }
             }
+            Console => {
+                // Measured from the model's anchors: desk body, gauge hood
+                // and the instrument screen on the right-hand end.
+                let s = CONSOLE_SCALE;
+                block(oak, 0., 0.415 * s, 0., 1.6 * s, 0.83 * s, 0.73 * s);
+                block(
+                    0x5b5f5e,
+                    -0.28 * s,
+                    1.35 * s,
+                    -0.25 * s,
+                    1.0 * s,
+                    0.9 * s,
+                    0.2 * s,
+                );
+                block(
+                    CREAM,
+                    0.52 * s,
+                    1.31 * s,
+                    -0.1 * s,
+                    0.44 * s,
+                    0.6 * s,
+                    0.42 * s,
+                );
+            }
+            ChartBoard => {
+                // A pinned-up synoptic chart and the posted readings sheet,
+                // flat against the wall above the log desk.
+                block(oak, 0., 2.05, 0., 2.6, 1.3, 0.06);
+                block(0xe8e2cf, -0.15, 2.08, 0.04, 1.4, 1.05, 0.02);
+                for k in 0..4 {
+                    let y = 1.78 + k as f32 * 0.18;
+                    block(0x5c7f9a, -0.15, y, 0.055, 1.2, 0.025, 0.01);
+                }
+                block(CREAM, 0.85, 2.05, 0.04, 0.6, 0.85, 0.02);
+                block(0xa8322c, 0.85, 2.36, 0.055, 0.5, 0.06, 0.01);
+            }
+            InstrumentBench => {
+                block(oak, 0., 0.5, 0., 2.6, 1., 1.4);
+                block(0x71818a, 0., 1.1, 0., 2.7, 0.2, 1.5);
+                // A barometer out of its case, brass rim up.
+                let brass = 0xb08d4a;
+                block(brass, -0.6, 1.25, 0., 0.56, 0.1, 0.56);
+                block(CREAM, -0.6, 1.31, 0., 0.44, 0.02, 0.44);
+                // A spare cup anemometer head on its spindle.
+                block(iron, 0.65, 1.45, -0.1, 0.06, 0.5, 0.06);
+                block(iron, 0.65, 1.68, -0.1, 0.7, 0.04, 0.04);
+                block(iron, 0.65, 1.68, -0.1, 0.04, 0.04, 0.7);
+                for (dx, dz) in [(0.35, 0.), (-0.35, 0.), (0., 0.35), (0., -0.35)] {
+                    block(CREAM, 0.65 + dx, 1.68, -0.1 + dz, 0.12, 0.12, 0.12);
+                }
+                // A tool roll laid open along the front edge.
+                block(0x8a6a48, 0.1, 1.22, 0.5, 1.0, 0.03, 0.3);
+            }
             Desk => {
                 for sx in [-1., 1.] {
                     for sz in [-1., 1.] {
@@ -1046,6 +1210,59 @@ mod tests {
         assert!(min.z > -half.y && max.z < half.y - 3., "{min} {max}");
         // Within the props page's 1.5x allowance, and taller than a resident.
         assert!(SMOKER_SCALE <= 1.5 && max.y > 2.6);
+    }
+
+    #[test]
+    fn weather_hut_splits_observation_room_from_instrument_bay() {
+        let d = village();
+        let j = d.rooms.iter().position(|r| r.key == WEATHER_HUT).unwrap();
+        assert!(matches!(kind(d, j), Kind::WeatherStation));
+        let r = &d.rooms[j];
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        let plan = weather_plan(size);
+        let pieces = layout(kind(d, j), size);
+        // The generic workroom benches are gone.
+        assert!(!pieces.iter().any(|p| p.item == Bench));
+        let console = pieces.iter().find(|p| p.item == Console).unwrap();
+        let (path, pose) = console.console_scene().unwrap();
+        assert_eq!(path, CONSOLE_MODEL);
+        assert!((pose.rotation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-4));
+        // The real model's back is against the back wall, inside it.
+        let glb = crate::tango_models::read("weather/weather_recording_console.glb");
+        let back = pose.transform_point(Vec3::new(0., 0., glb.min[2])).z;
+        assert!(
+            back > -size.y / 2. + 0.27 && back < -size.y / 2. + 0.4,
+            "{back}"
+        );
+        assert!(CONSOLE_SCALE <= 1.5);
+        // Console, log desk and chart are in the observation room; the
+        // service bench and spares are on the bay's side of the partition.
+        for item in [Console, Desk, ChartBoard] {
+            let p = pieces.iter().find(|p| p.item == item).unwrap();
+            assert!(p.footprint().max.x < plan.partition_x, "{item:?}");
+        }
+        for item in [InstrumentBench, Shelf] {
+            let p = pieces.iter().find(|p| p.item == item).unwrap();
+            assert!(p.footprint().min.x > plan.partition_x, "{item:?}");
+        }
+        assert_eq!(
+            pieces
+                .iter()
+                .filter(|p| matches!(p.item, Partition(_)))
+                .count(),
+            2
+        );
+        // Every stand is on open floor in its own part of the hut.
+        let taken: Vec<_> = pieces.iter().map(|p| p.footprint()).collect();
+        for (at, inside_bay) in [
+            (WeatherStand::Console, false),
+            (WeatherStand::LogDesk, false),
+            (WeatherStand::Bench, true),
+        ] {
+            let (p, _) = weather_stand(size, at);
+            assert_eq!(p.x > plan.partition_x, inside_bay);
+            assert!(taken.iter().all(|t| !t.contains(p)), "{p}");
+        }
     }
 
     #[test]

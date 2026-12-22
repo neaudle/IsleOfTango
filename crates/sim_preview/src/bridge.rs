@@ -249,6 +249,9 @@ pub struct Frame {
     pub bulletin_kmh: Option<u64>,
     /// The wind outlook Marit has posted for the current ferry forecast window.
     pub kittiwake_outlook_kmh: Option<u64>,
+    /// Who posted that outlook and when: the observer's logged reading the
+    /// hut's inspector names.
+    pub kittiwake_outlook_post: Option<(Id, sim_core::Minute)>,
     pub kittiwake_crossing: sim_core::Availability,
     /// Kittiwake's wash house: the copper, the tubs and the bench.
     pub wash_house: Option<sim_core::wash_house::WashHouseView>,
@@ -1394,6 +1397,20 @@ impl Frame {
             kittiwake_outlook_kmh: s
                 .kittiwake_outlook_current()
                 .then(|| s.wind_outlook(s.state().clock.now)),
+            kittiwake_outlook_post: s
+                .kittiwake_outlook_current()
+                .then(|| {
+                    s.state()
+                        .events
+                        .iter()
+                        .rev()
+                        .take_while(|event| event.time >= s.bulletin_issued())
+                        .find(|event| {
+                            matches!(event.payload, sim_core::Payload::FerryOutlookPosted)
+                        })
+                        .map(|event| (event.actor, event.time))
+                })
+                .flatten(),
             kittiwake_crossing: s
                 .state()
                 .data
