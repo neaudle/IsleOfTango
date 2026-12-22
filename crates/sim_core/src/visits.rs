@@ -228,18 +228,15 @@ impl Sim {
                 if town == cx.home || host.machine.is_some() || !self.friends(j, i) {
                     return None;
                 }
-                // This pass uses the existing public cafe as the meeting place.
-                let venue = data
-                    .rooms
-                    .iter()
-                    .position(|room| room.key == "reach-cafe")?;
-                if data.district(venue) != town {
-                    return None;
-                }
-                let minutes = self.walk_estimate(i, a.room, venue)?;
-                if minutes > 125 || a.hunger + minutes as i32 + GREETING_MINUTES as i32 > 320 {
-                    return None;
-                }
+                let (_, venue, minutes) = self
+                    .visit_venues(j, town)
+                    .filter_map(|(host_minutes, venue)| {
+                        let minutes = self.walk_estimate(i, a.room, venue)?;
+                        (minutes <= 125
+                            && a.hunger + minutes as i32 + GREETING_MINUTES as i32 <= 320)
+                            .then_some((host_minutes, venue, minutes))
+                    })
+                    .min()?;
                 Some((bond.trust, std::cmp::Reverse(j), venue, minutes))
             })
             .max();
@@ -370,7 +367,9 @@ impl Sim {
             let venue = if r.weather_exchange {
                 data.rooms.iter().position(|room| room.key == "kitt-hall")
             } else {
-                self.return_venue(r.host, town)
+                self.visit_venues(r.host, town)
+                    .min()
+                    .map(|(_, venue)| venue)
             };
             let Some(venue) = venue else {
                 self.s.returns.remove(&guest);
@@ -443,13 +442,13 @@ impl Sim {
 
     /// The host's own local: the nearest open, indoor public room in their
     /// settlement other than their workplace.
-    fn return_venue(&self, host: Id, town: Id) -> Option<Id> {
+    fn visit_venues(&self, host: Id, town: Id) -> impl Iterator<Item = (Minute, Id)> + '_ {
         let data = &self.s.data;
         let home = data.people[host].home;
         data.rooms
             .iter()
             .enumerate()
-            .filter(|(r, room)| {
+            .filter(move |(r, room)| {
                 *r != home
                     && *r != data.people[host].job
                     && !room.private
@@ -459,9 +458,7 @@ impl Sim {
                     && room.beds.is_empty()
                     && data.district(*r) == town
             })
-            .filter_map(|(r, _)| Some((self.walk_estimate(host, home, r)?, r)))
-            .min()
-            .map(|(_, r)| r)
+            .filter_map(move |(r, _)| Some((self.walk_estimate(host, home, r)?, r)))
     }
 
     pub(super) fn run_visit(&mut self, i: Id, plan: Plan) {
@@ -855,6 +852,41 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_friends_exchange_welcomes_across_settlements() {
+        let mut sim = Sim::new(42, ISLAND);
+        sim.advance(14 * RETRY);
+
+        let pins = &sim.s.visit_pins;
+        let data = &sim.s.data;
+        let mut pairs = BTreeSet::new();
+        let mut outside_reach = false;
+        for back in pins.values().filter(|event| event.kind == "welcomed") {
+            for invite in back.parents.iter().filter_map(|id| pins.get(id)) {
+                let Payload::Visit {
+                    moment: VisitMoment::Invited { welcome, .. },
+                    ..
+                } = invite.payload
+                else {
+                    continue;
+                };
+                let first = &pins[&welcome];
+                // The weather-log meeting has its own scheduled trigger.
+                if first.detail.contains("compared weather logs") {
+                    continue;
+                }
+                assert_eq!(first.peer, Some(back.actor));
+                assert_eq!(back.peer, Some(first.actor));
+                let first_town = data.district(first.room);
+                assert_ne!(first_town, data.district(back.room));
+                pairs.insert((first.actor.min(back.actor), first.actor.max(back.actor)));
+                outside_reach |= data.settlements[first_town].name != "Kettle Reach";
+            }
+        }
+        assert!(pairs.len() >= 2, "completed pairs: {pairs:?}");
+        assert!(outside_reach, "all first welcomes were in Kettle Reach");
+    }
 
     #[test]
     fn kittiwake_welcome_changes_the_next_day_only_if_the_ferry_sails() {
