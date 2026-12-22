@@ -114,6 +114,13 @@ impl Content {
                         && item.harvest_bonus == 0
                         && item.functions.is_empty() => {}
                 "equipment" if item.stack == 1 && item.uses > 0 && !item.functions.is_empty() => {}
+                // A one-off piece a resident made by hand, kept as an object.
+                "handiwork"
+                    if item.stack == 1
+                        && item.workplace.is_none()
+                        && item.uses == 0
+                        && item.harvest_bonus == 0
+                        && item.functions.is_empty() => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),
             }
         }
