@@ -6,6 +6,27 @@ pub const COMPARE_AFTER_SOWING: Minute = 840;
 
 impl Sim {
     pub fn hydroponic_scene(seed: u64, low_oxygen: bool) -> Option<Self> {
+        let mut sim = Self::hydroponic_home(seed)?;
+        sim.s.beds[0].grow_minutes = 720;
+        sim.s.beds[0].dose_minutes = 2 * 1440;
+        // The staged snapshots must keep the ripe crop in place until the assigned cut.
+        for chore in &mut sim.s.data.chores {
+            if chore.kind == "tend" {
+                chore.assigned_only = true;
+            }
+        }
+        if low_oxygen {
+            sim.s.beds[0].conditions.oxygen = 18;
+        }
+        if !sim.assign_chore(sim.s.beds[0].keeper, "tend-the-grow-bed") {
+            return None;
+        }
+        sim.advance_grow_demo(|sim| sim.s.beds[0].sown)
+            .then_some(sim)
+    }
+
+    /// Start with an empty lamp bed and let the household decide when to tend it.
+    pub fn hydroponic_home(seed: u64) -> Option<Self> {
         let mut sim = Self::new(seed, VILLAGE);
         sim.s.beds.clear();
         let keeper = sim
@@ -24,17 +45,10 @@ impl Sim {
             })?
             .id;
         let mut bed = sim.salad_bed(keeper)?;
-        bed.grow_minutes = 720;
-        bed.dose_minutes = 2 * 1440;
-        if low_oxygen {
-            bed.conditions.oxygen = 18;
-        }
-        let b = sim.install_grow_bed(bed);
-        if !sim.assign_chore(keeper, "tend-the-grow-bed") {
-            return None;
-        }
-        sim.advance_grow_demo(|sim| sim.s.beds[b].sown)
-            .then_some(sim)
+        bed.grow_minutes = 1800;
+        bed.dose_minutes = 1440;
+        sim.install_grow_bed(bed);
+        Some(sim)
     }
 
     /// Finish real resident chores for the harvest and supper snapshots.

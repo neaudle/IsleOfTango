@@ -66,6 +66,8 @@ pub enum BedAct {
     Clear,
 }
 
+pub(crate) const WINDOWSILL_SALAD_BED: &str = "windowsill salad bed";
+
 impl Sim {
     pub(super) fn open_home_gardens(&mut self) {
         let gardeners: Vec<_> = self
@@ -91,7 +93,7 @@ impl Sim {
                 continue;
             }
             // A passive tray needs daylight and longer doses than the lamp bed.
-            bed.name = "windowsill salad bed".into();
+            bed.name = WINDOWSILL_SALAD_BED.into();
             bed.conditions.light = BedLight::Daylight;
             bed.dose_minutes = 7 * 1440;
             self.install_grow_bed(bed);
@@ -240,23 +242,22 @@ impl Sim {
     }
 
     /// The bed in the resident's room that they could do something at.
-    fn bed_here(&self, i: Id) -> Option<(usize, BedAct)> {
-        let here = self.get(i).room;
+    pub(crate) fn bed_work_at(&self, i: Id, room: Id) -> Option<(usize, BedAct)> {
         let home = self.s.data.people[i].home;
         (0..self.s.beds.len())
-            .filter(|&b| self.s.beds[b].room == here && self.bed_tender(i, b))
+            .filter(|&b| self.s.beds[b].room == room && self.bed_tender(i, b))
             .find_map(|b| self.bed_act(b, home).map(|a| (b, a)))
     }
 
     /// Whether a tend chore at this room would find anything to do.
     pub(super) fn tend_possible(&self, i: Id) -> bool {
-        self.bed_here(i).is_some()
+        self.bed_work_at(i, self.get(i).room).is_some()
     }
 
     /// A finished tend chore: do what the bed wants, move the real goods, log
     /// it. Returns the sentence that follows the resident's name.
     pub(super) fn tend_bed(&mut self, i: Id) -> String {
-        let Some((b, act)) = self.bed_here(i) else {
+        let Some((b, act)) = self.bed_work_at(i, self.get(i).room) else {
             return "found nothing to do at the bed".into();
         };
         let now = self.s.clock.now;

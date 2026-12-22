@@ -61,6 +61,7 @@ SCENES = {
     "construction-open": (42, 0, ["--construction", "open", "--capture-town", "260.125", "430", "56"], "town.png"),
     "construction-rain": (42, 0, ["--construction", "rain", "--capture-town", "260.125", "430", "56"], "town.png"),
     "construction-paused": (42, 625, ["--construction", "missing-sailcloth", "--capture-town", "260.125", "430", "56"], "town.png"),
+    "hydroponics-household-cut": (42, 0, ["--capture-hydroponics", "household-cut"], "room.png"),
     "hydroponics-sown": (42, 0, ["--capture-hydroponics", "sown"], "room.png"),
     "hydroponics-seedlings": (42, 0, ["--capture-hydroponics", "seedlings"], "room.png"),
     "hydroponics-leafing": (42, 0, ["--capture-hydroponics", "leafing"], "room.png"),

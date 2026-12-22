@@ -28,6 +28,18 @@ pub fn feed(seed: u64, shot: &str) -> Option<Feed> {
 }
 
 fn preset(seed: u64, shot: &str) -> Option<Sim> {
+    if matches!(shot, "household" | "household-cut") {
+        let mut sim = Sim::hydroponic_home(seed)?;
+        if shot == "household-cut" {
+            while sim.state().clock.now < 4 * 1440 && sim.state().beds[0].harvests == 0 {
+                sim.advance(sim.state().clock.now + 5);
+            }
+            if sim.state().beds[0].harvests == 0 {
+                return None;
+            }
+        }
+        return Some(sim);
+    }
     let mut sim = Sim::hydroponic_scene(seed, shot == "low-oxygen")?;
     let after = match shot {
         "sown" => 30,

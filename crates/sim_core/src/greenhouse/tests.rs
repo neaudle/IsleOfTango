@@ -398,3 +398,43 @@ fn ordinary_home_gardens_use_household_stock_and_resume() {
         );
     }
 }
+
+#[test]
+fn keeper_chooses_to_tend_installed_bed() {
+    let mut sim = Sim::hydroponic_home(42).expect("household with space and kelp");
+    let keeper = sim.s.beds[0].keeper;
+    let home = sim.s.beds[0].room;
+    let nutrient = sim.s.beds[0].nutrient;
+    let crop = sim.s.beds[0].crop;
+    assert!(sim.s.assigned.is_empty());
+
+    let mut trace = vec![];
+    let sown = until(&mut sim, keeper, 48, &mut trace, |_, e| {
+        e.system == "greenhouse" && e.kind == "sown"
+    });
+    assert_eq!(sim.bed_work_at(keeper, home), None, "freshly fed bed");
+    let mut short = round_trip(&sim);
+    assert!(short.use_stores(home, nutrient, short.stores_of(home, nutrient)));
+
+    let feed = until(&mut sim, keeper, 48, &mut trace, |_, e| {
+        e.system == "greenhouse" && e.kind == "fed"
+    });
+    assert_eq!(feed.room, home);
+    let cut = until(&mut sim, keeper, 48, &mut trace, |_, e| {
+        e.system == "greenhouse" && e.kind == "harvested"
+    });
+    assert!(
+        cut.time <= 4 * 1440,
+        "sown at {}, cut at {}",
+        sown.time,
+        cut.time
+    );
+    assert!(matches!(cut.payload, Payload::Item {
+        item, quantity: 2, container, used: false
+    } if item == crop && container == sim.larder(home)));
+    assert_eq!(sim.stores_of(home, crop), 2);
+    short.advance(cut.time);
+    assert_eq!(short.s.beds[0].harvests, 0, "missed feed delayed the cut");
+    assert_ne!(short.s.beds[0].stage(), CropStage::Harvestable);
+    assert!(sim.s.assigned.is_empty());
+}

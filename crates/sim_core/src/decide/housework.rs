@@ -33,6 +33,7 @@ impl Sim {
             let kind = data.chores[t.chore].kind.as_str();
             if (kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
                 && (kind != "cook" || self.stove_live(t.room))
+                && (kind != "tend" || self.bed_work_at(i, t.room).is_some())
                 && (!crate::building_care::is_care(kind) || self.care_wanted(i, kind))
                 && now < t.started + STALE
                 && minute < CHORE_END
@@ -86,19 +87,18 @@ impl Sim {
             let has_gear = |sim: &Sim| c.needs.iter().all(|f| sim.find_equipment(i, f).is_some());
             let (room, peer, need): (Id, Option<Id>, i32) = match c.kind.as_str() {
                 "tend" => {
-                    if !at_home || p.likes != "gardening" {
-                        continue;
-                    }
-                    let Some(act) = self
-                        .s
-                        .beds
-                        .iter()
-                        .enumerate()
-                        .filter(|&(b, bed)| bed.room == home && self.bed_tender(i, b))
-                        .find_map(|(b, _)| self.bed_act(b, home))
-                    else {
+                    let Some((bed, act)) = self.bed_work_at(i, home) else {
                         continue;
                     };
+                    let bed = &self.s.beds[bed];
+                    let interested = p.likes == "gardening";
+                    if bed.name == crate::greenhouse::WINDOWSILL_SALAD_BED {
+                        if !at_home || !interested {
+                            continue;
+                        }
+                    } else if i != bed.keeper && !interested {
+                        continue;
+                    }
                     let need = match act {
                         crate::greenhouse::BedAct::Harvest => 280,
                         crate::greenhouse::BedAct::Sow | crate::greenhouse::BedAct::Feed => 230,
