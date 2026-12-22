@@ -845,6 +845,14 @@ impl Frame {
                                     .is_some_and(|i| i.category == "trinket")
                         })
                         .map(|(k, _)| k)
+                        .chain(s.things().iter().filter_map(|thing| {
+                            let item = thing.item?;
+                            (thing.owner == sim_core::Owner::Person(p.id)
+                                && thing.place == sim_core::Place::Room(p.home)
+                                && sim_core::CARVING_PIECES
+                                    .contains(&s.state().data.items[item].key.as_str()))
+                            .then_some(item)
+                        }))
                         .collect(),
                     cards: s
                         .things()

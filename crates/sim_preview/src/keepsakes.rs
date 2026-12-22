@@ -264,7 +264,6 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
         let mut put = |local: Transform,
                        scene: Handle<Scene>,
                        extra: (Option<ShelfKeepsake>, Option<Bag>)| {
-            let local = rail * local;
             let mut child = commands.spawn((SceneRoot(scene), Visibility::Hidden));
             if let Some(shelf) = extra.0 {
                 child.insert(shelf);
@@ -280,7 +279,8 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                     Transform::from_translation(
                         center(room) + q * (local.translation + FLOOR * Vec3::Y),
                     )
-                    .with_rotation(q * local.rotation),
+                    .with_rotation(q * local.rotation)
+                    .with_scale(local.scale),
                     Visibility::Inherited,
                     Part {
                         room: j,
@@ -292,7 +292,7 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
         };
         for (item, scene, [x, z]) in &trinkets {
             put(
-                Transform::from_xyz(*x, SHELF, *z),
+                rail * Transform::from_xyz(*x, SHELF, *z),
                 scene.clone(),
                 (
                     Some(ShelfKeepsake {
@@ -303,9 +303,38 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 ),
             );
         }
+        let table = furniture::home_table(Vec2::new(room.width as f32, room.depth as f32));
+        let wood = trinkets
+            .iter()
+            .find(|(item, _, _)| data.items[*item].key == "driftwood-burl");
+        if let Some((_, model, _)) = wood {
+            let [blank, split, relief] = sim_core::CARVING_PIECES;
+            for (key, x, angle, scale) in [
+                (blank, -0.4, 0.0, Vec3::new(1.7, 0.8, 1.1)),
+                (split, -0.57, -0.5, Vec3::new(0.9, 0.65, 1.1)),
+                (split, -0.19, 0.55, Vec3::new(0.7, 0.55, 0.8)),
+                (relief, 0.43, 0.0, Vec3::new(1.45, 0.32, 1.0)),
+            ] {
+                if let Some(item) = data.item_id(key) {
+                    put(
+                        Transform::from_xyz(table.x + x, 0.95, table.y - 0.45)
+                            .with_rotation(Quat::from_rotation_y(angle))
+                            .with_scale(scale),
+                        model.clone(),
+                        (
+                            Some(ShelfKeepsake {
+                                residents: residents.clone(),
+                                shown: Shown::Trinket(item),
+                            }),
+                            None,
+                        ),
+                    );
+                }
+            }
+        }
         // Stood up against the wall behind the urchin, stamp top right.
         put(
-            Transform::from_xyz(0.42, SHELF + 0.05, -0.14)
+            rail * Transform::from_xyz(0.42, SHELF + 0.05, -0.14)
                 .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
             card.clone(),
             (
@@ -326,7 +355,7 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 break;
             };
             put(
-                Transform::from_xyz(x, 0., 0.05),
+                rail * Transform::from_xyz(x, 0., 0.05),
                 server.load(path),
                 (
                     None,

@@ -437,6 +437,9 @@ impl Sim {
                     let h = self.s.data.hobby(hobby);
                     (h.name.clone(), h.mood)
                 };
+                if act == Personal && d >= 30 && self.s.data.hobby(hobby).key == "carving" {
+                    self.finish_carving(i, to, start);
+                }
                 let at_venue = self.pastime_venue(i, hobby, to);
                 let body = &self.s.data.bodies[self.s.data.people[i].body];
                 let (warm, reach, ideal) = (body.warm, body.reach, body.ideal);

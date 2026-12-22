@@ -59,6 +59,7 @@ mod persistence;
 mod population;
 mod potluck;
 pub use potluck::{SharedFavorite, YardAftermath};
+mod carving;
 pub mod power;
 mod production;
 mod reservation;
@@ -122,6 +123,7 @@ mod tests;
 pub use access::{Access, Blocked, Entry, Mode, RouteStats};
 pub use availability::{Availability, BEER_HALL, ServiceReason};
 pub use birthday::BirthdayTable;
+pub use carving::PIECES as CARVING_PIECES;
 pub use clinic::{CLINIC_WAITING_PLACES, ClinicRole, ClinicStatus};
 pub use conditions::{
     AIR_HEIGHTS, AirConditions, Precip, SNOW_SAMPLE_MINUTES, Visibility, cloud_base,

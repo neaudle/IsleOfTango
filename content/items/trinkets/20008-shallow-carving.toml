@@ -1,0 +1,5 @@
+key = "shallow-carving"
+name = "Shallow relief carving"
+category = "trinket"
+stack = 1
+hunger = 0
