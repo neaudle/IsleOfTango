@@ -256,3 +256,37 @@ fn harbor_news_scene_runs_from_the_report_to_the_repair_and_back_to_the_fault() 
     assert!(lines[5].contains(&format!("{listener} put ")), "{lines:?}");
     eprintln!("{}", lines.join("\n"));
 }
+
+#[test]
+fn ordinary_harbor_news_reaches_the_observer_after_a_listener_mends() {
+    for seed in 42..50 {
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        let start = sim.state().clock.now;
+        let mut cache = crate::bridge::FrameCache::default();
+        for minute in (start + 10..=start + 4 * 1440).step_by(10) {
+            sim.advance(minute);
+            if !sim
+                .state()
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.time >= minute - 10)
+                .any(|e| e.system == "vessel" && e.kind == "mend" && !e.parents.is_empty())
+            {
+                continue;
+            }
+            let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut cache);
+            let mut view = crate::View::default();
+            if crate::observer::open_mended_harbor_news(&mut view, &frame).is_none() {
+                continue;
+            }
+            let report = view.event.unwrap();
+            let told = find(&view.story_events, report, Step::Report).unwrap();
+            let mend = find(&view.story_events, report, Step::Mended).unwrap();
+            assert_eq!(Some(mend.actor), told.peer);
+            eprintln!("Ordinary harbor story on seed {seed}, minute {minute}, report {report}");
+            return;
+        }
+    }
+    panic!("No ordinary harbor story reached News within four days on seeds 42–49");
+}

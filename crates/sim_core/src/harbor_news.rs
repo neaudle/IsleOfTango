@@ -2,8 +2,6 @@
 use super::*;
 
 const FRESH_MINUTES: Minute = 720;
-/// A freshly rowed-in skiff can wait until the next round of harbor work.
-const ROWED_IN_REPAIR_GRACE: Minute = 180;
 const STORY_WALK_MINUTES: Minute = 20;
 /// How long the friend in the staged scene waits at the Harbor.
 const WATCH_MINUTES: Minute = 600;
@@ -17,11 +15,15 @@ impl Sim {
         })
     }
 
+    fn harbor_account_is_fresh(&self, account: HarborAccount) -> bool {
+        self.s.clock.now < account.at.max(account.grounded) + FRESH_MINUTES
+            && self.grounded_skiff(account).is_some()
+    }
+
     fn fresh_harbor_account(&self, i: Id) -> Option<HarborAccount> {
-        self.get(i).harbor_account.filter(|a| {
-            self.s.clock.now < a.at.max(a.grounded) + FRESH_MINUTES
-                && self.grounded_skiff(*a).is_some()
-        })
+        self.get(i)
+            .harbor_account
+            .filter(|&account| self.harbor_account_is_fresh(account))
     }
 
     fn harbor_story_venue(&self, room: Id, harbor: Id) -> bool {
@@ -74,19 +76,13 @@ impl Sim {
             .min_by_key(|&(peer, _, walk)| (walk, peer))
     }
 
-    pub(super) fn freshly_rowed_in(
-        &self,
-        room: Id,
-        boat: u32,
-        defects: &[(usize, Minute)],
-    ) -> bool {
+    pub(super) fn has_untold_harbor_account(&self, room: Id, boat: u32) -> bool {
         self.agents.iter().any(|a| {
             a.harbor_account.is_some_and(|account| {
                 account.boat == boat
                     && account.harbor == room
-                    && account.grounded > account.at
-                    && self.s.clock.now < account.grounded + ROWED_IN_REPAIR_GRACE
-                    && defects.contains(&(account.fault, account.at))
+                    && account.report.is_none()
+                    && self.harbor_account_is_fresh(account)
             })
         })
     }

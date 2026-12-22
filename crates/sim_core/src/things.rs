@@ -513,9 +513,9 @@ impl Sim {
             .set::<Defects>(boat, |d| d.0.retain(|&f| f != (fault, at)));
         self.s.stats.mended += 1;
     }
-    /// A boat that lies at this mooring and wants a hand. A boat someone is
-    /// already mending on a friend's word is theirs to finish: the crew does
-    /// not take the fault out from under them.
+    /// Give witnesses time to tell friends before the regular crew repairs
+    /// the skiff. Rescue work can take priority while the account is untold.
+    /// A listener who has begun mending gets to finish.
     fn needing_care(&self, room: Id, urgent: bool) -> Option<u32> {
         self.things.at(Place::Room(room)).find(|&s| {
             let kind = self.kind_of(s);
@@ -525,7 +525,7 @@ impl Sim {
             let r = self.things.record(s).unwrap();
             r.user.is_none()
                 && (!r.defects.is_empty() || r.left * 10 < kind.durability * 7)
-                && (urgent || r.defects.is_empty() || !self.freshly_rowed_in(room, s, &r.defects))
+                && (urgent || r.defects.is_empty() || !self.has_untold_harbor_account(room, s))
                 && !self
                     .agents
                     .iter()
