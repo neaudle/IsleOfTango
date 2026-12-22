@@ -123,16 +123,18 @@ impl Sim {
     }
 
     /// The duty's usable tool and its holder, if it is out of the cabinet.
+    /// Reads the live thing store, not the `things()` save snapshot: that is
+    /// only refreshed when a run ends, so mid-run reads would depend on how
+    /// the run was chunked.
     pub fn duty_tool_custody(&self, i: Id, duty: Id) -> Option<(Id, Id)> {
         let duty = &self.s.data.duties[duty];
         let item = duty.tool?;
-        self.things()
-            .iter()
-            .filter(|tool| {
-                tool.item == Some(item)
-                    && tool.owner == Owner::Workplace(duty.room)
-                    && tool.left > 0
-            })
+        self.things
+            .serials()
+            .into_iter()
+            .filter(|&t| self.thing_item(t) == Some(item))
+            .filter_map(|t| self.things.record(t))
+            .filter(|tool| tool.owner == Owner::Workplace(duty.room) && tool.left > 0)
             .filter_map(|tool| match tool.place {
                 Place::Carried(holder) => Some(holder),
                 _ => None,
