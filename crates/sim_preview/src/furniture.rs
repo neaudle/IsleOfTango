@@ -35,6 +35,7 @@ pub enum Kind<'a> {
         entry: Rect,
     },
     Public,
+    Inspection,
     Repair,
     Clinic,
     /// Kittiwake's wash house: the copper, two tubs and the waiting bench.
@@ -65,6 +66,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Annex(&r.beds)
     } else if r.private || !r.beds.is_empty() {
         Kind::Home(&r.beds)
+    } else if r.key == "reach-prep-room" {
+        Kind::Inspection
     } else if r.key == "reach-repair-room" {
         Kind::Repair
     } else if r.key == "reach-clinic" {
@@ -625,6 +628,9 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             }
             put(Settle, wash_bench(size), Vec2::NEG_Y);
             put(Shelf, Vec2::new(x - 1.05, z * 0.35), Vec2::NEG_X);
+        }
+        Kind::Inspection => {
+            put(Bench, Vec2::new(0., -z + 1.), Vec2::Y);
         }
         Kind::Public | Kind::Repair | Kind::Smokehouse => {
             // Small inspection rooms only have space for a single bench.
