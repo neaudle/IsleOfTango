@@ -60,6 +60,14 @@ pub struct Grid {
     range: range_mount::RangeMount,
 }
 
+#[cfg(test)]
+impl Grid {
+    pub(crate) fn set_test_fuel(&mut self, fuel: u64) {
+        self.fuel = fuel;
+        self.fault_at = Minute::MAX;
+    }
+}
+
 impl Default for Grid {
     fn default() -> Self {
         Self {

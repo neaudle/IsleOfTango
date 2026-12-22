@@ -60,6 +60,7 @@ pub struct BedFrame {
     yield_item: usize,
     portions: usize,
     low_oxygen: bool,
+    power_interrupted: bool,
     coop: bool,
     offset: f32,
     packed: usize,
@@ -85,8 +86,10 @@ impl BedFrame {
                 let home = state.data.people[bed.keeper].home;
                 let coop = state.data.rooms[bed.room].key == sim_core::greenhouse::COOP_GREENHOUSE;
                 let mains = bed.conditions.light == sim_core::greenhouse::BedLight::Daylight;
+                let power_interrupted = coop && bed.power_interrupted(&state.power);
                 Self {
                     coop,
+                    power_interrupted,
                     offset: if !coop {
                         0.
                     } else if mains {
@@ -119,8 +122,7 @@ impl BedFrame {
                         .data
                         .item_id("green-salad")
                         .map_or(0, |item| sim.stores_of(home, item)),
-                    low_oxygen: bed.conditions.oxygen < 25
-                        || (coop && mains && state.power.supply() == 0),
+                    low_oxygen: bed.conditions.oxygen < 25 || power_interrupted,
                     trail: {
                         let salad = state.data.item_id("green-salad");
                         let mut cut = false;
@@ -224,11 +226,16 @@ pub struct HarvestCrate {
     first_bunch: usize,
 }
 
+#[derive(Component)]
+pub struct PumpIndicator(usize);
+
 #[derive(Resource)]
 pub struct Materials {
     healthy: Handle<StandardMaterial>,
     stressed: Handle<StandardMaterial>,
     spent: Handle<StandardMaterial>,
+    powered: Handle<StandardMaterial>,
+    stopped: Handle<StandardMaterial>,
 }
 
 pub fn build(
@@ -250,6 +257,12 @@ pub fn build(
         healthy: materials.add(Color::srgb(0.29, 0.66, 0.24)),
         stressed: materials.add(Color::srgb(0.48, 0.53, 0.16)),
         spent: materials.add(Color::srgb(0.46, 0.30, 0.14)),
+        powered: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.49, 0.90, 0.74),
+            unlit: true,
+            ..default()
+        }),
+        stopped: materials.add(Color::srgb(0.13, 0.23, 0.21)),
     };
     for (index, bed) in feed.view.beds.iter().enumerate() {
         commands
@@ -296,7 +309,40 @@ pub fn build(
                                 first_bunch: slot * 4,
                             },
                         ));
+                        for bunch in 0..4 {
+                            let x = (slot as f32 - 1.) * 0.63
+                                + if bunch % 2 == 0 { -0.13 } else { 0.13 };
+                            let z = if bunch < 2 { 1.95 } else { 2.25 };
+                            parent.spawn((
+                                Mesh3d(leaf.clone()),
+                                MeshMaterial3d(inks.healthy.clone()),
+                                Transform::from_xyz(x, 1.21, z)
+                                    .with_scale(Vec3::new(0.12, 0.11, 0.15)),
+                                Visibility::Hidden,
+                                HarvestCrate {
+                                    bed: index,
+                                    first_bunch: slot * 4 + bunch,
+                                },
+                            ));
+                        }
                     }
+                }
+                if bed.coop {
+                    parent.spawn((
+                        Mesh3d(unit.clone()),
+                        MeshMaterial3d(inks.powered.clone()),
+                        Transform::from_xyz(0., 0.73, 0.49).with_scale(Vec3::new(0.52, 0.17, 0.05)),
+                        PumpIndicator(index),
+                    ));
+                    // The aisle light keeps both benches readable when one pump stops.
+                    parent.spawn((
+                        PointLight {
+                            intensity: 220_000.,
+                            range: 4.0,
+                            ..default()
+                        },
+                        Transform::from_xyz(0., 2.6, 0.8),
+                    ));
                 }
                 for x in [-0.87, -0.29, 0.29, 0.87] {
                     parent
@@ -331,8 +377,21 @@ pub fn show(
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
     mut crates: Query<(&HarvestCrate, &mut Visibility), Without<Foliage>>,
+    mut indicators: Query<
+        (&PumpIndicator, &mut MeshMaterial3d<StandardMaterial>),
+        Without<Foliage>,
+    >,
 ) {
     let Some(inks) = inks else { return };
+    for (indicator, mut material) in &mut indicators {
+        if let Some(bed) = feed.view.beds.get(indicator.0) {
+            material.0 = if bed.power_interrupted {
+                inks.stopped.clone()
+            } else {
+                inks.powered.clone()
+            };
+        }
+    }
     for (crate_, mut visibility) in &mut crates {
         *visibility = if feed
             .view
@@ -366,7 +425,8 @@ pub fn show(
         let angle = leaf.leaf as f32 * 2.4;
         let reach = size * (0.45 + leaf.leaf as f32 * 0.14);
         transform.translation = Vec3::new(angle.cos() * reach, size * 0.62, angle.sin() * reach);
-        transform.rotation = Quat::from_rotation_y(-angle) * Quat::from_rotation_z(0.36);
+        let tilt = if bed.low_oxygen { -0.65 } else { 0.36 };
+        transform.rotation = Quat::from_rotation_y(-angle) * Quat::from_rotation_z(tilt);
         transform.scale = Vec3::new(size, size * 0.28, size * 0.54);
         material.0 = if bed.stage == CropStage::Senescent {
             &inks.spent

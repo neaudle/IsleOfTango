@@ -4,6 +4,14 @@ pub const COOP_GREENHOUSE: &str = "reach-greenhouse";
 const NUTRIENTS: &str = "reach-greenhouse-nutrients";
 pub(crate) const COOP_DISPATCH: &str = "reach-greenhouse-dispatch";
 
+impl GrowBed {
+    pub fn power_interrupted(&self, grid: &crate::power::Grid) -> bool {
+        // Daylight is the mains bench's fallback when its grow lamp loses power.
+        self.conditions.light == BedLight::Daylight
+            && grid.room_service(crate::power::WORKSHOP) != crate::power::Service::Normal
+    }
+}
+
 impl Sim {
     pub(crate) fn open_coop_greenhouse(&mut self) {
         let Some(room) = self
@@ -39,7 +47,6 @@ impl Sim {
 
         bed.name = "Mains basil bench".into();
         bed.conditions.light = BedLight::Daylight;
-        bed.conditions.water = 75;
         self.install_grow_bed(bed);
     }
 
@@ -83,6 +90,12 @@ impl Sim {
         };
         let bed = &mut self.s.beds[b];
         let name = bed.name.clone();
+        let causes = match action {
+            BedAct::Clear => bed.cohort.as_ref(),
+            BedAct::Harvest if bed.coop_yield() < bed.crop_count => bed.cohort.as_ref(),
+            _ => None,
+        }
+        .map_or_else(Vec::new, |crop| crop.outage_causes.clone());
         let (kind, detail, payload) = match action {
             BedAct::Sow | BedAct::Feed => {
                 self.s.container_inventory[locker][bed.nutrient].count -= 1;
@@ -118,6 +131,11 @@ impl Sim {
                 } else {
                     "second grade"
                 };
+                let loss = if causes.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({} fewer after losing power)", bed.crop_count - quantity)
+                };
                 self.s.container_inventory[dispatch][bed.crop].count += quantity;
                 let target = bed.target();
                 let cohort = bed.cohort.as_mut().unwrap();
@@ -131,7 +149,7 @@ impl Sim {
                 (
                     "harvested",
                     format!(
-                        "packed {quantity} bunches of {grade} basil from the {name} into dispatch crates at the harvest bench"
+                        "packed {quantity} bunches of {grade} basil from the {name} into dispatch crates at the harvest bench{loss}"
                     ),
                     Payload::Item {
                         item: bed.crop,
@@ -160,7 +178,7 @@ impl Sim {
             None,
             format!("{who} {detail}"),
             payload,
-            vec![],
+            causes,
         );
         true
     }

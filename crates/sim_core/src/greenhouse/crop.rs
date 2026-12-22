@@ -120,6 +120,8 @@ pub struct Cohort {
     vigor: u64,
     #[serde(default)]
     root_deficit: u64,
+    #[serde(default)]
+    pub(super) outage_causes: Vec<u64>,
     ready_since: Option<Minute>,
     dead: bool,
     pub(super) cuts: u8,
@@ -133,6 +135,7 @@ impl Cohort {
             stress: 0,
             root_deficit: 0,
             vigor: 92 + draw(seed, bed, now) % 9,
+            outage_causes: Vec::new(),
             ready_since: None,
             dead: false,
             cuts: 0,
@@ -142,6 +145,7 @@ impl Cohort {
     pub(super) fn after_cut(&mut self, growth: u64, now: Minute) {
         self.cuts += 1;
         self.root_deficit = 0;
+        self.outage_causes.clear();
         self.growth = growth;
         self.ready_since = None;
         self.next = now.saturating_add(STEP);
@@ -310,13 +314,17 @@ impl Sim {
             let room = &self.s.data.rooms[bed.room];
             let sample_at = now - STEP / 2;
             let weather = self.weather_at(sample_at);
-            let temp = if room.outdoor {
+            let mains_out = room.key == COOP_GREENHOUSE && bed.power_interrupted(&self.s.power);
+            let temp = if mains_out {
+                (room.temperature + weather.celsius) / 2
+            } else if room.outdoor {
                 weather.celsius
             } else {
                 room.temperature
             };
             let daylit = (360..1080).contains(&(sample_at % 1440));
             let light = match bed.conditions.light {
+                _ if room.key == COOP_GREENHOUSE && !mains_out => 100,
                 BedLight::Lamp => 100,
                 BedLight::Daylight if daylit && !weather.fog => 100,
                 BedLight::Daylight if daylit => 55,
@@ -329,9 +337,6 @@ impl Sim {
                 .fed_until
                 .min(now)
                 .saturating_sub(bed.since.max(now - STEP));
-            let mains_out = room.key == COOP_GREENHOUSE
-                && bed.conditions.light == BedLight::Daylight
-                && self.s.power.supply() == 0;
             let sample = Sample {
                 light,
                 thermal: (100 - (temperature_gap - 3).max(0) * 8).clamp(0, 100) as u64,
@@ -345,11 +350,28 @@ impl Sim {
                 wilt_after: bed.wilt_after,
                 harvest_window: bed.profile.harvest_window(bed.grow_minutes),
             };
-            self.s.beds[b]
-                .cohort
-                .as_mut()
-                .unwrap()
-                .step(now, target, sample);
+            let cause = mains_out
+                .then(|| {
+                    self.s
+                        .events
+                        .iter()
+                        .rev()
+                        .find(|event| {
+                            event.system == "power"
+                                && (event.kind == "outage" || event.kind == "brownout")
+                                && matches!(
+                                    event.payload,
+                                    Payload::GridPower { .. } | Payload::FeederRepair { .. }
+                                )
+                        })
+                        .map(|event| event.id)
+                })
+                .flatten();
+            let crop = self.s.beds[b].cohort.as_mut().unwrap();
+            if let Some(cause) = cause.filter(|cause| !crop.outage_causes.contains(cause)) {
+                crop.outage_causes.push(cause);
+            }
+            crop.step(now, target, sample);
         }
     }
 }

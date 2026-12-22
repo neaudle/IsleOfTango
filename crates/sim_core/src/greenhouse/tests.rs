@@ -243,3 +243,95 @@ fn paid_greenhouse_delivers_after_restore() {
         order.part == backed.crop && order.depot == backed.room && order.filled.is_some()
     }));
 }
+
+fn greenhouse_outage_setup(start: Minute) -> Sim {
+    let mut sim = Sim::new(42, ISLAND);
+    sim.advance(start);
+    let keeper = sim.s.beds[0].keeper;
+    let room = sim.s.beds[0].room;
+    for bed in &mut sim.s.beds {
+        bed.grow_minutes = 600;
+    }
+    sim.work_coop_greenhouse(keeper, room);
+    sim.work_coop_greenhouse(keeper, room);
+    assert!(sim.s.beds.iter().all(|bed| bed.sown));
+    sim.s.power.set_test_fuel(9);
+    sim
+}
+
+fn greenhouse_outage_cut(mut sim: Sim, bench: &str) -> (usize, Vec<u64>) {
+    let keeper = sim.s.beds[0].keeper;
+    let room = sim.s.beds[0].room;
+    while sim.s.clock.now < 1170 {
+        sim.advance(sim.s.clock.now + 15);
+        if sim
+            .s
+            .beds
+            .iter()
+            .any(|bed| bed.stage() == CropStage::Harvestable)
+        {
+            sim.work_coop_greenhouse(keeper, room);
+        }
+        if let Some(event) = sim.s.events.iter().find(|event| {
+            event.system == "greenhouse"
+                && event.kind == "harvested"
+                && event.detail.contains(bench)
+        }) {
+            let Payload::Item { quantity, .. } = event.payload else {
+                panic!("harvest must put goods in dispatch");
+            };
+            return (quantity, event.parents.clone());
+        }
+    }
+    panic!("{bench} did not reach dispatch");
+}
+
+#[test]
+fn greenhouse_short_outage_preserves_full_yield() {
+    let mut sim = greenhouse_outage_setup(315);
+    sim.advance(345);
+    assert!(sim.s.beds[1].power_interrupted(&sim.s.power));
+    sim.advance(360);
+    assert!(!sim.s.beds[1].power_interrupted(&sim.s.power));
+    assert_eq!(greenhouse_outage_cut(sim, "Mains basil bench").0, 4);
+}
+
+#[test]
+fn greenhouse_long_outage_reduces_yield_and_links_to_power() {
+    let mut sim = greenhouse_outage_setup(180);
+    sim.advance(300);
+    let outage = sim
+        .s
+        .events
+        .iter()
+        .find(|event| event.system == "power" && event.kind == "outage")
+        .unwrap()
+        .id;
+    let (quantity, parents) = greenhouse_outage_cut(sim, "Mains basil bench");
+    assert_eq!(quantity, 2);
+    assert!(parents.contains(&outage));
+}
+
+#[test]
+fn greenhouse_backed_and_unbacked_diverge_during_outage() {
+    let mut sim = greenhouse_outage_setup(180);
+    sim.advance(300);
+    assert!(!sim.s.beds[0].power_interrupted(&sim.s.power));
+    assert!(sim.s.beds[1].power_interrupted(&sim.s.power));
+    assert!(sim.bed_grown(0) > sim.bed_grown(1));
+    assert_eq!(greenhouse_outage_cut(sim, "Backed basil bench").0, 4);
+}
+
+#[test]
+fn greenhouse_outage_resume_preserves_seed_crop_and_nutrient_lots() {
+    let mut continuous = greenhouse_outage_setup(180);
+    continuous.advance(300);
+    let mut resumed = round_trip(&continuous);
+    continuous.advance(3 * 1440);
+    resumed.advance(3 * 1440);
+    assert_eq!(continuous.s.beds, resumed.s.beds);
+    assert_eq!(
+        continuous.s.container_inventory,
+        resumed.s.container_inventory
+    );
+}
