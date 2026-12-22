@@ -250,12 +250,13 @@ fn different_frames_choose_different_coats_from_the_same_rail() {
         .filter_map(|t| sim.thing_item(t))
         .collect();
     assert!(left.contains(&oilskin) && left.contains(&parka));
+    // Joy may spend the change on groceries afterwards; read the coat's note.
     let note = sim
         .s
         .events
         .iter()
         .rev()
-        .find(|e| e.actor == joy && e.kind == "bought")
+        .find(|e| e.actor == joy && e.kind == "bought" && e.detail.contains("that fits"))
         .unwrap();
     assert!(
         note.detail.contains("slate is their colour"),
