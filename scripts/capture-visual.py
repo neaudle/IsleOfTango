@@ -178,12 +178,12 @@ SCENES = {
     "spindle-gangway-lift": (988, 0, ["--capture-spindle-salvage", "lift"], "town.png"),
     "spindle-gangway-jack": (988, 0, ["--capture-spindle-salvage", "jack"], "town.png"),
     "spindle-gangway-open": (988, 0, ["--capture-spindle-salvage", "open"], "town.png"),
-    "work-tools-forge": (42, 0, ["--capture-room", "bay-forge"], "room.png"),
-    "work-tools-kelp-shed": (42, 0, ["--capture-room", "bay-kelp-shed"], "room.png"),
-    "work-tools-co-op": (42, 0, ["--capture-room", "reach-cooperative"], "room.png"),
-    "work-tools-hall-yard": (42, 0, ["--capture-room", "reach-hall-yard"], "room.png"),
-    "work-tools-reach-harbour": (42, 0, ["--capture-room", "reach-harbor"], "room.png"),
-    "work-tools-bay-ferry": (42, 0, ["--capture-room", "bay-ferry"], "room.png"),
+    "work-tools-forge": (42, 0, ["--capture-room", "bay-forge", "--plain"], "room.png"),
+    "work-tools-kelp-shed": (42, 0, ["--capture-room", "bay-kelp-shed", "--plain"], "room.png"),
+    "work-tools-co-op": (42, 0, ["--capture-room", "reach-cooperative", "--plain"], "room.png"),
+    "work-tools-hall-yard": (42, 0, ["--capture-room", "reach-hall-yard", "--plain"], "room.png"),
+    "work-tools-reach-harbour": (42, 0, ["--capture-room", "reach-harbor", "--plain"], "room.png"),
+    "work-tools-bay-ferry": (42, 0, ["--capture-room", "bay-ferry", "--plain"], "room.png"),
     # Find ordinary yard duties in the seed, then frame the same fork worker
     # after they switch to the barrow.
     "hall-yard-tools": (42, 0, ["--capture-hall-yard-tools", "pair"], "resident.png"),

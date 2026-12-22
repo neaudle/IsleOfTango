@@ -103,7 +103,7 @@ static TOOLS: [Tool; 12] = [
         "gaff-pole",
         "reach-cooperative",
         "models/tango/tools/gaff_pole.glb#Scene0",
-        [WALL_FACE, -0.5],
+        [WALL_FACE, -5.5],
         Rest::Leaning {
             height: 2.2,
             on: Lean::Wall,
@@ -122,7 +122,7 @@ static TOOLS: [Tool; 12] = [
         "drying-rack",
         "bay-kelp-shed",
         "models/tango/tools/drying_rack.glb#Scene0",
-        [1.2, 1.5],
+        [3.2, 1.5],
         Rest::Floor(FRAC_PI_2),
         true,
     ),
