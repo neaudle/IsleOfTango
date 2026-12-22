@@ -148,6 +148,12 @@ pub fn implements() -> [(Kind, Vec<Part>); 5] {
     ]
 }
 
+pub(crate) fn pastime<'a>(d: &'a Content, a: &Pose) -> Option<&'a sim_core::Hobby> {
+    a.hobby
+        .filter(|_| a.act == Act::Personal)
+        .map(|id| d.hobby(id))
+}
+
 fn hobby_domain<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
     Some(d.hobby(a.hobby?).domain.as_str())
 }
@@ -206,10 +212,11 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
             // The kernel names no tool for this work, so none is drawn.
             _ => None,
         },
-        Act::Personal => match hobby_domain(d, a)? {
-            "sea" => Some(Kind::Rod),
-            "mind" => Some(Kind::Book),
-            "craft" => Some(Kind::Hammer),
+        Act::Personal => match pastime(d, a)? {
+            h if matches!(h.key.as_str(), "painting" | "sketching") => Some(Kind::Book),
+            h if h.domain == "sea" => Some(Kind::Rod),
+            h if h.domain == "mind" => Some(Kind::Book),
+            h if h.domain == "craft" => Some(Kind::Hammer),
             _ => None,
         },
         _ => None,
@@ -621,12 +628,21 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             (_, false) => -0.9,
             _ => -0.6,
         },
-        Act::Personal => match (tool, hobby_domain(d, a)) {
+        Act::Personal => match (tool, pastime(d, a).map(|h| h.key.as_str())) {
+            (Some(Kind::Book), Some("painting" | "sketching")) if right => -1.2,
+            (Some(Kind::Book), Some("painting")) => -1.16 + 0.11 * (phase * 2.2).sin(),
+            (Some(Kind::Book), Some("sketching")) => -1.16 + 0.05 * (phase * 5.5).sin(),
+            (Some(Kind::Hammer), Some("sculpture" | "carving")) if right => {
+                -1.2 + 0.15 * (phase * 6.).sin()
+            }
+            (Some(Kind::Hammer), Some("sculpture" | "carving")) => -1.05,
             (Some(Kind::Hammer), _) if right => -1.0 + 0.4 * (phase * 4.).sin().max(-0.5),
             (Some(Kind::Rod), _) if right => -1.0 + 0.1 * (phase * 1.1).sin(),
             (Some(Kind::Book), _) => -0.9,
-            (None, Some("social")) => -1.8 + 0.7 * (phase * 3. + side).sin(),
-            (None, Some("land")) => 0.3 * side * (phase * 2.).sin(),
+            (None, _) if hobby_domain(d, a) == Some("social") => {
+                -1.8 + 0.7 * (phase * 3. + side).sin()
+            }
+            (None, _) if hobby_domain(d, a) == Some("land") => 0.3 * side * (phase * 2.).sin(),
             _ => -0.4,
         },
         Act::Eat
@@ -774,14 +790,35 @@ pub fn swing(
         } else {
             arm(d, a, *i, *side, w, now)
         };
-        tr.rotation = Quat::from_rotation_x(angle);
+        let sweep = if !w && held(d, a) == Some(Kind::Book) {
+            match (pastime(d, a).map(|h| h.key.as_str()), *side > 0.) {
+                (Some("painting" | "sketching"), true) => -0.24,
+                (Some("painting"), false) => 0.48 + 0.24 * (now * 2.2).sin(),
+                (Some("sketching"), false) => 0.53 + 0.09 * (now * 5.5).sin(),
+                _ => 0.,
+            }
+        } else {
+            0.
+        };
+        tr.rotation = Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle);
     }
     for (Tool(i, kind), mut vis, mut tr) in &mut tools {
         let a = &feed.view.poses[*i];
         let show = held(d, a) == Some(*kind)
             && (*kind == Kind::ServingTray || !walking.0.get(*i).copied().unwrap_or(false));
-        if show && *kind == Kind::ServingTray {
-            tr.rotation = Quat::from_rotation_x(-TRAY_ARM_PITCH);
+        if show {
+            let pitch = match kind {
+                Kind::ServingTray => -TRAY_ARM_PITCH,
+                // Use the open book's page mesh as the drawing surface.
+                Kind::Book
+                    if pastime(d, a)
+                        .is_some_and(|h| matches!(h.key.as_str(), "painting" | "sketching")) =>
+                {
+                    1.2
+                }
+                _ => 0.,
+            };
+            tr.rotation = Quat::from_rotation_x(pitch);
         }
         vis.set_if_neq(if show {
             Visibility::Inherited

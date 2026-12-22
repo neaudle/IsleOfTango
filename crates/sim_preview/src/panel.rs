@@ -1159,7 +1159,8 @@ fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
         } else if let Some(dish) = pose.eating.and_then(|id| d.items.get(id)) {
             format!("Eating {}", dish.name)
         } else {
-            why::act_word(pose.act).to_owned()
+            crate::activity::pastime(d, pose)
+                .map_or_else(|| why::act_word(pose.act).to_owned(), |h| h.name.clone())
         };
         return format!(
             "{} · {}{}",
@@ -2279,7 +2280,9 @@ pub fn panel(
                 if !txt.is_empty() {
                     txt.push_str(" · ");
                 }
-                let activity = transit_activity(&feed, i).unwrap_or_else(|| why::act_word(a.act));
+                let activity = transit_activity(&feed, i)
+                    .or_else(|| crate::activity::pastime(d, a).map(|h| h.name.as_str()))
+                    .unwrap_or_else(|| why::act_word(a.act));
                 txt.push_str(activity)
             }
             if v.span < 80.
