@@ -1,5 +1,18 @@
 # Game integration triage
 
+## Landed `72e3ea1` (central junction): wrong test target, test never ran
+
+The check on the exact commit stopped before building: the landing report
+named `sim_preview / lib / scene::road_tests::busy_town_centre_gets_one_junction_square`,
+but `scene` is compiled into the Preview binary, so the library target has
+no such test. Nothing in the road code failed. The test is unchanged on
+current main. `python scripts/test-path.py busy_town_centre_gets_one_junction_square`
+gives the right scenario,
+`sim_preview / bin:sim_preview / scene::road_tests::busy_town_centre_gets_one_junction_square`.
+The repair's named probe was deferred (exit 75), so the pass is pending in
+Validation. To stop hand-typed targets, `AGENTS.md` now asks for the
+resolver and `sim_preview/src/lib.rs` says which tests live in `lib`.
+
 ## Batch `bc7c6e56f7a3`: four new failures, one fixed here
 
 The batch ran the same 20 executables: 768 passed and 20 failed. Sixteen
