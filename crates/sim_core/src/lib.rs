@@ -88,6 +88,7 @@ pub mod inn;
 mod surge;
 pub mod table_game;
 pub mod target_range;
+pub mod thanks;
 mod things;
 mod tides;
 mod tool_checkout;

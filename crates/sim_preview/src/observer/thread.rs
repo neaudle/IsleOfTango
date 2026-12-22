@@ -27,7 +27,10 @@ fn thanks_outing(event: &Event) -> Option<&sim_core::Plan> {
 }
 
 fn relevant(event: &Event) -> bool {
-    matches!(event.system.as_str(), "lost" | "social" | "harbor-help")
+    matches!(
+        event.system.as_str(),
+        "lost" | "social" | "harbor-help" | "thanks" | "boat-assist" | sim_core::swimming::OFFER
+    ) || (event.system == "potluck" && matches!(event.kind.as_str(), "invited" | "served"))
         || thanks_outing(event).is_some()
 }
 
@@ -91,6 +94,17 @@ impl StoryThread {
 pub(super) fn phase(event: &Event) -> &'static str {
     if event.system == "lost" && matches!(event.kind.as_str(), "thanked" | "missed thanks") {
         return "What happened later";
+    }
+    // A rescue, the bonfire that thanked its helper, and the favor returned after.
+    match event.system.as_str() {
+        "boat-assist" => return "How it started",
+        s if s == sim_core::swimming::OFFER => return "How it started",
+        "thanks" => return "What happened",
+        "social" if matches!(&event.payload, Payload::Exchange { aid: Some(aid), .. } if aid.repayment) =>
+        {
+            return "What happened later";
+        }
+        _ => {}
     }
     match event.payload {
         Payload::LostFound {

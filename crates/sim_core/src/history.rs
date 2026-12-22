@@ -152,6 +152,8 @@ impl Mark {
             (_, "find") => Mark::Find,
             (_, "tale") => Mark::Tale,
             ("social", "care" | "share" | "accepted") => Mark::Kindness,
+            // A rescue's helper thanked at a bonfire in their honor.
+            ("thanks", "raised a cup") => Mark::Kindness,
             // A resident going out of their way to welcome a visitor.
             ("tourist", "welcomed") => Mark::Kindness,
             _ => match e.outcome {

@@ -1095,6 +1095,10 @@ pub struct State {
     /// Inland flash floods, kept told whole after the water goes down.
     #[serde(default)]
     pub flash_floods: flash_flood::Floods,
+    /// Rescues a named helper made, and whether the rescued or a witness has
+    /// thanked them at a bonfire yet.
+    #[serde(default)]
+    pub thanks: thanks::Gratitude,
     /// The ferry vessel's serviceable parts and any repair under way.
     #[serde(default)]
     pub ferry_launch: ferry_parts::Launch,

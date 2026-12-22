@@ -185,6 +185,10 @@ pub(super) struct Gathering {
     /// Guests the host shared a dish with, and the "ate" event of each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ties: Vec<(Id, u64)>,
+    /// The rescue this bonfire was called to thank its helper for
+    /// (`thanks.rs`), keyed by the rescue's closing event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    honors: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -455,6 +459,7 @@ impl Sim {
         let now = self.s.clock.now;
         let day = now / 1440;
         let time = now % 1440;
+        self.lapse_thanks();
         if let Some(g) = &self.s.potluck.gathering {
             if g.closed {
                 if g.guests
@@ -549,14 +554,17 @@ impl Sim {
         // The cookout belongs to the island's own feast days; its notice goes
         // out on the afternoon of the feast.
         if self.festival_on(day).is_none() {
-            if (BONFIRE_INVITE..BONFIRE_INVITE + 30).contains(&time)
-                && self
+            if (BONFIRE_INVITE..BONFIRE_INVITE + 30).contains(&time) {
+                // A rescue waiting to be thanked is its own occasion: it does
+                // not wait out the gap between ordinary bonfires.
+                let ordinary = self
                     .s
                     .potluck
                     .last_bonfire
-                    .is_none_or(|last| day >= last + BONFIRE_GAP)
-            {
-                self.propose_bonfire(day);
+                    .is_none_or(|last| day >= last + BONFIRE_GAP);
+                if ordinary || self.thanks_waiting() {
+                    self.propose_bonfire(day, ordinary);
+                }
             }
             return;
         }
@@ -889,7 +897,7 @@ impl Sim {
         self.start(diner, Eat, venue, 5);
     }
 
-    fn propose_bonfire(&mut self, day: Minute) {
+    fn propose_bonfire(&mut self, day: Minute, ordinary: bool) {
         let Some(venue) = self
             .s
             .data
@@ -937,6 +945,13 @@ impl Sim {
             })
             .collect();
         locals.sort_by_key(|&i| (std::cmp::Reverse(self.s.data.people[i].social), i));
+        if self.propose_thanks_bonfire(day, venue, &locals) {
+            self.s.potluck.last_bonfire = Some(day);
+            return;
+        }
+        if !ordinary {
+            return;
+        }
         for &host in &locals {
             let a = self.get(host);
             let home = self.s.data.people[host].home;
@@ -997,25 +1012,7 @@ impl Sim {
         cohost: Option<(Id, u64)>,
     ) {
         let limit = if bonfire { BONFIRE_COHORT } else { COHORT };
-        let mut guests = vec![];
-        for resident in std::iter::once(organizer).chain(neighbors) {
-            let home = self.s.data.people[resident].home;
-            if guests
-                .iter()
-                .any(|guest: &Guest| self.s.data.people[guest.resident].home == home)
-            {
-                continue;
-            }
-            guests.push(Guest {
-                resident,
-                offer: None,
-                empty_arrival: None,
-                declined: false,
-            });
-            if guests.len() == limit {
-                break;
-            }
-        }
+        let guests = self.guest_list(organizer, neighbors, limit);
         // Only the bonfire host's own choice of whom to ask first follows a
         // shared favourite (`propose_bonfire`), so only that invitation says so.
         let remembered = guests
@@ -1088,7 +1085,98 @@ impl Sim {
             guests,
             bonfire,
             ties: vec![],
+            honors: None,
         });
+    }
+
+    /// One household per seat, host first, up to `limit`.
+    fn guest_list(&self, organizer: Id, neighbors: Vec<Id>, limit: usize) -> Vec<Guest> {
+        let mut guests: Vec<Guest> = vec![];
+        for resident in std::iter::once(organizer).chain(neighbors) {
+            let home = self.s.data.people[resident].home;
+            if guests
+                .iter()
+                .any(|guest| self.s.data.people[guest.resident].home == home)
+            {
+                continue;
+            }
+            guests.push(Guest {
+                resident,
+                offer: None,
+                empty_arrival: None,
+                declined: false,
+            });
+            if guests.len() == limit {
+                break;
+            }
+        }
+        guests
+    }
+
+    /// An evening bonfire called to thank the helper of a rescue the host
+    /// saw. The helper is asked first; the invitation names the rescue as
+    /// its cause. Returns the invitation.
+    pub(super) fn invite_thanks_bonfire(
+        &mut self,
+        day: Minute,
+        venue: Id,
+        host: Id,
+        neighbors: Vec<Id>,
+        t: &crate::thanks::Thanks,
+    ) -> u64 {
+        let guests = self.guest_list(host, neighbors, BONFIRE_COHORT);
+        let d = &self.s.data;
+        let names = guests[1..]
+            .iter()
+            .map(|g| d.people[g.resident].name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let helper = &d.people[t.helper].name;
+        let saw = if host == t.rescued {
+            String::new()
+        } else {
+            " They saw it happen.".to_string()
+        };
+        let detail = format!(
+            "{} invited {names} to an evening bonfire at the Hall yard around six, to thank {helper} for {}.{saw}",
+            d.people[host].name,
+            self.rescue_phrase(t)
+        );
+        let invitation = self.potluck_event(
+            host,
+            "invited",
+            Some(t.helper),
+            venue,
+            None,
+            vec![t.act],
+            detail,
+        );
+        self.s.potluck.gathering = Some(Gathering {
+            day,
+            venue,
+            organizer: host,
+            invitation,
+            served: None,
+            closed: false,
+            outage_deadline: None,
+            guests,
+            bonfire: true,
+            ties: vec![],
+            honors: Some(t.act),
+        });
+        invitation
+    }
+
+    /// Everyone at the fire now: arrived and standing in the venue.
+    fn seated_at_fire(&self) -> Vec<Id> {
+        let Some(g) = &self.s.potluck.gathering else {
+            return vec![];
+        };
+        g.guests
+            .iter()
+            .filter(|x| x.arrival().is_some() && self.get(x.resident).room == g.venue)
+            .map(|x| x.resident)
+            .collect()
     }
 
     /// Called only when the resident is due for a new decision. The normal
@@ -1341,6 +1429,10 @@ impl Sim {
             }
             if bonfire && served && self.potluck_place(organizer).is_some() {
                 self.share_dish(index, i, organizer, venue, event, &occasion);
+                if let Some(act) = self.s.potluck.gathering.as_ref().and_then(|g| g.honors) {
+                    let seated = self.seated_at_fire();
+                    self.raise_a_cup(act, &seated, event);
+                }
             }
         }
         self.edit(i).plan = None;
@@ -1386,7 +1478,7 @@ impl Sim {
     fn close_potluck(&mut self, kind: &str, reason: &str) {
         let g = self.s.potluck.gathering.as_mut().unwrap();
         g.closed = true;
-        let (organizer, venue, invite) = (g.organizer, g.venue, g.invitation);
+        let (organizer, venue, invite, honors) = (g.organizer, g.venue, g.invitation, g.honors);
         let feast = g.served.is_some() && !g.bonfire && g.outage_deadline.is_none();
         let (day, ties) = (g.day, std::mem::take(&mut g.ties));
         let seated: Vec<_> = g
@@ -1449,6 +1541,9 @@ impl Sim {
             vec![invite],
             format!("{} {reason}.", self.s.data.people[organizer].name),
         );
+        if let Some(act) = honors {
+            self.thanks_missed(act);
+        }
     }
 
     fn share_potluck(&mut self, at: &[(usize, Id, u64)], venue: Id, organizer: Id, invite: u64) {
@@ -1505,6 +1600,10 @@ impl Sim {
         for (n, &(_, diner, _)) in at.iter().enumerate() {
             let (index, cook, _) = at[(n + 1) % at.len()];
             self.share_dish(index, cook, diner, venue, meal, &occasion);
+        }
+        if let Some(act) = self.s.potluck.gathering.as_ref().and_then(|g| g.honors) {
+            let seated: Vec<Id> = at.iter().map(|x| x.1).collect();
+            self.raise_a_cup(act, &seated, meal);
         }
     }
 

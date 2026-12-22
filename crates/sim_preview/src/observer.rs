@@ -1256,6 +1256,34 @@ pub fn ui(
                                 Source::Scene,
                             );
                         }
+                        if let Some(rescue) = news::thanked_rescue(&f.events, e)
+                            && ui
+                                .small_button("The rescue")
+                                .on_hover_text(rescue.detail.as_str())
+                                .clicked()
+                        {
+                            navigation::go(
+                                v,
+                                &feed,
+                                &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::Event(rescue.id)),
+                                Source::Scene,
+                            );
+                        }
+                        if let Some(cup) = news::thanks_returned(&f.events, e)
+                            && ui
+                                .small_button("The bonfire that thanked them")
+                                .on_hover_text(cup.detail.as_str())
+                                .clicked()
+                        {
+                            navigation::go(
+                                v,
+                                &feed,
+                                &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::Event(cup.id)),
+                                Source::Scene,
+                            );
+                        }
                         if let Some(plate) = news::shared_plate(&f.events, e)
                             && ui
                                 .small_button("The favourite they shared")

@@ -225,6 +225,9 @@ impl Sim {
                         },
                     );
                     let event = self.swim_note(i, "ashore", swim.helper, detail, swim.event);
+                    if let Some(helper) = swim.helper {
+                        self.owe_thanks(crate::thanks::Rescue::Swimmer, helper, i, room, event);
+                    }
                     if draw(self.s.seed, i, now / 1440 + 62009) % 3 == 0 {
                         self.clinic_after_swim(i, event);
                     }

@@ -38,6 +38,7 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Wastewater { room }
         | Payload::AirService { room }
         | Payload::FlashFlood { room, .. } => room,
+        Payload::Thanks { venue, .. } => venue,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -276,6 +277,49 @@ pub(super) fn shared_plate<'a>(events: &'a [Event], e: &Event) -> Option<&'a Eve
     })
 }
 
+fn find(events: &[Event], id: u64) -> Option<&Event> {
+    events
+        .binary_search_by_key(&std::cmp::Reverse(id), |event| std::cmp::Reverse(event.id))
+        .ok()
+        .map(|index| &events[index])
+}
+
+/// The rescue a thanks bonfire answered, while it is still in the feed: the
+/// sim names the rescue in the thanks event's payload and as a cause.
+pub(super) fn thanked_rescue<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
+    match e.payload {
+        Payload::Thanks { act, .. } => find(events, act),
+        // Only a thanks invitation names the helper as its peer and the
+        // rescue's closing event as a cause.
+        _ if e.system == "potluck" && e.kind == "invited" && e.peer.is_some() => e
+            .parents
+            .iter()
+            .filter_map(|&id| find(events, id))
+            .find(|p| {
+                let helper = match (p.system.as_str(), p.kind.as_str()) {
+                    ("boat-assist", "repaired") => Some(p.actor),
+                    (sim_core::swimming::OFFER, "ashore") => p.peer,
+                    _ => None,
+                };
+                helper.is_some() && helper == e.peer
+            }),
+        _ => None,
+    }
+}
+
+/// The raised cup a favor repaid goes back to, while it is in the feed: the
+/// host owed the helper from that bonfire, and the sim names it as the
+/// help's origin.
+pub(super) fn thanks_returned<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
+    let Payload::Exchange { aid: Some(aid), .. } = &e.payload else {
+        return None;
+    };
+    if e.system != "social" || e.kind != "accepted" || !aid.repayment {
+        return None;
+    }
+    find(events, aid.origin?).filter(|o| o.system == "thanks" && o.kind == "raised a cup")
+}
+
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     stories_for(events, None, |_| false, 40)
 }
@@ -324,6 +368,11 @@ fn stories_for(
         }
         let section = match (e.system.as_str(), e.kind.as_str()) {
             ("utility", "choose") if favor_origin(events, e).is_some() => Highlights,
+            // A rescue's helper thanked at a bonfire, a thanks that never
+            // found its guest, and the favor the host later returned.
+            ("thanks", "raised a cup" | "missed") => Highlights,
+            ("thanks", _) => Local,
+            ("social", "accepted") if thanks_returned(events, e).is_some() => Highlights,
             ("social", "accepted" | "declined") => match intent(e) {
                 "make amends" => Highlights,
                 "request help"
@@ -540,7 +589,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "flood" | "family" | "ferry",
+            | "wastewater" | "flood" | "family" | "ferry" | "thanks",
             _,
             _,
         )

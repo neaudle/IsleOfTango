@@ -99,6 +99,14 @@ pub enum Payload {
         section: Id,
         room: Id,
     },
+    /// A step in thanking a resident for a rescue (`thanks.rs`): the rescue
+    /// it answers, the helper being thanked and the Hall yard where the
+    /// bonfire in their honor was called.
+    Thanks {
+        act: u64,
+        helper: Id,
+        venue: Id,
+    },
     RepairAppreciated {
         regard_delta: i32,
     },
