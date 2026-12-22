@@ -175,6 +175,9 @@ impl Sim {
                 None => self.traffic(old, to),
             }
             self.note_ford_resumed(i, to);
+            if old != to {
+                self.leave_unlifted_parcels(i, old);
+            }
             self.use_door(i, old, to);
             self.note_settling_leg(i, to);
             self.reserved[to] -= 1;

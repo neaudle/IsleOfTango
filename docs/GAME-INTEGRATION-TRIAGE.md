@@ -1,5 +1,30 @@
 # Game integration triage
 
+## Batch `235d98dd08bd`: 32 failures, 30 the same as `3fb55f8`
+
+869 passed and 32 failed. Compared with batch `3fb55f8`, 30 rows fail with the
+same panic line and message, and two Preview rows now pass (`--help` lists
+`--seed`, and the seed-42 trade caption). Two rows are back: `harbor_news::rowed_in_skiff_…`
+(intermittent, 28 of 100 batches) and `sim_doctor` `isolation_tracks_completed_contact_instead_of_initial_bonds`
+(intermittent, 20 of 100 batches). The isolation test panics on a rayon thread, so
+its message was not kept in the log.
+
+| Rows | Confirmed cause | Owner |
+| --- | --- | --- |
+| `sim_doctor` lib `a_newcomer_still_lives_a_full_life` and probably `isolation_tracks_completed_contact_instead_of_initial_bonds` | `invalid household parcel order 4: … carrier Some(56), wrapper place Some(Room(43)) …, returning false`. A depot worker took a parcel round, and something else sent them out of the depot before they picked up the boxes. The order still named them as carrier while the box sat on the depot floor. A restore then failed the validator. The isolation test checks the same restore on 21 seeds. **Fixed here** without changing `validate_parcels`: when the walk ends, a depot worker who left with boxes still on the depot floor is no longer their carrier (`leave_unlifted_parcels`). The boxes wait there, and the next round retries them first. **Pending in Validation**: the named probe was deferred while compiling (exit 75). | `follow-ea3f7d3077c71efe836ed69b` (its scope is this fix; it only needs to read Validation) |
+| `production::…a_shortage_at_the_bench_…` | cabinet count 0 at `tests.rs:718` | Fixed on main by `3a3275d9`; pending in Validation |
+| `streetzoom_keeps_ground_and_buildings_in_view` | perspective lens, same ndc −1.005 | `follow-2eb6e556efeac417436ede0f` |
+| `ongoing_stints_stay_live_until_the_resident_moves_on` | same panic | `follow-511e086e389116154915f677` |
+| `harbor_story::ordinary_harbor_news_…`, `harbor_news::rowed_in_skiff_…` | seed drift, same messages | `follow-24df58d7370a` (parked), `follow-adf5e6a00aa4` |
+| month evaluation (Kettle Reach peak hunger 853, the same numbers as `3fb55f8`) | not traced | `follow-aa10dda4b71274a73e0c304b`, `follow-3b7a551f87da3aa919cf7f83` |
+| `a_week_of_the_fixture_needs_no_operator` (Storm Cape Light working at 14) | same vector as `3fb55f8` | `follow-73c5386a3bad` |
+| cart assembly ×2, `supply::…` ×8, `power::outage_cookout_…`, `storm_damage::…`, greenhouse ×2 | same panics | `follow-64b0dda1826aa8c9c1d66e8e`, `follow-680d1d4295f5a5c36e1ec694`, `follow-d1ee708a0cdc9956374f7d8e` |
+| quarrel, favour contrast, cross-settlement visits, `a_village_lives_on_its_objects`, workplace tool handover, `bay_specialty_shops_ordinary_week` | seed-42 relationship drift | `follow-418ec35f0d3204afa49dcf22`; visits also `follow-a0b83d0c9bca047b4b9a7aa2` |
+| `nessa_walks_to_bay_for_salt` | salt never reaches Sill House | `follow-1a5075dedf8a` |
+| tidal crossing, ferry-story reload | same panics | `follow-855ae1b1ab7d7140a59e8e2b`, `follow-0897b6143f01c4b53bdcdec7` |
+
+No row is proposed for retirement: none has comparable passing evidence that settles its scope.
+
 ## Recurring forge, neighbourly and Reach month failures (through `3fb55f8`)
 
 This section uses the integration batches from `23b8341` (the last fully green batch) to

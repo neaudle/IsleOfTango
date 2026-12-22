@@ -434,6 +434,29 @@ impl Sim {
         }
     }
 
+    /// A depot worker called away before lifting the packed boxes leaves the
+    /// round behind: the boxes stay on the depot floor, unassigned, and the
+    /// next round retries them first.
+    pub(crate) fn leave_unlifted_parcels(&mut self, i: Id, from: Id) {
+        let d = &self.s.data;
+        if d.people[i].job != from || d.rooms[from].key != DEPOT {
+            return;
+        }
+        for k in 0..self.s.orders.len() {
+            let order = self.s.orders[k];
+            if order.parcel.is_some()
+                && order.carrier == Some(i)
+                && order.depot == from
+                && order
+                    .reserved
+                    .and_then(|serial| self.thing(serial))
+                    .is_some_and(|t| t.place == Place::Room(from))
+            {
+                self.s.orders[k].carrier = None;
+            }
+        }
+    }
+
     fn turn_parcels_back(&mut self, i: Id) {
         for order in &mut self.s.orders {
             if order.carrier == Some(i)
