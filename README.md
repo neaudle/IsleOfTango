@@ -12,9 +12,9 @@ Install stable Rust and Cargo. On Windows, you'll also need the MSVC C++ build t
 cargo run --release -p sim_preview -- 42
 ```
 
-The first build takes a while. Choose **Play stories** for a tour of the living island. It starts a paused world at 10×. **Next story** changes the scene. **Follow this resident** or **Stay here** keeps you with a person or place. Press **Backspace** to return to your previous view.
+The first build takes a while. Ordinary play opens on a live tour of the island at 10×. Choose **Play stories** to start another tour. **Next story** changes the scene. **Follow this resident** or **Stay here** keeps you with a person or place. Press **Backspace** to return to your previous view.
 
-For a free camera, press **Space** to start time. Click a resident and press **F** to follow them. The number `42` picks this version of the island; change it for a different one.
+Press **Space** to pause or resume time. Click a resident and press **F** to follow them. The number `42` picks this version of the island; change it for a different one.
 
 | What you want to do | How |
 | --- | --- |

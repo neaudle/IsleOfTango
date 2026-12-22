@@ -2,7 +2,7 @@
 
 Set OUT_DIR (a directory) in BlenderMCP, or run
     blender -b -P scripts/blender-service-vehicles.py -- OUT_DIR
-Append --rides to export just the shared motorcycle and ATV instead.
+Append --rides for the shared motorcycle and ATV, or --plane for the island freighter.
 By default writes three GLBs in the depot truck's scale and style
 (scripts/blender-depot-truck.py): metres, origin on the road under the middle
 of the vehicle, forward +Z and up +Y in the exported glTF, eight-sided tyres
@@ -350,6 +350,49 @@ def shared_ride(s, quad):
         s.mirror((.13, .58, -.75), (.22, .88, -.45), CREAM)
 
 
+def island_freighter(s):
+    """High-wing cargo plane. The game adds a moving prop at the spinner."""
+    # Taper the fuselage in sections. The belly rises toward the tail.
+    rings = []
+    for z, w, bottom, top in [(-4.85, .13, 1.69, 2.04), (-1.8, .86, .74, 2.37),
+                               (1.75, .92, .65, 2.43), (2.85, .83, .79, 1.99),
+                               (4.32, .57, 1.06, 1.92), (4.62, .32, 1.21, 1.78)]:
+        rings.append([(w * math.sin(i * math.pi / 4), (bottom + top) / 2 +
+                       (top - bottom) / 2 * math.cos(i * math.pi / 4), z) for i in range(8)])
+    sides = [(i, (i+1)%8, (i+1)%8+8, i+8) for i in range(8)]
+    for i, (a, b) in enumerate(zip(rings, rings[1:])):
+        faces = sides + ([tuple(range(8))] if i == 0 else [])
+        if i == 4:
+            faces += [tuple(range(8, 16))]
+        s.add(a + b, faces, ORANGE if i >= 3 else CREAM)
+    # Cockpit, side glazing, cabin stripe and reinforced freight hatch.
+    s.slab(-.62, .62, (1.72, 2.43), (2.91, 1.99), .09, CABIN)
+    s.mirror((.61, 1.61, 1.52), (.88, 2.05, 2.45), CABIN)
+    s.mirror((.76, 1.28, -1.83), (.928, 1.51, 2.52), ORANGE)
+    for z in (-1.42, -.67, .08, .83):
+        s.mirror((.77, 1.63, z), (.914, 2.06, z + .52), CABIN)
+    s.box((-.95, .98, -1.71), (-.885, 1.61, -.1), BLUE)
+    s.box((-.98, 1.39, -.48), (-.94, 1.45, -.23), STEEL)
+    # Lift surfaces, struts, contrasting wingtips and navigation lamps.
+    profile = [(-1., 2.46), (1.51, 2.42), (1.68, 2.55), (1.31, 2.73), (.1, 2.68)]
+    s.prism_x(-6.78, 6.78, profile, CREAM)
+    for sign in (-1, 1):
+        s.prism_x(*sorted((6.78 * sign, 7.5 * sign)), profile, ORANGE)
+        s.box((sign*7.5-.06, 2.5, 1.18), (sign*7.5+.06, 2.68, 1.46), GREEN if sign == 1 else TAIL)
+        pts = [(sign*x, y, z) for z in (.6,.71) for x,y in
+               ((.7,.95),(4.3,2.45),(4.21,2.52),(.7,1.09))]
+        s.add(pts, [(0,1,2,3),(4,5,6,7),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)], STEEL)
+        s.wheel(1.04*sign, .84, sign, .40, .30, 12)
+    s.mirror((.89,.36,.68), (1.02,1.25,.95), STEEL)
+    s.wheel(0, -3.78, 1, .23, .17, 10)
+    s.box((-.07,.22,-3.85),(.07,1.6,-3.70), STEEL)
+    s.box((-2.46,1.85,-4.87),(2.46,2.02,-3.41), ORANGE)
+    s.prism_x(-.09,.09,[(-4.95,1.78),(-2.77,1.8),(-4.08,3.86),(-4.83,3.94)], ORANGE)
+    s.mirror((.09, 2.69,-4.80),(.11,2.97,-3.65), CREAM)
+    s.box((-.19,1.31,4.61),(.19,1.69,4.97), DARK)
+
+
+PLANE = [("island_freighter", island_freighter)]
 RIDES = [("trail_bike", lambda s: shared_ride(s, False)),
          ("cargo_quad", lambda s: shared_ride(s, True))]
 VEHICLES = [("bay_shuttle", shuttle), ("works_van", works), ("care_van", care)]
@@ -431,5 +474,5 @@ if __name__ == "__main__" or "OUT_DIR" in globals():
     export_vehicles(
         globals()["OUT_DIR"] if "OUT_DIR" in globals() else sys.argv[sys.argv.index("--") + 1],
         keep=globals().get("KEEP", False),
-        vehicles=RIDES if "--rides" in sys.argv else VEHICLES,
+        vehicles=PLANE if "--plane" in sys.argv else RIDES if "--rides" in sys.argv else VEHICLES,
     )

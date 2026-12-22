@@ -235,6 +235,7 @@ fn tango_models_depot_truck() {
 fn tango_models_service_vehicles() {
     check_within(
         &[
+            ("transport/island_freighter.glb", [15.12, 3.94, 9.92]),
             ("transport/cargo_quad.glb", [1.70, 1.145, 2.22]),
             ("transport/trail_bike.glb", [0.94, 1.145, 2.24]),
             ("transport/bay_shuttle.glb", [2.02, 2.5, 5.44]),

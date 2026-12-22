@@ -7,6 +7,9 @@ use sim_core::geography::landmark_forms::{AIR_FREIGHT_PICKUP, AIRSTRIP, HARDSTAN
 pub(crate) struct Airframe;
 
 #[derive(Component)]
+pub(crate) struct Propeller;
+
+#[derive(Component)]
 pub(crate) struct FreightSack(usize);
 
 #[derive(Component)]
@@ -14,6 +17,7 @@ pub(crate) struct RunwayMarker(AirDisruption);
 
 pub(crate) fn build(
     mut commands: Commands,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
@@ -24,29 +28,20 @@ pub(crate) fn build(
     let block = meshes.add(Cuboid::default());
     let sphere = meshes.add(Sphere::new(0.5));
     let ivory = materials.add(color(0xf4e9ce));
-    let orange = materials.add(color(0xe86329));
     let dark = materials.add(color(0x26373f));
     commands
         .spawn((Airframe, Transform::default(), Visibility::Hidden))
         .with_children(|plane| {
-            for (mesh, paint, at, size) in [
-                (&sphere, &ivory, [0., 1.5, 0.], [10., 2., 2.]),
-                (&sphere, &dark, [2.2, 2.0, 0.], [2.9, 1.3, 1.7]),
-                (&block, &ivory, [0.3, 2.25, 0.], [2.1, 0.22, 15.]),
-                (&block, &orange, [-4., 1.8, 0.], [1.7, 0.16, 5.]),
-                (&sphere, &orange, [-4., 2.36, 0.], [1.75, 2.4, 0.24]),
-                (&block, &dark, [4.9, 1.5, 0.], [0.1, 2.7, 0.24]),
-                (&sphere, &dark, [0.8, 0.43, 1.1], [0.85, 0.86, 0.36]),
-                (&sphere, &dark, [0.8, 0.43, -1.1], [0.85, 0.86, 0.36]),
-                (&sphere, &dark, [-3.6, 0.4, 0.], [0.56, 0.8, 0.4]),
-            ] {
-                plane.spawn((
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(paint.clone()),
-                    Transform::from_translation(Vec3::from_array(at))
-                        .with_scale(Vec3::from_array(size)),
-                ));
-            }
+            plane.spawn((
+                SceneRoot(server.load("models/tango/transport/island_freighter.glb#Scene0")),
+                Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+            ));
+            plane.spawn((
+                Propeller,
+                Mesh3d(block.clone()),
+                MeshMaterial3d(dark),
+                Transform::from_xyz(4.77, 1.5, 0.).with_scale(Vec3::new(0.09, 2.66, 0.17)),
+            ));
         });
 
     let edge = AIRSTRIP[0][1] * 1000. + 19.;
@@ -96,6 +91,7 @@ pub(crate) fn build(
 
 pub(crate) fn update(
     feed: Res<Feed>,
+    mut rotors: Query<&mut Transform, (With<Propeller>, Without<Airframe>, Without<FreightSack>)>,
     mut plane: Query<(&mut Transform, &mut Visibility), With<Airframe>>,
     mut sacks: Query<(&FreightSack, &mut Transform, &mut Visibility), Without<Airframe>>,
     mut markers: Query<(&RunwayMarker, &mut Visibility), (Without<Airframe>, Without<FreightSack>)>,
@@ -148,6 +144,11 @@ pub(crate) fn update(
         return;
     }
 
+    // Stop the engine on the apron, and freeze it when the island is paused.
+    let running = t - (t - 10.).clamp(0., 15.);
+    for mut rotor in &mut rotors {
+        rotor.rotation = Quat::from_rotation_x((running * 53.) as f32);
+    }
     let [west, east] = AIRSTRIP;
     let runway = west[1] * 1000.;
     let taxi = TAXIWAY.0;
@@ -186,7 +187,7 @@ pub(crate) fn update(
     } else {
         ground
     };
-    pose.translation = Vec3::new(px as f32, height as f32 + 0.28, pz as f32);
+    pose.translation = Vec3::new(px as f32, height as f32, pz as f32);
     let heading = if start == 10. {
         0.
     } else {
