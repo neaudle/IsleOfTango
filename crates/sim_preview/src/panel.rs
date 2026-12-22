@@ -1470,6 +1470,10 @@ fn watch_strip(
                     if !feed.view.tales.of_person(who).is_empty()
                         && ui.link("Their stories").clicked()
                     {
+                        if watch.auto {
+                            watch.stay(v, feed);
+                        }
+                        v.quiet_ui = false;
                         watch
                             .chronicle
                             .open_page(crate::chronicle::Page::Stories(Some(who)));

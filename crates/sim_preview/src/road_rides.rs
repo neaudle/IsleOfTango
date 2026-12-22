@@ -14,55 +14,24 @@ pub(crate) struct RackLoad;
 
 pub(crate) fn build(
     mut commands: Commands,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
     let block = meshes.add(Cuboid::default());
-    let wheel = meshes.add(Cylinder::new(0.38, 0.23));
-    let rubber = materials.add(color(0x22282c));
-    let atv = materials.add(color(0xcc5924));
-    let bike = materials.add(color(0x218bb0));
     let cargo = materials.add(color(0xc6a368));
     for (slot, ride) in feed.view.road_rides.iter().enumerate() {
         let quad = ride.kind == RoadRideKind::Atv;
-        let paint = if quad { &atv } else { &bike };
+        let model = if quad {
+            "models/tango/transport/cargo_quad.glb#Scene0"
+        } else {
+            "models/tango/transport/trail_bike.glb#Scene0"
+        };
         commands
             .spawn((SharedRide(slot), Transform::default(), Visibility::Hidden))
             .with_children(|vehicle| {
-                for z in [-0.77, 0.77] {
-                    for &x in if quad { &[-0.66, 0.66][..] } else { &[0.][..] } {
-                        vehicle.spawn((
-                            Mesh3d(wheel.clone()),
-                            MeshMaterial3d(rubber.clone()),
-                            Transform::from_xyz(x, 0.38, z)
-                                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                        ));
-                    }
-                }
-                for (at, scale, material) in [
-                    (
-                        Vec3::new(0., 0.67, 0.),
-                        Vec3::new(if quad { 1.48 } else { 0.42 }, 0.3, 1.45),
-                        paint,
-                    ),
-                    (
-                        Vec3::new(0., 0.88, -0.19),
-                        Vec3::new(0.36, 0.15, 0.67),
-                        &rubber,
-                    ),
-                    (
-                        Vec3::new(0., 1.04, 0.52),
-                        Vec3::new(0.76, 0.09, 0.12),
-                        &rubber,
-                    ),
-                ] {
-                    vehicle.spawn((
-                        Mesh3d(block.clone()),
-                        MeshMaterial3d(material.clone()),
-                        Transform::from_translation(at).with_scale(scale),
-                    ));
-                }
+                vehicle.spawn((SceneRoot(server.load(model)), Transform::default()));
                 if quad {
                     vehicle.spawn((
                         RackLoad,

@@ -2,7 +2,8 @@
 
 Set OUT_DIR (a directory) in BlenderMCP, or run
     blender -b -P scripts/blender-service-vehicles.py -- OUT_DIR
-Writes three GLBs in the depot truck's scale and style
+Append --rides to export just the shared motorcycle and ATV instead.
+By default writes three GLBs in the depot truck's scale and style
 (scripts/blender-depot-truck.py): metres, origin on the road under the middle
 of the vehicle, forward +Z and up +Y in the exported glTF, eight-sided tyres
 with flat faces on the road.
@@ -293,6 +294,64 @@ def care(s):
     s.mirror((0.6, 1.24, -L - 0.015), (0.85, 1.4, -L), TAIL)
 
 
+def shared_ride(s, quad):
+    """Bay fire-orange cargo quad and blue trail bike. The quad rack clears RackLoad."""
+    paint = ORANGE if quad else BLUE
+    for z in (-.77, .77):
+        if quad:
+            for side in (-1, 1):
+                s.wheel(side * .64, z, side, .34, .36, 12)
+            s.box((-.64, .29, z - .06), (.64, .39, z + .06), DARK)
+            # Flared mudguards and cream wheel arch lips
+            for x in (-.61, .61):
+                s.prism_x(x - .23, x + .23, [(z - .37, .70), (z + .37, .70),
+                                             (z + .24, .80), (z - .24, .80)], paint)
+                s.box((x - .235, .70, z - .31), (x + .235, .73, z + .31), CREAM)
+        else:
+            s.wheel(0, z, 1, .35, .16, 12)
+            s.box((-.11, .22, z - .13), (-.08, .48, z + .13), CREAM)
+            for x in (-.14, .14):
+                if z > 0:
+                    s.slab(x - .03, x + .03, (.83, .32), (.50, 1.06), .08, STEEL)
+                else:
+                    s.prism_x(x - .03, x + .03, [(-.82, .30), (.0, .39),
+                                                 (.0, .50), (-.82, .39)], DARK)
+                    s.slab(x - .035, x + .035, (-.68, .35), (-.27, .81), .08, AMBER)
+            s.box((-.115, .725, z - .23), (.115, .77, z + .22), paint)
+    width = .43 if quad else .19
+    s.prism_x(-width, width, [(-.54, .56), (-.22, .25), (.26, .25), (.55, .59),
+                              (.30, .80), (-.42, .80)], DARK)
+    # Air-cooled motor and running boards
+    for y in (.38, .45, .52):
+        s.box((-width - .035, y, -.14), (width + .035, y + .037, .18), STEEL)
+    s.mirror((width, .30, -.24), (width + .17, .36, .20), RUBBER)
+    s.prism_x(-width, width, [(-.10, .61), (.55, .57), (.54, .85),
+                              (.29, .98), (.08, .92)], paint)
+    s.mirror((width, .71, .08), (width + .01, .78, .42), CREAM)
+    s.box((-.19, .79, -.49), (.19, .91, .08), CABIN)
+    s.box((-.065, .82, .42), (.065, 1.12, .52), DARK)
+    s.box((-.43, 1.07, .42), (.43, 1.13, .51), STEEL)
+    s.mirror((.26, 1.055, .41), (.47, 1.145, .52), RUBBER)
+    if quad:
+        s.box((-.41, .51, .54), (.41, .77, .96), paint)
+        s.mirror((.20, .58, .96), (.36, .73, .99), LAMP)
+        for y in (.54, .61, .68):
+            s.box((-.16, y, .96), (.16, y + .04, .98), DARK)
+        s.box((-.43, .48, -1.), (.43, .75, -.48), paint)
+        for z in (-.96, -.80, -.64, -.48):
+            s.box((-.47, .75, z), (.47, .80, z + .055), STEEL)
+        s.mirror((.26, .58, -1.03), (.40, .70, -1.), TAIL)
+    else:
+        s.box((-.14, .81, .53), (.14, 1.04, .69), BLUE)
+        s.box((-.11, .84, .69), (.11, 1., .72), LAMP)
+        s.box((-.16, .72, -.91), (.16, .81, -.44), BLUE)
+        s.box((-.11, .73, -.94), (.11, .80, -.91), TAIL)
+        s.box((.18, .51, -.91), (.26, .62, -.12), STEEL)
+        s.mirror((.13, .58, -.75), (.22, .88, -.45), CREAM)
+
+
+RIDES = [("trail_bike", lambda s: shared_ride(s, False)),
+         ("cargo_quad", lambda s: shared_ride(s, True))]
 VEHICLES = [("bay_shuttle", shuttle), ("works_van", works), ("care_van", care)]
 
 
@@ -316,7 +375,7 @@ def make_materials():
     return materials
 
 
-def export_vehicles(out_dir, keep=False):
+def export_vehicles(out_dir, keep=False, vehicles=VEHICLES):
     if bpy.context.mode != "OBJECT":
         raise RuntimeError("The active Blender scene is in edit mode.")
     out_dir = Path(out_dir)
@@ -329,7 +388,7 @@ def export_vehicles(out_dir, keep=False):
     try:
         for o in prior:
             o.select_set(False)
-        for name, build in VEHICLES:
+        for name, build in vehicles:
             soup = Soup()
             build(soup)
             mesh = bpy.data.meshes.new(name)
@@ -372,4 +431,5 @@ if __name__ == "__main__" or "OUT_DIR" in globals():
     export_vehicles(
         globals()["OUT_DIR"] if "OUT_DIR" in globals() else sys.argv[sys.argv.index("--") + 1],
         keep=globals().get("KEEP", False),
+        vehicles=RIDES if "--rides" in sys.argv else VEHICLES,
     )

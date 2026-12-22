@@ -9,8 +9,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
-use sim_core::{Act, Payload};
-use std::collections::BTreeMap;
+use sim_core::Payload;
 
 pub(crate) mod browse;
 pub(crate) mod chronicle;
@@ -995,31 +994,6 @@ pub fn ui(
         .default_width(380.)
         .max_height((ctx.content_rect().height() - 32.).max(120.))
         .show(ctx, |ui| {
-            // What the village is doing at this minute.
-            // Residents only: a visitor from the mainland is not one of the village.
-            let mut census = BTreeMap::new();
-            for (i, a) in f.poses.iter().enumerate() {
-                if feed.data.people.get(i).is_some_and(|p| p.is_tourist()) {
-                    continue;
-                }
-                *census.entry(a.act).or_insert(0usize) += 1;
-            }
-            let acts = [
-                (Act::Sleep, "asleep"),
-                (Act::Work, "working"),
-                (Act::Assist, "helping"),
-                (Act::Eat, "eating"),
-                (Act::Talk, "talking"),
-                (Act::Personal, "at a pastime"),
-                (Act::Travel, "travelling"),
-                (Act::Rest, "resting"),
-            ];
-            let line: Vec<String> = acts
-                .iter()
-                .filter_map(|(a, what)| census.get(a).map(|count| format!("{count} {what}")))
-                .collect();
-            ui.label(format!("{}  {}", clock(f.minute), line.join(" · ")));
-            ui.separator();
             watch.broadcast_controls(ui, v);
             ui.horizontal(|ui| {
                 if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected)
