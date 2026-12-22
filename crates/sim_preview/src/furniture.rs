@@ -630,7 +630,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             put(Shelf, Vec2::new(x - 1.05, z * 0.35), Vec2::NEG_X);
         }
         Kind::Inspection => {
-            put(Bench, Vec2::new(0., -z + 1.), Vec2::Y);
+            put(Bench, Vec2::new(0., -z + 1.25), Vec2::Y);
         }
         Kind::Public | Kind::Repair | Kind::Smokehouse => {
             // Small inspection rooms only have space for a single bench.
