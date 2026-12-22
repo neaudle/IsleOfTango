@@ -594,7 +594,10 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             // Leave the wall's thickness at each end.
             let (left, right) = (-x + 0.3, x - 0.3);
             let (from, to) = plan.doorway;
-            for (a, b) in [(left, from), (to, right)] {
+            // Stop each section a hair short of the doorway so rounding in
+            // the placed footprint never pushes a wall into the opening.
+            const JAMB: f32 = 0.02;
+            for (a, b) in [(left, from - JAMB), (to + JAMB, right)] {
                 fit.put(
                     Partition(b - a),
                     Vec2::new((a + b) / 2., plan.partition_z),
