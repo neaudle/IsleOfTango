@@ -8,6 +8,14 @@ check fails with "0 passed". This script reads the source tree instead:
 
 It prints one `Validation: {...}` line for each target that compiles the test.
 A name that already contains `::` is checked against the module path too.
+
+To check a line you already wrote, pass it after `--check`:
+
+    python scripts/test-path.py --check 'Validation: {"scenario":["sim_preview","lib","observer::director::tests::NAME"]}'
+    python scripts/test-path.py --check sim_preview bin:sim_preview observer::director::tests::NAME
+
+It exits 0 only when crate, target and full test path all match the source,
+and otherwise prints the lines Validation would accept.
 """
 import json
 import re
@@ -99,7 +107,44 @@ def scenarios(name, root=ROOT):
     return hits
 
 
+def parse_check(args):
+    """Read CRATE TARGET TEST, or one `Validation: {...}` line, into a scenario."""
+    if len(args) == 3:
+        return list(args)
+    if len(args) == 1:
+        text = args[0].strip()
+        if text.startswith("Validation:"):
+            text = text[len("Validation:"):]
+        try:
+            scenario = json.loads(text)["scenario"]
+        except (ValueError, KeyError, TypeError):
+            return None
+        if isinstance(scenario, list) and len(scenario) == 3 and all(isinstance(f, str) for f in scenario):
+            return scenario
+    return None
+
+
+def check(args):
+    scenario = parse_check(args)
+    if scenario is None:
+        print("--check takes CRATE TARGET TEST or one 'Validation: {\"scenario\":[...]}' line.", file=sys.stderr)
+        return 2
+    hits = scenarios(scenario[2].split("::")[-1])
+    if scenario in hits:
+        print("Validation: " + json.dumps({"scenario": scenario}))
+        return 0
+    if not hits:
+        print(f"No #[test] named {scenario[2]} under crates/.", file=sys.stderr)
+        return 1
+    print(f"Validation would not find {' / '.join(scenario)}. Use one of:", file=sys.stderr)
+    for hit in hits:
+        print("Validation: " + json.dumps({"scenario": hit}), file=sys.stderr)
+    return 1
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "--check":
+        return check(argv[2:])
     if len(argv) != 2:
         print(__doc__.strip(), file=sys.stderr)
         return 2

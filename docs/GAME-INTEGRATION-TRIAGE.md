@@ -22,6 +22,19 @@ changes. Their thresholds stay as they are. The other 14 rows match
 `b236f279a786` with the same panics and are covered under "Latest failures"
 below.
 
+## Landed `d67ef1d` (Max News live stories): wrong test target again, test never ran
+
+The check on the exact commit stopped before building, as with `72e3ea1`
+below: the landing report named
+`sim_preview / lib / observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on`,
+but `observer` is compiled into the Preview binary. The director code and its
+test are unchanged on current main. The right scenario is
+`sim_preview / bin:sim_preview / observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on`.
+The repair's named probe was deferred (exit 75), so the pass is pending in
+Validation. The guidance alone did not stop a second hand-typed `lib`, so
+`scripts/test-path.py --check` now checks a written line and prints the
+accepted one.
+
 ## Landed `72e3ea1` (central junction): wrong test target, test never ran
 
 The check on the exact commit stopped before building: the landing report

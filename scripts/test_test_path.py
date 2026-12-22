@@ -1,5 +1,7 @@
 """Check that bare test names resolve to the full path Validation runs with --exact."""
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -41,6 +43,17 @@ class TestPathTests(unittest.TestCase):
             )
             self.assertEqual(test_path.scenarios("tests::slow", root), [["demo", "lib", "inner::tests::slow"]])
             self.assertEqual(test_path.scenarios("not_a_test", root), [])
+
+    def test_check_rejects_a_hand_typed_lib_target_for_a_binary_test(self):
+        full = "observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on"
+        line = 'Validation: {"scenario":["sim_preview","%s","%s"]}'
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(test_path.check([line % ("lib", full)]), 1)
+            self.assertEqual(test_path.check(["sim_preview", "bin:sim_preview", full.split("::", 1)[1]]), 1)
+            self.assertEqual(test_path.check(["garbage"]), 2)
+            self.assertEqual(test_path.check([line % ("bin:sim_preview", full)]), 0)
+            self.assertEqual(test_path.check(["sim_preview", "bin:sim_preview", full]), 0)
+        self.assertIn(f'["sim_preview", "bin:sim_preview", "{full}"]', err.getvalue())
 
 
 if __name__ == "__main__":

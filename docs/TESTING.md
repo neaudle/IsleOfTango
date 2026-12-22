@@ -63,6 +63,14 @@ it prints nothing, Validation will not find the test either. A test such as
 `watch_layout_leaves_the_subject_camera_story_and_full_panel_options_unchanged`
 sits directly in `panel.rs`, outside `mod tests`, so its path is
 `panel::watch_layout_…`. Neither the bare name nor `panel::tests::…` matches.
+To check a line you already have, pass it to `--check`. It exits 0 only
+when crate, target and full test path all match the source, and otherwise
+prints the line Validation would accept:
+
+```text
+python scripts/test-path.py --check 'Validation: {"scenario":["sim_preview","lib","observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on"]}'
+```
+
 If you fill the fields by hand, take each one from the test itself:
 
 - **CRATE** is the package that owns the test file. A test under
