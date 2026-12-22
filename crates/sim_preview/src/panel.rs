@@ -929,11 +929,15 @@ fn inspector_distinguishes_trying_a_hobby_from_having_adopted_it() {
     assert_eq!(hobby_trial(data, &resident), None);
 }
 
+/// Further than this, the camera jumps to a new subject instead of easing
+/// across the island, which would leave it short of the subject for seconds.
+pub(crate) const JUMP_DISTANCE: f32 = 1800.;
+
 pub(crate) fn focus(v: &mut View, p: Vec3, z: f32) {
     v.follow = false;
     v.aim = p;
     v.zoom = z;
-    if v.focus.distance(p) > 1800. {
+    if v.focus.distance(p) > JUMP_DISTANCE {
         v.focus = p
     }
 }

@@ -3315,12 +3315,19 @@ fn control(
         v.aim = v.aim.lerp(animal, 0.5);
     }
     // A camera easing toward a moving ferry can lag by several boat lengths.
-    if v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some()) {
+    // A followed subject across the island is jumped to, not glided toward:
+    // easing over kilometres leaves them off screen for the first seconds.
+    let jump = v.follow && follow_jumps(v.focus, v.aim);
+    if jump || v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some()) {
         v.focus = v.aim;
     } else {
         v.focus = v.focus.lerp(v.aim, alpha);
     }
-    v.span += (span - v.span) * alpha;
+    if jump {
+        v.span = span;
+    } else {
+        v.span += (span - v.span) * alpha;
+    }
     if let Some(staged) = staged {
         // A playtest's scripted frame; the session swapped the lens itself
         // and restores it when the frame is dropped.
@@ -3353,6 +3360,11 @@ fn control(
     let rate = if wanted > *lift { 20. } else { 3. };
     *lift += (wanted - *lift) * (1. - (-rate * dt).exp());
     *camera = camera_at_tilt(&v, v.tilt + *lift, &mut proj);
+}
+
+/// Whether the follow camera should jump to `aim` rather than ease toward it.
+fn follow_jumps(focus: Vec3, aim: Vec3) -> bool {
+    focus.distance(aim) > panel::JUMP_DISTANCE
 }
 
 /// Pause, speed and step: the simulation keys, which work the same in the
@@ -3409,6 +3421,16 @@ fn camera_at_tilt(v: &View, tilt: f32, proj: &mut Projection) -> Transform {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn follow_jumps_across_the_island_but_eases_along_a_road() {
+        // Kettle Reach's default view to a truck on a Lantern Bay road.
+        let reach = Vec3::new(440., 0., 370.);
+        let bay = Vec3::new(20040., 0., 370.);
+        assert!(follow_jumps(reach, bay));
+        // A driver a few metres ahead along the same road keeps the glide.
+        assert!(!follow_jumps(bay, bay + Vec3::new(6., 0., 2.)));
+    }
 
     #[test]
     fn streetzoom_keeps_ground_and_buildings_in_view() {
