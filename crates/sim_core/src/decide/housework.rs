@@ -85,6 +85,27 @@ impl Sim {
             }
             let has_gear = |sim: &Sim| c.needs.iter().all(|f| sim.find_equipment(i, f).is_some());
             let (room, peer, need): (Id, Option<Id>, i32) = match c.kind.as_str() {
+                "tend" => {
+                    if !at_home || p.likes != "gardening" {
+                        continue;
+                    }
+                    let Some(act) = self
+                        .s
+                        .beds
+                        .iter()
+                        .enumerate()
+                        .filter(|&(b, bed)| bed.room == home && self.bed_tender(i, b))
+                        .find_map(|(b, _)| self.bed_act(b, home))
+                    else {
+                        continue;
+                    };
+                    let need = match act {
+                        crate::greenhouse::BedAct::Harvest => 280,
+                        crate::greenhouse::BedAct::Sow | crate::greenhouse::BedAct::Feed => 230,
+                        crate::greenhouse::BedAct::Clear => 120,
+                    };
+                    (home, None, need)
+                }
                 "cook" => {
                     let local_recipe = if c.key == crate::plate::BERRY_RYE_RECIPE {
                         let Some(preference) = self.berry_rye_preference(i) else {
@@ -123,7 +144,10 @@ impl Sim {
                     };
                     let preferred =
                         self.sill_pottage(i).is_some_and(|pot| pot.key == c.key) || substitute;
-                    let preference = if substitute {
+                    let preference = if c.key == "toss-a-green-salad" {
+                        // Use the fresh cut while it can still make supper.
+                        140
+                    } else if substitute {
                         140
                     } else if favorite
                         .is_some_and(|dish| c.produces.iter().any(|p| p.item_id == dish))

@@ -67,6 +67,37 @@ pub enum BedAct {
 }
 
 impl Sim {
+    pub(super) fn open_home_gardens(&mut self) {
+        let gardeners: Vec<_> = self
+            .active_residents()
+            .filter(|p| p.machine.is_none() && p.likes == "gardening")
+            .map(|p| p.id)
+            .collect();
+        for keeper in gardeners {
+            let Some(mut bed) = self.salad_bed(keeper) else {
+                continue;
+            };
+            let home = bed.room;
+            let room = &self.s.data.rooms[home];
+            if room.outdoor
+                || room.width < 8.0
+                || room.depth < 6.0
+                || !(16..=22).contains(&room.temperature)
+                || self.larder(home).is_none()
+                || self.stores_room(home) < bed.crop_count
+                || self.stores_of(home, bed.nutrient) == 0
+                || self.s.beds.iter().any(|existing| existing.room == home)
+            {
+                continue;
+            }
+            // A passive tray needs daylight and longer doses than the lamp bed.
+            bed.name = "windowsill salad bed".into();
+            bed.conditions.light = BedLight::Daylight;
+            bed.dose_minutes = 7 * 1440;
+            self.install_grow_bed(bed);
+        }
+    }
+
     /// A bed of salad greens fed on dried kelp, in the keeper's own home:
     /// two seed lots and two bunches a cut after roughly five favorable days. The scenario that installs it may set other times.
     pub fn salad_bed(&self, keeper: Id) -> Option<GrowBed> {

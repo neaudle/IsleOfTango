@@ -60,6 +60,7 @@ pub struct BedFrame {
     yield_item: usize,
     portions: usize,
     low_oxygen: bool,
+    unfed: bool,
     power_interrupted: bool,
     coop: bool,
     offset: f32,
@@ -123,12 +124,13 @@ impl BedFrame {
                         .item_id("green-salad")
                         .map_or(0, |item| sim.stores_of(home, item)),
                     low_oxygen: bed.conditions.oxygen < 25 || power_interrupted,
+                    unfed: !coop && bed.sown && bed.fed_until <= state.clock.now,
                     trail: {
                         let salad = state.data.item_id("green-salad");
                         let mut cut = false;
                         let mut trail = Vec::new();
                         for event in &state.events {
-                            let at_bed = event.room == bed.room && event.actor == bed.keeper;
+                            let at_bed = event.room == bed.room;
                             let at_home = event.room == home
                                 && state
                                     .data
@@ -425,12 +427,16 @@ pub fn show(
         let angle = leaf.leaf as f32 * 2.4;
         let reach = size * (0.45 + leaf.leaf as f32 * 0.14);
         transform.translation = Vec3::new(angle.cos() * reach, size * 0.62, angle.sin() * reach);
-        let tilt = if bed.low_oxygen { -0.65 } else { 0.36 };
+        let tilt = if bed.low_oxygen || bed.unfed {
+            -0.65
+        } else {
+            0.36
+        };
         transform.rotation = Quat::from_rotation_y(-angle) * Quat::from_rotation_z(tilt);
         transform.scale = Vec3::new(size, size * 0.28, size * 0.54);
         material.0 = if bed.stage == CropStage::Senescent {
             &inks.spent
-        } else if bed.low_oxygen {
+        } else if bed.low_oxygen || bed.unfed {
             &inks.stressed
         } else {
             &inks.healthy
@@ -523,6 +529,9 @@ pub fn ui(
                 ));
                 if bed.low_oxygen {
                     ui.label("Low oxygen at the roots");
+                }
+                if bed.unfed {
+                    ui.label("The last nutrient dose has run out");
                 }
                 ui.label(format!(
                     "{} seed lots in the tin · {} nutrient doses in store",

@@ -1,9 +1,7 @@
-# The ordinary cook chore, for greens cut from a grow bed. Assigned only:
-# no default household has greens, and the planner never offers it.
 key = "toss-a-green-salad"
 name = "Toss a green salad"
 verb = "tossing a green salad"
-line = "tossed a bowl of green salad from the grow bed's greens"
+line = "tossed a bowl of green salad"
 kind = "cook"
 venue = "home"
 minutes = 15
@@ -14,4 +12,3 @@ wear = 0
 dirt = 1
 dishes = 2
 mood = 6
-assigned_only = true

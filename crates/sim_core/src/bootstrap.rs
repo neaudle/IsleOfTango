@@ -7,6 +7,7 @@ impl Sim {
         let (state, agents) = Self::initial_state(seed, n);
         let mut sim = Self::restore(state, agents).expect("valid scenario");
         sim.open_coop_greenhouse();
+        sim.open_home_gardens();
         sim
     }
 

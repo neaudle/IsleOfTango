@@ -550,7 +550,6 @@ impl Content {
                 || chore.from >= chore.until
                 || chore.until > 1440
                 || (chore.kind == "tend") != (chore.venue == "bed")
-                || (chore.kind == "tend" && !chore.assigned_only)
             {
                 return Err(format!("invalid chore {}", chore.key));
             }

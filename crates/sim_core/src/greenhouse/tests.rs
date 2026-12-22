@@ -335,3 +335,58 @@ fn greenhouse_outage_resume_preserves_seed_crop_and_nutrient_lots() {
         resumed.s.container_inventory
     );
 }
+
+#[test]
+fn ordinary_home_gardens_use_household_stock_and_resume() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let homes: Vec<_> = sim
+        .s
+        .beds
+        .iter()
+        .enumerate()
+        .filter(|(_, bed)| bed.name == "windowsill salad bed")
+        .map(|(index, bed)| (index, bed.room, bed.nutrient))
+        .collect();
+    assert!(homes.len() >= 2, "seed 42 needs two eligible households");
+    let (index, home, nutrient) = homes[0];
+    let mut control = Sim::new(42, VILLAGE);
+    assert!(control.use_stores(home, nutrient, control.stores_of(home, nutrient)));
+    assert_eq!(control.bed_act(index, home), None);
+    assert_eq!(sim.bed_act(index, home), Some(BedAct::Sow));
+    assert!(sim.s.assigned.is_empty());
+
+    sim.advance(4 * 1440);
+    for &(index, _, _) in homes.iter().take(2) {
+        assert!(sim.s.beds[index].sown, "ordinary gardener did not sow");
+    }
+    let mut resumed = round_trip(&sim);
+    assert_eq!(resumed.s.beds, sim.s.beds);
+    let salad = sim.s.data.item_id("green-salad").unwrap();
+    let mut suppers = BTreeMap::new();
+    for minute in ((4 * 1440 + 60)..=18 * 1440).step_by(60) {
+        sim.advance(minute);
+        resumed.advance(minute);
+        for event in &sim.s.events {
+            if event.kind == "use"
+                && matches!(event.payload, Payload::Item { item, used: true, .. } if item == salad)
+            {
+                suppers
+                    .entry(event.room)
+                    .or_insert((event.actor, event.time));
+            }
+        }
+    }
+    assert_eq!(resumed.s.beds, sim.s.beds);
+    assert_eq!(resumed.s.container_inventory, sim.s.container_inventory);
+    for &(index, home, _) in homes.iter().take(2) {
+        assert!(
+            sim.s.beds[index].harvests > 0,
+            "ordinary gardener did not cut"
+        );
+        let (actor, minute) = suppers[&home];
+        eprintln!(
+            "{} ate salad at {} at minute {minute}",
+            sim.s.data.people[actor].name, sim.s.data.rooms[home].name
+        );
+    }
+}

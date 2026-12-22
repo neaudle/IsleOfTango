@@ -1248,8 +1248,7 @@ pub struct State {
     /// Kittiwake's wash-house copper and who used it today.
     #[serde(default, skip_serializing_if = "wash_house::WashHouse::is_default")]
     pub(super) wash_house: wash_house::WashHouse,
-    /// Hydroponic grow beds a scenario put on the island; none in the
-    /// default world. See `greenhouse.rs`.
+    /// Household and co-op hydroponic beds and their saved crop lots.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub beds: Vec<greenhouse::GrowBed>,
     /// Plans handed to residents by a scenario, taken up at their next
