@@ -1223,14 +1223,12 @@ pub fn setup(
                 Vec3::new(w + 1.12, 0.25, 0.56),
             );
         }
-        let door = d.door(j).is_some();
         let offset = r.door_x as f32;
-        if door && h < 4. && r.z == 0. {
+        if let Some((width, depth)) = crate::exterior::door_canopy(d, j) {
             // Keep the covered threshold legible when the observer removes
             // the shop wall. The entrance remains part of the street.
             let cut_with_wall = r.key != crate::room_cutaway::COVERED_SHOP;
             let z = l / 2.;
-            let (width, depth) = role.porch(r);
             let stripes = if role == Role::Shop { 13 } else { 1 };
             let stripe = width / stripes as f32;
             let tilt = Quat::from_rotation_x(0.17);

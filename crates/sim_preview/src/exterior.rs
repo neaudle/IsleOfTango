@@ -79,6 +79,18 @@ impl Role {
     }
 }
 
+/// The exterior kit only builds a canopy at a ground-floor exterior door.
+pub(crate) fn door_canopy(d: &Content, j: Id) -> Option<(f32, f32)> {
+    let r = &d.rooms[j];
+    (r.z == 0.
+        && !r.outdoor
+        && r.building != "outside"
+        && d.rooms[r.parent].building != r.building
+        && d.door(j).is_some()
+        && crate::interior::wall_height(d, j) < 4.)
+        .then(|| Role::of(d, j).porch(r))
+}
+
 #[test]
 fn street_entrances_follow_the_walk_and_ridges_clear_the_eaves() {
     use crate::{bridge::Feed, interior, scene};

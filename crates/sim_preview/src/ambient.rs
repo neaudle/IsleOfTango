@@ -1,8 +1,7 @@
 //! Weather effects driven by the simulation clock and conditions.
 use crate::{
     bridge::*,
-    exterior::Role,
-    roof_cutaway::roof_hidden,
+    exterior::door_canopy,
     room_cutaway::{COVERED_SHOP, framed_room},
     scene::{center, facing, solar_elevation},
 };
@@ -172,47 +171,62 @@ pub fn rain(
         return;
     }
     let framed = framed_room(d, &view, f.poses[view.selected].room);
-    let roofs: Vec<_> = d
-        .rooms
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| !r.outdoor && r.building != "outside" && r.z == 0.)
-        .map(|(j, r)| {
+    let framed_building = framed
+        .and_then(|j| d.rooms.get(j))
+        .filter(|r| !r.outdoor && r.building != "outside")
+        .map(|r| r.building.as_str());
+    // Only footprints that overlap the drop field need a world-space check.
+    let drift = slant * height * 0.3;
+    let field_center = view.focus + drift / 2.;
+    let field_half = Vec2::splat(reach) + Vec2::new(drift.x, drift.z).abs() / 2.;
+    let mut footprints = Vec::new();
+    let mut shots = Vec::new();
+    for (j, r) in d.rooms.iter().enumerate() {
+        if r.outdoor || r.building == "outside" {
+            continue;
+        }
+        let base = center(r);
+        let half = Vec2::new(r.width as f32, r.depth as f32) / 2.;
+        let delta = base - field_center;
+        // Allow for a rotated room and the canopy beyond its front wall.
+        if Vec2::new(delta.x, delta.z)
+            .abs()
+            .cmpgt(field_half + Vec2::splat(half.length() + 4.))
+            .any()
+        {
+            continue;
+        }
+        let inverse = facing(d, j).inverse();
+        let canopy = door_canopy(d, j).map(|(width, depth)| {
             (
-                center(r),
-                facing(d, j).inverse(),
-                Vec2::new(r.width as f32, r.depth as f32) / 2.,
-            )
-        })
-        .collect();
-    let shop = d
-        .rooms
-        .iter()
-        .enumerate()
-        .find(|(_, r)| r.key == COVERED_SHOP)
-        .map(|(j, r)| {
-            let inverse = facing(d, j).inverse();
-            let half = Vec2::new(r.width as f32, r.depth as f32) / 2.;
-            let (width, depth) = Role::of(d, j).porch(r);
-            let porch = Vec3::new(r.door_x as f32, 0., half.y + depth / 2.);
-            let porch_half = Vec2::new(width, depth) / 2.;
-            let cutaway = view.cut
-                || (view.span < 90.
-                    && roof_hidden(false, false, true, view.roofs, framed == Some(j), view.span));
-            let direction =
-                Dir3A::new((inverse * *camera.forward()).into()).expect("unit camera direction");
-            let seats = Aabb3d::new(
-                Vec3::Y * 1.2,
-                Vec3::new(half.x + size.x, 1.2 + size.y / 2., half.y + size.z),
-            );
-            (
-                center(r),
-                inverse,
-                porch,
-                porch_half,
-                cutaway.then_some((seats, direction)),
+                Vec3::new(r.door_x as f32, 0., half.y + depth / 2.),
+                Vec2::new(width, depth) / 2.,
             )
         });
+        if r.z == 0. {
+            footprints.push((base, inverse, half, canopy));
+        }
+        let aim = inverse * (view.aim - base);
+        let manual_cut = view.cut && Vec2::new(aim.x, aim.z).abs().cmple(half).all();
+        if view.span < 90.
+            && (manual_cut || r.key == COVERED_SHOP || framed_building == Some(r.building.as_str()))
+        {
+            let direction =
+                Dir3A::new((inverse * *camera.forward()).into()).expect("unit camera direction");
+            // A street drop in front of the building can overlap the floor
+            // and seats in the orthographic view, even through a glass roof.
+            let occupied = |at: Vec3, half: Vec2| {
+                Aabb3d::new(
+                    at + Vec3::Y * 1.2,
+                    Vec3::new(half.x + size.x, 1.2 + size.y / 2., half.y + size.z),
+                )
+            };
+            shots.push((base, inverse, direction, occupied(Vec3::ZERO, half)));
+            if let Some((at, half)) = canopy {
+                shots.push((base, inverse, direction, occupied(at, half)));
+            }
+        }
+    }
     for (Drop(k), mut tr, mut vis) in &mut drops {
         if *k >= DROPS {
             continue;
@@ -222,27 +236,21 @@ pub fn rain(
         let z = (unit(*k, 8.) - 0.5) * 2. * reach;
         let at =
             view.focus + Vec3::new(x, (1. - fall) * height, z) + slant * (1. - fall) * height * 0.3;
-        let under_roof = roofs.iter().any(|(center, inverse, half)| {
-            let local = *inverse * (at - *center);
-            Vec2::new(local.x, local.z).abs().cmple(*half).all()
+        let covered = footprints.iter().any(|(base, inverse, half, canopy)| {
+            let local = *inverse * (at - *base);
+            let xz = Vec2::new(local.x, local.z);
+            xz.abs().cmple(*half).all()
+                || canopy.is_some_and(|(porch, half)| {
+                    (xz - Vec2::new(porch.x, porch.z)).abs().cmple(half).all()
+                })
         });
-        let under_canopy_or_in_shot =
-            shop.as_ref()
-                .is_some_and(|(center, inverse, porch, half, shot)| {
-                    let local = *inverse * (at - *center);
-                    let step = local - *porch;
-                    let under_canopy = Vec2::new(step.x, step.z).abs().cmple(*half).all();
-                    // In the main orthographic shot, some street rain projects
-                    // across the exposed seats. Keep this mask inside the room's
-                    // projected footprint so the uncovered approach still reads wet.
-                    under_canopy
-                        || shot.as_ref().is_some_and(|(seats, direction)| {
-                            RayCast3d::new(local, *direction, reach * 4.)
-                                .aabb_intersection_at(seats)
-                                .is_some()
-                        })
-                });
-        vis.set_if_neq(if under_roof || under_canopy_or_in_shot {
+        let in_shot = !covered
+            && shots.iter().any(|(base, inverse, direction, bounds)| {
+                RayCast3d::new(*inverse * (at - *base), *direction, reach * 4.)
+                    .aabb_intersection_at(bounds)
+                    .is_some()
+            });
+        vis.set_if_neq(if covered || in_shot {
             Visibility::Hidden
         } else {
             Visibility::Inherited
