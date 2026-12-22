@@ -19,9 +19,9 @@
     "Worker": 881.1
   },
   "post_push_verification": {
-    "exit_code": null,
-    "seconds": null,
-    "status": "pending"
+    "exit_code": 1,
+    "seconds": 0.49751710891723633,
+    "status": "failed"
   },
   "review_wait_s": 11.1,
   "size": "small",
