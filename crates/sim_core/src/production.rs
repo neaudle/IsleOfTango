@@ -255,6 +255,10 @@ impl Sim {
     /// Make one batch of a ready recipe: the inputs leave the stock, the
     /// output goes on its shelf. Returns the craft event.
     pub(super) fn craft_recipe(&mut self, i: Id, recipe_id: Id) -> u64 {
+        self.finish_recipe(i, recipe_id, None)
+    }
+
+    fn finish_recipe(&mut self, i: Id, recipe_id: Id, landing: Option<u64>) -> u64 {
         let recipe = &self.s.data.recipes[recipe_id];
         let inputs: Vec<_> = recipe
             .inputs
@@ -276,11 +280,13 @@ impl Sim {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        for &(resource, kg) in &inputs {
-            if self.s.data.resources[resource].edible {
-                self.s.resources[resource].source -= kg;
-            } else {
-                self.s.resources[resource].stored -= kg;
+        if landing.is_none() {
+            for &(resource, kg) in &inputs {
+                if self.s.data.resources[resource].edible {
+                    self.s.resources[resource].source -= kg;
+                } else {
+                    self.s.resources[resource].stored -= kg;
+                }
             }
         }
         let count = self.s.data.recipes[recipe_id].count;
@@ -298,10 +304,25 @@ impl Sim {
             self.s.container_inventory[container][item].count += count;
         }
         self.s.stats.crafted += 1;
+        let (kind, detail) = if landing.is_some() {
+            (
+                "preserved catch",
+                format!(
+                    "{} turned {} kg of {} into {count} units of {} for {} before the storm.",
+                    self.s.data.people[i].name,
+                    inputs[0].1,
+                    self.s.data.resources[inputs[0].0].name,
+                    self.s.data.items[item].name.to_lowercase(),
+                    self.s.data.containers[container].name,
+                ),
+            )
+        } else {
+            ("crafted", detail)
+        };
         self.log(
             i,
             "production",
-            "crafted",
+            kind,
             None,
             detail,
             Payload::Craft {
@@ -310,7 +331,7 @@ impl Sim {
                 item,
                 container,
             },
-            vec![],
+            landing.into_iter().collect(),
         )
     }
     /// The outpost room a resident should work at instead of their workplace:
@@ -928,13 +949,51 @@ impl Sim {
         self.sea(self.s.data.resources[id].site)
             .filter(|s| s.closed)
     }
+    fn surplus_preservation(&self, i: Id, resource: Id, kg: usize) -> Option<(Id, usize)> {
+        let r = &self.s.data.resources[resource];
+        let counter = r.service?;
+        let output = match r.key.as_str() {
+            "groundfish" => "smoked-fish",
+            "kelp" => "dried-kelp",
+            _ => return None,
+        };
+        // Keep two ordinary hauls' worth available for today's counter trade.
+        // Only divert fresh catch, even when some of the counter stock is aged.
+        if self.s.stock[counter] < 2 * r.take
+            || !storms::spell_ahead(self.s.seed, self.s.clock.now, 1440)
+                .is_some_and(|spell| spell.kind == storms::SpellKind::Gale)
+        {
+            return None;
+        }
+        self.s
+            .data
+            .recipes
+            .iter()
+            .enumerate()
+            .find_map(|(id, recipe)| {
+                let [input] = recipe.inputs.as_slice() else {
+                    return None;
+                };
+                (recipe.work_room == r.work
+                    && input.resource_id == resource
+                    && input.kg < kg
+                    && self.s.data.items[recipe.output_item].key == output
+                    && self.may_make(i, recipe)
+                    && self.recipe_service_ready(recipe)
+                    && self.output_vacant(recipe))
+                .then_some((id, input.kg))
+            })
+    }
+
     pub(super) fn land_boat_catch(&mut self, i: Id) {
         let harbor = self.get(i).room;
         for load in std::mem::take(&mut self.edit(i).boat_catch) {
-            self.receive_harvest(load.resource, load.kg);
+            let preservation = self.surplus_preservation(i, load.resource, load.kg);
+            let counter_kg = load.kg - preservation.map_or(0, |(_, kg)| kg);
+            self.receive_harvest(load.resource, counter_kg);
             let resource = &self.s.data.resources[load.resource];
             let destination = resource.destination_room.unwrap_or(harbor);
-            self.log(
+            let landing = self.log(
                 i,
                 "resources",
                 "landed catch",
@@ -942,7 +1001,7 @@ impl Sim {
                 format!(
                     "{} unloaded {} kg of {} at {} for {}.",
                     self.s.data.people[i].name,
-                    load.kg,
+                    counter_kg,
                     resource.name,
                     self.s.data.rooms[harbor].name,
                     self.s.data.rooms[destination].name,
@@ -950,7 +1009,7 @@ impl Sim {
                 Payload::Harvest {
                     site: resource.site,
                     resource: Some(load.resource),
-                    kg: load.kg,
+                    kg: counter_kg,
                     destination: Some(destination),
                     tool: None,
                     uses_remaining: None,
@@ -959,6 +1018,9 @@ impl Sim {
                 },
                 vec![load.event],
             );
+            if let Some((recipe, _)) = preservation {
+                self.finish_recipe(i, recipe, Some(landing));
+            }
         }
     }
 

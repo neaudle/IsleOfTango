@@ -1146,3 +1146,74 @@ fn switchback_fetches_driftbank_wood_for_the_fuel_shelf() {
         "only {batches} batches reached the fuel shelf"
     );
 }
+
+#[test]
+fn forecast_diverts_surplus_landed_catch_into_existing_recipes() {
+    for (resource_key, recipe_key) in [
+        ("groundfish", "smoked-fish-reach"),
+        ("kelp", "dried-kelp-bay"),
+    ] {
+        for forecast in [false, true] {
+            let mut sim = Sim::new(42, VILLAGE);
+            let gale = storms::spell_in(42, 0).unwrap();
+            assert_eq!(gale.kind, storms::SpellKind::Gale);
+            sim.s.clock.now = if forecast { gale.starts - 60 } else { 0 };
+            let resource = sim
+                .s
+                .data
+                .resources
+                .iter()
+                .position(|r| r.key == resource_key)
+                .unwrap();
+            let r = &sim.s.data.resources[resource];
+            let crew = sim
+                .s
+                .data
+                .people
+                .iter()
+                .find(|p| p.job == r.work)
+                .unwrap()
+                .id;
+            let counter = r.service.unwrap();
+            let take = r.take;
+            let recipe = sim
+                .s
+                .data
+                .recipes
+                .iter()
+                .find(|r| r.key == recipe_key)
+                .unwrap();
+            let shelf = recipe.output_container;
+            let item = recipe.output_item;
+            let batch = recipe.count;
+            let diverted = if forecast { recipe.inputs[0].kg } else { 0 };
+            sim.s.container_inventory[shelf][item].count = 0;
+            sim.s.stock[counter] = 2 * take - 1;
+            assert!(sim.surplus_preservation(crew, resource, take).is_none());
+            sim.s.stock[counter] += 1;
+            let source = sim.s.resources[resource].source;
+            sim.edit(crew).boat_catch.push(crate::voyage::BoatCatch {
+                resource,
+                kg: take,
+                event: 0,
+            });
+            sim.land_boat_catch(crew);
+            assert_eq!(sim.s.resources[resource].source, source);
+            assert_eq!(sim.s.stock[counter], 3 * take - diverted);
+            assert_eq!(
+                sim.s.container_inventory[shelf][item].count,
+                if forecast { batch } else { 0 }
+            );
+            if resource_key == "groundfish" {
+                sim.refresh_supplies(3);
+                assert_eq!(sim.s.reach_aged, 3 * take - diverted);
+                sim.refresh_supplies(4);
+                assert_eq!(sim.s.stock[counter], 0);
+                assert_eq!(
+                    sim.s.container_inventory[shelf][item].count,
+                    if forecast { batch } else { 0 }
+                );
+            }
+        }
+    }
+}

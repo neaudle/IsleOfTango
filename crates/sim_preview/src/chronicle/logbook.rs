@@ -543,6 +543,10 @@ impl Reader {
                 };
                 Category::Goods
             }
+            Payload::Craft { .. } if e.kind == "preserved catch" => {
+                row.text = e.detail.clone();
+                Category::Goods
+            }
             Payload::Craft {
                 inputs,
                 item,

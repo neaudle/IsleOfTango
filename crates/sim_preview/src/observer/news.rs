@@ -442,6 +442,7 @@ fn stories_for(
             (sim_core::swimming::OFFER, "entered") => Local,
             (sim_core::swimming::OFFER, _) | ("clinic", "shore transfer") => Highlights,
             ("lost" | "harbor-help" | "boat-assist", _)
+            | ("production", "preserved catch")
             | ("resources", "landed catch" | "could not launch") => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("skills", "demonstrated" | "practiced" | "learned")
@@ -660,6 +661,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
         ("parcel", "round", _) | ("freight", _, _) | ("supply", "drive", _) => {
             format!("{a} {}.", e.detail)
         }
+        ("production", "preserved catch", _) => e.detail.clone(),
         ("construction", _, _) => format!("{}.", e.detail),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
