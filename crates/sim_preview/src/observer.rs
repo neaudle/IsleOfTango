@@ -667,6 +667,22 @@ fn visit_link_buttons<'a>(
             }
         });
     }
+    // Follow the invitation's recorded cause so the return headline can
+    // open the first welcome without making the viewer find a second card.
+    if e.kind == "welcomed"
+        && let Some(invite) = cause.filter(|event| event.kind == "invited")
+        && let (Some(first), _) = news::visit_links(&frame.events, invite)
+        && first.kind == "welcomed"
+    {
+        let room = news::place(first);
+        if ui
+            .small_button(format!("First visit · {}", d.rooms[room].name))
+            .on_hover_text("Go to the room where the first welcome happened.")
+            .clicked()
+        {
+            picked = Some((first, Angle::Then(room)));
+        }
+    }
     picked
 }
 
