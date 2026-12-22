@@ -19,12 +19,9 @@ fn tess_waits_for_a_real_boat_and_returns_in_cormorant() {
         let (boat, water, fault, incident) = (call.boat, call.water, call.fault, call.incident);
         let harbor = sim.state().data.rooms[water].parent;
         assert_eq!(sim.state().data.people[tess].name, "Tess Pike");
-        // The skiff she draws depends on who took which boat earlier in the
-        // week; the launch below proves it is the one she sailed out in.
-        assert_eq!(
-            sim.things().iter().find(|v| v.serial == boat).unwrap().user,
-            Some(tess)
-        );
+        let original = sim.things().iter().find(|v| v.serial == boat).unwrap();
+        assert_eq!(original.name, "Cormorant");
+        assert_eq!(original.user, Some(tess));
 
         let serials = vessel_serials(&sim);
         let launch = sim

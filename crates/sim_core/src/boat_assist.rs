@@ -351,24 +351,56 @@ impl Sim {
             chore: None,
             why: None,
         };
+        // The scene follows Cormorant. Keep the other boats out of the
+        // departure selection, then make them available for the rescue.
+        let cormorant = sim
+            .things()
+            .iter()
+            .find(|v| v.name == "Cormorant" && v.place == Place::Room(harbor))
+            .expect("Cormorant is moored at Reach")
+            .serial;
+        let other_boats: Vec<_> = sim
+            .things()
+            .iter()
+            .filter(|v| {
+                v.serial != cormorant
+                    && v.place == Place::Room(harbor)
+                    && sim.kind_of(v.serial).class == "vessel"
+            })
+            .map(|v| (v.serial, v.left))
+            .collect();
+        for &(serial, _) in &other_boats {
+            sim.things
+                .set::<crate::things::Durability>(serial, |d| d.0 = 0);
+        }
         sim.run_plan(i, crossing.clone());
+        for (serial, left) in other_boats {
+            sim.things
+                .set::<crate::things::Durability>(serial, |d| d.0 = left);
+        }
         let a = sim.get(i);
-        let boat = a.boat.expect("Tess boarded a boat for the Shoals");
+        assert_eq!(
+            a.boat,
+            Some(cormorant),
+            "Tess did not board Cormorant for the Shoals: {:?}",
+            sim.s
+                .events
+                .iter()
+                .rev()
+                .find(|event| event.actor == i)
+                .map(|event| &event.detail)
+        );
         let arrival = a.end;
         assert_eq!((a.act, a.target), (Travel, water));
         // Give the staged breakdown a chance to start on arrival, before
         // Tess can decide to take the next leg back to shore.
-        sim.s.assigned.insert(
-            i,
-            Plan {
-                act: Rest,
-                ..crossing
-            },
-        );
+        sim.edit(i).plan = Some(Plan {
+            act: Rest,
+            ..crossing
+        });
         sim.advance(arrival);
         assert_eq!(sim.get(i).room, water);
-        sim.s.assigned.remove(&i);
-        (sim, i, harbor, water, boat)
+        (sim, i, harbor, water, cormorant)
     }
 
     /// Stage a real departure from Reach before the breakdown. The control
