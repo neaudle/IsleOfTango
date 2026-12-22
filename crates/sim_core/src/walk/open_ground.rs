@@ -493,6 +493,7 @@ impl Content {
                     trail: true,
                 });
             }
+            let tidal_sill = tidal_sill(&points);
             let forward = Leg::new(points.clone());
             points.reverse();
             out.push(Crossing {
@@ -502,7 +503,7 @@ impl Content {
                 back: Leg::new(points),
                 segments,
                 steepest: c.steepest,
-                tidal_sill: tidal_sill(&points),
+                tidal_sill,
             });
         }
         Ok(out)
