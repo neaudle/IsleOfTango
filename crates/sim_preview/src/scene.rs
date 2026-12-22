@@ -2532,6 +2532,123 @@ fn open_air_road_ends(d: &sim_core::Content) -> HashSet<RoadNode> {
         .collect()
 }
 
+/// A paved round (turning circle or junction square) and the road sections
+/// whose wear it shares, so its gravel darkens with the roads running in.
+#[derive(Component)]
+pub(crate) struct RoadPad(Vec<usize>);
+
+/// Width of a road's shoulder, the widest strip drawn for it.
+const ROAD_SHOULDER: f32 = 6.4;
+/// Streets meeting at a node before it counts as a busy junction. An
+/// ordinary fork or a spur joining a road (up to four ends) stays as it is.
+const JUNCTION_MIN_ENDS: usize = 5;
+/// Largest junction square: a small village green's worth of gravel.
+const JUNCTION_MAX_RADIUS: f32 = 12.;
+
+/// Distance on the ground from `p` to the nearest point of a footprint.
+fn footprint_clearance(p: Vec3, f: &Footprint) -> f32 {
+    let l = Quat::from_rotation_y(-f.yaw) * (p - f.centre);
+    let dx = (l.x.abs() - f.half.x).max(0.);
+    let dz = (l.z.abs() - f.half.y).max(0.);
+    dx.hypot(dz)
+}
+
+/// Busy flat junctions: five or more drawn streets meet at one point, two
+/// of them at a sharp angle (a town centre with infill homes around it). Their
+/// strips would cross over one another in a star; a paved square covers the
+/// overlap so every road and path runs into one shared surface. Returns the
+/// centre, radius and the road sections meeting there.
+fn junction_squares(
+    d: &sim_core::Content,
+    footprints: &[Footprint],
+) -> Vec<(RoadNode, Vec3, f32, Vec<usize>)> {
+    struct Spokes {
+        centre: Vec3,
+        ends: Vec<(RoadNode, Vec2)>,
+        roads: Vec<usize>,
+        hillside: bool,
+    }
+    let mut nodes = HashMap::<RoadNode, Spokes>::new();
+    for (id, street) in d.streets().iter().enumerate() {
+        // A surveyed open-ground line is hidden until feet wear it in.
+        if d.crossing_of_section(id).is_some() {
+            continue;
+        }
+        let hillside = on_reach_hillside(street);
+        for (p, q) in [(street.a, street.b), (street.b, street.a)] {
+            let (wp, wq) = (world(p), world(q));
+            let dir = (wq - wp).xz().normalize_or_zero();
+            if dir == Vec2::ZERO {
+                continue;
+            }
+            let node = nodes.entry(road_node(p)).or_insert_with(|| Spokes {
+                centre: wp,
+                ends: vec![],
+                roads: vec![],
+                hillside: false,
+            });
+            if !node.ends.iter().any(|(n, _)| *n == road_node(q)) {
+                node.ends.push((road_node(q), dir));
+            }
+            if street.road && !node.roads.contains(&id) {
+                node.roads.push(id);
+            }
+            node.hillside |= hillside;
+        }
+    }
+    let mut out = vec![];
+    for (key, node) in nodes {
+        // Reach's hillside strips already join with round tips on their own
+        // ground mesh; a flat square there would float or sink.
+        if node.hillside || node.roads.is_empty() || node.ends.len() < JUNCTION_MIN_ENDS {
+            continue;
+        }
+        let mut sharpest = std::f32::consts::PI;
+        for (i, (_, a)) in node.ends.iter().enumerate() {
+            for (_, b) in &node.ends[i + 1..] {
+                let angle = a.angle_to(*b).abs();
+                // Collinear duplicates are one road, not a junction.
+                if angle > 0.02 {
+                    sharpest = sharpest.min(angle);
+                }
+            }
+        }
+        if sharpest >= 60f32.to_radians() {
+            continue;
+        }
+        // Two shoulders at this angle overlap out to this far from the node.
+        let overlap = ROAD_SHOULDER / 2. / (sharpest / 2.).tan();
+        let clear = footprints
+            .iter()
+            .map(|f| footprint_clearance(node.centre, f))
+            .fold(f32::INFINITY, f32::min)
+            - ROAD_MARGIN
+            - 0.8;
+        let radius = (overlap + 1.)
+            .clamp(TURNAROUND_RADIUS, JUNCTION_MAX_RADIUS)
+            .min(clear);
+        if radius < ROAD_SHOULDER {
+            continue;
+        }
+        let mut roads = node.roads;
+        roads.sort_unstable();
+        out.push((key, node.centre, radius, roads));
+    }
+    out.sort_by_key(|(key, ..)| *key);
+    out
+}
+
+/// Gravel tint of a road at this wear: grey-brown, darker as it wears.
+fn road_tint(wear: u8) -> u32 {
+    if wear >= 55 {
+        0x7f776a
+    } else if wear >= 30 {
+        0x8b8273
+    } else {
+        0x9a8f7c
+    }
+}
+
 /// A closed room's ground footprint: centre, yaw, and half width / half depth.
 #[derive(Clone, Copy)]
 pub struct Footprint {
@@ -2542,6 +2659,21 @@ pub struct Footprint {
 
 /// Extra metres kept clear around a house wall.
 const ROAD_MARGIN: f32 = 1.5;
+
+/// The ground-floor footprint of every closed building.
+fn ground_footprints(d: &sim_core::Content) -> Vec<Footprint> {
+    d.rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| !r.outdoor && r.building != "outside" && r.z == 0.)
+        .map(|(j, r)| Footprint {
+            centre: center(r),
+            yaw: d.yaw(j) as f32,
+            half: Vec2::new(r.width as f32 / 2., r.depth as f32 / 2.),
+        })
+        .filter(|f| f.yaw.is_finite())
+        .collect()
+}
 
 /// Splits the edge `a`-`b` into the parts outside every footprint (grown by
 /// `margin`). A clear edge comes back whole, as a single piece.
@@ -2698,18 +2830,7 @@ pub fn build_roads(
             bevy::light::NotShadowCaster,
         ));
     }
-    let footprints: Vec<Footprint> = d
-        .rooms
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| !r.outdoor && r.building != "outside" && r.z == 0.)
-        .map(|(j, r)| Footprint {
-            centre: center(r),
-            yaw: d.yaw(j) as f32,
-            half: Vec2::new(r.width as f32 / 2., r.depth as f32 / 2.),
-        })
-        .filter(|f| f.yaw.is_finite())
-        .collect();
+    let footprints = ground_footprints(d);
     let streets = d.streets();
     let mut neighbors = HashMap::<RoadNode, HashSet<RoadNode>>::new();
     for street in streets {
@@ -2718,7 +2839,7 @@ pub fn build_roads(
         neighbors.entry(b).or_default().insert(a);
     }
     let open_air = open_air_road_ends(d);
-    let mut circles = HashMap::<RoadNode, Vec3>::new();
+    let mut circles = HashMap::<RoadNode, (Vec3, Vec<usize>)>::new();
     let mut trails = ReachTrailSurfaces::default();
     let mut groups = HashMap::<(RoadEdge, bool, Option<usize>), Vec<usize>>::new();
     let mut joins = HashMap::<(RoadNode, bool, Option<usize>), (usize, usize)>::new();
@@ -2821,7 +2942,7 @@ pub fn build_roads(
                 // An open-air place gets a turning circle: keep the full
                 // width into it instead of fading out on bare grass.
                 if dead_end && open_air.contains(&node) {
-                    circles.insert(node, world(p));
+                    circles.insert(node, (world(p), vec![id]));
                     return false;
                 }
                 dead_end
@@ -2859,23 +2980,38 @@ pub fn build_roads(
             ));
         }
     }
-    // Same shoulder and gravel as the road, slightly above it so the circle
-    // reads as one surface where the strip runs in.
-    let gravel = materials.add(color(0xb5aa91));
-    for centre in circles.into_values() {
+    // Turning circles at open-air dead ends, and junction squares where a
+    // star of streets would otherwise cross over itself. Same shoulder and
+    // gravel as the road, slightly above it so the pad reads as one surface
+    // where each strip runs in. The gravel takes the roads' wear tint.
+    let mut pads: Vec<(Vec3, f32, Vec<usize>)> = circles
+        .into_values()
+        .map(|(centre, ids)| (centre, TURNAROUND_RADIUS, ids))
+        .collect();
+    pads.sort_by(|a, b| (a.0.x, a.0.z).partial_cmp(&(b.0.x, b.0.z)).unwrap());
+    pads.extend(
+        junction_squares(d, &footprints)
+            .into_iter()
+            .map(|(_, centre, radius, ids)| (centre, radius, ids)),
+    );
+    for (centre, radius, ids) in pads {
         // Vertices come back relative to the centre, which the transform places.
         let at = Vec3::new(centre.x, 0., centre.z);
-        for (radius, lift, material) in [
-            (TURNAROUND_RADIUS + 0.8, 0.33, shoulder.clone()),
-            (TURNAROUND_RADIUS, 0.38, gravel.clone()),
+        let gravel = materials.add(color(road_tint(0)));
+        for (radius, lift, material, tinted) in [
+            (radius + 0.8, 0.33, shoulder.clone(), false),
+            (radius, 0.38, gravel, true),
         ] {
             let mesh = turnaround(at, radius, lift, &feed.ground);
-            commands.spawn((
+            let mut pad = commands.spawn((
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(material),
                 Transform::from_translation(at),
                 bevy::light::NotShadowCaster,
             ));
+            if tinted {
+                pad.insert(RoadPad(ids.clone()));
+            }
         }
     }
     commands.insert_resource(trails);
@@ -2911,6 +3047,36 @@ mod road_tests {
         let (c, e) = (Vec3::new(0., 0., 40.), Vec3::new(100., 0., 40.));
         assert_eq!(road_strip_pieces(c, e, &[house], 1.5), vec![(c, e)]);
     }
+
+    /// Kittiwake's landing is the hub of four roads and the paths of the
+    /// infill homes set diagonally around it. One square covers the star
+    /// where their strips overlap and stays off every building.
+    #[test]
+    fn busy_town_centre_gets_one_junction_square() {
+        let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let d = &sim.state().data;
+        let footprints = ground_footprints(d);
+        let squares = junction_squares(d, &footprints);
+        let landing = d
+            .rooms
+            .iter()
+            .position(|r| r.key == "kitt-landing")
+            .unwrap();
+        let hub = road_node(d.anchor(landing));
+        let (_, _, radius, roads) = squares
+            .iter()
+            .find(|(node, ..)| *node == hub)
+            .expect("the Kittiwake landing gets a junction square");
+        assert!(roads.len() >= 4, "{roads:?}");
+        // Wide enough to swallow two shoulders crossing at 45 degrees.
+        let overlap = ROAD_SHOULDER / 2. / (std::f32::consts::FRAC_PI_8).tan();
+        assert!(*radius >= overlap, "radius {radius} < {overlap}");
+        for (_, centre, radius, _) in &squares {
+            for f in &footprints {
+                assert!(footprint_clearance(*centre, f) > radius + ROAD_MARGIN);
+            }
+        }
+    }
 }
 
 pub(crate) fn refresh_roads(
@@ -2927,6 +3093,7 @@ pub(crate) fn refresh_roads(
         &Mesh3d,
         Option<&mut HillsideStrip>,
     )>,
+    pads: Query<(&RoadPad, &MeshMaterial3d<StandardMaterial>)>,
     mut last: Local<Option<(u64, i32)>>,
 ) {
     // Far out every road widens so it still reads, whatever town it is in.
@@ -2972,17 +3139,7 @@ pub(crate) fn refresh_roads(
                 if s.tread >= 20 { 0x756448 } else { 0x817450 },
             )
         } else if road {
-            (
-                5.2,
-                // Grey-brown gravel, darker as it wears.
-                if s.wear >= 55 {
-                    0x7f776a
-                } else if s.wear >= 30 {
-                    0x8b8273
-                } else {
-                    0x9a8f7c
-                },
-            )
+            (5.2, road_tint(s.wear))
         } else {
             (
                 0.36 + 0.026 * s.tread as f32,
@@ -3035,6 +3192,23 @@ pub(crate) fn refresh_roads(
                 tint
             },
         );
+        if materials
+            .get(&material.0)
+            .is_some_and(|m| m.base_color != tint)
+            && let Some(m) = materials.get_mut(&material.0)
+        {
+            m.base_color = tint;
+        }
+    }
+    // A paved round wears with the roads that run into it.
+    for (RoadPad(ids), material) in &pads {
+        let wear = ids
+            .iter()
+            .filter_map(|&id| feed.view.surfaces.get(id))
+            .map(|s| s.wear)
+            .max()
+            .unwrap_or(0);
+        let tint = color(road_tint(wear));
         if materials
             .get(&material.0)
             .is_some_and(|m| m.base_color != tint)
