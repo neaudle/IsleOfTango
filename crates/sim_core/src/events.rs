@@ -93,6 +93,12 @@ pub enum Payload {
     Wastewater {
         room: Id,
     },
+    /// A step in a flash flood at a stream crossing (`flash_flood.rs`): the
+    /// street section the water crossed and the outdoor place it leads from.
+    FlashFlood {
+        section: Id,
+        room: Id,
+    },
     RepairAppreciated {
         regard_delta: i32,
     },

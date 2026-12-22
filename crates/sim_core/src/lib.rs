@@ -30,6 +30,7 @@ mod events;
 mod fabric;
 mod family;
 pub mod ferry_parts;
+pub mod flash_flood;
 mod forecast;
 mod freshness;
 pub use freshness::{LarderFreshness, Lot};
@@ -217,6 +218,8 @@ pub struct Sim {
     range_venue: Option<Id>,
     trade_sites: Vec<second_trade::TradeSite>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
+    /// Street sections a drawn stream crosses; derived from the ground, never saved.
+    flood_sites: std::sync::OnceLock<Vec<flash_flood::FloodSite>>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
     present: Vec<BTreeSet<Id>>,
@@ -346,6 +349,7 @@ impl Sim {
                 .min(self.power_deadline())
                 .min(self.wastewater_deadline())
                 .min(self.storm_strike_deadline())
+                .min(self.flash_flood_deadline())
                 .min(crop_tick)
                 .min(air_tick)
                 .min(self.tourist_deadline());
@@ -371,6 +375,7 @@ impl Sim {
                 self.update_crops();
             }
             self.storm_strike();
+            self.update_flash_flood();
             self.update_table_game();
             self.update_field_game();
             self.update_range();

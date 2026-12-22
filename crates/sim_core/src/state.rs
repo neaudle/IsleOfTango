@@ -1092,6 +1092,9 @@ pub struct State {
     pub power: power::Grid,
     #[serde(default)]
     pub wastewater: wastewater::Branch,
+    /// Inland flash floods, kept told whole after the water goes down.
+    #[serde(default)]
+    pub flash_floods: flash_flood::Floods,
     /// The ferry vessel's serviceable parts and any repair under way.
     #[serde(default)]
     pub ferry_launch: ferry_parts::Launch,

@@ -35,7 +35,9 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Decision(ref plan) => plan.to,
         Payload::GridPower { site, .. } => site,
         Payload::FerryService { ferry, .. } => ferry,
-        Payload::Wastewater { room } | Payload::AirService { room } => room,
+        Payload::Wastewater { room }
+        | Payload::AirService { room }
+        | Payload::FlashFlood { room, .. } => room,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -355,7 +357,7 @@ fn stories_for(
             ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back" | "went around") => Highlights,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
-                | "wastewater",
+                | "wastewater" | "flood",
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
@@ -538,7 +540,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "family" | "ferry",
+            | "wastewater" | "flood" | "family" | "ferry",
             _,
             _,
         )

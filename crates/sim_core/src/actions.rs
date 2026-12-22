@@ -1424,6 +1424,9 @@ impl Sim {
             self.note_ferry_turned_back(i, to);
             self.cancel_visit_journey(i, "the ferry was tied up for repair");
         }
+        if let Blocked::Flooded { .. } = blocked {
+            self.note_flood_turnback(i, to);
+        }
         if let Blocked::GangwayBroken { .. } = blocked {
             let name = &self.s.data.people[i].name;
             self.note_gangway_detour(

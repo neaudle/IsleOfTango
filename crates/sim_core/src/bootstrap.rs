@@ -645,6 +645,7 @@ impl Sim {
                 air_trips: Default::default(),
                 power: Default::default(),
                 wastewater: Default::default(),
+                flash_floods: Default::default(),
                 ferry_launch,
                 table_games: Default::default(),
                 target_range: Default::default(),
