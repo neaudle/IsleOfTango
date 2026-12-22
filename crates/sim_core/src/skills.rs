@@ -828,6 +828,80 @@ mod specialty_tests {
         );
     }
 
+    #[test]
+    fn report_day_off_activity_minutes_after_pastimes() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let people = ["Mal Ware", "Lee Kwon", "Ives Bank"].map(|name| {
+            sim.s
+                .data
+                .people
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()
+        });
+        let mut minutes = BTreeMap::new();
+        let mut cupboard_completions = [0; 3];
+        for day in [5, 6] {
+            for clock in FREE_PASTIME_UNTIL..21 * 60 {
+                let minute = day * 1440 + clock;
+                sim.advance(minute);
+                for (row, &i) in people.iter().enumerate() {
+                    let a = sim.get(i);
+                    let plan = a.plan.as_ref();
+                    let activity = if let Some(k) = a.chore_run {
+                        sim.s.data.chores[k].key.clone()
+                    } else if let Some(k) = plan.and_then(|p| p.chore) {
+                        format!("{:?} for {}", a.act, sim.s.data.chores[k].key)
+                    } else if a.errand.is_some() || plan.is_some_and(|p| p.errand.is_some()) {
+                        "errand".into()
+                    } else if a.act == Act::Wait {
+                        if sim
+                            .s
+                            .events
+                            .iter()
+                            .rev()
+                            .take_while(|e| e.time >= a.start)
+                            .any(|e| {
+                                e.actor == i
+                                    && e.time == a.start
+                                    && ((e.system == "activity" && e.kind == "failed")
+                                        || matches!(
+                                            e.payload,
+                                            Payload::Chore {
+                                                stage: ChoreStage::Failed,
+                                                ..
+                                            }
+                                        ))
+                            })
+                        {
+                            "failed plan".into()
+                        } else {
+                            "other wait".into()
+                        }
+                    } else if a.act == Act::Personal && a.session.is_none() {
+                        "unlabelled personal".into()
+                    } else {
+                        format!("{:?}", a.act)
+                    };
+                    *minutes.entry((i, a.room, activity)).or_insert(0) += 1;
+                    if a.chores.iter().any(|(&k, &(_, finished))| {
+                        finished == minute && sim.s.data.chores[k].kind == "straighten"
+                    }) {
+                        cupboard_completions[row] += 1;
+                    }
+                }
+            }
+        }
+        println!("Resident | Place | Activity | Person-minutes");
+        for ((i, room, activity), spent) in minutes {
+            println!(
+                "{} | {} | {activity} | {spent}",
+                sim.s.data.people[i].name, sim.s.data.rooms[room].name
+            );
+        }
+        println!("Cupboards straightened (Mal, Lee, Ives): {cupboard_completions:?}");
+    }
+
     fn gated(sim: &Sim) -> (usize, Id) {
         let r = sim
             .s

@@ -70,6 +70,18 @@ impl Provider for Leisure {
         } else {
             hour_at(sim, cx, out, need(gather), gather, idle);
         }
+        // A cupboard that needs attention can make the trip home worth
+        // taking when the afternoon's only other plan is time at the hall.
+        if gather != p.home
+            && !cx.bedtime
+            && sim.free_day()
+            && now % 1440 >= crate::skills::FREE_PASTIME_UNTIL
+            && let Some(chore) = sim.potter_choice(i)
+            && sim.s.data.chores[chore.chore].kind == "straighten"
+        {
+            out.add(Need::Play, Personal, p.home, idle + chore.score / 2, None)
+                .chore = Some(chore.chore);
+        }
         // A covered gathering spot is an option when rain catches someone
         // walking through the market or already in the yard.
         if p.machine.is_none()
