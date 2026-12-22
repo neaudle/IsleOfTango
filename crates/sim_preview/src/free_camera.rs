@@ -392,7 +392,8 @@ pub fn replay_args(pose: &Pose) -> Vec<String> {
 
 /// What the ordinary camera was doing when the player took over, so leaving
 /// puts it back. Only camera fields: panels opened while flying stay open.
-#[derive(Debug, Clone, PartialEq)]
+/// Not `PartialEq`: Bevy's `Projection` does not implement it.
+#[derive(Debug, Clone)]
 struct Prior {
     aim: Vec3,
     focus: Vec3,
