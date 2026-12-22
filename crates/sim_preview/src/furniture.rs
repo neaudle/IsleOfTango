@@ -13,13 +13,17 @@ pub enum Kind<'a> {
     /// A private room that opens off another room of the same household (a
     /// cottage bedroom or bathroom off its hall). The household's kitchen,
     /// table and cupboard stay in the hall; the annex keeps its own beds and
-    /// one shelf on its back wall.
+    /// one shelf, on its back wall or, where the beds stand against that wall,
+    /// on a side wall beside them.
     Annex(&'a [[f64; 2]]),
     Cafe {
         tables: &'a [[f64; 2]],
         game_table: bool,
         beer_hall: bool,
         capacity: usize,
+        /// Where the door is on the front wall, and the floor kept clear in front of it.
+        door_x: f32,
+        entry: Rect,
     },
     Public,
     Repair,
@@ -39,6 +43,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
             game_table: r.key == sim_core::table_game::VENUE,
             beer_hall: r.key == sim_core::BEER_HALL,
             capacity: r.capacity,
+            door_x: r.door_x as f32,
+            entry: entry_clearance(d, j),
         }
     } else if sim_core::inn::is_guest_room(r) || r.private && d.household_room(j) != j {
         Kind::Annex(&r.beds)
@@ -54,6 +60,26 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Smokehouse
     } else {
         Kind::Public
+    }
+}
+
+/// The floor in front of room `j`'s way in that furniture must leave clear:
+/// the doorway, an open bench station's open front, or the stairwell.
+pub fn entry_clearance(d: &Content, j: usize) -> Rect {
+    let r = &d.rooms[j];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let gap = crate::interior::door_width(d, j);
+    if gap > 0. {
+        Rect::from_center_size(
+            Vec2::new(r.door_x as f32, size.y / 2. - 1.5),
+            Vec2::new(gap, 3.),
+        )
+    } else if crate::interior::open_station(d, j) {
+        // An open bench station has no walls or door: its worker steps up
+        // from the open front, which must stay as clear as a door.
+        Rect::from_center_size(Vec2::new(0., size.y / 2. - 1.5), Vec2::new(3., 3.))
+    } else {
+        Rect::from_center_size(Vec2::ZERO, Vec2::new(2.4, 8.))
     }
 }
 
@@ -124,16 +150,47 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
     ]
 }
 
-// The counter is also the origin for goods::build and activity::station.
+// `counter_at` is also the origin for goods::build, activity::station and
+// occupancy's counter line.
 pub const CHAIR_CUSHION: f32 = 0.575;
 
 pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
 pub const GAME_SEAT_OFFSET: f32 = 2.2;
 
-pub const COUNTER: Vec2 = Vec2::new(8., 6.);
 pub const COUNTER_TOP: f32 = 1.25;
-pub const COUNTER_QUEUE_X: f32 = COUNTER.x + 2.;
 pub const DINING_TOP: f32 = 0.95;
+
+/// Where a meal service's counter stands in a room of `size`. The 32 x 22 m
+/// halls, the 28 m beer hall and the larger Kittiwake hall keep it at (8, 6);
+/// a smaller kitchen keeps its end 1.6 m off the right wall and its front
+/// 5 m off the front wall, so the range still fits behind it.
+pub fn counter_at(size: Vec2) -> Vec2 {
+    Vec2::new(size.x / 2. - 6., size.y / 2. - 5.).min(HALL_COUNTER)
+}
+
+/// The counter's place in the 32 x 22 m halls.
+const HALL_COUNTER: Vec2 = Vec2::new(8., 6.);
+
+/// The x of the customers' line in front of the counter.
+pub fn counter_queue_x(size: Vec2) -> f32 {
+    counter_at(size).x + 2.
+}
+
+/// Half the doorway plus half the range, with a little air between.
+const RANGE_DOOR_CLEARANCE: f32 = 3.65;
+
+/// The range against the front wall behind the counter. In a narrow kitchen
+/// where that would stand in the doorway, it moves along the wall to the
+/// doorway's right.
+pub fn range_at(size: Vec2, door_x: f32) -> Vec2 {
+    let counter = counter_at(size);
+    let x = if (counter.x - door_x).abs() < RANGE_DOOR_CLEARANCE {
+        door_x + RANGE_DOOR_CLEARANCE
+    } else {
+        counter.x
+    };
+    Vec2::new(x, size.y / 2. - 1.35)
+}
 
 pub const CLINIC_DESK: Vec2 = Vec2::new(6., -2.);
 
@@ -172,6 +229,94 @@ pub fn wash_bench(size: Vec2) -> Vec2 {
     Vec2::new(-size.x * 0.3, size.y / 2. - 1.4)
 }
 
+/// Pieces placed so far in one room, for placing the next only where it
+/// stays inside the walls, off the entry and clear of everything else.
+struct Fit {
+    inside: Rect,
+    entry: Rect,
+    taken: Vec<Rect>,
+    pieces: Vec<Piece>,
+}
+
+impl Fit {
+    fn new(size: Vec2, entry: Rect) -> Self {
+        Self {
+            // The walls are 0.54 m thick, centred on the room's edge.
+            inside: Rect::from_center_size(Vec2::ZERO, size - Vec2::splat(0.54)),
+            entry,
+            taken: Vec::new(),
+            pieces: Vec::new(),
+        }
+    }
+
+    fn clear(&self, rect: Rect) -> bool {
+        self.inside.contains(rect.min)
+            && self.inside.contains(rect.max)
+            && rect.intersect(self.entry).is_empty()
+            && self.taken.iter().all(|t| rect.intersect(*t).is_empty())
+    }
+
+    /// Place a piece whose spot the simulation or a fixed plan decides.
+    fn put(&mut self, item: Item, at: Vec2, front: Vec2) {
+        let piece = Piece { item, at, front };
+        self.taken.push(piece.footprint());
+        self.pieces.push(piece);
+    }
+
+    /// Place every piece of a set, or none when any of them would not fit.
+    fn try_all(&mut self, set: &[Piece]) -> bool {
+        let rects: Vec<_> = set.iter().map(|p| p.footprint()).collect();
+        let fits = rects.iter().enumerate().all(|(i, &rect)| {
+            self.clear(rect) && rects[..i].iter().all(|o| rect.intersect(*o).is_empty())
+        });
+        if fits {
+            self.taken.extend(rects);
+            self.pieces.extend_from_slice(set);
+        }
+        fits
+    }
+
+    /// Place a piece at the first spot that fits.
+    fn first_fit(&mut self, item: Item, spots: &[(Vec2, Vec2)]) -> bool {
+        spots
+            .iter()
+            .any(|&(at, front)| self.try_all(&[Piece { item, at, front }]))
+    }
+}
+
+/// A café table group: a table for four, or for six as four and two, with
+/// its chairs, centred on `p` and facing `facing`.
+fn table_group(p: Vec2, six: bool, facing: Vec2) -> Vec<Piece> {
+    use Item::*;
+    let across = Vec2::new(facing.y, -facing.x);
+    let four = if six { p - across * 0.85 } else { p };
+    let mut set = vec![Piece {
+        item: Table(2.92),
+        at: four,
+        front: facing,
+    }];
+    if six {
+        set.push(Piece {
+            item: Table(1.38),
+            at: p + across * 1.7,
+            front: facing,
+        });
+    }
+    for slot in 0..6 {
+        if !six && slot % 3 == 2 {
+            continue;
+        }
+        let ([x, z], back) = Object::chair_at([0., 0.], slot);
+        let x = x as f32 + if six { 0. } else { 0.85 };
+        set.push(Piece {
+            item: Chair,
+            at: p + across * x + facing * z as f32,
+            front: facing * back as f32,
+        });
+    }
+    set
+}
+
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
     use Item::*;
     let mut pieces = Vec::new();
@@ -193,82 +338,106 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             }
         }
         Kind::Annex(beds) => {
+            let mut fit = Fit::new(size, Rect::EMPTY);
             for &[bx, bz] in beds {
-                put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
+                fit.put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
             }
-            put(Shelf, Vec2::new(0., -z + 0.85), Vec2::Y);
+            // The back wall, unless the beds' heads are against it (the
+            // simulation keeps every bed's foot behind the door approach).
+            // A side-wall shelf stays in the back of the room, by the beds.
+            let back = Vec2::new(0., -z + 0.85);
+            let side = -z + 2.48;
+            if !fit.first_fit(
+                Shelf,
+                &[
+                    (back, Vec2::Y),
+                    (Vec2::new(x - 1.05, side), Vec2::NEG_X),
+                    (Vec2::new(-x + 1.05, side), Vec2::X),
+                ],
+            ) {
+                fit.put(Shelf, back, Vec2::Y);
+            }
+            return fit.pieces;
         }
         Kind::Cafe {
             tables,
             capacity,
             game_table,
             beer_hall,
+            door_x,
+            entry,
         } => {
+            let mut fit = Fit::new(size, entry);
             if game_table {
-                put(GameTable, GAME_TABLE, Vec2::Y);
+                fit.put(GameTable, GAME_TABLE, Vec2::Y);
                 for sign in [-1., 1.] {
-                    put(
+                    fit.put(
                         Chair,
                         GAME_TABLE + Vec2::X * sign * GAME_SEAT_OFFSET,
                         Vec2::X * sign,
                     );
                 }
             }
-            put(Counter, COUNTER, Vec2::Y);
+            let counter = counter_at(size);
+            fit.put(Counter, counter, Vec2::Y);
             if !beer_hall {
-                put(Range, Vec2::new(COUNTER.x, z - 1.35), Vec2::NEG_Y);
+                fit.put(Range, range_at(size, door_x), Vec2::NEG_Y);
             }
+
+            // Keep the simulation's 1.7 m spacing. A six-place group
+            // splits into a table for four and a separate table for two.
+            let mut seated = Vec::new();
+            for &table in tables {
+                let [x, z] = table.map(|coordinate| coordinate as f32);
+                let mut seat = |item, at, front| seated.push(Piece { item, at, front });
+                if beer_hall {
+                    seat(Table(5.1), Vec2::new(x, z), Vec2::Y);
+                } else {
+                    seat(Table(2.92), Vec2::new(x - 0.85, z), Vec2::Y);
+                    seat(Table(1.38), Vec2::new(x + 1.7, z), Vec2::Y);
+                }
+                for slot in 0..6 {
+                    let ([x, z], back) = Object::chair_at(table, slot);
+                    seat(Chair, Vec2::new(x as f32, z as f32), Vec2::Y * back as f32);
+                }
+            }
+            // The shelves keep clear of the simulation's tables too.
+            fit.taken.extend(seated.iter().map(|p| p.footprint()));
             let right_shelf_x = if beer_hall {
                 // The beer hall is narrower than the Reach café.
                 x - 2.5
             } else {
-                COUNTER.x + 4.65
+                counter.x + 4.65
             };
-            put(Shelf, Vec2::new(right_shelf_x, z - 1.), Vec2::NEG_Y);
-            put(Shelf, Vec2::new(-x * 0.55, z - 1.), Vec2::NEG_Y);
+            // The halls' shelves stand on the front wall either side of the
+            // door. A small kitchen's range takes that wall, so its right
+            // shelf moves to the corner or along the right wall.
+            fit.first_fit(
+                Shelf,
+                &[
+                    (Vec2::new(right_shelf_x, z - 1.), Vec2::NEG_Y),
+                    (Vec2::new(x - 2.5, z - 1.), Vec2::NEG_Y),
+                    (Vec2::new(x - 1.05, -z * 0.35), Vec2::NEG_X),
+                    (Vec2::new(x - 1.05, 0.), Vec2::NEG_X),
+                ],
+            );
+            fit.first_fit(
+                Shelf,
+                &[
+                    (Vec2::new(-x * 0.55, z - 1.), Vec2::NEG_Y),
+                    (Vec2::new(-x + 1.05, z * 0.35 - 1.), Vec2::X),
+                    (Vec2::new(-x + 1.05, 0.), Vec2::X),
+                ],
+            );
+            fit.pieces.extend(seated);
 
-            // Keep the simulation's 1.7 m spacing. A six-place group
-            // splits into a table for four and a separate table for two.
-            for &table in tables {
-                let [x, z] = table.map(|coordinate| coordinate as f32);
-                if beer_hall {
-                    put(Table(5.1), Vec2::new(x, z), Vec2::Y);
-                } else {
-                    put(Table(2.92), Vec2::new(x - 0.85, z), Vec2::Y);
-                    put(Table(1.38), Vec2::new(x + 1.7, z), Vec2::Y);
-                }
-                for slot in 0..6 {
-                    let ([x, z], back) = Object::chair_at(table, slot);
-                    put(Chair, Vec2::new(x as f32, z as f32), Vec2::Y * back as f32);
-                }
-            }
-            let mut group = |p: Vec2, six: bool, facing: Vec2| {
-                let across = Vec2::new(facing.y, -facing.x);
-                let four = if six { p - across * 0.85 } else { p };
-                put(Table(2.92), four, facing);
-                if six {
-                    put(Table(1.38), p + across * 1.7, facing);
-                }
-                for slot in 0..6 {
-                    if !six && slot % 3 == 2 {
-                        continue;
-                    }
-                    let ([x, z], back) = Object::chair_at([0., 0.], slot);
-                    let x = x as f32 + if six { 0. } else { 0.85 };
-                    put(
-                        Chair,
-                        p + across * x + facing * z as f32,
-                        facing * back as f32,
-                    );
-                }
-            };
             let mut seats = tables.len() * 6;
             for row in [-z + 2.35, -4., 1., 6.] {
                 for col in [-x + 3.6, -6., 6., x - 3.6] {
                     if seats >= capacity {
                         break;
                     }
-                    let front = row == COUNTER.y;
+                    let front = row == counter.y;
                     if (front && col > 0.)
                         || tables.iter().any(|&[a, b]| {
                             (a as f32 - col).abs() < 5. && (b as f32 - row).abs() < 4.
@@ -279,10 +448,37 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                     let outer = col.abs() > 6.;
                     let six = front && outer;
                     let facing = if outer && !front { Vec2::X } else { Vec2::Y };
-                    group(Vec2::new(col, row), six, facing);
-                    seats += if six { 6 } else { 4 };
+                    if fit.try_all(&table_group(Vec2::new(col, row), six, facing)) {
+                        seats += if six { 6 } else { 4 };
+                    }
                 }
             }
+            // A kitchen smaller than the halls cannot use all of their
+            // places: seat the rest of its capacity in tables for four
+            // wherever they fit, leaving the counter line free.
+            let line = Rect::new(
+                counter_queue_x(size) - 0.7,
+                counter.y - 2.3 - 1.6 * (sim_core::COUNTER_QUEUE_PLACES - 1) as f32 - 0.5,
+                counter_queue_x(size) + 0.7,
+                counter.y,
+            );
+            fit.taken.push(line);
+            let mut row = -z;
+            while seats < capacity && row < z {
+                let mut col = -x;
+                while seats < capacity && col < x {
+                    let p = Vec2::new(col, row);
+                    if [Vec2::Y, Vec2::X]
+                        .into_iter()
+                        .any(|facing| fit.try_all(&table_group(p, false, facing)))
+                    {
+                        seats += 4;
+                    }
+                    col += 0.5;
+                }
+                row += 0.5;
+            }
+            return fit.pieces;
         }
         Kind::Clinic => {
             put(Table(1.7), CLINIC_DESK, Vec2::Y);
@@ -329,6 +525,15 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
 }
 
 impl Piece {
+    /// The floor area the piece's blocks cover, in room coordinates.
+    pub(crate) fn footprint(self) -> Rect {
+        let mut rect = Rect::from_center_size(self.at, Vec2::ZERO);
+        self.blocks(|_, p, size| {
+            rect = rect.union(Rect::from_center_size(p.xz(), size.xz()));
+        });
+        rect
+    }
+
     /// The authored appliances share the placeholder footprint and face +Z.
     /// Keep layout here so a mesh swap cannot move the kitchen station.
     pub fn appliance_scene(self) -> Option<(&'static str, Transform)> {
@@ -348,7 +553,7 @@ impl Piece {
     pub fn shop_shelf_scene(self, room_key: &str) -> Option<(&'static str, Transform)> {
         if room_key != "reach-co-op-shop"
             || self.item != Item::Shelf
-            || self.at.x != COUNTER.x + 4.65
+            || self.at.x != HALL_COUNTER.x + 4.65
         {
             return None;
         }
@@ -611,12 +816,8 @@ mod tests {
     }
 
     fn footprint(piece: Piece) -> Rect {
-        let mut rect = Rect::from_center_size(piece.at, Vec2::ZERO);
-        piece.blocks(|_, p, size| {
-            assert!(size.cmpgt(Vec3::ZERO).all());
-            rect = rect.union(Rect::from_center_size(p.xz(), size.xz()));
-        });
-        rect
+        piece.blocks(|_, _, size| assert!(size.cmpgt(Vec3::ZERO).all()));
+        piece.footprint()
     }
 
     #[test]
@@ -683,19 +884,7 @@ mod tests {
             let d = village();
             let r = &d.rooms[j];
             let inside = Rect::from_center_size(Vec2::ZERO, size - Vec2::splat(0.54));
-            let gap = door_width(d, j);
-            let clear = if gap > 0. {
-                Rect::from_center_size(
-                    Vec2::new(r.door_x as f32, size.y / 2. - 1.5),
-                    Vec2::new(gap, 3.),
-                )
-            } else if crate::interior::open_station(d, j) {
-                // An open bench station has no walls or door: its worker steps
-                // up from the open front, which must stay as clear as a door.
-                Rect::from_center_size(Vec2::new(0., size.y / 2. - 1.5), Vec2::new(3., 3.))
-            } else {
-                Rect::from_center_size(Vec2::ZERO, Vec2::new(2.4, 8.))
-            };
+            let clear = entry_clearance(d, j);
             let pieces = layout(kind, size);
             let bounds: Vec<_> = pieces.iter().copied().map(footprint).collect();
             for (i, &rect) in bounds.iter().enumerate() {

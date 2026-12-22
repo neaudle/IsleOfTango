@@ -418,7 +418,7 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
                 route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
             }
             Some("counter") if cafe => {
-                let counter = crate::furniture::COUNTER;
+                let counter = crate::furniture::counter_at(Vec2::new(w, l));
                 let x = counter.x + 0.5 - rank as f32 * 1.55;
                 let z = counter.y + 1.55;
                 // A real meal taken at this counter gives the server a reason
@@ -446,7 +446,7 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             }
             Some("range") if cafe => (
                 (
-                    crate::furniture::COUNTER.x - 2.65,
+                    crate::furniture::range_at(Vec2::new(w, l), r.door_x as f32).x - 2.65,
                     l / 2. - 1.35 - rank as f32 * 1.45,
                 ),
                 (1., 0.),
@@ -454,16 +454,17 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             ),
             _ if cafe && counter => (
                 (
-                    crate::furniture::COUNTER.x - 3.6 - rank as f32 * 1.5,
-                    crate::furniture::COUNTER.y + 1.55,
+                    crate::furniture::counter_at(Vec2::new(w, l)).x - 3.6 - rank as f32 * 1.5,
+                    crate::furniture::counter_at(Vec2::new(w, l)).y + 1.55,
                 ),
                 (0., -1.),
                 false,
             ),
             _ if counter => (
                 (
-                    crate::furniture::COUNTER.x + ((rank % 4) as f32 - 1.5) * 1.5,
-                    crate::furniture::COUNTER.y + 1.9 + (rank / 4) as f32 * 1.4,
+                    crate::furniture::counter_at(Vec2::new(w, l)).x
+                        + ((rank % 4) as f32 - 1.5) * 1.5,
+                    crate::furniture::counter_at(Vec2::new(w, l)).y + 1.9 + (rank / 4) as f32 * 1.4,
                 ),
                 (0., -1.),
                 false,

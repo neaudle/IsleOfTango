@@ -13,4 +13,4 @@ y = 1100.0
 z = 0.0
 capacity = 2
 temperature = 19
-beds = [[0.0, -3.5]]
+beds = [[0.0, -3.25]]

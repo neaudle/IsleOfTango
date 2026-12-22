@@ -100,7 +100,7 @@ impl Claims {
         queue.sort_unstable();
         for line in queue.chunk_by(|a, b| a.0 == b.0) {
             for (rank, &(room, _, i)) in line.iter().enumerate() {
-                let (x, y) = counter_spot(rank);
+                let (x, y) = counter_spot(d, room, rank);
                 poses[i].spot = Some((rank, to_world(d, room, x, y)));
             }
         }
@@ -132,10 +132,12 @@ impl Claims {
 }
 
 /// The customer side is opposite the staff, with the line clear of the tables.
-fn counter_spot(rank: usize) -> (f64, f64) {
-    let counter = crate::furniture::COUNTER;
+fn counter_spot(d: &Content, room: Id, rank: usize) -> (f64, f64) {
+    let r = &d.rooms[room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let counter = crate::furniture::counter_at(size);
     (
-        f64::from(crate::furniture::COUNTER_QUEUE_X),
+        f64::from(crate::furniture::counter_queue_x(size)),
         f64::from(counter.y) - 2.3 - 1.6 * rank as f64,
     )
 }
@@ -189,13 +191,13 @@ fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
     if (x - r.door_x).abs() < 1.8 && y > r.depth / 2. - 3. {
         return false;
     }
-    let counter = crate::furniture::COUNTER;
+    let counter = crate::furniture::counter_at(Vec2::new(r.width as f32, r.depth as f32));
     for o in d.objects.iter().filter(|o| o.room == room) {
         // Keep the approach clear so a line can form without moving the room's
         // other standing residents.
         if o.slots > 0
             && (0..COUNTER_QUEUE_PLACES).any(|rank| {
-                let (qx, qy) = counter_spot(rank);
+                let (qx, qy) = counter_spot(d, room, rank);
                 (x - qx).hypot(y - qy) < 1.4
             })
         {
@@ -277,7 +279,7 @@ mod tests {
         claims.assign(&d, &mut frame.poses);
         for rank in 0..COUNTER_QUEUE_PLACES {
             let i = n - 1 - rank;
-            let (x, y) = counter_spot(rank);
+            let (x, y) = counter_spot(&d, cafe, rank);
             assert_eq!(frame.poses[i].spot, Some((rank, to_world(&d, cafe, x, y))));
         }
         let spots: Vec<(usize, Vec3)> = frame.poses[..n].iter().map(|a| a.spot.unwrap()).collect();

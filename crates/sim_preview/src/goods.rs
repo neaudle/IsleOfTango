@@ -275,7 +275,7 @@ pub fn build(
             }
         }
         for (slot, shape) in shapes.iter().cycle().take(DISHES).enumerate() {
-            let counter = crate::furniture::COUNTER;
+            let counter = crate::furniture::counter_at(Vec2::new(r.width as f32, r.depth as f32));
             let local = Vec3::new(
                 counter.x - 3.85 + slot as f32 * 1.1,
                 crate::interior::FLOOR + crate::furniture::COUNTER_TOP,
