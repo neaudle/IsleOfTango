@@ -1,7 +1,7 @@
 key = "kitt-smokehouse-salt"
 room = "kitt-smokehouse"
 name = "Salting the catch"
-line = "split and salted the catch"
+line = "worked at the salting bench"
 stance = "bench"
 minutes = 100
 effort = 125

@@ -1,0 +1,7 @@
+key = "smoked-fish-kitt"
+workplace = "kitt-smokehouse"
+inputs = [{ resource = "groundfish", kg = 3 }]
+output = "smoked-fish"
+container = "kitt-store-pantry"
+stock_limit = 8
+count = 4

@@ -295,6 +295,77 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn stacked_island_salt_changes_a_smokehouse_shift() {
+        for shelved in [false, true] {
+            let (mut sim, run, keeper, _) = consignment();
+            let recipe = sim.smokehouse_batch().expect("the Kittiwake batch");
+            let batch = &sim.s.data.recipes[recipe];
+            let (room, fish, catch) = (
+                batch.work_room,
+                batch.output_item,
+                batch.inputs[0].resource_id,
+            );
+            let worker = sim.s.data.people.iter().find(|p| p.job == room).unwrap().id;
+            sim.s.container_inventory[run.shelf][fish].count = 0;
+            sim.s.resources[catch].source = sim.s.data.resources[catch].limit;
+            assert!(sim.begin_store_stack(keeper, run.station));
+            assert_eq!(sim.stock(run.shelf, run.part), 0);
+            let intake = if shelved {
+                assert!(sim.finish_store_stack(keeper, Work, run.station));
+                sim.latest_island_salt_intake(run)
+            } else {
+                None
+            };
+            assert_eq!(intake.is_some(), shelved);
+            relocate(&mut sim, worker, room);
+            // Choose the same ordinary salting-duty draw in both arms.
+            let salting = sim
+                .s
+                .data
+                .duties
+                .iter()
+                .position(|d| d.key == production::KITT_SALTING)
+                .unwrap();
+            let now = sim.s.clock.now;
+            let minute = (now..now + 1440)
+                .find(|&minute| {
+                    sim.s.clock.now = minute;
+                    sim.pick_duty(worker, room) == Some(salting)
+                })
+                .expect("salting comes up in the ordinary duty rotation");
+            sim.s.clock.now = minute;
+            sim.prepare_duty(worker, room);
+            let duty = &sim.s.data.duties[sim.get(worker).duty.unwrap()].key;
+            assert_eq!(
+                duty,
+                if shelved {
+                    production::KITT_SALTING
+                } else {
+                    "kitt-smokehouse-book"
+                }
+            );
+            let before = sim.s.resources[catch].source;
+            sim.complete_work(worker, room);
+            assert_eq!(sim.stock(run.shelf, run.part), if shelved { 3 } else { 0 });
+            assert_eq!(sim.stock(run.shelf, fish), if shelved { 4 } else { 0 });
+            assert_eq!(
+                sim.s.resources[catch].source,
+                before - if shelved { 3 } else { 0 }
+            );
+            if let Some(intake) = intake {
+                let event = sim
+                    .s
+                    .events
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "smoked fish")
+                    .unwrap();
+                assert!(event.parents.contains(&intake));
+            }
+        }
+    }
+
     /// The same consignment stacked alone, then with a neighbour who offered a
     /// hand in the store: the helper is beside the hand at the first minute of
     /// shared work, the bags reach the shelf only when the stack ends, and the

@@ -231,6 +231,15 @@ impl Sim {
             .is_some_and(|run| run.station == room && self.stock(run.shelf, run.part) == 0)
     }
 
+    /// Link the shelf's latest restock as context for the draw from pooled stock.
+    pub(super) fn latest_island_salt_intake(&self, run: Run) -> Option<u64> {
+        self.s.events.iter().rev().find_map(|event| {
+            matches!(event.payload, Payload::Supply { to, part: item, stage: Supply::Delivered, .. }
+                if to == run.station && item == run.part)
+            .then_some(event.id)
+        })
+    }
+
     pub(super) fn island_store_run(&self) -> Option<Run> {
         let station = self
             .s

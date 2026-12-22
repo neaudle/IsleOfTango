@@ -15,6 +15,29 @@ impl Sim {
 
     pub(super) fn begin_duty(&mut self, i: Id, work: Id) -> Option<Id> {
         let normal = self.pick_duty(i, work);
+        if normal.is_some_and(|k| self.s.data.duties[k].key == production::KITT_SALTING)
+            && let Some(reason) = self.smokehouse_delay()
+        {
+            let tally = self
+                .s
+                .data
+                .duties
+                .iter()
+                .position(|d| d.key == "kitt-smokehouse-book");
+            self.log(
+                i,
+                "production",
+                "curing delayed",
+                None,
+                format!(
+                    "{} switched to the smokehouse tally because {reason}.",
+                    self.s.data.people[i].name
+                ),
+                Payload::Failure,
+                vec![],
+            );
+            return tally;
+        }
         if let Some(counter) = normal.filter(|&k| self.s.data.duties[k].key == "kitt-store-counter")
             && self.island_store_short_of_salt(work)
         {

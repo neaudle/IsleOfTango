@@ -11,6 +11,8 @@ pub(crate) const HAND_KG: usize = 12;
 const HAUL_SHIFT: u64 = 100;
 /// A shift is spent hauling once this many shifts' harvest lies at the source.
 const HAUL_AT: usize = 4;
+const KITT_SMOKE_RECIPE: &str = "smoked-fish-kitt";
+pub(super) const KITT_SALTING: &str = "kitt-smokehouse-salt";
 const BAY_KELP_CURE: &str = "dried-kelp-bay";
 const CABLE: &str = "salvaged-cable";
 /// Harvesting stops when this many shifts' harvest lies at the source.
@@ -22,6 +24,10 @@ const FETCH_MINUTES_PER_KG: u64 = 40;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
+        if self.s.data.rooms[work].key == "kitt-smokehouse" {
+            self.complete_smokehouse_work(i);
+            return;
+        }
         if self.work_coop_greenhouse(i, work) {
             return;
         }
@@ -66,6 +72,53 @@ impl Sim {
             && !self.haul(i, work)
         {
             self.harvest(i, work);
+        }
+    }
+
+    pub(super) fn smokehouse_batch(&self) -> Option<Id> {
+        self.s
+            .data
+            .recipes
+            .iter()
+            .position(|r| r.key == KITT_SMOKE_RECIPE)
+    }
+
+    pub(super) fn smokehouse_delay(&self) -> Option<&'static str> {
+        let recipe = &self.s.data.recipes[self.smokehouse_batch()?];
+        if !self.curing_salt_ready(recipe) {
+            Some("the Island store had no salt")
+        } else if !self.output_vacant(recipe) {
+            Some("the store shelf had no room for another batch")
+        } else if !self.recipe_ready_except_salt(recipe) {
+            Some("there was too little groundfish available")
+        } else {
+            None
+        }
+    }
+
+    fn complete_smokehouse_work(&mut self, i: Id) {
+        if !self
+            .get(i)
+            .duty
+            .is_some_and(|duty| self.s.data.duties[duty].key == KITT_SALTING)
+        {
+            return;
+        }
+        if let Some(reason) = self.smokehouse_delay() {
+            self.log(
+                i,
+                "production",
+                "curing delayed",
+                None,
+                format!(
+                    "{} finished the smokehouse shift without a batch because {reason}.",
+                    self.s.data.people[i].name
+                ),
+                Payload::Failure,
+                vec![],
+            );
+        } else if let Some(recipe) = self.smokehouse_batch() {
+            self.craft_recipe(i, recipe);
         }
     }
 
@@ -208,10 +261,15 @@ impl Sim {
             .any(|input| self.s.data.resources[input.resource_id].edible)
     }
     fn curing_salt_ready(&self, recipe: &Recipe) -> bool {
-        recipe.key != BAY_KELP_CURE
-            || self
+        match recipe.key.as_str() {
+            KITT_SMOKE_RECIPE => self
+                .island_store_run()
+                .is_some_and(|run| self.s.container_inventory[run.shelf][run.part].count > 0),
+            BAY_KELP_CURE => self
                 .curing_salt_bin(recipe.work_room)
-                .is_some_and(|(bin, salt)| self.s.container_inventory[bin][salt].count > 0)
+                .is_some_and(|(bin, salt)| self.s.container_inventory[bin][salt].count > 0),
+            _ => true,
+        }
     }
 
     fn recipe_service_ready(&self, recipe: &Recipe) -> bool {
@@ -330,6 +388,12 @@ impl Sim {
             }
         }
         let count = recipe.count;
+        let island_salt = (recipe.key == KITT_SMOKE_RECIPE)
+            .then(|| self.island_store_run().expect("smoking needs store salt"));
+        let intake = island_salt.and_then(|run| self.latest_island_salt_intake(run));
+        if let Some(run) = island_salt {
+            self.s.container_inventory[run.shelf][run.part].count -= 1;
+        }
         let salt_left = if recipe.key == BAY_KELP_CURE {
             let (bin, salt) = self
                 .curing_salt_bin(recipe.work_room)
@@ -366,6 +430,14 @@ impl Sim {
                     self.s.data.containers[container].name,
                 ),
             )
+        } else if island_salt.is_some() {
+            (
+                "smoked fish",
+                format!(
+                    "{} used one bag of salt from the Island store to smoke {count} portions of fish for its shelf.",
+                    self.s.data.people[i].name
+                ),
+            )
         } else if let Some(left) = salt_left {
             (
                 "cured kelp",
@@ -395,7 +467,7 @@ impl Sim {
                 item,
                 container,
             },
-            landing.into_iter().collect(),
+            landing.into_iter().chain(intake).collect(),
         );
         if landing.is_none() {
             self.note_first_load_use(i, recipe_id);
