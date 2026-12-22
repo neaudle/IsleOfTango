@@ -207,8 +207,17 @@ class FreeCameraTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pose_scene(bad)
 
-    def test_bay_ground_view_shares_the_overview_seed_and_minute(self):
-        street, ground = capture["SCENES"]["bay-street"], capture["SCENES"]["bay-street-ground"]
-        self.assertEqual(street[:2], ground[:2])
-        self.assertEqual(ground[2][0], "--capture-pose")
-        capture["pose_scene"]([str(street[0]), str(street[1]), *ground[2][1:4], *ground[2][5:]])
+    def test_bay_ground_views_share_their_overview_seed_and_minute(self):
+        for overview, pose in (("bay-street", "bay-street-ground"),
+                               ("bay-harbor-road", "bay-harbor-road-ground")):
+            with self.subTest(pose=pose):
+                street, ground = capture["SCENES"][overview], capture["SCENES"][pose]
+                self.assertEqual(street[:2], ground[:2])
+                self.assertEqual(street[2][0], "--capture-town")
+                self.assertEqual(ground[2][0], "--capture-pose")
+                capture["pose_scene"]([str(street[0]), str(street[1]), *ground[2][1:4], *ground[2][5:]])
+                # The eye stands within the overview's square.
+                x, z, span = (float(v) for v in street[2][1:4])
+                ex, ez = float(ground[2][1]), float(ground[2][3])
+                self.assertLessEqual(abs(ex - x), span / 2)
+                self.assertLessEqual(abs(ez - z), span / 2)
