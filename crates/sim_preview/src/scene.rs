@@ -2473,6 +2473,65 @@ fn strip(
     .with_inserted_indices(Indices::U32(idx))
 }
 
+/// Radius of the turning circle: a little over a road's width each way, and
+/// room for the ring residents form around an open-air place's centre.
+const TURNAROUND_RADIUS: f32 = 7.5;
+
+/// A flat round pad draped on the ground: the turning circle where a road
+/// ends at an open-air destination with no building to meet it.
+fn turnaround(centre: Vec3, radius: f32, lift: f32, ground: &crate::terrain::Surface) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    const SIDES: u32 = 28;
+    const RINGS: u32 = 3;
+    let height = |x: f32, z: f32| {
+        let h = crate::terrain::surface(ground, x as f64, z as f64) as f32;
+        (if h >= 0. { h } else { centre.y.max(0.) }) + lift
+    };
+    let mut pos = vec![[0., height(centre.x, centre.z) - centre.y, 0.]];
+    for ring in 1..=RINGS {
+        let r = radius * ring as f32 / RINGS as f32;
+        for k in 0..SIDES {
+            let (s, c) = (k as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+            let (x, z) = (c * r, s * r);
+            pos.push([x, height(centre.x + x, centre.z + z) - centre.y, z]);
+        }
+    }
+    let mut idx = vec![];
+    let at = |ring: u32, k: u32| 1 + (ring - 1) * SIDES + k % SIDES;
+    for k in 0..SIDES {
+        idx.extend([0, at(1, k + 1), at(1, k)]);
+        for ring in 1..RINGS {
+            let (a, b, c, e) = (
+                at(ring, k),
+                at(ring, k + 1),
+                at(ring + 1, k),
+                at(ring + 1, k + 1),
+            );
+            idx.extend([a, b, c, b, e, c]);
+        }
+    }
+    let count = pos.len();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; count])
+    .with_inserted_indices(Indices::U32(idx))
+}
+
+/// Road ends that stop at the middle of an open-air place (a rise, a strand)
+/// rather than at a door. They get a turning circle instead of a taper.
+fn open_air_road_ends(d: &sim_core::Content) -> HashSet<RoadNode> {
+    d.rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.building == "outside" && r.z == 0.)
+        .map(|(j, _)| road_node(d.anchor(j)))
+        .collect()
+}
+
 /// A closed room's ground footprint: centre, yaw, and half width / half depth.
 #[derive(Clone, Copy)]
 pub struct Footprint {
@@ -2658,6 +2717,8 @@ pub fn build_roads(
         neighbors.entry(a).or_default().insert(b);
         neighbors.entry(b).or_default().insert(a);
     }
+    let open_air = open_air_road_ends(d);
+    let mut circles = HashMap::<RoadNode, Vec3>::new();
     let mut trails = ReachTrailSurfaces::default();
     let mut groups = HashMap::<(RoadEdge, bool, Option<usize>), Vec<usize>>::new();
     let mut joins = HashMap::<(RoadNode, bool, Option<usize>), (usize, usize)>::new();
@@ -2754,8 +2815,17 @@ pub fn build_roads(
                     0.
                 }
             });
-            let terminal = [(pa == a, street.a), (pb == b, street.b)]
-                .map(|(intact, p)| street.road && intact && neighbors[&road_node(p)].len() == 1);
+            let terminal = [(pa == a, street.a), (pb == b, street.b)].map(|(intact, p)| {
+                let node = road_node(p);
+                let dead_end = street.road && intact && neighbors[&node].len() == 1;
+                // An open-air place gets a turning circle: keep the full
+                // width into it instead of fading out on bare grass.
+                if dead_end && open_air.contains(&node) {
+                    circles.insert(node, world(p));
+                    return false;
+                }
+                dead_end
+            });
             let (a2, b2) = (pa - flat * lead, pb + flat * tail);
             let mid = (a2 + b2) * 0.5;
             let mut transform =
@@ -2785,6 +2855,25 @@ pub fn build_roads(
                 ))),
                 MeshMaterial3d(materials.add(color(0xb5aa91))),
                 transform,
+                bevy::light::NotShadowCaster,
+            ));
+        }
+    }
+    // Same shoulder and gravel as the road, slightly above it so the circle
+    // reads as one surface where the strip runs in.
+    let gravel = materials.add(color(0xb5aa91));
+    for centre in circles.into_values() {
+        // Vertices come back relative to the centre, which the transform places.
+        let at = Vec3::new(centre.x, 0., centre.z);
+        for (radius, lift, material) in [
+            (TURNAROUND_RADIUS + 0.8, 0.33, shoulder.clone()),
+            (TURNAROUND_RADIUS, 0.38, gravel.clone()),
+        ] {
+            let mesh = turnaround(at, radius, lift, &feed.ground);
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material),
+                Transform::from_translation(at),
                 bevy::light::NotShadowCaster,
             ));
         }
