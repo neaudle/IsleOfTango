@@ -70,10 +70,7 @@ pub fn entry_clearance(d: &Content, j: usize) -> Rect {
     let size = Vec2::new(r.width as f32, r.depth as f32);
     let gap = crate::interior::door_width(d, j);
     if gap > 0. {
-        Rect::from_center_size(
-            Vec2::new(r.door_x as f32, size.y / 2. - 1.5),
-            Vec2::new(gap, 3.),
-        )
+        doorway_clearance(r.door_x as f32, size.y, gap)
     } else if crate::interior::open_station(d, j) {
         // An open bench station has no walls or door: its worker steps up
         // from the open front, which must stay as clear as a door.
@@ -81,6 +78,12 @@ pub fn entry_clearance(d: &Content, j: usize) -> Rect {
     } else {
         Rect::from_center_size(Vec2::ZERO, Vec2::new(2.4, 8.))
     }
+}
+
+/// The floor kept clear inside a front door `gap` wide at `door_x`, in a
+/// room `depth` deep.
+fn doorway_clearance(door_x: f32, depth: f32, gap: f32) -> Rect {
+    Rect::from_center_size(Vec2::new(door_x, depth / 2. - 1.5), Vec2::new(gap, 3.))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1043,10 +1046,10 @@ fn authored_appliances_keep_the_existing_kitchen_anchors() {
             capacity: 24,
             game_table: false,
             beer_hall: false,
-            // A centred front door keeps the same doorway clearance that
+            // A centred front door gets the same doorway clearance that
             // `entry_clearance` gives a real café.
             door_x: 0.,
-            entry: Rect::from_center_size(Vec2::new(0., 20. / 2. - 1.5), Vec2::new(2., 3.)),
+            entry: doorway_clearance(0., 20., 2.),
         },
         Vec2::new(32., 20.),
     );
