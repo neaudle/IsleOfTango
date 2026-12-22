@@ -303,7 +303,10 @@ impl Sim {
                         };
                         if matches!(
                             data.rooms[room].key.as_str(),
-                            "bay-market" | "alder-pantry" | "reach-co-op-shop"
+                            "bay-market"
+                                | "alder-pantry"
+                                | "reach-co-op-shop"
+                                | supply::ISLAND_STORE
                         ) && !self.market_has_wanted(room, &list)
                         {
                             continue;

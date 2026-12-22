@@ -576,6 +576,15 @@ fn label_text(data: &Content, frame: &Frame, room: usize, open: bool) -> String 
             },
         );
     }
+    if data.rooms[room].key == "kitt-store" {
+        if let Some(stack) = frame.store_stack.filter(|stack| stack.store == room) {
+            return format!(
+                "Counter shut · {} stacking ferry salt",
+                data.people[stack.keeper].name
+            );
+        }
+        return "Counter shut".into();
+    }
     let opening = if data.rooms[room].key == "bay-market" {
         Some(sim_core::BAY_MARKET_HOURS.start)
     } else {

@@ -824,6 +824,17 @@ pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &Freight
 }
 
 pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<(String, String)> {
+    let pose = &frame.poses[i];
+    if let Some(stack) = frame.store_stack.filter(|stack| {
+        pose.room == stack.store
+            && matches!(pose.act, Act::Work | Act::Assist)
+            && (stack.keeper == i || stack.helper == Some(i))
+    }) {
+        return Some((
+            format!("stacking salt from ferry consignment #{}", stack.order),
+            data.rooms[stack.store].name.clone(),
+        ));
+    }
     if let Some(r) = frame
         .freight
         .iter()
@@ -845,7 +856,6 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
     let truck = frame.freight.iter().find(|t| t.driver == Some(i))?;
     let shop = &data.rooms[truck.market].name;
     let vehicle = truck.vehicle.name();
-    let pose = &frame.poses[i];
     if let Some(cart) = frame
         .cart_freight
         .as_ref()
@@ -874,6 +884,8 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
                 "crossing on the ferry"
             } else if data.rooms[pose.room].key == "bay-isle-pier" && pose.act == Act::Wait {
                 "waiting at the pier for the ferry"
+            } else if data.rooms[pose.room].town == data.rooms[truck.market].town {
+                "carrying salt from the landing to the store"
             } else {
                 "carrying salt to the Island store by ferry"
             };

@@ -307,6 +307,7 @@ mod tests {
         let began = alone.s.clock.now;
         assert!(alone.begin_store_stack(keeper, store));
         assert_eq!(alone.get(keeper).act, Work);
+        assert!(!alone.staffing_shop(keeper, store));
         assert_eq!(alone.stock(run.shelf, run.part), 0, "nothing shelved yet");
         alone.advance(began + 4 * STACK_MINUTES + 1);
         assert_eq!(alone.stock(run.shelf, run.part), 4);

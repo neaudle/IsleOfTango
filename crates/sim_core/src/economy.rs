@@ -82,10 +82,12 @@ impl Sim {
         })
     }
 
-    /// Retail at the co-op needs a worker. Its reserve meal counter has its
-    /// own availability rules so a hungry resident can still use the fallback.
+    /// Staffed retail and reserve meals have separate availability rules.
     pub fn retail_open(&self, room: Id) -> Option<bool> {
-        if self.s.data.rooms[room].key == "reach-co-op-shop" {
+        if matches!(
+            self.s.data.rooms[room].key.as_str(),
+            "reach-co-op-shop" | supply::ISLAND_STORE
+        ) {
             return Some(self.shop_worker(room).is_some());
         }
         self.specialty_shop_open(room)
@@ -114,7 +116,14 @@ impl Sim {
     pub(super) fn staffing_shop(&self, i: Id, room: Id) -> bool {
         let p = &self.s.data.people[i];
         let a = self.get(i);
-        p.job == room && p.machine.is_none() && a.room == room && matches!(a.act, Work | Assist)
+        p.job == room
+            && p.machine.is_none()
+            && a.room == room
+            && matches!(a.act, Work | Assist)
+            && (self.s.data.rooms[room].key != supply::ISLAND_STORE
+                || (a.act == Work
+                    && a.duty
+                        .is_some_and(|duty| self.s.data.duties[duty].key == "kitt-store-counter")))
     }
 
     /// A flat unit for piece work: a hauled drum, a patched road.
