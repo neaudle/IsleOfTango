@@ -1,14 +1,11 @@
 use super::{Watch, show_incident_target};
 use crate::{View, bridge::Feed};
 use bevy_egui::egui;
-use sim_preview::incidents::{Target, road_story};
+use sim_preview::incidents::{Status, Target, road_story};
 
 pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut Watch) -> bool {
-    let Some(road) = road_story(
-        &feed.view.freight,
-        &feed.view.events,
-        feed.view.roadside_outcome.as_ref(),
-    ) else {
+    let beats = &feed.view.road_beats;
+    let Some(road) = road_story(&feed.view.freight, beats) else {
         return false;
     };
     let data = &feed.data;
@@ -59,7 +56,11 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
                         ..
                     }
                 ) {
-                    "Stranded delivery reached the shop"
+                    if beats.events().iter().any(|beat| beat.kind == "spoiled") {
+                        "Shop received a later delivery"
+                    } else {
+                        "Delivery reached its destination"
+                    }
                 } else if outcome.kind == "transfer" {
                     "Crates moved to the utility cart"
                 } else if outcome.kind == "spoiled" {
@@ -72,6 +73,12 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
                 "{} {}",
                 data.people[outcome.actor].name, outcome.detail
             ));
+            if !beats.events().iter().any(|beat| beat.kind == "breakdown") {
+                ui.label("The breakdown has aged out of the available history.");
+            }
+            if road.story.status == Status::Waiting {
+                ui.label("Delivery has yet to be confirmed in the record.");
+            }
             if let Some(target) = road.story.target {
                 let label = match target {
                     Target::Resident(who) => {
@@ -88,6 +95,15 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
                     show_incident_target(view, feed, watch, target, 70.);
                 }
             }
+        }
+        for beat in beats.events() {
+            if road.outcome.is_some_and(|outcome| beat.id == outcome.id) {
+                continue;
+            }
+            ui.label(format!(
+                "Earlier · {} {}",
+                data.people[beat.actor].name, beat.detail
+            ));
         }
     });
     ui.separator();

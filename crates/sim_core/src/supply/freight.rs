@@ -111,7 +111,7 @@ pub struct RoadRecovery {
     pub returning: bool,
     elapsed: Minute,
     remaining: Minute,
-    event: u64,
+    pub event: u64,
     /// The stalled order, one-based, so a later step can still name it.
     #[serde(default)]
     pub order: u64,

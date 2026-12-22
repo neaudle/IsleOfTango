@@ -6,7 +6,7 @@ mod road;
 mod salt;
 
 pub use power::{PowerStory, RESOLVED_FOR, power_story};
-pub use road::road_story;
+pub use road::{RoadBeats, road_story};
 pub use salt::{salt_owns_event, salt_pickup, salt_story};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

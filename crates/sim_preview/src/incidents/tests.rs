@@ -40,18 +40,27 @@ fn freight_incident_targets() {
         ),
         cargo: "bags of salt",
     }];
-    let live = road_story(&fleet, &[], None).unwrap();
+    let breakdown = event(1, "breakdown", freight.clone());
+    let mut history = std::collections::VecDeque::from([breakdown]);
+    let beats = RoadBeats::read(&fleet, &history, None);
+    let live = road_story(&fleet, &beats).unwrap();
     assert_eq!(live.story.status, Status::Live);
     assert_eq!(live.story.target, Some(Target::Resident(4)));
     let story_id = live.story.id;
 
     fleet[0].stage = Some(FreightStage::Outbound);
     fleet[0].recovery = None;
-    let recovery = event(2, "roadside recovery", freight.clone());
-    let moving = road_story(&fleet, &[], Some(&recovery)).unwrap();
+    let mut recovery = event(2, "roadside recovery", freight.clone());
+    recovery.parents = vec![1];
+    history.push_back(recovery.clone());
+    let beats = RoadBeats::read(&fleet, &history, Some(&recovery));
+    let moving = road_story(&fleet, &beats).unwrap();
+    assert_eq!(moving.story.status, Status::Waiting);
     assert_eq!(moving.story.target, Some(Target::Resident(4)));
+    let unconfirmed = road_story(&[], &beats).unwrap();
+    assert_eq!(unconfirmed.story.target, None);
 
-    let delivery = event(
+    let mut delivery = event(
         3,
         "deliver",
         Payload::Supply {
@@ -62,18 +71,41 @@ fn freight_incident_targets() {
             stage: Supply::Delivered,
         },
     );
-    // The truck and driver have since taken another order.
+    delivery.parents = vec![2];
+    history.push_back(delivery.clone());
+    for id in 4..500 {
+        history.push_back(event(id, "ordinary activity", Payload::Failure));
+    }
+    assert!(history.iter().rev().take(384).all(|event| event.id > 3));
+
+    // The truck and driver have since taken another order. News opens only
+    // now, with every turning point outside the ordinary frame tail.
     fleet[0].order = Some(8);
-    let events = [delivery.clone(), recovery];
-    let resolved = road_story(&fleet, &events, None).unwrap();
+    let beats = RoadBeats::read(&fleet, &history, Some(&delivery));
+    assert_eq!(
+        beats
+            .events()
+            .iter()
+            .map(|event| event.id)
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert!(beats.owns(&delivery));
+    let resolved = road_story(&fleet, &beats).unwrap();
     assert_eq!(resolved.story.id, story_id);
     assert_eq!(resolved.story.status, Status::Resolved);
     assert_eq!(resolved.story.target, Some(Target::Place(9)));
     assert_eq!(resolved.outcome.unwrap().id, delivery.id);
 
-    let late = road_story(&[], &[], Some(&delivery)).unwrap();
+    history.drain(..3);
+    let beats = RoadBeats::read(&[], &history, Some(&delivery));
+    let late = road_story(&[], &beats).unwrap();
     assert_eq!(late.story.target, Some(Target::Place(9)));
-    assert_eq!(late.outcome.unwrap().id, delivery.id);
+    assert_eq!(
+        beats.events().len(),
+        1,
+        "only the authoritative pin remains"
+    );
 
     let mut miss = MissedFreight {
         order: 8,

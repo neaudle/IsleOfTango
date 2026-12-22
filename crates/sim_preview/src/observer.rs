@@ -1122,6 +1122,7 @@ pub fn ui(
                     let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
                         sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
                             || power.as_ref().is_some_and(|p| p.owns(event))
+                            || (incident_shown && !watch.capture_visit && f.road_beats.owns(event))
                             || (matches!(watch.news_filter, None | Some(Section::Highlights))
                                 && f.workshop_news.as_ref().is_some_and(|moment| {
                                     moment.what == "tool-checkout/return" && moment.event == event.id

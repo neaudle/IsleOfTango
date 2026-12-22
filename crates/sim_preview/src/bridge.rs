@@ -178,7 +178,7 @@ pub struct Frame {
     /// Shuttle travelers and where each is on their trip.
     pub air_trips: Vec<(Id, sim_core::AirTrip)>,
     pub parcels: Vec<sim_core::ParcelView>,
-    pub roadside_outcome: Option<Event>,
+    pub road_beats: sim_preview::incidents::RoadBeats,
     /// Each shop's road from the depot and who is serving it.
     pub road_rides: Vec<sim_core::RoadRide>,
     pub freight_routes: Vec<sim_core::FreightRoute>,
@@ -1088,6 +1088,12 @@ impl Frame {
                 potluck_dishes[place] = s.potluck_dish(i);
             }
         }
+        let freight = s.freight_fleet();
+        let road_beats = sim_preview::incidents::RoadBeats::read(
+            &freight,
+            &s.state().events,
+            s.state().roadside_outcome.as_ref(),
+        );
         Self {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
@@ -1186,11 +1192,11 @@ impl Frame {
                     ))
                 })
                 .collect(),
-            freight: s.freight_fleet(),
+            freight,
             air_service: s.air_service(),
             air_trips: s.air_trips().collect(),
             parcels: s.parcels().collect(),
-            roadside_outcome: s.state().roadside_outcome.clone(),
+            road_beats,
             road_rides: s.road_rides().to_vec(),
             freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),
