@@ -309,7 +309,7 @@ fn night_capture_has_working_lights_near_town_centre() {
         tilt: 0.75,
         ..default()
     };
-    let camera = crate::main_camera_transform(&view, &mut Projection::default());
+    let camera = crate::main_camera_transform(&view, &mut crate::scene::main_projection());
     let near = |p: Vec3| {
         let local = camera.rotation.inverse() * (p - view.focus);
         local.x.abs() < 240. && local.y.abs() < 150.

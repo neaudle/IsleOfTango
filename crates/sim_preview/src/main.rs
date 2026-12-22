@@ -1201,6 +1201,7 @@ fn main() {
             (
                 feedback::capture.after(capture),
                 construction::show.after(control),
+                scene::overhead_shadows.after(control),
                 (table_game::show, field_game::show).after(control),
             ),
         )
@@ -3235,7 +3236,11 @@ fn control(
     }
     if let Some(pose) = free_pose {
         // Screenshot-only pose: swap the lens once, then hold the pose.
-        if !matches!(*proj, Projection::Perspective(_)) {
+        // The overhead lens is perspective too, so tell them apart by the
+        // pose's own field of view and far plane.
+        if !matches!(&*proj, Projection::Perspective(p)
+            if p.fov == pose.fov_deg.to_radians() && p.far == 30_000.)
+        {
             *proj = pose.projection();
         }
         *camera = pose.transform();
@@ -3261,15 +3266,32 @@ fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
     }
 }
 
+/// The overhead eye for this view. With the perspective overhead lens the
+/// eye stands back far enough that `v.span` metres fill the view's height at
+/// the focus, so the subject keeps the size every zoom and named framing gave
+/// it under the old orthographic lens.
 fn main_camera_transform(v: &View, proj: &mut Projection) -> Transform {
-    if let Projection::Orthographic(p) = proj {
-        p.far = v.span * 3. + 5000.;
-        p.scaling_mode = bevy::camera::ScalingMode::FixedVertical {
-            viewport_height: v.span,
-        };
-    }
+    let distance = match proj {
+        Projection::Perspective(p) => {
+            let distance = scene::overhead_distance(v.span, p.fov);
+            // Bevy's perspective depth is infinite reverse-Z, so the near
+            // plane sets precision and `far` only culls. Nothing stands
+            // within a hundredth of the eye's distance from it.
+            p.near = (distance * 0.01).clamp(0.05, 50.);
+            p.far = distance * 4. + 5000.;
+            distance
+        }
+        Projection::Orthographic(p) => {
+            p.far = v.span * 3. + 5000.;
+            p.scaling_mode = bevy::camera::ScalingMode::FixedVertical {
+                viewport_height: v.span,
+            };
+            v.span * 0.95 + 20.
+        }
+        _ => v.span * 0.95 + 20.,
+    };
     let dir = Quat::from_rotation_y(v.yaw) * Vec3::new(0., v.tilt.sin(), v.tilt.cos());
-    Transform::from_translation(v.focus + dir * (v.span * 0.95 + 20.)).looking_at(v.focus, Vec3::Y)
+    Transform::from_translation(v.focus + dir * distance).looking_at(v.focus, Vec3::Y)
 }
 #[cfg(test)]
 mod tests {

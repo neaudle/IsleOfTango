@@ -14,7 +14,7 @@ Three limits apply to everything in this file:
 
 Colour values follow the convention of [ground.md](ground.md): `#rrggbb` with no mark is a swatch quoted from `measurements.md`, and `#rrggbb` *(by eye)* is an estimate made while looking.
 
-The preview's default framing matters for every size below. The camera is orthographic (no perspective) and shows 316 m of ground from top to bottom (`main.rs`, `View::default`, `span: 316.`). On a window 560 to 1080 pixels tall, one pixel covers about 0.3 to 0.6 m.
+The preview's default framing matters for every size below. The camera uses a narrow 30° perspective lens and shows 316 m of ground from top to bottom at its focus (`main.rs`, `View::default`, `span: 316.`). On a window 560 to 1080 pixels tall, one pixel covers about 0.3 to 0.6 m.
 
 ## What the references show
 

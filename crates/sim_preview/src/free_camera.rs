@@ -289,10 +289,13 @@ impl Fly {
         span: f32,
         floor: impl Fn(f32, f32) -> f32,
     ) -> Self {
-        // The same offset `main_camera_transform` uses, shortened when the
-        // ordinary view is far out.
+        // Along the overhead camera's line of sight, at the distance where
+        // the wider flying lens shows the same `span` across the focus, so
+        // the subject keeps its place and size; shortened when the ordinary
+        // view is far out.
         let back = Quat::from_rotation_y(yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
-        let eye = focus + back * (span * 0.95 + 20.).min(ENTRY_REACH);
+        let reach = crate::scene::overhead_distance(span, FLY_FOV.to_radians());
+        let eye = focus + back * reach.min(ENTRY_REACH);
         let look = -back;
         let mut fly = Self {
             eye,
@@ -957,6 +960,10 @@ mod tests {
         assert!((-180. ..=180.).contains(&fly.yaw));
     }
 
+    fn scene_reach(span: f32) -> f32 {
+        crate::scene::overhead_distance(span, FLY_FOV.to_radians())
+    }
+
     #[test]
     fn free_camera_flight_starts_where_the_ordinary_camera_looks() {
         let focus = Vec3::new(100., 0., 50.);
@@ -964,10 +971,12 @@ mod tests {
         let fly = Fly::from_ordinary(focus, yaw, tilt, span, flat);
         let back = Quat::from_rotation_y(yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
         assert!(fly.forward().abs_diff_eq(-back, 1e-4));
-        assert!(
-            fly.eye
-                .abs_diff_eq(focus + back * (span * 0.95 + 20.), 1e-2)
-        );
+        assert!(fly.eye.abs_diff_eq(focus + back * scene_reach(span), 1e-2));
+        // The same span fills the view height at the focus in both lenses.
+        let lens_height = |distance: f32, fov: f32| 2. * distance * (fov / 2.).tan();
+        let overhead = crate::scene::overhead_distance(span, crate::scene::OVERHEAD_FOV);
+        assert!((lens_height(overhead, crate::scene::OVERHEAD_FOV) - span).abs() < 1e-2);
+        assert!((lens_height(scene_reach(span), FLY_FOV.to_radians()) - span).abs() < 1e-2);
         assert!((SPEED_RANGE.0..=SPEED_RANGE.1).contains(&fly.speed));
         // Straight down is held just inside the limit.
         let top = Fly::from_ordinary(focus, 0., 1.57, 45_000., flat);

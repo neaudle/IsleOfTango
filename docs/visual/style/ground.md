@@ -12,7 +12,7 @@ Three kinds of colour value appear below:
 - `#rrggbb` *(region mean)* is the average colour of one area of the image (for example "the sunlit slope"), measured for this pass. It is good to about one step of lightness, because the area was chosen by eye.
 - `#rrggbb` *(by eye)* is an estimate made while looking.
 
-The preview's default framing matters for every size below. The camera is orthographic (no perspective) and shows 316 m of ground from top to bottom (`main.rs`, `View::default`, `span: 316.`). On a window 560 to 1080 pixels tall, one pixel covers about 0.3 to 0.6 m. A resident is 1.7 m tall.
+The preview's default framing matters for every size below. The camera uses a narrow 30° perspective lens and shows 316 m of ground from top to bottom at its focus (`main.rs`, `View::default`, `span: 316.`). On a window 560 to 1080 pixels tall, one pixel covers about 0.3 to 0.6 m. A resident is 1.7 m tall.
 
 ## What the references show
 

@@ -62,7 +62,7 @@ No reference photographs are included in the game assets.
 
 ### Fog and camera pans
 
-Fog still changes the sky, daylight, shadows and water. The orthographic
+Fog still changes the sky, daylight, shadows and water. The overhead
 camera does not apply depth haze: its distance from the ground depends
 on zoom and pan, which used to draw a grey band across the top of the
 view. To check the old failure range in the same fog: seed 42, minute 720,

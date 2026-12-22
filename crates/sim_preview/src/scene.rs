@@ -392,7 +392,8 @@ pub fn atmosphere(
         pier.intensity = (1. - m.day) * 35_000.;
     }
     // Weather changes the island lighting, not the camera's depth layers.
-    // Camera-distance fog painted a band across any orthographic pan.
+    // Camera-distance fog painted a band across the old orthographic pans,
+    // and the eye's distance still changes with zoom.
     clear.0 = m.sky;
 }
 
@@ -404,12 +405,83 @@ fn approximate_aleutian_light_has_shorter_and_lower_winter_days() {
     assert!(solar_elevation(172 * 1440 + 300) > solar_elevation(300));
 }
 
+/// Vertical field of view of the ordinary overhead camera, in radians (30
+/// degrees). Narrow enough that houses at the edge of the view keep their
+/// shape, wide enough that near roofs stand visibly above far streets.
+pub const OVERHEAD_FOV: f32 = std::f32::consts::FRAC_PI_6;
+
+/// The ordinary overhead lens. `main_camera_transform` sets its near and far
+/// planes each frame from the zoom.
 pub fn main_projection() -> Projection {
-    Projection::Orthographic(OrthographicProjection {
-        near: -3000.,
-        far: 5000.,
-        ..OrthographicProjection::default_3d()
+    Projection::Perspective(PerspectiveProjection {
+        fov: OVERHEAD_FOV,
+        near: 1.,
+        far: 10_000.,
+        ..default()
     })
+}
+
+/// How far the overhead eye stands from its focus so that `span` metres fill
+/// the view's height at the focus, as the old orthographic lens showed. The
+/// zoom and every named framing keep their size at the subject.
+pub fn overhead_distance(span: f32, fov: f32) -> f32 {
+    span / (2. * (fov / 2.).tan())
+}
+
+/// Shadow cascades for the overhead camera. Cascade bounds are depths from
+/// the eye, and the perspective eye stands about 1.9 view-heights back, so
+/// fixed bounds would cut shadows off mid-screen when zoomed out and spend
+/// the sharpest cascade on empty air. These start just in front of the
+/// nearest visible ground and put the second cascade on the focus.
+pub fn overhead_cascades(distance: f32) -> bevy::light::CascadeShadowConfig {
+    // About a 1070 m span. The old lens's shadows had already left the
+    // focus by then, and drawing town-wide shadow casters from farther out
+    // would cost frame time for shadows too small to see.
+    if distance > 2_000. {
+        return default_cascades();
+    }
+    bevy::light::CascadeShadowConfigBuilder {
+        minimum_distance: distance * 0.25,
+        first_cascade_far_bound: distance * 0.9,
+        maximum_distance: distance * 2. + 600.,
+        ..default()
+    }
+    .build()
+}
+
+/// The sun's cascades for every other lens (free camera, capture poses).
+pub fn default_cascades() -> bevy::light::CascadeShadowConfig {
+    bevy::light::CascadeShadowConfigBuilder {
+        first_cascade_far_bound: 80.,
+        maximum_distance: 1900.,
+        ..default()
+    }
+    .build()
+}
+
+/// Fits the sun's shadow cascades to the main camera while it uses the
+/// overhead lens, and puts the fixed ones back for any other lens.
+pub fn overhead_shadows(
+    view: Res<View>,
+    camera: Single<(&Transform, &Projection), With<crate::pip::MainCam>>,
+    mut sun: Single<&mut bevy::light::CascadeShadowConfig, With<IslandSun>>,
+    mut fitted: Local<Option<f32>>,
+) {
+    let (eye, lens) = *camera;
+    let overhead = matches!(lens, Projection::Perspective(p) if p.fov == OVERHEAD_FOV);
+    let distance = overhead.then(|| eye.translation.distance(view.focus));
+    // Refit only when the eye has moved noticeably nearer or farther, so a
+    // steady view keeps steady shadow texels.
+    let same = match (*fitted, distance) {
+        (Some(a), Some(b)) => (a - b).abs() <= a * 0.02,
+        (None, None) => true,
+        _ => false,
+    };
+    if same {
+        return;
+    }
+    *fitted = distance;
+    **sun = distance.map_or_else(default_cascades, overhead_cascades);
 }
 
 /// Find the first natural waterline south of the landing, beyond the dug slip.
@@ -475,12 +547,7 @@ pub fn setup(
             ..default()
         },
         Transform::from_xyz(-400., 660., 300.).looking_at(Vec3::ZERO, Vec3::Y),
-        bevy::light::CascadeShadowConfigBuilder {
-            first_cascade_far_bound: 80.,
-            maximum_distance: 1900.,
-            ..default()
-        }
-        .build(),
+        default_cascades(),
     ));
     // Warm dock fixtures make each pier legible even when the town goes dark.
     // Each hangs under a lamp head on a post (drawn with the pier below).

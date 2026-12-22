@@ -9,6 +9,16 @@ use bevy::window::PrimaryWindow;
 
 #[derive(Component)]
 pub struct MainCam;
+
+/// The riding view's lens, in radians: wider than the overhead lens, which
+/// the same camera borrows for a broadcast of the main view.
+const RIDE_FOV: f32 = 0.9;
+
+/// Both views of this camera are perspective, so the lens is told apart by
+/// its field of view.
+fn lens_is(lens: &Projection, fov: f32) -> bool {
+    matches!(lens, Projection::Perspective(p) if p.fov == fov)
+}
 #[derive(Component)]
 pub struct PipCam;
 
@@ -22,7 +32,7 @@ pub fn build(mut commands: Commands) {
             ..default()
         },
         Projection::Perspective(PerspectiveProjection {
-            fov: 0.9,
+            fov: RIDE_FOV,
             ..default()
         }),
         Transform::default(),
@@ -65,16 +75,16 @@ pub fn follow(
         ..default()
     });
     if let Some(broadcast) = broadcast {
-        if !matches!(*cam.2, Projection::Orthographic(_)) {
+        if !lens_is(&cam.2, crate::scene::OVERHEAD_FOV) {
             *cam.2 = crate::scene::main_projection();
         }
         let transform = crate::main_camera_transform(broadcast, &mut cam.2);
         *cam.1 = transform;
         return;
     }
-    if !matches!(*cam.2, Projection::Perspective(_)) {
+    if !lens_is(&cam.2, RIDE_FOV) {
         *cam.2 = Projection::Perspective(PerspectiveProjection {
-            fov: 0.9,
+            fov: RIDE_FOV,
             ..default()
         });
     }
