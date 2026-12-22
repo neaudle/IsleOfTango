@@ -216,7 +216,7 @@ impl State {
 
 impl Sim {
     /// The Bay ferry and the harbour at its far end.
-    fn tourist_ferry(&self) -> Option<(Id, Id)> {
+    pub(super) fn tourist_ferry(&self) -> Option<(Id, Id)> {
         let ferry = self.s.data.rooms.iter().position(|r| r.key == FERRY)?;
         Some((ferry, self.s.data.rooms[ferry].parent))
     }
@@ -339,6 +339,8 @@ impl Sim {
             self.refuse_tourists(arrival, reason);
             return;
         }
+        // Anyone a hearing ordered away and waiting at the harbour can board.
+        self.note_boat_in();
         let party = arrival.party.min(self.free_inn_beds());
         let leave_at = (now / 1440 + arrival.nights) * 1440
             + 10 * 60

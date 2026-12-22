@@ -32,6 +32,7 @@ fn missing_things_are_reported_and_only_related_reports_open_an_inquiry() {
     let d = sim.state().data.clone();
     let mut events = BTreeMap::new();
     let mut checked_save = BTreeSet::new();
+    let mut exile_states = 0;
     for step in 1..=days * 48 {
         sim.advance(step * 30);
         for e in sim.state().events.iter() {
@@ -48,6 +49,29 @@ fn missing_things_are_reported_and_only_related_reports_open_an_inquiry() {
             assert_eq!(fork.inquiry(), sim.inquiry(), "the case survives a save");
             let violations = fork.audit();
             assert!(violations.is_empty(), "{violations:?}");
+        }
+        // Each change to who is ordered away or gone: the save carries it,
+        // nobody is listed twice, and only a boarded boat takes them off.
+        let state = sim
+            .exiles()
+            .map(|e| 1 + e.left_at.is_some() as usize + e.missed as usize)
+            .sum::<usize>();
+        if state != exile_states {
+            exile_states = state;
+            let (snap, agents) = sim.snapshot();
+            let fork = Sim::restore(snap, agents).unwrap();
+            assert!(fork.exiles().eq(sim.exiles()), "exiles survive a save");
+            let violations = fork.audit();
+            assert!(violations.is_empty(), "{violations:?}");
+            let mut people = BTreeSet::new();
+            for e in sim.exiles() {
+                assert!(people.insert(e.person), "{} ordered away twice", e.person);
+                assert_eq!(
+                    sim.active_resident(e.person).is_none(),
+                    e.left_at.is_some(),
+                    "only boarding a boat takes someone off the roster"
+                );
+            }
         }
     }
 
@@ -103,6 +127,23 @@ fn missing_things_are_reported_and_only_related_reports_open_an_inquiry() {
         if case.end == Some(CaseEnd::LeftOpen) {
             assert!(case.reports.iter().any(|r| !r.explained()));
         }
+        // A hearing only ever rules on a report proven two ways: the
+        // investigator's own sighting and a witness to the pickup.
+        if let Some(CaseEnd::Heard(ruling)) = case.end {
+            let r = case
+                .reports
+                .iter()
+                .find(|r| r.ruled.is_some())
+                .expect("a ruled report");
+            let (k, _) = r.in_hands.expect("seen in hand");
+            let (w, by, _) = r.pickup.expect("a witness to the pickup");
+            assert_eq!(k, by);
+            assert!(w != k && w != inv && k != inv && r.owner != k);
+            eprintln!(
+                "  hearing: {} {:?} over {}'s {}",
+                d.people[k].name, ruling, d.people[r.owner].name, r.what
+            );
+        }
         eprintln!(
             "case {} by {}: {:?}, {} steps, {:?}",
             case.id,
@@ -112,9 +153,31 @@ fn missing_things_are_reported_and_only_related_reports_open_an_inquiry() {
             case.end
         );
     }
+    let accusations = events
+        .values()
+        .filter(|e| {
+            matches!(
+                e.payload,
+                Payload::Inquiry {
+                    step: Step::Accused,
+                    ..
+                }
+            )
+        })
+        .count();
+    for e in sim.exiles() {
+        eprintln!(
+            "exile: {} ruled day {}, {} boats missed, left {:?}",
+            d.people[e.person].name,
+            e.ruled_at / 1440,
+            e.missed,
+            e.left_at.map(|t| t / 1440)
+        );
+    }
     eprintln!(
-        "seed {seed}, {days} days: {reports} missing reports, {weak} weak leads, {} cases",
-        cases.len()
+        "seed {seed}, {days} days: {reports} missing reports, {weak} weak leads, {accusations} accusations, {} cases, {} ordered away",
+        cases.len(),
+        sim.exiles().count()
     );
     if let Some(path) = std::env::var_os("ISLE_INQUIRY_TRACE") {
         let mut f = std::fs::File::create(path).unwrap();

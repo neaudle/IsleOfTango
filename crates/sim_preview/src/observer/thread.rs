@@ -118,6 +118,8 @@ pub(super) fn phase(event: &Event) -> &'static str {
         return match step {
             Step::Reported | Step::WeakLead | Step::Opened => "How it started",
             Step::RuledOut | Step::LeftOpen => "What happened",
+            Step::Ruling => "What was decided",
+            Step::SetOut | Step::BoatMissed | Step::Departed | Step::Aftermath => "Afterwards",
             _ => "What they did",
         };
     }

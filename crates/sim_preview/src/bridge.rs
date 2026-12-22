@@ -277,6 +277,8 @@ pub struct Frame {
     pub lost: Option<(sim_core::LostFind, String, sim_core::Place)>,
     /// The inquiry under way, or the last one closed.
     pub inquiry: Option<sim_core::inquiry::Case>,
+    /// Residents a hearing ordered off the island, waiting or gone.
+    pub exiles: Vec<sim_core::inquiry::Exile>,
 }
 pub struct TradeFrame {
     pub trade: sim_core::SecondTrade,
@@ -1345,6 +1347,7 @@ impl Frame {
                 })
                 .collect(),
             inquiry: s.inquiry().cloned(),
+            exiles: s.exiles().cloned().collect(),
             lost: s.lost_find().and_then(|l| {
                 let thing = s.thing(l.thing)?;
                 Some((l.clone(), thing.name, thing.place))

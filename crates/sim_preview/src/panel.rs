@@ -294,6 +294,26 @@ const INQUIRY_AFTERGLOW: u64 = 240;
 /// spoken are named; the witnesses still to be asked are not.
 fn inquiry_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(String, String)> {
     use sim_core::inquiry::CaseEnd;
+    // A resident a hearing ordered away, for as long as they are still here.
+    if let Some(e) = f
+        .exiles
+        .iter()
+        .find(|e| e.person == i && e.left_at.is_none())
+    {
+        let load = format!(
+            "Ordered to leave on the next mainland boat\nHearing on day {}",
+            e.ruled_at / 1440
+        );
+        let mut leg = if e.set_out_for.is_some() {
+            "Going to the harbour for the boat".to_string()
+        } else {
+            "Waiting for a boat to come".to_string()
+        };
+        if e.missed > 0 {
+            leg += &format!(" · {} boat(s) did not come", e.missed);
+        }
+        return Some((load, leg));
+    }
     let case = f.inquiry.as_ref()?;
     let who = |j: usize| d.people[j].name.as_str();
     let fresh = case.closed_at == 0 || f.minute < case.closed_at + INQUIRY_AFTERGLOW;
@@ -313,9 +333,20 @@ fn inquiry_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option
             "Looking into {things}\n{} claims · {witnesses} witness · {seen} seen",
             case.reports.len()
         );
+        let held: usize = case.reports.iter().filter(|r| r.in_hands.is_some()).count();
+        let load = if held > 0 {
+            format!("{load} · {held} in someone's hands")
+        } else {
+            load
+        };
         let leg = match case.end {
             Some(CaseEnd::RuledOut) => "Ruled out: each was left behind".to_string(),
             Some(CaseEnd::LeftOpen) => "Left open: nobody blamed".to_string(),
+            Some(CaseEnd::Heard(ruling)) => format!("Hearing held · {}", ruling.label()),
+            None if case.awaiting_hearing().is_some() => {
+                let (_, k) = case.awaiting_hearing().unwrap();
+                format!("Proven · to put it to {}", who(k))
+            }
             None => match case.sites_left().next() {
                 Some(site) if f.poses[i].room == site => {
                     format!("Looking round the {}", d.rooms[site].name)
@@ -326,7 +357,38 @@ fn inquiry_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option
         };
         return Some((load, leg));
     }
+    // The resident a hearing ruled on, while the ruling is fresh.
+    if let Some(CaseEnd::Heard(ruling)) = case.end
+        && let Some(r) = case
+            .reports
+            .iter()
+            .find(|r| r.ruled.is_some() && r.in_hands.is_some_and(|(k, _)| k == i))
+    {
+        return Some((
+            format!("Heard over {}'s {}", who(r.owner), r.what),
+            ruling.label().to_string(),
+        ));
+    }
+    // An accusation is shown as what it is: the owner's word.
+    if case.end.is_none()
+        && let Some(r) = case
+            .reports
+            .iter()
+            .find(|r| r.accused.is_some_and(|(k, _)| k == i) && r.proven().is_none())
+    {
+        return Some((
+            format!("{} says they have the {}", who(r.owner), r.what),
+            "A claim · not proven".to_string(),
+        ));
+    }
     let r = case.reports.iter().find(|r| r.owner == i && r.told)?;
+    if r.ruled.is_some() {
+        let k = r.in_hands.map_or(case.investigator, |(k, _)| k);
+        return Some((
+            format!("Told a hearing found {} kept their {}", who(k), r.what),
+            format!("{} saw it with them · hearing held", who(case.investigator)),
+        ));
+    }
     let by = r.statements.first().map_or_else(
         || who(case.investigator).to_string(),
         |&(w, _)| who(w).to_string(),

@@ -211,3 +211,191 @@ fn an_inquiry_survives_save_and_reload_without_duplicates() {
     assert_eq!(back.open.as_ref().unwrap().reports.len(), 2);
     assert!(back.reports.is_empty() && back.pending.is_empty());
 }
+
+/// Three owners and someone else who was in the room: (a, ta), (b, tb), the
+/// resident who will have their things, and a witness.
+fn cast(sim: &Sim) -> ((Id, u32), (Id, u32), Id, Id) {
+    let people = owners(sim);
+    let (a, b) = (people[0], people[1]);
+    let keeper = people[2].0;
+    let witness = (0..sim.s.data.people.len())
+        .find(|&j| ![a.0, b.0, keeper].contains(&j) && sim.s.data.people[j].machine.is_none())
+        .unwrap();
+    (a, b, keeper, witness)
+}
+
+/// A kept find: the keeper picks the owner's thing up off the venue's table
+/// with the witness in the room, and keeps it.
+fn kept(sim: &mut Sim, owner: Id, thing: u32, keeper: Id, witness: Id, venue: Id) {
+    leave(sim, owner, thing, venue, vec![], 0);
+    move_to(sim, keeper, venue);
+    move_to(sim, witness, venue);
+    assert!(sim.pick_up(keeper, thing));
+    sim.note_kept(thing, owner, keeper, venue, vec![witness], 0);
+    move_to(sim, witness, sim.s.data.people[witness].home);
+}
+
+#[test]
+fn an_accusation_alone_opens_a_case_that_blames_nobody() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let cafe = room(&sim, "reach-cafe");
+    let ((a, ta), _, keeper, _) = cast(&sim);
+    leave(&mut sim, a, ta, cafe, vec![], 0);
+    move_to(&mut sim, keeper, cafe);
+    assert!(sim.pick_up(keeper, ta));
+    move_to(&mut sim, a, cafe);
+    sim.inquiry_here(a);
+    let case = sim.inquiry().cloned().expect("an accusation opens a case");
+    assert_eq!(case.link, Link::Accused(keeper));
+    assert_ne!(case.investigator, keeper, "the accused never investigates");
+    assert_eq!(steps(&sim), vec![Step::Opened, Step::Accused]);
+    assert_eq!(Step::Accused.evidence(), Evidence::Claim);
+    // Nobody saw it picked up: the claim never becomes proof.
+    sim.s.clock.now += CASE_DAYS;
+    sim.inquiry_deadline();
+    let case = sim.inquiry().unwrap();
+    assert_eq!(case.end, Some(CaseEnd::LeftOpen));
+    assert!(
+        case.steps
+            .last()
+            .unwrap()
+            .note
+            .contains("nobody was blamed")
+    );
+    assert!(sim.s.inquiry.warnings.is_empty() && sim.s.inquiry.exiles.is_empty());
+    assert!(sim.active_resident(keeper).is_some());
+}
+
+/// Accuse, see it in hand, hear the witness, and hold the hearing.
+fn prove_and_hear(sim: &mut Sim, owner: Id, keeper: Id, witness: Id, venue: Id) -> Id {
+    move_to(sim, owner, venue);
+    sim.inquiry_here(owner);
+    let inv = sim
+        .inquiry()
+        .filter(|c| c.closed_at == 0)
+        .unwrap()
+        .investigator;
+    assert!(![owner, keeper, witness].contains(&inv));
+    move_to(sim, inv, venue);
+    sim.inquiry_here(inv);
+    assert!(sim.inquiry().unwrap().reports[0].in_hands.is_some());
+    assert!(
+        sim.inquiry().unwrap().awaiting_hearing().is_none(),
+        "the investigator's own sighting is not enough"
+    );
+    sim.inquiry_talk(inv, witness, 0);
+    assert_eq!(
+        sim.inquiry().unwrap().awaiting_hearing(),
+        Some((0, keeper)),
+        "a sighting and a witness to the pickup prove it"
+    );
+    sim.inquiry_talk(inv, keeper, 0);
+    inv
+}
+
+#[test]
+fn a_proven_taking_is_warned_and_a_second_sends_them_away_only_on_a_boat_that_comes() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let cafe = room(&sim, "reach-cafe");
+    let ((a, ta), (b, tb), keeper, witness) = cast(&sim);
+
+    kept(&mut sim, a, ta, keeper, witness, cafe);
+    prove_and_hear(&mut sim, a, keeper, witness, cafe);
+    let first = sim.inquiry().unwrap().clone();
+    assert_eq!(first.end, Some(CaseEnd::Heard(Ruling::Warned)));
+    assert!(first.steps.iter().any(|s| s.step == Step::Ruling));
+    assert!(sim.s.inquiry.warnings.contains_key(&keeper));
+    assert!(
+        sim.s.inquiry.exiles.is_empty(),
+        "a first taking is a warning"
+    );
+    assert_ne!(
+        sim.thing(ta).unwrap().place,
+        Place::Carried(keeper),
+        "the hearing took it back"
+    );
+
+    // A second proven taking, after the quiet.
+    sim.s.clock.now = sim.s.clock.now.max(sim.s.inquiry.quiet_until);
+    kept(&mut sim, b, tb, keeper, witness, cafe);
+    prove_and_hear(&mut sim, b, keeper, witness, cafe);
+    assert_eq!(
+        sim.inquiry().unwrap().end,
+        Some(CaseEnd::Heard(Ruling::Exiled))
+    );
+    assert_eq!(sim.exiles().count(), 1);
+    assert!(sim.ordered_away(keeper));
+    assert!(
+        sim.active_resident(keeper).is_some(),
+        "an order is not a departure"
+    );
+
+    // A boat turned back leaves them on the island.
+    let (_, harbor) = sim.tourist_ferry().unwrap();
+    move_to(&mut sim, keeper, harbor);
+    let at = sim.s.clock.now + 120;
+    sim.s.tourists.due = Some(crate::tourists::Arrival {
+        at,
+        party: 1,
+        nights: 1,
+    });
+    assert!(sim.continue_exile(keeper), "they set out for the boat");
+    assert_eq!(sim.exiles().next().unwrap().set_out_for, Some(at));
+    sim.s.tourists.due = None;
+    sim.s.clock.now = at;
+    assert!(!sim.continue_exile(keeper));
+    let e = sim.exiles().next().unwrap().clone();
+    assert_eq!((e.missed, e.left_at, e.set_out_for), (1, None, None));
+    assert!(sim.active_resident(keeper).is_some());
+
+    // The next boat comes in, and they board it.
+    let at = sim.s.clock.now + 120;
+    sim.s.tourists.due = Some(crate::tourists::Arrival {
+        at,
+        party: 1,
+        nights: 1,
+    });
+    assert!(sim.continue_exile(keeper), "they wait at the harbour");
+    sim.s.tourists.due = None;
+    sim.s.clock.now = at;
+    sim.note_boat_in();
+    assert!(sim.continue_exile(keeper));
+    assert!(
+        sim.active_resident(keeper).is_none(),
+        "gone from the roster"
+    );
+    assert!(sim.present.iter().all(|r| !r.contains(&keeper)));
+    assert!(
+        !sim.s.data.people[keeper].name.is_empty(),
+        "history keeps the slot"
+    );
+    let e = sim.exiles().next().unwrap().clone();
+    assert_eq!(e.left_at, Some(at));
+    assert!(!sim.continue_exile(keeper), "nobody leaves twice");
+    let kinds: Vec<Step> = sim
+        .s
+        .events
+        .iter()
+        .filter_map(|ev| match ev.payload {
+            Payload::Inquiry { case, step, .. } if case == e.case => Some(step),
+            _ => None,
+        })
+        .collect();
+    for step in [
+        Step::Ruling,
+        Step::SetOut,
+        Step::BoatMissed,
+        Step::Departed,
+        Step::Aftermath,
+    ] {
+        assert_eq!(
+            kinds.iter().filter(|&&s| s == step).count(),
+            1,
+            "{step:?} once under the case"
+        );
+    }
+    // The save carries it whole.
+    let json = serde_json::to_string(&sim.s.inquiry).unwrap();
+    let back: Inquiries = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, sim.s.inquiry);
+}

@@ -479,6 +479,7 @@ impl Sim {
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
             batch.retain(|&i| !self.continue_tourist(i));
+            batch.retain(|&i| !self.continue_exile(i));
             batch.retain(|&i| !self.staff_inn(i));
             batch.retain(|&i| !self.continue_inn(i));
             batch.retain(|&i| !self.continue_family_care(i));

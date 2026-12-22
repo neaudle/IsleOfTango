@@ -27,7 +27,21 @@
 //! lying where it was left (the ordinary lost-and-found picks it up from
 //! there), and an owner told that a witness saw them set it down keeps their
 //! things in hand at the tables for a week.
+//!
+//! The one real taking on the island is a finder keeping an unclaimed find
+//! (`lost_found.rs`). An owner who later sees their missing thing in someone
+//! else's hands says so: an accusation, kept as the owner's claim, which is
+//! reason enough to open a case on its own. It is never proof. A case is
+//! proven only when the investigator has seen the thing in that resident's
+//! hands themselves and a resident who was in the room says they saw that same
+//! resident pick it up. Only a proven case goes to a hearing
+//! (`inquiry/hearing.rs`), where the investigator puts the evidence to the
+//! resident in person and decides; an accusation nobody else can back is left
+//! open with nobody blamed.
 use super::*;
+
+mod hearing;
+pub use hearing::{Exile, Ruling};
 
 /// How long an owner goes without their thing before saying it is missing.
 const NOTICE: Minute = 6 * 60;
@@ -43,6 +57,8 @@ const CAREFUL: Minute = 7 * 1440;
 const KEEP_CLOSED: usize = 4;
 /// The provider name on the investigator's choices.
 pub const INQUIRY: &str = "inquiry";
+/// How long the island remembers who kept which find, for the people who saw.
+const KEPT_KEEP: Minute = 60 * 1440;
 
 /// What kind of knowledge a step of a case stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +73,11 @@ pub enum Evidence {
     Conclusion,
     /// Neither: the investigator's own movements.
     Visit,
+    /// What a hearing decided, after the evidence was put to the resident.
+    Ruling,
+    /// What followed from a ruling: the walk to the boat, the departure, and
+    /// what it left behind.
+    Outcome,
 }
 
 impl Evidence {
@@ -67,6 +88,8 @@ impl Evidence {
             Evidence::Seen => "Seen",
             Evidence::Conclusion => "Conclusion",
             Evidence::Visit => "Inquiry",
+            Evidence::Ruling => "Ruling",
+            Evidence::Outcome => "Outcome",
         }
     }
 }
@@ -86,6 +109,22 @@ pub enum Step {
     Told,
     RuledOut,
     LeftOpen,
+    /// An owner said they saw their missing thing in someone's hands.
+    Accused,
+    /// The investigator saw a missing thing in someone else's hands.
+    InHands,
+    /// A resident told the investigator they saw who picked the thing up.
+    SawPickup,
+    /// A hearing decided.
+    Ruling,
+    /// A resident ordered off the island set out for the boat.
+    SetOut,
+    /// The boat they waited for did not come in.
+    BoatMissed,
+    /// They left the island.
+    Departed,
+    /// What their leaving changed at home, at work and among friends.
+    Aftermath,
 }
 
 impl Step {
@@ -100,13 +139,23 @@ impl Step {
             Step::Told => "told",
             Step::RuledOut => "ruled out",
             Step::LeftOpen => "left open",
+            Step::Accused => "accused",
+            Step::InHands => "seen in hands",
+            Step::SawPickup => "saw pickup",
+            Step::Ruling => "ruling",
+            Step::SetOut => "set out",
+            Step::BoatMissed => "boat missed",
+            Step::Departed => "left the island",
+            Step::Aftermath => "aftermath",
         }
     }
     pub fn evidence(self) -> Evidence {
         match self {
-            Step::Reported | Step::WeakLead => Evidence::Claim,
-            Step::Statement => Evidence::Statement,
-            Step::Seen => Evidence::Seen,
+            Step::Reported | Step::WeakLead | Step::Accused => Evidence::Claim,
+            Step::Statement | Step::SawPickup => Evidence::Statement,
+            Step::Seen | Step::InHands => Evidence::Seen,
+            Step::Ruling => Evidence::Ruling,
+            Step::SetOut | Step::BoatMissed | Step::Departed | Step::Aftermath => Evidence::Outcome,
             Step::Visited | Step::Told => Evidence::Visit,
             Step::Opened | Step::RuledOut | Step::LeftOpen => Evidence::Conclusion,
         }
@@ -120,6 +169,8 @@ pub enum Link {
     SameVenue(Id),
     /// This resident was at both tables when the things were set down.
     SharedWitness(Id),
+    /// The owner said they saw it in this resident's hands. A claim only.
+    Accused(Id),
 }
 
 /// A thing its owner has gone without since leaving it behind, not yet said.
@@ -156,12 +207,44 @@ pub struct Report {
     pub seen: Option<u64>,
     /// Whether the owner has been told what was found.
     pub told: bool,
+    /// The owner said they saw it in this resident's hands (the accused,
+    /// the claim event). The owner's word, never proof by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accused: Option<(Id, u64)>,
+    /// The investigator saw it in this resident's hands (who, event).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_hands: Option<(Id, u64)>,
+    /// A resident told the investigator they saw this resident pick it up
+    /// (witness, who picked it up, event).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickup: Option<(Id, Id, u64)>,
+    /// The hearing's ruling event, once one was held on this report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruled: Option<u64>,
 }
 
 impl Report {
-    /// Whether anything beyond the owner's word explains it.
+    /// Whether anything beyond the owner's word explains it. A set-down
+    /// witness explains how a thing was lost, not where it went: once it has
+    /// been named in someone's hands only the thing itself turning up, or a
+    /// hearing, accounts for it.
     pub fn explained(&self) -> bool {
+        if self.ruled.is_some() {
+            return true;
+        }
+        if self.accused.is_some() || self.in_hands.is_some() {
+            return self.seen.is_some();
+        }
         !self.statements.is_empty() || self.seen.is_some()
+    }
+
+    /// The resident it is proven to be with: the investigator saw it in
+    /// their hands, and someone else saw them pick it up. Both, the same
+    /// resident, or nobody.
+    pub fn proven(&self) -> Option<Id> {
+        let (k, _) = self.in_hands?;
+        let (_, by, _) = self.pickup?;
+        (k == by && self.seen.is_none()).then_some(k)
     }
 }
 
@@ -171,6 +254,8 @@ pub enum CaseEnd {
     RuledOut,
     /// Something is still unexplained; nobody is blamed.
     LeftOpen,
+    /// A taking was proven and a hearing decided.
+    Heard(Ruling),
 }
 
 /// One recorded step, kept with the case so it outlives the event ring.
@@ -197,9 +282,27 @@ pub struct Case {
     pub steps: Vec<CaseStep>,
     pub end: Option<CaseEnd>,
     pub closed_at: Minute,
+    /// When the case must close by, if later than three days from opening:
+    /// a proven case waits for its hearing, a heard one for the owner.
+    #[serde(default)]
+    pub until: Minute,
 }
 
 impl Case {
+    /// The minute the case runs out.
+    pub fn deadline(&self) -> Minute {
+        self.until.max(self.opened_at + CASE_DAYS)
+    }
+    /// The proven report still waiting for its hearing, and who has it.
+    pub fn awaiting_hearing(&self) -> Option<(usize, Id)> {
+        if self.end.is_some() {
+            return None;
+        }
+        self.reports
+            .iter()
+            .enumerate()
+            .find_map(|(k, r)| r.proven().map(|who| (k, who)))
+    }
     /// The first event the case stands on: its thread's root.
     pub fn origin(&self) -> u64 {
         self.reports.first().map_or(0, |r| r.claim)
@@ -238,6 +341,32 @@ pub(super) struct Inquiries {
     /// Owners keeping their things in hand at tables, until this minute.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     careful: BTreeMap<Id, Minute>,
+    /// Finds kept by their finders, and who saw them picked up. What
+    /// happened, not what anyone knows: only those who saw can tell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    kept: Vec<Kept>,
+    /// Residents a hearing warned, with when and the ruling event.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    warnings: BTreeMap<Id, (Minute, u64)>,
+    /// Every resident a hearing ordered off the island, waiting or gone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    exiles: Vec<Exile>,
+    /// The minute the mainland boat last actually came in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    boat_in: Option<Minute>,
+}
+
+/// A find its finder kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Kept {
+    thing: u32,
+    owner: Id,
+    keeper: Id,
+    venue: Id,
+    /// Residents in the room when it was picked up.
+    seen: Vec<Id>,
+    event: u64,
+    at: Minute,
 }
 
 impl Inquiries {
@@ -297,6 +426,31 @@ impl Sim {
         });
     }
 
+    /// A finder kept a find nobody claimed: remember who saw it picked up.
+    pub(super) fn note_kept(
+        &mut self,
+        thing: u32,
+        owner: Id,
+        keeper: Id,
+        venue: Id,
+        seen: Vec<Id>,
+        event: u64,
+    ) {
+        let now = self.s.clock.now;
+        let q = &mut self.s.inquiry;
+        q.kept
+            .retain(|k| now < k.at + KEPT_KEEP && k.thing != thing);
+        q.kept.push(Kept {
+            thing,
+            owner,
+            keeper,
+            venue,
+            seen,
+            event,
+            at: now,
+        });
+    }
+
     /// The lost-and-found story ended with the thing back with its owner.
     pub(super) fn lost_thing_home(&mut self, thing: u32) {
         self.s.inquiry.pending.retain(|p| p.thing != thing);
@@ -349,7 +503,151 @@ impl Sim {
             return;
         }
         self.notice_missing(i);
+        self.notice_own_thing(i);
         self.investigate_here(i);
+    }
+
+    /// Who, other than its owner, has a reported thing in hand, if it is not
+    /// a find still being asked about in the ordinary lost-and-found.
+    fn holder_of(&self, r: &Report) -> Option<Id> {
+        if self
+            .s
+            .lost
+            .open
+            .as_ref()
+            .is_some_and(|f| f.thing == r.thing)
+        {
+            return None;
+        }
+        match self.thing(r.thing)?.place {
+            Place::Carried(k) if k != r.owner && self.active_resident(k).is_some() => Some(k),
+            _ => None,
+        }
+    }
+
+    /// An owner with a thing reported missing sees it in someone's hands in
+    /// the same room (either of them may just have arrived). They say so:
+    /// the owner's claim, which opens a case if none is under way.
+    fn notice_own_thing(&mut self, i: Id) {
+        let room = self.get(i).room;
+        let here: Vec<Id> = self.present[room].iter().copied().collect();
+        let found = self
+            .s
+            .inquiry
+            .open
+            .as_ref()
+            .into_iter()
+            .flat_map(|c| c.reports.iter().enumerate().map(|(k, r)| (true, k, r)))
+            .chain(
+                self.s
+                    .inquiry
+                    .reports
+                    .iter()
+                    .enumerate()
+                    .map(|(k, r)| (false, k, r)),
+            )
+            .filter(|(_, _, r)| r.accused.is_none() && !r.explained())
+            .find_map(|(in_case, k, r)| {
+                let holder = self.holder_of(r)?;
+                (here.contains(&holder) && here.contains(&r.owner) && (i == r.owner || i == holder))
+                    .then(|| (in_case, k, r.clone(), holder))
+            });
+        let Some((in_case, k, r, holder)) = found else {
+            return;
+        };
+        if self.s.data.people[r.owner].machine.is_some() {
+            return;
+        }
+        // Out of a case, the accusation is reason enough to open one; it is
+        // then the case's first step after the opening.
+        let mut in_case = in_case;
+        let mut k = k;
+        if !in_case && self.open_accused_case(k, holder) {
+            in_case = true;
+            k = 0;
+        }
+        let note = format!(
+            "{} said they had seen their missing {} in {}'s hands at the {}",
+            self.who_is(r.owner),
+            r.what,
+            self.who_is(holder),
+            self.s.data.rooms[room].name
+        );
+        let (case, origin) = match (in_case, self.s.inquiry.open.as_ref()) {
+            (true, Some(c)) => (c.id, c.origin()),
+            _ => (0, 0),
+        };
+        let ev = self.inquiry_log(
+            r.owner,
+            Some(holder),
+            case,
+            origin,
+            Step::Accused,
+            note.clone(),
+            vec![
+                Cause::new(r.claim, Why::Follows)
+                    .who(r.owner)
+                    .thing(r.thing),
+            ],
+        );
+        self.remember(r.owner, ev, note);
+        if in_case {
+            self.s.inquiry.open.as_mut().unwrap().reports[k].accused = Some((holder, ev));
+        } else {
+            self.s.inquiry.reports[k].accused = Some((holder, ev));
+        }
+    }
+
+    /// An accusation is a specific enough claim to look into on its own.
+    /// Returns whether it opened, with the report as the case's only one.
+    fn open_accused_case(&mut self, k: usize, holder: Id) -> bool {
+        let now = self.s.clock.now;
+        if self.s.inquiry.open.is_some() || now < self.s.inquiry.quiet_until {
+            return false;
+        }
+        let mut r = self.s.inquiry.reports[k].clone();
+        // Stand-in until the accusation is logged under the case.
+        r.accused = Some((holder, 0));
+        let Some(investigator) = self.choose_investigator_apart(&[&r], &[holder]) else {
+            return false;
+        };
+        self.s.inquiry.reports.remove(k);
+        let q = &mut self.s.inquiry;
+        q.next += 1;
+        let id = q.next;
+        q.open = Some(Case {
+            id,
+            investigator,
+            reports: vec![r.clone()],
+            link: Link::Accused(holder),
+            opened_at: now,
+            visited: vec![],
+            steps: vec![],
+            end: None,
+            closed_at: 0,
+            until: 0,
+        });
+        let note = format!(
+            "{} began looking into {}'s missing {}, because {} said they had seen it with {}; so far it was only {}'s word",
+            self.who_is(investigator),
+            self.who_is(r.owner),
+            r.what,
+            self.who_is(r.owner),
+            self.who_is(holder),
+            self.who_is(r.owner),
+        );
+        let causes = vec![Cause::new(r.claim, Why::Recorded).who(r.owner)];
+        let ev = self.inquiry_log(
+            investigator,
+            None,
+            id,
+            r.claim,
+            Step::Opened,
+            note.clone(),
+            causes,
+        );
+        self.remember(investigator, ev, note);
+        true
     }
 
     fn notice_missing(&mut self, i: Id) {
@@ -404,6 +702,10 @@ impl Sim {
             statements: vec![],
             seen: None,
             told: false,
+            accused: None,
+            in_hands: None,
+            pickup: None,
+            ruled: None,
         });
         self.maybe_open_case(i);
     }
@@ -474,6 +776,7 @@ impl Sim {
             steps: vec![],
             end: None,
             closed_at: 0,
+            until: 0,
         });
         let because = match link {
             Link::SameVenue(room) => {
@@ -482,6 +785,7 @@ impl Sim {
             Link::SharedWitness(w) => {
                 format!("{} had been at both tables", self.who_is(w))
             }
+            Link::Accused(k) => format!("{} was said to have one of them", self.who_is(k)),
         };
         let note = format!(
             "{} began looking into two missing things - {}'s {} and {}'s {} - because {because}",
@@ -511,11 +815,28 @@ impl Sim {
     /// The district resident who cares most about the community and has no
     /// part in any report: not an owner, not a witness to ask.
     fn choose_investigator(&self, reports: &[&Report]) -> Option<Id> {
+        self.choose_investigator_apart(reports, &[])
+    }
+
+    /// The same, also passing over the residents named in `apart` (an
+    /// accused resident never looks into their own case), anyone a hearing
+    /// has ordered off the island, and anyone who saw a reported thing picked up.
+    fn choose_investigator_apart(&self, reports: &[&Report], apart: &[Id]) -> Option<Id> {
         let district = self.s.data.district(reports.last()?.site);
         let involved = |j: Id| {
-            reports
-                .iter()
-                .any(|r| r.owner == j || r.witnesses.contains(&j))
+            apart.contains(&j)
+                || self.ordered_away(j)
+                || reports.iter().any(|r| {
+                    r.owner == j
+                        || r.witnesses.contains(&j)
+                        || r.accused.is_some_and(|(k, _)| k == j)
+                })
+                || self
+                    .s
+                    .inquiry
+                    .kept
+                    .iter()
+                    .any(|k| reports.iter().any(|r| r.thing == k.thing) && k.seen.contains(&j))
         };
         self.s
             .data
@@ -566,6 +887,7 @@ impl Sim {
         {
             return;
         }
+        self.see_in_hands(i);
         let case = self.s.inquiry.open.clone().unwrap();
         let room = self.get(i).room;
         if !case.visited.contains(&room) && case.reports.iter().any(|r| r.site == room) {
@@ -632,6 +954,64 @@ impl Sim {
         }
     }
 
+    /// The investigator, standing here, sees a reported thing in the hands
+    /// of someone in the room who is not its owner.
+    fn see_in_hands(&mut self, i: Id) {
+        let Some(case) = self.s.inquiry.open.clone() else {
+            return;
+        };
+        if case.investigator != i || case.end.is_some() {
+            return;
+        }
+        let room = self.get(i).room;
+        for (k, r) in case.reports.iter().enumerate() {
+            if r.in_hands.is_some() || r.seen.is_some() {
+                continue;
+            }
+            let Some(holder) = self.holder_of(r).filter(|h| self.present[room].contains(h)) else {
+                continue;
+            };
+            let note = format!(
+                "{} saw {}'s {} in {}'s hands at the {}",
+                self.who_is(i),
+                self.who_is(r.owner),
+                r.what,
+                self.who_is(holder),
+                self.s.data.rooms[room].name
+            );
+            let mut causes = vec![Cause::new(self.case_last(), Why::Follows)];
+            if let Some((_, claim)) = r.accused {
+                causes.push(Cause::new(claim, Why::Recorded).who(r.owner));
+            }
+            let ev = self.inquiry_log(
+                i,
+                Some(holder),
+                case.id,
+                case.origin(),
+                Step::InHands,
+                note.clone(),
+                causes,
+            );
+            self.remember(i, ev, note);
+            self.s.inquiry.open.as_mut().unwrap().reports[k].in_hands = Some((holder, ev));
+        }
+        self.proof_complete();
+    }
+
+    /// Once a report is proven the case waits for its hearing, for a
+    /// bounded time.
+    fn proof_complete(&mut self) {
+        let now = self.s.clock.now;
+        // Extended once, when the proof first comes together; the wait is
+        // longer than a case's own three days, so `until` past that marks it.
+        if let Some(c) = self.s.inquiry.open.as_mut()
+            && c.awaiting_hearing().is_some()
+            && c.until <= c.opened_at + CASE_DAYS
+        {
+            c.until = now + hearing::HEARING_WAIT;
+        }
+    }
+
     /// What a conversation does for the case: a witness tells the
     /// investigator what they saw, and an owner hears what was found.
     pub(super) fn inquiry_talk(&mut self, i: Id, j: Id, conversation: u64) {
@@ -653,6 +1033,65 @@ impl Sim {
             return;
         };
         let inv = case.investigator;
+        // Someone who saw a kept thing picked up says who took it.
+        for (k, r) in case.reports.iter().enumerate() {
+            if case.end.is_some() || r.pickup.is_some() || r.seen.is_some() {
+                continue;
+            }
+            let Some(kept) = self
+                .s
+                .inquiry
+                .kept
+                .iter()
+                .find(|x| x.thing == r.thing && x.owner == r.owner && x.seen.contains(&other))
+                .cloned()
+            else {
+                continue;
+            };
+            if kept.keeper == other {
+                continue;
+            }
+            let note = format!(
+                "{} told {} they had seen {} pick up the {} from a table at the {}",
+                self.who_is(other),
+                self.who_is(inv),
+                self.who_is(kept.keeper),
+                r.what,
+                self.s.data.rooms[kept.venue].name
+            );
+            let ev = self.inquiry_log(
+                other,
+                Some(inv),
+                case.id,
+                case.origin(),
+                Step::SawPickup,
+                note.clone(),
+                vec![
+                    Cause::new(conversation, Why::Talk).who(inv),
+                    Cause::new(self.case_last(), Why::Follows),
+                    Cause::new(kept.event, Why::Witnessed)
+                        .who(other)
+                        .place(kept.venue)
+                        .thing(r.thing),
+                ],
+            );
+            self.remember(inv, ev, note);
+            self.s.inquiry.open.as_mut().unwrap().reports[k].pickup =
+                Some((other, kept.keeper, ev));
+        }
+        self.see_in_hands(inv);
+        if let Some((k, who)) = self
+            .s
+            .inquiry
+            .open
+            .as_ref()
+            .and_then(Case::awaiting_hearing)
+            && who == other
+        {
+            self.hold_hearing(k, conversation);
+            return;
+        }
+        let case = self.s.inquiry.open.clone().unwrap();
         for (k, r) in case.reports.iter().enumerate() {
             if r.witnesses.contains(&other) && !r.statements.iter().any(|(w, _)| *w == other) {
                 let note = format!(
@@ -718,6 +1157,10 @@ impl Sim {
             if r.owner != other || r.told || !r.explained() {
                 continue;
             }
+            if let Some(ruling) = r.ruled {
+                self.tell_owner_ruling(k, ruling, conversation);
+                continue;
+            }
             let (because, cause) = match (r.statements.first(), r.seen) {
                 (Some(&(w, ev)), _) => (
                     format!("{} had seen them set it down and leave it", self.who_is(w)),
@@ -780,6 +1223,9 @@ impl Sim {
             return None;
         }
         let room = a.room;
+        if let Some(offer) = self.hearing_offer(i, case) {
+            return Some(offer);
+        }
         if now >= a.last_chat + 30 {
             let here = |j: &Id| *j != i && self.present[room].contains(j) && self.available(*j);
             let witness = case.reports.iter().find_map(|r| {
@@ -823,7 +1269,7 @@ impl Sim {
             }
             return;
         }
-        if !case.reports.iter().all(Report::explained) {
+        if !case.reports.iter().all(Report::explained) || case.awaiting_hearing().is_some() {
             return;
         }
         let causes = case
@@ -859,14 +1305,74 @@ impl Sim {
             .inquiry
             .open
             .as_ref()
-            .is_none_or(|c| now < c.opened_at + CASE_DAYS)
+            .is_none_or(|c| now < c.deadline())
         {
             return;
         }
         let case = self.s.inquiry.open.clone().unwrap();
         if let Some(end) = case.end {
-            // Ruled out already; owners not met in time are simply not told.
+            // Ruled out or heard already; owners not met in time are simply not told.
             return self.close_case(end);
+        }
+        if let Some((k, who)) = case.awaiting_hearing() {
+            let r = &case.reports[k];
+            let note = format!(
+                "{} never managed to put what they had found about {}'s {} to {}; no hearing was held, nothing was decided, and nobody was punished",
+                self.who_is(case.investigator),
+                self.who_is(r.owner),
+                r.what,
+                self.who_is(who)
+            );
+            let last = case.steps.last().map_or(0, |s| s.event);
+            self.inquiry_log(
+                case.investigator,
+                None,
+                case.id,
+                case.origin(),
+                Step::LeftOpen,
+                note,
+                vec![Cause::new(last, Why::Follows)],
+            );
+            return self.close_case(CaseEnd::LeftOpen);
+        }
+        if let Some(r) = case
+            .reports
+            .iter()
+            .find(|r| r.accused.is_some() && !r.explained())
+        {
+            let (k, _) = r.accused.unwrap();
+            let backing = match (r.in_hands, r.pickup) {
+                (Some(_), _) => format!(
+                    "{} had seen it with {} too, but nobody could say how it got there",
+                    self.who_is(case.investigator),
+                    self.who_is(k)
+                ),
+                (None, Some((w, _, _))) => format!(
+                    "{} remembered {} picking something up, but nobody else saw the {} with them",
+                    self.who_is(w),
+                    self.who_is(k),
+                    r.what
+                ),
+                (None, None) => "nobody else could say so".to_string(),
+            };
+            let note = format!(
+                "{} said they saw their {} with {}, but {backing}; it stayed {}'s word, nobody was blamed and the case stayed open",
+                self.who_is(r.owner),
+                r.what,
+                self.who_is(k),
+                self.who_is(r.owner)
+            );
+            let last = case.steps.last().map_or(0, |s| s.event);
+            self.inquiry_log(
+                case.investigator,
+                None,
+                case.id,
+                case.origin(),
+                Step::LeftOpen,
+                note,
+                vec![Cause::new(last, Why::Follows)],
+            );
+            return self.close_case(CaseEnd::LeftOpen);
         }
         let open: Vec<String> = case
             .reports
