@@ -36,6 +36,7 @@ pub struct Pose {
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
     pub warming_up: bool,
+    pub stove_rest: bool,
     pub storm_lodging: Option<sim_core::StormLodging>,
     pub counter_joined: Option<sim_core::Minute>,
     /// Where Preview draws this standing resident. Actual seats and room
@@ -768,6 +769,11 @@ impl Frame {
                     .is_some_and(|reason| {
                         reason.room_choice.as_deref() == Some(sim_core::thermal::WARMING_UP)
                     }),
+                    stove_rest: a.act == Act::Rest
+                        && a.activity_reason.as_ref().is_some_and(|active| {
+                            active.reason.room_choice.as_deref()
+                                == Some(sim_core::thermal::STOVE_REST)
+                        }),
                     storm_lodging: a.storm_lodging,
                     counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
                     spot: None,

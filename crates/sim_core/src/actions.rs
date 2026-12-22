@@ -218,9 +218,17 @@ impl Sim {
         }
         let p = &self.s.data.people[i];
         let machine = p.machine.is_some();
-        let temp = self.temperature(to) + self.stove_warmth_for(i, to);
-        let protected = (self.s.data.rooms[to].outdoor
-            || (act == Travel && self.s.data.rooms[old].outdoor))
+        let outdoor_rest = act == Rest
+            && self.get(i).activity_reason.as_ref().is_some_and(|active| {
+                active.reason.room_choice.as_deref() == Some(crate::thermal::COOL_OFF)
+            });
+        let temp = if outdoor_rest {
+            self.outdoor_rest_temperature(i)
+        } else {
+            self.temperature(to) + self.stove_warmth_for(i, to)
+        };
+        let protected = !outdoor_rest
+            && (self.s.data.rooms[to].outdoor || (act == Travel && self.s.data.rooms[old].outdoor))
             && self.warm_outerwear(i);
         let ideal = self.s.data.bodies[p.body].ideal;
         if act != Wake {

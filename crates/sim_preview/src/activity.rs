@@ -826,14 +826,30 @@ pub fn home_stool(feed: &Feed, i: usize) -> Option<usize> {
 pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
-    let (sx, sz) = STOOLS[home_stool(feed, i)?];
     let r = &d.rooms[a.room];
     let (w, l) = (r.width as f32, r.depth as f32);
-    let t = crate::furniture::home_table(Vec2::new(w, l));
-    let table = Vec3::new(t.x, 0., t.y);
+    let (center_at, offset) = if a.stove_rest {
+        let rank = poses[..i]
+            .iter()
+            .filter(|b| b.room == a.room && b.stove_rest)
+            .count();
+        let &[x, z] = sim_core::thermal::STOVE_SEATS.get(rank)?;
+        let [sx, sz] = sim_core::Room::stove_anchor(r.width, r.depth);
+        (
+            Vec2::new(sx as f32, sz as f32),
+            Vec2::new(x as f32, z as f32),
+        )
+    } else {
+        let (x, z) = STOOLS[home_stool(feed, i)?];
+        (
+            crate::furniture::home_table(Vec2::new(w, l)),
+            Vec2::new(x, z),
+        )
+    };
+    let spot = center_at + offset;
     let yaw = d.yaw(a.room) as f32;
-    let at = center(r) + Quat::from_rotation_y(yaw) * (table + Vec3::new(sx, 0., sz));
-    let facing = yaw + (-sx).atan2(-sz);
+    let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(spot.x, 0., spot.y);
+    let facing = yaw + (-offset.x).atan2(-offset.y);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
 }
 

@@ -224,11 +224,14 @@ impl Provider for Repose {
         // Which room at home: the bathroom, a bedroom or the hall, by what
         // the body wants, the company in the hall and who holds each room.
         let mut pick = sim.home_rest_room(cx.i);
-        if !cx.bedtime
-            && let Some(room) = sim.warmer_rest_room(cx.i, pick.room)
-        {
-            pick.room = room;
-            pick.why = Some(crate::thermal::WARMING_UP.into());
+        if !cx.bedtime {
+            if let Some((room, why)) = sim.comfort_rest(cx.i, pick.room) {
+                pick.room = room;
+                pick.why = Some(why.into());
+            } else if let Some(room) = sim.warmer_rest_room(cx.i, pick.room) {
+                pick.room = room;
+                pick.why = Some(crate::thermal::WARMING_UP.into());
+            }
         }
         let o = out.add(
             Need::Ease,

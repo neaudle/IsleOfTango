@@ -332,6 +332,14 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             }
             let [stove_x, stove_z] = sim_core::Room::stove_anchor(size.x.into(), size.y.into());
             put(Stove, Vec2::new(stove_x as f32, stove_z as f32), Vec2::Y);
+            for [x, z] in sim_core::thermal::STOVE_SEATS {
+                let offset = Vec2::new(x as f32, z as f32);
+                put(
+                    Chair,
+                    Vec2::new(stove_x as f32, stove_z as f32) + offset,
+                    offset.normalize(),
+                );
+            }
             let (shelf, front) = home_shelf(size);
             put(Shelf, shelf, front);
             let table = home_table(size);

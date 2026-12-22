@@ -6,6 +6,10 @@ use super::*;
 
 pub const WARMING_UP: &str = "Home had cooled, so they went to the café to warm up.";
 
+pub const STOVE_REST: &str = "They sat by the cooking stove to warm up.";
+pub const COOL_OFF: &str = "The room was too warm, so they stepped outside to cool off.";
+pub const STOVE_SEATS: [[f64; 2]; 2] = [[-1.8, 0.], [-1.5, 1.2]];
+
 const SAMPLE: Minute = 10;
 const SCALE: i32 = 60;
 const RATE: i32 = 6; // One degree per ten minutes.
@@ -205,6 +209,18 @@ impl Sim {
     pub(super) fn stove_warmth_for(&self, i: Id, room: Id) -> i32 {
         let a = self.get(i);
         if a.room == room
+            && a.act == Rest
+            && a.activity_reason
+                .as_ref()
+                .is_some_and(|active| active.reason.room_choice.as_deref() == Some(STOVE_REST))
+        {
+            return if self.stove_cook(room).is_some() {
+                stove_radiance(2.)
+            } else {
+                0
+            };
+        }
+        if a.room == room
             && a.act == Personal
             && a.chore_run
                 .is_some_and(|k| self.s.data.chores[k].kind == "cook")
@@ -233,6 +249,91 @@ impl Sim {
             0
         };
         self.temperature(room) + extra
+    }
+
+    pub(super) fn comfort_rest(&self, i: Id, room: Id) -> Option<(Id, &'static str)> {
+        let d = &self.s.data;
+        let p = &d.people[i];
+        let a = self.get(i);
+        let home = p.home;
+        let outside = d.rooms[home].parent;
+        if p.machine.is_some()
+            || !d.is_home(home)
+            || a.ill_until > self.s.clock.now
+            || a.fatigue >= 600
+            || d.room_use(room) == crate::home_rooms::RoomUse::Bathroom
+            || (d.household_room(a.room) != home && a.room != outside)
+            || self.front_room_lost(home)
+            || self.door_stuck(home)
+        {
+            return None;
+        }
+
+        let ideal = d.bodies[p.body].ideal;
+        let air = self.temperature(room);
+        let reachable = |to: Id| {
+            (a.room == to || self.present[to].len() + self.reserved[to] < d.rooms[to].capacity)
+                && self.access(i, a.room, to, Some(Rest)).is_ok()
+        };
+        if ideal - air >= 3
+            && self.stove_cook(home).is_some()
+            && reachable(home)
+            && self.temperature(home) + stove_radiance(2.) >= air + 2
+            && (ideal - self.temperature(home) - stove_radiance(2.)).abs() <= ideal - air - 2
+            && self
+                .household(home)
+                .into_iter()
+                .filter(|&j| j != i && self.has_stove_seat(j, home))
+                .count()
+                < STOVE_SEATS.len()
+        {
+            return Some((home, STOVE_REST));
+        }
+
+        if air - ideal >= 3 && d.rooms[outside].outdoor {
+            let weather = self.weather();
+            if weather.celsius < air
+                && !weather.precip
+                && weather.wind_kmh < 30
+                && self.spell().is_none()
+                && (ideal - self.outdoor_rest_temperature(i)).abs() <= air - ideal - 2
+                && reachable(outside)
+            {
+                return Some((outside, COOL_OFF));
+            }
+        }
+        None
+    }
+
+    fn has_stove_seat(&self, i: Id, home: Id) -> bool {
+        let a = self.get(i);
+        (a.room == home
+            && a.act == Rest
+            && a.end > self.s.clock.now
+            && a.activity_reason
+                .as_ref()
+                .is_some_and(|active| active.reason.room_choice.as_deref() == Some(STOVE_REST)))
+            || a.plan.as_ref().is_some_and(|plan| {
+                plan.to == home
+                    && plan
+                        .why
+                        .as_ref()
+                        .is_some_and(|why| why.room_choice.as_deref() == Some(STOVE_REST))
+            })
+    }
+
+    pub(super) fn outdoor_rest_temperature(&self, i: Id) -> i32 {
+        let weather = self.weather();
+        let sun = i32::from(!weather.fog && !weather.precip && self.sun_altitude() > 20.) * 2;
+        let wind = (weather.wind_kmh / 10).min(4) as i32;
+        let air = weather.celsius + sun - wind;
+        let p = &self.s.data.people[i];
+        let ideal = self.s.data.bodies[p.body].ideal;
+        air + if self.warm_outerwear(i) {
+            (ideal - air).clamp(0, 4)
+        } else {
+            0
+        }
     }
 
     /// Keep the existing rest opportunity and its urgency. Only offer a
@@ -305,6 +406,60 @@ impl Sim {
                 .flatten()
                 .map(|cook| (cook, celsius + stove_radiance(0.))),
             off_grid_stove: room == hall && !self.on_home_circuit(room),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cold_rest_uses_live_stoves_in_two_homes() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.s.clock.now = 600;
+        let cook_chore = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .position(|c| c.kind == "cook")
+            .unwrap();
+        for key in ["reach-tern", "reach-glass"] {
+            let home = crate::tests::room(&sim.s.data, key);
+            let household = sim.household(home);
+            let (cook, resting) = (household[0], household[1]);
+            for i in [cook, resting] {
+                let old = sim.get(i).room;
+                sim.present[old].remove(&i);
+                sim.present[home].insert(i);
+                let a = sim.edit(i);
+                a.room = home;
+                a.fatigue = 0;
+                a.ill_until = 0;
+            }
+            let p = &sim.s.data.people[resting];
+            let ideal = sim.s.data.bodies[p.body].ideal;
+            let set_air = |sim: &mut Sim, celsius| {
+                sim.s.thermal.insert(
+                    home,
+                    Zone {
+                        start: 600,
+                        from: celsius * SCALE,
+                        target: celsius * SCALE,
+                    },
+                );
+            };
+            let a = sim.edit(cook);
+            a.act = Personal;
+            a.end = 650;
+            a.chore_run = Some(cook_chore);
+            set_air(&mut sim, ideal);
+            assert_eq!(sim.comfort_rest(resting, home), None);
+            set_air(&mut sim, ideal - 5);
+            assert_eq!(sim.comfort_rest(resting, home), Some((home, STOVE_REST)));
+            sim.edit(cook).chore_run = None;
+            assert_eq!(sim.comfort_rest(resting, home), None);
         }
     }
 }
