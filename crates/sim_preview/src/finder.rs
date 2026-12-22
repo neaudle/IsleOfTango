@@ -1,6 +1,7 @@
 //! Search current island state and hand recorded searches off to Chronicle.
 use crate::egui::{self, Context, Key, Modifiers, Ui};
-use crate::{View, bridge::Feed, observer::Watch};
+use crate::{View, bridge::Feed, falls, observer::Watch};
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
@@ -53,6 +54,7 @@ fn rank(name: &str, detail: &str, words: &[&str]) -> Option<u8> {
 enum ResultTarget {
     Live(Target),
     Object(u32),
+    Waterfall(falls::Site),
 }
 
 fn object_target(feed: &Feed, thing: &sim_core::ThingRecord) -> Option<Target> {
@@ -68,24 +70,36 @@ const MAX_RESULTS: usize = 64;
 
 struct Match<'a> {
     target: ResultTarget,
-    name: &'a str,
+    name: Cow<'a, str>,
     detail: String,
     rank: u8,
 }
 
-fn matches<'a>(feed: &'a Feed, query: &str) -> Vec<Match<'a>> {
+fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec<Match<'a>> {
     let folded = query.to_lowercase();
     let words: Vec<_> = folded.split_whitespace().collect();
+    let mut results: Vec<_> = falls
+        .into_iter()
+        .flat_map(falls::Sites::landmarks)
+        .filter_map(|(name, site)| {
+            let rank = rank(&name, "Landmark", &words)?;
+            Some(Match {
+                target: ResultTarget::Waterfall(*site),
+                name: Cow::Owned(name),
+                detail: "Landmark".into(),
+                rank,
+            })
+        })
+        .collect();
     if words.is_empty() {
-        return Vec::new();
+        return results;
     }
     let d = &feed.data;
-    let mut results = Vec::new();
     let mut add = |target, name: &'a str, detail: String, aliases: &str| {
         if let Some(rank) = rank(name, &format!("{detail} {aliases}"), &words) {
             results.push(Match {
                 target,
-                name,
+                name: Cow::Borrowed(name),
                 detail,
                 rank,
             });
@@ -220,16 +234,16 @@ fn matches<'a>(feed: &'a Feed, query: &str) -> Vec<Match<'a>> {
                 matches!(b.target, ResultTarget::Live(Target::Resident(_)))
                     .cmp(&matches!(a.target, ResultTarget::Live(Target::Resident(_))))
             })
-            .then_with(|| a.name.cmp(b.name))
+            .then_with(|| a.name.cmp(&b.name))
     });
     results.truncate(MAX_RESULTS);
     results
 }
 
 pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
-    match matches(feed, query).first()?.target {
+    match matches(feed, query, None).first()?.target {
         ResultTarget::Live(target) => Some(target),
-        ResultTarget::Object(_) => None,
+        ResultTarget::Object(_) | ResultTarget::Waterfall(_) => None,
     }
 }
 
@@ -237,11 +251,11 @@ pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
 /// same rows and order the Find window lists. Stored objects are left out
 /// because they have no live target of their own.
 pub(crate) fn search(feed: &Feed, query: &str, limit: usize) -> Vec<(Target, String, String)> {
-    matches(feed, query)
+    matches(feed, query, None)
         .into_iter()
         .filter_map(|row| match row.target {
             ResultTarget::Live(target) => Some((target, row.name.to_string(), row.detail)),
-            ResultTarget::Object(_) => None,
+            ResultTarget::Object(_) | ResultTarget::Waterfall(_) => None,
         })
         .take(limit)
         .collect()
@@ -262,7 +276,13 @@ pub(crate) fn button(ui: &mut Ui, v: &mut View) {
     }
 }
 
-pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) {
+pub(crate) fn show(
+    ctx: &Context,
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut Watch,
+    falls: Option<&falls::Sites>,
+) {
     if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
         open(v);
     }
@@ -288,7 +308,7 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                 );
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut state.query)
-                        .hint_text("e.g. fishing, open shop, or chisel")
+                        .hint_text("e.g. waterfall, fishing, or open shop")
                         .desired_width(f32::INFINITY),
                 );
                 if std::mem::take(&mut state.focus) {
@@ -297,7 +317,7 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                 if edit.changed() {
                     state.row = 0;
                 }
-                let results = matches(feed, &state.query);
+                let results = matches(feed, &state.query, falls);
                 state.row = state.row.min(results.len().saturating_sub(1));
                 if down {
                     state.row = (state.row + 1).min(results.len().saturating_sub(1));
@@ -338,19 +358,21 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                 let target = results[state.row].target;
                 ui.horizontal_wrapped(|ui| {
                     let inspect = match target {
-                        ResultTarget::Live(_) => "Inspect",
-                        ResultTarget::Object(_) => "Object history",
+                        ResultTarget::Live(_) => Some("Inspect"),
+                        ResultTarget::Object(_) => Some("Object history"),
+                        ResultTarget::Waterfall(_) => None,
                     };
-                    if ui
-                        .button(inspect)
-                        .on_hover_text("Open details without moving the camera · Enter")
-                        .clicked()
-                        || enter
+                    if let Some(inspect) = inspect
+                        && (ui
+                            .button(inspect)
+                            .on_hover_text("Open details without moving the camera · Enter")
+                            .clicked()
+                            || enter)
                     {
                         chosen = Some((target, Action::Inspect));
                     }
                     let can_locate = match target {
-                        ResultTarget::Live(_) => true,
+                        ResultTarget::Live(_) | ResultTarget::Waterfall(_) => true,
                         ResultTarget::Object(serial) => feed
                             .view
                             .story_object(serial)
@@ -360,6 +382,7 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                     if ui
                         .add_enabled(can_locate, egui::Button::new("Locate"))
                         .clicked()
+                        || (inspect.is_none() && enter)
                     {
                         chosen = Some((target, Action::Locate));
                     }
@@ -380,6 +403,7 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
     } else {
         chosen.and_then(|(target, action)| match target {
             ResultTarget::Live(target) => Some(destination(target, action)),
+            ResultTarget::Waterfall(site) => Some(Destination::Waterfall(site)),
             ResultTarget::Object(serial) if matches!(action, Action::Locate) => feed
                 .view
                 .story_object(serial)
@@ -428,7 +452,7 @@ mod tests {
             .iter()
             .position(|room| room.key == "bay-market")
             .unwrap();
-        let shops = matches(&feed, "open shop");
+        let shops = matches(&feed, "open shop", None);
         assert!(shops.iter().any(|row| {
             matches!(row.target, ResultTarget::Live(Target::Place(id)) if id == market)
                 && row.detail.starts_with("Available here")
@@ -439,7 +463,7 @@ mod tests {
             };
             assert!(feed.view.specialty_shops.contains(&(id, true)));
         }
-        assert!(matches(&feed, "angling").iter().any(|row| {
+        assert!(matches(&feed, "angling", None).iter().any(|row| {
             matches!(row.target, ResultTarget::Live(Target::Place(_)))
                 && row.detail.starts_with("Usual location")
         }));

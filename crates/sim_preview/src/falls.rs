@@ -1006,6 +1006,39 @@ pub struct Site {
 #[derive(Resource, Default)]
 pub struct Sites(pub Vec<Site>);
 
+impl Sites {
+    pub(crate) fn landmarks(&self) -> impl Iterator<Item = (String, &Site)> {
+        self.0
+            .iter()
+            .take_while(|site| site.kind == Kind::Falls)
+            .enumerate()
+            .map(|(index, site)| (format!("Waterfall {}", index + 1), site))
+    }
+}
+
+impl Site {
+    pub(crate) fn shot(&self, span: f32) -> (Vec3, f32, f32) {
+        // Centre the drop below the toolbar and look upstream from one side.
+        let mut aim = self.pool.lerp(self.face, 0.5);
+        if span < 150. {
+            aim.y += span * 0.07;
+        }
+        let yaw = self.dir.x.atan2(self.dir.y) + 0.75;
+        let tilt = if span < 150. { 0.42 } else { 0.7 };
+        (aim, yaw, tilt)
+    }
+
+    pub(crate) fn frame(&self, v: &mut crate::View, span: f32) {
+        let (aim, yaw, tilt) = self.shot(span);
+        v.aim = aim;
+        v.focus = aim;
+        v.zoom = span;
+        v.span = span;
+        v.yaw = yaw;
+        v.tilt = tilt;
+    }
+}
+
 pub fn sites(plan: &[Reach]) -> Vec<Site> {
     let mut out: Vec<Site> = plan
         .iter()

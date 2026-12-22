@@ -1335,6 +1335,7 @@ pub fn panel(
     mut feedback: ResMut<feedback::Feedback>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
+    falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
     mut styled: Local<bool>,
     mut flight: ResMut<crate::free_camera::Flight>,
@@ -1389,6 +1390,15 @@ pub fn panel(
                     &mut flight,
                 );
             }
+            if let Some((name, distance)) = falls.as_deref().and_then(|sites| {
+                let at = v.aim.xz();
+                sites
+                    .landmarks()
+                    .map(|(name, site)| (name, site.pool.xz().distance(at)))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+            }) {
+                ui.label(format!("Nearest waterfall · {name} · {distance:.0} m"));
+            }
         });
     if flight.active() {
         free_camera_hint(ctx, &feed, &mut flight);
@@ -1411,7 +1421,7 @@ pub fn panel(
             inspect(ctx, v, &feed, &mut watch)
         }
     }
-    finder::show(ctx, v, &feed, &mut watch);
+    finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
     let overview_click =
         v.atlas && ecosystem::window(ctx, v, &feed, &mut watch, arrivals.as_deref(), project);
     if !v.atlas && !v.quiet_ui && v.span > 3000. {

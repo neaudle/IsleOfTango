@@ -1403,7 +1403,10 @@ fn screenshot_name(seed: u64, minute: u64, taken: impl Fn(&str) -> bool) -> Stri
 
 /// Camera aim, span and yaw for `--capture-falls N SPAN` (N a number or
 /// `cascade`): looking up at the Nth falls site from downstream and a little to one side.
-fn falls_shot(args: &[String], sites: Option<&falls::Sites>) -> Option<(Vec3, f32, f32)> {
+fn falls_shot<'a>(
+    args: &[String],
+    sites: Option<&'a falls::Sites>,
+) -> Option<(&'a falls::Site, f32)> {
     let i = args.iter().position(|a| a == "--capture-falls")?;
     let sites = &sites?.0;
     // `cascade` picks the biggest cascade step rather than a number.
@@ -1412,13 +1415,7 @@ fn falls_shot(args: &[String], sites: Option<&falls::Sites>) -> Option<(Vec3, f3
         n => n.parse().ok()?,
     };
     let span: f32 = args.get(i + 2)?.parse().ok()?;
-    let site = sites.get(n)?;
-    // Centre the drop in the usable part of the viewport below the toolbar.
-    let mut aim = site.pool.lerp(site.face, 0.5);
-    if span < 150. {
-        aim.y += span * 0.07;
-    }
-    Some((aim, span, site.dir.x.atan2(site.dir.y) + 0.75))
+    Some((sites.get(n)?, span))
 }
 
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
@@ -2802,7 +2799,8 @@ fn capture(
     // `--capture-falls N SPAN` looks up the Nth waterfall or cascade
     // (`--print-falls` prints them, biggest falls first) from downstream.
     let falls_shot = falls_shot(&args, falls_sites.as_deref());
-    if let Some((aim, span, _)) = falls_shot {
+    if let Some((site, span)) = falls_shot {
+        let (aim, _, _) = site.shot(span);
         town = vec![aim.x, aim.z, span];
     }
     if let [x, z, span, ..] = town[..] {
@@ -2833,11 +2831,9 @@ fn capture(
                 v.focus = v.aim;
                 v.span = shot.span;
             }
-            if let Some((aim, span, yaw)) = falls_shot {
-                v.aim = aim;
-                v.focus = aim;
-                v.yaw = yaw;
-                v.tilt = if span < 150. { 0.42 } else { 0.7 };
+            if let Some((site, span)) = falls_shot {
+                site.frame(&mut v, span);
+                let aim = v.aim;
                 println!(
                     "Falls shot at x {:.0} z {:.0}, height {:.0} m, span {span}",
                     aim.x, aim.z, aim.y
