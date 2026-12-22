@@ -4624,6 +4624,9 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         worn = sim.thing(gear).unwrap().left;
         sim.advance(now + 1);
     }
+    // Visitors and births join the roster during the season, so read names and
+    // jobs from the roster as it stands now.
+    let d = sim.state().data.clone();
     let f = bridge::Frame::read(&sim, leo);
     let (load, _) = trade_caption(&d, &f, leo).unwrap();
     assert_eq!(

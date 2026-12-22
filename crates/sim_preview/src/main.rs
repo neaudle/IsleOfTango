@@ -1133,8 +1133,7 @@ fn main() {
         && !view.follow
         && view.room.is_none()
         && given.iter().skip(1).all(|arg| {
-            !arg.starts_with("--")
-                || matches!(arg.as_str(), "--seed" | "--watch-mode" | "--ambience")
+            !arg.starts_with("--") || matches!(arg.as_str(), "--watch-mode" | "--ambience")
         })
     {
         watch.play_stories(&mut view, &feed);
