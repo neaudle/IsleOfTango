@@ -41,6 +41,13 @@ fn a_heavy_rain_gale_cuts_one_crossing_until_it_drains_and_is_patched() {
     let (state, agents) = sim.snapshot();
     let mut control = Sim::restore(state, agents).unwrap();
     control.suppress_flash_floods();
+    // The flood's own steps and the road crew's patches are told long after
+    // the rolling event ring has moved past them, so keep them as they land.
+    sim.event_capture = Some(crate::events::EventCapture {
+        filter: |e| e.system == "flood" || (e.system == "roads" && e.kind == "repair"),
+        captured: Vec::new(),
+        last: sim.s.stats.events,
+    });
 
     let rising = spell.starts + RUNOFF_LAG;
     for s in [&mut sim, &mut control] {
@@ -84,14 +91,13 @@ fn a_heavy_rain_gale_cuts_one_crossing_until_it_drains_and_is_patched() {
         s.check();
     }
     assert_eq!(sim.flash_floods(), reloaded.flash_floods());
-    assert_eq!(
-        sim.s
-            .events
-            .iter()
-            .filter(|e| e.system == "flood" && e.kind == "flooded")
-            .count(),
-        1
-    );
+    let captured = &sim.event_capture.as_ref().unwrap().captured;
+    let flooded: Vec<u64> = captured
+        .iter()
+        .filter(|e| e.kind == "flooded")
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(flooded, vec![flood.id]);
     let flood = sim.flash_floods().last().unwrap().clone();
     assert!(flood.receded > 0);
     if sim.s.data.streets()[flood.section].road {
@@ -112,7 +118,14 @@ fn a_heavy_rain_gale_cuts_one_crossing_until_it_drains_and_is_patched() {
     let flood = sim.flash_floods()[0].clone();
     assert_eq!(flood.stage(), FloodStage::Reopened);
     if let Some(patcher) = flood.repaired_by {
-        let repair = sim.s.events.iter().find(|e| e.id == flood.repair).unwrap();
+        let repair = sim
+            .event_capture
+            .as_ref()
+            .unwrap()
+            .captured
+            .iter()
+            .find(|e| e.id == flood.repair)
+            .expect("the patch that reopened the crossing was logged");
         assert_eq!(repair.actor, patcher);
         assert!(repair.parents.contains(&flood.receded));
     }

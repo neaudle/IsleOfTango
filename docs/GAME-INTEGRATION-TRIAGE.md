@@ -1,5 +1,16 @@
 # Game integration triage
 
+## Batch `65d6884b0ef9`: two new rows since `f4efe68555e1`
+
+The batch ran 21 executables: 819 passed and 23 failed. Twenty-one rows match
+`f4efe68555e1` exactly (see below), so `db5e7d9` (housemate favourite weight)
+cleared none of them. Two rows are new.
+
+| Crate / target | Exact test | Panic or status | Cause |
+| --- | --- | --- | --- |
+| sim_core / lib | `flash_flood::tests::a_heavy_rain_gale_cuts_one_crossing_until_it_drains_and_is_patched` | `tests.rs:87`, `flooded` events counted 0, expected 1 (post-land check of `7ea385f`) | First run of the test added in `34c0c7a`. The flood rose, and the walker was turned back, so the sim worked. The test then counted the `flooded` event in the 4096-entry rolling event ring about 17 hours later, after the event had already rolled out. The later lookup of the road patch had the same flaw. Fixed: the test now captures flood and road-repair events as they are logged (as `air_service` does) and requires exactly the incident's own `flooded` event. No assertion was removed. Pending in Validation: the named probe was deferred while compiling (exit 75). |
+| sim_core / lib | `geography::drainage::recharge_tracks_elapsed_rain_and_limits_pumping` | not in the log excerpt | Not the flood: seed 5 has no gale in its first 30 days, so no flood can rise. Candidates in the window are the changes to ordinary runs in `8b537e8` (shared favourites at potlucks), `db5e7d9` (cook choice), `8a92a76` (thank-you bonfires) and `65d6884` (inquiry, lost-and-found hold). Pending: read the panic line from Validation before changing anything. |
+
 ## Batch `f4efe68555e1`: the first run of the meal-tracing sim change and the perspective lens
 
 The batch ran the same 20 executables: 809 passed and 21 failed. The previous
