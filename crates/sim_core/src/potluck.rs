@@ -69,6 +69,12 @@ pub struct YardAftermath {
 
 /// How long the morning clearing takes.
 const CLEARING: Minute = 25;
+/// When the host may clear the yard the day after: from early morning to the
+/// end of the hours in which they would call on a guest, so the clearing
+/// always comes before that call.
+const HOST_CLEARING: std::ops::Range<Minute> = 6 * 60 + 30..19 * 60;
+/// When a guest may clear it the following morning if the host never did.
+const GUEST_CLEARING: std::ops::Range<Minute> = 6 * 60 + 30..12 * 60;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct FollowUp {
@@ -1558,11 +1564,17 @@ impl Sim {
         self.clear_cookout_yard(i) || self.call_on_guest(i)
     }
 
-    /// The morning after a served feast cookout the host walks back to the
-    /// Hall yard, rakes out the ashes, takes the plank table's bowls in and
+    /// The day after a served feast cookout the host walks back to the Hall
+    /// yard, rakes out the ashes, takes the plank table's bowls in and
     /// restacks the wood. If the host cannot that day, any guest who sat at
     /// the fire may do it the morning after; after that the yard is left to
     /// weather on its own.
+    ///
+    /// The host's day runs from early morning to the end of their calling
+    /// hours, so the yard comes first whenever the host is free enough to
+    /// call on a guest: a late breakfast or a favor run in the morning (the
+    /// co-op is often shut the day after a feast) only delays the clearing,
+    /// it does not hand the host's chore to a guest.
     fn clear_cookout_yard(&mut self, i: Id) -> bool {
         let Some(y) = self.s.potluck.aftermath.clone() else {
             return false;
@@ -1581,15 +1593,15 @@ impl Sim {
             return false;
         }
         let a = self.get(i);
-        let morning = (6 * 60 + 30..12 * 60).contains(&(now % 1440));
-        let mine = if day == y.day + 1 {
-            i == y.host
+        let time = now % 1440;
+        let (mine, hours) = if day == y.day + 1 {
+            (i == y.host, HOST_CLEARING)
         } else {
-            y.guests.contains(&i)
+            (y.guests.contains(&i), GUEST_CLEARING)
         };
         if !mine
             || day <= y.day
-            || !morning
+            || !hours.contains(&time)
             || a.ill_until > now
             || a.hunger >= 300
             || a.fatigue >= 800
@@ -1615,8 +1627,13 @@ impl Sim {
         let name = self.s.data.people[i].name.clone();
         let feast = self.feast_name(y.day);
         let detail = if i == y.host {
+            let when = if time < 12 * 60 {
+                "the morning after"
+            } else {
+                "the day after"
+            };
             format!(
-                "{name} came back to the Hall yard the morning after the {feast} cookout to rake out the ashes, carry the bowls in and restack the wood."
+                "{name} came back to the Hall yard {when} the {feast} cookout to rake out the ashes, carry the bowls in and restack the wood."
             )
         } else {
             let host = &self.s.data.people[y.host].name;
@@ -1697,7 +1714,7 @@ impl Sim {
         let a = self.get(i);
         if i != f.host
             || day != f.day + 1
-            || !(9 * 60..19 * 60).contains(&(now % 1440))
+            || !(9 * 60..HOST_CLEARING.end).contains(&(now % 1440))
             || a.ill_until > now
             || a.hunger >= 300
             || a.fatigue >= 800
@@ -2450,7 +2467,8 @@ mod tests {
                 assert!(sim.s.potluck.cohost.is_some());
             }
             // The yard kept the cookout's ashes overnight; the host came
-            // back the next morning, before calling on anyone, to clear it.
+            // back the next day, before calling on anyone, to clear it, even
+            // when a breakfast hunt kept them busy all morning.
             let cleared = events
                 .iter()
                 .find(|e| e.kind == "cleared yard")
