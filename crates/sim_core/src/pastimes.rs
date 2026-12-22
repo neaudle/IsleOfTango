@@ -339,3 +339,222 @@ fn trial_and_favor_chains_survive_resume() {
     }
     assert!(resumed && closed > 0 && paid > 0);
 }
+
+/// Held-out evaluation of the shadow scorer. Seed 42 is the baseline; the
+/// other seeds were never used to pick the hand-set weights. For each seed it
+/// counts completed trials and disagreements, checks that a world restored
+/// from a save taken before the first verdict reaches the same verdicts, and
+/// times the scorer. For each disagreement it forks one save just before the
+/// verdict, lets one copy follow the utility rule and the other follow the
+/// neural verdict, and watches the resident's next two weeks. The live rule
+/// is never changed: the neural copy only swaps the hobby after the verdict.
+#[test]
+fn pastime_shadow_held_out_seeds() {
+    use std::time::{Duration, Instant};
+    const SEEDS: [u64; 5] = [42, 7, 19, 2027, 90210];
+    const DAYS: u64 = 40;
+    const WATCH: u64 = 14 * 1440;
+    let (mut total, mut disagreements, mut forks) = (0, 0, 0);
+    let (mut scoring, mut slowest, mut stepping) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
+    for seed in SEEDS {
+        let mut sim = Sim::new(seed, VILLAGE);
+        let mut replay: Option<Sim> = None;
+        let (mut verdicts, mut disagree, mut parity) = (0, 0, 0);
+        for tick in 1..=DAYS * 4 {
+            let prior = sim.s.stats.events;
+            // A save just before any tick that can close a trial lets a
+            // disagreement fork from the last moment before its verdict.
+            let before = sim
+                .agents
+                .iter()
+                .any(|a| a.trial.is_some_and(|t| t.visits == 2))
+                .then(|| sim.snapshot());
+            let started = Instant::now();
+            sim.advance(tick * 360);
+            stepping += started.elapsed();
+            let mut found = Vec::new();
+            for e in sim.s.events.iter().filter(|e| e.id > prior) {
+                let started = Instant::now();
+                let shadow = sim.pastime_shadow(e);
+                let spent = started.elapsed();
+                scoring += spent;
+                slowest = slowest.max(spent);
+                if let Some(shadow) = shadow {
+                    found.push((e.id, e.actor, e.time, shadow));
+                }
+            }
+            if let Some(copy) = replay.as_mut() {
+                copy.advance(tick * 360);
+                let theirs: Vec<_> = copy
+                    .s
+                    .events
+                    .iter()
+                    .filter(|e| e.id > prior)
+                    .filter_map(|e| Some((e.id, e.actor, e.time, copy.pastime_shadow(e)?)))
+                    .collect();
+                assert_eq!(found, theirs, "seed {seed} replay diverged at tick {tick}");
+                parity += found.len();
+            } else if sim
+                .agents
+                .iter()
+                .any(|a| a.trial.is_some_and(|t| t.visits == 2))
+            {
+                let (state, agents) = sim.snapshot();
+                replay = Some(Sim::restore(state, agents).unwrap());
+            }
+            for &(event, actor, time, shadow) in &found {
+                verdicts += 1;
+                let e = sim.s.events.iter().find(|e| e.id == event).unwrap();
+                let Payload::Pastime { trial, .. } = &e.payload else {
+                    unreachable!()
+                };
+                println!(
+                    "seed {seed} day {} event {event} | {} | trial {} vs old {} | utility {} neural {} (score {:+}) | margin {:+} trust {:+} last {:+}",
+                    time / 1440,
+                    sim.s.data.people[actor].name,
+                    sim.s.data.hobby(e.payload_hobby()).name,
+                    sim.s.data.hobby(trial.previous).name,
+                    if shadow.utility_keeps {
+                        "keep"
+                    } else {
+                        "resume"
+                    },
+                    if shadow.neural_keeps() {
+                        "keep"
+                    } else {
+                        "resume"
+                    },
+                    shadow.neural_score,
+                    shadow.enjoyment_margin,
+                    shadow.trust,
+                    shadow.last_lift,
+                );
+                if shadow.utility_keeps == shadow.neural_keeps() {
+                    continue;
+                }
+                disagree += 1;
+                // A trial can also close across midnight from one visit at
+                // the tick start; those verdicts have no clean save to fork.
+                let Some(save) = before.as_ref().filter(|_| forks < 6) else {
+                    continue;
+                };
+                forks += 1;
+                let neural_hobby = if shadow.neural_keeps() {
+                    e.payload_hobby()
+                } else {
+                    trial.previous
+                };
+                watch_fork(save, seed, event, actor, neural_hobby, WATCH);
+            }
+        }
+        assert!(
+            replay.is_none() || parity > 0 || verdicts == 0,
+            "seed {seed} restored a save but compared no verdicts"
+        );
+        println!(
+            "seed {seed}: {verdicts} completed trials, {disagree} disagreements, {parity} verdicts matched after restore{}",
+            if replay.is_none() {
+                " (no save point reached)"
+            } else {
+                ""
+            }
+        );
+        total += verdicts;
+        disagreements += disagree;
+    }
+    println!(
+        "held-out total: {total} completed trials, {disagreements} disagreements, {forks} forked; scoring {:?} total, slowest call {:?}, sim stepping {:?}",
+        scoring, slowest, stepping
+    );
+    assert!(total > 0, "no completed pastime trials on any seed");
+}
+
+#[cfg(test)]
+impl Event {
+    fn payload_hobby(&self) -> Id {
+        match &self.payload {
+            Payload::Pastime { hobby, .. } => *hobby,
+            _ => unreachable!(),
+        }
+    }
+}
+
+/// Start two worlds from one save, step them hour by hour until the verdict
+/// lands, give the neural copy the other hobby, and compare two weeks of the
+/// resident's leisure, mood and later pastime choices.
+#[cfg(test)]
+fn watch_fork(
+    save: &(State, Vec<Agent>),
+    seed: u64,
+    verdict: u64,
+    actor: Id,
+    neural: Id,
+    watch: Minute,
+) {
+    let mut utility = Sim::restore(save.0.clone(), save.1.clone()).unwrap();
+    let mut neural_sim = Sim::restore(save.0.clone(), save.1.clone()).unwrap();
+    let mut end = None;
+    #[derive(Default, Debug)]
+    struct Watch {
+        sessions: usize,
+        hobby_sessions: usize,
+        mood: i64,
+        samples: i64,
+        later: Vec<String>,
+    }
+    let (mut a, mut b) = (Watch::default(), Watch::default());
+    let mut now = utility.s.clock.now;
+    loop {
+        now += 60;
+        let (pa, pb) = (utility.s.stats.events, neural_sim.s.stats.events);
+        utility.advance(now);
+        neural_sim.advance(now);
+        if end.is_none() {
+            if !utility.s.events.iter().any(|e| e.id == verdict) {
+                continue;
+            }
+            neural_sim.edit(actor).hobby = Some(neural);
+            end = Some(now + watch);
+            continue;
+        }
+        for (sim, w, prior) in [(&utility, &mut a, pa), (&neural_sim, &mut b, pb)] {
+            let current = sim.get(actor).hobby;
+            for e in sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.id > prior && e.actor == actor)
+            {
+                match (&e.kind[..], &e.payload) {
+                    ("leisure", Payload::Activity { hobby, .. }) => {
+                        w.sessions += 1;
+                        w.hobby_sessions += usize::from(*hobby == current);
+                    }
+                    (kind, Payload::Pastime { hobby, .. }) => {
+                        w.later.push(format!(
+                            "day {} {kind} {}",
+                            e.time / 1440,
+                            sim.s.data.hobby(*hobby).name
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            w.mood += i64::from(sim.get(actor).mood);
+            w.samples += 1;
+        }
+        if now >= end.unwrap() {
+            break;
+        }
+    }
+    let name = &utility.s.data.people[actor].name;
+    for (label, w) in [("utility", &a), ("neural", &b)] {
+        println!(
+            "  fork seed {seed} event {verdict} {name} [{label}]: {} leisure sessions ({} in held hobby), mean mood {}, later pastime events {:?}",
+            w.sessions,
+            w.hobby_sessions,
+            w.mood / w.samples.max(1),
+            w.later,
+        );
+    }
+}

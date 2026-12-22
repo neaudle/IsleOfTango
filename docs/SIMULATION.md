@@ -61,3 +61,12 @@ The report can't schedule activities, change a route, or make a resident
 keep a hobby. Before changing the game, test whether its suggestions lead to
 believable behavior on seeds you haven't used to tune it, and check that
 saves and replays still agree.
+
+The test `pastimes::pastime_shadow_held_out_seeds` in `sim_core` does that
+check. It runs seed 42 and four held-out seeds, prints every completed trial
+with both verdicts, and checks that a world restored from a save reaches the
+same verdicts. For each disagreement it starts two copies from one save, gives
+one copy the other hobby right after the verdict, and prints two weeks of that
+resident's leisure sessions, mood and later hobby trials in each copy. It also
+times the scorer. The live rule stays the utility rule unless those forks show
+a clearly more believable outcome.
