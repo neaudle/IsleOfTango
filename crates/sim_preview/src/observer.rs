@@ -1429,6 +1429,69 @@ mod tests {
     }
 
     #[test]
+    fn news_boat_assist_live_follows_launch_and_then_frames_breakdown() {
+        use crate::navigation::Destination;
+
+        // Use the same seed-42 breakdown as Preview's --boat-assist.
+        let mut sim = sim_core::Sim::boat_assist_scene(false);
+        let start = Frame::read(&sim, 0).minute;
+        for minute in start..start + 1440 {
+            sim.advance(minute);
+            let frame = Frame::read(&sim, 0);
+            let Some(event) = news::stories(&frame.events)
+                .into_iter()
+                .map(|(_, event)| event)
+                .find(|event| event.system == "boat-assist" && event.kind == "launched")
+            else {
+                continue;
+            };
+            let Payload::BoatAssist {
+                water,
+                occupant,
+                helper: Some(helper),
+                craft: Some(_),
+                ..
+            } = event.payload
+            else {
+                panic!("the launch must identify the breakdown and the crew");
+            };
+
+            let d = &sim.state().data;
+            let water_name = &d.rooms[water].name;
+            assert_eq!(d.rooms[water].key, "sea-south-shoals");
+            assert_eq!(d.people[helper].name, "Min Wu");
+            assert_eq!(d.people[occupant].name, "Tess Pike");
+            assert_ne!(frame.poses[helper].room, water);
+
+            let angles = news::angles(d, &frame, event);
+            assert!(angles.live);
+            assert_eq!(angles.now, Some(helper));
+            assert_eq!(angles.then, Some(water));
+
+            let live = Shown::of(d, &frame, event, Angle::Now(angles.now.unwrap()));
+            assert!(matches!(live.destination(), Destination::Follow(who, _) if who == helper));
+            let (title, lines) = live.lines(d, &frame);
+            assert!(title.starts_with("Live · Min Wu "), "{title}");
+            assert_eq!(
+                lines,
+                vec![format!(
+                    "Showing the response, away from {water_name} where it began: {}.",
+                    story_time(event.time, frame.minute)
+                )]
+            );
+
+            let then = Shown::of(d, &frame, event, Angle::Then(angles.then.unwrap()));
+            assert!(matches!(then.destination(), Destination::Room(room, _) if room == water));
+            let (title, lines) = then.lines(d, &frame);
+            assert!(title.starts_with("Then · where it happened"));
+            assert!(lines[0].starts_with(water_name.as_str()));
+            println!("Boat-assist launch in News at minute {}", frame.minute);
+            return;
+        }
+        panic!("the seed-42 breakdown never showed a launch in News");
+    }
+
+    #[test]
     fn news_story_without_a_surviving_person_or_place_offers_nothing_to_show() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         let frame = Frame::read(&sim, 0);
