@@ -55,6 +55,7 @@ def load_image():
 
 SCENES = {
     "construction-inspect": (42, 490, ["--construction", "ready", "--capture-town", "260.125", "430", "56"], "town.png"),
+    "construction-requested": (42, 0, ["--construction", "requested", "--capture-town", "260.125", "430", "56"], "town.png"),
     "construction-staged": (42, 0, ["--construction", "unloading", "--capture-town", "260.125", "430", "56"], "town.png"),
     "construction-frame": (42, 0, ["--construction", "frame", "--capture-town", "260.125", "430", "56"], "town.png"),
     "construction-open": (42, 0, ["--construction", "open", "--capture-town", "260.125", "430", "56"], "town.png"),

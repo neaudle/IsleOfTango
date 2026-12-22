@@ -96,6 +96,11 @@ impl Sim {
         s.validate_object_identities()?;
         s.validate_inventories(&agents)?;
         Self::validate_cart_assembly(&s)?;
+        if s.yard_shelter_demand
+            .is_some_and(|(i, day)| i >= agents.len() || day > s.clock.now / 1440)
+        {
+            return Err("invalid yard shelter demand".into());
+        }
         if s.construction
             .as_ref()
             .is_some_and(|project| !project.valid(d, &agents, s.clock.now))

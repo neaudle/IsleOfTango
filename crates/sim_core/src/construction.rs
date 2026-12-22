@@ -46,6 +46,8 @@ pub(crate) struct Project {
     // and the roof incorporates the sailcloth, each only on completion.
     staged_kg: [usize; 2],
     shift: Option<(Id, Minute)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requester: Option<Id>,
 }
 
 impl Project {
@@ -64,6 +66,7 @@ impl Project {
             stage: BuildStage::Inspect,
             staged_kg: [0; 2],
             shift: None,
+            requester: None,
         })
     }
 
@@ -97,6 +100,7 @@ impl Project {
                 .rooms
                 .get(self.room)
                 .is_some_and(|r| r.key == "reach-hall-yard")
+            && self.requester.is_none_or(|i| i < agents.len())
             && self.crew[0] != self.crew[1]
             && self.crew.iter().all(|&i| i < agents.len())
             && self
@@ -119,6 +123,7 @@ impl Project {
 #[derive(Clone, Copy, Debug)]
 pub struct ConstructionView {
     pub room: Id,
+    pub requester: Option<Id>,
     pub crew: [Id; 2],
     pub lead: Id,
     pub worker: Option<Id>,
@@ -129,6 +134,56 @@ pub struct ConstructionView {
 }
 
 impl Sim {
+    pub(super) fn observe_yard_shelter_shortfall(&mut self, i: Id, room: Id) {
+        if self.s.construction.is_some()
+            || self.s.data.rooms[room].key != "reach-hall-yard"
+            || self.s.data.people[i].machine.is_some()
+        {
+            return;
+        }
+        let day = self.s.clock.now / 1440;
+        let Some((first, first_day)) = self.s.yard_shelter_demand else {
+            self.s.yard_shelter_demand = Some((i, day));
+            return;
+        };
+        if first == i || first_day >= day {
+            return;
+        }
+        let Some(mut project) = Project::hall_yard(&self.s.data) else {
+            return;
+        };
+        if !project
+            .crew
+            .iter()
+            .any(|&worker| self.eligible_builder(worker))
+            || project
+                .resources
+                .into_iter()
+                .zip(MATERIALS)
+                .any(|(resource, (_, kg))| self.construction_available(resource) < kg)
+        {
+            return;
+        }
+        project.requester = Some(i);
+        self.s.construction = Some(project);
+        self.s.yard_shelter_demand = None;
+        self.log(
+            i,
+            "construction",
+            "requested",
+            None,
+            format!("{} asked for a roof over the Hall yard after getting wet there. {} had also spent a visit in the rain",
+                self.s.data.people[i].name, self.s.data.people[first].name),
+            Payload::Activity {
+                act: Personal,
+                object: None,
+                hobby: None,
+                precip: true,
+            },
+            vec![],
+        );
+    }
+
     pub fn construction_scene(seed: u64, missing_canvas: bool) -> Self {
         let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
         let project = Project::hall_yard(&state.data).expect("Hall yard construction commission");
@@ -229,6 +284,7 @@ impl Sim {
         let project = self.s.construction.as_ref()?;
         Some(ConstructionView {
             room: project.room,
+            requester: project.requester,
             crew: project.crew,
             lead: project.lead(),
             worker: project.shift.map(|(i, _)| i),
@@ -475,6 +531,43 @@ fn hall_yard_stages_resume_once_and_missing_canvas_pauses() {
         let (state, agents) = serde_json::from_slice(&encoded).unwrap();
         Sim::restore(state, agents).unwrap()
     }
+
+    let mut ordinary = Sim::new(42, ISLAND);
+    let candidate = Project::hall_yard(&ordinary.s.data).unwrap();
+    let [first, second] = candidate.crew;
+    let [_, canvas] = candidate.resources;
+    for (resource, (_, kg)) in candidate.resources.into_iter().zip(MATERIALS) {
+        ordinary.s.resources[resource].stored = kg + ordinary.s.data.resources[resource].daily_use;
+    }
+    ordinary.edit(first).hunger = 0;
+    ordinary.edit(first).fatigue = 0;
+    assert!(ordinary.construction_view().is_none());
+    ordinary.observe_yard_shelter_shortfall(first, candidate.room);
+    ordinary.observe_yard_shelter_shortfall(second, candidate.room);
+    assert!(ordinary.construction_view().is_none());
+    let mut ordinary = round_trip(&ordinary);
+    ordinary.s.clock.now = 1440;
+    let stocked_canvas = ordinary.s.resources[canvas].stored;
+    ordinary.s.resources[canvas].stored = 0;
+    ordinary.observe_yard_shelter_shortfall(second, candidate.room);
+    assert!(ordinary.construction_view().is_none());
+    ordinary.s.resources[canvas].stored = stocked_canvas;
+    ordinary.observe_yard_shelter_shortfall(second, candidate.room);
+    ordinary.observe_yard_shelter_shortfall(second, candidate.room);
+    assert_eq!(
+        ordinary.construction_view().unwrap().requester,
+        Some(second)
+    );
+    assert_eq!(ordinary.s.resources[canvas].stored, stocked_canvas);
+    assert_eq!(
+        ordinary
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "construction" && e.kind == "requested")
+            .count(),
+        1
+    );
 
     let (mut state, mut agents) = Sim::construction_scene(42, false).snapshot();
     let project = state.construction.as_mut().unwrap();

@@ -661,9 +661,8 @@ impl Sim {
                 surfaces: vec![],
                 road_rides: RoadRide::opening(&data),
                 cart_assembly: None,
-                construction: (n == ISLAND)
-                    .then(|| construction::Project::hall_yard(&data))
-                    .flatten(),
+                construction: None,
+                yard_shelter_demand: None,
                 cart_batch: None,
                 cart_freight: None,
                 resources: data

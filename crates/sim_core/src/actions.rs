@@ -159,7 +159,13 @@ impl Sim {
         let parked = self.release_road_ride(i, Some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
         let rain = exposed && (self.weather().precip || self.weather_at(start).precip);
-        let wet = rain && !self.wearing_raincoat(i) && self.open_umbrella(i).is_none();
+        let wet = rain
+            && (act == Travel || !self.construction_shelters(to))
+            && !self.wearing_raincoat(i)
+            && self.open_umbrella(i).is_none();
+        if act == Personal && wet && d >= 30 {
+            self.observe_yard_shelter_shortfall(i, to);
+        }
         self.stow_umbrella(i, to);
         self.finish_gangway_task(i);
         if act == Travel {

@@ -8,10 +8,10 @@ use sim_core::{Act, BuildStage, ConstructionView};
 /// needed so its local -Z (the back) points away from the room the yard opens
 /// onto. A yard with a loft keeps the stair yaw of 0, which can put its -Z on
 /// the market walk side, where the road comes in.
-fn yaw(data: &sim_core::Content, site: ConstructionView) -> f32 {
-    let room = &data.rooms[site.room];
+fn yaw(data: &sim_core::Content, id: usize) -> f32 {
+    let room = &data.rooms[id];
     let walk = &data.rooms[room.parent];
-    let yaw = data.yaw(site.room) as f32;
+    let yaw = data.yaw(id) as f32;
     let toward = Vec3::new((walk.x - room.x) as f32, 0., (walk.y - room.y) as f32);
     if (Quat::from_rotation_y(yaw) * Vec3::NEG_Z).dot(toward) > 0. {
         yaw + std::f32::consts::PI
@@ -20,17 +20,21 @@ fn yaw(data: &sim_core::Content, site: ConstructionView) -> f32 {
     }
 }
 
-fn facing(data: &sim_core::Content, site: ConstructionView) -> Quat {
-    Quat::from_rotation_y(yaw(data, site))
+fn facing(data: &sim_core::Content, room: usize) -> Quat {
+    Quat::from_rotation_y(yaw(data, room))
 }
 
 /// The shelter stands 9 m in from the back edge of its yard, away from the
 /// market walk, so it follows the authored yard depth instead of a fixed
 /// offset and leaves the road's entrance onto the yard open.
 pub fn center(data: &sim_core::Content, site: ConstructionView) -> Vec3 {
-    let room = &data.rooms[site.room];
+    site_center(data, site.room)
+}
+
+fn site_center(data: &sim_core::Content, id: usize) -> Vec3 {
+    let room = &data.rooms[id];
     let back = room.depth as f32 / 2. - 9.;
-    scene::center(room) + facing(data, site) * Vec3::new(0., 0., -back)
+    scene::center(room) + facing(data, id) * Vec3::new(0., 0., -back)
 }
 
 pub fn frame(view: &mut View, feed: &Feed, site: ConstructionView) {
@@ -39,21 +43,27 @@ pub fn frame(view: &mut View, feed: &Feed, site: ConstructionView) {
     view.span = 56.;
     view.zoom = view.span;
     view.tilt = 0.46;
-    view.yaw = yaw(&feed.data, site) + std::f32::consts::PI - 0.35;
+    view.yaw = yaw(&feed.data, site.room) + std::f32::consts::PI - 0.35;
 }
 
 /// Observe existing decisions in a fresh island. The capture stops only
 /// once the requested activity is in progress.
 pub fn observe(seed: u64, moment: &str) -> Feed {
     assert!(
-        matches!(moment, "unloading" | "frame" | "open" | "rain"),
+        matches!(
+            moment,
+            "requested" | "unloading" | "frame" | "open" | "rain"
+        ),
         "unknown construction moment: {moment}"
     );
     let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
     for minute in (sim_core::CONSTRUCTION_START..21 * 1440).step_by(5) {
         sim.advance(minute);
-        let site = sim.construction_view().expect("Hall yard commission");
+        let Some(site) = sim.construction_view() else {
+            continue;
+        };
         let observed = match moment {
+            "requested" => site.requester.is_some() && site.stage == BuildStage::Inspect,
             "unloading" => site.unloading.is_some(),
             "frame" => site.stage == BuildStage::Frame && site.worker.is_some(),
             "open" => site.stage == BuildStage::Open,
@@ -107,12 +117,17 @@ pub fn build(
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
-    let Some(site) = feed.view.construction else {
+    let Some(id) = feed
+        .data
+        .rooms
+        .iter()
+        .position(|room| room.key == "reach-hall-yard")
+    else {
         return;
     };
-    let room = &feed.data.rooms[site.room];
-    let origin = center(&feed.data, site);
-    let facing = facing(&feed.data, site);
+    let room = &feed.data.rooms[id];
+    let origin = site_center(&feed.data, id);
+    let facing = facing(&feed.data, id);
     let half_width = room.width as f32 * 0.29;
     let half_depth = 5.;
     let cube = meshes.add(Cuboid::default());
@@ -122,7 +137,10 @@ pub fn build(
     let braces = materials.add(color(0x684d36));
     let canvas = materials.add(color(0x537f78));
     let mut block = |part: SiteProp, material: &Handle<StandardMaterial>, at, size, pitch| {
-        let visible = part.visible(site);
+        let visible = feed
+            .view
+            .construction
+            .is_some_and(|site| part.visible(site));
         commands.spawn((
             part,
             Mesh3d(cube.clone()),
@@ -210,7 +228,7 @@ pub fn station(data: &sim_core::Content, site: ConstructionView) -> Option<(Vec3
         BuildStage::Finish => (8.9, -4.5, Vec3::X),
         BuildStage::Open => return None,
     };
-    let facing = facing(data, site);
+    let facing = facing(data, site.room);
     let at = center(data, site) + facing * Vec3::new(x, 0., z);
     let toward = facing * toward;
     let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
@@ -234,7 +252,7 @@ pub fn visitor(feed: &Feed, i: usize) -> Option<Vec3> {
     }
     let slot = poses[..i].iter().filter(|a| visiting(a)).count();
     let offset = Vec3::new((slot % 8) as f32 * 2.1 - 7.35, 0., (slot / 8) as f32 - 3.5);
-    Some(center(&feed.data, site) + facing(&feed.data, site) * offset)
+    Some(center(&feed.data, site) + facing(&feed.data, site.room) * offset)
 }
 
 pub fn show(feed: Res<Feed>, mut props: Query<(&SiteProp, &mut Visibility)>) {
@@ -268,6 +286,12 @@ pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Resul
         .collapsible(false)
         .show(contexts.ctx_mut()?, |ui| {
             ui.label(format!("Reach building crew · {} and {}", crew[0], crew[1]));
+            if let Some(i) = site.requester {
+                ui.label(format!(
+                    "{} asked for cover after a wet visit.",
+                    feed.data.people[i].name
+                ));
+            }
             if let Some(i) = site.unloading {
                 ui.strong(format!("{} is unloading", feed.data.people[i].name));
             } else if site.missing_kg != [0; 2] {
@@ -291,7 +315,19 @@ pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Resul
                     site.staged_kg[0], site.staged_kg[1],
                 ));
             } else if site.stage == BuildStage::Open {
-                ui.label("The yard is covered for visitors.");
+                let visitors = feed
+                    .view
+                    .poses
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| visitor(&feed, *i).is_some())
+                    .map(|(i, _)| feed.data.people[i].name.as_str())
+                    .collect::<Vec<_>>();
+                if visitors.is_empty() {
+                    ui.label("The yard is covered for visitors.");
+                } else {
+                    ui.label(format!("Out of the rain · {}", visitors.join(", ")));
+                }
             }
         });
     Ok(())

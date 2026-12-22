@@ -1160,6 +1160,8 @@ pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) construction: Option<crate::construction::Project>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) yard_shelter_demand: Option<(Id, Minute)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) cart_batch: Option<crate::cart_assembly::CartBatch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) cart_freight: Option<crate::cart_assembly::Commission>,
