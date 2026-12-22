@@ -213,6 +213,9 @@ Playtest flags (drive this window from a harness; ordinary Preview only):
     --playtest-build SHA     required: the full commit this binary was built from
                              (ISLE_BUILD_COMMIT); scene and capture flags are refused
 
+  --isolated-playtester-v1 MAILBOX BUILD_SHA
+                             open ordinary Preview for a private Runner playtest
+
 Benchmark flags (measure, save target/frame-bench-rN.json and exit; use a release build):
   --frame-bench              warm the harbour, then time frames paused, at 20x and at Max
     --frame-bench-matrix     also the crowded cafe, the whole island and Follow+News
@@ -310,6 +313,7 @@ mod tests {
             include_str!("streams.rs"),
             include_str!("frame_bench.rs"),
             include_str!("playtest.rs"),
+            include_str!("playtest/mailbox.rs"),
         ];
         let mut flags = Vec::new();
         for src in sources {

@@ -214,7 +214,22 @@ impl View {
 }
 fn main() {
     frame_bench::mark_launch();
-    let given: Vec<String> = std::env::args().skip(1).collect();
+    let mut given: Vec<String> = std::env::args().skip(1).collect();
+    let isolated = playtest::mailbox::launch(
+        &given,
+        option_env!("ISLE_BUILD_COMMIT").or(option_env!("ISLE_CHECKOUT_COMMIT")),
+    )
+    .unwrap_or_else(|why| {
+        eprintln!("{why}");
+        std::process::exit(2);
+    });
+    let (mailbox_session, mailbox) = match isolated {
+        Some((session, mailbox)) => {
+            given.clear();
+            (Some(session), Some(mailbox))
+        }
+        None => (None, None),
+    };
     let harbor_story_capture = arg_after(&given, "--capture-harbor-story");
     let boat_scene = given.iter().find(|s| {
         matches!(
@@ -261,7 +276,8 @@ fn main() {
         .unwrap_or_else(|why| {
             eprintln!("{why}");
             std::process::exit(2);
-        });
+        })
+        .or(mailbox_session);
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
     let crowd_scene = arg_after(&given, "--movement-crowd");
@@ -330,6 +346,7 @@ fn main() {
                 None => format!("Tango / Island survey - Seed {seed}"),
             },
             resolution: resolution.into(),
+            focused: mailbox.is_none(),
             present_mode: frame_bench::present_mode(&given),
             ..default()
         }),
@@ -1056,7 +1073,7 @@ fn main() {
         );
     let playtesting = playtest.is_some();
     if let Some(session) = playtest {
-        app.insert_resource(playtest::Link::start(session))
+        app.insert_resource(playtest::Link::start(session, mailbox))
             .add_systems(Update, playtest::drive.after(control));
     }
     app.insert_resource(feed)

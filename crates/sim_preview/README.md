@@ -19,3 +19,15 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 | App wiring, options, look | `args.rs`, `style.rs` | `speed_keys.rs`, `feedback.rs`, `main.rs`, `scene.rs`, `panel.rs` (large; search them, don't read them whole) |
 
 Tests in `incidents/` are in the library (`--lib`). Tests in every other module are in the binary (`--bin sim_preview`).
+
+Runner opens a private playtest with `--isolated-playtester-v1 MAILBOX BUILD_SHA`.
+It starts at the ordinary default opening and uses the same controls as the stdin
+harness. The mailbox receives numbered replies and game-only PNGs. A response
+appears after its PNGs are complete. Removing the mailbox closes the window.
+The stdin harness remains available for local scripted captures.
+
+For exact-build Validation, use Runner's `preview_playtest.open_preview` on an
+idle Mac and exchange actions through its `Mailbox`. Retain the published SHA
+and the ordered opening, orient, Find or follow, and 1x or MAX observations.
+Check that an unsupported action returns unavailable and a mismatched launch
+SHA fails. Keep the run bounded and skip the model review.

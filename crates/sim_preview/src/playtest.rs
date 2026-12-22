@@ -24,6 +24,8 @@
 //! the same), `staged` (scripted framing a viewer cannot reach) or `observe`
 //! (reads or waits without changing anything).
 
+pub mod mailbox;
+
 use crate::{
     View,
     bridge::{Cmd, Feed},
@@ -212,6 +214,8 @@ pub enum Routine {
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Command {
     State,
+    #[serde(skip)]
+    WatchNow,
     Routines,
     Find {
         query: String,
@@ -583,6 +587,7 @@ pub fn origin(command: &Command) -> &'static str {
 fn name(command: &Command) -> &'static str {
     match command {
         Command::State => "state",
+        Command::WatchNow => "watch-now",
         Command::Routines => "routines",
         Command::Find { .. } => "find",
         Command::Inspect { .. } => "inspect",
@@ -631,6 +636,7 @@ enum Hold {
 #[derive(Resource)]
 pub struct Link {
     session: Session,
+    mailbox: Option<mailbox::Mailbox>,
     input: Mutex<mpsc::Receiver<Option<String>>>,
     queue: VecDeque<Result<(u64, Vec<Command>), Reject>>,
     job: Option<Job>,
@@ -647,25 +653,28 @@ pub struct Link {
 
 impl Link {
     /// Starts the stdin reader and the session's lifetime limit.
-    pub fn start(session: Session) -> Self {
+    pub fn start(session: Session, mailbox: Option<mailbox::Mailbox>) -> Self {
         let (send, input) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in std::io::stdin().lock().lines() {
-                let Ok(line) = line else { break };
-                if send.send(Some(line)).is_err() {
-                    return;
+        if mailbox.is_none() {
+            std::thread::spawn(move || {
+                for line in std::io::stdin().lock().lines() {
+                    let Ok(line) = line else { break };
+                    if send.send(Some(line)).is_err() {
+                        return;
+                    }
                 }
-            }
-            // The harness closed its end: leave as if it had asked.
-            let _ = send.send(None);
-        });
+                // The harness closed its end: leave as if it had asked.
+                let _ = send.send(None);
+            });
+            let _ = std::fs::create_dir_all(session.folder());
+        }
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_secs(SESSION_LIMIT_SECS));
             eprintln!("Playtest session ran past {SESSION_LIMIT_SECS} seconds; ending it.");
             std::process::exit(2);
         });
-        let _ = std::fs::create_dir_all(session.folder());
         Self {
+            mailbox,
             session,
             input: Mutex::new(input),
             queue: VecDeque::new(),
@@ -680,7 +689,11 @@ impl Link {
         }
     }
 
-    fn send(&self, reply: &Value) {
+    fn send(&mut self, reply: &Value) {
+        if let Some(mailbox) = &mut self.mailbox {
+            mailbox.reply(&self.session.build, reply);
+            return;
+        }
         let text = reply.to_string();
         println!("{REPLY_PREFIX}{text}");
         let _ = std::io::stdout().flush();
@@ -844,7 +857,30 @@ pub(crate) fn drive(
         }
         return;
     }
-    if !link.announced {
+    if let Some(mailbox) = &mut link.mailbox {
+        if !mailbox
+            .root
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_dir())
+        {
+            exit.write(AppExit::Success);
+            return;
+        }
+        if !link.announced {
+            link.announced = true;
+            link.queue.push_back(Ok((0, mailbox.opening())));
+        } else if link.job.is_none() {
+            match mailbox.poll(&link.session.build, v.selected, flight.active()) {
+                Ok(Some(job)) => link.queue.push_back(Ok(job)),
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!("Playtest mailbox: {error}");
+                    exit.write(AppExit::Error(std::num::NonZeroU8::MIN));
+                    return;
+                }
+            }
+        }
+    } else if !link.announced {
         link.announced = true;
         let s = state(link, &feed, v, watch, staged.as_ref(), camera.translation);
         link.send(&json!({"ready": true, "routines": catalog(), "state": s}));
@@ -1040,6 +1076,18 @@ fn run(
         Command::State => {
             moved = false;
             Ok(state(link, feed, v, watch, staged.as_ref(), eye))
+        }
+        Command::WatchNow => {
+            let target = crate::observer::watch_now::first(feed)
+                .ok_or("There is nothing to watch right now.")?;
+            navigation::go(
+                v,
+                feed,
+                watch,
+                crate::finder::destination(target, crate::finder::Action::Follow),
+                Source::WatchActivity,
+            );
+            Ok(json!({"target": target_id(target)}))
         }
         Command::Routines => {
             moved = false;
@@ -1362,6 +1410,16 @@ fn shoot(
     name: &str,
 ) -> Value {
     link.shots += 1;
+    if let Some(mailbox) = &link.mailbox {
+        let sample = 1 + link.job.as_ref().map_or(0, |job| {
+            job.results
+                .iter()
+                .filter(|step| step["do"] == "capture")
+                .count()
+        });
+        mailbox.capture(commands, sample);
+        return json!({"sample": sample});
+    }
     let file = format!("{}/{:03}-{name}.png", link.session.folder(), link.shots);
     commands
         .spawn(Screenshot::primary_window())

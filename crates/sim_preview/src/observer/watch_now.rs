@@ -7,8 +7,34 @@ use sim_core::{Act, Event, Payload};
 type StoryLink<'a> = ((bool, u8, u64), &'a Event, Target, usize);
 
 pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
-    let (d, frame) = (&feed.data, &feed.view);
     let mut next = None;
+    let mut empty = true;
+    visit(feed, |target, caption, hover| {
+        empty = false;
+        let mut link = ui.link(caption);
+        if let Some(hover) = hover {
+            link = link.on_hover_text(hover);
+        }
+        if link.clicked() {
+            next = Some(target);
+        }
+    });
+    if empty {
+        ui.weak("Nothing to watch here right now.");
+    }
+    next
+}
+
+pub(crate) fn first(feed: &Feed) -> Option<Target> {
+    let mut first = None;
+    visit(feed, |target, _, _| {
+        first.get_or_insert(target);
+    });
+    first
+}
+
+fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
+    let (d, frame) = (&feed.data, &feed.view);
     let mut rooms = Vec::new();
     let mut live_story: Option<StoryLink<'_>> = None;
     let mut recent_story: Option<StoryLink<'_>> = None;
@@ -53,9 +79,7 @@ pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
             }
             Target::Place(_) => news::sentence(d, event, &frame.vessels),
         };
-        if ui.link(format!("Live · {caption}")).clicked() {
-            next = Some(target);
-        }
+        row(target, format!("Live · {caption}"), None);
     }
 
     // Offer one of each activity, rotating among eligible subjects every half
@@ -106,30 +130,21 @@ pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
         } else {
             news::doing(d, frame, who)
         };
-        if ui
-            .push_id(who, |ui| {
-                ui.link(format!("Live · {} {doing}", d.people[who].name))
-            })
-            .inner
-            .clicked()
-        {
-            next = Some(Target::Resident(who));
-        }
+        row(
+            Target::Resident(who),
+            format!("Live · {} {doing}", d.people[who].name),
+            None,
+        );
     }
 
     if let Some((_, event, target, room)) =
         recent_story.filter(|(_, _, _, room)| !rooms.contains(room))
     {
         let caption = news::sentence(d, event, &frame.vessels);
-        if ui
-            .link(format!("Recent · {caption}"))
-            .on_hover_text(format!("See {} as it looks now", d.rooms[room].name))
-            .clicked()
-        {
-            next = Some(target);
-        }
-    } else if rooms.is_empty() {
-        ui.weak("Nothing to watch here right now.");
+        row(
+            target,
+            format!("Recent · {caption}"),
+            Some(format!("See {} as it looks now", d.rooms[room].name)),
+        );
     }
-    next
 }
