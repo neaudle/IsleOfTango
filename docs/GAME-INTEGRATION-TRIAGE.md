@@ -1,5 +1,14 @@
 # Game integration triage
 
+## Missed salt load verification
+
+Validation passed `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order`
+(`sim_core` library) on the pushed event-ring repair
+`79045531d2aa86e211a2461f4d69db075e24862d`. The focused run passed its one
+test in 6.58 seconds. It confirmed that the on-time Market completed a
+salt-counter shift after delivery and that the delayed Market resumed
+service after the original order was retried.
+
 ## Batch `65d6884b0ef9`: two new rows since `f4efe68555e1`
 
 The batch ran 21 executables: 819 passed and 23 failed. Twenty-one rows match
