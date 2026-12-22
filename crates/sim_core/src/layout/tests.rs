@@ -327,7 +327,8 @@ fn footprints_overlap(a: [[f64; 2]; 4], b: [[f64; 2]; 4]) -> bool {
 /// ground, and nobody lives far from the town centre.
 #[test]
 fn homes_line_streets() {
-    let d = Sim::new(42, VILLAGE).s.data;
+    let mut sim = Sim::new(42, VILLAGE);
+    let d = &sim.s.data;
     let towns: Vec<Id> = ["reach", "bay"]
         .iter()
         .map(|key| d.settlements.iter().position(|t| t.key == *key).unwrap())
@@ -371,13 +372,43 @@ fn homes_line_streets() {
     for (k, &a) in ground.iter().enumerate() {
         for &b in &ground[k + 1..] {
             assert!(
-                !footprints_overlap(footprint(&d, a), footprint(&d, b)),
+                !footprints_overlap(footprint(d, a), footprint(d, b)),
                 "{} overlaps {}",
                 d.rooms[a].key,
                 d.rooms[b].key
             );
         }
     }
+
+    let home = d.rooms.iter().position(|r| r.key == "reach-tern").unwrap();
+    let lane = d.rooms[home].parent;
+    assert_eq!(d.rooms[lane].key, "reach-tern-lane");
+    let harbor = d.rooms[lane].parent;
+    assert_eq!(d.rooms[harbor].key, "reach-harbor");
+    assert!(
+        d.approach(lane, harbor)
+            .iter()
+            .any(|&i| d.streets()[i].road)
+    );
+
+    let residents: Vec<_> = d
+        .people
+        .iter()
+        .enumerate()
+        .filter_map(|(i, person)| (person.home == home).then_some(i))
+        .collect();
+    let mut left_home = vec![false; residents.len()];
+    for minute in 1..=3 * 1440 {
+        sim.advance(minute);
+        for (away, &resident) in left_home.iter_mut().zip(&residents) {
+            if sim.get(resident).room != home {
+                *away = true;
+            } else if *away {
+                return;
+            }
+        }
+    }
+    panic!("no Tern resident left and returned home in three days");
 }
 
 #[test]
