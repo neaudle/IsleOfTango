@@ -580,11 +580,12 @@ impl Sim {
         }
         if let Some((peer, room, walk)) = self.harbor_story_partner(i) {
             out.provider = "harbor account";
+            // A friend may leave before the sailor gets another chance to tell them.
             out.add_walked(
                 Need::Company,
                 Talk,
                 room,
-                105 + cx.p.social / 4,
+                130 + cx.p.social / 4,
                 Some(peer),
                 "walk to tell a friend",
                 (walk / 4) as i32,

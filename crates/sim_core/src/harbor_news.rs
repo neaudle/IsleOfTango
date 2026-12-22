@@ -30,7 +30,6 @@ impl Sim {
         let venue = &self.s.data.rooms[room];
         venue.rule() == Entry::Public
             && !venue.private
-            && (venue.outdoor || self.s.data.index.counters[room].is_some())
             && self.s.data.district(room) == self.s.data.district(harbor)
     }
 
@@ -512,7 +511,9 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                             reports.insert(e.id, e);
                         }
                         Payload::Decision(plan) if plan.act == Talk => {
-                            story_walks += 1;
+                            if home.values().any(|&witness| witness == e.actor) {
+                                story_walks += 1;
+                            }
                         }
                         Payload::Decision(plan) if plan.act == MendBoat => {
                             for report in e.parents.iter().filter_map(|id| reports.get(id)) {
