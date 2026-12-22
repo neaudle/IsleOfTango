@@ -56,7 +56,7 @@ mod pastimes;
 mod persistence;
 mod population;
 mod potluck;
-pub use potluck::YardAftermath;
+pub use potluck::{SharedFavorite, YardAftermath};
 pub mod power;
 mod production;
 mod reservation;

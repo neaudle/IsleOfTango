@@ -1256,6 +1256,20 @@ pub fn ui(
                                 Source::Scene,
                             );
                         }
+                        if let Some(plate) = news::shared_plate(&f.events, e)
+                            && ui
+                                .small_button("The favourite they shared")
+                                .on_hover_text(plate.detail.as_str())
+                                .clicked()
+                        {
+                            navigation::go(
+                                v,
+                                &feed,
+                                &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::Event(plate.id)),
+                                Source::Scene,
+                            );
+                        }
                     if thread::can_open(e)
                         && ui
                             .small_button("Read the thread")

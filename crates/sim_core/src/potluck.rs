@@ -39,7 +39,42 @@ pub(super) struct Potlucks {
     /// the next morning to clear it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     aftermath: Option<Aftermath>,
+    /// Plates of a dish passed between two residents who both count it as
+    /// their favourite. Each one can shape a later bonfire invitation and
+    /// what either of them packs for it, until it goes stale.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) shared: Vec<SharedFavorite>,
 }
+
+/// A real plate of a dish both residents love, passed at a Hall yard supper.
+/// Only a portion that actually changed hands records one: a dish one of
+/// them merely likes, a cookout with nothing of it left, or an invitation
+/// declined leaves no such memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedFavorite {
+    pub cook: Id,
+    pub diner: Id,
+    pub dish: Id,
+    /// The "ate" event of the shared plate.
+    pub meal: u64,
+    pub day: Minute,
+}
+
+impl SharedFavorite {
+    /// The other one of the pair, if `i` is in it.
+    pub fn other(&self, i: Id) -> Option<Id> {
+        if self.cook == i {
+            Some(self.diner)
+        } else if self.diner == i {
+            Some(self.cook)
+        } else {
+            None
+        }
+    }
+}
+
+/// How many days a shared favourite stays a reason to ask someone first.
+const SHARED_DAYS: Minute = 14;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Aftermath {
@@ -186,6 +221,7 @@ impl Potlucks {
             && self.cohost.is_none()
             && self.drawn.is_none()
             && self.aftermath.is_none()
+            && self.shared.is_empty()
     }
 
     /// A host or co-op shift still has something to do about the last cookout.
@@ -217,6 +253,15 @@ impl Potlucks {
             return Err("invalid potluck favor".into());
         }
         let resident = |i: Id| data.people.get(i).is_some_and(|p| p.machine.is_none());
+        if self.shared.iter().any(|f| {
+            f.day > now / 1440
+                || f.cook == f.diner
+                || !resident(f.cook)
+                || !resident(f.diner)
+                || !data.items.get(f.dish).is_some_and(|i| i.category == "meal")
+        }) {
+            return Err("invalid shared favourite".into());
+        }
         if self.follow_up.is_some_and(|f| {
             f.day > now / 1440 || f.host == f.guest || !resident(f.host) || !resident(f.guest)
         }) || self
@@ -265,6 +310,35 @@ impl Potlucks {
 }
 
 impl Sim {
+    /// Favourite dishes the resident has shared a real plate of at the Hall
+    /// yard and still keeps in mind, newest first.
+    pub fn shared_favorites(&self, i: Id) -> impl Iterator<Item = &SharedFavorite> + '_ {
+        let day = self.s.clock.now / 1440;
+        self.s
+            .potluck
+            .shared
+            .iter()
+            .rev()
+            .filter(move |f| f.other(i).is_some() && f.day + SHARED_DAYS > day)
+    }
+
+    /// The newest shared favourite between the resident and anyone in `among`.
+    fn remembered_plate(&self, i: Id, among: &[Id]) -> Option<SharedFavorite> {
+        self.shared_favorites(i)
+            .find(|f| f.other(i).is_some_and(|j| among.contains(&j)))
+            .copied()
+    }
+
+    /// Keep the newest plate per pair, and forget stale ones.
+    fn keep_shared_favorite(&mut self, plate: SharedFavorite) {
+        let day = plate.day;
+        let pair = |f: &SharedFavorite| (f.cook.min(f.diner), f.cook.max(f.diner));
+        let key = pair(&plate);
+        let shared = &mut self.s.potluck.shared;
+        shared.retain(|f| pair(f) != key && f.day + SHARED_DAYS > day);
+        shared.push(plate);
+    }
+
     /// Portions in the resident's potluck basket, outside their everyday stock.
     pub fn potluck_portions(&self, i: Id) -> usize {
         self.s
@@ -877,25 +951,34 @@ impl Sim {
             {
                 continue;
             }
-            let mut neighbors: Vec<_> = locals
-                .iter()
-                .copied()
-                .filter(|&i| {
-                    self.s.data.people[i].home != home
-                        && a.bonds.get(&i).is_some_and(|b| {
-                            b.trust >= 2 && b.familiar >= 2 && b.feud.is_none() && b.rift.is_none()
-                        })
-                        && self
-                            .get(i)
-                            .bonds
-                            .get(&host)
-                            .is_some_and(|b| b.trust >= 0 && b.feud.is_none() && b.rift.is_none())
-                })
-                .collect();
+            // A neighbour the host shared a favourite plate with is asked
+            // even before trust has built up, and asked first. A quarrel
+            // since, or their own wariness of the host, still rules them out.
+            let partner = self
+                .remembered_plate(host, &locals)
+                .and_then(|f| f.other(host))
+                .filter(|&j| self.s.data.people[j].home != home);
+            let mut neighbors: Vec<_> =
+                locals
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        self.s.data.people[i].home != home
+                            && a.bonds.get(&i).is_some_and(|b| {
+                                (Some(i) == partner || b.trust >= 2 && b.familiar >= 2)
+                                    && b.feud.is_none()
+                                    && b.rift.is_none()
+                            })
+                            && self.get(i).bonds.get(&host).is_some_and(|b| {
+                                b.trust >= 0 && b.feud.is_none() && b.rift.is_none()
+                            })
+                    })
+                    .collect();
             if !neighbors.iter().any(|&i| !self.bonfire_duty(i)) {
                 continue;
             }
-            neighbors.sort_by_key(|i| (std::cmp::Reverse(a.bonds[i].trust), *i));
+            neighbors
+                .sort_by_key(|i| (Some(*i) != partner, std::cmp::Reverse(a.bonds[i].trust), *i));
             self.s.potluck.last_bonfire = Some(day);
             self.invite_potluck(day, venue, host, neighbors, true, None, None);
             return;
@@ -933,6 +1016,12 @@ impl Sim {
                 break;
             }
         }
+        // Only the bonfire host's own choice of whom to ask first follows a
+        // shared favourite (`propose_bonfire`), so only that invitation says so.
+        let remembered = guests
+            .get(1)
+            .filter(|_| bonfire && outage.is_none())
+            .and_then(|g| self.remembered_plate(organizer, &[g.resident]));
         let name = &self.s.data.people[organizer].name;
         let names = guests[1..]
             .iter()
@@ -945,8 +1034,16 @@ impl Sim {
                 "{name} noticed the café cold store losing power and invited {names} to share the food at the Hall yard before it spoils."
             )
         } else if bonfire {
+            let first = remembered.map_or(String::new(), |f| {
+                format!(
+                    " {name} asked {} first, remembering the {} they both love, shared at the Hall yard on day {}.",
+                    self.s.data.people[guests[1].resident].name,
+                    self.s.data.items[f.dish].name.to_lowercase(),
+                    f.day + 1
+                )
+            });
             format!(
-                "{name} invited {names} to an evening bonfire at the Hall yard around six, with food to share if they had some to spare."
+                "{name} invited {names} to an evening bonfire at the Hall yard around six, with food to share if they had some to spare.{first}"
             )
         } else if let Some((guest, _)) = cohost {
             let feast = self.feast_name(day);
@@ -976,6 +1073,7 @@ impl Sim {
                 .map(|(event, _)| event)
                 .into_iter()
                 .chain(cohost.map(|(_, asked)| asked))
+                .chain(remembered.map(|f| f.meal))
                 .collect(),
             detail,
         );
@@ -1104,6 +1202,7 @@ impl Sim {
             format!("{} cookout", self.feast_name(now / 1440))
         };
         if offer.is_none() && !arrived && should_pack {
+            let mut remembered: Option<SharedFavorite> = None;
             let a = self.get(i);
             if a.ill_until > now || a.hunger >= 380 || a.fatigue >= 900 {
                 return false;
@@ -1127,7 +1226,25 @@ impl Sim {
                 if here != home {
                     return self.potluck_walk(i, home);
                 }
-                let item = self.larder_meal(home).unwrap();
+                // Someone at this supper shares their favourite dish: they
+                // reach for it first, if the larder really has it.
+                let company: Vec<Id> = self
+                    .s
+                    .potluck
+                    .gathering
+                    .as_ref()
+                    .unwrap()
+                    .guests
+                    .iter()
+                    .map(|g| g.resident)
+                    .filter(|&j| j != i)
+                    .collect();
+                remembered = self.remembered_plate(i, &company);
+                let item = match remembered {
+                    Some(f) => self.larder_choice(home, Some(f.dish)),
+                    None => self.larder_meal(home),
+                }
+                .unwrap();
                 let portions = SHARE
                     .min(self.meals_ready(home) - 1)
                     .min(self.s.container_inventory[larder][item].count);
@@ -1158,15 +1275,34 @@ impl Sim {
                 portions,
                 arrival: None,
             });
+            let why = remembered.map_or(String::new(), |f| {
+                let other = &self.s.data.people[f.other(i).unwrap()].name;
+                let dish = self.s.data.items[f.dish].name.to_lowercase();
+                if f.dish == item {
+                    format!(" It is the {dish} {name} and {other} both love.")
+                } else if self.fresh_in(larder, f.dish) > 0 {
+                    // The larder's own order (a day-old dish first, a burnt
+                    // pot passed over) came before the liking.
+                    format!(
+                        " The {dish} {name} and {other} both love stayed in the larder this time."
+                    )
+                } else {
+                    format!(
+                        " There was no {dish}, the dish {name} and {other} both love, left in the larder to bring."
+                    )
+                }
+            });
             let volunteered = self.potluck_event(
                 i,
                 "volunteered",
                 Some(organizer).filter(|&j| j != i),
                 venue,
                 Some((item, portions)),
-                vec![invite],
+                std::iter::once(invite)
+                    .chain(remembered.map(|f| f.meal))
+                    .collect(),
                 format!(
-                    "{name} packed {portions} portions of {} from {source} for the {occasion}.",
+                    "{name} packed {portions} portions of {} from {source} for the {occasion}.{why}",
                     self.s.data.items[item].name
                 ),
             );
@@ -1391,11 +1527,22 @@ impl Sim {
         };
         offer.portions -= 1;
         let item = offer.item;
-        let food = &self.s.data.items[item];
-        let relief = food.hunger;
+        // Both must already count this dish as their favourite: a plate one
+        // of them merely tolerates is an ordinary supper, not a shared liking.
+        let both_love = cook != diner
+            && self.favorite_meal(cook) == Some(item)
+            && self.favorite_meal(diner) == Some(item);
+        let food = self.s.data.items[item].name.clone();
+        let relief = self.s.data.items[item].hunger;
         let detail = format!(
-            "{} shared {} with {} at the {occasion}.",
-            self.s.data.people[cook].name, food.name, self.s.data.people[diner].name
+            "{} shared {food} with {} at the {occasion}.{}",
+            self.s.data.people[cook].name,
+            self.s.data.people[diner].name,
+            if both_love {
+                " It is a favourite of both of them."
+            } else {
+                ""
+            }
         );
         self.edit(diner).hunger = (self.get(diner).hunger - relief).max(0);
         self.s.stats.item_used += 1;
@@ -1408,11 +1555,40 @@ impl Sim {
             vec![meal],
             detail,
         );
-        self.remember(
-            diner,
-            event,
-            format!("Shared the {occasion} at the Hall yard"),
-        );
+        if both_love {
+            let lower = food.to_lowercase();
+            let (c, d) = (
+                self.s.data.people[cook].name.clone(),
+                self.s.data.people[diner].name.clone(),
+            );
+            self.remember(
+                diner,
+                event,
+                format!("Shared {c}'s {lower} at the {occasion}; it is both our favourite"),
+            );
+            self.remember(
+                cook,
+                event,
+                format!("Passed the {lower} to {d} at the {occasion}; it is {d}'s favourite too"),
+            );
+            for who in [cook, diner] {
+                let a = self.edit(who);
+                a.emotion = (a.emotion + 15).clamp(-1000, 1000);
+            }
+            self.keep_shared_favorite(SharedFavorite {
+                cook,
+                diner,
+                dish: item,
+                meal: event,
+                day: self.s.clock.now / 1440,
+            });
+        } else {
+            self.remember(
+                diner,
+                event,
+                format!("Shared the {occasion} at the Hall yard"),
+            );
+        }
         self.bond_over(diner, cook, 1);
         self.edit(diner).bonds.get_mut(&cook).unwrap().cause = event;
         self.edit(cook).bonds.get_mut(&diner).unwrap().cause = event;
@@ -2145,6 +2321,208 @@ mod tests {
                 && e.system == "potluck"
                 && e.kind == "leftovers"
                 && matches!(e.payload, Payload::Potluck { item: Some(i), quantity: 1, .. } if i == dish)));
+        }
+    }
+
+    /// A plate of a dish both residents love is remembered by both; the same
+    /// supper with a dish only one of them loves is not. Later, the host asks
+    /// the neighbour they shared it with first, even before trust has built
+    /// up, and that neighbour packs the dish from real stock; without the
+    /// remembered plate the same neighbour is not asked at all.
+    #[test]
+    fn a_shared_favourite_plate_is_remembered_and_asks_its_partner_first() {
+        let mut probe = Sim::new(42, VILLAGE);
+        let day = 180 * 1440;
+        let start = day + BONFIRE_INVITE - 1;
+        let venue = crate::tests::room(&probe.s.data, "reach-hall-yard");
+        let reach = probe.s.data.district(venue);
+        let mut homes = BTreeSet::new();
+        let locals: Vec<_> = (0..probe.agents.len())
+            .filter(|&i| {
+                let p = &probe.s.data.people[i];
+                p.machine.is_none()
+                    && probe.s.data.district(p.home) == reach
+                    && probe
+                        .walk_estimate(i, p.home, venue)
+                        .is_some_and(|d| d <= 18)
+                    && homes.insert(p.home)
+            })
+            .take(3)
+            .collect();
+        let [host, guest, other] = locals[..] else {
+            panic!("three local households")
+        };
+        let (mut state, mut agents) = probe.snapshot();
+        state.clock.now = start;
+        let dish = state.data.item_id("fish-porridge").unwrap();
+        let platter = state.data.item_id("surf-and-turf-platter").unwrap();
+        for (i, a) in agents.iter_mut().enumerate() {
+            a.start = start;
+            a.end = day + 23 * 60;
+            a.hunger = if state.data.people[i].machine.is_some() {
+                0
+            } else {
+                400
+            };
+            a.task = None;
+            if locals.contains(&i) {
+                let home = state.data.people[i].home;
+                state.data.people[i].favorite_meal = None;
+                a.learned_favorite = None;
+                a.room = home;
+                a.target = home;
+                a.act = Wake;
+                a.end = start + 1;
+                a.hunger = 50;
+                a.fatigue = 0;
+                a.bonds.clear();
+                let larder = probe.larder(home).unwrap();
+                for slot in &mut state.container_inventory[larder] {
+                    slot.count = 0;
+                }
+                if i == host {
+                    state.container_inventory[larder][dish].count = 3;
+                }
+            }
+        }
+        state.seed = (0..1000)
+            .find(|&seed| {
+                probe.s.seed = seed;
+                probe.s.clock.now = start + 1;
+                let forecast = probe.forecast(110);
+                forecast.precip_chance_pct < 35
+                    && forecast.wind_peak_kmh < 35
+                    && forecast.celsius_low >= 8
+                    && (start + 1..day + SUPPER + 34).all(|t| {
+                        let weather = probe.weather_at(t);
+                        !weather.precip && weather.wind_kmh < 35
+                    })
+            })
+            .unwrap();
+        let bond = |trust, familiar| Bond {
+            trust,
+            familiar,
+            ..Default::default()
+        };
+        let pair = |agents: &mut [Agent], j: Id, b: Bond| {
+            agents[host].bonds.insert(j, b.clone());
+            agents[j].bonds.insert(host, b);
+        };
+
+        // The supper: the host's porridge passes to the guest.
+        for loves in [vec![host, guest], vec![guest]] {
+            let mut agents = agents.clone();
+            pair(&mut agents, guest, bond(5, 4));
+            for &i in &loves {
+                agents[i].learned_favorite = Some(dish);
+            }
+            let mut sim = Sim::restore(state.clone(), agents).unwrap();
+            sim.advance(day + SUPPER + 29);
+            let ate = sim
+                .s
+                .events
+                .iter()
+                .find(|e| {
+                    e.system == "potluck"
+                        && e.kind == "ate"
+                        && e.actor == guest
+                        && e.peer == Some(host)
+                        && matches!(e.payload, Payload::Potluck { item: Some(i), .. } if i == dish)
+                })
+                .expect("the guest ate the host's porridge");
+            let shared: Vec<_> = sim.shared_favorites(guest).copied().collect();
+            if loves.len() == 2 {
+                assert!(ate.detail.contains("favourite of both"), "{}", ate.detail);
+                assert_eq!(
+                    shared,
+                    vec![SharedFavorite {
+                        cook: host,
+                        diner: guest,
+                        dish,
+                        meal: ate.id,
+                        day: day / 1440,
+                    }]
+                );
+                assert!(sim.shared_favorites(host).next().is_some());
+            } else {
+                // Control: only the guest loves it, so it was just supper.
+                assert!(!ate.detail.contains("favourite"), "{}", ate.detail);
+                assert!(shared.is_empty());
+            }
+        }
+
+        // A later bonfire: the guest is barely known to the host, a third
+        // neighbour is well trusted. The guest keeps both porridge and a
+        // fuller platter at home.
+        let guest_larder = probe.larder(state.data.people[guest].home).unwrap();
+        // The most sociable local offers to host first; keep that the host,
+        // since the guest now has dishes and a reason of their own to host.
+        let social = state.data.people[host].social;
+        for i in [guest, other] {
+            let p = &mut state.data.people[i];
+            p.social = p.social.min(social.saturating_sub(1));
+        }
+        state.container_inventory[guest_larder][dish].count = 2;
+        state.container_inventory[guest_larder][platter].count = 2;
+        let mut agents = agents.clone();
+        pair(&mut agents, guest, bond(0, 1));
+        pair(&mut agents, other, bond(5, 4));
+        let names = &state.data.people;
+        for remembered in [false, true] {
+            let mut state = state.clone();
+            if remembered {
+                state.potluck.shared.push(SharedFavorite {
+                    cook: host,
+                    diner: guest,
+                    dish,
+                    meal: 1,
+                    day: day / 1440 - 3,
+                });
+            }
+            let mut sim = Sim::restore(state, agents.clone()).unwrap();
+            if !remembered {
+                // Left to itself the guest's larder offers the platter first.
+                assert_eq!(
+                    sim.larder_meal(sim.s.data.people[guest].home),
+                    Some(platter)
+                );
+            }
+            sim.advance(day + SUPPER + 29);
+            let invited = sim
+                .s
+                .events
+                .iter()
+                .find(|e| e.system == "potluck" && e.kind == "invited")
+                .expect("the host invites neighbours to a bonfire");
+            assert_eq!(invited.actor, host);
+            assert!(invited.detail.contains(&names[other].name));
+            if !remembered {
+                assert!(!invited.detail.contains(&names[guest].name));
+                assert!(!invited.parents.contains(&1));
+                continue;
+            }
+            assert!(
+                invited.detail.contains(&format!(
+                    "asked {} first, remembering the fish porridge",
+                    names[guest].name
+                )),
+                "{}",
+                invited.detail
+            );
+            assert!(invited.parents.contains(&1));
+            let packed = sim
+                .s
+                .events
+                .iter()
+                .find(|e| e.system == "potluck" && e.kind == "volunteered" && e.actor == guest)
+                .expect("the guest packs a dish from home");
+            assert!(
+                matches!(packed.payload, Payload::Potluck { item: Some(i), .. } if i == dish),
+                "{}",
+                packed.detail
+            );
+            assert!(packed.detail.contains("both love"), "{}", packed.detail);
+            assert!(packed.parents.contains(&1));
         }
     }
 

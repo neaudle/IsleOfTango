@@ -159,7 +159,7 @@ impl Sim {
     /// Never substitutes a preference for a portion that is not actually in
     /// stock, and never offers one that has gone off. A dish that has sat a
     /// day is eaten up before a favourite (`freshness.rs`).
-    fn larder_choice(&self, home: Id, preferred: Option<Id>) -> Option<Id> {
+    pub(super) fn larder_choice(&self, home: Id, preferred: Option<Id>) -> Option<Id> {
         let l = self.larder(home)?;
         self.s.container_inventory[l]
             .iter()

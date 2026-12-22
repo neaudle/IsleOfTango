@@ -258,6 +258,22 @@ pub(super) fn favor_origin<'a>(events: &'a [Event], choice: &Event) -> Option<&'
     })
 }
 
+/// The plate of a dish both residents love that a bonfire invitation
+/// remembers, while that supper is still in the feed. The sim links the
+/// invitation to the "ate" event of the shared plate as one of its causes.
+pub(super) fn shared_plate<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
+    if e.system != "potluck" || e.kind != "invited" {
+        return None;
+    }
+    e.parents.iter().find_map(|&id| {
+        events
+            .binary_search_by_key(&std::cmp::Reverse(id), |event| std::cmp::Reverse(event.id))
+            .ok()
+            .map(|index| &events[index])
+            .filter(|p| p.system == "potluck" && p.kind == "ate")
+    })
+}
+
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     stories_for(events, None, |_| false, 40)
 }
