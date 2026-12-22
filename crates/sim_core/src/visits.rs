@@ -85,6 +85,24 @@ impl Sim {
         !self.on_shift(i) && a.hunger < 280 && a.fatigue < 850 && a.ill_until <= self.s.clock.now
     }
 
+    /// Whether the resident's written shift keeps them at work at any point
+    /// in `from..to`. Friends know each other's hours: nobody sets out to
+    /// meet a host who will be at work when they arrive.
+    fn works_during(&self, i: Id, from: Minute, to: Minute) -> bool {
+        let data = &self.s.data;
+        let p = &data.people[i];
+        if p.born_at.is_some() || p.is_tourist() {
+            return false;
+        }
+        let (open, minutes) = data.work_schedule(i, false);
+        ((from / RETRY).saturating_sub(1)..=to / RETRY)
+            .filter(|day| day % 7 < 5)
+            .any(|day| {
+                let start = day * RETRY + open % RETRY;
+                start < to && from < start + minutes
+            })
+    }
+
     /// An agreed meeting takes precedence over discretionary plans once
     /// each participant finishes their current activity and is free to go.
     pub(super) fn weather_exchange_plan(&self, i: Id) -> Option<Plan> {
@@ -201,6 +219,7 @@ impl Sim {
                 && let Some(minutes) = self.walk_estimate(i, a.room, venue)
                 && minutes <= 150
                 && a.hunger + minutes as i32 + GREETING_MINUTES as i32 <= 320
+                && !self.works_during(host, now, now + minutes + GREETING_MINUTES)
             {
                 let trust = a.bonds.get(&host).map_or(0, |b| b.trust);
                 let score =
@@ -233,8 +252,9 @@ impl Sim {
                     .filter_map(|(host_minutes, venue)| {
                         let minutes = self.walk_estimate(i, a.room, venue)?;
                         (minutes <= 125
-                            && a.hunger + minutes as i32 + GREETING_MINUTES as i32 <= 320)
-                            .then_some((host_minutes, venue, minutes))
+                            && a.hunger + minutes as i32 + GREETING_MINUTES as i32 <= 320
+                            && !self.works_during(j, now, now + minutes + GREETING_MINUTES))
+                        .then_some((host_minutes, venue, minutes))
                     })
                     .min()?;
                 Some((bond.trust, std::cmp::Reverse(j), venue, minutes))
