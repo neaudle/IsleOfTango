@@ -2859,7 +2859,7 @@ fn capture(
             }
             v.aim = bench_learner
                 .and_then(|i| activity::station(&feed, i).map(|(at, _, _)| at))
-                .unwrap_or_else(|| center(&feed.data.rooms[j]));
+                .unwrap_or_else(|| room_cutaway::room_aim(&feed.data, j));
             if let Some(bed) = hydro_room {
                 v.selected = bed.keeper;
                 let _ = feed.input.try_send(Cmd::Select(bed.keeper));

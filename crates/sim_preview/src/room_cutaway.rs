@@ -53,3 +53,19 @@ pub(crate) fn divided_home(d: &Content, room: usize) -> Option<(usize, Vec<usize
     let annexes = d.home_annexes(hall);
     (!annexes.is_empty()).then_some((hall, annexes))
 }
+
+pub(crate) fn room_aim(d: &Content, room: usize) -> bevy::prelude::Vec3 {
+    let hall = d.household_room(room);
+    if d.rooms[hall].key == "light-cottage" {
+        let annexes = d.home_annexes(hall);
+        if !annexes.is_empty() {
+            let rear = annexes
+                .iter()
+                .map(|&j| center(&d.rooms[j]))
+                .sum::<bevy::prelude::Vec3>()
+                / annexes.len() as f32;
+            return center(&d.rooms[hall]).lerp(rear, 0.5);
+        }
+    }
+    center(&d.rooms[room])
+}

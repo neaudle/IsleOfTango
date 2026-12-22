@@ -942,9 +942,9 @@ pub(crate) fn open_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
 }
 
 pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32>) {
-    let Some(target) = feed.data.rooms.get(room) else {
+    if room >= feed.data.rooms.len() {
         return;
-    };
+    }
     v.ferry = None;
     v.room = Some(room);
     v.peek = None;
@@ -955,7 +955,7 @@ pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
             crate::construction::frame(v, feed, site);
             v.zoom = span;
         } else {
-            focus(v, center(target), span);
+            focus(v, room_cutaway::room_aim(&feed.data, room), span);
         }
     }
 }

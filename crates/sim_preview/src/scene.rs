@@ -1275,12 +1275,23 @@ pub fn setup(
             }
         }
         if !duplex {
+            let rear = if r.key == "light-cottage" {
+                d.home_annexes(j)
+                    .into_iter()
+                    .map(|room| d.rooms[room].depth as f32)
+                    .fold(0., f32::max)
+            } else {
+                0.
+            };
+            let l = l + rear;
             // A long ridge, with both slopes meeting the walls at the same height.
             let angle = role.pitch(r);
-            let ridge = h + role.rise(r);
+            let ridge = h + l / 2. * angle.tan();
             let run = l / 2. + 0.48;
             let slope = run / angle.cos();
-            let mut cover = |mesh, c, pos, rot, size| put(mesh, c, pos, rot, size, true, false);
+            let mut cover = |mesh, c, pos, rot, size| {
+                put(mesh, c, pos - Vec3::Z * (rear / 2.), rot, size, true, false)
+            };
             for side in [-1., 1.] {
                 cover(
                     &gable,
@@ -1721,7 +1732,7 @@ pub fn setup(
     commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
     let outerwear = mat(0xca7135);
     for j in 0..d.rooms.len() {
-        if !crate::interior::home_door(d, j) {
+        if !crate::interior::home_door(d, j) || interior::light_cottage_annex(&d.rooms[j].key) {
             continue;
         }
         let room = &d.rooms[j];

@@ -51,6 +51,20 @@ pub struct Wall {
     role: Role,
     door: Option<(f32, f32)>,
     pub authored_window: bool,
+    partition: bool,
+}
+
+pub(crate) fn light_cottage_annex(key: &str) -> bool {
+    matches!(key, "light-cottage-bedroom" | "light-cottage-bathroom")
+}
+
+// The annex doorway walls close the back of the hall. The bathroom's
+// side wall also divides the two annexes.
+fn wall_built(key: &str, side: usize) -> bool {
+    !matches!(
+        (key, side),
+        ("light-cottage", 2) | ("light-cottage-bedroom", 1)
+    )
 }
 
 pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
@@ -69,6 +83,8 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
             length: length as f32,
             role: Role::of(d, j),
             authored_window: false,
+            partition: (light_cottage_annex(&r.key) && i == 0)
+                || (r.key == "light-cottage-bathroom" && i == 3),
             door: (i == 0 && gap > 0.).then_some((r.door_x as f32, gap)),
         }
     })
@@ -106,6 +122,9 @@ impl Wall {
     /// Share positions and frame widths with the after-dark window lights.
     pub fn windows(&self) -> Vec<(f32, f32)> {
         let mut panes = Vec::new();
+        if self.partition {
+            return panes;
+        }
         for (mid, span) in self.runs() {
             let (spacing, max_width) = match self.role {
                 Role::Home => (4., 1.65),
@@ -287,7 +306,11 @@ pub fn build(
         let paint = Role::of(d, j).finishes(j).0;
         let open = open_station(d, j);
         let mut windows = Vec::new();
-        for mut wall in walls(d, j).into_iter().filter(|_| !open) {
+        for (_, mut wall) in walls(d, j)
+            .into_iter()
+            .enumerate()
+            .filter(|(side, _)| !open && wall_built(&r.key, *side))
+        {
             wall.authored_window = assets.is_some() && wall.role == Role::Home;
             let panes = if wall.authored_window {
                 wall.windows()
@@ -312,6 +335,15 @@ pub fn build(
                 r.z > 0.,
                 matches!(kind, furniture::Kind::Home(_)),
             );
+        }
+        if light_cottage_annex(&r.key) {
+            // Keep the jambs and threshold visible when the wall cuts away.
+            let z = size.y / 2.;
+            for side in [-1., 1.] {
+                room.add(TRIM, r.door_x as f32 + side * 1.5, 1.6, z, 0.18, 2.8, 0.46);
+            }
+            room.add(TRIM, r.door_x as f32, 3., z, 3.18, 0.18, 0.46);
+            room.add(TRIM, r.door_x as f32, FLOOR, z, 3., 0.06, 0.46);
         }
         let mut models = Vec::new();
         for piece in furniture::layout(kind, size) {
@@ -344,7 +376,7 @@ pub fn build(
                     ChildOf(wall),
                 ));
             }
-            if home_door(d, j) {
+            if home_door(d, j) && !light_cottage_annex(&r.key) {
                 // The model's step shifts its origin 0.27 m out from the jambs.
                 let at = Vec3::new(r.door_x as f32, 0., size.y / 2. + 0.27);
                 commands.spawn((
@@ -394,6 +426,24 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
     let mut parts = world.query::<(&Part, &Mesh3d, Option<&Children>)>();
     let meshes = world.resource::<Assets<Mesh>>();
     let d = &world.resource::<Feed>().data;
+    let hall = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "light-cottage")
+        .unwrap();
+    let annexes = d.home_annexes(hall);
+    assert_eq!(annexes.len(), 2);
+    for &annex in &annexes {
+        let threshold = crate::scene::world(d.door(annex).unwrap());
+        let local = facing(d, hall).inverse() * (threshold - center(&d.rooms[hall]));
+        assert!((local.z + d.rooms[hall].depth as f32 / 2.).abs() < 0.01);
+        assert!(local.x.abs() + door_width(d, annex) / 2. < d.rooms[hall].width as f32 / 2.);
+        assert!(
+            d.leg(hall, annex)
+                .points()
+                .contains(&d.door(annex).unwrap())
+        );
+    }
     let mut counts = vec![[0, 0]; d.rooms.len()];
     for (part, handle, children) in parts.iter(world) {
         let mesh = meshes.get(&handle.0).unwrap();
@@ -407,7 +457,7 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
         if part.wall {
             assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(Role::of(d, j).finishes(j).0));
             assert!(
-                children.is_some(),
+                children.is_some() || light_cottage_annex(&d.rooms[j].key),
                 "missing window lights on {}",
                 d.rooms[j].key
             );
@@ -435,7 +485,12 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
         if !r.outdoor && r.building != "outside" {
             assert_eq!(
                 counts[j],
-                if open_station(d, j) { [1, 0] } else { [1, 4] },
+                [
+                    1,
+                    (0..4)
+                        .filter(|&side| !open_station(d, j) && wall_built(&r.key, side))
+                        .count()
+                ],
                 "{}",
                 r.key
             );

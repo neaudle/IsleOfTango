@@ -8,6 +8,7 @@ width = 20.0
 depth = 14.0
 portal = "door"
 door_x = 0.0
+face = [27760.0, -4300.0]
 private = true
 x = 27760.0
 y = -4240.0
