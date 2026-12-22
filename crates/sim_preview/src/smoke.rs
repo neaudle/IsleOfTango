@@ -11,7 +11,10 @@ use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::Act;
 use std::collections::HashMap;
 
-const PUFFS: usize = 12;
+// Smoke is a quiet sign that a stove is in use, not a row of opaque beads
+// competing with the house silhouette. Keep the plume sparse and light.
+const PUFFS: usize = 8;
+const PUFF_ALPHA: [f32; 4] = [0.26, 0.19, 0.12, 0.06];
 const HEATING_BELOW: i32 = 16;
 const HOME_CHIMNEY: &str = "models/tango/home/home_chimney.glb#Scene0";
 const HOME_CHIMNEY_HEIGHT: f32 = 1.4;
@@ -56,7 +59,7 @@ pub fn build(
     let shades: Vec<_> = (0..4)
         .map(|b| {
             materials.add(StandardMaterial {
-                base_color: Color::srgba(0.86, 0.87, 0.9, 0.42 - b as f32 * 0.09),
+                base_color: Color::srgba(0.86, 0.87, 0.9, PUFF_ALPHA[b]),
                 // Lit, so the plume darkens with the evening instead of glowing.
                 perceptual_roughness: 1.,
                 alpha_mode: AlphaMode::Blend,
@@ -246,7 +249,7 @@ pub fn rise(
                 age * 9.,
                 wind.y * strength * age * age * 3. + wob,
             );
-        tr.scale = Vec3::splat(0.8 + age * 4.6);
+        tr.scale = Vec3::splat(0.55 + age * 2.95);
         let bucket = ((age * 4.) as usize).min(3);
         if bucket != puff.bucket {
             puff.bucket = bucket;

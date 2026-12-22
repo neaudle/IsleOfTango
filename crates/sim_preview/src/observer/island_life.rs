@@ -139,16 +139,12 @@ pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut
     let d = &feed.data;
     let mut open = true;
     let mut go = None;
-    let mut watch_now = None;
     let height = (ctx.content_rect().height() * 0.55).clamp(145., 460.);
     egui::Window::new("Island life")
         .open(&mut open)
         .default_pos([16., 112.])
         .default_width(440.)
         .show(ctx, |ui| {
-            ui.collapsing("What can I watch now?", |ui| {
-                watch_now = super::watch_now::links(ui, feed);
-            });
             ui.horizontal_wrapped(|ui| {
                 for section in Section::ALL {
                     ui.selectable_value(&mut overview.section, section, section.label());
@@ -228,16 +224,7 @@ pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut
                 });
         });
     watch.island_life.open = open;
-    if let Some(target) = watch_now {
-        use crate::navigation::{self, Source};
-        navigation::go(
-            v,
-            feed,
-            watch,
-            finder::destination(target, Action::Locate),
-            Source::WatchActivity,
-        );
-    } else if let Some(destination) = go {
+    if let Some(destination) = go {
         visit(watch, v, feed, destination);
     }
 }

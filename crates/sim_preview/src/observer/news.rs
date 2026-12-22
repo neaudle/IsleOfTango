@@ -494,6 +494,12 @@ fn stories_for(
             // The ridge line's side of a gale, so a repair meeting's choice can
             // be followed in News to the service it reopened first.
             ("transport", "line_down" | "works_dispatched" | "line_restored") => Highlights,
+            // Booking and taking the ordinary shuttle are routine travel
+            // progress, not island-wide headlines. Keep them in Around town;
+            // actual delays, turn-backs, incidents and people needing help
+            // remain Highlights. A normal arrival stays findable with arrivals.
+            ("air service", "booked" | "set off" | "boarded") => Local,
+            ("air service", "arrived") => Arrivals,
             ("air service", _) => Highlights,
             ("weather", "ferry outlook") => Local,
             ("wash house", _) | ("work", "tool duty") => Local,
@@ -1249,6 +1255,43 @@ mod tests {
             format!("{a} asked {b} to be more than friends at {room}, and {b} said yes.")
         );
         assert_eq!(sentence(d, &events[3], &[]), "first evening detail");
+    }
+
+    #[test]
+    fn news_keeps_routine_flight_progress_out_of_top_stories() {
+        let flight = |id: u64, kind: &str| {
+            let mut e = social("chat", true);
+            e.id = id;
+            e.system = "air service".into();
+            e.kind = kind.into();
+            e.payload = Payload::AirService { room: 2 };
+            e
+        };
+        let events = [
+            flight(8, "incident"),
+            flight(7, "delayed"),
+            flight(6, "arrived"),
+            flight(5, "boarded"),
+            flight(4, "set off"),
+            flight(3, "booked"),
+            flight(2, "stranded"),
+        ];
+        let rows: Vec<_> = stories(&events)
+            .into_iter()
+            .map(|(section, event)| (section, event.kind.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (Section::Highlights, "incident"),
+                (Section::Highlights, "delayed"),
+                (Section::Highlights, "stranded"),
+                (Section::Arrivals, "arrived"),
+                (Section::Local, "boarded"),
+                (Section::Local, "set off"),
+                (Section::Local, "booked"),
+            ]
+        );
     }
 
     #[test]
