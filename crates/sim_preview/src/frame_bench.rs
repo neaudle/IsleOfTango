@@ -103,6 +103,8 @@ impl Shot {
             quiet_ui: v.quiet_ui,
             #[cfg(target_os = "macos")]
             ambience: v.ambience,
+            #[cfg(target_os = "macos")]
+            ambience_gain: v.ambience_gain,
             ..default()
         };
         watch.news = false;

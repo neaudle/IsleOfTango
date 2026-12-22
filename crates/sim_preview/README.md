@@ -40,11 +40,21 @@ Wind follows the weather, surf follows nearby sea, and close to a harbor you
 can hear a quieter water lap. Room views and followed residents indoors hear
 a muffled mix. Above 10× speed the mix fades to silence.
 
-For a seeded listening check, launch normal Preview with seed 42. Enable
-ambience, set 10×, then use Find to visit the Reach harbor and an indoor café
-room. Compare the waterfront and room at close zoom. Return to the outdoor
-view and switch to 50×, then back to 10×. Try following a resident through a
-door during ordinary play and listen for the same change. Switch ambience off
-in the same view for a silent control. Use the same release build and seed for
-two `--frame-bench` runs, once with `--ambience` and once without, to compare
-the harbor frame times at pause with the mixer active.
+Nearby footsteps sound different on indoor floors and outdoor ground. Selected
+home doors sound as residents pass through, the net loft and cable stand sound
+with the worker's motion, and a skiff sounds when it gets underway. Volume
+controls the whole mix. Switching away from the Preview window silences it.
+
+For a seeded listening check, launch ordinary macOS Preview with
+`cargo run --release -p sim_preview -- 42 --ambience`. Set 10× speed and zoom
+close. In Reach, follow a resident walking home and listen as they cross a
+visible door and walk inside. Use Find to visit the relay yard or the
+cooperative while a worker is at the stand or frame. Compare the moving
+worker with the same station idle. At the harbor, follow a resident whose
+activity becomes Sailing and compare the new wake with the skiff lying still.
+These checks use the normal clock and resident decisions.
+
+Turn the setting off in the same view for a silent control. With sound back
+on, move away from the source, switch window focus, and try Max before
+returning to 10×. Check that skipped cues do not play on return. Record the
+seed, resident, place and island time for each observed action and control.

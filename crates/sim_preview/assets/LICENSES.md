@@ -65,7 +65,7 @@ The original home fixtures under `models/tango/home/` come from
 
 ## Original procedural audio
 
-Preview synthesizes the wind, surf and harbor water layers in
-[`soundscape/output.rs`](../src/soundscape/output.rs) from filtered noise and
+Preview synthesizes wind, surf, harbor water, footsteps, door, workbench and skiff sounds in
+[`soundscape/output.rs`](../src/soundscape/output.rs) from filtered noise, tones and
 wave envelopes written for Isle of Tango. There are no third-party recordings,
 samples or audio asset licenses.

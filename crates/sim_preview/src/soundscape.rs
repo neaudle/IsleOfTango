@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
+mod actions;
 mod output;
+
+pub(crate) use actions::Actions;
 
 use crate::{View, bridge::Feed, free_camera::Flight, scene::center};
 
@@ -8,6 +11,7 @@ use crate::{View, bridge::Feed, free_camera::Flight, scene::center};
 pub(super) struct Ambience {
     output: Option<output::Output>,
     next_sample: f64,
+    next_cue: f64,
 }
 
 pub(super) fn update(
@@ -15,9 +19,11 @@ pub(super) fn update(
     feed: Res<Feed>,
     flight: Res<Flight>,
     time: Res<Time<Real>>,
+    actions: Res<Actions>,
+    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut ambience: NonSendMut<Ambience>,
 ) {
-    if !view.ambience {
+    if !view.ambience || view.ambience_gain == 0. || !window.single().is_ok_and(|w| w.focused) {
         ambience.output = None;
         return;
     }
@@ -31,18 +37,16 @@ pub(super) fn update(
             }
         }
         ambience.next_sample = 0.;
+        ambience.next_cue = time.elapsed_secs_f64() + 0.3;
     }
-    let output = ambience.output.as_ref().unwrap();
     if feed.view.speed > 10 {
-        output.set([0.; 3], false);
+        ambience.output.as_ref().unwrap().set([0.; 3], false);
+        ambience.output.as_ref().unwrap().stop_cue();
+        ambience.next_cue = time.elapsed_secs_f64() + 0.3;
         ambience.next_sample = 0.;
         return;
     }
     let now = time.elapsed_secs_f64();
-    if now < ambience.next_sample {
-        return;
-    }
-    ambience.next_sample = now + 0.25;
 
     let listener = flight.fly().map_or(view.focus, |fly| fly.eye);
     let room = if flight.active() || view.ferry.is_some() {
@@ -57,9 +61,24 @@ pub(super) fn update(
     } else {
         view.room
     };
-    let indoors = room
-        .and_then(|room| feed.data.rooms.get(room))
-        .is_some_and(|room| !room.outdoor);
+    let room = room.filter(|&id| feed.data.rooms.get(id).is_some_and(|r| !r.outdoor));
+    if feed.view.speed == 0 {
+        ambience.output.as_ref().unwrap().stop_cue();
+    } else if now >= ambience.next_cue
+        && let Some((cue, gain)) = actions.strongest(listener, room)
+    {
+        ambience
+            .output
+            .as_ref()
+            .unwrap()
+            .play(cue, gain * view.ambience_gain);
+        ambience.next_cue = now + 0.32;
+    }
+    if now < ambience.next_sample {
+        return;
+    }
+    ambience.next_sample = now + 0.25;
+    let indoors = room.is_some();
     let x = f64::from(listener.x);
     let z = f64::from(listener.z);
     let sea = f64::from(crate::water::LEVEL);
@@ -93,8 +112,9 @@ pub(super) fn update(
         })
         .fold(0., f32::max);
 
-    output.set(
-        gains(feed.view.weather.wind_kmh, coast, harbor, indoors),
+    ambience.output.as_ref().unwrap().set(
+        gains(feed.view.weather.wind_kmh, coast, harbor, indoors)
+            .map(|gain| gain * view.ambience_gain),
         indoors,
     );
 }

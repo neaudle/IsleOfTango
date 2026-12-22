@@ -116,8 +116,13 @@ pub(super) fn watch_bar(
 
 fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
     #[cfg(target_os = "macos")]
-    _ui.checkbox(&mut _v.ambience, "Island ambience")
-        .on_hover_text("Quiet wind and water. Fades out above 10× speed.");
+    {
+        _ui.checkbox(&mut _v.ambience, "Island ambience")
+            .on_hover_text("Wind, water and nearby actions. Fades out above 10× speed.");
+        if _v.ambience {
+            _ui.add(egui::Slider::new(&mut _v.ambience_gain, 0. ..=1.).text("Volume"));
+        }
+    }
 }
 
 /// Switches to the free camera and back, as C does.

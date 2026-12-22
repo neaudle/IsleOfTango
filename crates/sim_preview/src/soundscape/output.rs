@@ -7,6 +7,8 @@ use std::{
     sync::atomic::{AtomicU32, Ordering::Relaxed},
 };
 
+use super::actions::Cue;
+
 const RATE: u32 = 24_000;
 const SAMPLES: usize = 512;
 type Queue = *mut c_void;
@@ -63,6 +65,8 @@ struct Mixer {
     damped: f32,
     gain: [f32; 3],
     shelter: f32,
+    cue: u32,
+    cue_frame: u32,
 }
 
 impl Default for Mixer {
@@ -76,6 +80,8 @@ impl Default for Mixer {
             damped: 0.,
             gain: [0.; 3],
             shelter: 0.,
+            cue: 0,
+            cue_frame: 0,
         }
     }
 }
@@ -108,13 +114,35 @@ impl Mixer {
             let harbor = lap * (self.lap - self.low);
             let mix = self.gain[0] * air + self.gain[1] * surf + self.gain[2] * harbor;
             self.damped += 0.045 * (mix - self.damped);
-            *sample = mix + self.shelter * (self.damped - mix);
+            *sample = mix + self.shelter * (self.damped - mix) + self.action(noise);
         }
+    }
+    fn action(&mut self, noise: f32) -> f32 {
+        let (duration, pitch, grit) = match self.cue >> 16 {
+            1 => (0.085, 70., 0.7),
+            2 => (0.105, 135., 0.24),
+            3 => (0.22, 185., 0.33),
+            4 => (0.14, 310., 0.37),
+            5 => (0.28, 48., 0.8),
+            _ => return 0.,
+        };
+        let t = self.cue_frame as f32 / RATE as f32;
+        self.cue_frame += 1;
+        if t >= duration {
+            self.cue = 0;
+            return 0.;
+        }
+        let envelope = (t / 0.008).min(1.) * (1. - t / duration).powi(2);
+        let tone = (std::f32::consts::TAU * t * pitch * (1. - t)).sin();
+        let texture = noise * 0.35 + self.low * 1.5;
+        let gain = (self.cue & 0xffff) as f32 / 65535.;
+        0.22 * gain * envelope * (tone * (1. - grit) + texture * grit)
     }
 }
 
 struct Context {
     targets: [AtomicU32; 4],
+    cue: AtomicU32,
     mixer: UnsafeCell<Mixer>,
 }
 
@@ -138,6 +166,7 @@ impl Output {
         };
         let context = Box::into_raw(Box::new(Context {
             targets: [const { AtomicU32::new(0) }; 4],
+            cue: AtomicU32::new(0),
             mixer: UnsafeCell::new(Mixer::default()),
         }));
         let mut queue = null_mut();
@@ -169,6 +198,18 @@ impl Output {
             check(AudioQueueStart(queue, null()))?;
             Ok(output)
         }
+    }
+
+    pub(super) fn play(&self, cue: Cue, gain: f32) {
+        let context = unsafe { &*self.context };
+        context
+            .cue
+            .store(((cue as u32) << 16) | (gain * 65535.) as u32, Relaxed);
+    }
+
+    pub(super) fn stop_cue(&self) {
+        let context = unsafe { &*self.context };
+        context.cue.store(1, Relaxed);
     }
 
     pub(super) fn set(&self, gain: [f32; 3], sheltered: bool) {
@@ -216,7 +257,15 @@ unsafe fn fill(context: &Context, queue: Queue, buffer: *mut Buffer) -> i32 {
             .targets
             .each_ref()
             .map(|value| f32::from_bits(value.load(Relaxed)));
-        (*context.mixer.get()).render(samples, [wind, surf, harbor], shelter);
+        let mixer = &mut *context.mixer.get();
+        // One mailbox slot keeps skipped frames and fast playback from
+        // building a queue of old actions.
+        let cue = context.cue.swap(0, Relaxed);
+        if cue != 0 {
+            mixer.cue = cue;
+            mixer.cue_frame = 0;
+        }
+        mixer.render(samples, [wind, surf, harbor], shelter);
         (*buffer).bytes = (SAMPLES * 4) as u32;
         AudioQueueEnqueueBuffer(queue, buffer, 0, null())
     }

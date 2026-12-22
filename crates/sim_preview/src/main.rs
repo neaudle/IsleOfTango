@@ -124,6 +124,8 @@ struct View {
     atmosphere: bool,
     #[cfg(target_os = "macos")]
     ambience: bool,
+    #[cfg(target_os = "macos")]
+    ambience_gain: f32,
 }
 impl Default for View {
     fn default() -> Self {
@@ -169,6 +171,8 @@ impl Default for View {
             atmosphere: true,
             #[cfg(target_os = "macos")]
             ambience: false,
+            #[cfg(target_os = "macos")]
+            ambience_gain: 1.,
         }
     }
 }
@@ -1081,7 +1085,8 @@ fn main() {
     {
         view.ambience = given.iter().any(|arg| arg == "--ambience");
         app.insert_non_send_resource(soundscape::Ambience::default())
-            .add_systems(Update, soundscape::update.after(control));
+            .init_resource::<soundscape::Actions>()
+            .add_systems(Update, soundscape::update.after(animate));
     }
     let playtesting = playtest.is_some();
     if let Some(session) = playtest {
@@ -3418,6 +3423,8 @@ mod tests {
             atmosphere: false,
             #[cfg(target_os = "macos")]
             ambience: true,
+            #[cfg(target_os = "macos")]
+            ambience_gain: 1.,
             history: true,
             event: Some(12),
             event_back: vec![7],
@@ -3918,6 +3925,7 @@ fn animate(
     mut cursors: Local<Vec<gait::Cursor>>,
     v: Res<View>,
     cast: Option<Res<cast::Scales>>,
+    #[cfg(target_os = "macos")] mut sounds: Option<ResMut<soundscape::Actions>>,
     mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
     mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
     mut parts: Query<
@@ -3930,6 +3938,10 @@ fn animate(
     let framed_room = room_cutaway::framed_room(d, &v, feed.view.poses[v.selected].room);
     poses.clear();
     poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
+    #[cfg(target_os = "macos")]
+    if let Some(sounds) = sounds.as_deref_mut() {
+        sounds.begin(v.ambience, poses.len());
+    }
     for (part, wall_pose, mut vis, home_door) in &mut parts {
         let r = &d.rooms[part.room];
         let inspecting = framed_room.is_some_and(|room| d.rooms[room].building == r.building);
@@ -3952,6 +3964,10 @@ fn animate(
                         && (pose.room == part.room || pose.target == part.room)
                         && at.distance_squared(wall_pose.translation) < 6.25
                 });
+        #[cfg(target_os = "macos")]
+        if crossing && let Some(sounds) = sounds.as_deref_mut() {
+            sounds.door(part.room, wall_pose.translation);
+        }
         let hide = hide_roof
             || crossing
             || part.wall
@@ -4015,6 +4031,10 @@ fn animate(
         } else {
             Visibility::Inherited
         };
+        #[cfg(target_os = "macos")]
+        if let Some(sounds) = sounds.as_deref_mut() {
+            sounds.resident(&feed, i, p, walking, *vis, walk.1[i]);
+        }
         let guest_asleep =
             a.act == Act::Sleep && a.storm_lodging.is_some_and(|bed| bed.room == a.room);
         let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room)
