@@ -291,7 +291,7 @@ pub fn build(
             .map(|town| Some((shot(d, ground, town, false)?, shot(d, ground, town, true)?)))
             .collect(),
     ));
-    let mut paint = |c: u32| {
+    let paint = |materials: &mut Assets<StandardMaterial>, c: u32| {
         materials.add(StandardMaterial {
             base_color: color(c),
             perceptual_roughness: 0.8,
@@ -299,12 +299,12 @@ pub fn build(
         })
     };
     let (white, red, iron, basalt, lime, coping) = (
-        paint(WHITE),
-        paint(RED),
-        paint(IRON),
-        paint(0x5b5952),
-        paint(crate::style::LIMEWASH),
-        paint(0x8f8a7f),
+        paint(&mut materials, WHITE),
+        paint(&mut materials, RED),
+        paint(&mut materials, IRON),
+        paint(&mut materials, 0x5b5952),
+        paint(&mut materials, crate::style::LIMEWASH),
+        paint(&mut materials, 0x8f8a7f),
     );
     if let Some((j, foot)) = tower_site(d, ground) {
         let part = || Part {
@@ -495,7 +495,7 @@ pub fn build(
         );
         let w = room.width as f32;
         let depth = room.depth as f32;
-        let timber = paint(crate::style::WOOD);
+        let timber = paint(&mut materials, crate::style::WOOD);
         let mut piece = |size: Vec3, at: Vec3, finish: &Handle<StandardMaterial>, roof| {
             commands.spawn((
                 Mesh3d(meshes.add(Cuboid::from_size(size))),
