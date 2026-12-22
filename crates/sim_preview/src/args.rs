@@ -107,6 +107,12 @@ Capture flags (save a PNG under target/ and exit):
   --capture-waterfront PORT frame the street approach and pier at reach or bay (target/town.png)
   --from-water              reverse the waterfront view to face land
   --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
+  --capture-pose EX EY EZ at TX TY TZ FOV
+  --capture-pose EX EY EZ angles YAW PITCH FOV
+                             screenshot-only free camera at world point EX,EY,EZ (height in
+                             metres) aimed at TX,TY,TZ or along YAW (0 = -Z, 90 = +X) and
+                             PITCH (up positive, within ±85) in degrees, FOV 10-120 degrees;
+                             prints the resolved pose (target/pose.png)
   --capture-settlement KEY [wide]
                              settlement toolbar view, optionally wide (target/town.png)
   --capture-falls N SPAN     look upstream at site N, or use cascade for the largest cascade

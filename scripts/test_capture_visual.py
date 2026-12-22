@@ -137,3 +137,78 @@ class CaptureTests(unittest.TestCase):
                 self.assertTrue(Path("files/custom.png").exists())
             finally:
                 os.chdir(previous)
+
+
+class FreeCameraTests(unittest.TestCase):
+    POSE = ["42", "5100", "20247", "2", "241", "20268", "1", "256", "55"]
+
+    def run_pose(self, report):
+        """Run --pose with a fake preview that prints `report`; return (exit code, out dir)."""
+        def render(args, **_):
+            self.assertEqual(args[1:], ["42", "--minute", "5100", "--capture-pose", "20247", "2", "241",
+                                        "at", "20268", "1", "256", "55"])
+            frame = Image.new("RGB", (320, 200), "#4788bd")
+            ImageDraw.Draw(frame).rectangle((110, 80, 200, 150), fill="#667748")
+            frame.save("target/pose.png")
+            return mock.Mock(returncode=0, stdout="Free camera pose: " + json.dumps(report) + "\n", stderr="")
+
+        with mock.patch("sys.argv", ["capture-visual.py", "--out", "files", "--pose", *self.POSE]), \
+                mock.patch("subprocess.run", side_effect=render), \
+                mock.patch("subprocess.check_output", return_value="a" * 40 + "\n"), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
+            capture["main"]()
+        return result.exception.code
+
+    def report(self, **changes):
+        base = {"seed": 42, "minute": 5100, "form": "at", "eye": [20247.0, 2.0, 241.0],
+                "target": [20268.0, 1.0, 256.0], "yaw_deg": 54.46, "pitch_deg": -2.21, "fov_deg": 55.0,
+                "eye_above_ground": 1.9, "projection": "perspective"}
+        return {**base, **changes}
+
+    def in_temp(self, body):
+        with tempfile.TemporaryDirectory() as root:
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                body()
+            finally:
+                os.chdir(previous)
+
+    def test_free_pose_records_build_seed_minute_and_resolved_pose(self):
+        def body():
+            self.assertEqual(self.run_pose(self.report()), 0)
+            camera = json.loads(Path("files/free-pose.camera.json").read_text())
+            self.assertEqual(set(camera), {"scene", "seed", "minute", "argv"})
+            self.assertEqual(camera["argv"][0], "--capture-pose")
+            pose = json.loads(Path("files/free-pose.pose.json").read_text())
+            self.assertEqual(pose["build"], "a" * 40)
+            self.assertEqual((pose["seed"], pose["minute"]), (42, 5100))
+            self.assertEqual(pose["pose"]["eye"], [20247.0, 2.0, 241.0])
+            self.assertTrue(Path("files/free-pose.png").exists())
+        self.in_temp(body)
+
+    def test_free_pose_rejects_a_different_pose_or_minute_instead_of_falling_back(self):
+        for wrong in (self.report(eye=[20247.0, 30.0, 241.0]), self.report(minute=5101),
+                      self.report(projection="orthographic"), self.report(fov_deg=60.0)):
+            def body():
+                self.assertEqual(self.run_pose(wrong), 1)
+                self.assertFalse(Path("files/free-pose.camera.json").exists())
+                self.assertFalse(Path("files/free-pose.pose.json").exists())
+            self.in_temp(body)
+
+    def test_free_pose_arguments_are_typed_and_bounded(self):
+        pose_scene = capture["pose_scene"]
+        seed, minute, argv, produced = pose_scene(self.POSE)
+        self.assertEqual((seed, minute, produced), (42, 5100, "pose.png"))
+        self.assertEqual(argv[4], "at")
+        for bad in (self.POSE[:8], [*self.POSE[:8], "nan"], [*self.POSE[:8], "200"],
+                    [*self.POSE[:5], "20247", "2", "241", "55"], ["42", "5100", "1e3", *self.POSE[3:]],
+                    ["42", "5100", "20247", "2", "241;rm", *self.POSE[5:]], ["-1", *self.POSE[1:]]):
+            with self.assertRaises(ValueError):
+                pose_scene(bad)
+
+    def test_bay_ground_view_shares_the_overview_seed_and_minute(self):
+        street, ground = capture["SCENES"]["bay-street"], capture["SCENES"]["bay-street-ground"]
+        self.assertEqual(street[:2], ground[:2])
+        self.assertEqual(ground[2][0], "--capture-pose")
+        capture["pose_scene"]([str(street[0]), str(street[1]), *ground[2][1:4], *ground[2][5:]])

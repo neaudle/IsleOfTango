@@ -19,6 +19,7 @@ mod field_game;
 mod figure;
 mod finder;
 mod frame_bench;
+mod free_camera;
 mod freight;
 mod furniture;
 mod gait;
@@ -246,6 +247,12 @@ fn main() {
             eprintln!("{why}");
             std::process::exit(2);
         })
+    });
+    // A free-camera pose is checked before anything is simulated, so a bad
+    // value fails fast instead of falling back to the overhead camera.
+    let free_pose = free_camera::from_args(&given).unwrap_or_else(|why| {
+        eprintln!("{why}");
+        std::process::exit(2);
     });
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
@@ -1021,6 +1028,9 @@ fn main() {
             .add_systems(Last, frame_bench::stamp_end)
             .add_systems(Update, frame_bench::drive.before(control));
     }
+    if let Some(pose) = free_pose {
+        app.insert_resource(pose);
+    }
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<feedback::Feedback>()
@@ -1551,9 +1561,10 @@ fn capture(
     sites: (
         Option<Res<falls::Sites>>,
         Option<Res<work_tools::HallYardShot>>,
+        Option<Res<free_camera::Pose>>,
     ),
 ) {
-    let (falls_sites, yard_shot) = sites;
+    let (falls_sites, yard_shot, free_pose) = sites;
     let args: Vec<String> = std::env::args().collect();
     *frame += 1;
     // The world is already at the requested minute when the app starts (`Feed::at`
@@ -1565,6 +1576,45 @@ fn capture(
     {
         eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
         exit.write(AppExit::error());
+        return;
+    }
+    // `--capture-pose`: hold the paused world at the requested minute, load the
+    // scenery around the target, then save one perspective frame and print the
+    // pose actually used.
+    if let Some(pose) = free_pose {
+        let ground = terrain::surface(&feed.ground, pose.eye.x as f64, pose.eye.z as f64) as f32;
+        if *frame == 1 && pose.eye.y < ground + free_camera::MIN_CLEARANCE {
+            // Never move the eye: a buried camera is a bad request, not a
+            // pose to correct silently.
+            eprintln!(
+                "{}: eye height {} m is below {} m clearance over the ground at {:.2} m",
+                free_camera::FLAG,
+                pose.eye.y,
+                free_camera::MIN_CLEARANCE,
+                ground
+            );
+            exit.write(AppExit::error());
+            return;
+        }
+        if *frame == 1 {
+            let reach = pose.eye.distance(pose.target).max(20.);
+            v.aim = pose.target;
+            v.focus = pose.target;
+            v.span = (reach * 2.).clamp(30., 600.);
+            v.zoom = v.span;
+            v.options[8] = false;
+            v.options[10] = false;
+        }
+        if *frame == 35 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/pose.png"));
+            let report = pose.report(feed.seed, feed.view.minute, Some(ground));
+            println!("{}{report}", free_camera::REPORT_PREFIX);
+        }
+        if *frame == 65 {
+            exit.write(AppExit::Success);
+        }
         return;
     }
     if args.iter().any(|s| s == "--capture-harbor-floats") {
@@ -2995,6 +3045,7 @@ fn control(
     scroll: Res<AccumulatedMouseScroll>,
     time: Res<Time>,
     cam: Single<(&mut Transform, &mut Projection), With<pip::MainCam>>,
+    free_pose: Option<Res<free_camera::Pose>>,
 ) {
     feed.refresh();
     let dt = time.delta_secs().min(0.1);
@@ -3107,6 +3158,14 @@ fn control(
     }
     v.span += (span - v.span) * alpha;
     let (mut camera, mut proj) = cam.into_inner();
+    if let Some(pose) = free_pose {
+        // Screenshot-only pose: swap the lens once, then hold the pose.
+        if !matches!(*proj, Projection::Perspective(_)) {
+            *proj = pose.projection();
+        }
+        *camera = pose.transform();
+        return;
+    }
     *camera = main_camera_transform(&v, &mut proj);
 }
 

@@ -3,7 +3,12 @@
 
     python scripts/capture-visual.py [--exe target/debug/sim_preview.exe] [--out docs/visual] [scene ...]
 
-Pass --camera SEED MINUTE X Z SPAN for one exact town camera instead of a preset.\nEach scene is a deterministic seed, minute and camera taken from the previewer's
+Pass --camera SEED MINUTE X Z SPAN for one exact town camera instead of a preset.
+Pass --pose SEED MINUTE EX EY EZ TX TY TZ FOV for one exact free-camera shot
+(eye and target in world metres, height included; FOV in degrees). Free-camera
+scenes also write NAME.pose.json with the build, seed, minute and the pose the
+preview actually used, and fail when that pose differs from the request.
+Each scene is a deterministic seed, minute and camera taken from the previewer's
 own --capture-* flags. Output is a half-size PNG per scene plus a verdict line:
 a missing file, a panic in the log, or an almost uniform viewport is
 reported as FAIL and the script exits non-zero. Appearance is still judged by
@@ -207,6 +212,10 @@ SCENES = {
     # Lantern Bay at street distance (span 140), minute 5100. Same centre from
     # content/rooms/bay/0040-bay-pier-walk.toml.
     "bay-street": (42, 5100, ["--capture-town", "20260", "250", "140"], "town.png"),
+    # Ground-level three-quarter view of the same Pier walk at the same seed
+    # and minute: eye 2 m up at the walk's landward corner, looking across it
+    # toward the pier. Pair it with bay-street for layout.
+    "bay-street-ground": (42, 5100, ["--capture-pose", "20247", "2", "241", "at", "20268", "1", "256", "55"], "pose.png"),
     # Natural south bank outside the dredged slip; bay-street is inland.
     "reach-waterfront-land": (42, 5100, ["--capture-waterfront", "reach"], "town.png"),
     "reach-waterfront-water": (42, 5100, ["--capture-waterfront", "reach", "--from-water"], "town.png"),
@@ -408,6 +417,66 @@ def camera_scene(fields):
     return seed, minute, ["--capture-town", str(x), str(z), str(span)], "town.png"
 
 
+POSE_PREFIX = "Free camera pose: "
+POSE_NUMBER = r"-?[0-9]{1,6}(\.[0-9]{1,2})?"
+
+
+def pose_scene(fields):
+    """One exact free-camera shot: SEED MINUTE EX EY EZ TX TY TZ FOV, typed and bounded."""
+    import re
+    if len(fields) != 9:
+        raise ValueError("--pose requires SEED MINUTE EX EY EZ TX TY TZ FOV")
+    if not all(re.fullmatch(r"[0-9]{1,10}", f) for f in fields[:2]):
+        raise ValueError("pose seed and minute must be whole numbers")
+    if not all(re.fullmatch(POSE_NUMBER, f) for f in fields[2:]):
+        raise ValueError("pose coordinates and FOV must be decimal numbers with at most two places")
+    seed, minute = int(fields[0]), int(fields[1])
+    eye, target, fov = [float(f) for f in fields[2:5]], [float(f) for f in fields[5:8]], float(fields[8])
+    if not (0 <= seed < 2**32 and 0 <= minute <= 525600):
+        raise ValueError("pose seed or minute is out of range")
+    if any(abs(p[0]) > 100000 or abs(p[2]) > 100000 or not -50 <= p[1] <= 5000 for p in (eye, target)):
+        raise ValueError("pose eye or target is out of range")
+    if math.dist(eye, target) < 0.5 or not 10 <= fov <= 120:
+        raise ValueError("pose eye and target must be 0.5 m apart and FOV 10-120 degrees")
+    return seed, minute, ["--capture-pose", *fields[2:5], "at", *fields[5:8], fields[8]], "pose.png"
+
+
+def requested_pose(extra):
+    """The eye, target and FOV a --capture-pose argv asks for, or None for the angle form."""
+    i = extra.index("--capture-pose")
+    fields = extra[i + 1:i + 9]
+    if len(fields) != 8 or fields[3] != "at":
+        return None
+    return [float(f) for f in fields[:3]], [float(f) for f in fields[4:7]], float(fields[7])
+
+
+def pose_metadata(stdout, seed, minute, extra):
+    """The pose the preview printed, checked against the request: never a silent fallback."""
+    lines = [line[len(POSE_PREFIX):] for line in stdout.splitlines() if line.startswith(POSE_PREFIX)]
+    if len(lines) != 1:
+        raise ValueError("missing free camera pose metadata")
+    pose = json.loads(lines[0])
+    if pose.get("seed") != seed or pose.get("minute") != minute or pose.get("projection") != "perspective":
+        raise ValueError("free camera used a different seed, minute or projection")
+    asked = requested_pose(extra)
+    if asked is not None:
+        eye, target, fov = asked
+        got = [*pose["eye"], *pose["target"], pose["fov_deg"]]
+        if pose.get("form") != "at" or any(abs(a - b) > 0.011 for a, b in zip([*eye, *target, fov], got)):
+            raise ValueError("free camera used a different pose than requested")
+    return pose
+
+
+def build_id():
+    """The checked-out commit, so the stored pose names the exact build."""
+    try:
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, timeout=10,
+                                      stderr=subprocess.DEVNULL).strip()
+        return sha if len(sha) == 40 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def news_max_metadata(stdout, sequence):
     prefix = "News Max frame "
     samples = [json.loads(line[len(prefix):]) for line in stdout.splitlines()
@@ -446,10 +515,19 @@ def main():
             except ValueError as exc:
                 raise SystemExit(str(exc)) from exc
             del args[:5]
+        elif a == "--pose":
+            if custom:
+                raise SystemExit("--pose cannot be combined with --camera or another --pose")
+            try:
+                custom = pose_scene(args[:9])
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
+            del args[:9]
         else: names.append(a)
     if custom and names:
-        raise SystemExit("--camera cannot be combined with named scenes")
-    names = ["custom"] if custom else names or [name for name in SCENES if "-max" not in name]
+        raise SystemExit("--camera or --pose cannot be combined with named scenes")
+    custom_name = "free-pose" if custom and "--capture-pose" in custom[2] else "custom"
+    names = [custom_name] if custom else names or [name for name in SCENES if "-max" not in name]
     Image = load_image()
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     # Preview writes here even when its executable was built elsewhere.
@@ -459,6 +537,9 @@ def main():
         seed, minute, extra, produced = custom if custom else SCENES[name]
         sidecar = pathlib.Path(out) / f"{name}.camera.json"
         sidecar.unlink(missing_ok=True)
+        pose_sidecar = pathlib.Path(out) / f"{name}.pose.json"
+        pose_sidecar.unlink(missing_ok=True)
+        pose_record = None
         src = pathlib.Path("target") / produced
         src.unlink(missing_ok=True)
         sequence = []
@@ -516,6 +597,12 @@ def main():
                     sample = json.loads(saved)
                     metadata["minute"] = sample["minute"]
                     metadata["transport"] = sample
+            if "--capture-pose" in extra:
+                try:
+                    pose_record = {"scene": name, "build": build_id(), "seed": seed, "minute": minute,
+                                   "argv": extra, "pose": pose_metadata(r.stdout, seed, minute, extra)}
+                except (ValueError, KeyError, TypeError) as error:
+                    verdict = f"FAIL ({error})"
             if "--capture-lamp-fog" in extra:
                 prefix = "Lamp fog capture "
                 sample = next((line[len(prefix):] for line in r.stdout.splitlines()
@@ -548,6 +635,8 @@ def main():
                     verdict = f"FAIL ({error})"
             if verdict == "ok":
                 sidecar.write_text(json.dumps(metadata) + chr(10), encoding="utf-8")
+                if pose_record:
+                    pose_sidecar.write_text(json.dumps(pose_record) + chr(10), encoding="utf-8")
         bad += verdict != "ok"
         print(f"{name:10s} seed {seed} minute {metadata['minute'] if verdict == 'ok' else minute}: {verdict}")
     sys.exit(1 if bad else 0)
