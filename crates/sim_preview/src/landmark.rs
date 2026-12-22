@@ -74,23 +74,122 @@ pub fn mast_site(d: &Content, ground: &Surface) -> Option<(usize, Vec3)> {
 
 /// The duty that takes the weather observer out to the mast.
 const MAST_DUTY: &str = "kitt-weather-hut-mast";
+/// The duty that takes the weather observer down to the tide staff.
+pub const TIDE_DUTY: &str = "kitt-weather-hut-tide";
+/// The tide staff's model (`scripts/blender-props.py`, batch "tide"). Its
+/// painted zero is `STAFF_ZERO` over the origin and the board faces +Z.
+const STAFF_MODEL: &str = "models/tango/weather/tide_staff.glb#Scene0";
+const STAFF_ZERO: f32 = 0.55;
+/// The staff's painted zero is set this far below mean sea level, so the
+/// lowest spring ebb (`sim_core::tide_height`, at most 0.78 m) still reads
+/// on its 1.6 m board.
+pub const STAFF_DATUM: f64 = 0.8;
+/// Share of an outdoor round spent walking each way; the rest is spent at
+/// the instrument.
+pub const ROUND_WALK: f64 = 0.2;
+
+/// The water on the staff, in metres above its painted zero, at `minute`:
+/// the kernel's tide plus the staff's fixed datum. The sea in the preview
+/// stands at the same tide, so the board and the water agree.
+pub fn staff_reading(minute: u64) -> f64 {
+    sim_core::tide_height(minute) + STAFF_DATUM
+}
+
+/// How far through an outdoor round the shift is, 0 at its start and 1 at
+/// its end.
+pub fn round_progress(feed: &Feed, a: &crate::bridge::Pose) -> f64 {
+    ((feed.view.visual_time() - a.start as f64) / (a.end.max(a.start + 1) - a.start) as f64)
+        .clamp(0., 1.)
+}
+
+/// Kittiwake's tide staff and where its reader stands. The staff is set at
+/// the strand's waterline, found by walking the real ground from the middle
+/// of the strand toward the nearest open sea until it drops just under mean
+/// sea level, so the tide laps its foot for most of the day. The origin is
+/// placed so the painted zero sits `STAFF_DATUM` under mean sea. The reader
+/// stands on the last ground above a spring high water, at most 5 m back.
+/// Returns the staff's origin and the reader's spot.
+pub fn tide_staff_site(d: &Content, ground: &Surface) -> Option<(Vec3, Vec3)> {
+    let strand = d.rooms.iter().find(|r| r.key == "kitt-strand")?;
+    let start = center(strand);
+    let (dir, far) = seaward(ground, start);
+    if far <= 0. {
+        return None;
+    }
+    let level = crate::water::LEVEL;
+    let height = |p: Vec2| crate::terrain::surface(ground, p.x as f64, p.y as f64) as f32;
+    let from = Vec2::new(start.x, start.z);
+    let mut dry = None;
+    let mut s = 0.;
+    while s <= far + 25. {
+        let p = from + dir * s;
+        let h = height(p);
+        if h < level - 0.3 {
+            let mut stand = dry.unwrap_or(p - dir * 1.5);
+            if p.distance(stand) > 5. {
+                stand = p - dir * 5.;
+            }
+            let staff = Vec3::new(p.x, level - STAFF_DATUM as f32 - STAFF_ZERO, p.y);
+            let stand = Vec3::new(stand.x, height(stand).max(level), stand.y);
+            return Some((staff, stand));
+        }
+        // A spring high water reaches 0.78 m over mean sea.
+        if h >= level + 0.85 {
+            dry = Some(p);
+        }
+        s += 0.5;
+    }
+    None
+}
 
 /// The observer on "Checking the mast" leaves the console, goes out of the
 /// front door and round the hut to the mast's foot, stays there looking up
 /// at the sock and the anemometer for most of the shift, and walks back in
 /// before it ends. The shift's own start and end time the walk, so one trip
-/// is made per mast check, never on a loop.
-pub fn mast_round_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
+/// is made per mast check, never on a loop. "Taking the tide" makes the same
+/// trip down to the tide staff on the strand.
+pub fn weather_round_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
+    let d = &feed.data;
+    let a = feed.view.poses.get(i)?;
+    let duty = &d.duties[a.duty?].key;
+    if duty == MAST_DUTY {
+        let (j, foot) = mast_site(d, &feed.ground)?;
+        // Stand a pace off the mast, on the hut's side of it, and go round
+        // the side away from the instrument bay.
+        let q = crate::scene::facing(d, j);
+        let stand = foot + q * Vec3::new(-1.2, 0., 0.8);
+        let stand = stand.with_y(
+            crate::terrain::surface(&feed.ground, stand.x as f64, stand.z as f64).max(0.) as f32,
+        );
+        hut_round_pose(feed, i, stand, foot, Some(-1.))
+    } else if duty == TIDE_DUTY {
+        let (staff, stand) = tide_staff_site(d, &feed.ground)?;
+        hut_round_pose(feed, i, stand, staff, None)
+    } else {
+        None
+    }
+}
+
+/// The walk out of the weather hut to `stand`, the wait there facing
+/// `look`, and the walk back in, timed by the shift. `side` picks which end
+/// of the hut the walk goes round (room-local -x or +x); `None` takes the
+/// side nearer the destination.
+fn hut_round_pose(
+    feed: &Feed,
+    i: usize,
+    stand: Vec3,
+    look: Vec3,
+    side: Option<f32>,
+) -> Option<(Vec3, Option<f64>, bool)> {
     let (d, f) = (&feed.data, &feed.view);
     let a = f.poses.get(i)?;
     if !matches!(a.act, Act::Work | Act::Assist)
-        || !a.duty.is_some_and(|k| d.duties[k].key == MAST_DUTY)
         || d.rooms[a.room].key != crate::furniture::WEATHER_HUT
         || a.end <= a.start
     {
         return None;
     }
-    let (j, foot) = mast_site(d, &feed.ground)?;
+    let j = a.room;
     let r = &d.rooms[j];
     let q = crate::scene::facing(d, j);
     let (w, l) = (r.width as f32 / 2., r.depth as f32 / 2.);
@@ -98,36 +197,38 @@ pub fn mast_round_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool
     let size = Vec2::new(r.width as f32, r.depth as f32);
     let (console, _) =
         crate::furniture::weather_stand(size, crate::furniture::WeatherStand::Console);
-    // Room-local points; the mast's foot is brought into the same frame. The
-    // walk goes round the side away from the instrument bay.
-    let mast = q.inverse() * (foot - center(r));
-    let side = -w - 2.;
+    // Room-local points; the destination is brought into the same frame.
+    // The door is on the room's +z face.
+    let target = q.inverse() * (stand - center(r));
+    let side = side.unwrap_or(if target.x < 0. { -1. } else { 1. }) * (w + 2.);
     let inside = |x: f32, z: f32| center(r) + q * Vec3::new(x, 0., z);
     let outside = |x: f32, z: f32| {
         let p = center(r) + q * Vec3::new(x, 0., z);
-        p.with_y(crate::terrain::surface(&feed.ground, p.x as f64, p.z as f64).max(0.) as f32)
+        p.with_y(
+            crate::terrain::surface(&feed.ground, p.x as f64, p.z as f64)
+                .max(f64::from(crate::water::LEVEL)) as f32,
+        )
     };
-    let path = [
+    let mut path = vec![
         inside(console.x, console.y),
         inside(door_x, l - 1.2),
         outside(door_x, l + 2.),
-        outside(side, l + 2.),
-        outside(side, mast.z),
-        // Stand a pace off the mast, on the hut's side of it.
-        outside(mast.x - 1.2, mast.z + 0.8),
     ];
-    let t = ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.) as f32;
-    // A fifth of the shift walking out, three fifths at the mast, the last
-    // fifth walking back in.
-    const WALK: f32 = 0.2;
-    let (leg_t, back) = if t < WALK {
-        (t / WALK, false)
-    } else if t > 1. - WALK {
-        ((1. - t) / WALK, true)
+    // Anything not out in front of the hut is reached round its side.
+    if target.z < l + 2. {
+        path.push(outside(side, l + 2.));
+        path.push(outside(side, target.z.max(-l - 2.)));
+    }
+    path.push(stand);
+    let t = round_progress(feed, a) as f32;
+    let walk = ROUND_WALK as f32;
+    let (leg_t, back) = if t < walk {
+        (t / walk, false)
+    } else if t > 1. - walk {
+        ((1. - t) / walk, true)
     } else {
-        let at = path[path.len() - 1];
-        let up = foot - at;
-        return Some((at, Some(f64::from(up.z.atan2(up.x))), false));
+        let up = look - stand;
+        return Some((stand, Some(f64::from(up.z.atan2(up.x))), false));
     };
     let lengths: Vec<f32> = path.windows(2).map(|p| p[0].distance(p[1])).collect();
     let mut along = leg_t * lengths.iter().sum::<f32>();
@@ -729,6 +830,16 @@ pub fn build(
                     });
             });
     }
+    // Kittiwake's tide staff at the strand's waterline, its painted board
+    // turned to the observer who reads it.
+    if let Some((staff, stand)) = tide_staff_site(d, ground) {
+        let toward = stand - staff;
+        commands.spawn((
+            SceneRoot(server.load(STAFF_MODEL)),
+            Transform::from_translation(staff)
+                .with_rotation(Quat::from_rotation_y(toward.x.atan2(toward.z))),
+        ));
+    }
 }
 
 /// A limewashed wall round the keepers' yard: the bounds of the station's
@@ -969,6 +1080,41 @@ mod tests {
             let off = Vec2::new(foot.x - o.x as f32, foot.z - o.y as f32).abs();
             assert!(off.max_element() > half, "tower inside {}", o.key);
         }
+    }
+
+    #[test]
+    fn tide_staff_stands_at_kittiwake_waterline_with_a_dry_reading_spot() {
+        let (sim, ground) = island();
+        let d = &sim.state().data;
+        let (staff, stand) = tide_staff_site(d, &ground).expect("Kittiwake tide staff");
+        let level = crate::water::LEVEL;
+        let at = |p: Vec3| crate::terrain::surface(&ground, p.x as f64, p.z as f64) as f32;
+        // The foot is just under mean sea, so the tide laps it; the board's
+        // zero is under the lowest ebb and its top over the highest flood.
+        let foot = at(staff);
+        assert!(foot < level, "foot {foot}");
+        // Seated on the ground, not standing proud of a drop.
+        assert!(foot > staff.y - 0.15, "foot {foot} origin {}", staff.y);
+        let zero = staff.y + STAFF_ZERO;
+        assert!(zero < level - 0.78 && zero + 1.6 > level + 0.78, "{zero}");
+        for m in (0..1440).step_by(7) {
+            let r = staff_reading(m);
+            assert!((0. ..=1.6).contains(&r), "minute {m}: {r}");
+        }
+        // The reader stands close by on the shore, and the walk from the hut
+        // is a short stroll, not across the island.
+        assert!(
+            stand.distance(staff.with_y(stand.y)) <= 5.1,
+            "{stand} {staff}"
+        );
+        assert!(at(stand) > foot, "{stand}");
+        let hut = d
+            .rooms
+            .iter()
+            .find(|r| r.key == crate::furniture::WEATHER_HUT)
+            .unwrap();
+        let away = center(hut).with_y(0.).distance(stand.with_y(0.));
+        assert!(away > 20. && away < 400., "{away}");
     }
 
     #[test]

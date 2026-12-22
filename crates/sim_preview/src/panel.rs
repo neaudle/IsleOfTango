@@ -2983,6 +2983,32 @@ fn wind_word(kmh: u64) -> &'static str {
     }
 }
 
+/// What the observer on "Taking the tide" has read off the staff. The water
+/// on the board is the kernel's tide at the moment they reached the staff
+/// (`landmark::staff_reading`); before they get there nothing is read yet.
+fn tide_reading(ui: &mut egui::Ui, feed: &Feed, pose: &crate::bridge::Pose) {
+    use crate::landmark::{ROUND_WALK, round_progress, staff_reading};
+    if round_progress(feed, pose) < ROUND_WALK {
+        ui.weak("Walking down to the staff; nothing read yet");
+        return;
+    }
+    let span = pose.end.saturating_sub(pose.start) as f64;
+    let at = pose.start + (span * ROUND_WALK).round() as u64;
+    let level = staff_reading(at);
+    let trend = if staff_reading(at + 5) >= level {
+        "rising"
+    } else {
+        "falling"
+    };
+    let mean = level - crate::landmark::STAFF_DATUM;
+    let side = if mean >= 0. { "above" } else { "below" };
+    ui.label(format!(
+        "Read off the staff at {}: water at {level:.2} m on the board, {trend} ({:.2} m {side} mean sea)",
+        crate::chronicle::clock(at),
+        mean.abs()
+    ));
+}
+
 /// The Kittiwake weather hut as an observation station: which part of the
 /// hut is which, what the observer is doing in it now, what the gauges read
 /// and the reading the observer last posted for the ferry. Every value comes
@@ -3008,7 +3034,7 @@ fn weather_station(ui: &mut egui::Ui, feed: &Feed, room: usize) {
                 "kitt-weather-hut-radio" => "at the log desk",
                 "kitt-weather-hut-instruments" => "in the instrument bay",
                 "kitt-weather-hut-mast" => "out at the windsock mast",
-                "kitt-weather-hut-tide" => "between the console and the log",
+                "kitt-weather-hut-tide" => "at the tide staff on Kittiwake strand",
                 _ => "in the hut",
             };
             ui.colored_label(
@@ -3019,6 +3045,11 @@ fn weather_station(ui: &mut egui::Ui, feed: &Feed, room: usize) {
                     duty.name.to_lowercase()
                 ),
             );
+            if duty.key == crate::landmark::TIDE_DUTY
+                && let Some(pose) = f.poses.get(person.id)
+            {
+                tide_reading(ui, feed, pose);
+            }
         }
         None => {
             let name = observer.map_or("The observer", |person| person.name.as_str());
