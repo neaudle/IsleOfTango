@@ -142,6 +142,9 @@ impl Plugin for WaterPlugin {
     }
 }
 
+#[derive(Component)]
+pub struct TidalSea;
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -355,7 +358,8 @@ pub fn build(
         commands.spawn((
             Mesh3d(meshes.add(m)),
             MeshMaterial3d(handle.clone()),
-            Transform::default(),
+            Transform::from_xyz(0., sim_core::tide_height(feed.view.minute) as f32, 0.),
+            TidalSea,
             NotShadowCaster,
             NotShadowReceiver,
         ));
@@ -482,7 +486,14 @@ pub fn update(
     sea: Option<Res<SeaHandle>>,
     breakers: Option<Res<crate::surf::Breakers>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
+    mut surfaces: Query<&mut Transform, With<TidalSea>>,
 ) {
+    let tide = sim_core::tide_height(feed.view.minute) as f32;
+    for mut surface in &mut surfaces {
+        if surface.translation.y != tide {
+            surface.translation.y = tide;
+        }
+    }
     let Some(sea) = sea else { return };
     let Some(m) = materials.get_mut(&sea.0) else {
         return;

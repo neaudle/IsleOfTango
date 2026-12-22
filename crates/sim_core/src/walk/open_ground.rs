@@ -40,6 +40,8 @@ pub struct Crossing {
     /// Street sections, in order from `a` to `b`.
     pub segments: Vec<usize>,
     pub steepest: f64,
+    /// Lowest surveyed ground, relative to mean sea level, for a tidal line.
+    pub tidal_sill: Option<f64>,
 }
 
 /// One step of a journey: the next room, over open ground when `crossing`
@@ -126,6 +128,14 @@ const WATERLOGGED_MM: u32 = 15;
 const MAX_CROSSINGS: usize = 6;
 const MAX_PER_PLACE: usize = 2;
 
+fn tidal_sill(points: &[Waypoint]) -> Option<f64> {
+    let sea = crate::geography::ground::SEA_LEVEL;
+    let low = points.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    // Both ends must remain above even a spring high tide.
+    (low <= sea + 0.25 && points.first()?[2] > sea + 0.8 && points.last()?[2] > sea + 0.8)
+        .then_some(low - sea)
+}
+
 fn flat(a: Waypoint, b: Waypoint) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
@@ -171,15 +181,20 @@ impl<'a> Barriers<'a> {
         }
     }
 
-    /// Why a walker could not pass between two sampled points, if anything
-    /// stops them. `walls` is false on the first and last stretch, which lie
-    /// in the end places' own open ground.
-    pub(crate) fn barrier(&self, a: Waypoint, b: Waypoint, walls: bool) -> Option<&'static str> {
+    /// Why a walker cannot pass between sampled points. Tidal surveys can
+    /// sample shallower ground while keeping the other barriers intact.
+    fn barrier_above(
+        &self,
+        a: Waypoint,
+        b: Waypoint,
+        walls: bool,
+        floor: f64,
+    ) -> Option<&'static str> {
         let run = flat(a, b).max(1e-6);
         if (b[2] - a[2]).abs() / run > CLIFF_GRADE {
             return Some("cliff");
         }
-        if b[2] < 0. {
+        if b[2] < floor {
             return Some("sea");
         }
         if self
@@ -202,6 +217,7 @@ impl<'a> Barriers<'a> {
         start: Waypoint,
         via: &[[f64; 2]],
         end: Waypoint,
+        tidal: bool,
     ) -> Option<(Vec<Waypoint>, f64)> {
         let mut corners = vec![[start[0], start[1]]];
         corners.extend_from_slice(via);
@@ -209,7 +225,8 @@ impl<'a> Barriers<'a> {
         let mut points = vec![start];
         for w in corners.windows(2) {
             let span = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
-            let n = (span / SAMPLE_M).ceil().max(1.) as usize;
+            let spacing = if tidal { 5. } else { SAMPLE_M };
+            let n = (span / spacing).ceil().max(1.) as usize;
             for step in 1..=n {
                 let u = step as f64 / n as f64;
                 let (x, y) = (
@@ -221,11 +238,16 @@ impl<'a> Barriers<'a> {
         }
         *points.last_mut()? = end;
         let last = points.len() - 2;
+        let floor = if tidal {
+            crate::geography::ground::SEA_LEVEL - 0.2
+        } else {
+            0.
+        };
         let mut steepest: f64 = 0.;
         for (k, w) in points.windows(2).enumerate() {
             // The end places' own ground is levelled and walkable.
             let end_ground = k == last;
-            if !end_ground && self.barrier(w[0], w[1], k != 0).is_some() {
+            if !end_ground && self.barrier_above(w[0], w[1], k != 0, floor).is_some() {
                 return None;
             }
             if end_ground && (w[1][2] - w[0][2]).abs() / flat(w[0], w[1]).max(1e-6) > CLIFF_GRADE {
@@ -327,6 +349,7 @@ impl Content {
             })
             .collect();
         let mut barriers = None;
+        let mut tidal = Vec::new();
         let mut found: Vec<(bool, f64, Id, Id, Vec<Waypoint>, f64)> = vec![];
         for (k, &a) in open.iter().enumerate() {
             for &b in &open[k + 1..] {
@@ -354,6 +377,10 @@ impl Content {
                     (end[1] - start[1]) / straight,
                 );
                 let mid = [(start[0] + end[0]) / 2., (start[1] + end[1]) / 2.];
+                let commuters = commutes
+                    .iter()
+                    .filter(|w| w.contains(&a) && w.contains(&b))
+                    .count();
                 let mut best: Option<(f64, Vec<Waypoint>, f64)> = None;
                 for offset in [0., 0.2, -0.2, 0.4, -0.4] {
                     let via: Vec<[f64; 2]> = if offset == 0. {
@@ -362,7 +389,19 @@ impl Content {
                         let o = offset * straight;
                         vec![[mid[0] - dy * o, mid[1] + dx * o]]
                     };
-                    let Some((line, steepest)) = barriers.lay(start, &via, end) else {
+                    if commuters > 0
+                        && let Some((line, steepest)) = barriers.lay(start, &via, end, true)
+                        && tidal_sill(&line).is_some()
+                    {
+                        let (m, up) = measure(&line);
+                        let (_, down) = measure(&line.iter().copied().rev().collect::<Vec<_>>());
+                        let share = (effort(m * (1. + ROUGH), up) / road_ab)
+                            .max(effort(m * (1. + ROUGH), down) / road_ba);
+                        if share <= SURVEY_SHARE && m < route_m {
+                            tidal.push((commuters, share, a, b, line, steepest));
+                        }
+                    }
+                    let Some((line, steepest)) = barriers.lay(start, &via, end, false) else {
                         continue;
                     };
                     let (m, up) = measure(&line);
@@ -396,6 +435,19 @@ impl Content {
             }
             uses[a] += 1;
             uses[b] += 1;
+            self.crossings.push(CrossingLine {
+                from: self.rooms[a].key.clone(),
+                to: self.rooms[b].key.clone(),
+                line,
+                steepest,
+            });
+        }
+        tidal.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.total_cmp(&y.1)));
+        if let Some((_, _, a, b, line, steepest)) = tidal.into_iter().find(|entry| {
+            let a = &self.rooms[entry.2].key;
+            let b = &self.rooms[entry.3].key;
+            !self.crossings.iter().any(|c| &c.from == a && &c.to == b)
+        }) {
             self.crossings.push(CrossingLine {
                 from: self.rooms[a].key.clone(),
                 to: self.rooms[b].key.clone(),
@@ -450,6 +502,7 @@ impl Content {
                 back: Leg::new(points),
                 segments,
                 steepest: c.steepest,
+                tidal_sill: tidal_sill(&points),
             });
         }
         Ok(out)
@@ -595,7 +648,7 @@ impl Sim {
                 crossing: c,
                 to: other,
                 skip,
-                minutes: self.paced_minutes(i, self.crossing_minutes(c, here)),
+                minutes: self.walking_party_minutes(i, self.crossing_minutes(c, here)),
                 road,
                 unwise: None,
             });
@@ -623,6 +676,15 @@ impl Sim {
             let option = OpenGround {
                 unwise: load
                     .or(needs_path.then_some("uneven ground makes the shortcut harder to walk"))
+                    .or_else(|| {
+                        if !self.crossing_exposed_for(option.crossing, 0) {
+                            Some("the tide covers the crossing")
+                        } else if !self.crossing_exposed_for(option.crossing, option.minutes) {
+                            Some("the rising tide leaves too little time to cross")
+                        } else {
+                            None
+                        }
+                    })
                     .or_else(|| self.open_ground_hazard(option.crossing)),
                 ..option
             };
@@ -802,10 +864,15 @@ impl Sim {
                     Some(s) if s.tread >= 20 => " A faint path shows where others went.",
                     _ => "",
                 };
+                let ground = if d.crossings()[o.crossing].tidal_sill.is_some() {
+                    "the exposed tidal crossing"
+                } else {
+                    "open ground"
+                };
                 (
                     "open-ground",
                     format!(
-                        "{name} leaves the route at {from} and cuts across open ground to {to}: {} min instead of {} by the route.{line}",
+                        "{name} leaves the route at {from} and cuts across {ground} to {to}: {} min instead of {} by the route.{line}",
                         o.minutes, o.road
                     ),
                 )
@@ -935,7 +1002,16 @@ mod tests {
                     continue;
                 }
                 assert_eq!(
-                    barriers.barrier(w[0], w[1], k != 0),
+                    barriers.barrier_above(
+                        w[0],
+                        w[1],
+                        k != 0,
+                        if x.tidal_sill.is_some() {
+                            crate::geography::ground::SEA_LEVEL - 0.2
+                        } else {
+                            0.
+                        }
+                    ),
                     None,
                     "crossing {c} from {} to {} meets a barrier at {:?}",
                     ra.name,
@@ -958,7 +1034,7 @@ mod tests {
         let (a, b) = (&d.rooms[bay], &d.rooms[kitt]);
         assert!(
             barriers
-                .lay([a.x, a.y, a.z], &[], [b.x, b.y, b.z])
+                .lay([a.x, a.y, a.z], &[], [b.x, b.y, b.z], false)
                 .is_none(),
             "a line from the Lantern strand to Kittiwake crosses the sea"
         );
@@ -1130,6 +1206,53 @@ mod tests {
         let w = d.tree_walk(x.a, x.b).unwrap();
         assert_eq!((w[0], *w.last().unwrap()), (x.a, x.b));
         assert!(w.len() >= 3, "a line skips at least one place of the route");
+    }
+
+    #[test]
+    fn ordinary_tidal_crossing_has_passage_and_detours() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let crossing = sim
+            .s
+            .data
+            .crossings()
+            .iter()
+            .position(|c| c.tidal_sill.is_some())
+            .expect("seed 42 has a surveyed tidal shortcut on a commute");
+        let mut passed = std::collections::BTreeSet::new();
+        let mut detoured = std::collections::BTreeSet::new();
+        let mut last = 0;
+        let end = sim.s.clock.now + 30 * 1440;
+        while sim.s.clock.now < end {
+            sim.advance(sim.s.clock.now + 60);
+            for e in sim.s.events.iter().filter(|e| e.id > last) {
+                if let Payload::Crossing {
+                    crossing: c,
+                    from,
+                    to,
+                    taken,
+                    ..
+                } = e.payload
+                    && c == crossing
+                {
+                    let trip = (e.actor, from, to);
+                    if taken {
+                        passed.insert(trip);
+                        eprintln!("minute {}: {}", e.time, e.detail);
+                    } else if e.detail.contains("the tide covers the crossing")
+                        || e.detail
+                            .contains("the rising tide leaves too little time to cross")
+                    {
+                        detoured.insert(trip);
+                        eprintln!("minute {}: {}", e.time, e.detail);
+                    }
+                }
+            }
+            last = sim.s.events.back().map_or(last, |e| e.id);
+            if passed.intersection(&detoured).count() >= 2 {
+                return;
+            }
+        }
+        panic!("expected two matched ordinary trips; crossed {passed:?}, detoured {detoured:?}");
     }
 
     /// Six ordinary days on seed 42 and one other seed: every walking

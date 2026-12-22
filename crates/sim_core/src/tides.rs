@@ -32,11 +32,27 @@ impl Sim {
         self.tide_at(self.s.clock.now)
     }
     fn tide_at(&self, t: Minute) -> f64 {
-        // Spring tides at new and full moon: amplitude peaks twice a cycle.
-        let age = ((t as f64 + 3.0 * 1440.0) % (29.530588 * 1440.0)) / (29.530588 * 1440.0);
-        let spring = 1.0 + 0.3 * (std::f64::consts::TAU * 2.0 * age).cos();
-        HALF_RANGE_M * spring * (std::f64::consts::TAU * t as f64 / M2_MIN).sin()
+        tide_height(t)
     }
+
+    pub(crate) fn crossing_exposed_for(&self, crossing: Id, minutes: Minute) -> bool {
+        self.s.data.crossings()[crossing]
+            .tidal_sill
+            .is_none_or(|sill| {
+                let now = self.s.clock.now;
+                (now..=now.saturating_add(minutes)).all(|t| self.tide_at(t) < sill - 0.1)
+            })
+    }
+}
+
+/// Tide height relative to mean sea level at the given simulation minute.
+pub fn tide_height(t: Minute) -> f64 {
+    // Spring tides at new and full moon: amplitude peaks twice a cycle.
+    let age = ((t as f64 + 3.0 * 1440.0) % (29.530588 * 1440.0)) / (29.530588 * 1440.0);
+    let spring = 1.0 + 0.3 * (std::f64::consts::TAU * 2.0 * age).cos();
+    HALF_RANGE_M * spring * (std::f64::consts::TAU * t as f64 / M2_MIN).sin()
+}
+impl Sim {
     pub fn tide_state(&self) -> TideState {
         let t = self.s.clock.now;
         if self.tide_at(t + 5) >= self.tide_at(t) {

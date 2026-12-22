@@ -146,7 +146,7 @@ pub use surge::{ApronStatus, RepairChoice, RepairMeetingView, SurgeIncident, Sur
 pub use things::{
     FaultKind, FieldTrip, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord,
 };
-pub use tides::{SeaState, TideState};
+pub use tides::{SeaState, TideState, tide_height};
 pub use tool_lesson::{ToolLesson, ToolLessonSession};
 pub use transport::{Closure, Gear, SHUTTLE_TIMES, ServiceRole, ServiceVehicle, TransportNote};
 pub use visits::VisitMoment;

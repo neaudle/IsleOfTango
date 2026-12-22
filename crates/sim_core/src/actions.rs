@@ -53,13 +53,7 @@ impl Sim {
             && !self.riding_service(i)
             && !riding
         {
-            let own = self.paced_minutes(i, d);
-            match &self.get(i).plan {
-                Some(p) if p.errand.is_some() => {
-                    p.peer.map_or(own, |j| own.max(self.paced_minutes(j, d)))
-                }
-                _ => own,
-            }
+            self.walking_party_minutes(i, d)
         } else {
             d
         };
@@ -592,6 +586,16 @@ impl Sim {
             self.observe(i)
         }
     }
+    pub(super) fn walking_party_minutes(&self, i: Id, duration: Minute) -> Minute {
+        let own = self.paced_minutes(i, duration);
+        self.get(i)
+            .plan
+            .as_ref()
+            .filter(|plan| plan.errand.is_some())
+            .and_then(|plan| plan.peer)
+            .map_or(own, |peer| own.max(self.paced_minutes(peer, duration)))
+    }
+
     pub(super) fn paced_minutes(&self, i: Id, duration: Minute) -> Minute {
         (duration * 100 / self.s.data.bodies[self.s.data.people[i].body].pace.max(25) as u64).max(1)
     }
