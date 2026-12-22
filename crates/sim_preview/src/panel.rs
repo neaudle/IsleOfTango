@@ -1159,6 +1159,33 @@ fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
     if !carried.is_empty() {
         ui.label(format!("Carrying · {}", carried.join(", ")));
     }
+    for (&item, &id) in &a.keepsakes {
+        if a.inventory[item].count == 0 {
+            continue;
+        }
+        let name = &d.items[item].name;
+        let Some(event) = f.events.iter().find(|e| e.id == id) else {
+            ui.weak(format!("{name} · earlier history unavailable"));
+            continue;
+        };
+        let text = match event.payload {
+            sim_core::Payload::Gift {
+                giver,
+                receiver,
+                item: actual,
+                ..
+            } if receiver == i && actual == item => {
+                format!("{name} · a gift from {}", d.people[giver].name)
+            }
+            sim_core::Payload::Errand { .. } if event.actor == i => {
+                format!("{name} · found at {}", d.rooms[event.room].name)
+            }
+            _ => format!("{name} · see the earlier record"),
+        };
+        if ui.link(text).clicked() {
+            watch.chronicle.open_page(crate::chronicle::Page::Event(id));
+        }
+    }
     let mut links: Vec<_> = a
         .bonds
         .iter()

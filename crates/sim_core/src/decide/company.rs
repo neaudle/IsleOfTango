@@ -236,8 +236,7 @@ impl Provider for VisitToMakeAmends {
     }
 }
 
-/// Everyone at hand worth a word, the most wanted first. Friendship and
-/// quarrels are not weighed here: that is the `Bonds` bias's whole job.
+/// Rank the shortlist with the same relationship biases as the final decision.
 pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
     let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
     if now < a.last_chat + 115 {
@@ -252,8 +251,21 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
         .iter()
         .cycle()
         .skip(offset)
-        .take(peers.len().min(8))
+        .take(peers.len())
         .copied()
+        .enumerate()
+        // Still notice strangers in a crowd. Never lose an unfinished
+        // relationship to an arbitrary seat number.
+        .filter_map(|(slot, j)| {
+            let known = a.bonds.get(&j).is_some_and(|b| {
+                b.friends.is_some()
+                    || b.owed > 0
+                    || b.rift.is_some()
+                    || b.amends_before_help.is_some()
+                    || b.romance.is_some()
+            });
+            (slot < 8 || known || a.trial.is_some_and(|t| t.source == j)).then_some(j)
+        })
         .filter(|&j| i != j && sim.available(j))
         .map(|j| {
             let score = 48
@@ -272,7 +284,22 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
         .collect();
     // Later of equals first, as `max_by_key` always chose.
     all.reverse();
-    all.sort_by_key(|x| std::cmp::Reverse(x.1));
+    // Shortlisting on raw scores discarded friends before the decision
+    // could weigh their history. Return raw scores so biases apply once.
+    all.sort_by_cached_key(|&(j, score)| {
+        let plan = Plan {
+            packed: None,
+            errand: None,
+            chore: None,
+            visit: None,
+            act: Talk,
+            to: a.room,
+            score,
+            peer: Some(j),
+            why: None,
+        };
+        std::cmp::Reverse(score + Bonds.nudge(sim, cx, &plan) + Standing.nudge(sim, cx, &plan))
+    });
     all
 }
 

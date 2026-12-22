@@ -191,6 +191,7 @@ impl Sim {
             let t = self.tiding(tale, helper, recipient, event);
             self.witnessed([helper, recipient], room, t, [None, None]);
         }
+        let mut occasion = event;
         if intent == "make amends"
             && let [Some(ri), Some(rj)] = rifts
         {
@@ -213,6 +214,7 @@ impl Sim {
                 },
                 vec![event, ri.event],
             );
+            occasion = made;
             self.s.stats.amends += 1;
             for (x, y) in [(i, j), (j, i)] {
                 let b = self.edit(x).bonds.get_mut(&y).unwrap();
@@ -233,7 +235,14 @@ impl Sim {
         } else if let Some(over) = self.falling_out(i, j, intent, feelings, helping.is_some()) {
             self.quarrel(i, j, event, over);
         }
-        self.befriend(i, j, event);
+        // Resolve the argument before a gift can turn the pair into friends.
+        if helping.is_none()
+            && self.get(i).bonds[&j].rift.is_none()
+            && (occasion != event || feelings.iter().any(|&f| f > 0))
+        {
+            self.maybe_gift(i, j, occasion);
+        }
+        self.befriend(i, j, occasion);
         self.gossip(i, j, event);
     }
 

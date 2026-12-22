@@ -268,12 +268,19 @@ impl Sim {
         } else {
             [(j, i), (i, j)]
         } {
-            let warm = self
-                .get(giver)
-                .bonds
-                .get(&receiver)
-                .is_some_and(|b| b.trust >= 6);
-            if !warm || draw(self.s.seed, giver, now + 29) % 100 >= 30 {
+            let Some(bond) = self.get(giver).bonds.get(&receiver) else {
+                continue;
+            };
+            let reconciled = bond.amends_before_help == Some(exchange);
+            if bond.rift.is_some() || (!reconciled && bond.trust < 6) {
+                continue;
+            }
+            let chance = if reconciled {
+                30 + self.s.data.people[giver].community.clamp(0, 100) as u64 / 3
+            } else {
+                30
+            };
+            if draw(self.s.seed, giver, now + 29) % 100 >= chance {
                 continue;
             }
             if self.give_keepsake(giver, receiver, exchange) {
@@ -346,7 +353,6 @@ impl Sim {
             self.edit(giver).keepsakes.remove(&item);
         }
         self.edit(receiver).inventory[item].count += 1;
-        self.edit(receiver).keepsakes.insert(item, exchange);
         let (from, to) = (
             self.s.data.people[giver].name.clone(),
             self.s.data.people[receiver].name.clone(),
@@ -369,6 +375,8 @@ impl Sim {
             },
             parents,
         );
+        // Remember the handover itself so a later gift can trace the previous owner.
+        self.edit(receiver).keepsakes.insert(item, gift);
         for (x, y) in [(giver, receiver), (receiver, giver)] {
             let a = self.edit(x);
             if let Some(bond) = a.bonds.get_mut(&y) {
@@ -392,6 +400,39 @@ pub(super) fn with_article(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_keepsake_remembers_each_handover() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let item = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|i| i.category == "trinket")
+            .unwrap();
+        sim.edit(0).inventory[item].count = 1;
+        sim.edit(0).keepsakes.insert(item, 0);
+        assert!(sim.give_keepsake(0, 1, 0));
+        let first = sim.get(1).keepsakes[&item];
+        assert!(matches!(
+            sim.s.event(first).unwrap().payload,
+            Payload::Gift {
+                giver: 0,
+                receiver: 1,
+                ..
+            }
+        ));
+        assert!(sim.give_keepsake(1, 2, 0));
+        let last = sim.get(2).keepsakes[&item];
+        assert!(
+            matches!(sim.s.event(last).unwrap().payload, Payload::Gift { giver: 1, receiver: 2, found: Some(previous), .. } if previous == first)
+        );
+        assert_eq!(
+            [0, 1, 2].map(|i| sim.get(i).inventory[item].count),
+            [0, 0, 1]
+        );
+    }
 
     #[test]
     fn friends_share_an_errand() {

@@ -1314,6 +1314,9 @@ pub fn ui(
                                     Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
                                     Source::Scene);
                             }
+                            if let Some(old) = news::lead_in(&f.events,e) {
+                                ui.weak(format!("Earlier · {}", news::sentence(d, old, &f.vessels)));
+                            }
                             if let Some(angle) = angle_buttons(ui, d, f, e) {
                                 show_news_story(v, &feed, &mut watch, e, angle);
                             }

@@ -360,6 +360,31 @@ pub(crate) fn cooked_with_favor(e: &Event) -> bool {
             .any(|link| link.why == sim_core::causes::Why::Custody)
 }
 
+pub(crate) fn turning_point(e: &Event) -> bool {
+    matches!(
+        e.payload,
+        Payload::Amends { .. }
+            | Payload::Friends { .. }
+            | Payload::Quarrel { .. }
+            | Payload::Gift { .. }
+            | Payload::Urged { .. }
+    )
+}
+
+/// Match actual parent IDs, never two events merely close in time or space.
+pub(super) fn lead_in<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
+    if !turning_point(e) && !matches!(e.payload, Payload::Exchange { aid: Some(_), .. }) {
+        return None;
+    }
+    e.parents
+        .iter()
+        .filter_map(|id| events.iter().find(|old| old.id == *id && old.id < e.id))
+        .filter(|old| {
+            turning_point(old) || matches!(old.payload, Payload::Exchange { aid: Some(_), .. })
+        })
+        .max_by_key(|old| (turning_point(old), old.id))
+}
+
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     stories_for(events, None, |_| false, 40)
 }
@@ -373,11 +398,12 @@ fn stories_for(
     use Section::*;
     let mut rows = Vec::new();
     let mut pairs = HashSet::new();
+    let mut folded = HashSet::new();
     let mut rough_seas = HashSet::new();
     let mut boat_incidents = HashSet::new();
     let mut cookouts = HashSet::new();
     for e in events {
-        if hidden(e) {
+        if hidden(e) || folded.contains(&e.id) {
             continue;
         }
         if e.system == "potluck" {
@@ -413,6 +439,9 @@ fn stories_for(
             ("thanks", "raised a cup" | "missed") => Highlights,
             ("thanks", _) => Local,
             ("tourist", "stopped for ferry story" | "heard visitor again") => Local,
+            ("social", _) if turning_point(e) => Highlights,
+            ("social", "accepted") if matches!(e.payload, Payload::Exchange { aid:Some(_), .. })
+                && lead_in(events,e).is_some() => Highlights,
             ("social", "accepted") if thanks_returned(events, e).is_some() => Highlights,
             ("social", "accepted" | "declined") => match intent(e) {
                 "make amends" => Highlights,
@@ -511,12 +540,28 @@ fn stories_for(
         if section == Highlights && rows.iter().any(|&(_, prior)| repeat(e, prior)) {
             continue;
         }
+        if turning_point(e) {
+            for &id in &e.parents {
+                if events.iter().any(|p| {
+                    p.id == id
+                        && p.time == e.time
+                        && (intent(p) == "make amends" || turning_point(p))
+                }) {
+                    folded.insert(id);
+                }
+            }
+        }
         rows.push((section, e));
     }
     rows.sort_by_key(|(section, event)| {
         let ferry_status =
             event.system == "ferry" && matches!(event.kind.as_str(), "out of service" | "restored");
-        (*section, event.system != "boat-assist", !ferry_status)
+        (
+            *section,
+            event.system != "boat-assist",
+            !ferry_status,
+            !turning_point(event),
+        )
     });
     rows.truncate(limit);
     rows
@@ -671,7 +716,46 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             d.rooms[e.room].name
         ),
         ("romance", "first evening", _) | ("social", "shared supper", _) => e.detail.clone(),
-        ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
+        ("social", "quarrel", Some(b)) => {
+            let Payload::Quarrel { over, blame, .. } = e.payload else {
+                return format!("{a} and {b} fell out.");
+            };
+            let why = match over {
+                sim_core::Over::Unpaid => "a favor left unpaid",
+                sim_core::Over::Words => "sharp words",
+            };
+            let sides = if blame[0] == blame[1] {
+                format!("Both blame {}.", d.people[blame[0]].name)
+            } else if blame[0] == e.actor {
+                "Each blames themself.".into()
+            } else {
+                "Each blames the other.".into()
+            };
+            format!("{a} and {b} fell out over {why}. {sides}")
+        }
+        ("social", "amends", Some(b)) => {
+            let Payload::Amends { days, mediator, .. } = e.payload else {
+                return e.detail.clone();
+            };
+            let wait = match days {
+                0 => "the same day".into(),
+                1 => "after a day".into(),
+                n => format!("after {n} days"),
+            };
+            let help = mediator
+                .and_then(|id| d.people.get(id))
+                .map(|p| format!(" {} urged them to make up.", p.name))
+                .unwrap_or_default();
+            format!("{a} and {b} made peace {wait}.{help}")
+        }
+        ("social", "friends", Some(b)) => format!("{a} and {b} became friends."),
+        ("social", "gift", _) => e.detail.clone(),
+        ("social", _, Some(b)) if matches!(e.payload, Payload::Urged { .. }) => {
+            let Payload::Urged { with, .. } = e.payload else {
+                unreachable!()
+            };
+            format!("{a} urged {b} to make peace with {}.", d.people[with].name)
+        }
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),
         ("social", "care", Some(b)) => format!("{a} left something for {b}, who is ill."),
         ("social", "stranded", Some(b)) => format!("High winds turned {a} and {b} back."),
@@ -757,6 +841,46 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
 mod tests {
     use super::*;
     use sim_core::Outcome;
+
+    #[test]
+    fn turning_points_follow_exact_parents_and_fold_the_same_conversation() {
+        let mut rift = social("disagree", true);
+        rift.kind = "quarrel".into();
+        rift.payload = Payload::Quarrel {
+            over: sim_core::Over::Unpaid,
+            blame: [1, 0],
+            trust: 5,
+        };
+        let mut peace = social("make amends", true);
+        peace.id = 2;
+        peace.time += 1440;
+        peace.kind = "amends".into();
+        peace.parents = vec![1];
+        peace.payload = Payload::Amends {
+            quarrel: 1,
+            days: 1,
+            mediator: Some(2),
+        };
+        let mut friends = peace.clone();
+        friends.id = 3;
+        friends.kind = "friends".into();
+        friends.parents = vec![2];
+        friends.payload = Payload::Friends { trust: [12, 13] };
+        let events = [friends, peace, rift];
+        assert_eq!(
+            stories(&events)
+                .iter()
+                .map(|(_, e)| e.id)
+                .collect::<Vec<_>>(),
+            vec![3, 1]
+        );
+        assert_eq!(lead_in(&events, &events[0]).unwrap().id, 2);
+        assert!(lead_in(&events[2..], &events[0]).is_none());
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let d = &sim.state().data;
+        assert!(sentence(d, &events[2], &[]).contains("Each blames the other"));
+        assert!(sentence(d, &events[1], &[]).contains(&d.people[2].name));
+    }
 
     fn social(action: &str, accepted: bool) -> Event {
         Event {

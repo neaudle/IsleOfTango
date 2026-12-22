@@ -69,7 +69,10 @@ impl Sim {
         let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
         let returning = owes(i, j);
         let friends = self.friends(i, j);
-        let helping = !amending && !cold && (returning || roll % if friends { 4 } else { 6 } == 0);
+        // The listener's acceptance roll must not choose the speaker's
+        // intention too. Otherwise some greetings can only become offers of help.
+        let offer = draw(self.s.seed, i, now + 31);
+        let helping = !amending && !cold && (returning || offer % if friends { 4 } else { 6 } == 0);
         // A strained initiator can ask for help without inspecting the peer's needs.
         let requesting = helping && !returning && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
@@ -268,9 +271,20 @@ impl Sim {
                 } else {
                     "helped"
                 };
-                format!("#{helper} {action} #{recipient}, trust {old} -> {new}")
+                format!("{} {action} {}", self.name(helper), self.name(recipient))
             } else {
-                format!("{intent} with #{y}, trust {old} -> {new}")
+                format!(
+                    "{} and I spoke at {}. {}",
+                    self.name(y),
+                    self.s.data.rooms[room].name,
+                    if new > old {
+                        "I trust them more now."
+                    } else if new < old {
+                        "I’m less sure of them now."
+                    } else {
+                        "I feel much the same about them."
+                    }
+                )
             };
             self.edit(x).emotion = feeling;
             self.remember(x, event, memory);
@@ -291,9 +305,6 @@ impl Sim {
         self.mention_visitor(i, j, event);
         self.lost_found_talk(i, j, event);
         self.inquiry_talk(i, j, event);
-        if !helping {
-            self.maybe_gift(i, j, event);
-        }
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
             self.consider_pastime(i, j, event);
         }

@@ -197,6 +197,21 @@ impl Episode {
                     .is_some_and(|pose| crate::why::live_favor_choice(pose, event));
                 (2, walking.then_some(Subject::Resident(event.actor)))
             }
+            _ if news::turning_point(event) => {
+                let together = event.peer.is_some_and(|peer| {
+                    [(event.actor, peer), (peer, event.actor)]
+                        .into_iter()
+                        .all(|(i, j)| {
+                            pose(i).is_some_and(|p| {
+                                p.partner == Some(j)
+                                    && p.start == event.time
+                                    && p.room == event.room
+                                    && matches!(p.act, Act::Talk | Act::Assist)
+                            })
+                        })
+                });
+                (4, together.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Exchange { aid: Some(aid), .. } => {
                 let shared = pose(aid.recipient).is_some_and(|pose| {
                     pose.act == Act::Assist
@@ -535,7 +550,9 @@ impl Director {
                 .episode
                 .as_ref()
                 .filter(|_| follows)
-                .map(|old| news::sentence(&feed.data, &old.event, &frame.vessels));
+                .map(|old| &old.event)
+                .or_else(|| news::lead_in(&frame.events, event))
+                .map(|old| news::sentence(&feed.data, old, &frame.vessels));
             // A live story outranks a quiet home routine.
             self.routine = None;
             self.activity = None;

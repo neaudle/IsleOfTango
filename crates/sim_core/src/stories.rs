@@ -358,9 +358,32 @@ impl Stories {
                 }
                 e.id
             }
-            Payload::Gift { found, .. } => {
-                if let Some(find) = found.and_then(|f| self.finds.get(&f)).cloned() {
+            Payload::Gift {
+                found, giver, item, ..
+            } => {
+                if let Some(find) = found
+                    .and_then(|f| self.finds.get(&f))
+                    .filter(|f| {
+                        f.actor == *giver
+                            && matches!(f.payload, Payload::Find { item:k, .. } if k == *item)
+                    })
+                    .cloned()
+                {
                     self.threads.insert(e.id, vec![find]);
+                } else if let Some(chain) = found.and_then(|f| self.threads.get(&f))
+                    && let Some(last) = chain.last()
+                    && matches!(last.payload, Payload::Gift {receiver, item:k, ..} if receiver == *giver && k == *item)
+                {
+                    // A bounded account even if the keepsake circles the island.
+                    let mut history = Vec::new();
+                    if let Some(first) = chain
+                        .first()
+                        .filter(|e| matches!(e.payload, Payload::Find { .. }))
+                    {
+                        history.push(first.clone());
+                    }
+                    history.push(last.clone());
+                    self.threads.insert(e.id, history);
                 }
                 e.id
             }
@@ -1497,6 +1520,22 @@ impl Stories {
                     } else {
                         String::new()
                     };
+                    let previous = chain
+                        .iter()
+                        .rev()
+                        .nth(1)
+                        .and_then(|e| match e.payload {
+                            Payload::Gift {
+                                giver, receiver, ..
+                            } => Some(format!(
+                                "{} gave the {thing} to {} on day {}. ",
+                                name(giver),
+                                name(receiver),
+                                e.time / 1440
+                            )),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
                     // With no find told first, "it" would point at nothing.
                     let gave = if found {
                         format!("gave it to {}", name(*receiver))
@@ -1507,7 +1546,7 @@ impl Stories {
                         "Keepsakes",
                         5,
                         format!(
-                            "{origin}On day {day}, at {at}, {} {gave}. Both trusted the other a little more for it.",
+                            "{origin}{previous}On day {day}, at {at}, {} {gave}. Both trusted the other a little more for it.",
                             name(*giver)
                         ),
                     )

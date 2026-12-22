@@ -716,6 +716,39 @@ impl Frame {
                 events.push(event.clone());
             }
         }
+        // In a crowd the raw tail can vanish while a conversation is
+        // still on screen. Carry recent turning points and their causes,
+        // plus the handovers behind possessions the player is inspecting.
+        let mut roots: Vec<_> = s
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.time >= recent)
+            .filter(|e| crate::observer::news::turning_point(e))
+            .take(12)
+            .map(|e| e.id)
+            .collect();
+        roots.extend(s.get(selected).keepsakes.values().copied().take(6));
+        for id in roots {
+            let Some(e) = s.state().event(id) else {
+                continue;
+            };
+            for record in std::iter::once(e).chain(
+                e.parents
+                    .iter()
+                    .filter_map(|&parent| s.state().event(parent))
+                    .filter(|p| {
+                        crate::observer::news::turning_point(p)
+                            || matches!(p.payload, sim_core::Payload::Exchange { aid: Some(_), .. })
+                    })
+                    .take(2),
+            ) {
+                if !events.iter().any(|seen| seen.id == record.id) {
+                    events.push(record.clone());
+                }
+            }
+        }
         // Keep the story context within the same frame budget as the recent tail.
         // The oldest ordinary rows give up their slots first.
         let excess = (events.len() + favor_records.len()).saturating_sub(EVENT_LIMIT);
