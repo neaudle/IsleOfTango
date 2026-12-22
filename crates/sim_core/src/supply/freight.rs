@@ -176,6 +176,13 @@ impl Content {
     /// served from that square by hand trolley. Either way the one outdoor leg
     /// is a road the model follows.
     pub(super) fn freight_stop(&self, depot: Id, shop: Id) -> Option<Id> {
+        let shop = if self.rooms[shop].key == ISLAND_STORE {
+            // The Island store uses the same quay road as the Market. The
+            // consignment goes on foot from that stop to the ferry landing.
+            self.rooms.iter().position(|room| room.key == SHOP_ROOM)?
+        } else {
+            shop
+        };
         let parent = self.rooms[shop].parent;
         let stop = if parent == depot { shop } else { parent };
         if (self.rooms[stop].parent != depot && self.rooms[depot].parent != stop)
@@ -204,9 +211,9 @@ impl State {
             }
 
             d.rooms.get(o.depot).is_some_and(|r| r.key == DEPOT)
-                && d.rooms
-                    .get(o.station)
-                    .is_some_and(|r| r.key == SHOP_ROOM || r.key == SHED_ROOM)
+                && d.rooms.get(o.station).is_some_and(|r| {
+                    r.key == SHOP_ROOM || r.key == SHED_ROOM || r.key == ISLAND_STORE
+                })
                 && d.items
                     .get(o.part)
                     .is_some_and(|item| item.key == SHOP_GOOD || item.key == FISH_GOOD)
@@ -612,7 +619,10 @@ impl Sim {
                         routes
                             .iter()
                             .rev()
-                            .find(|(run, _)| !self.perishable(run.part))
+                            .find(|(run, _)| {
+                                !self.perishable(run.part)
+                                    && self.s.data.rooms[run.station].key != ISLAND_STORE
+                            })
                             .copied()
                             .unwrap_or(first)
                     };
@@ -788,7 +798,15 @@ impl Sim {
             && self
                 .s
                 .data
-                .route_for(i, run.depot, run.station)
+                .route_for(
+                    i,
+                    run.depot,
+                    if self.s.data.rooms[run.station].key == ISLAND_STORE {
+                        stop
+                    } else {
+                        run.station
+                    },
+                )
                 .is_some_and(|path| path.first() == Some(&stop))
     }
 
@@ -863,7 +881,10 @@ impl Sim {
             return None;
         }
         let (other, stop) = self.freight_route_stops().into_iter().find(|(other, _)| {
-            other.station != run.station && other.depot == run.depot && other.part == run.part
+            self.s.data.rooms[other.station].key != ISLAND_STORE
+                && other.station != run.station
+                && other.depot == run.depot
+                && other.part == run.part
         })?;
         let (id, line) = self.order_line(&other)?;
         if line.carrier.is_some()
@@ -905,14 +926,23 @@ impl Sim {
         {
             return self.begin_wheelset_loading(i, id, line, run, stop);
         }
-        let want = self.freight_load(run, TRUCK_BATCH);
-        if line.batch != 0 || want <= SHOP_BATCH {
-            // One pair of hands carries it.
+        let island = self.s.data.rooms[run.station].key == ISLAND_STORE;
+        let minimum = if island { 0 } else { SHOP_BATCH };
+        let want = if island && line.batch > 0 {
+            line.batch
+        } else {
+            self.freight_load(run, if island { SHOP_BATCH } else { TRUCK_BATCH })
+        };
+        if (!island && line.batch != 0) || want <= minimum {
             return false;
         }
         let shop = self.s.data.rooms[run.station].name.clone();
         let market = self.shop_run() == Some(run);
         if self.s.freight_truck_unavailable || !self.freight_road_open(i, &run, stop) {
+            if island {
+                self.start(i, Wait, here, RETRY_MINUTES);
+                return true;
+            }
             let why = if self.s.freight_truck_unavailable {
                 "the depot truck was unavailable"
             } else {
@@ -942,8 +972,12 @@ impl Sim {
                     .min_by_key(|v| v.capacity())
             })
             .or_else(|| free.iter().copied().max_by_key(|v| v.capacity()))
-            .filter(|v| want.min(v.capacity()) > SHOP_BATCH);
+            .filter(|v| want.min(v.capacity()) > minimum);
         let Some(vehicle) = pick else {
+            if island {
+                self.start(i, Wait, here, RETRY_MINUTES);
+                return true;
+            }
             return self.freight_busy(i, id, run, want, &shop);
         };
         if !self.reserve_vehicle(FreightTrip {
@@ -956,11 +990,15 @@ impl Sim {
             return self.freight_busy(i, id, run, want, &shop);
         }
         let load = want.min(vehicle.capacity());
-        self.s.container_inventory[run.cabinet][run.part].count -= load;
+        self.s.container_inventory[run.cabinet][run.part].count -= load - line.batch;
         self.line_mut(id).batch = load;
         let spoils = perishable.then(|| self.s.clock.now + super::FRESH_MINUTES);
         self.line_mut(id).spoils = spoils;
-        let then = self.share_load(i, &run, vehicle.capacity() - load);
+        let then = if island {
+            None
+        } else {
+            self.share_load(i, &run, vehicle.capacity() - load)
+        };
         self.trip_mut(i).then = then;
         let left = if vehicle != Vehicle::Truck && want > load {
             format!(
@@ -1550,6 +1588,72 @@ impl Sim {
     /// How long one pair of hands takes to reseat the belt alone.
     const BELT_MINUTES: Minute = 40;
 
+    /// A consignment uses the real crossing and one cargo place. A place is
+    /// held only while its carrier is in flight, including across a reload.
+    fn wait_for_freight_ferry(&mut self, i: Id, trip: FreightTrip, here: Id, shop: Id) -> bool {
+        let d = &self.s.data;
+        let Some(next) = d
+            .route_for(i, here, shop)
+            .and_then(|path| path.first().copied())
+        else {
+            return false;
+        };
+        let Some(ferry) = d.ferry_between(here, next) else {
+            return false;
+        };
+        let cargo_aboard = self.s.freight_trips.iter().any(|other| {
+            if other.driver == i || other.stage != FreightStage::AtPier {
+                return false;
+            }
+            let carrier = self.get(other.driver);
+            carrier.act == Travel
+                && carrier.end > self.s.clock.now
+                && self.s.orders[other.order].batch > 0
+                && d.ferry_between(carrier.room, carrier.target) == Some(ferry)
+        });
+        let reason = match self.ferry_availability(here, next) {
+            Availability::Available if !cargo_aboard => return false,
+            Availability::Available => "the ferry's cargo place is occupied".into(),
+            Availability::Unavailable(reason) => reason.describe(d),
+            Availability::Queueable { .. } => "the ferry is full".into(),
+            Availability::Unknown => return false,
+        };
+        if !self.s.events.iter().rev().any(|event| {
+            event.kind == "ferry-wait"
+                && matches!(event.payload,
+                Payload::Freight { order, .. } if order == OrderId::at(trip.order).number())
+        }) {
+            self.freight_news(
+                i,
+                "ferry-wait",
+                format!(
+                    "is waiting at {} with consignment #{} for the Island store. {reason}",
+                    self.s.data.rooms[here].name,
+                    trip.order + 1
+                ),
+            );
+        }
+        self.start(i, Wait, here, RETRY_MINUTES);
+        true
+    }
+
+    pub(crate) fn note_freight_boarding(&mut self, i: Id) {
+        if let Some((_, trip)) = self.trip_of(i)
+            && trip.stage == FreightStage::AtPier
+            && self.s.orders[trip.order].batch > 0
+            && self.s.data.rooms[self.s.orders[trip.order].station].key == ISLAND_STORE
+        {
+            self.freight_news(
+                i,
+                "ferry-boarding",
+                format!(
+                    "boarded the ferry with consignment #{} for the Island store",
+                    trip.order + 1
+                ),
+            );
+        }
+    }
+
     pub(crate) fn continue_freight(&mut self, i: Id) -> bool {
         let Some((_, trip)) = self.trip_of(i) else {
             return false;
@@ -1561,6 +1665,7 @@ impl Sim {
         };
         let here = self.get(i).room;
         let shop = self.s.data.rooms[order.station].name.clone();
+        let island = self.s.data.rooms[order.station].key == ISLAND_STORE;
         let vehicle = trip.vehicle.name();
         match trip.stage {
             FreightStage::Loading => {
@@ -1579,6 +1684,10 @@ impl Sim {
                     let market = self
                         .shop_run()
                         .is_some_and(|run| run.station == order.station && run.part == order.part);
+                    if island {
+                        self.start(i, Wait, here, RETRY_MINUTES);
+                        return true;
+                    }
                     if market
                         && self.miss_freight_collection(
                             i,
@@ -1606,7 +1715,10 @@ impl Sim {
                 }
                 self.trip_mut(i).stage = FreightStage::AtPier;
                 let units = order.batch;
-                if order.reserved.is_some() {
+                if island {
+                    self.freight_news(i, "unloading", format!("unloaded consignment #{} from the {vehicle} for the ferry to the {shop}", trip.order + 1));
+                    self.freight_plan(i, Act::Supply, order.station);
+                } else if order.reserved.is_some() {
                     self.freight_news(
                         i,
                         "unloading",
@@ -1638,6 +1750,9 @@ impl Sim {
             }
             FreightStage::AtPier => {
                 if self.s.orders[trip.order].filled.is_none() {
+                    if island && self.wait_for_freight_ferry(i, trip, here, order.station) {
+                        return true;
+                    }
                     self.freight_plan(i, Act::Supply, order.station);
                 } else if here != stop {
                     // Unloading filled the order. The driver can walk back to

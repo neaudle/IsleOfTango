@@ -633,6 +633,7 @@ pub(crate) fn update(
         truck.stage == Some(FreightStage::AtPier)
             && truck.units > 0
             && truck.pier != truck.market
+            && feed.data.rooms[truck.market].key != "kitt-store"
             && !frame
                 .cart_freight
                 .as_ref()
@@ -732,15 +733,30 @@ pub(crate) fn show_salt_hand_load(
     mut load: Query<(&mut Transform, &mut Visibility), With<SaltHandLoad>>,
 ) {
     let frame = &feed.view;
-    let courier = frame.missed_freight.as_ref().and_then(|miss| {
-        let pickup = sim_preview::incidents::salt_pickup(miss, |who| frame.poses.get(who)?.order)?;
-        let by_vehicle = frame.freight.iter().any(|truck| {
-            truck.driver == Some(pickup.actor)
-                && (truck.order == Some(miss.order)
-                    || truck.then.is_some_and(|drop| drop.order == miss.order))
+    let courier = frame
+        .freight
+        .iter()
+        .find_map(|truck| {
+            let who = truck.driver?;
+            (truck.stage == Some(FreightStage::AtPier)
+                && truck.units > 0
+                && frame.poses[who].order.is_some()
+                && feed.data.rooms[truck.market].key == "kitt-store")
+                .then_some(who)
+        })
+        .or_else(|| {
+            frame.missed_freight.as_ref().and_then(|miss| {
+                let pickup =
+                    sim_preview::incidents::salt_pickup(miss, |who| frame.poses.get(who)?.order)?;
+                let by_vehicle = frame.freight.iter().any(|truck| {
+                    truck.driver == Some(pickup.actor)
+                        && (truck.order == Some(miss.order)
+                            || truck.then.is_some_and(|drop| drop.order == miss.order))
+                });
+                (!by_vehicle && frame.poses[pickup.actor].act == Act::Travel)
+                    .then_some(pickup.actor)
+            })
         });
-        (!by_vehicle && frame.poses[pickup.actor].act == Act::Travel).then_some(pickup.actor)
-    });
     for (mut transform, mut visibility) in &mut load {
         if let Some(who) = courier {
             let (at, heading, _) = sample_pose(&feed, who);
@@ -767,7 +783,12 @@ pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &Freight
     }
     let depot = &d.rooms[route.depot].name;
     let Some(order) = route.order else {
-        return format!("Salt by road from the {depot} · nothing on order");
+        let connection = if d.rooms[route.shop].key == "kitt-store" {
+            "by road and ferry"
+        } else {
+            "by road"
+        };
+        return format!("Salt {connection} from the {depot} · nothing on order");
     };
     if let Some(truck) = frame
         .freight
@@ -840,6 +861,24 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
         };
         return Some((
             format!("{task} · order #{}", cart.order),
+            data.rooms[pose.target].name.clone(),
+        ));
+    }
+    if data.rooms[truck.market].key == "kitt-store"
+        && truck.stage == Some(FreightStage::AtPier)
+        && truck.units > 0
+    {
+        let order = truck.order?;
+        let task =
+            if data.ferry_between(pose.room, pose.target).is_some() && pose.act == Act::Travel {
+                "crossing on the ferry"
+            } else if data.rooms[pose.room].key == "bay-isle-pier" && pose.act == Act::Wait {
+                "waiting at the pier for the ferry"
+            } else {
+                "carrying salt to the Island store by ferry"
+            };
+        return Some((
+            format!("{task} · consignment #{order}"),
             data.rooms[pose.target].name.clone(),
         ));
     }

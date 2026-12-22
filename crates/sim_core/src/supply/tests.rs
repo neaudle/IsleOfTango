@@ -879,7 +879,8 @@ fn fixed_salt_depot() -> Sim {
 /// log as it runs (the log is a ring, so it is read every step).
 fn read_salt(sim: &Sim, good: Id, told: &mut u64, into: &mut Vec<Event>) {
     for e in sim.s.events.iter().filter(|e| e.id > *told) {
-        if matches!(e.payload, Payload::Supply { part, .. } if part == good) {
+        if matches!(e.payload, Payload::Supply { part, to, .. } if part == good && sim.s.data.rooms[to].key == SHOP_ROOM)
+        {
             into.push(e.clone());
         }
     }
@@ -2188,4 +2189,51 @@ fn freight_supper_scene_runs_each_arm_to_its_own_dish() {
             assert_eq!(cooked.map(|c| c.1), Some(pottage), "{story}");
         }
     }
+}
+
+#[test]
+fn island_store_freight_keeps_its_tag_when_the_ferry_cannot_load() {
+    let mut sim = Sim::new(42, ISLAND);
+    let run = sim.island_store_run().unwrap();
+    let ferry = crate::tests::room(&sim.s.data, "kitt-ferry");
+    let berth = crate::tests::room(&sim.s.data, "bay-isle-pier");
+    let mut control = None;
+    for minute in (1..=7 * 1440).step_by(2) {
+        sim.advance(minute);
+        if let Some(truck) = sim.freight_fleet().into_iter().find(|truck| {
+            truck.market == run.station && truck.stage == Some(FreightStage::Outbound)
+        }) {
+            let (state, agents) = sim.snapshot();
+            let mut held = Sim::restore(state, agents).unwrap();
+            held.s.data.rooms[ferry].ferry.as_mut().unwrap().capacity = 0;
+            control = Some((held, truck.order.unwrap(), truck.units, minute));
+            break;
+        }
+    }
+    let (mut held, tag, units, departure) = control.expect("ordinary work sends a loaded vehicle");
+    let order = tag as usize - 1;
+    let mut boarded = false;
+    let mut waiting = false;
+    for minute in departure + 1..=departure + 1440 {
+        sim.advance(minute);
+        held.advance(minute);
+        boarded |= sim.s.events.iter().any(|e| {
+            e.kind == "ferry-boarding"
+                && matches!(e.payload, Payload::Freight { order, .. } if order == tag)
+        });
+        if let Some(carrier) = held.s.orders[order].carrier
+            && held.get(carrier).room == berth
+            && held.get(carrier).act == Wait
+        {
+            waiting = true;
+            assert_eq!(held.s.orders[order].batch, units);
+            assert_eq!(held.stock(run.shelf, run.part), 0);
+        }
+        if boarded && waiting && sim.s.orders[order].filled.is_some() {
+            break;
+        }
+    }
+    assert!(boarded && waiting);
+    assert!(sim.s.orders[order].filled.is_some());
+    assert!(held.s.orders[order].filled.is_none());
 }

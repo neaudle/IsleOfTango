@@ -50,6 +50,7 @@ pub use parcels::ParcelView;
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from
 /// across the water.
+const ISLAND_STORE: &str = "kitt-store";
 const DEPOT: &str = "bay-ferry";
 /// The working station this slice keeps supplied.
 const STATION: &str = "light";
@@ -216,6 +217,28 @@ impl Sim {
         })
         .filter(|run| !d.items[run.part].is_individual())
     }
+    pub(super) fn island_store_short_of_salt(&self, room: Id) -> bool {
+        self.island_store_run()
+            .is_some_and(|run| run.station == room && self.stock(run.shelf, run.part) == 0)
+    }
+
+    pub(super) fn island_store_run(&self) -> Option<Run> {
+        let station = self
+            .s
+            .data
+            .rooms
+            .iter()
+            .position(|room| room.key == ISLAND_STORE)?;
+        Some(Run {
+            station,
+            shelf: self.shelf(station)?,
+            crew: Some(station),
+            batch: SHOP_BATCH,
+            low: 1,
+            ..self.shop_run()?
+        })
+    }
+
     /// The shops the depot's vehicles serve: the market's salt first, the
     /// shed's salt, then the market's fish, so older trips keep their order.
     pub(super) fn shop_runs(&self) -> Vec<Run> {
@@ -223,6 +246,7 @@ impl Sim {
             .into_iter()
             .chain(self.shed_run())
             .chain(self.fish_run())
+            .chain(self.island_store_run())
             .collect()
     }
     /// Whether a lot of this good spoils once it is off the depot store.
@@ -535,7 +559,10 @@ impl Sim {
             self.s.data.rooms[run.depot].name.clone(),
             self.s.data.rooms[run.station].name.clone(),
         );
-        if self.s.data.rooms[run.depot].key == greenhouse::COOP_GREENHOUSE && on_shelf == 0 {
+        if on_shelf == 0
+            && (self.s.data.rooms[run.depot].key == greenhouse::COOP_GREENHOUSE
+                || self.s.data.rooms[run.station].key == ISLAND_STORE)
+        {
             return;
         }
         let now = self.s.clock.now;
@@ -815,7 +842,14 @@ impl Sim {
         if !counted {
             self.take_postcard(i, carried);
         }
-        let home = carried.to;
+        let home = if trucking && self.s.data.rooms[carried.to].key == ISLAND_STORE {
+            self.s
+                .data
+                .freight_stop(carried.from, carried.to)
+                .unwrap_or(carried.to)
+        } else {
+            carried.to
+        };
         self.run_plan(
             i,
             Plan {
@@ -1093,6 +1127,12 @@ impl Sim {
             None,
             if trucking && !counted {
                 format!("unloaded the {part} from the {vehicle} into the {shelf} at the {to}")
+            } else if self.s.data.rooms[carried.to].key == ISLAND_STORE {
+                format!(
+                    "put {} from ferry consignment #{} on the {shelf}. The shelf now holds {stock}",
+                    self.cargo_words(carried.part, units),
+                    order.number()
+                )
             } else if trucking {
                 format!(
                     "put {} from the {vehicle} into the {to}. The {shelf} now holds {stock}",

@@ -991,6 +991,7 @@ impl Sim {
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
                 self.ferry_reserved[ferry] += 1;
+                self.note_freight_boarding(i);
             }
             if self.s.data.ferry_bypass_leg(here, next).is_some() {
                 self.note_ferry_bypass(i, to, self.paced_minutes(i, d));

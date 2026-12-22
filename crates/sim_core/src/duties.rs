@@ -15,6 +15,31 @@ impl Sim {
 
     pub(super) fn begin_duty(&mut self, i: Id, work: Id) -> Option<Id> {
         let normal = self.pick_duty(i, work);
+        if let Some(counter) = normal.filter(|&k| self.s.data.duties[k].key == "kitt-store-counter")
+            && self.island_store_short_of_salt(work)
+        {
+            let other = self.pick_duty_except(i, work, Some(counter));
+            let detail = other.map_or_else(
+                || "left the salt counter closed because the Island store shelf was empty".into(),
+                |duty| {
+                    format!(
+                        "switched to {} because the Island store salt shelf was empty",
+                        self.s.data.duties[duty].name.to_lowercase()
+                    )
+                },
+            );
+            self.log(
+                i,
+                "freight",
+                "shop shortage",
+                None,
+                detail,
+                Payload::Failure,
+                vec![],
+            );
+            return other;
+        }
+
         if let Some(counter) = normal.filter(|&k| self.s.data.duties[k].key == supply::SALT_COUNTER)
             && self
                 .s
