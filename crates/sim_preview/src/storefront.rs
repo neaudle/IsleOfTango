@@ -579,8 +579,9 @@ mod wind {
         pose.transform_point(Vec3::new(0.5, 0.5, 0.))
     }
 
+    /// Validation routes this check by name: keep it in step with the scenario.
     #[test]
-    fn workshop_cloth_streams_west_in_the_east_wind_and_hangs_in_calm_or_lee() {
+    fn workshop_flag_streams_west_in_the_east_wind_and_hangs_in_calm_or_lee() {
         let feed = Feed::at(42, 9480);
         let d = &feed.data;
         let sector = crate::smoke::sector(&feed);
