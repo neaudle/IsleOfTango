@@ -11,7 +11,15 @@ pub(crate) const COVERED_SHOP: &str = "reach-co-op-shop";
 pub(crate) fn framed_room(d: &Content, view: &View, resident_room: usize) -> Option<usize> {
     let framed = view
         .story_room
-        .or_else(|| view.inspect.then_some(view.room.unwrap_or(resident_room)));
+        .or_else(|| view.inspect.then_some(view.room.unwrap_or(resident_room)))
+        // Following someone home opens the house like the inspector does, so
+        // a meal at the table or turning in is visible without opening it.
+        .or_else(|| {
+            (view.follow
+                && resident_room < d.rooms.len()
+                && d.is_home(d.household_room(resident_room)))
+            .then_some(resident_room)
+        });
     // A travel action's room can be either side of the doorway for the whole
     // leg. Keep the shop open while the tracked position is near its entrance.
     if (view.follow || view.story_room.is_some())

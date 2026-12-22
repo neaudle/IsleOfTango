@@ -118,6 +118,11 @@ SCENES = {
     "news-watchlist-max": (42, 5100, ["--capture-news", "--news-max", "--watchlist"], "news.png"),
     # Seed 42's first shared favor (about 08:01): live, then after it ends.
     "news-now": (42, 490, ["--capture-news", "--news-show", "now"], "news.png"),
+    # The broadcast camera left on through an ordinary evening: with no live
+    # story it frames home meals and bedtimes the residents chose themselves.
+    # Each household gets two time-separated frames in target/home-routine-*.
+    "home-routines-supper": (42, 1050, ["--capture-news", "--home-routines"], "news.png"),
+    "home-routines-bedtime": (42, 1290, ["--capture-news", "--home-routines"], "news.png"),
     "news-then": (42, 520, ["--capture-news", "--news-show", "then"], "news.png"),
     "island-life-supplies": (42, 12240, ["--capture-island-life", "supplies"], "island-life.png"),
     "island-life-harvests": (42, 12240, ["--capture-island-life", "harvests"], "island-life.png"),

@@ -5,7 +5,7 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 | Area | Open first | Also |
 | --- | --- | --- |
 | Story selection, no renderer (`lib.rs`) | `incidents.rs`, `incidents/road.rs`, `incidents/salt.rs` | test: `incidents/tests.rs` |
-| Observer windows: News, Log, watchlist, Chronicle | `observer.rs` | `observer/news.rs`, `observer/*_story.rs`, `observer/director.rs` (auto camera), `chronicle.rs`, `why.rs`, `finder.rs`, `navigation.rs`, `pip.rs` |
+| Observer windows: News, Log, watchlist, Chronicle | `observer.rs` | `observer/news.rs`, `observer/*_story.rs`, `observer/director.rs` (auto camera), `observer/home_routine.rs` (home meals and bedtimes the auto camera shows when no story is live), `chronicle.rs`, `why.rs`, `finder.rs`, `navigation.rs`, `pip.rs` |
 | Frame from the simulation thread | `bridge.rs` (`Frame`, `Pose`) | |
 | Where a resident stands in a room (one owner per spot) | `occupancy.rs` (`Claims`, filled in `bridge.rs`, read by `sample_pose` in `main.rs`) | stations and counter staff: `activity.rs::station` |
 | Resident bodies and hands | `figure.rs`, `cast.rs` (+`cast_data.rs`) | `gait.rs`, `activity.rs`, `hand_objects.rs`, `work_tools.rs`, `workbenches.rs` |

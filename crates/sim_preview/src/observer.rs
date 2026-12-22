@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
+mod home_routine;
 pub(crate) mod island_life;
 mod news;
 pub(crate) mod power_story;
@@ -142,7 +143,7 @@ impl Watch {
         if (!self.auto && !self.broadcast_pip) || blocked || now < self.manual_until {
             self.director = director::Director::default();
         } else if self.broadcast_pip {
-            let first = self.director.status().is_none();
+            let first = !self.director.showing();
             self.director.frame(now, feed, &mut self.pip_view);
             if first {
                 self.pip_view.focus = self.pip_view.aim;
@@ -180,7 +181,7 @@ impl Watch {
     }
 
     pub(crate) fn broadcast_view(&self) -> Option<&View> {
-        (self.broadcast_pip && self.director.status().is_some()).then_some(&self.pip_view)
+        (self.broadcast_pip && self.director.showing()).then_some(&self.pip_view)
     }
 
     fn broadcast_controls(&mut self, ui: &mut egui::Ui, view: &mut View) {
@@ -237,6 +238,11 @@ impl Watch {
                     }
                 });
             });
+    }
+
+    /// The home routine the broadcast is showing, for `--home-routines`.
+    pub(crate) fn capture_routine(&self, feed: &Feed) -> Option<serde_json::Value> {
+        self.director.routine(feed)
     }
 
     pub(crate) fn capture_story(&self, feed: &Feed) -> (Option<u64>, &'static str, Option<String>) {

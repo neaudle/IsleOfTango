@@ -1,4 +1,5 @@
 use super::{
+    home_routine::{self, Routine},
     news,
     shot::{Cue, Shot},
 };
@@ -252,7 +253,16 @@ pub(super) struct Director {
     scanned: Option<(u64, u64)>,
     aired: std::collections::VecDeque<(f64, Event)>,
     candidates: Vec<Event>,
+    /// An ordinary home meal or bedtime shown while no live story wants the
+    /// camera, with whether it was still under way at the last frame.
+    routine: Option<(Routine, bool)>,
+    /// Households shown recently (wall-clock expiry), so the camera visits
+    /// different homes instead of returning to the same table.
+    homes_aired: std::collections::VecDeque<(f64, usize)>,
 }
+
+/// How long, in wall seconds, a household rests before it can be shown again.
+const HOME_REST_SECONDS: f64 = 40.;
 
 impl Director {
     pub fn frame(&mut self, now: f64, feed: &Feed, view: &mut View) {
@@ -291,10 +301,15 @@ impl Director {
         }
 
         self.aired.retain(|(until, _)| now < *until);
+        self.homes_aired.retain(|(until, _)| now < *until);
+        if let Some((routine, live)) = &mut self.routine {
+            *live = routine.live(&feed.data, frame);
+        }
         let current = self.episode.as_ref().map(|episode| episode.cue);
+        let routine_live = self.routine.is_some_and(|(_, live)| live);
         let cut = self
             .shot
-            .permits_cut(now, current.is_some_and(|cue| cue.live));
+            .permits_cut(now, current.is_some_and(|cue| cue.live) || routine_live);
         let best = self
             .candidates
             .iter()
@@ -329,7 +344,13 @@ impl Director {
             self.frame_note.clear();
         }
 
+        if best.is_none() && cut && self.routine.is_some_and(|(_, live)| !live) {
+            self.routine = None;
+        }
+
         if let Some((_, _, event)) = best {
+            // A live story outranks a quiet home routine.
+            self.routine = None;
             self.episode = Some(Episode::new(
                 frame,
                 event,
@@ -341,7 +362,22 @@ impl Director {
             self.pending_jump = None;
         }
 
+        if self.episode.is_none() && self.routine.is_none() && cut {
+            let recent: Vec<_> = self.homes_aired.iter().map(|(_, home)| *home).collect();
+            if let Some(routine) = home_routine::pick(&feed.data, frame, &recent) {
+                self.routine = Some((routine, true));
+                self.homes_aired
+                    .push_back((now + HOME_REST_SECONDS, routine.home));
+                self.shot.start(now);
+                self.aim = None;
+                self.pending_jump = None;
+            }
+        }
+
         let Some(episode) = &mut self.episode else {
+            if let Some((routine, live)) = self.routine {
+                self.frame_routine(feed, view, routine, live);
+            }
             return;
         };
         if !episode.cue.live {
@@ -423,6 +459,53 @@ impl Director {
         view.floor = floor;
     }
 
+    /// Frames the room around a home routine at play zoom. Setting the story
+    /// room opens the cutaway: the roof lifts below a 45 m span and the walls
+    /// toward the camera drop, so the table or bed is visible without opening
+    /// the inspector. Once the action ends the last view is held, unmoved.
+    fn frame_routine(&mut self, feed: &Feed, view: &mut View, routine: Routine, live: bool) {
+        view.story_room = Some(routine.room);
+        if !live {
+            self.frame_note = "At home · the action ended".into();
+            return;
+        }
+        let at = location(feed, routine.who);
+        let (target, span) = if at.y > 1. {
+            (center(&feed.data.rooms[routine.room]), 38.)
+        } else {
+            (at + Vec3::Y, 30.)
+        };
+        if self.aim.is_none_or(|aim| aim.distance(target) > span) {
+            view.focus = target;
+        }
+        self.aim = Some(target);
+        self.frame_note = "At home".into();
+        view.aim = target;
+        view.zoom = span;
+        view.floor = usize::from(feed.data.rooms[routine.room].z > 0.);
+    }
+
+    /// Whether the broadcast has anything on screen: a story or a home routine.
+    pub fn showing(&self) -> bool {
+        self.episode.is_some() || self.routine.is_some()
+    }
+
+    /// The home routine on screen, for captures: resident, household, kind,
+    /// start minute and whether it is still under way.
+    pub(super) fn routine(&self, feed: &Feed) -> Option<serde_json::Value> {
+        let (routine, live) = self.routine?;
+        let d = &feed.data;
+        Some(serde_json::json!({
+            "resident": d.people[routine.who].name,
+            "household": d.rooms[routine.home].name,
+            "room": d.rooms[routine.room].name,
+            "kind": routine.label(),
+            "start": routine.start,
+            "live": live,
+            "caption": routine.caption(d, live),
+        }))
+    }
+
     pub fn status(&self) -> Option<(u64, bool)> {
         self.episode
             .as_ref()
@@ -432,7 +515,16 @@ impl Director {
     /// The caption's first line. An ended story names when it happened, so
     /// its headline is not read as the activity now on screen.
     pub(super) fn phase(&self) -> Option<String> {
-        let episode = self.episode.as_ref()?;
+        let Some(episode) = self.episode.as_ref() else {
+            return self.routine.map(|(_, live)| {
+                if live {
+                    "AT HOME"
+                } else {
+                    "At home · just now"
+                }
+                .into()
+            });
+        };
         Some(if episode.cue.live {
             "LIVE".into()
         } else {
@@ -442,7 +534,11 @@ impl Director {
     }
 
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
-        let episode = self.episode.as_ref()?;
+        let Some(episode) = self.episode.as_ref() else {
+            let (routine, live) = self.routine?;
+            let d = &feed.data;
+            return Some((routine.caption(d, live), d.people[routine.who].name.clone()));
+        };
         let subject = match episode.subject {
             Subject::Resident(i) => feed.data.people.get(i).map(|p| p.name.as_str()),
             Subject::Site(i) => feed.data.rooms.get(i).map(|r| r.name.as_str()),
@@ -469,6 +565,12 @@ impl Director {
                 episode.reason
             ));
             ui.weak(&feed.data.rooms[episode.last_room].name);
+        } else if let Some((routine, live)) = self.routine {
+            ui.strong(&self.frame_note);
+            if captions {
+                ui.label(routine.caption(&feed.data, live));
+            }
+            ui.weak("No live story · ordinary life at home.");
         } else {
             ui.weak("Quiet on the island. Holding the current view.");
         }

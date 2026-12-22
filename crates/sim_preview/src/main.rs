@@ -1336,9 +1336,110 @@ struct NewsSequence {
     last_minute: u64,
     rate_requested: bool,
     finished_frame: Option<u32>,
+    /// `--home-routines`: the routine being sampled (resident, start), the
+    /// island minute of its first frame and how many frames it has.
+    routine: Option<(String, u64)>,
+    routine_first: u64,
+    routine_frames: usize,
+    households: usize,
 }
 
+/// Island speed for `--home-routines`: one island minute per wall second, so
+/// a meal plays over half a minute and the 8 s broadcast shot reads it.
+const HOME_ROUTINE_RATE: u32 = 60;
+/// Households sampled before the home-routine capture ends.
+const HOME_ROUTINE_HOUSEHOLDS: usize = 3;
+/// Wall seconds after which the capture ends with whatever it has, so a quiet
+/// evening reports a short sample instead of running forever.
+const HOME_ROUTINE_LIMIT_SECONDS: f64 = 300.;
+
 impl NewsSequence {
+    /// `--capture-news --home-routines`: leave the broadcast camera on at an
+    /// ordinary speed and save two time-separated frames of each home routine
+    /// the director picks by itself: one when it is first framed, one ten
+    /// island minutes later (or when it ends). Nothing chooses the household,
+    /// the action or the time; the seed and start minute only set the evening.
+    #[allow(clippy::too_many_arguments)]
+    fn home_routines(
+        &mut self,
+        frame: u32,
+        now: f64,
+        feed: &Feed,
+        watch: &observer::Watch,
+        commands: &mut Commands,
+        exit: &mut MessageWriter<AppExit>,
+    ) {
+        if frame >= 50 && !self.rate_requested {
+            self.rate_requested = feed.input.try_send(Cmd::Rate(HOME_ROUTINE_RATE)).is_ok();
+            self.start = Some(now);
+        }
+        if self.finished_frame.is_some_and(|end| frame >= end) {
+            exit.write(AppExit::Success);
+            return;
+        }
+        if self.finished_frame.is_some() {
+            return;
+        }
+        if self
+            .start
+            .is_some_and(|start| now - start > HOME_ROUTINE_LIMIT_SECONDS)
+        {
+            println!(
+                "Home routine capture timed out after {} households and {} frames",
+                self.households, self.index
+            );
+            self.finished_frame = Some(frame + 10);
+            return;
+        }
+        let Some(routine) = watch.capture_routine(feed) else {
+            return;
+        };
+        let key = (
+            routine["resident"].as_str().unwrap_or_default().to_owned(),
+            routine["start"].as_u64().unwrap_or_default(),
+        );
+        let live = routine["live"].as_bool() == Some(true);
+        let minute = feed.view.minute;
+        let shot = if self.routine.as_ref() != Some(&key) {
+            if !live {
+                return;
+            }
+            if self.households == HOME_ROUTINE_HOUSEHOLDS {
+                self.finished_frame = Some(frame + 10);
+                return;
+            }
+            self.routine = Some(key);
+            self.routine_first = minute;
+            self.routine_frames = 0;
+            self.households += 1;
+            "a"
+        } else if self.routine_frames == 1 && (!live || minute >= self.routine_first + 10) {
+            "b"
+        } else {
+            return;
+        };
+        self.routine_frames += 1;
+        self.index += 1;
+        let image = format!("home-routine-{}{shot}.png", self.households);
+        println!(
+            "Home routine frame {}",
+            serde_json::json!({"image": image, "minute": minute, "routine": routine})
+        );
+        let mut capture = commands.spawn(Screenshot::primary_window());
+        capture.observe(save_to_disk(format!("target/{image}")));
+        if self.index == 1 {
+            capture.observe(save_to_disk("target/news.png"));
+        }
+        if let Err(error) = std::fs::create_dir_all(".pipeline-evidence") {
+            eprintln!("Cannot prepare screenshot evidence: {error}");
+            exit.write(AppExit::error());
+            return;
+        }
+        capture.observe(save_to_disk(format!(
+            ".pipeline-evidence/screenshot-{image}"
+        )));
+    }
+
     fn capture(
         &mut self,
         frame: u32,
@@ -2120,6 +2221,15 @@ fn capture(
                 &feed,
                 &watch,
                 &v,
+                &mut commands,
+                &mut exit,
+            );
+        } else if args.iter().any(|s| s == "--home-routines") {
+            news_sequence.home_routines(
+                *frame,
+                real.elapsed_secs_f64(),
+                &feed,
+                &watch,
                 &mut commands,
                 &mut exit,
             );
