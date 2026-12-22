@@ -140,6 +140,12 @@ pub struct Fault {
     /// The file's modification time when it was last tried; a change asks for
     /// a reload.
     stamp: Option<SystemTime>,
+    /// One full asset path (label included, such as `skiff.glb#Scene0`) that a
+    /// placed model still holds. Without Bevy's file watcher a failed file has
+    /// no live handle under its bare path, so reloading that does nothing;
+    /// reloading a held labeled path loads the whole file again and fills
+    /// every handle waiting on it.
+    held: Option<AssetPath<'static>>,
 }
 
 #[derive(Resource, Default)]
@@ -180,6 +186,7 @@ impl AssetHealth {
                 detail: detail.clone(),
                 restored: false,
                 stamp: modified(file),
+                held: None,
             },
         );
         Some(json!({
@@ -212,6 +219,17 @@ pub fn take_reports() -> Vec<Value> {
         .lock()
         .map(|mut out| std::mem::take(&mut *out))
         .unwrap_or_default()
+}
+
+/// The files drawn as placeholders right now, mirrored for playtest replies,
+/// which are built outside the systems that own `AssetHealth`. Empty means no
+/// pink box and no corner note.
+static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Asset paths (such as `models/tango/skiff.glb`) currently shown as
+/// placeholders.
+pub fn shown_as_placeholders() -> Vec<String> {
+    SHOWN.lock().map(|shown| shown.clone()).unwrap_or_default()
 }
 
 fn asset_root() -> PathBuf {
@@ -356,6 +374,11 @@ fn watch(
                         out.push(report);
                     }
                 }
+                if let Some(fault) = health.faults.get_mut(&file)
+                    && fault.held.is_none()
+                {
+                    fault.held = Some(path.clone());
+                }
                 if gave_up.is_some() {
                     return;
                 }
@@ -432,6 +455,12 @@ fn watch(
             None,
         );
     }
+    if health.is_changed()
+        && let Ok(mut shown) = SHOWN.lock()
+    {
+        shown.clear();
+        shown.extend(health.open().map(|(file, _)| file.clone()));
+    }
 }
 
 /// Asks the server to load a broken file again once it appears or changes on
@@ -450,7 +479,10 @@ fn retry(server: Res<AssetServer>, real: Res<Time<Real>>, mut health: ResMut<Ass
         if stamp.is_some() && stamp != fault.stamp {
             fault.stamp = stamp;
             info!("Model {file} changed on disk; loading it again.");
-            server.reload(file.clone());
+            match &fault.held {
+                Some(held) => server.reload(held.clone()),
+                None => server.reload(file.clone()),
+            }
         }
     }
 }

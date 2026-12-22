@@ -375,6 +375,7 @@ impl Mailbox {
                 "seed": state["seed"], "minute": state["minute"], "clock": state["clock"],
                 "speed": state["speed"], "camera": state["camera"],
                 "following": state["following"],
+                "placeholders": state["placeholders"],
             });
         }
         self.pending = Some((Instant::now(), reply));

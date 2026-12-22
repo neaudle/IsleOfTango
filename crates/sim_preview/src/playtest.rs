@@ -844,6 +844,9 @@ fn state(
             "inspector": v.inspect, "finder": v.finder.open,
         },
         "auto_camera": watch.auto,
+        // Model files drawn as pink boxes with the corner note; empty when all
+        // art loaded. Lets a session tell a recovered harbour from a broken one.
+        "placeholders": crate::asset_watch::shown_as_placeholders(),
         "watch_layout": v.quiet_ui,
         "on_air": watch.on_air(feed),
         // Launch flags that stage scenes are refused and no command writes to
