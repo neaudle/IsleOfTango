@@ -300,6 +300,9 @@ impl Bias for Bonds {
                 -90
             };
             fond - 8 + repair
+        } else if talk && b.amends_before_help.is_some() {
+            // Give renewed company a chance when both residents are already here.
+            fond + 18
         } else if b.friends.is_some() {
             fond + 6
         } else {

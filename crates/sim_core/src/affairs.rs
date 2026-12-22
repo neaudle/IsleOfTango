@@ -217,6 +217,7 @@ impl Sim {
             for (x, y) in [(i, j), (j, i)] {
                 let b = self.edit(x).bonds.get_mut(&y).unwrap();
                 b.rift = None;
+                b.amends_before_help = Some(made);
                 b.trust = (b.trust + MEND).min(40);
                 b.cause = made;
                 let note = format!(
@@ -336,6 +337,7 @@ impl Sim {
         self.s.stats.quarrels += 1;
         for (x, y, blame) in [(i, j, bi), (j, i, bj)] {
             let b = self.edit(x).bonds.get_mut(&y).unwrap();
+            b.amends_before_help = None;
             b.rift = Some(Rift {
                 event: fell,
                 since: now,
@@ -771,6 +773,69 @@ pub(crate) mod tests {
             }
         }
         assert!(checked >= 10, "{checked} quarrels were made up");
+    }
+
+    #[test]
+    fn ordinary_amends_lead_to_later_help() {
+        let m = month();
+        let sim = Sim::new(42, VILLAGE);
+        let mut repaired = std::collections::BTreeSet::new();
+        let mut unresolved = None;
+        for q in quarrels(m) {
+            let a = q.actor;
+            let b = q.peer.unwrap();
+            let same_pair = |e: &Event| {
+                (e.actor == a && e.peer == Some(b)) || (e.actor == b && e.peer == Some(a))
+            };
+            let mut later = m.events.iter().filter(|e| e.id > q.id && same_pair(e));
+            let Some(amends) = later
+                .find(|e| matches!(e.payload, Payload::Amends { quarrel, .. } if quarrel == q.id))
+            else {
+                if m.agents[a]
+                    .bonds
+                    .get(&b)
+                    .and_then(|bond| bond.rift)
+                    .is_some_and(|rift| rift.event == q.id)
+                {
+                    assert!(!m.events.iter().any(|e| e.time > q.time
+                        && same_pair(e)
+                        && matches!(e.payload, Payload::Exchange { .. })));
+                    unresolved = Some((a, b));
+                }
+                continue;
+            };
+            if let Some(help) = later.find(|e| {
+                e.time > amends.time
+                    && e.parents.contains(&amends.id)
+                    && matches!(e.payload, Payload::Exchange { aid: Some(_), .. })
+            }) {
+                let before = m.events.iter().rev().find(|e| {
+                    e.id < q.id && same_pair(e) && matches!(e.payload, Payload::Exchange { .. })
+                });
+                eprintln!(
+                    "{} and {}: prior exchange {:?}, quarrel {}, amends {}, later help {} at {}",
+                    sim.name(a),
+                    sim.name(b),
+                    before.map(|e| e.id),
+                    q.id,
+                    amends.id,
+                    help.id,
+                    sim.s.data.rooms[help.room].name
+                );
+                repaired.insert((a.min(b), a.max(b)));
+            }
+        }
+        assert!(
+            repaired.len() >= 2,
+            "found {} repaired pairs",
+            repaired.len()
+        );
+        let (a, b) = unresolved.expect("an unresolved comparison pair");
+        eprintln!(
+            "{} and {} still have an open rift",
+            sim.name(a),
+            sim.name(b)
+        );
     }
 
     /// Criterion 3: news spreads by word of mouth, reaches some people

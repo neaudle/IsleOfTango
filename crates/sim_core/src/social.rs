@@ -55,7 +55,7 @@ impl Sim {
             b.bonds.get(&i).and_then(|x| x.rift),
         ];
         let amending = rifts[0].is_some() && self.ready(i, j);
-        let cold = rifts[0].is_some() && !amending;
+        let cold = rifts.iter().any(Option::is_some) && !amending;
         let accepts = if amending {
             // A willing speaker can try early, but an apology can close the
             // rift only once the listener has cooled down too.
@@ -116,7 +116,9 @@ impl Sim {
                 Some(j),
                 intent.into(),
                 Payload::Failure,
-                vec![prior],
+                std::iter::once(prior)
+                    .chain(rifts.into_iter().flatten().map(|rift| rift.event).take(1))
+                    .collect(),
             );
             self.edit(i).emotion = -3;
             self.snub(i, j);
@@ -181,7 +183,16 @@ impl Sim {
                 relief,
             }
         });
+        let amends = aid.as_ref().and_then(|_| {
+            self.get(i)
+                .bonds
+                .get(&j)
+                .and_then(|bond| bond.amends_before_help)
+        });
         let mut parents = vec![prior];
+        if let Some(amends) = amends.filter(|id| *id != prior) {
+            parents.push(amends);
+        }
         if let Some(help) = &aid {
             self.edit(recipient).strain -= help.relief;
             if let Some(id) = help.origin
@@ -230,6 +241,9 @@ impl Sim {
             let bond = a.bonds.entry(y).or_default();
             bond.trust = new;
             bond.familiar += 1;
+            if amends.is_some() {
+                bond.amends_before_help = None;
+            }
             // One outstanding favor per direction. A return never creates a new debt.
             if repaying && x == helper {
                 bond.owed = 0;

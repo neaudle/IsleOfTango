@@ -461,6 +461,24 @@ impl Ledger<'_> {
                 "complain" => format!("{actor} complained to {peer}."),
                 _ => format!("{actor} and {peer} disagreed."),
             },
+            Payload::Exchange { aid: Some(aid), .. }
+                if e.parents.iter().any(|id| {
+                    self.record.events.get(id).is_some_and(|parent| {
+                        matches!(parent.payload, Payload::Amends { .. })
+                            && parent.peer.is_some_and(|other| {
+                                (parent.actor == e.actor && Some(other) == e.peer)
+                                    || (Some(parent.actor) == e.peer && other == e.actor)
+                            })
+                    })
+                }) =>
+            {
+                let helper = self.name(aid.helper);
+                let recipient = self.name(aid.recipient);
+                format!("{helper} made time to help {recipient} after they made up.")
+            }
+            Payload::Failure if e.detail == "keep away" => {
+                format!("{actor} kept away from {peer}.")
+            }
             Payload::Failure => format!("{peer} turned down {actor}’s attempt to make peace."),
             Payload::Stranded { .. } => {
                 format!("{actor} and {peer} were turned back at the quay together.")

@@ -38,7 +38,7 @@ impl Record {
             Payload::Failure
                 if e.system == "social"
                     && e.kind == "declined"
-                    && matches!(e.detail.as_str(), "make amends" | "apologize") =>
+                    && matches!(e.detail.as_str(), "make amends" | "apologize" | "keep away") =>
             {
                 e.peer.map(|peer| pair(e.actor, peer))
             }

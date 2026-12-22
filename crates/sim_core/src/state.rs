@@ -599,6 +599,9 @@ pub struct Bond {
     /// An open quarrel that this side has not put down.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rift: Option<Rift>,
+    /// Accepted amends awaiting the pair's next completed agreement to help.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amends_before_help: Option<u64>,
     /// When this side last had a sharp exchange with the other. A second one
     /// within a week opens a rift; a lone sharp word does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
