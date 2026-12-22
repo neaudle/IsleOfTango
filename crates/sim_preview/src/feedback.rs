@@ -603,6 +603,8 @@ mod tests {
         watch.next_story();
         watch.direct(31., 1., &feed, &mut v);
         let next = watch.on_air(&feed).expect("another live subject");
+        assert_ne!(shown["target"], next["target"]);
+        assert!(v.zoom < 30., "frame the person, not the block");
         assert!(watch.stay(&mut v, &feed));
         assert!(!watch.auto);
         if v.follow {

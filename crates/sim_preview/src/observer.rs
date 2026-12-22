@@ -190,6 +190,10 @@ impl Watch {
         }))
     }
 
+    pub(crate) fn story_person(&self) -> Option<usize> {
+        self.auto.then(|| self.director.target())??.resident()
+    }
+
     pub(crate) fn story_controls(&mut self, ui: &mut egui::Ui, view: &mut View, feed: &Feed) {
         if !self.auto {
             return;
@@ -243,6 +247,12 @@ impl Watch {
             }
         } else {
             self.director.frame(now, feed, view);
+            if view.quiet_ui
+                && let Some(who) = self.story_person()
+                && who != view.selected
+            {
+                crate::panel::select_resident(view, feed, who);
+            }
         }
     }
 
@@ -354,6 +364,22 @@ impl Watch {
                         Some("Island".into()),
                     )
                 });
+        }
+        if view.follow
+            && view.ferry.is_none()
+            && let Some(person) = feed.data.people.get(view.selected)
+        {
+            let who = view.selected;
+            let f = &feed.view;
+            if f.focus.0 == who
+                && let Some(reason) = crate::why::decision_reason(&feed.data, who, &f.focus.1)
+            {
+                return (reason, None);
+            }
+            return (
+                format!("{} {}", person.name, news::doing(&feed.data, f, who)),
+                None,
+            );
         }
         if let Some(id) = view.event
             && let Some(event) = view

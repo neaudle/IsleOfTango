@@ -344,7 +344,7 @@ pub(super) struct Director {
     /// camera, with whether it was still under way at the last frame.
     routine: Option<(Routine, bool)>,
     activity: Option<watch_now::Activity>,
-    last_activity: Option<usize>,
+    recent: std::collections::VecDeque<watch_now::Activity>,
     previous: Option<String>,
     /// Households shown recently (wall-clock expiry), so the camera visits
     /// different homes instead of returning to the same table.
@@ -354,8 +354,26 @@ pub(super) struct Director {
 /// How long, in wall seconds, a household rests before it can be shown again.
 const HOME_REST_SECONDS: f64 = 40.;
 
+fn resident_span(feed: &Feed, who: usize) -> f32 {
+    let pose = &feed.view.poses[who];
+    if pose.voyage.is_some() || feed.fleet.passenger(who).is_some() {
+        42.
+    } else if pose.act == Act::Travel || feed.data.rooms[pose.room].outdoor {
+        21.
+    } else {
+        12.
+    }
+}
+
 impl Director {
     pub(super) fn next(&mut self) {
+        // A long pause may have expired the wall-clock exclusion.
+        if let Some(e) = &self.episode {
+            self.aired.push_back((f64::INFINITY, e.event.clone()));
+        }
+        if let Some((r, _)) = self.routine {
+            self.homes_aired.push_back((f64::INFINITY, r.home));
+        }
         self.episode = None;
         self.routine = None;
         self.activity = None;
@@ -417,6 +435,16 @@ impl Director {
             episode.cue = cue;
         }
 
+        for (until, _) in &mut self.aired {
+            if until.is_infinite() {
+                *until = now + 24.;
+            }
+        }
+        for (until, _) in &mut self.homes_aired {
+            if until.is_infinite() {
+                *until = now + HOME_REST_SECONDS;
+            }
+        }
         self.aired.retain(|(until, _)| now < *until);
         self.homes_aired.retain(|(until, _)| now < *until);
         if let Some((routine, live)) = &mut self.routine {
@@ -522,31 +550,57 @@ impl Director {
             self.pending_jump = None;
         }
 
-        if self.episode.is_none() && self.routine.is_none() && cut {
+        // A compact tour can leave a still-live scene. Rank real interactions
+        // above generic shifts, and exhaust other places before doubling back.
+        if cut && view.quiet_ui && self.episode.is_none() {
+            let last = self.recent.back();
+            let choice = watch_now::activities(feed)
+                .enumerate()
+                .max_by_key(|(index, a)| {
+                    let age = self
+                        .recent
+                        .iter()
+                        .rev()
+                        .position(|r| r.room == a.room || r.who == a.who)
+                        .unwrap_or(usize::MAX);
+                    (
+                        age,
+                        last.is_none_or(|r| r.kind != a.kind),
+                        match a.kind {
+                            4 | 5 => 3,
+                            0 | 6 => 2,
+                            3 => 1,
+                            _ => 0,
+                        },
+                        std::cmp::Reverse(*index),
+                    )
+                })
+                .map(|(_, a)| a);
+            if let Some(activity) = choice {
+                self.routine = None;
+                self.activity = Some(activity);
+                self.recent.push_back(activity);
+                if self.recent.len() > 8 {
+                    self.recent.pop_front();
+                }
+                self.shot.start(now);
+                self.aim = None;
+            }
+        }
+
+        if self.episode.is_none()
+            && self.activity.is_none()
+            && cut
+            && (self.routine.is_none() || view.quiet_ui)
+        {
             let recent: Vec<_> = self.homes_aired.iter().map(|(_, home)| *home).collect();
             if let Some(routine) = home_routine::pick(&feed.data, frame, &recent) {
-                self.activity = None;
                 self.routine = Some((routine, true));
                 self.homes_aired
                     .push_back((now + HOME_REST_SECONDS, routine.home));
                 self.shot.start(now);
                 self.aim = None;
                 self.pending_jump = None;
-            }
-        }
-
-        if view.quiet_ui && cut && self.episode.is_none() && self.routine.is_none() {
-            let mut choices = watch_now::activities(feed);
-            let first = choices.next();
-            let choice = first
-                .filter(|a| Some(a.who) != self.last_activity)
-                .or_else(|| choices.find(|a| Some(a.who) != self.last_activity))
-                .or(first);
-            if let Some(activity) = choice {
-                self.activity = Some(activity);
-                self.last_activity = Some(activity.who);
-                self.shot.start(now);
-                self.aim = None;
             }
         }
 
@@ -589,6 +643,13 @@ impl Director {
                             58.,
                             pose.room,
                             frame.voyage_caption(&feed.data, &voyage),
+                        )
+                    } else if view.quiet_ui {
+                        (
+                            at + Vec3::Y,
+                            resident_span(feed, i),
+                            pose.room,
+                            "With the residents".into(),
                         )
                     } else if at.y > 1. {
                         (
@@ -654,7 +715,9 @@ impl Director {
     fn frame_resident(&mut self, feed: &Feed, view: &mut View, who: usize, room: usize) {
         view.story_room = Some(room);
         let at = location(feed, who);
-        let (target, span) = if at.y > 1. {
+        let (target, span) = if view.quiet_ui {
+            (at + Vec3::Y, resident_span(feed, who))
+        } else if at.y > 1. {
             (center(&feed.data.rooms[room]), 38.)
         } else {
             (at + Vec3::Y, 30.)

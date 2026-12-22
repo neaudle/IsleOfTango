@@ -113,7 +113,7 @@ pub(super) struct Activity {
     pub who: usize,
     pub room: usize,
     start: u64,
-    kind: usize,
+    pub(super) kind: usize,
 }
 
 impl Activity {
@@ -134,6 +134,21 @@ impl Activity {
             .any(|p| p.carrier == Some(who) && !p.returning)
         {
             0
+        } else if pose.family_care.is_some()
+            || pose.visitor_story.is_some()
+            || pose.chisel_lesson.is_some()
+            || pose.favor_basket.is_some()
+            || (pose.act == Act::Assist && pose.partner.is_some())
+        {
+            4
+        } else if pose.plate.is_some_and(|p| p.batch.is_some()) && pose.act == Act::Eat {
+            5
+        } else if pose.voyage.is_some()
+            || pose.road_patch.is_some()
+            || f.reach_power.repair_activity(who).is_some()
+            || f.wastewater.repair_activity(who).is_some()
+        {
+            6
         } else {
             match pose.act {
                 Act::Eat if activity::at_table(&feed.data, pose) => 1,
@@ -162,7 +177,7 @@ impl Activity {
 }
 
 pub(super) fn activities(feed: &Feed) -> impl Iterator<Item = Activity> {
-    let mut groups = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    let mut groups: [Vec<_>; 7] = std::array::from_fn(|_| Vec::new());
     for person in feed.data.active_residents() {
         if let Some(activity) = Activity::read(feed, person.id) {
             groups[activity.kind].push(activity);

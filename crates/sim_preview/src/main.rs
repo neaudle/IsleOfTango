@@ -1123,6 +1123,24 @@ fn main() {
         app.insert_resource(playtest::Link::start(session, mailbox))
             .add_systems(Update, playtest::drive.after(control));
     }
+    let mut watch = observer::Watch::new(!capturing && !benching && !playtesting);
+    // Ordinary launches begin in the world. Leave scripted cameras and
+    // explicitly requested simulation snapshots under operator control.
+    if !capturing
+        && !benching
+        && !playtesting
+        && !view.follow
+        && view.room.is_none()
+        && given.iter().skip(1).all(|arg| {
+            !arg.starts_with("--")
+                || matches!(arg.as_str(), "--seed" | "--watch-mode" | "--ambience")
+        })
+    {
+        watch.play_stories(&mut view, &feed);
+        watch.direct(0., 1., &feed, &mut view);
+        view.focus = view.aim;
+        view.span = view.zoom;
+    }
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<feedback::Feedback>()
@@ -1130,9 +1148,7 @@ fn main() {
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
-        .insert_resource(observer::Watch::new(
-            !capturing && !benching && !playtesting,
-        ))
+        .insert_resource(watch)
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .insert_resource(Windowless(windowless))

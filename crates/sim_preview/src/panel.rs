@@ -1131,6 +1131,86 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
     }
 }
 
+/// Read the focused resident's own side of each relationship. The other
+/// person may disagree, so a click takes the reader to their own account.
+fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize) {
+    let (d, f) = (&feed.data, &feed.view);
+    let a = &f.focus.1;
+    let p = &d.people[i];
+    if let Some(reason) = why::decision_reason(d, i, a) {
+        ui.label(reason);
+    }
+    if !p.goal.trim().is_empty() {
+        ui.label(format!("Goal · {}", p.goal));
+    }
+    let carried = d
+        .items
+        .iter()
+        .zip(&a.inventory)
+        .filter(|(_, s)| s.count > 0)
+        .map(|(item, s)| {
+            if s.count == 1 {
+                item.name.clone()
+            } else {
+                format!("{} × {}", s.count, item.name)
+            }
+        })
+        .collect::<Vec<_>>();
+    if !carried.is_empty() {
+        ui.label(format!("Carrying · {}", carried.join(", ")));
+    }
+    let mut links: Vec<_> = a
+        .bonds
+        .iter()
+        .filter_map(|(&j, b)| {
+            let (rank, feeling, event) = if let Some(rift) = &b.rift {
+                (
+                    6,
+                    if rift.blame == i {
+                        "Blames themself for the quarrel with"
+                    } else {
+                        "Still upset with"
+                    },
+                    rift.event,
+                )
+            } else if b.feud.is_some() {
+                (5, "Won’t sit with", b.cause)
+            } else if b.romance.is_some_and(|r| r.mutual) {
+                (4, "Has feelings for", b.cause)
+            } else if b.amends_before_help.is_some() {
+                (3, "Made peace with", b.amends_before_help?)
+            } else if b.owed > 0 {
+                (2, "Owes a favor to", b.favor_event.unwrap_or(b.cause))
+            } else if let Some(event) = b.friends {
+                (1, "Became friends with", event)
+            } else {
+                return None;
+            };
+            Some((f.poses[i].partner == Some(j), rank, event, j, feeling))
+        })
+        .collect();
+    links.sort_unstable_by(|a, b| b.cmp(a));
+    for (_, _, id, j, feeling) in links.into_iter().take(3) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(feeling);
+            if ui.link(&d.people[j].name).clicked() {
+                select(v, feed, j);
+            }
+        });
+        if let Some(event) = f.events.iter().find(|e| e.id == id && id != 0) {
+            ui.weak(observer::news::sentence(d, event, &f.vessels));
+        } else if let Some((_, note)) = a.memories.iter().find(|(key, _)| *key == id && id != 0) {
+            ui.weak(note);
+        }
+    }
+    if !f.tales.of_person(i).is_empty() && ui.link("Read their stories").clicked() {
+        watch
+            .chronicle
+            .open_page(crate::chronicle::Page::Stories(Some(i)));
+    }
+    ui.separator();
+}
+
 fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
     let (d, f) = (&feed.data, &feed.view);
     if let Some(id) = v.ferry {
@@ -1143,7 +1223,7 @@ fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
         return format!("{} · Place", room.name);
     }
     if let Some(subject) = story_subject.filter(|_| !v.follow) {
-        return format!("{subject} · Story camera");
+        return subject.to_owned();
     }
     if let (Some(person), Some(pose)) = (d.people.get(v.selected), f.poses.get(v.selected)) {
         let cooking = pose
@@ -1328,8 +1408,46 @@ fn watch_strip(
                     .on_hover_text(subject);
             });
             ui.horizontal(|ui| {
-                ui.label(RichText::new("NEWS").color(GOLD).strong());
-                ui.label(headline);
+                ui.label(
+                    RichText::new(if watch.auto || v.follow {
+                        "NOW"
+                    } else {
+                        "NEWS"
+                    })
+                    .color(GOLD)
+                    .strong(),
+                );
+                ui.label(RichText::new(headline).size(16.));
+            });
+            if let Some(who) = watch
+                .story_person()
+                .or_else(|| v.follow.then_some(v.selected))
+                && let Some(plate) = feed.view.poses.get(who).and_then(|pose| pose.plate)
+                && plate.batch.is_some()
+            {
+                let story = sim_core::plate::plate_story(&feed.data, who, &plate);
+                ui.colored_label(GOLD, story.care.unwrap_or(story.headline));
+            }
+            ui.horizontal_wrapped(|ui| {
+                if let Some(who) = watch
+                    .story_person()
+                    .or_else(|| v.follow.then_some(v.selected))
+                {
+                    if ui.link("Meet them").clicked() {
+                        if watch.auto {
+                            watch.stay(v, feed);
+                        }
+                        v.quiet_ui = false;
+                        v.inspect = true;
+                    }
+                    if !feed.view.tales.of_person(who).is_empty()
+                        && ui.link("Their stories").clicked()
+                    {
+                        watch
+                            .chronicle
+                            .open_page(crate::chronicle::Page::Stories(Some(who)));
+                    }
+                }
             });
             watch.story_controls(ui, v, feed);
         });
@@ -1403,6 +1521,7 @@ pub fn panel(
                 sites
                     .landmarks()
                     .map(|(name, site)| (name, site.pool.xz().distance(at)))
+                    .filter(|(_, distance)| *distance < v.span && !v.quiet_ui)
                     .min_by(|a, b| a.1.total_cmp(&b.1))
             }) {
                 ui.label(format!("Nearest waterfall · {name} · {distance:.0} m"));
@@ -2234,6 +2353,10 @@ pub fn panel(
             .flatten()
             .and_then(|(_, at)| project(at.translation));
         if let Some(at) = dish
+            && !v.quiet_ui
+            && ctx
+                .pointer_hover_pos()
+                .is_some_and(|cursor| cursor.distance(at) < 22.)
             && v.span < 60.
             && !overlays[2]
             && let Some(plate) = a.plate
@@ -2250,7 +2373,7 @@ pub fn panel(
                 hit = Some(i)
             }
         }
-        if selected && !marked {
+        if selected && !marked && !v.quiet_ui {
             painter.circle_stroke(c, 10., (2., GOLD));
             if f.focus.0 == i
                 && !overlays[2]
@@ -3346,6 +3469,10 @@ let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
 watch_toggle(ui, watch, finder::Target::Resident(i));
+if p.is_active() {
+    ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
+    if f.focus.0 == i { portrait(ui, v, feed, watch, i); }
+}
 resident_family(ui, v, watch, feed, i);
 if !p.is_active() {
     ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
@@ -3572,7 +3699,7 @@ ui.collapsing("Diagnostics",|ui|{
     if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot%6+1));}
     ui.label(format!("#{} · {} years\n{} / home {}", i, p.age, p.role, d.rooms[p.home].name));
     if let Some(m) = &p.machine { ui.label(&m.platform); }
-    ui.label(format!("Task: {}\nGoal: {}", p.task, p.goal));
+    ui.label(format!("Task: {}", p.task));
     ui.label(format!("Place: {}", f.place));
     ui.label(format!("Room {} · leg target {} · plan {:?}", a.room, a.target, a.plan));
     if let Some(event) = failure { ui.label(&event.detail); }
@@ -3697,18 +3824,6 @@ if let Some(storm)=&f.storm{ui.colored_label(GOLD,format!("Storm: {storm}"));}
 ui.collapsing("Needs", |ui| {
     for (name, value) in f.needs {
         ui.add(egui::ProgressBar::new(value as f32 / 100.).text(format!("{name} {value}")));
-    }
-});
-ui.collapsing("Carried meals", |ui| {
-    let mut packed = false;
-    for (item, slot) in d.items.iter().zip(&a.inventory) {
-        if slot.count > 0 && item.category == "meal" {
-            packed = true;
-            ui.label(format!("{} × {}", slot.count, item.name));
-        }
-    }
-    if !packed {
-        ui.weak("No meals packed.");
     }
 });
 if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}

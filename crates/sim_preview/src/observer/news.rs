@@ -114,7 +114,7 @@ pub(super) fn angles(d: &Content, frame: &crate::bridge::Frame, e: &Event) -> An
 }
 
 /// What a resident is doing in this frame, as a short phrase after their name.
-pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> String {
+pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> String {
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
@@ -201,6 +201,19 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         }
     }
     let room = |r: usize| d.rooms.get(r).map_or("somewhere unrecorded", |r| &r.name);
+    if pose.act == Act::Eat
+        && let Some(item) = pose.eating.and_then(|id| d.items.get(id))
+    {
+        return format!("is eating {} at {}", item.name, room(pose.room));
+    }
+    if let Some((item, returning)) = pose.favor_basket {
+        let goods = &d.items[item].name;
+        return if returning {
+            format!("is taking {goods} home again")
+        } else {
+            format!("is bringing {goods} to repay a cookout supper")
+        };
+    }
     let partner = pose
         .partner
         .filter(|&p| p != who)
@@ -591,7 +604,7 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
     }
 }
 
-pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
+pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     if e.system == "tourist" {
         return e.detail.clone();
     }
