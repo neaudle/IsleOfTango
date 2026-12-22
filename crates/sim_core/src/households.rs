@@ -171,6 +171,8 @@ impl Sim {
             .max_by_key(|(k, (_, item))| {
                 (
                     self.eat_first(l, *k),
+                    // A pot that burnt on is passed over for another dish.
+                    !self.next_portion_scorched(l, *k),
                     Some(*k) == preferred,
                     item.hunger,
                     std::cmp::Reverse(*k),

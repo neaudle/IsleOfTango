@@ -62,6 +62,9 @@ pub struct Pose {
     /// reserved serving (`packed`). Set for home and carried meals, not for a
     /// counter meal served at a dining-room seat.
     pub eating: Option<Id>,
+    /// The portion being eaten and the pot it came from, while `eating`
+    /// (`sim_core::plate`). Untraced portions say so.
+    pub plate: Option<sim_core::Plate>,
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
     pub chisel_lesson: Option<ChiselLesson>,
@@ -765,6 +768,9 @@ impl Frame {
                     hobby: a.session,
                     chore: a.chore_run,
                     eating: a.packed.filter(|_| a.act == Act::Eat),
+                    plate: a
+                        .plate
+                        .filter(|p| a.act == Act::Eat && a.packed == Some(p.item)),
                     duty: a.duty.filter(|_| a.act == Act::Work),
                     chisel_lesson: None,
                     hand_object: None,

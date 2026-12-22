@@ -118,6 +118,10 @@ impl Sim {
                         .is_some_and(|dish| c.produces.iter().any(|p| p.item_id == dish))
                     {
                         65
+                    } else if self.favorite_cooked_for(i, c).is_some() {
+                        // A housemate's favourite weighs a little less than
+                        // the cook's own; the pot records whose it was.
+                        45
                     } else if preferred {
                         40
                     } else {

@@ -33,6 +33,8 @@ pub mod ferry_parts;
 mod forecast;
 mod freshness;
 pub use freshness::{LarderFreshness, Lot};
+pub mod plate;
+pub use plate::{Batch, Cooking, Plate, PlateStory};
 pub mod geography;
 pub mod greenhouse;
 mod harbor_help;

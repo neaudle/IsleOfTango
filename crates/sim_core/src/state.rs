@@ -203,6 +203,10 @@ pub struct Task {
     /// The event that began it.
     #[serde(default)]
     pub cause: u64,
+    /// For a cooking chore: the housemate whose favourite the pot is, when
+    /// it is not the cook's own (`plate.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_whom: Option<Id>,
 }
 
 /// What a resident could not find when they last tried to do something: the
@@ -767,6 +771,9 @@ pub struct Agent {
     pub counter_wait: Option<CounterWait>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packed: Option<Id>,
+    /// The portion being eaten and the pot it came from (`plate.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<crate::plate::Plate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learned_favorite: Option<Id>,
     /// Satisfying meals by dish, counted at most once per day.

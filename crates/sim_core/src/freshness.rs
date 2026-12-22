@@ -32,6 +32,10 @@ pub struct Lot {
     pub count: usize,
     #[serde(default)]
     warm_age: Minute,
+    /// The pot these portions came from, for a cooked lot that was traced
+    /// (`plate.rs`). Opening stock, gifts and older saves have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<crate::plate::Batch>,
 }
 
 /// What a home's larder holds by freshness, for inspectors and News.
@@ -50,6 +54,10 @@ pub struct LarderFreshness {
 impl Lot {
     fn age(self, now: Minute) -> Minute {
         now.saturating_sub(self.made) + self.warm_age
+    }
+
+    pub(crate) fn age_at(self, now: Minute) -> Minute {
+        self.age(now)
     }
 }
 
@@ -138,6 +146,7 @@ impl Sim {
                     made: at,
                     count: have - held,
                     warm_age: 0,
+                    batch: None,
                 });
             } else if have < held {
                 let mut gone = held - have;

@@ -453,6 +453,9 @@ impl Sim {
             with: helper,
             broken: 0,
             cause,
+            for_whom: (chore.kind == "cook")
+                .then(|| self.favorite_cooked_for(i, &chore))
+                .flatten(),
         });
         self.run_chore(i, k, here, minutes.max(1));
     }
@@ -640,7 +643,7 @@ impl Sim {
     }
 
     /// Settle a finished chore: goods, dirt, wear, tools, event, memory.
-    fn complete_chore(&mut self, i: Id, k: Id) {
+    pub(crate) fn complete_chore(&mut self, i: Id, k: Id) {
         let now = self.s.clock.now;
         let chore = self.s.data.chores[k].clone();
         let task = self.edit(i).task.take().expect("a task to finish");
@@ -665,6 +668,25 @@ impl Sim {
                     result = format!(
                         "{result}; the larder was full and {spilled} portions went to the pigs"
                     );
+                }
+                // How it came off the stove and whom it was for go in the
+                // pot's own event, so the Log tells it before anyone eats.
+                let (cooking, unattended) = Self::cooking_result(&task, now);
+                match cooking {
+                    crate::plate::Cooking::Even => {}
+                    crate::plate::Cooking::Browned => {
+                        result = format!(
+                            "{result}; it browned while it sat {unattended} minutes on the stove"
+                        )
+                    }
+                    crate::plate::Cooking::Scorched => {
+                        result = format!(
+                            "{result}; it burnt on while it sat {unattended} minutes on the stove"
+                        )
+                    }
+                }
+                if let Some(j) = task.for_whom {
+                    result = format!("{result}, {}'s favourite", self.s.data.people[j].name);
                 }
             }
             "store" => {
@@ -756,6 +778,24 @@ impl Sim {
             begun.parents.contains(&task.cause).then_some(begun.id)
         });
         let done = self.log_chore(i, k, ChoreStage::Done, task.done, with, told.clone());
+        if chore.kind == "cook" {
+            let (cooking, unattended) = Self::cooking_result(&task, now);
+            let items: Vec<Id> = chore.produces.iter().map(|c| c.item_id).collect();
+            self.mark_batch(
+                home,
+                &items,
+                crate::plate::Batch {
+                    cook: i,
+                    helper: with,
+                    chore: k,
+                    cooked: done,
+                    started: task.started,
+                    cooking,
+                    unattended,
+                    favorite_of: task.for_whom,
+                },
+            );
+        }
         if let Some(begun) = supper {
             self.log(
                 i,

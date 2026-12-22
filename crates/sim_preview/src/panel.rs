@@ -317,6 +317,39 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     p.galley(rect.min + padding, galley, MINT);
 }
 
+/// The dish a resident is eating at home: the telling line first (who made
+/// it and how it came off the stove), then taste, making and any choice made
+/// for a particular person one click further. An untraced portion says so.
+fn plate_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
+    let Some(plate) = feed.view.poses.get(i).and_then(|a| a.plate) else {
+        return;
+    };
+    let story = sim_core::plate::plate_story(&feed.data, i, &plate);
+    ui.separator();
+    ui.colored_label(GOLD, format!("On the plate · {}", story.headline));
+    ui.label(&story.taste);
+    if let Some(care) = &story.care {
+        ui.label(care);
+    } else if plate.batch.is_some() {
+        ui.weak("No one chose this pot for a particular person.");
+    }
+    if !story.making.is_empty() {
+        ui.collapsing("How it was made", |ui| {
+            for line in &story.making {
+                ui.label(line);
+            }
+            if let Some(id) = story.cooked
+                && ui.link("See the cooking in the Log").clicked()
+            {
+                v.history = true;
+                v.event_back.clear();
+                v.event = Some(id);
+            }
+        });
+    }
+    ui.separator();
+}
+
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
     crate::navigation::change_camera(v, |v| select_resident(v, feed, i));
 }
@@ -1993,8 +2026,24 @@ pub fn panel(
                 )
             }
         }
+        // The dish in front of a resident eating at home is clickable: it
+        // opens the eater's inspector, where the plate is told first.
+        let dish = (v.span < 120.)
+            .then(|| crate::goods::home_plate(&feed, i))
+            .flatten()
+            .and_then(|(_, at)| project(at.translation));
+        if let Some(at) = dish
+            && v.span < 60.
+            && !overlays[2]
+            && let Some(plate) = a.plate
+        {
+            let story = sim_core::plate::plate_story(d, i, &plate);
+            label(&painter, at + egui::vec2(0., 12.), &story.headline, GOLD);
+        }
         if let Some(at) = click {
-            let dist = c.distance(at);
+            let dist = dish
+                .map_or(f32::MAX, |dish| dish.distance(at))
+                .min(c.distance(at));
             if dist < nearest {
                 nearest = dist;
                 hit = Some(i)
@@ -2963,6 +3012,7 @@ if !p.is_active() {
     return;
 }
 observations::resident(ui, feed, i);
+plate_section(ui, v, feed, i);
 if ui.link(format!("Visit {}", d.rooms[f.poses[i].room].name)).clicked() {
     crate::navigation::go(v, feed, watch, crate::navigation::Destination::Room(f.poses[i].room, 72.), crate::navigation::Source::Scene);
 }

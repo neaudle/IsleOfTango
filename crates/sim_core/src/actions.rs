@@ -290,8 +290,12 @@ impl Sim {
                     }
                 }
             } else if let Some(item) = self.edit(i).packed.take() {
+                let plate = self.edit(i).plate.take().filter(|p| p.item == item);
                 relief = Some(self.consume_meal(i, item).expect("reserved meal"));
-                self.appreciate_meal(i, item);
+                // A burnt pot does not win anyone over to the dish.
+                if self.taste_plate(i, plate) {
+                    self.appreciate_meal(i, item);
+                }
             }
         }
         let exertion = if self.construction_worker(i) {
@@ -1193,14 +1197,34 @@ impl Sim {
                         && self.fresh_in(l, item) > 0
                     {
                         let older = self.eat_first(l, item);
-                        if self.take_item_from_container(i, item, l) && older {
-                            self.note_older_portion(i, item, l);
+                        // The portion leaves from the oldest safe lot, so
+                        // settle the lots first and read which one that is.
+                        self.sync_lots(l, self.s.clock.now);
+                        let lot = self.next_lot(l, item);
+                        if self.take_item_from_container(i, item, l) {
+                            self.edit(i).plate = Some(crate::plate::Plate {
+                                item,
+                                made: lot.map(|lot| lot.made),
+                                batch: lot.and_then(|lot| lot.batch),
+                            });
+                            if older {
+                                self.note_older_portion(i, item, l);
+                            }
                         }
                     }
                     if self.s.data.items[item].category != "meal"
                         || self.get(i).inventory[item].count == 0
                     {
                         return self.fail(i, "no carried meal");
+                    }
+                    // A portion already in the hands keeps the plate it was
+                    // taken with; one with no plate is untraced.
+                    if self.get(i).plate.is_none_or(|p| p.item != item) {
+                        self.edit(i).plate = Some(crate::plate::Plate {
+                            item,
+                            made: None,
+                            batch: None,
+                        });
                     }
                     self.edit(i).packed = Some(item);
                     25

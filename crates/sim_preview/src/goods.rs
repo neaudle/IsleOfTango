@@ -336,6 +336,30 @@ pub(crate) fn meal_model(key: &str) -> Option<usize> {
     MEAL_MODELS.iter().position(|m| m.meals.contains(&key))
 }
 
+/// The dish model and table spot for a resident eating at their own table.
+/// The inspector clicks against the same spot the plate is drawn at.
+pub(crate) fn home_plate(feed: &Feed, resident: usize) -> Option<(usize, Transform)> {
+    let d = &feed.data;
+    let a = feed.view.poses.get(resident)?;
+    let item = a.eating?;
+    let stool = crate::activity::home_stool(feed, resident)?;
+    let model = meal_model(&d.items[item].key)?;
+    let r = &d.rooms[a.room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let table = crate::furniture::home_table(size);
+    let (x, y, z) = HOME_PLATES[stool];
+    let local = Vec3::new(table.x + x, crate::interior::FLOOR + y, table.y + z);
+    let q = crate::scene::facing(d, a.room);
+    let m = &MEAL_MODELS[model];
+    let scale = (HOME_DISH_SPAN / m.size.x.max(m.size.z)).min(DISH_HEIGHT / m.size.y);
+    Some((
+        model,
+        Transform::from_translation(center(r) + q * local)
+            .with_rotation(q)
+            .with_scale(Vec3::splat(scale)),
+    ))
+}
+
 /// A resident eating a home-cooked (or carried) meal at their own table gets
 /// the matching dish in front of their stool; it clears when the meal ends.
 /// Plates are spawned as residents appear, so arrivals and births get one too.
@@ -346,7 +370,6 @@ pub fn home_plates(
     mut spawned: Local<usize>,
     mut plates: Query<(Entity, &mut HomePlate, &mut Transform, &mut Visibility)>,
 ) {
-    let d = &feed.data;
     for resident in *spawned..feed.view.poses.len() {
         commands.spawn((
             HomePlate {
@@ -359,12 +382,7 @@ pub fn home_plates(
     }
     *spawned = (*spawned).max(feed.view.poses.len());
     for (entity, mut plate, mut transform, mut vis) in &mut plates {
-        let shown = feed.view.poses.get(plate.resident).and_then(|a| {
-            let item = a.eating?;
-            let stool = crate::activity::home_stool(&feed, plate.resident)?;
-            Some((a.room, stool, meal_model(&d.items[item].key)?))
-        });
-        let Some((room, stool, model)) = shown else {
+        let Some((model, next)) = home_plate(&feed, plate.resident) else {
             vis.set_if_neq(Visibility::Hidden);
             continue;
         };
@@ -374,17 +392,6 @@ pub fn home_plates(
                 .entity(entity)
                 .insert(SceneRoot(server.load(MEAL_MODELS[model].path)));
         }
-        let r = &d.rooms[room];
-        let size = Vec2::new(r.width as f32, r.depth as f32);
-        let table = crate::furniture::home_table(size);
-        let (x, y, z) = HOME_PLATES[stool];
-        let local = Vec3::new(table.x + x, crate::interior::FLOOR + y, table.y + z);
-        let q = crate::scene::facing(d, room);
-        let m = &MEAL_MODELS[model];
-        let scale = (HOME_DISH_SPAN / m.size.x.max(m.size.z)).min(DISH_HEIGHT / m.size.y);
-        let next = Transform::from_translation(center(r) + q * local)
-            .with_rotation(q)
-            .with_scale(Vec3::splat(scale));
         if *transform != next {
             *transform = next;
         }

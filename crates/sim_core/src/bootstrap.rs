@@ -126,6 +126,7 @@ impl Sim {
             seat: None,
             counter_wait: None,
             packed: None,
+            plate: None,
             learned_favorite: None,
             meal_appreciation: Default::default(),
             partner: None,

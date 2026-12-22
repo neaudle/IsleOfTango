@@ -580,6 +580,7 @@ fn inspector_progress_names_ongoing_work_at_its_location() {
         with: Some(1),
         broken: 0,
         cause: 0,
+        for_whom: None,
     });
     assert!(
         progress_label(d, &a, None, 12)
