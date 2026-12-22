@@ -1,18 +1,23 @@
 //! Checks on the project's own GLB props under assets/models/tango/. Each
 //! batch of models adds a test that hands its table of files and documented
-//! sizes to `check`.
+//! sizes to `check`. Preview itself uses `parse` and `documented` to size
+//! the placeholder for a broken model (`asset_watch`), so the module is part
+//! of the normal build; the file-reading checks are test-only.
 use serde_json::Value;
 
 /// What a model file says about itself, read without loading it into Bevy.
 pub struct Glb {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub triangles: usize,
     pub min: [f32; 3],
     pub max: [f32; 3],
     /// `metallicFactor` of every material; glTF's default when unset is 1.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub metallic: Vec<f32>,
 }
 
 /// Read `assets/models/tango/<path>`: the 12-byte header, then the JSON chunk.
+#[cfg(test)]
 pub fn read(path: &str) -> Glb {
     let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -121,11 +126,13 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
 /// The rules every prop keeps: at most 250 triangles, within 5% of its
 /// documented width x height x depth (Bevy axes, metres), standing on y = 0
 /// with the origin at the floor centre, and matte.
+#[cfg(test)]
 pub fn check(models: &[(&str, [f32; 3])]) {
     check_within(models, 250);
 }
 
 /// `check` with a tighter triangle budget, for small batches such as food.
+#[cfg(test)]
 pub fn check_within(models: &[(&str, [f32; 3])], max_triangles: usize) {
     for &(path, size) in models {
         let glb = read(path);

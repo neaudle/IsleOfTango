@@ -66,7 +66,6 @@ mod streams;
 mod style;
 mod surf;
 mod table_game;
-#[cfg(test)]
 mod tango_models;
 mod target_range;
 mod terrain;
