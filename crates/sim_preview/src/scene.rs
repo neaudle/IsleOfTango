@@ -1286,17 +1286,30 @@ pub fn setup(
                     false,
                     cut_with_wall,
                 );
-                for (i, c) in [0x967956, 0x78634f, 0x655542].into_iter().enumerate() {
-                    let step = i as f32;
+                if r.key == "kitt-weather-hut" {
+                    // Bridge the gap left where the road is clipped at the footprint.
                     put(
                         &cube,
-                        c,
-                        Vec3::new(offset, 0.14 - step * 0.05, z + 0.68 + step * 0.56),
+                        0xb0a38c,
+                        Vec3::new(offset, 0.07, z + 0.95),
                         id,
-                        Vec3::new(3.5 + step * 0.22, 0.28 - step * 0.1, 0.56),
+                        Vec3::new(4.2, 0.7, 1.9),
                         false,
                         cut_with_wall,
                     );
+                } else {
+                    for (i, c) in [0x967956, 0x78634f, 0x655542].into_iter().enumerate() {
+                        let step = i as f32;
+                        put(
+                            &cube,
+                            c,
+                            Vec3::new(offset, 0.14 - step * 0.05, z + 0.68 + step * 0.56),
+                            id,
+                            Vec3::new(3.5 + step * 0.22, 0.28 - step * 0.1, 0.56),
+                            false,
+                            cut_with_wall,
+                        );
+                    }
                 }
             }
             // Public buildings hang a signboard with a pictogram by function
