@@ -1127,6 +1127,28 @@ mod tests {
         )])
     }
 
+    /// Light and Alder Cut: a regional route through a town's junction square
+    /// stops at the gravel rim on each side instead of lying across it.
+    #[test]
+    fn regional_route_runs_into_a_junction_square() {
+        let route: Vec<[f64; 3]> = (0..40).map(|i| [i as f64 * 3., 10., 0.]).collect();
+        let pts = lay_with(&route, &synthetic);
+        let square = ([60., 10.], 8.);
+        let runs = outside_squares(pts.clone(), &[square]);
+        assert_eq!(runs.len(), 2, "one run each side of the square");
+        let ends = [runs[0].last().unwrap(), runs[1].first().unwrap()];
+        for (p, want) in ends.into_iter().zip([52., 68.]) {
+            assert!((p.pos[0] - want).abs() < 0.01, "{} vs {want}", p.pos[0]);
+        }
+        for p in runs.iter().flatten() {
+            assert!((p.pos[0] - 60.).hypot(p.pos[1] - 10.) >= 8. - 0.01);
+        }
+        assert_eq!(runs[0][0].pos, pts[0].pos);
+        assert_eq!(runs[1].last().unwrap().pos, pts.last().unwrap().pos);
+        // A route clear of every square is laid whole.
+        assert_eq!(outside_squares(pts.clone(), &[([60., 40.], 8.)]).len(), 1);
+    }
+
     #[test]
     fn regional_ribbon_rests_on_the_drawn_mesh_out_of_town() {
         // Alder Cut's approach lies on coarse ground. Where the drawn 40 m
@@ -1968,14 +1990,73 @@ fn lay_regional_span(points: &[[f64; 3]], ground: &Surface, drawn: &HillsideGrou
     })
 }
 
+/// The runs of a laid route outside every junction square, each cut exactly at
+/// the square's gravel rim. A town square is where the route meets the
+/// streets, so it ends there rather than lying across the paving.
+fn outside_squares(pts: Vec<Pt>, squares: &[([f64; 2], f64)]) -> Vec<Vec<Pt>> {
+    if squares.is_empty() {
+        return vec![pts];
+    }
+    let inside = |p: &Pt| {
+        squares
+            .iter()
+            .copied()
+            .find(|([x, z], r)| (p.pos[0] - x).hypot(p.pos[1] - z) < *r)
+    };
+    // The point on `out`-`within` at the rim, with the outer point's side
+    // normal and cross slope.
+    let rim = |out: &Pt, within: &Pt, ([x, z], r): ([f64; 2], f64)| {
+        let (mut lo, mut hi) = (0f64, 1f64);
+        for _ in 0..24 {
+            let t = (lo + hi) / 2.;
+            let px = out.pos[0] + (within.pos[0] - out.pos[0]) * t;
+            let pz = out.pos[1] + (within.pos[1] - out.pos[1]) * t;
+            if (px - x).hypot(pz - z) < r {
+                hi = t;
+            } else {
+                lo = t;
+            }
+        }
+        let mut p = *out;
+        for a in 0..3 {
+            p.pos[a] += (within.pos[a] - out.pos[a]) * lo;
+        }
+        p
+    };
+    let mut runs = vec![];
+    let mut run: Vec<Pt> = vec![];
+    for k in 0..pts.len() {
+        let here = inside(&pts[k]);
+        if k > 0 {
+            let before = inside(&pts[k - 1]);
+            match (before, here) {
+                (None, Some(sq)) => {
+                    run.push(rim(&pts[k - 1], &pts[k], sq));
+                    runs.push(std::mem::take(&mut run));
+                }
+                (Some(sq), None) => run.push(rim(&pts[k], &pts[k - 1], sq)),
+                _ => {}
+            }
+        }
+        if here.is_none() {
+            run.push(pts[k]);
+        }
+    }
+    runs.push(run);
+    runs.retain(|r| r.len() >= 2);
+    runs
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
     local: Res<crate::scene::ReachTrailSurfaces>,
+    squares: Option<Res<crate::scene::JunctionSquares>>,
     drawn: Res<HillsideGround>,
 ) {
+    let squares = squares.as_deref().map_or(&[][..], |s| &s.0[..]);
     let mut all = vec![];
     for (class, _, _) in CLASSES {
         let mut routes = vec![];
@@ -2000,6 +2081,10 @@ pub fn build_roads(
                 routes.push(lay_regional_span(&r.points[start..], &feed.ground, &drawn));
             }
         }
+        let routes = routes
+            .into_iter()
+            .flat_map(|pts| outside_squares(pts, squares))
+            .collect();
         all.push((class, routes));
     }
     let paths = Paths(all);

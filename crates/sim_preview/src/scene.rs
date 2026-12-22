@@ -2843,6 +2843,12 @@ impl ReachTrailSurfaces {
     }
 }
 
+/// Junction squares laid in town centres, as plan centre (x, z) and gravel
+/// radius. A regional route passing through a hub stops at the rim so it
+/// runs into the square like the streets do, instead of lying across it.
+#[derive(Resource, Default)]
+pub struct JunctionSquares(pub Vec<([f64; 2], f64)>);
+
 fn on_reach_hillside(street: &sim_core::Street) -> bool {
     // The land around Hill Path and Relay Yard and the regional approaches
     // that cross it. All of this is on the coarse ground, east of the quay.
@@ -3090,8 +3096,15 @@ pub fn build_roads(
         .map(|(centre, ids)| (centre, TURNAROUND_RADIUS, ids))
         .collect();
     pads.sort_by(|a, b| (a.0.x, a.0.z).partial_cmp(&(b.0.x, b.0.z)).unwrap());
+    let squares = junction_squares(d, &footprints, &feed.ground);
+    commands.insert_resource(JunctionSquares(
+        squares
+            .iter()
+            .map(|(_, c, r, _)| ([c.x as f64, c.z as f64], *r as f64))
+            .collect(),
+    ));
     pads.extend(
-        junction_squares(d, &footprints, &feed.ground)
+        squares
             .into_iter()
             .map(|(_, centre, radius, ids)| (centre, radius, ids)),
     );
