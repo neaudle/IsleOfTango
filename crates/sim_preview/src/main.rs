@@ -2349,6 +2349,8 @@ fn capture(
             && !watch.show_story(&feed, &mut v, args.get(at + 1).is_some_and(|s| s == "now"))
         {
             eprintln!("--news-show found no top story to show");
+            exit.write(AppExit::error());
+            return;
         }
         if max {
             // Let the world and UI load before timing the first shot.

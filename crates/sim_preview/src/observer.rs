@@ -683,7 +683,7 @@ fn angle_buttons(
             Some(room) => {
                 let destination = matches!(e.payload, Payload::Decision(_));
                 let label = if destination { "Destination" } else { "Then" };
-                let button = ui.small_button(format!("{label} · {}", d.rooms[room].name));
+                let button = ui.add(egui::Button::new(format!("{label} · {}", d.rooms[room].name)).small().wrap());
                 let button = if destination {
                     button.on_hover_text("Go to the destination of this trip.")
                 } else {
@@ -709,7 +709,7 @@ fn angle_buttons(
                     format!("Now · follow {name}")
                 };
                 if ui
-                    .small_button(label)
+                    .add(egui::Button::new(label).small().wrap())
                     .on_hover_text(format!("{name} {}", news::doing(d, frame, who)))
                     .clicked()
                 {
@@ -717,7 +717,7 @@ fn angle_buttons(
                 }
                 if let Some(other) = a.other
                     && ui
-                        .small_button(format!("or {}", d.people[other].name))
+                        .add(egui::Button::new(format!("or {}", d.people[other].name)).small().wrap())
                         .on_hover_text(format!(
                             "{} {}",
                             d.people[other].name,
