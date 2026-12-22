@@ -199,24 +199,34 @@ fn habitats(seed: u64, data: &Content) -> Vec<Habitat> {
     sites
 }
 
+/// Height above the water where seals lie out: dry sand, but only a short
+/// shuffle from the sea.
+const HAUL_OUT_RISE: f64 = 1.5;
+
 /// Find gently sloping natural ground immediately beside the sea. Trace
 /// shore crossings so a narrow shelf cannot fall between coarse samples.
+/// Heights are measured from the rendered sea level, not from zero: the sea
+/// sits below zero, so a fixed "2 m" line lands on inland grass.
+/// The search starts at the room itself so the nearest shore wins and a
+/// resident watching from the room stands within sight of the animals.
 fn haul_out(ground: &geography::ground::Ground, x: f64, y: f64) -> Option<[f64; 3]> {
+    let sea = geography::ground::SEA_LEVEL;
+    let shore = sea + HAUL_OUT_RISE;
     (0..96)
         .filter_map(|bearing| {
             let angle = bearing as f64 * std::f64::consts::TAU / 96.;
             let (dx, dy) = angle.sin_cos();
             let sample = |r| ground.height(x + r * dx, y + r * dy);
-            let mut near = 30.;
+            let mut near = 0.;
             let mut h = sample(near);
-            for step in 2..=22 {
-                let far = f64::from(step) * 30.;
+            for step in 1..=44 {
+                let far = f64::from(step) * 15.;
                 let next = sample(far);
-                if (h > 2.) != (next > 2.) {
+                if (h > shore) != (next > shore) {
                     let (mut lo, mut hi) = (near, far);
                     for _ in 0..8 {
                         let mid = (lo + hi) / 2.;
-                        if (sample(mid) > 2.) == (h > 2.) {
+                        if (sample(mid) > shore) == (h > shore) {
                             lo = mid;
                         } else {
                             hi = mid;
@@ -227,10 +237,10 @@ fn haul_out(ground: &geography::ground::Ground, x: f64, y: f64) -> Option<[f64; 
                     let seaward = if next < h { r + 40. } else { r - 40. };
                     let edges = [(4., 0.), (-4., 0.), (0., 4.), (0., -4.)];
                     if ground.gap(px, py) > 5.
-                        && sample(seaward) < -0.5
-                        && edges
-                            .into_iter()
-                            .all(|(a, b)| (0.4..=4.).contains(&ground.height(px + a, py + b)))
+                        && sample(seaward) < sea - 0.5
+                        && edges.into_iter().all(|(a, b)| {
+                            (sea + 0.3..=sea + 4.).contains(&ground.height(px + a, py + b))
+                        })
                     {
                         return Some((r, [px, py, sample(r)]));
                     }
@@ -689,6 +699,33 @@ mod tests {
         assert_eq!(outcome.peer, Some(witness));
         assert!(outcome.parents.contains(&source.id));
         assert!(restored.get(listener).wildlife_tip.is_none());
+    }
+
+    /// The seals must lie on the sand Preview draws at the water's edge, near
+    /// enough to their room that a resident watching from it can see them.
+    #[test]
+    fn seal_haul_out_sits_on_the_rendered_shore_beside_its_room() {
+        let sim = Sim::new(42, VILLAGE);
+        let site = *sim
+            .wildlife_habitats()
+            .iter()
+            .find(|site| site.fauna == Fauna::Seals)
+            .expect("a seal haul-out");
+        let sea = geography::ground::SEA_LEVEL;
+        let [x, y, z] = site.center;
+        assert!(
+            (sea..=sea + 3.).contains(&z),
+            "haul-out at {z:.1} m, sea at {sea:.1} m"
+        );
+        let ground = geography::ground::Ground::new(42, &sim.s.data);
+        let wet = (0..24).any(|i| {
+            let (dy, dx) = (f64::from(i) * std::f64::consts::TAU / 24.).sin_cos();
+            ground.height(x + 12. * dx, y + 12. * dy) < sea
+        });
+        assert!(wet, "no water within 12 m of the haul-out");
+        let room = &sim.s.data.rooms[site.room];
+        let away = (x - room.x).hypot(y - room.y);
+        assert!(away < 60., "{} is {away:.0} m from its seals", room.name);
     }
 
     #[test]
