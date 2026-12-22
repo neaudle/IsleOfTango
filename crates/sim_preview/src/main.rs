@@ -52,6 +52,8 @@ mod ruins;
 mod scenario;
 mod scene;
 mod services;
+#[cfg(test)]
+mod sim_scan;
 mod smoke;
 #[cfg(target_os = "macos")]
 mod soundscape;

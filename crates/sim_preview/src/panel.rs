@@ -668,22 +668,23 @@ fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static st
 fn inspector_links_to_the_other_side_of_a_live_conversation() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let people = sim.state().data.people.len();
-    for minute in (300..=1440).step_by(8) {
-        sim.advance(minute);
-        let Some(i) = (0..people).find(|&i| sim.get(i).act == Act::Talk) else {
-            continue;
-        };
-        let mut frame = bridge::Frame::read(&sim, i);
-        let ("Talking with", j) = social_partner(&frame, i).expect("live conversation") else {
-            panic!("talk should not be labeled a favor");
-        };
-        assert_eq!(social_partner(&frame, j), Some(("Talking with", i)));
-        println!("capture minute {minute}, residents {i} and {j}");
-        frame.poses[j].partner = None;
-        assert_eq!(social_partner(&frame, i), None);
-        return;
-    }
-    panic!("expected to find a conversation in the first day at seed 42");
+    sim.advance(300);
+    let i = crate::sim_scan::until(
+        &mut sim,
+        1440,
+        8,
+        "expected to find a conversation in the first day at seed 42",
+        |sim| (0..people).find(|&i| sim.get(i).act == Act::Talk),
+    );
+    let minute = sim.state().clock.now;
+    let mut frame = bridge::Frame::read(&sim, i);
+    let ("Talking with", j) = social_partner(&frame, i).expect("live conversation") else {
+        panic!("talk should not be labeled a favor");
+    };
+    assert_eq!(social_partner(&frame, j), Some(("Talking with", i)));
+    println!("capture minute {minute}, residents {i} and {j}");
+    frame.poses[j].partner = None;
+    assert_eq!(social_partner(&frame, i), None);
 }
 
 /// The latest gift, shared meal, or loan in the recent log. Plans do not count.
@@ -4462,23 +4463,23 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
     let d = sim.state().data.clone();
     let who = |j: usize| d.people[j].name.clone();
     let deadline = 60 * 1440;
-    let find = loop {
-        if let Some(find) = sim.lost_find().filter(|find| {
-            find.stage == FindStage::Found
-                && find.finder.is_some()
-                && find
-                    .named_by
-                    .is_some_and(|w| w != find.owner && Some(w) != find.finder)
-        }) {
-            break find.clone();
-        }
-        let now = sim.state().clock.now;
-        assert!(
-            now < deadline,
-            "the witness never identified the owner to the finder"
-        );
-        sim.advance(now + 1);
-    };
+    let find = crate::sim_scan::until(
+        &mut sim,
+        deadline,
+        1,
+        "the witness never identified the owner to the finder",
+        |sim| {
+            sim.lost_find()
+                .filter(|find| {
+                    find.stage == FindStage::Found
+                        && find.finder.is_some()
+                        && find
+                            .named_by
+                            .is_some_and(|w| w != find.owner && Some(w) != find.finder)
+                })
+                .cloned()
+        },
+    );
     let (serial, owner) = (find.thing, find.owner);
     let (finder, witness) = (find.finder.unwrap(), find.named_by.unwrap());
     let what = sim.thing(serial).unwrap().name;
@@ -4495,20 +4496,23 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
     );
     assert_eq!(leg, format!("Taking them back to {}", who(owner)));
     assert!(lost_caption(&d, &f, owner).is_none());
-    let closed = loop {
-        if let Some(find) = sim.lost_find().filter(|find| {
-            find.thing == serial
-                && matches!(
-                    find.stage,
-                    FindStage::Closed(FindEnd::Collected | FindEnd::Returned)
-                )
-        }) {
-            break find.clone();
-        }
-        let now = sim.state().clock.now;
-        assert!(now < deadline, "the owner never got their {what} back");
-        sim.advance(now + 1);
-    };
+    let closed = crate::sim_scan::until(
+        &mut sim,
+        deadline,
+        1,
+        format!("the owner never got their {what} back"),
+        |sim| {
+            sim.lost_find()
+                .filter(|find| {
+                    find.thing == serial
+                        && matches!(
+                            find.stage,
+                            FindStage::Closed(FindEnd::Collected | FindEnd::Returned)
+                        )
+                })
+                .cloned()
+        },
+    );
     let f = bridge::Frame::read(&sim, owner);
     let (load, leg) = lost_caption(&d, &f, owner).unwrap();
     let news = crate::observer::news_lines(&d, &f.events);
@@ -4546,15 +4550,15 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         .unwrap();
     // The season ends when the berries are picked out, which moves with the
     // weather and with everyone else's days; find it instead of assuming it.
-    let season = 200 * 1440;
-    while sim.second_trade().is_none() {
-        let now = sim.state().clock.now;
-        assert!(now < season, "the berry season never ended");
-        sim.advance(now + 60);
-    }
     // The berry picker who takes the winter trade is whoever the sim chose,
     // not a fixed name: the roster moves with every population change.
-    let trade = sim.second_trade().unwrap();
+    let trade = crate::sim_scan::until(
+        &mut sim,
+        200 * 1440,
+        60,
+        "the berry season never ended",
+        |sim| sim.second_trade().cloned(),
+    );
     let (leo, began) = (trade.worker, trade.began);
     assert_eq!(
         trade.host, host,
@@ -4578,17 +4582,24 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
     let mut captions = vec![];
     let mut walking = None;
     let deadline = began + 4 * 1440;
-    for minute in (sim.state().clock.now..deadline).step_by(5) {
-        sim.advance(minute);
-        let f = bridge::Frame::read(&sim, leo);
-        let a = &f.poses[leo];
-        if a.act == Act::Travel && a.dest == host && walking.is_none() {
-            let (load, leg) = trade_caption(&d, &f, leo).unwrap();
-            assert!(leg.starts_with("Walking to the Kelp shed"), "{leg}");
-            walking = Some(minute);
-            captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
-        }
-        if a.act == Act::Work && a.room == host {
+    crate::sim_scan::until(
+        &mut sim,
+        deadline,
+        5,
+        format!("{} never started work at the Kelp shed", d.people[leo].name),
+        |sim| {
+            let minute = sim.state().clock.now;
+            let f = bridge::Frame::read(sim, leo);
+            let a = &f.poses[leo];
+            if a.act == Act::Travel && a.dest == host && walking.is_none() {
+                let (load, leg) = trade_caption(&d, &f, leo).unwrap();
+                assert!(leg.starts_with("Walking to the Kelp shed"), "{leg}");
+                walking = Some(minute);
+                captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
+            }
+            if a.act != Act::Work || a.room != host {
+                return None;
+            }
             let (load, leg) = trade_caption(&d, &f, leo).unwrap();
             let left = sim.thing(gear).unwrap().left;
             assert_eq!(
@@ -4600,30 +4611,30 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
             );
             assert_eq!(leg, "Mending gear at the Kelp shed");
             captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
-            break;
-        }
-    }
+            Some(())
+        },
+    );
     assert!(
         walking.is_some(),
         "the caption follows the walk to the shed"
     );
     assert!(captions.len() == 2, "{captions:?}");
     let mut worn = sim.thing(gear).unwrap().left;
-    while sim
-        .second_trade()
-        .is_none_or(|trade| trade.mended.is_empty())
-    {
-        let now = sim.state().clock.now;
-        assert!(
-            now < deadline,
-            "{} never mended the {}",
-            d.people[leo].name,
-            tool.name
-        );
-        // The host crew can still wear the tool between arrival and repair.
-        worn = sim.thing(gear).unwrap().left;
-        sim.advance(now + 1);
-    }
+    crate::sim_scan::until_minute(
+        &mut sim,
+        deadline,
+        format!("{} never mended the {}", d.people[leo].name, tool.name),
+        |sim| {
+            let mended = sim
+                .second_trade()
+                .is_some_and(|trade| !trade.mended.is_empty());
+            if !mended {
+                // The host crew can still wear the tool between arrival and repair.
+                worn = sim.thing(gear).unwrap().left;
+            }
+            mended
+        },
+    );
     // Visitors and births join the roster during the season, so read names and
     // jobs from the roster as it stands now.
     let d = sim.state().data.clone();
@@ -4696,16 +4707,16 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     assert_eq!(request.carrier, None);
 
     let deadline = 3 * 1440;
-    while sim.state().orders[line].carrier.is_none() && sim.state().clock.now < deadline {
-        sim.advance(sim.state().clock.now + 1);
-    }
-    let order = sim.state().orders[line];
     // Dispatch can choose any eligible carrier. Follow the resident assigned
     // to this order through pickup, travel and handoff.
-    let carrier = order
-        .carrier
-        .unwrap_or_else(|| panic!("No lamp carrier by minute {deadline}"));
-    let lamp = order.reserved.unwrap();
+    let carrier = crate::sim_scan::until(
+        &mut sim,
+        deadline,
+        1,
+        format!("No lamp carrier by minute {deadline}"),
+        |sim| sim.state().orders[line].carrier,
+    );
+    let lamp = sim.state().orders[line].reserved.unwrap();
     let d = &sim.state().data;
     let reserved = bridge::Frame::read(&sim, carrier);
     assert_eq!(
@@ -4713,11 +4724,12 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         "Storm Cape Light needs a signal lamp from the Ferry tool cabinet"
     );
 
-    while sim.thing(lamp).unwrap().place != Place::Carried(carrier)
-        && sim.state().clock.now < deadline
-    {
-        sim.advance(sim.state().clock.now + 1);
-    }
+    crate::sim_scan::until_minute(
+        &mut sim,
+        deadline,
+        "the carrier never lifted the lamp",
+        |sim| sim.thing(lamp).unwrap().place == Place::Carried(carrier),
+    );
     sim.advance(sim.state().clock.now + 1);
     let pickup = bridge::Frame::read(&sim, carrier);
     remember_supply_story(&mut story_view, &pickup.events);
@@ -4782,9 +4794,12 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         Some((load, format!("Walking to {}", d.rooms[pose.target].name)))
     );
 
-    while sim.state().orders[line].filled.is_none() && sim.state().clock.now < deadline {
-        sim.advance(sim.state().clock.now + 1);
-    }
+    crate::sim_scan::until_minute(
+        &mut sim,
+        deadline,
+        "the lamp was never handed over",
+        |sim| sim.state().orders[line].filled.is_some(),
+    );
     assert_eq!(sim.state().orders[line].filled, Some(sim.state().clock.now));
     assert_eq!(sim.thing(lamp).unwrap().place, Place::Stored(trip.shelf));
     let handoff = bridge::Frame::read(&sim, carrier);
@@ -4826,44 +4841,46 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         .iter()
         .position(|r| r.key == "bay-ferry")
         .unwrap();
-    for minute in (0..4 * 1440).step_by(8) {
-        sim.advance(minute);
-        let d = &sim.state().data;
-        let Some(first) = (0..d.people.len()).find(|&i| {
-            let a = sim.get(i);
-            a.act == Act::Travel
-                && a.start < minute
-                && minute + 1 < a.end
-                && d.ferry_between(a.room, a.target) == Some(ferry)
-        }) else {
-            continue;
-        };
-        let mut f = bridge::Frame::read(&sim, first);
-        let expected = sim.get(first).target;
-        let name = &d.people[first].name;
-        let destination = &d.settlements[d.district(expected)].name;
-        println!("capture minute {minute}, {name} aboard to {destination}");
-        assert_eq!(
-            why::progress_label(d, &f.focus.1, None, f.focus.1.end - minute),
-            format!(
-                "Ferry to {destination} · {} min left",
-                f.focus.1.end - minute
-            )
-        );
-        let mut fleet = ferry::Fleet::default();
-        fleet.refresh(d, &f);
-        let sailing = fleet.passenger(first).unwrap().0;
-        assert_eq!(sailing.id.to, expected);
-        assert_eq!(
-            supply_travel_leg(d, &f, &fleet, first),
-            format!("Ferry under way · {destination}")
-        );
-        f.poses[first].end = minute;
-        fleet.refresh(d, &f);
-        assert!(fleet.passenger(first).is_none());
-        return;
-    }
-    panic!("expected a crossing in seed 42 during the first four days");
+    let first = crate::sim_scan::until(
+        &mut sim,
+        4 * 1440,
+        8,
+        "expected a crossing in seed 42 during the first four days",
+        |sim| {
+            let (d, minute) = (&sim.state().data, sim.state().clock.now);
+            (0..d.people.len()).find(|&i| {
+                let a = sim.get(i);
+                a.act == Act::Travel
+                    && a.start < minute
+                    && minute + 1 < a.end
+                    && d.ferry_between(a.room, a.target) == Some(ferry)
+            })
+        },
+    );
+    let (d, minute) = (&sim.state().data, sim.state().clock.now);
+    let mut f = bridge::Frame::read(&sim, first);
+    let expected = sim.get(first).target;
+    let name = &d.people[first].name;
+    let destination = &d.settlements[d.district(expected)].name;
+    println!("capture minute {minute}, {name} aboard to {destination}");
+    assert_eq!(
+        why::progress_label(d, &f.focus.1, None, f.focus.1.end - minute),
+        format!(
+            "Ferry to {destination} · {} min left",
+            f.focus.1.end - minute
+        )
+    );
+    let mut fleet = ferry::Fleet::default();
+    fleet.refresh(d, &f);
+    let sailing = fleet.passenger(first).unwrap().0;
+    assert_eq!(sailing.id.to, expected);
+    assert_eq!(
+        supply_travel_leg(d, &f, &fleet, first),
+        format!("Ferry under way · {destination}")
+    );
+    f.poses[first].end = minute;
+    fleet.refresh(d, &f);
+    assert!(fleet.passenger(first).is_none());
 }
 
 /// An open ferry's status in words. In clear weather, or with no authored fog
