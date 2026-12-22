@@ -49,16 +49,6 @@ impl Sim {
     pub(crate) fn postpone_snow_errand(&self, i: Id, room: Id) -> bool {
         room != self.s.data.people[i].home && self.snowed_in(i)
     }
-
-    pub fn temperature(&self, j: Id) -> i32 {
-        let r = &self.s.data.rooms[j];
-        if r.outdoor {
-            self.weather().celsius
-        } else {
-            // A Reach home without its heater drifts towards the weather.
-            self.chilled_home_temperature(j, r.temperature)
-        }
-    }
 }
 #[test]
 fn temperate_seasons() {

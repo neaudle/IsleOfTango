@@ -35,6 +35,7 @@ pub struct Pose {
     pub exercise: Option<sim_core::exercise::Exercise>,
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
+    pub warming_up: bool,
     pub storm_lodging: Option<sim_core::StormLodging>,
     pub counter_joined: Option<sim_core::Minute>,
     /// Where Preview draws this standing resident. Actual seats and room
@@ -139,6 +140,7 @@ pub struct Frame {
     pub cold_stores: Vec<Option<Vec<String>>>,
     /// Rooms in Reach homes, whose lamps hang off the Workshop feeder.
     pub home_circuit: Vec<bool>,
+    pub room_heat: Vec<Option<sim_core::thermal::RoomHeat>>,
     /// Each Reach home hall's appliances as the sim reads them now.
     pub home_appliances: Vec<Option<Vec<sim_core::power::Reading>>>,
     pub ferry_launch: sim_core::ferry_parts::Launch,
@@ -758,6 +760,14 @@ impl Frame {
                     potluck_portions,
                     room: a.room,
                     seat: a.seat,
+                    warming_up: match a.act {
+                        Act::Travel => a.plan.as_ref().and_then(|plan| plan.why.as_ref()),
+                        Act::Rest => a.activity_reason.as_ref().map(|active| &active.reason),
+                        _ => None,
+                    }
+                    .is_some_and(|reason| {
+                        reason.room_choice.as_deref() == Some(sim_core::thermal::WARMING_UP)
+                    }),
                     storm_lodging: a.storm_lodging,
                     counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
                     spot: None,
@@ -1039,6 +1049,7 @@ impl Frame {
             home_circuit: (0..s.state().data.rooms.len())
                 .map(|room| s.on_home_circuit(room))
                 .collect(),
+            room_heat: s.room_heat_readings(),
             home_appliances: (0..s.state().data.rooms.len())
                 .map(|room| {
                     (s.state().data.household_room(room) == room)

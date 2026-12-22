@@ -1,32 +1,10 @@
-//! The appliances in a Reach home: lamps, the fridge, a wall heater and the
-//! electric stove. Reach homes hang off the Workshop feeder, the same line
-//! whose supply already keeps their fridges cold, so one feeder state decides
-//! all four. Nothing here keeps its own on/off flag: each reading is worked
-//! out from the feeder, who is home and what they are doing, the daylight,
-//! the weather and the two thermal lags the grid already settles (the
-//! fridge's warmth and the house's chill). Preview shows these readings; it
-//! never decides them.
-//!
-//! What the appliances change in the world:
-//! - the stove: a cook chore is only offered while the stove has full supply,
-//!   and a pot on the stove when the supply drops is broken off (`chores.rs`);
-//! - the heater: without it on a cold day the house cools towards the
-//!   weather (`Sim::temperature`), and residents at home feel that cold;
-//! - the fridge: unchanged, the larder lots warm while it is off (`power.rs`).
-//!
-//! The feeder's fuel allowance is still a fixed share, so these loads explain
-//! what the supply is doing in the house; they do not yet change how fast the
-//! generator burns fuel.
+//! Household appliance readings share the same feeder as cooking and lighting.
 
 use super::*;
 
 /// Outdoor temperature below which a home heater holds the room's own
 /// temperature. Above it the house keeps warm without help.
 pub const HEAT_BELOW: i32 = 14;
-/// Minutes without heat for an unheated house to fall halfway to the
-/// weather, and for a heater back on to win it back.
-pub const HOME_COOL: Minute = 120;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Appliance {
     Lights,
@@ -96,22 +74,6 @@ impl Grid {
     pub fn home_service(&self) -> Service {
         self.room_service(WORKSHOP)
     }
-
-    /// Minutes of heat the house has lost, up to `HOME_COOL`.
-    pub fn home_chill(&self) -> Minute {
-        self.home_chill
-    }
-}
-
-/// Track how long Reach homes have gone without heat. A house loses heat
-/// only when it needs heating and the heater cannot run; it wins it back at
-/// the same rate once the heater runs or the weather turns mild.
-pub(super) fn settle_chill(chill: &mut Minute, heated: bool, elapsed: Minute) {
-    *chill = if heated {
-        chill.saturating_sub(elapsed)
-    } else {
-        (*chill + elapsed).min(HOME_COOL)
-    };
 }
 
 impl Sim {
@@ -131,34 +93,6 @@ impl Sim {
     /// grid cook on their own fire and always can.
     pub fn stove_live(&self, home: Id) -> bool {
         !self.on_home_circuit(home) || self.s.power.home_service() == Service::Normal
-    }
-
-    /// The heaters can run: the feeder gives full supply, or nobody needs heat.
-    pub(super) fn homes_heated(&self) -> bool {
-        self.s.power.home_service() == Service::Normal || self.weather().celsius >= HEAT_BELOW
-    }
-
-    /// An indoor room in a Reach home that has lost heat: part of the way
-    /// from its own temperature towards the weather outside.
-    pub(crate) fn chilled_home_temperature(&self, room: Id, own: i32) -> i32 {
-        let chill = self.s.power.home_chill;
-        if chill == 0 || !self.on_home_circuit(room) {
-            return own;
-        }
-        let outside = self.weather().celsius;
-        let gap = (own - outside).max(0) as i64;
-        own - (gap * chill as i64 / (2 * HOME_COOL as i64)) as i32
-    }
-
-    /// The resident cooking at this home's stove now, if any.
-    fn cook_at(&self, hall: Id) -> Option<Id> {
-        self.household(hall).into_iter().find(|&i| {
-            let a = self.get(i);
-            a.room == hall
-                && a.act == Personal
-                && a.chore_run
-                    .is_some_and(|k| self.s.data.chores[k].kind == "cook")
-        })
     }
 
     /// Every appliance in the home holding `room`, or `None` for a room that
@@ -261,47 +195,22 @@ impl Sim {
 
         let outside = self.weather().celsius;
         let inside = self.temperature(hall);
-        let needed = outside < HEAT_BELOW;
-        let heater = match service {
-            Service::Unavailable if needed => reading(
-                Appliance::Heater,
-                Running::Disconnected,
-                format!("{outside}°C outside; the house is at {inside}°C with no heat."),
-                None,
-            ),
-            Service::Unavailable => reading(
-                Appliance::Heater,
-                Running::Disconnected,
-                format!("Off, but {outside}°C outside keeps the house warm enough."),
-                None,
-            ),
-            _ if !needed => reading(
-                Appliance::Heater,
-                Running::Idle,
-                format!("{outside}°C outside; no heat needed."),
-                None,
-            ),
-            Service::Reduced => reading(
-                Appliance::Heater,
-                Running::LoadShed,
-                format!("{shed} The house is at {inside}°C."),
-                None,
-            ),
-            _ if grid.home_chill > 0 => reading(
-                Appliance::Heater,
-                Running::Operating,
-                format!("Warming the house back up: {inside}°C, {outside}°C outside."),
-                None,
-            ),
-            _ => reading(
-                Appliance::Heater,
-                Running::Operating,
-                format!("Holding {inside}°C against {outside}°C outside."),
-                None,
-            ),
-        };
+        let heater_state = self.heater_state(hall, outside).unwrap_or(Running::Idle);
+        let heater = reading(
+            Appliance::Heater,
+            heater_state,
+            match heater_state {
+                Running::Disconnected => format!("{off} The hall is {inside}°C."),
+                Running::LoadShed => format!("{shed} The hall is {inside}°C."),
+                Running::Idle => format!("Idle at {inside}°C inside and {outside}°C outside."),
+                Running::Operating => {
+                    format!("Heating the hall. {inside}°C inside and {outside}°C outside.")
+                }
+            },
+            None,
+        );
 
-        let cook = self.cook_at(hall);
+        let cook = self.stove_cook(hall);
         let stove = match (service, cook) {
             (Service::Unavailable, _) => reading(
                 Appliance::Stove,
@@ -407,26 +316,53 @@ mod tests {
         assert!(!sim.stove_live(home));
         assert!(sim.stove_live(cottage), "the cottage cooks on its own fire");
     }
+}
+
+#[cfg(test)]
+mod thermal_tests {
+    use super::*;
 
     #[test]
-    fn an_unheated_house_cools_towards_the_weather_and_warms_back() {
+    fn room_heat_follows_feeder_loss_and_recovery_with_a_control_room() {
         let mut sim = Sim::new(42, VILLAGE);
-        let home = reach_home(&sim);
-        let own = sim.s.data.rooms[home].temperature;
-        let outside = sim.weather().celsius;
-        assert!(outside < own, "a winter start");
-        assert_eq!(sim.temperature(home), own);
-        let mut chill = 0;
-        settle_chill(&mut chill, false, 60);
-        sim.s.power.home_chill = chill;
-        let half = sim.temperature(home);
-        assert!(half < own && half > outside);
-        settle_chill(&mut chill, false, 600);
-        assert_eq!(chill, HOME_COOL);
-        sim.s.power.home_chill = chill;
-        assert!(sim.temperature(home) < half);
-        settle_chill(&mut chill, true, HOME_COOL);
-        sim.s.power.home_chill = chill;
-        assert_eq!(sim.temperature(home), own);
+        let room = |sim: &Sim, key| sim.s.data.rooms.iter().position(|r| r.key == key).unwrap();
+        let tern = room(&sim, "reach-tern");
+        let glass = room(&sim, "reach-glass");
+        let cafe = room(&sim, CAFE);
+        sim.s.clock.now = 600;
+        sim.refresh_thermal();
+        let control = sim.temperature(cafe);
+        let supplied = sim.temperature(tern);
+        assert_eq!(
+            sim.room_heat(tern).unwrap().heater,
+            Some(Running::Operating)
+        );
+        let normal = sim.s.power.clone();
+
+        sim.open_workshop_feeder();
+        sim.refresh_thermal();
+        assert_eq!(
+            sim.temperature(tern),
+            supplied,
+            "heat should not vanish at the cut"
+        );
+        sim.s.clock.now += 60;
+        sim.refresh_thermal();
+        for home in [tern, glass] {
+            let heat = sim.room_heat(home).unwrap();
+            assert_eq!(heat.heater, Some(Running::Disconnected));
+            assert!(heat.celsius < sim.s.data.rooms[home].temperature);
+            assert!(heat.celsius > sim.weather().celsius);
+        }
+        assert_eq!(sim.temperature(cafe), control);
+        let cooled = sim.temperature(tern);
+
+        sim.s.power = normal;
+        sim.refresh_thermal();
+        assert_eq!(sim.temperature(tern), cooled);
+        sim.s.clock.now += 10;
+        sim.refresh_thermal();
+        assert!(sim.temperature(tern) > cooled);
+        assert_eq!(sim.temperature(cafe), control);
     }
 }

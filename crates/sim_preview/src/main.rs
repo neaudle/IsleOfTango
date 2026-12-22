@@ -98,7 +98,7 @@ struct View {
     floor: usize,
     roofs: bool,
     cut: bool,
-    options: [bool; 11],
+    options: [bool; 12],
     event: Option<u64>,
     event_back: Vec<u64>,
     finder: finder::Finder,
@@ -141,7 +141,7 @@ impl Default for View {
             roofs: true,
             cut: false,
             options: [
-                false, false, false, false, false, false, false, false, true, false, true,
+                false, false, false, false, false, false, false, false, true, false, true, false,
             ],
             event: None,
             event_back: Vec::new(),

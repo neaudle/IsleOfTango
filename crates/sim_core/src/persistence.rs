@@ -366,7 +366,8 @@ impl Sim {
             }
         }
         let things = Sim::things_from(&s);
-        let sim = Self {
+        let mut sim = Self {
+            thermal: thermal::Zones::new(&s.data, s.power.home_service()),
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
             wildlife_habitats: Default::default(),
@@ -405,6 +406,7 @@ impl Sim {
             batches: Default::default(),
             open_ground_tally: Default::default(),
         };
+        sim.migrate_thermal();
         // A traveler on the mainland or stuck in the aircraft is held at the
         // strip with a Wait there, which never moves room occupancy. Anyone
         // restored elsewhere would be moved without leaving their old room.

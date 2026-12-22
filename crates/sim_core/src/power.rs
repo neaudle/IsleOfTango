@@ -4,7 +4,7 @@
 mod appliances;
 mod range_mount;
 mod repair;
-pub use appliances::{Appliance, HEAT_BELOW, HOME_COOL, Reading, Running};
+pub use appliances::{Appliance, HEAT_BELOW, Reading, Running};
 pub use range_mount::{RANGE_SCENE_MINUTE, RangeRepair};
 pub(super) use repair::{PART, SPARES};
 
@@ -51,8 +51,8 @@ pub struct Grid {
     cafe_warmth: Minute,
     #[serde(default)]
     home_warmth: Minute,
-    /// Minutes of heat Reach homes have lost to a heater without supply.
-    #[serde(default)]
+    /// Old saves stored one cooling timer for all Reach homes.
+    #[serde(default, skip_serializing_if = "legacy_chill_empty")]
     home_chill: Minute,
     #[serde(default)]
     pub(super) cafe_warm_age: Minute,
@@ -88,7 +88,15 @@ impl Default for Grid {
     }
 }
 
+fn legacy_chill_empty(chill: &Minute) -> bool {
+    *chill == 0
+}
+
 impl Grid {
+    pub(crate) fn take_legacy_home_chill(&mut self) -> Minute {
+        std::mem::take(&mut self.home_chill)
+    }
+
     pub fn cold_store(&self, cafe: bool) -> (&'static str, bool) {
         let (feeder, warmth) = if cafe {
             (CAFE, self.cafe_warmth)
@@ -209,8 +217,6 @@ fn settle_temperature(warmth: &mut Minute, powered: bool, elapsed: Minute) -> Mi
 impl Sim {
     pub(super) fn settle_refrigeration(&mut self, previous: Minute) {
         let elapsed = self.s.clock.now - previous;
-        let heated = self.homes_heated();
-        appliances::settle_chill(&mut self.s.power.home_chill, heated, elapsed);
         let grid = &mut self.s.power;
         let cafe_powered = grid.room_powered(CAFE);
         let homes_powered = grid.room_powered(WORKSHOP);
@@ -347,6 +353,7 @@ impl Sim {
             self.replace_unpowered_duties();
             self.stop_unpowered_stoves();
         }
+        self.refresh_thermal();
     }
 
     fn replace_unpowered_duties(&mut self) {

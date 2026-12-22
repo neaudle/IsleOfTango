@@ -644,6 +644,7 @@ impl Sim {
                 air_service: Default::default(),
                 air_trips: Default::default(),
                 power: Default::default(),
+                thermal: Default::default(),
                 wastewater: Default::default(),
                 flash_floods: Default::default(),
                 thanks: Default::default(),

@@ -104,6 +104,7 @@ pub use road_rides::{RoadRide, RoadRideKind};
 mod walk;
 mod wardrobe;
 pub use wardrobe::{RAINCOAT, UMBRELLA, garment_worn};
+pub mod thermal;
 pub mod wash_house;
 pub mod wastewater;
 mod weather;
@@ -208,6 +209,7 @@ impl Clock {
 }
 pub struct Sim {
     s: State,
+    thermal: thermal::Zones,
     drainage: std::sync::Arc<geography::Drainage>,
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
@@ -330,6 +332,7 @@ impl Sim {
         let first_day = self.s.clock.now / 1440;
         if self.s.clock.now == 0 && end > 0 {
             self.update_surge();
+            self.refresh_thermal();
         }
         while self.s.clock.now < end {
             let previous = self.s.clock.now;
@@ -344,6 +347,7 @@ impl Sim {
             let air_tick = self.air_service_deadline();
             let larder_tick = (previous / 60 + 1) * 60;
             let deadline = end
+                .min(self.thermal_deadline())
                 .min(larder_tick)
                 .min(midnight)
                 .min(surge_tick)

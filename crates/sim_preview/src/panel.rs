@@ -1094,7 +1094,7 @@ fn set_watch_layout(view: &mut View, watch: bool) {
     view.quiet_ui = watch;
 }
 
-/// The label follows the same transport state as the rendered hull.
+/// Activity labels for residents whose destination or current work tells the story.
 pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
     if let Some(activity) = feed
         .view
@@ -1108,6 +1108,13 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
         Some(sailing.phase())
     } else {
         let pose = &feed.view.poses[i];
+        if pose.warming_up {
+            return Some(if pose.act == Act::Travel {
+                "Going to the café to warm up"
+            } else {
+                "Warming up at the café"
+            });
+        }
         if let Some(bed) = pose.storm_lodging {
             match pose.act {
                 Act::Sleep if pose.room == bed.room => return Some("Sleeping in storm lodging"),
@@ -1442,7 +1449,7 @@ pub fn panel(
             None
         }
     });
-    let overlays = if v.quiet_ui { [false; 11] } else { v.options };
+    let overlays = if v.quiet_ui { [false; 12] } else { v.options };
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
@@ -1894,6 +1901,17 @@ pub fn panel(
         {
             let ink = if counter.bags == 0 { GOLD } else { MINT };
             label(&painter, at, &salt_status(d, f, counter), ink);
+        }
+        if overlays[11]
+            && let Some(heat) = f.room_heat[j]
+        {
+            let ink = if heat.celsius < 17 { BLUE } else { GOLD };
+            label(
+                &painter,
+                c,
+                &format!("{} · {}°C", r.name, heat.celsius),
+                ink,
+            );
         }
         if overlays[3]
             && let Some(door) = d.door(j).and_then(|xyz| project(world(xyz)))
@@ -2909,6 +2927,19 @@ if let Some((hall, annexes)) = room_cutaway::divided_home(d, j) {
     }
 }
 
+if let Some(heat) = f.room_heat[j] {
+    let direction = match heat.celsius.cmp(&heat.target) {
+        std::cmp::Ordering::Less => " · warming",
+        std::cmp::Ordering::Greater => " · cooling",
+        std::cmp::Ordering::Equal => "",
+    };
+    ui.label(format!("{}°C here{direction} · {}°C outside", heat.celsius, f.weather.celsius));
+    if let Some((cook, near)) = heat.stove {
+        ui.label(format!("{near}°C by the stove while {} cooks.", d.people[cook].name));
+    } else if heat.off_grid_stove {
+        ui.label("Wood stove · idle");
+    }
+}
 place_service(ui, feed, j);
 ferry_service(ui, feed, j);
 if let Some(stock) = &f.cold_stores[j] {
@@ -2932,6 +2963,9 @@ if let Some(home) = f.home_appliances.get(d.household_room(j)).and_then(Option::
         f.reach_power.home_service().label()
     ));
     for r in home {
+        if d.household_room(j) != j && matches!(r.appliance, sim_core::power::Appliance::Heater | sim_core::power::Appliance::Stove) {
+            continue;
+        }
         let line = format!("{} · {} · {}", r.appliance.label(), r.running.label(), r.why);
         match r.running {
             sim_core::power::Running::Disconnected | sim_core::power::Running::LoadShed => {

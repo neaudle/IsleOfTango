@@ -330,7 +330,8 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             for &[bx, bz] in beds {
                 put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
             }
-            put(Stove, Vec2::new(x - 1.55, -z + 1.38), Vec2::Y);
+            let [stove_x, stove_z] = sim_core::Room::stove_anchor(size.x.into(), size.y.into());
+            put(Stove, Vec2::new(stove_x as f32, stove_z as f32), Vec2::Y);
             let (shelf, front) = home_shelf(size);
             put(Shelf, shelf, front);
             let table = home_table(size);

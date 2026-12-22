@@ -331,6 +331,7 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
                 "Names",
                 "Relationships",
                 "Activity",
+                "Room temperatures",
             ]
             .iter()
             .enumerate()
