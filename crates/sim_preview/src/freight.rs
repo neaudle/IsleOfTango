@@ -11,7 +11,7 @@ use super::{
     scene::{color, world},
 };
 use bevy::prelude::*;
-use sim_core::{Act, FreightRoute, FreightStage, FreightTruck, Id, Vehicle};
+use sim_core::{Act, FreightRoute, FreightStage, FreightTruck, Id, RoadRecovery, Vehicle};
 
 #[derive(Component)]
 pub(crate) struct Truck(Vehicle);
@@ -45,6 +45,9 @@ const CART_FLOOR: f32 = 0.62;
 const CRATE: Vec3 = Vec3::new(0.8, 0.63, 0.75);
 /// Bags of salt in one crate.
 const BAGS_PER_CRATE: usize = 4;
+const FISH_SLOTS: usize = 8;
+const FISH_CRATE: Vec3 = Vec3::new(0.48, 0.56, 0.40);
+const FISH_CARGO: &str = "crates of smoked fish";
 /// Crate centres (x, z) on the truck bed: two behind the headboard, two behind them.
 const CRATE_SLOTS: [(f32, f32); 4] = [(-0.47, -0.48), (0.47, -0.48), (-0.47, -1.42), (0.47, -1.42)];
 /// Crate centres (x, z) on the cart's bed, behind the seat.
@@ -109,14 +112,14 @@ pub(crate) fn build(
         emissive: amber.to_linear() * 3.,
         ..default()
     });
-    let crates = |parent: &mut ChildSpawnerCommands, vehicle: Vehicle| {
-        for (slot, (x, z)) in slots(vehicle).iter().copied().enumerate() {
+    let crates = |parent: &mut ChildSpawnerCommands| {
+        for slot in 0..FISH_SLOTS {
             for (route, wood) in crate_wood.iter().enumerate() {
                 parent.spawn((
                     CrateLoad { slot, route },
                     Mesh3d(block.clone()),
                     MeshMaterial3d(wood.clone()),
-                    Transform::from_xyz(x, floor(vehicle) + CRATE.y / 2., z).with_scale(CRATE),
+                    Transform::default(),
                     Visibility::Hidden,
                 ));
             }
@@ -139,7 +142,7 @@ pub(crate) fn build(
                 Transform::from_xyz(0., 2.035, 1.8).with_scale(Vec3::new(0.28, 0.13, 0.23)),
                 Visibility::Hidden,
             ));
-            crates(truck, Vehicle::Truck);
+            crates(truck);
         });
     // The utility cart: a low flat bed on four small wheels, a bench seat and
     // a canopy frame at the front, facing +Z like the truck.
@@ -197,7 +200,7 @@ pub(crate) fn build(
                         .with_scale(Vec3::new(0.65, 0.6, 0.65)),
                 ));
             }
-            crates(cart, Vehicle::Cart);
+            crates(cart);
         });
     commands
         .spawn((Trolley, Transform::default(), Visibility::Hidden))
@@ -228,15 +231,17 @@ pub(crate) fn build(
                         .with_scale(Vec3::splat(0.4)),
                 ));
             }
-            for slot in 0..3 {
-                cart.spawn((
-                    CrateLoad { slot, route: 0 },
-                    Mesh3d(block.clone()),
-                    MeshMaterial3d(crate_wood[0].clone()),
-                    Transform::from_xyz(0., 0.49 + slot as f32 * 0.35, 0.)
-                        .with_scale(Vec3::new(0.76, 0.35, 0.68)),
-                    Visibility::Hidden,
-                ));
+            for slot in 0..FISH_SLOTS {
+                for (route, wood) in crate_wood.iter().enumerate() {
+                    cart.spawn((
+                        CrateLoad { slot, route },
+                        Mesh3d(block.clone()),
+                        MeshMaterial3d(wood.clone()),
+                        Transform::from_xyz(0., 0.49 + slot as f32 * 0.35, 0.)
+                            .with_scale(Vec3::new(0.76, 0.35, 0.68)),
+                        Visibility::Hidden,
+                    ));
+                }
             }
         });
     // Each shop's road: studs from the depot to the stop, and a flag at the
@@ -339,8 +344,50 @@ fn moving(feed: &Feed, truck: &FreightTruck) -> Option<f64> {
         .then(|| progress(&feed.view, a))
 }
 
+fn replacement(feed: &Feed) -> Option<RoadRecovery> {
+    feed.view.freight.iter().find_map(|truck| {
+        truck
+            .recovery
+            .filter(|r| r.replacement && r.responder.is_some())
+    })
+}
+
+fn replacement_pose(feed: &Feed, r: RoadRecovery) -> (Vec3, f64) {
+    let phase = if r.arrived {
+        1.
+    } else {
+        progress(&feed.view, &feed.view.poses[r.responder.unwrap()])
+    };
+    let fraction = (r.fraction * phase).min(park(feed, r.depot, r.stop));
+    let (mut at, heading) = road_pose(feed, r.depot, r.stop, fraction);
+    at += Vec3::new(-heading.sin() as f32, 0., heading.cos() as f32) * DEPOT_BAY;
+    (at, heading)
+}
+
+fn fish_slot(vehicle: Vehicle, slot: usize) -> Vec3 {
+    let front = if vehicle == Vehicle::Truck {
+        -0.25
+    } else {
+        0.15
+    };
+    Vec3::new(
+        (slot % 2) as f32 * 0.55 - 0.275,
+        floor(vehicle) + FISH_CRATE.y / 2.,
+        front - (slot / 2) as f32 * 0.46,
+    )
+}
+
+fn vehicle_rotation(heading: f64) -> Quat {
+    Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32)
+}
+
 /// Where a vehicle stands and which way it faces.
 pub(crate) fn vehicle_pose(feed: &Feed, truck: &FreightTruck) -> (Vec3, f64) {
+    if truck.vehicle == Vehicle::Cart
+        && let Some(r) = replacement(feed)
+    {
+        return replacement_pose(feed, r);
+    }
     let park = park(feed, truck.depot, truck.pier);
     let along = |t: f64| road_pose(feed, truck.depot, truck.pier, t.min(park));
     match (truck.stage, moving(feed, truck)) {
@@ -377,6 +424,21 @@ pub(crate) fn roadside_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bo
     if r.responder != Some(i) {
         return None;
     }
+    if r.replacement {
+        let (at, heading) = replacement_pose(feed, r);
+        let rotation = vehicle_rotation(heading);
+        let offset = if r.arrived {
+            Vec3::new(0.9, 0., -0.65)
+        } else {
+            Vec3::Z
+        };
+        let facing = if r.arrived {
+            heading + std::f64::consts::FRAC_PI_2
+        } else {
+            heading
+        };
+        return Some((at + rotation * offset, Some(facing), false));
+    }
     let origin = if pose.room == r.depot {
         0.
     } else {
@@ -405,10 +467,12 @@ pub(crate) fn roadside_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bo
 }
 
 pub(crate) fn riding(feed: &Feed, i: Id) -> bool {
-    feed.view
-        .freight
-        .iter()
-        .any(|truck| truck.driver == Some(i) && moving(feed, truck).is_some())
+    replacement(feed).is_some_and(|r| !r.arrived && r.responder == Some(i))
+        || feed
+            .view
+            .freight
+            .iter()
+            .any(|truck| truck.driver == Some(i) && moving(feed, truck).is_some())
 }
 
 pub(crate) fn ride_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)> {
@@ -424,7 +488,11 @@ pub(crate) fn ride_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)>
 type CrateQuery<'w, 's> = Query<
     'w,
     's,
-    (&'static CrateLoad, &'static mut Visibility),
+    (
+        &'static CrateLoad,
+        &'static mut Transform,
+        &'static mut Visibility,
+    ),
     (Without<Truck>, Without<Trolley>),
 >;
 
@@ -485,6 +553,7 @@ pub(crate) fn update(
             Visibility::Hidden
         };
     }
+    let recovery = replacement(&feed).filter(|r| r.arrived);
     for (kind, children, mut transform, mut visible) in &mut trucks {
         let Some(truck) = frame.freight.iter().find(|t| t.vehicle == kind.0) else {
             *visible = Visibility::Hidden;
@@ -509,12 +578,54 @@ pub(crate) fn update(
             Some(FreightStage::AtPier) if truck.pier == truck.market => truck.units,
             _ => 0,
         };
+        if truck.cargo == FISH_CARGO {
+            let route = route_of(frame, truck.market);
+            let transfer = recovery.filter(|_| kind.0 == Vehicle::Truck && own > 0);
+            for child in children.iter() {
+                let Ok((place, mut pose, mut visibility)) = crates.get_mut(child) else {
+                    continue;
+                };
+                let mut point = fish_slot(kind.0, place.slot);
+                if let Some(r) = transfer {
+                    let (cart_at, cart_heading) = replacement_pose(&feed, r);
+                    let destination = cart_at
+                        + Vec3::Y * 0.01
+                        + vehicle_rotation(cart_heading) * fish_slot(Vehicle::Cart, place.slot);
+                    let destination = transform.rotation.inverse() * (destination - at);
+                    // Stagger the lifts in pairs across the real loading pause.
+                    let phase = progress(frame, &frame.poses[r.responder.unwrap()]) as f32;
+                    let lift = (phase * (own.div_ceil(2) + 1) as f32 - (place.slot / 2) as f32)
+                        .clamp(0., 1.);
+                    point = point.lerp(destination, lift);
+                    point.y += 0.75 * (std::f32::consts::PI * lift).sin();
+                }
+                *pose = Transform::from_translation(point).with_scale(FISH_CRATE);
+                *visibility = if place.route == route && place.slot < own {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+            continue;
+        }
+        for child in children.iter() {
+            if let Ok((place, mut pose, _)) = crates.get_mut(child)
+                && let Some(&(x, z)) = slots(kind.0).get(place.slot)
+            {
+                *pose = Transform::from_xyz(x, floor(kind.0) + CRATE.y / 2., z).with_scale(CRATE);
+            }
+        }
         let mut load = vec![(route_of(frame, truck.market), own.div_ceil(BAGS_PER_CRATE))];
         if let Some(next) = truck.then {
             load.push((
                 route_of(frame, next.shop),
                 next.units.div_ceil(BAGS_PER_CRATE),
             ));
+        }
+        let mut remaining = slots(kind.0).len();
+        for (_, count) in &mut load {
+            *count = (*count).min(remaining);
+            remaining -= *count;
         }
         show_load(children, &mut crates, &load);
     }
@@ -538,11 +649,29 @@ pub(crate) fn update(
         transform.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - h) as f32);
         *visible = Visibility::Inherited;
         let route = route_of(frame, truck.market);
-        show_load(
-            children,
-            &mut crates,
-            &[(route, truck.units.div_ceil(BAGS_PER_CRATE))],
-        );
+        let fish = truck.cargo == FISH_CARGO;
+        for child in children.iter() {
+            if let Ok((place, mut pose, _)) = crates.get_mut(child) {
+                let slot = place.slot;
+                *pose = if fish {
+                    Transform::from_xyz(
+                        (slot % 2) as f32 * 0.44 - 0.22,
+                        0.51 + (slot / 4) as f32 * 0.38,
+                        (slot / 2 % 2) as f32 * 0.42 - 0.21,
+                    )
+                    .with_scale(Vec3::new(0.42, 0.38, 0.40))
+                } else {
+                    Transform::from_xyz(0., 0.49 + slot as f32 * 0.35, 0.)
+                        .with_scale(Vec3::new(0.76, 0.35, 0.68))
+                };
+            }
+        }
+        let count = if fish {
+            truck.units
+        } else {
+            truck.units.div_ceil(BAGS_PER_CRATE).min(3)
+        };
+        show_load(children, &mut crates, &[(route, count)]);
     }
     for (stud, mut look, mut visible) in &mut studs {
         let Some(road) = frame.freight_routes.get(stud.route) else {
@@ -588,7 +717,7 @@ fn show_load(children: &Children, crates: &mut CrateQuery, load: &[(usize, usize
         }
     }
     for child in children.iter() {
-        if let Ok((place, mut visible)) = crates.get_mut(child) {
+        if let Ok((place, _, mut visible)) = crates.get_mut(child) {
             *visible = if shown.contains(&(place.slot, place.route)) {
                 Visibility::Inherited
             } else {
@@ -846,6 +975,25 @@ mod tests {
         // A full truck (16 bags) and a full cart (8 bags) fit their beds.
         assert!(CRATE_SLOTS.len() * BAGS_PER_CRATE >= 16);
         assert!(CART_SLOTS.len() * BAGS_PER_CRATE >= 8);
+    }
+
+    #[test]
+    fn eight_fish_crates_fit_both_vehicles() {
+        for (vehicle, half_width, back, front) in [
+            (Vehicle::Truck, 0.95, -2.10, -0.03),
+            (Vehicle::Cart, 0.65, -1.60, 0.67),
+        ] {
+            for slot in 0..FISH_SLOTS {
+                let point = fish_slot(vehicle, slot);
+                assert!(point.x.abs() + FISH_CRATE.x / 2. <= half_width);
+                assert!(point.z - FISH_CRATE.z / 2. >= back);
+                assert!(point.z + FISH_CRATE.z / 2. <= front);
+                for other in 0..slot {
+                    let separation = (point - fish_slot(vehicle, other)).abs();
+                    assert!(separation.x >= FISH_CRATE.x || separation.z >= FISH_CRATE.z);
+                }
+            }
+        }
     }
 
     /// The cart's crates rest on its bed, behind the seat and inside its sides.

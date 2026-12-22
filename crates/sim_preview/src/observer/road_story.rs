@@ -33,6 +33,15 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
                 {
                     show_incident_target(view, feed, watch, target, 70.);
                 }
+                if stop.replacement
+                    && stop.arrived
+                    && let Some(helper) = stop.responder
+                {
+                    ui.label(format!(
+                        "{} and {} are moving the crates into the utility cart.",
+                        data.people[stop.driver].name, data.people[helper].name
+                    ));
+                }
                 if let Some(helper) = stop.responder
                     && ui
                         .link(format!("Follow {}", data.people[helper].name))
@@ -66,7 +75,12 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
             if let Some(target) = road.story.target {
                 let label = match target {
                     Target::Resident(who) => {
-                        format!("Follow the truck with {}", data.people[who].name)
+                        let vehicle = if outcome.kind == "transfer" {
+                            "utility cart"
+                        } else {
+                            "truck"
+                        };
+                        format!("Follow the {vehicle} with {}", data.people[who].name)
                     }
                     Target::Place(room) => format!("Visit {}", data.rooms[room].name),
                 };
