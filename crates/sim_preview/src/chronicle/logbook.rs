@@ -543,7 +543,9 @@ impl Reader {
                 };
                 Category::Goods
             }
-            Payload::Craft { .. } if e.kind == "preserved catch" => {
+            Payload::Craft { .. }
+                if matches!(e.kind.as_str(), "preserved catch" | "cured kelp") =>
+            {
                 row.text = e.detail.clone();
                 Category::Goods
             }

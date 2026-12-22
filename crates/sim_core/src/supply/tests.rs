@@ -1342,6 +1342,61 @@ pub(crate) fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order
     );
 }
 
+#[test]
+fn kelp_curing_draws_down_shed_salt_and_reopens_freight_demand() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let shed = sim.shed_run().unwrap();
+    let recipe = sim
+        .s
+        .data
+        .recipes
+        .iter()
+        .position(|r| r.key == "dried-kelp-bay")
+        .unwrap();
+    let output = sim.s.data.recipes[recipe].output_item;
+    let pantry = sim.s.data.recipes[recipe].output_container;
+    let batch = sim.s.data.recipes[recipe].count;
+    let crew: Vec<_> = sim
+        .s
+        .data
+        .people
+        .iter()
+        .filter(|p| p.job == shed.station)
+        .map(|p| p.id)
+        .take(2)
+        .collect();
+    assert_eq!(crew.len(), 2);
+
+    set_units(&mut sim, shed.shelf, shed.part, shed.low);
+    sim.write_orders();
+    assert!(
+        sim.order_line(&shed).is_none(),
+        "adequate stock needs no trip"
+    );
+    for (worker, left) in crew.into_iter().zip([1, 0]) {
+        set_units(&mut sim, pantry, output, 0);
+        assert!(sim.recipe_ready(&sim.s.data.recipes[recipe]));
+        sim.craft_recipe(worker, recipe);
+        assert_eq!(sim.stock(pantry, output), batch);
+        assert_eq!(sim.stock(shed.shelf, shed.part), left);
+        sim.write_orders();
+        assert!(sim.order_line(&shed).is_some());
+    }
+
+    set_units(&mut sim, pantry, output, 0);
+    assert!(!sim.recipe_ready(&sim.s.data.recipes[recipe]));
+    assert_eq!(
+        sim.s
+            .orders
+            .iter()
+            .filter(|o| o.station == shed.station && o.part == shed.part)
+            .count(),
+        1
+    );
+    set_units(&mut sim, shed.shelf, shed.part, 8);
+    assert!(sim.recipe_ready(&sim.s.data.recipes[recipe]));
+}
+
 fn supply_plan(to: Id) -> Plan {
     Plan {
         why: None,

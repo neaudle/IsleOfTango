@@ -184,28 +184,34 @@ impl Sim {
         })
     }
 
+    pub(super) fn curing_salt_bin(&self, work: Id) -> Option<(Id, Id)> {
+        let d = &self.s.data;
+        let salt = d.item_id(SHOP_GOOD)?;
+        let bin = d.containers.iter().position(|c| c.key == SHED_BIN)?;
+        (d.rooms[work].key == SHED_ROOM
+            && d.containers[bin].room == Some(work)
+            && !d.items[salt].is_individual())
+        .then_some((bin, salt))
+    }
+
     /// The kelp shed's salt: the same depot store, the shed and its salt bin.
     pub(super) fn shed_run(&self) -> Option<Run> {
         let d = &self.s.data;
-        let part = d.items.iter().position(|item| item.key == SHOP_GOOD)?;
         let depot = d.rooms.iter().position(|room| room.key == DEPOT)?;
         let station = d.rooms.iter().position(|room| room.key == SHED_ROOM)?;
         let cabinet = d.containers.iter().position(|c| c.key == DEPOT_STORE)?;
-        let shelf = d.containers.iter().position(|c| c.key == SHED_BIN)?;
-        (!d.items[part].is_individual()
-            && d.containers[cabinet].room == Some(depot)
-            && d.containers[shelf].room == Some(station)
-            && d.district(depot) == d.district(station))
-        .then_some(Run {
-            part,
-            depot,
-            cabinet,
-            station,
-            shelf,
-            crew: Some(station),
-            batch: SHOP_BATCH,
-            low: SHED_LOW,
-        })
+        let (shelf, part) = self.curing_salt_bin(station)?;
+        (d.containers[cabinet].room == Some(depot) && d.district(depot) == d.district(station))
+            .then_some(Run {
+                part,
+                depot,
+                cabinet,
+                station,
+                shelf,
+                crew: Some(station),
+                batch: SHOP_BATCH,
+                low: SHED_LOW,
+            })
     }
     /// The market's iced smoked fish: the same depot store, the market and
     /// its pantry, walked or driven by the market's own hands.

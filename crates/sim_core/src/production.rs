@@ -11,6 +11,7 @@ pub(crate) const HAND_KG: usize = 12;
 const HAUL_SHIFT: u64 = 100;
 /// A shift is spent hauling once this many shifts' harvest lies at the source.
 const HAUL_AT: usize = 4;
+const BAY_KELP_CURE: &str = "dried-kelp-bay";
 const CABLE: &str = "salvaged-cable";
 /// Harvesting stops when this many shifts' harvest lies at the source.
 const FIELD_FULL: usize = 10;
@@ -202,6 +203,13 @@ impl Sim {
             .iter()
             .any(|input| self.s.data.resources[input.resource_id].edible)
     }
+    fn curing_salt_ready(&self, recipe: &Recipe) -> bool {
+        recipe.key != BAY_KELP_CURE
+            || self
+                .curing_salt_bin(recipe.work_room)
+                .is_some_and(|(bin, salt)| self.s.container_inventory[bin][salt].count > 0)
+    }
+
     fn recipe_service_ready(&self, recipe: &Recipe) -> bool {
         match recipe.key.as_str() {
             "basalt-drill" | "core-bit-virtanen" => self.s.power.room_powered(power::WORKSHOP),
@@ -214,6 +222,10 @@ impl Sim {
     }
 
     pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
+        self.curing_salt_ready(recipe) && self.recipe_ready_except_salt(recipe)
+    }
+
+    fn recipe_ready_except_salt(&self, recipe: &Recipe) -> bool {
         if !self.recipe_service_ready(recipe) {
             return false;
         }
@@ -247,6 +259,26 @@ impl Sim {
             })
             .min_by_key(|(_, recipe)| recipe.key != power::PART)
         else {
+            if self.s.data.recipes.iter().any(|recipe| {
+                recipe.work_room == work
+                    && recipe.key == BAY_KELP_CURE
+                    && self.may_make(i, recipe)
+                    && !self.curing_salt_ready(recipe)
+                    && self.recipe_ready_except_salt(recipe)
+            }) {
+                self.log(
+                    i,
+                    "production",
+                    "curing delayed",
+                    None,
+                    format!(
+                        "{} left the kelp uncured because the shed's salt bin was empty.",
+                        self.s.data.people[i].name
+                    ),
+                    Payload::Failure,
+                    vec![],
+                );
+            }
             return false;
         };
         self.craft_recipe(i, recipe_id);
@@ -289,7 +321,17 @@ impl Sim {
                 }
             }
         }
-        let count = self.s.data.recipes[recipe_id].count;
+        let count = recipe.count;
+        let salt_left = if recipe.key == BAY_KELP_CURE {
+            let (bin, salt) = self
+                .curing_salt_bin(recipe.work_room)
+                .expect("curing needs a salt bin");
+            let stock = &mut self.s.container_inventory[bin][salt].count;
+            *stock -= 1;
+            Some(*stock)
+        } else {
+            None
+        };
         if self.s.data.items[item].is_individual() && count > 0 {
             let owner = Owner::Workplace(self.s.data.recipes[recipe_id].work_room);
             for _ in 0..count {
@@ -316,8 +358,22 @@ impl Sim {
                     self.s.data.containers[container].name,
                 ),
             )
+        } else if let Some(left) = salt_left {
+            (
+                "cured kelp",
+                format!(
+                    "{} cured {count} portions of kelp with one bag of salt from the shed. The batch went to {}. Salt bags left in the shed: {left}.",
+                    self.s.data.people[i].name, self.s.data.containers[container].name,
+                ),
+            )
         } else {
             ("crafted", detail)
+        };
+        let detail = match (landing, salt_left) {
+            (Some(_), Some(left)) => format!(
+                "{detail} One bag of salt came from the shed. Salt bags left in the shed: {left}."
+            ),
+            _ => detail,
         };
         self.log(
             i,
@@ -980,6 +1036,7 @@ impl Sim {
                     && self.s.data.items[recipe.output_item].key == output
                     && self.may_make(i, recipe)
                     && self.recipe_service_ready(recipe)
+                    && self.curing_salt_ready(recipe)
                     && self.output_vacant(recipe))
                 .then_some((id, input.kg))
             })
