@@ -494,6 +494,8 @@ mod tests {
 
     /// Over ordinary days, residents walk and ride over the corridor's
     /// bridges on the way to real places. Nobody is placed or sent.
+    /// Hop durations are in whole minutes, so a per-minute look sees every
+    /// hop, however quick.
     #[test]
     fn seed_42_walkers_and_riders_use_the_corridor_bridges() {
         let mut sim = Sim::new(42, ISLAND);
@@ -505,8 +507,14 @@ mod tests {
             .collect();
         assert!(!bridged.is_empty());
         let (mut walked, mut rode) = (BTreeSet::new(), BTreeSet::new());
-        for step in 1..=3 * 144 {
-            sim.advance(step * 10);
+        // Every minute: a hop on wheels or a shared ride often takes only a
+        // few minutes, so a coarser look misses the riders entirely. Up to a
+        // week of ordinary days, stopping once both have been seen.
+        for minute in 1..=7 * 1440 {
+            if !walked.is_empty() && !rode.is_empty() {
+                break;
+            }
+            sim.advance(minute);
             for i in 0..sim.agents.len() {
                 let a = sim.get(i);
                 if a.act != Travel || a.crossing.is_some() || a.target == a.room {
