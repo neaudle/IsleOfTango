@@ -52,6 +52,8 @@ mod scenario;
 mod scene;
 mod services;
 mod smoke;
+#[cfg(target_os = "macos")]
+mod soundscape;
 mod speed_keys;
 mod storage_scenes;
 mod storefront;
@@ -120,6 +122,8 @@ struct View {
     roads: bool,
     atlas: bool,
     atmosphere: bool,
+    #[cfg(target_os = "macos")]
+    ambience: bool,
 }
 impl Default for View {
     fn default() -> Self {
@@ -163,6 +167,8 @@ impl Default for View {
             roads: false,
             atlas: false,
             atmosphere: true,
+            #[cfg(target_os = "macos")]
+            ambience: false,
         }
     }
 }
@@ -1071,6 +1077,12 @@ fn main() {
             PostUpdate,
             free_camera::hide_ui.after(bevy_egui::EguiPostUpdateSet::ProcessOutput),
         );
+    #[cfg(target_os = "macos")]
+    {
+        view.ambience = given.iter().any(|arg| arg == "--ambience");
+        app.insert_non_send_resource(soundscape::Ambience::default())
+            .add_systems(Update, soundscape::update.after(control));
+    }
     let playtesting = playtest.is_some();
     if let Some(session) = playtest {
         app.insert_resource(playtest::Link::start(session, mailbox))
@@ -3404,6 +3416,8 @@ mod tests {
             roads: true,
             atlas: true,
             atmosphere: false,
+            #[cfg(target_os = "macos")]
+            ambience: true,
             history: true,
             event: Some(12),
             event_back: vec![7],
@@ -3440,6 +3454,8 @@ mod tests {
         assert!(view.inspect && view.cut);
         assert_eq!(view.options, options);
         assert!(view.roads && view.atlas && !view.atmosphere);
+        #[cfg(target_os = "macos")]
+        assert!(view.ambience);
         assert!(view.history);
         assert_eq!(view.event, Some(12));
         assert_eq!(view.event_back, [7]);

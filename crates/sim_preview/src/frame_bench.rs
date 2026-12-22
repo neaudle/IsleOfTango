@@ -101,6 +101,8 @@ impl Shot {
     fn apply(self, v: &mut View, watch: &mut observer::Watch, feed: &Feed, now: f64) -> bool {
         *v = View {
             quiet_ui: v.quiet_ui,
+            #[cfg(target_os = "macos")]
+            ambience: v.ambience,
             ..default()
         };
         watch.news = false;

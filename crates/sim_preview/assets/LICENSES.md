@@ -62,3 +62,10 @@ The Blender source of `workshop/bench_vise.glb` (scene `TangoWorkshop`) is `asse
 The original home fixtures under `models/tango/home/` come from
 `assets/blend/home.blend` (scene `TangoHome`). See the
 [fixture inventory and preview bindings](../../../docs/visual/blender-props/README.md#batch-1-home-fixtures).
+
+## Original procedural audio
+
+Preview synthesizes the wind, surf and harbor water layers in
+[`soundscape/output.rs`](../src/soundscape/output.rs) from filtered noise and
+wave envelopes written for Isle of Tango. There are no third-party recordings,
+samples or audio asset licenses.

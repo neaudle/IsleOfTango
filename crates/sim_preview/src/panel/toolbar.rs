@@ -109,8 +109,15 @@ pub(super) fn watch_bar(
         group(ui, "WATCH");
         watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
+        ambience_toggle(ui, v);
         free_camera_button(ui, flight);
     });
+}
+
+fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
+    #[cfg(target_os = "macos")]
+    _ui.checkbox(&mut _v.ambience, "Island ambience")
+        .on_hover_text("Quiet wind and water. Fades out above 10× speed.");
 }
 
 /// Switches to the free camera and back, as C does.
@@ -290,6 +297,7 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
             ui.selectable_value(&mut v.floor, 0, "Ground");
             ui.selectable_value(&mut v.floor, 1, "Upper");
         });
+        ambience_toggle(ui, v);
         ui.checkbox(&mut v.roofs, "Roofs");
         ui.checkbox(&mut v.cut, "Cutaway");
         ui.toggle_value(&mut v.atmosphere, "World light")

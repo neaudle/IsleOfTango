@@ -31,3 +31,20 @@ idle Mac and exchange actions through its `Mailbox`. Retain the published SHA
 and the ordered opening, orient, Find or follow, and 1x or MAX observations.
 Check that an unsupported action returns unavailable and a mismatched launch
 SHA fails. Keep the run bounded and skip the model review.
+
+### Island ambience
+
+On macOS, turn on **Island ambience** in the Watch bar or under Inspect → View.
+The setting starts off each launch. Pass `--ambience` to start with it on.
+Wind follows the weather, surf follows nearby sea, and close to a harbor you
+can hear a quieter water lap. Room views and followed residents indoors hear
+a muffled mix. Above 10× speed the mix fades to silence.
+
+For a seeded listening check, launch normal Preview with seed 42. Enable
+ambience, set 10×, then use Find to visit the Reach harbor and an indoor café
+room. Compare the waterfront and room at close zoom. Return to the outdoor
+view and switch to 50×, then back to 10×. Try following a resident through a
+door during ordinary play and listen for the same change. Switch ambience off
+in the same view for a silent control. Use the same release build and seed for
+two `--frame-bench` runs, once with `--ambience` and once without, to compare
+the harbor frame times at pause with the mixer active.
