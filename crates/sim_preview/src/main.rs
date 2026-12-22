@@ -1119,7 +1119,7 @@ fn main() {
                 (activity::swing, hand_objects::update, keepsakes::hang).chain(),
                 (activity::carry, props::update_apron).chain(),
                 parcels::update.after(animate),
-                (smoke::rise, cookout::burn),
+                (smoke::rise, cookout::burn, cookout::aftermath),
                 lights::shine,
                 hydroponics::show,
                 (

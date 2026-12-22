@@ -1240,7 +1240,11 @@ pub fn ui(
                         if e.system == "potluck"
                             && matches!(
                                 e.kind.as_str(),
-                                "returned favor" | "called on" | "asked to co-host" | "counter short"
+                                "returned favor"
+                                    | "cleared yard"
+                                    | "called on"
+                                    | "asked to co-host"
+                                    | "counter short"
                             )
                             && ui.small_button("Trace the supper in the Log").clicked()
                         {

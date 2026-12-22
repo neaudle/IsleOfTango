@@ -42,6 +42,9 @@ pub struct Pose {
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub potluck_place: Option<usize>,
     pub potluck_portions: usize,
+    /// The first of the goods this guest is carrying to a cook's door to
+    /// repay a cookout supper, and whether they are taking them home again.
+    pub favor_basket: Option<(Id, bool)>,
     /// The boat outing, read once from the kernel. Hull, labels and News
     /// all take "afloat" from here.
     pub voyage: Option<sim_core::Voyage>,
@@ -198,6 +201,9 @@ pub struct Frame {
     /// the Hall yard, and where the feast is actually kept (the café when the
     /// cookout was called off).
     pub feast: Option<FeastEvening>,
+    /// The Hall yard the morning after a feast cookout: ashes, left bowls and
+    /// the pulled-apart woodpile until a resident clears it.
+    pub yard_after: Option<sim_core::YardAftermath>,
     /// Today's birthday supper: whose it is, its table, who came and who missed it.
     pub birthday: Option<sim_core::BirthdayTable>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
@@ -448,6 +454,7 @@ impl Frame {
                                 | "postponed"
                                 | "interrupted"
                                 | "returned favor"
+                                | "cleared yard"
                                 | "called on"
                                 | "asked to co-host"
                                 | "counter short"
@@ -742,6 +749,7 @@ impl Frame {
                     counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
                     spot: None,
                     potluck_place: s.potluck_place(p.id),
+                    favor_basket: s.favor_basket(p.id),
                     voyage: s.voyage(p.id),
                     target: a.target,
                     dest,
@@ -1081,6 +1089,7 @@ impl Frame {
             potluck_fire: s.potluck_fire(),
             potluck_dishes,
             feast: feast_evening(s),
+            yard_after: s.yard_aftermath(),
             birthday: s.birthday_table(),
             workshop_drills,
             carried_sledges,

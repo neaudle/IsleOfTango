@@ -698,6 +698,15 @@ pub fn swing(
                 .is_some_and(|site| site.worker == Some(*i))
         {
             -0.8 + 0.22 * (now * 2.5 + *side).sin()
+        } else if !w
+            && feed
+                .view
+                .yard_after
+                .and_then(|y| y.clearing)
+                .is_some_and(|(who, ..)| who == *i)
+        {
+            // Raking out the ashes: both arms low, sweeping in turn.
+            -0.9 + 0.35 * (now * 2.2 + *side * 1.6).sin()
         } else if let Some(trade) = a.bench.filter(|_| !w) {
             crate::workbenches::arm(trade, *side, now)
         } else if a.load.is_some() && a.hand_object.is_none() {
@@ -743,6 +752,8 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
         let n = match kind {
             0 => a.tools,
             1 if a.hunt == Some(sim_core::ecology::HuntStage::CarryingHome) => 1,
+            // Goods for a cook's pot, carried to their door to repay a supper.
+            1 if a.favor_basket.is_some() => 1,
             1 if a.potluck_place.is_some() && feed.view.potluck_fire == Some(a.room) => {
                 a.meals - a.potluck_portions
             }
@@ -761,6 +772,7 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
                 Vec3::new(0.38, 0.34, 0.38)
             }
             1 if a.potluck_portions > 0 && a.potluck_place.is_none() => Vec3::new(0.38, 0.34, 0.38),
+            1 if a.favor_basket.is_some() => Vec3::new(0.38, 0.34, 0.38),
             1 => Vec3::new(0.22, 0.2 + fill * 0.12, 0.22),
             0 => Vec3::new(0.46, 0.2 + fill * 0.2, 0.16 + fill * 0.12),
             _ => Vec3::ONE,

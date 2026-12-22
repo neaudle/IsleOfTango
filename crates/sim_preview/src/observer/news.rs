@@ -288,6 +288,8 @@ fn stories_for(
                 // The day after a feast: the host's visit and the co-op's short counter.
                 "called on" | "asked to co-host" => 3,
                 "counter short" => 4,
+                // The host back in the Hall yard raking out the ashes.
+                "cleared yard" => 5,
                 _ => continue,
             };
             if !cookouts.insert((e.time / 1440, step)) {

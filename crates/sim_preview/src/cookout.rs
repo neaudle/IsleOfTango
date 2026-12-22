@@ -4,6 +4,12 @@
 //! the Hall yard fire, or over the café when the host called the cookout off
 //! and moved the feast indoors. The empty yard and the café crowd then tell
 //! the two evenings apart before anyone opens News.
+//!
+//! After a served feast cookout the yard keeps its mess overnight: an ash
+//! heap, charred ends, two bowls left on the plank table and the woodpile
+//! pulled apart. It clears piece by piece while a resident rakes it out the
+//! next morning (`Sim::yard_aftermath`), so the morning after a clear feast
+//! looks different from the morning after one moved indoors by rain.
 use crate::{
     bridge::Feed,
     goods::{MEAL_MODELS, meal_model},
@@ -39,6 +45,19 @@ const DISH_SPOTS: [(f32, f32); 6] = [
     (0.4, 1.05),
     (-0.4, 1.05),
 ];
+
+/// Last night's cookout mess in the Hall yard.
+#[derive(Component)]
+pub struct YardMess(usize);
+
+/// One piece of the mess. It goes once the morning clearing is `gone_at` of
+/// the way through; a `restacked` piece is the tidy woodpile, which appears
+/// at that point instead.
+#[derive(Component)]
+pub struct MessPart {
+    gone_at: f32,
+    restacked: bool,
+}
 
 #[derive(Component)]
 pub struct Flame {
@@ -76,6 +95,66 @@ pub fn build(
             ..default()
         })
     });
+    let ash = meshes.add(Cylinder::new(0.75, 0.12));
+    let ash_grey = materials.add(Color::srgb(0.32, 0.3, 0.29));
+    let charred = materials.add(Color::srgb(0.07, 0.06, 0.05));
+    commands
+        .spawn((
+            YardMess(room),
+            Transform::from_translation(world(feed.data.anchor(room))),
+            Visibility::Hidden,
+        ))
+        .with_children(|mess| {
+            let part = |gone_at, restacked| MessPart { gone_at, restacked };
+            mess.spawn((
+                part(1., false),
+                Mesh3d(ash.clone()),
+                MeshMaterial3d(ash_grey.clone()),
+                Transform::from_xyz(0., 0.06, 0.),
+            ));
+            for (x, z, turn) in [(-0.3, 0.2, 0.4), (0.35, -0.15, 1.9), (0.1, 0.45, 2.8)] {
+                mess.spawn((
+                    part(0.85, false),
+                    Mesh3d(log.clone()),
+                    MeshMaterial3d(charred.clone()),
+                    Transform::from_xyz(x, 0.15, z).with_rotation(Quat::from_rotation_y(turn)),
+                ));
+            }
+            mess.spawn((
+                SceneRoot(server.load("models/tango/table.glb#Scene0")),
+                Transform::from_translation(TABLE)
+                    .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+            ));
+            if let Some(bowl) = meal_model("fish-porridge") {
+                let m = &MEAL_MODELS[bowl];
+                for (x, z) in [DISH_SPOTS[0], DISH_SPOTS[3]] {
+                    mess.spawn((
+                        part(0.35, false),
+                        SceneRoot(server.load(m.path)),
+                        Transform::from_translation(TABLE + Vec3::new(x, TABLE_TOP, z))
+                            .with_scale(Vec3::splat(DISH_SPAN / m.size.x.max(m.size.z))),
+                    ));
+                }
+            }
+            // The woodpile pulled apart to feed the fire, lying on its side.
+            for (x, z, turn) in [(1.5, -3.1, 0.9), (0.4, -3.9, -0.6)] {
+                mess.spawn((
+                    part(0.65, false),
+                    SceneRoot(server.load("models/tango/goods/stove_wood.glb#Scene0")),
+                    Transform::from_xyz(x, 0., z)
+                        .with_rotation(Quat::from_rotation_y(turn) * Quat::from_rotation_z(1.2))
+                        .with_scale(Vec3::splat(1.3)),
+                ));
+            }
+            // Restacked where the fire's own pile stands.
+            mess.spawn((
+                part(0.65, true),
+                SceneRoot(server.load("models/tango/goods/stove_wood.glb#Scene0")),
+                Transform::from_xyz(1.1, 0., -3.6)
+                    .with_rotation(Quat::from_rotation_y(0.3))
+                    .with_scale(Vec3::splat(1.5)),
+            ));
+        });
     commands
         .spawn((
             SupperFire(room),
@@ -190,6 +269,39 @@ pub fn burn(
     }
 }
 
+/// Shows last night's cookout mess while it lies in the yard, and takes it
+/// away piece by piece as the resident clearing it works through.
+pub fn aftermath(
+    feed: Res<Feed>,
+    mut messes: Query<(&YardMess, &mut Visibility)>,
+    mut parts: Query<(&MessPart, &mut Visibility), Without<YardMess>>,
+) {
+    let after = feed.view.yard_after;
+    for (mess, mut visibility) in &mut messes {
+        let shown =
+            after.is_some_and(|y| y.venue == mess.0) && feed.view.potluck_fire != Some(mess.0);
+        visibility.set_if_neq(if shown {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let progress = after
+        .and_then(|y| y.clearing)
+        .map_or(0., |(_, start, until)| {
+            let span = until.saturating_sub(start).max(1) as f64;
+            ((feed.view.visual_time() - start as f64) / span).clamp(0., 1.) as f32
+        });
+    for (part, mut visibility) in &mut parts {
+        let gone = progress >= part.gone_at;
+        visibility.set_if_neq(if gone == part.restacked {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
 /// Names tonight's feast where the Reach keeps it, so a viewer can tell the
 /// fire-lit cookout from a feast moved into the café without opening News.
 pub fn label(
@@ -197,17 +309,31 @@ pub fn label(
     feed: Res<Feed>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
 ) -> Result {
-    let Some(feast) = feed.view.feast else {
-        return Ok(());
-    };
-    let (text, room, height) = if feast.venue != feast.yard {
+    let (text, room, height) = if let Some(feast) = feed.view.feast
+        && feast.venue != feast.yard
+    {
         (
             format!("{} · moved indoors from the Hall yard", feast.name),
             feast.venue,
             5.,
         )
-    } else if feed.view.potluck_fire == Some(feast.yard) {
+    } else if let Some(feast) = feed.view.feast
+        && feed.view.potluck_fire == Some(feast.yard)
+    {
         (format!("{} cookout", feast.name), feast.yard, 3.2)
+    } else if let Some(after) = feed.view.yard_after {
+        // The morning after: whose work the clearing is, or that it waits.
+        let text = match after.clearing {
+            Some((who, ..)) => format!(
+                "{} clearing up after the {} cookout",
+                feed.data.people[who].name, after.feast
+            ),
+            None => format!(
+                "After the {} cookout · ashes still in the yard",
+                after.feast
+            ),
+        };
+        (text, after.venue, 3.2)
     } else {
         return Ok(());
     };

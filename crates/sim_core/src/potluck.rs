@@ -34,7 +34,41 @@ pub(super) struct Potlucks {
     /// cooks that many fewer for its next shift.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     drawn: Option<CounterDraw>,
+    /// A served feast cookout leaves its ashes, the guests' bowls and the
+    /// pulled-apart woodpile in the Hall yard overnight; the host comes back
+    /// the next morning to clear it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    aftermath: Option<Aftermath>,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Aftermath {
+    venue: Id,
+    host: Id,
+    /// Everyone who sat at the fire, host first. From the second morning any
+    /// of them may clear the yard if the host still has not.
+    guests: Vec<Id>,
+    /// The feast day of the cookout.
+    day: Minute,
+    /// The "served" event, the cause of the morning's clearing.
+    served: u64,
+    /// Who is clearing it now, and when they finish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clearing: Option<(Id, Minute)>,
+}
+
+/// The Hall yard the morning after a feast cookout, as Preview shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct YardAftermath {
+    pub venue: Id,
+    pub feast: &'static str,
+    /// The resident raking out the ashes and restacking the wood, and the
+    /// minutes they started and will finish.
+    pub clearing: Option<(Id, Minute, Minute)>,
+}
+
+/// How long the morning clearing takes.
+const CLEARING: Minute = 25;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct FollowUp {
@@ -145,11 +179,12 @@ impl Potlucks {
             && self.follow_up.is_none()
             && self.cohost.is_none()
             && self.drawn.is_none()
+            && self.aftermath.is_none()
     }
 
     /// A host or co-op shift still has something to do about the last cookout.
     pub(super) fn follow_up_due(&self) -> bool {
-        self.follow_up.is_some() || self.drawn.is_some()
+        self.follow_up.is_some() || self.drawn.is_some() || self.aftermath.is_some()
     }
 
     pub(super) fn validate(&self, data: &Content, now: Minute) -> Result<(), String> {
@@ -183,6 +218,13 @@ impl Potlucks {
             .is_some_and(|c| c.host == c.guest || !resident(c.host) || !resident(c.guest))
             || self.drawn.as_ref().is_some_and(|d| {
                 d.day > now / 1440 || d.portions == 0 || data.objects.get(d.counter).is_none()
+            })
+            || self.aftermath.as_ref().is_some_and(|a| {
+                a.day > now / 1440
+                    || a.guests.first() != Some(&a.host)
+                    || !a.guests.iter().all(|&i| resident(i))
+                    || data.rooms.get(a.venue).is_none()
+                    || a.clearing.is_some_and(|(i, _)| !a.guests.contains(&i))
             })
         {
             return Err("invalid cookout follow-up".into());
@@ -255,6 +297,29 @@ impl Sim {
     pub fn potluck_fire(&self) -> Option<Id> {
         let g = self.s.potluck.gathering.as_ref()?;
         (!g.closed && g.served.is_some()).then_some(g.venue)
+    }
+
+    /// The Hall yard still showing last night's feast cookout, and who is
+    /// clearing it.
+    pub fn yard_aftermath(&self) -> Option<YardAftermath> {
+        let a = self.s.potluck.aftermath.as_ref()?;
+        Some(YardAftermath {
+            venue: a.venue,
+            feast: self.feast_name(a.day),
+            clearing: a.clearing.map(|(i, until)| (i, until - CLEARING, until)),
+        })
+    }
+
+    /// The first of the goods a guest is carrying to or from a cook's door
+    /// to repay a supper, so Preview can show the basket.
+    pub fn favor_basket(&self, i: Id) -> Option<(Id, bool)> {
+        self.s
+            .potluck
+            .favors
+            .iter()
+            .filter(|f| f.guest == i)
+            .find_map(|f| f.basket.as_ref())
+            .and_then(|b| Some((b.goods.first()?.0, b.homeward)))
     }
 
     /// Where a town keeps tonight's feast: its gathering room, unless the
@@ -358,7 +423,9 @@ impl Sim {
             } else if !g.bonfire && served.is_some_and(|start| now >= start + 25) {
                 self.close_potluck(
                     "cleared",
-                    &format!("banked the fire and cleared up after the {feast} cookout"),
+                    &format!(
+                        "banked the fire after the {feast} cookout and left the yard to clear in the morning"
+                    ),
                 );
             } else if served.is_none() && time >= LAST_ARRIVAL {
                 let occasion = if g.bonfire {
@@ -1180,6 +1247,12 @@ impl Sim {
         let (organizer, venue, invite) = (g.organizer, g.venue, g.invitation);
         let feast = g.served.is_some() && !g.bonfire && g.outage_deadline.is_none();
         let (day, ties) = (g.day, std::mem::take(&mut g.ties));
+        let seated: Vec<_> = g
+            .guests
+            .iter()
+            .filter(|x| x.arrival().is_some())
+            .map(|x| x.resident)
+            .collect();
         // The strongest bond the cookout made is the one the host acts on
         // tomorrow. The latest shared dish with that guest is its cause.
         let host = self.get(organizer);
@@ -1194,6 +1267,29 @@ impl Sim {
                 )
             })
             .copied();
+        if feast {
+            let served = self
+                .s
+                .events
+                .iter()
+                .rev()
+                .find(|e| {
+                    e.system == "potluck" && e.kind == "served" && e.parents.contains(&invite)
+                })
+                .map(|e| e.id);
+            if let Some(served) = served
+                && seated.first() == Some(&organizer)
+            {
+                self.s.potluck.aftermath = Some(Aftermath {
+                    venue,
+                    host: organizer,
+                    guests: seated,
+                    day,
+                    served,
+                    clearing: None,
+                });
+            }
+        }
         if feast && let Some((guest, cause)) = closest {
             self.s.potluck.follow_up = Some(FollowUp {
                 host: organizer,
@@ -1459,7 +1555,91 @@ impl Sim {
     /// host goes to see the guest the evening brought closest.
     pub(super) fn follow_cookout(&mut self, i: Id) -> bool {
         self.notice_counter_draw(i);
-        self.call_on_guest(i)
+        self.clear_cookout_yard(i) || self.call_on_guest(i)
+    }
+
+    /// The morning after a served feast cookout the host walks back to the
+    /// Hall yard, rakes out the ashes, takes the plank table's bowls in and
+    /// restacks the wood. If the host cannot that day, any guest who sat at
+    /// the fire may do it the morning after; after that the yard is left to
+    /// weather on its own.
+    fn clear_cookout_yard(&mut self, i: Id) -> bool {
+        let Some(y) = self.s.potluck.aftermath.clone() else {
+            return false;
+        };
+        let now = self.s.clock.now;
+        let day = now / 1440;
+        if let Some((who, until)) = y.clearing {
+            if who == i && now >= until {
+                // Done: the yard is as it was before the feast.
+                self.s.potluck.aftermath = None;
+            }
+            return false;
+        }
+        if day > y.day + 2 {
+            self.s.potluck.aftermath = None;
+            return false;
+        }
+        let a = self.get(i);
+        let morning = (6 * 60 + 30..12 * 60).contains(&(now % 1440));
+        let mine = if day == y.day + 1 {
+            i == y.host
+        } else {
+            y.guests.contains(&i)
+        };
+        if !mine
+            || day <= y.day
+            || !morning
+            || a.ill_until > now
+            || a.hunger >= 300
+            || a.fatigue >= 800
+            || a.task.is_some()
+            || self.on_shift(i)
+            || self.potluck_portions(i) > 0
+            || self
+                .s
+                .potluck
+                .favors
+                .iter()
+                .any(|f| f.guest == i && f.basket.is_some())
+        {
+            return false;
+        }
+        let here = a.room;
+        if here != y.venue {
+            if self.walk_estimate(i, here, y.venue).is_none_or(|d| d > 30) {
+                return false;
+            }
+            return self.potluck_walk(i, y.venue);
+        }
+        let name = self.s.data.people[i].name.clone();
+        let feast = self.feast_name(y.day);
+        let detail = if i == y.host {
+            format!(
+                "{name} came back to the Hall yard the morning after the {feast} cookout to rake out the ashes, carry the bowls in and restack the wood."
+            )
+        } else {
+            let host = &self.s.data.people[y.host].name;
+            format!(
+                "{name} cleared the Hall yard two mornings after {host}'s {feast} cookout, raking out the ashes and restacking the wood."
+            )
+        };
+        let event = self.potluck_event(
+            i,
+            "cleared yard",
+            Some(y.host).filter(|&h| h != i),
+            y.venue,
+            None,
+            vec![y.served],
+            detail.clone(),
+        );
+        self.remember(i, event, detail);
+        self.s.potluck.aftermath.as_mut().unwrap().clearing = Some((i, now + CLEARING));
+        self.edit(i).plan = None;
+        self.drop_ask(i);
+        self.drop_order(i);
+        self.start(i, Wait, here, CLEARING);
+        true
     }
 
     fn notice_counter_draw(&mut self, i: Id) {
@@ -2229,7 +2409,9 @@ mod tests {
                 assert!(!events.iter().any(|e| e.kind == "served"));
                 assert!(!events.iter().any(|e| followed(e)));
                 assert!(!events.iter().any(|e| e.kind == "counter short"));
+                assert!(!events.iter().any(|e| e.kind == "cleared yard"));
                 assert!(sim.s.potluck.cohost.is_none());
+                assert!(sim.yard_aftermath().is_none());
                 continue;
             }
             let served = events.iter().find(|e| e.kind == "served").unwrap();
@@ -2267,6 +2449,18 @@ mod tests {
                 assert!(next.detail.contains("Harvest supper"), "{}", next.detail);
                 assert!(sim.s.potluck.cohost.is_some());
             }
+            // The yard kept the cookout's ashes overnight; the host came
+            // back the next morning, before calling on anyone, to clear it.
+            let cleared = events
+                .iter()
+                .find(|e| e.kind == "cleared yard")
+                .expect("the host cleared the Hall yard the morning after");
+            assert_eq!(cleared.actor, host);
+            assert_eq!(cleared.room, venue);
+            assert_eq!(cleared.time / 1440, day / 1440 + 1, "{}", cleared.detail);
+            assert!(cleared.parents.contains(&served.id));
+            assert!(cleared.time < next.time);
+            assert!(sim.yard_aftermath().is_none());
             // The co-op's next shift opened short by what the feast took.
             let short = events
                 .iter()

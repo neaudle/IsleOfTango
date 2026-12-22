@@ -54,6 +54,7 @@ mod pastimes;
 mod persistence;
 mod population;
 mod potluck;
+pub use potluck::YardAftermath;
 pub mod power;
 mod production;
 mod reservation;
