@@ -155,6 +155,10 @@ pub struct Frame {
     pub clinic: Option<sim_core::ClinicStatus>,
     pub service_availability: Vec<(Id, sim_core::Availability)>,
     pub drainage: Arc<sim_core::geography::Drainage>,
+    /// The corridor's crossings as the sim fitted them, and the fords
+    /// (by street section) running too high to wade today.
+    pub built_crossings: Vec<sim_core::crossings::BuiltCrossing>,
+    pub high_fords: Vec<Id>,
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
@@ -1200,6 +1204,13 @@ impl Frame {
             range_visit: s.range_visit(),
             clinic: s.clinic_status(),
             drainage: s.drainage().clone(),
+            built_crossings: s.built_crossings().to_vec(),
+            high_fords: s
+                .built_crossings()
+                .iter()
+                .filter(|c| s.ford_high(c.section))
+                .map(|c| c.section)
+                .collect(),
             surfaces: s.state().surfaces.clone(),
             seas: (0..s.state().data.landmarks.len())
                 .map(|j| s.sea(j))

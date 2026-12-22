@@ -409,6 +409,7 @@ impl Sim {
             network: std::sync::Arc::new(network),
             wildlife_habitats: Default::default(),
             flood_sites: Default::default(),
+            built_crossings: Default::default(),
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),
             swim_venue: swimming::venue(s.seed, &s.data, Self::clinic_nurse(&s.data)),

@@ -174,6 +174,7 @@ impl Sim {
                 Some(c) => self.tread_crossing(c),
                 None => self.traffic(old, to),
             }
+            self.note_ford_resumed(i, to);
             self.use_door(i, old, to);
             self.note_settling_leg(i, to);
             self.reserved[to] -= 1;
@@ -1484,6 +1485,9 @@ impl Sim {
         }
         if let Blocked::Flooded { .. } = blocked {
             self.note_flood_turnback(i, to);
+        }
+        if let Blocked::FordHigh { room } = blocked {
+            self.note_ford_turnback(i, from, room, to);
         }
         if let Blocked::GangwayBroken { .. } = blocked {
             let name = &self.s.data.people[i].name;

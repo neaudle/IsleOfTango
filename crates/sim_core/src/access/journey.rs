@@ -58,6 +58,11 @@ pub enum Blocked {
     Flooded {
         room: Id,
     },
+    /// The ford on the step into `room` is running too high to wade
+    /// after a wet day (`crossings.rs`).
+    FordHigh {
+        room: Id,
+    },
     /// The ferry's gangway is broken, so nobody can board at `ferry`.
     GangwayBroken {
         ferry: Id,
@@ -77,6 +82,7 @@ impl Blocked {
             Blocked::ApronClosed { .. } => "the working apron is closed",
             Blocked::WastewaterClosed { .. } => "the wastewater outflow is blocked",
             Blocked::Flooded { .. } => "floodwater has cut the crossing",
+            Blocked::FordHigh { .. } => "the ford is running too high to wade",
             Blocked::GangwayBroken { .. } => "the Lantern Bay ferry gangway is broken",
             Blocked::FerryOutOfService { .. } => "the ferry is tied up for repair",
         }
@@ -115,6 +121,10 @@ impl Blocked {
             }
             Blocked::Flooded { room } => format!(
                 "The way to {} was cut where a flooded stream crossed the road.",
+                name(room)
+            ),
+            Blocked::FordHigh { room } => format!(
+                "The way to {} fords a stream that was running too high to wade.",
                 name(room)
             ),
             Blocked::GangwayBroken { ferry } => format!(
@@ -245,6 +255,9 @@ impl Sim {
         }
         if self.flood_closes_leg(i, here, next) {
             return Some(Blocked::Flooded { room: next });
+        }
+        if self.high_ford_on(here, next).is_some() {
+            return Some(Blocked::FordHigh { room: next });
         }
         let ferry = self.s.data.ferry_between(here, next)?;
         if self.gangway_blocks_leg(here, next) {

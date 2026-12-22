@@ -217,8 +217,10 @@ impl Strip {
 }
 
 /// Water width of a channel gathering `cells` drainage cells (metres).
+/// Water width of a stream, shared with the sim so a built crossing's
+/// abutments stand on the banks Preview draws.
 pub fn width(cells: u32) -> f64 {
-    1.6 + (cells as f64 / 60.).sqrt().min(6.)
+    sim_core::crossings::stream_width(cells)
 }
 
 pub fn build(

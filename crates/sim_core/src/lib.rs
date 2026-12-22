@@ -26,6 +26,7 @@ mod duties;
 pub mod ecology;
 mod economy;
 pub use economy::BAY_MARKET_HOURS;
+pub mod crossings;
 mod errands;
 mod events;
 mod fabric;
@@ -231,6 +232,8 @@ pub struct Sim {
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     /// Street sections a drawn stream crosses; derived from the ground, never saved.
     flood_sites: std::sync::OnceLock<Vec<flash_flood::FloodSite>>,
+    /// Crossings fitted to the corridor's streams; derived, never saved.
+    built_crossings: std::sync::OnceLock<Vec<crossings::BuiltCrossing>>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
     present: Vec<BTreeSet<Id>>,

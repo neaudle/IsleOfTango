@@ -394,7 +394,7 @@ pub fn surface(g: &Surface, x: f64, z: f64) -> f64 {
     bed
 }
 
-fn ungraded_surface(g: &Surface, x: f64, z: f64) -> f64 {
+pub(crate) fn ungraded_surface(g: &Surface, x: f64, z: f64) -> f64 {
     let h = g.kernel.height(x, z);
     if h < 3. {
         return h;

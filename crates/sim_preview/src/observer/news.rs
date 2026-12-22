@@ -480,7 +480,7 @@ fn stories_for(
             ("freight", "stacking") => Local,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
-                | "wastewater" | "flood",
+                | "wastewater" | "flood" | "ford",
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
@@ -694,7 +694,7 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "flood" | "family" | "ferry" | "thanks",
+            | "wastewater" | "flood" | "ford" | "family" | "ferry" | "thanks",
             _,
             _,
         )

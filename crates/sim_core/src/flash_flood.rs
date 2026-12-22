@@ -134,9 +134,17 @@ pub struct Floods {
     pub incidents: Vec<FloodIncident>,
     /// Control arm for a matched run: no new flood begins.
     disabled: bool,
+    /// Residents a high ford turned back (`crossings.rs`), oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ford_turnbacks: Vec<crate::crossings::FordTurnBack>,
 }
 
-fn crosses(a: (f64, f64), b: (f64, f64), p: (f64, f64), q: (f64, f64)) -> Option<(f64, f64)> {
+pub(crate) fn crosses(
+    a: (f64, f64),
+    b: (f64, f64),
+    p: (f64, f64),
+    q: (f64, f64),
+) -> Option<(f64, f64)> {
     let r = (b.0 - a.0, b.1 - a.1);
     let s = (q.0 - p.0, q.1 - p.1);
     let denom = r.0 * s.1 - r.1 * s.0;
@@ -336,13 +344,19 @@ impl Sim {
         let seed = self.s.seed;
         let day = spell.starts / 1440;
         let rain = geography::rain_mm(seed, day);
-        let sites = self.flood_sites();
+        // A bridge deck stands clear of the runoff (`crossings.rs`), so only
+        // a section still crossed at the water's own level can flood.
+        let sites: Vec<&FloodSite> = self
+            .flood_sites()
+            .iter()
+            .filter(|s| !self.bridged(s.section))
+            .collect();
         // A crossing a crew can mend comes first; among those, the stream
         // that takes the storm is the seed's, not a fixed favourite.
         let pool: Vec<&FloodSite> = if sites.iter().any(|s| s.crew) {
-            sites.iter().filter(|s| s.crew).collect()
+            sites.iter().copied().filter(|s| s.crew).collect()
         } else {
-            sites.iter().collect()
+            sites
         };
         let Some(site) = pool
             .get((draw(seed, 8930, day) % pool.len().max(1) as u64) as usize)

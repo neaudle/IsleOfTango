@@ -11,6 +11,7 @@ mod chronicle;
 mod clouds;
 mod construction;
 mod cookout;
+mod crossings;
 mod exterior;
 mod falls;
 mod feedback;
@@ -1214,6 +1215,7 @@ fn main() {
                     props::build,
                     props::build_apron,
                     streams::build.after(terrain::build),
+                    crossings::build.after(streams::build),
                     water::build,
                     terrain::build_roads.after(build_roads),
                     wild::build,
@@ -1247,7 +1249,12 @@ fn main() {
                     .after(spawn_residents),
                 (activity::carry, props::update_apron).chain(),
                 parcels::update.after(animate),
-                (smoke::rise, cookout::burn, cookout::aftermath),
+                (
+                    smoke::rise,
+                    cookout::burn,
+                    cookout::aftermath,
+                    crossings::show_fords,
+                ),
                 lights::shine,
                 hydroponics::show,
                 (
