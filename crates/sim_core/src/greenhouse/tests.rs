@@ -212,6 +212,14 @@ fn hydroponic_bed_to_meal() {
     sim.check();
 }
 
+/// The co-op greenhouse benches, apart from any household windowsill beds
+/// that ordinary gardeners keep at home in the same world.
+fn coop_beds(sim: &Sim) -> Vec<usize> {
+    (0..sim.s.beds.len())
+        .filter(|&b| sim.s.data.rooms[sim.s.beds[b].room].key == COOP_GREENHOUSE)
+        .collect()
+}
+
 fn round_trip(sim: &Sim) -> Sim {
     let bytes = serde_json::to_vec(&sim.save_view()).unwrap();
     let (state, agents) = serde_json::from_slice(&bytes).unwrap();
@@ -223,7 +231,7 @@ fn paid_greenhouse_delivers_after_restore() {
     let mut sim = Sim::new(42, ISLAND);
     let keeper = sim.s.beds[0].keeper;
     assert_eq!(sim.s.data.people[keeper].name, "Nell Bell");
-    assert_eq!(sim.s.beds.len(), 2);
+    assert_eq!(coop_beds(&sim), [0, 1]);
     assert!(sim.s.assigned.is_empty());
     sim.advance(4 * 1440);
     assert!(sim.s.beds[0].cohort.is_some());
@@ -249,12 +257,14 @@ fn greenhouse_outage_setup(start: Minute) -> Sim {
     sim.advance(start);
     let keeper = sim.s.beds[0].keeper;
     let room = sim.s.beds[0].room;
-    for bed in &mut sim.s.beds {
-        bed.grow_minutes = 600;
+    let coop = coop_beds(&sim);
+    assert_eq!(coop, [0, 1]);
+    for &b in &coop {
+        sim.s.beds[b].grow_minutes = 600;
     }
     sim.work_coop_greenhouse(keeper, room);
     sim.work_coop_greenhouse(keeper, room);
-    assert!(sim.s.beds.iter().all(|bed| bed.sown));
+    assert!(coop.iter().all(|&b| sim.s.beds[b].sown));
     sim.s.power.set_test_fuel(9);
     sim
 }
@@ -264,11 +274,9 @@ fn greenhouse_outage_cut(mut sim: Sim, bench: &str) -> (usize, Vec<u64>) {
     let room = sim.s.beds[0].room;
     while sim.s.clock.now < 1170 {
         sim.advance(sim.s.clock.now + 15);
-        if sim
-            .s
-            .beds
-            .iter()
-            .any(|bed| bed.stage() == CropStage::Harvestable)
+        if coop_beds(&sim)
+            .into_iter()
+            .any(|b| sim.s.beds[b].stage() == CropStage::Harvestable)
         {
             sim.work_coop_greenhouse(keeper, room);
         }
