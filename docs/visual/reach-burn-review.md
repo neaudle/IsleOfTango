@@ -35,3 +35,19 @@ preset is useful for locating the path before following a resident.
 
 The matched captures and walking view are pending. Keep the existing tint
 strengths until those views have been reviewed.
+
+## Lantern Bay rollout
+
+Review both Reach zooms before adding the Bay outlet. If either view
+loses a feature, record where it disappears and repeat the matched review
+after repairing the Reach rendering.
+
+Once both zooms read, use the existing `bay` camera to check that one
+stream valley can be traced to the sea and distinguished from its
+neighbouring ridge. Compare the existing `kittiwake` capture before and
+after the outlet change with the same seed, minute, camera and light.
+For the ordinary Preview check, record where and when a resident's action
+changes in response to a real route, wildlife or stock condition. Follow
+the resident at normal zoom in the live run and record the visible
+consequence. Check a second resident or time where the same condition
+matters. The terrain comparison alone verifies the shading.
