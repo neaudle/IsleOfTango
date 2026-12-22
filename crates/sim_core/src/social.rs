@@ -96,6 +96,12 @@ impl Sim {
                 "disagree",
             ][(roll % 6) as usize]
         };
+        // A store hand stacking a consignment alone can be offered a hand
+        // with it, and only that: a chat would leave the bags on the floor.
+        let stacking = self.stacking_alone(j);
+        if stacking && !(helping && !requesting) {
+            return self.fail(i, "partner busy stacking freight");
+        }
         self.edit(i).last_chat = now;
         self.pass_bulletin(i, j);
         if !accepts {
@@ -205,6 +211,13 @@ impl Sim {
             parents,
         );
         self.edit(j).cause = event;
+        // An accepted offer to the stacking hand is the stack itself: the
+        // helper takes the other end of the same bags for what is left of it.
+        let shared = if stacking {
+            self.join_store_stack(i, j, until.saturating_sub(now), event)
+        } else {
+            None
+        };
         let revisit = (self.s.data.rooms[room].rule() == Entry::Public
             && !self.s.data.rooms[room].private)
             .then_some((room, now));
@@ -251,7 +264,7 @@ impl Sim {
                 x,
                 if helping { Assist } else { Talk },
                 room,
-                if helping { 30 } else { 16 },
+                shared.unwrap_or(if helping { 30 } else { 16 }),
             );
             self.edit(x).partner = Some(y);
             self.edit(x).started_talk = !helping && x == i;

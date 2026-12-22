@@ -196,6 +196,8 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
         // A duty names how the hands are placed before the room's trade does.
         Act::Work if matches!(stance(d, a), Some("desk")) => Some(Kind::Book),
         Act::Work if matches!(stance(d, a), Some("counter" | "rounds" | "carry")) => None,
+        // Stacking freight beside the store hand: both arms on the bags.
+        Act::Assist if stance(d, a) == Some("carry") => None,
         Act::Work | Act::Assist => match d.rooms[a.room].domain.as_deref() {
             Some("sea") => Some(Kind::Rod),
             Some("mind") | Some("social") => Some(Kind::Book),
@@ -376,7 +378,8 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         return None;
     }
     let kind_of = |b: &Pose| {
-        if b.act == Act::Work {
+        // An Assist pose has a duty only while it shares a real job.
+        if b.act == Act::Work || (b.act == Act::Assist && b.duty.is_some()) {
             if b.duty
                 .is_some_and(|j| d.duties[j].key == "reach-cafe-range")
             {

@@ -692,6 +692,7 @@ impl Sim {
                 road_recovery: None,
                 roadside_outcome: None,
                 missed_freight: None,
+                store_stack: None,
                 freight_truck_unavailable: false,
                 history: History::default(),
                 ecology: Default::default(),

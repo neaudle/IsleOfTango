@@ -206,8 +206,15 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         .filter(|&p| p != who)
         .and_then(|p| d.people.get(p))
         .map(|p| p.name.as_str());
+    // Only a real consignment in the store gives a pose the freight duty.
+    let stacking = matches!(pose.act, Act::Work | Act::Assist)
+        && pose
+            .duty
+            .is_some_and(|k| d.duties[k].key == "kitt-store-freight");
     let what = match (pose.act, partner) {
         (Act::Travel, _) => return format!("is on the way to {}", room(pose.dest)),
+        (Act::Assist, Some(p)) if stacking => format!("is stacking ferry freight with {p}"),
+        (Act::Work, _) if stacking => "is stacking ferry freight".into(),
         (Act::Assist, Some(p)) => format!("is helping {p}"),
         (Act::Talk, Some(p)) => format!("is talking with {p}"),
         (act, _) => match act {
@@ -413,6 +420,9 @@ fn stories_for(
             ("visit", "arrived") => Arrivals,
             ("construction", "requested" | "stage" | "frame" | "open") => Highlights,
             ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back" | "went around") => Highlights,
+            // A store hand starting a stack alone is local; a neighbour
+            // joining it and the two finishing it are the story.
+            ("freight", "stacking") => Local,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater" | "flood",

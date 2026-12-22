@@ -1,0 +1,398 @@
+//! Stacking a ferry consignment at the Island store, alone or with a neighbour.
+//!
+//! The Island store's salt comes over on the ferry in one store hand's arms
+//! (see `freight`). When that hand reaches the store the bags are not on the
+//! shelf yet: each one is opened, counted against the ledger and stacked, and
+//! that takes the hand `STACK_MINUTES` a bag on the store's "Unloading freight"
+//! duty. The order book still owns every bag until the last minute of the
+//! stack, when `fill_order` puts them on the shelf as it always has.
+//!
+//! This is the one place an ordinary favour turns into named work. A neighbour
+//! who offers a hand to the store hand while they stack (`social::talk`) joins
+//! the real stack: both of them spend what is left of it side by side, which
+//! halves it, and the helper's own time goes on it. Nobody can be said to
+//! stack freight at the store unless a consignment is really standing there:
+//! the "Unloading freight" duty is never picked for an ordinary shift.
+
+use super::*;
+
+/// Minutes one pair of hands spends on one bag: opened, counted and stacked.
+pub(crate) const STACK_MINUTES: Minute = 8;
+/// The store's duty that stacking is done on, as content names it.
+pub(crate) const FREIGHT_DUTY: &str = "kitt-store-freight";
+
+/// A consignment standing in the Island store while it is stacked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoreStack {
+    /// The store hand who carried it over and is stacking it.
+    pub keeper: Id,
+    pub store: Id,
+    /// The order the bags belong to, one-based as events carry it.
+    pub order: u64,
+    pub part: Id,
+    pub units: usize,
+    /// The duty the stacking is done on, so Preview can show the carry.
+    pub duty: Id,
+    pub began: Minute,
+    /// The minutes one pair of hands would need for the whole consignment.
+    pub alone: Minute,
+    /// The event that set the bags down and began the stack.
+    pub event: u64,
+    /// The neighbour who joined, and the event that says so.
+    pub helper: Option<Id>,
+    pub joined: Option<u64>,
+}
+
+impl Sim {
+    /// The consignment being stacked now, if any.
+    pub fn store_stack(&self) -> Option<StoreStack> {
+        self.s.store_stack
+    }
+
+    /// Whether `i` is stacking a consignment on their own at the store now.
+    pub(crate) fn stacking_alone(&self, i: Id) -> bool {
+        self.s
+            .store_stack
+            .is_some_and(|stack| stack.keeper == i && stack.helper.is_none())
+            && self.get(i).act == Work
+    }
+
+    /// A store hand has walked a counted consignment into the Island store.
+    /// Instead of the bags landing on the shelf at once, the hand sets them
+    /// down and starts stacking them. Returns false where there is nothing to
+    /// stack, and the caller fills the order as before.
+    pub(crate) fn begin_store_stack(&mut self, i: Id, store: Id) -> bool {
+        let Some(carried) = self.get(i).order.filter(|line| line.lifted < Minute::MAX) else {
+            return false;
+        };
+        let Some((order, line)) = self.order_of(i) else {
+            return false;
+        };
+        let duty = self
+            .s
+            .data
+            .duties
+            .iter()
+            .position(|duty| duty.key == FREIGHT_DUTY);
+        let Some(duty) = duty else {
+            return false;
+        };
+        if self.s.store_stack.is_some()
+            || self.s.data.rooms[store].key != ISLAND_STORE
+            || carried.to != store
+            || self.s.data.containers[carried.shelf].room != Some(store)
+            || !self.counted(carried.part)
+            || line.batch == 0
+            || self.get(i).room != store
+        {
+            return false;
+        }
+        let units = line.batch;
+        let alone = units as Minute * STACK_MINUTES;
+        let now = self.s.clock.now;
+        let event = self.log(
+            i,
+            "freight",
+            "stacking",
+            None,
+            format!(
+                "set down {} from ferry consignment #{} in the {} and began stacking them",
+                self.cargo_words(carried.part, units),
+                order.number(),
+                self.s.data.rooms[store].name
+            ),
+            Payload::Freight {
+                order: order.number(),
+                to: store,
+            },
+            vec![carried.request],
+        );
+        self.s.store_stack = Some(StoreStack {
+            keeper: i,
+            store,
+            order: order.number(),
+            part: carried.part,
+            units,
+            duty,
+            began: now,
+            alone,
+            event,
+            helper: None,
+            joined: None,
+        });
+        self.edit(i).duty = Some(duty);
+        self.edit(i).cause = event;
+        self.start(i, Work, store, alone);
+        true
+    }
+
+    /// The neighbour `helper` has had their offer accepted by the stacking
+    /// hand. Both spend what is left of the stack side by side, which takes
+    /// half as long as one pair of hands would. Returns how long they will
+    /// work, or `None` when this favour is not stacking.
+    pub(crate) fn join_store_stack(
+        &mut self,
+        helper: Id,
+        keeper: Id,
+        remaining: Minute,
+        favor: u64,
+    ) -> Option<Minute> {
+        let stack = self.s.store_stack.filter(|stack| {
+            stack.keeper == keeper
+                && stack.helper.is_none()
+                && helper != keeper
+                && self.get(helper).room == stack.store
+                && self.get(keeper).room == stack.store
+        })?;
+        let shared = remaining.div_ceil(2).max(1);
+        let detail = format!(
+            "joined {} stacking {} from ferry consignment #{} at the {}",
+            self.s.data.people[keeper].name,
+            self.cargo_words(stack.part, stack.units),
+            stack.order,
+            self.s.data.rooms[stack.store].name
+        );
+        let joined = self.log(
+            helper,
+            "freight",
+            "joined stacking",
+            Some(keeper),
+            detail,
+            Payload::Freight {
+                order: stack.order,
+                to: stack.store,
+            },
+            vec![favor, stack.event],
+        );
+        self.s.store_stack = Some(StoreStack {
+            helper: Some(helper),
+            joined: Some(joined),
+            ..stack
+        });
+        Some(shared)
+    }
+
+    /// The stacking hand's act has ended. If they are still in the store the
+    /// bags go on the shelf now, through the order book as any delivery does,
+    /// and a shared stack is told as the two-person job it was. Returns true
+    /// when this act was the stack, so it is not also paid as a shift.
+    pub(crate) fn finish_store_stack(&mut self, i: Id, act: Act, here: Id) -> bool {
+        let Some(stack) = self.s.store_stack.filter(|stack| stack.keeper == i) else {
+            return false;
+        };
+        self.s.store_stack = None;
+        if here != stack.store {
+            // Pulled away from the store: the bags stay with the order and
+            // are shelved the next time the hand walks in with them.
+            return false;
+        }
+        let stacking = matches!(act, Work | Assist);
+        self.fill_order(i);
+        let shelf_event = self.s.events.back().map(|e| e.id);
+        if let (true, Some(helper), Some(joined)) = (stacking, stack.helper, stack.joined) {
+            let took = self.s.clock.now - stack.began;
+            let mut parents = vec![joined, stack.event];
+            parents.extend(shelf_event);
+            self.log(
+                i,
+                "freight",
+                "stacked",
+                Some(helper),
+                format!(
+                    "and {} finished stacking {} from ferry consignment #{} in the {} after {took} minutes; one pair of hands takes {}",
+                    self.s.data.people[helper].name,
+                    self.cargo_words(stack.part, stack.units),
+                    stack.order,
+                    self.s.data.rooms[stack.store].name,
+                    stack.alone
+                ),
+                Payload::Freight {
+                    order: stack.order,
+                    to: stack.store,
+                },
+                parents,
+            );
+        }
+        stacking
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::relocate;
+
+    /// Puts `i` in `room` idle since ten minutes ago, ready to be talked to.
+    fn stand(sim: &mut Sim, i: Id, room: Id, act: Act) {
+        if sim.get(i).room != room {
+            relocate(sim, i, room);
+        }
+        let end = sim.get(i).end;
+        assert!(sim.s.clock.queue.remove(&(end, i)));
+        sim.start(i, act, room, 60);
+        let now = sim.s.clock.now;
+        let a = sim.edit(i);
+        a.start = now - 10;
+        a.last_chat = 0;
+    }
+
+    /// A store hand standing in the Island store with a lifted consignment of
+    /// four bags for its shelf, as the ferry leg leaves them, and a neighbour.
+    fn consignment() -> (Sim, Run, Id, Id) {
+        let mut sim = Sim::new(42, ISLAND);
+        sim.advance(10 * 60);
+        let run = sim.island_store_run().unwrap();
+        let store = run.station;
+        let people = sim.s.data.people.len();
+        let keeper = (0..people)
+            .find(|&i| sim.s.data.people[i].job == store && sim.active_resident(i).is_some())
+            .expect("the Island store has a hand");
+        let neighbour = (0..people)
+            .find(|&i| {
+                i != keeper
+                    && sim.s.data.people[i].job != store
+                    && sim.s.data.district(sim.s.data.people[i].home) == sim.s.data.district(store)
+                    && sim.active_resident(i).is_some()
+                    && sim.s.data.people[i].machine.is_none()
+            })
+            .expect("a Kittiwake neighbour");
+        sim.s.container_inventory[run.shelf][run.part].count = 0;
+        let now = sim.s.clock.now;
+        sim.s.orders.push(Order {
+            part: run.part,
+            depot: run.depot,
+            station: store,
+            asked: now - 300,
+            filled: None,
+            carrier: Some(keeper),
+            reserved: None,
+            batch: 4,
+            parcel: None,
+            spoils: None,
+        });
+        stand(&mut sim, keeper, store, Act::Supply);
+        sim.edit(keeper).order = Some(CarriedPart {
+            part: run.part,
+            cabinet: run.cabinet,
+            from: run.depot,
+            to: store,
+            shelf: run.shelf,
+            request: 0,
+            lifted: now - 60,
+        });
+        // The arrival handler runs with the keeper's own act already over.
+        let end = sim.get(keeper).end;
+        assert!(sim.s.clock.queue.remove(&(end, keeper)));
+        (sim, run, keeper, neighbour)
+    }
+
+    fn told(sim: &Sim, kind: &str) -> Vec<Event> {
+        sim.s
+            .events
+            .iter()
+            .filter(|e| e.system == "freight" && e.kind == kind)
+            .cloned()
+            .collect()
+    }
+
+    /// The same consignment stacked alone, then with a neighbour who offered a
+    /// hand in the store: the helper is beside the hand at the first minute of
+    /// shared work, the bags reach the shelf only when the stack ends, and the
+    /// shared stack ends sooner. A neighbour elsewhere cannot join it, and no
+    /// ordinary shift at the store is spent unloading freight that is not there.
+    #[test]
+    fn a_neighbour_helps_stack_a_real_consignment_in_the_store() {
+        let (mut alone, run, keeper, _) = consignment();
+        let store = run.station;
+        let began = alone.s.clock.now;
+        assert!(alone.begin_store_stack(keeper, store));
+        assert_eq!(alone.get(keeper).act, Work);
+        assert_eq!(alone.stock(run.shelf, run.part), 0, "nothing shelved yet");
+        alone.advance(began + 4 * STACK_MINUTES + 1);
+        assert_eq!(alone.stock(run.shelf, run.part), 4);
+        assert!(alone.store_stack().is_none());
+        assert!(told(&alone, "stacked").is_empty(), "nobody helped");
+
+        let (mut sim, _, keeper, neighbour) = consignment();
+        assert!(sim.begin_store_stack(keeper, store));
+        sim.advance(began + 10);
+        let now = sim.s.clock.now;
+        // A neighbour in another room cannot take the other end of the bags.
+        if sim.get(neighbour).room != store {
+            assert!(sim.join_store_stack(neighbour, keeper, 22, 0).is_none());
+        }
+        // The keeper is already owed a favour by the neighbour, so the talk
+        // is an offer to return it; the keeper is in the mood to accept.
+        stand(&mut sim, neighbour, store, Rest);
+        let end = sim.get(neighbour).end;
+        assert!(sim.s.clock.queue.remove(&(end, neighbour)));
+        sim.edit(neighbour).bonds.entry(keeper).or_default().owed = 1;
+        {
+            let a = sim.edit(keeper);
+            a.mood = 100;
+            a.hunger = 0;
+            a.last_chat = 0;
+            a.bonds.entry(neighbour).or_default().trust = 40;
+        }
+        sim.talk(neighbour, keeper);
+        let joined = told(&sim, "joined stacking");
+        assert_eq!(joined.len(), 1, "the offer became the stack");
+        assert_eq!((joined[0].actor, joined[0].peer), (neighbour, Some(keeper)));
+        for i in [keeper, neighbour] {
+            let a = sim.get(i);
+            assert_eq!(
+                (a.act, a.room, a.start),
+                (Assist, store, now),
+                "side by side"
+            );
+        }
+        let shared = sim.get(keeper).end;
+        assert_eq!(sim.get(neighbour).end, shared);
+        assert!(
+            shared < began + 4 * STACK_MINUTES,
+            "two pairs of hands are quicker"
+        );
+        assert_eq!(sim.stock(run.shelf, run.part), 0, "still on the floor");
+        sim.advance(shared + 1);
+        assert_eq!(sim.stock(run.shelf, run.part), 4);
+        let stacked = told(&sim, "stacked");
+        assert_eq!(stacked.len(), 1);
+        assert_eq!(
+            (stacked[0].actor, stacked[0].peer),
+            (keeper, Some(neighbour))
+        );
+        assert!(stacked[0].parents.contains(&joined[0].id));
+
+        // Without a consignment there is nothing to begin, and nobody joins.
+        let (mut none, _, keeper, neighbour) = consignment();
+        none.s.orders.pop();
+        none.edit(keeper).order = None;
+        assert!(!none.begin_store_stack(keeper, store));
+        none.start(keeper, Wait, store, 1);
+        assert!(none.join_store_stack(neighbour, keeper, 20, 0).is_none());
+        let freight = none
+            .s
+            .data
+            .duties
+            .iter()
+            .position(|d| d.key == FREIGHT_DUTY)
+            .unwrap();
+        for minute in (none.s.clock.now..none.s.clock.now + 1440).step_by(10) {
+            none.advance(minute);
+            if none.store_stack().is_some() {
+                continue;
+            }
+            for i in 0..none.s.data.people.len() {
+                if none.active_resident(i).is_none() {
+                    continue;
+                }
+                let a = none.get(i);
+                assert!(
+                    !(matches!(a.act, Work | Assist) && a.duty == Some(freight) && a.room == store),
+                    "{} unloads freight that is not there",
+                    none.s.data.people[i].name
+                );
+            }
+        }
+    }
+}

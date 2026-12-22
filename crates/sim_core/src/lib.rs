@@ -80,7 +80,7 @@ mod storm_lodging;
 pub mod storms;
 mod supply;
 pub use supply::{
-    FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
+    FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter, StoreStack,
 };
 mod air_service;
 mod building_care;

@@ -40,12 +40,15 @@
 use super::*;
 mod freight;
 mod parcels;
+mod stack;
 pub(crate) use freight::SALT_COUNTER;
 pub use freight::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
 };
 pub(crate) use parcels::Parcel;
 pub use parcels::ParcelView;
+pub(crate) use stack::FREIGHT_DUTY;
+pub use stack::StoreStack;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from

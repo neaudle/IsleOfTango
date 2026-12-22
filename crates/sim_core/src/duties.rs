@@ -78,7 +78,13 @@ impl Sim {
         let at_work: Vec<Id> = (0..self.s.data.duties.len())
             .filter(|&k| {
                 let duty = &self.s.data.duties[k];
-                Some(k) != excluded && duty.room == work && self.duty_has_power(&duty.key)
+                Some(k) != excluded
+                    && duty.room == work
+                    && self.duty_has_power(&duty.key)
+                    // Unloading freight is never an ordinary shift: it is
+                    // begun only by the hand who walks a real consignment in
+                    // (`supply::stack`), so no shift claims bags that are not there.
+                    && duty.key != supply::FREIGHT_DUTY
             })
             .collect();
         let open = |k: &Id| {

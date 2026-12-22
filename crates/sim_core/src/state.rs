@@ -1185,6 +1185,10 @@ pub struct State {
     pub roadside_outcome: Option<Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed_freight: Option<crate::MissedFreight>,
+    /// A ferry consignment standing in the Island store while a store hand,
+    /// and perhaps a neighbour, stacks it (`supply::stack`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) store_stack: Option<crate::StoreStack>,
     /// Allows a replay of the same shop demand with no depot vehicle available.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub freight_truck_unavailable: bool,

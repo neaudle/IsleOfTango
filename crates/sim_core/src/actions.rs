@@ -568,13 +568,17 @@ impl Sim {
         }
         self.pause_refit(i);
         self.lapse_repair(i);
-        if act == Work && self.second_shift_host(i) == Some(to) {
+        // The end of a consignment stack shelves the bags. It is not a shift:
+        // nothing is produced or paid for it.
+        let stacked = self.finish_store_stack(i, act, to);
+        let shift = act == Work && !stacked;
+        if shift && self.second_shift_host(i) == Some(to) {
             // A second-trade shift makes the host's batch and is paid. It
             // teaches no specialty and borrows none of the host's tools.
             self.log_duty(i, d as u64);
             self.work_second_shift(i, to);
             self.pay_shift(i, to, d as u64);
-        } else if act == Work {
+        } else if shift {
             self.apprentice(i, to, d as u64);
             if self.finish_tool_lesson(i) {
                 self.pay_shift(i, to, d as u64);
@@ -1106,6 +1110,11 @@ impl Sim {
                     self.start(i, Wait, to, FAIL_PAUSE);
                 }
             } else if carried.is_some_and(|line| line.to == to) {
+                // A ferry consignment for the Island store is set down and
+                // stacked over the next minutes, not shelved on arrival.
+                if self.begin_store_stack(i, to) {
+                    return;
+                }
                 self.fill_order(i);
                 // Putting the lamp down, or keeping it because the shelf is
                 // full, ends this plan: the keeper goes back on the island's

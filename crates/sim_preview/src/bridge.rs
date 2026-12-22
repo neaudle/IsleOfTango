@@ -810,7 +810,17 @@ impl Frame {
                     plate: a
                         .plate
                         .filter(|p| a.act == Act::Eat && a.packed == Some(p.item)),
-                    duty: a.duty.filter(|_| a.act == Act::Work),
+                    // A neighbour helping stack a consignment works on the
+                    // store's freight duty beside the hand who carried it.
+                    duty: a.duty.filter(|_| a.act == Act::Work).or_else(|| {
+                        s.store_stack()
+                            .filter(|stack| {
+                                a.act == Act::Assist
+                                    && a.room == stack.store
+                                    && (stack.keeper == p.id || stack.helper == Some(p.id))
+                            })
+                            .map(|stack| stack.duty)
+                    }),
                     chisel_lesson: None,
                     hand_object: None,
                     work_tool: None,
