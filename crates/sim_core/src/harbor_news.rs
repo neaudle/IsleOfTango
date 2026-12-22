@@ -1,8 +1,12 @@
 //! A grounded work skiff can become news to one friend of the sailor who saw it.
 use super::*;
 
-const FRESH_MINUTES: Minute = 720;
-const STORY_WALK_MINUTES: Minute = 20;
+/// A skiff lying disabled at its moorings is still news the next day: a
+/// sailor who rows in at dusk sleeps first and tells a friend once they are
+/// both up. The crew holds off mending until then.
+const FRESH_MINUTES: Minute = 1440;
+/// How far a sailor will walk to find a friend out in a public place.
+const STORY_WALK_MINUTES: Minute = 30;
 /// How long the friend in the staged scene waits at the Harbor.
 const WATCH_MINUTES: Minute = 600;
 
@@ -26,11 +30,12 @@ impl Sim {
             .filter(|&account| self.harbor_account_is_fresh(account))
     }
 
-    fn harbor_story_venue(&self, room: Id, harbor: Id) -> bool {
+    /// Any public place will do for telling: the walk limit keeps it near the
+    /// sailor, and the listener walks to the harbor to mend. Requiring the
+    /// harbor's own district left almost every rowed-in skiff untold.
+    fn harbor_story_venue(&self, room: Id) -> bool {
         let venue = &self.s.data.rooms[room];
-        venue.rule() == Entry::Public
-            && !venue.private
-            && self.s.data.district(room) == self.s.data.district(harbor)
+        venue.rule() == Entry::Public && !venue.private
     }
 
     fn harbor_story_listener(&self, i: Id, j: Id) -> bool {
@@ -55,7 +60,7 @@ impl Sim {
                 }
                 let friend = self.get(peer);
                 let room = friend.room;
-                if !self.harbor_story_venue(room, account.harbor) {
+                if !self.harbor_story_venue(room) {
                     return None;
                 }
                 let walk = if room == a.room {
@@ -94,7 +99,7 @@ impl Sim {
             if account.witness != teller
                 || account.report.is_some()
                 || self.get(teller).room != self.get(listener).room
-                || !self.harbor_story_venue(self.get(teller).room, account.harbor)
+                || !self.harbor_story_venue(self.get(teller).room)
                 || !self.harbor_story_listener(teller, listener)
             {
                 continue;
