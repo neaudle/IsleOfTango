@@ -1216,6 +1216,7 @@ fn main() {
                     wild::fruit_stock,
                     work_tools::show,
                     work_tools::hold,
+                    work_tools::show_wear,
                     workbenches::show,
                     workbenches::carry_loads,
                 )

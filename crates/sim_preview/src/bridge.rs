@@ -224,8 +224,8 @@ pub struct Frame {
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
     pub cart_freight: Option<sim_core::CartFreight>,
     pub cart_shortage: Option<&'static str>,
-    /// Item and place of each workplace-owned tool that `work_tools` draws.
-    pub work_tools: Vec<(usize, sim_core::Place)>,
+    /// Item, place and remaining uses of each workplace-owned tool that `work_tools` draws.
+    pub work_tools: Vec<(usize, sim_core::Place, i32)>,
     /// The relay yard's cable stand and the cooperative's net loft.
     pub workbenches: Vec<crate::workbenches::Bench>,
     pub events: Vec<Event>,
@@ -955,11 +955,17 @@ impl Frame {
             .filter(|thing| matches!(thing.owner, sim_core::Owner::Workplace(_)))
             .filter_map(|thing| {
                 let item = thing.item?;
-                crate::work_tools::drawn(&s.state().data.items[item].key)
-                    .then_some((item, thing.place))
+                crate::work_tools::drawn(&s.state().data.items[item].key).then_some((
+                    item,
+                    thing.place,
+                    thing.left,
+                ))
             })
             .collect();
-        for &(item, place) in &work_tools {
+        for &(item, place, left) in &work_tools {
+            if left <= 0 {
+                continue;
+            }
             let sim_core::Place::Carried(i) = place else {
                 continue;
             };

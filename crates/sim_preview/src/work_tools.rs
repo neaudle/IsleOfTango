@@ -7,7 +7,7 @@
 //! workplace owns one.
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use bevy::prelude::*;
+use bevy::{ecs::system::EntityCommands, prelude::*};
 use sim_core::{Content, Place};
 
 use crate::{
@@ -206,6 +206,33 @@ pub struct WorkTool {
     fixed: bool,
 }
 
+#[derive(Resource)]
+pub(crate) struct WearMarkerAssets {
+    mesh: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+}
+
+#[derive(Component)]
+pub(crate) struct WearMarker;
+
+impl WearMarkerAssets {
+    fn attach(&self, tool: &mut EntityCommands, offset: Vec3, scale: Vec3) {
+        tool.with_child((
+            WearMarker,
+            Mesh3d(self.mesh.clone()),
+            MeshMaterial3d(self.material.clone()),
+            Transform::from_translation(offset / scale)
+                .with_rotation(Quat::from_rotation_z(PI / 4.))
+                .with_scale(scale.recip()),
+            Visibility::Hidden,
+        ));
+    }
+}
+
+fn near_failure(left: i32, capacity: usize) -> bool {
+    left > 0 && (left as usize).saturating_mul(5) < capacity
+}
+
 /// Height of the lean-rack's rail for a tool this tall: just under its top.
 fn rail_height(height: f32) -> f32 {
     height * LEAN.cos() - 0.15
@@ -285,6 +312,14 @@ pub fn build(
         perceptual_roughness: 0.9,
         ..default()
     });
+    let marker = WearMarkerAssets {
+        mesh: meshes.add(Cuboid::new(0.22, 0.22, 0.22)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::srgb(1., 0.49, 0.06),
+            unlit: true,
+            ..default()
+        }),
+    };
     for (j, item, local, t) in placements(data) {
         let room = &data.rooms[j];
         let q = facing(data, j);
@@ -310,15 +345,24 @@ pub fn build(
                 wall: false,
             },
         ));
-        spot.with_child((
-            SceneRoot(server.load(t.model)),
-            Transform::from_rotation(local.rotation).with_scale(local.scale),
-            Visibility::Hidden,
-            WorkTool {
-                item,
-                fixed: t.fixed,
-            },
-        ));
+        spot.with_children(|parent| {
+            let mut tool = parent.spawn((
+                SceneRoot(server.load(t.model)),
+                Transform::from_rotation(local.rotation).with_scale(local.scale),
+                Visibility::Hidden,
+                WorkTool {
+                    item,
+                    fixed: t.fixed,
+                },
+            ));
+            let height = match t.rest {
+                Rest::Leaning { height, .. } => height + 0.18,
+                Rest::Bench(_) => 0.28,
+                Rest::Floor(_) if t.item == "drying-rack" => 1.78,
+                _ => 0.95,
+            };
+            marker.attach(&mut tool, Vec3::new(0., height, 0.), local.scale);
+        });
         if let Rest::Leaning {
             height,
             on: Lean::Rack,
@@ -334,20 +378,64 @@ pub fn build(
             }
         }
     }
+    commands.insert_resource(marker);
 }
 
 /// A tool shows while its workplace owns one that is not out in a hand;
 /// fixed tools show whenever one exists.
 pub fn show(feed: Res<Feed>, mut tools: Query<(&WorkTool, &mut Visibility)>) {
     for (tool, mut vis) in &mut tools {
-        let here = feed.view.work_tools.iter().any(|&(item, place)| {
-            item == tool.item && (tool.fixed || !matches!(place, Place::Carried(_)))
-        });
+        let here =
+            feed.view.work_tools.iter().any(|&(item, place, left)| {
+                item == tool.item && left > 0 && at_workplace(tool, place)
+            });
         vis.set_if_neq(if here {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
+    }
+}
+
+fn at_workplace(tool: &WorkTool, place: Place) -> bool {
+    tool.fixed || !matches!(place, Place::Carried(_))
+}
+
+pub fn show_wear(
+    feed: Res<Feed>,
+    resting: Query<&WorkTool>,
+    held: Query<&HeldTool>,
+    mut markers: Query<(&ChildOf, &mut Visibility), With<WearMarker>>,
+) {
+    for (parent, mut visibility) in &mut markers {
+        let left = if let Ok(tool) = resting.get(parent.parent()) {
+            // One model represents the available copies at the workplace.
+            feed.view
+                .work_tools
+                .iter()
+                .filter_map(|&(item, place, left)| {
+                    (item == tool.item && at_workplace(tool, place)).then_some(left)
+                })
+                .max()
+                .map(|left| (tool.item, left))
+        } else if let Ok(tool) = held.get(parent.parent()) {
+            feed.view
+                .work_tools
+                .iter()
+                .find_map(|&(item, place, left)| {
+                    (item == tool.item && left > 0 && place == Place::Carried(tool.person))
+                        .then_some((item, left))
+                })
+        } else {
+            None
+        };
+        visibility.set_if_neq(
+            if left.is_some_and(|(item, left)| near_failure(left, feed.data.items[item].uses)) {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
+        );
     }
 }
 
@@ -540,6 +628,7 @@ pub fn hold(
     server: Res<AssetServer>,
     feed: Res<Feed>,
     walking: Res<crate::activity::Walking>,
+    marker: Res<WearMarkerAssets>,
     figures: Query<(Entity, &crate::scene::Figure)>,
     mut held: Query<(Entity, &HeldTool, &mut Transform)>,
 ) {
@@ -579,18 +668,19 @@ pub fn hold(
             continue;
         };
         shown[i] = true;
-        let tool = commands
-            .spawn((
-                SceneRoot(server.load(t.model)),
-                held_pose(hold, now, working(i)),
-                Visibility::Inherited,
-                HeldTool {
-                    person: i,
-                    item,
-                    hold,
-                },
-            ))
-            .id();
+        let pose = held_pose(hold, now, working(i));
+        let mut tool = commands.spawn((
+            SceneRoot(server.load(t.model)),
+            pose,
+            Visibility::Inherited,
+            HeldTool {
+                person: i,
+                item,
+                hold,
+            },
+        ));
+        marker.attach(&mut tool, Vec3::new(0.32, 0.4, 0.), pose.scale);
+        let tool = tool.id();
         commands.entity(root).add_child(tool);
     }
 }
@@ -661,7 +751,10 @@ fn every_work_tool_has_an_item_a_room_and_starts_owned() {
         );
         assert_eq!(data.items[*item].work_room, Some(*j), "{} room", t.item);
         assert!(
-            feed.view.work_tools.iter().any(|&(i, _)| i == *item),
+            feed.view
+                .work_tools
+                .iter()
+                .any(|&(i, _, left)| i == *item && left == data.items[i].uses as i32),
             "{} is not owned by {} at the start",
             t.item,
             room.key
@@ -700,4 +793,13 @@ fn carried_tools_are_held_with_their_foot_on_the_ground() {
             }
         }
     }
+}
+
+#[test]
+fn workplace_tool_wear_marker_requires_positive_uses_below_twenty_percent() {
+    assert!(!near_failure(100, 100));
+    assert!(!near_failure(20, 100));
+    assert!(near_failure(19, 100));
+    assert!(near_failure(1, 6));
+    assert!(!near_failure(0, 100));
 }
