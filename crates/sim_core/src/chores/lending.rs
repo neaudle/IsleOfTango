@@ -78,11 +78,16 @@ impl Sim {
         if self.s.data.rooms[their_home].parent != here {
             return self.fail_chore(i, k, "not at the right door", None);
         }
-        // Someone of the household has to be in to answer.
-        let answer = self
-            .household(their_home)
-            .into_iter()
-            .find(|&m| self.get(m).room == their_home);
+        // Someone of the household has to be in to answer. The friend the
+        // resident came to see comes to the door when they are home; a
+        // housemate who barely knows the borrower would refuse a loan the
+        // friend would make, so they answer only when the friend is out.
+        let home_now = |m: Id| self.get(m).room == their_home;
+        let answer = Some(j).filter(|&m| home_now(m)).or_else(|| {
+            self.household(their_home)
+                .into_iter()
+                .find(|&m| home_now(m))
+        });
         let Some(m) = answer else {
             let note = format!(
                 "{me} knocked at {} and nobody was in",
