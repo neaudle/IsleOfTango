@@ -2545,6 +2545,34 @@ const JUNCTION_MIN_ENDS: usize = 5;
 /// Largest junction square: a small village green's worth of gravel.
 const JUNCTION_MAX_RADIUS: f32 = 12.;
 
+/// Largest rise or fall under a junction square's rim, in metres. More than
+/// this and the draped disc tilts off the road like a lid on a bank.
+const JUNCTION_MAX_RELIEF: f32 = 1.;
+/// Dry ground kept beyond the shoulder before the water's edge.
+const JUNCTION_SHORE_MARGIN: f32 = 2.;
+
+/// Whether a square of this radius round `centre` reads as paving on the
+/// town's flat: its shoulder rim and a strip beyond stay dry, and the
+/// ground under the rim stays within a metre of the centre.
+fn square_sits_flat(ground: &crate::terrain::Surface, centre: Vec3, radius: f32) -> bool {
+    const SIDES: usize = 32;
+    let h = |x: f32, z: f32| crate::terrain::surface(ground, x as f64, z as f64) as f32;
+    let middle = h(centre.x, centre.z);
+    if middle < 0. {
+        return false;
+    }
+    (0..SIDES).all(|k| {
+        let (s, c) = (k as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+        let rim = radius + 0.8;
+        let at = |r: f32| h(centre.x + c * r, centre.z + s * r);
+        at(rim + JUNCTION_SHORE_MARGIN) >= 0.
+            && [rim * 0.5, rim].into_iter().all(|r| {
+                let y = at(r);
+                y >= 0. && (y - middle).abs() <= JUNCTION_MAX_RELIEF
+            })
+    })
+}
+
 /// Distance on the ground from `p` to the nearest point of a footprint.
 fn footprint_clearance(p: Vec3, f: &Footprint) -> f32 {
     let l = Quat::from_rotation_y(-f.yaw) * (p - f.centre);
@@ -2561,6 +2589,7 @@ fn footprint_clearance(p: Vec3, f: &Footprint) -> f32 {
 fn junction_squares(
     d: &sim_core::Content,
     footprints: &[Footprint],
+    ground: &crate::terrain::Surface,
 ) -> Vec<(RoadNode, Vec3, f32, Vec<usize>)> {
     struct Spokes {
         centre: Vec3,
@@ -2624,9 +2653,14 @@ fn junction_squares(
             .fold(f32::INFINITY, f32::min)
             - ROAD_MARGIN
             - 0.8;
-        let radius = (overlap + 1.)
+        let mut radius = (overlap + 1.)
             .clamp(TURNAROUND_RADIUS, JUNCTION_MAX_RADIUS)
             .min(clear);
+        // Pull the square in until its shoulder rim stands on the levelled
+        // town ground: no edge over the water, none climbing a bank.
+        while radius >= ROAD_SHOULDER && !square_sits_flat(ground, node.centre, radius) {
+            radius -= 0.5;
+        }
         if radius < ROAD_SHOULDER {
             continue;
         }
@@ -2990,7 +3024,7 @@ pub fn build_roads(
         .collect();
     pads.sort_by(|a, b| (a.0.x, a.0.z).partial_cmp(&(b.0.x, b.0.z)).unwrap());
     pads.extend(
-        junction_squares(d, &footprints)
+        junction_squares(d, &footprints, &feed.ground)
             .into_iter()
             .map(|(_, centre, radius, ids)| (centre, radius, ids)),
     );
@@ -3050,13 +3084,32 @@ mod road_tests {
 
     /// Kittiwake's landing is the hub of four roads and the paths of the
     /// infill homes set diagonally around it. One square covers the star
-    /// where their strips overlap and stays off every building.
+    /// where their strips overlap and stays off every building. Every square
+    /// the rule lays in any town stays on dry, level ground.
     #[test]
     fn busy_town_centre_gets_one_junction_square() {
         let sim = sim_core::Sim::new(42, sim_core::ISLAND);
         let d = &sim.state().data;
+        let ground = crate::terrain::Surface::new(42, d, sim.drainage());
         let footprints = ground_footprints(d);
-        let squares = junction_squares(d, &footprints);
+        let squares = junction_squares(d, &footprints, &ground);
+        for (_, centre, radius, roads) in &squares {
+            let town = d
+                .rooms
+                .iter()
+                .filter(|r| r.z == 0.)
+                .min_by(|a, b| {
+                    let da = (a.x as f32 - centre.x).hypot(a.y as f32 - centre.z);
+                    let db = (b.x as f32 - centre.x).hypot(b.y as f32 - centre.z);
+                    da.total_cmp(&db)
+                })
+                .map_or("?", |r| r.town.as_str());
+            eprintln!(
+                "junction square {town} at {:.0},{:.0} r {radius:.1} roads {roads:?}",
+                centre.x, centre.z
+            );
+            assert!(square_sits_flat(&ground, *centre, *radius), "{town}");
+        }
         let landing = d
             .rooms
             .iter()
