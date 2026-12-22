@@ -8,7 +8,7 @@ pub const WARMING_UP: &str = "Home had cooled, so they went to the café to warm
 
 pub const STOVE_REST: &str = "They sat by the cooking stove to warm up.";
 pub const COOL_OFF: &str = "The room was too warm, so they stepped outside to cool off.";
-pub const STOVE_SEATS: [[f64; 2]; 2] = [[-1.8, 0.], [-1.5, 1.2]];
+pub const STOVE_SEATS: [[f64; 2]; 2] = [[-1.8, 0.], [-1.5, 1.65]];
 
 const SAMPLE: Minute = 10;
 const SCALE: i32 = 60;
