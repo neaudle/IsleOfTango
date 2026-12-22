@@ -732,8 +732,9 @@ fn leaning_tools_touch_what_they_lean_on() {
 
 #[test]
 fn every_work_tool_has_an_item_a_room_and_starts_owned() {
-    let feed = Feed::at(42, 0);
-    let data = &feed.data;
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let data = &sim.state().data;
+    let frame = crate::bridge::Frame::read(&sim, 0);
     let placed = placements(data);
     assert_eq!(
         placed.len(),
@@ -750,14 +751,18 @@ fn every_work_tool_has_an_item_a_room_and_starts_owned() {
             room.key
         );
         assert_eq!(data.items[*item].work_room, Some(*j), "{} room", t.item);
+        let tool = sim
+            .things()
+            .iter()
+            .find(|thing| {
+                thing.item == Some(*item) && thing.owner == sim_core::Owner::Workplace(*j)
+            })
+            .unwrap_or_else(|| panic!("{} is not owned by {} at the start", t.item, room.key));
+        // Some tools start worn. Preview should carry through their actual condition.
         assert!(
-            feed.view
-                .work_tools
-                .iter()
-                .any(|&(i, _, left)| i == *item && left == data.items[i].uses as i32),
-            "{} is not owned by {} at the start",
-            t.item,
-            room.key
+            frame.work_tools.contains(&(*item, tool.place, tool.left)),
+            "{} is missing from Preview or has the wrong place or wear",
+            t.item
         );
     }
 }
