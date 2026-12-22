@@ -346,7 +346,7 @@ fn paint(materials: &mut Assets<StandardMaterial>, c: u32) -> Handle<StandardMat
 }
 
 const TIMBER: u32 = 0x6b4f36;
-const NET: u32 = 0x2f5e55;
+const NET: u32 = 0x528b7c;
 const FLOAT: u32 = 0xd9662f;
 const CABLE: u32 = 0x2b2d31;
 const DRUM: u32 = 0x9a6b3f;
@@ -460,11 +460,11 @@ pub fn build(
                 let mut cords = Vec::new();
                 for k in 0..9 {
                     let x = -1.4 + k as f32 * 0.35;
-                    cords.push((Vec3::new(0.035, 2.0, 0.035), Vec3::new(x, 0., 0.), &net));
+                    cords.push((Vec3::new(0.055, 2.0, 0.055), Vec3::new(x, 0., 0.), &net));
                 }
                 for k in 0..6 {
                     let y = -0.95 + k as f32 * 0.38;
-                    cords.push((Vec3::new(2.9, 0.035, 0.035), Vec3::new(0., y, 0.), &net));
+                    cords.push((Vec3::new(2.9, 0.055, 0.055), Vec3::new(0., y, 0.), &net));
                 }
                 for k in 0..5 {
                     let x = -1.2 + k as f32 * 0.6;
@@ -484,7 +484,7 @@ pub fn build(
                     commands.spawn((
                         Mesh3d(meshes.add(Torus::new(0.18, 0.42))),
                         MeshMaterial3d(cable.clone()),
-                        Transform::from_translation(stage + Vec3::Y * (0.08 + k as f32 * 0.13)),
+                        Transform::from_translation(stage + Vec3::Y * (0.12 + k as f32 * 0.24)),
                         Visibility::Hidden,
                         Piece {
                             trade,
@@ -508,6 +508,18 @@ pub fn build(
                         role: Role::Handled,
                     },
                     Moving(trade),
+                    ChildOf(root),
+                ));
+                // The splice is on the board, where the worker reaches.
+                commands.spawn((
+                    Mesh3d(meshes.add(Cuboid::new(0.95, 0.07, 0.07))),
+                    MeshMaterial3d(cable.clone()),
+                    Transform::from_translation(station + Vec3::new(0., 0.975, 0.5)),
+                    Visibility::Hidden,
+                    Piece {
+                        trade,
+                        role: Role::Handled,
+                    },
                     ChildOf(root),
                 ));
                 // Salvaged drums standing on their rims, waiting to be hauled.

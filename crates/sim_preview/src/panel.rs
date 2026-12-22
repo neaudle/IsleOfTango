@@ -3149,6 +3149,15 @@ if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
         ui.colored_label(if *fault { GOLD } else { MINT }, line);
     }
 }
+if let Some(bench) = f.workbenches.iter().find(|bench| bench.room == j) {
+    let (title, status) = crate::workbenches::caption(d, bench);
+    ui.strong(title);
+    ui.colored_label(if status.starts_with("Frame stopped") || status.starts_with("Stand stopped") {
+        GOLD
+    } else {
+        C::WHITE
+    }, status);
+}
 for line in services::room_lines(d, f, j) {
     ui.label(line);
 }
