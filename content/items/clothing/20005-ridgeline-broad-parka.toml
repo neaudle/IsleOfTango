@@ -1,0 +1,21 @@
+key = "ridgeline-broad-parka"
+name = "Ridgeline parka, broad cut"
+category = "outerwear"
+uses = 26
+stack = 1
+hunger = 0
+price = 6
+
+# The Ridgeline hip parka in its broad size: the same rust wool felt let out
+# across the back with a gusseted tail opening. It fits broad and middling
+# builds of any height, and swamps narrow shoulders.
+[garment]
+shelter = "cold"
+cut = "broad-cut hip parka"
+fabric = "wool felt"
+colour = "rust"
+brand = "Ridgeline"
+statures = []
+builds = ["middle", "broad"]
+tail = "thick"
+digitigrade = true

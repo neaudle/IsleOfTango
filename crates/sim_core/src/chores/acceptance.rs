@@ -280,3 +280,128 @@ fn different_frames_choose_different_coats_from_the_same_rail() {
     assert_eq!(sim.thing_item(worn), Some(smock));
     assert!(!sim.replacement_outerwear(ada, wardrobe::PARKA));
 }
+
+/// One sale followed through stock, cash and wardrobe, against a sold-out
+/// control. Joy's oilskin has had its one patch and worn thin again, so
+/// they want another rain coat. With the Tidewalk shell on the Market rail
+/// they pay Lin Oka for it and wear it into the next rain. When every rain
+/// coat in their size has already gone, nothing is bought, no money moves,
+/// and Joy goes out in the patched oilskin saying why.
+#[test]
+fn a_sold_out_size_keeps_joy_in_the_patched_oilskin() {
+    let arm = |sold_out: bool| {
+        let mut sim = Sim::new(42, ISLAND);
+        let named = |sim: &Sim, name: &str| {
+            sim.s
+                .data
+                .people
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap()
+                .id
+        };
+        let (joy, ada) = (named(&sim, "Joy Lim"), named(&sim, "Ada Cho"));
+        let home = sim.s.data.people[joy].home;
+        let oilskin = sim.s.data.item_id(RAINCOAT).unwrap();
+        let shell = sim.s.data.item_id("tidewalk-shell").unwrap();
+        let uses = sim.s.data.items[oilskin].uses as i32;
+        let patched = sim
+            .things_at(Place::Room(home))
+            .into_iter()
+            .find(|&t| {
+                sim.thing_item(t) == Some(oilskin)
+                    && sim.thing(t).unwrap().owner == Owner::Person(joy)
+            })
+            .unwrap();
+        sim.things.mark_garment_mended(patched);
+        sim.things
+            .set::<things::Durability>(patched, |wear| wear.0 = uses / 3);
+        assert!(sim.replacement_outerwear(joy, RAINCOAT));
+        assert_eq!(sim.garment_to_mend(joy), None, "one patch per coat");
+
+        let (market, rail) = sim.outfitter_rail().unwrap();
+        let seller = sim.s.data.specialty_proprietor(market).unwrap();
+        if sold_out {
+            // Another customer already took every rain coat.
+            for t in sim.things_at(Place::Stored(rail)) {
+                if sim
+                    .item_of(t)
+                    .is_some_and(|item| shelter(item) == Some("rain"))
+                {
+                    sim.set_owner(t, Owner::Person(ada));
+                    sim.set_place(t, Place::Room(sim.s.data.people[ada].home));
+                }
+            }
+        }
+        assert_eq!(sim.outfitter_fits(joy, RAINCOAT), !sold_out);
+        let shop = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .find(|chore| chore.kind == "shop")
+            .unwrap()
+            .clone();
+        crate::tests::relocate(&mut sim, joy, market);
+        sim.s.clock.now = economy::BAY_MARKET_HOURS.start;
+        for held in sim.carried_things(joy) {
+            sim.set_place(held, Place::Room(home));
+        }
+        sim.edit(joy).money = sim.s.data.items[shell].price;
+        let till = sim.get(seller).money;
+        let said = sim.shop(joy, &shop);
+
+        let bought: Vec<u32> = sim
+            .carried_things(joy)
+            .into_iter()
+            .filter(|&t| sim.item_of(t).is_some_and(|item| item.garment.is_some()))
+            .collect();
+        let sale = sim.s.events.iter().rev().find(|e| {
+            e.actor == joy
+                && matches!(e.payload, Payload::Trade { seller: s, item, .. }
+                    if s == seller && item == shell)
+        });
+        if sold_out {
+            assert!(bought.is_empty(), "{said}");
+            assert!(said.contains("no rain coat left on the rail"), "{said}");
+            assert_eq!(sim.get(seller).money, till);
+            assert!(sale.is_none());
+        } else {
+            assert_eq!(bought.len(), 1, "{said}");
+            assert_eq!(sim.thing_item(bought[0]), Some(shell));
+            assert_eq!(sim.get(seller).money, till + sim.s.data.items[shell].price);
+            assert!(sale.is_some());
+            assert!(!sim.things_at(Place::Stored(rail)).contains(&bought[0]));
+        }
+
+        // Home, then out into the next rain in what they own.
+        sim.hang_outerwear(joy, home);
+        sim.edit(joy).room = home;
+        let from = sim.s.clock.now;
+        sim.s.clock.now = (from..from + 14 * 1440)
+            .step_by(30)
+            .find(|&minute| sim.weather_at(minute).precip)
+            .unwrap();
+        sim.dress_for_departure(joy);
+        let worn = sim.worn_outerwear(joy).unwrap();
+        let note = sim
+            .s
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.actor == joy && e.kind == "put on")
+            .unwrap()
+            .detail
+            .clone();
+        if sold_out {
+            assert_eq!(worn, patched, "{note}");
+            assert!(note.contains("worn thin again"), "{note}");
+            assert!(note.contains("no rain coat in their size"), "{note}");
+        } else {
+            assert_eq!(worn, bought[0], "{note}");
+            assert!(!sim.replacement_outerwear(joy, RAINCOAT));
+        }
+    };
+    arm(false);
+    arm(true);
+}

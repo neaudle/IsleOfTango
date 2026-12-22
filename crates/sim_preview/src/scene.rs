@@ -1757,6 +1757,61 @@ pub fn setup(
             ))
             .add_child(coat);
     }
+    // The outfitter's coat rail: one hanging coat per label and size, each
+    // shown only while that piece is still on the rail, so a sale leaves a
+    // gap a viewer can see and the inspector can explain.
+    if let Some(market) = d.rooms.iter().position(|r| r.key == sim_core::OUTFITTER)
+        && let Some(rail) = d
+            .containers
+            .iter()
+            .position(|c| c.room == Some(market) && c.key.ends_with("-pantry"))
+    {
+        let room = &d.rooms[market];
+        let q = facing(d, market);
+        let back = -(room.depth as f32) / 2. + 1.2;
+        let span = sim_core::RAIL_OUTERWEAR.len() as f32 * 0.75;
+        let at = |x: f32, y: f32| center(room) + q * Vec3::new(x, crate::interior::FLOOR + y, back);
+        let bar = commands
+            .spawn((
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(mat(0x5b4a3a)),
+                Transform::from_translation(at(0., 1.75))
+                    .with_rotation(q)
+                    .with_scale(Vec3::new(span + 0.4, 0.06, 0.06)),
+            ))
+            .id();
+        let mut parts = vec![bar];
+        for (n, key) in sim_core::RAIL_OUTERWEAR.iter().enumerate() {
+            let Some(&(_, cloth, ..)) = WORN_CUTS.iter().find(|cut| cut.0 == *key) else {
+                continue;
+            };
+            let x = -span / 2. + 0.375 + n as f32 * 0.75;
+            parts.push(
+                commands
+                    .spawn((
+                        RainGear(sim_core::Place::Stored(rail), *key),
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(mat(cloth)),
+                        Transform::from_translation(at(x, 1.25))
+                            .with_rotation(q)
+                            .with_scale(Vec3::new(0.55, 0.9, 0.16)),
+                        Visibility::Hidden,
+                    ))
+                    .id(),
+            );
+        }
+        commands
+            .spawn((
+                Part {
+                    room: market,
+                    roof: false,
+                    wall: false,
+                },
+                Transform::default(),
+                Visibility::Inherited,
+            ))
+            .add_children(&parts);
+    }
     commands.insert_resource(ResidentMeshes {
         cube,
         rock,
@@ -3399,8 +3454,9 @@ pub(crate) fn refresh_roads(
 /// much wider than the torso it sits, how far below the shoulder it starts and
 /// how long it hangs against a hip-length coat. Each cut has its own outline,
 /// so the coat on a resident reads as the garment they chose, not a tint.
-const WORN_CUTS: [(&str, u32, u32, f32, f32, f32); 4] = [
+const WORN_CUTS: [(&str, u32, u32, f32, f32, f32); 5] = [
     ("windbreak-poncho", 0xca7135, 0x603624, 1.0, 0.0, 1.0),
+    ("ridgeline-broad-parka", 0xca7135, 0x603624, 1.1, 0.02, 1.0),
     (sim_core::RAINCOAT, 0xc28a2c, 0xe4b93b, 1.04, 0.09, 1.3),
     ("tidewalk-shell", 0x4f6475, 0x2b3a45, 0.97, 0.02, 0.75),
     ("saltmarsh-smock", 0xd9cdb0, 0x8f7f62, 1.12, 0.05, 1.1),

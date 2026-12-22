@@ -241,7 +241,7 @@ impl Sim {
 
     /// Shelf garments for the same weather as `item`; with a `buyer`, only
     /// those cut to fit them.
-    fn garment_stock(
+    pub(crate) fn garment_stock(
         &self,
         shelf: Id,
         item: Id,
@@ -398,11 +398,19 @@ impl Sim {
                         })
                         .collect();
                     let Some((t, why)) = self.garment_by_taste(i, &stock, Some(money)) else {
+                        let weather = wardrobe::shelter(&self.s.data.items[item]).unwrap_or("");
                         if let Some(passed) = self.garment_stock(shelf, item, None).next() {
                             let stock = &self.s.data.items[self.thing_item(passed).unwrap()];
-                            if let Some(misfit) = self.garment_misfit(i, stock) {
-                                missed.push(format!("the {} on the shelf: {misfit}", stock.name));
+                            match self.garment_misfit(i, stock) {
+                                Some(misfit) => {
+                                    missed.push(format!("the {} on the rail: {misfit}", stock.name))
+                                }
+                                None => missed.push(format!(
+                                    "could not afford or carry a {weather} coat that fits"
+                                )),
                             }
+                        } else {
+                            missed.push(format!("no {weather} coat left on the rail"));
                         }
                         continue;
                     };
@@ -449,6 +457,33 @@ impl Sim {
                         note.clone(),
                     );
                     self.remember(i, event, note);
+                    // A paid sale: the shopkeeper's till takes the price.
+                    if let Some(seller) = self.s.data.specialty_proprietor(here)
+                        && seller != i
+                    {
+                        let item = self.thing_item(t).unwrap();
+                        let detail = format!(
+                            "{} paid {} {price} for a {name} off the {} rail",
+                            self.s.data.people[i].name,
+                            self.s.data.people[seller].name,
+                            self.s.data.rooms[here].name,
+                        );
+                        self.log(
+                            i,
+                            "economy",
+                            "sale",
+                            Some(seller),
+                            detail,
+                            Payload::Trade {
+                                seller,
+                                buyer: i,
+                                item,
+                                quantity: 1,
+                                price,
+                            },
+                            vec![event],
+                        );
+                    }
                 }
                 Wanted::Function(f) => {
                     let found = self

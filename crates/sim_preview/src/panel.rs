@@ -2848,6 +2848,94 @@ fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize, selected: usize) {
     }
 }
 
+/// Who a garment's size is cut for, from its authored fit.
+fn garment_sizing(g: &sim_core::Garment) -> String {
+    let any = |list: &[String], what: &str| {
+        if list.is_empty() {
+            format!("any {what}")
+        } else {
+            format!("{} {what}", list.join("/"))
+        }
+    };
+    let tail = match g.tail.as_str() {
+        "thick" => "room for a thick tail",
+        "slender" => "a slender tail slit",
+        _ => "no tail opening",
+    };
+    format!(
+        "{}, {}, {tail}",
+        any(&g.statures, "height"),
+        any(&g.builds, "build")
+    )
+}
+
+/// The outfitter's coat rail: what hangs there now by label and size, and
+/// the last sales off it, each linked to its record. Empty rooms show nothing.
+fn coat_rail(ui: &mut egui::Ui, v: &mut View, watch: &mut observer::Watch, feed: &Feed, j: usize) {
+    let (d, f) = (&feed.data, &feed.view);
+    let on_rail: Vec<_> = f
+        .storied_objects
+        .iter()
+        .filter(|thing| {
+            matches!(thing.place, sim_core::Place::Stored(c) if d.containers[c].room == Some(j))
+                && thing
+                    .item
+                    .is_some_and(|item| d.items[item].garment.is_some())
+        })
+        .collect();
+    let sales: Vec<_> = f
+        .events
+        .iter()
+        .rev()
+        .filter(|e| e.room == j && e.kind == "sale")
+        .filter_map(|e| match &e.payload {
+            sim_core::Payload::Trade {
+                buyer, item, price, ..
+            } if d.items[*item].garment.is_some() => Some((e.id, e.time, *buyer, *item, *price)),
+            _ => None,
+        })
+        .take(4)
+        .collect();
+    if on_rail.is_empty() && sales.is_empty() {
+        return;
+    }
+    ui.strong(format!("Coat rail · {} on the rail", on_rail.len()));
+    for thing in on_rail {
+        let item = &d.items[thing.item.unwrap()];
+        let g = item.garment.as_ref().unwrap();
+        object_history_link(
+            ui,
+            watch,
+            thing.serial,
+            format!(
+                "{} · {} {} {} · {} · {}",
+                item.name,
+                g.colour,
+                g.fabric,
+                g.shelter,
+                item.price.max(1),
+                garment_sizing(g)
+            ),
+        );
+    }
+    for (event, time, buyer, item, price) in sales {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(format!(
+                "Sold {} · {price} ·",
+                crate::chronicle::clock(time)
+            ));
+            if ui.link(&d.people[buyer].name).clicked() {
+                select(v, feed, buyer);
+            }
+            ui.weak(format!("took the {}", d.items[item].name));
+            if ui.link("See sale").clicked() {
+                v.history = true;
+                v.visit_event(event);
+            }
+        });
+    }
+}
+
 fn object_history_link(
     ui: &mut egui::Ui,
     watch: &mut observer::Watch,
@@ -3168,6 +3256,7 @@ if !moored.is_empty() {
         object_history_link(ui, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
     }
 }
+coat_rail(ui, v, watch, feed, j);
 let objects = f.storied_objects.iter().filter(|thing| match thing.place {
     sim_core::Place::Room(room) => room == j,
     sim_core::Place::Stored(container) => d.containers.get(container).is_some_and(|c| c.room == Some(j)),
@@ -3514,7 +3603,20 @@ for thing in f.storied_objects.iter().filter(|thing| {
             None => format!(" · {} {} {}, fits", garment.colour, garment.fabric, garment.brand),
         }
     });
-    object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}{fit}", thing.name, thing.serial));
+    // Its condition, from the same wear rules that decide mending and buying.
+    let state = thing.item.filter(|&item| d.items[item].garment.is_some()).map_or("", |item| {
+        let uses = d.items[item].uses;
+        if sim_core::garment_past_mending(thing.left, uses, thing.garment_mended) {
+            " · worn past mending, wants replacing"
+        } else if sim_core::garment_worn(thing.left, uses) {
+            " · worn thin"
+        } else if thing.garment_mended {
+            " · patched"
+        } else {
+            ""
+        }
+    });
+    object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}{fit}{state}", thing.name, thing.serial));
 }
 if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
     object_history_link(ui, watch, boat.serial, format!("{} · {}", f.voyage_caption(d, &voyage), vessel_condition(d, boat)));

@@ -45,6 +45,12 @@ and `build` (both `middle` when left out). Residents only wear what fits, and
 choose between fitting garments by their `[style]`, their budget, how exposed
 their work is and what their friend wears.
 
+A size is its own item: the Ridgeline parka comes in a fitted cut and a broad
+cut, each a separate file with its own fit. Only the outfitter (`OUTFITTER` in
+`wardrobe.rs`, the Bay Market) keeps a coat rail, one piece of each entry in
+`RAIL_OUTERWEAR`. A new garment for sale needs a line there, and a worn model
+in `WORN_CUTS` in `sim_preview/src/scene.rs`.
+
 A resident with no known biological parents has an authored body. With one
 known parent, the resident inherits that parent's body plan and natural tone.
 With two, even resident IDs follow the lower parent ID and odd IDs follow the

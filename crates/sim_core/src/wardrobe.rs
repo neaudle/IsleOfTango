@@ -2,13 +2,28 @@ use super::*;
 
 pub const RAINCOAT: &str = "fogbank-oilskin";
 pub(super) const PARKA: &str = "windbreak-poncho";
-/// Every outerwear cut a shop rail carries. The original two come first so
-/// older seeds keep their stock order.
-pub(super) const SHELF_OUTERWEAR: [&str; 4] =
-    [RAINCOAT, PARKA, "tidewalk-shell", "saltmarsh-smock"];
+/// The one shop that keeps a coat rail: Lin Oka's Market at the Bay. A coat
+/// is bought there, paid to the shopkeeper, or not at all.
+pub const OUTFITTER: &str = "bay-market";
+/// The outfitter's rail, one of each label and size. The original two come
+/// first so older seeds keep their stock order. A sold piece is not
+/// restocked yet, so a size that sells out stays out.
+pub const RAIL_OUTERWEAR: [&str; 5] = [
+    RAINCOAT,
+    PARKA,
+    "tidewalk-shell",
+    "saltmarsh-smock",
+    "ridgeline-broad-parka",
+];
 
 pub fn garment_worn(left: i32, uses: usize) -> bool {
     left <= uses as i32 / 3
+}
+
+/// A garment past saving: spent, or worn thin again after its one patch.
+/// Its owner keeps wearing it while it has any use left, but wants another.
+pub fn garment_past_mending(left: i32, uses: usize, mended: bool) -> bool {
+    left <= 0 || (mended && garment_worn(left, uses))
 }
 
 pub const UMBRELLA: &str = "folding-umbrella";
@@ -334,6 +349,28 @@ impl Sim {
             .map(|((_, _, std::cmp::Reverse(serial)), why)| (serial, why))
     }
 
+    /// The outfitter's room and its rail, when the island has one.
+    pub fn outfitter_rail(&self) -> Option<(Id, Id)> {
+        let room = self.s.data.rooms.iter().position(|r| r.key == OUTFITTER)?;
+        Some((room, self.shelf(room)?))
+    }
+
+    fn outfitter_name(&self) -> String {
+        self.outfitter_rail().map_or("shop".into(), |(room, _)| {
+            self.s.data.rooms[room].name.clone()
+        })
+    }
+
+    /// Whether the outfitter's rail holds a coat for the same weather as
+    /// `key` cut to fit this resident right now.
+    pub(super) fn outfitter_fits(&self, i: Id, key: &str) -> bool {
+        let (Some((_, rail)), Some(item)) = (self.outfitter_rail(), self.s.data.item_id(key))
+        else {
+            return false;
+        };
+        self.garment_stock(rail, item, Some(i)).next().is_some()
+    }
+
     pub(super) fn worn_outerwear(&self, resident: Id) -> Option<u32> {
         self.things.at(Place::Worn(resident)).next()
     }
@@ -429,9 +466,9 @@ impl Sim {
     }
 
     /// True when the resident keeps outerwear for the same weather as `key`
-    /// but none of it is both serviceable and a fit: a worn-out coat, or one
-    /// that never fitted. A resident who owns none for that weather is not
-    /// shopping for it.
+    /// but none of it is both serviceable and a fit: a worn-out coat, one
+    /// worn thin again after its patch, or one that never fitted. A resident
+    /// who owns none for that weather is not shopping for it.
     pub(super) fn replacement_outerwear(&self, i: Id, key: &str) -> bool {
         let Some(wanted) = self
             .s
@@ -454,7 +491,10 @@ impl Sim {
                 continue;
             }
             owned = true;
-            if self.thing(serial).unwrap().left > 0 && self.garment_misfit(i, item).is_none() {
+            let coat = self.thing(serial).unwrap();
+            if !garment_past_mending(coat.left, item.uses, coat.garment_mended)
+                && self.garment_misfit(i, item).is_none()
+            {
                 return false;
             }
         }
@@ -492,8 +532,38 @@ impl Sim {
                         .is_some_and(|item| self.garment_misfit(resident, item).is_none())
                 })
                 .collect();
-            if let Some((serial, why)) = self.garment_by_taste(resident, &fitting, None) {
+            // A sound coat beats a thin one whatever the taste, so a new
+            // purchase goes on ahead of the patched coat it replaced.
+            let sound: Vec<u32> = fitting
+                .iter()
+                .copied()
+                .filter(|&serial| {
+                    let coat = self.thing(serial).unwrap();
+                    !garment_worn(coat.left, self.item_of(serial).unwrap().uses)
+                })
+                .collect();
+            let choose = if sound.is_empty() { &fitting } else { &sound };
+            if let Some((serial, mut why)) = self.garment_by_taste(resident, choose, None) {
                 let coat = self.thing(serial).unwrap();
+                let uses = self.item_of(serial).unwrap().uses;
+                if garment_worn(coat.left, uses) {
+                    why.push(if coat.garment_mended {
+                        "worn thin again through its patch".to_string()
+                    } else {
+                        "worn thin".to_string()
+                    });
+                    // Making do: say what the rail would have to hold for
+                    // this resident to stop wearing it.
+                    if garment_past_mending(coat.left, uses, coat.garment_mended)
+                        && let Some(key) = self.item_of(serial).map(|item| item.key.clone())
+                        && !self.outfitter_fits(resident, &key)
+                    {
+                        why.push(format!(
+                            "no {need} coat in their size on the {} rail",
+                            self.outfitter_name()
+                        ));
+                    }
+                }
                 self.set_place(serial, Place::Worn(resident));
                 let name = &self.s.data.people[resident].name;
                 let because = if why.is_empty() {

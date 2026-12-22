@@ -244,11 +244,14 @@ impl Sim {
             for key in STORES {
                 stacks[shelf][id(key)].count += 2;
             }
-            // One of each cut, so residents of different frames and tastes
-            // choose from the same rail.
-            for key in wardrobe::SHELF_OUTERWEAR {
-                if let Some(item) = data.item_id(key) {
-                    spawn(things, item, Owner::Workplace(room), shelf);
+            // Only the outfitter keeps a coat rail: one of each label and
+            // size, so residents of different frames and tastes choose from
+            // the same stock and a sold size is really gone.
+            if data.rooms[room].key == wardrobe::OUTFITTER {
+                for key in wardrobe::RAIL_OUTERWEAR {
+                    if let Some(item) = data.item_id(key) {
+                        spawn(things, item, Owner::Workplace(room), shelf);
+                    }
                 }
             }
             for (key, _) in EQUIPMENT {

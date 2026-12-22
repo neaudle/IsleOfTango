@@ -103,7 +103,10 @@ mod voyage;
 pub use road_rides::{RoadRide, RoadRideKind};
 mod walk;
 mod wardrobe;
-pub use wardrobe::{RAINCOAT, UMBRELLA, garment_worn, misfit, shelter};
+pub use wardrobe::{
+    OUTFITTER, RAIL_OUTERWEAR, RAINCOAT, UMBRELLA, garment_past_mending, garment_worn, misfit,
+    shelter,
+};
 pub mod thermal;
 pub mod wash_house;
 pub mod wastewater;
