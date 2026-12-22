@@ -113,7 +113,32 @@ pub(super) struct Activity {
     pub who: usize,
     pub room: usize,
     start: u64,
-    pub(super) kind: usize,
+    pub(super) kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    Parcel,
+    Meal,
+    Shift,
+    Conversation,
+    Care,
+    SharedFood,
+    FieldWork,
+    Ride,
+    Service,
+}
+
+impl Kind {
+    pub(super) fn priority(self) -> u8 {
+        match self {
+            Self::Ride | Self::Service => 4,
+            Self::Care | Self::SharedFood => 3,
+            Self::Parcel | Self::FieldWork => 2,
+            Self::Conversation => 1,
+            Self::Meal | Self::Shift => 0,
+        }
+    }
 }
 
 impl Activity {
@@ -128,32 +153,40 @@ impl Activity {
         {
             return None;
         }
-        let kind = if f
+        let kind = if f.road_rides.iter().any(|r| r.rider == Some(who)) {
+            Kind::Ride
+        } else if f
+            .services
+            .iter()
+            .any(|v| v.driver == Some(who) && v.moving_to.is_some())
+        {
+            Kind::Service
+        } else if f
             .parcels
             .iter()
             .any(|p| p.carrier == Some(who) && !p.returning)
         {
-            0
+            Kind::Parcel
         } else if pose.family_care.is_some()
             || pose.visitor_story.is_some()
             || pose.chisel_lesson.is_some()
             || pose.favor_basket.is_some()
             || (pose.act == Act::Assist && pose.partner.is_some())
         {
-            4
+            Kind::Care
         } else if pose.plate.is_some_and(|p| p.batch.is_some()) && pose.act == Act::Eat {
-            5
+            Kind::SharedFood
         } else if pose.voyage.is_some()
             || pose.road_patch.is_some()
             || f.reach_power.repair_activity(who).is_some()
             || f.wastewater.repair_activity(who).is_some()
         {
-            6
+            Kind::FieldWork
         } else {
             match pose.act {
-                Act::Eat if activity::at_table(&feed.data, pose) => 1,
-                Act::Work if pose.bench.is_some() || pose.duty.is_some() => 2,
-                Act::Talk if pose.partner.is_some() => 3,
+                Act::Eat if activity::at_table(&feed.data, pose) => Kind::Meal,
+                Act::Work if pose.bench.is_some() || pose.duty.is_some() => Kind::Shift,
+                Act::Talk if pose.partner.is_some() => Kind::Conversation,
                 _ => return None,
             }
         };
@@ -167,7 +200,32 @@ impl Activity {
 
     pub fn caption(self, feed: &Feed) -> String {
         let d = &feed.data;
-        let doing = if self.kind == 0 {
+        let f = &feed.view;
+        if self.kind == Kind::Ride
+            && let Some(ride) = f.road_rides.iter().find(|r| r.rider == Some(self.who))
+        {
+            let destination = &d.rooms[f.poses[self.who].target].name;
+            let cargo = if ride.loaded {
+                " with a load on the rack"
+            } else {
+                ""
+            };
+            return format!(
+                "{} is taking the {} to {destination}{cargo}",
+                d.people[self.who].name,
+                ride.kind.name()
+            );
+        }
+        if self.kind == Kind::Service
+            && let Some((task, _)) = crate::services::caption(d, f, self.who)
+        {
+            return format!(
+                "{} is {}",
+                d.people[self.who].name,
+                task.lines().next().unwrap_or(&task)
+            );
+        }
+        let doing = if self.kind == Kind::Parcel {
             format!("is carrying a parcel through {}", d.rooms[self.room].name)
         } else {
             news::doing(d, &feed.view, self.who)
@@ -177,15 +235,21 @@ impl Activity {
 }
 
 pub(super) fn activities(feed: &Feed) -> impl Iterator<Item = Activity> {
-    let mut groups: [Vec<_>; 7] = std::array::from_fn(|_| Vec::new());
+    let mut groups: [Vec<_>; Kind::Service as usize + 1] = std::array::from_fn(|_| Vec::new());
     for person in feed.data.active_residents() {
         if let Some(activity) = Activity::read(feed, person.id) {
-            groups[activity.kind].push(activity);
+            groups[activity.kind as usize].push(activity);
         }
     }
     let rotation = (feed.view.minute / 30) as usize;
     let count = groups.len();
     groups.rotate_left(rotation % count);
+    // Surface short trips while there is still time to see them.
+    groups.sort_by_key(|group| {
+        !group
+            .first()
+            .is_some_and(|a| matches!(a.kind, Kind::Ride | Kind::Service))
+    });
     // The first round offers a different kind of action at each stop.
     for group in &mut groups {
         if !group.is_empty() {
@@ -201,4 +265,45 @@ pub(super) fn activities(feed: &Feed) -> impl Iterator<Item = Activity> {
             .into_iter()
             .flatten()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn watch_now_follows_real_riders_and_releases_them_at_arrival() {
+        let mut feed = Feed::at(42, 5060);
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        sim.advance(5060);
+        let mut frame = crate::bridge::Frame::read(&sim, 0);
+        let who = feed
+            .data
+            .active_residents()
+            .find(|p| {
+                p.machine.is_none()
+                    && (frame.poses[p.id].start..frame.poses[p.id].end).contains(&frame.minute)
+            })
+            .unwrap()
+            .id;
+        frame.road_rides.clear();
+        let room = frame.poses[who].room;
+        frame.poses[who].target = room;
+        frame.road_rides.push(sim_core::RoadRide {
+            kind: sim_core::RoadRideKind::Atv,
+            rider: Some(who),
+            loaded: true,
+            parked: room,
+        });
+        feed.view = Arc::new(frame);
+        let ride = activities(&feed).find(|a| a.who == who).unwrap();
+        assert_eq!(ride.kind, Kind::Ride);
+        let caption = ride.caption(&feed);
+        assert!(caption.contains("ATV") && caption.contains("rack"));
+        assert!(caption.contains(&feed.data.rooms[room].name));
+        let frame = Arc::get_mut(&mut feed.view).unwrap();
+        frame.road_rides[0].rider = None;
+        assert_ne!(Activity::read(&feed, who), Some(ride));
+    }
 }

@@ -583,12 +583,7 @@ impl Director {
                     (
                         age,
                         last.is_none_or(|r| r.kind != a.kind),
-                        match a.kind {
-                            4 | 5 => 3,
-                            0 | 6 => 2,
-                            3 => 1,
-                            _ => 0,
-                        },
+                        a.kind.priority(),
                         std::cmp::Reverse(*index),
                     )
                 })
