@@ -27,6 +27,38 @@ pub(crate) struct Commission {
     /// The day the Cooperative last reported it could not make the wheelset.
     #[serde(default)]
     short_day: Option<u64>,
+    /// The finished cart's first basalt load: picked up, unloaded and then
+    /// drawn on. Older saves that already hauled carry no load record.
+    #[serde(default)]
+    first_load: Option<FirstLoad>,
+}
+
+/// One real haul shift by the commissioned cart, as the sim moved it: the
+/// stock it added at the destination, and the first craft that drew on that
+/// stock afterwards. The store is a shared pile, so the next use is the first
+/// draw after the unload, not a claim about which stones went where.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct FirstLoad {
+    hauler: Id,
+    resource: Id,
+    kg: usize,
+    trips: usize,
+    from: Id,
+    to: Id,
+    before: usize,
+    after: usize,
+    at: Minute,
+    next_use: Option<(Id, Id, Minute)>,
+}
+
+/// Where one haul shift took its stone, for the commission record.
+pub(super) struct HaulLeg {
+    pub resource: Id,
+    pub kg: usize,
+    pub trips: usize,
+    pub from: Id,
+    pub to: Id,
+    pub before: usize,
 }
 
 /// What the Cooperative bench uses up to make one commission wheelset: the
@@ -282,6 +314,7 @@ impl Sim {
             events: vec![],
             made: None,
             short_day: None,
+            first_load: None,
         });
         // Start the named crew on shift, with dispatch opening after bench work starts.
         for (i, room, end) in [(collector, depot, 11 * 60), (driver, st.shop, 482)] {
@@ -528,19 +561,116 @@ impl Sim {
         }
     }
 
-    pub(super) fn record_commission_haul(&mut self, i: Id, vehicle: Option<u32>, kg: usize) {
-        if let Some(c) = self.s.cart_freight.as_mut()
-            && c.cart.is_some()
-            && c.cart == vehicle
-            && !c.used
-        {
-            c.used = true;
-            self.cart_order_news(
-                i,
-                "in-use",
-                format!("hauled {kg} kg of basalt with the commissioned hand cart"),
-            );
+    pub(super) fn record_commission_haul(&mut self, i: Id, vehicle: Option<u32>, leg: HaulLeg) {
+        let after = self.s.resources[leg.resource].stored;
+        let Some(c) = self.s.cart_freight.as_mut() else {
+            return;
+        };
+        if c.cart.is_none() || c.cart != vehicle || c.used {
+            return;
         }
+        c.used = true;
+        c.first_load = Some(FirstLoad {
+            hauler: i,
+            resource: leg.resource,
+            kg: leg.kg,
+            trips: leg.trips,
+            from: leg.from,
+            to: leg.to,
+            before: leg.before,
+            after,
+            at: self.s.clock.now,
+            next_use: None,
+        });
+        let serial = vehicle.unwrap_or_default();
+        let stone = self.s.data.resources[leg.resource].name.clone();
+        let from = self.s.data.rooms[leg.from].name.clone();
+        let to = self.s.data.rooms[leg.to].name.clone();
+        let (kg, trips, before) = (leg.kg, leg.trips, leg.before);
+        self.cart_order_news(
+            i,
+            "in-use",
+            format!(
+                "loaded {kg} kg of {stone} into the commissioned hand cart (#{serial}) at {from} and pulled it to {to} in {trips} trip(s)"
+            ),
+        );
+        self.cart_order_news(
+            i,
+            "unloaded",
+            format!(
+                "unloaded the hand cart (#{serial}) at {to}: {stone} in the store went from {before} kg to {after} kg"
+            ),
+        );
+    }
+
+    /// The first craft to draw on the stock the cart's first load filled.
+    pub(super) fn note_first_load_use(&mut self, i: Id, recipe: Id) {
+        let Some(load) = self
+            .s
+            .cart_freight
+            .as_ref()
+            .and_then(|c| c.first_load.as_ref())
+            .filter(|l| l.next_use.is_none())
+        else {
+            return;
+        };
+        let r = &self.s.data.recipes[recipe];
+        let Some(kg) = r
+            .inputs
+            .iter()
+            .find(|input| input.resource_id == load.resource)
+            .map(|input| input.kg)
+        else {
+            return;
+        };
+        let (resource, to) = (load.resource, load.to);
+        let detail = format!(
+            "drew {kg} kg of {} from the {} store the hand cart had filled to make {} at {}; {} kg left there",
+            self.s.data.resources[resource].name,
+            self.s.data.rooms[to].name,
+            self.s.data.items[r.output_item].name.to_lowercase(),
+            self.s.data.rooms[r.work_room].name,
+            self.s.resources[resource].stored,
+        );
+        let now = self.s.clock.now;
+        if let Some(l) = self
+            .s
+            .cart_freight
+            .as_mut()
+            .and_then(|c| c.first_load.as_mut())
+        {
+            l.next_use = Some((i, recipe, now));
+        }
+        self.cart_order_news(i, "next-use", detail);
+    }
+
+    fn first_load_words(&self, load: &FirstLoad) -> String {
+        let p = |i: Id| &self.s.data.people[i].name;
+        let stone = &self.s.data.resources[load.resource].name;
+        let mut words = format!(
+            "{} hauled the cart’s first load, {} kg of {stone} in {} trip(s), from {} to {} at {:02}:{:02}; the store there went from {} kg to {} kg.",
+            p(load.hauler),
+            load.kg,
+            load.trips,
+            self.s.data.rooms[load.from].name,
+            self.s.data.rooms[load.to].name,
+            load.at % 1440 / 60,
+            load.at % 60,
+            load.before,
+            load.after,
+        );
+        match load.next_use {
+            Some((who, recipe, _)) => {
+                let r = &self.s.data.recipes[recipe];
+                words.push_str(&format!(
+                    " {} then drew on it to make {}.",
+                    p(who),
+                    self.s.data.items[r.output_item].name.to_lowercase()
+                ));
+            }
+            None => words.push_str(" No bench has drawn on it yet."),
+        }
+        words
     }
 
     pub fn cart_freight(&self) -> Option<CartFreight> {
@@ -557,7 +687,9 @@ impl Sim {
                 at % 60
             )
         });
-        let (status, waiting) = if c.used {
+        let (status, waiting) = if let Some(load) = &c.first_load {
+            (self.first_load_words(load), false)
+        } else if c.used {
             (
                 "The basalt crew is hauling stone with the finished hand cart.".into(),
                 false,
@@ -1358,6 +1490,56 @@ fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
         assert!(sim.s.clock.now < 7 * 1440, "cart never hauled basalt");
         sim.advance(sim.s.clock.now + 5);
     }
+    // The same cart carried the load and emptied it into a real store.
+    let load = sim
+        .s
+        .cart_freight
+        .as_ref()
+        .unwrap()
+        .first_load
+        .clone()
+        .unwrap();
+    let cart = sim.s.cart_freight.as_ref().unwrap().cart.unwrap();
+    assert_eq!(sim.s.data.resources[load.resource].key, "basalt");
+    assert_eq!(load.after, load.before + load.kg);
+    assert!(load.kg > 0 && load.from != load.to);
+    let pinned = |sim: &Sim, kind: &str| {
+        sim.cart_freight_events()
+            .iter()
+            .any(|e| e.kind == kind && e.detail.contains(&format!("#{cart}")))
+    };
+    assert!(pinned(&sim, "in-use") && pinned(&sim, "unloaded"));
+    assert!(sim.cart_freight().unwrap().status.contains(&format!(
+        "went from {} kg to {} kg",
+        load.before, load.after
+    )));
+    let (state, agents) = sim.snapshot();
+    let mut sim = Sim::restore(state, agents).unwrap();
+    while sim
+        .s
+        .cart_freight
+        .as_ref()
+        .unwrap()
+        .first_load
+        .as_ref()
+        .unwrap()
+        .next_use
+        .is_none()
+    {
+        assert!(sim.s.clock.now < 14 * 1440, "no bench drew on the stone");
+        sim.advance(sim.s.clock.now + 15);
+    }
+    assert!(
+        sim.cart_freight_events()
+            .iter()
+            .any(|e| e.kind == "next-use" && e.detail.contains("basalt"))
+    );
+    assert!(
+        sim.cart_freight()
+            .unwrap()
+            .status
+            .contains("then drew on it")
+    );
     assert!(sim.thing(commission.wheelset).is_none());
     assert!(sim.s.orders[commission.workshop_order].filled.is_some());
     assert!(
@@ -1401,6 +1583,21 @@ fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
     assert!(control.cart_assembly_shortage().is_some());
     assert!(control.s.orders[commission.supplier_order].filled.is_none());
     assert!(control.s.orders[commission.workshop_order].filled.is_none());
+    assert!(
+        control
+            .s
+            .cart_freight
+            .as_ref()
+            .unwrap()
+            .first_load
+            .is_none()
+    );
+    assert!(
+        !control
+            .cart_freight_events()
+            .iter()
+            .any(|e| e.kind == "unloaded")
+    );
     assert!(
         !control
             .things()

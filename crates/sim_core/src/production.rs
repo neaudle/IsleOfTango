@@ -379,7 +379,7 @@ impl Sim {
             ),
             _ => detail,
         };
-        self.log(
+        let craft = self.log(
             i,
             "production",
             kind,
@@ -392,7 +392,11 @@ impl Sim {
                 container,
             },
             landing.into_iter().collect(),
-        )
+        );
+        if landing.is_none() {
+            self.note_first_load_use(i, recipe_id);
+        }
+        craft
     }
     /// The outpost room a resident should work at instead of their workplace:
     /// when the shift would be spent harvesting at a far landmark and nothing
@@ -679,6 +683,7 @@ impl Sim {
             return false;
         }
         let trips = kg.div_ceil(load);
+        let before = self.s.resources[j].stored;
         self.s.resources[j].gathered -= kg;
         self.s.resources[j].stored += kg;
         for _ in 0..trips {
@@ -713,7 +718,18 @@ impl Sim {
             },
             vec![],
         );
-        self.record_commission_haul(i, vehicle, kg);
+        self.record_commission_haul(
+            i,
+            vehicle,
+            crate::cart_assembly::HaulLeg {
+                resource: j,
+                kg,
+                trips,
+                from: work,
+                to: destination,
+                before,
+            },
+        );
         true
     }
     /// Whether the sea over this offshore room is too high to put out into.
