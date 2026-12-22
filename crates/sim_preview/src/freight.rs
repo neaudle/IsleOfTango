@@ -377,6 +377,22 @@ fn fish_slot(vehicle: Vehicle, slot: usize) -> Vec3 {
     )
 }
 
+/// Lift each crate over the tailgate during the driver's loading action.
+fn loading_crate(bed: Vec3, phase: f32, slot: usize, count: usize) -> Option<Vec3> {
+    let lift = phase * (count + 1) as f32 - slot as f32;
+    if lift <= 0. {
+        return None;
+    }
+    if lift >= 2. {
+        return Some(bed);
+    }
+    let start = Vec3::new(bed.x, bed.y - 0.4, -2.8);
+    let lift = lift / 2.;
+    let mut point = start.lerp(bed, lift);
+    point.y += 1.25 * (std::f32::consts::PI * lift).sin();
+    Some(point)
+}
+
 fn vehicle_rotation(heading: f64) -> Quat {
     Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32)
 }
@@ -578,6 +594,12 @@ pub(crate) fn update(
             Some(FreightStage::AtPier) if truck.pier == truck.market => truck.units,
             _ => 0,
         };
+        let loading = (kind.0 == Vehicle::Truck
+            && truck.stage == Some(FreightStage::Loading)
+            && truck.order.is_some())
+        .then_some(truck.driver)
+        .flatten()
+        .map(|driver| progress(frame, &frame.poses[driver]) as f32);
         if truck.cargo == FISH_CARGO {
             let route = route_of(frame, truck.market);
             let transfer = recovery.filter(|_| kind.0 == Vehicle::Truck && own > 0);
@@ -599,21 +621,19 @@ pub(crate) fn update(
                     point = point.lerp(destination, lift);
                     point.y += 0.75 * (std::f32::consts::PI * lift).sin();
                 }
-                *pose = Transform::from_translation(point).with_scale(FISH_CRATE);
-                *visibility = if place.route == route && place.slot < own {
+                let loading_point = loading.map_or(Some(point), |phase| {
+                    loading_crate(point, phase, place.slot, own)
+                });
+                *pose = Transform::from_translation(loading_point.unwrap_or(point))
+                    .with_scale(FISH_CRATE);
+                *visibility = if place.route == route && place.slot < own && loading_point.is_some()
+                {
                     Visibility::Inherited
                 } else {
                     Visibility::Hidden
                 };
             }
             continue;
-        }
-        for child in children.iter() {
-            if let Ok((place, mut pose, _)) = crates.get_mut(child)
-                && let Some(&(x, z)) = slots(kind.0).get(place.slot)
-            {
-                *pose = Transform::from_xyz(x, floor(kind.0) + CRATE.y / 2., z).with_scale(CRATE);
-            }
         }
         let mut load = vec![(route_of(frame, truck.market), own.div_ceil(BAGS_PER_CRATE))];
         if let Some(next) = truck.then {
@@ -628,6 +648,23 @@ pub(crate) fn update(
             remaining -= *count;
         }
         show_load(children, &mut crates, &load);
+        let count = slots(kind.0).len() - remaining;
+        for child in children.iter() {
+            let Ok((place, mut pose, mut visibility)) = crates.get_mut(child) else {
+                continue;
+            };
+            let Some(&(x, z)) = slots(kind.0).get(place.slot) else {
+                continue;
+            };
+            let bed = Vec3::new(x, floor(kind.0) + CRATE.y / 2., z);
+            let point = loading.map_or(Some(bed), |phase| {
+                loading_crate(bed, phase, place.slot, count)
+            });
+            *pose = Transform::from_translation(point.unwrap_or(bed)).with_scale(CRATE);
+            if point.is_none() {
+                *visibility = Visibility::Hidden;
+            }
+        }
     }
     let trolley = frame.freight.iter().find(|truck| {
         truck.stage == Some(FreightStage::AtPier)
@@ -1003,6 +1040,20 @@ pub(crate) fn capture_fleet(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn truck_loading_staggers_crates_and_finishes_on_the_bed() {
+        let bed = Vec3::new(-0.47, BED_FLOOR + CRATE.y / 2., -1.42);
+        for count in [1, 4, FISH_SLOTS] {
+            for slot in 0..count {
+                assert_eq!(loading_crate(bed, 0., slot, count), None);
+                assert_eq!(loading_crate(bed, 1., slot, count), Some(bed));
+            }
+        }
+        let first = loading_crate(bed, 0.2, 0, 4).unwrap();
+        assert!(first.y > bed.y && first.z < bed.z);
+        assert_eq!(loading_crate(bed, 0.2, 1, 4), None);
+    }
 
     /// The crates stand on the 1.06 m bed floor (see `build`), clear of each
     /// other and inside the bed's empty interior (|x| < 0.95, -2.10 < z < -0.03, scripts/blender-depot-truck.py).
