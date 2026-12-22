@@ -1,5 +1,19 @@
 use super::*;
 use crate::tests::{relocate, room};
+
+#[test]
+fn replacing_an_action_removes_its_old_wake_up() {
+    let mut sim = Sim::new(13, VILLAGE);
+    let &(old_end, resident) = sim.s.clock.queue.first().unwrap();
+    let room = sim.get(resident).room;
+    let new_end = old_end + 100;
+    sim.start(resident, Rest, room, new_end - sim.s.clock.now);
+
+    assert_eq!(sim.get(resident).end, new_end);
+    assert!(sim.s.clock.queue.contains(&(new_end, resident)));
+    assert!(!sim.s.clock.queue.contains(&(old_end, resident)));
+}
+
 #[test]
 fn offshore_work_waits_when_no_vessel_is_ready() {
     let sim = Sim::new(42, VILLAGE);
