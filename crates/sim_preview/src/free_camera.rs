@@ -521,7 +521,11 @@ impl Flight {
         if self.fly.is_some() {
             return;
         }
-        let fly = Fly::from_ordinary(v.focus, v.yaw, v.tilt, v.span, floor(feed));
+        // Start from the sight line the overhead eye actually had, raised
+        // over any hill between it and the subject.
+        let overhead = crate::scene::overhead_distance(v.span, crate::scene::OVERHEAD_FOV);
+        let tilt = crate::scene::clear_tilt(v.focus, v.yaw, v.tilt, overhead, floor(feed));
+        let fly = Fly::from_ordinary(v.focus, v.yaw, tilt, v.span, floor(feed));
         self.prior = Some(Prior {
             aim: v.aim,
             focus: v.focus,

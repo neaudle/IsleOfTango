@@ -428,6 +428,60 @@ pub fn overhead_distance(span: f32, fov: f32) -> f32 {
     span / (2. * (fov / 2.).tan())
 }
 
+/// The lowest tilt at which the overhead eye, `distance` back from `focus`
+/// along `yaw`, sees the focus over the ground between them. The
+/// perspective eye stands nearly twice as far back as the old orthographic
+/// one, so at a low tilt beside a hill the slope rose between eye and subject
+/// and hid the resident or cut through the near plane. Raising the tilt
+/// keeps the eye's distance, so the subject keeps its size and stays centred.
+/// `floor` gives the ground or sea height at x, z.
+pub fn clear_tilt(
+    focus: Vec3,
+    yaw: f32,
+    tilt: f32,
+    distance: f32,
+    floor: impl Fn(f32, f32) -> f32,
+) -> f32 {
+    const SAMPLES: usize = 24;
+    let back = Quat::from_rotation_y(yaw) * Vec3::Z;
+    let reach = distance * tilt.cos();
+    let mut needed = tilt;
+    for i in 1..=SAMPLES {
+        let along = reach * i as f32 / SAMPLES as f32;
+        // The subject's own doorstep and kerb are not in the way.
+        if along < 6. {
+            continue;
+        }
+        let at = focus + back * along;
+        // Clear the ground by a little more the farther it is from the
+        // subject, so a long grazing slope does not fill the lower view.
+        let rise = floor(at.x, at.z) + 2. + along * 0.03 - focus.y;
+        if rise > 0. {
+            needed = needed.max(rise.atan2(along));
+        }
+    }
+    needed.min(1.57)
+}
+
+#[test]
+fn overhead_eye_rises_over_a_hill_between_it_and_the_subject() {
+    let focus = Vec3::new(0., 1., 0.);
+    let distance = overhead_distance(100., OVERHEAD_FOV);
+    // Flat ground leaves the chosen tilt alone.
+    assert_eq!(clear_tilt(focus, 0., 0.2, distance, |_, _| 0.), 0.2);
+    // A 40 m ridge 80 m behind the subject, on the eye's side (+z at yaw 0).
+    let ridge = |_: f32, z: f32| if (70. ..90.).contains(&z) { 40. } else { 0. };
+    let tilt = clear_tilt(focus, 0., 0.2, distance, ridge);
+    assert!(tilt > 0.2);
+    // The raised sight line passes over the ridge.
+    assert!(focus.y + 80. * tilt.tan() > 40.);
+    // The same ridge on the far side of the subject is not in the way.
+    assert_eq!(
+        clear_tilt(focus, std::f32::consts::PI, 0.2, distance, ridge),
+        0.2
+    );
+}
+
 /// Shadow cascades for the overhead camera. Cascade bounds are depths from
 /// the eye, and the perspective eye stands about 1.9 view-heights back, so
 /// fixed bounds would cut shadows off mid-screen when zoomed out and spend

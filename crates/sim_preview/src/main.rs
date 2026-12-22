@@ -3078,6 +3078,7 @@ fn control(
     free_pose: Option<Res<free_camera::Pose>>,
     staged: Option<Res<playtest::Staged>>,
     mut flight: ResMut<free_camera::Flight>,
+    mut lift: Local<f32>,
 ) {
     feed.refresh();
     let dt = time.delta_secs().min(0.1);
@@ -3104,7 +3105,7 @@ fn control(
                 // Return this frame, so the Escape that left the flight
                 // does not also unfollow or close the Inspector.
                 flight.leave(&mut v, &feed, &mut proj);
-                *camera = main_camera_transform(&v, &mut proj);
+                *camera = camera_at_tilt(&v, v.tilt + *lift, &mut proj);
                 return;
             }
             _ => {}
@@ -3246,7 +3247,20 @@ fn control(
         *camera = pose.transform();
         return;
     }
-    *camera = main_camera_transform(&v, &mut proj);
+    // At a low tilt the overhead eye can stand behind a hill that hides the
+    // subject. Raise it just enough to see over, quickly so the slope barely
+    // shows, and settle back slowly once the ground falls away again.
+    let mut wanted = 0.;
+    if let Projection::Perspective(p) = &*proj
+        && p.fov == scene::OVERHEAD_FOV
+    {
+        let distance = scene::overhead_distance(v.span, p.fov);
+        let ground = free_camera::floor(&feed);
+        wanted = scene::clear_tilt(v.focus, v.yaw, v.tilt, distance, ground) - v.tilt;
+    }
+    let rate = if wanted > *lift { 20. } else { 3. };
+    *lift += (wanted - *lift) * (1. - (-rate * dt).exp());
+    *camera = camera_at_tilt(&v, v.tilt + *lift, &mut proj);
 }
 
 /// Pause, speed and step: the simulation keys, which work the same in the
@@ -3271,6 +3285,12 @@ fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
 /// the focus, so the subject keeps the size every zoom and named framing gave
 /// it under the old orthographic lens.
 fn main_camera_transform(v: &View, proj: &mut Projection) -> Transform {
+    camera_at_tilt(v, v.tilt, proj)
+}
+
+/// `main_camera_transform` with the eye raised to `tilt`, which `control`
+/// lifts over a hill standing between the eye and the subject.
+fn camera_at_tilt(v: &View, tilt: f32, proj: &mut Projection) -> Transform {
     let distance = match proj {
         Projection::Perspective(p) => {
             let distance = scene::overhead_distance(v.span, p.fov);
@@ -3290,7 +3310,7 @@ fn main_camera_transform(v: &View, proj: &mut Projection) -> Transform {
         }
         _ => v.span * 0.95 + 20.,
     };
-    let dir = Quat::from_rotation_y(v.yaw) * Vec3::new(0., v.tilt.sin(), v.tilt.cos());
+    let dir = Quat::from_rotation_y(v.yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
     Transform::from_translation(v.focus + dir * distance).looking_at(v.focus, Vec3::Y)
 }
 #[cfg(test)]
