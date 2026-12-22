@@ -214,10 +214,15 @@ fn a_broken_configuration_is_rejected_before_the_run() {
 
 #[test]
 fn mutual_trust_requires_two_positive_opinions() {
-    let mut sim = sim_core::Sim::new(42, VILLAGE);
-    sim.advance(6 * 1440);
+    let cfg = Config::new(42, VILLAGE, 6 * 1440);
+    // Use the report's opening scenario so the reference sees the same
+    // residents and chores before independently counting reciprocal trust.
+    let mut sim = cfg.scenario.build(cfg.seed, cfg.people).unwrap();
+    while sim.state().clock.now < cfg.minutes {
+        sim.advance((sim.state().clock.now + cfg.chunk).min(cfg.minutes));
+    }
     let mut positive = std::collections::BTreeSet::new();
-    for i in 0..VILLAGE {
+    for i in 0..sim.state().data.people.len() {
         for (&j, bond) in &sim.get(i).bonds {
             if bond.trust > 0 {
                 positive.insert((i, j));
@@ -232,7 +237,7 @@ fn mutual_trust_requires_two_positive_opinions() {
     for focus in [0, VILLAGE - 1] {
         let report = evaluate(&Config {
             focus: Some(focus),
-            ..Config::new(42, VILLAGE, 6 * 1440)
+            ..cfg.clone()
         })
         .unwrap();
         assert_eq!(report.bonds.mutual_bonds * 2, reciprocal.len() as u64);
