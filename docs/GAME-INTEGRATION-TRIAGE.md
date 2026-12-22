@@ -1172,3 +1172,24 @@ story and core month checks.
   `kittiwake_welcome_changes_the_next_day_only_if_the_ferry_sails` failures
   in isolation. The batch log lists those targets without their panic
   details.
+
+## Integration at 4db30589
+
+The last green batch, `23b8341b`, passed 514 tests. Compared with the
+nearer failed batch at `3c69a1c8`, two test names newly failed.
+
+- `affairs::tests::temperament_shapes_who_tells_and_who_forgives` stopped
+  at the minimum sample assertion. Four higher-community pairs and two
+  lower-community pairs made amends without a mediator. Both means were
+  six days. The focused probe on `b79588de` deferred during compilation.
+- `missing_things_are_reported_and_only_related_reports_open_an_inquiry`
+  completed its 90-day replay with zero missing reports and failed at the
+  ordinary trigger. It took 214 seconds on the published snapshot, beyond
+  the Game probe budget.
+
+Run both exact tests on current main in Validation first. If either
+still fails, use `3c69a1c8` as the comparison point for that test and
+narrow the range through `4db30589`. The final commit only changes
+Preview terrain and wildlife rendering, so checking its parent alone
+would miss earlier simulation changes. Preserve the existing seed,
+duration and assertions.
