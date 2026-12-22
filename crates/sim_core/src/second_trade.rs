@@ -570,10 +570,13 @@ pub(crate) mod tests {
         rope: Id,
     }
 
-    /// Seed 42 at the first winter dawn after the berry picker's season ended.
-    fn after_the_season() -> (Sim, Cast) {
+    /// The dawn the berry picker's season ended, with the premise set up here
+    /// rather than read off one seed's timing: the kelp shed's tools are kept
+    /// above half the whole way, so no trade opens early; the grapnel hangs
+    /// idle in the shed's cabinet; and there is rope in store to mend it.
+    /// Returns the sim at that dawn, the cast and the dawn's day.
+    fn after_the_season() -> (Sim, Cast, u64) {
         let mut sim = Sim::new(42, VILLAGE);
-        sim.advance(6 * 1440);
         let d = &sim.s.data;
         let who = |name: &str| d.people.iter().position(|p| p.name == name).unwrap();
         let host = d
@@ -581,16 +584,25 @@ pub(crate) mod tests {
             .iter()
             .position(|r| r.key == "bay-kelp-shed")
             .unwrap();
+        let grapnel = sim
+            .things()
+            .iter()
+            .find(|r| r.name == "boat grapnel" && r.owner == Owner::Workplace(host))
+            .unwrap()
+            .clone();
+        let cabinet = match grapnel.place {
+            Place::Stored(c) if d.containers[c].room == Some(host) => c,
+            _ => d
+                .containers
+                .iter()
+                .position(|c| c.room == Some(host))
+                .expect("the kelp shed has a cabinet"),
+        };
         let cast = Cast {
             leo: who("Leo Orr"),
             june: who("June Orr"),
             host,
-            grapnel: sim
-                .things()
-                .iter()
-                .find(|r| r.name == "boat grapnel" && r.owner == Owner::Workplace(host))
-                .unwrap()
-                .serial,
+            grapnel: grapnel.serial,
             rope: d
                 .resources
                 .iter()
@@ -599,7 +611,50 @@ pub(crate) mod tests {
         };
         assert_eq!(d.people[cast.leo].role, "berry picker");
         assert_eq!(d.people[cast.june].job, cast.host);
-        (sim, cast)
+
+        // Keep every shed tool in good repair until the berries are done, so
+        // the season's end is the only thing these dawns decide.
+        let keep_up = |sim: &mut Sim| {
+            let tools: Vec<_> = sim
+                .things()
+                .iter()
+                .filter(|r| r.owner == Owner::Workplace(host))
+                .filter_map(|r| {
+                    let uses = sim.s.data.items[r.item?].uses as i32;
+                    (uses > 0 && r.left < uses).then_some((r.serial, uses))
+                })
+                .collect();
+            for (serial, uses) in tools {
+                sim.mend_thing(serial, uses);
+            }
+        };
+        let mut day = 0;
+        while sim.s.seasonal.bay.dormant.is_none() {
+            assert!(day < 120, "the berry patch never went bare");
+            keep_up(&mut sim);
+            day += 1;
+            sim.advance(day * 1440);
+        }
+        let (dormant_day, _) = sim.s.seasonal.bay.dormant.unwrap();
+        assert!(
+            sim.second_trade().is_none(),
+            "no trade before the shed has worn gear"
+        );
+
+        // The grapnel hangs idle in the shed's cabinet at full wear, and the
+        // store holds enough rope to mend it once.
+        keep_up(&mut sim);
+        let serial = cast.grapnel;
+        sim.set_place(serial, Place::Stored(cabinet));
+        sim.things
+            .set::<crate::things::User>(serial, |u| u.0 = None);
+        sim.things
+            .set::<crate::things::Lent>(serial, |l| l.0 = None);
+        let rope = &sim.s.data.resources[cast.rope];
+        let need = 2 + rope.daily_use;
+        let stored = &mut sim.s.resources[cast.rope].stored;
+        *stored = (*stored).max(need);
+        (sim, cast, dormant_day)
     }
 
     #[test]
@@ -632,13 +687,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_bare_patch_opens_no_trade_until_the_host_has_worn_gear() {
-        let (mut sim, c) = after_the_season();
-        let (day, ended) = sim.s.seasonal.bay.dormant.unwrap();
-        assert_eq!(day, 5, "the patch is picked bare on the fifth winter dawn");
+        let (mut sim, c, day) = after_the_season();
+        let (_, ended) = sim.s.seasonal.bay.dormant.unwrap();
         // No demand: every kelp-shed tool is above half its uses.
         assert!(sim.worn_gear(c.host).is_none());
-        sim.second_trade_day(6);
-        sim.second_trade_day(7);
+        sim.second_trade_day(day + 1);
+        sim.second_trade_day(day + 2);
         assert!(sim.second_trade().is_none());
         assert_eq!(
             sim.s.seasonal.bay.dormant,
@@ -657,7 +711,7 @@ pub(crate) mod tests {
             vec![(c.rope, 2)],
             "rope only: steel is the forge's"
         );
-        sim.second_trade_day(7);
+        sim.second_trade_day(day + 2);
         let t = sim.second_trade().unwrap();
         assert_eq!((t.worker, t.host, t.ended), (c.leo, c.host, None));
         assert_eq!(sim.second_shift_host(c.leo), Some(c.host));
@@ -666,10 +720,10 @@ pub(crate) mod tests {
 
     #[test]
     pub(crate) fn an_occupied_bench_or_mended_gear_gets_no_second_hand() {
-        let (mut sim, c) = after_the_season();
+        let (mut sim, c, day) = after_the_season();
         let left = sim.thing(c.grapnel).unwrap().left;
         sim.wear_tool(c.june, c.grapnel, left - 40);
-        sim.second_trade_day(7);
+        sim.second_trade_day(day + 2);
         assert_eq!(
             sim.bench_taken_by(c.host),
             None,
