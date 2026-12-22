@@ -218,7 +218,13 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             if !beer_hall {
                 put(Range, Vec2::new(COUNTER.x, z - 1.35), Vec2::NEG_Y);
             }
-            put(Shelf, Vec2::new(COUNTER.x + 4.65, z - 1.), Vec2::NEG_Y);
+            let right_shelf_x = if beer_hall {
+                // The beer hall is narrower than the Reach café.
+                x - 2.5
+            } else {
+                COUNTER.x + 4.65
+            };
+            put(Shelf, Vec2::new(right_shelf_x, z - 1.), Vec2::NEG_Y);
             put(Shelf, Vec2::new(-x * 0.55, z - 1.), Vec2::NEG_Y);
 
             // Keep the simulation's 1.7 m spacing. A six-place group
