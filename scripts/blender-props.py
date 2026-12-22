@@ -9,7 +9,8 @@ the Python console or the Blender MCP:
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
 scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`,
-`TangoKeepsakes`, `TangoTools`, `TangoSmokehouse`, `TangoWeather`), is exported to
+`TangoKeepsakes`, `TangoTools`, `TangoSmokehouse`, `TangoWeather`,
+`TangoTide`), is exported to
 crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
 the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
@@ -67,6 +68,8 @@ PALETTE = {
     "glass": 0x5F8F86,
     "urchin": 0xA9AE8A,
     "bone": 0xDCD3BF,
+    # Batch 9, tide staff. Cast concrete, between rock and stage.
+    "concrete": 0x8E8B82,
 }
 
 
@@ -1620,6 +1623,60 @@ def weather_recording_console():
     return m
 
 
+# --- Batch 9: Kittiwake tide staff ------------------------------------------
+
+# The board's zero mark over the ground and its readable length, so Game can
+# turn a sim water level into a height on the model.
+TIDE_ZERO = 0.55
+TIDE_SPAN = 1.6
+
+
+def tide_staff():
+    # content/craft/duties/0129-kitt-weather-hut-tide.toml ("measured the tide
+    # staff and wrote it down"): a weathered post in a cast concrete foot at
+    # the Kittiwake strand waterline, carrying a white board painted with a
+    # decimetre ladder. Bold blocks and bars rather than fine ticks or
+    # numerals, so it reads as a gauge from street zoom.
+    m = Model("tide_staff")
+    # Cast foot: a low skirt under a tapered block, with marine growth where
+    # the post enters it.
+    m.box("concrete", (0, 0, 0.03), (0.64, 0.64, 0.06))
+    m.box("concrete", (0, 0, 0.24), (0.56, 0.56, 0.36), taper=(0.78, 0.78))
+    m.box("kelp", (0, 0, 0.5), (0.19, 0.19, 0.2))
+    # Weathered post with a tarred, pitched cap.
+    m.box("driftwood", (0, 0, 1.43), (0.16, 0.16, 2.0))
+    m.box("tar", (0, 0, 2.465), (0.2, 0.2, 0.07), taper=(0.35, 0.35))
+    # The painted board stands proud of the post's front (-Y), held by two
+    # iron straps beyond its painted span. The bare post and its cap rise
+    # above it so the staff reads as a post, not a sign.
+    bw, bt = 0.26, 0.03
+    by = -0.08 - bt / 2
+    z0, z1 = TIDE_ZERO - 0.04, TIDE_ZERO + TIDE_SPAN + 0.04
+    m.box("trim", (0, by, (z0 + z1) / 2), (bw, bt, z1 - z0))
+    for z in (z0 - 0.025, z1 + 0.025):
+        m.box("iron", (0, -0.005, z), (bw + 0.02, 0.2, 0.04))
+    front = by - bt / 2 - 0.002
+
+    def paint(key, x0, x1, za, zb, lift=0.0):
+        # `lift` stands a mark off the ones it crosses, so they don't flicker.
+        y = front - lift
+        quad = [(x0, y, za), (x1, y, za), (x1, y, zb), (x0, y, zb)]
+        m._face([m.bm.verts.new(p) for p in quad], key)
+
+    # Decimetre ladder: a dark block on the left for the lower half of each
+    # decimetre, a full-width dark bar at each half metre, a red one at the
+    # metre, and a red tab on the right just above the metre bar.
+    steps = round(TIDE_SPAN * 10)
+    for k in range(steps):
+        z = TIDE_ZERO + k * 0.1
+        paint("tar", -bw / 2 + 0.02, -0.01, z, z + 0.05)
+    for k in range(1, steps // 5 + 1):
+        z = TIDE_ZERO + k * 0.5
+        paint("red" if k % 2 == 0 else "tar", -bw / 2 + 0.02, bw / 2 - 0.02, z - 0.012, z + 0.012, lift=0.002)
+    paint("red", 0.03, bw / 2 - 0.02, TIDE_ZERO + 1.04, TIDE_ZERO + 1.12)
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -1702,6 +1759,9 @@ BATCHES = {
     "weather": [
         (weather_recording_console, (0, 0, 0)),
     ],
+    "tide": [
+        (tide_staff, (0, 0, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
@@ -1714,10 +1774,11 @@ STAGES = {
     "tools": (5.7, (0.1, 0.45, 0.75)),
     "smokehouse": (5.6, (0.0, 0.0, 1.25)),
     "weather": (3.2, (0.0, 0.0, 0.95)),
+    "tide": (4.8, (0.0, 0.0, 1.25)),
 }
 
 # batch -> GLB folder, where it differs from the batch name
-FOLDERS = {"household": "goods"}
+FOLDERS = {"household": "goods", "tide": "weather"}
 
 
 def build(root, batch):

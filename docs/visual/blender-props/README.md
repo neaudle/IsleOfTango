@@ -503,6 +503,53 @@ Only earlier colours (`oak`, `timber`, `wood`, `slate`, `red`, `ochre`,
 `teal`, `kelp`, `cream`, `lead`, `tar`, `salt`, `trim`, `iron`). The red set
 hand and the mercury column are the accents.
 
+## Batch 9: Kittiwake tide staff
+
+![The tide staff: a painted gauge board on a weathered post in a concrete foot](tide.png)
+
+`tide.png` is a Blender (Eevee) render of `weather/tide_staff.glb`: the tide
+staff at the Kittiwake strand waterline that the weather hut's observer reads
+for the duty `0129-kitt-weather-hut-tide` ("measured the tide staff and wrote
+it down"). A weathered driftwood-grey post stands in a tapered cast concrete
+foot with a low skirt, with a band of kelp-green growth where the post enters
+the concrete. A white board on the post's front, held by two iron straps,
+carries a bold decimetre ladder: a dark block for the lower half of every
+decimetre, a dark full-width bar at 0.5 m and 1.5 m, and a red bar with a red
+tab at 1 m. The bare post and its tarred, pitched cap rise above the board, so
+the outline reads as a post rather than a sign. There are no numerals or fine
+ticks: they would not survive street zoom.
+
+| File | Size (W x H x D) | Triangles | Materials |
+| --- | --- | ---: | ---: |
+| `weather/tide_staff.glb` | 0.64 x 2.5 x 0.64 | 136 | 7 |
+
+One static mesh, no animation. Origin at the floor centre of the foot, Y up,
+the painted board facing +Z. Real-world scale: 1 unit = 1 m, so use it at
+scale 1. The check is `tango_models_tide` (the ordinary 250-triangle budget).
+The model is not wired into the preview; the Game job that requested it owns
+placement and any live water level.
+
+### Anchors (Bevy axes, metres, from the GLB origin)
+
+| Anchor | Point | Notes |
+| --- | --- | --- |
+| Footprint | x -0.32 to 0.32, z -0.32 to 0.32 | The concrete skirt; the foot block is 0.42 m tall |
+| Board face | z = 0.112, x -0.13 to 0.13 | Painted face, y 0.51 to 2.19 |
+| Gauge zero | y = 0.55 | Bottom of the lowest decimetre block (`TIDE_ZERO` in the script) |
+| Gauge top | y = 2.15 | 1.6 m of readable scale (`TIDE_SPAN`); a level `h` m on the gauge sits at y = 0.55 + h |
+| Metre mark | y = 1.55 | Red full-width bar, red tab to its right |
+| Observer stand | (0, 0, 1.0) | In front of the board, facing -Z to read it |
+
+Bury the skirt in the shore or set the origin on the strand surface so water
+can rise over the foot. A sim water level maps to the gauge linearly from the
+zero mark, so Game can show the reading by placing its water plane there.
+
+### Colours
+
+New `concrete` (0x8E8B82) for the foot; otherwise earlier colours
+(`driftwood`, `kelp`, `tar`, `trim`, `iron`, `red`). The red metre bar and tab
+are the one accent.
+
 ## Checking
 
 ```sh
@@ -514,6 +561,7 @@ python scripts/verify.py unit -p sim_preview tango_models_keepsakes
 python scripts/verify.py unit -p sim_preview tango_models_tools
 python scripts/verify.py unit -p sim_preview tango_models_smokehouse
 python scripts/verify.py unit -p sim_preview tango_models_weather
+python scripts/verify.py unit -p sim_preview tango_models_tide
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
@@ -553,7 +601,7 @@ exec(open(ROOT + "/scripts/blender-props.py").read())
 Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
 household goods, which export to `goods/` (see `FOLDERS` in the script), and
 `BATCH = "workshop"` for the vise, `BATCH = "keepsakes"` for the bags and
-trinkets, `BATCH = "tools"` for the work tools, `BATCH = "smokehouse"` for the smoking cabinet and `BATCH = "weather"` for the weather recording console. It rebuilds the `TangoHome` scene, exports the nine GLB files with
+trinkets, `BATCH = "tools"` for the work tools, `BATCH = "smokehouse"` for the smoking cabinet and `BATCH = "weather"` for the weather recording console and `BATCH = "tide"` for the tide staff, which exports to `weather/` and saves `assets/blend/tide.blend` (scene `TangoTide`). It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.
 
@@ -573,3 +621,4 @@ are in use.
 | 4 Workshop | `workshop/` | `bench_vise` | 1 | Reach repair bench and Bay forge storefront |
 | 7 Smokehouse | `smokehouse/` | `smoking_cabinet` | 1 | Kittiwake smokehouse smoker bay |
 | 8 Weather | `weather/` | `weather_recording_console` | 1 | Kittiwake weather hut observation and log desk |
+| 9 Tide | `weather/` | `tide_staff` | 1 | Kittiwake strand waterline, read by the weather hut observer |

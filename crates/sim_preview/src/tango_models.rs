@@ -110,6 +110,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         VEHICLES,
         SMOKEHOUSE,
         WEATHER,
+        TIDE,
     ]
     .iter()
     .flat_map(|batch| batch.iter())
@@ -276,6 +277,10 @@ const SMOKEHOUSE: Batch = &[("smokehouse/smoking_cabinet.glb", [1.641, 2.59, 2.3
 /// shelf, louvred instrument screen). Its anchors are measured from this origin.
 const WEATHER: Batch = &[("weather/weather_recording_console.glb", [1.6, 1.869, 0.73])];
 
+/// Batch 9: the Kittiwake strand tide staff, a painted board on a weathered
+/// post in a concrete foot. The board's zero mark is 0.55 m over the origin.
+const TIDE: Batch = &[("weather/tide_staff.glb", [0.64, 2.5, 0.64])];
+
 #[test]
 fn tango_models_home() {
     check(HOME);
@@ -330,6 +335,11 @@ fn tango_models_smokehouse() {
 #[test]
 fn tango_models_weather() {
     check_within(WEATHER, 1250);
+}
+
+#[test]
+fn tango_models_tide() {
+    check(TIDE);
 }
 
 /// A truncated or foreign file is reported, not panicked on, so Preview can
