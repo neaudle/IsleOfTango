@@ -1,5 +1,30 @@
 # Game integration triage
 
+## Batch `f4efe68555e1`: the first run of the meal-tracing sim change and the perspective lens
+
+The batch ran the same 20 executables: 809 passed and 21 failed. The previous
+batch, `3b2206404dcf`, stopped while building (fixed by `029752d`), so this is
+the first test run since `626c9f3b2717`. Eight rows from that batch now pass,
+including the three intermittent month rows and two furniture rows, and 12
+rows are new. In this window only `3b22064` (clicking a meal) changes
+ordinary seeded runs: a pot left on the stove browns or burns, a burnt pot
+sours the meal and is passed over, and a cook now weighs a housemate's
+favourite. `0912e59` (perspective overhead lens) and `f4efe68` (raising the
+lens over hills) change only the Preview camera.
+
+| Crate / target | Exact test | Panic or status | Cause |
+| --- | --- | --- | --- |
+| sim_core / lib | `supply::tests::depot_shop_restock_walks_salt_from_the_depot_to_the_market` | not in the log excerpt | New with `3b22064`, which gave a housemate's favourite a cooking weight of 45, above the 40 for the pot a household keeps to. Alder Sill House could then cook a housemate's favourite instead of its kelp pottage, and that pottage is what sends the household to the Market for salt. Fixed here: a housemate's favourite now weighs 35, still above an ordinary pot and below both the cook's own favourite and the household's pot. Whether this clears the row is pending in Validation (the named probe was deferred, exit 75). |
+| sim_core / lib | `affairs::…temperament_shapes_who_tells_and_who_forgives`, `chores::barter::…cash_tight_households_swap_more_in_an_ordinary_run`, `economy::…a_week_of_household_cash_and_stores`, `harbor_news::…rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month`, `neighbourly::…icons_call_on_households_in_an_ordinary_run`, `supply::…freight_supper_scene_runs_each_arm_to_its_own_dish`, `surge::meeting::…an_ordinary_double_outage_calls_the_meeting` | calm and stubborn residents make up equally fast; no cash-tight swap in four days or a week; the others are not in the log excerpt | Seed-42 drift from `3b22064` (meal mood, passed-over pots, cooking choice). Pending: read the rerun after the fix above before changing anything else. |
+| sim_cli / lost_and_found, sim_preview / bin:sim_preview | `a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back`, `panel::seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner` | the witness never names the owner | Same seed-42 drift; pending with the row above. |
+| sim_preview / bin:sim_preview | `observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on` | only one stint is under way past 90 minutes | Same drift; pending. |
+| sim_preview / bin:sim_preview | `tests::streetzoom_keeps_ground_and_buildings_in_view` | below span 167, a point 132 m left of the focus lands at x −1.005 | New with `0912e59`. The 30-degree perspective lens keeps the subject's size, but the near side of the frame now shows about 25% less ground than the old orthographic lens did, so the reach-red house leaves the frame. The test was not changed. Pending as its own follow-up: change the lens or the street framing so the house stays in view. |
+
+Nine rows failed in `626c9f3b2717` too: cart assembly (two rows), the power
+cookout, the bench shortage, storm damage, the lamp over the cape, the
+missed market load, the hydroponics presets and the month evaluation. They
+are not new here, but they will also move with the drift above.
+
 ## Batch `a671d99fcaa2`: one new failure, already fixed by `3113e1d`
 
 The batch ran the same 20 executables: 794 passed and 18 failed. The batch
