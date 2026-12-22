@@ -618,6 +618,9 @@ fn hub_residents_visit_the_small_settlements() {
                 }
             }
         }
+        if visited == [true, true] {
+            break;
+        }
     }
     assert_eq!(
         visited,

@@ -447,10 +447,17 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
 #[test]
 fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
     use std::io::Write;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
+    // One linked decision proves the assertion. On failure every seed still
+    // runs the full month, so the counts show where the chain stopped.
+    let found = AtomicBool::new(false);
     let counts: Vec<_> = (1..=16_u64)
         .into_par_iter()
         .map(|seed| {
+            if found.load(Relaxed) {
+                return None;
+            }
             let mut sim = Sim::new(seed, ISLAND);
             let mut rowing = BTreeSet::new();
             let mut home = BTreeMap::new();
@@ -467,8 +474,13 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                 captured: Vec::new(),
                 last: sim.s.stats.events,
             });
+            let mut hours = 0;
             for hour in 1..=30 * 24 {
+                if found.load(Relaxed) {
+                    break;
+                }
                 sim.advance(hour * 60);
+                hours = hour;
                 let mut captured =
                     std::mem::take(&mut sim.event_capture.as_mut().unwrap().captured);
                 for e in captured.drain(..) {
@@ -508,24 +520,28 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                     }
                 }
                 sim.event_capture.as_mut().unwrap().captured = captured;
+                if !choices.is_empty() {
+                    found.store(true, Relaxed);
+                    break;
+                }
             }
             assert_eq!(sim.event_capture.unwrap().last, sim.s.stats.events);
-            (seed, home.len(), reports.len(), choices.len(), first)
+            Some((seed, hours, home.len(), reports.len(), choices.len(), first))
         })
         .collect();
 
     // Keep the per-seed counts in the Validation log even when the test passes.
     let mut log = std::io::stdout().lock();
-    for (seed, home, reports, choices, example) in &counts {
+    for (seed, hours, home, reports, choices, example) in counts.iter().flatten() {
         writeln!(
             log,
-            "Seed {seed}: {home} rowed home, {reports} told, {choices} led to a MendBoat decision{}",
+            "Seed {seed} after {hours} hours: {home} rowed home, {reports} told, {choices} led to a MendBoat decision{}",
             example.as_ref().map_or(String::new(), |s| format!(" ({s})"))
         )
         .unwrap();
     }
     assert!(
-        counts.iter().any(|(_, _, _, choices, _)| *choices > 0),
+        found.load(Relaxed),
         "no sailor told a friend who then chose to mend the skiff on seeds 1–16 over 30 days"
     );
 }
