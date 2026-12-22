@@ -1,5 +1,31 @@
 # Game integration triage
 
+## Bisecting the nine pending `sim_core` rows of batch `fbacbd7186ad`
+
+The [fbacbd7 section](#batch-fbacbd7186ad-12-new-failures-across-five-commits)
+asked for these rows to be run at `c9c2dba`, `56ebbdb` and `9ebe86c`. That
+was not possible in a Game attempt: the worktree can't check out other
+commits, and each exact probe gets one cold `sim_core` build, which is
+deferred (exit 75). The post-land checks of the three commits each ran only
+their own one test. So this bisect reads the code and the 101 recorded
+batch logs instead. Five rows already pass on main. Four still fail in
+batch `d2d07b25` (the newest one that ran `sim_core`):
+
+| Exact test (`sim_core` / lib) | On main (batch `d2d07b25`) | First failing commit and panic | Status |
+| --- | --- | --- | --- |
+| `chores::barter::tests::cash_tight_households_swap_more_in_an_ordinary_run` | ok (12.1 s) | seed-42 drift in the batch (`no cash-tight household swapped in four days`, `barter.rs:395`) | passing; nothing to fix |
+| `economy::tests::a_week_of_household_cash_and_stores` | ok (17.6 s) | seed-42 drift in the batch | passing |
+| `errands::scenario::errand_boundary_a_week_of_real_errands_against_a_week_without` | ok (32.9 s) | seed-42 drift in the batch | passing |
+| `production::tests::a_stocked_store_keeps_the_smith_at_the_bench` | ok (1.2 s) | seed-42 drift in the batch | passing |
+| `stories::stories_survive_ring_eviction_and_ignore_sampling_frequency` | ok (13.3 s) | seed-42 drift in the batch | passing |
+| `storm_damage::tests::a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them` | FAILED | **`56ebbdb`**, which wrote the rebuild half of this test. `storm_damage.rs:407` (`:409` on main): `assertion failed: stock >= RAFTER_KG + sim.s.data.resources[wood].daily_use`. It has failed in every batch since then. | **Fixed here.** `1e94545d` (an ancestor of `56ebbdb`) opens every resource store at 0 kg. Driftwood reaches the store only through ferry-crew hauls. The test goes straight from `Sim::new` to the day-213+ remnant without simulating those months, so the store is still empty. The rebuild code is correct (it is what correctly logs "waiting on driftwood"). The test now sets up its own premise: right after `Sim::new` it puts two rafter loads above the day's own use (`2 × RAFTER_KG + daily_use`) in the store, as those hauls would have. All assertions are unchanged. **Pending in Validation**: the named probe was deferred while compiling (exit 75). |
+| `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | FAILED | At `fbacbd7` the panic wasn't in the log excerpt. In the next batches it was `tests.rs:1240` (no on-time counter shift between delivery at 1989 and retry at 3767). In `d2d07b25` it is now `tests.rs:1318`: `stats.restocked` 13, expected 12. That last count includes the Kittiwake island store's salt from the bay depot (`island_store_run`, added later by `34ef3d5a`). | Fixed on main by `52e6d0ad` (`bay_freight_only` takes the island store off the bay's books); **pending in Validation** on a pushed commit. |
+| `chores::shopping::tests::nessa_walks_to_bay_for_salt` | FAILED | not new in `fbacbd7`. Earlier batches already failed with `the salt did not reach Sill House` and `Nessa never bought salt`. The salt trip is planned at m660, and the `shop` chore is dropped at m1110 without a walk, before the Market closes. | chronic; owned by `follow-1a5075dedf8a`. Not changed here. |
+| `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | FAILED | not new in `fbacbd7`: `cart never hauled basalt` already appears in batches `90b5c9a` and `3513569` and has been in almost every batch since. It skipped batch `7eaf27b`. | chronic and intermittent; owned by `follow-64b0dda1826aa8c9c1d66e8e`. Not changed here. |
+
+So `c9c2dba` and `9ebe86c` are not the first failing commit for any row that
+still fails. `56ebbdb` is, for the storm row only.
+
 ## Smoke check of `8565fd1b` (tide staff model): nothing new
 
 `8565fd1b` added only the tide staff model, its Blender source and a row in

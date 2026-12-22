@@ -326,6 +326,15 @@ mod tests {
     #[test]
     fn a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them() {
         let mut sim = Sim::new(42, ISLAND);
+        // Every store opens empty, and this test jumps the clock straight to
+        // a late-summer remnant without the months of ferry hauls that fill
+        // the driftwood store first. Put two rafter loads above the day's
+        // own use there, as those hauls would have, so the rebuild can draw
+        // its one load and still leave the store above its daily use.
+        let wood = (0..sim.s.data.resources.len())
+            .find(|&r| sim.s.data.resources[r].key == "driftwood")
+            .expect("driftwood");
+        sim.s.resources[wood].stored = 2 * RAFTER_KG + sim.s.data.resources[wood].daily_use;
         let sp = first_remnant(42).expect("seed 42 has a remnant");
         let (hit, control) = sim.storm_targets(sp);
         assert!(!hit.is_empty() && hit.len() <= HOUSES_HIT, "{hit:?}");
@@ -402,9 +411,6 @@ mod tests {
             assert_eq!(sim.upkeep(other).rebuilds, 0);
         }
         // With the driftwood store empty, shoring finds the project held.
-        let wood = (0..sim.s.data.resources.len())
-            .find(|&r| sim.s.data.resources[r].key == "driftwood")
-            .expect("driftwood");
         let stock = sim.s.resources[wood].stored;
         assert!(stock >= RAFTER_KG + sim.s.data.resources[wood].daily_use);
         sim.s.resources[wood].stored = 0;
