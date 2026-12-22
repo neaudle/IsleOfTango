@@ -1,5 +1,27 @@
 # Game integration triage
 
+## Batch `a671d99fcaa2`: one new failure, already fixed by `3113e1d`
+
+The batch ran the same 20 executables: 794 passed and 18 failed. The batch
+landed `4f30db5` (lending), `fd05a37` (Preview terrain only), `525178f`
+(cookout yard the morning after), `b17a8aa` (free-camera screenshots, Preview
+only) and `a671d99` (docs and a `lib.rs` comment). Compared with batch
+`b236f279a786`, five rows now pass, including `lost_and_found` and its
+Preview caption, and four rows are new:
+
+| Crate / target | Exact test | Panic or status | Cause |
+| --- | --- | --- | --- |
+| sim_core / lib | `potluck::tests::feast_host_follows_up_next_day_and_the_co_op_opens_short_but_not_after_a_wet_feast` | `potluck.rs:2458`, `cleared.actor` 0 against host 2: a guest cleared the yard | New in `525178f`. The host could clear only until noon, so a host who was busy all morning lost the chore to a guest. Fixed on main by `3113e1d`, which gives the host until the end of their calling hours. Its exact pass is pending in Validation, because the named probe here was deferred (exit 75). |
+| sim_core / lib | `tests::island_roster` | no panic text in the log | intermittent: 18 of 82 batches. Earlier panics were in the reserve, harvested and meal-count asserts. Pending. |
+| sim_core / lib | `geography::drainage::recharge_tracks_elapsed_rain_and_limits_pumping` | `source < r.renew` after 30 days at seed 5 | intermittent: 8 of 82 batches. Pending. |
+| sim_core / lib | `history::tests::a_seeded_month_gives_places_different_standings` | only `ordinary` 105 and `well-liked` 21 after 30 days | intermittent: 5 of 82 batches, including `13cbb230`. Pending. |
+
+In this batch, only `525178f` and `4f30db5` change ordinary seeded runs. The
+three intermittent month rows move whenever a month at seeds 42 and 5
+changes. Their thresholds stay as they are. The other 14 rows match
+`b236f279a786` with the same panics and are covered under "Latest failures"
+below.
+
 ## Landed `72e3ea1` (central junction): wrong test target, test never ran
 
 The check on the exact commit stopped before building: the landing report
