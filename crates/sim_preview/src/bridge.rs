@@ -1665,7 +1665,11 @@ fn max_can_pause_after_consumer_stall() {
     feed.input.send(Cmd::Rate(u32::MAX)).unwrap();
     thread::sleep(Duration::from_millis(75));
     drop(guard);
-    for _ in 0..100 {
+    // A Max batch is an island hour plus a frame; on a loaded test machine
+    // that can take longer than a frame, so wait on a deadline: a worker that
+    // never resumes or never pauses still fails.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
         feed.refresh();
         if feed.view.minute > first {
             break;
@@ -1674,7 +1678,8 @@ fn max_can_pause_after_consumer_stall() {
     }
     assert!(feed.view.minute > first);
     feed.input.send(Cmd::Rate(0)).unwrap();
-    for _ in 0..100 {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
         feed.refresh();
         if feed.view.speed == 0 {
             break;

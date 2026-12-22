@@ -978,10 +978,17 @@ mod tests {
                 .any(|e| e.actor == i && e.system == "route" && e.kind == "open-ground")
         );
         // Halfway, they stand on the line itself, not on the route.
+        // Whole minutes: an odd walk's halfway minute is just short of 0.5,
+        // so compare with the line at that exact fraction.
         sim.s.clock.now = (a.start + a.end) / 2;
+        let half = (sim.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
+        assert!(half > 0.3 && half <= 0.5, "halfway is {half}");
         let here = sim.position(i).xyz;
-        let mid = sim.s.data.crossing_leg(c, from).sample(0.5).0;
-        assert!(flat(here, mid) < 1e-6);
+        let mid = sim.s.data.crossing_leg(c, from).sample(half).0;
+        assert!(
+            flat(here, mid) < 1e-6,
+            "{here:?} is off the line at {mid:?}"
+        );
         // Arriving treads the line like any trail.
         let first = sim.s.data.crossings()[c].segments[0];
         let before = sim.s.surfaces[first].passes;

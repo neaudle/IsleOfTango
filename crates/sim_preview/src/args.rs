@@ -173,6 +173,8 @@ Capture flags (save a PNG under target/ and exit):
                              with --capture-news, show the return visit in News or at its venue
   --news-max                 with --capture-news, record the auto-camera at Max speed
     --news-local             show the Around town section in that news capture
+    --home-routines          with --capture-news, save two frames of each home routine the
+                             auto-camera picks at an ordinary speed (target/home-routine-*.png)
     --watchlist              pin two residents and a room and open the watchlist
     --news-show then|now     show the top help story from where it happened or its resident now
   --capture-island-life TAB  supplies, harvests, work, households or weather (target/island-life.png)

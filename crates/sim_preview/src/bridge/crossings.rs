@@ -121,29 +121,50 @@ mod tests {
         assert_eq!(Wear::of(DESIRE_TREAD), Wear::Desire);
     }
 
-    /// Read hour by hour over ordinary days, the tally matches a fresh read
-    /// of the whole event list, and the summary printed is what the overview
-    /// lists: each line's wear and the walkers who took or refused it.
+    /// Read hour by hour over ordinary days, the tally matches an independent
+    /// count of every route choice taken from the event ring each hour, even
+    /// once the earliest choices have scrolled out of the ring, and the
+    /// summary printed is what the overview lists: each line's wear and the
+    /// walkers who took or refused it.
     #[test]
     fn hourly_tally_matches_a_fresh_read_over_ordinary_days() {
         let mut s = Sim::new(42, sim_core::VILLAGE);
         let mut live = Tally::default();
+        let lines = s.state().data.crossings().len();
+        // Each choice counted once, by event id, as the hours go by.
+        let mut counted = vec![(0u32, 0u32); lines];
+        let mut seen = 0u64;
+        let mut route = 0u32;
         for hour in 1..=24 * 6 {
             s.advance(hour * 60);
             live.read(&s);
+            for e in s.state().events.iter().filter(|e| e.id > seen) {
+                if let Payload::Crossing {
+                    crossing, taken, ..
+                } = e.payload
+                    && e.system == "route"
+                {
+                    route += 1;
+                    if taken {
+                        counted[crossing].0 += 1;
+                    } else {
+                        counted[crossing].1 += 1;
+                    }
+                }
+            }
+            if let Some(e) = s.state().events.back() {
+                seen = seen.max(e.id);
+            }
         }
         let incremental = live.read(&s);
+        assert_eq!(incremental.len(), lines);
+        // A fresh read sees only what the ring still holds: never more.
         let fresh = Tally::default().read(&s);
-        let route = s
-            .state()
-            .events
-            .iter()
-            .filter(|e| e.system == "route" && matches!(e.payload, Payload::Crossing { .. }))
-            .count() as u32;
         let d = &s.state().data;
         let mut total = 0;
-        for (c, (a, b)) in incremental.iter().zip(&fresh).enumerate() {
-            assert_eq!((a.taken, a.kept), (b.taken, b.kept));
+        for (c, ((a, b), &want)) in incremental.iter().zip(&fresh).zip(&counted).enumerate() {
+            assert_eq!((a.taken, a.kept), want, "line {c}");
+            assert!(b.taken <= a.taken && b.kept <= a.kept, "line {c}");
             total += a.taken + a.kept;
             let surface = line_surface(d, &s.state().surfaces, c);
             let x = &d.crossings()[c];
