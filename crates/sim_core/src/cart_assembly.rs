@@ -1433,6 +1433,50 @@ fn cart_commission_uses_both_parts_and_survives_resume() {
     assert!(!worn.things().iter().any(|r| r.item == Some(cart_item)));
 }
 
+/// Other benches drawing on the shared cable store must not spend the owed
+/// wheelset's share; that is what kept the Cooperative from ever making it.
+#[test]
+fn owed_wheelset_holds_its_cable_back_from_other_benches() {
+    let mut sim = Sim::cart_freight_scene(42, false);
+    let (cable, coop, snips) = {
+        let data = &sim.s.data;
+        (
+            data.resources
+                .iter()
+                .position(|r| r.key == "salvaged-cable")
+                .unwrap(),
+            data.rooms
+                .iter()
+                .position(|r| r.key == "reach-cooperative")
+                .unwrap(),
+            data.recipes
+                .iter()
+                .position(|r| r.key == "wire-snips")
+                .unwrap(),
+        )
+    };
+    let kg = WHEELSET_INPUTS[0].1;
+    let daily = sim.s.data.resources[cable].daily_use;
+    let snips_kg = sim.s.data.recipes[snips]
+        .inputs
+        .iter()
+        .find(|input| input.resource_id == cable)
+        .unwrap()
+        .kg;
+    // Exactly what the wheelset needs above the daily reserve: without the
+    // hold, the Relay Yard could cut wire snips from it first.
+    sim.s.resources[cable].stored = kg + daily;
+    assert!(kg + daily >= snips_kg + daily);
+    assert_eq!(sim.commission_reserve(cable), kg);
+    assert!(sim.commission_wheelset_ready(coop));
+    assert!(!sim.recipe_ready(&sim.s.data.recipes[snips]));
+    // Once the Cooperative has made the wheelset, the cable is spare again.
+    let now = sim.s.clock.now;
+    sim.s.cart_freight.as_mut().unwrap().made = Some((0, now));
+    assert_eq!(sim.commission_reserve(cable), 0);
+    assert!(!sim.commission_wheelset_ready(coop));
+}
+
 #[test]
 fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
     let (mut state, agents) = Sim::cart_freight_scene(42, false).snapshot();
