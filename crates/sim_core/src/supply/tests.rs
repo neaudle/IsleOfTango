@@ -2104,3 +2104,88 @@ fn market_salt_load_changes_sill_house_supper() {
         }
     }
 }
+
+/// The Preview scene `--freight-supper`, left to run on its own clock: the
+/// same Market salt order either reaches the shelf or misses, and Nessa's
+/// afternoon shop and Sill House supper follow from that alone. Nothing here
+/// moves her or picks her dish; the test only watches.
+#[test]
+fn freight_supper_scene_runs_each_arm_to_its_own_dish() {
+    for missed in [false, true] {
+        let mut sim = Sim::freight_supper_scene(42, missed);
+        let run = sim.shop_run().unwrap();
+        let data = &sim.s.data;
+        let nessa = data
+            .people
+            .iter()
+            .position(|p| p.name == "Nessa Sill")
+            .unwrap();
+        let home = data.people[nessa].home;
+        let dish = |key| {
+            let chore = data.chores.iter().find(|c| c.key == key).unwrap();
+            chore.produces[0].item_id
+        };
+        let (pottage, porridge) = (dish("cook-kelp-pottage"), dish("cook-fish-porridge"));
+        let order = sim.order_line(&run).map(|(id, _)| id.0).unwrap();
+        let start = sim.s.clock.now;
+        let mut bought = false;
+        let mut left_market = None;
+        let mut home_at = None;
+        let mut cooked = None;
+        let mut timeline = Vec::new();
+        let mut last_room = sim.get(nessa).room;
+        for minute in start + 1..=start + 10 * 60 {
+            sim.advance(minute);
+            bought |= sim.s.events.iter().any(|e| {
+                e.actor == nessa
+                    && matches!(e.payload, Payload::Trade { buyer, item, .. }
+                        if buyer == nessa && item == run.part)
+            });
+            let room = sim.get(nessa).room;
+            if room != last_room {
+                timeline.push(format!("m{minute} {}", sim.s.data.rooms[room].key));
+                if last_room == run.station {
+                    left_market.get_or_insert(minute);
+                }
+                last_room = room;
+            }
+            if left_market.is_some() && room == home {
+                home_at.get_or_insert(minute);
+            }
+            if cooked.is_none() {
+                cooked = [pottage, porridge]
+                    .into_iter()
+                    .find(|&d| sim.stores_of(home, d) > 0)
+                    .map(|d| (minute, d));
+            }
+            if cooked.is_some() {
+                break;
+            }
+        }
+        let filled = sim.s.orders[order].filled.is_some();
+        let shelf = sim.stock(run.shelf, run.part);
+        let story = format!(
+            "missed={missed} filled={filled} shelf={shelf} bought={bought} left={left_market:?} \
+             home={home_at:?} cooked={cooked:?} miss={:?} rooms={timeline:?}",
+            sim.s.missed_freight.as_ref().map(|m| (
+                m.shift.is_some(),
+                m.delivery.is_some(),
+                m.supper.as_ref().map(|e| e.kind.clone())
+            )),
+        );
+        assert!(left_market.is_some() && home_at.is_some(), "{story}");
+        if missed {
+            assert!(!filled && !bought, "{story}");
+            assert_eq!(cooked.map(|c| c.1), Some(porridge), "{story}");
+            let miss = sim.s.missed_freight.as_ref().unwrap();
+            assert_eq!(
+                miss.supper.as_ref().map(|e| (e.actor, e.kind.as_str())),
+                Some((nessa, "supper cooked")),
+                "{story}"
+            );
+        } else {
+            assert!(filled && bought, "{story}");
+            assert_eq!(cooked.map(|c| c.1), Some(pottage), "{story}");
+        }
+    }
+}
