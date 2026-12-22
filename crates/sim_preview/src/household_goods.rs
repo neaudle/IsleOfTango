@@ -13,7 +13,9 @@ use bevy::prelude::*;
 use sim_core::Content;
 
 use crate::{
-    Feed, furniture,
+    Feed,
+    activity::Grip,
+    furniture,
     interior::FLOOR,
     scene::{Part, center, facing},
 };
@@ -42,7 +44,6 @@ const TABLE_TOP: f32 = 0.95;
 /// One good in one home, shown while either store holds it.
 #[derive(Component)]
 pub struct HouseholdGood {
-    room: usize,
     stores: [Option<usize>; 2],
     item: usize,
 }
@@ -153,34 +154,95 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 .with_child((
                     SceneRoot(scene.clone()),
                     Visibility::Hidden,
-                    HouseholdGood {
-                        room: j,
-                        stores,
-                        item,
-                    },
+                    HouseholdGood { stores, item },
                 ));
+        }
+    }
+}
+
+// The first five cupboard models are individually tracked equipment.
+const EQUIPMENT_COUNT: usize = 5;
+
+pub(crate) fn equipment_slot(key: &str) -> Option<usize> {
+    GOODS[..EQUIPMENT_COUNT]
+        .iter()
+        .position(|&(good, _)| good == key)
+}
+
+#[derive(Component)]
+pub struct LeftHouseholdGrip(pub usize);
+
+#[derive(Component)]
+pub struct HeldEquipment(usize);
+
+pub fn show_equipment(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    server: Res<AssetServer>,
+    right: Query<(Entity, &Grip, &ChildOf)>,
+    left: Query<(Entity, &LeftHouseholdGrip, &ChildOf)>,
+    mut props: Query<(Entity, &HeldEquipment, &ChildOf, &mut Transform)>,
+    arms: Query<&Transform, (With<crate::activity::Arm>, Without<HeldEquipment>)>,
+) {
+    let held: std::collections::HashMap<_, _> = props
+        .iter()
+        .map(|(entity, prop, parent, _)| (parent.parent(), (entity, prop.0)))
+        .collect();
+    for (socket, resident, hand, parent) in right
+        .iter()
+        .map(|(entity, grip, parent)| (entity, grip.0, 0, parent))
+        .chain(
+            left.iter()
+                .map(|(entity, grip, parent)| (entity, grip.0, 1, parent)),
+        )
+    {
+        let wanted = feed.view.household_hands[resident][hand];
+        let current = held.get(&socket).copied();
+        if let Some((entity, slot)) = current
+            && Some(slot) != wanted
+        {
+            commands.entity(entity).despawn();
+        }
+        let (Some(slot), Ok(arm)) = (wanted, arms.get(parent.parent())) else {
+            continue;
+        };
+        // The models stand on their bases. Place the handle at the fist
+        // and counter the shoulder rotation so the load hangs upright.
+        let offset = match slot {
+            0 => Vec3::new(0., -0.30, 0.20),
+            1 => Vec3::new(0., -0.75, 0.),
+            2 => Vec3::new(0., -0.14, 0.24),
+            _ => Vec3::new(0., -0.09, 0.12),
+        };
+        let upright = arm.rotation.inverse();
+        let pose = Transform::from_translation(upright * offset).with_rotation(upright);
+        if let Some((entity, current_slot)) = current
+            && current_slot == slot
+        {
+            if let Ok((_, _, _, mut transform)) = props.get_mut(entity) {
+                transform.set_if_neq(pose);
+            }
+        } else {
+            commands.spawn((
+                ChildOf(socket),
+                SceneRoot(server.load(GOODS[slot].1)),
+                HeldEquipment(slot),
+                pose,
+                Visibility::Inherited,
+            ));
         }
     }
 }
 
 /// Goods come and go with the home's real stores.
 pub fn stock(feed: Res<Feed>, mut shown: Query<(&HouseholdGood, &mut Visibility)>) {
-    let pot = feed.data.item_id("cooking-pot");
     for (good, mut vis) in &mut shown {
         let held = feed
             .view
             .stores
             .iter()
             .any(|&(c, i, n)| i == good.item && n > 0 && good.stores.contains(&Some(c)));
-        // The cooking chore takes the pot out of the cupboard while using it.
-        let on_stove = Some(good.item) == pot
-            && feed.view.poses.iter().any(|pose| {
-                pose.room == good.room
-                    && pose.chore.is_some_and(|k| {
-                        feed.data.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE
-                    })
-            });
-        vis.set_if_neq(if held || on_stove {
+        vis.set_if_neq(if held {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -228,6 +290,60 @@ fn every_household_good_has_an_item_and_a_home() {
                 .iter()
                 .any(|&(c, i, n)| i == item && n > 0 && held.contains(&&Some(c))),
             "no home holds {key} at the start"
+        );
+    }
+}
+
+#[test]
+fn a_cupboard_pot_follows_its_holder_until_returned() {
+    use crate::bridge::Frame;
+    use sim_core::{Owner, Place, Sim, VILLAGE};
+
+    let (state, mut residents) = Sim::initial_state(42, VILLAGE);
+    let pot = state.data.item_id("cooking-pot").unwrap();
+    let (serial, cupboard, home) = state
+        .things
+        .iter()
+        .find_map(|record| match (record.item, record.place, record.owner) {
+            (Some(item), Place::Stored(cupboard), Owner::Household(home))
+                if item == pot
+                    && state
+                        .data
+                        .people
+                        .iter()
+                        .any(|p| p.home == home && p.is_active()) =>
+            {
+                Some((record.serial, cupboard, home))
+            }
+            _ => None,
+        })
+        .unwrap();
+    let holder = state
+        .data
+        .people
+        .iter()
+        .find(|p| p.home == home && p.is_active())
+        .unwrap()
+        .id;
+    residents[holder].room = home;
+    residents[holder].target = home;
+    let mut sim = Sim::restore(state, residents).unwrap();
+
+    for (step, in_hand) in [false, true, false].into_iter().enumerate() {
+        match step {
+            1 => assert!(sim.take_thing(holder, serial, cupboard)),
+            2 => assert!(sim.put_thing(holder, serial, cupboard)),
+            _ => {}
+        }
+        let (state, residents) = sim.snapshot();
+        let frame = Frame::read(&Sim::restore(state, residents).unwrap(), holder);
+        assert_eq!(frame.stores.contains(&(cupboard, pot, 1)), !in_hand);
+        assert_eq!(
+            frame.household_hands[holder],
+            [
+                None,
+                in_hand.then(|| equipment_slot("cooking-pot").unwrap())
+            ]
         );
     }
 }

@@ -742,6 +742,8 @@ pub fn swing(
             -1.35 * squat(now, a.start)
         } else if cafe_server(d, a) && held(d, a) == Some(Kind::ServingTray) {
             TRAY_ARM_PITCH
+        } else if *side < 0. && feed.view.household_hands[*i][1].is_some() {
+            GripPose::Carry.shoulder(now)
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
             walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {

@@ -1984,6 +1984,13 @@ pub fn spawn_residents(
                 let bag = commands.spawn(bag).id();
                 commands.entity(left).add_child(bag);
             }
+            if let Some(left) = left_arm {
+                commands.entity(left).with_child((
+                    crate::household_goods::LeftHouseholdGrip(p.id),
+                    Transform::from_xyz(0., hy, hz),
+                    Visibility::Inherited,
+                ));
+            }
             let grip = commands
                 .spawn((
                     crate::activity::Grip(p.id),
@@ -2545,6 +2552,13 @@ pub fn spawn_residents(
                             )
                         {
                             arm.spawn(bag);
+                        }
+                        if f < 0. {
+                            arm.spawn((
+                                crate::household_goods::LeftHouseholdGrip(p.id),
+                                Transform::from_xyz(0., -0.62, 0.1),
+                                Visibility::Inherited,
+                            ));
                         }
                         if f > 0. {
                             arm.spawn((

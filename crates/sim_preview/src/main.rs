@@ -1190,7 +1190,14 @@ fn main() {
                     services::update,
                 )
                     .chain(),
-                (activity::swing, hand_objects::update, keepsakes::hang).chain(),
+                (
+                    activity::swing,
+                    hand_objects::update,
+                    keepsakes::hang,
+                    household_goods::show_equipment,
+                )
+                    .chain()
+                    .after(spawn_residents),
                 (activity::carry, props::update_apron).chain(),
                 parcels::update.after(animate),
                 (smoke::rise, cookout::burn, cookout::aftermath),

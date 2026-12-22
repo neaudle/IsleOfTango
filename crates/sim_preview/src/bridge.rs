@@ -218,6 +218,7 @@ pub struct Frame {
     pub yard_after: Option<sim_core::YardAftermath>,
     /// Today's birthday supper: whose it is, its table, who came and who missed it.
     pub birthday: Option<sim_core::BirthdayTable>,
+    pub household_hands: Vec<[Option<usize>; 2]>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub carried_sledges: Vec<sim_core::ThingRecord>,
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
@@ -987,6 +988,26 @@ impl Frame {
                 poses[person].hand_object = Some(sledge.serial);
             }
         }
+        let mut household_hands = vec![[None; 2]; poses.len()];
+        for thing in s.things() {
+            let (sim_core::Place::Carried(resident), Some(item)) = (thing.place, thing.item) else {
+                continue;
+            };
+            let Some(model) =
+                crate::household_goods::equipment_slot(&s.state().data.items[item].key)
+            else {
+                continue;
+            };
+            let hands = &mut household_hands[resident];
+            let pose = &mut poses[resident];
+            if hands[1].is_none() {
+                hands[1] = Some(model);
+            } else if pose.hand_object.is_none() && !pose.umbrella_open && pose.work_tool.is_none()
+            {
+                hands[0] = Some(model);
+                pose.hand_object = Some(thing.serial);
+            }
+        }
         let mut service_availability = Vec::new();
         for (id, room) in s.state().data.rooms.iter().enumerate() {
             if matches!(
@@ -1154,6 +1175,7 @@ impl Frame {
             feast: feast_evening(s),
             yard_after: s.yard_aftermath(),
             birthday: s.birthday_table(),
+            household_hands,
             workshop_drills,
             carried_sledges,
             cart_workpieces,
