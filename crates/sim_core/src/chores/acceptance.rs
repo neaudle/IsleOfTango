@@ -321,6 +321,10 @@ fn a_sold_out_size_keeps_joy_in_the_patched_oilskin() {
 
         let (market, rail) = sim.outfitter_rail().unwrap();
         let seller = sim.s.data.specialty_proprietor(market).unwrap();
+        // Keep grocery sales out of the till comparison in both arms.
+        for stack in &mut sim.s.container_inventory[rail] {
+            stack.count = 0;
+        }
         if sold_out {
             // Another customer already took every rain coat.
             for t in sim.things_at(Place::Stored(rail)) {
@@ -347,7 +351,8 @@ fn a_sold_out_size_keeps_joy_in_the_patched_oilskin() {
         for held in sim.carried_things(joy) {
             sim.set_place(held, Place::Room(home));
         }
-        sim.edit(joy).money = sim.s.data.items[shell].price;
+        let price = sim.s.data.items[shell].price;
+        sim.edit(joy).money = price;
         let till = sim.get(seller).money;
         let said = sim.shop(joy, &shop);
 
@@ -365,11 +370,13 @@ fn a_sold_out_size_keeps_joy_in_the_patched_oilskin() {
             assert!(bought.is_empty(), "{said}");
             assert!(said.contains("no rain coat left on the rail"), "{said}");
             assert_eq!(sim.get(seller).money, till);
+            assert_eq!(sim.get(joy).money, price);
             assert!(sale.is_none());
         } else {
             assert_eq!(bought.len(), 1, "{said}");
             assert_eq!(sim.thing_item(bought[0]), Some(shell));
-            assert_eq!(sim.get(seller).money, till + sim.s.data.items[shell].price);
+            assert_eq!(sim.get(seller).money, till + price);
+            assert_eq!(sim.get(joy).money, 0);
             assert!(sale.is_some());
             assert!(!sim.things_at(Place::Stored(rail)).contains(&bought[0]));
         }
