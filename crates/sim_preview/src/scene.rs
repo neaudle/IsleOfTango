@@ -578,10 +578,12 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
     server: Res<AssetServer>,
+    windowless: Res<crate::Windowless>,
 ) {
     let d = &feed.data;
     commands.spawn((
         Camera3d::default(),
+        crate::playtest::presentation::camera_target(windowless.0),
         crate::pip::MainCam,
         bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,

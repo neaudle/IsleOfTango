@@ -106,6 +106,22 @@ The window only takes commands that carry its own token and the exact build it w
 
 Free camera photos (P in Preview, or the session's `photo` command) are saved to the ignored `target/free-camera/` as `sSEED-mMINUTE.png` with a `.json` pose record beside it. The record's `replay` field is the exact command that redraws the frame without the interface (`--capture-pose EX EY EZ at TX TY TZ FOV --game-only`), so a reviewer can save a useful angle once and replay it before and after a fix. Keep that matched replay separate from the look-around itself: the look-around is exploration, the replay is the comparison.
 
+## Windowless mailbox playtest (locked but awake Mac)
+
+The isolated mailbox session (`sim_preview --isolated-playtester-v1 MAILBOX BUILD_SHA`) can run with no window by adding `--windowless` as its last argument. Preview then starts without Winit or a primary window and a paced 60 Hz loop ticks it, following Bevy's headless renderer pattern. The ordinary main camera, the picture-in-picture camera and the primary egui UI draw into one 1440×900 image, and every mailbox screenshot reads that image. World, camera, UI, actions and replies are the same code as the windowed session. Normal desktop Preview and the windowed mailbox are unchanged. The session keeps seed 42 at minute 5060, binds to the exact build commit and never touches bookmarks or saves.
+
+Startup and actions have separate deadlines. The opening observation waits until a GPU adapter exists, the main camera has its image, island models have loaded and the UI has drawn, all for 30 frames in a row. That wait can take minutes on a cold shader cache and fails after 900 s with a `cold startup` reply and exit code 3. After that, each action's frames must arrive within 10 s. Preview refuses a frame that is blank or the wrong size, and only counts frames this process captured. Each reply carries a `presentation` object with mode, logical viewport, seed, minute, clock, speed, camera, the followed resident and frame sizes.
+
+To smoke-test it on an awake host (locked or not) without any model, from a clean checkout of the commit under test:
+
+```sh
+python scripts/windowless-smoke.py            # builds release with ISLE_BUILD_COMMIT=HEAD
+python scripts/windowless-smoke.py --no-build --exe target/release/sim_preview
+python scripts/windowless-smoke.py --compare-window   # also opens the windowed session; needs an unlocked desktop
+```
+
+It checks the opening frame, orient, find, follow of the resident Find returned, MAX then 1x speed with the clock advancing, Back, and a clean exit once the mailbox folder is removed. It writes frames, `preview.log` and `proof.json` under the ignored `target/playtest/windowless-ID/`. Exit status: 0 passed, 1 a check failed, 3 a deadline passed, 4 no GPU adapter. `--compare-window` compares the windowed and windowless openings by seed, viewport, camera and minute, not pixels, because a Retina window draws at twice the windowless image's scale. Native mouse and keyboard checks and frame-time benchmarks stay with the windowed Preview.
+
 ## Native Preview check for navigation and parcel rounds
 
 Use the standard island with seed 42 on the published commit under review.

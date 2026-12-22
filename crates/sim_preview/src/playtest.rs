@@ -25,6 +25,7 @@
 //! (reads or waits without changing anything).
 
 pub mod mailbox;
+pub mod presentation;
 
 use crate::{
     View,
@@ -843,6 +844,7 @@ pub(crate) fn drive(
     cam: Single<(&Transform, &mut Projection), With<pip::MainCam>>,
     mut exit: MessageWriter<AppExit>,
     mut flight: ResMut<free_camera::Flight>,
+    windowless: Option<Res<presentation::Windowless>>,
 ) {
     let now = real.elapsed_secs_f64();
     let flight = &mut *flight;
@@ -867,6 +869,20 @@ pub(crate) fn drive(
             return;
         }
         if !link.announced {
+            // Without a window nothing else holds the opening back while
+            // shaders compile and models load, so wait for the first steady
+            // drawn world and UI, under the separate cold-start deadline.
+            if let Some(state) = windowless.as_deref()
+                && state.ready.is_none()
+            {
+                if let Some(why) = state.startup_overdue(now) {
+                    eprintln!("Playtest mailbox: {why}");
+                    let _ = mailbox.fail(&link.session.build, &why);
+                    exit.write(AppExit::Error(std::num::NonZeroU8::new(3).unwrap()));
+                    link.leaving = Some(f64::INFINITY);
+                }
+                return;
+            }
             link.announced = true;
             link.queue.push_back(Ok((0, mailbox.opening())));
         } else if link.job.is_none() {

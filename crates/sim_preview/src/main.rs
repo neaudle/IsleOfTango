@@ -240,6 +240,8 @@ fn main() {
         }
         None => (None, None),
     };
+    // Only an isolated mailbox session can ask to run without a window.
+    let windowless = mailbox.as_ref().is_some_and(|mailbox| mailbox.windowless);
     let harbor_story_capture = arg_after(&given, "--capture-harbor-story");
     let boat_scene = given.iter().find(|s| {
         matches!(
@@ -329,7 +331,7 @@ fn main() {
     let transport_capture = arg_after(&given, "--capture-transport").is_some();
     // A benchmark must not drop to the low-power redraw rate if the window
     // loses focus, or its frame times would measure the throttle.
-    if capturing || benching || playtest.is_some() {
+    if !windowless && (capturing || benching || playtest.is_some()) {
         // A hidden or covered window gets no redraw requests on macOS, so keep
         // drawing whether or not the window is focused.
         app.insert_resource(bevy::winit::WinitSettings {
@@ -344,9 +346,11 @@ fn main() {
             let (w, h) = (args[1].parse::<u32>().ok()?, args[2].parse::<u32>().ok()?);
             (w >= 640 && h >= 480).then_some((w, h))
         })
-        .unwrap_or((1440, 900));
+        .unwrap_or(playtest::presentation::VIEWPORT);
     let mut plugins = DefaultPlugins.set(WindowPlugin {
-        primary_window: Some(Window {
+        // Bevy's headless renderer pattern: no primary window, so Preview's
+        // cameras draw into an image and nothing asks for a display server.
+        primary_window: (!windowless).then(|| Window {
             title: match scenario::opened() {
                 Some(o) => format!(
                     "Tango / Scenario {} ({} run) - Seed {seed}",
@@ -360,8 +364,28 @@ fn main() {
             present_mode: frame_bench::present_mode(&given),
             ..default()
         }),
+        // With no window at all, the default "exit when every window closed"
+        // would end the session on its first frame.
+        exit_condition: if windowless {
+            bevy::window::ExitCondition::DontExit
+        } else {
+            bevy::window::ExitCondition::OnAllClosed
+        },
         ..default()
     });
+    if windowless {
+        // Winit needs a display server; a paced loop ticks the app instead.
+        plugins = plugins.disable::<bevy::winit::WinitPlugin>();
+        // Compile each pipeline before the frame that needs it, as captures
+        // do, so a frame is never drawn with the world still missing.
+        plugins = plugins.set(bevy::render::RenderPlugin {
+            synchronous_pipeline_compilation: true,
+            ..default()
+        });
+        // The same macOS quit hang as captures (below) would keep a finished
+        // session alive, so a windowless session also renders on one thread.
+        plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
+    }
     if capturing {
         // The screenshot runs on a fixed frame. On a cold shader cache the UI
         // can already draw while the depth and world pipelines are still queued.
@@ -1111,6 +1135,7 @@ fn main() {
         ))
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
+        .insert_resource(Windowless(windowless))
         .add_plugins(water::WaterPlugin)
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
@@ -1281,9 +1306,25 @@ fn main() {
                 feedback::ui,
             )
                 .chain(),
-        )
-        .run();
+        );
+    if windowless {
+        app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(
+            std::time::Duration::from_secs_f64(1. / 60.),
+        ));
+        playtest::presentation::install(&mut app);
+    }
+    // A windowless session has no window to close, so its exit code is the
+    // only way the smoke command or Runner learns it failed.
+    if let AppExit::Error(code) = app.run()
+        && windowless
+    {
+        std::process::exit(i32::from(code.get()));
+    }
 }
+/// Whether Preview's cameras draw into the windowless image. Always false
+/// outside an isolated `--windowless` mailbox session.
+#[derive(Resource, Clone, Copy)]
+pub struct Windowless(pub bool);
 /// Longest a capture may take, in seconds, counted from the first frame on which
 /// `capture` runs. A debug build needs a few minutes for the wide views.
 const CAPTURE_LIMIT_SECS: u64 = 240;

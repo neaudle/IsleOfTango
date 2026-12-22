@@ -22,9 +22,10 @@ fn lens_is(lens: &Projection, fov: f32) -> bool {
 #[derive(Component)]
 pub struct PipCam;
 
-pub fn build(mut commands: Commands) {
+pub fn build(mut commands: Commands, windowless: Res<crate::Windowless>) {
     commands.spawn((
         Camera3d::default(),
+        crate::playtest::presentation::camera_target(windowless.0),
         Camera {
             order: 1,
             is_active: false,
@@ -43,7 +44,8 @@ pub fn build(mut commands: Commands) {
 pub fn follow(
     watch: Res<Watch>,
     view: Res<View>,
-    window: Single<&Window, With<PrimaryWindow>>,
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    windowless: Res<crate::Windowless>,
     figures: Query<(&Figure, &GlobalTransform)>,
     mut cam: Single<(&mut Camera, &mut Transform, &mut Projection), With<PipCam>>,
 ) {
@@ -53,7 +55,15 @@ pub fn follow(
     if !cam.0.is_active {
         return;
     }
-    let (w, h) = (window.physical_width(), window.physical_height());
+    // The inset is sized from whatever the main view draws into.
+    let (w, h) = match window {
+        Some(window) => (window.physical_width(), window.physical_height()),
+        None if windowless.0 => crate::playtest::presentation::physical(),
+        None => {
+            cam.0.is_active = false;
+            return;
+        }
+    };
     let size = UVec2::new(
         (w / 3).max(200).min(w.saturating_sub(24)),
         (h / 3).max(150).min(h.saturating_sub(24)),
