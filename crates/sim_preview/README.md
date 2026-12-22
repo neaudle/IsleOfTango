@@ -15,6 +15,7 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 | Buildings and settlements | `interior.rs`, `exterior.rs` | `roof_cutaway.rs`, `room_cutaway.rs`, `landmark.rs`, `infra.rs`, `ruins.rs` (quarry, airstrip and coastal ruins at named landmarks) |
 | Shared events | `cookout.rs`, `field_game.rs`, `table_game.rs` | |
 | Third-party and project models | `kenney.rs`, `cc0.rs`, `assets/LICENSES.md` | `tango_models.rs` (test-only GLB size checks) |
+| Driving an isolated window from a playtest harness | `playtest.rs` (`--playtest TOKEN --playtest-build SHA`, JSON lines on stdin) | `free_camera.rs`, `navigation.rs`, `finder.rs`; fixture: `scripts/playtest-session.py` |
 | App wiring, options, look | `args.rs`, `style.rs` | `speed_keys.rs`, `feedback.rs`, `main.rs`, `scene.rs`, `panel.rs` (large; search them, don't read them whole) |
 
 Tests in `incidents/` are in the library (`--lib`). Tests in every other module are in the binary (`--bin sim_preview`).

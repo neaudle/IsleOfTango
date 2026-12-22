@@ -40,6 +40,7 @@ mod occupancy;
 mod panel;
 mod parcels;
 mod pip;
+mod playtest;
 mod ports;
 mod power;
 mod props;
@@ -254,6 +255,13 @@ fn main() {
         eprintln!("{why}");
         std::process::exit(2);
     });
+    // A playtest session is bound to the commit this binary was built from
+    // and refuses scene flags, so it can only drive ordinary Preview.
+    let playtest = playtest::Session::from_args(&given, option_env!("ISLE_BUILD_COMMIT"))
+        .unwrap_or_else(|why| {
+            eprintln!("{why}");
+            std::process::exit(2);
+        });
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
     let crowd_scene = arg_after(&given, "--movement-crowd");
@@ -295,7 +303,7 @@ fn main() {
     let transport_capture = arg_after(&given, "--capture-transport").is_some();
     // A benchmark must not drop to the low-power redraw rate if the window
     // loses focus, or its frame times would measure the throttle.
-    if capturing || benching {
+    if capturing || benching || playtest.is_some() {
         // A hidden or covered window gets no redraw requests on macOS, so keep
         // drawing whether or not the window is focused.
         app.insert_resource(bevy::winit::WinitSettings {
@@ -1031,6 +1039,11 @@ fn main() {
     if let Some(pose) = free_pose {
         app.insert_resource(pose);
     }
+    let playtesting = playtest.is_some();
+    if let Some(session) = playtest {
+        app.insert_resource(playtest::Link::start(session))
+            .add_systems(Update, playtest::drive.after(control));
+    }
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<feedback::Feedback>()
@@ -1038,7 +1051,9 @@ fn main() {
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
-        .insert_resource(observer::Watch::new(!capturing && !benching))
+        .insert_resource(observer::Watch::new(
+            !capturing && !benching && !playtesting,
+        ))
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .add_plugins(water::WaterPlugin)
@@ -3046,6 +3061,7 @@ fn control(
     time: Res<Time>,
     cam: Single<(&mut Transform, &mut Projection), With<pip::MainCam>>,
     free_pose: Option<Res<free_camera::Pose>>,
+    staged: Option<Res<playtest::Staged>>,
 ) {
     feed.refresh();
     let dt = time.delta_secs().min(0.1);
@@ -3158,6 +3174,12 @@ fn control(
     }
     v.span += (span - v.span) * alpha;
     let (mut camera, mut proj) = cam.into_inner();
+    if let Some(staged) = staged {
+        // A playtest's scripted frame; the session swapped the lens itself
+        // and restores it when the frame is dropped.
+        *camera = staged.0.transform();
+        return;
+    }
     if let Some(pose) = free_pose {
         // Screenshot-only pose: swap the lens once, then hold the pose.
         if !matches!(*proj, Projection::Perspective(_)) {

@@ -1,0 +1,1476 @@
+//! An opt-in control path that lets a playtest harness drive one detached
+//! Preview window with the same actions a viewer has.
+//!
+//! Started with `--playtest TOKEN --playtest-build SHA`. The SHA must equal
+//! the commit this binary was built from (`ISLE_BUILD_COMMIT` at build time),
+//! so commands are bound both to this one session and to a verified build. A
+//! normal Preview never starts the reader, so nothing it is sent can reach it.
+//!
+//! Commands arrive as one JSON object per line on standard input; there is no
+//! listener, no shell and no file reading. Each command carries the session
+//! token, the build SHA and an `id`, and is answered by one line on standard
+//! output starting with [`REPLY_PREFIX`]. The same replies are appended to
+//! `target/playtest/TOKEN/session.jsonl`, next to the captures, which stay in
+//! the ignored `target/` folder and are never uploaded.
+//!
+//! What a session may do is deliberately small: move or reset the ordinary
+//! camera, follow or stop following a resident, open the existing panels,
+//! change or pause the speed, step a paused minute, set a scripted free-camera
+//! frame, wait, and save stills or a short sequence. No command writes to the
+//! simulation, forces an event or touches saves and bookmarks. Launch flags
+//! that stage a scene are refused, so every resident action a session sees is
+//! the island's own. Replies label each action `ordinary` (a viewer could do
+//! the same), `staged` (scripted framing a viewer cannot reach) or `observe`
+//! (reads or waits without changing anything).
+
+use crate::{
+    View,
+    bridge::{Cmd, Feed},
+    finder::Target,
+    free_camera, navigation,
+    observer::Watch,
+    panel, pip,
+    speed_keys::SPEED_KEYS,
+};
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    io::{BufRead, Write},
+    sync::{Mutex, mpsc},
+};
+
+/// Starts a playtest session with this token.
+pub const FLAG: &str = "--playtest";
+/// The full commit SHA the harness verified; must match the build.
+pub const BUILD_FLAG: &str = "--playtest-build";
+/// Prefix of every reply line on standard output.
+pub const REPLY_PREFIX: &str = "Playtest: ";
+/// A session ends itself after this many seconds whatever it is doing.
+pub const SESSION_LIMIT_SECS: u64 = 1800;
+/// Longest single wait, in real seconds.
+const WAIT_LIMIT_SECS: f32 = 120.;
+/// Commands waiting beyond this are refused as busy.
+const QUEUE_LIMIT: usize = 64;
+
+/// Flags a session may combine with: the ones that leave the island's own
+/// behaviour alone. Pairs are (flag, number of values it takes).
+const ALLOWED_FLAGS: [(&str, usize); 6] = [
+    (FLAG, 1),
+    (BUILD_FLAG, 1),
+    ("--minute", 1),
+    ("--window-size", 2),
+    ("--watch-mode", 0),
+    ("--pip", 0),
+];
+
+/// Every command name, so an unknown one gets its own error rather than a
+/// parse failure.
+pub const COMMANDS: [&str; 20] = [
+    "state",
+    "routines",
+    "find",
+    "inspect",
+    "locate",
+    "follow",
+    "unfollow",
+    "back",
+    "camera",
+    "free-camera",
+    "stage-frame",
+    "ordinary-camera",
+    "speed",
+    "step",
+    "panel",
+    "wait",
+    "capture",
+    "sequence",
+    "routine",
+    "leave",
+];
+
+/// The session the command line started, checked against the build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    pub token: String,
+    pub build: String,
+}
+
+impl Session {
+    /// Reads `--playtest` and `--playtest-build`. `Ok(None)` when neither is
+    /// given. `built` is the commit compiled into this binary, if any.
+    pub fn from_args(args: &[String], built: Option<&str>) -> Result<Option<Self>, String> {
+        let value = |flag: &str| {
+            let at = args.iter().position(|a| a == flag)?;
+            Some(args.get(at + 1).cloned().unwrap_or_default())
+        };
+        let (token, build) = match (value(FLAG), value(BUILD_FLAG)) {
+            (None, None) => return Ok(None),
+            (Some(token), Some(build)) => (token, build),
+            _ => return Err(format!("{FLAG} and {BUILD_FLAG} must be given together")),
+        };
+        if args.iter().filter(|a| *a == FLAG).count() > 1 {
+            return Err(format!("{FLAG} may be given only once"));
+        }
+        if !(8..=64).contains(&token.len())
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err(format!(
+                "{FLAG}: the token must be 8 to 64 letters, digits, '-' or '_'"
+            ));
+        }
+        if !full_sha(&build) {
+            return Err(format!(
+                "{BUILD_FLAG}: give the full 40-character commit SHA"
+            ));
+        }
+        match built {
+            Some(built) if full_sha(built) && built == build => {}
+            Some(built) if full_sha(built) => {
+                return Err(format!(
+                    "{BUILD_FLAG}: this Preview was built from {built}, not {build}"
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "{BUILD_FLAG}: this Preview has no verified build commit; \
+                     build it with ISLE_BUILD_COMMIT set to the checked-out SHA"
+                ));
+            }
+        }
+        // Skip the seed, then every flag must be one that leaves the island alone.
+        let mut i = usize::from(args.first().is_some_and(|a| !a.starts_with("--")));
+        while i < args.len() {
+            let flag = args[i].as_str();
+            let Some(&(_, values)) = ALLOWED_FLAGS.iter().find(|(name, _)| *name == flag) else {
+                return Err(format!(
+                    "{FLAG} runs ordinary Preview only; {flag:?} is not allowed in a session"
+                ));
+            };
+            i += 1 + values;
+        }
+        Ok(Some(Self { token, build }))
+    }
+
+    /// Where this session's captures and log go, inside the ignored `target/`.
+    pub fn folder(&self) -> String {
+        format!("target/playtest/{}", self.token)
+    }
+}
+
+fn full_sha(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A speed: a number from the speed list, 0 to pause, or `"max"`.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum Rate {
+    Number(u32),
+    Name(String),
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelName {
+    News,
+    IslandLife,
+    Chronicle,
+    Chart,
+    Log,
+    Inspector,
+    Finder,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Routine {
+    /// Reset to the opening view, capture it and report the state.
+    Orient,
+    /// Follow the first resident Find lists for the target (a name or an
+    /// activity such as "fishing"), then capture twice as they carry on.
+    FollowAction,
+    /// Open a place the way Find does, let it settle, capture it.
+    InspectPlace,
+    /// Capture a target in the ordinary camera, then in a scripted frame.
+    CompareViews,
+}
+
+/// One command, after the envelope (session, build, id) is checked.
+/// Targets are `resident:N`, `place:N` or words for Find.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Command {
+    State,
+    Routines,
+    Find {
+        query: String,
+    },
+    Inspect {
+        target: String,
+    },
+    Locate {
+        target: String,
+    },
+    Follow {
+        target: String,
+    },
+    Unfollow,
+    Back,
+    Camera {
+        #[serde(default)]
+        aim: Option<[f32; 2]>,
+        #[serde(default)]
+        span: Option<f32>,
+        #[serde(default)]
+        yaw_deg: Option<f32>,
+        #[serde(default)]
+        tilt_deg: Option<f32>,
+        #[serde(default)]
+        reset: bool,
+    },
+    FreeCamera {
+        eye: [f32; 3],
+        target: [f32; 3],
+        fov: f32,
+    },
+    StageFrame {
+        target: String,
+    },
+    OrdinaryCamera,
+    Speed {
+        rate: Rate,
+    },
+    Step,
+    Panel {
+        name: PanelName,
+        open: bool,
+    },
+    Wait {
+        #[serde(default)]
+        minutes: Option<u64>,
+        #[serde(default)]
+        seconds: Option<f32>,
+    },
+    Capture {
+        name: String,
+    },
+    Sequence {
+        name: String,
+        frames: u32,
+        every_seconds: f32,
+    },
+    Routine {
+        name: Routine,
+        #[serde(default)]
+        target: Option<String>,
+    },
+    Leave,
+}
+
+/// Why a line was refused. Nothing in a refused line is applied.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reject {
+    pub id: Value,
+    pub error: &'static str,
+    pub detail: String,
+}
+
+impl Reject {
+    fn new(id: &Value, error: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            id: id.clone(),
+            error,
+            detail: detail.into(),
+        }
+    }
+    pub fn reply(&self) -> Value {
+        json!({"id": self.id, "ok": false, "error": self.error, "detail": self.detail})
+    }
+}
+
+/// Checks one input line against the session and returns its id and the
+/// primitive steps it expands to.
+pub fn parse_line(session: &Session, line: &str) -> Result<(u64, Vec<Command>), Reject> {
+    let none = Value::Null;
+    let mut value: Value =
+        serde_json::from_str(line).map_err(|e| Reject::new(&none, "bad-json", e.to_string()))?;
+    let Some(object) = value.as_object_mut() else {
+        return Err(Reject::new(&none, "bad-json", "expected one JSON object"));
+    };
+    let id_value = object.remove("id").unwrap_or(Value::Null);
+    if object.remove("session").as_ref().and_then(Value::as_str) != Some(session.token.as_str()) {
+        // Don't echo the token back: a wrong one may be another session's.
+        return Err(Reject::new(
+            &id_value,
+            "wrong-session",
+            "this window belongs to another session",
+        ));
+    }
+    if object.remove("build").as_ref().and_then(Value::as_str) != Some(session.build.as_str()) {
+        return Err(Reject::new(
+            &id_value,
+            "wrong-build",
+            format!("this window runs {}", session.build),
+        ));
+    }
+    let Some(id) = id_value.as_u64() else {
+        return Err(Reject::new(
+            &id_value,
+            "bad-id",
+            "id must be a whole number",
+        ));
+    };
+    let name = object.get("do").and_then(Value::as_str).unwrap_or("");
+    if !COMMANDS.contains(&name) {
+        return Err(Reject::new(
+            &id_value,
+            "unknown-command",
+            format!(
+                "{name:?} is not a playtest command; send {{\"do\":\"routines\"}} for the list"
+            ),
+        ));
+    }
+    let command: Command = serde_json::from_value(value)
+        .map_err(|e| Reject::new(&id_value, "bad-arguments", e.to_string()))?;
+    check(&command).map_err(|why| Reject::new(&id_value, "bad-arguments", why))?;
+    Ok((id, expand(command)))
+}
+
+fn check(command: &Command) -> Result<(), String> {
+    fn name_ok(name: &str) -> bool {
+        (1..=40).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    }
+    fn text_ok(text: &str) -> bool {
+        (1..=80).contains(&text.len())
+    }
+    match command {
+        Command::Find { query: t }
+        | Command::Inspect { target: t }
+        | Command::Locate { target: t }
+        | Command::Follow { target: t }
+        | Command::StageFrame { target: t }
+            if !text_ok(t) =>
+        {
+            Err("targets and queries are 1 to 80 characters".into())
+        }
+        Command::Camera {
+            aim,
+            span,
+            yaw_deg,
+            tilt_deg,
+            ..
+        } => {
+            let mut values = aim
+                .iter()
+                .flatten()
+                .chain(span)
+                .chain(yaw_deg)
+                .chain(tilt_deg);
+            if values.any(|v| !v.is_finite()) {
+                return Err("camera values must be finite".into());
+            }
+            if aim.is_some_and(|[x, z]| {
+                x.abs() > free_camera::XZ_LIMIT || z.abs() > free_camera::XZ_LIMIT
+            }) {
+                return Err("aim must be on the map".into());
+            }
+            if span.is_some_and(|s| !(7. ..=45000.).contains(&s)) {
+                return Err("span is 7 to 45000 metres, as the mouse wheel allows".into());
+            }
+            if tilt_deg.is_some_and(|t| !(11.5..=90.).contains(&t)) {
+                return Err("tilt is 11.5 to 90 degrees, as the arrow keys allow".into());
+            }
+            Ok(())
+        }
+        Command::FreeCamera { eye, target, fov } => {
+            let fields = [
+                eye[0].to_string(),
+                eye[1].to_string(),
+                eye[2].to_string(),
+                "at".into(),
+                target[0].to_string(),
+                target[1].to_string(),
+                target[2].to_string(),
+                fov.to_string(),
+            ];
+            let refs: Vec<&str> = fields.iter().map(String::as_str).collect();
+            free_camera::parse(&refs).map(|_| ())
+        }
+        Command::Speed { rate } => rate_value(rate).map(|_| ()),
+        Command::Wait { minutes, seconds } => match (minutes, seconds) {
+            (Some(m), None) if (1..=1440).contains(m) => Ok(()),
+            (None, Some(s)) if (0. ..=WAIT_LIMIT_SECS).contains(s) => Ok(()),
+            _ => Err(format!(
+                "wait takes minutes (1 to 1440 sim minutes) or seconds (0 to {WAIT_LIMIT_SECS})"
+            )),
+        },
+        Command::Capture { name } if !name_ok(name) => {
+            Err("capture names are 1 to 40 lowercase letters, digits or '-'".into())
+        }
+        Command::Sequence {
+            name,
+            frames,
+            every_seconds,
+        } => {
+            if !name_ok(name) {
+                Err("capture names are 1 to 40 lowercase letters, digits or '-'".into())
+            } else if !(2..=12).contains(frames) {
+                Err("a sequence has 2 to 12 frames".into())
+            } else if !(0.2..=5.).contains(every_seconds) {
+                Err("sequence frames are 0.2 to 5 seconds apart".into())
+            } else {
+                Ok(())
+            }
+        }
+        Command::Routine { name, target } => match (name, target) {
+            (Routine::Orient, _) => Ok(()),
+            (_, Some(t)) if text_ok(t) => Ok(()),
+            _ => Err("this routine needs a target of 1 to 80 characters".into()),
+        },
+        _ => Ok(()),
+    }
+}
+
+/// The simulation rate a speed asks for: 0 pauses, `u32::MAX` is Max.
+fn rate_value(rate: &Rate) -> Result<u32, String> {
+    let listed = || SPEED_KEYS.iter().map(|(_, s)| *s);
+    match rate {
+        Rate::Number(0) => Ok(0),
+        Rate::Number(n) if listed().any(|s| s == *n) => Ok(*n),
+        Rate::Name(name) if name == "pause" => Ok(0),
+        Rate::Name(name) if name == "max" => Ok(u32::MAX),
+        _ => Err(format!(
+            "speed is 0, \"pause\", \"max\" or one of {:?}",
+            listed().filter(|s| *s != u32::MAX).collect::<Vec<_>>()
+        )),
+    }
+}
+
+/// Expands a routine into the primitive commands it is made of; any other
+/// command is its own single step.
+pub fn expand(command: Command) -> Vec<Command> {
+    let Command::Routine { name, target } = command else {
+        return vec![command];
+    };
+    let target = target.unwrap_or_default();
+    let capture = |name: &str| Command::Capture { name: name.into() };
+    let settle = |seconds: f32| Command::Wait {
+        minutes: None,
+        seconds: Some(seconds),
+    };
+    match name {
+        Routine::Orient => vec![
+            Command::Unfollow,
+            Command::OrdinaryCamera,
+            Command::Camera {
+                aim: None,
+                span: None,
+                yaw_deg: None,
+                tilt_deg: None,
+                reset: true,
+            },
+            settle(1.),
+            capture("orient"),
+            Command::State,
+        ],
+        Routine::FollowAction => vec![
+            Command::OrdinaryCamera,
+            Command::Follow { target },
+            settle(2.),
+            capture("follow-start"),
+            settle(5.),
+            capture("follow-later"),
+            Command::State,
+        ],
+        Routine::InspectPlace => vec![
+            Command::OrdinaryCamera,
+            Command::Locate {
+                target: target.clone(),
+            },
+            Command::Inspect { target },
+            settle(2.),
+            capture("place"),
+            Command::State,
+        ],
+        Routine::CompareViews => vec![
+            Command::OrdinaryCamera,
+            Command::Locate {
+                target: target.clone(),
+            },
+            settle(2.),
+            capture("compare-ordinary"),
+            Command::StageFrame { target },
+            settle(1.),
+            capture("compare-scripted"),
+            Command::OrdinaryCamera,
+            Command::State,
+        ],
+    }
+}
+
+/// The routine list sent for `{"do":"routines"}`.
+pub fn catalog() -> Value {
+    json!([
+        {"name": "orient", "target": false,
+         "does": "unfollow, reset to the opening view, capture it, report state"},
+        {"name": "follow-action", "target": true,
+         "does": "follow the first resident Find lists for a name or activity, capture twice 5 s apart"},
+        {"name": "inspect-place", "target": true,
+         "does": "open a place as Find does, let it settle, capture it"},
+        {"name": "compare-views", "target": true,
+         "does": "capture a target in the ordinary camera, then in a staged frame, then return"},
+    ])
+}
+
+/// What kind of action a step is, for the record.
+pub fn origin(command: &Command) -> &'static str {
+    match command {
+        Command::FreeCamera { .. } | Command::StageFrame { .. } => "staged",
+        Command::State
+        | Command::Routines
+        | Command::Find { .. }
+        | Command::Wait { .. }
+        | Command::Capture { .. }
+        | Command::Sequence { .. } => "observe",
+        Command::Leave => "session",
+        _ => "ordinary",
+    }
+}
+
+fn name(command: &Command) -> &'static str {
+    match command {
+        Command::State => "state",
+        Command::Routines => "routines",
+        Command::Find { .. } => "find",
+        Command::Inspect { .. } => "inspect",
+        Command::Locate { .. } => "locate",
+        Command::Follow { .. } => "follow",
+        Command::Unfollow => "unfollow",
+        Command::Back => "back",
+        Command::Camera { .. } => "camera",
+        Command::FreeCamera { .. } => "free-camera",
+        Command::StageFrame { .. } => "stage-frame",
+        Command::OrdinaryCamera => "ordinary-camera",
+        Command::Speed { .. } => "speed",
+        Command::Step => "step",
+        Command::Panel { .. } => "panel",
+        Command::Wait { .. } => "wait",
+        Command::Capture { .. } => "capture",
+        Command::Sequence { .. } => "sequence",
+        Command::Routine { .. } => "routine",
+        Command::Leave => "leave",
+    }
+}
+
+/// A scripted free-camera frame set by a session. The ordinary camera keeps
+/// its own state underneath and comes back on `ordinary-camera`.
+#[derive(Resource, Clone, Copy)]
+pub struct Staged(pub free_camera::Pose);
+
+struct Job {
+    id: u64,
+    steps: VecDeque<Command>,
+    results: Vec<Value>,
+}
+
+#[derive(Clone, Copy)]
+enum Hold {
+    /// Until this real time, in seconds.
+    Until(f64),
+    /// Until the sim reaches this minute, or the real deadline passes.
+    Minute(u64, f64),
+}
+
+/// The running session: its input, the command in progress and the record.
+#[derive(Resource)]
+pub struct Link {
+    session: Session,
+    input: Mutex<mpsc::Receiver<Option<String>>>,
+    queue: VecDeque<Result<(u64, Vec<Command>), Reject>>,
+    job: Option<Job>,
+    hold: Option<Hold>,
+    leaving: Option<f64>,
+    announced: bool,
+    view: u64,
+    shots: u32,
+    /// The ordinary lens, kept while a staged frame swaps in a perspective one.
+    lens: Option<Projection>,
+}
+
+impl Link {
+    /// Starts the stdin reader and the session's lifetime limit.
+    pub fn start(session: Session) -> Self {
+        let (send, input) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                let Ok(line) = line else { break };
+                if send.send(Some(line)).is_err() {
+                    return;
+                }
+            }
+            // The harness closed its end: leave as if it had asked.
+            let _ = send.send(None);
+        });
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(SESSION_LIMIT_SECS));
+            eprintln!("Playtest session ran past {SESSION_LIMIT_SECS} seconds; ending it.");
+            std::process::exit(2);
+        });
+        let _ = std::fs::create_dir_all(session.folder());
+        Self {
+            session,
+            input: Mutex::new(input),
+            queue: VecDeque::new(),
+            job: None,
+            hold: None,
+            leaving: None,
+            announced: false,
+            view: 0,
+            shots: 0,
+            lens: None,
+        }
+    }
+
+    fn send(&self, reply: &Value) {
+        let text = reply.to_string();
+        println!("{REPLY_PREFIX}{text}");
+        let _ = std::io::stdout().flush();
+        if let Ok(mut log) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(format!("{}/session.jsonl", self.session.folder()))
+        {
+            let _ = writeln!(log, "{text}");
+        }
+    }
+}
+
+/// Stable ID text for a target.
+fn target_id(target: Target) -> String {
+    match target {
+        Target::Resident(id) => format!("resident:{id}"),
+        Target::Place(id) => format!("place:{id}"),
+    }
+}
+
+/// Reads `resident:N`, `place:N`, or words Find would match.
+fn resolve(feed: &Feed, text: &str) -> Result<Target, String> {
+    let people = feed.data.people.len().min(feed.view.poses.len());
+    let number = |rest: &str| rest.parse::<usize>().ok();
+    if let Some(id) = text.strip_prefix("resident:").and_then(number) {
+        return (id < people)
+            .then_some(Target::Resident(id))
+            .ok_or_else(|| format!("no resident {id}"));
+    }
+    if let Some(id) = text.strip_prefix("place:").and_then(number) {
+        return (id < feed.data.rooms.len())
+            .then_some(Target::Place(id))
+            .ok_or_else(|| format!("no place {id}"));
+    }
+    crate::finder::first_match(feed, text).ok_or_else(|| format!("Find has nothing for {text:?}"))
+}
+
+fn where_is(feed: &Feed, target: Target) -> Vec3 {
+    match target {
+        Target::Resident(id) => crate::location(feed, id),
+        Target::Place(id) => crate::scene::center(&feed.data.rooms[id]),
+    }
+}
+
+fn round(v: f32) -> f64 {
+    ((v as f64) * 100.).round() / 100.
+}
+
+fn resident_brief(feed: &Feed, id: usize) -> Value {
+    let Some(pose) = feed.view.poses.get(id) else {
+        return Value::Null;
+    };
+    let doing =
+        panel::transit_activity(feed, id).unwrap_or_else(|| panel::finder_activity(pose.act));
+    json!({
+        "id": format!("resident:{id}"),
+        "name": feed.data.people[id].name,
+        "doing": doing,
+        "place": format!("place:{}", pose.room),
+        "place_name": feed.data.rooms[pose.room].name,
+    })
+}
+
+/// Compact game state with stable IDs.
+fn state(
+    link: &Link,
+    feed: &Feed,
+    v: &View,
+    watch: &Watch,
+    staged: Option<&Staged>,
+    eye: Vec3,
+) -> Value {
+    let speed = match feed.view.speed {
+        0 => json!("paused"),
+        u32::MAX => json!("max"),
+        n => json!(n),
+    };
+    let camera = match staged {
+        Some(Staged(pose)) => json!({
+            "framing": "scripted",
+            "eye": [round(pose.eye.x), round(pose.eye.y), round(pose.eye.z)],
+            "target": [round(pose.target.x), round(pose.target.y), round(pose.target.z)],
+            "yaw_deg": round(pose.yaw_deg()), "pitch_deg": round(pose.pitch_deg()),
+            "fov_deg": round(pose.fov_deg),
+        }),
+        None => json!({
+            "framing": "ordinary",
+            "aim": [round(v.aim.x), round(v.aim.z)],
+            "span": round(v.zoom),
+            "yaw_deg": round(v.yaw.to_degrees()),
+            "tilt_deg": round(v.tilt.to_degrees()),
+            "eye": [round(eye.x), round(eye.y), round(eye.z)],
+        }),
+    };
+    json!({
+        "session": link.session.token,
+        "build": link.session.build,
+        "seed": feed.seed,
+        "minute": feed.view.minute,
+        "clock": panel::calendar(feed.view.minute),
+        "speed": speed,
+        "view": format!("view:{}", link.view),
+        "camera": camera,
+        "following": v.follow.then(|| format!("resident:{}", v.selected)),
+        "selected": resident_brief(feed, v.selected),
+        "room": v.room.map(|r| json!({"id": format!("place:{r}"), "name": feed.data.rooms[r].name})),
+        "panels": {
+            "news": watch.news, "island_life": watch.island_life.open,
+            "chronicle": watch.chronicle.open, "chart": v.atlas, "log": v.history,
+            "inspector": v.inspect, "finder": v.finder.open,
+        },
+        "auto_camera": watch.auto,
+        // Launch flags that stage scenes are refused and no command writes to
+        // the simulation, so what residents do here is always their own choice.
+        "behavior": "natural",
+    })
+}
+
+/// Runs queued commands, one step at a time, after `control` has moved the
+/// camera for this frame.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn drive(
+    mut link: ResMut<Link>,
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut v: ResMut<View>,
+    mut watch: ResMut<Watch>,
+    real: Res<Time<Real>>,
+    staged: Option<Res<Staged>>,
+    cam: Single<(&Transform, &mut Projection), With<pip::MainCam>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let now = real.elapsed_secs_f64();
+    let (link, v, watch) = (&mut *link, &mut *v, &mut *watch);
+    let (camera, mut lens) = cam.into_inner();
+    let mut staged = staged.map(|s| *s);
+    if let Some(at) = link.leaving {
+        // Give the last screenshots a moment to reach the disk.
+        if now >= at {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+    if !link.announced {
+        link.announced = true;
+        let s = state(link, &feed, v, watch, staged.as_ref(), camera.translation);
+        link.send(&json!({"ready": true, "routines": catalog(), "state": s}));
+    }
+    // Read every line that has arrived.
+    let mut lines = Vec::new();
+    let mut closed = false;
+    if let Ok(input) = link.input.lock() {
+        while let Ok(line) = input.try_recv() {
+            match line {
+                Some(line) => lines.push(line),
+                None => closed = true,
+            }
+        }
+    }
+    for line in lines {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let parsed = parse_line(&link.session, &line);
+        if link.queue.len() >= QUEUE_LIMIT {
+            let id = parsed.as_ref().map_or(Value::Null, |(id, _)| json!(id));
+            link.send(&Reject::new(&id, "busy", "too many commands waiting").reply());
+            continue;
+        }
+        link.queue.push_back(parsed);
+    }
+    if closed {
+        link.queue.push_back(Ok((0, vec![Command::Leave])));
+    }
+    let mut moved_now = false;
+    loop {
+        if link.job.is_none() {
+            match link.queue.pop_front() {
+                None => return,
+                Some(Err(reject)) => {
+                    link.send(&reject.reply());
+                    continue;
+                }
+                Some(Ok((id, steps))) => {
+                    link.job = Some(Job {
+                        id,
+                        steps: steps.into(),
+                        results: Vec::new(),
+                    })
+                }
+            }
+        }
+        // A wait in progress holds the rest of its command.
+        match link.hold {
+            Some(Hold::Until(at)) if now < at => return,
+            Some(Hold::Minute(minute, deadline)) if feed.view.minute < minute => {
+                if now < deadline {
+                    return;
+                }
+                link.hold = None;
+                finish(
+                    link,
+                    &feed,
+                    v,
+                    watch,
+                    staged.as_ref(),
+                    camera.translation,
+                    Some(format!("timed out before minute {minute}")),
+                );
+                continue;
+            }
+            _ => link.hold = None,
+        }
+        // A capture right after a camera change would save this frame, which
+        // was drawn from the old camera; take it on the next frame instead.
+        if moved_now
+            && link
+                .job
+                .as_ref()
+                .is_some_and(|job| matches!(job.steps.front(), Some(Command::Capture { .. })))
+        {
+            return;
+        }
+        let Some(step) = link.job.as_mut().and_then(|job| job.steps.pop_front()) else {
+            finish(
+                link,
+                &feed,
+                v,
+                watch,
+                staged.as_ref(),
+                camera.translation,
+                None,
+            );
+            continue;
+        };
+        let outcome = run(
+            link,
+            &mut commands,
+            &feed,
+            v,
+            watch,
+            &mut staged,
+            &mut lens,
+            camera.translation,
+            now,
+            &step,
+        );
+        if outcome.is_ok() && matches!(origin(&step), "ordinary" | "staged") {
+            moved_now = true;
+        }
+        let mut record = json!({"do": name(&step), "origin": origin(&step)});
+        match outcome {
+            Ok(Value::Null) => {}
+            Ok(detail) => record["result"] = detail,
+            Err(why) => {
+                record["error"] = json!(why);
+                if let Some(job) = link.job.as_mut() {
+                    job.results.push(record);
+                }
+                // A failed step ends its command; later steps would act on
+                // a view the harness did not ask for.
+                finish(
+                    link,
+                    &feed,
+                    v,
+                    watch,
+                    staged.as_ref(),
+                    camera.translation,
+                    Some(format!("{} failed", name(&step))),
+                );
+                continue;
+            }
+        }
+        if let Some(job) = link.job.as_mut() {
+            job.results.push(record);
+        }
+        if matches!(step, Command::Leave) {
+            finish(
+                link,
+                &feed,
+                v,
+                watch,
+                staged.as_ref(),
+                camera.translation,
+                None,
+            );
+            link.leaving = Some(now + 1.);
+            return;
+        }
+    }
+}
+
+fn finish(
+    link: &mut Link,
+    feed: &Feed,
+    v: &View,
+    watch: &Watch,
+    staged: Option<&Staged>,
+    eye: Vec3,
+    failed: Option<String>,
+) {
+    let Some(job) = link.job.take() else { return };
+    let mut reply = json!({
+        "id": job.id,
+        "ok": failed.is_none(),
+        "steps": job.results,
+        "state": state(link, feed, v, watch, staged, eye),
+    });
+    if let Some(why) = failed {
+        reply["error"] = json!("step-failed");
+        reply["detail"] = json!(why);
+    }
+    link.send(&reply);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run(
+    link: &mut Link,
+    commands: &mut Commands,
+    feed: &Feed,
+    v: &mut View,
+    watch: &mut Watch,
+    staged: &mut Option<Staged>,
+    lens: &mut Projection,
+    eye: Vec3,
+    now: f64,
+    step: &Command,
+) -> Result<Value, String> {
+    use navigation::{Destination, Source};
+    let mut moved = true;
+    let result = match step {
+        Command::State => {
+            moved = false;
+            Ok(state(link, feed, v, watch, staged.as_ref(), eye))
+        }
+        Command::Routines => {
+            moved = false;
+            Ok(json!({"routines": catalog(), "commands": COMMANDS}))
+        }
+        Command::Find { query } => {
+            moved = false;
+            let rows = crate::finder::search(feed, query, 5);
+            Ok(json!(rows
+                .into_iter()
+                .map(|(t, name, detail)| json!({"id": target_id(t), "name": name, "detail": detail}))
+                .collect::<Vec<_>>()))
+        }
+        Command::Inspect { target } => {
+            let t = resolve(feed, target)?;
+            navigation::go(v, feed, watch, Destination::Inspect(t), Source::Scene);
+            Ok(json!({"target": target_id(t)}))
+        }
+        Command::Locate { target } => {
+            let t = resolve(feed, target)?;
+            let to = match t {
+                Target::Resident(id) => Destination::LocateResident(id),
+                Target::Place(id) => Destination::Room(id, 52.),
+            };
+            navigation::go(v, feed, watch, to, Source::Scene);
+            Ok(json!({"target": target_id(t)}))
+        }
+        Command::Follow { target } => match resolve(feed, target)? {
+            Target::Resident(id) => {
+                navigation::go(v, feed, watch, Destination::Follow(id, None), Source::Scene);
+                if !v.follow {
+                    return Err(format!("resident:{id} is not on the island to follow"));
+                }
+                Ok(resident_brief(feed, id))
+            }
+            Target::Place(id) => Err(format!("place:{id} is a place; follow takes a resident")),
+        },
+        Command::Unfollow => {
+            // The same as Escape.
+            v.inspect = false;
+            v.peek = None;
+            v.ferry = None;
+            v.room = None;
+            v.follow = false;
+            Ok(Value::Null)
+        }
+        Command::Back => {
+            if !navigation::back(v, feed, watch) {
+                return Err("there is no earlier view".into());
+            }
+            Ok(Value::Null)
+        }
+        Command::Camera {
+            aim,
+            span,
+            yaw_deg,
+            tilt_deg,
+            reset,
+        } => {
+            navigation::change_camera(v, |v| {
+                if *reset {
+                    v.reset_camera();
+                }
+                if let Some([x, z]) = aim {
+                    v.follow = false;
+                    v.aim = Vec3::new(*x, 0., *z);
+                }
+                if let Some(span) = span {
+                    v.zoom = *span;
+                }
+                if let Some(yaw) = yaw_deg {
+                    v.yaw = yaw.to_radians();
+                }
+                if let Some(tilt) = tilt_deg {
+                    v.tilt = tilt.to_radians().clamp(0.2, 1.57);
+                }
+            });
+            watch.auto = false;
+            Ok(Value::Null)
+        }
+        Command::FreeCamera { eye, target, fov } => {
+            let fields = [
+                eye[0].to_string(),
+                eye[1].to_string(),
+                eye[2].to_string(),
+                "at".into(),
+                target[0].to_string(),
+                target[1].to_string(),
+                target[2].to_string(),
+                fov.to_string(),
+            ];
+            let refs: Vec<&str> = fields.iter().map(String::as_str).collect();
+            let pose = free_camera::parse(&refs)?;
+            stage(link, commands, feed, staged, lens, pose)
+        }
+        Command::StageFrame { target } => {
+            let t = resolve(feed, target)?;
+            let at = where_is(feed, t);
+            // Stand back along the ordinary camera's heading, a little above
+            // head height, so the staged frame shows the same side.
+            let back = Quat::from_rotation_y(v.yaw) * Vec3::new(0., 0., 1.);
+            let distance = if matches!(t, Target::Place(_)) {
+                24.
+            } else {
+                9.
+            };
+            let eye = at + back * distance + Vec3::Y * (distance * 0.35 + 1.6);
+            let aim = at + Vec3::Y * 1.2;
+            let fields = [
+                eye.x.to_string(),
+                eye.y.to_string(),
+                eye.z.to_string(),
+                "at".into(),
+                aim.x.to_string(),
+                aim.y.to_string(),
+                aim.z.to_string(),
+                "50".into(),
+            ];
+            let refs: Vec<&str> = fields.iter().map(String::as_str).collect();
+            let pose = free_camera::parse(&refs)?;
+            stage(link, commands, feed, staged, lens, pose).map(|mut r| {
+                r["target"] = json!(target_id(t));
+                r
+            })
+        }
+        Command::OrdinaryCamera => {
+            if staged.take().is_some() {
+                commands.remove_resource::<Staged>();
+                if let Some(ordinary) = link.lens.take() {
+                    *lens = ordinary;
+                }
+            } else {
+                moved = false;
+            }
+            Ok(Value::Null)
+        }
+        Command::Speed { rate } => {
+            let rate = rate_value(rate)?;
+            feed.input
+                .try_send(Cmd::Rate(rate))
+                .map_err(|_| "the simulation is busy; try again".to_string())?;
+            moved = false;
+            let asked = if rate == u32::MAX {
+                json!("max")
+            } else {
+                json!(rate)
+            };
+            Ok(json!({ "asked": asked }))
+        }
+        Command::Step => {
+            moved = false;
+            if feed.view.speed != 0 {
+                return Err("step works only while paused".into());
+            }
+            feed.input
+                .try_send(Cmd::Step)
+                .map_err(|_| "the simulation is busy; try again".to_string())?;
+            Ok(Value::Null)
+        }
+        Command::Panel { name, open } => {
+            let open = *open;
+            match name {
+                PanelName::Chart => {
+                    if v.atlas != open {
+                        panel::toggle_overview(v, feed, watch);
+                    }
+                }
+                PanelName::Finder if open => crate::finder::open(v),
+                _ => navigation::jump(v, watch, |v, watch| match name {
+                    PanelName::News => watch.news = open,
+                    PanelName::IslandLife => watch.island_life.open = open,
+                    PanelName::Chronicle => watch.chronicle.open = open,
+                    PanelName::Log => v.history = open,
+                    PanelName::Inspector => v.inspect = open,
+                    PanelName::Finder => v.finder.open = false,
+                    PanelName::Chart => {}
+                }),
+            }
+            Ok(Value::Null)
+        }
+        Command::Wait { minutes, seconds } => {
+            moved = false;
+            if let Some(m) = minutes {
+                if feed.view.speed == 0 {
+                    return Err(
+                        "the island is paused; set a speed before waiting for minutes".into(),
+                    );
+                }
+                link.hold = Some(Hold::Minute(
+                    feed.view.minute + m,
+                    now + WAIT_LIMIT_SECS as f64,
+                ));
+            } else {
+                link.hold = Some(Hold::Until(now + seconds.unwrap_or(0.) as f64));
+            }
+            Ok(json!({"from_minute": feed.view.minute}))
+        }
+        Command::Capture { name } => {
+            moved = false;
+            Ok(shoot(link, commands, feed, v, staged.as_ref(), eye, name))
+        }
+        Command::Sequence {
+            name,
+            frames,
+            every_seconds,
+        } => {
+            moved = false;
+            // Unroll into captures with waits between them, ahead of the
+            // rest of this command: the first frame is taken straight away.
+            let mut unrolled = Vec::new();
+            for n in 0..*frames {
+                if n > 0 {
+                    unrolled.push(Command::Wait {
+                        minutes: None,
+                        seconds: Some(*every_seconds),
+                    });
+                }
+                unrolled.push(Command::Capture {
+                    name: format!("{name}-{n:02}"),
+                });
+            }
+            if let Some(job) = link.job.as_mut() {
+                for step in unrolled.into_iter().rev() {
+                    job.steps.push_front(step);
+                }
+            }
+            Ok(json!({"frames": frames, "every_seconds": every_seconds}))
+        }
+        Command::Routine { .. } => Err("routines are expanded when read".into()),
+        Command::Leave => {
+            moved = false;
+            Ok(json!({"shots": link.shots}))
+        }
+    };
+    if moved && result.is_ok() {
+        link.view += 1;
+    }
+    result
+}
+
+fn stage(
+    link: &mut Link,
+    commands: &mut Commands,
+    feed: &Feed,
+    staged: &mut Option<Staged>,
+    lens: &mut Projection,
+    pose: free_camera::Pose,
+) -> Result<Value, String> {
+    let ground = crate::terrain::surface(&feed.ground, pose.eye.x as f64, pose.eye.z as f64) as f32;
+    if pose.eye.y < ground + free_camera::MIN_CLEARANCE {
+        return Err(format!(
+            "the eye would be under the ground ({ground:.2} m) there"
+        ));
+    }
+    if link.lens.is_none() {
+        link.lens = Some(lens.clone());
+    }
+    *lens = pose.projection();
+    *staged = Some(Staged(pose));
+    commands.insert_resource(Staged(pose));
+    Ok(pose.report(feed.seed, feed.view.minute, Some(ground)))
+}
+
+fn shoot(
+    link: &mut Link,
+    commands: &mut Commands,
+    feed: &Feed,
+    v: &View,
+    staged: Option<&Staged>,
+    eye: Vec3,
+    name: &str,
+) -> Value {
+    link.shots += 1;
+    let file = format!("{}/{:03}-{name}.png", link.session.folder(), link.shots);
+    commands
+        .spawn(Screenshot::primary_window())
+        .observe(save_to_disk(file.clone()));
+    let framing = if staged.is_some() {
+        "scripted"
+    } else {
+        "ordinary"
+    };
+    json!({
+        "file": file,
+        "view": format!("view:{}", link.view),
+        "framing": framing,
+        "behavior": "natural",
+        "build": link.session.build,
+        "minute": feed.view.minute,
+        "clock": panel::calendar(feed.view.minute),
+        "following": v.follow.then(|| format!("resident:{}", v.selected)),
+        "selected": resident_brief(feed, v.selected),
+        "eye": [round(eye.x), round(eye.y), round(eye.z)],
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    fn args(text: &str) -> Vec<String> {
+        text.split_whitespace().map(String::from).collect()
+    }
+
+    fn session() -> Session {
+        Session {
+            token: "fixture-1".into(),
+            build: SHA.into(),
+        }
+    }
+
+    fn line(body: &str) -> String {
+        format!(r#"{{"session":"fixture-1","build":"{SHA}","id":7,{body}}}"#)
+    }
+
+    #[test]
+    fn playtest_normal_preview_has_no_session() {
+        assert_eq!(
+            Session::from_args(&args("42 --minute 900"), Some(SHA)),
+            Ok(None)
+        );
+        assert_eq!(Session::from_args(&[], None), Ok(None));
+    }
+
+    #[test]
+    fn playtest_session_binds_to_the_built_commit() {
+        let text = format!("42 --minute 900 --playtest fixture-1 --playtest-build {SHA}");
+        assert_eq!(
+            Session::from_args(&args(&text), Some(SHA)),
+            Ok(Some(session()))
+        );
+        // An unverified or different build refuses to start a session.
+        assert!(Session::from_args(&args(&text), None).is_err());
+        let other = "f".repeat(40);
+        assert!(Session::from_args(&args(&text), Some(other.as_str())).is_err());
+        // Both flags or neither; short tokens and short SHAs are refused.
+        assert!(Session::from_args(&args("--playtest fixture-1"), Some(SHA)).is_err());
+        assert!(
+            Session::from_args(
+                &args(&format!("--playtest x --playtest-build {SHA}")),
+                Some(SHA)
+            )
+            .is_err()
+        );
+        assert!(
+            Session::from_args(
+                &args("--playtest fixture-1 --playtest-build 0123"),
+                Some("0123")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn playtest_session_refuses_staged_scene_flags() {
+        for flag in [
+            "--construction ready",
+            "--capture-harbor",
+            "--boat-assist",
+            "--scenario x.json",
+        ] {
+            let text = format!("42 --playtest fixture-1 --playtest-build {SHA} {flag}");
+            assert!(
+                Session::from_args(&args(&text), Some(SHA)).is_err(),
+                "allowed {flag}"
+            );
+        }
+        let ok = format!(
+            "7 --window-size 1280 800 --playtest fixture-1 --playtest-build {SHA} --watch-mode"
+        );
+        assert!(Session::from_args(&args(&ok), Some(SHA)).unwrap().is_some());
+    }
+
+    #[test]
+    fn playtest_lines_are_bound_to_session_and_build() {
+        let s = session();
+        let (id, steps) = parse_line(&s, &line(r#""do":"follow","target":"fishing""#)).unwrap();
+        assert_eq!(id, 7);
+        assert_eq!(
+            steps,
+            vec![Command::Follow {
+                target: "fishing".into()
+            }]
+        );
+
+        let wrong = format!(r#"{{"session":"someone-else","build":"{SHA}","id":1,"do":"state"}}"#);
+        let reject = parse_line(&s, &wrong).unwrap_err();
+        assert_eq!(reject.error, "wrong-session");
+        assert!(!reject.reply().to_string().contains("someone-else"));
+
+        let stale = r#"{"session":"fixture-1","build":"ffffffffffffffffffffffffffffffffffffffff","id":1,"do":"state"}"#;
+        assert_eq!(parse_line(&s, stale).unwrap_err().error, "wrong-build");
+        assert_eq!(parse_line(&s, "not json").unwrap_err().error, "bad-json");
+        assert_eq!(
+            parse_line(&s, &line(r#""do":"shell","cmd":"ls""#))
+                .unwrap_err()
+                .error,
+            "unknown-command"
+        );
+        // Known commands refuse fields they don't take.
+        assert_eq!(
+            parse_line(&s, &line(r#""do":"capture","name":"a","path":"/etc""#))
+                .unwrap_err()
+                .error,
+            "bad-arguments"
+        );
+    }
+
+    #[test]
+    fn playtest_arguments_stay_within_ordinary_limits() {
+        let s = session();
+        let bad = [
+            r#""do":"capture","name":"../escape""#,
+            r#""do":"speed","rate":7"#,
+            r#""do":"camera","span":2"#,
+            r#""do":"camera","tilt_deg":5"#,
+            r#""do":"wait","seconds":600"#,
+            r#""do":"wait""#,
+            r#""do":"sequence","name":"walk","frames":40,"every_seconds":1"#,
+            r#""do":"free-camera","eye":[0,2,0],"target":[0,2,0],"fov":50"#,
+            r#""do":"routine","name":"follow-action""#,
+        ];
+        for body in bad {
+            assert_eq!(
+                parse_line(&s, &line(body)).unwrap_err().error,
+                "bad-arguments",
+                "accepted {body}"
+            );
+        }
+        for body in [
+            r#""do":"speed","rate":"pause""#,
+            r#""do":"speed","rate":"max""#,
+            r#""do":"speed","rate":50"#,
+            r#""do":"panel","name":"island-life","open":true"#,
+            r#""do":"camera","aim":[86,347],"span":120,"yaw_deg":-30,"tilt_deg":40"#,
+        ] {
+            assert!(parse_line(&s, &line(body)).is_ok(), "refused {body}");
+        }
+    }
+
+    #[test]
+    fn playtest_routines_expand_to_labelled_primitives() {
+        let s = session();
+        let (_, steps) = parse_line(
+            &s,
+            &line(r#""do":"routine","name":"compare-views","target":"place:3""#),
+        )
+        .unwrap();
+        let origins: Vec<_> = steps.iter().map(origin).collect();
+        assert!(origins.contains(&"staged"));
+        assert!(origins.contains(&"ordinary"));
+        let captures = steps
+            .iter()
+            .filter(|s| matches!(s, Command::Capture { .. }))
+            .count();
+        assert_eq!(captures, 2);
+        // The staged frame is always undone before the routine ends.
+        let last_stage = steps
+            .iter()
+            .rposition(|s| matches!(s, Command::StageFrame { .. }))
+            .unwrap();
+        assert!(steps[last_stage..].contains(&Command::OrdinaryCamera));
+        // Every routine in the catalog parses.
+        for routine in catalog().as_array().unwrap() {
+            let body = format!(
+                r#""do":"routine","name":{},"target":"fishing""#,
+                routine["name"]
+            );
+            assert!(parse_line(&s, &line(&body)).is_ok(), "{body}");
+        }
+    }
+
+    #[test]
+    fn playtest_targets_resolve_to_stable_ids() {
+        let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 480);
+        assert_eq!(resolve(&feed, "resident:0"), Ok(Target::Resident(0)));
+        assert_eq!(resolve(&feed, "place:1"), Ok(Target::Place(1)));
+        assert!(resolve(&feed, "resident:99999").is_err());
+        let market = feed
+            .data
+            .rooms
+            .iter()
+            .position(|room| room.key == "bay-market")
+            .unwrap();
+        let name = feed.data.rooms[market].name.clone();
+        // Words go through Find; an exact place name finds that place (or a
+        // place of the same name in another settlement).
+        match resolve(&feed, &name).unwrap() {
+            Target::Place(id) => assert_eq!(feed.data.rooms[id].name, name),
+            other => panic!("{name} found {other:?}"),
+        }
+        assert_eq!(target_id(Target::Place(market)), format!("place:{market}"));
+        assert!(resolve(&feed, "zzzz-no-such-thing").is_err());
+    }
+}

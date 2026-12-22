@@ -199,6 +199,13 @@ Capture flags (save a PNG under target/ and exit):
     --chronicle-search WORDS open the history search for WORDS instead
     --chronicle-trace        with --chronicle-search, open the newest match's causes
 
+Playtest flags (drive this window from a harness; ordinary Preview only):
+  --playtest TOKEN           read JSON commands on stdin bound to TOKEN (8-64 letters, digits,
+                             - or _); replies start with \"Playtest: \"; captures and the
+                             session log go to target/playtest/TOKEN/
+    --playtest-build SHA     required: the full commit this binary was built from
+                             (ISLE_BUILD_COMMIT); scene and capture flags are refused
+
 Benchmark flags (measure, save target/frame-bench-rN.json and exit; use a release build):
   --frame-bench              warm the harbour, then time frames paused, at 20x and at Max
     --frame-bench-matrix     also the crowded cafe, the whole island and Follow+News
@@ -295,6 +302,7 @@ mod tests {
             include_str!("water.rs"),
             include_str!("streams.rs"),
             include_str!("frame_bench.rs"),
+            include_str!("playtest.rs"),
         ];
         let mut flags = Vec::new();
         for src in sources {

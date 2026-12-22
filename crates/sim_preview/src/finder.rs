@@ -233,6 +233,20 @@ pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
     }
 }
 
+/// The first `limit` live results for `query` as (target, name, detail), the
+/// same rows and order the Find window lists. Stored objects are left out
+/// because they have no live target of their own.
+pub(crate) fn search(feed: &Feed, query: &str, limit: usize) -> Vec<(Target, String, String)> {
+    matches(feed, query)
+        .into_iter()
+        .filter_map(|row| match row.target {
+            ResultTarget::Live(target) => Some((target, row.name.to_string(), row.detail)),
+            ResultTarget::Object(_) => None,
+        })
+        .take(limit)
+        .collect()
+}
+
 pub(crate) fn open(v: &mut View) {
     v.finder.open = true;
     v.finder.focus = true;

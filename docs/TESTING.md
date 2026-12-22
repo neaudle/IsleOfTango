@@ -90,6 +90,12 @@ and report it as pending, not as a failed assertion.
 In the handoff, name the check or scene and say whether it passed, failed,
 or is still pending.
 
+## Playtest an isolated Preview window
+
+`python scripts/playtest-session.py` builds Preview with `ISLE_BUILD_COMMIT` set to the checked-out commit, opens its own window with `--playtest TOKEN --playtest-build SHA`, and drives it with JSON commands on standard input: find a place, follow a resident, change the speed, compare an ordinary and a scripted frame, then leave. It also checks that a wrong session, a wrong build and an unknown command are refused. The commands and routines are listed at the top of `crates/sim_preview/src/playtest.rs`.
+
+The window only takes commands that carry its own token and the exact build it was compiled from. A normal Preview never reads them. A session refuses scene and capture flags and has no command that changes the simulation, so the residents' behaviour is always their own. Each reply marks a step `ordinary` (a viewer could do the same), `staged` (a scripted free-camera frame) or `observe`. Captures, `session.jsonl` and `proof.json` stay under the ignored `target/playtest/TOKEN/`.
+
 ## Native Preview check for navigation and parcel rounds
 
 Use the standard island with seed 42 on the published commit under review.
