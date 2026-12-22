@@ -284,13 +284,17 @@ impl Sim {
             return;
         }
         let now = self.s.clock.now;
-        if !self.s.flash_floods.disabled
-            && self.open_flash_flood().is_none()
-            && let Some(spell) = self.flooding_gales(now).find(|s| {
+        // Find the spell in its own statement so the gale iterator's borrow
+        // of `self` ends before the flood mutates the world.
+        let rising = if !self.s.flash_floods.disabled && self.open_flash_flood().is_none() {
+            self.flooding_gales(now).find(|s| {
                 (s.starts + RUNOFF_LAG..s.ends + RECESSION).contains(&now)
                     && !self.s.flash_floods.incidents.iter().any(|f| f.spell == *s)
             })
-        {
+        } else {
+            None
+        };
+        if let Some(spell) = rising {
             self.flood_rises(spell);
         }
         let Some(k) = self.s.flash_floods.incidents.len().checked_sub(1) else {
