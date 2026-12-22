@@ -111,48 +111,65 @@ impl Sim {
     }
 
     /// Take stackable goods out of a home's larder and cupboard.
-    pub(super) fn use_stores(&mut self, home: Id, item: Id, mut count: usize) -> bool {
+    pub(super) fn use_stores(&mut self, home: Id, item: Id, count: usize) -> bool {
+        self.draw_stores(home, item, count).is_some()
+    }
+
+    fn draw_stores(&mut self, home: Id, item: Id, mut count: usize) -> Option<Vec<causes::Cause>> {
         if self.stores_of(home, item) < count {
-            return false;
+            return None;
         }
+        let mut sources = Vec::new();
         for c in [self.larder(home), self.cupboard(home)]
             .into_iter()
             .flatten()
         {
             let have = self.fresh_in(c, item).min(count);
+            self.sync_lots(c, self.s.clock.now);
             self.s.container_inventory[c][item].count -= have;
             count -= have;
-            self.sync_lots(c, self.s.clock.now);
+            sources.extend(self.sync_lots(c, self.s.clock.now));
         }
-        true
+        Some(sources)
     }
 
     /// Put stackable goods in the larder (food) or the cupboard (stores) of a
     /// home, as far as there is room. Returns the units that did not fit.
     pub(super) fn stow_stores(&mut self, home: Id, item: Id, count: usize) -> usize {
+        let (left, placed) = self.place_stores(home, item, count);
+        for (container, _) in placed {
+            self.sync_lots(container, self.s.clock.now);
+        }
+        left
+    }
+
+    /// Place the goods and let the caller reconcile the new lots with their source.
+    pub(super) fn place_stores(
+        &mut self,
+        home: Id,
+        item: Id,
+        count: usize,
+    ) -> (usize, Vec<(Id, usize)>) {
         let cat = self.s.data.items[item].category.clone();
         let order = if cat == "supply" {
             [self.cupboard(home), self.larder(home)]
         } else {
             [self.larder(home), self.cupboard(home)]
         };
-        // Settle the larder's batches before and after, so what goes in now
-        // is dated now and ages on its own (`freshness.rs`).
-        let now = self.s.clock.now;
-        if let Some(l) = self.larder(home) {
-            self.sync_lots(l, now);
-        }
         let mut left = count;
+        let mut placed = Vec::new();
         for c in order.into_iter().flatten() {
+            self.sync_lots(c, self.s.clock.now);
+            let before = left;
             while left > 0 && self.container_has_room(c) {
                 self.s.container_inventory[c][item].count += 1;
                 left -= 1;
             }
+            if left < before {
+                placed.push((c, before - left));
+            }
         }
-        if let Some(l) = self.larder(home) {
-            self.sync_lots(l, now);
-        }
-        left
+        (left, placed)
     }
 
     /// Household things worn below a share of what they were made with.
@@ -392,9 +409,15 @@ impl Sim {
             }
             tools.push(t);
         }
+        let mut gifts = Vec::new();
         if chore.kind != "shop" && chore.kind != "retrieve" {
             for c in &chore.consumes {
-                assert!(self.use_stores(home, c.item_id, c.count));
+                let sources = self
+                    .draw_stores(home, c.item_id, c.count)
+                    .expect("checked stock");
+                if chore.kind == "cook" {
+                    gifts.extend(sources);
+                }
             }
         }
         if trial {
@@ -461,7 +484,32 @@ impl Sim {
                 format!(", using {}", used.join(", "))
             }
         );
-        let cause = self.log_chore(i, k, ChoreStage::Begun, minutes, helper, detail);
+        let cause = if gifts.is_empty() {
+            self.log_chore(i, k, ChoreStage::Begun, minutes, helper, detail)
+        } else {
+            let mut guests: Vec<_> = gifts.iter().filter_map(|source| source.who).collect();
+            guests.sort_unstable();
+            guests.dedup();
+            let names = guests
+                .iter()
+                .map(|&guest| self.s.data.people[guest].name.as_str())
+                .collect::<Vec<_>>()
+                .join(" and ");
+            self.log_caused(
+                i,
+                "chore",
+                "begin",
+                helper,
+                format!("{detail}, including ingredients brought by {names}."),
+                Payload::Chore {
+                    chore: k,
+                    stage: ChoreStage::Begun,
+                    minutes,
+                    with: helper,
+                },
+                gifts,
+            )
+        };
         if let Some(delay) = supper_delay {
             let text = self
                 .s

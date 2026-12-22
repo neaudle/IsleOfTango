@@ -2,7 +2,7 @@
 //!
 //! The larder's counts in `container_inventory` stay the one truth of what is
 //! there. Beside them, `State::larder_lots` remembers when each batch of a
-//! perishable good came in: a pot cooked, fish carried home. Cooked dishes
+//! perishable good or returned ingredient came in. Cooked dishes
 //! keep two days; smoked fish keeps six; dry staples (flour, kelp, preserve,
 //! salt) and household stores keep. Whoever takes from the larder takes the
 //! oldest safe batch first, and a household eats up the portion nearest to
@@ -24,7 +24,7 @@ pub(crate) const FISH_LIFE: Minute = 6 * 1440;
 /// A dish this old is eaten before a favourite.
 pub(crate) const EAT_FIRST_AGE: Minute = 1440;
 
-/// One batch of a perishable good that came into a larder at one time.
+/// One batch in household stores. Untagged staples only need lots while a gift of that item remains.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lot {
     pub item: Id,
@@ -36,6 +36,8 @@ pub struct Lot {
     /// (`plate.rs`). Opening stock, gifts and older saves have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch: Option<crate::plate::Batch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) favor: Option<causes::Cause>,
 }
 
 /// What a home's larder holds by freshness, for inspectors and News.
@@ -101,9 +103,30 @@ impl Sim {
     /// Bring a larder's lots in line with its counts at `at`. A unit gone
     /// since the last look left from the oldest safe batch; a unit that
     /// appeared without a stow came in now.
-    pub(crate) fn sync_lots(&mut self, container: Id, at: Minute) {
-        if !self.larder_container(container) {
-            return;
+    pub(crate) fn sync_lots(&mut self, container: Id, at: Minute) -> Vec<causes::Cause> {
+        self.reconcile_lots(container, at, None)
+    }
+
+    pub(super) fn record_favor_lot(
+        &mut self,
+        container: Id,
+        item: Id,
+        count: usize,
+        source: causes::Cause,
+    ) {
+        self.reconcile_lots(container, self.s.clock.now, Some((item, count, source)));
+    }
+
+    fn reconcile_lots(
+        &mut self,
+        container: Id,
+        at: Minute,
+        incoming: Option<(Id, usize, causes::Cause)>,
+    ) -> Vec<causes::Cause> {
+        let is_larder = self.larder_container(container);
+        let mut used = Vec::new();
+        if !is_larder && incoming.is_none() && !self.s.larder_lots.contains_key(&container) {
+            return used;
         }
         let items: Vec<(Id, Minute)> = self
             .s
@@ -113,25 +136,33 @@ impl Sim {
                 stock
                     .iter()
                     .enumerate()
-                    .filter_map(|(k, _)| self.shelf_life(k).map(|life| (k, life)))
-                    .filter(|&(k, _)| {
-                        stock[k].count > 0
-                            || self
-                                .s
-                                .larder_lots
-                                .get(&container)
-                                .is_some_and(|lots| lots.iter().any(|l| l.item == k))
+                    .filter_map(|(k, slot)| {
+                        let tracked = self
+                            .s
+                            .larder_lots
+                            .get(&container)
+                            .is_some_and(|lots| lots.iter().any(|l| l.item == k));
+                        let life = is_larder.then(|| self.shelf_life(k)).flatten();
+                        (tracked
+                            || incoming.is_some_and(|(item, _, _)| item == k)
+                            || (slot.count > 0 && life.is_some()))
+                        .then_some((k, life.unwrap_or(Minute::MAX)))
                     })
                     .collect()
             })
             .unwrap_or_default();
         if items.is_empty() {
             self.s.larder_lots.remove(&container);
-            return;
+            return used;
         }
         let have: Vec<usize> = items
             .iter()
-            .map(|&(k, _)| self.s.container_inventory[container][k].count)
+            .map(|&(k, _)| {
+                let added = incoming
+                    .filter(|&(item, _, _)| item == k)
+                    .map_or(0, |(_, n, _)| n);
+                self.s.container_inventory[container][k].count - added
+            })
             .collect();
         let lots = self.s.larder_lots.entry(container).or_default();
         for (&(item, life), &have) in items.iter().zip(&have) {
@@ -147,6 +178,7 @@ impl Sim {
                     count: have - held,
                     warm_age: 0,
                     batch: None,
+                    favor: None,
                 });
             } else if have < held {
                 let mut gone = held - have;
@@ -156,6 +188,11 @@ impl Sim {
                 order.sort_by_key(|&n| (lots[n].age(at) >= life, lots[n].made));
                 for n in order {
                     let take = lots[n].count.min(gone);
+                    if take > 0
+                        && let Some(source) = lots[n].favor
+                    {
+                        used.push(source);
+                    }
                     lots[n].count -= take;
                     gone -= take;
                     if gone == 0 {
@@ -164,11 +201,33 @@ impl Sim {
                 }
             }
         }
-        lots.retain(|l| l.count > 0);
+        if let Some((item, count, source)) = incoming {
+            lots.push(Lot {
+                item,
+                made: at,
+                count,
+                warm_age: 0,
+                batch: None,
+                favor: Some(source),
+            });
+        }
+        let gifts: BTreeSet<_> = lots
+            .iter()
+            .filter(|lot| lot.count > 0 && lot.favor.is_some())
+            .map(|lot| lot.item)
+            .collect();
+        lots.retain(|l| {
+            l.count > 0
+                && (gifts.contains(&l.item)
+                    || items
+                        .iter()
+                        .any(|&(item, life)| item == l.item && life != Minute::MAX))
+        });
         lots.sort_by_key(|l| (l.made, l.item));
         if lots.is_empty() {
             self.s.larder_lots.remove(&container);
         }
+        used
     }
 
     /// Reconcile at the clock's hourly deadline so a new lot starts aging
@@ -191,6 +250,9 @@ impl Sim {
 
     /// Units of this good in the container that have gone off.
     pub fn spoiled_in(&self, container: Id, item: Id) -> usize {
+        if !self.larder_container(container) {
+            return 0;
+        }
         let (Some(life), Some(lots)) = (self.shelf_life(item), self.s.larder_lots.get(&container))
         else {
             return 0;

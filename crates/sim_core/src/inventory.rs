@@ -138,10 +138,9 @@ impl Sim {
         {
             return false;
         }
+        self.sync_lots(container, self.s.clock.now);
         self.s.container_inventory[container][item].count -= 1;
-        if own_larder {
-            self.sync_lots(container, self.s.clock.now);
-        }
+        self.sync_lots(container, self.s.clock.now);
         self.agents[i].inventory[item].count += 1;
         self.s.stats.item_taken += 1;
         self.log(
@@ -177,6 +176,7 @@ impl Sim {
         let container_name = self.s.data.containers[container].name.clone();
         let item_name = self.s.data.items[item].name.clone();
         self.agents[i].inventory[item].count -= 1;
+        self.sync_lots(container, self.s.clock.now);
         self.s.container_inventory[container][item].count += 1;
         self.s.stats.item_taken += 1;
         self.log(

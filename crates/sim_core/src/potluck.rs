@@ -2200,10 +2200,16 @@ impl Sim {
             return self.carry_favor(n);
         };
         let mut handed = vec![];
+        let mut delivered = vec![];
         let mut kept = vec![];
         for &(item, count) in &b.goods {
             // What does not fit in their stores stays in the guest's basket.
-            let spilled = self.stow_stores(their_home, item, count);
+            let (spilled, placed) = self.place_stores(their_home, item, count);
+            delivered.extend(
+                placed
+                    .into_iter()
+                    .map(|(container, units)| (container, item, units)),
+            );
             if spilled > 0 {
                 kept.push((item, spilled));
             }
@@ -2247,6 +2253,20 @@ impl Sim {
             vec![b.decided, f.meal],
             detail.clone(),
         );
+        let mut source = causes::Cause::new(event, causes::Why::Custody)
+            .who(i)
+            .place(here);
+        source.at = Some(self.s.clock.now);
+        for (container, item, units) in delivered {
+            if matches!(
+                self.s.data.items[item].category.as_str(),
+                "grocery" | "meal"
+            ) {
+                self.record_favor_lot(container, item, units, source);
+            } else {
+                self.sync_lots(container, self.s.clock.now);
+            }
+        }
         self.remember(i, event, detail.clone());
         self.remember(f.cook, event, detail);
         self.bond_over(i, f.cook, 2);
@@ -3111,6 +3131,52 @@ mod tests {
             assert!(sim.stores_of(gh, kelp) <= 2);
             assert!(sim.s.potluck.favors.is_empty());
             assert!(sim.get(guest).bonds[&cook].trust >= 2);
+            let returned_id = returned.id;
+            let guest_name = names[guest].name.clone();
+            let recipe = sim
+                .s
+                .data
+                .chores
+                .iter()
+                .position(|chore| {
+                    chore.kind == "cook" && chore.produces.iter().any(|out| out.item_id == pottage)
+                })
+                .unwrap();
+            let (saved, residents) = sim.snapshot();
+            for use_gift in [true, false] {
+                let mut kitchen = Sim::restore(saved.clone(), residents.clone()).unwrap();
+                if !use_gift {
+                    assert!(kitchen.use_stores(ch, kelp, 1));
+                    assert_eq!(kitchen.stow_stores(ch, kelp, 1), 0);
+                }
+                let pot_item = kitchen.s.data.item_id("cooking-pot").unwrap();
+                let cupboard = kitchen.cupboard(ch).unwrap();
+                let uses = kitchen.s.data.items[pot_item].uses as i32;
+                crate::tests::hang(&mut kitchen, cupboard, pot_item, uses);
+                kitchen.begin_chore(
+                    cook,
+                    Plan {
+                        act: Personal,
+                        to: ch,
+                        peer: None,
+                        score: 0,
+                        packed: None,
+                        visit: None,
+                        errand: None,
+                        chore: Some(recipe),
+                        why: None,
+                    },
+                );
+                let task = kitchen
+                    .get(cook)
+                    .task
+                    .as_ref()
+                    .expect("pottage on the stove");
+                let pot = kitchen.s.event(task.cause).unwrap();
+                assert_eq!(pot.parents.contains(&returned_id), use_gift);
+                assert_eq!(pot.detail.contains(&guest_name), use_gift);
+                assert_eq!(kitchen.stores_of(ch, kelp), 0);
+            }
         }
     }
 }

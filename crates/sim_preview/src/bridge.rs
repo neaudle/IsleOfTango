@@ -468,19 +468,20 @@ impl Frame {
                 .skip(EVENT_LIMIT)
                 .take_while(|e| e.time >= recent)
                 .filter(|e| {
-                    e.system == "potluck"
-                        && matches!(
-                            e.kind.as_str(),
-                            "invited"
-                                | "served"
-                                | "postponed"
-                                | "interrupted"
-                                | "returned favor"
-                                | "cleared yard"
-                                | "called on"
-                                | "asked to co-host"
-                                | "counter short"
-                        )
+                    crate::observer::news::cooked_with_favor(e)
+                        || e.system == "potluck"
+                            && matches!(
+                                e.kind.as_str(),
+                                "invited"
+                                    | "served"
+                                    | "postponed"
+                                    | "interrupted"
+                                    | "returned favor"
+                                    | "cleared yard"
+                                    | "called on"
+                                    | "asked to co-host"
+                                    | "counter short"
+                            )
                 })
                 .take(8)
                 .cloned(),

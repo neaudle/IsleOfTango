@@ -335,6 +335,14 @@ pub(super) fn thanks_returned<'a>(events: &'a [Event], e: &Event) -> Option<&'a 
     find(events, aid.origin?).filter(|o| o.system == "thanks" && o.kind == "raised a cup")
 }
 
+pub(crate) fn cooked_with_favor(e: &Event) -> bool {
+    e.system == "chore"
+        && e.kind == "begin"
+        && e.links
+            .iter()
+            .any(|link| link.why == sim_core::causes::Why::Custody)
+}
+
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     stories_for(events, None, |_| false, 40)
 }
@@ -406,6 +414,7 @@ fn stories_for(
                     Local
                 }
             },
+            ("chore", "begin") if cooked_with_favor(e) => Highlights,
             ("potluck", _)
             | ("family", "birth" | "made plans")
             // A courtship is news when it starts and when the two first meet
@@ -616,6 +625,9 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             "{a} caught {} kg of {} {location}.",
             catch.kg, d.resources[catch.resource].name
         );
+    }
+    if cooked_with_favor(e) {
+        return e.detail.clone();
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (

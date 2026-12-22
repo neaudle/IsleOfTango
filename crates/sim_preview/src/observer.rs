@@ -17,7 +17,7 @@ pub(crate) mod chronicle;
 mod director;
 mod home_routine;
 pub(crate) mod island_life;
-mod news;
+pub(crate) mod news;
 pub(crate) mod power_story;
 mod road_story;
 mod salt_story;
