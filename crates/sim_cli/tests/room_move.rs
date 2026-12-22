@@ -58,9 +58,60 @@ fn joy_asks_teo_and_moves_one_belonging() {
             break;
         }
     }
-    for event in &trace {
-        println!("{} {}", event.time, event.detail);
+    // Her first evening runs on its own: nothing below moves Joy or feeds her.
+    // The new room starts with an empty larder, so the meal is wherever the
+    // ordinary meal choice sends her, and the night is in the new bed.
+    let moved_at = sim.state().clock.now;
+    let mut rooms = vec![(moved_at, sim.get(joy).room)];
+    for minute in moved_at + 1..=moved_at + 1440 {
+        sim.advance(minute);
+        let room = sim.get(joy).room;
+        if rooms.last().is_some_and(|&(_, last)| last != room) {
+            rooms.push((minute, room));
+        }
+        for e in &sim.state().events {
+            if trace.last().is_some_and(|last| e.id <= last.id) {
+                continue;
+            }
+            if matches!(e.payload, Payload::RoomMove { thing, .. } if thing == kit) {
+                trace.push(e.clone());
+            }
+        }
+        if trace.iter().any(|e| e.kind == "first night") {
+            break;
+        }
     }
+    for event in &trace {
+        println!("{} {} {}", event.time, event.kind, event.detail);
+    }
+    let names = &sim.state().data.rooms;
+    println!(
+        "Joy's rooms: {:?}",
+        rooms
+            .iter()
+            .map(|&(m, r)| format!("m{m} {}", names[r].key))
+            .collect::<Vec<_>>()
+    );
+    let moved = trace.iter().find(|e| e.kind == "moved").unwrap();
+    let night = trace
+        .iter()
+        .find(|e| e.kind == "first night")
+        .expect("Joy sleeps her first night upstairs");
+    assert_eq!((night.actor, night.room), (joy, to));
+    assert!(night.parents.contains(&moved.id), "{}", night.detail);
+    assert!(
+        night.detail.contains("needle and awl roll"),
+        "{}",
+        night.detail
+    );
+    if let Some(meal) = trace.iter().find(|e| e.kind == "first meal") {
+        assert!(meal.time < night.time && night.parents.contains(&meal.id));
+        // Nothing stocks the upstairs larder first, so the meal is downstairs
+        // or further, and the reason is the empty larder.
+        assert_ne!(meal.room, to, "{}", meal.detail);
+        assert!(meal.detail.contains("larder"), "{}", meal.detail);
+    }
+    assert_eq!(sim.thing(kit).unwrap().place, Place::Room(to));
     if let Some(path) = std::env::var_os("ISLE_ROOM_MOVE_TRACE") {
         let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
         for e in &trace {

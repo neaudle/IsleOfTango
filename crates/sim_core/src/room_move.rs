@@ -16,8 +16,39 @@ pub(super) struct RoomClaim {
     decision: u64,
 }
 
+/// The first evening after a move: the first meal and the first night in the
+/// new room are told against the move that caused them. The record holds
+/// only what the resident really did since the `moved` event.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Settling {
+    resident: Id,
+    from: Id,
+    to: Id,
+    thing: u32,
+    moved: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meal: Option<u64>,
+    /// Rooms entered after the first meal, in order, on the way back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    route: Vec<Id>,
+}
+
+/// Enough rooms to name a walk home across a town without a long list.
+const ROUTE_ROOMS: usize = 12;
+
 impl State {
     pub(super) fn validate_room_claim(&self, agents: &[Agent]) -> Result<(), String> {
+        if let Some(s) = &self.settling {
+            let rooms = self.data.rooms.len();
+            if s.resident >= agents.len()
+                || s.from >= rooms
+                || s.to >= rooms
+                || s.route.iter().any(|&r| r >= rooms)
+                || s.moved > self.stats.events
+            {
+                return Err("invalid first evening after a move".into());
+            }
+        }
         let Some(c) = self.room_claim else {
             return Ok(());
         };
@@ -223,7 +254,16 @@ impl Sim {
                 self.s.data.rooms[c.to].name,
                 self.things.name(c.thing)
             );
-            self.room_move_event(c, "moved", detail, vec![c.decision]);
+            let moved = self.room_move_event(c, "moved", detail, vec![c.decision]);
+            self.s.settling = Some(Settling {
+                resident: i,
+                from: c.from,
+                to: c.to,
+                thing: c.thing,
+                moved,
+                meal: None,
+                route: vec![],
+            });
             self.edit(i).plan = None;
             self.start(i, Wait, here, 5);
             return;
@@ -273,6 +313,145 @@ impl Sim {
                 .expect("one resident in a vacant bedroom");
         }
         self.walk_for_room_move(i, c.to);
+    }
+
+    /// The first meal since the move, told where it was really eaten. The
+    /// meal-at-home option only exists when the home larder holds a meal
+    /// (`decide/body.rs`), so an empty larder upstairs is the true reason a
+    /// newly moved resident eats out.
+    pub(super) fn note_first_meal(&mut self, i: Id) {
+        let Some(s) = self
+            .s
+            .settling
+            .as_ref()
+            .filter(|s| s.resident == i && s.meal.is_none())
+        else {
+            return;
+        };
+        let (from, to, moved) = (s.from, s.to, s.moved);
+        let d = &self.s.data;
+        let here = self.get(i).room;
+        let name = &d.people[i].name;
+        let meal = match self.s.clock.now / 60 % 24 {
+            5..=10 => "breakfast",
+            11..=15 => "lunch",
+            16..=22 => "supper",
+            _ => "a late meal",
+        };
+        let detail = if here == to {
+            format!(
+                "{name} had {meal} in the {} for the first time since moving in.",
+                d.rooms[to].name
+            )
+        } else {
+            let upstairs = match self.larder(to) {
+                None => format!("The {} has no larder", d.rooms[to].name),
+                Some(_) => match self.larder_meal_for(i, to) {
+                    None => format!("The larder in the {} was still empty", d.rooms[to].name),
+                    Some(item) => format!(
+                        "There was {} in the {} larder, but the counter won",
+                        d.items[item].name, d.rooms[to].name
+                    ),
+                },
+            };
+            let before = self
+                .larder_choice(from, None)
+                .map(|item| {
+                    format!(
+                        "; back at {}, the larder still held {}",
+                        d.rooms[from].name, d.items[item].name
+                    )
+                })
+                .unwrap_or_default();
+            format!(
+                "{name} went to the {} for {meal}, the first since moving. {upstairs}{before}.",
+                d.rooms[here].name
+            )
+        };
+        let thing = self.s.settling.as_ref().unwrap().thing;
+        let id = self.log(
+            i,
+            "housing",
+            "first meal",
+            None,
+            detail,
+            Payload::RoomMove { from, to, thing },
+            vec![moved],
+        );
+        self.s.settling.as_mut().unwrap().meal = Some(id);
+    }
+
+    /// Each room entered after that first meal, so the night can name the
+    /// real way back.
+    pub(super) fn note_settling_leg(&mut self, i: Id, room: Id) {
+        if let Some(s) = self
+            .s
+            .settling
+            .as_mut()
+            .filter(|s| s.resident == i && s.meal.is_some())
+            && s.route.last() != Some(&room)
+            && s.route.len() < ROUTE_ROOMS
+        {
+            s.route.push(room);
+        }
+    }
+
+    /// The first sleep after the move ends the first evening. Only a night in
+    /// the new room is told; sleeping anywhere else (a storm bed, a friend's)
+    /// closes the record quietly rather than claim a night that didn't happen.
+    pub(super) fn note_first_night(&mut self, i: Id) {
+        let Some(s) = self.s.settling.take_if(|s| s.resident == i) else {
+            return;
+        };
+        let here = self.get(i).room;
+        if here != s.to {
+            return;
+        }
+        let d = &self.s.data;
+        let name = &d.people[i].name;
+        let room = &d.rooms[s.to].name;
+        // Name the rooms walked through on the way up, not the bedroom itself.
+        let way: Vec<&str> = s
+            .route
+            .iter()
+            .filter(|&&r| r != s.to)
+            .map(|&r| d.rooms[r].name.as_str())
+            .collect();
+        let back = match way.as_slice() {
+            [] => String::new(),
+            [only] => format!(" came back through the {only} and"),
+            [first @ .., last] => format!(
+                " came back through the {} and the {last}, and",
+                first.join(", the ")
+            ),
+        };
+        let kit = self
+            .thing(s.thing)
+            .filter(|t| t.place == Place::Room(s.to) && t.owner == Owner::Person(i))
+            .map(|_| {
+                // Item names are written as titles; mid-sentence they read lower case.
+                let mut thing = self.things.name(s.thing);
+                if let Some(first) = thing.get_mut(..1) {
+                    first.make_ascii_lowercase();
+                }
+                format!(", their {thing} where they had set it down")
+            })
+            .unwrap_or_default();
+        let detail = format!("{name}{back} slept the first night in the {room}{kit}.");
+        let parents = std::iter::once(s.moved).chain(s.meal).collect();
+        self.log(
+            i,
+            "housing",
+            "first night",
+            None,
+            detail,
+            Payload::RoomMove {
+                from: s.from,
+                to: s.to,
+                thing: s.thing,
+            },
+            parents,
+        );
     }
 
     fn start_room_conversation(&mut self, i: Id, j: Id, venue: Id) {

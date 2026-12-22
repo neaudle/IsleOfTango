@@ -175,6 +175,7 @@ impl Sim {
                 None => self.traffic(old, to),
             }
             self.use_door(i, old, to);
+            self.note_settling_leg(i, to);
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
@@ -1350,6 +1351,10 @@ impl Sim {
         self.note_snow_company(i, &plan);
         if plan.act == Sleep {
             self.note_storm_sleep(i);
+            self.note_first_night(i);
+        }
+        if plan.act == Eat {
+            self.note_first_meal(i);
         }
         if plan.act == Work {
             self.note_restored_ferry_use(i, to, to, true);

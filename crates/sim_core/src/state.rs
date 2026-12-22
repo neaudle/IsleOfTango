@@ -1215,6 +1215,8 @@ pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) room_claim: Option<room_move::RoomClaim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) settling: Option<room_move::Settling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) surge: Option<surge::Surge>,
     /// The peak minute of the last storm remnant that has struck the houses,
     /// so a reload or a minute-by-minute run strikes each storm once.

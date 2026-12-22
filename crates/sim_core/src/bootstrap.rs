@@ -705,6 +705,7 @@ impl Sim {
                 visit_pins: Default::default(),
                 room_move_decided: Default::default(),
                 room_claim: None,
+                settling: None,
                 surge: None,
                 storm_struck: None,
                 surge_incidents: Default::default(),
