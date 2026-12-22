@@ -246,8 +246,12 @@ impl Sim {
                     // above the reserve the counters live on.
                     self.s.resources[input.resource_id].source >= input.kg + resource.limit / 4
                 } else {
+                    // Cable promised to a commission is not spare.
                     self.s.resources[input.resource_id].stored
-                        >= input.kg.saturating_add(resource.daily_use)
+                        >= input
+                            .kg
+                            .saturating_add(resource.daily_use)
+                            .saturating_add(self.commission_reserve(input.resource_id))
                 }
             })
     }

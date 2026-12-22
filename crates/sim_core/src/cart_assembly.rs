@@ -406,6 +406,24 @@ impl Sim {
             .collect()
     }
 
+    /// Kilograms of this resource the store holds back for the owed wheelset,
+    /// so other benches drawing on the same cable cannot spend the
+    /// commission's share before a Cooperative shift makes it.
+    pub(super) fn commission_reserve(&self, resource: Id) -> usize {
+        let Some(c) = &self.s.cart_freight else {
+            return 0;
+        };
+        if !self.wheelset_owed(self.s.orders[c.supplier_order].depot) {
+            return 0;
+        }
+        let key = &self.s.data.resources[resource].key;
+        WHEELSET_INPUTS
+            .iter()
+            .filter(|(input, _)| *input == key.as_str())
+            .map(|&(_, kg)| kg)
+            .sum()
+    }
+
     /// A Cooperative bench shift can make the owed wheelset now.
     pub(super) fn commission_wheelset_ready(&self, work: Id) -> bool {
         self.wheelset_owed(work) && self.wheelset_shortfall().is_empty()

@@ -1046,7 +1046,8 @@ impl Sim {
                         .iter()
                         .position(|r| r.key == "salvaged-cable")
                         .filter(|&k| {
-                            self.s.resources[k].stored > self.s.data.resources[k].daily_use
+                            self.s.resources[k].stored
+                                > self.s.data.resources[k].daily_use + self.commission_reserve(k)
                         });
                     let Some(k) = cable else {
                         let detail = format!(
