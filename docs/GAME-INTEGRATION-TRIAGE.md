@@ -1,5 +1,28 @@
 # Game integration triage
 
+## Smoke check of `8565fd1b` (tide staff model): nothing new
+
+`8565fd1b` added only the tide staff model, its Blender source and a row in
+`sim_preview`'s model table. `git diff d2d07b25 8565fd1b` touches no
+`sim_core`, `sim_doctor`, `sim_cli` or content file. The smoke run's seven
+failures are the same tests that failed, with the same panic lines, in
+integration batch `d2d07b25` (identical sim source):
+
+| Exact test | Panic in batch `d2d07b25` | Owner |
+| --- | --- | --- |
+| `cart_assembly::cart_commission_uses_both_parts_and_survives_resume`, `…reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | `cart_assembly.rs:1385`, `:1552` | `follow-64b0dda1826aa8c9c1d66e8e` |
+| `greenhouse::tests::keeper_chooses_to_tend_installed_bed` | `greenhouse/tests.rs:48`, the keeper's awaited bed event never came within 48 hours | the greenhouse owners in the `235d98dd08bd` table below |
+| `affairs::tests::a_quarrel_keeps_two_apart_until_it_is_made_up`, `chores::acceptance::a_village_lives_on_its_objects` | `affairs.rs:784`, `acceptance.rs:44` (seed-42 relationship drift) | `follow-418ec35f0d3204afa49dcf22` |
+| `chores::shopping::tests::nessa_walks_to_bay_for_salt` | `shopping.rs:665`, salt never leaves the shelf | `follow-1a5075dedf8a` |
+| `sim_doctor` lib `tests::a_week_of_the_fixture_needs_no_operator` | `lib.rs:149`, Storm Cape Light busiest at 14 | `follow-73c5386a3bad` |
+
+The two `TIME` rows are the 180-second smoke cap, not failures. Three test
+executables shared the machine, so `sim_core` reached 214 of its 503 tests and
+`sim_doctor` was still on its slow week-long fixtures. `52e6d0ad` (the
+`d2d07b25` batch repair) changed only the supply tests, so it clears none of
+these rows. No code changed here. The owners above should read the next
+integration batch on main.
+
 ## Batch `235d98dd08bd`: 32 failures, 30 the same as `3fb55f8`
 
 869 passed and 32 failed. Compared with batch `3fb55f8`, 30 rows fail with the
