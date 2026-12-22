@@ -37,13 +37,15 @@ impl Sim {
         if trips.is_empty() {
             return;
         }
-        let first = self.choose_with_company(i, Some((j, &trips))).0;
+        let first = self.choose_with_company(i, Some((j, &trips)), &mut None).0;
         let Some(k) = first.errand else { return };
         if first.peer != Some(j) {
             return;
         }
         let proposal = [(k, first.to)];
-        let second = self.choose_with_company(j, Some((i, &proposal))).0;
+        let second = self
+            .choose_with_company(j, Some((i, &proposal)), &mut None)
+            .0;
         if second.peer == Some(i) && second.errand == Some(k) && second.to == first.to {
             self.edit(i).plan = Some(first);
             self.edit(j).plan = Some(second);

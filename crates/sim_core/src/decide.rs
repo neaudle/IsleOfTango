@@ -492,13 +492,22 @@ impl Sim {
     /// best first, and what the bulletin talked the resident out of, if it
     /// changed the pick: the observer's account of why.
     pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
-        self.choose_with_company(i, None)
+        self.choose_with_bulletin_comparison(i, &mut None)
+    }
+
+    pub(super) fn choose_with_bulletin_comparison(
+        &self,
+        i: Id,
+        changed_trip: &mut Option<Id>,
+    ) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+        self.choose_with_company(i, None, changed_trip)
     }
 
     fn choose_with_company(
         &self,
         i: Id,
         company: Option<(Id, &[(Id, Id)])>,
+        changed_trip: &mut Option<Id>,
     ) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
         // Standing orders are not weighed: a workshop job in hand and a step
         // already queued are carried out, and say so.
@@ -648,6 +657,17 @@ impl Sim {
             }
         }
         let before: Vec<i32> = options.iter().map(|o| o.score).collect();
+        let earlier_choice = a
+            .corrected_wind_slip
+            .filter(|_| a.heard == self.bulletin_issued())
+            .map(|slip| {
+                let mut earlier = options.clone();
+                let warning = self.weigh_ferry_wind(i, &mut earlier, slip);
+                let best = best_of(&earlier);
+                let choice = self.pass_over_unroutable(i, &mut earlier, best);
+                // Keep the comparison when either forecast affected ferry scores.
+                (earlier.swap_remove(choice), warning.is_some())
+            });
         let outlook = self.heed_bulletin(i, &mut options);
         for (o, &was) in options.iter_mut().zip(&before) {
             if let Some(w) = &mut o.why
@@ -669,6 +689,12 @@ impl Sim {
             }
         }
         let best = options[chosen].clone();
+        if let Some((earlier, warned)) = earlier_choice
+            && (warned || outlook.is_some())
+            && earlier.to != best.to
+        {
+            *changed_trip = Some(earlier.to);
+        }
         let mut trace = format!(
             "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {:?}",
             a.hunger,
@@ -786,6 +812,10 @@ impl Sim {
     /// five hours wants to be home before it. Returns the forecast wind and
     /// the ferry's limit when it applied.
     fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
+        self.weigh_ferry_wind(i, options, self.get(i).wind_slip)
+    }
+
+    fn weigh_ferry_wind(&self, i: Id, options: &mut [Plan], slip: i16) -> Option<(u64, u64)> {
         let a = self.get(i);
         if self.ignores_bulletin(i) {
             return None;
@@ -830,7 +860,7 @@ impl Sim {
                 if from_kittiwake {
                     self.wind_outlook(t)
                 } else {
-                    self.believed_wind(i, t)
+                    (self.wind_outlook(t) as i64 + i64::from(slip)).max(0) as u64
                 }
             };
             let until = if homeward { now + 300 } else { depart };

@@ -493,6 +493,10 @@ pub enum Payload {
         #[serde(default)]
         slip: i16,
     },
+    BulletinChangedTrip {
+        earlier: Id,
+        destination: Id,
+    },
     /// A boat put out: which, from where, to where, and the minutes it will take.
     Voyage {
         thing: u32,

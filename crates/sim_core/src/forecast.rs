@@ -31,27 +31,52 @@ pub struct Forecast {
 impl Sim {
     /// The resident learns the current bulletin by `channel` (see `Payload::Heard`).
     pub(super) fn hear_bulletin(&mut self, i: Id, channel: u8, slip: i16) {
+        self.learn_bulletin(i, channel, slip, None);
+    }
+
+    fn learn_bulletin(&mut self, i: Id, channel: u8, slip: i16, teller: Option<Id>) {
         let issued = self.bulletin_issued();
-        if self.get(i).heard >= issued && issued > 0 || self.s.data.people[i].machine.is_some() {
+        let previous = self.get(i);
+        let correction =
+            (previous.heard == issued && previous.wind_slip != 0 && matches!(channel, 1 | 3))
+                .then_some(previous.wind_slip);
+        if (previous.heard >= issued
+            && (issued > 0 || previous.bulletin_event > 0)
+            && correction.is_none())
+            || self.s.data.people[i].machine.is_some()
+        {
             return;
         }
-        self.edit(i).heard = issued;
-        self.edit(i).wind_slip = slip;
-        self.log(
+        let source = teller.map(|j| self.get(j).bulletin_event);
+        let corrected = correction.map(|_| previous.bulletin_event);
+        let channel_name = [
+            "on the radio",
+            "at the quay notice",
+            "from a neighbour",
+            "at the station notice",
+        ][channel as usize];
+        let event = self.log(
             i,
             "weather",
-            "heard",
-            None,
-            [
-                "on the radio",
-                "at the quay notice",
-                "from a neighbour",
-                "at the station notice",
-            ][channel as usize]
-                .into(),
+            if correction.is_some() {
+                "corrected bulletin"
+            } else {
+                "heard"
+            },
+            teller,
+            channel_name.into(),
             Payload::Heard { channel, slip },
-            vec![],
+            source
+                .into_iter()
+                .chain(corrected)
+                .filter(|id| *id != 0)
+                .collect(),
         );
+        let resident = self.edit(i);
+        resident.heard = issued;
+        resident.wind_slip = slip;
+        resident.bulletin_event = event;
+        resident.corrected_wind_slip = correction;
     }
     /// What a resident picks up where they have arrived: the radio at home
     /// (some do not keep it on), the notice at the ferry quay, the board by the
@@ -90,7 +115,7 @@ impl Sim {
             let garble =
                 (draw(self.s.seed, teller * 977 + hearer, self.s.clock.now + 13) % 17) as i16 - 8;
             let slip = (self.get(teller).wind_slip + garble).clamp(-25, 25);
-            self.hear_bulletin(hearer, 2, slip);
+            self.learn_bulletin(hearer, 2, slip, Some(teller));
         }
     }
     /// Forecast for the window from now to `horizon` minutes ahead.
@@ -504,4 +529,64 @@ fn a_retold_bulletin_drifts_and_some_residents_ignore_it() {
     // About one resident in ten pays no heed.
     let n = (0..89).filter(|&i| sim.ignores_bulletin(i)).count();
     assert!((3..=18).contains(&n), "{n} ignore it");
+}
+
+#[test]
+fn a_quay_notice_corrects_only_the_reader_of_a_retold_bulletin() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let quay = crate::tests::room(&sim.s.data, "bay-ferry");
+    sim.advance(360);
+    let issue = sim.bulletin_issued();
+    let residents: Vec<_> = sim
+        .s
+        .data
+        .people
+        .iter()
+        .enumerate()
+        .filter(|(_, person)| person.machine.is_none())
+        .take(3)
+        .map(|(id, _)| id)
+        .collect();
+    let [teller, reader, control] = residents[..] else {
+        panic!("three residents")
+    };
+    for id in residents {
+        let a = sim.edit(id);
+        a.heard = 0;
+        a.bulletin_event = 0;
+        a.wind_slip = 0;
+    }
+    sim.hear_bulletin(teller, 0, 0);
+    for (listener, slip) in [(reader, 8), (control, 8)] {
+        sim.learn_bulletin(listener, 2, slip, Some(teller));
+        let claim = sim.state().event(sim.get(listener).bulletin_event).unwrap();
+        assert_eq!(claim.peer, Some(teller));
+        assert!(claim.parents.contains(&sim.get(teller).bulletin_event));
+    }
+
+    crate::tests::relocate(&mut sim, reader, quay);
+    sim.pick_up_bulletin(reader, quay, true);
+    let evidence = sim.get(reader).bulletin_event;
+    let correction = sim.state().event(evidence).unwrap();
+    assert_eq!(correction.room, quay);
+    assert_eq!(correction.kind, "corrected bulletin");
+    assert!(
+        correction
+            .parents
+            .iter()
+            .any(|&id| sim.state().event(id).is_some_and(|e| matches!(
+                e.payload,
+                Payload::Heard {
+                    channel: 2,
+                    slip: 8
+                }
+            ) && e.actor == reader))
+    );
+    assert_eq!(sim.get(reader).corrected_wind_slip, Some(8));
+    assert_eq!(sim.get(reader).heard, issue);
+    let now = sim.s.clock.now;
+    assert_eq!(sim.believed_wind(reader, now), sim.wind_outlook(now));
+    assert_eq!(sim.believed_wind(control, now), sim.wind_outlook(now) + 8);
+    sim.pick_up_bulletin(reader, quay, false);
+    assert_eq!(sim.get(reader).bulletin_event, evidence);
 }

@@ -166,6 +166,8 @@ impl Sim {
             last_chat: 0,
             heard: 0,
             wind_slip: 0,
+            bulletin_event: 0,
+            corrected_wind_slip: None,
             ill_until: 0,
             storm_ready: 0,
             festival: 0,

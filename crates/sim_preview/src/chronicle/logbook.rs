@@ -409,6 +409,41 @@ impl Reader {
                     matches!(e.kind.as_str(), "gangway_detour" | "gangway_shift_delayed");
                 Category::Weather
             }
+            Payload::Heard { .. } if e.kind == "corrected bulletin" => {
+                let teller = e.parents.iter().find_map(|&id| {
+                    let claim = sim.state().event(id)?;
+                    if claim.actor == e.actor
+                        && matches!(claim.payload, Payload::Heard { channel: 2, .. })
+                    {
+                        claim.peer.map(|peer| d.people[peer].name.as_str())
+                    } else {
+                        None
+                    }
+                });
+                let claim = teller.map_or_else(
+                    || "a neighbour's account".into(),
+                    |teller| format!("{teller}'s account"),
+                );
+                row.text = format!(
+                    "{who} checked the wind bulletin {} and corrected {claim}.",
+                    e.detail
+                );
+                Category::Weather
+            }
+            Payload::BulletinChangedTrip {
+                earlier,
+                destination,
+            } => {
+                row.text = format!(
+                    "{who} chose {} over {} after checking the wind bulletin.",
+                    room(*destination),
+                    room(*earlier)
+                );
+                if !row.rooms.contains(destination) {
+                    row.rooms.push(*destination);
+                }
+                Category::Weather
+            }
             Payload::Heed {
                 instead,
                 wind_kmh,

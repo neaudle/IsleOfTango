@@ -495,7 +495,11 @@ impl Sim {
             self.batches.record(batch.len());
             // Choices all read the same world here. Searching for options can
             // run in parallel because no choice has reserved anything yet.
-            let evaluate = |&i: &Id| self.choose(i);
+            let evaluate = |&i: &Id| {
+                let mut changed_trip = None;
+                let choice = self.choose_with_bulletin_comparison(i, &mut changed_trip);
+                (choice, changed_trip)
+            };
             let plans: Vec<_> = if self.parallel && batch.len() >= MIN_PARALLEL_BATCH {
                 batch.par_iter().map(evaluate).collect()
             } else {
@@ -506,7 +510,9 @@ impl Sim {
             // Start plans in the same resident order with any worker count.
             // If two people chose the last seat, the first can take it and
             // the second must recheck. See the parallel_batch parity tests.
-            for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
+            for (i, ((plan, trace, weighed, gave_way), changed_trip)) in
+                batch.into_iter().zip(plans)
+            {
                 self.edit(i).plan = None;
                 // A scenario's assignment stands in for the resident's own
                 // choice; the default world never makes one.
@@ -557,7 +563,7 @@ impl Sim {
                     a.gave_way = gave_way;
                     self.intend(i, &plan);
                     let parents = self.reason(i, &plan);
-                    self.log(
+                    let decision = self.log(
                         i,
                         "utility",
                         "choose",
@@ -566,6 +572,22 @@ impl Sim {
                         Payload::Decision(plan.clone()),
                         parents,
                     );
+                    if let Some(earlier) = changed_trip {
+                        let evidence = self.get(i).bulletin_event;
+                        self.edit(i).corrected_wind_slip = None;
+                        self.log(
+                            i,
+                            "weather",
+                            "bulletin changed trip",
+                            None,
+                            "The published bulletin changed the destination.".into(),
+                            Payload::BulletinChangedTrip {
+                                earlier,
+                                destination: plan.to,
+                            },
+                            vec![evidence, decision],
+                        );
+                    }
                     if let Some(GaveWay {
                         act: instead,
                         to: room,

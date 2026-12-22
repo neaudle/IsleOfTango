@@ -872,6 +872,11 @@ pub struct Agent {
     /// zero from the radio or a notice, and a little more wrong with every retelling.
     #[serde(default)]
     pub wind_slip: i16,
+    #[serde(default)]
+    pub(crate) bulletin_event: u64,
+    /// The slip before reading the current issue. Kept until it changes a choice.
+    #[serde(default)]
+    pub(crate) corrected_wind_slip: Option<i16>,
     /// Until when a cold keeps this resident in.
     #[serde(default)]
     pub ill_until: u64,
