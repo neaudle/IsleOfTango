@@ -807,6 +807,8 @@ impl Sim {
         }
         let previous = match &trip.story {
             None => vec![],
+            // An unheard telling leaves the visitor free to try at another sight.
+            Some(stop) if stop.previous.is_empty() && stop.listeners.is_empty() => vec![],
             Some(stop) if stop.next == Some(room) && !stop.listeners.is_empty() => {
                 stop.listeners.clone()
             }
@@ -818,7 +820,7 @@ impl Sim {
             None
         };
         let place = &self.s.data.rooms[room].name;
-        let mut detail = if let Some(first) = &trip.story {
+        let mut detail = if let Some(first) = trip.story.as_ref().filter(|_| !previous.is_empty()) {
             format!(
                 "At {place}, {} picked up the story with their first stop after the inn, {}.",
                 self.name(visitor),
@@ -884,8 +886,7 @@ impl Sim {
             || a.ill_until > self.s.clock.now
             || stop.listeners.len() >= AUDIENCE
             || stop.listeners.iter().any(|&(who, _)| who == i)
-            || (!returning && a.room != stop.room)
-            || self.s.data.district(a.room) != self.s.data.district(stop.room)
+            || (!returning && self.s.data.district(a.room) != self.s.data.district(stop.room))
         {
             return None;
         }
@@ -894,7 +895,9 @@ impl Sim {
         } else {
             self.walk_estimate(i, a.room, stop.room)?
         };
-        if walk > 12 || self.s.clock.now + walk + 8 > stop.until {
+        // A resident who knows the story can make a longer trip if there is
+        // still time to listen. A first encounter stays close to the sight.
+        if (!returning && walk > 12) || self.s.clock.now + walk + 8 > stop.until {
             return None;
         }
         let (opens, _) = self.workday(i);
