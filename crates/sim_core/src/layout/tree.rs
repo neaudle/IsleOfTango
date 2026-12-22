@@ -39,6 +39,7 @@ const PERSON_SECTIONS: &[&str] = &[
     "story",
     "relations",
     "craft",
+    "style",
 ];
 
 pub(crate) fn village_toml() -> &'static str {

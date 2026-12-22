@@ -2,3 +2,5 @@ key = "engineered-lynx"
 name = "engineered lynx"
 ideal = 20
 sleep = 470
+tail = "none"
+stance = "digitigrade"

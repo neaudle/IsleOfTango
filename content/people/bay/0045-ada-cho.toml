@@ -6,6 +6,8 @@ age = 52
 body = "engineered-otter"
 role = "clerk"
 needs_step_free_path = true
+stature = "middle"
+build = "broad"
 
 [place]
 home = "bay-reef"
@@ -31,3 +33,7 @@ friend = "sid-vale"
 
 [craft]
 skill = "clearances"
+
+[style]
+favorite_colour = "ochre"
+favorite_fabric = "fleece"

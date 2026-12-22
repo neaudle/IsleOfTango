@@ -1,0 +1,20 @@
+key = "saltmarsh-smock"
+name = "Saltmarsh fleece smock"
+category = "outerwear"
+uses = 30
+stack = 1
+hunger = 0
+price = 5
+
+# A roomy pull-over smock with a gusseted tail opening, made for broad backs
+# and thick tails. It hangs loose and short on a tall frame.
+[garment]
+shelter = "cold"
+cut = "roomy smock"
+fabric = "fleece"
+colour = "oatmeal"
+brand = "Saltmarsh"
+statures = ["short", "middle"]
+builds = ["middle", "broad"]
+tail = "thick"
+digitigrade = true

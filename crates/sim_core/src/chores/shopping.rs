@@ -199,7 +199,7 @@ impl Sim {
         };
         list.iter().any(|wanted| match wanted {
             Wanted::Item(k) => self.s.container_inventory[shelf][*k].count > 0,
-            Wanted::Garment(item) => self.garment_stock(shelf, *item).next().is_some(),
+            Wanted::Garment(item) => self.garment_stock(shelf, *item, None).next().is_some(),
             Wanted::Function(f) => self
                 .things_at(Place::Stored(shelf))
                 .into_iter()
@@ -224,12 +224,10 @@ impl Sim {
                     && self.get(i).inventory[*k].count < self.s.data.items[*k].stack
                     && can_pay(self.shelf_price(room, shelf, *k))
             }
-            Wanted::Garment(item) => {
-                can_pay(self.price_of(wanted))
-                    && self
-                        .garment_stock(shelf, *item)
-                        .any(|thing| self.can_hold(i, thing))
-            }
+            Wanted::Garment(item) => self.garment_stock(shelf, *item, Some(i)).any(|thing| {
+                self.can_hold(i, thing)
+                    && can_pay(self.price_of(&Wanted::Garment(self.thing_item(thing).unwrap())))
+            }),
             Wanted::Function(f) => self
                 .things_at(Place::Stored(shelf))
                 .into_iter()
@@ -241,11 +239,25 @@ impl Sim {
         })
     }
 
-    fn garment_stock(&self, shelf: Id, item: Id) -> impl Iterator<Item = u32> + '_ {
+    /// Shelf garments for the same weather as `item`; with a `buyer`, only
+    /// those cut to fit them.
+    fn garment_stock(
+        &self,
+        shelf: Id,
+        item: Id,
+        buyer: Option<Id>,
+    ) -> impl Iterator<Item = u32> + '_ {
+        let need = wardrobe::shelter(&self.s.data.items[item]);
         self.things.at(Place::Stored(shelf)).filter(move |&serial| {
             self.thing(serial).is_some_and(|coat| {
-                coat.item == Some(item)
-                    && coat.left > 0
+                coat.item.is_some_and(|k| {
+                    let stock = &self.s.data.items[k];
+                    if need.is_none() {
+                        return k == item;
+                    }
+                    wardrobe::shelter(stock) == need
+                        && buyer.is_none_or(|b| self.garment_misfit(b, stock).is_none())
+                }) && coat.left > 0
                     && coat.loan.is_none()
                     && coat.user.is_none()
                     && self.s.data.containers[shelf]
@@ -375,13 +387,38 @@ impl Sim {
                     }
                 }
                 Wanted::Garment(item) => {
-                    let stock = self
-                        .garment_stock(shelf, item)
-                        .find(|&t| self.can_hold(i, t));
-                    let price = self.price_of(&Wanted::Garment(item));
-                    let Some(t) = stock.filter(|_| self.get(i).money >= price) else {
+                    let money = self.get(i).money;
+                    let stock: Vec<u32> = self
+                        .garment_stock(shelf, item, Some(i))
+                        .filter(|&t| {
+                            self.can_hold(i, t)
+                                && self
+                                    .thing_item(t)
+                                    .is_some_and(|k| self.price_of(&Wanted::Garment(k)) <= money)
+                        })
+                        .collect();
+                    let Some((t, why)) = self.garment_by_taste(i, &stock, Some(money)) else {
+                        if let Some(passed) = self.garment_stock(shelf, item, None).next() {
+                            let stock = &self.s.data.items[self.thing_item(passed).unwrap()];
+                            if let Some(misfit) = self.garment_misfit(i, stock) {
+                                missed.push(format!("the {} on the shelf: {misfit}", stock.name));
+                            }
+                        }
                         continue;
                     };
+                    let price = self.price_of(&Wanted::Garment(self.thing_item(t).unwrap()));
+                    // What fit but lost out, so the choice reads as a choice.
+                    let passed_over: Vec<String> = self
+                        .garment_stock(shelf, item, None)
+                        .filter(|&other| other != t && self.thing_item(other) != self.thing_item(t))
+                        .filter_map(|other| {
+                            let stock = &self.s.data.items[self.thing_item(other)?];
+                            Some(match self.garment_misfit(i, stock) {
+                                Some(misfit) => format!("passed over the {}: {misfit}", stock.name),
+                                None => format!("passed over the {}", stock.name),
+                            })
+                        })
+                        .collect();
                     if !self.pay_shop(i, here, price) {
                         continue;
                     }
@@ -391,8 +428,15 @@ impl Sim {
                     self.s.stats.bought += 1;
                     let name = self.things.name(t);
                     bought.push(name.clone());
+                    let mut reasons = why;
+                    reasons.extend(passed_over);
+                    let because = if reasons.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", reasons.join("; "))
+                    };
                     let note = format!(
-                        "{} bought a replacement {name} for {price} at {}.",
+                        "{} bought a {name} that fits for {price} at {}{because}.",
                         self.s.data.people[i].name, self.s.data.rooms[here].name
                     );
                     let event = self.log_object(

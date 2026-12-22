@@ -2,3 +2,5 @@ key = "engineered-seal"
 name = "engineered seal"
 ideal = 16
 sleep = 490
+tail = "none"
+stance = "plantigrade"

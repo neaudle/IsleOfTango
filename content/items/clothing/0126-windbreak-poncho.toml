@@ -5,3 +5,16 @@ uses = 24
 stack = 1
 hunger = 0
 price = 6
+
+# A fitted hip parka with a narrow tail slit. Any height can wear it, but it
+# binds across a broad back and has no room for a thick tail.
+[garment]
+shelter = "cold"
+cut = "fitted hip parka"
+fabric = "wool felt"
+colour = "rust"
+brand = "Ridgeline"
+statures = []
+builds = ["narrow", "middle"]
+tail = "slender"
+digitigrade = true

@@ -369,9 +369,8 @@ pub fn show(
     }
     // Who has a raincoat or poncho on, so a backpack sits over it rather
     // than inside its box.
-    let coats: Vec<usize> = [sim_core::RAINCOAT, "windbreak-poncho"]
-        .iter()
-        .filter_map(|key| data.item_id(key))
+    let coats: Vec<usize> = (0..data.items.len())
+        .filter(|&k| data.items[k].category == "outerwear")
         .collect();
     let coated: std::collections::BTreeSet<usize> = feed
         .view

@@ -1,0 +1,20 @@
+key = "tidewalk-shell"
+name = "Tidewalk rain shell"
+category = "outerwear"
+uses = 26
+stack = 1
+hunger = 0
+price = 4
+
+# A light hip-length shell with a tail slit: cheaper and quicker to wear out
+# than an oilskin. Fits narrow and middling builds of any height.
+[garment]
+shelter = "rain"
+cut = "hip-length shell"
+fabric = "waxed cotton"
+colour = "slate"
+brand = "Tidewalk"
+statures = []
+builds = ["narrow", "middle"]
+tail = "slender"
+digitigrade = true

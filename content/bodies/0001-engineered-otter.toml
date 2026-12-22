@@ -2,3 +2,5 @@ key = "engineered-otter"
 name = "engineered otter"
 ideal = 17
 sleep = 495
+tail = "thick"
+stance = "plantigrade"

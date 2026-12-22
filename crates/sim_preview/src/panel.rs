@@ -3505,7 +3505,16 @@ for thing in f.storied_objects.iter().filter(|thing| {
         sim_core::Place::Stored(container) => d.containers[container].name.as_str(),
         _ => "on their person",
     };
-    object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}", thing.name, thing.serial));
+    // A coat's look and whether it fits this resident's frame, from the same
+    // rule the wardrobe uses to choose it.
+    let fit = thing.item.and_then(|item| d.items[item].garment.as_ref()).map_or(String::new(), |garment| {
+        let person = &d.people[i];
+        match sim_core::misfit(person, &d.bodies[person.body], garment) {
+            Some(why) => format!(" · does not fit: {why}"),
+            None => format!(" · {} {} {}, fits", garment.colour, garment.fabric, garment.brand),
+        }
+    });
+    object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}{fit}", thing.name, thing.serial));
 }
 if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
     object_history_link(ui, watch, boat.serial, format!("{} · {}", f.voyage_caption(d, &voyage), vessel_condition(d, boat)));

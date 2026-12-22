@@ -2,12 +2,75 @@ use super::*;
 
 pub const RAINCOAT: &str = "fogbank-oilskin";
 pub(super) const PARKA: &str = "windbreak-poncho";
+/// Every outerwear cut a shop rail carries. The original two come first so
+/// older seeds keep their stock order.
+pub(super) const SHELF_OUTERWEAR: [&str; 4] =
+    [RAINCOAT, PARKA, "tidewalk-shell", "saltmarsh-smock"];
 
 pub fn garment_worn(left: i32, uses: usize) -> bool {
     left <= uses as i32 / 3
 }
 
 pub const UMBRELLA: &str = "folding-umbrella";
+
+/// The weather a piece of outerwear is for, from its authored cut.
+pub fn shelter(item: &Item) -> Option<&str> {
+    item.garment.as_ref().map(|g| g.shelter.as_str())
+}
+
+/// How much tail a body has or a garment leaves room for.
+fn tail_size(tail: &str) -> u8 {
+    match tail {
+        "thick" => 2,
+        "slender" => 1,
+        _ => 0,
+    }
+}
+
+/// Why a garment does not fit this resident, in plain words, or `None` when
+/// it does. Fit comes from the resident's authored frame and the body plan's
+/// tail and stance, never from the species name alone.
+pub fn misfit(person: &Person, body: &Body, garment: &Garment) -> Option<String> {
+    let stature: &str = if person.stature.is_empty() {
+        "middle"
+    } else {
+        person.stature.as_str()
+    };
+    let build: &str = if person.build.is_empty() {
+        "middle"
+    } else {
+        person.build.as_str()
+    };
+    let cut = &garment.cut;
+    if !garment.statures.is_empty() && !garment.statures.iter().any(|s| s == stature) {
+        return Some(match stature {
+            "short" => format!("the {cut} drags on a short frame"),
+            "tall" => format!("the {cut} rides up on a tall frame"),
+            _ => format!("the {cut} is not cut for a {stature} frame"),
+        });
+    }
+    if !garment.builds.is_empty() && !garment.builds.iter().any(|b| b == build) {
+        return Some(match build {
+            "broad" => format!("the {cut} binds across a broad back"),
+            "narrow" => format!("the {cut} hangs off narrow shoulders"),
+            _ => format!("the {cut} is not cut for a {build} build"),
+        });
+    }
+    if tail_size(&body.tail) > tail_size(&garment.tail) {
+        return Some(if tail_size(&garment.tail) == 0 {
+            format!("the {cut} has no opening for a {} tail", body.tail)
+        } else {
+            format!(
+                "the {cut}'s tail slit is too tight for a {} tail",
+                body.tail
+            )
+        });
+    }
+    if body.stance == "digitigrade" && !garment.digitigrade {
+        return Some(format!("the {cut}'s hem catches on digitigrade heels"));
+    }
+    None
+}
 
 impl Sim {
     pub(super) fn rain_exposed(&self, room: Id) -> bool {
@@ -149,9 +212,126 @@ impl Sim {
     pub(super) fn wearing_raincoat(&self, i: Id) -> bool {
         self.worn_outerwear(i).is_some_and(|serial| {
             self.item_of(serial).is_some_and(|item| {
-                item.key == RAINCOAT && !garment_worn(self.thing(serial).unwrap().left, item.uses)
+                shelter(item) == Some("rain")
+                    && !garment_worn(self.thing(serial).unwrap().left, item.uses)
             })
         })
+    }
+
+    /// Why this resident cannot wear the item, or `None` when it fits.
+    pub fn garment_misfit(&self, i: Id, item: &Item) -> Option<String> {
+        let garment = item.garment.as_ref()?;
+        let person = &self.s.data.people[i];
+        misfit(person, &self.s.data.bodies[person.body], garment)
+    }
+
+    /// Pick one garment from fitting `candidates` by this resident's taste,
+    /// with the reasons that decided it. Taste is personal colour, fabric and
+    /// brand, the brand their friend wears, hard wear for work out in the
+    /// weather and, when `money` is given, a cheaper choice on a thin purse.
+    pub(super) fn garment_by_taste(
+        &self,
+        i: Id,
+        candidates: &[u32],
+        money: Option<u64>,
+    ) -> Option<(u32, Vec<String>)> {
+        let p = &self.s.data.people[i];
+        let looks = |serial: u32| {
+            let item = self.item_of(serial)?;
+            Some((item, item.garment.as_ref()?))
+        };
+        let toughest = candidates
+            .iter()
+            .filter_map(|&c| self.item_of(c).map(|item| item.uses))
+            .max()
+            .unwrap_or(0);
+        let cheapest = candidates
+            .iter()
+            .filter_map(|&c| self.item_of(c).map(|item| item.price.max(1)))
+            .min()
+            .unwrap_or(1);
+        let dearest = candidates
+            .iter()
+            .filter_map(|&c| self.item_of(c).map(|item| item.price.max(1)))
+            .max()
+            .unwrap_or(1);
+        let friend_brands: Vec<&str> = if p.friend == i {
+            vec![]
+        } else {
+            self.things
+                .at(Place::Worn(p.friend))
+                .chain(self.wardrobe_at_home(p.friend))
+                .filter_map(|serial| looks(serial).map(|(_, g)| g.brand.as_str()))
+                .collect()
+        };
+        let outdoor_work = self.rain_exposed(p.job);
+        let distinct = |pick: fn(&Garment) -> &str| {
+            let mut seen: Vec<&str> = candidates
+                .iter()
+                .filter_map(|&c| looks(c).map(|(_, g)| pick(g)))
+                .collect();
+            seen.sort();
+            seen.dedup();
+            seen.len() > 1
+        };
+        let score = |serial: u32| -> (i32, Vec<String>) {
+            let Some((item, g)) = looks(serial) else {
+                return (i32::MIN, vec![]);
+            };
+            let mut points = 0;
+            let mut why = vec![];
+            if candidates.len() > 1 {
+                if !p.favorite_colour.is_empty() && g.colour == p.favorite_colour {
+                    points += 3;
+                    why.push(format!("{} is their colour", g.colour));
+                }
+                if !p.favorite_fabric.is_empty() && g.fabric == p.favorite_fabric {
+                    points += 2;
+                    why.push(format!("they like {}", g.fabric));
+                }
+                if !p.favorite_brand.is_empty() && g.brand == p.favorite_brand {
+                    points += 2;
+                    why.push(format!("they trust {}", g.brand));
+                }
+                if distinct(|g| g.brand.as_str()) && friend_brands.contains(&g.brand.as_str()) {
+                    points += 1;
+                    why.push(format!(
+                        "{} wears {}",
+                        self.s.data.people[p.friend].name, g.brand
+                    ));
+                }
+                if outdoor_work && item.uses == toughest && distinct(|g| g.fabric.as_str()) {
+                    points += 2;
+                    why.push(format!("{} wears hard out in the weather", g.fabric));
+                }
+                if let Some(money) = money
+                    && money < 2 * dearest
+                    && item.price.max(1) == cheapest
+                    && cheapest < dearest
+                {
+                    points += 2;
+                    why.push(format!("it is the cheaper one on {money} to spend"));
+                }
+            }
+            (points, why)
+        };
+        candidates
+            .iter()
+            .map(|&serial| {
+                let (points, why) = score(serial);
+                let thing = self.thing(serial);
+                let price = self.item_of(serial).map_or(0, |item| item.price);
+                let fresh = thing.as_ref().map_or(0, |t| t.left);
+                // Dressing prefers a sound garment; buying, the lower price on a tie.
+                let tie = if money.is_some() {
+                    -(price as i32)
+                } else {
+                    fresh
+                };
+                ((points, tie, std::cmp::Reverse(serial)), why)
+            })
+            .max_by(|a, b| a.0.cmp(&b.0))
+            .map(|((_, _, std::cmp::Reverse(serial)), why)| (serial, why))
     }
 
     pub(super) fn worn_outerwear(&self, resident: Id) -> Option<u32> {
@@ -248,21 +428,37 @@ impl Sim {
             .map(|(_, serial)| serial)
     }
 
+    /// True when the resident keeps outerwear for the same weather as `key`
+    /// but none of it is both serviceable and a fit: a worn-out coat, or one
+    /// that never fitted. A resident who owns none for that weather is not
+    /// shopping for it.
     pub(super) fn replacement_outerwear(&self, i: Id, key: &str) -> bool {
-        let mut spent = false;
+        let Some(wanted) = self
+            .s
+            .data
+            .item_id(key)
+            .and_then(|k| shelter(&self.s.data.items[k]))
+        else {
+            return false;
+        };
+        let mut owned = false;
         for serial in self
             .wardrobe_at_home(i)
             .chain(self.things.at(Place::Worn(i)))
             .chain(self.things.at(Place::Carried(i)))
         {
-            if self.item_of(serial).is_some_and(|item| item.key == key) {
-                if self.thing(serial).unwrap().left > 0 {
-                    return false;
-                }
-                spent = true;
+            let Some(item) = self.item_of(serial) else {
+                continue;
+            };
+            if shelter(item) != Some(wanted) {
+                continue;
+            }
+            owned = true;
+            if self.thing(serial).unwrap().left > 0 && self.garment_misfit(i, item).is_none() {
+                return false;
             }
         }
-        spent
+        owned
     }
 
     pub(super) fn dress_for_departure(&mut self, resident: Id) {
@@ -271,34 +467,84 @@ impl Sim {
         if self.get(resident).room != home || self.worn_outerwear(resident).is_some() {
             return;
         }
-        let key = if weather.precip && self.s.data.item_id(RAINCOAT).is_some() {
-            RAINCOAT
-        } else {
-            "windbreak-poncho"
-        };
-        let coat = [key, "windbreak-poncho"].into_iter().find_map(|key| {
-            if key != RAINCOAT && weather.celsius > 6 {
-                return None;
+        // Rain first; a cold coat still keeps off some rain when it is cold.
+        let mut needs = vec![];
+        if weather.precip {
+            needs.push("rain");
+        }
+        if weather.celsius <= 6 {
+            needs.push("cold");
+        }
+        for need in needs {
+            let owned: Vec<u32> = self
+                .wardrobe_at_home(resident)
+                .filter(|&serial| {
+                    self.item_of(serial)
+                        .is_some_and(|item| shelter(item) == Some(need))
+                        && self.thing(serial).is_some_and(|coat| coat.left > 0)
+                })
+                .collect();
+            let fitting: Vec<u32> = owned
+                .iter()
+                .copied()
+                .filter(|&serial| {
+                    self.item_of(serial)
+                        .is_some_and(|item| self.garment_misfit(resident, item).is_none())
+                })
+                .collect();
+            if let Some((serial, why)) = self.garment_by_taste(resident, &fitting, None) {
+                let coat = self.thing(serial).unwrap();
+                self.set_place(serial, Place::Worn(resident));
+                let name = &self.s.data.people[resident].name;
+                let because = if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", why.join("; "))
+                };
+                self.log_object(
+                    resident,
+                    None,
+                    "put on",
+                    serial,
+                    coat.place,
+                    ObjectAct::Dressed,
+                    format!(
+                        "{name} put on their {} before going outside{because}.",
+                        coat.name
+                    ),
+                );
+                return;
             }
-            self.wardrobe_at_home(resident)
-                .filter(|&serial| self.item_of(serial).is_some_and(|item| item.key == key))
-                .filter_map(|serial| self.thing(serial).filter(|coat| coat.left > 0))
-                .max_by_key(|coat| (coat.left, std::cmp::Reverse(coat.serial)))
-        });
-        let Some(coat) = coat else { return };
-        self.set_place(coat.serial, Place::Worn(resident));
-        self.log_object(
-            resident,
-            None,
-            "put on",
-            coat.serial,
-            coat.place,
-            ObjectAct::Dressed,
-            format!(
-                "{} put on their {} before going outside.",
-                self.s.data.people[resident].name, coat.name
-            ),
-        );
+            // Owned, but nothing fits: the coat stays on its hook. Say so the
+            // first time, so an observer can see why this resident goes without.
+            for serial in owned {
+                let said = self
+                    .s
+                    .history
+                    .of_object(serial)
+                    .any(|m| m.actor == resident && m.what == "objects/left unworn");
+                if said {
+                    continue;
+                }
+                let item = self.item_of(serial).unwrap();
+                let why = self.garment_misfit(resident, item).unwrap_or_default();
+                let coat = self.thing(serial).unwrap();
+                let name = &self.s.data.people[resident].name;
+                let weather = if need == "rain" { "rain" } else { "cold" };
+                self.log_object(
+                    resident,
+                    None,
+                    "left unworn",
+                    serial,
+                    coat.place,
+                    ObjectAct::Hung,
+                    format!(
+                        "{name} left their {} on the hook and went out into the {weather} without it: {why}.",
+                        coat.name
+                    ),
+                );
+            }
+        }
     }
 
     pub(super) fn hang_outerwear(&mut self, resident: Id, home: Id) {
@@ -418,15 +664,17 @@ mod tests {
     #[test]
     fn cold_departure_and_return_keep_the_same_owned_parka() {
         let mut sim = Sim::new(42, ISLAND);
-        let ada = sim
-            .s
-            .data
-            .people
-            .iter()
-            .find(|p| p.name == "Ada Cho")
-            .unwrap()
-            .id;
-        let home = sim.s.data.people[ada].home;
+        let named = |sim: &Sim, name: &str| {
+            sim.s
+                .data
+                .people
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap()
+                .id
+        };
+        let joy = named(&sim, "Joy Lim");
+        let home = sim.s.data.people[joy].home;
         let cold = (0..7 * 1440)
             .step_by(60)
             .find(|&minute| {
@@ -435,24 +683,25 @@ mod tests {
             })
             .unwrap();
         sim.s.clock.now = cold;
-        sim.edit(ada).room = home;
-        let coat = sim
-            .things_at(Place::Room(home))
-            .into_iter()
-            .find_map(|serial| {
-                sim.thing(serial).filter(|coat| {
-                    coat.owner == Owner::Person(ada)
-                        && sim
-                            .item_of(serial)
-                            .is_some_and(|item| item.key == "windbreak-poncho")
+        sim.edit(joy).room = home;
+        let parka_of = |sim: &Sim, who: Id| {
+            let home = sim.s.data.people[who].home;
+            sim.things_at(Place::Room(home))
+                .into_iter()
+                .find_map(|serial| {
+                    sim.thing(serial).filter(|coat| {
+                        coat.owner == Owner::Person(who)
+                            && sim.item_of(serial).is_some_and(|item| item.key == PARKA)
+                    })
                 })
-            })
-            .unwrap();
+                .unwrap()
+        };
+        let coat = parka_of(&sim, joy);
 
-        sim.dress_for_departure(ada);
-        assert_eq!(sim.worn_outerwear(ada), Some(coat.serial));
-        assert!(!sim.carried_things(ada).contains(&coat.serial));
-        sim.hang_outerwear(ada, home);
+        sim.dress_for_departure(joy);
+        assert_eq!(sim.worn_outerwear(joy), Some(coat.serial));
+        assert!(!sim.carried_things(joy).contains(&coat.serial));
+        sim.hang_outerwear(joy, home);
         let hung = sim.thing(coat.serial).unwrap();
         assert_eq!(hung.place, Place::Room(home));
         assert_eq!(hung.owner, coat.owner);
@@ -463,12 +712,28 @@ mod tests {
             .data
             .people
             .iter()
-            .find(|p| p.id != ada && p.home != home)
+            .find(|p| p.id != joy && p.home != home)
             .unwrap()
             .id;
         sim.set_owner(coat.serial, Owner::Person(visitor));
+        sim.dress_for_departure(joy);
+        assert_eq!(sim.worn_outerwear(joy), None);
+        assert_eq!(sim.thing(coat.serial).unwrap().place, Place::Room(home));
+
+        // Control: the same parka cut on Ada's broad, thick-tailed frame stays
+        // on the hook, and the reason is said once.
+        let ada = named(&sim, "Ada Cho");
+        let theirs = parka_of(&sim, ada);
+        sim.edit(ada).room = sim.s.data.people[ada].home;
+        sim.dress_for_departure(ada);
         sim.dress_for_departure(ada);
         assert_eq!(sim.worn_outerwear(ada), None);
-        assert_eq!(sim.thing(coat.serial).unwrap().place, Place::Room(home));
+        let said: Vec<_> = sim
+            .history()
+            .of_object(theirs.serial)
+            .filter(|m| m.what == "objects/left unworn")
+            .collect();
+        assert_eq!(said.len(), 1);
+        assert!(said[0].detail.contains("broad back"), "{}", said[0].detail);
     }
 }

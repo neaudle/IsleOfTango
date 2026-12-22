@@ -95,6 +95,12 @@ pub struct Body {
     /// The heart this body wakes up in, above or below the plain.
     #[serde(default)]
     pub mood: i32,
+    /// The tail a garment has to clear: `none`, `slender` or `thick`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tail: String,
+    /// `plantigrade` or `digitigrade`. A long hem catches on raised heels.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stance: String,
 }
 
 fn full_reach() -> u32 {
@@ -452,6 +458,21 @@ pub struct Person {
     /// away for. A resident with no authored day works the island's plain one.
     #[serde(default, skip_serializing_if = "no_hours")]
     pub hours: [usize; 3],
+    /// `short`, `middle` or `tall`; empty reads as middle. Clothes are cut
+    /// to it, so it is authored per resident rather than per body plan.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stature: String,
+    /// `narrow`, `middle` or `broad` across the shoulders; empty reads as middle.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub build: String,
+    /// Personal taste in clothes, matched against a garment's authored
+    /// colour, fabric and brand. Empty means no preference.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub favorite_colour: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub favorite_fabric: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub favorite_brand: String,
 }
 
 impl Person {
@@ -562,6 +583,33 @@ pub struct Item {
     pub resolved_ingredients: Vec<Id>,
     #[serde(skip)]
     pub work_room: Option<Id>,
+    /// Cut, look and fit of a piece of outerwear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub garment: Option<Garment>,
+}
+
+/// How a garment is cut and what it looks like. Fit is checked against the
+/// wearer's stature, build, tail and stance; the rest is taste.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Garment {
+    /// The weather it is for: `rain` or `cold`.
+    pub shelter: String,
+    pub cut: String,
+    pub fabric: String,
+    pub colour: String,
+    pub brand: String,
+    /// Statures the cut fits; empty fits any.
+    #[serde(default)]
+    pub statures: Vec<String>,
+    /// Builds the cut fits; empty fits any.
+    #[serde(default)]
+    pub builds: Vec<String>,
+    /// The largest tail it clears: `none`, `slender` or `thick`.
+    #[serde(default)]
+    pub tail: String,
+    /// Whether the hem clears digitigrade heels.
+    #[serde(default)]
+    pub digitigrade: bool,
 }
 
 impl Content {

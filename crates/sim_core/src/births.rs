@@ -213,6 +213,11 @@ impl Sim {
             trust: 10,
             specialties: vec![],
             hours: [0; 3],
+            stature: String::new(),
+            build: String::new(),
+            favorite_colour: String::new(),
+            favorite_fabric: String::new(),
+            favorite_brand: String::new(),
         };
         let data = &mut self.s.data;
         let inventory = vec![ItemStack::default(); data.items.len()];

@@ -1826,10 +1826,13 @@ pub fn spawn_residents(
             .clone()
     };
     let use_cast = crate::cast::enabled();
-    let outerwear = mat(0xca7135);
-    let binding = mat(0x603624);
     let patch = mat(0xe6bd80);
-    let oilskin_trim = mat(0xe4b93b);
+    let worn_cuts: Vec<_> = WORN_CUTS
+        .iter()
+        .map(|&(key, cloth, trim, widen, drop, hang)| {
+            (key, mat(cloth), mat(trim), widen, drop, hang)
+        })
+        .collect();
     let canopy_cloth = mat(0x267e83);
     let shaft = mat(0x293239);
     for p in d.people[first..].iter().filter(|p| p.is_active()) {
@@ -1868,26 +1871,19 @@ pub fn spawn_residents(
             // and hip, and the tools in its right hand.
             let [sx, sy, sz] = design.shoulder();
             commands.entity(root).with_children(|children| {
-                children.spawn(parka(
-                    p.id,
-                    Vec3::new(0., sy - 0.24, sz),
-                    sx * 2.9,
-                    &cube,
-                    &outerwear,
-                    &binding,
-                    &patch,
-                    "windbreak-poncho",
-                ));
-                children.spawn(parka(
-                    p.id,
-                    Vec3::new(0., sy - 0.33, sz),
-                    sx * 3.0,
-                    &cube,
-                    &coat,
-                    &oilskin_trim,
-                    &patch,
-                    sim_core::RAINCOAT,
-                ));
+                for (key, cloth, trim, widen, drop, hang) in &worn_cuts {
+                    children.spawn(parka(
+                        p.id,
+                        Vec3::new(0., sy - 0.24 - drop, sz),
+                        sx * 2.9 * widen,
+                        *hang,
+                        &cube,
+                        cloth,
+                        trim,
+                        &patch,
+                        *key,
+                    ));
+                }
             });
 
             let packs = [
@@ -2308,26 +2304,19 @@ pub fn spawn_residents(
                 if organic {
                     let shoulder = design.parts.iter().find(|p| p.slot == Slot::Coat);
                     if let Some(torso) = shoulder {
-                        c.spawn(parka(
-                            p.id,
-                            Vec3::from_array(torso.at),
-                            torso.size[0] * 1.35,
-                            &cube,
-                            &outerwear,
-                            &binding,
-                            &patch,
-                            "windbreak-poncho",
-                        ));
-                        c.spawn(parka(
-                            p.id,
-                            Vec3::from_array(torso.at) - Vec3::Y * 0.09,
-                            torso.size[0] * 1.41,
-                            &cube,
-                            &coat,
-                            &oilskin_trim,
-                            &patch,
-                            sim_core::RAINCOAT,
-                        ));
+                        for (key, cloth, trim, widen, drop, hang) in &worn_cuts {
+                            c.spawn(parka(
+                                p.id,
+                                Vec3::from_array(torso.at) - Vec3::Y * *drop,
+                                torso.size[0] * 1.35 * widen,
+                                *hang,
+                                &cube,
+                                cloth,
+                                trim,
+                                &patch,
+                                *key,
+                            ));
+                        }
                     }
                 }
                 for part in design.parts.iter().filter(|p| p.feature != Feature::Paw) {
@@ -3406,6 +3395,17 @@ pub(crate) fn refresh_roads(
     }
 }
 
+/// The worn model of every outerwear cut: its authored colour and trim, how
+/// much wider than the torso it sits, how far below the shoulder it starts and
+/// how long it hangs against a hip-length coat. Each cut has its own outline,
+/// so the coat on a resident reads as the garment they chose, not a tint.
+const WORN_CUTS: [(&str, u32, u32, f32, f32, f32); 4] = [
+    ("windbreak-poncho", 0xca7135, 0x603624, 1.0, 0.0, 1.0),
+    (sim_core::RAINCOAT, 0xc28a2c, 0xe4b93b, 1.04, 0.09, 1.3),
+    ("tidewalk-shell", 0x4f6475, 0x2b3a45, 0.97, 0.02, 0.75),
+    ("saltmarsh-smock", 0xd9cdb0, 0x8f7f62, 1.12, 0.05, 1.1),
+];
+
 #[derive(Component)]
 pub struct RainGear(sim_core::Place, &'static str);
 
@@ -3422,6 +3422,7 @@ fn parka(
     id: usize,
     at: Vec3,
     width: f32,
+    hang: f32,
     mesh: &Handle<Mesh>,
     cloth: &Handle<StandardMaterial>,
     binding: &Handle<StandardMaterial>,
@@ -3441,11 +3442,9 @@ fn parka(
             (
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(cloth),
-                Transform::from_xyz(0., -0.05, -width * 0.16).with_scale(Vec3::new(
-                    width,
-                    width * 0.93,
-                    width * 0.64
-                )),
+                // Lengthen downward from the same collar line.
+                Transform::from_xyz(0., -0.05 - width * 0.465 * (hang - 1.), -width * 0.16)
+                    .with_scale(Vec3::new(width, width * 0.93 * hang, width * 0.64)),
             ),
             (
                 Mesh3d(mesh.clone()),
@@ -3461,7 +3460,7 @@ fn parka(
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(patch.clone()),
                 Visibility::Hidden,
-                Transform::from_xyz(-width * 0.28, -width * 0.43, width * 0.08)
+                Transform::from_xyz(-width * 0.28, -width * 0.43 * hang, width * 0.08)
                     .with_rotation(Quat::from_rotation_z(0.25))
                     .with_scale(Vec3::new(width * 0.34, width * 0.08, width * 0.2)),
             ),
@@ -3470,7 +3469,7 @@ fn parka(
                 Mesh3d(mesh),
                 MeshMaterial3d(patch),
                 Visibility::Hidden,
-                Transform::from_xyz(width * 0.27, -width * 0.20, width * 0.16)
+                Transform::from_xyz(width * 0.27, -width * 0.20 * hang, width * 0.16)
                     .with_rotation(Quat::from_rotation_z(-0.18))
                     .with_scale(Vec3::new(width * 0.28, width * 0.24, width * 0.04)),
             ),

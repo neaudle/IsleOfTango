@@ -5,6 +5,8 @@ name = "Joy Lim"
 age = 40
 body = "engineered-fox"
 role = "ferry hand"
+stature = "tall"
+build = "middle"
 
 [place]
 home = "bay-cloud"
@@ -29,3 +31,7 @@ friend = "teo-ware"
 
 [craft]
 skill = "navigation"
+
+[style]
+favorite_colour = "slate"
+favorite_brand = "Tidewalk"

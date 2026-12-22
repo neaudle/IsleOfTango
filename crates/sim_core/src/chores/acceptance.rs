@@ -118,11 +118,17 @@ fn a_mended_coat_can_wear_out_and_be_replaced_from_stock() {
         .position(|room| room.key == "bay-market")
         .unwrap();
     let shelf = sim.shelf(room).unwrap();
-    let stock = sim
-        .things_at(Place::Stored(shelf))
-        .into_iter()
-        .find(|&t| sim.thing_item(t) == Some(coat))
-        .unwrap();
+    // Joy fits both rain cuts on the rail but has exactly the price of the
+    // cheaper shell; the oilskin they cannot afford stays for someone else.
+    let shell = sim.s.data.item_id("tidewalk-shell").unwrap();
+    let on_rail = |sim: &Sim, item| {
+        sim.things_at(Place::Stored(shelf))
+            .into_iter()
+            .find(|&t| sim.thing_item(t) == Some(item))
+            .unwrap()
+    };
+    let stock = on_rail(&sim, shell);
+    let oilskin = on_rail(&sim, coat);
     let shop = sim
         .s
         .data
@@ -131,7 +137,7 @@ fn a_mended_coat_can_wear_out_and_be_replaced_from_stock() {
         .find(|chore| chore.kind == "shop")
         .unwrap()
         .clone();
-    let price = sim.s.data.items[coat].price;
+    let price = sim.s.data.items[shell].price;
     crate::tests::relocate(&mut sim, joy, room);
     sim.s.clock.now = economy::BAY_MARKET_HOURS.start;
     sim.edit(joy).money = price;
@@ -141,6 +147,7 @@ fn a_mended_coat_can_wear_out_and_be_replaced_from_stock() {
     }
     sim.shop(joy, &shop);
     assert_eq!(sim.get(joy).money, 0);
+    assert_eq!(sim.thing(oilskin).unwrap().place, Place::Stored(shelf));
     let new = sim.thing(stock).unwrap();
     assert_eq!(new.owner, Owner::Person(joy));
     assert_eq!(new.place, Place::Carried(joy));
@@ -149,4 +156,126 @@ fn a_mended_coat_can_wear_out_and_be_replaced_from_stock() {
     assert_eq!(sim.thing(stock).unwrap().place, Place::Room(home));
     assert_eq!(sim.thing(serial).unwrap().left, 0);
     assert!(!sim.replacement_outerwear(joy, RAINCOAT));
+}
+
+/// Two residents with different frames and tastes shop the same rail.
+/// Ada, whose only cold coat never fitted, buys the one cold cut that
+/// clears a thick tail and then wears it; Joy, replacing a worn-out
+/// raincoat, takes the slate shell over the oilskin that also fits.
+#[test]
+fn different_frames_choose_different_coats_from_the_same_rail() {
+    let mut sim = Sim::new(42, ISLAND);
+    let named = |sim: &Sim, name: &str| {
+        sim.s
+            .data
+            .people
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .id
+    };
+    let (ada, joy) = (named(&sim, "Ada Cho"), named(&sim, "Joy Lim"));
+    let item = |sim: &Sim, key: &str| sim.s.data.item_id(key).unwrap();
+    let (oilskin, parka, shell, smock) = (
+        item(&sim, RAINCOAT),
+        item(&sim, wardrobe::PARKA),
+        item(&sim, "tidewalk-shell"),
+        item(&sim, "saltmarsh-smock"),
+    );
+    let data = &sim.s.data;
+    let fits = |who: Id, k: Id| sim.garment_misfit(who, &data.items[k]).is_none();
+    assert!(fits(ada, oilskin) && !fits(ada, shell));
+    assert!(!fits(ada, parka) && fits(ada, smock));
+    assert!(fits(joy, oilskin) && fits(joy, shell));
+    assert!(fits(joy, parka) && !fits(joy, smock));
+
+    // Ada already owns a parka that does not fit, so the household wants one
+    // that does; Joy's fits, so they want nothing for the cold.
+    assert!(sim.replacement_outerwear(ada, wardrobe::PARKA));
+    assert!(!sim.replacement_outerwear(joy, wardrobe::PARKA));
+    assert!(sim.shopping_list(ada).contains(&Wanted::Garment(parka)));
+
+    let room = sim
+        .s
+        .data
+        .rooms
+        .iter()
+        .position(|room| room.key == "bay-market")
+        .unwrap();
+    let shelf = sim.shelf(room).unwrap();
+    let shop = sim
+        .s
+        .data
+        .chores
+        .iter()
+        .find(|chore| chore.kind == "shop")
+        .unwrap()
+        .clone();
+    sim.s.clock.now = economy::BAY_MARKET_HOURS.start;
+    for who in [ada, joy] {
+        let home = sim.s.data.people[who].home;
+        for held in sim.carried_things(who) {
+            sim.set_place(held, Place::Room(home));
+        }
+        crate::tests::relocate(&mut sim, who, room);
+        sim.edit(who).money = 6;
+    }
+    // Joy's raincoat is spent; the replacement comes from the same rail.
+    let joy_home = sim.s.data.people[joy].home;
+    let spent = sim
+        .things_at(Place::Room(joy_home))
+        .into_iter()
+        .find(|&t| {
+            sim.thing_item(t) == Some(oilskin) && sim.thing(t).unwrap().owner == Owner::Person(joy)
+        })
+        .unwrap();
+    sim.things
+        .set::<things::Durability>(spent, |wear| wear.0 = 0);
+
+    let bought = |sim: &Sim, who: Id| {
+        sim.carried_things(who)
+            .into_iter()
+            .filter(|&t| sim.thing(t).unwrap().owner == Owner::Person(who))
+            .filter_map(|t| sim.thing_item(t))
+            .collect::<Vec<_>>()
+    };
+    sim.shop(ada, &shop);
+    assert_eq!(bought(&sim, ada), vec![smock]);
+    sim.shop(joy, &shop);
+    assert_eq!(bought(&sim, joy), vec![shell]);
+    // Both shopped one rail; the oilskin and the parka are still on it.
+    let left: Vec<_> = sim
+        .things_at(Place::Stored(shelf))
+        .into_iter()
+        .filter_map(|t| sim.thing_item(t))
+        .collect();
+    assert!(left.contains(&oilskin) && left.contains(&parka));
+    let note = sim
+        .s
+        .events
+        .iter()
+        .rev()
+        .find(|e| e.actor == joy && e.kind == "bought")
+        .unwrap();
+    assert!(
+        note.detail.contains("slate is their colour"),
+        "{}",
+        note.detail
+    );
+
+    // Home again on a cold day, Ada wears the smock they chose.
+    let ada_home = sim.s.data.people[ada].home;
+    sim.hang_outerwear(ada, ada_home);
+    sim.edit(ada).room = ada_home;
+    sim.s.clock.now = (sim.s.clock.now..sim.s.clock.now + 14 * 1440)
+        .step_by(60)
+        .find(|&minute| {
+            let weather = sim.weather_at(minute);
+            weather.celsius <= 6 && !weather.precip
+        })
+        .unwrap();
+    sim.dress_for_departure(ada);
+    let worn = sim.worn_outerwear(ada).unwrap();
+    assert_eq!(sim.thing_item(worn), Some(smock));
+    assert!(!sim.replacement_outerwear(ada, wardrobe::PARKA));
 }

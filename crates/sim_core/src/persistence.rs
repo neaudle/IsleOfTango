@@ -6,6 +6,28 @@ impl Sim {
     pub fn restore(mut s: State, mut agents: Vec<Agent>) -> Result<Self, String> {
         Self::restore_hunt_item(&mut s, &mut agents);
         s.data.resolve()?;
+        // Saves from before coats had cuts keep their coats wearable: each
+        // takes its cut from today's item of the same key.
+        if s.data
+            .items
+            .iter()
+            .any(|item| item.category == "outerwear" && item.garment.is_none())
+        {
+            let fresh: Content =
+                toml::from_str(layout::village_toml()).map_err(|e| e.to_string())?;
+            for item in s
+                .data
+                .items
+                .iter_mut()
+                .filter(|item| item.garment.is_none())
+            {
+                item.garment = fresh
+                    .items
+                    .iter()
+                    .find(|cut| cut.key == item.key)
+                    .and_then(|cut| cut.garment.clone());
+            }
+        }
         if s.surfaces.is_empty() {
             s.surfaces
                 .resize(s.data.streets().len(), Surface::default());

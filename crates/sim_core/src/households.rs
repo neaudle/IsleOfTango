@@ -244,7 +244,9 @@ impl Sim {
             for key in STORES {
                 stacks[shelf][id(key)].count += 2;
             }
-            for key in [RAINCOAT, wardrobe::PARKA] {
+            // One of each cut, so residents of different frames and tastes
+            // choose from the same rail.
+            for key in wardrobe::SHELF_OUTERWEAR {
                 if let Some(item) = data.item_id(key) {
                     spawn(things, item, Owner::Workplace(room), shelf);
                 }

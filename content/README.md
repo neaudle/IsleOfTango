@@ -25,7 +25,8 @@ A resident file groups what is about them, so personality can be read or retuned
 
 ```toml
 key = "eva-holt"
-[identity]     # name, age, role, body (body key for founders and Icons)
+[identity]     # name, age, role, body (body key for founders and Icons),
+               # optional stature (short, middle, tall) and build (narrow, middle, broad)
 [place]        # home, job (room keys)
 [personality]  # social, duty, community, trust, likes, dislikes
 [story]        # task, goal, history, memory
@@ -33,7 +34,16 @@ key = "eva-holt"
 [craft]        # skill, specialties (keys), hours (hour keys)
 [family]       # optional: parents and caregivers (arrays of resident keys)
 [machine]      # optional: an Icon's platform
+[style]        # optional: favorite_colour, favorite_fabric, favorite_brand
 ```
+
+Clothes fit the body, not the species. A garment's `[garment]` table names the
+statures and builds its cut fits (empty means any), the largest tail it clears
+(`none`, `slender`, `thick`) and whether its hem clears digitigrade heels. The
+body plan supplies `tail` and `stance`; the resident file supplies `stature`
+and `build` (both `middle` when left out). Residents only wear what fits, and
+choose between fitting garments by their `[style]`, their budget, how exposed
+their work is and what their friend wears.
 
 A resident with no known biological parents has an authored body. With one
 known parent, the resident inherits that parent's body plan and natural tone.

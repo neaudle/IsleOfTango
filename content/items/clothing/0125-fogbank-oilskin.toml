@@ -5,3 +5,17 @@ uses = 36
 stack = 1
 hunger = 0
 price = 6
+
+# A long storm coat with a vented back seam and a split hem, so a thick tail
+# and digitigrade heels both clear it. Cut for middling and tall frames with
+# room across the shoulders; it swamps a narrow or short frame.
+[garment]
+shelter = "rain"
+cut = "long storm coat"
+fabric = "oilskin"
+colour = "ochre"
+brand = "Fogbank"
+statures = ["middle", "tall"]
+builds = ["middle", "broad"]
+tail = "thick"
+digitigrade = true
