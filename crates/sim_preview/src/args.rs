@@ -216,6 +216,8 @@ Playtest flags (drive this window from a harness; ordinary Preview only):
 
   --isolated-playtester-v1 MAILBOX BUILD_SHA
                              open ordinary Preview for a private Runner playtest
+    --windowless             optional last argument: draw that playtest off screen, with
+                             no desktop window
 
 Benchmark flags (measure, save target/frame-bench-rN.json and exit; use a release build):
   --frame-bench              warm the harbour, then time frames paused, at 20x and at Max
@@ -315,6 +317,7 @@ mod tests {
             include_str!("frame_bench.rs"),
             include_str!("playtest.rs"),
             include_str!("playtest/mailbox.rs"),
+            include_str!("playtest/presentation.rs"),
         ];
         let mut flags = Vec::new();
         for src in sources {

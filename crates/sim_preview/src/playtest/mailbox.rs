@@ -501,7 +501,8 @@ mod tests {
                 .windowless
         );
         assert!(!launch(&args, Some(&sha)).unwrap().unwrap().1.windowless);
-        windowless.push("--seed".into());
+        // A real Preview flag still cannot ride along after `--windowless`.
+        windowless.push("--boat-assist".into());
         assert!(launch(&windowless, Some(&sha)).is_err());
         args.push("42".into());
         assert!(launch(&args, Some(&sha)).is_err());
