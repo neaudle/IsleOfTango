@@ -628,4 +628,117 @@ mod tests {
         assert!(gangway.is_none());
         assert!(line.is_some(), "the works crew restored the ridge line");
     }
+
+    /// Ordinary seeds whose storm deal leaves the ferry crew no chance to
+    /// lash the gangway: a second force-three gale breaks in the small hours
+    /// while the apron still waits for its morning inspection after the first,
+    /// so the second gale gets no warning. Found by scanning
+    /// `storms::spell_in` over the first 40 days of 200,000 seeds (77 such
+    /// seeds; these break earliest). Each pair is (seed, the unwarned gale's
+    /// first minute). Nothing here sets the weather, a resident or the line.
+    const UNWARNED_GALES: [(u64, Minute); 3] = [(167_563, 5974), (151_336, 6082), (169_485, 6105)];
+
+    struct Watched {
+        called: Option<Minute>,
+        gathered: Vec<Id>,
+        decided: Option<(Minute, RepairChoice)>,
+        gangway: Option<Minute>,
+        line: Option<Minute>,
+    }
+
+    /// Follow an ordinary run from the unwarned gale until both services are
+    /// open again or three days pass.
+    fn watch(mut sim: Sim, surge: Minute) -> Option<Watched> {
+        sim.advance(surge + 1);
+        if !(sim.bay_gangway_closed() && sim.transport_closure().is_some()) {
+            return None;
+        }
+        let mut w = Watched {
+            called: None,
+            gathered: Vec::new(),
+            decided: None,
+            gangway: None,
+            line: None,
+        };
+        for minute in surge + 2..surge + 3 * 1440 {
+            sim.advance(minute);
+            if let Some(m) = sim.bay_repair_meeting() {
+                w.called.get_or_insert(minute);
+                let here = sim.bay_repair_meeting_present();
+                if here.len() > w.gathered.len() {
+                    w.gathered = here;
+                }
+                if w.decided.is_none()
+                    && let Some(choice) = m.choice
+                {
+                    w.decided = Some((minute, choice));
+                }
+            }
+            if w.gangway.is_none() && !sim.bay_gangway_closed() {
+                w.gangway = Some(minute);
+            }
+            if w.line.is_none() && sim.transport_closure().is_none() {
+                w.line = Some(minute);
+            }
+            if w.gangway.is_some() && w.line.is_some() {
+                break;
+            }
+        }
+        Some(w)
+    }
+
+    /// The chosen service reopens first; the other waits for it.
+    fn chosen_first(w: &Watched, choice: RepairChoice) {
+        match choice {
+            RepairChoice::Gangway => {
+                let gangway = w.gangway.expect("the gangway was fitted");
+                assert!(w.line.is_none_or(|line| line > gangway));
+            }
+            RepairChoice::Line => {
+                let line = w.line.expect("the line was restored");
+                assert!(w.gangway.is_none_or(|gangway| gangway > line));
+            }
+        }
+    }
+
+    #[test]
+    fn an_ordinary_double_outage_calls_the_meeting() {
+        let mut found = None;
+        for (seed, surge) in UNWARNED_GALES {
+            let Some(w) = watch(Sim::new(seed, VILLAGE), surge) else {
+                eprintln!("seed {seed}: the gale at {surge} did not leave both services down");
+                continue;
+            };
+            found = Some((seed, surge, w));
+            break;
+        }
+        let (seed, surge, w) = found.expect("one ordinary seed loses the gangway and the line");
+        let called = w.called.expect("the meeting was called");
+        let (decided, choice) = w.decided.expect("the meeting decided");
+        eprintln!(
+            "seed {seed}: called {called}, gathered {:?}, decided {decided} for {choice:?}, gangway reopened {:?}, line restored {:?}",
+            w.gathered, w.gangway, w.line
+        );
+        assert!(
+            w.gathered.len() >= 3,
+            "residents gathered: {:?}",
+            w.gathered
+        );
+        chosen_first(&w, choice);
+
+        // Control: the same seed without the spare hinge pin in Pier Walk
+        // stores. The same gale meets, but the toolbox goes to the line.
+        let (mut state, agents) = Sim::initial_state(seed, VILLAGE);
+        let kinds = &state.data.thing_kinds;
+        state
+            .things
+            .retain(|part| kinds[part.kind].key != "gangway-spare");
+        let mut control = Sim::restore(state, agents).unwrap();
+        control.open_coop_greenhouse();
+        let c = watch(control, surge).expect("the control loses both services");
+        let (_, control_choice) = c.decided.expect("the control meeting decided");
+        assert_eq!(control_choice, RepairChoice::Line);
+        chosen_first(&c, RepairChoice::Line);
+        assert!(c.gangway.is_none(), "no pin, so the gangway stays shut");
+    }
 }

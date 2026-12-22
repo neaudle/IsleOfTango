@@ -348,6 +348,9 @@ fn stories_for(
                 Highlights
             }
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
+            // The ridge line's side of a gale, so a repair meeting's choice can
+            // be followed in News to the service it reopened first.
+            ("transport", "line_down" | "works_dispatched" | "line_restored") => Highlights,
             ("air service", _) => Highlights,
             ("weather", "ferry outlook") => Local,
             ("wash house", _) => Local,

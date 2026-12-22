@@ -744,12 +744,19 @@ impl Sim {
 
     pub(super) fn storm_hits_ridge(&mut self, spell: storms::Spell, flooded: u64) {
         let Some(line) = self.line() else { return };
+        // A second gale over a line already down keeps the works crew in until
+        // it has blown through too: nobody puts up a pole in a force-three
+        // wind. Without this the van went out mid-gale, and the line was up
+        // again before the gangway that gale broke could be argued over.
+        if self.s.transport.closure.is_some() {
+            let t = &mut self.s.transport;
+            t.repair_after = t.repair_after.max(spell.ends);
+            return;
+        }
         let d = &self.s.data;
-        if self.s.transport.closure.is_some()
-            || !d.approach(line.ridge, line.radio).iter().any(|&street| {
-                d.streets()[street].road && storms::storm_hits_street(self.s.seed, spell, street)
-            })
-        {
+        if !d.approach(line.ridge, line.radio).iter().any(|&street| {
+            d.streets()[street].road && storms::storm_hits_street(self.s.seed, spell, street)
+        }) {
             return;
         }
         self.s
