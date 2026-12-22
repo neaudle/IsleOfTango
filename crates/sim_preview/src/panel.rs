@@ -3350,6 +3350,7 @@ let failure = if a.act == Act::Wait {
 };
 let supply = supply_caption(d, f, &feed.fleet, i);
 let voyage_caption = || f.poses[i].voyage.map(|voyage| f.voyage_caption(d, &voyage));
+let pose = &f.poses[i];
 let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
@@ -3364,8 +3365,15 @@ let activity = if let Some((load, leg)) = &supply {
     why::progress_label(d, a, voyage_caption(), left)
 } else if let Some(lesson) = f.poses[i].chisel_lesson {
     format!("{} · {left} min left", lesson.caption(d))
+} else if let Some(duty) = pose.duty {
+    format!("{} · {} · {left} min left", d.duties[duty].name, d.rooms[a.room].name)
 } else {
     why::progress_label(d, a, voyage_caption(), left)
+};
+let tool = pose.tool_caption(d);
+let activity = match activity.split_once(" · ") {
+    Some((action, detail)) => format!("{action}{tool} · {detail}"),
+    None => format!("{activity}{tool}"),
 };
 for note in services::notes_for(f, Some(i)).take(2) {
     ui.colored_label(

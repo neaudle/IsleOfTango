@@ -122,6 +122,25 @@ impl Sim {
         Some(fits[(draw(self.s.seed, i, now) % fits.len() as u64) as usize])
     }
 
+    /// The duty's usable tool and its holder, if it is out of the cabinet.
+    pub fn duty_tool_custody(&self, i: Id, duty: Id) -> Option<(Id, Id)> {
+        let duty = &self.s.data.duties[duty];
+        let item = duty.tool?;
+        self.things()
+            .iter()
+            .filter(|tool| {
+                tool.item == Some(item)
+                    && tool.owner == Owner::Workplace(duty.room)
+                    && tool.left > 0
+            })
+            .filter_map(|tool| match tool.place {
+                Place::Carried(holder) => Some(holder),
+                _ => None,
+            })
+            .min_by_key(|&holder| holder != i)
+            .map(|holder| (item, holder))
+    }
+
     /// Record the shift just worked as one told thing.
     pub(super) fn log_duty(&mut self, i: Id, minutes: u64) {
         let Some(k) = self.get(i).duty else { return };
@@ -130,12 +149,22 @@ impl Sim {
             (d.line.clone(), d.name.clone())
         };
         let who = self.s.data.people[i].name.clone();
+        let tool = self.duty_tool_custody(i, k);
+        let tool_detail = tool.map_or_else(String::new, |(item, holder)| {
+            let tool = &self.s.data.items[item].name;
+            if holder == i {
+                format!(" with the {tool}")
+            } else {
+                let holder = &self.s.data.people[holder].name;
+                format!(" without the {tool}, which was out with {holder}")
+            }
+        });
         self.log(
             i,
             "work",
-            "duty",
+            if tool.is_some() { "tool duty" } else { "duty" },
             None,
-            format!("{who} {line} ({name}, {minutes} min)"),
+            format!("{who} {line}{tool_detail} ({name}, {minutes} min)"),
             Payload::Duty { duty: k, minutes },
             vec![],
         );
@@ -222,6 +251,7 @@ mod tests {
             d.item_id("wheel-barrow").unwrap(),
         );
         let hand = d.people.iter().find(|p| p.job == yard).unwrap().id;
+        let other = d.people.iter().find(|p| p.id != hand).unwrap().id;
         sim.edit(hand).room = yard;
         let holding = |sim: &Sim, item: Id| {
             sim.carried_things(hand)
@@ -231,6 +261,14 @@ mod tests {
         sim.edit(hand).duty = Some(beds);
         sim.take_duty_tool(hand, yard);
         assert!(holding(&sim, fork), "the beds are turned with the fork");
+        sim.edit(other).duty = Some(beds);
+        sim.take_duty_tool(other, yard);
+        assert_eq!(sim.duty_tool_custody(other, beds), Some((fork, hand)));
+        assert!(
+            !sim.carried_things(other)
+                .iter()
+                .any(|&t| sim.thing_item(t) == Some(fork))
+        );
         // Ordinary end-of-shift borrowing takes nothing else alongside it.
         sim.borrow_tool(hand, yard);
         let yard_tools = sim
@@ -245,6 +283,8 @@ mod tests {
         sim.edit(hand).duty = Some(barrow);
         sim.take_duty_tool(hand, yard);
         assert!(holding(&sim, cart), "the soil goes in the barrow");
+        assert_eq!(sim.duty_tool_custody(hand, barrow), Some((cart, hand)));
+        assert_eq!(sim.duty_tool_custody(other, beds), None);
         assert!(!holding(&sim, fork), "the fork is hung back up");
     }
 

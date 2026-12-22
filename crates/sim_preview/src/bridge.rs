@@ -76,6 +76,7 @@ pub struct Pose {
     /// The drawn workplace tool in the resident's hands (`work_tools`), as an
     /// item position: the duty's own tool when they hold it.
     pub work_tool: Option<usize>,
+    pub duty_tool_out: Option<(Id, Id)>,
     pub order: Option<sim_core::CarriedPart>,
     /// The work station this resident is working at (`workbenches`).
     pub bench: Option<crate::workbenches::Trade>,
@@ -370,6 +371,20 @@ impl FrameCache {
         self.circle.clone()
     }
 }
+impl Pose {
+    pub(crate) fn tool_caption(&self, data: &sim_core::Content) -> String {
+        let mut caption = self.work_tool.map_or_else(String::new, |item| {
+            format!(" with the {}", data.items[item].name)
+        });
+        if let Some((item, holder)) = self.duty_tool_out {
+            let tool = &data.items[item].name;
+            let holder = &data.people[holder].name;
+            caption.push_str(&format!(" · {tool} out with {holder}"));
+        }
+        caption
+    }
+}
+
 impl Frame {
     pub(crate) fn gangway_activity(&self, who: Id) -> Option<&'static str> {
         if self
@@ -830,6 +845,11 @@ impl Frame {
                     chisel_lesson: None,
                     hand_object: None,
                     work_tool: None,
+                    duty_tool_out: a
+                        .duty
+                        .filter(|_| a.act == Act::Work)
+                        .and_then(|duty| s.duty_tool_custody(p.id, duty))
+                        .filter(|&(_, holder)| holder != p.id),
                     order,
                     bench: None,
                     load: a

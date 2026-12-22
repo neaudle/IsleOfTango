@@ -211,10 +211,14 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         && pose
             .duty
             .is_some_and(|k| d.duties[k].key == "kitt-store-freight");
+    let tool = pose.tool_caption(d);
     let what = match (pose.act, partner) {
         (Act::Travel, _) => return format!("is on the way to {}", room(pose.dest)),
         (Act::Assist, Some(p)) if stacking => format!("is stacking ferry freight with {p}"),
         (Act::Work, _) if stacking => "is stacking ferry freight".into(),
+        (Act::Work, _) if pose.duty.is_some() && !tool.is_empty() => {
+            format!("is {}", d.duties[pose.duty.unwrap()].name.to_lowercase())
+        }
         (Act::Assist, Some(p)) => format!("is helping {p}"),
         (Act::Talk, Some(p)) => format!("is talking with {p}"),
         (act, _) => match act {
@@ -234,7 +238,7 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         }
         .to_string(),
     };
-    format!("{what} at {}", room(pose.room))
+    format!("{what}{tool} at {}", room(pose.room))
 }
 
 /// Collapse retries and alternate wordings of the same help within a scene.
@@ -450,7 +454,7 @@ fn stories_for(
             ("transport", "line_down" | "works_dispatched" | "line_restored") => Highlights,
             ("air service", _) => Highlights,
             ("weather", "ferry outlook") => Local,
-            ("wash house", _) => Local,
+            ("wash house", _) | ("work", "tool duty") => Local,
             // A resident turned away from a taken bathroom or bedroom.
             ("home", "room taken") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
@@ -706,6 +710,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             Payload::Surge { .. } | Payload::SecondTrade { .. } | Payload::LostFound { .. } => {
                 e.detail.clone()
             }
+            Payload::Duty { .. } => format!("{}.", e.detail),
             Payload::BenchLesson { .. } | Payload::Learned { .. } => e.detail.clone(),
             Payload::Craft { item, .. } => format!("{a} made {}.", d.items[item].name),
             Payload::Deliver { resource, kg, .. } => {
