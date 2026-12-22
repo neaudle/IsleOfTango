@@ -700,22 +700,39 @@ pub(crate) fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_h
     let after_delivery = sim.state().stats.events;
     // Give the next full workday a chance, without forcing a shift or adding stock.
     let deadline = (delivered_at / 1440 + 2) * 1440;
-    let mut made = false;
-    while sim.state().clock.now < deadline && !made {
+    let mut maker = None;
+    while sim.state().clock.now < deadline && maker.is_none() {
         sim.advance((sim.state().clock.now + 10).min(deadline));
-        made = sim.state().events.iter().any(|e| {
-            e.id > after_delivery
-                && e.room == forge
-                && matches!(&e.payload, Payload::Craft {recipe: id, item, container, inputs}
-                    if *id == recipe && *item == tongs && *container == cabinet
-                        && inputs.contains(&(steel, 5)))
-        });
+        maker = sim
+            .state()
+            .events
+            .iter()
+            .find(|e| {
+                e.id > after_delivery
+                    && e.room == forge
+                    && matches!(&e.payload, Payload::Craft {recipe: id, item, container, inputs}
+                        if *id == recipe && *item == tongs && *container == cabinet
+                            && inputs.contains(&(steel, 5)))
+            })
+            .map(|e| e.actor);
     }
+    let maker =
+        maker.expect("the forge must finish the requested tongs by the end of the next workday");
+    // The shift that makes the tongs ends with its worker taking the room's
+    // tool from the cabinet (`borrow_tool`), so the new pair either still
+    // hangs there or is already in the hands of whoever made it. Either way
+    // it is the one pair on the island, and it belongs to the forge.
+    let made: Vec<_> = crate::tests::things_of(&sim, tongs)
+        .into_iter()
+        .filter_map(|t| sim.thing(t))
+        .collect();
+    assert_eq!(made.len(), 1, "one pair of tongs was made");
+    assert_eq!(made[0].owner, Owner::Workplace(forge));
     assert!(
-        made,
-        "the forge must finish the requested tongs by the end of the next workday"
+        made[0].place == Place::Stored(cabinet) || made[0].place == Place::Carried(maker),
+        "the new tongs hang in the forge cabinet or are in their maker's hands: {:?}",
+        made[0].place
     );
-    assert_eq!(stored_count(&sim, cabinet, tongs), 1);
 }
 
 #[test]
