@@ -2869,7 +2869,10 @@ fn capture(
             if let Some(bed) = hydro_room {
                 v.selected = bed.keeper;
                 let _ = feed.input.try_send(Cmd::Select(bed.keeper));
-                let target = if matches!(hydro_shot, Some("cut" | "salad" | "dinner")) {
+                let target = if matches!(
+                    hydro_shot,
+                    Some("cut" | "salad" | "dinner" | "household-kitchen" | "household-dinner")
+                ) {
                     hydroponics::table_position(&feed, j)
                 } else {
                     hydroponics::position(&feed, bed)

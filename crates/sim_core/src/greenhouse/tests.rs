@@ -362,6 +362,8 @@ fn ordinary_home_gardens_use_household_stock_and_resume() {
     assert_eq!(control.bed_act(index, home), None);
     assert_eq!(sim.bed_act(index, home), Some(BedAct::Sow));
     assert!(sim.s.assigned.is_empty());
+    let mut control = Sim::new(42, VILLAGE);
+    control.s.beds[index].seeds = 0;
 
     sim.advance(4 * 1440);
     for &(index, _, _) in homes.iter().take(2) {
@@ -370,12 +372,33 @@ fn ordinary_home_gardens_use_household_stock_and_resume() {
     let mut resumed = round_trip(&sim);
     assert_eq!(resumed.s.beds, sim.s.beds);
     let salad = sim.s.data.item_id("green-salad").unwrap();
+    let mut cuts = BTreeMap::new();
+    let mut bowls = BTreeMap::new();
     let mut suppers = BTreeMap::new();
-    for minute in ((4 * 1440 + 60)..=18 * 1440).step_by(60) {
+    for minute in (4 * 1440..=18 * 1440).step_by(60) {
         sim.advance(minute);
         resumed.advance(minute);
         for event in &sim.s.events {
-            if event.kind == "use"
+            if event.system == "greenhouse"
+                && event.kind == "harvested"
+                && matches!(
+                    event.payload,
+                    Payload::Item {
+                        container: Some(_),
+                        quantity: 1..,
+                        ..
+                    }
+                )
+            {
+                cuts.entry(event.room).or_insert(event.id);
+            }
+            if cuts.get(&event.room).is_some_and(|cut| *cut < event.id)
+                && chore_event(&sim, event, "toss-a-green-salad", ChoreStage::Done)
+            {
+                bowls.entry(event.room).or_insert(event.id);
+            }
+            if bowls.get(&event.room).is_some_and(|bowl| *bowl < event.id)
+                && event.kind == "use"
                 && matches!(event.payload, Payload::Item { item, used: true, .. } if item == salad)
             {
                 suppers
@@ -386,6 +409,15 @@ fn ordinary_home_gardens_use_household_stock_and_resume() {
     }
     assert_eq!(resumed.s.beds, sim.s.beds);
     assert_eq!(resumed.s.container_inventory, sim.s.container_inventory);
+    let (_, supper_at) = suppers[&home];
+    control.advance(supper_at);
+    assert_eq!(control.s.beds[index].harvests, 0);
+    assert_eq!(control.stores_of(home, salad), 0);
+    assert!(!control.s.events.iter().any(|event| {
+        event.room == home
+            && event.kind == "use"
+            && matches!(event.payload, Payload::Item { item, used: true, .. } if item == salad)
+    }));
     for &(index, home, _) in homes.iter().take(2) {
         assert!(
             sim.s.beds[index].harvests > 0,
