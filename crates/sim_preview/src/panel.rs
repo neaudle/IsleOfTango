@@ -2137,7 +2137,7 @@ pub fn panel(
             }
             label(&painter, c - egui::vec2(0., 18.), &d.people[i].name, MINT);
         }
-        if overlays[5] {
+        if overlays[5] || (selected && d.people[i].needs_step_free_path && a.act == Act::Travel) {
             if let Some(slot) = a.seat
                 && let Some(path) = d.seat_path(a.room, slot)
             {
@@ -3350,6 +3350,16 @@ if let Some(event) = failure {
     ui.colored_label(MINT, reason);
 } else if show_trip {
     ui.weak("No reason recorded for this trip.");
+}
+if a.act == Act::Travel && d.people[i].needs_step_free_path
+    && let Some(&next) = f.poses[i].path.first()
+{
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Next on the route");
+        if ui.link(&d.rooms[next].name).clicked() {
+            open_room(v, feed, next, Some(52.));
+        }
+    });
 }
 if let Some(order) = f.cart_freight.as_ref().filter(|c| {
     c.fitter == i || f.freight.iter().any(|truck| truck.order == Some(c.order) && truck.driver == Some(i))

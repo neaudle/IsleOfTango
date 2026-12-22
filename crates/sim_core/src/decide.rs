@@ -767,8 +767,13 @@ impl Sim {
             .collect::<Vec<_>>()
             .join(", ");
         let first_passed = options[passed[0]].to;
+        let route_barrier = self
+            .decision_route(i, here, &options[passed[0]])
+            .err()
+            .filter(|blocked| matches!(blocked, Blocked::Steps { .. }));
         if let Some(w) = &mut options[chosen].why {
             w.passed_over_route = Some(first_passed);
+            w.route_barrier = route_barrier;
             w.factors
                 .push((format!("{UNROUTABLE}: passed over {note}"), 0));
         }

@@ -402,6 +402,9 @@ fn unspecified_body() -> Id {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
+    /// A lasting walking access need. Fatigue and injuries are tracked separately.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needs_step_free_path: bool,
     /// Permanent slot in the saved roster. Never compact or reuse it.
     pub id: Id,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -358,6 +358,9 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
         &active.reason
     };
     if let Some(room) = reason.passed_over_route {
+        if let Some(barrier) = reason.route_barrier {
+            return Some(barrier.describe(d, room));
+        }
         return Some(format!(
             "There was no permitted route to {}.",
             d.rooms[room].name

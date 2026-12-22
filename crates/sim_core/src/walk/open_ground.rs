@@ -614,13 +614,16 @@ impl Sim {
         ahead: &[Id],
         load: Option<&'static str>,
     ) -> Option<OpenGround> {
+        let needs_path = self.s.data.people[i].needs_step_free_path;
         let mut best: Option<OpenGround> = None;
         for option in self.open_ground_options(i, here, ahead) {
             if option.minutes * 100 > option.road * WORTH_PCT {
                 continue;
             }
             let option = OpenGround {
-                unwise: load.or_else(|| self.open_ground_hazard(option.crossing)),
+                unwise: load
+                    .or(needs_path.then_some("uneven ground makes the shortcut harder to walk"))
+                    .or_else(|| self.open_ground_hazard(option.crossing)),
                 ..option
             };
             let rank = |o: &OpenGround| (o.unwise.is_none(), o.road.saturating_sub(o.minutes));
@@ -677,10 +680,20 @@ impl Sim {
     }
 
     /// Unpaced minutes for one step from `from`.
-    pub(crate) fn hop_minutes(&self, from: Id, hop: Hop) -> Minute {
+    pub(crate) fn hop_minutes(&self, i: Id, from: Id, hop: Hop) -> Minute {
         match hop.crossing {
             Some(c) => self.crossing_minutes(c, from),
-            None => self.leg_minutes(from, hop.to),
+            None => {
+                let minutes = self.leg_minutes(from, hop.to);
+                if self.s.data.people[i].needs_step_free_path
+                    && self.travel_mode(i, from, hop.to) == crate::Mode::Foot
+                    && self.s.data.ferry_between(from, hop.to).is_none()
+                {
+                    minutes + minutes.div_ceil(4)
+                } else {
+                    minutes
+                }
+            }
         }
     }
 

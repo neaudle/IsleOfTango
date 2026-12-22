@@ -182,6 +182,9 @@ impl Sim {
         };
         bypass.push(b);
         bypass.extend(tail);
+        if self.check_steps(i, from, &bypass).is_err() {
+            return path;
+        }
 
         let mut minutes = 0;
         for (here, next) in std::iter::once(from)
@@ -194,7 +197,17 @@ impl Sim {
             {
                 return path;
             }
-            minutes += self.paced_minutes(i, self.leg_minutes(here, next));
+            minutes += self.paced_minutes(
+                i,
+                self.hop_minutes(
+                    i,
+                    here,
+                    crate::walk::Hop {
+                        to: next,
+                        crossing: None,
+                    },
+                ),
+            );
         }
         // A shift that would end before arrival is no reason to set out.
         // Give tired or hungry residents the chance to meet those needs locally.

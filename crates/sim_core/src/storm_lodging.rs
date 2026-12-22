@@ -19,7 +19,9 @@ impl Sim {
             self.s
                 .data
                 .lodging_route(i, from, to, room, room.filter(|_| act == Some(Sleep)))?;
-        Ok(self.route_during_ferry_outage(i, from, to, act, path))
+        let path = self.route_during_ferry_outage(i, from, to, act, path);
+        self.check_steps(i, from, &path)?;
+        Ok(path)
     }
 
     pub(super) fn decision_route(&self, i: Id, from: Id, plan: &Plan) -> Result<Vec<Id>, Blocked> {
@@ -29,7 +31,9 @@ impl Sim {
         let offered = (plan.act == Sleep && self.front_room_lost(self.s.data.people[i].home))
             .then_some(plan.to);
         let path = self.s.data.lodging_route(i, from, plan.to, held, offered)?;
-        Ok(self.route_during_ferry_outage(i, from, plan.to, Some(plan.act), path))
+        let path = self.route_during_ferry_outage(i, from, plan.to, Some(plan.act), path);
+        self.check_steps(i, from, &path)?;
+        Ok(path)
     }
 
     pub(super) fn storm_lodging_offer(&self, i: Id) -> Option<StormLodging> {
@@ -70,6 +74,7 @@ impl Sim {
             })?;
             let from = a.storm_lodging.map(|bed| bed.room);
             let path = d.lodging_route(i, a.room, room, from, Some(room)).ok()?;
+            self.check_steps(i, a.room, &path).ok()?;
             (!self.ferry_blocks_route(a.room, &path)).then_some(StormLodging { room, slot, host })
         };
         let host = self

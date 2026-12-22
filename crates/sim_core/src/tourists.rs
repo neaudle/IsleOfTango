@@ -586,6 +586,7 @@ impl Sim {
             likes: population::LIKES[(d / 23) as usize % population::LIKES.len()].into(),
             dislikes: String::new(),
             favorite_meal: None,
+            needs_step_free_path: false,
             task: String::new(),
             goal: "See Lantern Bay".into(),
             history,

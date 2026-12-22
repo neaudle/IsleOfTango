@@ -43,6 +43,9 @@ pub enum Blocked {
     },
     /// No portal joins the two places for anyone.
     NoLink,
+    Steps {
+        room: Id,
+    },
     /// The surge has closed the working apron the next step enters.
     ApronClosed {
         room: Id,
@@ -70,6 +73,7 @@ impl Blocked {
     pub fn detail(self) -> &'static str {
         match self {
             Blocked::NoEntry { .. } | Blocked::NoLink => "no permitted route",
+            Blocked::Steps { .. } => "the route requires stairs",
             Blocked::ApronClosed { .. } => "the working apron is closed",
             Blocked::WastewaterClosed { .. } => "the wastewater outflow is blocked",
             Blocked::Flooded { .. } => "floodwater has cut the crossing",
@@ -96,6 +100,11 @@ impl Blocked {
                 name(to),
                 name(room),
                 why(room)
+            ),
+            Blocked::Steps { room } => format!(
+                "The way to {} requires the stairs at {}.",
+                name(to),
+                name(room)
             ),
             Blocked::NoLink => format!("No path leads to {}.", name(to)),
             Blocked::WastewaterClosed { room } => {
@@ -157,6 +166,28 @@ impl Access {
 }
 
 impl Sim {
+    pub(crate) fn check_steps(&self, i: Id, from: Id, path: &[Id]) -> Result<(), Blocked> {
+        let d = &self.s.data;
+        if d.people[i].needs_step_free_path {
+            for (here, next) in std::iter::once(from)
+                .chain(path.iter().copied())
+                .zip(path.iter().copied())
+            {
+                let child = if d.rooms[next].parent == here {
+                    next
+                } else if d.rooms[here].parent == next {
+                    here
+                } else {
+                    continue;
+                };
+                if matches!(d.rooms[child].portal, Portal::Stairs) {
+                    return Err(Blocked::Steps { room: child });
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The one access answer: the permitted route for resident `i` from
     /// `from` to `to` on a journey for `act`, the mode and first step they
     /// would take now, or the typed reason they cannot set out. Temporary

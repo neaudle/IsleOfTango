@@ -5,6 +5,7 @@ name = "Ada Cho"
 age = 52
 body = "engineered-otter"
 role = "clerk"
+needs_step_free_path = true
 
 [place]
 home = "bay-reef"

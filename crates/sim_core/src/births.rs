@@ -201,6 +201,7 @@ impl Sim {
             likes: String::new(),
             dislikes: String::new(),
             favorite_meal: None,
+            needs_step_free_path: false,
             task: String::new(),
             goal: String::new(),
             history: history.clone(),

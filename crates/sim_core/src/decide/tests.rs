@@ -1165,3 +1165,49 @@ fn falling_snow_makes_north_cottage_a_leisure_choice() {
         }
     }
 }
+
+#[test]
+fn ada_can_walk_to_work_and_meals_and_passes_over_a_stepped_entrance() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let d = &sim.s.data;
+    let ada = d.people.iter().find(|p| p.name == "Ada Cho").unwrap();
+    let (i, home, job) = (ada.id, ada.home, ada.job);
+    assert!(ada.needs_step_free_path);
+    let counter = d.objects[d.index.towns[d.district(home)].primary].room;
+    assert_ne!(job, counter);
+    let walk = |sim: &Sim, to| sim.walk_estimate(i, home, to).unwrap();
+    let (work_walk, meal_walk) = (walk(&sim, job), walk(&sim, counter));
+    sim.s.data.people[i].needs_step_free_path = false;
+    assert!(work_walk > walk(&sim, job));
+    assert!(meal_walk > walk(&sim, counter));
+    sim.s.data.people[i].needs_step_free_path = true;
+
+    crate::tests::relocate(&mut sim, i, home);
+    let option = |act, to, score| Plan {
+        why: Some(Reason::default()),
+        packed: None,
+        errand: None,
+        chore: None,
+        visit: None,
+        act,
+        to,
+        peer: None,
+        score,
+    };
+    let options = [option(Work, job, 300), option(Eat, counter, 100)];
+    assert_eq!(sim.pass_over_unroutable(i, &mut options.clone(), 0), 0);
+
+    sim.s.data.rooms[job].portal = Portal::Stairs;
+    let mut blocked = options.clone();
+    assert_eq!(sim.pass_over_unroutable(i, &mut blocked, 0), 1);
+    assert_eq!(
+        blocked[1].why.as_ref().unwrap().route_barrier,
+        Some(Blocked::Steps { room: job })
+    );
+    assert_eq!(
+        sim.access(i, job, home, None).unwrap_err(),
+        Blocked::Steps { room: job }
+    );
+    sim.s.data.people[i].needs_step_free_path = false;
+    assert_eq!(sim.pass_over_unroutable(i, &mut options.clone(), 0), 0);
+}

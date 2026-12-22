@@ -606,7 +606,7 @@ impl Sim {
         let load = self.load_reason(i, act);
         let mut total = 0;
         for hop in self.hops(i, from, to, load).unwrap_or_default() {
-            total += self.paced_minutes(i, self.hop_minutes(from, hop));
+            total += self.paced_minutes(i, self.hop_minutes(i, from, hop));
             from = hop.to;
         }
         total
@@ -955,10 +955,7 @@ impl Sim {
                         .ceil()
                         .max(1.) as u64
                 }
-                None => match crossing {
-                    Some(c) => self.crossing_minutes(c, here),
-                    None => self.leg_minutes(here, next),
-                },
+                None => self.hop_minutes(i, here, crate::walk::Hop { to: next, crossing }),
             };
             if let Some(b) = boat
                 && sea_destination
