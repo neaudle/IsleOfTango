@@ -456,12 +456,17 @@ fn lamp(sim: &Sim, box_: Id, part: Id) -> (usize, i32) {
         lying.first().map_or(0, |&t| sim.thing(t).unwrap().left),
     )
 }
-/// What the island told of the station order, in the order it told it.
-fn supply_told(sim: &Sim) -> Vec<String> {
+/// What the island told of the station's own order, in the order it told it.
+/// Other shelves (the island store, the smokehouse bin) keep their own lines
+/// in the same book and are counted the same midnight, so only this station's
+/// lines are read.
+fn supply_told(sim: &Sim, station: Id) -> Vec<String> {
     sim.s
         .events
         .iter()
-        .filter(|e| e.system == "supply")
+        .filter(|e| {
+            e.system == "supply" && matches!(e.payload, Payload::Supply { to, .. } if to == station)
+        })
         .map(|e| e.kind.clone())
         .collect()
 }
@@ -517,7 +522,7 @@ fn a_keeper_turned_aside_gives_the_depot_lamp_back() {
         "the same keeper is offered the walk again"
     );
     assert_eq!(
-        supply_told(&sim),
+        supply_told(&sim, run.station),
         vec!["ask", "reserve", "defer"],
         "the walk is told as far as it came"
     );
@@ -604,7 +609,7 @@ fn a_station_shelf_that_is_full_keeps_the_lamp_in_hand() {
         "the lamp stays in the hands that lifted it"
     );
     assert_eq!(
-        supply_told(&sim),
+        supply_told(&sim, run.station),
         vec!["ask", "reserve", "carry", "defer"],
         "the walk is told as far as it came"
     );
@@ -847,9 +852,37 @@ fn set_units(sim: &mut Sim, container: Id, good: Id, n: usize) {
     sim.s.container_inventory[container][good].count = n;
 }
 
+/// The Kittiwake island store also draws its salt from the bay depot's store,
+/// by road and ferry, and the smokehouse fills its curing bin off that shelf
+/// (`island_store_freight_keeps_its_tag_when_the_ferry_cannot_load` covers
+/// that leg on the island map). The bay cases below count one finite pile
+/// into the bay's own shops, so the island store's shelf is taken off the
+/// map while they run: neither line is written, and nothing about the bay
+/// changes. The shelf is renamed in the content itself and the index is
+/// rebuilt the way a restore rebuilds it, so the change survives a resume.
+fn bay_freight_only(sim: &mut Sim) {
+    let Some(store) = sim.island_store_run() else {
+        return;
+    };
+    let data = &mut sim.s.data;
+    let old = std::mem::replace(
+        &mut data.containers[store.shelf].key,
+        "unused-test-island-store-shelf".into(),
+    );
+    for recipe in data.recipes.iter_mut().filter(|r| r.container == old) {
+        recipe.container = data.containers[store.shelf].key.clone();
+    }
+    data.resolve()
+        .expect("the island resolves without its store shelf");
+    assert_eq!(sim.shelf(store.station), None);
+    assert!(sim.island_store_run().is_none());
+    assert!(sim.smokehouse_salt_run().is_none());
+}
+
 /// These freight cases measure transfers out of a finite depot pile.
 fn fixed_salt_depot() -> Sim {
     let mut sim = Sim::new(42, VILLAGE);
+    bay_freight_only(&mut sim);
     let salt = sim.shop_run().unwrap();
     let fish = sim.fish_run().unwrap();
     // Both goods share storage, vehicles and the restocked counter. Keep
@@ -1423,6 +1456,7 @@ fn arrive_for_salt(sim: &mut Sim, run: &Run) -> Id {
 /// Both shops empty, both asked, and the depot store as full as it holds.
 fn two_shops_short() -> (Sim, Run, Run, usize) {
     let mut sim = Sim::new(42, VILLAGE);
+    bay_freight_only(&mut sim);
     let market = sim.shop_run().unwrap();
     let shed = sim
         .shed_run()
