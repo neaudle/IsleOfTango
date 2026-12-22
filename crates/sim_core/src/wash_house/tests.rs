@@ -66,6 +66,83 @@ fn afternoon(lit: bool) -> (Sim, Id, Id, Id) {
     (sim, wash, wynn, jory)
 }
 
+fn checkpoint_trace(sim: &Sim, actor: Id, site: Id, after: u64) -> String {
+    use std::fmt::Write;
+
+    let resident = sim.get(actor);
+    let room = |id: Id| {
+        sim.s
+            .data
+            .rooms
+            .get(id)
+            .map_or("<unknown>", |r| r.name.as_str())
+    };
+    let mut trace = format!(
+        "seed {} actor {} ({actor}) minute {} activity {:?} since {} at {} ({}) toward {} ({})\nexpected site {} ({site}), checkpoint starts after event #{after}",
+        sim.s.seed,
+        sim.s.data.people[actor].name,
+        sim.s.clock.now,
+        resident.act,
+        resident.start,
+        room(resident.room),
+        resident.room,
+        room(resident.target),
+        resident.target,
+        room(site),
+    );
+    let recent: Vec<_> = sim
+        .s
+        .events
+        .iter()
+        .rev()
+        .filter(|e| e.actor == actor && e.system == "wash house")
+        .take(8)
+        .collect();
+    if recent.is_empty() {
+        trace.push_str("\nno retained wash-house events for this resident");
+    }
+    for event in recent.into_iter().rev() {
+        let phase = if event.id <= after {
+            "before checkpoint"
+        } else {
+            "during checkpoint"
+        };
+        write!(
+            trace,
+            "\n#{}, minute {} [{phase}] {} at {} ({}): {}",
+            event.id,
+            event.time,
+            event.kind,
+            room(event.room),
+            event.room,
+            event.detail
+        )
+        .unwrap();
+    }
+    trace
+}
+
+fn checkpoint_event<'a>(
+    sim: &'a Sim,
+    actor: Id,
+    site: Id,
+    after: u64,
+    kind: &str,
+) -> Result<&'a Event, String> {
+    sim.s
+        .events
+        .iter()
+        .rev()
+        .take_while(|e| e.id > after)
+        .find(|e| e.actor == actor && e.room == site && e.system == "wash house" && e.kind == kind)
+        .ok_or_else(|| {
+            format!(
+                "missed {kind} checkpoint\n{}",
+                checkpoint_trace(sim, actor, site, after)
+            )
+        })
+}
+
 #[test]
 fn a_hot_copper_sends_jory_to_the_wash_house_and_a_cold_one_sends_him_home() {
     let (mut hot, wash, wynn, jory) = afternoon(true);
@@ -77,32 +154,27 @@ fn a_hot_copper_sends_jory_to_the_wash_house_and_a_cold_one_sends_him_home() {
     let view = hot.wash_house_view().unwrap();
     assert!(view.hot && view.lit_by == Some(wynn));
 
+    let after = hot.s.stats.events;
     assert!(
         hot.bath_offer(jory).is_some(),
-        "{:?} {:?}",
+        "Jory should be offered a bath: {:?}\n{}",
         hot.s.wash_house,
-        hot.wash_house_view()
+        checkpoint_trace(&hot, jory, wash, after)
     );
     let (plan, ..) = hot.choose(jory);
     assert_eq!(plan.act, Rest);
     assert_eq!(plan.to, wash, "{:?}", plan.why);
     assert_eq!(plan.why.as_ref().unwrap().provider, BATH);
+    let deadline = hot.s.clock.now + 119;
     hot.run_plan(jory, plan);
-    let mut soaked = None;
-    for t in hot.s.clock.now + 1..hot.s.clock.now + 120 {
-        hot.advance(t);
-        soaked = hot
-            .s
-            .events
-            .iter()
-            .find(|e| e.actor == jory && e.kind == "soaked")
-            .cloned();
-        if soaked.is_some() {
-            break;
-        }
+    while !hot.soaking(wash).any(|actor| actor == jory) && hot.s.clock.now < deadline {
+        hot.advance(hot.s.clock.now + 1);
     }
-    let soaked = soaked.expect("Jory never finished a soak");
-    assert_eq!(soaked.room, wash);
+    if hot.soaking(wash).any(|actor| actor == jory) {
+        hot.advance(hot.get(jory).end.min(deadline));
+    }
+    let soaked = checkpoint_event(&hot, jory, wash, after, "soaked")
+        .unwrap_or_else(|report| panic!("{report}"));
     assert!(soaked.detail.contains("Jory"), "{}", soaked.detail);
     // Once a day: the tub is not offered again.
     assert_eq!(hot.bath_offer(jory), None);
@@ -117,21 +189,64 @@ fn a_hot_copper_sends_jory_to_the_wash_house_and_a_cold_one_sends_him_home() {
     walk.act = Rest;
     walk.to = wash;
     walk.why.as_mut().unwrap().provider = BATH.into();
+    let after = cold.s.stats.events;
+    let deadline = cold.s.clock.now + 59;
     cold.run_plan(jory, walk);
-    for t in cold.s.clock.now + 1..cold.s.clock.now + 60 {
-        cold.advance(t);
-        if cold.s.events.iter().any(|e| e.kind == "cold copper") {
-            break;
-        }
+    while !cold.s.wash_house.bathed.contains(&jory) && cold.s.clock.now < deadline {
+        cold.advance(cold.s.clock.now + 1);
     }
-    let turned = cold
-        .s
-        .events
-        .iter()
-        .find(|e| e.actor == jory && e.kind == "cold copper")
-        .expect("Jory never found the copper cold");
-    assert_eq!(turned.room, wash);
+    checkpoint_event(&cold, jory, wash, after, "cold copper")
+        .unwrap_or_else(|report| panic!("{report}"));
     assert_eq!(cold.bath_offer(jory), None);
+}
+
+#[test]
+fn missed_wash_checkpoint_reports_old_absent_and_wrong_site_events() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let wash = sim.wash_house_room().unwrap();
+    let jory = person(&sim, "Jory Pask");
+    let home = sim.s.data.people[jory].home;
+    crate::tests::relocate(&mut sim, jory, wash);
+    let record_soak = |sim: &mut Sim| {
+        sim.log(
+            jory,
+            "wash house",
+            "soaked",
+            None,
+            String::new(),
+            Payload::WashHouse { tubs: 1 },
+            vec![],
+        )
+    };
+
+    let absent = checkpoint_event(&sim, jory, wash, sim.s.stats.events, "soaked").unwrap_err();
+    assert!(absent.contains("seed 42 actor Jory Pask"));
+    assert!(absent.contains("minute 0 activity Rest"));
+    assert!(absent.contains("no retained wash-house events"));
+
+    let after = record_soak(&mut sim);
+    let old = checkpoint_event(&sim, jory, wash, after, "soaked").unwrap_err();
+    assert!(old.contains(&format!(
+        "[before checkpoint] soaked at {}",
+        sim.s.data.rooms[wash].name
+    )));
+
+    crate::tests::relocate(&mut sim, jory, home);
+    record_soak(&mut sim);
+    let wrong = checkpoint_event(&sim, jory, wash, after, "soaked").unwrap_err();
+    assert!(wrong.contains(&format!(
+        "[during checkpoint] soaked at {}",
+        sim.s.data.rooms[home].name
+    )));
+
+    crate::tests::relocate(&mut sim, jory, wash);
+    let fresh = record_soak(&mut sim);
+    assert_eq!(
+        checkpoint_event(&sim, jory, wash, after, "soaked")
+            .unwrap()
+            .id,
+        fresh
+    );
 }
 
 #[test]
