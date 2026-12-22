@@ -199,7 +199,7 @@ pub fn build(
             let (i, j) = (k % nx, k / nx);
             -(crate::terrain::surface(&feed.ground, x0 + i as f64 * CELL, y0 + j as f64 * CELL)
                 as f32
-                + 3.0)
+                - LEVEL)
         })
         .collect();
     // Which cells are within reach of shallows: dilate the "shallow" mask.
@@ -291,7 +291,7 @@ pub fn build(
                 pos.push([x as f32, LEVEL, z as f32]);
                 // Use the dug seabed's real depth. Artificially tinting
                 // only the channel draws a blue stripe across the sea.
-                col.push([-(p.h[b * wd + a] as f32 + 3.0), 0., 0., 1.]);
+                col.push([-(p.h[b * wd + a] as f32 - LEVEL), 0., 0., 1.]);
             }
         }
         for b in 0..dp - 1 {

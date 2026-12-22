@@ -1760,7 +1760,14 @@ impl Feed {
                 }
             }
         });
-        let ground = crate::terrain::Surface::new(seed, &data, &view.drainage);
+        let mut ground = crate::terrain::Surface::new(seed, &data, &view.drainage);
+        if let Some((site, _)) = view
+            .wildlife
+            .iter()
+            .find(|(site, _)| site.fauna == sim_core::ecology::Fauna::Seals)
+        {
+            ground.detail_haul_out([site.center[0], site.center[1]]);
+        }
         let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
         fleet.refresh(&data, &view);
         let mut observations = crate::panel::observations::History::default();

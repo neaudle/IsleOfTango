@@ -169,12 +169,16 @@ pub struct Surface {
     pub kernel: KernelGround,
     pub reach_burn: Catchment,
     drainage: Arc<Drainage>,
+    haul_out: Option<[f64; 2]>,
+    haul_out_patches: Vec<([f64; 4], usize)>,
 }
 
 impl Surface {
     pub fn new(seed: u64, data: &sim_core::Content, drainage: &Arc<Drainage>) -> Self {
         Self {
             drainage: drainage.clone(),
+            haul_out: None,
+            haul_out_patches: Vec::new(),
             kernel: KernelGround::new(seed, data),
             reach_burn: Catchment::new(drainage, REACH_BURN),
         }
@@ -281,8 +285,41 @@ fn patch_bounds() -> impl Iterator<Item = ([f64; 4], usize)> {
 
 /// Whether a point lies in a finely meshed window, where the drawn ground
 /// follows `surface` closely rather than the coarse 40 m triangles.
-fn in_patch(x: f64, z: f64) -> bool {
-    patch_bounds().any(|([west, east, north, south], _)| {
+impl Surface {
+    pub fn detail_haul_out(&mut self, [x, z]: [f64; 2]) {
+        self.haul_out = Some([x, z]);
+        let mut patches: Vec<_> = patch_bounds().collect();
+        let mut beach = [x - 160., x + 160., z - 160., z + 160.];
+        let mut subdivision = 16;
+        // Merge windows that could share cells after rounding to the coarse grid.
+        while let Some(index) = patches.iter().position(|(bounds, _)| {
+            beach[0] - CELL < bounds[1]
+                && bounds[0] - CELL < beach[1]
+                && beach[2] - CELL < bounds[3]
+                && bounds[2] - CELL < beach[3]
+        }) {
+            let (bounds, sub) = patches.remove(index);
+            beach = [
+                beach[0].min(bounds[0]),
+                beach[1].max(bounds[1]),
+                beach[2].min(bounds[2]),
+                beach[3].max(bounds[3]),
+            ];
+            subdivision = subdivision.max(sub);
+        }
+        patches.push((beach, subdivision));
+        self.haul_out_patches = patches;
+    }
+}
+
+fn surface_patches(g: &Surface) -> impl Iterator<Item = ([f64; 4], usize)> + '_ {
+    patch_bounds()
+        .filter(|_| g.haul_out.is_none())
+        .chain(g.haul_out_patches.iter().copied())
+}
+
+fn in_patch(g: &Surface, x: f64, z: f64) -> bool {
+    surface_patches(g).any(|([west, east, north, south], _)| {
         let (w, e) = (((west - X0) / CELL).floor(), ((east - X0) / CELL).ceil());
         let (n, s) = (((north - Y0) / CELL).floor(), ((south - Y0) / CELL).ceil());
         let (i, j) = ((x - X0) / CELL, (z - Y0) / CELL);
@@ -291,7 +328,7 @@ fn in_patch(x: f64, z: f64) -> bool {
 }
 
 fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec<Patch> {
-    patch_bounds()
+    surface_patches(g)
         .map(|([west, east, north, south], sub)| {
             let i0 = ((west - X0) / CELL).floor() as usize;
             let i1 = ((east - X0) / CELL).ceil() as usize;
@@ -341,7 +378,15 @@ fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec
 /// The one surface everything on the island stands on: the kernel's ground
 /// plus the preview's fine relief. The piers build over it, not through it.
 pub fn surface(g: &Surface, x: f64, z: f64) -> f64 {
-    let h = ungraded_surface(g, x, z);
+    let mut h = ungraded_surface(g, x, z);
+    if let Some([cx, cz]) = g.haul_out {
+        let coast = h - f64::from(crate::water::LEVEL);
+        let weight = (1. - smooth(65., 145., (x - cx).hypot(z - cz)))
+            * smooth(-4., -0.7, coast)
+            * (1. - smooth(-0.2, 0.25, coast));
+        // Break up the waterline while keeping the seal shelf above the wash.
+        h += weight * (vnoise(x / 19., z / 19.) - 0.5) * 1.4;
+    }
     let bed = g.drainage.spillway_ground(x, z, h);
     if bed < h && g.kernel.gap(x, z) < 45. {
         return h;
@@ -368,7 +413,7 @@ fn ungraded_surface(g: &Surface, x: f64, z: f64) -> f64 {
 /// `surface`.
 pub fn drawn_surface(g: &Surface, drawn: &HillsideGround, x: f64, z: f64) -> f64 {
     let h = surface(g, x, z);
-    if in_patch(x, z) {
+    if in_patch(g, x, z) {
         h
     } else {
         h.max(drawn.height(x, z))
@@ -791,17 +836,14 @@ fn rgb(c: LinearRgba) -> [f32; 3] {
 fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Tone, f32) {
     let lin = |c| color(c).to_linear();
     let mix = |a: LinearRgba, b: LinearRgba, t: f64| a.mix(&b, t.clamp(0., 1.) as f32);
+    let wet_sand = lin(crate::style::SEABED);
     if h < 0. {
         // Shallows: a muted wet seabed darkening into the open-sea colour, so
         // the water over it reads as a tint, not a bright band.
         return (
             Tone {
-                rest: mix(
-                    lin(crate::style::SEABED),
-                    lin(crate::style::SEA_DEEP),
-                    -h / 20.,
-                )
-                .to_f32_array(),
+                rest: mix(wet_sand, lin(crate::style::SEA_DEEP), smooth(0.5, 14., -h))
+                    .to_f32_array(),
                 heath: 0.,
                 elevation: 0.,
                 snow_threshold: 0.,
@@ -820,12 +862,18 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let (cover, base) = ground_cover(hc, sc, wc, MIDSUMMER);
     let shade = (0.88 + 0.24 * patch) as f32;
     let m = (0.92 + 0.16 * vnoise(x / 3.3, z / 3.3)) as f32;
-    let (rest, heath) = if cover == Cover::Heath {
+    let (mut rest, mut heath) = if cover == Cover::Heath {
         ([0., 0., 0., 1.], shade * m)
     } else {
         let [r, g, b] = rgb(base).map(|v| v * shade * m);
         ([r, g, b, 1.], 0.)
     };
+    let beach = (1. - smooth(3.5, 6.5, h + (fine - 0.5) * 1.4)) * (1. - smooth(0.24, 0.55, slope));
+    let sand = mix(wet_sand, lin(0xb3a18a), smooth(0.10, 2.5 + fine, h));
+    for (channel, sand) in rest[..3].iter_mut().zip(rgb(sand)) {
+        *channel += (sand * m - *channel) * beach as f32;
+    }
+    heath *= 1. - beach as f32;
     // Shingle and steep exposed slopes need more snow before they turn white.
     let elevation = (h - 2.7).max(0.) as f32;
     let snow_threshold =
@@ -837,7 +885,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
             elevation,
             snow_threshold,
         },
-        1. - smooth(0., 500., gap) as f32,
+        (1. - smooth(0., 500., gap) as f32) * (1. - beach as f32),
     )
 }
 
@@ -1009,15 +1057,20 @@ fn paint_rows(
                 };
                 let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
                 let gap = gaps[k];
-                // The sea's surface sits just under the datum, so ground between
-                // the two is wet beach, not water.
-                let (tone, w) = paint(x, z, h + 2.7, slope, gap, wet.map(|w| w.at(x, z)));
+                let (tone, w) = paint(
+                    x,
+                    z,
+                    h - f64::from(crate::water::LEVEL),
+                    slope,
+                    gap,
+                    wet.map(|w| w.at(x, z)),
+                );
                 r.tone.push(tone);
                 r.near.push(w);
                 let cut = holes
                     .iter()
                     .any(|&(i0, i1, j0, j1)| (i0..=i1).contains(&i) && (j0..=j1).contains(&j));
-                r.land.push(h > -2.7 && !cut);
+                r.land.push(h > f64::from(crate::water::LEVEL) && !cut);
                 r.green.push(
                     (smooth(2.7, 8., h + 2.7)
                         * (1. - smooth(320., 440., h))
@@ -1181,7 +1234,7 @@ mod tests {
             [19800., -640., 0.],
             [19900., -660., 0.],
         ];
-        assert!(!in_patch(19800., -650.));
+        assert!(!in_patch(&ground, 19800., -650.));
         let laid = lay_regional_span(&points, &ground, &drawn);
         assert!(laid.len() > 60);
         for pt in &laid {
@@ -1277,11 +1330,18 @@ mod tests {
                     heights[b * nx + a]
                 };
                 let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
-                let (far, w) = paint(x, z, h + 2.7, slope, gaps[k], None);
+                let (far, w) = paint(
+                    x,
+                    z,
+                    h - f64::from(crate::water::LEVEL),
+                    slope,
+                    gaps[k],
+                    None,
+                );
                 assert_eq!(got.tone[k], far);
                 assert_eq!(got.near[k].to_bits(), w.to_bits());
                 let hole = (3..=5).contains(&i) && (1..=2).contains(&j);
-                assert_eq!(got.land[k], h > -2.7 && !hole);
+                assert_eq!(got.land[k], h > f64::from(crate::water::LEVEL) && !hole);
             }
         }
     }
@@ -1477,11 +1537,16 @@ mod tests {
             let mut x = X0;
             while x <= X1 {
                 let h = surface(&ground, x, z);
-                if h > -2.7 {
+                if h > f64::from(crate::water::LEVEL) {
                     let slope = (surface(&ground, x + CELL, z) - surface(&ground, x - CELL, z))
                         .hypot(surface(&ground, x, z + CELL) - surface(&ground, x, z - CELL))
                         / (2. * CELL);
-                    let (cover, _) = ground_cover(h + 2.7, slope, Some(wet.at(x, z)), JULY);
+                    let (cover, _) = ground_cover(
+                        h - f64::from(crate::water::LEVEL),
+                        slope,
+                        Some(wet.at(x, z)),
+                        JULY,
+                    );
                     *seen.entry(format!("{cover:?}")).or_insert(0usize) += 1;
                 }
                 x += step;
@@ -1646,7 +1711,7 @@ pub fn build(
                 let (t, n) = paint(
                     x,
                     z,
-                    h + 2.7,
+                    h - f64::from(crate::water::LEVEL),
                     slope,
                     ground.kernel.gap(x, z),
                     Some(wetness.at(x, z)),
@@ -1654,7 +1719,7 @@ pub fn build(
                 col.push(t.on(summer));
                 tone.push(t);
                 near.push(n);
-                land.push(h > -2.7);
+                land.push(h > f64::from(crate::water::LEVEL));
             }
         }
         let mut idx = vec![];
@@ -2000,7 +2065,7 @@ pub(crate) fn regional_centerline(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
 fn lay_regional_span(points: &[[f64; 3]], ground: &Surface, drawn: &HillsideGround) -> Vec<Pt> {
     lay_with(&regional_centerline(points), &|x, z| {
         let h = ungraded_surface(ground, x, z);
-        if h < 0. || in_patch(x, z) {
+        if h < 0. || in_patch(ground, x, z) {
             h
         } else {
             h.max(drawn.height(x, z))

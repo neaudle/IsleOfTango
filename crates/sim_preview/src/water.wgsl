@@ -6,11 +6,8 @@
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_view_bindings::{globals, view},
+    mesh_view_bindings::globals,
 }
-#ifdef DEPTH_PREPASS
-#import bevy_pbr::prepass_utils::prepass_depth
-#endif
 
 // Keep field order and types in sync with water.rs's Sea uniform block.
 struct SeaParams {
@@ -65,24 +62,14 @@ fn wave(q: vec2<f32>, t: f32, k: vec2<f32>, rate: f32,
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sample_index) sample_index: u32) -> FragmentOutput {
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let t = globals.time;
     let p = in.world_position.xz;
     let chop = sea.v.x;
-    // Water depth: the vertex estimate (smooth, coarse) for tint, and, where the
-    // depth prepass exists, the exact vertical thickness of water over the
-    // ground behind this pixel for foam and transparency.
-    let coarse = in.color.r;
-    var depth = coarse;
-#ifdef DEPTH_PREPASS
-    let ground_d = prepass_depth(in.position, sample_index);
-    let range = 1.0 / abs(view.clip_from_view[2][2]);
-    let vertical = abs(view.world_from_view[2].y);
-    depth = max((in.position.z - ground_d) * range * vertical, 0.0);
-    // Far from any shore the seabed is clamped flat; trust the vertex depth there.
-    depth = max(depth, coarse * smoothstep(3.0, 12.0, coarse));
-#endif
+    // Sample the seabed directly below the water. The prepass measures
+    // along the camera ray, which can pick up dry ground at shallow angles.
+    let depth = max(in.color.r, 0.0);
 
     let dw = vec2<f32>(cos(sea.v.z), sin(sea.v.z));
     let crosswind = vec2<f32>(-dw.y, dw.x);
@@ -99,12 +86,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     // the open-sea colour, using the same depth inside and outside ports.
     let tint_d = depth;
     var col = mix(sea.shallow.rgb, sea.deep.rgb, smoothstep(0.0, sea.shallow.a, tint_d));
-    // Slow broad patches of lighter and darker water.
-    let drift = dot(q, vec2<f32>(0.008, 0.021)) - t * 0.045;
-    let cross_drift = dot(q, vec2<f32>(0.017, -0.013)) - t * 0.07;
-    let patches = sin(drift) * wave_filter(fwidth(drift))
-        + sin(cross_drift) * wave_filter(fwidth(cross_drift));
-    col *= 1.0 + 0.035 * patches;
+    let patches = vnoise(p * 0.12) - 0.5;
+    col *= 1.0 + 0.025 * patches;
     // The hour and the weather: tint the water, then let open water mirror the sky.
     col *= sea.tint.rgb;
     col = mix(col, sea.sky.rgb, sea.sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, tint_d)));
@@ -119,7 +102,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     let dist = depth / seabed_slope;
     let surge = 0.5 + 0.5 * sin(t * (0.7 + chop) + vnoise(p * 0.05) * 6.0);
     let width = FOAM_M * (0.45 + 0.55 * surge);
-    let edge = (1.0 - smoothstep(0.0, width, dist)) * step(0.0, depth)
+    let edge = (1.0 - smoothstep(0.0, width, dist)) * step(0.001, depth)
         * (1.0 - smoothstep(0.8, 1.6, depth));
     let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
     var foam_band = edge * smoothstep(0.35, 0.7, lace + edge * 0.3);
@@ -157,7 +140,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
             let broken = smoothstep(0.2, 0.7, spray + 0.25 * e);
             surf = max(surf, e * max(core, fan * (0.3 + 0.7 * rings) * broken));
         }
-        surf = clamp(surf * step(0.0, depth), 0.0, 1.0);
+        surf = clamp(surf * step(0.001, depth), 0.0, 1.0);
         let gap = zone * clamp(sea.cape.w * 1.6, 0.0, 1.0) * (1.0 - surf);
         foam_band = max(foam_band * (1.0 - 0.88 * gap), surf * zone);
         col *= 1.0 - 0.18 * gap * (1.0 - smoothstep(0.0, 25.0, dist));
@@ -172,7 +155,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
         let pulse = 0.5 + 0.5 * sin(t * (0.7 + chop) + patches * 5.0);
         let reach = mix(0.45, 1.65, pulse) * mix(0.65, 1.15, patches);
         let wash = (1.0 - smoothstep(reach * 0.25, reach, dist))
-            * (1.0 - smoothstep(0.22, 0.85, depth)) * step(0.0, depth);
+            * (1.0 - smoothstep(0.22, 0.85, depth)) * step(0.001, depth);
         let broken = smoothstep(0.38, 0.65, patches) * mix(0.55, 1.0, lace);
         foam_band = mix(foam_band, wash * broken * 0.60, shelter);
     }
@@ -187,11 +170,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
     col = mix(col, sea.foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
-    var alpha = 1.0;
-#ifdef DEPTH_PREPASS
-    alpha = clamp(0.2 + 0.8 * smoothstep(0.0, 2.2, depth) + smoothstep(4.0, 14.0, coarse), 0.0, 1.0);
-    alpha = max(alpha, foam);
-#endif
+    let alpha = max(smoothstep(0.0, 5.0, depth), foam);
     pbr_input.material.base_color = vec4<f32>(col, alpha);
     pbr_input.material.perceptual_roughness = mix(0.08, 0.7, foam);
     pbr_input.material.reflectance = vec3<f32>(0.5);
