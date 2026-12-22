@@ -614,7 +614,15 @@ pub(crate) mod tests {
         }
         let trades: Vec<_> = sim.second_trades().collect();
         assert_eq!(trades.len(), 2, "{trades:?}");
-        for trade in trades {
+        for (worker, host) in [
+            ("Leo Orr", "bay-kelp-shed"),
+            ("Sol Pike", "reach-cooperative"),
+        ] {
+            let trade = trades
+                .iter()
+                .find(|trade| sim.s.data.people[trade.worker].name == worker)
+                .unwrap_or_else(|| panic!("{worker} did not take a winter trade"));
+            assert_eq!(sim.s.data.rooms[trade.host].key, host);
             assert_eq!(trade.ended, None);
             assert!(!trade.mended.is_empty(), "{trade:?}");
             let gear = sim.thing(trade.mended[0]).unwrap();
