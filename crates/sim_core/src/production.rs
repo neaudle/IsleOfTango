@@ -296,23 +296,39 @@ impl Sim {
         if self.s.cart_assembly.is_some() && self.s.data.items[output].key == "hand-cart" {
             return false;
         }
-        self.output_vacant(recipe)
-            && recipe.inputs.iter().all(|input| {
-                let resource = &self.s.data.resources[input.resource_id];
-                if resource.edible {
-                    // Fresh off the catch: taken from the stock in the water,
-                    // above the reserve the counters live on.
-                    self.s.resources[input.resource_id].source >= input.kg + resource.limit / 4
-                } else {
-                    // Cable promised to a commission is not spare.
-                    self.s.resources[input.resource_id].stored
-                        >= input
-                            .kg
-                            .saturating_add(resource.daily_use)
-                            .saturating_add(self.commission_reserve(input.resource_id))
-                }
-            })
+        self.output_vacant(recipe) && self.recipe_has_inputs(recipe)
     }
+
+    fn recipe_has_inputs(&self, recipe: &Recipe) -> bool {
+        recipe.inputs.iter().all(|input| {
+            let resource = &self.s.data.resources[input.resource_id];
+            if resource.edible {
+                // Fresh off the catch: taken from the stock in the water,
+                // above the reserve the counters live on.
+                self.s.resources[input.resource_id].source >= input.kg + resource.limit / 4
+            } else {
+                // Cable promised to a commission is not spare.
+                self.s.resources[input.resource_id].stored
+                    >= input
+                        .kg
+                        .saturating_add(resource.daily_use)
+                        .saturating_add(self.commission_reserve(input.resource_id))
+            }
+        })
+    }
+
+    pub(super) fn net_bench_has_inputs(&self, i: Id, work: Id) -> bool {
+        self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work
+                && recipe
+                    .inputs
+                    .iter()
+                    .any(|input| self.s.data.resources[input.resource_id].key == CABLE)
+                && self.may_make(i, recipe)
+                && self.recipe_has_inputs(recipe)
+        })
+    }
+
     fn craft_at(&mut self, i: Id, work: Id) -> bool {
         let Some((recipe_id, _)) = self
             .s

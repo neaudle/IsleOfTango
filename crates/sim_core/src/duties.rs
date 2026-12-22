@@ -5,6 +5,8 @@
 
 use super::*;
 
+const NET_DUTY: &str = "reach-cooperative-nets";
+
 impl Sim {
     /// The duty a resident would begin now at their workplace, if it has any.
     /// A duty is open to the posted roles, in its hours, and never the same one
@@ -104,6 +106,7 @@ impl Sim {
                 Some(k) != excluded
                     && duty.room == work
                     && self.duty_has_power(&duty.key)
+                    && (duty.key != NET_DUTY || self.net_bench_has_inputs(i, work))
                     // Unloading freight is never an ordinary shift: it is
                     // begun only by the hand who walks a real consignment in
                     // (`supply::stack`), so no shift claims bags that are not there.
@@ -256,6 +259,53 @@ mod tests {
             sim.edit(p.id).duty = Some(duty);
             previous = Some(duty);
         }
+    }
+
+    #[test]
+    fn cooperative_net_maker_switches_duties_until_cable_returns() {
+        let mut sim = Sim::new(42, ISLAND);
+        let data = &sim.s.data;
+        let maker = data.people.iter().find(|p| p.name == "Len Wu").unwrap();
+        let (who, work) = (maker.id, maker.job);
+        let nets = data.duties.iter().position(|d| d.key == NET_DUTY).unwrap();
+        let cable = data
+            .resources
+            .iter()
+            .position(|r| r.key == "salvaged-cable")
+            .unwrap();
+        let (mut state, agents) = sim.snapshot();
+        state.resources[cable].stored = 0;
+        state.resources[cable].gathered = 0;
+        state.resources[cable].source = 0;
+        sim = Sim::restore(state, agents).unwrap();
+
+        let mut worked_another_duty = false;
+        for minute in (0..=7 * 1440).step_by(5) {
+            sim.advance(minute);
+            let agent = sim.get(who);
+            if agent.act == Act::Work && agent.room == work {
+                assert_eq!(sim.s.resources[cable].stored, 0);
+                assert_ne!(agent.duty, Some(nets));
+                if agent.duty.is_some() {
+                    worked_another_duty = true;
+                    break;
+                }
+            }
+        }
+        assert!(worked_another_duty);
+
+        // Compare the same next duty choice with enough material for a net.
+        let basalt = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.key == "basalt")
+            .unwrap();
+        sim.s.resources[basalt].stored = 100;
+        assert_ne!(sim.pick_duty(who, work), Some(nets));
+        sim.s.resources[cable].stored = 100;
+        assert_eq!(sim.pick_duty(who, work), Some(nets));
     }
 
     /// Turning from the beds to the barrow, a hall yard hand hangs the

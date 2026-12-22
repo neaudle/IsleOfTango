@@ -132,10 +132,8 @@ pub fn read(s: &Sim) -> Vec<Bench> {
                 Trade::CableStand => (stock.gathered, resource.take * 10),
                 Trade::NetLoft => (stock.stored, COIL_KG * STAGED),
             };
-            // A shift's duty is picked without looking at the store
-            // (`Sim::pick_duty`), so a net maker can be on the nets duty with
-            // no cable on the pegs. The frame cannot be pulled then: it reads
-            // as stopped, not as worked with nothing on it.
+            // A shift already at the frame can run out of cable before its
+            // next duty choice, so the animation still reads the live store.
             let workable = spec.trade != Trade::NetLoft || stock_kg > 0;
             let worker = staff.iter().copied().filter(|_| workable).find(|&i| {
                 let a = s.get(i);
@@ -707,6 +705,7 @@ pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
         _ => return None,
     };
     let mut sim = Sim::new(seed, sim_core::ISLAND);
+    let mut alternate_worker = None;
     if shot == "net-waiting" {
         let (mut state, agents) = sim.snapshot();
         let cable = state
@@ -719,6 +718,13 @@ pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
         state.resources[cable].stored = 0;
         state.resources[cable].gathered = 0;
         state.resources[cable].source = 0;
+        let maker = state.data.people.iter().find(|p| p.name == "Len Wu")?;
+        let nets = state
+            .data
+            .duties
+            .iter()
+            .position(|d| d.key == "reach-cooperative-nets")?;
+        alternate_worker = Some((maker.id, maker.job, nets));
         sim = Sim::restore(state, agents).ok()?;
     }
     for minute in (0..=14 * 1440).step_by(5) {
@@ -728,8 +734,12 @@ pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
         }
         let benches = read(&sim);
         let ready = benches.iter().find(|b| b.trade == want).is_some_and(|b| {
-            if shot == "net-waiting" {
-                b.worker.is_none() && (b.waiting.is_some() || b.stock_kg == 0)
+            if let Some((who, room, nets)) = alternate_worker {
+                let agent = sim.get(who);
+                b.stock_kg == 0
+                    && agent.act == Act::Work
+                    && agent.room == room
+                    && agent.duty.is_some_and(|duty| duty != nets)
             } else {
                 b.worker.is_some()
             }
@@ -792,7 +802,7 @@ fn a_cooperative_without_cable_stops_its_net_frame_and_says_why() {
 #[test]
 fn the_stopped_frame_scene_is_reached_on_a_working_day() {
     // The `workbench-net-waiting` capture: a shift at the cooperative with no
-    // cable shows the frame stopped, even with a net maker on the nets duty.
+    // cable shows the frame stopped while the net maker works elsewhere.
     let feed = capture_feed(42, "net-waiting").expect("net-waiting is reached");
     let loft = feed
         .view
