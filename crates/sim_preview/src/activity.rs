@@ -414,7 +414,29 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             false,
         )
     } else {
+        let store = crate::furniture::is_retail_store(&r.key);
+        let plan = crate::furniture::store_plan(Vec2::new(w, l));
         match kind {
+            // The store keeps its ledger at the stockroom desk, walks the
+            // shop's aisles on its rounds, and stacks freight from the
+            // stockroom pallet onto the salt bay through the partition door.
+            Some("desk") if store => (
+                (plan.desk.x + rank as f32 * 1.3, plan.desk.y - 1.),
+                (0., 1.),
+                false,
+            ),
+            Some("rounds") if store => {
+                let back = plan.partition_z + 1.;
+                route(&[(1.1, 1.4), (1.1, back), (12.6, back), (12.6, 1.4)], phase)
+            }
+            Some("carry") if store => {
+                let (salt, front) = plan.bays[crate::storage_scenes::STORE_SALT_BAY];
+                let at_bay = salt + front + Vec2::Y * (rank as f32 * 0.9 - 0.45);
+                route(
+                    &[(plan.pallet.x, plan.pallet.y + 1.1), (at_bay.x, at_bay.y)],
+                    phase,
+                )
+            }
             // Each place below has its own column and row, so a seventh desk
             // worker or a fifth at the counter takes a new place instead of
             // standing inside the first.

@@ -222,8 +222,15 @@ fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
 fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
     let r = &d.rooms[room];
     let mut furniture = Vec::new();
-    if r.key == sim_core::table_game::VENUE {
-        let size = Vec2::new(r.width as f32, r.depth as f32);
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    // A store's shelving fills its floor, and its stockroom is staff-only.
+    let store = crate::furniture::is_retail_store(&r.key);
+    let stockroom = if store {
+        f64::from(crate::furniture::store_plan(size).partition_z) + 0.6
+    } else {
+        f64::NEG_INFINITY
+    };
+    if r.key == sim_core::table_game::VENUE || store {
         for piece in crate::furniture::layout(crate::furniture::kind(d, room), size) {
             piece.blocks(|_, at, size| {
                 furniture.push((Vec2::new(at.x, at.z), Vec2::new(size.x, size.z) / 2.));
@@ -234,6 +241,7 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
         .map(|n| spiral(d, room, n))
         .filter(|&(x, y)| {
             clear(d, room, x, y)
+                && y > stockroom
                 && !furniture.iter().any(|&(at, half)| {
                     let delta = (at - Vec2::new(x as f32, y as f32)).abs();
                     (delta - half).max(Vec2::ZERO).length_squared() < 0.55_f32.powi(2)

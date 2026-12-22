@@ -281,6 +281,10 @@ pub struct Frame {
     /// container: (container, item, count), only the stacks that are not
     /// empty, plus one entry per stored item thing.
     pub stores: Vec<(usize, usize, usize)>,
+    /// A ferry consignment set down in the Island store and being stacked:
+    /// its bags stand on the stockroom pallet until the last of them goes on
+    /// the shelf.
+    pub store_stack: Option<sim_core::StoreStack>,
     pub second_trades: Vec<TradeFrame>,
     /// The lost thing being followed (or the last one returned), its name and
     /// where it is now.
@@ -1362,6 +1366,7 @@ impl Frame {
                     })
                 })
                 .collect(),
+            store_stack: s.store_stack(),
             stores: s
                 .state()
                 .container_inventory

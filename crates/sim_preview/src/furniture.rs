@@ -25,6 +25,15 @@ pub enum Kind<'a> {
         door_x: f32,
         entry: Rect,
     },
+    /// A general store that also serves a small lunch. Its dining service
+    /// makes the simulation treat it as a meal place, but most of its floor
+    /// is shop: a counter by the door, a lunch corner at the service's own
+    /// tables, open shelving in aisles, and a stockroom behind a partition
+    /// where freight is set down and the ledger is kept (`store_plan`).
+    Store {
+        tables: &'a [[f64; 2]],
+        entry: Rect,
+    },
     Public,
     Repair,
     Clinic,
@@ -38,6 +47,12 @@ pub enum Kind<'a> {
 pub fn kind(d: &Content, j: usize) -> Kind<'_> {
     let r = &d.rooms[j];
     if let Some(service) = d.objects.iter().find(|o| o.room == j) {
+        if is_retail_store(&r.key) {
+            return Kind::Store {
+                tables: &service.tables,
+                entry: entry_clearance(d, j),
+            };
+        }
         Kind::Cafe {
             tables: &service.tables,
             game_table: r.key == sim_core::table_game::VENUE,
@@ -60,6 +75,61 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Smokehouse
     } else {
         Kind::Public
+    }
+}
+
+/// Shop rooms laid out as stores rather than cafés. Every town's reserve
+/// service stands in its shop, so a dining service alone does not say a
+/// room is a café. The Island store sells off one shelf and only serves a
+/// cold lunch, so it gets the store plan. The co-op shop and the Lantern Bay
+/// market still use the café plan: their pantry cupboards and stock bins
+/// (`storage_scenes`) stand against walls the café plan keeps clear, and
+/// moving them is a separate pass.
+pub const RETAIL_STORES: [&str; 1] = ["kitt-store"];
+
+pub fn is_retail_store(key: &str) -> bool {
+    RETAIL_STORES.contains(&key)
+}
+
+/// Where everything in a store stands, in room coordinates (front wall and
+/// door at +z). The sim walks diners down the room's centre line (x = 0) and
+/// along each lunch table's rows, so the shelving keeps to the right of it
+/// and the lunch tables to the left.
+pub struct StorePlan {
+    /// Open shelf bays: centre and the way the open front faces. The first
+    /// four are two back-to-back gondolas; customers walk the aisles between.
+    pub bays: [(Vec2, Vec2); 4],
+    /// The z of the partition between the shop floor and the stockroom.
+    pub partition_z: f32,
+    /// The stockroom doorway in the partition, as x from and to.
+    pub doorway: (f32, f32),
+    /// The pallet in the stockroom where a consignment is set down and
+    /// counted before it goes on the shelf.
+    pub pallet: Vec2,
+    /// The ledger desk in the stockroom; its keeper stands on its -z side.
+    pub desk: Vec2,
+}
+
+/// Height of the tops of a store bay's three goods boards.
+pub const STORE_BOARDS: [f32; 3] = [0.25, 1.05, 1.85];
+
+pub fn store_plan(size: Vec2) -> StorePlan {
+    let (x, z) = (size.x / 2., size.y / 2.);
+    // Both gondolas run front to back between the counter's cross aisle and
+    // the back cross aisle in front of the partition.
+    let mid = -z * 0.14;
+    StorePlan {
+        bays: [
+            (Vec2::new(2.5, mid), Vec2::NEG_X),
+            (Vec2::new(3.5, mid), Vec2::X),
+            (Vec2::new(6.6, mid), Vec2::NEG_X),
+            (Vec2::new(7.6, mid), Vec2::X),
+        ],
+        partition_z: -z * 0.5,
+        // Opens onto the aisle between the two gondolas.
+        doorway: (4.0, 6.6),
+        pallet: Vec2::new(5.3, -z + 2.6),
+        desk: Vec2::new(-x + 4., -z + 2.2),
     }
 }
 
@@ -103,6 +173,13 @@ enum Item {
     Tub,
     Settle,
     Smoker,
+    /// A store bay: the same frame as `Shelf` but bare, because what stands
+    /// on it is the store's real stock (`storage_scenes::store_goods`).
+    StoreShelf,
+    /// A boarded stockroom partition this long, running along its right.
+    Partition(f32),
+    Pallet,
+    Desk,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -492,6 +569,42 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             }
             return fit.pieces;
         }
+        Kind::Store { tables, entry } => {
+            let mut fit = Fit::new(size, entry);
+            let plan = store_plan(size);
+            fit.put(Counter, counter_at(size), Vec2::Y);
+            // The lunch corner is the service's own tables, so the sim's
+            // diners sit on chairs that are really there.
+            for &table in tables {
+                let [tx, tz] = table.map(|coordinate| coordinate as f32);
+                fit.put(Table(2.92), Vec2::new(tx - 0.85, tz), Vec2::Y);
+                fit.put(Table(1.38), Vec2::new(tx + 1.7, tz), Vec2::Y);
+                for slot in 0..6 {
+                    let ([cx, cz], back) = Object::chair_at(table, slot);
+                    fit.put(
+                        Chair,
+                        Vec2::new(cx as f32, cz as f32),
+                        Vec2::Y * back as f32,
+                    );
+                }
+            }
+            for (at, front) in plan.bays {
+                fit.put(StoreShelf, at, front);
+            }
+            // Leave the wall's thickness at each end.
+            let (left, right) = (-x + 0.3, x - 0.3);
+            let (from, to) = plan.doorway;
+            for (a, b) in [(left, from), (to, right)] {
+                fit.put(
+                    Partition(b - a),
+                    Vec2::new((a + b) / 2., plan.partition_z),
+                    Vec2::Y,
+                );
+            }
+            fit.put(Pallet, plan.pallet, Vec2::Y);
+            fit.put(Desk, plan.desk, Vec2::NEG_Y);
+            return fit.pieces;
+        }
         Kind::Clinic => {
             put(Table(1.7), CLINIC_DESK, Vec2::Y);
             for slot in 0..sim_core::CLINIC_WAITING_PLACES {
@@ -798,6 +911,42 @@ impl Piece {
                 block(WOOD, 0., 0.55, 0., 1.15, 1.1, 1.15);
                 block(oak, 0., 1.1, 0., 1.19, 0.1, 1.19);
             }
+            StoreShelf => {
+                for s in [-1., 1.] {
+                    block(WOOD, s * 1.95, 1.3, 0., 0.12, 2.6, 0.92);
+                }
+                // A back board, so two bays back to back read as one gondola.
+                block(oak, 0., 1.3, -0.44, 3.8, 2.5, 0.04);
+                for top in STORE_BOARDS {
+                    block(WOOD, 0., top - 0.05, 0., 4., 0.1, 0.95);
+                }
+                block(WOOD, 0., 2.6, 0., 4., 0.1, 0.95);
+            }
+            Partition(len) => {
+                block(CREAM, 0., 1.2, 0., len, 2.4, 0.16);
+                block(oak, 0., 0.08, 0., len, 0.16, 0.2);
+                block(oak, 0., 2.42, 0., len, 0.08, 0.2);
+            }
+            Pallet => {
+                for x in [-0.7, 0., 0.7] {
+                    block(oak, x, 0.05, 0., 0.14, 0.1, 1.2);
+                }
+                for z in [-0.5, -0.17, 0.17, 0.5] {
+                    block(WOOD, 0., 0.13, z, 1.6, 0.06, 0.24);
+                }
+            }
+            Desk => {
+                for sx in [-1., 1.] {
+                    for sz in [-1., 1.] {
+                        block(oak, sx * 0.8, 0.5, sz * 0.38, 0.1, 1., 0.1);
+                    }
+                }
+                block(WOOD, 0., 1.04, 0., 1.8, 0.08, 0.9);
+                // The open ledger toward the keeper, with its ink pot.
+                block(0x3f4a52, -0.15, 1.1, 0.12, 0.62, 0.03, 0.42);
+                block(CREAM, -0.15, 1.12, 0.12, 0.56, 0.02, 0.38);
+                block(iron, 0.55, 1.13, -0.1, 0.1, 0.1, 0.1);
+            }
         }
     }
 }
@@ -985,20 +1134,27 @@ mod tests {
             let pieces = layout(kind(d, j), Vec2::new(r.width as f32, r.depth as f32));
             let find = |item| pieces.iter().find(|p| p.item == item).unwrap().at;
             let counter = find(Counter);
-            if r.key == sim_core::BEER_HALL {
-                assert!(!pieces.iter().any(|p| p.item == Range));
-            } else {
-                assert!(find(Range).y > counter.y);
-            }
-            assert!(pieces.iter().any(|p| p.item == Shelf));
             let seats: Vec<_> = pieces.iter().filter(|p| p.item == Chair).collect();
-            assert!(
-                seats.len() >= r.capacity,
-                "{} has {} of {} seats",
-                r.key,
-                seats.len(),
-                r.capacity
-            );
+            if is_retail_store(&r.key) {
+                // A store seats only its lunch corner; its shelves hold stock.
+                assert!(!pieces.iter().any(|p| matches!(p.item, Range | Shelf)));
+                assert!(pieces.iter().any(|p| p.item == StoreShelf));
+                assert_eq!(seats.len(), service.tables.len() * 6, "{}", r.key);
+            } else {
+                if r.key == sim_core::BEER_HALL {
+                    assert!(!pieces.iter().any(|p| p.item == Range));
+                } else {
+                    assert!(find(Range).y > counter.y);
+                }
+                assert!(pieces.iter().any(|p| p.item == Shelf));
+                assert!(
+                    seats.len() >= r.capacity,
+                    "{} has {} of {} seats",
+                    r.key,
+                    seats.len(),
+                    r.capacity
+                );
+            }
             for k in 0..service.slots {
                 let [x, z] = service.chair(k).unwrap();
                 let chair = seats
@@ -1016,6 +1172,73 @@ mod tests {
                 assert!(forward.abs_diff_eq(-back, 0.001));
             }
         }
+    }
+
+    /// The Island store is laid out as a shop: a lunch corner at the dining
+    /// service's own tables, shelving off every walk the sim gives its
+    /// diners and its counter line, and a stockroom whose doorway is open.
+    #[test]
+    fn island_store_is_a_shop_with_a_lunch_corner_aisles_and_a_stockroom() {
+        let d = village();
+        let j = d.rooms.iter().position(|r| r.key == "kitt-store").unwrap();
+        assert!(matches!(kind(d, j), Kind::Store { .. }));
+        let r = &d.rooms[j];
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        let plan = store_plan(size);
+        let pieces = layout(kind(d, j), size);
+        let service = d.objects.iter().find(|o| o.room == j).unwrap();
+        assert!(service.tables.len() * 6 <= 12, "a corner, not a café");
+        assert_eq!(pieces.iter().filter(|p| p.item == StoreShelf).count(), 4);
+        // The centre line diners walk in by, down to the farthest table row.
+        let far = (0..service.slots)
+            .map(|k| {
+                let ([_, z], back) = Object::chair_at(service.tables[k / 6], k);
+                (z + back * 1.1) as f32
+            })
+            .fold(f32::INFINITY, f32::min);
+        let mut walks = vec![Rect::new(-0.4, far - 0.3, 0.4, size.y / 2.)];
+        for k in 0..service.slots {
+            let ([x, z], back) = Object::chair_at(service.tables[k / 6], k);
+            let aisle = (z + back * 1.1) as f32;
+            walks.push(Rect::new(
+                (x as f32).min(0.),
+                aisle - 0.3,
+                (x as f32).max(0.),
+                aisle + 0.3,
+            ));
+        }
+        // The customers' line at the counter.
+        let counter = counter_at(size);
+        let qx = counter_queue_x(size);
+        walks.push(Rect::new(
+            qx - 0.5,
+            counter.y - 2.3 - 1.6 * (sim_core::COUNTER_QUEUE_PLACES - 1) as f32,
+            qx + 0.5,
+            counter.y - 1.,
+        ));
+        // The stockroom doorway and the aisle between the gondolas it opens on.
+        let (from, to) = plan.doorway;
+        walks.push(Rect::new(
+            from,
+            plan.partition_z - 0.5,
+            to,
+            plan.partition_z + 0.5,
+        ));
+        let gondolas = (plan.bays[1].0.x + 0.475, plan.bays[2].0.x - 0.475);
+        assert!(gondolas.1 - gondolas.0 >= 2., "aisle {gondolas:?}");
+        for p in &pieces {
+            for walk in &walks {
+                assert!(
+                    p.footprint().intersect(*walk).is_empty(),
+                    "{p:?} blocks {walk:?}"
+                );
+            }
+        }
+        assert!(plan.pallet.y + 0.6 < plan.partition_z && plan.desk.y + 0.45 < plan.partition_z);
+        assert!(
+            (from..to).contains(&plan.pallet.x),
+            "freight carried straight in"
+        );
     }
 
     #[test]

@@ -130,6 +130,245 @@ const STOCK_BINS: &[StockBin] = &[
     },
 ];
 
+/// One labelled row of a store bay (`furniture::store_plan`): which bay and
+/// board, the good it holds, and the model shown once per unit really on the
+/// store's shelf, up to five a board. `first` is the unit the row starts at,
+/// so a good on two boards fills the lower one first.
+struct StoreFacing {
+    bay: usize,
+    row: usize,
+    item: &'static str,
+    model: &'static str,
+    scale: f32,
+    first: usize,
+}
+
+/// The bay the ferry's salt is stacked onto. It faces the stockroom door, so
+/// a consignment goes straight from the pallet to its place.
+pub const STORE_SALT_BAY: usize = 1;
+const STORE_ROW_UNITS: usize = 5;
+const STORE_PITCH: f32 = 0.74;
+const SALT_MODEL: &str = "models/tango/food/coarse_salt.glb#Scene0";
+
+/// Every good a household keeps a reserve of (`KEPT_STORES` in the sim) has
+/// a labelled place, so a good the store has run out of shows as a bare
+/// board behind its label rather than vanishing from the room. Scales fit
+/// each model inside one board's 0.7 m and one 0.74 m place.
+const STORE_FACINGS: &[StoreFacing] = &[
+    // The bay on the walk in from the door: what a kitchen runs short of.
+    StoreFacing {
+        bay: 0,
+        row: 0,
+        item: "rye-flour",
+        model: "models/tango/food/rye_flour.glb#Scene0",
+        scale: 1.0,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 0,
+        row: 1,
+        item: "smoked-fish",
+        model: "models/tango/food/smoked_fish.glb#Scene0",
+        scale: 1.3,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 0,
+        row: 2,
+        item: "dried-kelp",
+        model: "models/tango/food/dried_kelp.glb#Scene0",
+        scale: 1.3,
+        first: 0,
+    },
+    StoreFacing {
+        bay: STORE_SALT_BAY,
+        row: 0,
+        item: "coarse-salt",
+        model: SALT_MODEL,
+        scale: 1.6,
+        first: 0,
+    },
+    StoreFacing {
+        bay: STORE_SALT_BAY,
+        row: 1,
+        item: "coarse-salt",
+        model: SALT_MODEL,
+        scale: 1.6,
+        first: STORE_ROW_UNITS,
+    },
+    StoreFacing {
+        bay: STORE_SALT_BAY,
+        row: 2,
+        item: "berry-preserve",
+        model: "models/tango/food/berry_preserve.glb#Scene0",
+        scale: 2.2,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 2,
+        row: 0,
+        item: "stove-wood",
+        model: "models/tango/goods/stove_wood.glb#Scene0",
+        scale: 0.75,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 2,
+        row: 1,
+        item: "tool-oil",
+        model: "models/tango/goods/tool_oil.glb#Scene0",
+        scale: 1.8,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 3,
+        row: 1,
+        item: "lye-soap",
+        model: "models/tango/goods/lye_soap.glb#Scene0",
+        scale: 2.2,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 3,
+        row: 2,
+        item: "tarred-twine",
+        model: "models/tango/goods/tarred_twine.glb#Scene0",
+        scale: 1.8,
+        first: 0,
+    },
+];
+
+/// The bags of a consignment standing on the store's stockroom pallet while
+/// they are counted and stacked; shown only while the sim says they are.
+#[derive(Component)]
+pub struct PalletBag {
+    store: usize,
+    item: usize,
+    index: usize,
+}
+
+/// Room-local place and turn of unit `slot` of a store row.
+fn store_slot(size: Vec2, facing: &StoreFacing, slot: usize) -> (Vec3, Quat) {
+    let (at, front) = crate::furniture::store_plan(size).bays[facing.bay];
+    let right = Vec2::new(front.y, -front.x);
+    let p = at + right * ((slot as f32 - 2.) * STORE_PITCH) + front * 0.05;
+    (
+        Vec3::new(p.x, crate::furniture::STORE_BOARDS[facing.row], p.y),
+        Quat::from_rotation_y(front.x.atan2(front.y)),
+    )
+}
+
+/// The store bays' goods, labels and pallet, under one `Part` per store so
+/// the cutaway treats them as the room's furniture.
+fn stage_stores(
+    commands: &mut Commands,
+    server: &AssetServer,
+    cube: &Handle<Mesh>,
+    label: &Handle<StandardMaterial>,
+    data: &Content,
+) {
+    for (room, r) in data.rooms.iter().enumerate() {
+        if !matches!(
+            crate::furniture::kind(data, room),
+            crate::furniture::Kind::Store { .. }
+        ) {
+            continue;
+        }
+        // The shop's own shelf, the container shoppers buy from and
+        // deliveries fill (`Content::add_households` names it).
+        let Some(shelf) = data.containers.iter().position(|c| {
+            c.category == "storage"
+                && c.room == Some(room)
+                && (c.key.ends_with("-pantry") || c.key.ends_with("-stand"))
+        }) else {
+            continue;
+        };
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        let q = facing(data, room);
+        let parent = commands
+            .spawn((
+                Transform::from_translation(center(r) + q * Vec3::Y * crate::interior::FLOOR)
+                    .with_rotation(q),
+                Visibility::Inherited,
+                Part {
+                    room,
+                    roof: false,
+                    wall: false,
+                },
+            ))
+            .id();
+        for shelf_row in STORE_FACINGS {
+            let Some(item) = data.item_id(shelf_row.item) else {
+                continue;
+            };
+            if shelf_row.first == 0 {
+                // A shelf label on the board's front edge, under the middle place.
+                let (at, turn) = store_slot(size, shelf_row, 2);
+                let edge = at + turn * Vec3::new(0., -0.05, 0.42);
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(label.clone()),
+                    Transform::from_translation(edge)
+                        .with_rotation(turn)
+                        .with_scale(Vec3::new(0.62, 0.08, 0.03)),
+                    ChildOf(parent),
+                ));
+            }
+            for slot in 0..STORE_ROW_UNITS {
+                let (at, turn) = store_slot(size, shelf_row, slot);
+                commands.spawn((
+                    SceneRoot(server.load(shelf_row.model)),
+                    Transform::from_translation(at)
+                        .with_rotation(turn)
+                        .with_scale(Vec3::splat(shelf_row.scale)),
+                    Visibility::Hidden,
+                    StockUnit {
+                        container: shelf,
+                        item,
+                        index: shelf_row.first + slot,
+                    },
+                    ChildOf(parent),
+                ));
+            }
+        }
+        let Some(salt) = data.item_id("coarse-salt") else {
+            continue;
+        };
+        let pallet = crate::furniture::store_plan(size).pallet;
+        for index in 0..BIN_UNITS {
+            let slot = salt_slot(index) * Vec3::new(1.2, 1.15, 1.2);
+            commands.spawn((
+                SceneRoot(server.load(SALT_MODEL)),
+                Transform::from_translation(Vec3::new(pallet.x, 0.16, pallet.y) + slot)
+                    .with_scale(Vec3::splat(1.6)),
+                Visibility::Hidden,
+                PalletBag {
+                    store: room,
+                    item: salt,
+                    index,
+                },
+                ChildOf(parent),
+            ));
+        }
+    }
+}
+
+/// A consignment's bags stand on the pallet from the minute the store hand
+/// sets them down until the stack is finished and they are on the shelf.
+pub fn pallet_bags(feed: Res<Feed>, mut bags: Query<(&PalletBag, &mut Visibility)>) {
+    let stack = feed.view.store_stack;
+    for (bag, mut vis) in &mut bags {
+        let on = stack.is_some_and(|stack| {
+            stack.store == bag.store && stack.part == bag.item && bag.index < stack.units
+        });
+        vis.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
 fn binned(container: &str, item: &str) -> bool {
     STOCK_BINS
         .iter()
@@ -264,8 +503,14 @@ pub fn build(
         perceptual_roughness: 0.9,
         ..default()
     });
+    let label = materials.add(StandardMaterial {
+        base_color: crate::scene::color(crate::style::CREAM),
+        perceptual_roughness: 0.8,
+        ..default()
+    });
     let data = &feed.data;
     stage_wood(&mut commands, &server, data);
+    stage_stores(&mut commands, &server, &cube, &label, data);
     for (container, room, path, transform) in placements(data) {
         let part = || Part {
             room,
@@ -639,4 +884,56 @@ fn market_salt_bin_fills_only_with_a_real_delivery() {
         }
     }
     assert!(fills > 0, "no salt reached the Market's bin in two days");
+}
+
+/// Every good a Kittiwake kitchen keeps a reserve of has a labelled place on
+/// the Island store's bays, each place stands on its board inside the bay,
+/// and the store opens with all of them bare: its shelf starts empty and is
+/// filled only by ferry freight, so no place may show stock it lacks.
+#[test]
+fn island_store_rows_label_every_kept_good_and_open_bare() {
+    let feed = Feed::at(42, 0);
+    let data = &feed.data;
+    let room = data
+        .rooms
+        .iter()
+        .position(|r| r.key == "kitt-store")
+        .unwrap();
+    let r = &data.rooms[room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    for key in [
+        "smoked-fish",
+        "dried-kelp",
+        "berry-preserve",
+        "rye-flour",
+        "stove-wood",
+        "lye-soap",
+        "tarred-twine",
+        "tool-oil",
+        "coarse-salt",
+    ] {
+        assert!(data.item_id(key).is_some(), "{key}");
+        assert!(
+            STORE_FACINGS.iter().any(|f| f.item == key),
+            "{key} unshelved"
+        );
+    }
+    let plan = crate::furniture::store_plan(size);
+    for f in STORE_FACINGS {
+        for slot in 0..STORE_ROW_UNITS {
+            let (at, _) = store_slot(size, f, slot);
+            let (bay, _) = plan.bays[f.bay];
+            let along = Vec2::new(at.x, at.z) - bay;
+            assert!(along.length() < 1.6, "{} place {slot} off its bay", f.item);
+        }
+    }
+    let shelf = data
+        .containers
+        .iter()
+        .position(|c| c.key == "kitt-store-pantry")
+        .unwrap();
+    for f in STORE_FACINGS {
+        let item = data.item_id(f.item).unwrap();
+        assert_eq!(bin_fill(&feed.view.stores, shelf, item), 0, "{}", f.item);
+    }
 }

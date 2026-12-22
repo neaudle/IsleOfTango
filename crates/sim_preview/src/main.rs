@@ -1208,6 +1208,7 @@ fn main() {
                     goods::home_plates,
                     storage_scenes::groceries,
                     storage_scenes::stock_bins,
+                    storage_scenes::pallet_bags,
                     storage_scenes::wood_bundles,
                     household_goods::stock,
                     keepsakes::show,
