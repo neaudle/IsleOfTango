@@ -252,6 +252,31 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(site) = feed.view.construction.filter(|site| site.worker == Some(i)) {
         return crate::construction::station(d, site);
     }
+    let recipe_at_stove = |pose: &Pose| {
+        pose.chore
+            .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
+    };
+    let helping_at_stove = a.act == Act::Assist
+        && a.partner
+            .and_then(|j| poses.get(j))
+            .is_some_and(|cook| cook.room == a.room && recipe_at_stove(cook));
+    if (recipe_at_stove(a) || helping_at_stove) && crate::interior::home_door(d, a.room) {
+        let room = &d.rooms[a.room];
+        let [x, z] = sim_core::Room::stove_anchor(room.width, room.depth);
+        let q = crate::scene::facing(d, a.room);
+        let offset = if helping_at_stove {
+            Vec3::new(0.85, 0., 0.85)
+        } else {
+            Vec3::Z * 0.95
+        };
+        let toward = q * -offset;
+        let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
+        return Some((
+            center(room) + q * (Vec3::new(x as f32, 0., z as f32) + offset),
+            heading,
+            false,
+        ));
+    }
     // Gutter, door and roof work all happen at the house front; a roof
     // patch or a storm re-roof is done from the street, so the house comes
     // from the feed.

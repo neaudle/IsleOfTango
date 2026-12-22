@@ -3394,6 +3394,17 @@ if let Some(dish) = d.favorite_dish(i, a) {
     let label = if a.learned_favorite == Some(dish) { "Learned favorite" } else { "Favorite dish" };
     ui.label(format!("{label} · {}", d.items[dish].name));
 }
+if let Some(sim_core::plate::BerryRyeRecipe::Known { origin, teacher }) = a.berry_rye_recipe {
+    let recipe = match teacher {
+        Some(teacher) if teacher != origin => format!(
+            "Learned berry rye porridge from {}. {} first made it with berry preserve in place of smoked fish.",
+            d.people[teacher].name, d.people[origin].name
+        ),
+        Some(_) => format!("Learned berry rye porridge from its inventor, {}.", d.people[origin].name),
+        None => "Invented berry rye porridge by using berry preserve in place of smoked fish.".into(),
+    };
+    ui.label(recipe);
+}
 if let Some(meal) = why::active_meal_caption(d, i, a) {
     ui.colored_label(MINT, meal);
 }

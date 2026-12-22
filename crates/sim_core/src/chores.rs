@@ -25,6 +25,7 @@
 //!    used is wasted.
 
 use super::*;
+use crate::plate::{BERRY_RYE_RECIPE, BerryRyeRecipe, Cooking};
 
 mod barter;
 mod lending;
@@ -237,6 +238,19 @@ impl Sim {
         })
     }
 
+    pub(crate) fn berry_rye_preference(&self, i: Id) -> Option<i32> {
+        match self.get(i).berry_rye_recipe {
+            Some(BerryRyeRecipe::Known { .. }) => Some(90),
+            Some(BerryRyeRecipe::Tried) => None,
+            None => self
+                .get(i)
+                .chores
+                .iter()
+                .any(|(&k, &(done, _))| done > 0 && self.s.data.chores[k].kind == "cook")
+                .then_some(75),
+        }
+    }
+
     // ---- beginning ------------------------------------------------------
 
     /// A plan for a chore has reached its room: check, gather, begin.
@@ -302,6 +316,13 @@ impl Sim {
         if self.get(i).task.is_some() {
             return self.fail_chore(i, k, "another chore is unfinished", None);
         }
+        let berry_rye = chore.key == BERRY_RYE_RECIPE;
+        if berry_rye
+            && (here != home || self.stove_dripping(here) || self.berry_rye_preference(i).is_none())
+        {
+            return self.fail_chore(i, k, "the kitchen or recipe was unavailable", None);
+        }
+        let trial = berry_rye && self.get(i).berry_rye_recipe.is_none();
         match chore.kind.as_str() {
             "borrow" => return self.visit_neighbour(i, k, plan.peer, true),
             "return" => return self.visit_neighbour(i, k, plan.peer, false),
@@ -373,6 +394,9 @@ impl Sim {
                 assert!(self.use_stores(home, c.item_id, c.count));
             }
         }
+        if trial {
+            self.edit(i).berry_rye_recipe = Some(BerryRyeRecipe::Tried);
+        }
         let used = chore
             .consumes
             .iter()
@@ -399,14 +423,24 @@ impl Sim {
         if chore.crew {
             helper = self.find_helper(i, here);
             if let Some(j) = helper {
-                minutes = (minutes * 6).div_ceil(10);
-                self.join_chore(i, j, k, minutes);
+                if berry_rye {
+                    // Give the cook the full simmer and let them settle the pot
+                    // while the helper is still at the stove.
+                    self.join_chore(i, j, k, minutes + 1);
+                } else {
+                    minutes = (minutes * 6).div_ceil(10);
+                    self.join_chore(i, j, k, minutes);
+                }
             }
         }
         let detail = format!(
             "{} is {}{}{}{}",
             self.s.data.people[i].name,
-            chore.verb,
+            if trial {
+                "trying berry preserve in rye porridge in place of smoked fish"
+            } else {
+                &chore.verb
+            },
             // Pottering says what moved them to it.
             if self.is_potter(k) {
                 self.potter_motive(i, k, shown_to)
@@ -665,6 +699,7 @@ impl Sim {
         let home = self.s.data.people[i].home;
         let who = self.s.data.people[i].name.clone();
         let mut result = chore.line.clone();
+        let mut made_meal = false;
         match chore.kind.as_str() {
             "clear-gutter" => {
                 let gutter = &mut self.s.upkeep.entry(here).or_default().gutter;
@@ -672,12 +707,20 @@ impl Sim {
                 gutter.report = None;
             }
             "cook" => {
-                let mut spilled = 0;
-                for c in &chore.produces {
-                    spilled += self.stow_stores(home, c.item_id, c.count);
+                let (cooking, unattended) = Self::cooking_result(&task, now);
+                if chore.key == BERRY_RYE_RECIPE {
+                    made_meal = self.settle_berry_rye(i, &task, cooking, &mut result);
+                } else {
+                    made_meal = true;
                 }
-                self.s.stats.home_meals +=
-                    chore.produces.iter().map(|c| c.count as u64).sum::<u64>();
+                let mut spilled = 0;
+                if made_meal {
+                    for c in &chore.produces {
+                        spilled += self.stow_stores(home, c.item_id, c.count);
+                    }
+                    self.s.stats.home_meals +=
+                        chore.produces.iter().map(|c| c.count as u64).sum::<u64>();
+                }
                 if spilled > 0 {
                     result = format!(
                         "{result}; the larder was full and {spilled} portions went to the pigs"
@@ -685,7 +728,6 @@ impl Sim {
                 }
                 // How it came off the stove and whom it was for go in the
                 // pot's own event, so the Log tells it before anyone eats.
-                let (cooking, unattended) = Self::cooking_result(&task, now);
                 match cooking {
                     crate::plate::Cooking::Even => {}
                     crate::plate::Cooking::Browned => {
@@ -792,7 +834,7 @@ impl Sim {
             begun.parents.contains(&task.cause).then_some(begun.id)
         });
         let done = self.log_chore(i, k, ChoreStage::Done, task.done, with, told.clone());
-        if chore.kind == "cook" {
+        if made_meal {
             let (cooking, unattended) = Self::cooking_result(&task, now);
             let items: Vec<Id> = chore.produces.iter().map(|c| c.item_id).collect();
             self.mark_batch(
@@ -829,6 +871,56 @@ impl Sim {
             );
             self.s.missed_freight.as_mut().unwrap().supper = self.s.events.back().cloned();
         }
+    }
+
+    fn settle_berry_rye(
+        &mut self,
+        i: Id,
+        task: &Task,
+        cooking: Cooking,
+        result: &mut String,
+    ) -> bool {
+        let now = self.s.clock.now;
+        let trial = self.get(i).berry_rye_recipe == Some(BerryRyeRecipe::Tried);
+        if trial && (cooking == Cooking::Scorched || draw(self.s.seed, i, task.started) % 5 == 0) {
+            *result = if cooking == Cooking::Scorched {
+                "lost the trial batch of berry rye porridge".into()
+            } else {
+                "discarded the trial batch of berry rye porridge because it turned out gummy".into()
+            };
+            return false;
+        }
+        if trial {
+            self.edit(i).berry_rye_recipe = Some(BerryRyeRecipe::Known {
+                origin: i,
+                teacher: None,
+            });
+            *result = "made berry rye porridge by using preserve instead of smoked fish and kept the recipe".into();
+        } else if let Some(BerryRyeRecipe::Known { origin, .. }) = self.get(i).berry_rye_recipe
+            && cooking == Cooking::Even
+            && task.broken == 0
+            && let Some(j) = task.with
+            && !matches!(
+                self.get(j).berry_rye_recipe,
+                Some(BerryRyeRecipe::Known { .. })
+            )
+            && self.get(j).act == Assist
+            && self.get(j).partner == Some(i)
+            && self.get(j).room == task.room
+            && self.get(j).start == task.started
+            && self.get(j).end > now
+        {
+            self.edit(j).berry_rye_recipe = Some(BerryRyeRecipe::Known {
+                origin,
+                teacher: Some(i),
+            });
+            result.push_str(&format!(
+                ". {} learned the recipe from {}",
+                self.name(j),
+                self.name(i)
+            ));
+        }
+        true
     }
 
     /// A tool is put back in the cupboard, by the resident's own tidiness, or

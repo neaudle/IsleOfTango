@@ -120,6 +120,15 @@ impl Sim {
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         let mut bedrolls = BTreeSet::new();
         for (id, a) in agents.iter_mut().enumerate() {
+            if let Some(crate::plate::BerryRyeRecipe::Known { origin, teacher }) =
+                a.berry_rye_recipe
+                && (origin >= s.data.people.len()
+                    || teacher
+                        .is_some_and(|teacher| teacher >= s.data.people.len() || teacher == id)
+                    || teacher.is_none() != (origin == id))
+            {
+                return Err(format!("invalid berry rye recipe for resident {id}"));
+            }
             if let Some(bed) = a.storm_lodging
                 && !bedrolls.insert((bed.room, bed.slot))
             {

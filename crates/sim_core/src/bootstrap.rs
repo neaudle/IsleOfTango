@@ -128,6 +128,7 @@ impl Sim {
             packed: None,
             plate: None,
             learned_favorite: None,
+            berry_rye_recipe: None,
             meal_appreciation: Default::default(),
             partner: None,
             started_talk: false,

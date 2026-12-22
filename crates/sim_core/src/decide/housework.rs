@@ -86,6 +86,14 @@ impl Sim {
             let has_gear = |sim: &Sim| c.needs.iter().all(|f| sim.find_equipment(i, f).is_some());
             let (room, peer, need): (Id, Option<Id>, i32) = match c.kind.as_str() {
                 "cook" => {
+                    let local_recipe = if c.key == crate::plate::BERRY_RYE_RECIPE {
+                        let Some(preference) = self.berry_rye_preference(i) else {
+                            continue;
+                        };
+                        preference
+                    } else {
+                        0
+                    };
                     let substitute = c.key == "cook-fish-porridge"
                         && matches!(minute / 60, 13..=19)
                         && self.sill_supper_delay(i).is_some();
@@ -139,7 +147,7 @@ impl Sim {
                             + if near_meal { 18 } else { 0 }
                             + a.hunger / 12
                             + boost
-                            + preference,
+                            + preference.max(local_recipe),
                     )
                 }
                 "clear-gutter" => {

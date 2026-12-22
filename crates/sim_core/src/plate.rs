@@ -18,6 +18,14 @@ pub const BROWNS_AFTER: Minute = 5;
 /// Unattended minutes on a lit stove before a pot burns on.
 pub const SCORCHES_AFTER: Minute = 25;
 
+pub const BERRY_RYE_RECIPE: &str = "cook-berry-rye-porridge";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BerryRyeRecipe {
+    Tried,
+    Known { origin: Id, teacher: Option<Id> },
+}
+
 /// How the pot came off the stove. Only time the pot sat unattended on the
 /// stove changes it: a cook pulled away mid-cooking comes back to it later.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -422,6 +430,129 @@ mod tests {
         sim.edit(i).task.as_mut().unwrap().done = minutes;
         sim.complete_chore(i, k);
         sim.s.data.chores[k].produces[0].item_id
+    }
+
+    #[test]
+    fn berry_rye_lesson_changes_the_next_stocked_cooking_choice() {
+        let (mut sim, cook, learner, home) = kitchen();
+        let recipe = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .position(|c| c.key == BERRY_RYE_RECIPE)
+            .unwrap();
+        let fish = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .position(|c| c.key == "cook-fish-porridge")
+            .unwrap();
+        let dish = sim.s.data.chores[recipe].produces[0].item_id;
+        let berry = sim.s.data.item_id("berry-preserve").unwrap();
+
+        let cook_batch = |sim: &mut Sim, resident, chore| {
+            sim.begin_chore(
+                resident,
+                Plan {
+                    act: Personal,
+                    to: home,
+                    peer: None,
+                    score: 0,
+                    packed: None,
+                    visit: None,
+                    errand: None,
+                    chore: Some(chore),
+                    why: None,
+                },
+            );
+            let task = sim.get(resident).task.as_ref().expect("batch on the stove");
+            let helper = task.with;
+            let minutes = sim.get(resident).end - sim.s.clock.now;
+            sim.s.clock.now += minutes;
+            sim.edit(resident).chore_run = None;
+            sim.progress_chore(resident, chore, minutes);
+            helper
+        };
+        // Prior experience comes from making a real batch of fish porridge.
+        crate::tests::relocate(&mut sim, cook, home);
+        crate::tests::relocate(&mut sim, learner, home);
+        for key in ["smoked-fish", "rye-flour", "stove-wood", "berry-preserve"] {
+            let item = sim.s.data.item_id(key).unwrap();
+            assert_eq!(sim.stow_stores(home, item, 4), 0);
+        }
+        for j in sim.household(home) {
+            sim.edit(j).act = Sleep;
+        }
+        assert_ne!(sim.berry_rye_preference(cook), Some(75));
+        cook_batch(&mut sim, cook, fish);
+        let fish_dish = sim.s.data.chores[fish].produces[0].item_id;
+        let leftovers = sim.stores_of(home, fish_dish);
+        assert!(sim.use_stores(home, fish_dish, leftovers));
+
+        sim.s.clock.now = (5 * 1440 + 17 * 60..5 * 1440 + 18 * 60)
+            .find(|&minute| draw(sim.s.seed, cook, minute) % 5 != 0)
+            .unwrap();
+        let before = sim.stores_of(home, berry);
+        assert_eq!(sim.berry_rye_preference(cook), Some(75));
+        cook_batch(&mut sim, cook, recipe);
+        assert_eq!(sim.stores_of(home, berry), before - 1);
+        assert!(sim.stores_of(home, dish) > 0);
+        assert_eq!(
+            sim.get(cook).berry_rye_recipe,
+            Some(BerryRyeRecipe::Known {
+                origin: cook,
+                teacher: None
+            })
+        );
+        assert_eq!(sim.get(learner).berry_rye_recipe, None);
+        let leftovers = sim.stores_of(home, dish);
+        assert!(sim.use_stores(home, dish, leftovers));
+
+        sim.s.clock.now = (6 * 1440 + 17 * 60..6 * 1440 + 18 * 60)
+            .find(|&minute| {
+                draw(sim.s.seed, learner, minute) % 100
+                    < 45 + sim.s.data.people[learner].community as u64 / 2
+            })
+            .unwrap();
+        let now = sim.s.clock.now;
+        let helper = sim.edit(learner);
+        helper.act = Rest;
+        helper.start = now - 15;
+        helper.end = now + 60;
+        helper.last_chat = 0;
+        helper.hunger = 100;
+        assert_eq!(cook_batch(&mut sim, cook, recipe), Some(learner));
+        assert_eq!(
+            sim.get(learner).berry_rye_recipe,
+            Some(BerryRyeRecipe::Known {
+                origin: cook,
+                teacher: Some(cook)
+            })
+        );
+
+        sim.s.clock.now = 6 * 1440 + 19 * 60;
+        let leftovers = sim.stores_of(home, dish);
+        assert!(sim.use_stores(home, dish, leftovers));
+        let actor = sim.edit(learner);
+        actor.act = Rest;
+        actor.hunger = 150;
+        actor.fatigue = 0;
+        let meal_choice = |sim: &Sim| {
+            sim.chore_offers(learner)
+                .into_iter()
+                .find(|offer| sim.s.data.chores[offer.chore].kind == "cook")
+                .map(|offer| offer.chore)
+        };
+        assert_eq!(meal_choice(&sim), Some(recipe));
+        let reserve = sim.stores_of(home, berry);
+        assert!(sim.use_stores(home, berry, reserve));
+        assert!(meal_choice(&sim).is_some_and(|choice| choice != recipe));
+        assert_eq!(sim.stow_stores(home, berry, reserve), 0);
+        cook_batch(&mut sim, learner, recipe);
+        assert_eq!(sim.stores_of(home, berry), reserve - 1);
+        assert!(sim.stores_of(home, dish) > 0);
     }
 
     #[test]

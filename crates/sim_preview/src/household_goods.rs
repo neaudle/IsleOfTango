@@ -42,6 +42,7 @@ const TABLE_TOP: f32 = 0.95;
 /// One good in one home, shown while either store holds it.
 #[derive(Component)]
 pub struct HouseholdGood {
+    room: usize,
     stores: [Option<usize>; 2],
     item: usize,
 }
@@ -152,7 +153,11 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 .with_child((
                     SceneRoot(scene.clone()),
                     Visibility::Hidden,
-                    HouseholdGood { stores, item },
+                    HouseholdGood {
+                        room: j,
+                        stores,
+                        item,
+                    },
                 ));
         }
     }
@@ -160,13 +165,22 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 
 /// Goods come and go with the home's real stores.
 pub fn stock(feed: Res<Feed>, mut shown: Query<(&HouseholdGood, &mut Visibility)>) {
+    let pot = feed.data.item_id("cooking-pot");
     for (good, mut vis) in &mut shown {
         let held = feed
             .view
             .stores
             .iter()
             .any(|&(c, i, n)| i == good.item && n > 0 && good.stores.contains(&Some(c)));
-        vis.set_if_neq(if held {
+        // The cooking chore takes the pot out of the cupboard while using it.
+        let on_stove = Some(good.item) == pot
+            && feed.view.poses.iter().any(|pose| {
+                pose.room == good.room
+                    && pose.chore.is_some_and(|k| {
+                        feed.data.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE
+                    })
+            });
+        vis.set_if_neq(if held || on_stove {
             Visibility::Inherited
         } else {
             Visibility::Hidden

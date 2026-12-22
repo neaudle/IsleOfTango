@@ -1,0 +1,16 @@
+key = "cook-berry-rye-porridge"
+name = "Cook berry rye porridge"
+verb = "cooking berry rye porridge"
+line = "cooked berry rye porridge"
+kind = "cook"
+venue = "home"
+minutes = 40
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "berry-preserve", count = 1 }, { item = "rye-flour", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "berry-rye-porridge", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 8

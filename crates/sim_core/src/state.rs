@@ -778,6 +778,8 @@ pub struct Agent {
     pub plate: Option<crate::plate::Plate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learned_favorite: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berry_rye_recipe: Option<crate::plate::BerryRyeRecipe>,
     /// Satisfying meals by dish, counted at most once per day.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) meal_appreciation: BTreeMap<Id, (u8, u64)>,

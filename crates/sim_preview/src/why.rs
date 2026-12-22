@@ -113,6 +113,19 @@ pub fn caption(d: &Content, who: usize, a: &Agent) -> Option<String> {
     if let Some(meal) = active_meal_caption(d, who, a) {
         return Some(meal);
     }
+    if a.chore_run
+        .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
+    {
+        return Some(
+            match a.berry_rye_recipe {
+                Some(sim_core::plate::BerryRyeRecipe::Tried) => {
+                    "Trying berry preserve in rye porridge"
+                }
+                _ => "Cooking berry rye porridge",
+            }
+            .into(),
+        );
+    }
     if a.act == Act::Personal
         && let Some(chore) = a.chore_run.and_then(|k| d.chores.get(k))
         && chore.kind == "cook"

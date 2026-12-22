@@ -105,6 +105,7 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
             "shellfish-beet-broth",
             "kelp-broth",
             "berry-porridge",
+            "berry-rye-porridge",
             "mussel-congee",
             "spiced-seaweed-broth",
             "harbor-hotpot",

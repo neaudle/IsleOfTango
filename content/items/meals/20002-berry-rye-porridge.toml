@@ -1,0 +1,5 @@
+key = "berry-rye-porridge"
+name = "Berry rye porridge"
+category = "meal"
+stack = 2
+hunger = 200
