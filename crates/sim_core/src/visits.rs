@@ -674,7 +674,12 @@ impl Sim {
                 .chain(visit.invite)
                 .collect(),
         );
-        self.seek_inn_after_visit(visitor, venue, id);
+        // The weather exchange is a day visit with a meeting on the other
+        // island the next morning. Let the visitor's usual routine take
+        // them home instead of asking them to book an overnight stay.
+        if !visit.weather_exchange {
+            self.seek_inn_after_visit(visitor, venue, id);
+        }
         // A first welcome is owed back: the guest will ask the host over
         // once home. A returned welcome closes the exchange.
         if returned.is_none() && !self.s.returns.contains_key(&host) {
@@ -984,7 +989,24 @@ mod tests {
                 break;
             }
         }
-        assert!(return_crossing);
+        assert!(
+            return_crossing,
+            "return invitation: {:?}; Cal: {:?}; Marit: {:?}; visit events: {:?}",
+            sim.s.returns.get(&cal),
+            (sim.get(cal).act, &sim.s.data.rooms[sim.get(cal).room].key),
+            (
+                sim.get(marit).act,
+                &sim.s.data.rooms[sim.get(marit).room].key
+            ),
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.time >= morning
+                    && e.system == "visit"
+                    && [cal, marit].contains(&e.actor))
+                .map(|e| (e.time % RETRY, &e.detail))
+                .collect::<Vec<_>>(),
+        );
         assert_eq!(
             (sim.get(cal).room, sim.get(cal).partner),
             (hall, Some(marit))
