@@ -26,17 +26,29 @@ designs.
 | Design | Residents (seed 42 content) | Drawn height | Triangles |
 | --- | --- | --- | --- |
 | `human` | residents with the human body | 1.82 m | See generated cast table |
-| `wolf` | the 11 residents with the `engineered-wolf` body | 2.22 m with ears, as modelled | 904 |
-| `fox` | the 11 with `engineered-fox` | 1.82 m | 840 |
+| `wolf` | the 11 residents with the `engineered-wolf` body | 2.21 m with ears | 1376 |
+| `fox` | the 11 with `engineered-fox` | 1.82 m | 1312 |
 | `lynx` | the 10 with `engineered-lynx` | 1.92 m | 820 |
+| `bear` | residents with the engineered bear body | 1.87 m | 1318 |
+| `otter` | residents with the engineered otter body | 1.83 m | 1318 |
+| `seal` | residents with the engineered seal body | 1.76 m | 1040 |
 | `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip | See generated cast table |
 | dragon | Organic dragon base, not currently assigned | 2.45 m | 1774 |
 | spindle | Spindle, the dragon-shaped salvage mech | 9 m | See generated cast table |
 | jetty | Jetty, the canine rapid-response Icon | 9 m | See generated cast table |
 | mica | Mica, the four-legged relay and delivery crawler | 4.5 m to the dish | See generated cast table |
 
-Everyone else keeps the block figure from `figure.rs`: otters, seals, and bears. So does any resident whose
-file is missing on disk, and everyone under `--no-cast`.
+Generic body kinds and residents whose files are missing use the block
+figure from `figure.rs`. The `--no-cast` switch shows that figure for everyone.
+
+The ordinary resident pass uses r09, r10 and r14 for the shape of ears, brows,
+swept fur and everyday clothes. The bear wears a roomy coat around a broad
+barrel and has round ears and heavy paws. The otter has a slimmer smock
+and a long low tail. The seal has a close scarf, broad paddle paws and
+an unbroken crown. Wolf and fox have thicker ears with uneven tips, layered
+crown fur and shaped eyelids. The wolf keeps its long upright stance and
+the fox keeps its raised hocks and forward lean against the brush.
+The wolf and fox sheets below document the earlier meshes.
 
 **The organic dragon has no resident assigned.** Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
 
@@ -250,9 +262,7 @@ slower, taller stride than the beast-folk.
   with `--no-cast` to compare size and foot contact.
 - **No matched-scale outline comparison** with the references, and no
   pose test (see above).
-- **The models were not revised in this pass.** The gaps listed for each
-  design are open. The ears, Tanny's bulk and the lynx body come first.
-- **Not modelled:** otter, seal, and bear. Matcha has references but no resident.
+- Matcha has references and no ordinary resident assignment.
 - **The live-Blender route is unproven.** A version of the generator that
   built in a scene of its own inside the operator's running Blender 5.3.1
   crashed it on its first call, before any file was written. The cause was

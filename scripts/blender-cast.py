@@ -361,6 +361,135 @@ def human():
     return f
 
 
+def sculpted_ear(f, s, base, tip, width, depth):
+    """A thick shell with an inset front pad and a rounded ridge in profile."""
+    b = V((s * base[0], base[1], base[2]))
+    t = V((s * tip[0], tip[1], tip[2]))
+    bone = "ear.R" if s > 0 else "ear.L"
+    f.loft("head", [
+        (b, width * .68, depth * .84, "body", bone),
+        (b.lerp(t, .27), width, depth),
+        (b.lerp(t, .69), width * .65, depth * .55),
+        (t, 0, 0),
+    ], parent="head")
+    f.loft("head", [
+        (b.lerp(t, .11) + FWD * depth * .72, width * .41, .012, "pale", bone),
+        (b.lerp(t, .39) + FWD * depth * .90, width * .68, .018),
+        (b.lerp(t, .79) + FWD * depth * .45, 0, 0),
+    ], n=6, parent="head")
+
+
+def resident_eyes(f, center, x, opening, tilt, iris):
+    """Set the pupils and brows on the sloping cheek planes."""
+    for s in (-1, 1):
+        p = center + V((s * x, 0, 0))
+        inner = p + V((-s * .051, -.007, .025))
+        outer = p + V((s * .048, tilt, -.034))
+        ridge = p + V((0, opening, .006))
+        lower = p + V((0, -opening * .68, .009))
+        f.slab("head", [inner, ridge, outer, lower], (0, 0, .009), "ink", bone="head")
+        corners = [inner, ridge, outer, lower]
+        f.slab("head", [p.lerp(v, .78) + FWD * .008 for v in corners],
+               (0, 0, .006), "hex:f4e5cc", bone="head")
+        f.ball("head", p + FWD * .020, (.022, opening * .72, .013), iris, "head")
+        f.ball("head", p + FWD * .031, (.010, opening * .52, .007), "ink", "head")
+        brow = p + UP * (opening + .023 + (.012 if s > 0 else 0))
+        f.slab("head", [brow + V((-s * .044, -.008, .028)),
+                        brow + V((0, .013, .011)),
+                        brow + V((s * .050, tilt, -.029))],
+               (0, 0, .013), "ink", bone="head")
+
+
+def swept_fur(f, center):
+    """Overlapping crown locks with an off-centre part and a swept side."""
+    for x, tip_x, fall, z in [(-.11, -.22, .09, .13), (-.045, -.18, .13, .17),
+                              (.025, -.09, .11, .19), (.10, .19, .15, .12)]:
+        f.loft("head", [
+            (center + V((x * .65, .135, -.095)), .045, .033, "body", "head"),
+            (center + V((x, .169, .030)), .067, .046),
+            (center + V((tip_x * .85, .155 - fall * .44, z * .72)), .045, .031),
+            (center + V((tip_x, .155 - fall, z)), 0, 0),
+        ], n=6, parent="neck")
+
+
+def rounded_resident(kind, hip, shoulder, neck, width, face, colours):
+    """A long-waisted swimmer or a full barrel in a shaped work coat."""
+    f = Figure(kind, colours)
+    bear, seal = kind == "bear", kind == "seal"
+    depth = width * (.75 if bear else .67)
+    outer = "body" if seal else "coat"
+    j = torso(f, [
+        (hip - .10, width * .77, depth * .81, "cloth", "pelvis"),
+        (hip + .015, width * .94, depth * .98, outer, "spine"),
+        (hip + .065, width, depth, None, None),
+        (shoulder - .20, width * (.94 if bear else .85), depth, None, None),
+        (shoulder - .075, width, depth * .92, None, "chest"),
+        (shoulder, width * .87, depth * .79, None, None),
+        (neck - .095, width * .51, depth * .66, "coat" if seal else "cloth", None),
+        (neck - .04, width * .43, depth * .61, "body", "neck"),
+        (neck, width * .39, depth * .57, None, None, .022),
+    ], hip=hip)
+    for s in (-1, 1):
+        leg_planti(f, s, (width * .49, hip, 0), hip * .51,
+                   (width * .44, width * .35, width * .32),
+                   (.23 if bear else .20, width * .43, .12 if bear else .085),
+                   ("cloth", "cloth", "pale"))
+        arm(f, s, (width * .93, shoulder - .018, 0), (.044, -.22, -.018),
+            (.034, -.40, .048), (width * .42, width * .36, width * .28),
+            (.17 if seal else .13, width * .32), (outer, "pale"), rounded=True)
+    if not seal:
+        tail(f, [
+            ((0, hip + .03, -depth * .84), width * .31, width * .28, "body"),
+            ((0, hip - .025, -depth - .10), width * .35, width * .30),
+            ((.018, hip - .11, -.37 if bear else -.50), width * .20, width * .18),
+            ((.045, hip - .12, -.40 if bear else -.81), 0, 0),
+        ], n=8)
+    h = V((0, neck + .13, .037))
+    head_part(f, j["top"])
+    f.loft("head", [
+        (h + V((0, 0, -.168)), face * .57, .095, "body", "head", FWD),
+        (h + V((0, .013, -.073)), face, .166, None, None, FWD),
+        (h + V((0, .006, .061)), face * .94, .153, None, None, FWD),
+        (h + V((0, -.041, .129)), face * .65, .103, None, None, FWD),
+        (h + V((0, -.061, .164)), face * .47, .066, "pale", None, FWD),
+        (h + V((0, -.060, .228 if bear else .193)), face * .34, .045, None, None, FWD),
+    ], n=10, parent="neck")
+    nose_z = .239 if bear else .206
+    f.ball("head", h + V((0, -.031, nose_z)), (face * .37, .031, .028), "ink", "head")
+    for s in (-1, 1):
+        f.ball("head", h + V((s * face * .27, -.067, nose_z - .027)),
+               (face * .36, .043, .042), "pale", "head")
+        if not seal:
+            ear_center = h + V((s * face * .87, .120 if bear else .068, -.055))
+            f.ball("head", ear_center, (.071 if bear else .051, .077 if bear else .047, .048),
+                   "body", "head")
+            f.ball("head", ear_center + FWD * .034, (.042 if bear else .030, .044 if bear else .028, .019),
+                   "pale", "head")
+    resident_eyes(f, h + V((0, .044, .117)), face * .58,
+                  .024 if bear else .035, -.009 if bear else .013, "hex:996036")
+    if not seal:
+        swept_fur(f, h)
+    return f
+
+
+def bear():
+    return rounded_resident("bear", .79, 1.39, 1.52, .316, .218,
+                            {"body": 0x75503a, "pale": 0xaf8863, "coat": 0x56665a,
+                             "cloth": 0x433e38, "ink": 0x291d1a})
+
+
+def otter():
+    return rounded_resident("otter", .76, 1.32, 1.48, .222, .176,
+                            {"body": 0x896347, "pale": 0xd3b993, "coat": 0x526969,
+                             "cloth": 0x453c35, "ink": 0x2d221d})
+
+
+def seal():
+    return rounded_resident("seal", .72, 1.32, 1.45, .272, .193,
+                            {"body": 0x80898a, "pale": 0xbbc1bd, "coat": 0x626488,
+                             "cloth": 0x454b52, "ink": 0x212831})
+
+
 def wolf():
     """Tall, slim, plantigrade canine with a heavy hanging tail."""
     f = Figure("wolf", {"body": 0x89877f, "pale": 0xcdc5b5, "coat": 0x2f5d62, "cloth": 0x4a443d, "ink": 0x191619})
@@ -369,8 +498,8 @@ def wolf():
         (0.84, 0.15, 0.11, "cloth", "pelvis"),
         (0.95, 0.17, 0.125, "cloth", None),
         (0.96, 0.225, 0.16, "coat", "spine"),
-        (1.10, 0.215, 0.155, None, None),
-        (1.30, 0.22, 0.15, None, "chest", -0.02),
+        (1.10, 0.173, 0.135, None, None),
+        (1.30, 0.232, 0.15, None, "chest", -0.02),
         (1.45, 0.215, 0.13, None, None, -0.01),
         (1.52, 0.11, 0.10, None, None, 0.01),
         (1.56, 0.075, 0.07, "pale", "neck", 0.025),
@@ -383,7 +512,7 @@ def wolf():
         leg_planti(f, s, (0.095, hip, 0.), 0.50, (0.092, 0.085, 0.09), (0.30, 0.085, 0.115),
                    ("cloth", "cloth", "pale"))
         arm(f, s, (0.245, 1.44, -0.005), (0.03, -0.30, -0.02), (0.02, -0.55, 0.04),
-            (0.075, 0.07, 0.075), (0.13, 0.055), ("coat", "pale"))
+            (0.096, 0.082, 0.072), (0.14, 0.065), ("coat", "pale"), rounded=True)
     tail(f, [
         ((0, 0.93, -0.11), 0.07, 0.07, "body"),
         ((0, 0.76, -0.27), 0.115, 0.115),
@@ -409,8 +538,10 @@ def wolf():
                     (hc + V((0, -0.10, -0.17)), 0.175, 0.07), (hc + V((0, -0.26, -0.15)), 0.12, 0.04)],
            n=6, parent="neck")
     for s in (-1, 1):
-        ear(f, s, (0.095, hc.y + 0.13, hc.z - 0.04), (0.155, hc.y + 0.46, hc.z - 0.05), 0.13, 0.05, "ink", "body")
-    eyes(f, (0, hc.y + 0.02, hc.z + 0.105), 0.1, (0.024, 0.03, 0.02), "ink")
+        sculpted_ear(f, s, (.105, hc.y + .109, hc.z - .045),
+                     (.175, hc.y + .445 - (.025 if s < 0 else 0), hc.z - .080), .099, .069)
+    resident_eyes(f, hc + V((0, .048, .123)), .112, .029, .016, "hex:69885c")
+    swept_fur(f, hc)
     return f
 
 
@@ -436,7 +567,7 @@ def fox():
                  ((0.13, 0.155), 0.09, 0.05, 0.05), (0.19, 0.065, 0.075), ("body", "body", "pale"))
         z = lean_z(1.07, lean, hip)
         arm(f, s, (0.205, 1.07, z), (0.03, -0.20, -0.01), (0.02, -0.38, 0.06),
-            (0.07, 0.062, 0.066), (0.10, 0.045), ("coat", "body"))
+            (0.087, 0.073, 0.063), (0.12, 0.051), ("coat", "body"), rounded=True)
     tail(f, [
         ((0, 0.64, -0.16), 0.10, 0.10, "body"),
         ((0.03, 0.66, -0.36), 0.17, 0.165),
@@ -461,8 +592,10 @@ def fox():
         # Cheek ruff: a pale wedge pointing out and down from the jaw.
         f.slab("head", [(s * 0.11, hc.y + 0.02, hc.z + 0.03), (s * 0.13, hc.y - 0.13, hc.z + 0.03),
                         (s * 0.265, hc.y - 0.11, hc.z - 0.01)], (0, 0, 0.09), "pale", bone="head")
-        ear(f, s, (0.115, hc.y + 0.12, hc.z - 0.03), (0.235, hc.y + 0.45, hc.z - 0.05), 0.17, 0.05, "pale", "body")
-    eyes(f, (0, hc.y + 0.02, hc.z + 0.105), 0.105, (0.024, 0.03, 0.02), "ink")
+        sculpted_ear(f, s, (.117, hc.y + .111, hc.z - .034),
+                     (.254, hc.y + .445 - (.035 if s > 0 else 0), hc.z - .07), .104, .061)
+    resident_eyes(f, hc + V((0, .048, .126)), .116, .036, .006, "hex:ad7636")
+    swept_fur(f, hc)
     return f
 
 
@@ -1494,7 +1627,7 @@ def mica():
     return f
 
 
-BUILDERS = {"human": human, "wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
+BUILDERS = {"human": human, "wolf": wolf, "fox": fox, "lynx": lynx, "bear": bear, "otter": otter, "seal": seal, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
 
 # ------------------------------------------------------------- Blender
 

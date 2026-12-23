@@ -108,7 +108,10 @@ pub(crate) fn design_for(
         (None, FigureKind::Wolf) => "wolf",
         (None, FigureKind::Fox) => "fox",
         (None, FigureKind::Lynx) => "lynx",
-        _ => return None,
+        (None, FigureKind::Bear) => "bear",
+        (None, FigureKind::Otter) => "otter",
+        (None, FigureKind::Seal) => "seal",
+        (None, FigureKind::Machine | FigureKind::Beast) => return None,
     };
     let design = DESIGNS.iter().find(|d| d.key == key)?;
     let scale = match key {
@@ -415,8 +418,7 @@ mod tests {
     }
 
     /// Who wears what: beast-folk by body kind at their modelled size, the
-    /// named Icons at the height of the figures they replace, and
-    /// everyone else no design at all.
+    /// named Icons at their authored heights.
     #[test]
     fn cast_residents() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
@@ -439,10 +441,11 @@ mod tests {
                         assert!((1.7..=2.3).contains(&tall), "{}: {tall}", p.name);
                     }
                 }
-                None => assert!(!matches!(
-                    kind,
-                    FigureKind::Human | FigureKind::Wolf | FigureKind::Fox | FigureKind::Lynx
-                )),
+                None => assert!(
+                    p.machine.is_some() || matches!(kind, FigureKind::Machine | FigureKind::Beast),
+                    "{}",
+                    p.name
+                ),
             }
         }
         assert_eq!(worn.get("tanny"), Some(&1));
@@ -450,6 +453,9 @@ mod tests {
         assert_eq!(worn.get("jetty"), Some(&1));
         assert_eq!(worn.get("mica"), Some(&1));
         assert!(!worn.contains_key("dragon"));
+        for key in ["bear", "otter", "seal"] {
+            assert!(worn.contains_key(key), "{key}: {worn:?}");
+        }
         assert!(worn.get("human").copied().unwrap_or(0) > 0);
         for key in ["wolf", "fox", "lynx"] {
             assert!(worn.get(key).copied().unwrap_or(0) >= 10, "{key}: {worn:?}");

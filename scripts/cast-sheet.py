@@ -17,12 +17,15 @@ import json, math, struct, sys, zlib, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CAST = ROOT / "crates/sim_preview/assets/models/tango/cast"
 OUT = pathlib.Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT / "docs/visual/cast"
-ORDER = ["wolf", "fox", "lynx", "dragon", "tanny"]
+ORDER = ["wolf", "fox", "lynx", "bear", "otter", "seal", "dragon", "tanny"]
 # One resident's colours for the slots the game dresses per resident.
 SLOTS = {
     "wolf": {"body": 0x89877f, "pale": 0xcdc5b5, "coat": 0x2f5d62, "cloth": 0x4a443d, "ink": 0x191619},
     "fox": {"body": 0xb65d32, "pale": 0xe9d7b7, "coat": 0x6d7a58, "cloth": 0x4a443d, "ink": 0x191619},
     "lynx": {"body": 0xab8059, "pale": 0xd6be99, "coat": 0x7a4f6a, "cloth": 0x4a443d, "ink": 0x403832},
+    "bear": {"body": 0x75503a, "pale": 0xaf8863, "coat": 0x56665a, "cloth": 0x4a443d, "ink": 0x291d1a},
+    "otter": {"body": 0x896347, "pale": 0xd3b993, "coat": 0x526969, "cloth": 0x4a443d, "ink": 0x2d221d},
+    "seal": {"body": 0x80898a, "pale": 0xbbc1bd, "coat": 0x626488, "cloth": 0x4a443d, "ink": 0x212831},
     "dragon": {"coat": 0xb0503c, "ink": 0x191619},
     "tanny": {"ink": 0x191619},
 }
