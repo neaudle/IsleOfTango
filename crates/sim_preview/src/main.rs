@@ -3325,7 +3325,8 @@ fn control(
             watch.defer_broadcast(real.elapsed_secs_f64());
             v.follow = false;
             let span = v.span;
-            v.aim += Quat::from_rotation_y(v.yaw) * pan * span
+            let yaw = v.yaw;
+            v.aim += Quat::from_rotation_y(yaw) * pan * span
         }
     }
     if !v.pointer && scroll.delta.y != 0. {
@@ -3569,11 +3570,13 @@ mod tests {
             pointer: true,
             keyboard: true,
             fps: 60.,
+            reading_width: 320.,
         };
 
         navigation::remember(&mut view);
         view.reset_camera();
         assert_eq!(view.navigation.len(), 1);
+        assert_eq!(view.reading_width, 320.);
 
         assert_eq!(view.aim, defaults.aim);
         assert_eq!(view.focus, defaults.focus);
