@@ -764,15 +764,15 @@ fn trades_open_by_day_and_shut_by_night() {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
-        let fronts = fronts(d, &frame);
-        let opened: Vec<bool> = fronts.iter().map(|&f| f != Front::Shut).collect();
+        let now_fronts = fronts(d, &frame);
+        let opened: Vec<bool> = now_fronts.iter().map(|&f| f != Front::Shut).collect();
         let coop = d
             .rooms
             .iter()
             .position(|r| r.key == "reach-co-op-shop")
             .unwrap();
         assert_eq!(opened[coop], sim.retail_open(coop).unwrap());
-        let label = label_text(d, &frame, coop, fronts[coop]);
+        let label = label_text(d, &frame, coop, now_fronts[coop]);
         if let Some(worker) = sim.shop_worker(coop) {
             if !coop_staffed {
                 let (state, mut residents) = sim.snapshot();
