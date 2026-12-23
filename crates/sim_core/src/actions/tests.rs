@@ -574,9 +574,15 @@ fn island_hall_quiet_chairs_leave_dining_and_other_activities_free() {
     assert_eq!(sim.free_hall_chair(waiting, hall), Some(0));
 
     // Meeting an available neighbour still starts a real conversation.
+    // Pick a minute when the visitor's own seeded roll is to chat rather
+    // than offer a hand, so the meeting is a conversation, not help.
     let visitor = 0;
     let now = sim.s.clock.now;
-    crate::tests::jump_to(&mut sim, now + 11);
+    let friends = sim.friends(visitor, 1);
+    let minute = (now + 11..now + 71)
+        .find(|&minute| !crate::social::offers_help(sim.s.seed, visitor, minute, friends))
+        .unwrap();
+    crate::tests::jump_to(&mut sim, minute);
     sim.edit(1).mood = 100;
     sim.talk(visitor, 1);
     assert_eq!(sim.get(visitor).act, Talk);
