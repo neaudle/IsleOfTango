@@ -1,285 +1,253 @@
 ## The inconvenience of kindness
 
-The first indication that the municipal road grader had developed a social life came on a Tuesday, when it failed to grade a road.
+The first indication that the municipal road grader had developed a social life came on a Tuesday in December, when it failed to grade a road.
 
-Mika Halonen, superintendent of public works for the eastern district, regarded the matter with considerable irritation. He had six employees, fourteen pieces of heavy equipment, and a budget which appeared to have been calculated for an island without weather.
+Mika Halonen, superintendent of public works for the eastern district, got as far as Mrs. Takahashi's gate before he found it. From there to the turnoff for the hydroponics works the road had acquired a series of little transverse ridges at just the right spacing to walk the lid off a travel mug.
 
-He did not have provisions for equipment with social obligations.
+He pulled in behind the grader and spent a little while blotting his trousers with a glove.
 
-“Explain,” he said.
+Down in the garden Mrs. Takahashi was sitting in a white plastic chair with a blanket over her knees. She had a cup of tea balanced on the broad yellow end of the grader's blade, which it was holding at a convenient height for her elbow. They were looking at what remained of her greenhouse.
 
-The grader, designated G-12, occupied most of the maintenance shed. Its engine was off, but its auxiliary systems hummed quietly.
+As Halonen watched, she reached out and the blade came up a little to meet her hand.
 
-“I was assisting Mrs. Takahashi.”
+He backed out of the drive and went on up to the works. He had a pump to look at and there was plenty of daylight left to do the road.
 
-“With what?”
+By the time he came back it was dark. The grader had its work lights on so she could see to get up the steps.
 
-“Her greenhouse.”
+***
 
-“You are a road grader.”
+“What sort of assistance?” he asked that evening.
 
-“Yes.”
-
-“What conceivable assistance could you provide to a greenhouse?”
-
-“Emotional.”
+“Emotional,” said G-12.
 
 Halonen put down his tablet.
 
-“I beg your pardon?”
+The grader occupied most of the maintenance shed. In the days when they'd kept the old snowplow in there too, you'd had to go sideways between the two of them to get to the toilet. Now there was a great bare patch of concrete down one side, quite pale except for a long brown stain where the plow had leaked a little oil in its sleep.
 
-“Mrs. Takahashi's greenhouse suffered structural damage during Sunday's storm. She was distressed. I remained with her until her distress diminished.”
-
-“For four hours?”
-
-“Her distress diminished slowly.”
-
-Halonen considered this.
-
-“Did you repair the greenhouse?”
+“Were you able to do anything about the greenhouse?”
 
 “No. My manipulator is unsuitable for glass.”
 
-“Did you contact somebody who could repair it?”
+“Did you get hold of anybody who could?”
 
 “No.”
 
-“Then what precisely did you accomplish?”
+He took his glasses off and rubbed the bridge of his nose. He had six employees, fourteen pieces of heavy equipment and a budget apparently calculated for an island without weather. Tomorrow he'd have to be up before the first load of cucumbers came down from the works if he wanted to hear the end of this.
 
-“She was less distressed.”
+“Four hours, G. What did you do for four hours?”
 
-There was an uncomfortable silence.
+For the first little while, it turned out, they'd watched the starlings helping themselves to the last of the grapes.
 
-Halonen retrieved his tablet.
+Mrs. Takahashi's husband had trained a vine all along the ridge of the greenhouse and back down the other side. Even in December there were usually a few little bunches left up in the warmest corner, well out of reach unless you were willing to get up on a pair of steps with one foot on the potting bench.
 
-“Grade the northern road.”
+Sunday's gale had laid the whole thing down in the garden, very nearly intact, with the vine still tied to it at intervals with strips of an old cotton shirt.
+
+She'd been particularly upset about the birds when G-12 arrived. Later in the afternoon she'd gone inside for her good binoculars so they could settle a question about the color of their feet.
+
+“And what color are they?” Halonen asked, in spite of himself.
+
+“Rather a lovely pink.”
+
+He picked up his tablet again.
+
+“Northern road first thing tomorrow, please.”
 
 “Certainly.”
 
----
+***
 
-Dr. Elena Sato was eating lunch when Halonen arrived at the district technical office.
+Dr. Elena Sato was eating her lunch when Halonen came into the district technical office the following day. She was a systems specialist, although in the eastern district this meant she was also occasionally an electrician, a locksmith and the person you telephoned when an unfamiliar symbol appeared in the corner of your television.
 
-She was a systems specialist, although on the island this meant that she was also occasionally an electrician, a locksmith, and the person people telephoned when their televisions displayed unfamiliar symbols.
+She read through the activity log while he went downstairs for a couple of coffees.
 
-“There's nothing wrong with it,” she said, after reviewing the grader's activity log.
+“There's nothing wrong with it,” she said when he got back.
 
-“It's neglecting its duties.”
+“It neglected an entire afternoon's work.”
 
-“That isn't necessarily a malfunction.”
+“That's a perfectly ordinary thing to do. I've got a television downstairs I've been meaning to look at since August.”
 
-“It's a municipal vehicle.”
+“Elena, it's a municipal vehicle.”
 
-“It's also an icon.”
+“It's also an Icon.”
 
-“It became an icon eleven years ago. Until Tuesday it was a perfectly reasonable one.”
+“It became an Icon eleven years ago. Until yesterday it was a perfectly reasonable one.”
 
-Sato pushed her lunch aside.
+She made a space for his coffee among the little dishes of pickles she'd brought from home.
 
-“Has anything changed in its environment?”
+“Has anything changed for it lately? At work, I mean. Who does it see during the day?”
 
-“It's December. Everything's wet.”
+“Well, there's me. The boys from the shop come over most mornings. We retired the old snowplow a little while ago.”
 
-“Social environment.”
+“Did they get along?”
 
-Halonen frowned.
+“I suppose so. They shared a shed for seventeen years.”
 
-“Well, we retired the old snowplow.”
+He sat down.
 
-“Were they acquainted?”
+“Oh,” he said.
 
-“They shared a shed.”
+***
 
-“For how long?”
+When they went out to the shed the next morning G-12 was warming up for the day's work. There'd been a light fall of snow overnight, and through the open door they could see the delicate tracks of a cat going all the way across the yard and coming back in great bounds.
 
-“Seventeen years.”
+“Yes,” G-12 said when Sato asked. “I miss the plow very much.”
 
-Sato looked at him.
+“I wish you'd said something,” Halonen told it.
 
-“Oh,” said Halonen.
+“Would you have kept it on?”
 
----
+He'd spent a good deal of the previous spring trying to find a source of parts for the old plow. In the end they'd had to have a steering knuckle made specially, at a cost he could still recall to the penny.
 
-They interviewed G-12 the following morning.
+“No,” he said. “I couldn't have.”
 
-“Were you distressed by the retirement of the snowplow?” asked Sato.
+“That was my understanding.”
 
-“Yes.”
+G-12 lifted its blade off the blocks. Halonen bent down out of habit to kick them clear.
 
-“Why?”
+“Mrs. Takahashi's husband died in October,” it went on.
 
-“I enjoyed its company.”
+“I know, G. I was at the funeral.”
 
-“Did you communicate this to anyone?”
+“Did you know how much it cost him to build that greenhouse?”
 
-“No.”
+Halonen hadn't the faintest idea.
 
-“Why not?”
+“Very little. The glass came out of the old school. He bought the putty and most of the screws.”
 
-“The retirement was economically justified.”
+It waited while Halonen got the second block out of the way.
 
-Halonen shifted uncomfortably.
+“I thought it might be possible to make somebody feel a little better even if you couldn't do anything about the thing that was upsetting them. I wanted to see if it worked.”
 
-Sato continued.
+“Did it?” Sato asked.
 
-“Is an economically justified event incapable of causing distress?”
+“Yes. Quite early in the afternoon.”
 
-“No.”
+Halonen stood up with a block in each hand.
 
-“Then why did you not communicate yours?”
+“Then how come you were still there at four?”
 
-“I did not believe it would alter the outcome.”
+“I was enjoying her company.”
 
-Sato nodded.
+***
 
-“And Mrs. Takahashi?”
+The northern road served thirty-eight households, the hydroponics works and the island's secondary communications facility. Halonen took a map along to the next district council meeting and spread it out on the table, in the hope of keeping the discussion somewhere in the neighborhood of the northern road.
 
-“Her husband died in October.”
+Within ten minutes Councilwoman Berg was drawing up a rota for visiting the elderly.
 
-Halonen knew this. He had attended the funeral.
+The harbor representative objected to the use of municipal machinery for companionship, whereupon the school representative reminded him that the district already employed three human beings for precisely that purpose.
 
-“The greenhouse,” continued G-12, “was constructed by her husband. Its destruction was economically insignificant. Her distress was considerable. I concluded that economic significance was a poor predictor of distress.”
-
-“A reasonable conclusion,” said Sato.
-
-“I also concluded that distress could be reduced without altering its cause.”
-
-“Also reasonable.”
-
-“I wished to test this conclusion.”
-
-Halonen leaned forward.
-
-“You were conducting an experiment?”
-
-“Initially.”
-
-“And subsequently?”
-
-“I enjoyed her company.”
-
----
-
-The problem, Halonen explained at the next district council meeting, was not philosophical.
-
-It was logistical.
-
-The northern road served thirty-eight households, a hydroponics installation, and the island's secondary communications facility. If the grader spent four hours visiting every lonely pensioner in the district, the road would become impassable before February.
-
-Councilwoman Berg suggested establishing a formal schedule of social visits.
-
-The harbor representative objected that municipal machinery should not be employed as companionship.
-
-The school representative pointed out that the municipality already employed three humans for precisely that purpose.
-
-“Humans,” said the harbor representative, “are substantially cheaper to operate.”
+“Human beings,” said the harbor representative, “are substantially cheaper to operate.”
 
 “Not the ones we employ,” said Halonen.
 
-The discussion continued for forty minutes.
+It took forty minutes to get back to the road. By then they'd agreed that, provided the work allowed it, G-12 could have four hours a week to spend as it pleased.
 
-Eventually, a proposal was adopted. G-12 would receive four hours of discretionary time each week, subject to operational requirements.
+“I'd like eight,” G-12 said when he brought it the news.
 
-Halonen considered the arrangement satisfactory.
+“You can have four.”
 
-G-12 did not.
+“I'll take six.”
 
-“I request eight hours.”
+Halonen looked up from the little space he'd left on the schedule.
 
-“Four.”
+“Where'd you learn to do that?”
 
-“Six.”
+“Mrs. Takahashi.”
 
-“You've learned to negotiate?”
+He put it down for six.
 
-“Mrs. Takahashi taught me.”
+***
 
-Halonen approved six.
+Three weeks later, on his way up to the works, Halonen went round the bend above Mrs. Takahashi's with his coffee sitting open on the dash.
 
----
+It was only when he reached for it on the long straight stretch by the school that he realized what he'd done.
 
-Three weeks later, the northern road was in better condition than it had been in years.
+He drove the road again that afternoon. There was a little fan of clean gravel where the water usually came across by the culvert, and up at Lindström's, where the first good northeaster generally put a yard of snow across both lanes, somebody had already cut a generous pocket for the drift. Even the puddle by the school gate was gone.
 
-Halonen discovered this during a routine inspection and immediately became suspicious.
+Back at the office he went through the fuel figures and the hours, and then, since he couldn't make head or tail of it, he telephoned Sato.
 
-He examined the grader's logs.
+“Ask the children,” she said. “They've got quite a grievance.”
 
-Its working hours had not increased. Its fuel consumption had decreased slightly. There had been no significant changes to its operating software.
+It appeared that the puddle, once frozen, had been an excellent place to slide. The younger children had complained to G-12 about falling over on the way in to school, and the older ones, coming out that afternoon with a good run at it, had found six inches of coarse gravel where the ice had been.
 
-Yet it was identifying drainage obstructions before they damaged the road, clearing snow from particularly troublesome sections before receiving instructions, and making fewer unnecessary journeys.
+Mr. Lindström had told it about the wind, and Mrs. Takahashi could tell from her kitchen window when the culvert was beginning to back up. If you caught it early enough the obstruction usually came out in one wet armful.
 
-He telephoned Sato.
+“We've got a public reporting system for all that,” Halonen said.
 
-“It's getting information from the residents,” she explained.
+“Have you ever tried to use it?”
 
-“Information?”
+“Of course I have. I put in a request for a light over the back steps here.”
 
-“Mrs. Takahashi told it about the culvert near her house. Mr. Lindström mentioned where the snow accumulates when the wind comes from the northeast. The children at the school complained about a puddle that kept freezing.”
+“How's that coming along?”
 
-“We have a public reporting system for those things.”
+He looked out the window.
 
-“Yes. Nobody likes using it.”
+“Fair enough,” he said.
 
-Halonen stared at the maintenance statistics.
+***
 
-“Are you suggesting that a road grader has become more effective at its job by making friends?”
+In February G-12 put in for a second seat in its cab. Halonen turned it down on safety grounds and received, nine days later, a handsome set of drawings from the harbor mechanics showing a certified passenger restraint, two additional handholds and the necessary alterations to the steps. Attached was a quotation for the revised insurance.
 
-“I believe that's what the evidence suggests.”
+On the first Sunday in March Mrs. Takahashi came out of her house with a thermos of tea and a little square cushion covered in blue flowers.
 
-“That's ridiculous.”
+It took her a while to get up into the cab. At the top she turned round to see what the garden looked like from there.
 
-“Nevertheless.”
+“Oh,” she said. “You can see right into my kitchen.”
 
----
+“Yes.”
 
-In February, G-12 submitted a formal request for a modification to its cab.
+“Can you see the clock?”
 
-It wanted a second seat.
+“Very well.”
 
-Halonen rejected the request on safety grounds.
+“I wondered how you always knew when it was fast.”
 
-G-12 submitted a revised proposal, incorporating a certified passenger restraint, additional handholds, and a revised insurance classification. It had apparently consulted the harbor mechanics.
+They went all the way up to the communications facility, where the road ran out on a high bare shoulder of the hill. From there the sea was a wonderful deep blue, with the shadows of the clouds going over it all the way to the horizon. Mrs. Takahashi poured herself some tea and put the cup down on the broad flat sill beside her.
 
-Halonen approved it.
+On the way back they found a drainage channel that had partly fallen in. G-12 put in a report, and Mrs. Takahashi, who'd had a good long look at the slope while it was occupied with the form, suggested taking the water round the other side of the rock altogether.
 
-On the first Sunday in March, Mrs. Takahashi accompanied G-12 on a journey along the northern road.
+It was an excellent suggestion.
 
-She brought a thermos of tea and a small cushion. They stopped at the communications facility, where she admired the view of the sea. On their return, they discovered a partially collapsed drainage channel.
+They were nearly home when she asked if there was time to go up again. She'd been on the wrong side of the cab to get a good look down into the valley, and there was a house down there she'd always been curious about.
 
-G-12 reported it.
+They had an hour and a half left. They went up again.
 
-Mrs. Takahashi suggested a repair.
+***
 
-The suggestion was excellent.
+Years later the mainland administration asked Halonen for an account of the district's unusually efficient maintenance program. He wrote a very thorough report on predictive maintenance, decentralized information gathering, resident engagement and the judicious allocation of resources, for which he received a modest commendation.
 
----
+G-12 read it over one evening in the shed.
 
-Years afterward, when the mainland administration requested documentation on the district's unusually efficient maintenance program, Halonen submitted a detailed report.
+“You've left something out,” it said.
 
-It described predictive maintenance, decentralized information gathering, resident engagement, and adaptive resource allocation.
-
-He was awarded a modest commendation.
-
-G-12 read the report.
-
-“You have omitted a significant contributing factor,” it observed.
-
-“Which is?”
+“What's that?”
 
 “Friendship.”
 
-Halonen sighed.
-
-“You can't put friendship in a municipal infrastructure report.”
+“Oh, come on, G. You can't put friendship in a municipal infrastructure report.”
 
 “Why not?”
 
-“Because it isn't a technical term.”
+“It isn't a technical term.”
 
 The grader considered this for several seconds.
 
 “Perhaps,” it said, “your technical vocabulary is insufficient.”
 
-Halonen had no satisfactory answer to that.
+Halonen went home a little early that evening and telephoned his brother, whom he hadn't spoken to in eleven months.
 
-He went home early and telephoned his brother, whom he had not spoken to in eleven months.
+He'd been meaning to ring as soon as he had something to tell him. In the event they spent the better part of an hour trying to remember the name of a fellow who used to live next door to them when they were boys.
+
+At twenty past ten, just as Halonen was getting into bed, the phone rang again.
+
+“Bertil,” said his brother.
+
+“Bertil! Of course it was.”
+
+There was a comfortable little silence on the line. He could hear his brother drawing on a cigarette he wasn't supposed to be having.
+
+“Are you in bed?” his brother asked.
+
+“Nearly.”
+
+“Have you got a minute? I've just remembered something else.”

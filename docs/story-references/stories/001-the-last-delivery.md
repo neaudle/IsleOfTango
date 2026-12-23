@@ -1,18 +1,12 @@
 ## The last delivery
 
-By half past four, the village had disappeared into the fog.
+By half past four the fog had come in through the harbor mouth and gone a good way up the hill, taking with it most of the village. From his desk in the harbor office Niko could still see the yellow windows of the cooperative store, and occasionally, quite high up in the grey above them, a pair of white lights would appear and come swimming down to join the traffic on the quay.
 
-Niko could still see the yellow windows of the cooperative store from the harbor office, but the road uphill had become an indistinct grey smear. Somewhere out there, a municipal maintenance vehicle was reversing, its little electronic chime carrying remarkably far through the wet air.
+Somewhere a municipal vehicle was backing up. He'd heard the first six notes of a very pretty little tune about forty times now and was beginning to wish they'd give the fellow a hand.
 
-He had twenty-three parcels left to deliver.
+He had twenty-three parcels left to deliver, of which one, rather pleasantly, was addressed to him. He gave it a little shake against his ear. There was a rattle underneath all the packing, and he thought with some satisfaction of the bearings he'd ordered in September.
 
-Twenty-two, technically. One was addressed to him.
-
-He shook the box. Something rattled.
-
-Probably the bearings he'd ordered in September.
-
-The door opened, admitting a gust of cold air and a rather miserable-looking arctic fox.
+The door opened just far enough to admit a wet arctic fox.
 
 “Ferry's cancelled,” said Sanna.
 
@@ -22,21 +16,23 @@ The door opened, admitting a gust of cold air and a rather miserable-looking arc
 
 “Less figured.”
 
-She deposited her waterproof bag beside the radiator and sat down. Sanna operated the smaller of the island's two passenger boats, a rather elderly vessel whose previous owners had apparently considered corrosion a structural material.
+She got her boots off, one heel against the other, and put her feet up against the radiator. There was a little fringe of seawater hanging from the fine long hairs under her chin.
 
-“Have you eaten?”
+Sanna ran the smaller of the island's two passenger boats, an elderly vessel whose previous owners had apparently considered corrosion a structural material. On evenings when the weather obliged her to stay ashore she liked to come into the office and sit where she could see the boat.
+
+Tonight she had to take Niko's word for it that it was there.
+
+“Have you eaten?” she asked.
 
 “No.”
 
 “Idiot.”
 
-She produced two wrapped sandwiches from her bag.
+She fished two sandwiches out of her waterproof bag and gave him the one with the little greasy circle coming through the paper. He liked the end of the fish best and she knew it.
 
-Outside, a lesser icon employed by the harbor authority was methodically collecting loose rope from the quay. It had been doing so for nearly forty minutes, occasionally stopping to watch the waves. Nobody was entirely sure whether watching the waves constituted part of its employment.
+Outside, one of the lesser Icons who worked for the harbor authority was gathering up loose rope. Every so often it would stop with a great armful of wet line and look out over the edge of the quay. The swell was just high enough to lift the skirts of weed that hung down the wall and spread them out beautifully on the water.
 
-Niko unwrapped his sandwich.
-
-“Want to help me finish the deliveries?”
+“Want to help me finish the deliveries?” Niko asked.
 
 “Absolutely not.”
 
@@ -44,51 +40,41 @@ Niko unwrapped his sandwich.
 
 Sanna put her boots back on.
 
----
+***
 
-The electric delivery van had three functioning doors, two functioning windshield wipers, and an optimistic interpretation of its remaining battery capacity.
+By the time they got to the bakery they'd acquired a parcel of smoked fish from an elderly woman on the lower road and spent a good ten minutes getting a greenhouse door back on its runners. There'd been a note asking them to be particularly careful to shut it as the tomatoes were having a difficult year.
 
-They drove uphill.
+At the bakery Sanna went round the back to see what was left on the cooling racks while Niko took in a box of paper bags. When he got back to the van there was a warm bun on the dash in front of the heater and quite a lot of sugar down the front of Sanna's coat.
 
-At the first house, an elderly woman insisted they take some smoked fish. At the second, nobody answered, but a handwritten note instructed them to leave the parcel inside the greenhouse and please close the door because the tomatoes were having a difficult year.
+They ate on the way up to Olli's.
 
-At the third, a young mechanic named Olli emerged wearing slippers and carrying a disassembled water pump.
-
-“Is that my seal kit?”
-
-“Probably.”
-
-Olli opened the package in the rain.
+Olli came out in his slippers, carrying most of a water pump in the crook of one arm. He was so pleased to see them that Niko got the van's sticky side door open for him so he could put the pump down and open his seal kit out of the rain.
 
 It contained six pairs of socks.
 
-He stared at them.
+“Oh,” he said, feeling down the sides of the box in case there was anything else in there. “I did order those.”
 
-“Ah.”
+“Nice thick ones,” Sanna said.
 
-“Congratulations,” said Sanna.
+“Yes. My feet are going to be extremely well maintained.”
 
-“My feet are going to be extremely well maintained.”
+He stood in the light of the porch watching them go, the pump tucked up under his arm again and a pair of good wool socks hanging over his shoulder.
 
-They left him standing beneath his porch light, contemplating the implications for his plumbing.
+Further uphill they came out of the fog. For a little way the road ran along the top of it, and through holes in the cloud below they could see the lighted windows of the school, the long orange curve of a street and the very tops of the harbor cranes. Beyond the last red light on the communications tower was the enormous darkness of the Pacific.
 
-Further uphill, the fog thinned. The village appeared below them in fragments: orange streetlights, the illuminated windows of the school, the harbor cranes, and the red obstruction lights of the communications tower. Beyond those lay the enormous darkness of the Pacific.
+Sanna reached over and turned the heater up another notch. The van revised its estimate of how far they could go on the remaining charge.
 
-Niko slowed the van.
+“Christ,” she said. “I'll put my coat back on.”
 
-A small tracked machine was sitting in the middle of the road.
-
-Its hazard lights blinked.
+Niko was slowing down. Up ahead, in the wash of the headlights, a little tracked machine was sitting with its bottom sticking out into the road and its nose well down in a drainage ditch.
 
 Sanna rolled down her window.
 
-“You alright?”
+“You all right?”
 
-The machine rotated its camera toward her.
+A camera came up out of the grass and turned toward her.
 
 “I have encountered an unfavorable surface.”
-
-It had driven into a drainage ditch.
 
 “How long have you been there?”
 
@@ -104,59 +90,61 @@ Sanna looked at Niko.
 
 “Shut up.”
 
-They spent fifteen minutes extracting the machine with a tow strap. It thanked them, corrected its navigation map, and continued uphill carrying a little container of soil samples.
+It took them a quarter of an hour to get it out. Sanna lay on her stomach on the wet bank to pass the tow strap underneath it, and Niko, who'd gone down into the ditch to catch the other end, discovered that his left boot had given up somewhere along the line.
 
----
+The little machine thanked them, made a correction to its map and went briskly on up the hill with a tray of soil samples held perfectly level on its back.
 
-The final delivery was to a house beyond the village, where the paved road gave way to gravel and the grass grew almost horizontally in the prevailing wind.
+“I could do with seeing Olli again,” Niko said, emptying his boot.
 
-A retired surveyor lived there.
+***
 
-His name was Eero. He answered the door in a thick wool sweater, with a radio playing quietly behind him.
+Their last call was at Eero's, out where the pavement gave way to gravel and the grass grew practically horizontal in the prevailing wind.
 
-“Oh,” he said, looking at the parcel. “I'd forgotten about that.”
+“Oh,” said Eero, turning the little padded envelope over in his hands. “I'd forgotten about that. Come in, come in. You'll want to hear it.”
 
-It was a replacement needle for a record player.
+He'd been a surveyor before he retired. On the wall above the workbench were several beautifully drawn versions of the coast, some of which you could still go out and walk along. There were photographs of the village when the road was a pair of ruts through the grass and a very good one of the old harbor, taken from the water.
 
-He invited them inside.
+Niko found the window of his office. A little girl in a red bathing suit was standing on the sill, about to jump.
 
-The house smelled of cedar, coffee and old electronics. Maps covered one wall, some depicting coastlines that no longer quite existed. On a shelf stood photographs of the village before the harbor expansion, before the new cooperative buildings, before the road had been properly surfaced.
+“Used to be deep enough to swim there,” Eero said from the bench.
 
-Eero installed the needle while Sanna made coffee.
+“That's where I park.”
 
-The record player crackled.
+“Yes, I know. Would you hold this a moment?”
 
-Then came music, soft and slightly distorted, recorded somewhere on the mainland nearly two centuries earlier.
+Niko held the arm of the record player steady while Eero fitted the new needle. By the time they'd got it seated to his satisfaction Sanna had found the coffee and put Niko's wet sock over the back of a chair by the stove.
 
-For a while, nobody spoke.
+The house smelled of cedar and hot dust. Eero turned the radio off, and for a moment they could hear the rain working its way along the roof from one end of the house to the other.
 
-“Funny thing,” Eero eventually said. “When I was younger, I couldn't wait to leave this place.”
+Then, very softly, a woman began to sing.
 
-“Why didn't you?” asked Niko.
+She'd made the recording somewhere on the mainland nearly two hundred years ago. There was a piano with her and, a good way back in the room, somebody keeping time on what sounded very much like a pair of spoons. Halfway through the second song she got a fit of the giggles and had to come in again on the next bar.
+
+Eero, sitting with his eyes shut, smiled a little in advance of it.
+
+They stayed for the whole side.
+
+“Funny thing,” he said, getting up to turn it over. “When I was young I couldn't wait to get out of here.”
+
+“Why didn't you?” Niko asked.
 
 “I did. Thirty-seven years.”
 
-He adjusted the volume.
+He gave the record a gentle wipe with a square of blue velvet.
 
 “Turns out I missed the weather.”
 
-Sanna looked toward the window, where rain was traveling sideways.
+Sanna looked toward the window, where the rain was traveling sideways.
 
 “That's a medical condition.”
 
-Eero laughed.
+Eero laughed, and put the needle down again.
 
----
+***
 
-They returned to the harbor shortly before eight.
+They got back to the harbor shortly before eight. The rope was all put away and the little Icon was sitting under a lamp watching the rain fall into a puddle.
 
-The lesser icon was still outside. It had finished collecting the rope and was now sitting beneath a lamp, watching rain fall into a puddle.
-
-Niko parked the van beside it.
-
-“Good evening,” it said.
-
-“Evening. Finished?”
+“Finished?” Niko asked as he plugged the van in.
 
 “Yes.”
 
@@ -164,19 +152,17 @@ Niko parked the van beside it.
 
 “Eventually.”
 
-He understood.
+He left it to it.
 
-Inside the office, he opened his own parcel.
+Inside, Sanna got the heater going while he opened his parcel. The rattle turned out to be a little ceramic puffin on a string, tied by its feet to the handle of an exceedingly ugly green mug. There were several more puffins painted on the sides, all looking rather ill at ease on a narrow ledge of brown rock.
 
-Not bearings.
-
-A ceramic mug, wrapped in newspaper, with a handwritten note from his sister on the mainland.
+Inside the mug was a scrap of paper in his sister's handwriting.
 
 *You mentioned yours broke.*
 
-He turned it over in his hands. It was an ugly thing, green with little painted puffins, and considerably too large for the office coffee machine.
+He'd been talking to her one morning while he swept up the pieces. She'd been out on her balcony on the mainland, trying to get a fitted cover over a garden chair in a high wind, and he'd had the distinct impression that she hadn't heard a word he said.
 
-Sanna peered over his shoulder.
+Sanna leaned over his shoulder.
 
 “That's hideous.”
 
@@ -184,10 +170,10 @@ Sanna peered over his shoulder.
 
 “Make me a coffee in it.”
 
-He did.
+It was considerably too big to fit under the machine. He had to fill it in two goes with the little paper cups they kept for passengers, and by the time he'd finished Sanna had got her boots off again and settled down in the chair by the window.
 
-Outside, the harbor lights glowed against the fog. The ferry berth stood empty. Somewhere uphill, a mechanic had no running water but six new pairs of socks, a retired surveyor was listening to music, and a small tracked machine was making excellent progress toward its destination.
+He took a picture for his sister. He had to go quite a long way back to get the whole of Sanna's pleased, tired face in it above the mug.
 
-Nothing particularly important had happened that day.
+Just as he was putting his feet up beside hers, the vehicle out in the fog backed up another few yards.
 
-The island had simply been inhabited.
+Sanna, eyes closed, sang the rest of the tune.
