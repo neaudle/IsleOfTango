@@ -850,6 +850,11 @@ impl Sim {
         if self.s.data.people[i].job != work || self.s.data.people[i].machine.is_some() {
             return false;
         }
+        // A pooled cart load goes to the store before more road crews are sent
+        // to fetch small loads directly from the cut.
+        if self.basalt_cart_ready(i, work) {
+            return false;
+        }
         let Some(resource) = self
             .s
             .data
@@ -865,6 +870,11 @@ impl Sim {
             return false;
         }
         let material = self.repair_material(work);
+        if material.is_some_and(|(_, from_store)| !from_store)
+            && self.has_basalt_cart(i, work, resource)
+        {
+            return false;
+        }
         let r = &data.resources[resource];
         let source = match material {
             Some((_, true)) => r.destination_room.unwrap_or(work),

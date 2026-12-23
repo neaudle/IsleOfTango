@@ -348,7 +348,8 @@ impl Sim {
         }
         self.set_loan(t, None);
         self.s.stats.item_taken += 1;
-        let carried = if trip.cut > 0 {
+        let pooled = trip.cut > 0 && self.has_basalt_cart(i, work, resource);
+        let carried = if trip.cut > 0 && !pooled {
             let room = self.s.data.resources[resource]
                 .storage_capacity
                 .map_or(usize::MAX, |c| {
@@ -378,7 +379,13 @@ impl Sim {
             ),
         };
         let me = &self.s.data.people[i].name;
-        let detail = if trip.cut > 0 {
+        let detail = if pooled {
+            format!(
+                "{me} put the {name} {place} after cutting {} kg of {resource_name} \
+                 at {}. Left the cut for the cart ({worn} uses worn, {uses} left).",
+                trip.cut, self.s.data.rooms[trip.field].name,
+            )
+        } else if trip.cut > 0 {
             format!(
                 "{me} put the {name} {place} after cutting {} kg of {resource_name} \
                  at {}. Delivered {carried} kg of {resource_name} to the store \

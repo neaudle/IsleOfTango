@@ -488,7 +488,9 @@ mod tests {
 
     #[test]
     fn outage_cookout_draws_cold_stock_only_when_power_fails() {
-        let cutoff = SCENE_START + 10;
+        // Wake the two participants when the last fuel is spent. If they are
+        // due a minute earlier they can start another activity before the call.
+        let cutoff = SCENE_START + 11;
         let mut probe = Sim::reach_power_scene(42, false);
         let (mut state, mut agents) = probe.snapshot();
         probe.s.clock.now = cutoff;

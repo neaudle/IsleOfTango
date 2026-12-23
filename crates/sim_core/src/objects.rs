@@ -680,7 +680,9 @@ impl Sim {
                 // A far-site tool leaves only on a signed checkout
                 // (`tool_checkout.rs`); ordinary work at the bench uses it
                 // where it hangs, so the cut never finds it gone.
+                // The hand cart likewise stays available for the next haul.
                 if self.s.data.items[item].work_room != Some(room)
+                    || self.s.data.items[item].key == "hand-cart"
                     || self.goes_to_the_field(t)
                     || self.spoken_for(t)
                     || self

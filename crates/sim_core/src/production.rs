@@ -65,6 +65,9 @@ impl Sim {
         if self.make_commission_wheelset(i, work) {
             return;
         }
+        if self.basalt_cart_ready(i, work) && self.haul(i, work) {
+            return;
+        }
         // Steel repairs still use the bench shift. Basalt leaves with the road crew at dispatch.
         if !self.finish_forge_repair(i, work)
             && !self.maintain(i, work)
@@ -513,7 +516,9 @@ impl Sim {
             || self.s.data.recipes.iter().any(|recipe| {
                 recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
             });
-        let repair = self.road_work(work).is_some();
+        let repair = self
+            .road_work(work)
+            .is_some_and(|(_, _, from_store)| from_store || !self.has_basalt_cart(i, work, id));
         // A pile reserved for the cutters' return cannot occupy a haul shift.
         let haul = r.service.is_none() && self.haul_available(id) > 0;
         let full = r
@@ -614,6 +619,23 @@ impl Sim {
         } else {
             craft_bonus
         }
+    }
+
+    /// A cart lets the crew pool small cuts for a shared haul to the store.
+    pub(super) fn has_basalt_cart(&self, i: Id, work: Id, resource: Id) -> bool {
+        self.s.data.resources[resource].key == "basalt"
+            && self
+                .best_tool(i, work, ItemAbilityKind::Carry)
+                .is_some_and(|cart| self.tool_ability(cart, ItemAbilityKind::Carry) > HAND_KG)
+    }
+
+    pub(super) fn basalt_cart_ready(&self, i: Id, work: Id) -> bool {
+        self.s.data.resources.iter().enumerate().any(|(id, r)| {
+            r.work == work
+                && r.key == "basalt"
+                && self.haul_available(id) > 0
+                && self.has_basalt_cart(i, work, id)
+        })
     }
 
     fn haul_available(&self, resource: Id) -> usize {
@@ -906,7 +928,13 @@ impl Sim {
         if self.craft_ready(Some(i), self.s.data.people[i].job) {
             return None;
         }
-        let source = self.s.data.resources[resource].destination_room?;
+        let material = &self.s.data.resources[resource];
+        // The pooled basalt is still at the cut. Benches use it once the cart
+        // puts it into the store, where it is available to all their recipes.
+        if self.has_basalt_cart(i, material.work, resource) {
+            return None;
+        }
+        let source = material.destination_room?;
         let here = self.get(i).room;
         let room = self.s.data.resources[resource]
             .storage_capacity
