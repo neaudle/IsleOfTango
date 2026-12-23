@@ -300,6 +300,16 @@ pub fn clinic_chair(slot: usize) -> Vec2 {
 }
 
 /// The wash-house tubs in the room's frame.
+/// The coopered soaking tub: rim at 1.0 m, water at 0.78 m, open inside.
+pub const TUB_MODEL: &str = "models/tango/wash_house/coopered_tub.glb#Scene0";
+/// The backed settle by the door, its seat front toward +Z.
+pub const SETTLE_MODEL: &str = "models/tango/wash_house/waiting_settle.glb#Scene0";
+/// Hip height above the interior floor for a bather sat low in the tub,
+/// so the 0.78 m waterline comes up to the chest.
+pub const TUB_SEAT: f32 = 0.36;
+/// Top of the settle's seat planks above the interior floor.
+pub const SETTLE_SEAT: f32 = 0.46;
+
 pub fn wash_tubs(size: Vec2) -> [Vec2; 2] {
     [
         Vec2::new(-size.x * 0.22, -size.y * 0.12),
@@ -861,6 +871,22 @@ impl Piece {
         })
     }
 
+    /// The authored wash-house tub and waiting settle, at scale 1 on the
+    /// stand-in's footprint, fronts toward the piece's front
+    /// (wash_house/README.md). `blocks` keeps the stand-in for footprints.
+    pub fn wash_house_scene(self) -> Option<(&'static str, Transform)> {
+        let path = match self.item {
+            Item::Tub => TUB_MODEL,
+            Item::Settle => SETTLE_MODEL,
+            _ => return None,
+        };
+        Some((
+            path,
+            Transform::from_xyz(self.at.x, 0., self.at.y)
+                .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
+        ))
+    }
+
     /// Local position of the clear front of a workbench.
     pub fn worktop(self) -> Option<Vec3> {
         matches!(self.item, Item::Bench | Item::RepairBench).then(|| {
@@ -1035,14 +1061,14 @@ impl Piece {
                 block(copper, -1.25, 1.1, 0.5, 0.5, 0.12, 0.12);
             }
             Tub => {
-                // A coopered tub: staves round a pale water line.
+                // Footprint of `TUB_MODEL`, drawn only if the model cannot load.
                 let hoop = 0x4b4f50;
                 block(oak, 0., 0.06, 0., 2.6, 0.12, 1.7);
                 for s in [-1., 1.] {
                     block(oak, s * 1.25, 0.5, 0., 0.12, 1., 1.7);
                     block(oak, 0., 0.5, s * 0.8, 2.6, 1., 0.12);
-                    block(hoop, 0., 0.3, s * 0.87, 2.62, 0.08, 0.02);
-                    block(hoop, 0., 0.75, s * 0.87, 2.62, 0.08, 0.02);
+                    block(hoop, 0., 0.3, s * 0.84, 2.6, 0.08, 0.02);
+                    block(hoop, 0., 0.75, s * 0.84, 2.6, 0.08, 0.02);
                 }
                 block(0x8fb7b4, 0., 0.78, 0., 2.36, 0.04, 1.46);
             }
@@ -1598,4 +1624,36 @@ fn authored_appliances_keep_the_existing_kitchen_anchors() {
             "{filename} does not fit the old footprint"
         );
     }
+}
+
+#[test]
+fn wash_house_models_sit_on_the_stand_in_footprints() {
+    let pieces = layout(Kind::WashHouse, Vec2::new(16., 12.));
+    let mut found = 0;
+    for piece in pieces {
+        let Some((path, model)) = piece.wash_house_scene() else {
+            continue;
+        };
+        found += 1;
+        let file = path
+            .strip_prefix("models/tango/")
+            .and_then(|p| p.strip_suffix("#Scene0"))
+            .unwrap();
+        let glb = crate::tango_models::read(file);
+        assert!(glb.min[1].abs() < 0.01, "{file} must stand on the floor");
+        assert_eq!(model.translation, Vec3::new(piece.at.x, 0., piece.at.y));
+        assert!(
+            (model.rotation * Vec3::Z)
+                .abs_diff_eq(Vec3::new(piece.front.x, 0., piece.front.y), 0.0001),
+            "{file} must face the piece's front"
+        );
+        let foot = piece.footprint();
+        let authored = Vec3::from_array(glb.max) - Vec3::from_array(glb.min);
+        let fitted = (model.rotation * authored).abs();
+        assert!(
+            (fitted.x - foot.width()).abs() < 0.05 && (fitted.z - foot.height()).abs() < 0.05,
+            "{file} does not fit the stand-in footprint {foot:?}: {fitted}"
+        );
+    }
+    assert_eq!(found, 3, "two tubs and one settle");
 }

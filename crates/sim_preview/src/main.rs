@@ -4572,9 +4572,12 @@ fn animate(
         let p_ = &d.people[i];
         let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
         let relay = modelled.is_some() && cast::is_relay_crawler(p_);
+        // A wash-house bather sits low in the tub, a waiter on the settle.
+        let wash_seat = occupancy::wash_house_seat(d, a).filter(|_| !walking);
         let settle = table_game::seated(&feed, i)
             .map(|_| 1.)
-            .or_else(|| dining_settle(&feed, a));
+            .or_else(|| dining_settle(&feed, a))
+            .or_else(|| wash_seat.map(|_| 1.));
         let riding = road_rides::rider(&feed, i).map(|(_, _, seated, _)| seated);
         let dragon_seat = dragon.is_some()
             && !walking
@@ -4625,7 +4628,8 @@ fn animate(
         } + h;
         if let Some(settle) = settle.filter(|_| !relay && !dragon_seat) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
-            let seated_lift = furniture::CHAIR_CUSHION - hip * tr.scale.y;
+            let cushion = wash_seat.map_or(furniture::CHAIR_CUSHION, |seat| interior::FLOOR + seat);
+            let seated_lift = cushion - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
         }
         if let Some(seated) = riding {
@@ -4671,6 +4675,7 @@ fn animate(
                     road_rides::leg(phase, seated, l.1)
                 }),
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
+            _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             _ if a.swim.is_some() => (now * 3. + l.1 * std::f32::consts::PI).sin() * 0.3,

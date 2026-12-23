@@ -132,7 +132,8 @@ pub fn sway(
                         matches!(pose.act, Act::Rest | Act::Eat) && pose.potluck_place.is_none();
                     let seated_pastime =
                         pose.act == Act::Personal && crate::activity::seat(&feed, s.id).is_some();
-                    if !walking && (resting || seated_pastime) {
+                    let wash_seated = crate::occupancy::wash_house_seat(&feed.data, pose).is_some();
+                    if !walking && (resting || seated_pastime || wash_seated) {
                         1.
                     } else {
                         0.

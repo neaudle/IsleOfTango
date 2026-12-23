@@ -53,8 +53,8 @@ against a 900-triangle fixture budget instead of the 250-triangle prop rule.
 Faces nobody sees are never built: the inner staves below the water, the
 tub floor and the undersides of the skids.
 
-This pass adds only the file and its contract check. Swapping it in for the
-block stand-in is up to the Game job that asked for it.
+`Piece::wash_house_scene` in `src/furniture.rs` draws it in place of the
+block stand-in, whose blocks now only give the footprint.
 
 ## Waiting settle
 
@@ -99,5 +99,5 @@ clogs have been kicked under the seat.
 checked by `tango_models_wash_house` against the same 900-triangle fixture
 budget as the tub.
 
-This pass adds only the file and its contract check. Swapping it in for the
-block stand-in is up to the Game job that asked for it.
+`Piece::wash_house_scene` in `src/furniture.rs` draws it in place of the
+block stand-in, whose blocks now only give the footprint.

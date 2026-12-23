@@ -380,6 +380,7 @@ pub fn build(
                     .or_else(|| piece.smoker_scene())
                     .or_else(|| piece.smokehouse_rack_scene())
                     .or_else(|| piece.console_scene())
+                    .or_else(|| piece.wash_house_scene())
             {
                 models.push((server.load(path), local));
                 continue;

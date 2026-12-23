@@ -98,6 +98,25 @@ pub fn waiting_for_activity(d: &Content, a: &Pose) -> bool {
                 .is_some_and(|(_, kind)| matches!(kind, ActivityKind::Stool | ActivityKind::Tub)))
 }
 
+/// How high above the interior floor a wash-house bather or waiter sits:
+/// low in the soaking tub, or on the settle by the door. Each claimed place
+/// is a seat in the authored model, so the figure sits rather than stands.
+pub fn wash_house_seat(d: &Content, a: &Pose) -> Option<f32> {
+    let spot = a.activity_spot?;
+    if d.rooms[a.room].key != "kitt-wash-house" {
+        return None;
+    }
+    match spot.kind {
+        ActivityKind::Tub => Some(crate::furniture::TUB_SEAT),
+        // Overflow places along the wall are stood in.
+        ActivityKind::Waiting => waiting_points(d, a.room)
+            .get(spot.slot)
+            .is_some_and(|p| settle_places(d, a.room).contains(p))
+            .then_some(crate::furniture::SETTLE_SEAT),
+        _ => None,
+    }
+}
+
 /// Fixed local positions and the direction each person faces.
 fn fixture_points(d: &Content, room: Id, kind: ActivityKind) -> Vec<(Vec2, Vec2)> {
     let r = &d.rooms[room];
@@ -160,14 +179,25 @@ fn clear_fixtures(d: &Content, room: Id, p: Vec2) -> bool {
             .all(|(at, _)| p.distance(*at) >= 1.5)
 }
 
+/// The two rubbed places on the wash-house settle, in the room's frame.
+/// Whoever waits there sits facing the room, away from the settle's back.
+fn settle_places(d: &Content, room: Id) -> Vec<Vec2> {
+    let r = &d.rooms[room];
+    if r.key != "kitt-wash-house" {
+        return Vec::new();
+    }
+    let bench = crate::furniture::wash_bench(Vec2::new(r.width as f32, r.depth as f32));
+    [-0.55, 0.55]
+        .into_iter()
+        .map(|offset| bench + Vec2::new(offset, -0.2))
+        .collect()
+}
+
 fn waiting_points(d: &Content, room: Id) -> Vec<Vec2> {
     let r = &d.rooms[room];
     let x = -r.width / 2. + 1.1;
-    let bench = crate::furniture::wash_bench(Vec2::new(r.width as f32, r.depth as f32));
-    let bench_places = [-0.55, 0.55].into_iter().filter_map(|offset| {
-        (r.key == "kitt-wash-house").then_some(bench + Vec2::new(offset, -0.2))
-    });
-    bench_places
+    settle_places(d, room)
+        .into_iter()
         .chain(
             (0..6).map(|k| Vec2::new(x as f32, (r.depth / 2. - 1.7 - f64::from(k) * 1.15) as f32)),
         )
@@ -397,6 +427,7 @@ impl Claims {
             }
             if matches!(kind, ActivityKind::Stool | ActivityKind::Tub) {
                 let line = waiting_points(d, room);
+                let settle = settle_places(d, room);
                 claims
                     .waiting
                     .retain(|&i, _| poses[i].activity_spot.is_none());
@@ -414,11 +445,17 @@ impl Claims {
                         used.insert(k);
                         claims.waiting.insert(i, k);
                         let p = line[k];
+                        // On the settle, face out over the seat front.
+                        let heading = if settle.contains(&p) {
+                            -std::f64::consts::FRAC_PI_2 - d.yaw(room)
+                        } else {
+                            -d.yaw(room)
+                        };
                         poses[i].activity_spot = Some(ActivitySpot {
                             kind: ActivityKind::Waiting,
                             slot: k,
                             at: to_world(d, room, p.x.into(), p.y.into()),
-                            heading: -d.yaw(room),
+                            heading,
                         });
                     }
                 }
