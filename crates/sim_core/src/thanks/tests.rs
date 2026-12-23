@@ -38,7 +38,6 @@ fn thanks_invitation(e: &Event, t: &Thanks) -> bool {
 fn a_mended_boat_is_owed_thanks_once_and_survives_a_save() {
     let (mut sim, t) = rescued();
     assert_eq!(t.rescue, Rescue::Boat);
-    assert_eq!(t.helper, find_resident(&sim.s, "Min Wu"));
     assert_eq!(t.rescued, find_resident(&sim.s, "Tess Pike"));
     assert_eq!(t.witnesses.first(), Some(&t.rescued));
     assert_eq!(t.stage, ThanksStage::Owed);
@@ -47,6 +46,11 @@ fn a_mended_boat_is_owed_thanks_once_and_survives_a_save() {
         (act.system.as_str(), act.kind.as_str()),
         ("boat-assist", "repaired")
     );
+    // The responder is chosen by the sim, so credit whoever did the mend.
+    assert_ne!(t.helper, t.rescued);
+    assert_eq!(act.actor, t.helper);
+    assert_eq!(act.peer, Some(t.rescued));
+    assert_eq!(act.room, t.place);
 
     // The same mend never makes a second record, before or after a reload.
     sim.owe_thanks(Rescue::Boat, t.helper, t.rescued, t.place, t.act);

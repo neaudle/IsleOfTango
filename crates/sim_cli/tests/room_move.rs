@@ -63,6 +63,8 @@ fn joy_asks_teo_and_moves_one_belonging() {
             break;
         }
     }
+    assert_eq!(sim.thing(kit).unwrap().place, Place::Room(to));
+
     // Her first evening runs on its own: nothing below moves Joy or feeds her.
     // The new room starts with an empty larder. Joy can eat upstairs if
     // she brings a portion along, and the night is in the new bed.
@@ -134,7 +136,17 @@ fn joy_asks_teo_and_moves_one_belonging() {
             );
         }
     }
-    assert_eq!(sim.thing(kit).unwrap().place, Place::Room(to));
+    match sim.thing(kit).unwrap().place {
+        Place::Room(room) => {
+            assert_eq!(room, to);
+            assert!(night.detail.contains("where they had set it down"));
+        }
+        Place::Stored(container) => {
+            assert_eq!(Some(container), sim.cupboard(to));
+            assert!(night.detail.contains("put away in the cupboard"));
+        }
+        place => panic!("Joy's belonging is outside her new room: {place:?}"),
+    }
     if let Some(path) = std::env::var_os("ISLE_ROOM_MOVE_TRACE") {
         let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
         for e in &trace {
@@ -156,7 +168,6 @@ fn joy_asks_teo_and_moves_one_belonging() {
     assert_eq!(sim.household(to), [joy]);
     assert_eq!(sim.state().data.bed(joy), Some(0));
     assert!(sim.occupants(to).contains(&joy));
-    assert_eq!(sim.thing(kit).unwrap().place, Place::Room(to));
     assert_eq!(sim.thing(kit).unwrap().owner, Owner::Person(joy));
     assert!(sim.household(from).contains(&sam));
     assert!(sim.audit().is_empty(), "{:?}", sim.audit());

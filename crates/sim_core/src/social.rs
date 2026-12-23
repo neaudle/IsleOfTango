@@ -142,7 +142,7 @@ impl Sim {
                 Payload::Exchange {
                     intent: "suggested a wash".into(),
                     aid: None,
-                    trust_delta: None,
+                    trust_delta: [0, 0],
                 },
                 vec![],
             );
