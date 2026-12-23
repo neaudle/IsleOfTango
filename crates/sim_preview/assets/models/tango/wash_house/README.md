@@ -123,9 +123,7 @@ included, runs along X. The 0.93 m depth runs along Z. The washboard top is
 the highest point, at 1.15 m. The washer's side faces +Z, like the tub and
 settle, so a piece placed with `Vec2::Y` faces the room. The basin's floor
 rests at 0.62 m, the soapy water is at 0.80 m and the rolled rim is at 0.95 m,
-about hip height. The pose `show_laundry` in `src/scene.rs` uses for a
-garment being washed is 1.1 m up, so the garment sits just above the water,
-between the washer and the board.
+about hip height. Preview places the washer 0.70 m in front of the basin.
 
 **Room for the washer.** The basin is shallow, with 0.18 m of water, so arms
 reach the bottom without bending over a tall wall. The oval inside measures
@@ -154,9 +152,7 @@ checked by `tango_models_wash_house` against the same 900-triangle fixture
 budget as the tub. Faces nobody sees are never built, such as the inner wall
 below the water.
 
-**Not wired yet.** The receiving Game job places it at the laundry work
-position and draws it in `Piece::wash_house_scene`. Nothing in the preview
-loads it yet.
+Preview places the basin on the wash-house floor at its own work station.
 
 ## Laundry drying rack
 
@@ -186,20 +182,9 @@ rack number and the carved wing face +Z, like the tub, settle and basin, so
 a piece placed with `Vec2::Y` faces the room. Outdoors, either side can face
 the yard; the long sills keep it standing in wind.
 
-**Garment places.** The rack carries no garments. `show_laundry` in
-`src/scene.rs` draws each drying garment as a 0.55 × 0.9 × 0.16 m box
-centred 1.5 m up, in slots 0.72 m apart. The top rail's centre is at
-1.95 m, which is the top edge of that box, so a garment centred on a hang
-point reads as hung over the rail. Two empty glTF nodes mark the places:
-`garment_hang_left` at (-0.36, 1.972, 0) and `garment_hang_right` at
-(+0.36, 1.972, 0), on top of the rail. Put the garment's top centre there,
-or its centre 0.47 m lower. Each place has a pair of open pegs on the rail,
-0.25 m either side of its centre, just outside the 0.55 m garment. The rail
-is rubbed paler between each pair of pegs. Between the posts, the space is
-clear between the lower rail at 0.62 m and the top rail, about 1.29 m, so a 0.9 m garment
-hangs free of the lower rail and the stretcher (0.20 to 0.26 m). The rail
-is 44 mm across and the garment 0.16 m thick, so the garment hides the rail
-where it hangs.
+**Garment places.** The rack carries no baked garments. Its two glTF hang
+points are at x = ±0.36 m, y = 1.972 m and z = 0. Preview uses those
+positions for runtime coats, with racks inside and outside the wash house.
 
 **What it shows.** The left post has weathered grey and the right is still
 brown oak, so one has stood outside longer. One of the left frame's raking
@@ -216,9 +201,7 @@ weights the right sill.
 checked by `tango_models_wash_house` against the same 900-triangle fixture
 budget as the tub. The two hang points are empty nodes, with no mesh.
 
-**Not wired yet.** The receiving Game job places racks at the sheltered
-(inside) and outdoor drying positions and moves the drying garments onto the
-hang points. Nothing in the preview loads it yet.
+Preview chooses the rack from each load's sheltered drying state.
 
 ## Laundry hand wash
 
@@ -292,12 +275,8 @@ arm, the rig-frame centre of the shirt's held edge, and `hang` (0 bunched,
 1 hanging free). Any design can play the gesture from it without a
 skeleton.
 
-**Garment in the scene.** `show_laundry` in `src/scene.rs` currently draws
-a garment being washed as a 0.55 × 0.9 × 0.16 m box tipped 1.15 rad at
-1.1 m, which is above the basin's rim (0.95 m). While this clip plays, the
-receiving Game job can hide that box and let the clip's shirt stand for it.
-It can also move the box to the `cloth` point of each retarget row. Either
-way the garment stays in the washer's hands at basin height.
+**Garment in the scene.** Preview samples the held edge and hang from the
+retarget rows and moves the resident's runtime coat with them.
 
 **Checked** in the build, with the basin placed from the extra. Both IK
 gaps are under 0.2 mm. The trunk is leaned a little further wherever a
@@ -309,6 +288,5 @@ GLB is imported again on its own (`--check`), both grips are on the shirt's
 held edge (0.000 m) at every frame. The grips range from 0.71 to 1.16 m
 high, and frame 0 and frame 96 match exactly.
 
-**Not wired yet.** The receiving Game job stands the washer at the station
-and plays HandWash (or its retarget rows) while a load is being washed.
-Nothing in the preview loads it yet.
+Preview applies the HandWash retarget rows to the existing resident figure
+while its owner is at the basin doing the simulation's laundry action.

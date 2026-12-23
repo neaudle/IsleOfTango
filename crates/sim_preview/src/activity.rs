@@ -859,7 +859,16 @@ pub fn swing(
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
+    let wash_motion = crate::laundry::motion(&feed.view);
     for (Arm(i, side), mut tr, relay) in &mut arms {
+        if let Some(row) = wash_motion.filter(|_| crate::laundry::washing(&feed.view, *i).is_some())
+        {
+            let [angle, reach] = if *side > 0. { row.arm_r } else { row.arm_l };
+            tr.rotation = Quat::from_rotation_x(angle);
+            tr.scale.y = reach;
+            continue;
+        }
+        tr.scale.y = 1.;
         let a = &feed.view.poses[*i];
         let w = walking.0.get(*i).copied().unwrap_or(false);
         let chore = a.chore.map(|k| d.chores[k].kind.as_str());

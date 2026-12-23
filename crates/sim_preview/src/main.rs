@@ -36,6 +36,7 @@ mod interior;
 mod keepsakes;
 mod kenney;
 mod landmark;
+mod laundry;
 mod lights;
 mod navigation;
 mod observer;
@@ -1277,7 +1278,7 @@ fn main() {
         .add_plugins(asset_watch::AssetWatchPlugin)
         .add_systems(Startup, air_service::build)
         .add_systems(Update, air_service::update)
-        .add_systems(Update, scene::show_laundry.after(animate))
+        .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
             (
@@ -4078,6 +4079,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if laundry::washing(f, i).is_some() {
+        return laundry::washer_pose(feed);
+    }
     if a.springs_soak {
         return hot_springs::pose(feed, i, progress(f, a) as f32);
     }
@@ -4593,7 +4597,12 @@ fn animate(
             && !walking
             && (settle.is_some() || activity::seat(&feed, i).is_some());
         let stitching = workbenches::stitching(d, a);
+        let washing = laundry::washing(&feed.view, i).and_then(|_| laundry::motion(&feed.view));
         let (pitch, h) = match a.act {
+            _ if let Some(row) = washing => {
+                let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+                (row.trunk_pitch.to_radians(), -row.hip_drop * hip)
+            }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
             _ if a.swim.is_some() && !walking => (1.1, 0.45),
@@ -4629,7 +4638,9 @@ fn animate(
         let ferry = feed.fleet.passenger(i).is_some();
         tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
-        let mut lift = if stitching {
+        let mut lift = if washing.is_some() {
+            0.
+        } else if stitching {
             interior::FLOOR
         } else if ferry || salvaging || cast_machine || dragon.is_some() {
             0.
@@ -4661,6 +4672,7 @@ fn animate(
                 time.delta_secs(),
             )
         });
+        let yaw = yaw + washing.map_or(0., |row| row.turn.to_radians());
         tr.rotation =
             Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(bank);
     }
