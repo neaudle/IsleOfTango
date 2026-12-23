@@ -316,7 +316,11 @@ mod tests {
     #[test]
     fn the_shipped_tree_assembles() {
         let table = assemble(FILES).unwrap();
-        assert!(table["people"].as_array().unwrap().len() >= 74);
+        assert_eq!(
+            table["people"].as_array().unwrap().len(),
+            crate::VILLAGE,
+            "Update the curated roster size when adding or removing authored residents."
+        );
         assert!(table["rooms"].as_array().unwrap().len() >= 66);
     }
 }
