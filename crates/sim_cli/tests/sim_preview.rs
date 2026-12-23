@@ -15,7 +15,7 @@ fn co_op_cutaway_spans_the_covered_threshold() {
 }
 
 #[test]
-fn roof_owned_pieces_hide_in_the_close_cutaway_but_walls_stay() {
+fn roof_owned_pieces_hide_in_the_active_cutaway_but_walls_stay() {
     let upstairs = false;
     let ground_floor_only = false;
     let stack = true;
@@ -27,16 +27,14 @@ fn roof_owned_pieces_hide_in_the_close_cutaway_but_walls_stay() {
         ground_floor_only,
         stack,
         show_roofs,
-        false,
-        30.
+        true,
     ));
     assert!(!roof_hidden(
         upstairs,
         ground_floor_only,
         fixture,
         show_roofs,
-        false,
-        30.
+        true,
     ));
     assert!(!roof_hidden(
         upstairs,
@@ -44,15 +42,13 @@ fn roof_owned_pieces_hide_in_the_close_cutaway_but_walls_stay() {
         stack,
         show_roofs,
         false,
-        90.
     ));
     assert!(roof_hidden(
         upstairs,
         ground_floor_only,
         stack,
-        show_roofs,
-        true,
-        90.
+        !show_roofs,
+        false,
     ));
 }
 
