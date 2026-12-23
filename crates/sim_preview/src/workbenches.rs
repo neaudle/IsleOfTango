@@ -15,6 +15,7 @@
 //! (`Sim::bench_waiting_on`).
 use std::f32::consts::{FRAC_PI_2, PI};
 
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use sim_core::{Act, Content, Id, Leg, Payload, Sim};
 
@@ -64,6 +65,11 @@ const SPECS: [Spec; 2] = [
 /// the rounds and carry routes `activity::station` walks.
 const STATION: Vec2 = Vec2::new(4.5, 0.);
 const STAND_Z: f32 = 1.3;
+pub(crate) const NEEDLE_COVE: &str = "bay-needle-cove-shed";
+
+pub(crate) fn stitching(d: &Content, pose: &Pose) -> bool {
+    pose.bench == Some(Trade::ShedNet) && d.rooms[pose.room].key == NEEDLE_COVE
+}
 
 fn station_x(trade: Trade) -> f32 {
     if trade == Trade::ShedNet {
@@ -245,7 +251,13 @@ pub fn haul_leg(d: &Content, pose: &Pose, leg: &Leg) -> Option<Leg> {
 /// convention, as `activity::station` returns it).
 pub fn stand(d: &Content, room: Id, trade: Trade) -> (Vec3, f64) {
     let r = &d.rooms[room];
-    let at = center(r) + facing(d, room) * Vec3::new(station_x(trade), 0., STAND_Z);
+    // The stitch rig reaches the tear from this offset on the frame's +Z face.
+    let offset = if r.key == NEEDLE_COVE {
+        Vec3::new(0.48, 0., 0.62)
+    } else {
+        Vec3::new(0., 0., STAND_Z)
+    };
+    let at = center(r) + facing(d, room) * (Vec3::X * station_x(trade) + offset);
     // Facing local -z is the room's yaw plus pi in the preview's frame.
     let face = d.yaw(room) as f32 + PI;
     (at, std::f64::consts::FRAC_PI_2 - face as f64)
@@ -379,6 +391,7 @@ const STEEL: u32 = 0x7d8a92;
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -391,7 +404,7 @@ pub fn build(
     let steel = paint(&mut materials, STEEL);
     for (key, trade) in SPECS.iter().map(|spec| (spec.room, spec.trade)).chain([
         ("kitt-boatshed", Trade::ShedNet),
-        ("bay-needle-cove-shed", Trade::ShedNet),
+        (NEEDLE_COVE, Trade::ShedNet),
     ]) {
         let Some(j) = d.rooms.iter().position(|r| r.key == key) else {
             continue;
@@ -417,6 +430,45 @@ pub fn build(
             .id();
         let station = Vec3::new(station_x(trade), 0., STATION.y);
         let stage = Vec3::new(STAGE.x, 0., STAGE.y);
+        if key == NEEDLE_COVE {
+            let path = "models/tango/workshop/needle_cove_net_frame.glb";
+            // The export keeps the timber and the net in separate meshes.
+            for (mesh, count, first_material, role) in
+                [(0, 12, 0, Role::Fixture), (1, 6, 12, Role::Handled)]
+            {
+                let piece = commands
+                    .spawn((
+                        Transform::from_translation(station),
+                        Visibility::Hidden,
+                        Piece {
+                            room: j,
+                            trade,
+                            role,
+                        },
+                        ChildOf(root),
+                    ))
+                    .id();
+                commands.entity(piece).with_children(|parent| {
+                    for primitive in 0..count {
+                        parent.spawn((
+                            Mesh3d(server.load(
+                                GltfAssetLabel::Primitive { mesh, primitive }.from_asset(path),
+                            )),
+                            MeshMaterial3d::<StandardMaterial>(
+                                server.load(
+                                    GltfAssetLabel::Material {
+                                        index: first_material + primitive,
+                                        is_scale_inverted: false,
+                                    }
+                                    .from_asset(path),
+                                ),
+                            ),
+                        ));
+                    }
+                });
+            }
+            continue;
+        }
         // Fixed timber and steel, there whenever the station is.
         let mut fixture = |size: Vec3, at: Vec3, m: &Handle<StandardMaterial>| {
             commands.spawn((

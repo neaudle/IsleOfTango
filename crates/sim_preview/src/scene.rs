@@ -2100,6 +2100,10 @@ pub fn spawn_residents(
                 design,
                 scale,
                 &dress,
+                design.key == "human"
+                    && d.rooms
+                        .get(p.job)
+                        .is_some_and(|room| room.key == crate::workbenches::NEEDLE_COVE),
             );
             cast_scales.0[p.id] = Some(scale);
             cast_scales.1[p.id] = design

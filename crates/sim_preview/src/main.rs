@@ -1384,6 +1384,7 @@ fn main() {
                     work_tools::hold,
                     work_tools::show_wear,
                     workbenches::show,
+                    cast::net_stitch::show,
                     workbenches::carry_loads,
                 )
                     .chain(),
@@ -4585,7 +4586,9 @@ fn animate(
         let dragon_seat = dragon.is_some()
             && !walking
             && (settle.is_some() || activity::seat(&feed, i).is_some());
+        let stitching = workbenches::stitching(d, a);
         let (pitch, h) = match a.act {
+            _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
             _ if a.swim.is_some() && !walking => (1.1, 0.45),
             _ if walk.1[i].running => (0.26, walk.1[i].flight()),
@@ -4619,7 +4622,9 @@ fn animate(
         let ferry = feed.fleet.passenger(i).is_some();
         tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
-        let mut lift = if ferry || salvaging || cast_machine || dragon.is_some() {
+        let mut lift = if stitching {
+            interior::FLOOR
+        } else if ferry || salvaging || cast_machine || dragon.is_some() {
             0.
         } else {
             0.19

@@ -6,6 +6,7 @@
 //! and tail. A resident whose design has no file on disk, or who has no
 //! design, keeps the block figure from `figure.rs`.
 pub(crate) mod dragon;
+pub(crate) mod net_stitch;
 
 use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
@@ -211,6 +212,7 @@ pub(crate) fn spawn(
     design: &'static Design,
     scale: f32,
     dress: &Dress,
+    stitch: bool,
 ) -> (Entity, Entity, Option<Entity>) {
     let mut right_arm = Entity::PLACEHOLDER;
     let mut left_arm = None;
@@ -266,11 +268,14 @@ pub(crate) fn spawn(
                 let pivot = Vec3::from_array(piece.pivot);
                 let meshes = |parent: &mut ChildSpawnerCommands, at: Vec3| {
                     for (mesh, material) in prims {
-                        parent.spawn((
+                        let mut entity = parent.spawn((
                             Mesh3d(mesh.clone()),
                             MeshMaterial3d(material.clone()),
                             Transform::from_translation(at),
                         ));
+                        if stitch {
+                            entity.insert(net_stitch::RigidMesh(id));
+                        }
                     }
                 };
                 match piece.role {
@@ -342,6 +347,9 @@ pub(crate) fn spawn(
             }
         })
         .id();
+    if stitch {
+        net_stitch::spawn(commands, server, root, id, dress);
+    }
     (root, right_arm, left_arm)
 }
 
