@@ -33,6 +33,7 @@ impl RoadRide {
             ("reach-hill-path", Atv),
             ("reach-airstrip", Motorcycle),
             ("bay-pier-walk", Atv),
+            ("light-yard", Atv),
             ("alder-road-yard", Atv),
         ]
         .into_iter()
