@@ -406,11 +406,12 @@ mod tests {
         };
         for step in first_step + 1..=days * 8 {
             sim.advance(step * 180);
+            let first_new = sim.s.events.partition_point(|e| e.id <= seen);
             found.extend(
                 sim.s
                     .events
-                    .iter()
-                    .filter(|e| e.id > seen && kinds.contains(&e.kind.as_str()))
+                    .range(first_new..)
+                    .filter(|e| kinds.contains(&e.kind.as_str()))
                     .cloned(),
             );
             seen = sim.s.stats.events;

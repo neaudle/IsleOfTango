@@ -28,20 +28,15 @@ fn until(
     while sim.s.clock.now < limit {
         let next = sim.s.clock.queue.first().unwrap().0;
         sim.advance(next.clamp(sim.s.clock.now + 1, limit));
-        let new: Vec<Event> = sim
-            .s
-            .events
-            .iter()
-            .filter(|e| e.id > last && e.actor == i)
-            .cloned()
-            .collect();
+        let first_new = sim.s.events.partition_point(|e| e.id <= last);
+        let new = sim.s.events.range(first_new..).filter(|e| e.actor == i);
         last = sim.s.stats.events;
         for e in new {
             if matches!(e.system.as_str(), "greenhouse" | "chore" | "items") {
                 trace.push(e.detail.clone());
             }
-            if want(sim, &e) {
-                return e;
+            if want(sim, e) {
+                return e.clone();
             }
         }
     }
@@ -376,10 +371,13 @@ fn ordinary_home_gardens_use_household_stock_and_resume() {
     let mut cuts = BTreeMap::new();
     let mut bowls = BTreeMap::new();
     let mut suppers = BTreeMap::new();
+    let mut seen = 0;
     for minute in (4 * 1440..=18 * 1440).step_by(60) {
         sim.advance(minute);
         resumed.advance(minute);
-        for event in &sim.s.events {
+        // The cut, bowl and supper checks only depend on earlier events.
+        let first_new = sim.s.events.partition_point(|e| e.id <= seen);
+        for event in sim.s.events.range(first_new..) {
             if event.system == "greenhouse"
                 && event.kind == "harvested"
                 && matches!(
@@ -407,6 +405,7 @@ fn ordinary_home_gardens_use_household_stock_and_resume() {
                     .or_insert((event.actor, event.time));
             }
         }
+        seen = sim.s.stats.events;
     }
     assert_eq!(resumed.s.beds, sim.s.beds);
     assert_eq!(resumed.s.container_inventory, sim.s.container_inventory);
