@@ -1470,7 +1470,7 @@ impl Sim {
                 why: None,
             },
         );
-        self.edit(i).plan = None;
+        self.end_walk_leg(i);
         true
     }
 

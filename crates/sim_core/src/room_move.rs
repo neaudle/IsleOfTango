@@ -244,7 +244,7 @@ impl Sim {
             },
         );
         // Recheck the claim or the advice meeting after each leg.
-        self.edit(i).plan = None;
+        self.end_walk_leg(i);
     }
 
     fn continue_room_move(&mut self, c: RoomClaim) {

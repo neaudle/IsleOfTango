@@ -1,5 +1,27 @@
 # Game integration triage
 
+## Integration at `699376aa8bab`
+
+The batch reported 29 failures. Twenty were already open at `dadc4cf35836`
+and stay with the owners in the section below. Nine failures were new:
+
+| Crate / target | Exact test | Cause and state |
+| --- | --- | --- |
+| sim_preview / bin:sim_preview | `args::tests::preview_args_help_names_every_flag_the_sources_read` | The overview gait capture added `--sequence-overview` and `--sequence-resident` without `--help` lines. Both are now listed. |
+| sim_core / lib | `surge::tests::jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner`, `surge::tests::spindle_lifts_the_ramp_or_the_fitter_uses_the_shore_jack` | Restore rejected `invalid crowd wait for resident 45`. Stop-by-stop walks cleared the plan after a leg that began by giving way to a rider, leaving a saved crowd wait with no plan. Personal bikes and ATVs made these yields common. `end_walk_leg` now keeps the plan only for that yielded leg (surge, room move, potluck, range mount). Pending exact-commit replay. |
+| sim_core / lib | `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | Cart never hauled basalt within seven days. Not yet traced. |
+| sim_core / lib | `greenhouse::tests::hydroponic_bed_to_meal` | Greens credited 0 times, expected 2. Not yet traced. |
+| sim_core / lib | `production::tests::bay_specialty_shops_ordinary_week` | No bakery meal for Lin. The Market sale and forge repair still happen. Not yet traced. |
+| sim_core / lib | `supply::tests::freight_supper_scene_runs_each_arm_to_its_own_dish` | Salt reached Sill House at m8044 but nothing was cooked. Not yet traced. |
+| sim_preview / bin:sim_preview | `hydroponics::bed_to_dinner_presets_read_live_stock` | Salad stage not reached. Likely shares the greenhouse cause. |
+| sim_preview / bin:sim_preview | `panel::seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner` | No witnessed return by day 60, matching the CLI spectacles row below. |
+
+The untraced rows first appear after the personal-vehicle landing
+(`eb4e5490`). That landing changed seed-42 rider timing, road yields and
+refuelling stops. Replay each row on its parent `6bbed4ec`, then compare
+the first differing meal, cook or haul event (minute, actor, room, item)
+before changing any assertion.
+
 ## Validation handoff for the fixture repairs at `831b0bf77baf`
 
 The scheduled integration ledger had no result for this candidate when

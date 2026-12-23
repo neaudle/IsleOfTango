@@ -184,6 +184,15 @@ impl Sim {
         true
     }
 
+    /// End one leg of a stop-by-stop walk so its owner rechecks at the next
+    /// stop. A leg that opened by giving way keeps its plan: the roadside
+    /// wait still owes that step, and a saved wait without one cannot reload.
+    pub(crate) fn end_walk_leg(&mut self, i: Id) {
+        if self.get(i).crowd_wait.is_none() {
+            self.edit(i).plan = None;
+        }
+    }
+
     pub(crate) fn continue_crowd_wait(&mut self, i: Id) -> bool {
         if self.get(i).crowd_wait.is_none() {
             return false;

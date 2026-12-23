@@ -1455,7 +1455,7 @@ impl Sim {
             },
         );
         // Recheck the apron and the cargo at every stop.
-        self.edit(i).plan = None;
+        self.end_walk_leg(i);
     }
 }
 

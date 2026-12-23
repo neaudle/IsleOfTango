@@ -167,7 +167,9 @@ Capture flags (save a PNG under target/ and exit):
     --behind                 with --close, look from behind the resident
     --sequence               save frames of the captured resident (target/seq-NNN.png)
     --sequence-dir DIR       save sequence frames in DIR (default target)
-    --sequence-speed N       use N× speed for that capture (default 20)
+    --sequence-overview      with --sequence, keep one walker centred in the overview camera
+    --sequence-resident N    with --sequence-overview, follow resident N instead of the longest walk
+    --sequence-speed N       use N× speed for that capture (default 20, overview 1)
     --sequence-step N        save every N frames (default 12)
     --sequence-last-frame N  stop saving at frame N (20–3600, default 120)
   --capture-hall-yard-tools pair|later  find active yard duties in the seed (target/resident.png)
