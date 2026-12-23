@@ -22,7 +22,11 @@ pub(super) const FAMILY_NAMES: [&str; 49] = [
 ];
 impl Content {
     pub(super) fn add_civilian_households(&mut self, seed: u64, ground: &Ground) {
-        assert_eq!(self.people.len(), VILLAGE);
+        assert_eq!(
+            self.people.len(),
+            VILLAGE,
+            "The authored resident count must match VILLAGE. Update VILLAGE when adding or removing authored residents."
+        );
         // Draw from the same authored catalog the leisure scheduler resolves.
         // The old shorthand list included names with no matching activity, so
         // some generated residents had a hobby in their profile but no pastime.
