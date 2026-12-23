@@ -1,9 +1,8 @@
 //! What a resident's hands are doing, and where they stand to do it.
 //!
 //! Everything here is read from the kernel's published poses: the act, the
-//! room, the room's trade and the resident's pastime. Nothing is stored or
-//! decided in the preview, so two viewers of the same minute see the same
-//! scene. Workers stand at the room's bench or counter, facing it, in a stable
+//! room, the room's trade and the resident's pastime. Preview keeps furniture claims in occupancy.
+//! Workers stand at the room's bench or counter, facing it, in a stable
 //! order by resident ID, instead of drifting around the room's anchor.
 use crate::{bridge::*, scene::center};
 use bevy::prelude::*;
@@ -1055,7 +1054,7 @@ pub fn at_table(d: &Content, a: &Pose) -> bool {
 
 /// Whether the resident is at home doing something done sitting at the
 /// household table: a seated pastime, or a meal eaten at home.
-fn seated_pastime(d: &Content, a: &Pose) -> bool {
+pub(crate) fn seated_pastime(d: &Content, a: &Pose) -> bool {
     d.is_home(a.room)
         && match a.act {
             Act::Eat => true,
@@ -1101,16 +1100,8 @@ pub fn implement_transform(kind: Kind) -> Transform {
 /// seated pastime or a home meal keeps them there. `goods::home_plates` sets
 /// a meal's dish in front of the same stool.
 pub fn home_stool(feed: &Feed, i: usize) -> Option<usize> {
-    let (d, poses) = (&feed.data, &feed.view.poses);
-    let a = &poses[i];
-    if !seated_pastime(d, a) {
-        return None;
-    }
-    let rank = poses[..i]
-        .iter()
-        .filter(|b| b.room == a.room && seated_pastime(d, b))
-        .count();
-    Some(rank % STOOLS.len())
+    let claim = feed.view.poses[i].activity_spot?;
+    (claim.kind == crate::occupancy::ActivityKind::Stool).then_some(claim.slot)
 }
 
 /// A stool at the household table, turned to face it, for a seated pastime.
@@ -1148,86 +1139,6 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(spot.x, 0., spot.y);
     let facing = yaw + (-offset.x).atan2(-offset.y);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
-}
-
-fn in_wash_house(d: &Content, a: &Pose) -> bool {
-    d.rooms[a.room].key == "kitt-wash-house" && matches!(a.act, Act::Rest | Act::Wait)
-}
-
-/// A bather sits in one of the wash-house tubs; one waiting for a tub sits
-/// on the bench by the door.
-pub fn tub(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
-    let (d, poses) = (&feed.data, &feed.view.poses);
-    let a = &poses[i];
-    if !in_wash_house(d, a) {
-        return None;
-    }
-    let rank = poses[..i]
-        .iter()
-        .filter(|b| b.room == a.room && b.act == a.act && in_wash_house(d, b))
-        .count();
-    let r = &d.rooms[a.room];
-    let size = Vec2::new(r.width as f32, r.depth as f32);
-    let spot = if a.act == Act::Rest {
-        let tubs = crate::furniture::wash_tubs(size);
-        tubs[rank % tubs.len()]
-    } else {
-        crate::furniture::wash_bench(size) + Vec2::new(rank as f32 * 1.1 - 0.5, -0.2)
-    };
-    let yaw = d.yaw(a.room) as f32;
-    let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(spot.x, 0., spot.y);
-    let facing = if a.act == Act::Rest {
-        yaw
-    } else {
-        yaw + std::f32::consts::PI
-    };
-    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
-}
-
-fn shore_pastime(d: &Content, a: &Pose) -> bool {
-    a.act == Act::Personal
-        && a.hobby.is_some_and(|h| {
-            let h = d.hobby(h);
-            !h.indoor && h.domain == "sea"
-        })
-}
-
-/// Fishing, rowing, sailing and swimming are done at the water: the resident
-/// stands on the land edge of the town's shore, facing the sea, in a line by
-/// resident order, instead of on the street the pastime's venue names.
-pub fn shore(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
-    let (d, poses) = (&feed.data, &feed.view.poses);
-    let a = &poses[i];
-    if !shore_pastime(d, a) {
-        return None;
-    }
-    // A coast the content names is a room of its own: people stand in it.
-    if d.settlements
-        .iter()
-        .any(|t| t.shore.as_ref() == Some(&d.rooms[a.room].key))
-    {
-        return None;
-    }
-    let town = &d.rooms[a.room].town;
-    let rank = poses[..i]
-        .iter()
-        .filter(|b| shore_pastime(d, b) && d.rooms[b.room].town == *town)
-        .count();
-    let anchor = d.anchor(a.room);
-    let z = anchor[1] + (rank as f64 - 2.) * 3.4;
-    // Walk west from the room to where the ground meets the water.
-    let mut x = anchor[0];
-    while x > anchor[0] - 600. && feed.ground.kernel.height(x, z) > -0.3 {
-        x -= 2.;
-    }
-    let x = x + 6.;
-    let at = Vec3::new(
-        x as f32,
-        feed.ground.kernel.height(x, z).max(0.) as f32,
-        z as f32,
-    );
-    // Facing west, toward the water.
-    Some((at, std::f64::consts::PI))
 }
 
 #[cfg(test)]

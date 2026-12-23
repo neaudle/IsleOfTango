@@ -49,6 +49,7 @@ pub struct Pose {
     /// Where Preview draws this standing resident. Actual seats and room
     /// capacity still belong to the simulation.
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
+    pub activity_spot: Option<crate::occupancy::ActivitySpot>,
     pub potluck_place: Option<usize>,
     pub visitor_story: Option<(Id, Id, usize)>,
     pub visitor_story_walk: Option<Id>,
@@ -977,6 +978,7 @@ impl Frame {
                         && a.crowd_wait
                             .is_some_and(|wait| d.ferry_between(a.room, wait.next).is_some()),
                     spot: None,
+                    activity_spot: None,
                     potluck_place: s.potluck_place(p.id),
                     visitor_story: s.visitor_story_place(p.id),
                     visitor_story_walk: a

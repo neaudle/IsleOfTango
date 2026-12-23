@@ -1,4 +1,4 @@
-//! Give each standing resident their own spot in the drawing.
+//! Give residents distinct places in the drawing.
 //!
 //! The simulation already assigns dining seats and limits room capacity.
 //! Preview gives spots only to people without their own place to stand or
@@ -34,8 +34,157 @@ pub fn stands(a: &Pose) -> bool {
         && a.voyage.is_none()
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum ActivityKind {
+    Stool,
+    Tub,
+    Shore,
+    LegacyShore,
+    Circle,
+    Waiting,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ActivitySpot {
+    pub kind: ActivityKind,
+    pub slot: usize,
+    pub at: Vec3,
+    pub heading: f64,
+}
+
+type ActivityGroup = (Id, ActivityKind);
+
+fn activity_group(d: &Content, a: &Pose) -> Option<ActivityGroup> {
+    use ActivityKind::*;
+    if !stands(a) || a.hall_chair.is_some() || a.stove_rest {
+        return None;
+    }
+    let room = &d.rooms[a.room];
+    let kind = if crate::activity::seated_pastime(d, a) {
+        Stool
+    } else if room.key == "kitt-wash-house" && matches!(a.act, Act::Rest | Act::Wait) {
+        Tub
+    } else if a.act == Act::Personal && a.hobby.is_some() {
+        if a.swim.is_some() {
+            return None;
+        }
+        let h = d.hobby(a.hobby?);
+        if h.domain == "sea" && !h.indoor {
+            if let Some(town) = d.settlements.iter().find(|t| t.key == room.town) {
+                if town.shore.as_ref() == Some(&room.key) {
+                    return Some((a.room, Shore));
+                }
+                if let Some(center) = d.rooms.iter().position(|r| r.key == town.center) {
+                    return Some((center, LegacyShore));
+                }
+            }
+            LegacyShore
+        } else if room.key != HALL_YARD {
+            Circle
+        } else {
+            return None;
+        }
+    } else {
+        return None;
+    };
+    Some((a.room, kind))
+}
+
+pub fn waiting_for_activity(d: &Content, a: &Pose) -> bool {
+    a.activity_spot
+        .is_some_and(|spot| spot.kind == ActivityKind::Waiting)
+        || (a.activity_spot.is_none()
+            && activity_group(d, a)
+                .is_some_and(|(_, kind)| matches!(kind, ActivityKind::Stool | ActivityKind::Tub)))
+}
+
+/// Fixed local positions and the direction each person faces.
+fn fixture_points(d: &Content, room: Id, kind: ActivityKind) -> Vec<(Vec2, Vec2)> {
+    let r = &d.rooms[room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    match kind {
+        ActivityKind::Stool => {
+            let table = crate::furniture::home_table(size);
+            crate::activity::STOOLS
+                .into_iter()
+                .map(|(x, z)| {
+                    let offset = Vec2::new(x, z);
+                    (table + offset, -offset)
+                })
+                .collect()
+        }
+        ActivityKind::Tub => crate::furniture::wash_tubs(size)
+            .into_iter()
+            .map(|at| (at, Vec2::Y))
+            .collect(),
+        ActivityKind::Circle => {
+            let (x, z) = anchor_local(d, room);
+            let center = Vec2::new(x as f32, z as f32);
+            let radius = if r.outdoor || r.building == "outside" {
+                4.
+            } else {
+                2.8
+            };
+            (0..12)
+                .map(|k| {
+                    let angle = k as f32 * std::f32::consts::TAU / 12.;
+                    let offset = Vec2::from_angle(angle) * radius;
+                    (center + offset, -offset)
+                })
+                .filter(|(p, _)| {
+                    clear(d, room, p.x.into(), p.y.into())
+                        && clear_fixtures(d, room, *p)
+                        && (!(d.is_home(room) || r.key == "kitt-wash-house")
+                            || waiting_points(d, room)
+                                .iter()
+                                .all(|at| p.distance(*at) >= 0.8))
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn clear_fixtures(d: &Content, room: Id, p: Vec2) -> bool {
+    let r = &d.rooms[room];
+    if d.is_home(room) {
+        let table = crate::furniture::home_table(Vec2::new(r.width as f32, r.depth as f32));
+        let delta = (p - table).abs();
+        if delta.x < 3. && delta.y < 2.4 {
+            return false;
+        }
+    }
+    r.key != "kitt-wash-house"
+        || fixture_points(d, room, ActivityKind::Tub)
+            .iter()
+            .all(|(at, _)| p.distance(*at) >= 1.5)
+}
+
+fn waiting_points(d: &Content, room: Id) -> Vec<Vec2> {
+    let r = &d.rooms[room];
+    let x = -r.width / 2. + 1.1;
+    let bench = crate::furniture::wash_bench(Vec2::new(r.width as f32, r.depth as f32));
+    let bench_places = [-0.55, 0.55].into_iter().filter_map(|offset| {
+        (r.key == "kitt-wash-house").then_some(bench + Vec2::new(offset, -0.2))
+    });
+    bench_places
+        .chain(
+            (0..6).map(|k| Vec2::new(x as f32, (r.depth / 2. - 1.7 - f64::from(k) * 1.15) as f32)),
+        )
+        .filter(|&p| clear(d, room, p.x.into(), p.y.into()) && clear_fixtures(d, room, p))
+        .collect()
+}
+
+#[derive(Default)]
+struct ActivityClaims {
+    /// Arrival order is kept even while someone waits for a fixture.
+    people: Vec<(Id, Option<usize>)>,
+    waiting: HashMap<Id, usize>,
+}
+
 #[derive(Default)]
 pub struct Claims {
+    activities: HashMap<ActivityGroup, ActivityClaims>,
     /// Resident → (room, spot index, yard downtime).
     held: HashMap<Id, (Id, usize, bool)>,
     /// Room → spot indices in use.
@@ -48,6 +197,7 @@ impl Claims {
     /// Update who stands where. Keep existing spots, free the spots of
     /// people who left, then give arrivals the first free spots in ID order.
     pub fn assign(&mut self, d: &Content, poses: &mut [Pose]) {
+        self.assign_activities(d, poses);
         // Release first, so a spot freed this frame can be reused at once.
         let stale: Vec<Id> = self
             .held
@@ -56,6 +206,7 @@ impl Claims {
                 d.people.get(i).is_none_or(|p| !p.is_active())
                     || poses.get(i).is_none_or(|a| {
                         !stands(a)
+                            || a.activity_spot.is_some()
                             || a.room != room
                             || (d.rooms[room].key == HALL_YARD
                                 && downtime != hall_yard_downtime(a.act))
@@ -77,6 +228,7 @@ impl Claims {
             if d.people[i].is_active()
                 && (d.people[i].born_at.is_none() || a.act != Act::Sleep)
                 && stands(a)
+                && a.activity_spot.is_none()
                 && !self.held.contains_key(&i)
             {
                 arrivals.entry(a.room).or_default().push(i);
@@ -155,6 +307,121 @@ impl Claims {
             for (rank, &(room, _, i)) in line.iter().enumerate() {
                 let (x, y) = counter_spot(d, room, rank);
                 poses[i].spot = Some((rank, to_world(d, room, x, y)));
+            }
+        }
+    }
+
+    fn assign_activities(&mut self, d: &Content, poses: &mut [Pose]) {
+        let groups: Vec<_> = poses
+            .iter_mut()
+            .enumerate()
+            .map(|(i, a)| {
+                a.activity_spot = None;
+                d.people[i]
+                    .is_active()
+                    .then(|| activity_group(d, a))
+                    .flatten()
+            })
+            .collect();
+        self.activities.retain(|group, claims| {
+            claims
+                .people
+                .retain(|&(i, _)| groups.get(i) == Some(&Some(*group)));
+            claims
+                .waiting
+                .retain(|&i, _| groups.get(i) == Some(&Some(*group)));
+            !claims.people.is_empty()
+        });
+        for (i, group) in groups.into_iter().enumerate() {
+            if let Some(group) = group {
+                let claims = self.activities.entry(group).or_default();
+                if !claims.people.iter().any(|&(owner, _)| owner == i) {
+                    claims.people.push((i, None));
+                }
+            }
+        }
+        for (&(room, kind), claims) in &mut self.activities {
+            let points = fixture_points(d, room, kind);
+            let capacity = match kind {
+                ActivityKind::Shore | ActivityKind::LegacyShore => {
+                    claims.people.len()
+                        + claims
+                            .people
+                            .iter()
+                            .filter_map(|&(_, slot)| slot)
+                            .max()
+                            .unwrap_or(0)
+                }
+                _ => points.len(),
+            };
+            if kind == ActivityKind::Tub {
+                for (i, slot) in &mut claims.people {
+                    if poses[*i].act == Act::Wait {
+                        *slot = None;
+                    }
+                }
+            }
+            let used: BTreeSet<_> = claims.people.iter().filter_map(|&(_, slot)| slot).collect();
+            let mut free = (0..capacity).filter(|k| !used.contains(k));
+            for (i, slot) in &mut claims.people {
+                if kind == ActivityKind::Tub && poses[*i].act == Act::Wait {
+                    continue;
+                }
+                let Some(k) = slot.or_else(|| free.next()) else {
+                    continue;
+                };
+                *slot = Some(k);
+                let (at, heading) =
+                    if matches!(kind, ActivityKind::Shore | ActivityKind::LegacyShore) {
+                        let [x, y, z] = d.anchor(room);
+                        let step = k.div_ceil(2) as f32 * if k % 2 == 0 { -3.4 } else { 3.4 };
+                        (
+                            Vec3::new(x as f32, z as f32, y as f32 + step),
+                            std::f64::consts::PI,
+                        )
+                    } else {
+                        let (p, facing) = points[k];
+                        (
+                            to_world(d, room, p.x.into(), p.y.into()),
+                            std::f64::consts::FRAC_PI_2
+                                - d.yaw(room)
+                                - f64::from(facing.x.atan2(facing.y)),
+                        )
+                    };
+                poses[*i].activity_spot = Some(ActivitySpot {
+                    kind,
+                    slot: k,
+                    at,
+                    heading,
+                });
+            }
+            if matches!(kind, ActivityKind::Stool | ActivityKind::Tub) {
+                let line = waiting_points(d, room);
+                claims
+                    .waiting
+                    .retain(|&i, _| poses[i].activity_spot.is_none());
+                let mut used: BTreeSet<_> = claims.waiting.values().copied().collect();
+                for &(i, slot) in &claims.people {
+                    if slot.is_some() {
+                        continue;
+                    }
+                    let k = claims
+                        .waiting
+                        .get(&i)
+                        .copied()
+                        .or_else(|| (0..line.len()).find(|k| !used.contains(k)));
+                    if let Some(k) = k {
+                        used.insert(k);
+                        claims.waiting.insert(i, k);
+                        let p = line[k];
+                        poses[i].activity_spot = Some(ActivitySpot {
+                            kind: ActivityKind::Waiting,
+                            slot: k,
+                            at: to_world(d, room, p.x.into(), p.y.into()),
+                            heading: -d.yaw(room),
+                        });
+                    }
+                }
             }
         }
     }
@@ -279,6 +546,15 @@ pub fn build_yard_tables(
 
 fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
     let r = &d.rooms[room];
+    if d.settlements
+        .iter()
+        .any(|town| town.shore.as_ref() == Some(&r.key))
+    {
+        let at = to_world(d, room, x, y);
+        if (f64::from(at.x) - d.anchor(room)[0]).abs() < 0.8 {
+            return false;
+        }
+    }
     if r.key == HALL_YARD {
         // Keep the approach and the furnished bays clear of overflow.
         return x.abs() > 5.5
@@ -345,10 +621,27 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
             });
         }
     }
+    let circle = if r.key == HALL_YARD {
+        Vec::new()
+    } else {
+        fixture_points(d, room, ActivityKind::Circle)
+    };
+    let line = if d.is_home(room) || r.key == "kitt-wash-house" {
+        waiting_points(d, room)
+    } else {
+        Vec::new()
+    };
     (0..SEARCH * 4)
         .map(|n| spiral(d, room, n))
         .filter(|&(x, y)| {
             clear(d, room, x, y)
+                && clear_fixtures(d, room, Vec2::new(x as f32, y as f32))
+                && circle
+                    .iter()
+                    .all(|(at, _)| at.distance(Vec2::new(x as f32, y as f32)) >= 0.8)
+                && line
+                    .iter()
+                    .all(|at| at.distance(Vec2::new(x as f32, y as f32)) >= 0.8)
                 && y > stockroom
                 && !furniture.iter().any(|&(at, half)| {
                     let delta = (at - Vec2::new(x as f32, y as f32)).abs();
@@ -364,6 +657,77 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
 mod tests {
     use super::*;
     use sim_core::{Sim, VILLAGE};
+
+    #[test]
+    fn activity_claims_keep_neighbours_still_and_serve_the_existing_line_first() {
+        let sim = Sim::new(42, sim_core::ISLAND);
+        let d = &sim.state().data;
+        let mut frame = crate::bridge::Frame::read(&sim, 0);
+        let people: Vec<_> = (0..d.people.len())
+            .filter(|&i| d.people[i].is_active())
+            .take(6)
+            .collect();
+        let home = d.people[people[0]].home;
+        let wash = d
+            .rooms
+            .iter()
+            .position(|r| r.key == "kitt-wash-house")
+            .unwrap();
+        for (room, act, capacity) in [(home, Act::Eat, 4), (wash, Act::Rest, 2)] {
+            let mut claims = Claims::default();
+            for a in &mut frame.poses {
+                a.act = Act::Travel;
+            }
+            for &i in &people[1..] {
+                let a = &mut frame.poses[i];
+                a.room = room;
+                a.act = act;
+                a.seat = None;
+                a.hall_chair = None;
+                a.stove_rest = false;
+                a.counter_joined = None;
+                a.potluck_place = None;
+                a.voyage = None;
+            }
+            claims.assign(d, &mut frame.poses);
+            let position = |a: &Pose| {
+                a.activity_spot
+                    .map(|s| s.at)
+                    .or_else(|| a.spot.map(|(_, p)| p))
+                    .unwrap()
+            };
+            let before: Vec<_> = people[1..]
+                .iter()
+                .map(|&i| position(&frame.poses[i]))
+                .collect();
+            for (k, point) in before.iter().enumerate() {
+                assert!(
+                    before[..k]
+                        .iter()
+                        .all(|other| point.distance(*other) >= 0.6)
+                );
+            }
+            let new = people[0];
+            let a = &mut frame.poses[new];
+            a.room = room;
+            a.act = act;
+            a.seat = None;
+            a.hall_chair = None;
+            a.stove_rest = false;
+            a.counter_joined = None;
+            a.potluck_place = None;
+            a.voyage = None;
+            frame.poses[people[1]].act = Act::Travel;
+            claims.assign(d, &mut frame.poses);
+            assert_eq!(position(&frame.poses[people[capacity + 1]]), before[0]);
+            assert!(waiting_for_activity(d, &frame.poses[new]));
+            for (k, &i) in people[1..].iter().enumerate().skip(1) {
+                if k != capacity {
+                    assert_eq!(position(&frame.poses[i]), before[k]);
+                }
+            }
+        }
+    }
 
     #[test]
     fn hall_yard_tables_fill_in_order_and_overflow_keeps_unique_spots() {

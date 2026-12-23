@@ -299,7 +299,7 @@ pub fn clinic_chair(slot: usize) -> Vec2 {
     Vec2::new(-8., 1. + slot as f32 * 4.)
 }
 
-/// The wash-house tubs, in the room's frame; bathers sit in them in order.
+/// The wash-house tubs in the room's frame.
 pub fn wash_tubs(size: Vec2) -> [Vec2; 2] {
     [
         Vec2::new(-size.x * 0.22, -size.y * 0.12),

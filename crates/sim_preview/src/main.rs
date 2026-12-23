@@ -4307,10 +4307,21 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
     }
-    if let Some((at, h)) = activity::seat(feed, i)
-        .or_else(|| activity::shore(feed, i))
-        .or_else(|| activity::tub(feed, i))
-    {
+    if let Some(claim) = a.activity_spot {
+        let mut at = claim.at;
+        if claim.kind == occupancy::ActivityKind::LegacyShore {
+            let edge = at.x - 600.;
+            while at.x > edge && feed.ground.kernel.height(at.x as f64, at.z as f64) > -0.3 {
+                at.x -= 2.;
+            }
+            at.x += 6.;
+            at = ground_walker(feed, at);
+        } else if d.rooms[a.room].outdoor || d.rooms[a.room].building == "outside" {
+            at = ground_walker(feed, at);
+        }
+        return (at, Some(claim.heading), false);
+    }
+    if let Some((at, h)) = activity::seat(feed, i) {
         return (at, Some(h), false);
     }
     if a.act == Act::Sleep
@@ -4384,24 +4395,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         }
         let t = i.min(j) as f32 * 1.13;
         return (lead + Vec3::new(t.cos(), 0., t.sin()) * 0.75, None, false);
-    }
-    // Pastimes shared in one room form a ring around its anchor, everyone
-    // turned to the middle, as dancers and listeners do.
-    let sharing = |b: &Pose| b.act == Act::Personal && b.hobby.is_some() && b.room == a.room;
-    if sharing(a) {
-        let crowd: Vec<usize> = (0..f.poses.len())
-            .filter(|&k| sharing(&f.poses[k]))
-            .collect();
-        if crowd.len() > 2 {
-            let n = crowd.iter().position(|&k| k == i).unwrap_or(0);
-            let r = &d.rooms[a.room];
-            let outside = r.building == "outside";
-            let radius = (1.6 + crowd.len() as f32 * 0.34).min(if outside { 7. } else { 4.5 });
-            let th = n as f32 / crowd.len() as f32 * std::f32::consts::TAU;
-            let at = world(d.anchor(a.room)) + Vec3::new(th.cos(), 0., th.sin()) * radius;
-            let psi = (-th.cos()).atan2(-th.sin());
-            return (at, Some(std::f64::consts::FRAC_PI_2 - psi as f64), false);
-        }
     }
     (spot(i), None, false)
 }
@@ -4612,6 +4605,7 @@ fn animate(
             }
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             Act::Eat if a.potluck_place.is_some() => (0.06, 0.),
+            _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
             Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
