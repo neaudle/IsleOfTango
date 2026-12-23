@@ -78,7 +78,7 @@ const ALLOWED_FLAGS: [(&str, usize); 6] = [
 
 /// Every command name, so an unknown one gets its own error rather than a
 /// parse failure.
-pub const COMMANDS: [&str; 31] = [
+pub const COMMANDS: [&str; 33] = [
     "play-stories",
     "next-story",
     "stay",
@@ -86,6 +86,8 @@ pub const COMMANDS: [&str; 31] = [
     "routines",
     "find",
     "inspect",
+    "embody",
+    "leave-embodiment",
     "locate",
     "follow",
     "unfollow",
@@ -248,6 +250,10 @@ pub enum Command {
     Inspect {
         target: String,
     },
+    Embody {
+        target: String,
+    },
+    LeaveEmbodiment,
     Locate {
         target: String,
     },
@@ -420,6 +426,7 @@ fn check(command: &Command) -> Result<(), String> {
     match command {
         Command::Find { query: t }
         | Command::Inspect { target: t }
+        | Command::Embody { target: t }
         | Command::Locate { target: t }
         | Command::Follow { target: t }
         | Command::StageFrame { target: t }
@@ -641,6 +648,8 @@ fn name(command: &Command) -> &'static str {
         Command::Routines => "routines",
         Command::Find { .. } => "find",
         Command::Inspect { .. } => "inspect",
+        Command::Embody { .. } => "embody",
+        Command::LeaveEmbodiment => "leave-embodiment",
         Command::Locate { .. } => "locate",
         Command::Follow { .. } => "follow",
         Command::Unfollow => "unfollow",
@@ -840,7 +849,7 @@ fn state(
         u32::MAX => json!("max"),
         n => json!(n),
     };
-    let camera = match (staged, link.flying) {
+    let camera = match (staged, link.flying.filter(|_| v.embodiment.is_none())) {
         (None, Some(pose)) => {
             let mut replay = vec![
                 feed.seed.to_string(),
@@ -883,6 +892,10 @@ fn state(
         "view": format!("view:{}", link.view),
         "camera": camera,
         "following": v.follow.then(|| format!("resident:{}", v.selected)),
+        "embodied": v.embodiment.as_ref().map(|active| match active.subject {
+            crate::spirit::Subject::Resident(id) => format!("resident:{id}"),
+            crate::spirit::Subject::Generator => "generator".to_owned(),
+        }),
         "selected": resident_brief(feed, v.selected),
         "room": v.room.map(|r| json!({"id": format!("place:{r}"), "name": feed.data.rooms[r].name})),
         "panels": {
@@ -1233,6 +1246,31 @@ fn run(
             let t = resolve(feed, target)?;
             navigation::go(v, feed, watch, Destination::Inspect(t), Source::Scene);
             Ok(json!({"target": target_id(t)}))
+        }
+        Command::Embody { target } => {
+            use crate::spirit::Subject;
+            if staged.is_some() {
+                return Err("Return to the ordinary camera first".into());
+            }
+            let subject = if target == "generator" {
+                Subject::Generator
+            } else if let Target::Resident(id) = resolve(feed, target)? {
+                Subject::Resident(id)
+            } else {
+                return Err("Choose the generator or a resident".into());
+            };
+            if !navigation::embody(v, feed, watch, subject) {
+                return Err(
+                    "Leave the current perspective or choose a subject on the island".into(),
+                );
+            }
+            Ok(json!({"target": target_id(subject.inspector(feed))}))
+        }
+        Command::LeaveEmbodiment => {
+            if !navigation::leave(v, feed, watch) {
+                return Err("There is no embodiment to leave".into());
+            }
+            Ok(Value::Null)
         }
         Command::Locate { target } => {
             let t = resolve(feed, target)?;

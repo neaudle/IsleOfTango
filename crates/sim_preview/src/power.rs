@@ -7,7 +7,11 @@ use crate::{
     style::raw,
     terrain::surface,
 };
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{
+    light::NotShadowCaster,
+    math::bounding::{Aabb3d, RayCast3d},
+    prelude::*,
+};
 use sim_core::power::{self, Grid, SITE, WORKSHOP};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +72,18 @@ pub(crate) fn room_label(feed: &Feed, room: usize, state: ServiceState) -> &'sta
     }
 }
 
+pub(crate) const HOUSING_HEIGHT: f32 = 2.2;
+const HOUSING_SIZE: Vec3 = Vec3::new(7., 3.4, 4.2);
+
+pub(crate) fn hits_housing(feed: &Feed, ray: Ray3d) -> bool {
+    plant(feed).is_some_and(|base| {
+        let housing = Aabb3d::new(base + Vec3::Y * HOUSING_HEIGHT, HOUSING_SIZE / 2.);
+        RayCast3d::from_ray(ray, 180.)
+            .aabb_intersection_at(&housing)
+            .is_some()
+    })
+}
+
 pub fn plant(feed: &Feed) -> Option<Vec3> {
     let yard = feed.data.rooms.iter().find(|room| room.key == SITE)?;
     Some(at_ground(feed, center(yard) + Vec3::new(10., 0., -6.)))
@@ -118,7 +134,7 @@ pub fn build(
         ));
     };
     block(base + Vec3::Y * 0.25, Vec3::new(10., 0.7, 6.), &concrete);
-    block(base + Vec3::Y * 2.2, Vec3::new(7., 3.4, 4.2), &enamel);
+    block(base + Vec3::Y * HOUSING_HEIGHT, HOUSING_SIZE, &enamel);
     block(
         base + Vec3::new(-3., 4., 0.5),
         Vec3::new(0.8, 5.8, 0.8),

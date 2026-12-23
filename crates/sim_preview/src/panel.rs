@@ -657,6 +657,7 @@ pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
 }
 
 pub(crate) fn select_resident(v: &mut View, feed: &Feed, i: usize) {
+    v.embodiment = None;
     v.ferry = None;
     v.room = None;
     v.peek = None;
@@ -1412,6 +1413,7 @@ fn inspector_distinguishes_trying_a_hobby_from_having_adopted_it() {
 pub(crate) const JUMP_DISTANCE: f32 = 1800.;
 
 pub(crate) fn focus(v: &mut View, p: Vec3, z: f32) {
+    v.embodiment = None;
     v.follow = false;
     v.aim = p;
     v.zoom = z;
@@ -1781,7 +1783,10 @@ fn back_view_button(
     watch: &mut crate::observer::Watch,
 ) {
     if ui
-        .add_enabled(!v.navigation.is_empty(), egui::Button::new("Back view"))
+        .add_enabled(
+            v.embodiment.is_some() || !v.navigation.is_empty(),
+            egui::Button::new("Back view"),
+        )
         .on_hover_text("Previous view or panel (Backspace)")
         .clicked()
     {
@@ -2046,7 +2051,7 @@ pub fn panel(
                 ui.label(format!("Nearest waterfall · {name} · {distance:.0} m"));
             }
         });
-    if flight.active() {
+    if flight.active() && v.embodiment.is_none() {
         free_camera_hint(ctx, &feed, &mut flight);
     }
     if v.history {
@@ -3065,7 +3070,16 @@ pub fn panel(
         }
         return Ok(());
     }
-    let target = if let Some(room) = outage_hit {
+    let generator_hit = click.filter(|_| v.span < 150.).and_then(|at| {
+        let ray = cam
+            .viewport_to_world(transform, Vec2::new(at.x, at.y))
+            .ok()?;
+        crate::power::hits_housing(&feed, ray)
+            .then(|| crate::spirit::Subject::Generator.inspector(&feed))
+    });
+    let target = if let Some(generator) = generator_hit {
+        Some(navigation::Destination::Inspect(generator))
+    } else if let Some(room) = outage_hit {
         Some(navigation::Destination::Inspect(finder::Target::Place(
             room,
         )))
@@ -3952,7 +3966,7 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
     );
     egui::ScrollArea::vertical().id_salt(subject).show(ui,|ui|{
 if let Some(s) = inspected_sailing.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
-if v.peek.is_some() { ui.weak("Inspecting without moving the camera"); }
+if v.peek.is_some() && v.embodiment.is_none() { ui.weak("Inspecting without moving the camera"); }
 let room = match v.peek {
     Some(finder::Target::Place(id)) => Some(id),
     Some(finder::Target::Resident(_)) => None,
@@ -3961,6 +3975,14 @@ let room = match v.peek {
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 watch_toggle(ui, watch, finder::Target::Place(j));
+if r.key == sim_core::power::SITE {
+    crate::spirit::entry(ui, v, feed, watch, crate::spirit::Subject::Generator);
+    if v.embodiment.as_ref().is_some_and(|active| active.subject == crate::spirit::Subject::Generator) {
+        crate::spirit::generator(ui, v, feed, watch);
+        feeder_record(ui, v, feed, watch, j);
+        return;
+    }
+}
 if r.key == crate::furniture::SMOKEHOUSE {
     use crate::furniture::{SMOKE_LOADED, SMOKE_SHELVED, SMOKE_UNLOAD};
     if let Some((worker, progress)) = f.poses.iter().enumerate().find_map(|(i, pose)| {
@@ -4381,6 +4403,14 @@ let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
 watch_toggle(ui, watch, finder::Target::Resident(i));
+let resident = crate::spirit::Subject::Resident(i);
+crate::spirit::entry(ui, v, feed, watch, resident);
+if v.embodiment.as_ref().is_some_and(|active| active.subject == resident)
+    && let Some(room) = resident.room(feed)
+    && ui.link(&d.rooms[room].name).clicked()
+{
+    crate::spirit::related(v, feed, watch, finder::Target::Place(room));
+}
 if p.is_active() {
     ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
     if f.focus.0 == i { portrait(ui, v, feed, watch, i); }

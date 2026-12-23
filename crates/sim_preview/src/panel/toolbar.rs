@@ -136,7 +136,11 @@ pub(super) fn watch_bar(
         ui.toggle_value(&mut v.conversation_cues, "Talk cues");
         feedback_button(ui, feedback);
         ambience_toggle(ui, v);
-        free_camera_button(ui, flight);
+        if v.embodiment.is_some() {
+            crate::spirit::toolbar(ui, v, feed, watch);
+        } else {
+            free_camera_button(ui, flight);
+        }
     });
 }
 
@@ -226,7 +230,11 @@ pub(super) fn inspect_bar(
             .on_hover_text("Road wear and worn trails; hover a section to inspect it");
 
         ui.separator();
-        free_camera_button(ui, flight);
+        if v.embodiment.is_some() {
+            crate::spirit::toolbar(ui, v, feed, watch);
+        } else {
+            free_camera_button(ui, flight);
+        }
         view_menu(ui, v, feed, watch);
         feedback_button(ui, feedback);
     });

@@ -9,11 +9,11 @@ use crate::{
     panel,
 };
 use bevy::prelude::Vec3;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 const LIMIT: usize = 16;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stop {
     aim: Vec3,
     focus: Vec3,
@@ -36,6 +36,7 @@ pub(crate) struct Stop {
     quiet_ui: bool,
     finder: Finder,
     panels: Option<PanelContext>,
+    embodiment: Option<Embodiment>,
 }
 
 impl Stop {
@@ -62,6 +63,7 @@ impl Stop {
             quiet_ui: v.quiet_ui,
             finder: v.finder.clone(),
             panels: None,
+            embodiment: v.embodiment.clone(),
         }
     }
 
@@ -93,6 +95,78 @@ impl Stop {
         v.cut = self.cut;
         v.quiet_ui = self.quiet_ui;
         v.finder = self.finder;
+        v.embodiment = self.embodiment;
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Embodiment {
+    pub subject: crate::spirit::Subject,
+    // Keep the entry view even if an extended visit fills Back's bounded history.
+    origin: Arc<Stop>,
+}
+
+pub(crate) fn embody(
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut Watch,
+    subject: crate::spirit::Subject,
+) -> bool {
+    if v.embodiment.is_some() {
+        return false;
+    }
+    let Some(at) = subject.anchor(feed) else {
+        return false;
+    };
+    let mut origin = Stop::read(v);
+    origin.panels = Some(watch.panel_context());
+    watch.stop_tour(v);
+    v.embodiment = Some(Embodiment {
+        subject,
+        origin: Arc::new(origin),
+    });
+    v.follow = false;
+    v.room = None;
+    v.ferry = None;
+    v.atlas = false;
+    v.finder.open = false;
+    v.quiet_ui = false;
+    v.floor = 1;
+    v.cut = true;
+    v.aim = at;
+    v.focus = at;
+    (v.yaw, v.tilt, v.zoom) = subject.opening(feed);
+    v.span = v.zoom;
+    inspect_target(v, feed, subject.inspector(feed));
+    true
+}
+
+pub(crate) fn leave(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
+    let Some(embodiment) = v.embodiment.take() else {
+        return false;
+    };
+    v.navigation.retain(|stop| {
+        stop.embodiment
+            .as_ref()
+            .is_none_or(|prior| !Arc::ptr_eq(&prior.origin, &embodiment.origin))
+    });
+    restore((*embodiment.origin).clone(), v, feed, watch);
+    true
+}
+
+fn relinquish_if_reframed(v: &mut View, before: &Stop) {
+    if before.embodiment.is_some()
+        && (v.aim != before.aim
+            || v.focus != before.focus
+            || v.zoom != before.zoom
+            || v.yaw != before.yaw
+            || v.tilt != before.tilt
+            || v.room != before.room
+            || v.follow != before.follow
+            || v.ferry != before.ferry
+            || v.atlas != before.atlas)
+    {
+        v.embodiment = None;
     }
 }
 
@@ -182,7 +256,7 @@ pub(crate) fn inspect_target(v: &mut View, feed: &Feed, target: Target) {
     v.peek_ferry = None;
     v.inspect = true;
     if let Target::Resident(id) = target {
-        if !v.follow {
+        if !v.follow && v.embodiment.is_none() {
             v.selected = id;
         }
         let _ = feed.input.try_send(Cmd::Select(id));
@@ -233,6 +307,7 @@ pub(crate) fn jump(v: &mut View, watch: &mut Watch, apply: impl FnOnce(&mut View
     let mut before = Stop::read(v);
     before.panels = Some(watch.panel_context());
     apply(v, watch);
+    relinquish_if_reframed(v, &before);
     let mut after = Stop::read(v);
     after.panels = Some(watch.panel_context());
     if before != after {
@@ -244,6 +319,7 @@ pub(crate) fn jump(v: &mut View, watch: &mut Watch, apply: impl FnOnce(&mut View
 pub(crate) fn change_camera(v: &mut View, apply: impl FnOnce(&mut View)) {
     let before = Stop::read(v);
     apply(v);
+    relinquish_if_reframed(v, &before);
     if before != Stop::read(v) {
         push(&mut v.navigation, before);
     }
@@ -265,9 +341,23 @@ fn push(stops: &mut VecDeque<Stop>, stop: Stop) {
 }
 
 pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
-    let Some(mut stop) = v.navigation.pop_back() else {
+    if let Some(active) = &v.embodiment
+        && !v
+            .navigation
+            .back()
+            .and_then(|stop| stop.embodiment.as_ref())
+            .is_some_and(|prior| Arc::ptr_eq(&prior.origin, &active.origin))
+    {
+        return leave(v, feed, watch);
+    }
+    let Some(stop) = v.navigation.pop_back() else {
         return false;
     };
+    restore(stop, v, feed, watch);
+    true
+}
+
+fn restore(mut stop: Stop, v: &mut View, feed: &Feed, watch: &mut Watch) {
     if let Some(context) = stop.panels.take() {
         watch.restore_panels(context);
     }
@@ -277,6 +367,12 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
         feed.data.rooms.len(),
         |trip| feed.fleet.live.contains_key(&trip),
     );
+    if let Some(active) = &v.embodiment
+        && active.subject.anchor(feed).is_none()
+    {
+        leave(v, feed, watch);
+        return;
+    }
     watch.auto = false; // do not immediately replace the requested view with a News cut
     if !feed.view.poses.is_empty() {
         let id = v
@@ -285,12 +381,101 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
             .unwrap_or(v.selected);
         let _ = feed.input.try_send(Cmd::Select(id));
     }
-    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embodiment_keeps_its_subject_while_discovering_connected_places() {
+        use crate::spirit::{self, Subject};
+
+        let feed = Feed::at(42, 0);
+        let mut watch = Watch::default();
+        let mut view = View::default();
+        let generator = Subject::Generator;
+        let yard = generator.inspector(&feed);
+        let workshop = feed
+            .data
+            .rooms
+            .iter()
+            .position(|room| room.key == sim_core::power::WORKSHOP)
+            .unwrap();
+        let resident = Subject::Resident(feed.data.active_residents().next().unwrap().id);
+        let speed = feed.view.speed;
+
+        go(
+            &mut view,
+            &feed,
+            &mut watch,
+            Destination::Inspect(yard),
+            Source::Scene,
+        );
+        assert!(view.embodiment.is_none());
+        let origin = Stop::read(&view);
+        assert!(!embody(
+            &mut view,
+            &feed,
+            &mut watch,
+            Subject::Resident(usize::MAX)
+        ));
+        assert!(embody(&mut view, &feed, &mut watch, generator));
+        let generator_view = Stop::read(&view);
+        assert_eq!(view.focus, generator.anchor(&feed).unwrap());
+        assert!(!embody(&mut view, &feed, &mut watch, resident));
+
+        spirit::related(&mut view, &feed, &mut watch, Target::Place(workshop));
+        assert_eq!(view.peek, Some(Target::Place(workshop)));
+        assert_eq!(view.focus, generator_view.focus);
+        assert_eq!(view.embodiment.as_ref().unwrap().subject, generator);
+        assert!(back(&mut view, &feed, &mut watch));
+        assert_eq!(Stop::read(&view), generator_view);
+        assert!(back(&mut view, &feed, &mut watch));
+        assert_eq!(Stop::read(&view), origin);
+
+        assert!(embody(&mut view, &feed, &mut watch, resident));
+        let resident_view = Stop::read(&view);
+        assert_eq!(view.focus, resident.anchor(&feed).unwrap());
+        assert_eq!(view.peek, Some(resident.inspector(&feed)));
+        go(
+            &mut view,
+            &feed,
+            &mut watch,
+            Destination::Room(workshop, 52.),
+            Source::Scene,
+        );
+        assert!(view.embodiment.is_none());
+        assert!(back(&mut view, &feed, &mut watch));
+        assert_eq!(Stop::read(&view), resident_view);
+        assert!(leave(&mut view, &feed, &mut watch));
+        assert_eq!(Stop::read(&view), origin);
+        // Entering from the ordinary launch's free flight preserves its own
+        // lens and pose while embodiment uses the overhead camera controls.
+        let mut lens = crate::scene::main_projection();
+        let mut flight = crate::free_camera::Flight::default();
+        flight.enter(&mut view, &feed, &mut lens);
+        let frame = |flight: &mut crate::free_camera::Flight,
+                     view: &mut View,
+                     lens: &mut bevy::prelude::Projection| {
+            flight
+                .frame(
+                    view,
+                    &feed,
+                    lens,
+                    crate::free_camera::Controls::default(),
+                    0.,
+                )
+                .unwrap()
+        };
+        let flight_pose = frame(&mut flight, &mut view, &mut lens);
+        assert!(embody(&mut view, &feed, &mut watch, generator));
+        lens = crate::scene::main_projection();
+        assert!(leave(&mut view, &feed, &mut watch));
+        assert_eq!(frame(&mut flight, &mut view, &mut lens), flight_pose);
+        assert!(matches!(lens, bevy::prelude::Projection::Perspective(p) if p.far == 30_000.));
+        assert_eq!(feed.view.speed, speed);
+    }
 
     #[test]
     fn inspection_preserves_camera_ownership_and_cutaway_scope() {

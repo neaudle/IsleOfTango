@@ -25,7 +25,12 @@ pub(crate) fn framed_room(
                 .or_else(|| poses.get(view.selected).map(|p| p.room)),
         }
     };
-    let framed = if view.cut {
+    let framed = if let Some(active) = &view.embodiment {
+        match active.subject {
+            crate::spirit::Subject::Resident(id) if view.cut => poses.get(id).map(|pose| pose.room),
+            _ => None,
+        }
+    } else if view.cut {
         selected()
     } else {
         view.story_room

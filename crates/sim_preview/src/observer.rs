@@ -139,6 +139,7 @@ impl Watch {
     /// The tour uses the same live subjects and navigation as the player's Watch menu.
     pub(crate) fn play_stories(&mut self, view: &mut View, feed: &Feed) {
         navigation::jump(view, self, |v, w| {
+            v.embodiment = None;
             v.quiet_ui = true;
             v.ferry = None;
             v.room = None;
@@ -234,6 +235,7 @@ impl Watch {
         view.story_room = None;
         let blocked = (view.quiet_ui && !self.auto)
             || view.follow
+            || view.embodiment.is_some()
             || (self.auto && view.room.is_some())
             || view.atlas
             || view.finder.open

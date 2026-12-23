@@ -689,6 +689,11 @@ impl Flight {
         }
         self.write(v, feed);
         let pose = self.fly?.pose(floor(feed));
+        // Embodiment borrows the main lens while leaving the flight pose here.
+        if !matches!(&*lens, Projection::Perspective(p) if p.fov == pose.fov_deg.to_radians() && p.far == 30_000.)
+        {
+            *lens = pose.projection();
+        }
         Some(pose.transform())
     }
 
@@ -804,7 +809,11 @@ pub fn pointer(
         flight.looking = false;
         return;
     };
-    if !flight.active() || !window.focused || !mouse.pressed(MouseButton::Right) {
+    if !flight.active()
+        || view.embodiment.is_some()
+        || !window.focused
+        || !mouse.pressed(MouseButton::Right)
+    {
         flight.looking = false;
     } else if mouse.just_pressed(MouseButton::Right) && !view.pointer {
         flight.looking = true;
