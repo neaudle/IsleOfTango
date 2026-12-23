@@ -24,7 +24,8 @@ impl Provider for Company {
                 .iter()
                 .filter_map(|(&j, b)| {
                     let (room, when) = b.revisit?;
-                    if sim.active_resident(j).is_none()
+                    if b.rift.is_some()
+                        || sim.active_resident(j).is_none()
                         || now < when + 1440
                         || sim.s.data.district(room) != cx.local
                         || room == a.room
@@ -38,13 +39,20 @@ impl Provider for Company {
                 })
                 .min_by_key(|&(_, _, when, _)| when)
         {
-            out.add(
+            let offer = out.add(
                 Need::Company,
                 Personal,
                 room,
                 44 + p.community / 2 + p.duty / 4 + cx.noise / 2 - (walk / 5) as i32,
                 Some(j),
             );
+            // A remembered favor has a short window to act on it. Give it
+            // weight against general company while the place and time match.
+            let obligation = 24;
+            offer.score += obligation;
+            if let Some(why) = &mut offer.why {
+                why.factors.push(("returning a favor".into(), obligation));
+            }
         }
         // Lonely enough, and with the evening or a free day to spend, a
         // resident calls on a friend at home: the friend they trust most who

@@ -777,6 +777,7 @@ pub(crate) mod tests {
                     unreachable!()
                 };
                 assert!(days >= if mediator.is_some() { 0 } else { 2 });
+                assert_eq!(days, (e.time - q.time) / DAY);
                 assert!(e.parents.contains(&q.id), "amends cite their quarrel");
                 checked += 1;
             }

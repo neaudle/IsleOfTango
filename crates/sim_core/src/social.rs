@@ -2,6 +2,11 @@ use super::*;
 
 pub(super) const AMENDS_VISIT: &str = "seeking someone to make amends";
 
+pub(super) fn offers_help(seed: u64, speaker: Id, now: Minute, friends: bool) -> bool {
+    // The listener's acceptance roll must not choose the speaker's intention.
+    draw(seed, speaker, now + 31) % if friends { 4 } else { 6 } == 0
+}
+
 impl Sim {
     pub(super) fn available(&self, j: Id) -> bool {
         if self.active_resident(j).is_none() {
@@ -68,11 +73,9 @@ impl Sim {
         let until = b.end;
         let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
         let returning = owes(i, j);
-        let friends = self.friends(i, j);
-        // The listener's acceptance roll must not choose the speaker's
-        // intention too. Otherwise some greetings can only become offers of help.
-        let offer = draw(self.s.seed, i, now + 31);
-        let helping = !amending && !cold && (returning || offer % if friends { 4 } else { 6 } == 0);
+        let helping = !amending
+            && !cold
+            && (returning || offers_help(self.s.seed, i, now, self.friends(i, j)));
         // A strained initiator can ask for help without inspecting the peer's needs.
         let requesting = helping && !returning && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
@@ -126,9 +129,9 @@ impl Sim {
             self.edit(i).emotion = -3;
             self.snub(i, j);
             if amending {
-                // A turned-down apology starts the waiting again.
+                // The rift still dates to the quarrel. The chat cooldown
+                // already keeps the speaker from immediately trying again.
                 let b = self.edit(i).bonds.get_mut(&j).unwrap();
-                b.rift.as_mut().unwrap().since = now;
                 b.trust = (b.trust - 1).max(-40);
             }
             self.start(i, Wait, room, 5);
@@ -540,11 +543,10 @@ fn favor_contrast_changes_the_residents_choice() {
     let venue = sim.s.data.people[debtor].job;
     assert_eq!(sim.s.data.rooms[venue].rule(), Entry::Public);
 
-    // Pick a deterministic afternoon when Yuri accepts a request for help.
+    // The speaker proposes help and the listener separately agrees to talk.
     let help_at = (14 * 60..15 * 60)
         .find(|&minute| {
-            let roll = draw(7, creditor, minute + 2) % 100;
-            roll >= 60 && roll % 6 == 0
+            draw(7, creditor, minute + 2) % 100 >= 60 && offers_help(7, debtor, minute, false)
         })
         .unwrap();
     sim.advance(help_at);
@@ -562,6 +564,7 @@ fn favor_contrast_changes_the_residents_choice() {
     }
     sim.edit(debtor).strain = 150;
     sim.edit(creditor).mood = 0;
+    sim.edit(creditor).hunger = 0;
     // The decision loop normally dequeues the initiator before calling talk.
     let end = sim.get(debtor).end;
     assert!(sim.s.clock.queue.remove(&(end, debtor)));
@@ -589,6 +592,7 @@ fn favor_contrast_changes_the_residents_choice() {
     agent.mood = 0;
     agent.intention = None;
     agent.plan = None;
+    agent.agenda.clear();
 
     let (state, agents) = sim.snapshot();
     let mut control = Sim::restore(state.clone(), agents.clone()).unwrap();

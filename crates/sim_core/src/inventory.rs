@@ -594,7 +594,6 @@ mod tests {
     #[test]
     fn a_workplace_tool_handover_return_and_wear_reconcile() {
         let mut sim = Sim::new(42, VILLAGE);
-        // Start with a single harvest tool so the worn net is the one handed over.
         remove_tools(&mut sim);
         let resident = |name| {
             sim.s
@@ -621,11 +620,15 @@ mod tests {
         // the cabinet until the exchange has been recorded.
         let minute = (120..240)
             .find(|&minute| {
-                let roll = draw(42, worker, minute + 2) % 100;
-                roll >= 60 && roll % 12 == 0
+                draw(42, worker, minute + 2) % 100 >= 60
+                    && social::offers_help(42, giver, minute, false)
             })
             .unwrap();
         sim.advance(minute);
+        // A net made during the warm-up could compete with the one under test.
+        for tool in things_of(&sim, net) {
+            sim.things.remove(tool);
+        }
         for person in [giver, worker] {
             if sim.get(person).room != work {
                 relocate(&mut sim, person, work);
@@ -633,10 +636,12 @@ mod tests {
             sim.start(person, Rest, work, 60);
         }
         sim.edit(giver).strain = 0;
+        sim.edit(giver).bonds.remove(&worker);
         let recipient = sim.edit(worker);
         recipient.start = minute - 10;
         recipient.last_chat = 0;
         recipient.hunger = 0;
+        recipient.mood = 0;
         recipient.bonds.remove(&giver);
 
         let serial = hang(&mut sim, cabinet, net, 180);
