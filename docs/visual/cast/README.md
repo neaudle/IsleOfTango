@@ -348,7 +348,8 @@ and re-check it with
 `blender -b --factory-startup --python scripts/blender-skiff-crew.py --
 --glb crates/sim_preview/assets/models/tango/cast/kittiwake-skiff-work.glb [--renders DIR]`
 and `... -- --check crates/sim_preview/assets/models/tango/cast/kittiwake-skiff-work.glb`.
-It is not wired into Preview yet; the Game job that requested it owns that.
+Preview selects the crew body and clip from the skiff’s checkout, working
+voyage and landed-catch records.
 
 - **Source.** Nothing new was modelled. The bodies are the shipped
   `human()`, `lynx()` and `fox()` builders in `scripts/blender-cast.py`

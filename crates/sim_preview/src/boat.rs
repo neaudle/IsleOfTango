@@ -2,6 +2,8 @@
 use crate::{bridge::Feed, sample_pose, scene::color};
 use bevy::prelude::*;
 
+pub(crate) mod crew;
+
 #[derive(Component)]
 pub(crate) struct Skiff(u32);
 

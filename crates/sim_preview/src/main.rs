@@ -1313,6 +1313,7 @@ fn main() {
                     spawn_residents.after(control),
                     animate,
                     boat::update,
+                    boat::crew::update,
                     ferry::update,
                     freight::update,
                     road_rides::update,
