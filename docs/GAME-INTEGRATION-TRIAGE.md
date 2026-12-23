@@ -1,5 +1,53 @@
 # Game integration triage
 
+## Validation handoff for the fixture repairs at `831b0bf77baf`
+
+The scheduled integration ledger had no result for this candidate when
+reviewed. Its latest entry, `cc1b31ee43a1`, stopped at the Preview
+`map_labels::visit` compile error. Use the next scheduled batch on a pushed
+revision containing `831b0bf77baf` and record its exact SHA and each row's
+result. The replay targets below come from the completed `dadc4cf35836`
+test logs. Their first stops describe that revision only.
+
+| Crate / target | Exact test | First stop at `dadc4cf35836` and what to compare if it recurs |
+| --- | --- | --- |
+| sim_cli / lost_and_found | `a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back` | No witnessed return by day 40. Compare find, witness identification and owner-only handoff in order. The companion Preview caption test passed in this batch. |
+| sim_core / lib | `crossings::tests::seed_42_walkers_and_riders_use_the_corridor_bridges` | No rider crossed a corridor bridge. Compare vehicle availability, pickup and the first mounted route against the walking route. |
+| sim_core / lib | `neighbourly::tests::icons_call_on_households_in_an_ordinary_run` | No Icon called at a door in five days. Compare unmet household needs, the call offer and the first doorstep action. |
+| sim_core / lib | `supply::tests::a_truck_with_room_takes_the_waiting_shed_order_on_by_the_depot` | Market load had 11 units against 12 at dispatch. Compare opening stock and reservations through the first truck load before tracing the shed leg. |
+| sim_core / lib | `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | No on-time counter shift between delivery at minute 1968 and retry at 3795. Compare Market salt availability, duty offer and shift completion in that interval. |
+| sim_core / lib | `chores::shopping::tests::nessa_walks_to_bay_for_salt` | Nessa never bought salt. Compare shopping intent, walk, Market purchase and delivery to Sill House. |
+| sim_core / lib | `greenhouse::tests::ordinary_home_gardens_use_household_stock_and_resume` | Missing map entry at `greenhouse/tests.rs:412`. Check for the first missing household meal event after harvest and cooking, then retain the reload check. |
+| sim_core / lib | `wash_house::tests::a_hot_copper_sends_jory_to_the_wash_house_and_a_cold_one_sends_him_home`, `wash_house::tests::a_third_bather_waits_once_on_the_bench` | The first missed the soaked checkpoint. The second counted two waits where it expected one. Compare Jory's wash choice and bath state in both arms, and the third bather's bench entry and queue release in the separate case. |
+| sim_core / lib | `tourists::tests::ordinary_ferry_story_following_survives_reload` | Zero visitor occasions in 28 days. Compare first sailing, visitor arrival and conversation before repeat listening and reload. |
+| sim_core / lib | `walk::open_ground::tests::ordinary_tidal_crossing_has_passage_and_detours` | No surveyed tidal shortcut on a commute. Compare corridor selection before looking for passage and high-tide detour events. |
+| sim_core / lib | `tests::island_roster`, `tests::month` | Roster missed the combined Eat/Sleep bound. The reduced month fixture stopped during bag initialization. Check meals and sleep per resident after successful startup. |
+| sim_doctor / evaluation | `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | 67 stall episodes against the limit of 60. Compare the first newly counted episode, its resident, task and start/end minutes. |
+| sim_preview / bin:sim_preview | `feedback::tests::story_tour_keeps_the_shown_subject_in_private_feedback`, `tests::streetzoom_keeps_ground_and_buildings_in_view` | Person framing failed in the tour. A street corner point was outside the frustum at span 166. Compare selected target and camera transform at each checkpoint. |
+| sim_preview / bin:sim_preview | `observer::home_routine::tests::two_households_eat_and_turn_in_and_an_empty_larder_changes_the_meal` | Home meal appeared in the empty-larder arm. Compare the first stock or meal change after the control starts. |
+| sim_preview / bin:sim_preview | `panel::atlas_lists_real_ferry_passengers_with_their_destination` | Expected under way and saw boarding at minute 3860. Compare boarding and departure against the caption's input at capture time. |
+| sim_preview / bin:sim_preview | `observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on`, `harbor_story::ordinary_harbor_news_reaches_the_observer_after_a_listener_mends` | Zero qualifying live stints and no qualifying Harbor News story, respectively. Trace the underlying action or report/repair chain before inspecting Preview's selection. |
+
+The same first stops for the tidal shortcut and missing home-garden entry
+already occur at `e488b8fb`. Its ferry-story run reached one visitor
+occasion and reloaded, then failed the repeat-listener requirement. At
+`a67b9a1c`, street framing, live stints and Harbor News already failed with
+the same messages, while corridor crossings, Icon calls and the CLI
+spectacles check passed. These older results bound the investigation. The
+first differing event between revisions still needs a replay.
+
+For a recurrence, keep the seed, duration and behavioral assertions and
+compare the first failed assertion and earliest relevant differing event
+for `16abf239` → `cb32aed3` and `2dd72373` → `03f13cc2`. Record
+event minute, actor, place or item, and the preceding state that differed.
+Both carrying snapshots' retained checks stopped at the same
+`decide/leisure.rs:351` crowd type error. If it also blocks the exact
+target in Validation, record that result and label any replay with a
+shared minimal compile repair as patched. The retained fungus-parent
+leisure check and fungus-child feast-story check exercise other rows.
+Keep recurrences with the existing repair owners, including the ordinary
+home-garden, ferry-story, tidal, street framing, director and Doctor work.
+
 ## Seed-42 failures after the pocket and furniture repair
 
 Validation on `5f286a6312b1` stopped at the CLI Preview test compile error.
