@@ -211,6 +211,10 @@ SCENES = {
     "dragon-front": (42, 5100, ["--capture-cast-views", "18", "--cast-front"], "cast-front.png"),
     "dragon-profile": (42, 5100, ["--capture-cast-views", "18"], "cast-profile.png"),
     "dragon-swept-profile": (42, 5100, ["--capture-cast-views", "59"], "cast-profile.png"),
+    "overview-gait-1x": (42, 5100, ["--sequence", "--sequence-overview", "--sequence-speed", "1"], "seq-024.png"),
+    "overview-gait-5x": (42, 5100, ["--sequence", "--sequence-overview", "--sequence-speed", "5"], "seq-024.png"),
+    "overview-gait-10x": (42, 5100, ["--sequence", "--sequence-overview", "--sequence-speed", "10"], "seq-024.png"),
+    "overview-gait-paused": (42, 5100, ["--sequence", "--sequence-overview", "--sequence-speed", "0"], "seq-024.png"),
     "dragon-sequence": (42, 5100, ["--capture-resident", "18", "--sequence"], "seq-024.png"),
     "bear-profile": (42, 5100, ["--capture-cast-views", "31"], "cast-profile.png"),
     "seal-profile": (42, 5100, ["--capture-cast-views", "30"], "cast-profile.png"),
@@ -584,6 +588,25 @@ def news_max_metadata(stdout, sequence):
     return samples
 
 
+def overview_gait_metadata(stdout, sequence, rate):
+    prefix = "Overview sequence frame "
+    samples = [json.loads(line[len(prefix):]) for line in stdout.splitlines()
+               if line.startswith(prefix)]
+    if [sample["image"] for sample in samples] != [frame.name for frame in sequence]:
+        raise ValueError("incomplete or misordered overview gait metadata")
+    first = samples[0]
+    if any(sample["resident"] != first["resident"] or sample["rate"] != rate
+           or sample["span"] != first["span"] or not sample["walking"] for sample in samples):
+        raise ValueError("overview sequence changed walker, rate, span or action")
+    poses = {(tuple(sample["position"]), sample["phase"]) for sample in samples}
+    if rate == 0 and len(poses) != 1:
+        raise ValueError("overview walker moved while paused")
+    if rate != 0 and (len({position for position, _ in poses}) < 2
+                      or len({phase for _, phase in poses}) < 2):
+        raise ValueError("overview sequence did not sample both travel and gait")
+    return samples
+
+
 def main():
     args = sys.argv[1:]
     if "-h" in args or "--help" in args:
@@ -747,6 +770,9 @@ def main():
                 try:
                     if "--news-max" in extra:
                         metadata["samples"] = news_max_metadata(r.stdout, sequence)
+                    elif "--sequence-overview" in extra:
+                        rate = int(extra[extra.index("--sequence-speed") + 1])
+                        metadata["samples"] = overview_gait_metadata(r.stdout, sequence, rate)
                     metadata["sample_directory"] = name
                     sample_dir = pathlib.Path(out) / name
                     sample_dir.mkdir(exist_ok=True)
@@ -754,7 +780,10 @@ def main():
                         with Image.open(frame) as image:
                             if scene_verdict(image.convert("RGB")) != "ok":
                                 raise ValueError(f"blank viewport in {frame.name}")
-                            image.save(sample_dir / frame.name)
+                            if "--sequence-overview" in extra:
+                                (sample_dir / frame.name).write_bytes(frame.read_bytes())
+                            else:
+                                image.save(sample_dir / frame.name)
                 except (ValueError, KeyError, OSError) as error:
                     verdict = f"FAIL ({error})"
             if verdict == "ok":

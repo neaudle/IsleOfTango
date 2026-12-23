@@ -99,6 +99,7 @@ struct View {
     room: Option<usize>,
     ferry: Option<ferry::Crossing>,
     follow: bool,
+    sequence_resident: Option<usize>,
     inspect: bool,
     quiet_ui: bool,
     floor: usize,
@@ -147,6 +148,7 @@ impl Default for View {
             room: None,
             ferry: None,
             follow: false,
+            sequence_resident: None,
             inspect: false,
             quiet_ui: false,
             floor: 1,
@@ -1814,7 +1816,11 @@ fn capture(
     keys: Res<ButtonInput<KeyCode>>,
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
-    socks: Query<&Transform, With<landmark::Windsock>>,
+    capture_queries: (
+        Query<&Transform, With<landmark::Windsock>>,
+        Query<(&Figure, &Transform)>,
+        Res<activity::Walking>,
+    ),
     sites: (
         Option<Res<falls::Sites>>,
         Option<Res<work_tools::HallYardShot>>,
@@ -1823,6 +1829,7 @@ fn capture(
     ),
 ) {
     let (falls_sites, yard_shot, free_pose, offscreen) = sites;
+    let (socks, figures, walk) = capture_queries;
     let args: Vec<String> = std::env::args().collect();
     // The world is already at the requested minute when the app starts (`Feed::at`
     // fast-forwards it first), but loading the wide views takes a while too. So the
@@ -2342,9 +2349,34 @@ fn capture(
         }
         exit.write(AppExit::Success);
     }
-    // `--sequence` follows the `--capture-resident` resident for a short run at
-    // 20x by default and saves a frame every twelve, to judge cadence.
-    if resident.is_some() && args.iter().any(|s| s == "--sequence") {
+    let sequence = args.iter().any(|s| s == "--sequence");
+    let overview = sequence && args.iter().any(|s| s == "--sequence-overview");
+    if overview && *frame == 1 {
+        // Pin the same resident for the whole run, even after their walk ends.
+        v.sequence_resident = if let Some(id) = arg_after(&args, "--sequence-resident") {
+            id.parse::<usize>()
+                .ok()
+                .filter(|&i| i < feed.view.poses.len() && sample_pose(&feed, i).2)
+        } else {
+            feed.view
+                .poses
+                .iter()
+                .enumerate()
+                .filter(|&(i, pose)| {
+                    pose.act == Act::Travel
+                        && feed.data.people[i].machine.is_none()
+                        && sample_pose(&feed, i).2
+                })
+                .max_by_key(|&(_, pose)| pose.end)
+                .map(|(i, _)| i)
+        };
+        if v.sequence_resident.is_none() {
+            eprintln!("No eligible overview walker at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+            return;
+        }
+    }
+    if sequence && (overview || resident.is_some()) {
         let output = arg_after(&args, "--sequence-dir").unwrap_or("target");
         if *frame == 2 {
             if let Err(error) = std::fs::create_dir_all(output) {
@@ -2352,10 +2384,13 @@ fn capture(
                 exit.write(AppExit::error());
                 return;
             }
+        }
+        // Let the overview settle at its starting position before playback.
+        if *frame == if overview { 19 } else { 2 } {
             let speed = arg_after(&args, "--sequence-speed")
                 .and_then(|s| s.parse::<u32>().ok())
-                .filter(|rate| (1..=1000).contains(rate))
-                .unwrap_or(20);
+                .filter(|&rate| rate <= 1000)
+                .unwrap_or(if overview { 1 } else { 20 });
             let _ = feed.input.try_send(Cmd::Rate(speed));
         }
         let step = arg_after(&args, "--sequence-step")
@@ -2367,12 +2402,39 @@ fn capture(
             .filter(|last| (20..=3600).contains(last))
             .unwrap_or(120);
         if *frame >= 20 && *frame % step == 0 && *frame <= last_frame {
+            let image = format!("seq-{:03}.png", *frame);
+            if let Some(i) = v.sequence_resident {
+                let Some((_, transform)) = figures.iter().find(|(figure, _)| figure.0 == i) else {
+                    eprintln!("Overview walker {i} has no drawn figure");
+                    exit.write(AppExit::error());
+                    return;
+                };
+                println!(
+                    "Overview sequence frame {}",
+                    serde_json::json!({
+                        "image": image,
+                        "frame": *frame,
+                        "elapsed_seconds": real.elapsed_secs_f64(),
+                        "rate": feed.view.speed,
+                        "minute": feed.view.minute,
+                        "resident": i,
+                        "position": transform.translation.to_array(),
+                        "phase": walk.1[i].phase,
+                        "walking": walk.0[i],
+                        "drawn_scale": transform.scale.x,
+                        "span": v.span,
+                    })
+                );
+            }
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(format!("{output}/seq-{:03}.png", *frame)));
+                .observe(save_to_disk(format!("{output}/{image}")));
         }
         if *frame == last_frame + 20 {
             exit.write(AppExit::Success);
+        }
+        if overview {
+            return;
         }
     }
     // `--scan-social [--until M]` runs the kernel and prints, once per minute,
@@ -3508,7 +3570,11 @@ fn control(
     // A followed subject across the island is jumped to, not glided toward:
     // easing over kilometres leaves them off screen for the first seconds.
     let jump = v.follow && follow_jumps(v.focus, v.aim);
-    if jump || v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some()) {
+    if let Some(i) = v.sequence_resident {
+        v.aim = location(&feed, i);
+        v.focus = v.aim;
+    } else if jump || v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some())
+    {
         v.focus = v.aim;
     } else {
         v.focus = v.focus.lerp(v.aim, alpha);
