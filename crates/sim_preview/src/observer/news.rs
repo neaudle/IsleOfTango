@@ -795,7 +795,7 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             _,
         )
         | (sim_core::swimming::OFFER | "clinic" | "air service", _, _)
-        | ("resources", "landed catch" | "could not launch", _)
+        | ("resources", "landed catch" | "could not launch" | "rough_seas", _)
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)
@@ -867,7 +867,6 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             format!("{}.", e.detail)
         }
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
-        ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
         (
             "sledge-refit" | "tool-checkout" | "housing" | "home" | "cart-assembly" | "cart-method",

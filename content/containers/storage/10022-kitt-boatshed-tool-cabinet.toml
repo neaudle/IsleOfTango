@@ -1,0 +1,5 @@
+key = "kitt-boatshed-tool-cabinet"
+name = "Boat shed tool cabinet"
+category = "storage"
+capacity = 4
+location = "kitt-boatshed"

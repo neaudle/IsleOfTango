@@ -19,6 +19,12 @@ pub const SEAFOOD: [(&str, usize); 2] = [("groundfish", 2), ("shellfish", 3)];
 
 /// Which of `SPECIES` a resource is harvested from, if it is sea or shore food.
 pub fn stock_of(key: &str) -> Option<usize> {
+    // Both grounds draw from the island's groundfish population.
+    let key = if key == "kitt-groundfish" {
+        "groundfish"
+    } else {
+        key
+    };
     SEAFOOD.iter().find(|(k, _)| *k == key).map(|&(_, s)| s)
 }
 

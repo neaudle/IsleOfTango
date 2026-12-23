@@ -108,7 +108,7 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
     let fishing_grounds = d
         .resources
         .iter()
-        .filter(|resource| resource.key == "groundfish")
+        .filter(|resource| matches!(resource.key.as_str(), "groundfish" | "kitt-groundfish"))
         .filter_map(|resource| resource.field)
         .filter(|&room| matches!(d.rooms[room].portal, sim_core::Portal::Sea));
     for p in d.active_residents() {

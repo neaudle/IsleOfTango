@@ -613,12 +613,13 @@ impl Sim {
             matches!(self.s.data.rooms[f].portal, Portal::Sea)
                 && (!self.boat_free_at(harbor) || self.boats_need_tending(work, false))
         });
+        let reserve = if r.edible { r.limit / 4 } else { 0 };
         (!craft
             && !repair
             && !haul
             && !full
             && !boats
-            && stock.source > 0
+            && stock.source > reserve
             && self.sea_closure(id).is_none())
         .then_some(r.field?)
     }
@@ -1328,7 +1329,8 @@ impl Sim {
                 "rough_seas",
                 None,
                 format!(
-                    "{} haul cancelled: {} wind {} km/h over {} m of open water",
+                    "{} called off the {} haul: {} wind {} km/h over {} m of open water.",
+                    self.s.data.people[i].name,
                     self.s.data.resources[j].name,
                     sea.from,
                     self.weather().wind_kmh,

@@ -44,7 +44,7 @@ pub fn build(
     commands.insert_resource(SkiffArt {
         model: server.load("models/tango/skiff.glb#Scene0"),
         cube: meshes.add(Cuboid::default()),
-        cargo: mats.add(color(0xd4c4a1)),
+        cargo: server.load("models/tango/tools/fish_basket.glb#Scene0"),
         foam: mats.add(color(0xa6c6c5)),
         rope: mats.add(color(0x9e8967)),
     });
@@ -78,7 +78,7 @@ pub fn build(
 pub(crate) struct SkiffArt {
     model: Handle<Scene>,
     cube: Handle<Mesh>,
-    cargo: Handle<StandardMaterial>,
+    cargo: Handle<Scene>,
     foam: Handle<StandardMaterial>,
     rope: Handle<StandardMaterial>,
 }
@@ -205,9 +205,8 @@ pub fn update(
                 ));
                 c.spawn((
                     CatchCrate,
-                    Mesh3d(art.cube.clone()),
-                    MeshMaterial3d(art.cargo.clone()),
-                    Transform::from_xyz(0., 0.65, -1.4).with_scale(Vec3::new(1.3, 0.6, 1.2)),
+                    SceneRoot(art.cargo.clone()),
+                    Transform::from_xyz(0., 0.36, -1.4).with_scale(Vec3::splat(1.65)),
                     hull_part(cargo),
                 ));
                 for side in [-1., 1.] {

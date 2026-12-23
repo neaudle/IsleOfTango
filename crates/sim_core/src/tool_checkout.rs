@@ -4,6 +4,7 @@ use super::*;
 /// The name the standing order signs its walks with.
 pub(super) const CHECKOUT: &str = "tool checkout";
 const SLEDGE: &str = "hand-sledge";
+const KITT_NET: &str = "kitt-groundfish-net";
 const CHISEL: &str = "stone-chisel";
 
 impl Sim {
@@ -90,7 +91,7 @@ impl Sim {
     /// so only cuts there in the hands of whoever took it.
     pub(super) fn goes_to_the_field(&self, t: u32) -> bool {
         self.item_of(t)
-            .is_some_and(|x| matches!(x.key.as_str(), SLEDGE | CHISEL))
+            .is_some_and(|x| matches!(x.key.as_str(), SLEDGE | CHISEL | KITT_NET))
     }
 
     /// Whether a tool of this item is out at the far site on a checkout.
@@ -130,6 +131,7 @@ impl Sim {
                     CHISEL if r.left as usize == item.uses => 0,
                     SLEDGE => 1,
                     CHISEL => 2,
+                    KITT_NET => 0,
                     _ => return None,
                 };
                 Some((priority, t, place))

@@ -1,0 +1,8 @@
+key = "kitt-groundfish-net"
+name = "groundfish net"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "kitt-boatshed"
+uses = 140
+harvest_bonus = 2

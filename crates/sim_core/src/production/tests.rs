@@ -1256,3 +1256,141 @@ fn forecast_diverts_surplus_landed_catch_into_existing_recipes() {
         }
     }
 }
+
+#[test]
+fn kittiwake_ordinary_shifts_land_catch_and_rough_water_blocks_harvest() {
+    use crate::voyage::{Catch, Stage};
+
+    let mut sim = Sim::new(42, crate::ISLAND);
+    let resource = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "kitt-groundfish")
+        .unwrap();
+    let r = &sim.s.data.resources[resource];
+    let (site, work, water, service, store) = (
+        r.site,
+        r.work,
+        r.field.unwrap(),
+        r.service.unwrap(),
+        r.destination_room.unwrap(),
+    );
+    let harbor = sim.s.data.rooms[water].parent;
+    assert_eq!(sim.s.data.rooms[harbor].key, "kitt-landing");
+    assert_eq!(sim.s.data.rooms[store].key, "kitt-store");
+
+    let mut last_event = None;
+    let mut stages = std::collections::BTreeMap::new();
+    let mut catches = std::collections::BTreeMap::new();
+    let mut landings = 0;
+    for minute in 1..=10 * 1440 {
+        sim.advance(minute);
+        for (i, person) in sim
+            .s
+            .data
+            .people
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.job == work)
+        {
+            if let Some(voyage) = sim.voyage(i).filter(|v| v.water == water) {
+                let seen = stages.entry(i).or_insert_with(Vec::new);
+                if voyage.stage == Stage::Outbound
+                    && !seen
+                        .last()
+                        .is_some_and(|&(stage, _)| stage == Stage::Outbound)
+                {
+                    seen.clear();
+                }
+                if !seen.last().is_some_and(|&(stage, _)| stage == voyage.stage) {
+                    seen.push((voyage.stage, minute));
+                }
+                assert_eq!(
+                    sim.thing(voyage.boat).unwrap().user,
+                    Some(i),
+                    "{}",
+                    person.name
+                );
+            }
+        }
+        let fresh: Vec<_> = sim
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| last_event.is_none_or(|id| e.id > id))
+            .collect();
+        for event in fresh.into_iter().rev() {
+            if let Some(catch) = Catch::of(&sim.s.data, event).filter(|c| c.resource == resource) {
+                catches.insert(catch.event, catch);
+            }
+            if event.kind != "landed catch" {
+                continue;
+            }
+            let Some(catch) = event.parents.iter().find_map(|id| catches.remove(id)) else {
+                continue;
+            };
+            let seen = &stages[&catch.crew];
+            assert_eq!(seen.first().map(|&(stage, _)| stage), Some(Stage::Outbound));
+            assert!(seen.iter().any(|&(stage, _)| stage == Stage::Working));
+            assert!(seen.iter().any(|&(stage, _)| stage == Stage::Returning));
+            assert_eq!((event.actor, event.room), (catch.crew, harbor));
+            assert!(matches!(event.payload, Payload::Harvest {
+                kg, destination: Some(to), ..
+            } if kg == catch.kg && to == store));
+            assert!(sim.get(event.actor).boat_catch.is_empty());
+            eprintln!(
+                "Kittiwake voyage stages {seen:?}, landing at minute {minute}: {}",
+                event.detail
+            );
+            landings += 1;
+        }
+        last_event = sim.s.events.back().map(|e| e.id);
+        if landings >= 2 {
+            break;
+        }
+    }
+    assert!(landings >= 2, "expected two ordinary Kittiwake trips");
+
+    let mut control = Sim::new(42, crate::ISLAND);
+    let i = control
+        .s
+        .data
+        .people
+        .iter()
+        .position(|p| p.job == work)
+        .unwrap();
+    let (_, harbor) = sail_to_fishing_ground(&mut control, i, resource);
+    let before = control.s.stock[service];
+    control.harvest(i, work);
+    let kg: usize = control.get(i).boat_catch.iter().map(|load| load.kg).sum();
+    assert!(kg > 0);
+    assert_eq!(control.s.stock[service], before);
+    dock_with_catch(&mut control, i, harbor);
+    assert_eq!(control.s.stock[service], before + kg);
+
+    sail_to_fishing_ground(&mut control, i, resource);
+    let closing = (0..30 * 1440)
+        .step_by(180)
+        .find(|&minute| {
+            control.s.clock.now = minute;
+            control.sea(site).is_some_and(|sea| sea.closed)
+        })
+        .expect("a closed weather window at Outer Water");
+    let source = control.s.resources[resource].source;
+    control.harvest(i, work);
+    assert_eq!(control.s.events.back().unwrap().kind, "rough_seas");
+    assert_eq!(control.s.resources[resource].source, source);
+    dock_with_catch(&mut control, i, harbor);
+    assert_eq!(control.s.stock[service], before + kg);
+    assert_eq!(control.get(i).boat, None);
+    assert_eq!(control.get(i).room, harbor);
+    assert!(control.get(i).boat_catch.is_empty());
+    assert_eq!(
+        control.field_trip(i, work),
+        None,
+        "closed water at minute {closing}"
+    );
+}

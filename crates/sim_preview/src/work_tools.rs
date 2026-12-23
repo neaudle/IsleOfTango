@@ -82,10 +82,18 @@ const fn tool(
 
 /// Every drawn tool. The models are true size, which reads at yard zoom;
 /// only the kelp knife is enlarged so it shows on its bench.
-static TOOLS: [Tool; 12] = [
+static TOOLS: [Tool; 13] = [
     tool(
         "groundfish-net",
         "reach-cooperative",
+        "models/tango/tools/groundfish_net.glb#Scene0",
+        [1.2, 1.5],
+        Rest::Floor(FRAC_PI_2),
+        false,
+    ),
+    tool(
+        "kitt-groundfish-net",
+        "kitt-boatshed",
         "models/tango/tools/groundfish_net.glb#Scene0",
         [1.2, 1.5],
         Rest::Floor(FRAC_PI_2),
@@ -477,7 +485,7 @@ fn hold_of(key: &str) -> Option<Hold> {
             stroke: 0.08,
         },
         "wheel-barrow" => Hold::Pushed,
-        "groundfish-net" => Hold::Arms(0.6),
+        "groundfish-net" | "kitt-groundfish-net" => Hold::Arms(0.6),
         "fish-basket" => Hold::Hand(0.3),
         "shell-bucket" => Hold::Hand(0.2),
         "signal-lamp" => Hold::Hand(0.3),
