@@ -88,7 +88,7 @@ pub(crate) fn update(
             );
             (position, heading)
         } else {
-            (ride.bay(&feed.data, *slot, ride.parked), 0.)
+            ride.bay(&feed.data, *slot, ride.parked)
         };
         tr.translation = ground_walker(&feed, world(point));
         tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);

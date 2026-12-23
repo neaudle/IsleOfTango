@@ -1701,6 +1701,23 @@ pub fn panel(
             color,
         );
     }
+    if !v.quiet_ui && v.span < 125. {
+        for ride in &f.road_rides {
+            if let Some(i) = ride.rider
+                && ride.refueling
+                && f.poses[i].end.saturating_sub(f.minute) <= sim_core::REFUEL_MINUTES
+                && let Some((at, _, _)) = crate::road_rides::rider(&feed, i)
+                && let Some(at) = project(at + Vec3::Y * 2.4)
+            {
+                label(
+                    &painter,
+                    at,
+                    &format!("{} · Refueling", d.people[i].name),
+                    GOLD,
+                );
+            }
+        }
+    }
     if !v.quiet_ui
         && let Some(game) = f.field_game
         && v.span < 125.
@@ -3442,6 +3459,18 @@ if let Some(heat) = f.room_heat[j] {
     }
 }
 place_service(ui, feed, j);
+if r.key == sim_core::power::SITE {
+    let grams = f.reach_power.road_fuel_grams();
+    ui.label(if grams == 0 {
+        "Road fuel · Awaiting the next morning delivery".into()
+    } else {
+        format!("Road fuel · {:.2} kg of petrol on hand", grams as f64 / 1_000.)
+    });
+}
+for ride in f.road_rides.iter().filter(|ride| ride.parked == j && ride.rider.is_none()) {
+    let owner = ride.owner.map_or("Shared", |owner| d.people[owner].name.as_str());
+    ui.label(format!("{} · {owner} · {:.2} kg of petrol", ride.kind.name(), ride.fuel_grams as f64 / 1_000.));
+}
 weather_station(ui, feed, j);
 ferry_service(ui, feed, j);
 if let Some(stock) = &f.cold_stores[j] {
@@ -3780,11 +3809,27 @@ let failure = if a.act == Act::Wait {
 let supply = supply_caption(d, f, &feed.fleet, i);
 let voyage_caption = || f.poses[i].voyage.map(|voyage| f.voyage_caption(d, &voyage));
 let pose = &f.poses[i];
+for ride in f.road_rides.iter().filter(|ride| ride.owner == Some(i)) {
+    if ride.rider.is_none() {
+        ui.label(format!("{} parked at {} · {:.2} kg of petrol", ride.kind.name(), d.rooms[ride.parked].name, ride.fuel_grams as f64 / 1_000.));
+        if ui.link("Show parking place").clicked() {
+            open_room(v, feed, ride.parked, Some(38.));
+        }
+    }
+    if let Some(fill) = ride.last_fill {
+        ui.label(format!("{} added {:.2} kg at Relay Yard on day {}", d.people[fill.rider].name, fill.grams as f64 / 1_000., fill.at / 1440 + 1));
+    }
+}
 let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
 } else if let Some(ride) = f.road_rides.iter().find(|ride| ride.rider == Some(i)) {
-    format!("Taking the shared {} to {} · faster than walking", ride.kind.name(), d.rooms[a.target].name)
+    let custody = if ride.owner == Some(i) { "their" } else { "the shared" };
+    if ride.refueling && left <= sim_core::REFUEL_MINUTES {
+        format!("Refueling {custody} {} at {} · {left} min left", ride.kind.name(), d.rooms[a.target].name)
+    } else {
+        format!("Taking {custody} {} to {} · {:.2} kg of petrol", ride.kind.name(), d.rooms[a.target].name, ride.fuel_grams as f64 / 1_000.)
+    }
 } else if let Some(task) = f.gangway_activity(i) {
     format!("Is {task} · {left} min left")
 } else if let Some(task) = f.reach_power.kitchen_activity(i) {

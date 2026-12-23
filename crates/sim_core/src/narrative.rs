@@ -381,7 +381,13 @@ impl Follow {
                 });
             }
             ("activity", "complete", _) => {
-                let travel = e.detail == "Travel";
+                let travel = matches!(
+                    e.payload,
+                    Payload::Activity {
+                        act: Act::Travel,
+                        ..
+                    }
+                );
                 if travel {
                     day.legs += 1;
                 }

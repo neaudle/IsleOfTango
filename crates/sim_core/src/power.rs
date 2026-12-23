@@ -21,6 +21,11 @@ const CAPACITY: u64 = 3;
 const LOW_FUEL_RESERVE: u64 = 2 * CAPACITY;
 const DELIVERY: Minute = 6 * 60;
 const TANK: u64 = 870 * CAPACITY;
+// The yard's delivery also carries a separate petrol allowance for road machines.
+fn road_fuel_delivery() -> u32 {
+    8_000
+}
+
 const INSULATION: Minute = 45;
 const ROOM_WARMTH: Minute = 60;
 const CAFE_WARM_LIFE: Minute = 120;
@@ -47,6 +52,8 @@ impl Service {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grid {
     fuel: u64,
+    #[serde(default = "road_fuel_delivery")]
+    road_fuel_grams: u32,
     #[serde(default)]
     cafe_warmth: Minute,
     #[serde(default)]
@@ -77,6 +84,7 @@ impl Default for Grid {
     fn default() -> Self {
         Self {
             fuel: TANK,
+            road_fuel_grams: road_fuel_delivery(),
             cafe_warmth: 0,
             home_warmth: 0,
             home_chill: 0,
@@ -93,6 +101,16 @@ fn legacy_chill_empty(chill: &Minute) -> bool {
 }
 
 impl Grid {
+    pub fn road_fuel_grams(&self) -> u32 {
+        self.road_fuel_grams
+    }
+
+    pub(crate) fn dispense_road_fuel(&mut self, requested: u32) -> u32 {
+        let dispensed = requested.min(self.road_fuel_grams);
+        self.road_fuel_grams -= dispensed;
+        dispensed
+    }
+
     pub(crate) fn take_legacy_home_chill(&mut self) -> Minute {
         std::mem::take(&mut self.home_chill)
     }
@@ -278,6 +296,7 @@ impl Sim {
         self.s.power.fuel -= (now - previous) * self.s.power.burn_rate();
         if now != previous && now % 1440 == DELIVERY {
             self.s.power.fuel = TANK;
+            self.s.power.road_fuel_grams = road_fuel_delivery();
         }
         let was_isolated = self.s.power.workshop_isolated();
         if self.feeder_fault_deadline_from(previous) == now {

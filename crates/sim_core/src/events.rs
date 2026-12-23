@@ -688,6 +688,10 @@ pub enum Payload {
     KitchenRepair {
         room: Id,
     },
+    RoadRefuel {
+        vehicle: usize,
+        grams: u32,
+    },
 }
 #[cfg(test)]
 pub(crate) struct EventCapture {

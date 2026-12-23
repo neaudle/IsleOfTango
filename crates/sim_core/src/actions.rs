@@ -160,6 +160,7 @@ impl Sim {
         let (act, old, to, start) = (a.act, a.room, a.target, a.start);
         let d = (a.end - start) as i32;
         assert_eq!(a.end, self.s.clock.now);
+        let refueling = self.shared_ride(i).is_some_and(|(_, ride)| ride.refueling);
         let parked = self.release_road_ride(i, Some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
         let rain = exposed && (self.weather().precip || self.weather_at(start).precip);
@@ -493,6 +494,9 @@ impl Sim {
                 self.record_visit(i, lift - cost);
             }
         }
+        if refueling && let Some(slot) = parked {
+            self.fill_road_ride(slot, i);
+        }
         self.log(
             i,
             "activity",
@@ -500,10 +504,16 @@ impl Sim {
             None,
             parked.map_or_else(
                 || format!("{act:?}"),
-                |kind| {
+                |slot| {
+                    let ride = self.road_rides()[slot];
+                    let custody = if ride.owner == Some(i) {
+                        "their"
+                    } else {
+                        "the shared"
+                    };
                     format!(
-                        "parked the shared {} at {}",
-                        kind.name(),
+                        "parked {custody} {} at {}",
+                        ride.kind.name(),
                         self.s.data.rooms[to].name
                     )
                 },
@@ -1021,18 +1031,27 @@ impl Sim {
             if self.s.data.ferry_bypass_leg(here, next).is_some() {
                 self.note_ferry_bypass(i, to, self.paced_minutes(i, d));
             }
+            let refueling = ride.is_some_and(|(slot, _)| self.wants_road_fuel(slot, next));
             self.edit(i).plan = Some(plan);
             self.start_action(
                 i,
                 Travel,
                 next,
-                ride.map_or(d, |(_, minutes)| minutes),
+                ride.map_or(d, |(_, minutes)| {
+                    minutes
+                        + if refueling {
+                            crate::road_rides::REFUEL_MINUTES
+                        } else {
+                            0
+                        }
+                }),
                 ride.is_some(),
             );
             if let Some((slot, _)) = ride {
                 let loaded = self.get(i).carried.is_some_and(|c| c.lifted != u64::MAX);
                 self.s.road_rides[slot].rider = Some(i);
                 self.s.road_rides[slot].loaded = loaded;
+                self.s.road_rides[slot].refueling = refueling;
             }
             self.edit(i).crossing = crossing;
             if access.mode == Mode::Foot && boat.is_none() {

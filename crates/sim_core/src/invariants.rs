@@ -170,7 +170,8 @@ impl Sim {
             s.clock.now == c.clock.now && s.clock.queue == c.clock.queue,
         );
         cmp("resources", s.resources == c.resources);
-        cmp("Reach generator fuel", s.power == c.power);
+        cmp("Reach power and fuel stock", s.power == c.power);
+        cmp("road vehicles", s.road_rides == c.road_rides);
         cmp(
             "container inventory",
             s.container_inventory == c.container_inventory,

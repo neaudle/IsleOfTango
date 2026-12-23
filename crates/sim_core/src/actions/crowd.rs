@@ -61,6 +61,15 @@ impl Sim {
         })
     }
 
+    fn road_passage_end(&self, i: Id) -> Minute {
+        let end = self.get(i).end;
+        if self.shared_ride(i).is_some_and(|(_, ride)| ride.refueling) {
+            end - REFUEL_MINUTES
+        } else {
+            end
+        }
+    }
+
     /// Same-side departures take separate minutes. Opposing foot traffic
     /// clears the door first. Ferry terminals have separate boarding sides.
     pub(super) fn passage_clear_at(
@@ -88,7 +97,10 @@ impl Sim {
             .in_flight(here, next)
             .any(|i| self.get(i).start == now && (ferry || companion != Some(i)));
         let opposite = if door && !ferry {
-            self.in_flight(next, here).map(|i| self.get(i).end).max()
+            self.in_flight(next, here)
+                .map(|i| self.road_passage_end(i))
+                .filter(|&end| end > now)
+                .max()
         } else {
             None
         };
@@ -106,11 +118,11 @@ impl Sim {
             .chain(&self.present[next])
             .filter_map(|&i| {
                 let a = self.get(i);
-                if a.act != Travel
-                    || a.end <= now
-                    || a.crossing.is_some()
-                    || !data.adjacent(a.room, a.target)
-                {
+                if a.act != Travel || a.crossing.is_some() || !data.adjacent(a.room, a.target) {
+                    return None;
+                }
+                let end = self.road_passage_end(i);
+                if end <= now {
                     return None;
                 }
                 let other = data.approach(a.room, a.target);
@@ -127,9 +139,9 @@ impl Sim {
                     } else {
                         "Waiting at the roadside for another rider to pass"
                     };
-                    Some((a.end, reason))
+                    Some((end, reason))
                 } else if !freight && !rider && one_lane {
-                    Some((a.end, "Letting a walker clear the narrow approach"))
+                    Some((end, "Letting a walker clear the narrow approach"))
                 } else if (freight || rider) && a.start == now {
                     Some((now + 1, "Letting another vehicle clear the junction"))
                 } else {
@@ -253,12 +265,17 @@ mod tests {
     #[test]
     fn a_rider_waits_for_an_opposing_ride_until_it_clears() {
         let mut sim = Sim::new(42, VILLAGE);
-        let slot = sim
-            .road_rides()
+        let next = sim
+            .s
+            .data
+            .rooms
             .iter()
-            .position(|ride| sim.s.data.rooms[ride.parked].key == "reach-airstrip")
+            .position(|r| r.key == "reach-airstrip")
             .unwrap();
-        let next = sim.road_rides()[slot].parked;
+        let slot = sim.road_rides().len();
+        sim.s
+            .road_rides
+            .push(RoadRide::parked(RoadRideKind::Atv, next));
         let here = sim.s.data.rooms[next].parent;
         let i = sim.s.data.active_residents().next().unwrap().id;
         let old = sim.get(i).room;

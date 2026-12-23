@@ -105,7 +105,7 @@ mod visits;
 pub use air_service::{AirDisruption, AirService, AirTrip, TripStage};
 mod road_rides;
 mod voyage;
-pub use road_rides::{RoadRide, RoadRideKind};
+pub use road_rides::{REFUEL_MINUTES, RoadRide, RoadRideFill, RoadRideKind};
 mod walk;
 mod wardrobe;
 pub use wardrobe::{

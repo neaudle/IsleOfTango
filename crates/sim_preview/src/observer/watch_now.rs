@@ -205,6 +205,11 @@ impl Activity {
             && let Some(ride) = f.road_rides.iter().find(|r| r.rider == Some(self.who))
         {
             let destination = &d.rooms[f.poses[self.who].target].name;
+            if ride.refueling
+                && f.poses[self.who].end.saturating_sub(f.minute) <= sim_core::REFUEL_MINUTES
+            {
+                return format!("{} is refueling at {destination}", d.people[self.who].name);
+            }
             let cargo = if ride.loaded {
                 " with a load on the rack"
             } else {
@@ -291,10 +296,9 @@ mod tests {
         let room = frame.poses[who].room;
         frame.poses[who].target = room;
         frame.road_rides.push(sim_core::RoadRide {
-            kind: sim_core::RoadRideKind::Atv,
             rider: Some(who),
             loaded: true,
-            parked: room,
+            ..sim_core::RoadRide::parked(sim_core::RoadRideKind::Atv, room)
         });
         feed.view = Arc::new(frame);
         let ride = activities(&feed).find(|a| a.who == who).unwrap();
