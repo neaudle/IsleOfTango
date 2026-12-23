@@ -12,7 +12,7 @@ pub(crate) struct Wake;
 pub(crate) struct CatchCrate;
 
 #[derive(Component)]
-struct Painter;
+pub(crate) struct Painter;
 
 /// Display berths at a shared offshore room. Use the same offset at the
 /// end of the approach so hulls and their sailors stay together.
