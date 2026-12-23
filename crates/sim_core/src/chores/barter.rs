@@ -166,9 +166,7 @@ impl Sim {
         // neighbour's stores, and their spare comes back in the same hands
         // for the household's "store" chore to put away.
         let mine = self.s.data.people[i].home;
-        if !self.use_stores(mine, give, 1) {
-            return self.fail_chore(i, k, "the spare was gone from the stores", None);
-        }
+        assert!(self.use_stores(mine, give, 1));
         if self.stow_stores(their_home, give, 1) > 0 {
             self.stow_stores(mine, give, 1);
             return self.fail_chore(i, k, "their stores had no room for it", None);
