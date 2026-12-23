@@ -219,3 +219,96 @@ budget as the tub. The two hang points are empty nodes, with no mesh.
 **Not wired yet.** The receiving Game job places racks at the sheltered
 (inside) and outdoor drying positions and moves the drying garments onto the
 hang points. Nothing in the preview loads it yet.
+
+## Laundry hand wash
+
+| GLB | Size | Triangles | What it shows |
+| --- | --- | --- | --- |
+| `laundry_hand_wash.glb` | human at base cast scale (1.82 m), one 96-frame loop | 1,132 body + 48 shirt | A resident leaning over the laundry basin, rubbing, plunging and lifting a wet shirt |
+
+**Source.** An animation rig, not a new body. It is the shipped `human()`
+builder in `scripts/blender-cast.py`, the same figure as `cast/human.glb`.
+It is skinned and posed with the Kittiwake crew tools from
+`scripts/blender-skiff-crew.py`, the same way as
+`cast/needle_cove_net_stitch.glb`, so it uses the same Preview cast bone
+names plus `grip.L`/`grip.R`. The only new geometry is the shirt being
+washed: a 0.50 × 0.36 m sheet in faded indigo (48 triangles), built by the
+script. No existing clip fitted. The net stitch and the skiff crew work at
+chest height or over a transom, not with both hands in a basin. The basin
+was imported only to fit the clip and render it; it is not in the export.
+No reference image, downloaded asset or paid or AI generator was used.
+Rebuild and re-check it from the repo root:
+
+```sh
+blender -b --factory-startup --python scripts/blender-laundry-hand-wash.py -- \
+    --glb crates/sim_preview/assets/models/tango/wash_house/laundry_hand_wash.glb [--renders DIR]
+blender -b --factory-startup --python scripts/blender-laundry-hand-wash.py -- \
+    --check crates/sim_preview/assets/models/tango/wash_house/laundry_hand_wash.glb
+```
+
+The build is deterministic: a second build gives a byte-identical file.
+
+**Scale and orientation.** Metres, Y-up. The feet rest on y = 0, the
+wash-house floor. There is one top-level armature, `handwash-human`, and it
+faces +Z. Its origin is the washing spot. To place it, put the node at
+(0, 0, 0.70) in `laundry_basin.glb`'s own space, turned 180° about Y so it
+faces the basin (the `station_at_laundry_basin` extra). That spot is 0.70 m
+in front of the basin's centre, 0.25 m in front of the front rim. The toes go
+under the stand, where the basin leaves no front stretcher. The body comes no
+closer than 0.016 m to the basin: the hips stand just off the front rim.
+Use scale 1. The basin is sized for a 1.8 m human, so smaller or larger
+designs should keep the station and cloth points unscaled.
+
+**HandWash** (96 frames, 30 fps, looping; frame 96 is frame 0, with no
+seam in the baked bones). Both hands hold the shirt the whole time.
+
+- Frames 0 to 46, rub: both palms are at the water line, 0.84 m up and
+  0.10 m in front of the basin's centre. The washboard leaves that part of
+  the water clear. They rub the shirt against itself, knuckles to knuckles,
+  in three strokes. One hand pushes out as the other draws back. The trunk
+  leans 31 to 33° over the rim, and the lean rocks with each stroke.
+- Frames 48 to 66, plunge: the hands push the bunched shirt under, down to
+  0.71 m (the basin floor is at 0.62 m), and swish it out toward the
+  washboard and back. The lean deepens to about 41°.
+- Frames 70 to 86, lift: the washer straightens to about 13°. The hands
+  rise to 1.16 m, 0.42 m apart, and open the shirt so that it hangs and
+  drains over the water. There is a small shake at frame 78.
+- Frames 86 to 96: the shirt goes back down to the water for the next rub.
+
+**Skeleton.** The cast bones, `grip.L`/`grip.R` at the palms, and six
+cloth bones (26 skin joints). `prop.cloth.L` and `prop.cloth.R` are the held edge at each
+palm, with `prop.cloth.M` between them. `prop.hem.L/M/R` are the hem. While
+the shirt is rubbed, the hem is bunched just under the hands on the water;
+while it drains, the hem hangs straight down. The hands and feet were
+solved with IK at build time, and only the baked bone transforms are
+exported. The wardrobe slots are in the body's `paint` extra, the same as
+the other cast rigs.
+
+**Retargeting.** `cast/human.glb` itself is a rigid-part figure, so the
+armature carries a `retarget` extra, like the net stitch. It samples the
+clip every two frames, 49 rows. Each row gives the stance turn, the hip
+drop, the trunk pitch, an `activity::Arm` angle and reach ratio for each
+arm, the rig-frame centre of the shirt's held edge, and `hang` (0 bunched,
+1 hanging free). Any design can play the gesture from it without a
+skeleton.
+
+**Garment in the scene.** `show_laundry` in `src/scene.rs` currently draws
+a garment being washed as a 0.55 × 0.9 × 0.16 m box tipped 1.15 rad at
+1.1 m, which is above the basin's rim (0.95 m). While this clip plays, the
+receiving Game job can hide that box and let the clip's shirt stand for it.
+It can also move the box to the `cloth` point of each retarget row. Either
+way the garment stays in the washer's hands at basin height.
+
+**Checked** in the build, with the basin placed from the extra. Both IK
+gaps are under 0.2 mm. The trunk is leaned a little further wherever a
+hand would otherwise fall short. No body vertex goes into the basin's
+solid parts, and the hands and forearms go only into the open bowl and its
+water. The shirt stays above the basin floor (its lowest point is 0.65 m)
+and never goes through the wall. No vertex goes below the floor. When the
+GLB is imported again on its own (`--check`), both grips are on the shirt's
+held edge (0.000 m) at every frame. The grips range from 0.71 to 1.16 m
+high, and frame 0 and frame 96 match exactly.
+
+**Not wired yet.** The receiving Game job stands the washer at the station
+and plays HandWash (or its retarget rows) while a load is being washed.
+Nothing in the preview loads it yet.
