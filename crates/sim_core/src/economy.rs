@@ -522,9 +522,12 @@ mod tests {
         let mut recovered: Vec<String> = Vec::new();
         let mut seen = 0;
         let mut most = 0;
+        let mut blockers = BTreeMap::new();
+        let mut tight_residents = std::collections::BTreeSet::new();
         for day in 1..=7u64 {
             for quarter in 1..=4 {
                 sim.advance((day - 1) * 1440 + quarter * 360);
+                sim.tally_cash_tight_blockers(&mut blockers, &mut tight_residents);
                 let events = &sim.event_capture.as_ref().unwrap().captured;
                 for e in &events[seen..] {
                     if e.kind == "barter" && e.detail.contains("short of cash") {
@@ -598,7 +601,9 @@ mod tests {
         eprintln!("still tight: {:?}; most cash held: {most}", waiting.keys());
         assert!(
             !tight.is_empty(),
-            "no household swapped short of cash in a week"
+            "no household swapped short of cash in a week; {} cash-tight residents; \
+             quarter-day swap gates {blockers:?}",
+            tight_residents.len()
         );
         assert!(!recovered.is_empty(), "no cash-tight household recovered");
         assert!(fires > 0, "no household lit an evening fire");

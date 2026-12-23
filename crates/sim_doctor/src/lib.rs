@@ -66,6 +66,48 @@ mod tests {
         Config::new(42, VILLAGE, 6 * 1440)
     }
 
+    /// Only read when the routine check fails: where each resident of the
+    /// settlement is and what they are doing on the hour from 19:00 to 03:00
+    /// over the first two nights, so a lost night shift shows whether the
+    /// keepers left the tower, never reached it, or slept through.
+    fn night_shift_trace(cfg: &Config, settlement: &str) -> String {
+        let mut sim = cfg.scenario.build(cfg.seed, cfg.people).unwrap();
+        let data = &sim.state().data;
+        let Some(town) = data.settlements.iter().position(|t| t.name == settlement) else {
+            return format!("no settlement named {settlement}");
+        };
+        let keepers: Vec<usize> = (0..data.people.len())
+            .filter(|&i| {
+                data.people[i].machine.is_none() && data.district(data.people[i].home) == town
+            })
+            .collect();
+        let mut out = String::from("night trace (resident: act@room per hour):");
+        for night in 0..2u64 {
+            for hour in 19..=27u64 {
+                let at = night * 1440 + hour * 60;
+                sim.advance(at);
+                let data = &sim.state().data;
+                let line: Vec<String> = keepers
+                    .iter()
+                    .map(|&i| {
+                        let a = sim.get(i);
+                        format!(
+                            "{} {:?}@{}",
+                            data.people[i].name, a.act, data.rooms[a.room].key
+                        )
+                    })
+                    .collect();
+                out += &format!(
+                    "\n  day {} {:02}:00 {}",
+                    at / 1440 + 1,
+                    hour % 24,
+                    line.join("; ")
+                );
+            }
+        }
+        out
+    }
+
     #[test]
     fn a_week_of_the_fixture_needs_no_operator() {
         let report = evaluate(&week()).unwrap();
@@ -146,11 +188,13 @@ mod tests {
             } else {
                 (8..17).contains(&working_at)
             };
-            assert!(
-                on_shift && working[working_at] > 0.3,
-                "{} is most working at {working_at}: {working:?}",
-                need.settlement
-            );
+            if !(on_shift && working[working_at] > 0.3) {
+                panic!(
+                    "{} is most working at {working_at}: {working:?}\n{}",
+                    need.settlement,
+                    night_shift_trace(&week(), &need.settlement)
+                );
+            }
             assert!(
                 day.iter()
                     .map(|hour| share(hour, hour.at_home))

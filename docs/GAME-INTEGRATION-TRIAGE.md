@@ -1,5 +1,40 @@
 # Game integration triage
 
+## Smoke check of `a740bf18` (shutter model): three seed-42 rows, diagnostics added
+
+`a740bf18` only added a model. The four rows in its run were already failing
+on earlier commits. The cart assembly row has since gone from main. The other
+three still fail on main:
+
+| Row | State on main | Lead |
+| --- | --- | --- |
+| `sim_core` lib `economy::tests::a_week_of_household_cash_and_stores` | fails at `abd537e1`: 0 cash-tight swaps in a week | passed at `daef4add`, fails from `d466ec2c` |
+| `sim_core` lib `chores::barter::tests::cash_tight_households_swap_more_in_an_ordinary_run` | fails at `5357b476` | `3c995d04` (barter repair) landed without being run and did not fix it; don't count it as resolved |
+| `sim_doctor` lib `tests::a_week_of_the_fixture_needs_no_operator` | fails at `5357b476`: Storm Cape Light's busiest work hour is 09:00 | same window as the economy row |
+
+The only commit in the `daef4add`..`d466ec2c` window that changes behaviour
+is `d66afc19`. It moved the six Reach boats to Crosswind Landing and added a
+headland cone under the Storm Cape tower. That is a lead, not a confirmed
+cause. The rows were already failing on and off from seed-42 drift.
+
+The Game probe could not rebuild `sim_core` within its launch limit, so this
+pass changes no behaviour. It only makes the three failures explain
+themselves:
+
+- Both swap rows now count, for each cash-tight resident (every hour in the
+  barter row, every quarter-day in the economy row), which `swap_for` gate
+  held the swap back: away from home, hands full, no trusted neighbour in the
+  district, kitchen short of nothing kept, no spare at home to give, no
+  friend's kitchen that fits both ways, or no route. The counts are in the
+  panic text.
+- The doctor row's routine failure now appends every Storm Cape Light
+  resident's activity and room on the hour from 19:00 to 03:00 over the
+  first two nights.
+
+Next: read these messages from Validation on the pushed commit, then fix the
+gate or night-shift cause they name. Don't revert the headland or the boat
+moves on a guess. All thresholds stay unchanged.
+
 ## Chronic Preview rows at `60c583e83ca1`
 
 Four of the five Preview rows named in the chronic-failure job pass in the

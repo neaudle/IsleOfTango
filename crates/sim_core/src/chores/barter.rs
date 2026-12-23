@@ -126,6 +126,79 @@ impl Sim {
             .map(|(.., swap)| swap)
     }
 
+    /// Test-only reading of why `swap_for` offers this resident nothing
+    /// right now. It mirrors `swap_for`'s early returns in order, so a
+    /// failing ordinary run can say which gate held the swaps back.
+    #[cfg(test)]
+    pub(crate) fn swap_blocker(&self, i: Id) -> &'static str {
+        if self.swap_for(i).is_some() {
+            return "swap on offer";
+        }
+        let a = self.get(i);
+        let mine = self.s.data.people[i].home;
+        if a.room != mine && self.s.data.household_room(a.room) != mine {
+            return "away from home";
+        }
+        if self.personal_item_count(i) >= self.carried_capacity(i).max(4) {
+            return "hands full";
+        }
+        let local = self.s.data.district(mine);
+        let friends: Vec<Id> = a
+            .bonds
+            .iter()
+            .filter(|&(&j, b)| {
+                b.trust >= 1
+                    && self.s.data.people[j].machine.is_none()
+                    && self.s.data.district(self.s.data.people[j].home) == local
+            })
+            .map(|(&j, _)| j)
+            .collect();
+        if friends.is_empty() {
+            return "no trusted neighbour in the district";
+        }
+        let short = KEPT_STORES.iter().any(|&key| {
+            self.s.data.item_id(key).is_some_and(|k| {
+                self.stores_of(mine, k) + self.carried_count(i, k) < self.reserve_of(mine, key)
+            })
+        });
+        if !short {
+            return "kitchen short of nothing kept";
+        }
+        let cash_tight = self.cash_tight(i);
+        let enough = if cash_tight { 1 } else { 2 };
+        let spare = KEPT_STORES
+            .iter()
+            .any(|&key| self.spare_stores(mine, key) >= enough);
+        if !spare {
+            return "no spare at home to give";
+        }
+        if friends.iter().all(|&j| {
+            self.swap_with(i, self.s.data.people[j].home, cash_tight)
+                .is_none()
+        }) {
+            return "no friend's kitchen fits both ways";
+        }
+        "no route to a fitting friend's door"
+    }
+
+    /// Test-only census: for every cash-tight resident with a kitchen, count
+    /// the gate that holds their swap back at this moment.
+    #[cfg(test)]
+    pub(crate) fn tally_cash_tight_blockers(
+        &self,
+        tally: &mut std::collections::BTreeMap<&'static str, usize>,
+        tight_residents: &mut std::collections::BTreeSet<Id>,
+    ) {
+        let d = &self.s.data;
+        for p in d.active_residents() {
+            if p.machine.is_some() || d.index.larders[p.home].is_none() || !self.cash_tight(p.id) {
+                continue;
+            }
+            tight_residents.insert(p.id);
+            *tally.entry(self.swap_blocker(p.id)).or_default() += 1;
+        }
+    }
+
     /// At the neighbour's door with a spare from home: if someone is in and
     /// the swap still suits both kitchens, the goods change hands.
     pub(crate) fn swap_at_door(&mut self, i: Id, k: Id, peer: Option<Id>) {
@@ -383,7 +456,14 @@ mod tests {
             captured: Vec::new(),
             last: sim.s.stats.events,
         });
-        sim.advance(4 * 1440);
+        // Stepped on the hour, which `advance` already stops at, so the run
+        // is the same one; each hour records what held cash-tight swaps back.
+        let mut blockers = std::collections::BTreeMap::new();
+        let mut tight_residents = std::collections::BTreeSet::new();
+        for hour in 1..=4 * 24 {
+            sim.advance(hour * 60);
+            sim.tally_cash_tight_blockers(&mut blockers, &mut tight_residents);
+        }
         let swaps: Vec<_> = sim
             .event_capture
             .as_ref()
@@ -399,7 +479,14 @@ mod tests {
         for d in &swaps {
             eprintln!("  {d}");
         }
-        assert!(tight > 0, "no cash-tight household swapped in four days");
-        assert!(tight > paying, "{tight} tight vs {paying} paying");
+        let why = format!(
+            "{} cash-tight residents; hourly swap gates {blockers:?}",
+            tight_residents.len()
+        );
+        assert!(
+            tight > 0,
+            "no cash-tight household swapped in four days; {why}"
+        );
+        assert!(tight > paying, "{tight} tight vs {paying} paying; {why}");
     }
 }
