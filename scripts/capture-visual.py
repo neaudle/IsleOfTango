@@ -123,6 +123,8 @@ SCENES = {
     "boat-assist-home": (42, 5203, ["--boat-assist", "--capture-news"], "news.png"),
     "return-visit-news": (42, 0, ["--capture-return-visit", "news", "--capture-news"], "news.png"),
     "return-visit-venue": (42, 0, ["--capture-return-visit", "venue", "--capture-news"], "news.png"),
+    "reach-harbor-fleet": (42, 0, ["--capture-town", "45", "460", "115"], "town.png"),
+    "bay-harbor-fleet": (42, 0, ["--capture-town", "20045", "460", "115"], "town.png"),
     "harbor-news": (42, 5100, ["--harbor-news", "--capture-news"], "news.png"),
     "harbor-story-log": (42, 0, ["--capture-harbor-story", "log"], "harbor-story.png"),
     "harbor-story-fault": (42, 0, ["--capture-harbor-story", "fault"], "harbor-story.png"),

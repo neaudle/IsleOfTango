@@ -75,6 +75,17 @@ impl Pier {
         Vec::new()
     }
 
+    /// Keep the ferry's turning space beyond the pier head clear.
+    pub fn harbour_mooring(self, rank: usize) -> Option<(Vec3, Vec3)> {
+        let distance = *[24., 32., 48., 56., 72., 80.].get(rank)?;
+        let scale = if matches!(rank, 0 | 2) {
+            Vec3::new(1., 1., 7. / 5.2)
+        } else {
+            Vec3::ONE
+        };
+        Some((self.shore + Vec3::new(5.2, 0., distance), scale))
+    }
+
     pub fn head(self) -> Vec3 {
         self.shore
             + Vec3::Z * if self.reach { 86. } else { 107. }

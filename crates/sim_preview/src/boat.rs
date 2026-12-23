@@ -24,16 +24,32 @@ pub(crate) fn offshore_offset(serial: u32) -> Vec3 {
     Vec3::new(angle.cos(), 0., angle.sin()) * 10.
 }
 
-/// Authored boats keep their place in the row while they are away.
-pub(crate) fn work_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
-    let slots = feed.fleet.piers.island_slots(room);
-    let rank = feed
-        .data
+pub(crate) const HARBOUR_HEADING: f32 = 0.;
+
+fn home_rank(feed: &Feed, room: usize, serial: u32) -> Option<usize> {
+    feed.data
         .things
         .iter()
         .enumerate()
         .filter(|(_, boat)| boat.at == room && feed.data.thing_kinds[boat.kind].key == "work-skiff")
-        .position(|(index, _)| index as u32 == serial)?;
+        .position(|(index, _)| index as u32 == serial)
+}
+
+fn harbour_mooring(feed: &Feed, serial: u32) -> Option<(Vec3, Vec3)> {
+    let room = feed.data.things.get(serial as usize)?.at;
+    feed.fleet
+        .piers
+        .room(room)?
+        .harbour_mooring(home_rank(feed, room, serial)?)
+}
+
+/// Authored boats keep their place in the row while they are away.
+pub(crate) fn work_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
+    let slots = feed.fleet.piers.island_slots(room);
+    let rank = home_rank(feed, room, serial)?;
+    if let Some(port) = feed.fleet.piers.room(room) {
+        return port.harbour_mooring(rank).map(|(slot, _)| slot);
+    }
     slots
         .get(rank)
         .copied()
@@ -120,8 +136,8 @@ fn location(
             slot,
             vessel.serial,
             seconds,
-            if crosswind {
-                0.
+            if crosswind || feed.fleet.piers.room(room).is_some() {
+                HARBOUR_HEADING
             } else {
                 -std::f32::consts::FRAC_PI_2
             },
@@ -197,7 +213,7 @@ pub fn update(
         for child in children.iter() {
             if let Ok((mut line, mut vis)) = painters.get_mut(child) {
                 if let Some(slot) = slot {
-                    *line = painter(next, slot);
+                    *line = painter(&feed, next, slot, skiff.0);
                 }
                 *vis = hull_part(slot.is_some());
             }
@@ -207,15 +223,21 @@ pub fn update(
         }
     }
     for (serial, (transform, wake, cargo, slot)) in visible {
+        let harbour_scale = harbour_mooring(&feed, serial).map_or(Vec3::ONE, |(_, scale)| scale);
         commands
             .spawn((Skiff(serial), transform, Visibility::Inherited))
             .with_children(|c| {
-                c.spawn((SceneRoot(art.model.clone()), Transform::default()));
+                c.spawn((
+                    SceneRoot(art.model.clone()),
+                    Transform::from_scale(harbour_scale),
+                ));
                 c.spawn((
                     Painter,
                     Mesh3d(art.cube.clone()),
                     MeshMaterial3d(art.rope.clone()),
-                    slot.map_or(Transform::default(), |slot| painter(transform, slot)),
+                    slot.map_or(Transform::default(), |slot| {
+                        painter(&feed, transform, slot, serial)
+                    }),
                     hull_part(slot.is_some()),
                 ));
                 c.spawn((
@@ -239,10 +261,13 @@ pub fn update(
     }
 }
 
-fn painter(hull: Transform, slot: Vec3) -> Transform {
-    let bow = Vec3::new(0., 0.83, 1.95);
+fn painter(feed: &Feed, hull: Transform, slot: Vec3, serial: u32) -> Transform {
+    let harbour = harbour_mooring(feed, serial).filter(|(home, _)| *home == slot);
+    let bow = Vec3::new(0., 0.83, 1.95 * harbour.map_or(1., |(_, scale)| scale.z));
     let forward = hull.rotation * Vec3::Z;
-    let edge = if forward.z.abs() > 0.8 {
+    let edge = if harbour.is_some() {
+        Vec3::new(-2.55, 0., 2.55)
+    } else if forward.z.abs() > 0.8 {
         Vec3::new(crosswind::cleat_offset(), 0.10, 2.55)
     } else {
         Vec3::new(-0.48, 0., 1.85)
@@ -471,4 +496,38 @@ fn kittiwake_skiffs_have_distinct_wet_berths_through_the_tide() {
             .iter()
             .any(|r| r.parent == landing && r.key == "sea-kittiwake-outer-water")
     );
+}
+
+#[test]
+fn harbour_rows_have_clear_hulls_and_bay_uses_live_vessels() {
+    let feed = Feed::at(42, 0);
+    for (origin, count) in [(0., 6), (20000., 5)] {
+        let port = feed.fleet.piers.origin(origin).unwrap();
+        let row: Vec<_> = (0..count)
+            .map(|rank| port.harbour_mooring(rank).unwrap())
+            .collect();
+        assert_eq!(row.iter().filter(|(_, scale)| scale.z > 1.).count(), 2);
+        for &(slot, scale) in &row {
+            // Allow the hulls to surge, sway and yaw at their moorings.
+            assert!(slot.x - port.shore.x > crate::scene::PIER_WIDTH / 2. + 1.7);
+            assert!(slot.z + 2.6 * scale.z + 0.5 < port.head().z);
+        }
+        for pair in row.windows(2) {
+            let [(a, a_scale), (b, b_scale)] = pair else {
+                unreachable!()
+            };
+            assert!(b.z - a.z > 2.6 * (a_scale.z + b_scale.z) + 1.);
+        }
+        if !port.reach {
+            let mut live: Vec<_> = feed
+                .view
+                .vessels
+                .iter()
+                .filter(|boat| boat.place == sim_core::Place::Room(port.room))
+                .filter_map(|boat| location(&feed, 0., boat).and_then(|(_, _, _, slot)| slot))
+                .collect();
+            live.sort_by(|a, b| a.z.total_cmp(&b.z));
+            assert_eq!(live, row.iter().map(|(slot, _)| *slot).collect::<Vec<_>>());
+        }
+    }
 }

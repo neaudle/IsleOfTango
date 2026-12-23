@@ -139,26 +139,12 @@ fn swap(mut commands: Commands, server: Res<AssetServer>, stands: Query<(Entity,
     }
 }
 
-/// Where the rowing skiffs lie along one pier, in ones and twos with gaps
-/// (docs/visual/style/harbour.md): distance from the first berth and the side
-/// of the pier, three or four boats in all. Bows point along the pier, so a
-/// pair lies end to end with a short gap between the 5.2 m hulls.
-fn skiff_berths(t: usize) -> Vec<(f32, f32)> {
-    const PAIR: f32 = 6.4;
-    let side = if t % 2 == 0 { 1. } else { -1. };
-    if t % 2 == 0 {
-        vec![(6., side), (6. + PAIR, side), (44., -side), (80., side)]
-    } else {
-        // The second pier gets the pair further out and one fewer boat.
-        vec![(10., side), (52., -side), (52. + PAIR, -side)]
-    }
-}
-
 #[derive(Component)]
 struct HarbourProp {
     slot: Vec3,
     phase: u32,
     heading: f32,
+    scale: Vec3,
 }
 
 fn float_harbour_props(
@@ -173,7 +159,8 @@ fn float_harbour_props(
             prop.phase,
             time.elapsed_secs(),
             prop.heading,
-        );
+        )
+        .with_scale(prop.scale);
     }
 }
 
@@ -207,22 +194,23 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
                 port,
             );
         }
-        // The project's skiff, the same boat a resident takes to sea in
-        // `boat.rs`. It is authored in metres with the bow on +Z, so it needs
-        // no scale.
-        for (k, (along, side)) in skiff_berths(t).into_iter().enumerate() {
-            let slot = port.at(Vec3::new(first + along, 0., 370. + side * 8.6));
-            let heading = std::f32::consts::FRAC_PI_2 + 1.5 + k as f32 * 0.05;
-            let phase = (t * 10 + k) as u32;
-            commands.spawn((
-                SceneRoot(skiff.clone()),
-                crate::boat::moored_pose(&feed, slot, phase, 0., heading),
-                HarbourProp {
-                    slot,
-                    phase,
-                    heading,
-                },
-            ));
+        // Lantern Bay draws its authored vessels through boat::update.
+        if reach {
+            for rank in 0..6 {
+                let (slot, scale) = port.harbour_mooring(rank).unwrap();
+                let heading = crate::boat::HARBOUR_HEADING;
+                let phase = rank as u32;
+                commands.spawn((
+                    SceneRoot(skiff.clone()),
+                    crate::boat::moored_pose(&feed, slot, phase, 0., heading).with_scale(scale),
+                    HarbourProp {
+                        slot,
+                        phase,
+                        heading,
+                        scale,
+                    },
+                ));
+            }
         }
         for k in 0..10 {
             let x = first + k as f32 * 12.;
@@ -309,27 +297,6 @@ fn rack_stock(feed: Res<Feed>, mut paddles: Query<(&Paddle, &mut Visibility)>) {
         } else {
             Visibility::Hidden
         });
-    }
-}
-
-#[test]
-fn skiffs_moor_in_ones_and_twos() {
-    for t in 0..2 {
-        let berths = skiff_berths(t);
-        assert!((3..=4).contains(&berths.len()));
-        // Group boats that lie end to end on the same side.
-        let mut group = 1;
-        for w in berths.windows(2) {
-            let ((a, sa), (b, sb)) = (w[0], w[1]);
-            assert!(b > a, "berths run outward along the pier");
-            if sa == sb && b - a < 8. {
-                assert!(b - a > 5.2, "skiffs in a pair must not overlap");
-                group += 1;
-                assert!(group <= 2, "no more than two skiffs together");
-            } else {
-                group = 1;
-            }
-        }
     }
 }
 
