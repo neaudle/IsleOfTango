@@ -169,7 +169,7 @@ impl Content {
         &self.index.walks[child].segments
     }
     pub(crate) fn build_streets(&self, links: &mut [Link], districts: &[Id]) -> Vec<Street> {
-        let mut streets = vec![];
+        let mut streets = Vec::<Street>::new();
         for (parent, hub) in self.rooms.iter().enumerate() {
             if !hub.outdoor {
                 continue;
@@ -191,6 +191,7 @@ impl Content {
                         && !matches!(r.portal, Portal::Trail | Portal::Sea)
                 })
                 .collect();
+            children.retain(|&i| self.rooms[i].street.is_empty());
             // Establish civic streets first, then attach homes in increasing distance.
             children.sort_by_key(|&i| {
                 (
@@ -296,6 +297,56 @@ impl Content {
                 points.reverse();
                 link.inward = Leg::new(points);
             }
+        }
+        // Lay the shared road before its frontage, so a doorstep borrows
+        // the road's surface and adds only a narrow spur of its own.
+        let mut authored: Vec<_> = self
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !r.street.is_empty())
+            .collect();
+        authored.sort_by_key(|&(_, r)| !r.street_road);
+        let mut sections = Vec::<usize>::new();
+        for (i, r) in authored {
+            let link = &links[i];
+            let mut points = vec![link.anchor];
+            if let Some(door) = link.door {
+                points.extend([r.local(link.yaw, r.door_x, r.depth / 2. - 3.), door]);
+            }
+            let first = points.len() - 1;
+            points.extend(r.street.iter().map(|&[x, y]| [x, y, r.z]));
+            points.push(links[r.parent].anchor);
+            points.dedup();
+            let road = r.street_road;
+            let town = districts[i];
+            let route = points[first..]
+                .windows(2)
+                .map(|w| {
+                    let (a, b) = (w[0], w[1]);
+                    if let Some(id) = sections.iter().copied().find(|&id| {
+                        let s = &streets[id];
+                        s.town == town && ((s.a == a && s.b == b) || (s.a == b && s.b == a))
+                    }) {
+                        return id;
+                    }
+                    let id = streets.len();
+                    streets.push(Street {
+                        a,
+                        b,
+                        road,
+                        town,
+                        trail: false,
+                    });
+                    sections.push(id);
+                    id
+                })
+                .collect();
+            let link = &mut links[i];
+            link.segments = route;
+            link.outward = Leg::new(points.clone());
+            points.reverse();
+            link.inward = Leg::new(points);
         }
         // Regional trails are streets too: the same ground, worn by the same
         // feet, however far from a door it lies.
@@ -828,7 +879,8 @@ impl RoadPatch {
                 points.push(std::array::from_fn(|k| (street.a[k] + street.b[k]) / 2.));
                 break;
             }
-            points.push(street.a);
+            let at = *points.last().unwrap();
+            points.push(if street.b == at { street.a } else { street.b });
         }
         Leg::new(points)
     }
@@ -1102,10 +1154,10 @@ mod tests {
             for &j in route {
                 usage[j] += 1;
                 let edge = &d.streets()[j];
-                assert_eq!(point, edge.a);
+                assert!(point == edge.a || point == edge.b);
                 assert_eq!(d.district(i), edge.town);
                 assert!(length(edge.a, edge.b) > 0.);
-                point = edge.b;
+                point = if point == edge.a { edge.b } else { edge.a };
             }
             assert_eq!(point, d.anchor(r.parent));
         }

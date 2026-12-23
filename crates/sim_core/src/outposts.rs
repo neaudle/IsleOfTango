@@ -97,6 +97,8 @@ impl Content {
                 temperature: at.temperature - 2,
                 restricted: None,
                 domain: None,
+                street: vec![],
+                street_road: false,
                 trail,
             });
         }
@@ -168,6 +170,8 @@ impl Content {
                 temperature: at.temperature - (z / 150.) as i32,
                 restricted: None,
                 domain: None,
+                street: vec![],
+                street_road: false,
                 trail,
             });
         }

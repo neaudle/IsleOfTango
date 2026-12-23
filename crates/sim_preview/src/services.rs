@@ -224,7 +224,13 @@ fn gets_off(v: &ServiceVehicle, alight: Id, to: Id) -> bool {
     alight == to || (v.role == ServiceRole::Care && v.goal == Some(to))
 }
 
+pub(crate) const SHUTTLE_STAND_OFFSET: Vec3 = Vec3::new(12., 0., 6.);
+
 fn parked(feed: &Feed, role: ServiceRole, from: Id, at: Id) -> (Vec3, f64) {
+    let room = &feed.data.rooms[at];
+    if role == ServiceRole::Shuttle && room.key == "bay-pier-walk" {
+        return (ground(feed, center(room) + SHUTTLE_STAND_OFFSET), 0.);
+    }
     if from != at {
         let (point, heading) = leg_pose(feed, from, at, reach(feed, at));
         return (ground(feed, point + side(heading) * offset(role)), heading);

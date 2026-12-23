@@ -16,3 +16,5 @@ y = 261.1
 z = 0.0
 capacity = 5
 temperature = 20
+
+street = [[20212.4885, 268.5631]]

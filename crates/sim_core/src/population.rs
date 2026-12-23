@@ -167,6 +167,8 @@ impl Content {
             temperature: 20,
             restricted: None,
             domain: None,
+            street: vec![],
+            street_road: false,
             trail: vec![],
         }
     }

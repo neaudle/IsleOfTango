@@ -711,8 +711,33 @@ pub fn setup(
     };
     let id = Quat::IDENTITY;
     // The sea is `water::build`'s animated material.
-    if let Some(bay) = d.settlements.iter().find(|town| town.key == "bay") {
+    if let Some((town, bay)) = d
+        .settlements
+        .iter()
+        .enumerate()
+        .find(|(_, town)| town.key == "bay")
+    {
         let shore_rock = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
+        // A low bank behind the stand leaves the curb and the meeting open.
+        let stand = center(&d.rooms[d.center(town)]) + crate::services::SHUTTLE_STAND_OFFSET;
+        for (dx, dz, width) in [
+            (-4., 8., 2.1),
+            (-1., 9., 3.2),
+            (2.5, 8., 2.7),
+            (5., 9.5, 1.8),
+        ] {
+            let mut p = stand + Vec3::new(dx, 0., dz);
+            p.y = crate::terrain::surface(&feed.ground, f64::from(p.x), f64::from(p.z)) as f32;
+            make(
+                &rock,
+                0x70834b,
+                p + Vec3::Y * 0.15,
+                Quat::from_rotation_y(dx),
+                Vec3::new(width, width * 0.28, width * 0.8),
+                None,
+            );
+        }
+
         let waterline = crate::water::LEVEL;
         // Low outcrops on the natural bank south of the ferry slip. The
         // darker toe sits in the wash and the exposed crown catches light.
@@ -2731,25 +2756,39 @@ fn strip(
     lift: f32,
     ground: &crate::terrain::Surface,
     terminal: [bool; 2],
+    bed: Option<(&crate::terrain::HillsideGround, f32)>,
 ) -> Mesh {
     use bevy::asset::RenderAssetUsages;
     use bevy::mesh::{Indices, PrimitiveTopology};
     let len = (b - a).xz().length().max(0.01);
-    let n = (len / 2.5).ceil().max(1.) as usize;
+    let along = if bed.is_some() { 0.8 } else { 2.5 };
+    let n = (len / along).ceil().max(1.) as usize;
+    let across = if bed.is_some() { 4 } else { 1 };
+    let side = Vec3::Y.cross(b - a).normalize_or_zero();
     let (mut pos, mut idx) = (vec![], vec![]);
     for k in 0..=n {
         let t = k as f32 / n as f32;
         let p = a.lerp(b, t);
-        let h = crate::terrain::surface(ground, p.x as f64, p.z as f64) as f32;
-        let y = if h >= 0. { h } else { p.y.max(0.) } + lift;
         let z = (t - 0.5) * len;
-        let half = 0.5
-            * approach_scale(t * len, terminal[0]).min(approach_scale((1. - t) * len, terminal[1]));
-        pos.push([-half, y, z]);
-        pos.push([half, y, z]);
+        let taper =
+            approach_scale(t * len, terminal[0]).min(approach_scale((1. - t) * len, terminal[1]));
+        for j in 0..=across {
+            let x = (j as f32 / across as f32 - 0.5) * taper;
+            let h = if let Some((drawn, width)) = bed {
+                let sample = p + side * (x * width);
+                crate::terrain::drawn_surface(ground, drawn, sample.x as f64, sample.z as f64)
+            } else {
+                crate::terrain::surface(ground, p.x as f64, p.z as f64)
+            } as f32;
+            let y = if h >= 0. { h } else { p.y.max(0.) } + lift;
+            pos.push([x, y, z]);
+        }
         if k < n {
-            let i = 2 * k as u32;
-            idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
+            for j in 0..across {
+                let i = (k * (across + 1) + j) as u32;
+                let next = i + across as u32 + 1;
+                idx.extend([i, next, i + 1, i + 1, next, next + 1]);
+            }
         }
     }
     let count = pos.len();
@@ -3196,6 +3235,25 @@ pub fn build_roads(
             bevy::light::NotShadowCaster,
         ));
     }
+    if let Some(room) = d.rooms.iter().find(|r| r.key == "bay-pier-walk") {
+        let at = center(room) + crate::services::SHUTTLE_STAND_OFFSET;
+        let width = 7.;
+        commands.spawn((
+            Mesh3d(meshes.add(strip(
+                at - Vec3::X * 8.,
+                at + Vec3::X * 8.,
+                0.07,
+                &feed.ground,
+                [false; 2],
+                Some((&ground, width)),
+            ))),
+            MeshMaterial3d(materials.add(color(crate::style::SHINGLE))),
+            Transform::from_translation(at.with_y(0.))
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(width, 1., 1.)),
+            bevy::light::NotShadowCaster,
+        ));
+    }
     let footprints = ground_footprints(d);
     let streets = d.streets();
     let mut neighbors = HashMap::<RoadNode, HashSet<RoadNode>>::new();
@@ -3226,7 +3284,7 @@ pub fn build_roads(
                 *degree += 1;
             }
         }
-        if street.trail && crossing.is_none() {
+        if crossing.is_none() {
             trails.0.insert(key);
         }
     }
@@ -3236,6 +3294,14 @@ pub fn build_roads(
         let flat = Vec3::new(b.x - a.x, 0., b.z - a.z).normalize_or_zero();
         let yaw = Quat::from_rotation_y(flat.x.atan2(flat.z));
         let pieces = road_strip_pieces(a, b, &footprints, ROAD_MARGIN);
+        let bay_approach = d.settlements[street.town].key == "bay"
+            && [a, b]
+                .iter()
+                .all(|p| (20010.0..=20340.0).contains(&p.x) && (240.0..=445.0).contains(&p.z));
+        if bay_approach && crossing.is_none() {
+            trails.0.insert(road_edge(street.a, street.b));
+        }
+
         if let Some(ids) = groups
             .get(&(road_edge(street.a, street.b), street.road, crossing))
             .filter(|ids| ids.contains(&id))
@@ -3320,7 +3386,14 @@ pub fn build_roads(
             transform.scale = Vec3::new(6.4, 1., 1.);
             if street.road {
                 commands.spawn((
-                    Mesh3d(meshes.add(strip(a2, b2, 0.32, &feed.ground, terminal))),
+                    Mesh3d(meshes.add(strip(
+                        a2,
+                        b2,
+                        if bay_approach { 0.09 } else { 0.32 },
+                        &feed.ground,
+                        terminal,
+                        bay_approach.then_some((&*ground, 6.4)),
+                    ))),
                     MeshMaterial3d(shoulder.clone()),
                     transform,
                     bevy::light::NotShadowCaster,
@@ -3336,9 +3409,16 @@ pub fn build_roads(
                 Mesh3d(meshes.add(strip(
                     a2,
                     b2,
-                    if street.road { 0.37 } else { 0.35 },
+                    if bay_approach {
+                        0.14
+                    } else if street.road {
+                        0.37
+                    } else {
+                        0.35
+                    },
                     &feed.ground,
                     terminal,
+                    bay_approach.then_some((&*ground, if street.road { 5.2 } else { 1.35 })),
                 ))),
                 MeshMaterial3d(materials.add(color(0xb5aa91))),
                 transform,

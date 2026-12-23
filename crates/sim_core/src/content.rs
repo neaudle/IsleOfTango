@@ -50,6 +50,12 @@ pub struct Room {
     /// parent room's anchor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<[f64; 2]>,
+    /// Intermediate points, from the door or outdoor anchor toward the parent.
+    /// Routes that share a section use the same endpoints.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub street: Vec<[f64; 2]>,
+    #[serde(default)]
+    pub street_road: bool,
     pub key: String,
     pub town: String,
     pub outdoor: bool,

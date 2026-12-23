@@ -14,3 +14,6 @@ y = 100.0
 z = 0.0
 capacity = 64
 temperature = 20
+
+street = [[20259.0000, 130.0000], [20260.1250, 200.0000]]
+street_road = true

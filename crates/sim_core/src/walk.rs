@@ -142,6 +142,19 @@ impl Content {
             {
                 return Err(format!("invalid portal geometry for {}", r.key));
             }
+            if !r.street.is_empty()
+                && (id == r.parent
+                    || !parent.outdoor
+                    || r.z != 0.
+                    || parent.z != 0.
+                    || matches!(
+                        r.portal,
+                        Portal::Trail | Portal::Sea | Portal::Ferry | Portal::Stairs
+                    )
+                    || !r.street.iter().flatten().all(|v| v.is_finite()))
+            {
+                return Err(format!("invalid street geometry for {}", r.key));
+            }
             let door = enclosed.then(|| r.local(yaw, r.door_x, r.depth / 2.));
             links.push(Link {
                 yaw,

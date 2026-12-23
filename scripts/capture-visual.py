@@ -237,6 +237,9 @@ SCENES = {
     # and minute: eye 2 m up at the walk's landward corner, looking across it
     # toward the pier. Pair it with bay-street for layout.
     "bay-street-ground": (42, 5100, ["--capture-pose", "20247", "2", "241", "at", "20268", "1", "256", "55"], "pose.png"),
+    # Match the housing frontage and ferry approach in ordinary play.
+    "bay-housing-to-ferry": (42, 5100, ["--capture-town", "20147", "315", "340"], "town.png"),
+    "bay-housing-to-ferry-ground": (42, 5100, ["--capture-pose", "20234", "2", "265", "at", "20050", "1", "370", "55"], "pose.png"),
     # Lantern Bay's harbour approach road at street distance, minute 5100: the
     # civic road from the Ferry hub (content/rooms/bay/0043-bay-ferry.toml,
     # 20040 370) north to the Kelp shed door (0044-bay-kelp-shed.toml,
