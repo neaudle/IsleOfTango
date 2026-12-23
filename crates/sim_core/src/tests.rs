@@ -313,7 +313,8 @@ pub(crate) fn island_roster() {
         residents()
             .filter(|p| s.s.data.district(p.home) == 1)
             .count(),
-        28
+        // Needle Cove's net mender and baker live on the Bay side.
+        30
     );
     for (j, r) in s.s.data.resources.iter().enumerate() {
         assert!(s.s.resources[j].source <= r.limit);

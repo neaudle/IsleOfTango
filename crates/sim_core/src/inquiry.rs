@@ -1143,7 +1143,9 @@ impl Sim {
                 );
                 let open = self.s.inquiry.open.as_mut().unwrap();
                 open.reports[k].seen = Some(ev);
-                open.reports[k].told = true;
+                // A witness's account is still worth passing on: the owner
+                // hears below how it was left behind, and minds their things.
+                open.reports[k].told = r.statements.is_empty();
             }
         }
         let case = self.s.inquiry.open.clone().unwrap();
