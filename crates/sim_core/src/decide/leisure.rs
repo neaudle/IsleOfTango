@@ -363,7 +363,7 @@ mod tests {
             let mut crowd = Vec::new();
             while room_for_company(&sim, i, gather) {
                 let guest = (0..sim.agents.len())
-                    .find(|&j| j != i && sim.get(j).room != gather && !crowd.contains(&j))
+                    .find(|&j| j != i && sim.get(j).room != gather)
                     .unwrap();
                 let origin = sim.get(guest).room;
                 crate::tests::relocate(&mut sim, guest, gather);
