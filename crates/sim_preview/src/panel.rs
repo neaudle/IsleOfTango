@@ -2512,8 +2512,8 @@ pub fn panel(
             let tubs = sim_core::wash_house::TUBS;
             let status = match (wash.hot, wash.stoking) {
                 (_, Some(keeper)) => format!("{} is lighting the copper", name(keeper)),
-                (true, None) if wash.tubs >= tubs => format!(
-                    "Copper hot · both tubs taken{}",
+                (true, None) if wash.tubs_spoken >= tubs => format!(
+                    "Copper hot · both tubs booked or in use{}",
                     match wash.waiting {
                         0 => String::new(),
                         n => format!(" · {n} on the bench"),
@@ -2521,7 +2521,7 @@ pub fn panel(
                 ),
                 (true, None) => format!(
                     "Copper hot · {} of {tubs} tubs free until 9 pm",
-                    tubs - wash.tubs
+                    tubs - wash.tubs_spoken
                 ),
                 (false, None) if wash.lit_by.is_some() => "Copper banked for the night".into(),
                 (false, None) if (13..17).contains(&hour) => {
@@ -2540,14 +2540,21 @@ pub fn panel(
             let status = if wash.outflow_closed {
                 "Closed · outflow backed up".into()
             } else if closed {
-                wash.postponed.map_or_else(
-                    || "Tank too low · new soaks postponed".into(),
-                    |i| format!("Tank too low · {} put off a soak", name(i)),
-                )
+                "Tank too low · new soaks postponed".into()
             } else {
                 status
             };
-            label(&painter, at, "Kittiwake wash house", MINT);
+            let heading = wash.keeper.map_or_else(
+                || format!("Kittiwake wash house · {} °C", wash.temperature),
+                |keeper| {
+                    format!(
+                        "Kittiwake wash house · {} · {} °C",
+                        name(keeper),
+                        wash.temperature
+                    )
+                },
+            );
+            label(&painter, at, &heading, MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, ink);
             if v.span <= 220.
                 && let Some(load) = f.laundry.first()

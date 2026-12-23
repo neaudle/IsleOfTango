@@ -154,6 +154,19 @@ fn a_hot_copper_sends_jory_to_the_wash_house_and_a_cold_one_sends_him_home() {
     let view = hot.wash_house_view().unwrap();
     assert!(view.hot && view.lit_by == Some(wynn));
 
+    // Hygiene alone can qualify both an off-shift resident and the keeper.
+    let room = hot.get(jory).room;
+    for actor in [jory, wynn] {
+        hot.s.wash_house.personal_odour.remove(&actor);
+        let a = hot.edit(actor);
+        (a.strain, a.cold) = (0, 0);
+        assert!(!hot.wants_soak(actor));
+        hot.s.wash_house.personal_odour.insert(actor, 35);
+        assert!(hot.wants_soak(actor));
+    }
+    hot.s.wash_house.personal_odour.remove(&wynn);
+    aching(&mut hot, jory, room);
+
     let after = hot.s.stats.events;
     assert!(
         hot.bath_offer(jory).is_some(),
@@ -176,6 +189,7 @@ fn a_hot_copper_sends_jory_to_the_wash_house_and_a_cold_one_sends_him_home() {
     let soaked = checkpoint_event(&hot, jory, wash, after, "soaked")
         .unwrap_or_else(|report| panic!("{report}"));
     assert!(soaked.detail.contains("Jory"), "{}", soaked.detail);
+    assert!(!hot.s.wash_house.personal_odour.contains_key(&jory));
     // Once a day: the tub is not offered again.
     assert_eq!(hot.bath_offer(jory), None);
 

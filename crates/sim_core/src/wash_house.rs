@@ -106,6 +106,9 @@ pub struct WashHouseView {
     pub room: Id,
     /// Smoke from the chimney: the copper is hot.
     pub hot: bool,
+    pub keeper: Option<Id>,
+    pub temperature: i32,
+    pub tubs_spoken: usize,
     pub outflow_closed: bool,
     /// The keeper is in, lighting it.
     pub stoking: Option<Id>,
@@ -190,6 +193,9 @@ impl Sim {
         Some(WashHouseView {
             room,
             hot: self.copper_hot(),
+            keeper: self.copper_keeper(),
+            temperature: self.temperature(room),
+            tubs_spoken: self.tubs_spoken(room),
             outflow_closed: !self.wastewater_room_open(room),
             stoking,
             tubs: self.soaking(room).count(),
@@ -225,8 +231,8 @@ impl Sim {
         (a.room == room || self.s.data.route_for(i, a.room, room).is_some()).then_some(room)
     }
 
-    /// A resident who chooses home rest during a water shortage leaves a
-    /// named account of the missed soak once that day.
+    /// Record why a resident with a reason to soak rested at home
+    /// while the service was unavailable.
     pub(super) fn note_wash_postponement(&mut self, i: Id, plan: &Plan) {
         if plan.act != Rest
             || plan.to != self.s.data.people[i].home
@@ -248,14 +254,22 @@ impl Sim {
             return;
         };
         if !(STOKE_FROM..CLOSES - SOAK).contains(&(now % 1440))
-            || a.strain / 3 + a.cold < ACHE / 3
+            || !self.wants_soak(i)
             || a.hunger >= 330
             || self.s.data.district(a.room) != self.s.data.district(room)
             || (a.room != room && self.s.data.route_for(i, a.room, room).is_none())
-            || !self.water_view().is_some_and(|w| w.needs_water)
         {
             return;
         }
+        let reason = if self.water_view().is_some_and(|w| w.needs_water) {
+            "the wash-house tank was too low"
+        } else if !self.copper_hot() {
+            "the copper was cold"
+        } else if self.tubs_spoken(room) >= TUBS {
+            "both tubs were in use or reserved"
+        } else {
+            return;
+        };
         self.s.wash_house.today(now / 1440);
         if self.s.wash_house.bathed.contains(&i) || self.s.wash_house.postponed.contains(&i) {
             return;
@@ -267,7 +281,7 @@ impl Sim {
             "wash house",
             "soak postponed",
             None,
-            format!("{name} chose to rest at home because the wash-house tank was too low."),
+            format!("{name} chose to rest at home while {reason}."),
             Payload::WashHouse { tubs: 0 },
             vec![],
         );
@@ -291,7 +305,7 @@ impl Sim {
             || !self.copper_hot()
             || wash.water.tank == 0
             || wash.has(now / 1440, &wash.bathed, i)
-            || a.strain / 3 + a.cold < ACHE / 3
+            || !self.wants_soak(i)
             || a.hunger >= 330
         {
             return None;
@@ -316,10 +330,26 @@ impl Sim {
         Some((room, walk as i32))
     }
 
-    /// The score a soak is worth to this body: what resting would be worth,
-    /// and the hot water on top.
-    pub(crate) fn bath_worth(a: &Agent) -> i32 {
-        a.strain / 3 + a.cold + a.fatigue / 23 + HOT_WATER
+    /// Score the rest, warmth and hygiene a soak offers this resident.
+    pub(crate) fn bath_worth(&self, i: Id) -> i32 {
+        let a = self.get(i);
+        a.strain / 3 + a.cold + a.fatigue / 23 + HOT_WATER + self.wash_need(i)
+    }
+
+    fn wash_need(&self, i: Id) -> i32 {
+        i32::from(
+            self.s
+                .wash_house
+                .personal_odour
+                .get(&i)
+                .copied()
+                .unwrap_or(0),
+        )
+    }
+
+    fn wants_soak(&self, i: Id) -> bool {
+        let a = self.get(i);
+        a.strain / 3 + a.cold + self.wash_need(i) >= ACHE / 3
     }
 
     /// Arrived at the wash house for one of its two reasons.
@@ -349,13 +379,13 @@ impl Sim {
                 self.start(i, Wait, room, 5);
                 return true;
             }
-            if !self.copper_hot() {
+            if !self.copper_hot() || self.s.clock.now % 1440 + SOAK > CLOSES {
                 self.log(
                     i,
                     "wash house",
                     "cold copper",
                     None,
-                    format!("{name} found the wash-house copper cold and went home to rest."),
+                    format!("{name} arrived too late for a hot soak."),
                     Payload::WashHouse { tubs: 0 },
                     vec![],
                 );
@@ -387,6 +417,17 @@ impl Sim {
             self.s.wash_house.water.tank -= 1;
             self.s.wash_house.bathed.push(i);
             self.start(i, Rest, room, SOAK);
+            self.log(
+                i,
+                "wash house",
+                "soak started",
+                None,
+                format!("{name} arrived at the wash house and took a free tub."),
+                Payload::WashHouse {
+                    tubs: (used + 1) as u8,
+                },
+                vec![],
+            );
         } else {
             return false;
         }
@@ -454,7 +495,7 @@ impl Sim {
                 "wash house",
                 "soaked",
                 None,
-                format!("{name} soaked the ache out{from} in the wash-house tub."),
+                format!("{name} washed and warmed up{from} at the wash house."),
                 Payload::WashHouse { tubs },
                 vec![],
             );

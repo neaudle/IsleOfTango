@@ -15,7 +15,7 @@ impl Provider for Bathhouse {
             return;
         }
         if let Some((room, _)) = sim.bath_offer(cx.i) {
-            out.add(Need::Ease, Rest, room, Sim::bath_worth(cx.a), None);
+            out.add(Need::Ease, Rest, room, sim.bath_worth(cx.i), None);
         }
     }
 }
