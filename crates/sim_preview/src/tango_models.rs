@@ -308,6 +308,32 @@ fn tango_models_workshop() {
     check(WORKSHOP);
 }
 
+/// The hand-held stone chisel, scripts/blender-stone-chisel.py. Unlike the
+/// floor props its origin is the grip, where the resident's `Grip` socket
+/// holds it, so `check` (bottom-centre origin) does not apply: the edge points
+/// +Z, the struck head -Z, and the 320 mm length matches the item file.
+#[test]
+fn tango_models_stone_chisel() {
+    let glb = read("workshop/stone_chisel.glb");
+    assert!(
+        glb.triangles > 0 && glb.triangles <= 250,
+        "{} triangles",
+        glb.triangles
+    );
+    let length = glb.max[2] - glb.min[2];
+    assert!((length - 0.32).abs() <= 0.005, "length {length} m");
+    assert!(glb.max[2] > 0.2 && glb.min[2] < -0.08, "edge +Z, head -Z");
+    for i in [0, 1] {
+        let mid = (glb.min[i] + glb.max[i]) / 2.;
+        assert!(mid.abs() <= 0.002, "axis {i} centred on {mid}");
+        assert!(
+            glb.max[i] - glb.min[i] <= 0.05,
+            "axis {i} too thick for a fist"
+        );
+    }
+    assert!(!glb.metallic.is_empty() && glb.metallic.iter().all(|&m| m == 0.));
+}
+
 #[test]
 fn tango_models_keepsakes() {
     check_within(KEEPSAKES, 150);
