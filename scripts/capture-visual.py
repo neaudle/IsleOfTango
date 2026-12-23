@@ -202,6 +202,7 @@ SCENES = {
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.
     "home-interior": (42, 5100, ["--capture-building", "home", "3", "30", "0.7"], "town.png"),
+    "island-hall-evening": (42, 1067, ["--capture-room", "kitt-hall"], "room.png"),
     "north-cottage-bedrooms": (42, 1560, ["--capture-room", "kitt-cottage-north"], "room.png"),
     # Companion News view at the same seed and minute; Validation must locate
     # the actual shift-end room choices before treating this as their evidence.

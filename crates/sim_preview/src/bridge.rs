@@ -39,6 +39,8 @@ pub struct Pose {
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
     pub warming_up: bool,
+    pub hall_chair: Option<usize>,
+    pub hall_warming: bool,
     pub stove_rest: bool,
     pub storm_lodging: Option<sim_core::StormLodging>,
     pub counter_joined: Option<sim_core::Minute>,
@@ -945,6 +947,11 @@ impl Frame {
                     potluck_portions,
                     room: a.room,
                     seat: a.seat,
+                    hall_chair: a.hall_chair(),
+                    hall_warming: a.hall_chair().is_some()
+                        && a.activity_reason.as_ref().is_some_and(|active| {
+                            active.reason.room_choice.as_deref() == Some(sim_core::HALL_WARMTH)
+                        }),
                     warming_up: match a.act {
                         Act::Travel => a.plan.as_ref().and_then(|plan| plan.why.as_ref()),
                         Act::Rest => a.activity_reason.as_ref().map(|active| &active.reason),

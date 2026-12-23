@@ -20,6 +20,7 @@ pub enum Kind<'a> {
         tables: &'a [[f64; 2]],
         game_table: bool,
         beer_hall: bool,
+        island_hall: bool,
         capacity: usize,
         /// Where the door is on the front wall, and the floor kept clear in front of it.
         door_x: f32,
@@ -62,6 +63,7 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
             tables: &service.tables,
             game_table: r.key == sim_core::table_game::VENUE,
             beer_hall: r.key == sim_core::BEER_HALL,
+            island_hall: r.key == sim_core::ISLAND_HALL,
             capacity: r.capacity,
             door_x: r.door_x as f32,
             entry: entry_clearance(d, j),
@@ -550,6 +552,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             capacity,
             game_table,
             beer_hall,
+            island_hall,
             door_x,
             entry,
         } => {
@@ -616,6 +619,14 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 ],
             );
             fit.pieces.extend(seated);
+
+            if island_hall {
+                // Keep the centre aisle and the approach to the dining tables open.
+                for [x, z] in sim_core::HALL_CHAIRS {
+                    fit.put(Chair, Vec2::new(x, z), Vec2::NEG_X);
+                }
+                return fit.pieces;
+            }
 
             let mut seats = tables.len() * 6;
             for row in [-z + 2.35, -4., 1., 6.] {
@@ -1402,13 +1413,23 @@ mod tests {
                     assert!(find(Range).y > counter.y);
                 }
                 assert!(pieces.iter().any(|p| p.item == Shelf));
-                assert!(
-                    seats.len() >= r.capacity,
-                    "{} has {} of {} seats",
-                    r.key,
-                    seats.len(),
-                    r.capacity
-                );
+                if r.key == sim_core::ISLAND_HALL {
+                    assert_eq!(
+                        seats.len(),
+                        service.tables.len() * 6 + sim_core::HALL_CHAIRS.len()
+                    );
+                    for [x, z] in sim_core::HALL_CHAIRS {
+                        assert!(seats.iter().any(|p| p.at == Vec2::new(x, z)));
+                    }
+                } else {
+                    assert!(
+                        seats.len() >= r.capacity,
+                        "{} has {} of {} seats",
+                        r.key,
+                        seats.len(),
+                        r.capacity
+                    );
+                }
             }
             for k in 0..service.slots {
                 let [x, z] = service.chair(k).unwrap();
@@ -1533,6 +1554,7 @@ fn authored_appliances_keep_the_existing_kitchen_anchors() {
             capacity: 24,
             game_table: false,
             beer_hall: false,
+            island_hall: false,
             // A centred front door gets the same doorway clearance that
             // `entry_clearance` gives a real café.
             door_x: 0.,

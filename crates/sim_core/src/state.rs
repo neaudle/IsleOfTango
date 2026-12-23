@@ -475,6 +475,29 @@ pub struct ActivityReason {
     pub act: Act,
     pub start: Minute,
     pub reason: Reason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hall_chair: Option<usize>,
+}
+
+pub const ISLAND_HALL: &str = "kitt-hall";
+pub const HALL_BREAK: &str = "taking a seated break";
+pub const HALL_WARMTH: &str = "warming up indoors";
+pub const HALL_CHAIRS: [[f32; 2]; 6] = [
+    [-15.0, -7.5],
+    [-15.0, -4.5],
+    [-15.0, -1.5],
+    [-15.0, 1.5],
+    [-15.0, 4.5],
+    [-15.0, 7.5],
+];
+
+impl Agent {
+    pub fn hall_chair(&self) -> Option<usize> {
+        let active = self.activity_reason.as_ref()?;
+        (self.act == Act::Rest && active.act == self.act && active.start == self.start)
+            .then_some(active.hall_chair)
+            .flatten()
+    }
 }
 
 /// What a resident has set out to do and means to keep doing: the goal that

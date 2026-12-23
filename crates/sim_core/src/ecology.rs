@@ -431,6 +431,7 @@ impl Sim {
         agent.wildlife_tip = None;
         agent.session = None;
         agent.activity_reason = plan.why.map(|reason| ActivityReason {
+            hall_chair: None,
             act: Personal,
             start: agent.start,
             reason,

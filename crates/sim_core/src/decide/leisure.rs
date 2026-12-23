@@ -93,7 +93,15 @@ impl Provider for Leisure {
             && sim.construction_shelters(town.gather)
             && (a.room == town.gather || a.room == sim.s.data.rooms[town.gather].parent)
         {
-            hour_at(sim, cx, out, Need::Company, town.gather, idle + 45);
+            if sim.s.data.rooms[town.gather].key == ISLAND_HALL {
+                if room_for_company(sim, i, town.gather) {
+                    out.provider = "hall rain shelter";
+                    hour_at(sim, cx, out, Need::Company, town.gather, idle + 45);
+                    out.provider = self.name();
+                }
+            } else {
+                hour_at(sim, cx, out, Need::Company, town.gather, idle + 45);
+            }
         }
         // A gale blowing at dusk makes people want company.
         if sim.weather().wind_kmh >= 45
@@ -104,13 +112,16 @@ impl Provider for Leisure {
             && a.hunger < 230
             && a.fatigue < 900
         {
-            out.add(
-                Need::Company,
-                Personal,
-                town.gather,
-                60 + noise + p.social / 4,
-                None,
-            );
+            let score = 60 + noise + p.social / 4;
+            if sim.s.data.rooms[town.gather].key == ISLAND_HALL {
+                if room_for_company(sim, i, town.gather) {
+                    out.provider = "hall gathering in a gale";
+                    hour_at(sim, cx, out, Need::Company, town.gather, score);
+                    out.provider = self.name();
+                }
+            } else {
+                out.add(Need::Company, Personal, town.gather, score, None);
+            }
         }
     }
 }
@@ -236,6 +247,9 @@ fn local_hour(sim: &Sim, cx: &Ctx) -> Id {
 /// already there can stay, and a queued Personal trip counts before arrival.
 /// Meals, games and weather gatherings have their own reason to draw a crowd.
 fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
+    if sim.s.data.rooms[room].key == ISLAND_HALL {
+        return sim.free_hall_chair(i, room).is_some();
+    }
     let yard = sim.s.data.rooms[room].key == crate::HALL_YARD;
     let resident = sim.get(i);
     if resident.room == room && (!yard || crate::hall_yard_downtime(resident.act)) {
@@ -279,7 +293,25 @@ fn company_places(sim: &Sim, room: Id) -> (usize, usize) {
 /// anything is worth it. It fills the hour the plain idle hour would have,
 /// so it changes what the hour is, not whether it is chosen.
 fn hour_at(sim: &Sim, cx: &Ctx, out: &mut Offers, need: Need, room: Id, score: i32) {
-    let (room, need) = if sim.s.data.rooms[room].key == crate::HALL_YARD {
+    let (room, need) = if sim.s.data.rooms[room].key == ISLAND_HALL {
+        if sim.free_hall_chair(cx.i, room).is_some() {
+            let here = sim.temperature(cx.a.room);
+            let hall = sim.temperature(room);
+            let ideal = sim.s.data.bodies[cx.p.body].ideal;
+            let purpose = if here < ideal && (hall - ideal).abs() < ideal - here {
+                HALL_WARMTH
+            } else {
+                HALL_BREAK
+            };
+            out.add(need, Rest, room, score, None)
+                .why
+                .as_mut()
+                .unwrap()
+                .room_choice = Some(purpose.into());
+            return;
+        }
+        (cx.p.home, Need::Play)
+    } else if sim.s.data.rooms[room].key == crate::HALL_YARD {
         if room_for_company(sim, cx.i, room) {
             (room, if cx.p.social < 50 { Need::Play } else { need })
         } else {

@@ -267,6 +267,7 @@ impl Sim {
         let a = self.edit(i);
         a.session = None;
         a.activity_reason = plan.why.clone().map(|reason| ActivityReason {
+            hall_chair: None,
             act: Personal,
             start: now,
             reason,

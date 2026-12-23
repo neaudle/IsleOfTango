@@ -3183,6 +3183,8 @@ fn live_room_moments(
                 Act::Sleep => "is asleep",
                 Act::Eat => "is eating",
                 Act::Work => "is working",
+                Act::Rest if pose.hall_warming => "is warming up indoors",
+                Act::Rest if pose.hall_chair.is_some() => "is taking a seated break",
                 Act::Rest => "is resting",
                 Act::Personal => "has time to themselves",
                 Act::Talk => "is talking",

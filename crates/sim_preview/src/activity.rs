@@ -751,6 +751,8 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
         {
             -1.02 - 1.12 * (phase * 1.45).sin().max(0.).powi(2)
         }
+        Act::Rest if a.hall_warming => -0.95 + 0.12 * (phase * 3. + side).sin(),
+        Act::Rest if a.hall_chair.is_some() => -0.35,
         Act::Eat | Act::Rest if at_table(d, a) && right => -1.05 + 0.45 * (phase * 1.7).sin(),
         Act::Eat if at_table(d, a) => -0.5,
         Act::Talk if d.rooms[a.room].key == sim_core::table_game::VENUE => {
@@ -1116,6 +1118,12 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
     let r = &d.rooms[a.room];
+    if let Some(slot) = a.hall_chair {
+        let &[x, z] = sim_core::HALL_CHAIRS.get(slot)?;
+        let yaw = d.yaw(a.room);
+        let at = center(r) + Quat::from_rotation_y(yaw as f32) * Vec3::new(x, 0., z);
+        return Some((at, -yaw));
+    }
     let (w, l) = (r.width as f32, r.depth as f32);
     let (center_at, offset) = if a.stove_rest {
         let rank = poses[..i]

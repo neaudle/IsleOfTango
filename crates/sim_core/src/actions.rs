@@ -786,6 +786,19 @@ impl Sim {
         }
     }
 
+    pub(super) fn free_hall_chair(&self, i: Id, room: Id) -> Option<usize> {
+        let mut occupied = [false; HALL_CHAIRS.len()];
+        for &j in &self.present[room] {
+            if j != i
+                && let Some(slot) = self.get(j).hall_chair()
+                && let Some(place) = occupied.get_mut(slot)
+            {
+                *place = true;
+            }
+        }
+        occupied.iter().position(|&taken| !taken)
+    }
+
     pub(super) fn run_activity_plan(&mut self, i: Id, mut plan: Plan) {
         if plan.act == Sleep {
             self.prepare_sleep(i, &mut plan);
@@ -1240,6 +1253,26 @@ impl Sim {
         if plan.act == Work && (self.take_parcel_round(i, here) || self.start_cable_haul(i, here)) {
             return;
         }
+        let hall_chair = if plan.act == Rest
+            && self.s.data.rooms[here].key == ISLAND_HALL
+            && plan.why.as_ref().is_some_and(|why| {
+                matches!(why.room_choice.as_deref(), Some(HALL_BREAK | HALL_WARMTH))
+            }) {
+            let Some(chair) = self.free_hall_chair(i, here) else {
+                plan.to = self.s.data.people[i].home;
+                plan.why.as_mut().unwrap().room_choice =
+                    Some("taking a break at home because the hall chairs are occupied".into());
+                return self.run_activity_plan(i, plan);
+            };
+            // The approach may have changed their temperature before they sat.
+            let ideal = self.s.data.bodies[self.s.data.people[i].body].ideal;
+            if self.temperature(here) <= self.weather().celsius || self.weather().celsius >= ideal {
+                plan.why.as_mut().unwrap().room_choice = Some(HALL_BREAK.into());
+            }
+            Some(chair)
+        } else {
+            None
+        };
         let p = &self.s.data.people[i];
         let d = match plan.act {
             Service => {
@@ -1471,6 +1504,7 @@ impl Sim {
         }
         let a = self.edit(i);
         a.activity_reason = plan.why.map(|reason| ActivityReason {
+            hall_chair,
             act: a.act,
             start: a.start,
             reason,

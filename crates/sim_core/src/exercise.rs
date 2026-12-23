@@ -204,6 +204,7 @@ impl Sim {
         a.activity_reason = plan.why.map(|mut reason| {
             reason.provider = kind.provider().into();
             ActivityReason {
+                hall_chair: None,
                 act: Personal,
                 start: now,
                 reason,

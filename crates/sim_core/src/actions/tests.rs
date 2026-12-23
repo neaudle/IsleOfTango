@@ -517,3 +517,69 @@ fn kittiwake_lookout_checks_a_live_crossing_and_leaves_when_wind_stops_it() {
     assert_eq!(stopped.get(passenger).act, Travel);
     assert_eq!(stopped.get(passenger).target, landing);
 }
+
+#[test]
+fn island_hall_quiet_chairs_leave_dining_and_other_activities_free() {
+    let mut sim = Sim::new(42, VILLAGE);
+    crate::tests::jump_to(&mut sim, 17 * 60 + 47);
+    let hall = room(&sim.s.data, ISLAND_HALL);
+    let counter = sim.s.data.counter(hall);
+    let quiet = || Plan {
+        act: Rest,
+        to: hall,
+        why: Some(Reason {
+            provider: "leisure".into(),
+            room_choice: Some(HALL_BREAK.into()),
+            ..Reason::default()
+        }),
+        score: 100,
+        peer: None,
+        visit: None,
+        packed: None,
+        errand: None,
+        chore: None,
+    };
+
+    relocate(&mut sim, 0, hall);
+    sim.run_plan(0, quiet());
+    assert_eq!(sim.get(0).hall_chair(), Some(0));
+    assert_eq!(sim.get(0).partner, None);
+    assert_eq!(sim.get(0).session, None);
+
+    for slot in 1..HALL_CHAIRS.len() {
+        let i = slot;
+        relocate(&mut sim, i, hall);
+        sim.run_plan(i, quiet());
+        assert_eq!(sim.get(i).hall_chair(), Some(slot));
+    }
+    assert_eq!(sim.seats[counter], 0);
+
+    let waiting = (HALL_CHAIRS.len()..sim.agents.len())
+        .find(|&i| {
+            let home = sim.s.data.people[i].home;
+            sim.s.data.rooms[home].key.starts_with("kitt-")
+                && sim.access(i, hall, home, Some(Rest)).is_ok()
+        })
+        .unwrap();
+    relocate(&mut sim, waiting, hall);
+    sim.run_plan(waiting, quiet());
+    assert_eq!(sim.get(waiting).hall_chair(), None);
+    assert_eq!(sim.get(waiting).act, Travel);
+    assert_eq!(
+        sim.get(waiting).plan.as_ref().unwrap().to,
+        sim.s.data.people[waiting].home
+    );
+
+    sim.start(0, Wait, hall, 5);
+    assert_eq!(sim.free_hall_chair(waiting, hall), Some(0));
+
+    // Meeting an available neighbour still starts a real conversation.
+    let visitor = 0;
+    let now = sim.s.clock.now;
+    crate::tests::jump_to(&mut sim, now + 11);
+    sim.edit(1).mood = 100;
+    sim.talk(visitor, 1);
+    assert_eq!(sim.get(visitor).act, Talk);
+    assert_eq!(sim.get(visitor).partner, Some(1));
+    assert_eq!(sim.get(1).hall_chair(), None);
+}
