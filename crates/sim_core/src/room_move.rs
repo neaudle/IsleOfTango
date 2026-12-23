@@ -431,16 +431,26 @@ impl Sim {
                 first.join(", the ")
             ),
         };
+        // The belonging is told where it really is that night: still where it
+        // was set down, or put away in the new room's cupboard by an ordinary
+        // tidy during the evening. Anywhere else, the line leaves it out.
         let kit = self
             .thing(s.thing)
-            .filter(|t| t.place == Place::Room(s.to) && t.owner == Owner::Person(i))
-            .map(|_| {
+            .filter(|t| t.owner == Owner::Person(i))
+            .and_then(|t| match t.place {
+                Place::Room(r) if r == s.to => Some("where they had set it down"),
+                Place::Stored(c) if self.cupboard(s.to) == Some(c) => {
+                    Some("put away in the cupboard")
+                }
+                _ => None,
+            })
+            .map(|place| {
                 // Item names are written as titles; mid-sentence they read lower case.
                 let mut thing = self.things.name(s.thing);
                 if let Some(first) = thing.get_mut(..1) {
                     first.make_ascii_lowercase();
                 }
-                format!(", their {thing} where they had set it down")
+                format!(", their {thing} {place}")
             })
             .unwrap_or_default();
         let detail = format!("{name}{back} slept the first night in the {room}{kit}.");
