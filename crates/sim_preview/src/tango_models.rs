@@ -327,6 +327,7 @@ const NET_FRAME: Batch = &[("workshop/needle_cove_net_frame.glb", [3.5, 2.5, 0.7
 const WASH_HOUSE: Batch = &[
     ("wash_house/coopered_tub.glb", [2.6, 1.18, 1.7]),
     ("wash_house/waiting_settle.glb", [3.4, 1.4, 0.8]),
+    ("wash_house/laundry_basin.glb", [1.4, 1.15, 0.93]),
 ];
 
 #[test]

@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | `coopered_tub.glb` | 2.59 × 1.18 × 1.67 | 814 | An oval coopered soaking tub with three iron hoops, filled to a visible waterline |
 | `waiting_settle.glb` | 3.41 × 1.40 × 0.81 | 590 | A high-backed oak settle by the door, where bathers wait their turn |
+| `laundry_basin.glb` | 1.40 × 1.15 × 0.93 | 858 | A shallow zinc wash basin on an oak trestle, with a washboard, brush, soap and rinse pail |
 
 **Source.** An original model, built from scratch in Blender 5.3 by
 `scripts/blender-coopered-tub.py`. No reference image, downloaded asset or
@@ -101,3 +102,58 @@ budget as the tub.
 
 `Piece::wash_house_scene` in `src/furniture.rs` draws it in place of the
 block stand-in, whose blocks now only give the footprint.
+
+## Laundry basin
+
+**Source.** An original model, built from scratch in Blender 5.3 by
+`scripts/blender-laundry-basin.py`. No reference image, downloaded asset or
+paid or AI generator was used. No existing project model fitted. The
+coopered tub is a 2.6 m bath for a whole person, and `home/wash_stand.glb`
+is a 1.0 m washstand with a face bowl and jug, too small and too deep-sided
+to scrub a coat in. Regenerate it from the repo root:
+
+```sh
+blender -b --factory-startup -P scripts/blender-laundry-basin.py -- \
+    crates/sim_preview/assets/models/tango/wash_house/laundry_basin.glb [front.png [high.png [end.png [back.png]]]]
+```
+
+**Scale and orientation.** Metres, Y-up. The trestle feet rest on y = 0 and
+the origin is the centre of the footprint. The 1.40 m length, end handles
+included, runs along X. The 0.93 m depth runs along Z. The washboard top is
+the highest point, at 1.15 m. The washer's side faces +Z, like the tub and
+settle, so a piece placed with `Vec2::Y` faces the room. The basin's floor
+rests at 0.62 m, the soapy water is at 0.80 m and the rolled rim is at 0.95 m,
+about hip height. The pose `show_laundry` in `src/scene.rs` uses for a
+garment being washed is 1.1 m up, so the garment sits just above the water,
+between the washer and the board.
+
+**Room for the washer.** The basin is shallow, with 0.18 m of water, so arms
+reach the bottom without bending over a tall wall. The oval inside measures
+about 1.09 × 0.76 m at the water. The washboard stands in the back third. Its
+foot is about 0.26 m behind the centre and it leans 23° back onto the rear
+rim, so the front of the water, from the front rim back to about 0.2 m behind
+the centre and ±0.5 m across, is clear for the garment (0.55 m wide in the
+pose). The stand has no front stretcher or apron below the rim rail, so the
+washer can stand with their toes under the basin, about 0.35 m in front of the
+front rim at z ≈ +0.46. The pale, rubbed middle of the front rail is where
+hips lean.
+
+**What it shows.** A galvanised zinc oval basin, its rolled rim rubbed paler.
+A dented spot on the front right is patched with a dark smear of solder. A
+pale soap-scum band sits above the waterline, and suds have drifted to the
+back and the left end. Pressed handles at both ends are for tipping it out.
+The washboard has a pine header with an owner's notch burnt in, and six zinc
+ribs above the water. A scrubbing brush is laid across the right end of the
+rim. The oak trestle has dark wet bands round its feet, where the floor is
+sluiced, as under the tub and settle. A small wing is cut into its front
+rail. Its back shelf has one newer pine board, a half-used bar of yellow
+soap with a spare beside it, and a staved rinse pail with an iron hoop.
+
+**Budget.** One mesh with 17 matte materials, and 858 triangles. It is
+checked by `tango_models_wash_house` against the same 900-triangle fixture
+budget as the tub. Faces nobody sees are never built, such as the inner wall
+below the water.
+
+**Not wired yet.** The receiving Game job places it at the laundry work
+position and draws it in `Piece::wash_house_scene`. Nothing in the preview
+loads it yet.
