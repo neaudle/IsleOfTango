@@ -361,16 +361,19 @@ mod tests {
             }
 
             assert_eq!(local_destination(&sim), gather);
-            let (guest, origin) = loop {
-                let guest = (0..sim.agents.len())
-                    .find(|&j| j != i && sim.get(j).room != gather)
-                    .unwrap();
-                let origin = sim.get(guest).room;
-                crate::tests::relocate(&mut sim, guest, gather);
-                if sim.present[gather].len() == 4 {
-                    break (guest, origin);
-                }
-            };
+            let vacancies = 4 - sim.present[gather].len();
+            let mut guests: Vec<_> = (0..sim.agents.len())
+                .filter(|&j| j != i && sim.get(j).room != gather)
+                .take(vacancies)
+                .collect();
+            assert_eq!(guests.len(), vacancies);
+            let guest = guests.pop().unwrap();
+            let origin = sim.get(guest).room;
+            for occupant in guests {
+                crate::tests::relocate(&mut sim, occupant, gather);
+            }
+            assert_eq!(local_destination(&sim), gather);
+            crate::tests::relocate(&mut sim, guest, gather);
             assert_eq!(local_destination(&sim), home);
             crate::tests::relocate(&mut sim, guest, origin);
             assert_eq!(local_destination(&sim), gather);
