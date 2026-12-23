@@ -38,7 +38,8 @@ impl State {
     pub(super) fn validate_object_identities(&self) -> Result<(), String> {
         let d = &self.data;
         let mut serials = BTreeSet::new();
-        let mut worn = BTreeSet::new();
+        let mut worn_outerwear = BTreeSet::new();
+        let mut worn_neckerchiefs = BTreeSet::new();
         for record in &self.things {
             if record.serial == u32::MAX || !serials.insert(record.serial) {
                 return Err(format!(
@@ -57,8 +58,13 @@ impl State {
                         && record
                             .item
                             .and_then(|item| d.items.get(item))
-                            .is_some_and(|item| item.category == "outerwear")
-                        && worn.insert(who)
+                            .is_some_and(|item| match item.category.as_str() {
+                                "outerwear" => worn_outerwear.insert(who),
+                                "handiwork" if item.key == crate::trends::NECKERCHIEF => {
+                                    worn_neckerchiefs.insert(who)
+                                }
+                                _ => false,
+                            })
                 }
             };
             let owner_exists = match record.owner {
