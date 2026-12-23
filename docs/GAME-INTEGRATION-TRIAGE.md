@@ -1,5 +1,28 @@
 # Game integration triage
 
+## Batch `e488b8fb`: seven supply tests broken by their own helper
+
+Compared with batch `d2d07b25`, the storm rebuild row and
+`a_keeper_turned_aside_gives_the_depot_lamp_back` now pass. Seven
+`supply::tests` bay freight cases (all callers of `fixed_salt_depot` and
+`two_shops_short`, including the newly listed
+`depot_shop_restock_from_an_empty_depot_brings_nothing_and_says_why`) panic
+at the test helper `bay_freight_only` (`supply/tests.rs:876`) with
+`invalid recipe definition for smoked-fish-kitt`. `52e6d0ad` renamed the
+island store pantry so that it is no longer indexed as a shelf, then pointed
+the Kittiwake smoked-fish recipe at the new key. `Data::resolve` accepts a
+batch recipe only into a `-pantry`/`-stand` shelf, so the island could not
+resolve. The helper now takes that island-only recipe off the map along with
+the shelf, on the fresh sim before any recipe id is held.
+`a_station_shelf_that_is_full_keeps_the_lamp_in_hand` failed at
+`one ask, one line` (3 orders against 1) because the island store and
+smokehouse bin write lines into the same book. The test now requires
+exactly one line for the light's own station and part, at index 0. The
+other rows in this batch are unchanged from `d2d07b25` and keep their
+existing owners. **Pending in Validation**: the named probe for
+`depot_shop_restock_walks_salt_from_the_depot_to_the_market` was deferred
+while compiling.
+
 ## Bisecting the nine pending `sim_core` rows of batch `fbacbd7186ad`
 
 The [fbacbd7 section](#batch-fbacbd7186ad-12-new-failures-across-five-commits)

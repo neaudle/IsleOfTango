@@ -631,7 +631,13 @@ fn a_station_shelf_that_is_full_keeps_the_lamp_in_hand() {
     });
     sim.advance(sim.get(keeper).end);
     sim.check();
-    assert_eq!(sim.s.orders.len(), 1, "one ask, one line");
+    // Other shelves (the island store, the smokehouse bin) write their own
+    // lines into the same book while the keeper walks; this station's lamp
+    // is asked for once, on the first line.
+    let lines: Vec<usize> = (0..sim.s.orders.len())
+        .filter(|&n| sim.s.orders[n].station == run.station && sim.s.orders[n].part == run.part)
+        .collect();
+    assert_eq!(lines, vec![0], "one ask, one line");
     assert!(
         sim.s.orders[0].filled.is_some(),
         "the order that opened is the one that closes: {:?}",
@@ -860,6 +866,10 @@ fn set_units(sim: &mut Sim, container: Id, good: Id, n: usize) {
 /// map while they run: neither line is written, and nothing about the bay
 /// changes. The shelf is renamed in the content itself and the index is
 /// rebuilt the way a restore rebuilds it, so the change survives a resume.
+/// A renamed container is no longer a shop shelf, so a batch recipe that
+/// stocks it (the Kittiwake smoked fish) would no longer resolve; those
+/// island-only recipes leave the map with it. This runs on a fresh sim,
+/// before any event or fetch holds a recipe id.
 fn bay_freight_only(sim: &mut Sim) {
     let Some(store) = sim.island_store_run() else {
         return;
@@ -869,9 +879,7 @@ fn bay_freight_only(sim: &mut Sim) {
         &mut data.containers[store.shelf].key,
         "unused-test-island-store-shelf".into(),
     );
-    for recipe in data.recipes.iter_mut().filter(|r| r.container == old) {
-        recipe.container = data.containers[store.shelf].key.clone();
-    }
+    data.recipes.retain(|r| r.container != old);
     data.resolve()
         .expect("the island resolves without its store shelf");
     assert_eq!(sim.shelf(store.station), None);
