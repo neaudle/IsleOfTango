@@ -247,6 +247,54 @@ bends hip, knee, hock, elbow, neck and tail) and render it, but that needs
 Blender, which was not available after the crash described below. Whether
 knee, hock, shoulder and muzzle deform cleanly is unchecked.
 
+## The skinned dragon (`dragon-rigged.glb`)
+
+`cast/dragon-rigged.glb` is the first skinned cast model: Gus Roy's
+long-tailed `dragon` body as one mesh with a skeleton and three clips. It is
+**not wired into the game yet**. The Game job that requested it owns the
+loading code and the in-game check. Rebuild it with
+`blender -b --factory-startup --python scripts/blender-dragon-rigged.py --
+--glb crates/sim_preview/assets/models/tango/cast/dragon-rigged.glb [--renders DIR]`.
+
+- **Source.** It uses the same `dragon()` geometry as `dragon.glb` and is not
+  remodelled: 2122 triangles, the broad-bellied tail with its two keels, the
+  folded wings and the face. It is original and contains nothing imported,
+  generated or textured.
+- **Space and scale.** Metres, +Y up, facing +Z, feet on y = 0, with the
+  root at the floor between the feet. It stands 2.45 m to the horn tips,
+  with the hip joint at 0.84 m. Use the same base scale as `dragon`.
+- **Wardrobe slots.** The single mesh has one primitive per paint entry,
+  in the order of the mesh node's `paint` extra: `slot:body`, `slot:cloth`,
+  `slot:coat`, `slot:ink`, `slot:pale`, then the fixed `hex:` colours.
+  Material names match the existing paint table, so resident colours apply
+  the same way.
+- **Grip.** The joint `grip.R` (child of `hand.R`) sits at the existing
+  `arm_p` `tool_grip`, which is the right hand (+X) in the preview's naming.
+- **Skeleton.** It has 31 joints: the shared and dragon opt-in bones listed
+  above plus `grip.R`. Each vertex has at most four weights. Rigid part
+  groups were smoothed over the neighbouring rings, so knee, hock, elbow
+  and tail joints bend instead of hinging.
+- **Walk** (32 frames, 30 fps, loops). Frame 0 is gait.rs phase 0: the
+  `.R` toes touch down in front. Each stance foot slides back 0.0336 m
+  per frame, which adds up to 1.075 m per loop. That matches the ground the
+  game covers per cycle at hip 0.84, so playing the clip by gait phase
+  keeps the toes planted. The hock lifts at push-off, the hips bob and
+  sway over the stance foot, the arms counter-swing, and the tail answers
+  late, with more swing at the tip.
+- **Turn** (32 frames, loops). The dragon pivots on alternating steps
+  toward `.L` at 90° per loop. The game supplies the yaw, and the stance
+  foot counter-rotates so it stays planted. The head leads the turn and
+  the tail trails toward `.R`.
+- **Sit** (36 frames, one-shot). Over frames 0 to 24 the dragon lowers onto
+  a seat, then breathes in a held pose until frame 36. The root stays on
+  the floor and the seat of the trousers ends at 0.56 m, resting on the
+  0.575 m `CHAIR_CUSHION`. The game should not add its own seated lift for
+  this model. The feet shuffle forward, the hands rest on the lap, and the
+  tail lifts and sweeps out to the `.R` side, clear of the floor.
+- **Checked** by re-importing the exported GLB into a fresh Blender. Both
+  feet stay planted through stance, with no vertical drift. No vertex goes
+  below the floor in any clip. `grip.R` sits at game (0.217, 0.861, 0.292).
+
 ## Path to animation
 
 Keep the rigid parts until a skinned figure is worth its cost; the same

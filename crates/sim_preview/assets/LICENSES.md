@@ -77,3 +77,7 @@ samples or audio asset licenses.
 The organic dragon meshes `models/tango/cast/dragon.glb` and
 `models/tango/cast/dragon-swept.glb` are original project geometry
 exported by `scripts/blender-cast.py`.
+The skinned organic dragon `models/tango/cast/dragon-rigged.glb` is the same
+original geometry, joined, skinned and animated (Walk, Turn, Sit) by
+`scripts/blender-dragon-rigged.py`. It has no imported, generated or
+textured parts.
