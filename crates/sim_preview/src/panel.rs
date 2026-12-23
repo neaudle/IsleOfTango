@@ -4553,29 +4553,45 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
     let d = sim.state().data.clone();
     let who = |j: usize| d.people[j].name.clone();
     let deadline = 60 * 1440;
-    let find = crate::sim_scan::until(
-        &mut sim,
-        deadline,
-        1,
-        "the witness never identified the owner to the finder",
-        |sim| {
-            sim.lost_find()
-                .filter(|find| {
-                    find.stage == FindStage::Found
-                        && find.finder.is_some()
-                        && find
-                            .named_by
-                            .is_some_and(|w| w != find.owner && Some(w) != find.finder)
-                })
-                .cloned()
-        },
-    );
-    let (serial, owner) = (find.thing, find.owner);
-    let (finder, witness) = (find.finder.unwrap(), find.named_by.unwrap());
-    let what = sim.thing(serial).unwrap().name;
-    let venue = &d.rooms[find.venue].name;
-    let f = bridge::Frame::read(&sim, finder);
-    let (load, leg) = lost_caption(&d, &f, finder).unwrap();
+    let mut named = None;
+    let mut named_count = 0;
+    let (closed, finder_captions) = crate::sim_scan::try_until(&mut sim, deadline, 1, |sim| {
+        let find = sim.lost_find()?;
+        let finder = find.finder?;
+        find.named_by
+            .filter(|&witness| witness != find.owner && witness != finder)?;
+        let first_event = *find.events.first()?;
+        match find.stage {
+            FindStage::Found if named.as_ref().is_none_or(|(id, _)| *id != first_event) => {
+                let frame = bridge::Frame::read(sim, finder);
+                named = Some((
+                    first_event,
+                    (
+                        lost_caption(&d, &frame, finder),
+                        lost_caption(&d, &frame, find.owner),
+                    ),
+                ));
+                named_count += 1;
+                None
+            }
+            FindStage::Closed(FindEnd::Collected | FindEnd::Returned)
+                if named.as_ref().is_some_and(|(id, _)| *id == first_event) =>
+            {
+                Some((find.clone(), named.take().unwrap().1))
+            }
+            _ => None,
+        }
+    })
+    .unwrap_or_else(|| {
+        panic!("no witnessed find returned to its owner by minute {deadline} ({named_count} named)")
+    });
+    let owner = closed.owner;
+    let (finder, witness) = (closed.finder.unwrap(), closed.named_by.unwrap());
+    let what = sim.thing(closed.thing).unwrap().name;
+    let venue = &d.rooms[closed.venue].name;
+    let (load, leg) = finder_captions
+        .0
+        .expect("the finder has a caption while carrying the find");
     assert_eq!(
         load,
         format!(
@@ -4585,24 +4601,7 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
         )
     );
     assert_eq!(leg, format!("Taking them back to {}", who(owner)));
-    assert!(lost_caption(&d, &f, owner).is_none());
-    let closed = crate::sim_scan::until(
-        &mut sim,
-        deadline,
-        1,
-        format!("the owner never got their {what} back"),
-        |sim| {
-            sim.lost_find()
-                .filter(|find| {
-                    find.thing == serial
-                        && matches!(
-                            find.stage,
-                            FindStage::Closed(FindEnd::Collected | FindEnd::Returned)
-                        )
-                })
-                .cloned()
-        },
-    );
+    assert!(finder_captions.1.is_none());
     let f = bridge::Frame::read(&sim, owner);
     let (load, leg) = lost_caption(&d, &f, owner).unwrap();
     let news = crate::observer::news_lines(&d, &f.events);
@@ -4934,13 +4933,14 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
     let first = crate::sim_scan::until(
         &mut sim,
         4 * 1440,
-        8,
+        1,
         "expected a crossing in seed 42 during the first four days",
         |sim| {
             let (d, minute) = (&sim.state().data, sim.state().clock.now);
             (0..d.people.len()).find(|&i| {
                 let a = sim.get(i);
                 a.act == Act::Travel
+                    && sim.voyage(i).is_none()
                     && a.start < minute
                     && minute + 1 < a.end
                     && d.ferry_between(a.room, a.target) == Some(ferry)

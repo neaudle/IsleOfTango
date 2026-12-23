@@ -463,7 +463,7 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                 return None;
             }
             let mut sim = Sim::new(seed, ISLAND);
-            let mut rowing = BTreeSet::new();
+            let mut rowing = BTreeMap::new();
             let mut home = BTreeMap::new();
             let mut reports = BTreeMap::new();
             let mut choices = BTreeSet::new();
@@ -501,22 +501,25 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                             if e.kind == "rowing"
                                 && sim.kind_of(*boat).traits.iter().any(|t| t == "working") =>
                         {
-                            rowing.insert(*incident);
+                            rowing.insert(*incident, (e.id, *boat, e.actor));
                         }
-                        Payload::BoatAssist { incident, .. }
-                            if e.kind == "home" && rowing.contains(incident) =>
-                        {
-                            home.insert(*incident, e.actor);
+                        Payload::BoatAssist { incident, boat, .. } if e.kind == "home" => {
+                            if let Some(&(row, skiff, sailor)) = rowing.get(incident)
+                                && (skiff, sailor) == (*boat, e.actor)
+                                && e.parents.contains(&row)
+                            {
+                                home.insert(*incident, (*boat, e.actor));
+                            }
                         }
-                        Payload::HarborAccount { incident, .. }
-                            if home.get(incident) == Some(&e.actor) =>
+                        Payload::HarborAccount { incident, boat, .. }
+                            if home.get(incident) == Some(&(*boat, e.actor)) =>
                         {
                             // A report can only be told while its original fault
                             // still exists at the harbor.
                             reports.insert(e.id, e);
                         }
                         Payload::Decision(plan) if plan.act == Talk => {
-                            if home.values().any(|&witness| witness == e.actor) {
+                            if home.values().any(|&(_, witness)| witness == e.actor) {
                                 story_walks += 1;
                             }
                         }
@@ -546,6 +549,7 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
             Some((
                 seed,
                 hours,
+                rowing.len(),
                 home.len(),
                 story_walks,
                 reports.len(),
@@ -557,10 +561,12 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
 
     // Keep the per-seed counts in the Validation log even when the test passes.
     let mut log = std::io::stdout().lock();
-    for (seed, hours, home, story_walks, reports, choices, example) in counts.iter().flatten() {
+    for (seed, hours, rowing, home, story_walks, reports, choices, example) in
+        counts.iter().flatten()
+    {
         writeln!(
             log,
-            "Seed {seed} after {hours} hours: {home} rowed home, {story_walks} chose to tell, {reports} told, {choices} led to a MendBoat decision{}",
+            "Seed {seed} after {hours} hours: {rowing} started rowing, {home} rowed home, {story_walks} chose to tell, {reports} told, {choices} led to a MendBoat decision{}",
             example.as_ref().map_or(String::new(), |s| format!(" ({s})"))
         )
         .unwrap();

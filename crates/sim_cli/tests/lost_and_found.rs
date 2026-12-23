@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 
 const SEED: u64 = 42;
-/// Long enough on this seed for the first witnessed story to close (day 38).
+/// Observe ordinary play for at most forty days.
 const LAST_DAY: u64 = 40;
 
 #[test]
@@ -23,17 +23,38 @@ fn a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back() {
     let mut events = BTreeMap::new();
     let mut refused_unnamed = None;
     let mut refused_named = None;
+    let mut first_event = None;
     let mut story = None;
-    for step in 1..=LAST_DAY * 48 {
-        sim.advance(step * 30);
-        for e in sim.state().events.iter() {
+    while sim.state().clock.now < LAST_DAY * 1440 {
+        let step = if sim.lost_find().is_some_and(|f| f.stage == FindStage::Found) {
+            1
+        } else {
+            30
+        };
+        sim.advance((sim.state().clock.now + step).min(LAST_DAY * 1440));
+        let last_seen = events.last_key_value().map_or(0, |(&id, _)| id);
+        for e in sim
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.id > last_seen)
+        {
             if matches!(e.system.as_str(), "lost" | "objects" | "social") {
-                events.entry(e.id).or_insert_with(|| e.clone());
+                events.insert(e.id, e.clone());
             }
+        }
+        let Some(f) = sim.lost_find() else {
+            continue;
+        };
+        if first_event != f.events.first().copied() {
+            first_event = f.events.first().copied();
+            refused_unnamed = None;
+            refused_named = None;
         }
         // Someone with no part in the story, standing by the finder, asks
         // for the thing - in a copy of the island, so the run goes on as it was.
-        if let Some(f) = sim.lost_find().filter(|f| f.stage == FindStage::Found)
+        if f.stage == FindStage::Found
             && let Some(finder) = f.finder
             && (f.named_by.is_none() && refused_unnamed.is_none()
                 || f.named_by.is_some() && refused_named.is_none())
@@ -70,13 +91,12 @@ fn a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back() {
                 }
             }
         }
-        if let Some(f) = sim.lost_find()
-            && matches!(
-                f.stage,
-                FindStage::Closed(FindEnd::Returned | FindEnd::Collected)
-            )
-            && f.named_by
-                .is_some_and(|w| w != f.owner && Some(w) != f.finder)
+        if matches!(
+            f.stage,
+            FindStage::Closed(FindEnd::Returned | FindEnd::Collected)
+        ) && f
+            .named_by
+            .is_some_and(|w| w != f.owner && Some(w) != f.finder)
         {
             story = Some(f.clone());
             break;
@@ -186,7 +206,7 @@ fn a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back() {
     assert_eq!(now.place, Place::Carried(owner));
     assert_eq!(now.handler, Some(owner));
 
-    // Strangers asked and were turned away, before and after the naming.
+    // A stranger was turned away while the finder still held these spectacles.
     let refusals: Vec<_> = [refused_unnamed, refused_named]
         .into_iter()
         .flatten()

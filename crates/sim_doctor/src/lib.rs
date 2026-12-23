@@ -427,35 +427,29 @@ mod tests {
         use rayon::prelude::*;
         // Seeds are independent worlds: evaluate them in parallel, assert per seed.
         let seeds: Vec<u64> = (0..=19).chain([42]).collect();
-        let outcomes: Vec<bool> = seeds
+        let outcomes: Vec<_> = seeds
             .into_par_iter()
             .map(|seed| {
                 let scenario = Scenario::Isolation;
-                let sim = scenario.build(seed, VILLAGE).unwrap();
-                // The same resident the pack isolates: the last of a full village.
-                let data = &sim.state().data;
-                let outsider = data
-                    .people
-                    .iter()
-                    .rposition(|p| {
-                        p.machine.is_none()
-                            && data
-                                .people
-                                .iter()
-                                .filter(|q| data.district(q.home) == data.district(p.home))
-                                .count()
-                                >= 20
-                    })
-                    .unwrap();
+                let outsider = {
+                    let (state, agents) = sim_core::Sim::initial_state(seed, VILLAGE);
+                    crate::scenario::villager(&state, &agents).unwrap()
+                };
                 let report = evaluate(&Config {
                     seed,
                     focus: Some(outsider),
                     ..week().scenario(scenario)
                 })
-                .unwrap();
+                .unwrap_or_else(|err| panic!("isolation evaluation failed on seed {seed}: {err}"));
                 let life = report.focus.unwrap();
                 let isolated = life.talks + life.assists == 0;
-                assert_eq!(life.findings.iter().any(|f| f.kind == "isolated"), isolated);
+                assert_eq!(
+                    life.findings.iter().any(|f| f.kind == "isolated"),
+                    isolated,
+                    "seed {seed}, {} talks, {} assists",
+                    life.talks,
+                    life.assists
+                );
                 if isolated {
                     assert!(report.anomalies.isolated_residents > 0);
                 } else {
@@ -466,10 +460,14 @@ mod tests {
                         life.assists
                     );
                 }
-                isolated
+                (seed, isolated)
             })
             .collect();
-        assert!(outcomes.iter().any(|&i| i) && outcomes.iter().any(|&i| !i));
+        assert!(
+            outcomes.iter().any(|&(_, isolated)| isolated)
+                && outcomes.iter().any(|&(_, isolated)| !isolated),
+            "expected both isolated and reconnected residents by the end of the run: {outcomes:?}"
+        );
     }
 
     #[test]

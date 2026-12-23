@@ -1638,7 +1638,25 @@ mod tests {
         for p in h.places.values() {
             *words.entry(p.reputation(now)).or_default() += 1;
         }
-        assert!(words.len() >= 3, "reputations after 30 days: {words:?}");
+        if words.len() < 3 {
+            let mut extremes: Vec<_> = h
+                .places
+                .iter()
+                .map(|(&room, memory)| (memory.standing(now), room, memory))
+                .collect();
+            extremes.sort_by_key(|&(standing, room, _)| (standing, room));
+            let describe = |&(standing, room, memory): &(i32, Id, &PlaceMemory)| {
+                format!(
+                    "{} ({standing} from {:?})",
+                    sim.s.data.rooms[room].name, memory.recent
+                )
+            };
+            panic!(
+                "reputations after 30 days: {words:?}; lowest: {:?}; highest: {:?}",
+                extremes.first().map(describe),
+                extremes.last().map(describe)
+            );
+        }
         // No name outlives the character that earned it (as of the last thing that happened there).
         for (room, p) in &h.places {
             if let Some(name) = p.nickname.as_deref() {
