@@ -215,9 +215,7 @@ pub struct Frame {
     pub potluck_fire: Option<Id>,
     /// The meal each place round the cookout brought, while portions remain.
     pub potluck_dishes: [Option<Id>; 6],
-    /// Tonight's Reach feast, from 17:00 to 22:00 on a feast day: its name,
-    /// the Hall yard, and where the feast is actually kept (the café when the
-    /// cookout was called off).
+    /// The Reach holiday currently underway and its actual venue.
     pub feast: Option<FeastEvening>,
     /// The Hall yard the morning after a feast cookout: ashes, left bowls and
     /// the pulled-apart woodpile until a resident clears it.
@@ -327,6 +325,8 @@ pub(crate) const SNOW_HEIGHT_STEP: f32 = 100.;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FeastEvening {
     pub name: &'static str,
+    pub lantern_night: bool,
+    pub attendee: Option<Id>,
     pub yard: Id,
     pub venue: Id,
 }
@@ -334,15 +334,23 @@ pub struct FeastEvening {
 fn feast_evening(s: &sim_core::Sim) -> Option<FeastEvening> {
     let now = s.state().clock.now;
     let which = s.festival_on(now / 1440)?;
-    if !(17..22).contains(&(now % 1440 / 60)) {
+    if !sim_core::community::festival_hours(which).contains(&(now % 1440 / 60)) {
         return None;
     }
     let d = &s.state().data;
     let yard = d.rooms.iter().position(|r| r.key == "reach-hall-yard")?;
+    let venue = s.festival_venue(which, d.district(yard))?;
+    let attendee = s
+        .occupants(venue)
+        .iter()
+        .copied()
+        .find(|&i| s.get(i).festival == now / 1440 + 1);
     Some(FeastEvening {
         name: sim_core::community::FESTIVALS[which].1,
+        lantern_night: which == sim_core::community::LANTERN_NIGHT,
         yard,
-        venue: s.feast_venue(d.district(yard)),
+        venue,
+        attendee,
     })
 }
 

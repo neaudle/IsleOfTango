@@ -553,6 +553,9 @@ impl Sim {
 
         // The cookout belongs to the island's own feast days; its notice goes
         // out on the afternoon of the feast.
+        if self.festival_on(day) == Some(community::LANTERN_NIGHT) {
+            return;
+        }
         if self.festival_on(day).is_none() {
             if (BONFIRE_INVITE..BONFIRE_INVITE + 30).contains(&time) {
                 // A rescue waiting to be thanked is its own occasion: it does
@@ -2039,7 +2042,7 @@ impl Sim {
             self.friends(i, f.guest) && self.friends(f.guest, i) && self.s.potluck.cohost.is_none();
         let (kind, detail) = if friends {
             let next = self.festival_on(f.day).map_or("next", |w| {
-                community::FESTIVALS[(w + 1) % community::FESTIVALS.len()].1
+                community::FESTIVALS[(w + 1) % community::LANTERN_NIGHT].1
             });
             (
                 "asked to co-host",

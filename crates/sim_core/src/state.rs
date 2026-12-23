@@ -886,6 +886,9 @@ pub struct Agent {
     /// One more than the day of the last feast this resident went to.
     #[serde(default)]
     pub festival: u64,
+    /// The guest named on the resident's most recent lantern-night invitation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) lantern_guest: Option<Id>,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,

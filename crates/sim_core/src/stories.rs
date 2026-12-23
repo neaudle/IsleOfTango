@@ -1434,6 +1434,15 @@ impl Stories {
                     9,
                     format!("On day {day}, {}", e.detail),
                 ),
+                Payload::Festival { which }
+                    if usize::from(*which) == crate::community::LANTERN_NIGHT =>
+                {
+                    (
+                        "Midwinter lantern night",
+                        9,
+                        format!("On day {day}, {who} {}.", e.detail),
+                    )
+                }
                 Payload::Festival { which } => {
                     let n = self
                         .feasts

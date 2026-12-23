@@ -12,7 +12,53 @@ pub const FESTIVALS: [(u64, &str); 3] = [
     (355, "Midwinter lantern night"),
 ];
 
+pub const LANTERN_NIGHT: usize = 2;
+
+pub fn festival_hours(which: usize) -> std::ops::Range<u64> {
+    if which == LANTERN_NIGHT {
+        15..19
+    } else {
+        17..22
+    }
+}
+
 impl Sim {
+    pub fn festival_venue(&self, which: usize, town: Id) -> Option<Id> {
+        if which == LANTERN_NIGHT {
+            return self.s.data.rooms.iter().enumerate().find_map(|(room, r)| {
+                (r.key == "reach-beer-hall" && self.s.data.district(room) == town).then_some(room)
+            });
+        }
+        Some(self.feast_venue(town))
+    }
+
+    pub(super) fn lantern_guest(&self, host: Id, room: Id) -> Option<Id> {
+        let day = self.s.clock.now / 1440 + 1;
+        self.get(host)
+            .bonds
+            .iter()
+            .filter(|&(guest, bond)| {
+                bond.trust >= 6
+                    && self.s.data.people[*guest].is_active()
+                    && self.s.data.people[*guest].machine.is_none()
+                    && self.get(*guest).festival != day
+                    && self.s.data.district(self.get(*guest).room) == self.s.data.district(room)
+                    && self.keepsake_to_give(host, *guest).is_some()
+            })
+            .max_by_key(|&(guest, bond)| (bond.trust, std::cmp::Reverse(*guest)))
+            .map(|(&guest, _)| guest)
+    }
+
+    pub(super) fn lantern_host(&self, guest: Id, room: Id) -> Option<Id> {
+        let day = self.s.clock.now / 1440 + 1;
+        self.present[room].iter().copied().find(|&host| {
+            host != guest
+                && self.get(host).festival == day
+                && self.get(host).lantern_guest == Some(guest)
+                && self.keepsake_to_give(host, guest).is_some()
+        })
+    }
+
     /// Which feast the island keeps on this day, if any.
     pub fn festival_on(&self, day: u64) -> Option<usize> {
         FESTIVALS.iter().position(|&(d, _)| d == day % 365)
@@ -340,11 +386,42 @@ impl Sim {
         };
         let hour = now % 1440 / 60;
         let town = self.s.data.district(at);
-        if !(17..22).contains(&hour)
-            || self.feast_venue(town) != at
+        if !festival_hours(which).contains(&hour)
+            || self.festival_venue(which, town) != Some(at)
             || self.s.data.people[i].machine.is_some()
             || self.get(i).festival == now / 1440 + 1
         {
+            return;
+        }
+        if which == LANTERN_NIGHT {
+            let host = self.lantern_host(i, at);
+            let guest = host.is_none().then(|| self.lantern_guest(i, at)).flatten();
+            let Some(other) = host.or(guest) else {
+                return;
+            };
+            let name = &self.s.data.people[other].name;
+            let detail = if host.is_some() {
+                format!("joined {name} at the Lantern Beer Hall for Midwinter lantern night")
+            } else {
+                format!(
+                    "brought a keepsake to the Lantern Beer Hall for {name} and asked them to join Midwinter lantern night"
+                )
+            };
+            self.edit(i).festival = now / 1440 + 1;
+            self.edit(i).lantern_guest = guest;
+            let event = self.log(
+                i,
+                "community",
+                "festival",
+                Some(other),
+                detail,
+                Payload::Festival { which: which as u8 },
+                vec![],
+            );
+            self.remember(i, event, FESTIVALS[which].1.into());
+            if let Some(host) = host {
+                self.give_keepsake(host, i, event);
+            }
             return;
         }
         self.edit(i).festival = now / 1440 + 1;
@@ -395,6 +472,70 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lantern_invitation_needs_a_keepsake_and_survives_restore_once() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let room = sim
+            .s
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-beer-hall")
+            .unwrap();
+        let town = sim.s.data.district(room);
+        let people: Vec<_> = sim
+            .s
+            .data
+            .people
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.machine.is_none() && sim.s.data.district(p.home) == town)
+            .take(2)
+            .map(|(i, _)| i)
+            .collect();
+        let (host, guest) = (people[0], people[1]);
+        for i in people {
+            if sim.get(i).room != room {
+                crate::tests::relocate(&mut sim, i, room);
+            }
+        }
+        let item = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|i| i.category == "trinket")
+            .unwrap();
+        sim.edit(host).bonds.entry(guest).or_default().trust = 8;
+        sim.edit(guest).bonds.entry(host).or_default().trust = 8;
+        let day = FESTIVALS[LANTERN_NIGHT].0;
+        let minute = day * 1440 + 16 * 60;
+        for i in 0..sim.agents.len() {
+            sim.edit(i).end += minute;
+        }
+        sim.s.clock.now = minute;
+        sim.attend_festival(host, room);
+        assert_ne!(sim.get(host).festival, day + 1);
+
+        sim.edit(host).inventory[item].count = 1;
+        sim.edit(host).keepsakes.insert(item, 0);
+        sim.attend_festival(host, room);
+        assert_eq!(sim.lantern_host(guest, room), Some(host));
+        let (state, agents) = sim.save_view();
+        let mut sim = Sim::restore(state.clone(), agents.to_vec()).unwrap();
+        sim.attend_festival(guest, room);
+        assert_eq!(sim.get(host).inventory[item].count, 0);
+        assert_eq!(sim.get(guest).inventory[item].count, 1);
+        assert!(sim.get(guest).bonds[&host].trust > 8);
+
+        let (state, agents) = sim.save_view();
+        let mut sim = Sim::restore(state.clone(), agents.to_vec()).unwrap();
+        let events = sim.s.stats.events;
+        sim.attend_festival(host, room);
+        sim.attend_festival(guest, room);
+        assert_eq!(sim.s.stats.events, events);
+    }
 
     /// Read the log often enough that its ring never loses an event.
     fn gather(sim: &mut Sim, days: u64, kinds: &[&str], found: &mut Vec<Event>) {

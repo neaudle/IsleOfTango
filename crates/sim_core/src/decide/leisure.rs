@@ -295,17 +295,36 @@ impl Provider for Festival {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let (a, p, day) = (cx.a, cx.p, cx.now / 1440);
-        if sim.festival_on(day).is_none()
-            || !(17..21).contains(&cx.hour)
+        let Some(which) = sim.festival_on(day) else {
+            return;
+        };
+        let hours = community::festival_hours(which);
+        if !(hours.start..hours.end - 1).contains(&cx.hour)
             || a.hunger >= 250
             || a.fatigue >= 900
             || p.machine.is_some()
-            || a.festival == day + 1
         {
             return;
         }
-        // A called-off cookout moves the Reach's feast indoors.
-        let room = sim.feast_venue(cx.local);
+        let Some(room) = sim.festival_venue(which, cx.local) else {
+            return;
+        };
+        if which == community::LANTERN_NIGHT {
+            let willing = if a.festival == day + 1 {
+                a.room == room
+                    && a.lantern_guest.is_some_and(|guest| {
+                        sim.get(guest).festival != day + 1
+                            && sim.keepsake_to_give(cx.i, guest).is_some()
+                    })
+            } else {
+                sim.lantern_host(cx.i, room).is_some() || sim.lantern_guest(cx.i, room).is_some()
+            };
+            if !willing || sim.postpone_snow_errand(cx.i, room) {
+                return;
+            }
+        } else if a.festival == day + 1 {
+            return;
+        }
         out.add(
             Need::Company,
             Personal,

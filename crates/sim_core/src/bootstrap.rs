@@ -172,6 +172,7 @@ impl Sim {
             ill_until: 0,
             storm_ready: 0,
             festival: 0,
+            lantern_guest: None,
             turned_back: None,
             visit_after: 0,
             counts: Default::default(),

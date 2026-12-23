@@ -1010,6 +1010,21 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
     }
 
+    ui.collapsing("Holiday calendar", |ui| {
+        let today = f.minute / 1440;
+        let mut dates = sim_core::community::FESTIVALS
+            .map(|(day, name)| (today + (day + 365 - today % 365) % 365, name));
+        dates.sort_unstable();
+        for (day, name) in dates {
+            let plan =
+                if name == sim_core::community::FESTIVALS[sim_core::community::LANTERN_NIGHT].1 {
+                    "15:00–19:00 · keepsakes at the Lantern Beer Hall"
+                } else {
+                    "17:00–22:00 · supper at the town gathering place"
+                };
+            ui.label(format!("Day {} · {name} · {plan}", day + 1));
+        }
+    });
     watch.broadcast_controls(ui, v);
     ui.horizontal_wrapped(|ui| {
         if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected) {

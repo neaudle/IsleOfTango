@@ -308,6 +308,19 @@ pub fn label(
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
 ) -> Result {
     let (text, room, height) = if let Some(feast) = feed.view.feast
+        && feast.lantern_night
+        && let Some(who) = feast.attendee
+    {
+        (
+            format!(
+                "{} · {} at the Lantern Beer Hall",
+                feast.name, feed.data.people[who].name
+            ),
+            feast.venue,
+            5.,
+        )
+    } else if let Some(feast) = feed.view.feast
+        && !feast.lantern_night
         && feast.venue != feast.yard
     {
         (
