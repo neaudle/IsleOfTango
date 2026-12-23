@@ -213,7 +213,7 @@ impl Dock {
                     Tab::News | Tab::Log | Tab::Watchlist => {
                         egui::ScrollArea::vertical().show(ui, |ui| match tab {
                             Tab::News => observer::read_news(ui, feed, v, watch),
-                            Tab::Log => events(ui, v, feed),
+                            Tab::Log => events(ui, v, feed, watch),
                             Tab::Watchlist => observer::watchlist::read(ui, feed, v, watch),
                             _ => unreachable!(),
                         });

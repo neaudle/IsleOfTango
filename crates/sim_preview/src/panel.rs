@@ -4797,6 +4797,9 @@ if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.
     if ui.link(label).on_hover_text("Open the island chronicle at this resident").clicked() {
         watch.chronicle.open_person(i);
     }
+    if ui.link("Search their history").clicked() {
+        watch.chronicle.open_search(&p.name);
+    }
     // Their own days, stretch by stretch, and the longer stories they are in.
     if ui
         .link(format!("{}'s days, told", p.name))
@@ -5077,7 +5080,7 @@ fn harbor_story_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, report: u64) 
     }
 }
 
-fn events(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
+fn events(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let d = &feed.data;
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
@@ -5120,6 +5123,16 @@ fn events(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
                         v.follow = true;
                         v.zoom = 45.;
                     }
+                }
+                if crate::chronicle::search::Record::new(&f.chronicle, &f.events)
+                    .hit(id)
+                    .is_some()
+                    && ui
+                        .link("Search their history")
+                        .on_hover_text("Open this event’s causes and consequences in Chronicle")
+                        .clicked()
+                {
+                    watch.chronicle.open_page(crate::chronicle::Page::Event(id));
                 }
                 ui.strong(format!(
                     "#{id}   {}   {}",

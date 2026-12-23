@@ -1121,25 +1121,28 @@ fn search(ui: &mut egui::Ui, d: &Content, feed: &Feed, s: &mut Finder) -> Option
     ui.weak(find::reach(found));
     for h in &found.hits {
         let mine = s.opened == Some(h.event);
-        let row = ui.horizontal_wrapped(|ui| {
-            ui.weak(book::clock(h.time));
-            let mut text = RichText::new(&h.text);
-            if h.moment {
-                text = text.color(GOLD);
-            }
-            if mine {
-                text = text.strong().underline();
-            }
-            let tip = format!(
-                "Event #{} · {}\nOpen what led to it and what came of it",
-                h.event,
-                h.what.as_deref().unwrap_or("remembered by the chronicle")
-            );
-            if ui.link(text).on_hover_text(tip).clicked() {
-                go = Some(Go::Result(h.event));
-            }
+        let row = ui.vertical(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(book::clock(h.time));
+                let mut text = RichText::new(&h.text);
+                if h.moment {
+                    text = text.color(GOLD);
+                }
+                if mine {
+                    text = text.strong().underline();
+                }
+                let tip = format!(
+                    "Event #{} · {}\nOpen what led to it and what came of it",
+                    h.event,
+                    h.what.as_deref().unwrap_or("remembered by the chronicle")
+                );
+                if ui.link(text).on_hover_text(tip).clicked() {
+                    go = Some(Go::Result(h.event));
+                }
+            });
+            ui.weak(find::who_and_where(d, h));
+            ui.add_space(4.);
         });
-        ui.weak(format!("    {}", find::who_and_where(d, h)));
         if mine && s.reveal {
             row.response.scroll_to_me(Some(egui::Align::Center));
             s.reveal = false;
@@ -1372,8 +1375,8 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     }
     ui.add_space(4.);
     ui.strong("What came of it");
-    let (effects, n) = rec.effects(id);
-    if n == 0 {
+    let effects = rec.effects(id);
+    if effects.is_empty() {
         ui.weak(if h.traced {
             "Nothing recorded since lists this as its cause."
         } else {
@@ -1382,9 +1385,6 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     }
     for e in &effects {
         linked(ui, d, e, &mut go);
-    }
-    if n > effects.len() {
-        ui.weak(format!("…and {} more", n - effects.len()));
     }
     ui.add_space(4.);
     egui::CollapsingHeader::new("Details")

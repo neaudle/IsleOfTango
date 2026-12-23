@@ -2813,17 +2813,21 @@ fn capture(
             {
                 watch.chronicle.open_search(text);
                 if args.iter().any(|s| s == "--chronicle-trace") {
-                    // Open the newest match whose causes are still kept.
+                    // Open the newest match with a kept cause and consequence.
                     let rec = chronicle::search::Record::new(book, &feed.view.events);
                     let found = rec.search(&feed.data, &watch.chronicle.query());
-                    match found
-                        .hits
-                        .iter()
-                        .find(|h| rec.causes(h.event).is_some_and(|c| !c.is_empty()))
-                    {
+                    match found.hits.iter().find(|h| {
+                        rec.causes(h.event).is_some_and(|causes| {
+                            causes
+                                .iter()
+                                .any(|cause| matches!(cause, chronicle::search::Link::Kept(..)))
+                        }) && !rec.effects(h.event).is_empty()
+                    }) {
                         Some(h) => watch.chronicle.open_result(h.event),
                         None => {
-                            eprintln!("--chronicle-trace found no match with a kept cause");
+                            eprintln!(
+                                "--chronicle-trace found no match with a kept cause and consequence"
+                            );
                             exit.write(AppExit::error());
                             return;
                         }

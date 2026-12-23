@@ -210,7 +210,7 @@ Capture flags (save a PNG under target/ and exit):
     --chronicle-stories      open the island's Stories instead
     --chronicle-life N       open resident N's own days instead
     --chronicle-search WORDS open the history search for WORDS instead
-    --chronicle-trace        with --chronicle-search, open the newest match's causes
+    --chronicle-trace        with --chronicle-search, open the newest match with a kept cause and consequence
 
 Playtest flags (drive this window from a harness; ordinary Preview only):
   --playtest TOKEN           read JSON commands on stdin bound to TOKEN (8-64 letters, digits,

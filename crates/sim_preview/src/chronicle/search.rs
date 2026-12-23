@@ -14,8 +14,6 @@ use sim_core::{Content, Event, Id, Minute};
 
 /// The newest matches a search shows; the count stays exact.
 pub const SHOWN: usize = 60;
-/// Effects listed under one event.
-pub const EFFECTS: usize = 12;
 
 /// One recorded event as search and cause pages read it: the kernel's own
 /// read-only projection (`sim_core::causes::Node`), without the payload.
@@ -311,16 +309,12 @@ impl<'a> Record<'a> {
         )
     }
 
-    /// The kept events this one led to, oldest first, at most [`EFFECTS`],
-    /// with the full count.
-    pub fn effects(&self, id: u64) -> (Vec<Hit>, usize) {
-        let all = Lookup::effects(self, id);
-        let shown = all
-            .iter()
-            .take(EFFECTS)
-            .filter_map(|(c, _)| self.hit(*c))
-            .collect();
-        (shown, all.len())
+    /// The kept events this one led to, oldest first.
+    pub fn effects(&self, id: u64) -> Vec<Hit> {
+        Lookup::effects(self, id)
+            .into_iter()
+            .filter_map(|(event, _)| self.hit(event))
+            .collect()
     }
 
     /// Follow causes back, typed evidence first, as the CLI's trace does: the
@@ -586,10 +580,9 @@ mod tests {
             .unwrap();
         assert!(parent.event < child.id && parent.time <= child.time);
         // The parent lists the child among its effects.
-        let (effects, n) = rec.effects(parent.event);
-        assert!(n >= effects.len());
+        let effects = rec.effects(parent.event);
         assert!(
-            effects.iter().any(|h| h.event == child.id) || n > EFFECTS,
+            effects.iter().any(|h| h.event == child.id),
             "the effect is listed"
         );
         // The chain ends at the child and runs forward in time.
