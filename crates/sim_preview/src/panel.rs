@@ -1,4 +1,5 @@
 mod ecosystem;
+mod map_labels;
 pub(crate) mod observations;
 mod toolbar;
 
@@ -1590,35 +1591,6 @@ pub fn panel(
     finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
     let overview_click =
         v.atlas && ecosystem::window(ctx, v, &feed, &mut watch, arrivals.as_deref(), project);
-    if !v.atlas && !v.quiet_ui && v.span > 3000. {
-        let p = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Background,
-            egui::Id::new("island labels"),
-        ));
-        for (m, site) in d.landmarks.iter().zip(d.landmark_sites()) {
-            if site.part_of.is_some() {
-                continue;
-            }
-            // On the ground at the pin, so the dot sits on the cut floor,
-            // the runway or the cliff top rather than at sea level below it.
-            let y = crate::terrain::surface(&feed.ground, m.x, m.y).max(0.) as f32;
-            if let Some(c) = project(Vec3::new(m.x as f32, y, m.y as f32)) {
-                p.circle_filled(c, if site.resources > 0 { 4. } else { 2. }, GOLD);
-                label(&p, c + egui::vec2(0., 12.), &m.name, C::WHITE);
-            }
-        }
-        for (name, x, y) in d
-            .town_sites()
-            .iter()
-            .map(|t| (&t.name, t.at[0], t.at[1]))
-            .chain([(&d.port, 8700., 4600.)])
-        {
-            if let Some(c) = project(Vec3::new(x as f32, 0., y as f32)) {
-                p.circle_filled(c, 5., MINT);
-                label(&p, c + egui::vec2(0., 15.), name, MINT);
-            }
-        }
-    }
     v.pointer = ctx.is_pointer_over_area();
     v.keyboard = ctx.wants_keyboard_input();
     let click = ctx.input(|i| {
@@ -1632,6 +1604,25 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    let mut map_labels = map_labels::Labels::default();
+    let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
+    let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
+        map_labels::settlements(&painter, &feed, project, click, &mut map_labels)
+    } else {
+        None
+    };
+    let mut landmark_hit = None;
+    if !v.atlas && !flight.active() && (90. ..1800.).contains(&v.span) {
+        for room in ecosystem::place_names(&feed) {
+            let r = &d.rooms[room];
+            if let Some(at) = project(center(r))
+                && let Some(badge) = map_labels.draw(&painter, at, &r.name, MINT)
+                && click.is_some_and(|pt| badge.contains(pt))
+            {
+                landmark_hit = Some(room);
+            }
+        }
+    }
     if !v.quiet_ui && v.span < 200. {
         for (point, names) in services::rider_labels(&feed) {
             if let Some(at) = project(point) {
@@ -1855,6 +1846,7 @@ pub fn panel(
         }
     }
     let mut room_hit = None;
+    let mut hovered_room = None;
     for (j, r) in d.rooms.iter().enumerate() {
         if r.z > 0. && v.floor == 0 {
             continue;
@@ -1862,6 +1854,7 @@ pub fn panel(
         let p = center(r);
         let Some(c) = project(p) else { continue };
         if v.span < 180.
+            && (v.room == Some(j) || overlays[2])
             && f.cold_stores[j].is_some()
             && let Some(at) = project(crate::power::fridge(&feed, j) + Vec3::Y * 4.)
         {
@@ -1885,6 +1878,7 @@ pub fn panel(
             }
         }
         if v.span < 300.
+            && (v.room == Some(j) || overlays[2])
             && sim_core::power::dependent_room(&r.key)
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
@@ -1928,7 +1922,14 @@ pub fn panel(
             .collect::<Vec<_>>();
         if corners.len() == 4 {
             let bound = egui::Rect::from_points(&corners);
-            if click.is_some_and(|at| bound.expand(4.).contains(at)) {
+            if !v.pointer
+                && v.span < 90.
+                && !r.outdoor
+                && ctx.pointer_hover_pos().is_some_and(|pt| bound.contains(pt))
+            {
+                hovered_room = Some((j, c));
+            }
+            if v.span < 650. && click.is_some_and(|at| bound.expand(4.).contains(at)) {
                 room_hit = Some(j)
             }
             if overlays[1] || overlays[2] || v.room == Some(j) {
@@ -2164,11 +2165,30 @@ pub fn panel(
             );
         }
     }
+    if let Some((room, at)) = hovered_room {
+        let occupants = f
+            .poses
+            .iter()
+            .enumerate()
+            .filter(|(id, pose)| {
+                d.people[*id].is_active() && pose.room == room && pose.act != Act::Travel
+            })
+            .count();
+        let name = &d.rooms[room].name;
+        let text = if occupants > 0 {
+            format!("{name} · {occupants} inside")
+        } else {
+            name.clone()
+        };
+        map_labels.draw(&painter, at, &text, MINT);
+    }
     let mut nearest = 13.;
     let mut hit = None;
-    let mut labels = Vec::<Pos2>::new();
     let mut supply = None;
     for (i, a) in f.poses.iter().enumerate() {
+        if !d.people[i].is_active() {
+            continue;
+        }
         let pos = location(&feed, i);
         let tending_lamp = crate::landmark::tending_lamp(d, a, i);
         if pos.y > 3.9 && v.floor == 0 && !tending_lamp {
@@ -2185,6 +2205,15 @@ pub fn panel(
             continue;
         };
         let selected = v.selected == i && v.room.is_none() && v.ferry.is_none();
+        let subject = selected && (v.follow || v.inspect);
+        let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
+        let diagnostics = overlays[8] || overlays[10];
+        let hovered = visible
+            && !v.pointer
+            && v.span < 90.
+            && ctx
+                .pointer_hover_pos()
+                .is_some_and(|pt| pt.distance(c) < 10.);
         let logistics = supply.is_none()
             && (f.freight.iter().any(|truck| truck.driver == Some(i))
                 || (v.span <= 120. && f.services.iter().any(|vehicle| vehicle.driver == Some(i)))
@@ -2192,7 +2221,7 @@ pub fn panel(
         let show_supply = !overlays[2]
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
-                || (!v.follow && logistics && (v.span <= 120. || !v.inspect)));
+                || (!v.follow && logistics && v.span <= 120.));
         let on_trade_shift = f.second_trades.iter().any(|frame| {
             let t = &frame.trade;
             t.worker == i
@@ -2205,7 +2234,7 @@ pub fn panel(
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow
                     && !v.inspect
-                    && v.span > 120.
+                    && (120. ..220.).contains(&v.span)
                     && supply.is_none()
                     && on_trade_shift));
         let show_lost = !overlays[2]
@@ -2255,7 +2284,7 @@ pub fn panel(
                     .map(|_| "Going to hear the visitor again")
             });
         let lamp_caption = tending_lamp.then_some("Tending the lamp");
-        if let Some(status) = assist
+        let activity_badge = if let Some(status) = assist
             .as_deref()
             .or(swim_caption)
             .or(air_caption)
@@ -2264,7 +2293,9 @@ pub fn panel(
             .or(lamp_caption)
             .or(story_caption)
             && !overlays[2]
-            && (v.span < 120.
+            && (assist.is_some()
+                || subject
+                || v.span < 120.
                 || ((water_caption.is_some()
                     || swim_caption.is_some()
                     || tending_lamp
@@ -2272,14 +2303,17 @@ pub fn panel(
                     && v.span <= 220.))
             && painter.clip_rect().contains(c)
         {
-            label(
-                &painter,
-                c - egui::vec2(0., 17.),
-                &format!("{} · {status}", d.people[i].name),
-                if assist.is_some() { GOLD } else { MINT },
-            );
-            labels.push(c);
-        }
+            map_labels
+                .draw(
+                    &painter,
+                    c - egui::vec2(0., 17.),
+                    &format!("{} · {status}", d.people[i].name),
+                    if assist.is_some() { GOLD } else { MINT },
+                )
+                .is_some()
+        } else {
+            false
+        };
         let caption = show_supply
             .then(|| supply_caption(d, f, &feed.fleet, i))
             .flatten()
@@ -2306,8 +2340,7 @@ pub fn panel(
             })
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten())
             .or_else(|| show_lost.then(|| inquiry_caption(d, f, i)).flatten());
-        let marked =
-            caption.is_some() || assist.is_some() || (clinic_caption.is_some() && v.span < 120.);
+        let marked = activity_badge || caption.is_some();
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
         }
@@ -2400,7 +2433,7 @@ pub fn panel(
             let story = sim_core::plate::plate_story(d, i, &plate);
             label(&painter, at + egui::vec2(0., 12.), &story.headline, GOLD);
         }
-        if let Some(at) = click {
+        if let Some(at) = click.filter(|_| subject || diagnostics || (v.span < 180. && visible)) {
             let dist = dish
                 .map_or(f32::MAX, |dish| dish.distance(at))
                 .min(c.distance(at));
@@ -2409,7 +2442,7 @@ pub fn panel(
                 hit = Some(i)
             }
         }
-        if selected && !marked && !v.quiet_ui {
+        if subject && !marked {
             painter.circle_stroke(c, 10., (2., GOLD));
             if f.focus.0 == i
                 && !overlays[2]
@@ -2418,7 +2451,7 @@ pub fn panel(
                 label(&painter, c + egui::vec2(0., 20.), &text, GOLD);
             }
         }
-        if v.span > 120. {
+        if v.span > 120. && (diagnostics || subject || assist.is_some()) {
             painter.circle_filled(
                 c,
                 3.4,
@@ -2431,16 +2464,8 @@ pub fn panel(
                 },
             );
         }
-        if !overlays[2]
-            && !marked
-            && (overlays[8] || overlays[10])
-            && ctx.content_rect().contains(c)
-            && (selected
-                || labels
-                    .iter()
-                    .all(|b| (b.x - c.x).abs() > 98. || (b.y - c.y).abs() > 25.))
-        {
-            let mut txt = if overlays[8] {
+        if !overlays[2] && !marked && (diagnostics || subject || hovered) {
+            let mut txt = if overlays[8] || subject || hovered {
                 d.people[i].name.clone()
             } else {
                 String::new()
@@ -2460,13 +2485,11 @@ pub fn panel(
             {
                 painter.line_segment([c - egui::vec2(0., 8.), chair], (1., GOLD));
             }
-            label(
-                &painter,
-                c - egui::vec2(0., 17.),
-                &txt,
-                if selected { GOLD } else { C::WHITE },
-            );
-            labels.push(c)
+            let ink = if subject { GOLD } else { C::WHITE };
+            let at = c - egui::vec2(0., 17.);
+            if map_labels.draw(&painter, at, &txt, ink).is_none() && subject {
+                map_labels.draw(&painter, at - egui::vec2(0., 23.), &txt, ink);
+            }
         }
     }
     if let Some((at, text)) = supply {
@@ -2488,7 +2511,25 @@ pub fn panel(
             .filter(|at| at.distance(center) < 15.)
             .map(|_| (order, truck))
     });
-    if let Some((order, truck)) = commission_vehicle {
+    if let Some(room) = outage_hit {
+        navigation::go(
+            v,
+            &feed,
+            &mut watch,
+            navigation::Destination::Room(room, 120.),
+            navigation::Source::Chart,
+        );
+    } else if let Some(town) = town_hit {
+        map_labels::visit(v, &feed, &mut watch, arrivals.as_deref(), town);
+    } else if let Some(room) = landmark_hit {
+        navigation::go(
+            v,
+            &feed,
+            &mut watch,
+            navigation::Destination::Room(room, 72.),
+            navigation::Source::Chart,
+        );
+    } else if let Some((order, truck)) = commission_vehicle {
         if let Some(driver) = truck.driver {
             select(v, &feed, driver);
         }
@@ -3395,6 +3436,21 @@ if let Some(stock) = &f.cold_stores[j] {
     for line in stock {
         ui.label(line);
     }
+}
+if r.key == sim_core::power::WORKSHOP && f.reach_power.cold_store(false).0 == "unpowered" {
+    ui.collapsing("Affected fridges", |ui| {
+        for room in map_labels::affected_fridges(feed, d.district(j)) {
+            if ui.link(&d.rooms[room].name).clicked() {
+                open_room(v, feed, room, Some(52.));
+            }
+        }
+        if !f.reach_power.room_powered(sim_core::power::CAFE)
+            && let Some(cafe) = d.rooms.iter().position(|room| room.key == sim_core::power::CAFE)
+            && ui.link("Café cold store").clicked()
+        {
+            open_room(v, feed, cafe, Some(52.));
+        }
+    });
 }
 // The sim's own reading of each appliance: the same feeder state that lights
 // the windows and keeps the fridge cold, never a separate Preview flag.

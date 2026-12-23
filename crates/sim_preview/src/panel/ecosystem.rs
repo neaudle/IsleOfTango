@@ -415,7 +415,7 @@ pub(super) fn window(
             }
         }
     }
-    let mut map_targets = Vec::new();
+    let mut map_labels = map_labels::Labels::default();
     if layers.places {
         for id in place_names(feed) {
             let room = &d.rooms[id];
@@ -432,18 +432,13 @@ pub(super) fn window(
                 label(&p, c - egui::vec2(0., 13.), &room.name, GOLD);
             }
         }
-        for (id, town) in d.settlements.iter().enumerate() {
-            let room = &d.rooms[d.center(id)];
-            let Some(c) = xy(room.x, room.y) else {
-                continue;
-            };
-            if !p.clip_rect().contains(c) {
-                continue;
-            }
-            map_targets.push((id, c));
-            p.circle_filled(c, 4., MINT);
-            label(&p, c + egui::vec2(0., 15.), &town.name, MINT);
-        }
+        town_jump = town_jump.or(map_labels::settlements(
+            &p,
+            feed,
+            project,
+            clicked,
+            &mut map_labels,
+        ));
     }
     if let Some(pt) = clicked
         && boat.is_none()
@@ -455,7 +450,6 @@ pub(super) fn window(
             .min_by(|(_, a), (_, b)| pt.distance(*a).total_cmp(&pt.distance(*b)))
             .map(|&(id, _)| id);
         if landing_jump.is_none() {
-            town_jump = nearest_chart_town(&map_targets, pt);
             landing_jump = route_hit.filter(|_| town_jump.is_none());
         }
     }
@@ -472,14 +466,7 @@ pub(super) fn window(
     if let Some(page) = story_jump {
         navigation::go(v, feed, watch, Destination::Chronicle(page), Source::Chart);
     } else if let Some(town) = town_jump {
-        navigation::jump(v, watch, |v, _| {
-            frame_settlement(v, feed, arrivals, town);
-            v.ferry = None;
-            v.room = None;
-            v.peek = None;
-            v.inspect = false;
-            v.atlas = false;
-        });
+        map_labels::visit(v, feed, watch, arrivals, town);
     } else if let Some(room) = landing_jump {
         navigation::go(v, feed, watch, Destination::Room(room, 72.), Source::Chart);
     } else if let Some(s) = boat {
@@ -494,22 +481,6 @@ pub(super) fn window(
         );
     }
     handled
-}
-
-fn nearest_chart_town(targets: &[(usize, Pos2)], pt: Pos2) -> Option<usize> {
-    targets
-        .iter()
-        .filter(|(_, pos)| pt.distance(*pos) <= 12.)
-        .min_by(|(_, a), (_, b)| pt.distance(*a).total_cmp(&pt.distance(*b)))
-        .map(|&(id, _)| id)
-}
-
-#[test]
-fn chart_town_click_picks_nearest_marker_not_open_water() {
-    let targets = [(3, pos2(10., 10.)), (8, pos2(20., 10.))];
-    assert_eq!(nearest_chart_town(&targets, pos2(18., 10.)), Some(8));
-    assert_eq!(nearest_chart_town(&targets, pos2(1., 10.)), Some(3));
-    assert_eq!(nearest_chart_town(&targets, pos2(10., 24.)), None);
 }
 
 const TRAIL: C = C::from_rgb(245, 221, 160);
@@ -631,7 +602,7 @@ fn near_line(points: &[Pos2], pt: Pos2) -> f32 {
         .fold(f32::INFINITY, f32::min)
 }
 
-fn place_names(feed: &Feed) -> impl Iterator<Item = usize> + '_ {
+pub(super) fn place_names(feed: &Feed) -> impl Iterator<Item = usize> + '_ {
     feed.data.rooms.iter().enumerate().filter_map(|(id, r)| {
         (matches!(
             r.key.as_str(),

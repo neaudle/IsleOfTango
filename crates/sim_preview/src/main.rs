@@ -150,7 +150,7 @@ impl Default for View {
             roofs: true,
             cut: false,
             options: [
-                false, false, false, false, false, false, false, false, true, false, true, false,
+                false, false, false, false, false, false, false, false, false, false, false, false,
             ],
             event: None,
             event_back: Vec::new(),
