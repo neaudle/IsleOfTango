@@ -11,12 +11,23 @@ and ridge rows have passed and failed as unrelated changes reshaped the same
 seed-42 world. The errand row has failed in five batches.
 
 - Preview home meals (`observer/home_routine.rs`), **fixed in the test**.
-  The control picked resident 1's 16:14 meal of saltrise pantry loaf. Pantry
-  loaf is counter stock and is never put in a home larder (`households.rs`
-  `STAPLES`), so emptying the larder could not remove that meal. The control
-  now picks the earliest meal that the larder held at 15:00, eaten by a
-  resident carrying no food. The assertions are unchanged. The exact pass is
-  pending in Validation.
+  The behavior is sound; the fixture chose its control meal wrongly twice.
+  First it picked resident 1's 16:14 meal of saltrise pantry loaf, which is
+  counter stock carried home, so emptying the larder could not remove it.
+  The repair at `29a5ff1b` then kept only meals whose dish was in the larder
+  at 15:00. That matched nothing and failed at the `expect`: at 15:00 on
+  this evening the only cooked portion in any larder is one in Cloud, eaten
+  at 15:08, inside the 30-minute margin. Every later larder supper is cooked
+  after work from the larder's staples (Sid Vale starts at 18:03 and Loft
+  serves rye flatbread at 18:38), and Tao Li's 17:52 groundfish cakes were
+  packed at a counter at 17:15, which a 15:00 snapshot cannot see either.
+  The control now picks the earliest meal whose portion the run records as
+  taken from that home's larder at the minute the meal starts (the `take`
+  event). That is Sid Vale's 18:38 supper. With Loft's larder emptied at
+  15:00 nothing is cooked or served there. He waits at home, then walks out
+  at about 18:50 and is eating at a counter by 19:10. The earlier assertions are unchanged
+  and the control also checks that nothing is taken from the emptied larder.
+  The exact pass is pending in Validation.
 - Reach cart (`cart_assembly.rs`), **open**. The wheelset leaves by road,
   but no basalt haul is recorded by day seven. A trace without the test's
   final save and restore after the wheelset left finished in under four

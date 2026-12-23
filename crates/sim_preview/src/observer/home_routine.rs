@@ -133,17 +133,44 @@ pub(super) fn pick(d: &Content, frame: &Frame, recent_homes: &[usize]) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sim_core::{Sim, VILLAGE};
+    use sim_core::{Payload, Sim, VILLAGE};
     use std::collections::BTreeSet;
 
     /// Runs the island on to `until` in five-minute steps and returns each
     /// fresh home routine the first time it is seen, plus what `watch` was
-    /// doing at each step (act and room).
-    fn scan(sim: &mut Sim, until: u64, watch: usize) -> (Vec<Routine>, Vec<(Act, usize)>) {
+    /// doing at each step (act and room), plus every portion the run records
+    /// as taken out of a container: who took it, when, which item and from
+    /// which container.
+    #[allow(clippy::type_complexity)]
+    fn scan(
+        sim: &mut Sim,
+        until: u64,
+        watch: usize,
+    ) -> (
+        Vec<Routine>,
+        Vec<(Act, usize)>,
+        BTreeSet<(usize, u64, usize, usize)>,
+    ) {
         let (mut seen, mut doing) = (Vec::<Routine>::new(), Vec::new());
+        let mut taken = BTreeSet::new();
+        let mut last = sim.state().events.back().map_or(0, |e| e.id);
         while sim.state().clock.now < until {
             let next = sim.state().clock.now + 5;
             sim.advance(next);
+            for e in sim.state().events.iter().filter(|e| e.id > last) {
+                if let (
+                    "take",
+                    &Payload::Item {
+                        item,
+                        container: Some(container),
+                        ..
+                    },
+                ) = (e.kind.as_str(), &e.payload)
+                {
+                    taken.insert((e.actor, e.time, item, container));
+                }
+            }
+            last = sim.state().events.back().map_or(last, |e| e.id);
             let frame = Frame::read(sim, 0);
             let d = &sim.state().data;
             for r in fresh(d, &frame) {
@@ -154,14 +181,15 @@ mod tests {
             let pose = &frame.poses[watch];
             doing.push((pose.act, pose.room));
         }
-        (seen, doing)
+        (seen, doing, taken)
     }
 
     /// Two ordinary households eat a real larder meal at home and residents
     /// lie down in their own beds on the first evening, without any setup.
     /// Then the matched control: empty one of those larders at 15:00, before
-    /// that household's evening meal. The same resident no longer eats at home at that time; they get
-    /// food some other way, and the camera has no home meal to show there.
+    /// that household cooks and serves its evening meal. The same resident no
+    /// longer eats at home at that time; they get food some other way, and
+    /// the camera has no home meal to show there.
     #[test]
     fn two_households_eat_and_turn_in_and_an_empty_larder_changes_the_meal() {
         const BEFORE: u64 = 15 * 60;
@@ -169,7 +197,7 @@ mod tests {
         sim.advance(BEFORE);
         let (state, agents) = sim.snapshot();
         let mut ordinary = Sim::restore(state.clone(), agents.clone()).unwrap();
-        let (seen, _) = scan(&mut ordinary, 24 * 60, 0);
+        let (seen, _, taken) = scan(&mut ordinary, 24 * 60, 0);
         let meals: Vec<_> = seen
             .iter()
             .filter(|r| matches!(r.kind, Kind::Meal(_)))
@@ -189,24 +217,20 @@ mod tests {
             "expected two households going to bed, saw {seen:?}"
         );
 
-        // The control: the earliest evening home meal served from the larder,
-        // with that larder emptied. Skip a meal already under way when the
-        // larder could be emptied, and one the larder never held: a loaf
-        // bought at a counter and carried home is eaten at the same table,
-        // but emptying the larder cannot take it away.
+        // The control: the earliest evening home meal whose portion the run
+        // records as taken from that home's larder when the meal began, with
+        // that larder emptied. Skip a meal already under way when the larder
+        // could be emptied. The 15:00 stock cannot say where supper comes
+        // from: on this evening the larders hold raw staples, a household
+        // member cooks them after work, and the portions go into the larder
+        // to be served. A meal bought at a counter and carried home is eaten
+        // at the same table, but emptying the larder cannot take it away.
         let from_larder = |r: &&&Routine| {
             let Kind::Meal(item) = r.kind else {
                 return false;
             };
-            let carried = agents[r.who]
-                .inventory
-                .iter()
-                .enumerate()
-                .any(|(k, slot)| slot.count > 0 && state.data.items[k].category == "meal");
-            !carried
-                && sim
-                    .larder(r.home)
-                    .is_some_and(|l| state.container_inventory[l][item].count > 0)
+            sim.larder(r.home)
+                .is_some_and(|l| taken.contains(&(r.who, r.start, item, l)))
         };
         let first = **meals
             .iter()
@@ -220,7 +244,11 @@ mod tests {
             slot.count = 0;
         }
         let mut control = Sim::restore(empty, agents).unwrap();
-        let (control_seen, doing) = scan(&mut control, first.start + 90, first.who);
+        let (control_seen, doing, control_taken) = scan(&mut control, first.start + 90, first.who);
+        assert!(
+            !control_taken.iter().any(|t| t.3 == larder),
+            "nothing should be served from the emptied larder: {control_taken:?}"
+        );
         assert!(
             !control_seen
                 .iter()
