@@ -19,6 +19,117 @@ impl RoadRideKind {
 const TANK_GRAMS: u32 = 4_000;
 const TOP_UP_GRAMS: u32 = 300;
 pub const REFUEL_MINUTES: Minute = 2;
+/// The last part of a fuel stop: wheel the machine off the pump to its bay.
+const WHEEL_MINUTES: f64 = 0.6;
+/// Share of a walk-up or step-off spent walking; the rest is the climb.
+const REACH: f64 = 0.6;
+/// A rider stands this far off the machine's left flank to climb on.
+const FLANK: f64 = 0.65;
+
+/// Relay Yard's one shared petrol dispenser, as offsets from the yard's
+/// anchor in metres (east, north). It stands in the yard's quiet north-east
+/// corner: 8.6 m north of the generator pad's edge, 5 m clear of the route
+/// east to the battery shed and well away from the cable stand on the west
+/// side and the yard's parking row (`YARD_ROW`). A machine pulls up along its
+/// front facing east, and the rider stands between tank and cabinet by the
+/// crank.
+const PUMP: [f64; 2] = [6., 8.6];
+const PUMP_BAY: [f64; 2] = [6., 5.6];
+const PUMP_STAND: [f64; 2] = [5.75, 7.3];
+/// The west end of Relay Yard's parking row; each slot is 2.4 m further east.
+const YARD_ROW: [f64; 2] = [-13., 6.5];
+
+/// Where the Relay Yard fuel stop is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FuelStop {
+    pub room: Id,
+    /// The foot of the dispenser cabinet.
+    pub pump: Waypoint,
+    /// The way the cabinet's dial and drip tray face.
+    pub pump_facing: f64,
+    /// Where a machine stands while it is filled, and the way it points.
+    pub bay: Waypoint,
+    pub heading: f64,
+    /// Where the rider stands to crank and hold the nozzle.
+    pub stand: Waypoint,
+}
+
+pub fn fuel_stop(data: &Content) -> Option<FuelStop> {
+    let room = data.rooms.iter().position(|r| r.key == power::SITE)?;
+    let [x, y, z] = data.anchor(room);
+    let at = |[dx, dy]: [f64; 2]| [x + dx, y + dy, z];
+    Some(FuelStop {
+        room,
+        pump: at(PUMP),
+        pump_facing: -std::f64::consts::FRAC_PI_2,
+        bay: at(PUMP_BAY),
+        heading: 0.,
+        stand: at(PUMP_STAND),
+    })
+}
+
+/// What a rider's body is doing on one road leg.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RidePhase {
+    /// On foot, to or from the machine.
+    Walking,
+    /// Swinging a leg over and settling onto the seat.
+    Mounting,
+    Riding,
+    /// Swinging a leg back over and standing clear.
+    Dismounting,
+    /// Cranking the Relay Yard pump with the nozzle in the tank.
+    Fueling,
+    /// Wheeling the filled machine off the pump to its parking bay.
+    Wheeling,
+}
+
+/// One instant of a road leg: the machine and the rider's body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RiderPose {
+    pub vehicle: Waypoint,
+    pub heading: f64,
+    pub person: Waypoint,
+    /// The way the rider's body faces.
+    pub facing: f64,
+    /// 0 standing, 1 on the seat.
+    pub seated: f64,
+    pub phase: RidePhase,
+    /// How far through the phase, 0 to 1.
+    pub phase_t: f64,
+}
+
+fn lerp(a: Waypoint, b: Waypoint, t: f64) -> Waypoint {
+    std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
+}
+
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+fn toward(from: Waypoint, to: Waypoint, otherwise: f64) -> f64 {
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    if dx.hypot(dy) < 1e-6 {
+        otherwise
+    } else {
+        dy.atan2(dx)
+    }
+}
+
+fn turn(from: f64, to: f64, t: f64) -> f64 {
+    let d = to - from;
+    from + d.sin().atan2(d.cos()) * t.clamp(0., 1.)
+}
+
+fn flank(vehicle: Waypoint, heading: f64) -> Waypoint {
+    let (sin, cos) = heading.sin_cos();
+    [
+        vehicle[0] - sin * FLANK,
+        vehicle[1] + cos * FLANK,
+        vehicle[2],
+    ]
+}
 
 fn full_tank() -> u32 {
     TANK_GRAMS
@@ -142,6 +253,17 @@ impl RoadRide {
     }
 
     pub fn bay(self, data: &Content, slot: usize, room: Id) -> (Waypoint, f64) {
+        if data.rooms[room].key == power::SITE {
+            // Relay Yard parks in one row along its north edge, west of the
+            // pump and nose toward the exit, so no machine stands on the
+            // generator pad or in the cable stand's haul.
+            let [x, y, z] = data.anchor(room);
+            let [dx, dy] = YARD_ROW;
+            return (
+                [x + dx + slot as f64 * 2.4, y + dy, z],
+                -std::f64::consts::FRAC_PI_2,
+            );
+        }
         let parent = data.rooms[room].parent;
         let [x, y, z] = data.anchor(room);
         let heading = if parent != room && data.rooms[parent].outdoor {
@@ -163,7 +285,7 @@ impl RoadRide {
         )
     }
 
-    /// Walk out to the bay, climb on, ride the road, then step off at the far bay.
+    /// The machine and its rider at one instant; see `rider_pose`.
     pub fn pose(
         self,
         data: &Content,
@@ -172,29 +294,98 @@ impl RoadRide {
         progress: f64,
         minutes: f64,
     ) -> (Waypoint, f64, Waypoint, f64) {
-        let (arrival_bay, arrival_heading) = self.bay(data, slot, to);
-        let travel = minutes
-            - if self.refueling {
-                REFUEL_MINUTES as f64
-            } else {
-                0.
-            };
+        let p = self.rider_pose(data, slot, to, progress, minutes);
+        (p.vehicle, p.heading, p.person, p.seated)
+    }
+
+    /// Walk out to the bay, climb on from the left, ride the road, then step
+    /// off at the far bay. A fuel stop pulls up at the Relay Yard pump
+    /// instead, cranks the tank full and wheels the machine to its bay.
+    pub fn rider_pose(
+        self,
+        data: &Content,
+        slot: usize,
+        to: Id,
+        progress: f64,
+        minutes: f64,
+    ) -> RiderPose {
+        let fuel = if self.refueling {
+            REFUEL_MINUTES as f64
+        } else {
+            0.
+        };
+        let travel = (minutes - fuel).max(0.01);
         let elapsed = progress * minutes;
-        let service_side = [arrival_bay[0] + 1., arrival_bay[1], arrival_bay[2]];
+        let (slot_bay, slot_heading) = self.bay(data, slot, to);
+        let stop = fuel_stop(data).filter(|stop| self.refueling && stop.room == to);
+        let (arrival_bay, arrival_heading) = match stop {
+            Some(stop) => (stop.bay, stop.heading),
+            None => (slot_bay, slot_heading),
+        };
+        let stand = stop.map_or(
+            [arrival_bay[0] + 1., arrival_bay[1], arrival_bay[2]],
+            |stop| stop.stand,
+        );
         if self.refueling && elapsed >= travel {
-            let exit = ((elapsed - (minutes - 0.5)) / 0.5).clamp(0., 1.);
+            let into = elapsed - travel;
+            let filling = (fuel - WHEEL_MINUTES).max(0.);
+            if into < filling {
+                let facing = stop.map_or(arrival_heading, |stop| toward(stand, stop.pump, 0.));
+                return RiderPose {
+                    vehicle: arrival_bay,
+                    heading: arrival_heading,
+                    person: stand,
+                    facing,
+                    seated: 0.,
+                    phase: RidePhase::Fueling,
+                    phase_t: into / filling,
+                };
+            }
+            let u = ((into - filling) / (fuel - filling).max(0.01)).clamp(0., 1.);
+            let push = (u / 0.7).min(1.);
+            let line = toward(arrival_bay, slot_bay, arrival_heading);
+            let vehicle = lerp(arrival_bay, slot_bay, smooth(push));
+            let heading = if push < 0.2 {
+                turn(arrival_heading, line, push / 0.2)
+            } else {
+                turn(line, slot_heading, (push - 0.8) / 0.2)
+            };
+            if push < 1. {
+                let person = if push < 0.1 {
+                    lerp(stand, flank(vehicle, heading), push / 0.1)
+                } else {
+                    flank(vehicle, heading)
+                };
+                return RiderPose {
+                    vehicle,
+                    heading,
+                    person,
+                    facing: heading,
+                    seated: 0.,
+                    phase: RidePhase::Wheeling,
+                    phase_t: push,
+                };
+            }
+            let off = flank(slot_bay, slot_heading);
             let anchor = data.anchor(to);
-            let person =
-                std::array::from_fn(|k| service_side[k] + (anchor[k] - service_side[k]) * exit);
-            return (arrival_bay, arrival_heading, person, 0.);
+            return RiderPose {
+                vehicle: slot_bay,
+                heading: slot_heading,
+                person: lerp(off, anchor, (u - 0.7) / 0.3),
+                facing: toward(off, anchor, slot_heading),
+                seated: 0.,
+                phase: RidePhase::Walking,
+                phase_t: (u - 0.7) / 0.3,
+            };
         }
         let leg = data.leg(self.parked, to);
-        let progress = elapsed / travel;
+        let progress = (elapsed / travel).min(1.);
         let edge = (0.5 / travel).min(0.23);
         let t = ((progress - edge) / (1. - 2. * edge)).clamp(0., 1.);
         let (mut vehicle, heading) = leg.sample(t);
         let (departure_bay, departure_heading) = self.bay(data, slot, self.parked);
-        let (room, bay, walk) = if t < 0.5 {
+        let leaving = t < 0.5;
+        let (room, bay, walk) = if leaving {
             (self.parked, departure_bay, progress / edge)
         } else {
             (to, arrival_bay, (1. - progress) / edge)
@@ -205,21 +396,59 @@ impl RoadRide {
         for k in 0..3 {
             vehicle[k] += (bay[k] - anchor[k]) * merge;
         }
-        let bay_heading = if room == to {
-            arrival_heading
-        } else {
+        let bay_heading = if leaving {
             departure_heading
+        } else {
+            arrival_heading
         };
-        let turn = bay_heading - heading;
-        let heading = heading + turn.sin().atan2(turn.cos()) * merge;
-        let end = if room == to && self.refueling {
-            service_side
+        let heading = turn(heading, bay_heading, merge);
+        if walk >= 1. {
+            return RiderPose {
+                vehicle,
+                heading,
+                person: vehicle,
+                facing: heading,
+                seated: 1.,
+                phase: RidePhase::Riding,
+                phase_t: t,
+            };
+        }
+        let end = if !leaving && self.refueling {
+            stand
         } else {
             anchor
         };
-        let person = std::array::from_fn(|k| end[k] + (vehicle[k] - end[k]) * walk.min(1.));
-        let seated = ((walk - 0.5) * 2.).clamp(0., 1.);
-        (vehicle, heading, person, seated)
+        let side = flank(vehicle, heading);
+        if walk >= REACH {
+            let climb = (walk - REACH) / (1. - REACH);
+            return RiderPose {
+                vehicle,
+                heading,
+                person: lerp(side, vehicle, smooth(climb)),
+                facing: heading,
+                seated: smooth(climb),
+                phase: if leaving {
+                    RidePhase::Mounting
+                } else {
+                    RidePhase::Dismounting
+                },
+                phase_t: if leaving { climb } else { 1. - climb },
+            };
+        }
+        let step = walk / REACH;
+        RiderPose {
+            vehicle,
+            heading,
+            person: lerp(end, side, step),
+            facing: if leaving {
+                toward(end, side, heading)
+            } else {
+                toward(side, end, heading)
+            },
+            seated: 0.,
+            phase: RidePhase::Walking,
+            phase_t: if leaving { step } else { 1. - step },
+        }
     }
 }
 
@@ -428,6 +657,71 @@ mod tests {
         assert!(control.wants_road_fuel(vehicle, relay));
         control.s.power.dispense_road_fuel(u32::MAX);
         assert!(!control.wants_road_fuel(vehicle, relay));
+    }
+
+    #[test]
+    fn a_fuel_stop_pulls_up_at_the_pump_then_wheels_to_the_bay() {
+        let sim = Sim::new(42, ISLAND);
+        let data = &sim.s.data;
+        let stop = fuel_stop(data).expect("Relay Yard has a fuel stop");
+        let yard = stop.room;
+        // The pump keeps clear of every parking bay in the yard.
+        for slot in 0..sim.road_rides().len() {
+            let (bay, _) = sim.road_rides()[slot].bay(data, slot, yard);
+            let gap = (bay[0] - stop.bay[0]).hypot(bay[1] - stop.bay[1]);
+            assert!(gap >= 4., "bay {slot} is {gap:.1} m from the pump");
+        }
+        let (slot, mut ride) = sim
+            .road_rides()
+            .iter()
+            .copied()
+            .enumerate()
+            .find(|(_, ride)| ride.owner.is_some())
+            .unwrap();
+        ride.parked = data.rooms[yard].parent;
+        ride.refueling = true;
+        let minutes = 8.;
+        let steps = 2_000;
+        let mut last = ride.rider_pose(data, slot, yard, 0., minutes);
+        let mut phases = vec![last.phase];
+        for step in 1..=steps {
+            let pose = ride.rider_pose(data, slot, yard, step as f64 / steps as f64, minutes);
+            let moved = |a: Waypoint, b: Waypoint| (a[0] - b[0]).hypot(a[1] - b[1]);
+            assert!(
+                moved(pose.person, last.person) < 2.,
+                "rider jumped at step {step}"
+            );
+            assert!(
+                moved(pose.vehicle, last.vehicle) < 2.,
+                "machine jumped at step {step}"
+            );
+            if pose.phase == RidePhase::Fueling {
+                assert_eq!(pose.vehicle, stop.bay);
+                assert_eq!(pose.person, stop.stand);
+                assert_eq!(pose.seated, 0.);
+            }
+            if phases.last() != Some(&pose.phase) {
+                phases.push(pose.phase);
+            }
+            last = pose;
+        }
+        use RidePhase::*;
+        assert_eq!(
+            phases,
+            [
+                Walking,
+                Mounting,
+                Riding,
+                Dismounting,
+                Walking,
+                Fueling,
+                Wheeling,
+                Walking
+            ]
+        );
+        let anchor = data.anchor(yard);
+        assert!((last.person[0] - anchor[0]).hypot(last.person[1] - anchor[1]) < 1e-6);
+        assert_eq!(last.vehicle, ride.bay(data, slot, yard).0);
     }
 
     #[test]

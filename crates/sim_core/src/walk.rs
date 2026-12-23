@@ -599,9 +599,8 @@ impl Sim {
 
         let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
         let (xyz, heading) = if let Some((slot, ride)) = self.shared_ride(i) {
-            let (_, heading, person, _) =
-                ride.pose(data, slot, a.target, t, (a.end - a.start) as f64);
-            (person, heading)
+            let pose = ride.rider_pose(data, slot, a.target, t, (a.end - a.start) as f64);
+            (pose.person, pose.facing)
         } else if let Some((xyz, h, _)) = self
             .road_patch_view(i)
             .and_then(|patch| patch.pose(data, a.room, t))

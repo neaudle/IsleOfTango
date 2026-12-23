@@ -735,6 +735,11 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if a.act == Act::Travel
+            && let Some((phase, t)) = crate::road_rides::rider_phase(&feed, *i)
+            && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)
+        {
+            angle
         } else if let Some(slot) = crate::field_game::slot(&feed, *i)
             && let Some(game) = feed.view.field_game
             && matches!(

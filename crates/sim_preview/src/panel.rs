@@ -1706,7 +1706,7 @@ pub fn panel(
             if let Some(i) = ride.rider
                 && ride.refueling
                 && f.poses[i].end.saturating_sub(f.minute) <= sim_core::REFUEL_MINUTES
-                && let Some((at, _, _)) = crate::road_rides::rider(&feed, i)
+                && let Some((at, _, _, _)) = crate::road_rides::rider(&feed, i)
                 && let Some(at) = project(at + Vec3::Y * 2.4)
             {
                 label(
@@ -3466,6 +3466,36 @@ if r.key == sim_core::power::SITE {
     } else {
         format!("Road fuel · {:.2} kg of petrol on hand", grams as f64 / 1_000.)
     });
+    // The one shared dispenser: who is at it now, and the latest fill it gave.
+    for ride in &f.road_rides {
+        if let Some(i) = ride.rider
+            && ride.refueling
+            && let Some((sim_core::RidePhase::Fueling, _)) = crate::road_rides::rider_phase(feed, i)
+        {
+            let custody = if ride.owner == Some(i) { "their" } else { "the shared" };
+            ui.colored_label(GOLD, format!(
+                "At the pump · {} cranking petrol into {custody} {} · {:.2} of {:.2} kg in the tank",
+                d.people[i].name,
+                ride.kind.name(),
+                ride.fuel_grams as f64 / 1_000.,
+                ride.fuel_capacity() as f64 / 1_000.,
+            ));
+        }
+    }
+    if let Some((ride, fill)) = f
+        .road_rides
+        .iter()
+        .filter_map(|ride| Some((ride, ride.last_fill?)))
+        .max_by_key(|(_, fill)| fill.at)
+    {
+        ui.label(format!(
+            "Last top-up · {} · {} · {:.2} kg into the {}",
+            crate::chronicle::clock(fill.at),
+            d.people[fill.rider].name,
+            fill.grams as f64 / 1_000.,
+            ride.kind.name(),
+        ));
+    }
 }
 for ride in f.road_rides.iter().filter(|ride| ride.parked == j && ride.rider.is_none()) {
     let owner = ride.owner.map_or("Shared", |owner| d.people[owner].name.as_str());
