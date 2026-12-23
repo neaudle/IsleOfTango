@@ -320,6 +320,8 @@ fn base_relief(seed: u64, x: f64, y: f64) -> f64 {
         .min((x + 2.4).hypot(y - 6.1) - 1.)
         .min((x - 23.).hypot(y - 5.1) - 0.7);
     edge = edge.max(cone(27.7, -4.3, 0.8, 0.6));
+    // The cape's headland shoulder carries the light tower east of the yard.
+    edge = edge.max(cone(28.7, -4.3, 0.3, 0.25));
     if edge < 0. {
         let z = (edge * 38.).max(-480.);
         let flat = flats(seed, x, y) * smooth((edge + 0.8) / 0.3);

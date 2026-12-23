@@ -1,4 +1,4 @@
 key = "reach-fulmar"
 name = "Fulmar"
 kind = "sailing-dinghy"
-at = "reach-harbor"
+at = "crosswind-landing"

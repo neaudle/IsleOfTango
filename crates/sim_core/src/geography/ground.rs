@@ -22,7 +22,9 @@ const SMOOTH: f64 = 70.;
 
 pub const CROSSWIND_LANDING: &str = "crosswind-landing";
 pub const CROSSWIND_DECK: f64 = 80.;
-pub const CROSSWIND_BERTH_OFFSETS: [f64; 2] = [44., 65.];
+/// One berth per Reach boat along the deck's channel face, 8 m apart for
+/// 5.2 m hulls, inside the stretch `crosswind_shore` proves wet.
+pub const CROSSWIND_BERTH_OFFSETS: [f64; 6] = [37., 45., 53., 61., 69., 77.];
 pub const CROSSWIND_BERTH_X: f64 = -5.;
 pub const CROSSWIND_CHANNEL_X: f64 = -13.;
 
@@ -137,7 +139,7 @@ impl Ground {
     }
 
     /// Find a continuous wet deck and enough depth along its sheltered face
-    /// for both skiffs to reach open water at spring low tide.
+    /// for every berthed boat to reach open water at spring low tide.
     pub fn crosswind_shore(&self, x: f64, apron: f64) -> Option<f64> {
         (0..=160).map(|i| apron + f64::from(i) * 4.).find(|&shore| {
             let wet = |dx, dz| self.height(x + dx, shore + dz) < SEA_LEVEL - 1.;

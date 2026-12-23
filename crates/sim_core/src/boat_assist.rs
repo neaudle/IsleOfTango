@@ -313,14 +313,17 @@ impl Sim {
     ) -> (Self, Id, Id, Id, u32) {
         let (mut state, mut agents) = Self::initial_state(42, VILLAGE);
         let i = find_resident(&state, "Tess Pike");
-        let harbor = state.data.people[i].job;
         let water = state
             .data
             .rooms
             .iter()
             .position(|r| r.key == "sea-south-shoals")
             .unwrap();
-        assert_eq!(state.data.rooms[water].parent, harbor);
+        // Reach boats lie at the settlement's harbor, which can be a landing
+        // away from the crew's workplace.
+        let harbor = state.data.rooms[water].parent;
+        let town = |room: Id| &state.data.rooms[room].town;
+        assert_eq!(town(state.data.people[i].job), town(harbor));
 
         // Start with the authored fleet at its moorings in the original
         // playtest's morning weather. An ordinary run can send every Reach
@@ -408,13 +411,20 @@ impl Sim {
     pub fn boat_assist_scene(no_ready_boats: bool) -> Self {
         let (mut sim, i, harbor, water, boat) = Self::tess_sails_to_the_shoals(|state, agents| {
             let helper = find_resident(state, "Min Wu");
+            let water = state
+                .data
+                .rooms
+                .iter()
+                .position(|r| r.key == "sea-south-shoals")
+                .unwrap();
             let a = &mut agents[helper];
-            a.room = state.data.people[helper].job;
+            a.room = state.data.rooms[water].parent;
             a.target = a.room;
             a.end = state.clock.now + 180;
         });
         let helper = find_resident(&sim.s, "Min Wu");
-        assert_eq!(sim.s.data.people[helper].job, harbor);
+        let job = sim.s.data.people[helper].job;
+        assert_eq!(sim.s.data.rooms[job].town, sim.s.data.rooms[harbor].town);
         let fault = sim
             .kind_of(boat)
             .faults

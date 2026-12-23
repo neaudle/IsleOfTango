@@ -169,7 +169,13 @@ impl Sim {
                 let now = state.clock.now;
                 let a = &mut agents[ira];
                 a.hunger = 0;
-                a.room = state.data.people[tess].job;
+                a.room = state
+                    .data
+                    .rooms
+                    .iter()
+                    .find(|r| r.key == "sea-south-shoals")
+                    .map(|r| r.parent)
+                    .unwrap();
                 a.target = a.room;
                 a.act = Rest;
                 a.seat = None;

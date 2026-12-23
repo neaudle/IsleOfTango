@@ -282,8 +282,20 @@ fn crosswind_landing_connects_road_and_two_ordinary_catches() {
         .unwrap();
     assert_eq!(feed.data.rooms[sea].parent, port.room);
     let slots: Vec<_> = feed.fleet.piers.crosswind_slots(port.room).collect();
-    assert_eq!(slots.len(), 2);
-    assert!(slots[0].distance(slots[1]) > 10.);
+    let skiffs = feed
+        .data
+        .things
+        .iter()
+        .filter(|boat| boat.at == port.room && feed.data.thing_kinds[boat.kind].key == "work-skiff")
+        .count();
+    assert!(
+        skiffs >= 2 && slots.len() >= skiffs,
+        "a berth for every work skiff"
+    );
+    // Hulls are 5.2 m long: leave a clear gap between neighbours.
+    for pair in slots.windows(2) {
+        assert!(pair[0].distance(pair[1]) > 7.);
+    }
     for dz in (0..=80).step_by(2) {
         for dx in [-2.9, 0., 2.9] {
             assert!(ground(room.x + dx, f64::from(port.shore.z) + f64::from(dz)) < low);
