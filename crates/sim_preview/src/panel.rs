@@ -853,6 +853,263 @@ fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static st
         .then_some((label, partner))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConversationTopic {
+    Talk,
+    Food,
+    Weather,
+    Work,
+    News,
+    Plans,
+    Favor,
+}
+
+impl ConversationTopic {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Talk => "Conversation",
+            Self::Food => "Café service",
+            Self::Weather => "Weather bulletin",
+            Self::Work => "Work",
+            Self::News => "Shared news",
+            Self::Plans => "Pastime suggestion",
+            Self::Favor => "Favor",
+        }
+    }
+
+    fn draw(self, painter: &egui::Painter, at: Pos2, color: C) {
+        let stroke = egui::Stroke::new(1.5, color);
+        let point = |x, y| at + egui::vec2(x, y);
+        let line = |points: &[(f32, f32)]| {
+            painter.add(egui::Shape::line(
+                points.iter().map(|&(x, y)| point(x, y)).collect(),
+                stroke,
+            ));
+        };
+        match self {
+            Self::Talk => {
+                for x in [-4., 0., 4.] {
+                    painter.circle_filled(point(x, 0.), 1., color);
+                }
+            }
+            Self::Food => {
+                line(&[(-5., -4.), (-2., 2.), (2., 2.), (5., -4.), (-5., -4.)]);
+                line(&[(-3., 5.), (3., 5.)]);
+            }
+            Self::Weather => {
+                line(&[
+                    (-6., 2.),
+                    (-5., -1.),
+                    (-3., -1.),
+                    (-1., -5.),
+                    (2., -5.),
+                    (4., -1.),
+                    (6., 0.),
+                    (5., 3.),
+                    (-5., 3.),
+                    (-6., 2.),
+                ]);
+            }
+            Self::Work => {
+                line(&[
+                    (-5., 5.),
+                    (2., -2.),
+                    (0., -4.),
+                    (2., -6.),
+                    (6., -2.),
+                    (4., 0.),
+                    (2., -2.),
+                ]);
+            }
+            Self::News => {
+                line(&[(-5., 5.), (-5., -5.), (5., -5.), (5., 5.), (-5., 5.)]);
+                line(&[(-2., -1.), (2., -1.)]);
+                line(&[(-2., 2.), (2., 2.)]);
+            }
+            Self::Plans => {
+                line(&[
+                    (-4., 5.),
+                    (-4., -5.),
+                    (5., -5.),
+                    (2., -2.),
+                    (5., 1.),
+                    (-4., 1.),
+                ]);
+            }
+            Self::Favor => {
+                line(&[
+                    (0., 5.),
+                    (-5., 0.),
+                    (-5., -3.),
+                    (-2., -4.),
+                    (0., -2.),
+                    (2., -4.),
+                    (5., -3.),
+                    (5., 0.),
+                    (0., 5.),
+                ]);
+            }
+        }
+    }
+}
+
+pub(crate) fn conversation_evidence(event: &sim_core::Event) -> Option<ConversationTopic> {
+    use ConversationTopic::*;
+    use sim_core::Payload;
+    match &event.payload {
+        Payload::Exchange { aid, intent, .. }
+            if event.system == "social" && event.kind == "accepted" =>
+        {
+            Some(if aid.is_some() {
+                Favor
+            } else if matches!(
+                intent.as_str(),
+                "question" | "complain" | "appreciate" | "disagree"
+            ) && event
+                .detail
+                .split_once(" about ")
+                .is_some_and(|(_, task)| !task.is_empty())
+            {
+                Work
+            } else {
+                Talk
+            })
+        }
+        Payload::Service { .. } if event.system == "social" && event.kind == "share" => Some(Food),
+        Payload::Heard { channel: 2, .. } => Some(Weather),
+        Payload::Tell { .. } | Payload::HarborAccount { .. } => Some(News),
+        Payload::Pastime { .. } if event.kind == "suggested" => Some(Plans),
+        _ => None,
+    }
+}
+
+fn conversation_topic(
+    frame: &bridge::Frame,
+    i: usize,
+    j: usize,
+) -> (ConversationTopic, Option<u64>) {
+    use ConversationTopic::*;
+    let pose = &frame.poses[i];
+    let records = || {
+        frame.events.iter().filter(|e| {
+            e.time == pose.start
+                && e.room == pose.room
+                && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
+        })
+    };
+    let Some(root) =
+        records().find(|e| matches!(conversation_evidence(e), Some(Talk | Work | Favor)))
+    else {
+        return (Talk, None);
+    };
+    if conversation_evidence(root) == Some(Favor) {
+        return (Favor, Some(root.id));
+    }
+    records()
+        .find_map(|e| {
+            let topic = conversation_evidence(e)?;
+            // The spoken bulletin precedes acceptance in the same simulation minute.
+            (e.parents.contains(&root.id) || (topic == Weather && e.id < root.id))
+                .then_some((topic, Some(e.id)))
+        })
+        .unwrap_or((conversation_evidence(root).unwrap_or(Talk), Some(root.id)))
+}
+
+fn conversation_cues(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    view: &View,
+    feed: &Feed,
+    figures: &Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
+    project: impl Fn(Vec3) -> Option<Pos2>,
+    click: Option<Pos2>,
+) -> Option<(usize, Option<u64>)> {
+    if !view.conversation_cues || view.atlas || view.span > 160. {
+        return None;
+    }
+    let frame = &feed.view;
+    let priority = if view.follow {
+        Some(view.selected)
+    } else if view.inspect {
+        match view.peek {
+            Some(finder::Target::Resident(i)) => Some(i),
+            None if view.room.is_none() && view.ferry.is_none() => Some(view.selected),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let fast = frame.speed > 100;
+    if fast && priority.is_none() {
+        return None;
+    }
+    let mut positions = vec![None; frame.poses.len()];
+    for (figure, transform, visibility) in figures {
+        if *visibility != Visibility::Hidden {
+            positions[figure.0] = project(transform.translation() + Vec3::Y * 2.8);
+        }
+    }
+    let mut placed: Vec<egui::Rect> = Vec::new();
+    let mut hit = None;
+    for i in priority.into_iter().chain(0..positions.len()) {
+        let Some((_, j)) = social_partner(frame, i) else {
+            continue;
+        };
+        let preferred = Some(i) == priority;
+        if !preferred && (Some(j) == priority || i > j || fast) {
+            continue;
+        }
+        let (Some(a), Some(b)) = (positions[i], positions[j]) else {
+            continue;
+        };
+        if a.distance(b) > 110. {
+            continue;
+        }
+        let at = a.lerp(b, 0.5) - egui::vec2(0., 12.);
+        let rect = egui::Rect::from_center_size(at, egui::vec2(22., 18.));
+        if !painter.clip_rect().contains_rect(rect)
+            || placed.iter().any(|other| other.expand(6.).intersects(rect))
+        {
+            continue;
+        }
+        let pose = &frame.poses[i];
+        let other = &frame.poses[j];
+        let elapsed = frame.minute - pose.start.max(other.start);
+        let left = pose.end.min(other.end) - frame.minute;
+        let opacity = ((elapsed + 1).min(left) as f32 / 3.).min(1.);
+        let (topic, source) = conversation_topic(frame, i, j);
+        painter.rect_filled(rect, 6., C::from_rgb(24, 46, 53).gamma_multiply(opacity));
+        topic.draw(painter, at, MINT.gamma_multiply(opacity));
+        placed.push(rect);
+        if ctx
+            .input(|input| input.pointer.hover_pos())
+            .is_some_and(|p| rect.contains(p))
+        {
+            egui::Tooltip::always_open(
+                ctx.clone(),
+                egui::LayerId::background(),
+                egui::Id::new(("talk cue", i, j)),
+                egui::PopupAnchor::Pointer,
+            )
+            .show(|ui| {
+                ui.label(format!(
+                    "{} · {} and {}",
+                    topic.label(),
+                    feed.data.people[i].name,
+                    feed.data.people[j].name
+                ));
+            });
+        }
+        if click.is_some_and(|p| rect.contains(p)) {
+            hit = Some((i, source));
+        }
+        if placed.len() == if fast { 1 } else { 3 } {
+            break;
+        }
+    }
+    hit
+}
+
 #[test]
 fn inspector_links_to_the_other_side_of_a_live_conversation() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
@@ -863,7 +1120,27 @@ fn inspector_links_to_the_other_side_of_a_live_conversation() {
         1440,
         8,
         "expected to find a conversation in the first day at seed 42",
-        |sim| (0..people).find(|&i| sim.get(i).act == Act::Talk),
+        |sim| {
+            (0..people).find(|&i| {
+                let a = sim.get(i);
+                a.act == Act::Talk
+                    && sim
+                        .state()
+                        .events
+                        .iter()
+                        .rev()
+                        .take_while(|e| e.time >= a.start)
+                        .any(|e| {
+                            e.time == a.start
+                                && e.actor == i
+                                && e.peer == a.partner
+                                && matches!(
+                                    conversation_evidence(e),
+                                    Some(ConversationTopic::Talk | ConversationTopic::Work)
+                                )
+                        })
+            })
+        },
     );
     let minute = sim.state().clock.now;
     let mut frame = bridge::Frame::read(&sim, i);
@@ -871,7 +1148,18 @@ fn inspector_links_to_the_other_side_of_a_live_conversation() {
         panic!("talk should not be labeled a favor");
     };
     assert_eq!(social_partner(&frame, j), Some(("Talking with", i)));
-    println!("capture minute {minute}, residents {i} and {j}");
+    let (topic, source) = conversation_topic(&frame, i, j);
+    assert!(source.is_some());
+    assert_eq!(conversation_topic(&frame, j, i).1, source);
+    println!(
+        "capture minute {minute}, residents {i} and {j}, {}",
+        topic.label()
+    );
+    frame.events.clear();
+    assert!(matches!(
+        conversation_topic(&frame, i, j),
+        (ConversationTopic::Talk, None)
+    ));
     frame.poses[j].partner = None;
     assert_eq!(social_partner(&frame, i), None);
 }
@@ -1789,6 +2077,7 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click);
     let mut map_labels = map_labels::Labels::default();
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
@@ -2722,6 +3011,21 @@ pub fn panel(
             .filter(|at| at.distance(center) < 15.)
             .map(|_| (order, truck))
     });
+    if let Some((resident, source)) = cue_hit {
+        v.quiet_ui = false;
+        navigation::go(
+            v,
+            &feed,
+            &mut watch,
+            navigation::Destination::Inspect(finder::Target::Resident(resident)),
+            navigation::Source::Scene,
+        );
+        if let Some(source) = source {
+            v.history = true;
+            v.visit_event(source);
+        }
+        return Ok(());
+    }
     let target = if let Some(room) = outage_hit {
         Some(navigation::Destination::Inspect(finder::Target::Place(
             room,
@@ -4271,6 +4575,13 @@ if let Some((action, j)) = social_partner(f, i) {
             && a.bonds.get(&j).and_then(|b| b.romance)
                 .is_some_and(|r| r.evening == Some(a.start));
         ui.label(if evening { "Spending the evening with" } else { action });
+        let (topic, source) = conversation_topic(f, i, j);
+        if let Some(source) = source
+            && ui.link(topic.label()).clicked()
+        {
+            v.history = true;
+            v.visit_event(source);
+        }
         if ui.link(&d.people[j].name).clicked() {
             select(v, feed, j);
         }

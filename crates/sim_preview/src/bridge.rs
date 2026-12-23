@@ -810,6 +810,44 @@ impl Frame {
         events.truncate(EVENT_LIMIT - favor_records.len());
         events.extend(favor_records);
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
+        // Preserve the evidence for live pairs even if a busy minute fills the log tail.
+        let live_pairs: BTreeSet<_> = (0..s.state().data.people.len())
+            .filter_map(|i| {
+                let a = s.get(i);
+                let j = a.partner.filter(|&j| i < j)?;
+                let b = s.get(j);
+                (matches!(a.act, Act::Talk | Act::Assist)
+                    && a.act == b.act
+                    && b.partner == Some(i)
+                    && a.room == b.room
+                    && a.start == b.start
+                    && a.start <= s.state().clock.now
+                    && s.state().clock.now < a.end.min(b.end))
+                .then_some((a.start, a.room, i, j))
+            })
+            .collect();
+        if let Some(&(earliest, ..)) = live_pairs.first() {
+            events.extend(
+                s.state()
+                    .events
+                    .iter()
+                    .rev()
+                    .take_while(|e| e.time >= earliest)
+                    .filter(|e| crate::panel::conversation_evidence(e).is_some())
+                    .filter(|e| {
+                        e.peer.is_some_and(|peer| {
+                            live_pairs.contains(&(
+                                e.time,
+                                e.room,
+                                e.actor.min(peer),
+                                e.actor.max(peer),
+                            ))
+                        })
+                    })
+                    .cloned(),
+            );
+            events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
+        }
         events.dedup_by_key(|event| event.id);
         let d = &s.state().data;
         let mut poses: Vec<Pose> = d
