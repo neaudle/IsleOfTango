@@ -1,5 +1,23 @@
 # Game integration triage
 
+## Headless smoke at `1221f51c`
+
+The drying-rack model landing built successfully. Smoke recorded two
+assertion failures before four executables reached the 180-second limit.
+
+- Both cottage keepers slept but missed all three morning checkpoints.
+  `acdcb251` restored the wake-up wash route in `home_rooms.rs`. Keep
+  the ordinary-schedule test's bathroom entry, wash and exit checks together.
+- The temperament replay had only two completed unmediated reconciliations
+  among lower-community pairs. `70af94af` extended the measurement to
+  quarrels still open at the end of the month, retaining the minimum sample
+  and the comparison between groups. The original smoke result predates
+  that change.
+
+Both exact tests passed on `55091478`. The scheduled Validation batch
+owns the unfinished rows from the four executables that reached their
+deadlines.
+
 ## Headless smoke at `11fccc63`
 
 The headless build succeeded. Four test executables reached their 180-second
