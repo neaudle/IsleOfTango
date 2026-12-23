@@ -243,8 +243,16 @@ impl Follow {
         }
         let beat = self.beats.last_mut().unwrap();
         beat.done = beat.done.max(e.time);
-        let key = format!("{}/{}", e.system, e.kind);
-        if let Some(n) = beat.notes.iter_mut().find(|n| n.key == key) {
+        // Every resident's days are folded on the simulation thread, so a
+        // repeat is matched without building its "system/kind" key.
+        let (sys, kind) = (e.system.as_str(), e.kind.as_str());
+        let same = |key: &str| {
+            key.len() == sys.len() + 1 + kind.len()
+                && key.starts_with(sys)
+                && key.ends_with(kind)
+                && key.as_bytes()[sys.len()] == b'/'
+        };
+        if let Some(n) = beat.notes.iter_mut().find(|n| same(&n.key)) {
             n.count += 1;
             n.text = text;
             n.event = e.id;
@@ -252,7 +260,7 @@ impl Follow {
             n.other = other.or(n.other);
         } else {
             beat.notes.push(Note {
-                key,
+                key: format!("{sys}/{kind}"),
                 text,
                 count: 1,
                 bad,
@@ -300,7 +308,6 @@ impl Follow {
         if !mine && e.peer != Some(me) {
             return;
         }
-        let my_name = Self::name(sim, me);
         let other = if mine { e.peer } else { Some(e.actor) }.filter(|p| *p != me);
         let day = self.days.entry(e.time / 1440).or_default();
         if let Some(o) = other {
@@ -351,7 +358,6 @@ impl Follow {
                     }
                     None => deed(plan.act, &place, peer.as_deref()),
                 };
-                let why = plan.why.as_ref().map(reasoning).unwrap_or_default();
                 if let Some(r) = &plan.why {
                     *day.needs
                         .entry(format!("{:?}", r.need).to_lowercase())
@@ -365,11 +371,13 @@ impl Follow {
                         return;
                     }
                 }
+                // A repeat keeps the first choice's reason, so only a new
+                // stretch puts its reason into words.
                 self.beats.push(Beat {
                     act: Some(plan.act),
                     time: e.time,
                     head,
-                    why,
+                    why: plan.why.as_ref().map(reasoning).unwrap_or_default(),
                     legs: 0,
                     arrived: e.time,
                     done: e.time,
@@ -404,7 +412,14 @@ impl Follow {
             ("perception", _, _) if e.detail.ends_with("= false") => {}
             (system, kind, _) => {
                 let bad = e.outcome.went_wrong();
-                let detail = e.detail.strip_prefix(&my_name).unwrap_or(&e.detail).trim();
+                // Borrowed, not cloned: this runs for every event of every resident.
+                let my_name = sim
+                    .state()
+                    .data
+                    .people
+                    .get(me)
+                    .map_or("somebody", |p| p.name.as_str());
+                let detail = e.detail.strip_prefix(my_name).unwrap_or(&e.detail).trim();
                 let text = match (system, kind) {
                     ("social", "feud") => format!(
                         "fell into a feud with {} and will not sit with them",
