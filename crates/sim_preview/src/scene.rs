@@ -392,19 +392,15 @@ pub fn atmosphere(
     mut pier_lights: Query<&mut PointLight, With<PierLight>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut clear: ResMut<ClearColor>,
-    mut seen: Local<Option<(u64, bool, bool, bool, u64)>>,
+    mut seen: Local<Option<(u64, bool, bool, bool, bool, u64)>>,
 ) {
-    let minute = if view.atmosphere {
-        feed.view.minute
-    } else {
-        172 * 1440 + 660
-    };
-    let weather = view.atmosphere.then_some(&feed.view.weather);
+    let (minute, weather) = lighting_inputs(&feed, &view);
     let key = (
         minute,
         view.atmosphere,
         weather.is_some_and(|w| w.fog),
         weather.is_some_and(|w| w.precip),
+        weather.is_some_and(|w| w.celsius <= 1),
         weather.map_or(0, |w| w.wind_kmh),
     );
     if *seen == Some(key) {
@@ -429,6 +425,17 @@ pub fn atmosphere(
     // Camera-distance fog painted a band across the old orthographic pans,
     // and the eye's distance still changes with zoom.
     clear.0 = m.sky;
+}
+
+pub(crate) fn lighting_inputs<'a>(
+    feed: &'a Feed,
+    view: &View,
+) -> (u64, Option<&'a sim_core::Weather>) {
+    if view.atmosphere {
+        (feed.view.minute, Some(&feed.view.weather))
+    } else {
+        (172 * 1440 + 660, None)
+    }
 }
 
 #[test]

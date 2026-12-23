@@ -1,7 +1,7 @@
 //! The sea: one animated material over the whole region. Depth tint and
 //! shoreline foam come from the kernel's `Ground` height under each vertex; the
 //! swell, ripples and chop come from the kernel's wind. Presentation only.
-use crate::Feed;
+use crate::{Feed, View};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -483,6 +483,7 @@ pub fn wind_kmh(feed: &Feed) -> f32 {
 /// on exposed rocks.
 pub fn update(
     feed: Res<Feed>,
+    view: Res<View>,
     sea: Option<Res<SeaHandle>>,
     breakers: Option<Res<crate::surf::Breakers>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
@@ -500,10 +501,8 @@ pub fn update(
     };
     let wind = wind_kmh(&feed);
     let chop = (wind / 50.).clamp(0.05, 1.);
-    let mood = crate::style::mood(
-        crate::scene::solar_elevation(feed.view.minute),
-        Some(&feed.view.weather),
-    );
+    let (minute, weather) = crate::scene::lighting_inputs(&feed, &view);
+    let mood = crate::style::mood(crate::scene::solar_elevation(minute), weather);
     // Downwind heading in the ground plane (x east, z south), as the smoke uses.
     let down = crate::smoke::drift(&feed);
     let p = Vec4::new(

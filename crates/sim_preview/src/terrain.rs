@@ -19,7 +19,7 @@ use sim_core::geography::{Drainage, ground::Ground as KernelGround};
 use std::sync::Arc;
 
 /// Metres one repeat of the ground detail texture covers.
-const TILE: f32 = 48.;
+const TILE: f32 = 192.;
 const X0: f64 = -11000.;
 const X1: f64 = 31000.;
 const Y0: f64 = -14000.;
@@ -45,46 +45,27 @@ fn tile_noise(x: f32, z: f32, period: i64, salt: i64) -> f32 {
     a + (b - a) * v
 }
 
-/// A tileable, mip-mapped detail texture: tussock speckle, moss and peat
-/// mottling, gravel flecks. Multiplies the ground's vertex colours, so its
-/// mean is near white and it adds contrast without changing the palette.
-pub fn detail_texture() -> Image {
+/// Low-contrast grain for the near field. Broad colour belongs to the
+/// terrain vertices so the texture repeat never carries a landmark.
+fn detail_texture() -> Image {
     const N: usize = 512;
-    let mut level: Vec<[f32; 3]> = Vec::with_capacity(N * N);
+    let mut level = Vec::with_capacity(N * N);
     for j in 0..N {
         for i in 0..N {
             let (u, v) = (i as f32 / N as f32, j as f32 / N as f32);
-            let n =
-                |cells: i64, salt: i64| tile_noise(u * cells as f32, v * cells as f32, cells, salt);
-            let broad = n(4, 1) - 0.5;
-            let patch = n(11, 2) - 0.5;
-            let clump = n(38, 3) - 0.5;
-            let fine = n(120, 4) - 0.5;
-            let grit = n(256, 5) - 0.5;
-            let l = 1. + broad * 0.32 + patch * 0.34 + clump * 0.38 + fine * 0.3 + grit * 0.18;
-            // Warmer on the clump crowns, cooler and greener in the hollows.
-            let warm = (clump + patch * 0.6).clamp(-0.5, 0.5);
-            let dark = smooth(0.62, 0.8, n(9, 6) as f64) as f32 * 0.22;
-            let spot = smooth(0.8, 0.9, n(200, 7) as f64) as f32 * 0.35;
-            let l = (l - dark).max(0.35);
-            let rgb = [
-                (l * (1. + warm * 0.22) + spot * 0.3).clamp(0., 1.6),
-                (l * (1. + warm * 0.04) + spot * 0.3).clamp(0., 1.6),
-                (l * (1. - warm * 0.28) + spot * 0.25).clamp(0., 1.6),
-            ];
-            level.push(rgb);
+            let bend = (tile_noise(u * 29., v * 29., 29, 1) - 0.5) * 0.009;
+            let clumps = tile_noise((u + bend) * 97., v * 97., 97, 2) - 0.5;
+            let strokes = tile_noise((u + v + bend) * 191., v * 191., 191, 3) - 0.5;
+            level.push(1. + clumps * 0.12 + strokes * 0.065);
         }
     }
     let mut data: Vec<u8> = vec![];
     let mut size = N;
     let mut levels = 0;
     loop {
-        for p in &level {
-            for c in p {
-                // The texture is stored sRGB: map the linear multiplier 0..1.6 into 0..1 first.
-                data.push((c / 1.6 * 255.).clamp(0., 255.) as u8);
-            }
-            data.push(255);
+        for multiplier in &level {
+            let value = (multiplier / 1.2 * 255.).round() as u8;
+            data.extend_from_slice(&[value, value, value, 255]);
         }
         levels += 1;
         if size == 1 {
@@ -94,12 +75,9 @@ pub fn detail_texture() -> Image {
         let mut next = Vec::with_capacity(half * half);
         for j in 0..half {
             for i in 0..half {
-                let mut acc = [0.; 3];
+                let mut acc = 0.;
                 for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                    let p = level[(2 * j + dy) * size + 2 * i + dx];
-                    for k in 0..3 {
-                        acc[k] += p[k] * 0.25;
-                    }
+                    acc += level[(2 * j + dy) * size + 2 * i + dx] * 0.25;
                 }
                 next.push(acc);
             }
@@ -860,12 +838,23 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let sc = slope + (patch - 0.5) * 0.25;
     let wc = wet.map(|w| (w + (patch - 0.5) * 0.5 + (broad - 0.5) * 0.3).clamp(0., 1.));
     let (cover, base) = ground_cover(hc, sc, wc, MIDSUMMER);
-    let shade = (0.88 + 0.24 * patch) as f32;
-    let m = (0.92 + 0.16 * vnoise(x / 3.3, z / 3.3)) as f32;
+    // Stretch the colour fields and bend their boundaries. The large
+    // patches survive the coarse island mesh, while the village cuts
+    // retain the smaller transitions.
+    let field = vnoise(x / 240. + broad * 2., z / 155. + patch * 0.45);
+    let tuft = vnoise(x / 31. + patch, z / 19. - broad);
+    let damp = wet.unwrap_or(0.);
+    let shade = (0.88 + 0.24 * field + 0.12 * (tuft - 0.5)) as f32;
     let (mut rest, mut heath) = if cover == Cover::Heath {
-        ([0., 0., 0., 1.], shade * m)
+        let turf = smooth(0.40, 0.74, field * 0.7 + damp * 0.3) * (1. - smooth(0.22, 0.55, slope));
+        let straw = smooth(0.49, 0.81, patch * 0.55 + tuft * 0.45) * (1. - damp);
+        let accent = mix(lin(0x55704a), lin(0x9a855a), straw);
+        let weight = (0.48 * turf + 0.16 * straw) as f32;
+        let [r, g, b] = rgb(accent).map(|v| v * shade * weight);
+        ([r, g, b, 1.], shade * (1. - weight))
     } else {
-        let [r, g, b] = rgb(base).map(|v| v * shade * m);
+        let exposed = smooth(0.25, 0.62, slope) * smooth(0.4, 0.8, field);
+        let [r, g, b] = rgb(mix(base, lin(0x797c79), exposed * 0.43)).map(|v| v * shade);
         ([r, g, b, 1.], 0.)
     };
     // Foundations flatten the centre of every settlement to exactly zero.
@@ -877,7 +866,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
         * smooth(0., 38., gap);
     let sand = mix(wet_sand, lin(0xb3a18a), smooth(0.10, 2.5 + fine, h));
     for (channel, sand) in rest[..3].iter_mut().zip(rgb(sand)) {
-        *channel += (sand * m - *channel) * beach as f32;
+        *channel += (sand * shade - *channel) * beach as f32;
     }
     heath *= 1. - beach as f32;
     // Shingle and steep exposed slopes need more snow before they turn white.
@@ -891,9 +880,9 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
             elevation,
             snow_threshold,
         },
-        (1. - smooth(0., 500., gap) as f32)
+        (1. - smooth(0., 210., gap) as f32)
             * (1. - beach as f32)
-            * (0.67 + patch as f32 * 0.24 + fine as f32 * 0.09),
+            * (0.64 + patch as f32 * 0.18 + fine as f32 * 0.08),
     )
 }
 
@@ -1710,8 +1699,8 @@ pub fn build(
     mesh.compute_smooth_normals();
     let handle = meshes.add(mesh);
     let material = materials.add(StandardMaterial {
-        // The detail texture stores its multiplier divided by 1.6.
-        base_color: Color::linear_rgb(1.6, 1.6, 1.6),
+        // The detail texture stores its multiplier divided by 1.2.
+        base_color: Color::linear_rgb(1.2, 1.2, 1.2),
         base_color_texture: Some(images.add(detail_texture())),
         perceptual_roughness: 0.92,
         ..default()

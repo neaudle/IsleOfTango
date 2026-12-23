@@ -133,6 +133,8 @@ pub struct Mood {
     pub sea_mirror: f32,
 }
 
+pub const CLEAR_SUN_LUX: f32 = 8600.;
+
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let day = fade(-0.13, 0.22, elevation);
     let low = fade(-0.18, -0.025, elevation) * (1. - fade(0.0, 0.2, elevation));
@@ -157,11 +159,11 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         .mix(&raw(0x6fb4dc), day)
         .mix(&raw(0xf0a070), low * 0.55);
     let mut sun = raw(0xff9a5c).mix(&raw(0xfff4e2), high);
-    let mut sun_lux = day * 8600.;
+    let mut sun_lux = day * CLEAR_SUN_LUX;
     let mut fill = raw(0x7488be)
         .mix(&raw(0xb4c8f6), day)
         .mix(&raw(0xc7a4d8), low * 0.4);
-    let mut fill_brightness = 330. - 60. * day;
+    let mut fill_brightness = 285. + 135. * day;
     let mut sea_tint = raw(0x778ba8)
         .mix(&Color::WHITE, day)
         .mix(&raw(0xffd2b0), low * 0.5);
@@ -181,9 +183,9 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         // Keep the overcast sky from adding noon-coloured light after dusk.
         let cloud_fill = raw(0x78869e).mix(&raw(0xc3ccd6), day);
         fill = fill.mix(&cloud_fill, murk * 0.7);
-        fill_brightness += 110. * murk * day;
+        fill_brightness += 185. * murk * day;
         sea_tint = sea_tint.mix(&raw(0x8f9aa0), murk * 0.75);
-        sea_mirror = 0.5 + 0.2 * gale;
+        sea_mirror += (0.5 + 0.15 * gale - sea_mirror) * murk;
     }
     if cold {
         fill = fill.mix(&raw(0xd6e6ff), 0.25 * day);
@@ -243,6 +245,8 @@ fn weather_and_hour_move_the_light() {
     let rain = mood(0.9, Some(&wet));
     assert!(noon.sun_lux > 8000. && night.sun_lux == 0.);
     assert!(rain.sun_lux < noon.sun_lux * 0.6);
+    assert!(rain.fill_brightness > noon.fill_brightness);
+    assert!(rain.sea_mirror > noon.sea_mirror);
     assert!(noon.sky.to_linear().blue > night.sky.to_linear().blue);
 }
 
@@ -250,7 +254,7 @@ fn weather_and_hour_move_the_light() {
 fn night_fill_preserves_clear_noon() {
     let noon = mood(0.9, None);
     assert_eq!(noon.fill.to_linear(), raw(0xb4c8f6).to_linear());
-    assert_eq!(noon.fill_brightness, 270.);
+    assert_eq!(noon.fill_brightness, 420.);
     assert_eq!(noon.sea_tint.to_linear(), Color::WHITE.to_linear());
     assert_eq!(noon.sun_lux, 8600.);
     let fog = Weather {

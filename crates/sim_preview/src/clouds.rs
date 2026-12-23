@@ -420,7 +420,8 @@ pub fn drift(
         Vec3::new(c.red, c.green, c.blue)
     };
     let wet = f.weather.precip || crate::ambient::raining(f);
-    let sunlit = lin(mood.fill) * 0.3 + lin(mood.sun) * (0.95 * mood.day);
+    let sunlit =
+        lin(mood.fill) * 0.3 + lin(mood.sun) * (0.95 * mood.sun_lux / crate::style::CLEAR_SUN_LUX);
     let sunlit = sunlit.min(Vec3::splat(1.)) * if wet { 0.78 } else { 1. };
     let under = sunlit * if wet { 0.42 } else { 0.6 } + lin(mood.sky) * 0.12;
     m.shape = Vec4::new(now.base, now.top, now.cover, DENSITY);
