@@ -439,7 +439,8 @@ mod tests {
             [(observer, owner), (owner, observer)]
                 .map(|(a, b)| sim.get(a).bonds.get(&b).map_or(0, |bond| bond.trust))
         };
-        let before = trust(&sim);
+        sim.edit(observer).bonds.entry(owner).or_default().trust = 17;
+        sim.edit(owner).bonds.entry(observer).or_default().trust = 31;
         let id = sim.suggest_wash(observer, owner, room).unwrap();
         let event = sim.s.events.iter().find(|e| e.id == id).unwrap();
         assert_eq!(event.kind, "quiet word about washing");
@@ -449,7 +450,7 @@ mod tests {
             Payload::Exchange { intent, trust_delta: [0, 0], aid: None }
                 if intent == "suggested a wash"
         ));
-        assert_eq!(trust(&sim), before);
+        assert_eq!(trust(&sim), [17, 31]);
     }
 
     #[test]
