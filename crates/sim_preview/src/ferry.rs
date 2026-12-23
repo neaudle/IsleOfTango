@@ -7,7 +7,7 @@ use crate::{
     ports::Piers,
     scene, water,
 };
-use bevy::{gltf::GltfAssetLabel, prelude::*};
+use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
 use sim_core::{Act, Content, Leg};
 use std::collections::BTreeMap;
 
@@ -319,24 +319,58 @@ fn beam(a: Vec3, b: Vec3, width: f32, depth: f32) -> Transform {
         .with_scale(Vec3::new(width, depth, a.distance(b)))
 }
 
+fn launch_hull() -> Mesh {
+    // Keep full beam beside the boarding gates. The lower chine narrows
+    // into the keel at the bow, while the high foredeck sheds spray.
+    let sections = [
+        (-5.68, 2.49, 1.76, -0.38, DECK - 0.08),
+        (-4.2, 2.60, 2.00, -0.82, DECK - 0.08),
+        (2.9, 2.60, 1.93, -0.82, DECK - 0.08),
+        (4.05, 2.26, 1.40, -0.63, DECK - 0.06),
+        (5.32, 1.29, 0.72, -0.24, DECK + 0.06),
+        (6.16, 0.14, 0.08, 0.32, DECK + 0.23),
+    ]
+    .map(|(z, beam, chine, keel, sheer)| {
+        [
+            [-chine, keel, z],
+            [chine, keel, z],
+            [beam, sheer, z],
+            [-beam, sheer, z],
+        ]
+    });
+
+    let mut positions = Vec::new();
+    let mut quad = |a, b, c, d| positions.extend([a, b, c, a, c, d]);
+    let [a, b, c, d] = sections[0];
+    quad(d, c, b, a);
+    for pair in sections.windows(2) {
+        let (aft, fore) = (pair[0], pair[1]);
+        for edge in 0..4 {
+            let next = (edge + 1) % 4;
+            quad(aft[edge], aft[next], fore[next], fore[edge]);
+        }
+    }
+    let [a, b, c, d] = sections[sections.len() - 1];
+    quad(a, b, c, d);
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.compute_flat_normals();
+    mesh
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
-    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let cube = meshes.add(Cuboid::default());
     let ring = meshes.add(Torus::new(0.22, 0.38));
-    // Kenney Pirate Kit (CC0, assets/LICENSES.md). Load just the hull primitive,
-    // leaving the separate oars behind. Its bow points along local +Z.
-    let hull = server.load(
-        GltfAssetLabel::Primitive {
-            mesh: 0,
-            primitive: 0,
-        }
-        .from_asset("models/kenney/pirate/boat-row-large.glb"),
-    );
+    let hull = meshes.add(launch_hull());
     let mut paints = BTreeMap::new();
     let mut part = |mesh: &Handle<Mesh>, paint, transform| {
         let mat = paints
@@ -344,11 +378,8 @@ pub fn build(
             .or_insert_with(|| mats.add(crate::style::color(paint)));
         (Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), transform)
     };
-    let mut body = vec![part(
-        &hull,
-        0x235359,
-        Transform::from_xyz(0., -1.1, 0.).with_scale(Vec3::new(5.2 / 1.428, 5.6, 4.8)),
-    )];
+    let teal = crate::style::PAINT[2];
+    let mut body = vec![part(&hull, teal, Transform::IDENTITY)];
     let mut block = |c, x, y, z, w, h, l| {
         body.push(part(
             &cube,
@@ -359,7 +390,7 @@ pub fn build(
     // Open afterdeck, cream wheelhouse, glazed band with window mullions,
     // a red cap and a short stack. Leave gates clear on both sides amidships.
     let cream = crate::style::CREAM;
-    let red = 0xb74732;
+    let red = crate::style::PAINT[0];
     let dark = 0x243c49;
     block(
         0xb7966c,
@@ -389,11 +420,10 @@ pub fn build(
         for (z, len) in [(-3.16, 4.73), (1.89, 2.2)] {
             block(cream, sign * 2.36, 0.9, z, 0.1, 0.1, len);
         }
-        block(red, sign * 2.59, -0.23, -1.33, 0.08, 0.28, 8.62);
     }
     // Low coamings separate the cargo bay from the passenger walkway.
     for z in [-5.3, -3.94] {
-        block(0x235359, 0., 0.16, z, 3.85, 0.32, 0.12);
+        block(teal, 0., 0.16, z, 3.85, 0.32, 0.12);
     }
     let mut wake = vec![];
     for s in [-1., 1.] {
