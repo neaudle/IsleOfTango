@@ -237,20 +237,11 @@ fn local_hour(sim: &Sim, cx: &Ctx) -> Id {
 /// Meals, games and weather gatherings have their own reason to draw a crowd.
 fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
     let yard = sim.s.data.rooms[room].key == crate::HALL_YARD;
-    let capacity = if yard { crate::HALL_YARD_PLACES } else { 4 };
-
     let resident = sim.get(i);
     if resident.room == room && (!yard || crate::hall_yard_downtime(resident.act)) {
         return true;
     }
-    let occupied = if yard {
-        sim.present[room]
-            .iter()
-            .filter(|&&j| crate::hall_yard_downtime(sim.get(j).act))
-            .count()
-    } else {
-        sim.present[room].len()
-    };
+    let (capacity, occupied) = company_places(sim, room);
     occupied < capacity
         && (0..sim.agents.len())
             .filter(|&j| {
@@ -265,6 +256,22 @@ fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
             .take(capacity - occupied)
             .count()
             < capacity - occupied
+}
+
+/// How many people an unplanned hour can share this room with, and how many
+/// already fill those places. The hall yard has its standing tables; any
+/// other gathering room keeps to a small group. In the yard only people
+/// passing their own time take a place: someone working there does not.
+fn company_places(sim: &Sim, room: Id) -> (usize, usize) {
+    if sim.s.data.rooms[room].key == crate::HALL_YARD {
+        let occupied = sim.present[room]
+            .iter()
+            .filter(|&&j| crate::hall_yard_downtime(sim.get(j).act))
+            .count();
+        (crate::HALL_YARD_PLACES, occupied)
+    } else {
+        (4, sim.present[room].len())
+    }
 }
 
 /// An hour at the gathering room, or at home. At home the resident picks
@@ -377,14 +384,17 @@ mod tests {
                 cx.noise = 63;
                 local_hour(sim, &cx)
             };
-            if sim.get(i).room == gather || sim.present[gather].len() >= 4 {
+            let (capacity, occupied) = company_places(&sim, gather);
+            if sim.get(i).room == gather || occupied >= capacity {
                 continue;
             }
 
             assert_eq!(local_destination(&sim), gather);
-            let vacancies = 4 - sim.present[gather].len();
+            let vacancies = capacity - occupied;
             let mut guests: Vec<_> = (0..sim.agents.len())
-                .filter(|&j| j != i && sim.get(j).room != gather)
+                .filter(|&j| {
+                    j != i && sim.s.data.people[j].is_active() && sim.get(j).room != gather
+                })
                 .take(vacancies)
                 .collect();
             assert_eq!(guests.len(), vacancies);

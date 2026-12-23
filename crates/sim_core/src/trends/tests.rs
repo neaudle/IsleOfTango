@@ -123,6 +123,9 @@ fn a_neckerchief_travels_by_talk_is_declined_by_some_and_fades() {
             (9..19).contains(&hour) && !sim.on_shift(fan)
         })
         .unwrap();
+    // The days in between are skipped, not lived: settle everyone at the
+    // free hour so the later save is a world that could exist then.
+    crate::tests::jump_to(&mut sim, free);
     let hour = free % 1440 / 60;
     crate::tests::relocate(&mut sim, fan, far);
     sim.edit(fan).hunger = 0;

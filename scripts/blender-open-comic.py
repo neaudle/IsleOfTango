@@ -7,7 +7,7 @@ It writes props/open_comic.glb under OUTPUT_DIRECTORY (the props folder must
 already exist; in the repo it does). The comic is built from primitives
 only, with no imported, generated, paid or textured parts and nothing from
 the private references. It is the household's copy of "Harbour Adventures"
-(content/items/equipment/0181-comic-book.toml), read at the home table.
+(content/items/equipment/0188-comic-book.toml), read at the home table.
 
 Orientation in the exported glTF (Y up), in the frame of the `OpenComic`
 held implement in src/activity.rs, whose 0.96 x 0.57 placeholder it replaces:
