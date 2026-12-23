@@ -500,7 +500,8 @@ mod tests {
         // The clear-out is a resident's act with its own event.
         let before = sim.s.events.len();
         let said = sim.discard_spoiled(i);
-        assert!(said.contains("fish porridge"), "{said}");
+        let dish = sim.s.data.items[porridge].name.to_lowercase();
+        assert!(said.contains(&format!("1 portion of {dish}")), "{said}");
         assert_eq!(sim.s.container_inventory[l][porridge].count, 2);
         assert_eq!(sim.spoiled_in(l, porridge), 0);
         assert!(

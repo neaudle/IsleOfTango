@@ -22,6 +22,30 @@ refuelling stops. Replay each row on its parent `6bbed4ec`, then compare
 the first differing meal, cook or haul event (minute, actor, room, item)
 before changing any assertion.
 
+### Smoke check at `699376aa8bab`
+
+The smoke run on the same commit stopped on three sim_core rows. The other
+rows were time-budget stops under load, not assertion failures.
+
+- `freshness::tests::cooked_food_spoils_staples_keep_and_a_resident_clears_it_out`
+  first failed at `57d44d70`. The fungus bundle (`03f13cc2`) renamed the
+  `fish-porridge` dish to "smoked-fish and rye porridge", and the test still
+  looked for the old words. It now checks for "1 portion of" plus the dish's
+  current name, which also confirms the count. This needs a replay on the
+  exact commit.
+- `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls`
+  is the open row above. The wheelset now leaves by road, so the stop comes
+  after that. In order, find the first of these that does not happen:
+  "deliver" (the cart goes into the Workshop cabinet), basalt `gathered`
+  reaching `take * HAUL_AT` at the cut, a Workshop shift where
+  `basalt_cart_ready` is true, then `haul` picking that cart through
+  `best_tool`. Rui Lane and Paz Moss, who now own vehicles, work at the
+  Relay Yard and not at the Workshop. That makes delayed Workshop commutes
+  the likelier cause.
+- `crossings::tests::seed_42_walkers_and_riders_use_the_corridor_bridges`
+  ("nobody rode over a corridor bridge") also failed at `dadc4cf35836`. It
+  stays with the corridor-crossing owner below.
+
 ## Validation handoff for the fixture repairs at `831b0bf77baf`
 
 The scheduled integration ledger had no result for this candidate when
