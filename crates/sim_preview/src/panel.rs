@@ -4502,10 +4502,10 @@ if show_trip {
 }
 if !f.exercise_history.is_empty() {
     egui::CollapsingHeader::new("Recent exercise")
-        .default_open(f.poses[i].exercise.is_some())
+        .default_open(f.poses[i].exercise.is_some() || a.ridge_date.is_some())
         .show(ui, |ui| {
             for event in &f.exercise_history {
-                ui.label(format!("{} · {}", time_of_day(event.time), event.detail));
+                ui.label(format!("{} · {}", calendar(event.time), event.detail));
             }
         });
 }

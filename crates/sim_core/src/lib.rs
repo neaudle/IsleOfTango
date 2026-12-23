@@ -464,6 +464,7 @@ impl Sim {
             // This minute's completed work and released seats need to be
             // visible before anyone chooses a new plan.
             for &i in &batch {
+                self.expire_ridge_date(i);
                 self.finish(i);
                 self.finish_clinic(i);
                 self.notice_gutter(i);

@@ -1551,18 +1551,24 @@ impl Frame {
                     workshop_delivery.is_some_and(|delivery| update.event > delivery.event)
                 })
                 .cloned(),
-            exercise_history: s
-                .state()
-                .events
-                .iter()
-                .rev()
-                .filter(|e| {
-                    e.system == sim_core::exercise::OFFER
-                        && (e.actor == selected || e.peer == Some(selected))
-                })
-                .take(4)
-                .cloned()
-                .collect(),
+            exercise_history: {
+                let events = || {
+                    s.state().events.iter().rev().filter(|e| {
+                        e.system == sim_core::exercise::OFFER
+                            && (e.actor == selected || e.peer == Some(selected))
+                    })
+                };
+                let mut recent: Vec<_> = events().take(4).cloned().collect();
+                for kind in ["buddy skipped", "standing plan", "finished"] {
+                    if let Some(event) = events().find(|e| e.kind == kind)
+                        && !recent.iter().any(|e| e.id == event.id)
+                    {
+                        recent.push(event.clone());
+                    }
+                }
+                recent.sort_unstable_by_key(|e| std::cmp::Reverse(e.id));
+                recent
+            },
             focus: (selected, s.get(selected).clone()),
             focus_gutter_waiting_for_thaw: s.gutter_waiting_for_thaw(selected),
             why: s.why(selected),

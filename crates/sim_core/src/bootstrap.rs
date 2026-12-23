@@ -144,6 +144,8 @@ impl Sim {
             activity_reason: None,
             family_care: None,
             last_exercise_day: None,
+            ridge_runs: 0,
+            ridge_date: None,
             wildwatch_day: None,
             wildlife_tip: None,
             hunt_attempt_day: None,

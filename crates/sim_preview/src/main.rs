@@ -662,7 +662,7 @@ fn main() {
     } else if let Some(stage) = arg_after(&given, "--capture-exercise") {
         use sim_core::exercise::{Exercise, active};
         let kind = match stage {
-            "run" => Exercise::Run,
+            "run" | "buddy-run" => Exercise::Run,
             "workout" => Exercise::Workout,
             _ => {
                 eprintln!("Unknown exercise scene {stage}");
@@ -670,12 +670,40 @@ fn main() {
             }
         };
         let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
-        let found = (4..=8 * 1440).step_by(4).find(|&minute| {
+        let (days, daylight_end) = if stage == "buddy-run" {
+            (14, 1259)
+        } else {
+            (8, 1170)
+        };
+        let found = (4..=days * 1440).step_by(4).find(|&minute| {
             sim.advance(minute);
-            (600..=1170).contains(&(minute % 1440))
+            (600..=daylight_end).contains(&(minute % 1440))
                 && sim.active_residents().any(|p| {
                     let a = sim.get(p.id);
-                    a.start < minute && minute < a.end && active(a) == Some(kind)
+                    a.start < minute
+                        && minute < a.end
+                        && active(a) == Some(kind)
+                        && (stage != "buddy-run"
+                            || a.partner.is_some_and(|buddy| {
+                                let other = sim.get(buddy);
+                                other.start == a.start
+                                    && other.end == a.end
+                                    && active(other) == Some(kind)
+                                    && sim
+                                        .state()
+                                        .events
+                                        .iter()
+                                        .rev()
+                                        .take_while(|event| event.time >= a.start)
+                                        .any(|event| {
+                                            event.system == sim_core::exercise::OFFER
+                                                && event.kind == "buddy met"
+                                                && ((event.actor == p.id
+                                                    && event.peer == Some(buddy))
+                                                    || (event.actor == buddy
+                                                        && event.peer == Some(p.id)))
+                                        })
+                            }))
                 })
         });
         let Some(minute) = found else {
@@ -2266,13 +2294,19 @@ fn capture(
         .or_else(|| keepsakes::capture_resident(&feed, keepsake_shot?));
     if let Some(stage) = arg_after(&args, "--capture-exercise") {
         use sim_core::exercise::Exercise;
-        let kind = if stage == "run" {
+        let kind = if matches!(stage, "run" | "buddy-run") {
             Exercise::Run
         } else {
             Exercise::Workout
         };
         resident = feed.view.poses.iter().position(|a| {
-            a.exercise == Some(kind) && (a.start + 1..a.end).contains(&feed.view.minute)
+            a.exercise == Some(kind)
+                && (a.start + 1..a.end).contains(&feed.view.minute)
+                && (stage != "buddy-run"
+                    || a.partner.is_some_and(|buddy| {
+                        let other = &feed.view.poses[buddy];
+                        other.start == a.start && other.end == a.end && other.exercise == Some(kind)
+                    }))
         });
     }
     let cart_shot = arg_after(&args, "--capture-cart-assembly");

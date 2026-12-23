@@ -241,6 +241,7 @@ impl Sim {
             self.start(i, Rest, here, 8);
             return true;
         }
+        self.football_over_ridge(i);
         if let Some(mut game) = self.field_game() {
             let slot = game.players.iter().position(Option::is_none).unwrap();
             self.start_field_action(i, plan, room);

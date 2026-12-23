@@ -377,6 +377,7 @@ SCENES = {
     "bay-specialty-market": (42, 6895, ["--capture-room", "bay-market"], "room.png"),
     "bay-specialty-forge": (42, 2299, ["--capture-room", "bay-forge"], "room.png"),
     "reach-ridge-run": (42, 0, ["--capture-exercise", "run"], "resident.png"),
+    "reach-ridge-buddy-run": (42, 0, ["--capture-exercise", "buddy-run"], "resident.png"),
     "reach-hill-workout": (42, 0, ["--capture-exercise", "workout"], "resident.png"),
     "reach-field-football-shot": (42, 0, ["--capture-field-game", "shot"], "room.png"),
     "reach-field-football-winner": (42, 0, ["--capture-field-game", "winner"], "room.png"),
