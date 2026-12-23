@@ -328,6 +328,7 @@ const WASH_HOUSE: Batch = &[
     ("wash_house/coopered_tub.glb", [2.6, 1.18, 1.7]),
     ("wash_house/waiting_settle.glb", [3.4, 1.4, 0.8]),
     ("wash_house/laundry_basin.glb", [1.4, 1.15, 0.93]),
+    ("wash_house/laundry_drying_rack.glb", [1.63, 2.0, 0.5]),
 ];
 
 #[test]

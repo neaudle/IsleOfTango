@@ -157,3 +157,65 @@ below the water.
 **Not wired yet.** The receiving Game job places it at the laundry work
 position and draws it in `Piece::wash_house_scene`. Nothing in the preview
 loads it yet.
+
+## Laundry drying rack
+
+| GLB | Size (m, w × h × d) | Triangles | What it shows |
+| --- | --- | --- | --- |
+| `laundry_drying_rack.glb` | 1.63 × 2.00 × 0.50 | 660 | A narrow oak drying rack on two foot sills, with two garment places pegged on the top rail and nothing hung on it |
+
+**Source.** An original model, built from scratch in Blender 5.3 by
+`scripts/blender-laundry-drying-rack.py`. No reference image, downloaded
+asset or paid or AI generator was used. Two existing project models were
+checked and neither fitted. `tools/drying_rack.glb` is a driftwood A-frame
+for the kelp shed with kelp fronds built into the mesh. `home/linen_line.glb`
+is a 3 m post-and-line with a sheet and cloth built in. Both would draw a
+second, fixed load under the preview's own washed garments. Regenerate it
+from the repo root:
+
+```sh
+blender -b --factory-startup -P scripts/blender-laundry-drying-rack.py -- \
+    crates/sim_preview/assets/models/tango/wash_house/laundry_drying_rack.glb [front.png [high.png [end.png [back.png]]]]
+```
+
+**Scale and orientation.** Metres, Y-up. The foot sills rest on y = 0 and
+the origin is the centre of the footprint. The 1.63 m length, the pinned
+rail ends included, runs along X, and the 0.50 m depth, the foot sills,
+runs along Z. The post caps are the highest point, at 2.00 m. The painted
+rack number and the carved wing face +Z, like the tub, settle and basin, so
+a piece placed with `Vec2::Y` faces the room. Outdoors, either side can face
+the yard; the long sills keep it standing in wind.
+
+**Garment places.** The rack carries no garments. `show_laundry` in
+`src/scene.rs` draws each drying garment as a 0.55 × 0.9 × 0.16 m box
+centred 1.5 m up, in slots 0.72 m apart. The top rail's centre is at
+1.95 m, which is the top edge of that box, so a garment centred on a hang
+point reads as hung over the rail. Two empty glTF nodes mark the places:
+`garment_hang_left` at (-0.36, 1.972, 0) and `garment_hang_right` at
+(+0.36, 1.972, 0), on top of the rail. Put the garment's top centre there,
+or its centre 0.47 m lower. Each place has a pair of open pegs on the rail,
+0.25 m either side of its centre, just outside the 0.55 m garment. The rail
+is rubbed paler between each pair of pegs. Between the posts, the space is
+clear between the lower rail at 0.62 m and the top rail, about 1.29 m, so a 0.9 m garment
+hangs free of the lower rail and the stretcher (0.20 to 0.26 m). The rail
+is 44 mm across and the garment 0.16 m thick, so the garment hides the rail
+where it hangs.
+
+**What it shows.** The left post has weathered grey and the right is still
+brown oak, so one has stood outside longer. One of the left frame's raking
+braces was replaced in pale pine. Dark wet bands run round the sills and
+post feet, as under the other wash house fixtures. The rail ends run through
+the posts and are pinned. A red band and two red ticks on the right post
+mark it as rack two. A small wing, the wash house's mark, is cut into the
+left post. Three spare pegs are parked on the lower rail, and one peg on the
+top rail is an old grey one among new beech. A hank of tarred twine for
+tying the rack down outdoors hangs on the left post, and a flat beach stone
+weights the right sill.
+
+**Budget.** One mesh with 13 matte materials, and 660 triangles. It is
+checked by `tango_models_wash_house` against the same 900-triangle fixture
+budget as the tub. The two hang points are empty nodes, with no mesh.
+
+**Not wired yet.** The receiving Game job places racks at the sheltered
+(inside) and outdoor drying positions and moves the drying garments onto the
+hang points. Nothing in the preview loads it yet.
