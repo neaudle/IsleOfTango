@@ -1298,7 +1298,14 @@ impl Sim {
                 assert!(p.machine.is_some() && here == p.home);
                 90
             }
-            Sleep => self.s.data.bodies[p.body].sleep,
+            Sleep => {
+                let rest = self.s.data.bodies[p.body].sleep;
+                // A traveler holding a shuttle seat gets up in time to walk out.
+                match self.air_trip_alarm(i, here) {
+                    Some(alarm) => rest.min(alarm.saturating_sub(self.s.clock.now).max(1)),
+                    None => rest,
+                }
+            }
             Work => {
                 assert!(
                     here == p.job

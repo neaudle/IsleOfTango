@@ -139,6 +139,24 @@ impl Sim {
         self.s.air_trips.get(&i).copied()
     }
 
+    /// When a booked traveler lying down at `here` must be up to set off and
+    /// still meet the shuttle they hold a seat on. A traveler wakes for the
+    /// flight, rather than sleeping through it and calling the trip off.
+    pub(super) fn air_trip_alarm(&self, i: Id, here: Id) -> Option<u64> {
+        let trip = self.s.air_trips.get(&i)?;
+        if !matches!(trip.stage, TripStage::Booked | TripStage::Waiting) {
+            return None;
+        }
+        let strip = self.air_strip()?;
+        let base = trip.day * DAY;
+        let landing = match self.flight_on(trip.day) {
+            Some((_, flight)) if flight.disruption() == AirDisruption::Delayed => base + RETRY + 12,
+            _ => base + DISPATCH + APPROACH + 10,
+        };
+        let walk = self.walk_estimate(i, here, strip)?;
+        Some(landing.saturating_sub(walk + LEAD))
+    }
+
     /// Old Airstrip, where the shuttle lands and travelers board.
     pub(super) fn air_strip(&self) -> Option<Id> {
         let (shelf, _) = self.air_freight_shelf()?;
