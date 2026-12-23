@@ -67,6 +67,8 @@ const WALK_HOME: &str = "walk home";
 const EATING_OUT: &str = "eating out";
 /// "family table": a home meal is worth a little more when another of the household is in.
 const FAMILY_TABLE: &str = "family table";
+/// "dishes piled": a home meal is worth less with the household's unwashed dishes stacked on the table.
+const DISHES_PILED: &str = "dishes piled";
 /// "appetite": hunger settles whether to eat and the costs only where, so the best meal offered is lifted back to what the counter alone was worth.
 const APPETITE: &str = "appetite";
 

@@ -10,3 +10,4 @@ needs = ["wash"]
 wear = 1
 dishes = -9
 mood = 2
+water = 2

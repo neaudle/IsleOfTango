@@ -5,6 +5,24 @@ use super::*;
 impl Sim {
     pub fn restore(mut s: State, mut agents: Vec<Agent>) -> Result<Self, String> {
         Self::restore_hunt_item(&mut s, &mut agents);
+        // Saved plans reference chore indices, so add the new errand at the end.
+        if !s.data.chores.iter().any(|chore| chore.key == "fetch-water") {
+            for chore in &mut s.data.chores {
+                if chore.water == 0 {
+                    chore.water = match chore.key.as_str() {
+                        "wash-up" => 2,
+                        "wash-linen" => 3,
+                        _ => 0,
+                    };
+                }
+            }
+            s.data.chores.push(
+                toml::from_str(include_str!(
+                    "../../../content/craft/chores/0029-fetch-water.toml"
+                ))
+                .map_err(|e| e.to_string())?,
+            );
+        }
         s.data.resolve()?;
         // Older saves carry their own item definitions. Restore missing
         // measurements before migrating their bags to the new fit limits.

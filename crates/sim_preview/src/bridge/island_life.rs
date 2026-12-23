@@ -412,7 +412,45 @@ impl IslandLife {
             } else {
                 "No recorded larder stock".into()
             };
-            let mut fact = Fact::at(home, format!("{meals} · {} dishes to wash.", upkeep.dishes));
+            // The floor, the butt and whoever last cared for the room, in
+            // that order: what is true now first, then who did the work.
+            let floor = match upkeep.dirt {
+                0..20 => "the floor is swept",
+                20..60 => "mud tracked across the floor",
+                _ => "the floor is thick with muck",
+            };
+            let water = s.house_water(home);
+            let butt = if let Some(carrier) = upkeep.pail {
+                format!(
+                    "water butt {water}/{}, {} is carrying a pail home",
+                    sim_core::BUTT_FULL,
+                    d.people[carrier].name
+                )
+            } else if s.water_short(home) > 0 {
+                format!(
+                    "water butt {water}/{}: too low to wash the dishes",
+                    sim_core::BUTT_FULL
+                )
+            } else {
+                format!("water butt {water}/{}", sim_core::BUTT_FULL)
+            };
+            let cared = upkeep
+                .cleaned
+                .map(|(who, at)| {
+                    format!(
+                        " · last cleaned by {} {}h ago",
+                        d.people[who].name,
+                        s.state().clock.now.saturating_sub(at) / 60
+                    )
+                })
+                .unwrap_or_default();
+            let mut fact = Fact::at(
+                home,
+                format!(
+                    "{meals} · {} dishes to wash · {floor} · {butt}{cared}.",
+                    upkeep.dishes
+                ),
+            );
             fact.people = people;
             self.households.insert(0, fact);
         }

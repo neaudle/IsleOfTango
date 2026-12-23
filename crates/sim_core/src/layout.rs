@@ -584,6 +584,7 @@ impl Content {
                 || chore.line.trim().is_empty()
                 || chore.verb.trim().is_empty()
                 || !Chore::KINDS.contains(&chore.kind.as_str())
+                || !(0..=crate::BUTT_FULL).contains(&chore.water)
                 || !(3..=180).contains(&chore.minutes)
                 || chore.from >= chore.until
                 || chore.until > 1440

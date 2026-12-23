@@ -224,6 +224,21 @@ pub enum Lack {
 pub struct Upkeep {
     pub dirt: i32,
     pub dishes: i32,
+    /// Units drawn from the home's water butt since it was last full
+    /// (`house_water.rs`). Rain and carried pails put them back; washing
+    /// takes them out. Zero is a full butt, so older saves start full.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub water_drawn: i32,
+    /// The household member walking home with a filled pail, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pail: Option<Id>,
+    /// Who last carried water into the butt, and when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water_fetched: Option<(Id, Minute)>,
+    /// Who last swept the floor or washed up here, and when: what a visitor
+    /// to the room can tell about the last person to care for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleaned: Option<(Id, Minute)>,
     #[serde(default)]
     pub gutter: Gutter,
     /// The front door, worn by the household's comings and goings and

@@ -58,6 +58,19 @@ pub struct WaterView {
 }
 
 impl Sim {
+    pub(crate) fn can_draw_household_pail(&self) -> bool {
+        // Leave enough to light the copper for its scheduled service.
+        i32::from(self.s.wash_house.water.tank) >= crate::PAIL + i32::from(COPPER_DRAW)
+    }
+
+    pub(crate) fn draw_household_pail(&mut self) -> bool {
+        if !self.can_draw_household_pail() {
+            return false;
+        }
+        self.s.wash_house.water.tank -= crate::PAIL as u8;
+        true
+    }
+
     fn spring_room(&self) -> Option<Id> {
         self.s.data.rooms.iter().position(|r| r.key == KEEPER_JOB)
     }

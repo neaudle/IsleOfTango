@@ -343,6 +343,16 @@ impl Sim {
             return self.fail_chore(i, k, "the kitchen or recipe was unavailable", None);
         }
         let trial = berry_rye && self.get(i).berry_rye_recipe.is_none();
+        if chore.kind == crate::house_water::FETCH_KIND
+            && let Some(why) = self.begin_fetch_water(i, here)
+        {
+            return self.fail_chore(i, k, &why, None);
+        }
+        // Wet washing waits for water in the butt; it is drawn below, once
+        // the tools are in hand, so a missing basin does not waste it.
+        if chore.water > 0 && self.house_water(home) < chore.water {
+            return self.fail_chore(i, k, "there was no water in the house", None);
+        }
         match chore.kind.as_str() {
             "borrow" => return self.visit_neighbour(i, k, plan.peer, true),
             "return" => return self.visit_neighbour(i, k, plan.peer, false),
@@ -410,6 +420,9 @@ impl Sim {
             tools.push(t);
         }
         let mut gifts = Vec::new();
+        if !self.draw_house_water(home, chore.water) {
+            return self.fail_chore(i, k, "there was no water in the house", None);
+        }
         if chore.kind != "shop" && chore.kind != "retrieve" {
             for c in &chore.consumes {
                 let sources = self
@@ -484,6 +497,20 @@ impl Sim {
                 format!(", using {}", used.join(", "))
             }
         );
+        let detail = if chore.kind == crate::house_water::FETCH_KIND && here == home {
+            format!(
+                "{} is emptying the pail into the water butt",
+                self.s.data.people[i].name
+            )
+        } else if chore.water > 0 {
+            format!(
+                "{detail}, with {} units from the water butt ({} left)",
+                chore.water,
+                self.house_water(home)
+            )
+        } else {
+            detail
+        };
         let cause = if gifts.is_empty() {
             self.log_chore(i, k, ChoreStage::Begun, minutes, helper, detail)
         } else {
@@ -835,6 +862,7 @@ impl Sim {
             | "fetch-storm-timber"
             | "reframe-storm-house" => result = self.settle_care(i, &chore.kind),
             "shop" => result = self.shop(i, &chore),
+            crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),
             "discard" => result = self.discard_spoiled(i),
             "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i),
@@ -857,7 +885,12 @@ impl Sim {
             _ => {}
         }
         if chore.dirt != 0 || chore.dishes != 0 {
+            let before = self.upkeep(home);
             self.soil(home, chore.dirt, chore.dishes);
+            let after = self.upkeep(home);
+            if after.dirt < before.dirt || after.dishes < before.dishes {
+                self.s.upkeep.entry(home).or_default().cleaned = Some((i, now));
+            }
         }
         // Wear on what it used, and where it goes afterwards.
         for &t in &task.tools {
@@ -1184,12 +1217,18 @@ impl Sim {
             return;
         }
         let wet = self.weather().precip;
-        let mut dirt = minutes / 60;
+        // Time on the road is not occupancy. Sleeping leaves the floor alone.
+        let mut dirt = if matches!(act, Travel | Sleep) {
+            0
+        } else {
+            minutes / 60
+        };
         if arrived {
             dirt += if wet { 3 } else { 1 };
         }
         let dishes = i32::from(act == Eat);
         self.soil(home, dirt, dishes);
+        self.pour_pail_on_the_way_in(i, act);
     }
 }
 

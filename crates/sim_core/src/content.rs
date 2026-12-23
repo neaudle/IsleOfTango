@@ -308,7 +308,8 @@ pub struct Chore {
     pub line: String,
     /// What the planner and the settling code do with it: `cook`, `sweep`,
     /// `wash`, `mend`, `maintain`, `shop`, `store`, `tidy`, `retrieve`, `discard` (spoiled
-    /// food out of the larder, `freshness.rs`), the
+    /// food out of the larder, `freshness.rs`), `fetch-water` (a pail from
+    /// the town's water point to the home's butt, `house_water.rs`), the
     /// pottering kinds `straighten` and `keepsake` (`chores/pottering.rs`),
     /// and `tend` (a grow bed, `greenhouse.rs`).
     pub kind: String,
@@ -338,6 +339,10 @@ pub struct Chore {
     /// Dishes it leaves (negative: washes).
     #[serde(default)]
     pub dishes: i32,
+    /// Units of water it draws from the home's butt (`house_water.rs`).
+    /// A chore that needs water is not begun without it.
+    #[serde(default, skip_serializing_if = "Chore::dry")]
+    pub water: i32,
     /// The skill family the minutes practise.
     pub domain: String,
     /// Heart lifted per hour of it.
@@ -368,10 +373,13 @@ impl Chore {
     fn one() -> i32 {
         1
     }
+    fn dry(water: &i32) -> bool {
+        *water == 0
+    }
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 24] = [
+    pub const KINDS: [&'static str; 25] = [
         "cook",
         "sweep",
         "wash",
@@ -396,6 +404,7 @@ impl Chore {
         "reframe-storm-house",
         "discard",
         "swap",
+        "fetch-water",
     ];
 }
 

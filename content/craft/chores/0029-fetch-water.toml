@@ -1,0 +1,9 @@
+key = "fetch-water"
+name = "Fetch water"
+verb = "fetching a pail of water for the house"
+line = "fetched water"
+kind = "fetch-water"
+venue = "home"
+minutes = 10
+domain = "land"
+wear = 0

@@ -333,6 +333,13 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         let room = &d.rooms[a.room];
         let size = Vec2::new(room.width as f32, room.depth as f32);
         let key = d.chores[chore].key.as_str();
+        if key == "sweep-floors" {
+            let q = crate::scene::facing(d, a.room);
+            let at = center(room) + q * Vec3::new(room.door_x as f32, 0., size.y / 2. - 2.);
+            let toward = q * Vec3::Z;
+            let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
+            return Some((at, heading, false));
+        }
         if let Some(fixture) = crate::furniture::home_fixtures(size, room.door_x as f32)
             .into_iter()
             .find(|fixture| fixture.chore == Some(key))
@@ -855,6 +862,7 @@ pub fn swing(
     for (Arm(i, side), mut tr, relay) in &mut arms {
         let a = &feed.view.poses[*i];
         let w = walking.0.get(*i).copied().unwrap_or(false);
+        let chore = a.chore.map(|k| d.chores[k].kind.as_str());
         let angle = if relay {
             if w {
                 0.0
@@ -951,6 +959,10 @@ pub fn swing(
         {
             // Raking out the ashes: both arms low, sweeping in turn.
             -0.9 + 0.35 * (now * 2.2 + *side * 1.6).sin()
+        } else if !w && chore == Some("sweep") && *side > 0. {
+            -0.3 + 0.15 * (now * 4.).sin()
+        } else if !w && chore == Some("wash") {
+            -0.85 + 0.16 * (now * 5. + *side).sin()
         } else if let Some(trade) = a.bench.filter(|_| !w) {
             crate::workbenches::arm(trade, *side, now)
         } else if a.load.is_some() && a.hand_object.is_none() {
@@ -967,7 +979,9 @@ pub fn swing(
         } else {
             arm(d, a, *i, *side, w, now)
         };
-        let sweep = if !w && held(d, a) == Some(Kind::Book) {
+        let sweep = if !w && chore == Some("sweep") && *side > 0. {
+            0.48 * (now * 4.).sin()
+        } else if !w && held(d, a) == Some(Kind::Book) {
             match (pastime(d, a).map(|h| h.key.as_str()), *side > 0.) {
                 (Some("painting" | "sketching"), true) => -0.24,
                 (Some("painting"), false) => 0.48 + 0.24 * (now * 2.2).sin(),

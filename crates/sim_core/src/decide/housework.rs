@@ -105,8 +105,11 @@ impl Sim {
             if c.assigned_only || minute < c.from || minute + c.minutes > c.until {
                 continue;
             }
+            // A pail just filled is carried home at once.
+            let carrying_water = c.kind == crate::house_water::FETCH_KIND && up.pail == Some(i);
             if let Some(&(_, last)) = a.chores.get(&k)
                 && now < last + c.minutes.max(30)
+                && !carrying_water
             {
                 continue;
             }
@@ -236,10 +239,22 @@ impl Sim {
                     (home, None, up.dirt)
                 }
                 "wash" => {
-                    if up.dishes < 3 || !has_gear(self) || !self.can_supply(home, c) {
+                    // Nobody washes with water the house does not have: a
+                    // short butt sends someone to the water point first.
+                    if up.dishes < 3
+                        || !has_gear(self)
+                        || !self.can_supply(home, c)
+                        || self.house_water(home) < c.water
+                    {
                         continue;
                     }
                     (home, None, up.dishes * 9)
+                }
+                crate::house_water::FETCH_KIND => {
+                    let Some((room, need)) = self.water_offer(i) else {
+                        continue;
+                    };
+                    (room, None, need)
                 }
                 "discard" => {
                     // Food gone off in the larder is cleared before it is

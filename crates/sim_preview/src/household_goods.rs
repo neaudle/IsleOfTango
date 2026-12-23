@@ -169,6 +169,10 @@ const EQUIPMENT_COUNT: usize = 5;
 pub(crate) const SMOKEHOUSE_SALT_BAG: usize = GOODS.len();
 pub(crate) const SMOKEHOUSE_FISH_BASKET: usize = GOODS.len() + 1;
 pub(crate) const SMOKEHOUSE_FINISHED_FISH: usize = GOODS.len() + 2;
+/// The pail a resident carries to the water point and home again
+/// (`sim_core::house_water`).
+pub(crate) const WATER_PAIL: usize = GOODS.len() + 3;
+const WATER_PAIL_MODEL: &str = "models/tango/tools/shell_bucket.glb#Scene0";
 pub(crate) const SMOKED_FISH_MODEL: &str = "models/tango/food/smoked_fish.glb#Scene0";
 
 pub(crate) fn equipment_slot(key: &str) -> Option<usize> {
@@ -220,6 +224,7 @@ pub fn show_equipment(
             0 => Vec3::new(0., -0.30, 0.20),
             1 => Vec3::new(0., -0.75, 0.),
             2 => Vec3::new(0., -0.14, 0.24),
+            WATER_PAIL => Vec3::new(0., -0.38, 0.08),
             _ => Vec3::new(0., -0.09, 0.12),
         };
         let upright = arm.rotation.inverse();
@@ -237,6 +242,7 @@ pub fn show_equipment(
                     SMOKEHOUSE_SALT_BAG => crate::storage_scenes::SALT_MODEL,
                     SMOKEHOUSE_FISH_BASKET => "models/tango/tools/fish_basket.glb#Scene0",
                     SMOKEHOUSE_FINISHED_FISH => SMOKED_FISH_MODEL,
+                    WATER_PAIL => WATER_PAIL_MODEL,
                     _ => GOODS[slot].1,
                 })),
                 HeldEquipment(slot),
@@ -261,6 +267,164 @@ pub fn stock(feed: Res<Feed>, mut shown: Query<(&HouseholdGood, &mut Visibility)
             Visibility::Hidden
         });
     }
+}
+
+/// Unwashed bowls stacked at one end of the home table, one more for every
+/// three dishes waiting, so a household that cannot wash up shows it.
+const DISH_STACK: usize = 6;
+/// Patches of tracked-in muck from the door toward the table, one more for
+/// every 17 points of floor dirt (`sim_core::Upkeep::dirt`).
+const MUCK_PATCHES: usize = 5;
+
+/// One piece of a home's mess, shown while its upkeep is at least `from`.
+#[derive(Component)]
+pub struct HomeMess {
+    home: usize,
+    dishes: bool,
+    from: i32,
+}
+
+/// Bowls of a dish stack: the rank-th bowl shows from this many dishes.
+fn dish_threshold(rank: usize) -> i32 {
+    3 + 3 * rank as i32
+}
+
+/// Muck patches: the rank-th patch shows from this much floor dirt.
+fn muck_threshold(rank: usize) -> i32 {
+    15 + 17 * rank as i32
+}
+
+/// Where the mess lies in a home of this size, in room coordinates on the
+/// floor: bowl stacks on the table's near end beside the salad bowls, and
+/// muck from the door along the way people walk in.
+fn mess_spots(size: Vec2, door_x: f32) -> ([Transform; DISH_STACK], [Transform; MUCK_PATCHES]) {
+    let table = furniture::home_table(size);
+    let bowl = |rank: usize| {
+        // Two stacks of three, the second begun once the first is full.
+        let (stack, level) = (rank / 3, rank % 3);
+        Transform::from_xyz(
+            table.x - 0.35 + 0.32 * stack as f32,
+            TABLE_TOP + 0.075 * level as f32,
+            table.y - 0.3,
+        )
+        .with_rotation(Quat::from_rotation_y(0.4 * rank as f32))
+        .with_scale(Vec3::splat(crate::goods::TABLEWARE_SCALE))
+    };
+    let z = size.y / 2.;
+    let muck = |rank: usize| {
+        // The first patch is on the doormat; later ones walk in toward the
+        // table, a little to either side of the line.
+        let t = rank as f32 / (MUCK_PATCHES - 1) as f32;
+        let side = if rank % 2 == 0 { 0.35 } else { -0.35 };
+        let p = Vec2::new(door_x, z - 0.8).lerp(table + Vec2::new(0.6, 1.3), t);
+        Transform::from_xyz(p.x + side, 0.012, p.y)
+            .with_rotation(Quat::from_rotation_y(0.7 + 1.1 * rank as f32))
+    };
+    (std::array::from_fn(bowl), std::array::from_fn(muck))
+}
+
+/// Dish stacks and muck patches in every home, hidden until the home's
+/// upkeep says the mess is there.
+pub fn build_mess(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let data = &feed.data;
+    let bowl: Handle<Scene> = server.load("models/tango/food/meal_bowl.glb#Scene0");
+    // A flat, irregular smear of wet earth: a stand-in until a muck decal
+    // model exists (see the presentation follow-up).
+    let patch = meshes.add(Ellipse::new(0.42, 0.26).mesh().resolution(10));
+    let mud = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.24, 0.17, 0.11, 0.78),
+        perceptual_roughness: 0.95,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    // The ellipse lies in XY; turn it flat onto the floor.
+    let flat = Quat::from_rotation_x(-FRAC_PI_2);
+    for (j, _, _) in placements(data) {
+        let room = &data.rooms[j];
+        let q = facing(data, j);
+        let size = Vec2::new(room.width as f32, room.depth as f32);
+        let (bowls, muck) = mess_spots(size, room.door_x as f32);
+        let part = || Part {
+            room: j,
+            roof: false,
+            wall: false,
+        };
+        let place = |local: Transform| {
+            Transform::from_translation(center(room) + q * (local.translation + FLOOR * Vec3::Y))
+                .with_rotation(q * local.rotation)
+                .with_scale(local.scale)
+        };
+        for (rank, local) in bowls.into_iter().enumerate() {
+            commands
+                .spawn((place(local), Visibility::Inherited, part()))
+                .with_child((
+                    SceneRoot(bowl.clone()),
+                    Visibility::Hidden,
+                    HomeMess {
+                        home: j,
+                        dishes: true,
+                        from: dish_threshold(rank),
+                    },
+                ));
+        }
+        for (rank, local) in muck.into_iter().enumerate() {
+            commands
+                .spawn((place(local), Visibility::Inherited, part()))
+                .with_child((
+                    Mesh3d(patch.clone()),
+                    MeshMaterial3d(mud.clone()),
+                    Transform::from_rotation(flat),
+                    Visibility::Hidden,
+                    HomeMess {
+                        home: j,
+                        dishes: false,
+                        from: muck_threshold(rank),
+                    },
+                ));
+        }
+    }
+}
+
+/// The mess comes and goes with the home's real floor and dishes: it
+/// builds up while nobody sweeps or washes, and is gone the moment they do.
+pub fn show_mess(feed: Res<Feed>, mut shown: Query<(&HomeMess, &mut Visibility)>) {
+    for (mess, mut vis) in &mut shown {
+        let up = feed
+            .view
+            .upkeep
+            .iter()
+            .find(|(room, _)| *room == mess.home)
+            .map(|(_, up)| *up)
+            .unwrap_or_default();
+        let level = if mess.dishes { up.dishes } else { up.dirt };
+        vis.set_if_neq(if level >= mess.from {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+#[test]
+fn a_home_shows_its_mess_by_degrees() {
+    let size = Vec2::new(30., 16.);
+    let (bowls, muck) = mess_spots(size, 4.);
+    for pose in bowls.iter().chain(&muck) {
+        let p = pose.translation;
+        assert!(p.x.abs() < size.x / 2. && p.z.abs() < size.y / 2., "{p}");
+    }
+    // A home just eaten in shows nothing; the dishes and floor build up one
+    // piece at a time, and the full stack and the muddiest floor still fit
+    // inside what the sim allows (30 dishes, 100 dirt).
+    assert!(dish_threshold(0) > 2 && muck_threshold(0) > 10);
+    assert!(dish_threshold(DISH_STACK - 1) <= 30);
+    assert!(muck_threshold(MUCK_PATCHES - 1) <= 100);
 }
 
 #[test]

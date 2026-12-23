@@ -933,12 +933,23 @@ impl Sim {
                 },
             );
         }
-        for room in self.s.upkeep.keys() {
+        for (room, up) in &self.s.upkeep {
             a.need(
                 *room < d.rooms.len(),
                 Reference,
                 format!("upkeep of room {room}"),
                 || "the room does not exist".into(),
+            );
+            // The butt never holds more than it can, nor less than nothing,
+            // and a pail on its way home has a carrier of that household.
+            a.need(
+                (0..=crate::BUTT_FULL).contains(&up.water_drawn)
+                    && up
+                        .pail
+                        .is_none_or(|i| i < d.people.len() && d.people[i].home == *room),
+                Reference,
+                format!("water of room {room}"),
+                || format!("{} drawn, pail {:?}", up.water_drawn, up.pail),
             );
         }
     }

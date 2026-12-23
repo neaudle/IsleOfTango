@@ -77,6 +77,43 @@ fn a_village_lives_on_its_objects() {
     assert_eq!(a.stats.chores_done, b.stats.chores_done, "from minute {at}");
 }
 
+/// Observe normal choices without assigning chores or seeding household stock.
+#[test]
+fn ordinary_households_wash_with_stored_water() {
+    let mut sim = Sim::new(42, ISLAND);
+    let end = 7 * 1440;
+    let mut washed = std::collections::BTreeSet::new();
+    while sim.s.clock.now < end {
+        let last = sim.s.stats.events;
+        let next = sim.s.clock.queue.first().unwrap().0;
+        sim.advance(next.min(end));
+        for event in sim
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|event| event.id > last)
+        {
+            if let Payload::Chore {
+                chore,
+                stage: ChoreStage::Done,
+                ..
+            } = &event.payload
+                && sim.s.data.chores[*chore].key == "wash-up"
+            {
+                let resident = &sim.s.data.people[event.actor];
+                if washed.insert(resident.home) {
+                    println!(
+                        "Minute {}: {} washed up at {}",
+                        event.time, resident.name, sim.s.data.rooms[resident.home].name
+                    );
+                }
+            }
+        }
+    }
+    assert!(washed.len() >= 2, "households that washed: {washed:?}");
+}
+
 #[test]
 fn a_mended_coat_can_wear_out_and_be_replaced_from_stock() {
     let mut sim = Sim::new(42, ISLAND);

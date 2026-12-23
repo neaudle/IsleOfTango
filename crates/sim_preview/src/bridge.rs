@@ -266,6 +266,9 @@ pub struct Frame {
     /// Today's birthday supper: whose it is, its table, who came and who missed it.
     pub birthday: Option<sim_core::BirthdayTable>,
     pub household_hands: Vec<[Option<usize>; 2]>,
+    /// Each home's floor, dishes and water butt (`sim_core::Upkeep`), for
+    /// the muck, the dish stack and the butt drawn in the room.
+    pub upkeep: Vec<(Id, sim_core::Upkeep)>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub field_tools: Vec<sim_core::ThingRecord>,
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
@@ -1276,6 +1279,27 @@ impl Frame {
                 }
             }
         }
+        // A pail swings from the hand on the way to the water point, while
+        // filling, and on the walk home until it is poured into the butt.
+        for up in s.state().upkeep.values() {
+            if let Some(carrier) = up.pail
+                && carrier < household_hands.len()
+            {
+                household_hands[carrier][1] = Some(crate::household_goods::WATER_PAIL);
+            }
+        }
+        for (resident, pose) in poses.iter().enumerate() {
+            let fetching = pose
+                .chore
+                .is_some_and(|k| d.chores[k].kind == "fetch-water")
+                || s.get(resident).plan.as_ref().is_some_and(|plan| {
+                    plan.chore
+                        .is_some_and(|k| d.chores[k].kind == "fetch-water")
+                });
+            if fetching {
+                household_hands[resident][1] = Some(crate::household_goods::WATER_PAIL);
+            }
+        }
         let mut service_availability = Vec::new();
         for (id, room) in s.state().data.rooms.iter().enumerate() {
             if matches!(
@@ -1497,6 +1521,12 @@ impl Frame {
             yard_after: s.yard_aftermath(),
             birthday: s.birthday_table(),
             household_hands,
+            upkeep: s
+                .state()
+                .upkeep
+                .iter()
+                .map(|(&room, &up)| (room, up))
+                .collect(),
             workshop_drills,
             field_tools,
             cart_workpieces,

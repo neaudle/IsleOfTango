@@ -95,7 +95,12 @@ impl Provider for Body {
                         && q.machine.is_none()
                         && sim.get(q.id).room == p.home
                 });
-                (item, walk(p.home), if family { FAMILY } else { 0 })
+                (
+                    item,
+                    walk(p.home),
+                    if family { FAMILY } else { 0 },
+                    sim.dishes_piled(p.home),
+                )
             });
             // A social supper is a local evening choice alongside the usual meal.
             if !bedtime
@@ -166,7 +171,7 @@ impl Provider for Body {
             let best = to_counter
                 .map(|minutes| base - minutes - out_cost)
                 .into_iter()
-                .chain(home.map(|(_, to_home, family)| base - to_home + family))
+                .chain(home.map(|(_, to_home, family, piled)| base - to_home + family - piled))
                 .max()
                 .unwrap_or(alone);
             // The costs set the two meals against each other, never a meal
@@ -181,10 +186,11 @@ impl Provider for Body {
                 }
                 nudge(o, APPETITE, appetite);
             }
-            if let Some((item, to_home, family)) = home {
+            if let Some((item, to_home, family, piled)) = home {
                 let o = out.add_walked(Need::Food, Eat, p.home, base, None, WALK_HOME, to_home);
                 o.packed = Some(item);
                 nudge(o, FAMILY_TABLE, family);
+                nudge(o, DISHES_PILED, -piled);
                 nudge(o, APPETITE, appetite);
             }
         }
