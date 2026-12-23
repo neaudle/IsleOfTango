@@ -1,8 +1,72 @@
-//! The plant, service lines and pilot lamps read the same supply as work and windows.
+//! The plant, doorway indicators and pilot lamps read the same supply as work and windows.
 
-use crate::{bridge::Feed, lights::Glow, scene::center, style::raw, terrain::surface};
+use crate::{
+    bridge::{Feed, Frame},
+    lights::Glow,
+    scene::center,
+    style::raw,
+    terrain::surface,
+};
 use bevy::{light::NotShadowCaster, prelude::*};
-use sim_core::power::{FEEDERS, SITE};
+use sim_core::power::{self, Grid, SITE, WORKSHOP};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ServiceState {
+    Reached,
+    Interrupted,
+    Recovering,
+}
+
+impl ServiceState {
+    pub(crate) fn interrupted(self) -> bool {
+        self != Self::Reached
+    }
+}
+
+pub(crate) fn repair(frame: &Frame) -> Option<(usize, &'static str)> {
+    frame.reach_power.workshop_isolated().then_some(())?;
+    (0..frame.poses.len())
+        .find_map(|person| Some((person, frame.reach_power.repair_activity(person)?)))
+}
+
+/// None means this service has no modeled connection to the room.
+fn service_reach(grid: &Grid, key: &str, home: bool, repairing: bool) -> Option<ServiceState> {
+    let feeder = if home { WORKSHOP } else { key };
+    if !power::dependent_room(feeder) {
+        return None;
+    }
+    Some(if grid.room_powered(feeder) {
+        ServiceState::Reached
+    } else if feeder == WORKSHOP && grid.workshop_isolated() && repairing {
+        ServiceState::Recovering
+    } else {
+        ServiceState::Interrupted
+    })
+}
+
+pub(crate) fn room_state(feed: &Feed, room: usize, repairing: bool) -> Option<ServiceState> {
+    service_reach(
+        &feed.view.reach_power,
+        &feed.data.rooms[room].key,
+        feed.view.home_circuit[room],
+        repairing,
+    )
+}
+
+pub(crate) fn room_label(feed: &Feed, room: usize, state: ServiceState) -> &'static str {
+    match state {
+        ServiceState::Reached if feed.view.home_circuit[room] => {
+            feed.view.reach_power.home_service().label()
+        }
+        ServiceState::Reached => feed
+            .view
+            .reach_power
+            .room_service(&feed.data.rooms[room].key)
+            .label(),
+        ServiceState::Interrupted => "Power out",
+        ServiceState::Recovering => "Power out · feeder repair under way",
+    }
+}
 
 pub fn plant(feed: &Feed) -> Option<Vec3> {
     let yard = feed.data.rooms.iter().find(|room| room.key == SITE)?;
@@ -85,47 +149,24 @@ pub fn build(
             &steel,
         );
     }
-    let mut indicators = vec![(base + Vec3::new(-1.65, 3.35, 2.2), None)];
-    let mut cables = Vec::new();
-    for (key, _) in FEEDERS {
-        let Some((j, room)) = feed
-            .data
-            .rooms
-            .iter()
-            .enumerate()
-            .find(|(_, room)| room.key == key)
-        else {
+    for (room, place) in feed.data.rooms.iter().enumerate() {
+        if room_state(&feed, room, false).is_none()
+            || feed.data.rooms[place.parent].building == place.building
+        {
+            continue;
+        }
+        let Some(door) = feed.data.door(room) else {
             continue;
         };
-        let edge = at_ground(
-            &feed,
-            center(room) + (base - center(room)).with_y(0.).normalize() * 20.,
-        );
-        let mut last = base + Vec3::Y * 5.5;
-        let segments = (base.distance(edge) / 62.).ceil() as u32;
-        for step in 1..=segments {
-            let foot = at_ground(&feed, base.lerp(edge, step as f32 / segments as f32));
-            let top = foot + Vec3::Y * 8.;
-            block(foot + Vec3::Y * 4., Vec3::new(0.48, 8., 0.48), &steel);
-            block(top, Vec3::new(2., 0.27, 0.55), &steel);
-            cables.push((last, top));
-            last = top;
-        }
-        block(edge + Vec3::Y * 1.4, Vec3::new(2.2, 2.8, 1.5), &enamel);
-        indicators.push((edge + Vec3::Y * 3.15, Some(j)));
-    }
-    for (from, to) in cables {
-        let midpoint = from.lerp(to, 0.5) - Vec3::Y * 1.35;
-        for (a, b) in [(from, midpoint), (midpoint, to)] {
-            commands.spawn((
-                Mesh3d(cube.clone()),
-                MeshMaterial3d(steel.clone()),
-                Transform::from_translation(a.lerp(b, 0.5))
-                    .with_rotation(Quat::from_rotation_arc(Vec3::Y, (b - a).normalize()))
-                    .with_scale(Vec3::new(0.15, a.distance(b), 0.15)),
-                NotShadowCaster,
-            ));
-        }
+        let at = crate::scene::world(door) + Vec3::Y * 3.5;
+        commands.spawn((
+            Glow::FeederOut(room),
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(outage.clone()),
+            Transform::from_translation(at).with_scale(Vec3::new(1.15, 0.68, 1.15)),
+            Visibility::Hidden,
+            NotShadowCaster,
+        ));
     }
     for (at, cafe) in fridge_pilots {
         commands.spawn((
@@ -137,26 +178,90 @@ pub fn build(
             NotShadowCaster,
         ));
     }
-    for (at, room) in indicators {
-        let size = if room.is_some() { 1.7 } else { 0.85 };
-        let transform = Transform::from_translation(at).with_scale(Vec3::new(size, 0.75, size));
-        if let Some(room) = room {
-            commands.spawn((
-                Glow::FeederOut(room),
-                Mesh3d(cube.clone()),
-                MeshMaterial3d(outage.clone()),
-                transform,
-                Visibility::Hidden,
-                NotShadowCaster,
-            ));
-        }
-        commands.spawn((
-            Glow::GridPilot(room),
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(pilot.clone()),
-            transform,
-            Visibility::Hidden,
-            NotShadowCaster,
-        ));
+    commands.spawn((
+        Glow::GeneratorPilot,
+        Mesh3d(cube),
+        MeshMaterial3d(pilot),
+        Transform::from_translation(base + Vec3::new(-1.65, 3.35, 2.2))
+            .with_scale(Vec3::new(0.85, 0.75, 0.85)),
+        Visibility::Hidden,
+        NotShadowCaster,
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_reach_tracks_outage_repair_and_neighbour() {
+        let mut supplied = sim_core::Sim::reach_power_scene(42, true);
+        let mut outage = sim_core::Sim::reach_power_scene(42, false);
+        supplied.advance(power::SCENE_MINUTE);
+        outage.advance(power::SCENE_MINUTE);
+        assert_eq!(
+            service_reach(&supplied.state().power, WORKSHOP, false, false),
+            Some(ServiceState::Reached)
+        );
+        assert_eq!(
+            service_reach(&outage.state().power, WORKSHOP, false, false),
+            Some(ServiceState::Interrupted)
+        );
+        let (neighbour, hall) = outage
+            .state()
+            .data
+            .rooms
+            .iter()
+            .enumerate()
+            .find(|(_, room)| room.key == "reach-beer-hall")
+            .unwrap();
+        assert_eq!(
+            service_reach(
+                &outage.state().power,
+                &hall.key,
+                outage.on_home_circuit(neighbour),
+                false
+            ),
+            None
+        );
+
+        let mut repaired = sim_core::Sim::reach_repair_scene(42, true);
+        repaired.advance(power::REPAIR_SCENE_MINUTE - 114);
+        let state = repaired.state();
+        let grid = &state.power;
+        let working = state
+            .data
+            .people
+            .iter()
+            .any(|person| grid.repair_activity(person.id).is_some());
+        assert!(working);
+        assert_eq!(
+            service_reach(grid, WORKSHOP, false, working),
+            Some(ServiceState::Recovering)
+        );
+        let (home, place) = state
+            .data
+            .rooms
+            .iter()
+            .enumerate()
+            .find(|(room, place)| {
+                repaired.on_home_circuit(*room)
+                    && state.data.rooms[place.parent].building != place.building
+            })
+            .expect("a Reach home with an exterior entrance");
+        assert_eq!(
+            service_reach(grid, &place.key, repaired.on_home_circuit(home), working),
+            Some(ServiceState::Recovering)
+        );
+        assert_eq!(
+            service_reach(grid, power::CAFE, false, working),
+            Some(ServiceState::Reached)
+        );
+
+        repaired.advance(power::REPAIR_SCENE_MINUTE);
+        assert_eq!(
+            service_reach(&repaired.state().power, WORKSHOP, false, false),
+            Some(ServiceState::Reached)
+        );
     }
 }

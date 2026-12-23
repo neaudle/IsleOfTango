@@ -1030,7 +1030,7 @@ fn main() {
             moment => construction::observe(seed, moment),
         }
     } else if let Some(branch) = arg_after(&given, "--reach-power") {
-        let (sim, minute) = match branch {
+        let (sim, scene_minute) = match branch {
             "supplied" | "outage" => (
                 sim_core::Sim::reach_power_scene(seed, branch == "supplied"),
                 sim_core::power::SCENE_MINUTE,
@@ -1041,7 +1041,12 @@ fn main() {
             ),
             _ => panic!("--reach-power expects supplied, outage, with-part, or without-part"),
         };
-        Feed::from_sim(seed, sim, minute)
+        let opening = if arg_after(&given, "--minute").is_some() {
+            minute.max(sim.state().clock.now)
+        } else {
+            scene_minute
+        };
+        Feed::from_sim(seed, sim, opening)
     } else if let Some(arm) = arg_after(&given, "--capture-lamp-fog") {
         let empty_cabinet = match arm {
             "stocked" => false,

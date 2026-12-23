@@ -2158,15 +2158,16 @@ pub fn panel(
             }
         }
     }
-    if v.span < 650.
+    let feeder_repair = crate::power::repair(f);
+    if v.span < 300.
         && let Some(at) = crate::power::plant(&feed).and_then(|p| project(p + Vec3::Y * 10.))
     {
         let (status, color) = if f.reach_power.supply() == 0 {
             ("Out of fuel", GOLD)
         } else if f.reach_power.workshop_isolated() {
-            ("Café on · Workshop feeder out", GOLD)
-        } else if f.reach_power.supply() < f.reach_power.demand() {
-            ("Low fuel · Café on", GOLD)
+            ("Workshop feeder isolated", GOLD)
+        } else if !f.reach_power.serving() {
+            ("Limited supply", GOLD)
         } else {
             ("Running", MINT)
         };
@@ -2176,6 +2177,14 @@ pub fn panel(
             &format!("{} · {status}", sim_core::power::NAME),
             color,
         );
+        if let Some((worker, activity)) = feeder_repair {
+            label(
+                &painter,
+                at + egui::vec2(0., 17.),
+                &format!("{} · {activity}", d.people[worker].name),
+                C::WHITE,
+            );
+        }
     }
     if !v.quiet_ui && v.span < 125. {
         for ride in &f.road_rides {
@@ -2373,16 +2382,15 @@ pub fn panel(
         }
         if v.span < 300.
             && (v.room == Some(j) || overlays[2])
-            && sim_core::power::dependent_room(&r.key)
+            && let Some(state) = crate::power::room_state(&feed, j, feeder_repair.is_some())
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
-            let service = f.reach_power.room_service(&r.key);
-            let status = service.label();
+            let status = crate::power::room_label(&feed, j, state);
             label(
                 &painter,
                 at,
                 &format!("{} · {status}", r.name),
-                ecosystem::power_tint(service),
+                if state.interrupted() { GOLD } else { MINT },
             );
             if let Some((i, duty)) = f.poses.iter().enumerate().find_map(|(i, a)| {
                 (a.room == j && a.act == sim_core::Act::Work)
@@ -4077,6 +4085,23 @@ if let Some(home) = f.home_appliances.get(d.household_room(j)).and_then(Option::
             }
         }
     }
+}
+let repair = crate::power::repair(f);
+if let Some(state) = crate::power::room_state(feed, j, repair.is_some()) {
+    let status = crate::power::room_label(feed, j, state);
+    ui.colored_label(
+        if state.interrupted() { GOLD } else { MINT },
+        format!("{} · {status}", sim_core::power::NAME),
+    );
+    if state == crate::power::ServiceState::Recovering
+        && let Some((worker, activity)) = repair
+    {
+        ui.label(format!("{} · {activity}", d.people[worker].name));
+    }
+} else if r.key == sim_core::power::SITE
+    && let Some((worker, activity)) = repair
+{
+    ui.label(format!("{} · {activity}", d.people[worker].name));
 }
 observations::power(ui, feed, j);
 feeder_record(ui, v, feed, watch, j);
