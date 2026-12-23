@@ -4242,6 +4242,34 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     (spot(i), None, false)
 }
+/// The uniform scale a resident's figure is drawn at this frame. The free
+/// overview can enlarge small silhouettes; Follow stays literal. `animate`
+/// sizes the figure and its stride from this one value so feet stay planted.
+fn drawn_scale(feed: &Feed, v: &View, cast: Option<&cast::Scales>, i: usize) -> f32 {
+    let (d, a, p) = (&feed.data, &feed.view.poses[i], &feed.data.people[i]);
+    if a.voyage.is_some() || feed.fleet.passenger(i).is_some() {
+        return 1.;
+    }
+    let base = cast
+        .and_then(|c| c.0.get(i).copied().flatten())
+        .unwrap_or_else(|| {
+            if p.machine.is_some() {
+                4.
+            } else if figure::resident_kind(d, p) == figure::FigureKind::Human {
+                1.
+            } else {
+                1.24
+            }
+        });
+    let age = if p.ready_for_floor_play(feed.view.minute) {
+        0.52
+    } else if p.born_at.is_some() {
+        0.45
+    } else {
+        1.
+    };
+    cast::ground_scale(base * age, v.span, p.machine.is_some(), v.follow)
+}
 fn animate(
     feed: Res<Feed>,
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
@@ -4317,24 +4345,16 @@ fn animate(
     walk.1.clear();
     cursors.resize(poses.len(), gait::Cursor::default());
     for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
-        let base = cast
-            .as_ref()
-            .and_then(|c| c.0.get(i).copied().flatten())
-            .unwrap_or_else(|| {
-                let p = &d.people[i];
-                if p.machine.is_some() {
-                    4.
-                } else if figure::resident_kind(d, p) == figure::FigureKind::Human {
-                    1.
-                } else {
-                    1.24
-                }
-            });
+        // Stride follows the size the figure is drawn at, not its literal
+        // size: the overview enlarges silhouettes, and a literal stride under
+        // a 2.5x body cycles the legs 2.5x too often for the ground covered,
+        // so the feet slide back and the figure seems to wade.
+        let drawn = drawn_scale(&feed, &v, cast.as_deref(), i);
         let hip = cast
             .as_ref()
             .and_then(|c| c.1.get(i).copied())
             .unwrap_or(0.7);
-        let mut step = cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, base);
+        let mut step = cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn);
         step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run);
         walk.1.push(step);
     }
@@ -4430,33 +4450,8 @@ fn animate(
             // Breathing.
             _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };
-        // The free overview can enlarge small silhouettes; Follow stays literal.
-        let base = if let Some(modelled) = modelled {
-            modelled
-        } else if p_.machine.is_some() {
-            4.
-        } else if figure::resident_kind(d, p_) == figure::FigureKind::Human {
-            1.
-        } else {
-            1.24
-        };
         let ferry = feed.fleet.passenger(i).is_some();
-        tr.scale = if a.voyage.is_some() || ferry {
-            Vec3::ONE
-        } else {
-            Vec3::splat(cast::ground_scale(
-                base * if p_.ready_for_floor_play(feed.view.minute) {
-                    0.52
-                } else if p_.born_at.is_some() {
-                    0.45
-                } else {
-                    1.
-                },
-                v.span,
-                p_.machine.is_some(),
-                v.follow,
-            ))
-        };
+        tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
         let mut lift = if ferry || salvaging || cast_machine || dragon.is_some() {
             0.

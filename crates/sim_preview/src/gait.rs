@@ -1,7 +1,9 @@
 use bevy::prelude::Vec2;
 
 /// One visual stride, advanced by ground distance rather than simulation
-/// time. No simulation or travel speed is changed.
+/// time. No simulation or travel speed is changed. The stride length scales
+/// with the size the figure is drawn at, so an enlarged overview figure takes
+/// proportionally fewer, longer steps over the same ground.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Cursor {
     previous: Option<Vec2>,
@@ -16,7 +18,8 @@ pub(crate) struct Frame {
 }
 
 impl Cursor {
-    pub fn observe(&mut self, at: Vec2, walking: bool, hip: f32, base_scale: f32) -> Frame {
+    /// `hip` is in model units; `drawn_scale` is the figure's drawn scale.
+    pub fn observe(&mut self, at: Vec2, walking: bool, hip: f32, drawn_scale: f32) -> Frame {
         if !walking {
             self.previous = None;
             self.phase = 0.25;
@@ -26,7 +29,7 @@ impl Cursor {
                 running: false,
             };
         }
-        let cycle = (4.0 * travel(hip) * base_scale).max(0.35);
+        let cycle = (4.0 * travel(hip) * drawn_scale).max(0.35);
         match self.previous.replace(at) {
             Some(last) if at.distance_squared(last) < 10_000.0 => {
                 // At map-fast rates a full cycle can pass between rendered
@@ -124,6 +127,35 @@ mod tests {
         let b = walk.observe(Vec2::X * 0.09, true, hip, 1.);
         assert!((foot_world(0., a) - foot_world(0.09, b)).abs() < 1e-5);
         assert!(b.foot(-1.).1 > b.foot(1.).1);
+    }
+
+    #[test]
+    fn an_enlarged_overview_figure_keeps_its_stance_foot_planted() {
+        // The default overview draws a resident about 2.5x literal size. Its
+        // legs sweep 2.5x more ground per cycle, so it must take 2.5x fewer
+        // cycles over the same path or the feet slide back under it.
+        let (hip, drawn) = (0.84, 2.56);
+        let mut walk = Cursor::default();
+        let foot_world = |at: f32, pose: Frame| at - hip * drawn * pose.foot(1.).0.sin();
+        let a = walk.observe(Vec2::ZERO, true, hip, drawn);
+        let b = walk.observe(Vec2::X * 0.2, true, hip, drawn);
+        assert!((foot_world(0., a) - foot_world(0.2, b)).abs() < 1e-4);
+
+        let cycles = |scale: f32| {
+            let mut walk = Cursor::default();
+            walk.observe(Vec2::ZERO, true, hip, scale);
+            let mut total = 0.;
+            let mut last = 0.25;
+            for i in 1..=100 {
+                let phase = walk
+                    .observe(Vec2::X * i as f32 * 0.05, true, hip, scale)
+                    .phase;
+                total += (phase - last).rem_euclid(1.);
+                last = phase;
+            }
+            total
+        };
+        assert!((cycles(1.) / cycles(drawn) - drawn).abs() < 1e-3);
     }
 
     #[test]
