@@ -154,7 +154,10 @@ pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
-pub use surge::{ApronStatus, RepairChoice, RepairMeetingView, SurgeIncident, SurgeStep};
+pub use surge::{
+    ApronStatus, GangwayDispatch, GangwayDispatchOffer, RepairChoice, RepairMeetingView,
+    SurgeIncident, SurgeStep,
+};
 pub use things::{
     FaultKind, FieldTrip, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord,
 };
@@ -462,6 +465,7 @@ impl Sim {
             // A traveler away on the mainland is held here before any other
             // system can hand them work or company on the island.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_air_trip(i));
+            batch.retain(|&i| !self.continue_gangway_dispatch(i));
             for &i in &batch {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);

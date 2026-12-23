@@ -1394,6 +1394,62 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
             }
         }
     });
+    if let Some(dispatch) = feed
+        .view
+        .gangway_dispatch
+        .as_ref()
+        .filter(|offer| offer.incident == id)
+    {
+        ui.collapsing(
+            format!("Rush survey with {}", d.people[dispatch.pilot].name),
+            |ui| match &dispatch.offer {
+                Ok(offer) => {
+                    let pilot = dispatch.pilot;
+                    if ui.link(format!("Follow {}", d.people[pilot].name)).clicked() {
+                        go = Some(Go::Resident(pilot));
+                    }
+                    let start = feed.view.poses[pilot].room;
+                    let route = std::iter::once(start)
+                        .chain(offer.route.iter().copied())
+                        .map(|room| room_name(d, room))
+                        .collect::<Vec<_>>()
+                        .join(" → ");
+                    ui.label(format!("{route} → flight over the gangway → airstrip"));
+                    ui.label(format!(
+                        "Arrives around {} · survey ready around {} · {} charge units above return reserve",
+                        book::clock(offer.arrival),
+                        book::clock(offer.survey_ready),
+                        offer.margin
+                    ));
+                    if let Some(routine) = &offer.routine {
+                        ui.label(format!("Pauses {routine}"));
+                    }
+                    let error_id = ui.id();
+                    if ui.button("Confirm rush survey").clicked() {
+                        let failed = feed
+                            .input
+                            .try_send(crate::bridge::Cmd::DispatchGangway(id))
+                            .is_err();
+                        ui.memory_mut(|m| m.data.insert_temp(error_id, failed));
+                    }
+                    if ui
+                        .memory(|m| m.data.get_temp::<bool>(error_id))
+                        .unwrap_or(false)
+                    {
+                        ui.weak("The request could not be sent. Try confirming again.");
+                    }
+                }
+                Err(reason) => {
+                    ui.label(*reason);
+                }
+            },
+        );
+    }
+    if let Some((incident, reason)) = feed.view.dispatch_feedback
+        && incident == id
+    {
+        ui.weak(reason);
+    }
     let mut step = |ui: &mut egui::Ui, s: &sim_core::SurgeStep| {
         ui.horizontal_wrapped(|ui| {
             ui.weak(book::clock(s.time));
@@ -1414,7 +1470,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
             }
         });
     };
-    let sections: [(&str, Vec<&sim_core::SurgeStep>, &str); 7] = [
+    let sections: [(&str, Vec<&sim_core::SurgeStep>, &str); 8] = [
         (
             "Warning",
             i.warning().into_iter().collect(),
@@ -1448,7 +1504,20 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
                 "The crew is preparing for the surge."
             },
         ),
-        ("Ferry gangway", i.gangway_steps().collect(), ""),
+        (
+            "Ferry gangway",
+            i.gangway_steps()
+                .filter(|s| !s.kind.starts_with("gangway_rush_"))
+                .collect(),
+            "",
+        ),
+        (
+            "Observer intervention",
+            i.gangway_steps()
+                .filter(|s| s.kind.starts_with("gangway_rush_"))
+                .collect(),
+            "",
+        ),
         (
             "Crates set back",
             i.returned().collect(),

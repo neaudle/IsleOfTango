@@ -201,6 +201,8 @@ struct GangwayDamage {
     survey: Option<GangwaySurvey>,
     #[serde(default)]
     lift: Option<GangwayLift>,
+    #[serde(default)]
+    rush: Option<u64>,
     /// The repair meeting held when the ridge line is down too.
     #[serde(default)]
     meeting: Option<meeting::RepairMeeting>,
@@ -294,6 +296,21 @@ impl SurgeSite {
                 .map(|p| p.id),
         })
     }
+}
+
+/// Current offer for the gangway incident on the observer's card.
+pub struct GangwayDispatch {
+    pub incident: u64,
+    pub pilot: Id,
+    pub offer: Result<GangwayDispatchOffer, &'static str>,
+}
+
+pub struct GangwayDispatchOffer {
+    pub route: Vec<Id>,
+    pub arrival: Minute,
+    pub survey_ready: Minute,
+    pub margin: u64,
+    pub routine: Option<String>,
 }
 
 impl Sim {
@@ -682,6 +699,7 @@ impl Sim {
             request: None,
             survey: None,
             lift: None,
+            rush: None,
             meeting: None,
         });
     }
@@ -1136,6 +1154,192 @@ impl Sim {
         true
     }
 
+    pub fn gangway_dispatch(&self) -> Option<GangwayDispatch> {
+        let pilot = self.surge_site.as_ref()?.survey_pilot?;
+        let damage = self.s.surge.as_ref()?.gangway_damage.as_ref()?;
+        let incident = self
+            .surge_incidents()
+            .rev()
+            .find(|i| i.starts == damage.spell.starts && i.ends == damage.spell.ends)?
+            .id;
+        Some(GangwayDispatch {
+            incident,
+            pilot,
+            offer: if damage.rush.is_some() {
+                Err("Rush survey assigned")
+            } else {
+                self.gangway_dispatch_offer(pilot, false)
+            },
+        })
+    }
+
+    fn gangway_dispatch_offer(
+        &self,
+        i: Id,
+        en_route: bool,
+    ) -> Result<GangwayDispatchOffer, &'static str> {
+        let damage = self.gangway_damage();
+        let a = self.get(i);
+        let p = &self.s.data.people[i];
+        let now = self.s.clock.now;
+        if damage.repair.is_some() || damage.survey.is_some() {
+            return Err("The repair or survey has already started");
+        }
+        if damage.request.is_none() || self.gangway_spare().is_none() {
+            return Err("The crew needs a confirmed repair and a spare pin");
+        }
+        if !self.gangway_survey_safe() {
+            return Err("Conditions are unsafe for a survey flight");
+        }
+        let elapsed = if !en_route && a.end > now {
+            (now - a.start) as i32
+        } else {
+            0
+        };
+        if !p.is_active()
+            || p.machine.is_none()
+            || a.ill_until > now
+            || Self::fatigue_after(a.fatigue, a.act, elapsed) >= 850
+            || a.strain + if a.act == Work { elapsed } else { 0 } >= 350
+        {
+            return Err("Jetty is unfit to fly");
+        }
+        if a.icon_battery.returning || icon_power::docked(a, p.home) {
+            return Err("Jetty is on a charging turn");
+        }
+        if self.air_trip(i).is_some()
+            || self.air_service().is_some_and(|(flight, _)| {
+                flight.disruption() == crate::air_service::AirDisruption::Incident
+            })
+            || self.on_service_run(i)
+            || a.workshop_task.is_some()
+            || a.partner.is_some()
+            || a.seat.is_some()
+            || a.chore_run.is_some()
+            || a.errand.is_some()
+            || !en_route
+                && (a.plan.is_some()
+                    || !matches!(a.act, Work | Wait | Rest)
+                    || a.act == Work && a.room != p.job)
+        {
+            return Err("Jetty is occupied with another activity or assignment");
+        }
+        let route = self.gangway_dispatch_route(i, a.room, p.job)?;
+        self.gangway_dispatch_route(i, p.job, p.home)?;
+        let walk = self.travel_minutes(i, a.room, p.job);
+        let back = self
+            .walk_estimate(i, p.job, p.home)
+            .ok_or("No open route back to the dock")?;
+        if !(360..1140).contains(&(now % 1440)) || now % 1440 + walk + SURVEY_MINUTES >= 1140 {
+            return Err("The survey would miss the operating window");
+        }
+        let cost = icon_power::RESERVE
+            + (walk + back) * icon_power::draw(Travel, false)
+            + SURVEY_MINUTES * icon_power::draw(Work, false);
+        let margin = a
+            .icon_battery
+            .charge
+            .checked_sub(cost)
+            .ok_or("Jetty needs more charge for the survey and return reserve")?;
+        Ok(GangwayDispatchOffer {
+            route,
+            // Preview shows the outbound leg in the first 30% of the sortie.
+            arrival: now + walk + (SURVEY_MINUTES * 3).div_ceil(10),
+            survey_ready: now + walk + SURVEY_MINUTES,
+            margin,
+            routine: (a.act == Work && a.end > now).then(|| p.task.clone()),
+        })
+    }
+
+    fn gangway_dispatch_route(&self, i: Id, from: Id, to: Id) -> Result<Vec<Id>, &'static str> {
+        let path = self
+            .resident_route(i, from, to, None)
+            .map_err(|blocked| blocked.detail())?;
+        for (here, next) in std::iter::once(from)
+            .chain(path.iter().copied())
+            .zip(path.iter().copied())
+        {
+            if let Some(blocked) = self.closure_on(i, here, next) {
+                return Err(blocked.detail());
+            }
+            if self.s.data.ferry_between(here, next).is_some() {
+                return Err("Jetty cannot rush to the strip via a ferry transfer");
+            }
+        }
+        self.planned_route(i, from, to)
+            .ok_or("No permitted ground route")
+    }
+
+    pub fn dispatch_gangway_survey(&mut self, incident: u64) -> Result<u64, &'static str> {
+        let dispatch = self
+            .gangway_dispatch()
+            .filter(|d| d.incident == incident)
+            .ok_or("This gangway incident is no longer open")?;
+        let offer = dispatch.offer?;
+        let i = dispatch.pilot;
+        let damage = self.gangway_damage();
+        let (spell, order) = (damage.spell, damage.request.as_ref().unwrap().event);
+        let detail = offer.routine.map_or_else(
+            || "Observer sends Jetty to survey the broken gangway.".into(),
+            |task| format!("Observer sends Jetty to survey the broken gangway, pausing {task}."),
+        );
+        let event = self.surge_log(i, "gangway_rush_dispatch", None, spell, detail, vec![order]);
+        self.gangway_damage_mut().rush = Some(event);
+        if self.get(i).end > self.s.clock.now {
+            self.account_for_interrupted_chat(i, self.s.clock.now);
+        }
+        self.continue_gangway_dispatch(i);
+        Ok(event)
+    }
+
+    pub(super) fn continue_gangway_dispatch(&mut self, i: Id) -> bool {
+        let Some(site) = &self.surge_site else {
+            return false;
+        };
+        if site.survey_pilot != Some(i) {
+            return false;
+        }
+        let Some(damage) = self
+            .s
+            .surge
+            .as_ref()
+            .and_then(|s| s.gangway_damage.as_ref())
+        else {
+            return false;
+        };
+        let Some(order) = damage.rush else {
+            return false;
+        };
+        let spell = damage.spell;
+        let result = self.gangway_dispatch_offer(i, true);
+        let reason = match result {
+            Err(reason) => reason,
+            Ok(_) if self.get(i).room == self.s.data.people[i].job => {
+                self.gangway_damage_mut().rush = None;
+                self.edit(i).plan = None;
+                self.launch_gangway_survey(i, order);
+                return true;
+            }
+            Ok(_) => {
+                self.walk_surge(i, self.s.data.people[i].job);
+                if self.get(i).end > self.s.clock.now {
+                    return true;
+                }
+                "Jetty could not start the next leg"
+            }
+        };
+        self.gangway_damage_mut().rush = None;
+        self.surge_log(
+            i,
+            "gangway_rush_cancelled",
+            None,
+            spell,
+            format!("Rush survey cancelled. {reason}."),
+            vec![order],
+        );
+        false
+    }
+
     fn consider_gangway_survey(&mut self, i: Id) -> bool {
         let damage = self.gangway_damage();
         let Some(request) = &damage.request else {
@@ -1146,6 +1350,7 @@ impl Sim {
         let now = self.s.clock.now;
         if damage.repair.is_some()
             || damage.survey.is_some()
+            || damage.rush.is_some()
             || self.gangway_spare().is_none()
             || a.room != runway
             || a.fatigue >= 850
@@ -1155,7 +1360,24 @@ impl Sim {
         {
             return false;
         }
-        let (spell, order) = (damage.spell, request.event);
+        let back = self.walk_estimate(i, runway, self.s.data.people[i].home);
+        let flight_cost = SURVEY_MINUTES * icon_power::draw(Work, false);
+        if a.icon_battery.returning
+            || !back.is_some_and(|minutes| {
+                a.icon_battery.charge
+                    >= icon_power::RESERVE + flight_cost + minutes * icon_power::draw(Travel, false)
+            })
+        {
+            return false;
+        }
+        self.launch_gangway_survey(i, request.event);
+        true
+    }
+
+    fn launch_gangway_survey(&mut self, i: Id, order: u64) {
+        let spell = self.gangway_damage().spell;
+        let runway = self.s.data.people[i].job;
+        let now = self.s.clock.now;
         let launch = self.surge_log(
             i,
             "gangway_survey_launch",
@@ -1170,8 +1392,8 @@ impl Sim {
             launch,
         });
         self.start(i, Wait, runway, SURVEY_MINUTES);
+        self.edit(i).icon_battery.charge -= SURVEY_MINUTES * icon_power::draw(Work, false);
         self.edit(i).strain += 90;
-        true
     }
 
     fn gangway_survey_safe(&self) -> bool {
@@ -1240,7 +1462,11 @@ impl Sim {
         let apron = site.apron;
         let event = self.log(
             who,
-            "weather",
+            if kind.starts_with("gangway_rush_") {
+                "operator"
+            } else {
+                "weather"
+            },
             kind,
             None,
             detail.clone(),
@@ -1462,6 +1688,90 @@ impl Sim {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn rush_survey_interrupts_work_and_links_to_the_ferry_reopening() {
+        let mut reopenings = Vec::new();
+        for (rush, low_charge) in [(false, false), (true, false), (true, true)] {
+            let mut sim = Sim::gangway_survey_scene(true);
+            let offer = sim.gangway_dispatch().unwrap();
+            let (pilot, incident) = (offer.pilot, offer.incident);
+            let runway = sim.s.data.people[pilot].job;
+            sim.start(pilot, Work, runway, 90);
+            if low_charge {
+                sim.edit(pilot).icon_battery.charge = icon_power::RESERVE;
+            }
+            let routine_end = sim.get(pilot).end;
+            let intervention = if rush && !low_charge {
+                let offer = sim.gangway_dispatch().unwrap().offer.unwrap();
+                assert_eq!(offer.routine.as_deref(), Some("inspect landing approaches"));
+                let event = sim.dispatch_gangway_survey(incident).unwrap();
+                assert!(sim.dispatch_gangway_survey(incident).is_err());
+                assert_eq!(sim.get(pilot).end, offer.survey_ready);
+                assert_eq!(sim.bay_gangway_survey().map(|(i, _)| i), Some(pilot));
+                Some(event)
+            } else {
+                if low_charge {
+                    assert_eq!(
+                        sim.dispatch_gangway_survey(incident),
+                        Err("Jetty needs more charge for the survey and return reserve")
+                    );
+                }
+                assert_eq!(sim.get(pilot).end, routine_end);
+                None
+            };
+            sim.advance(3430);
+            let story = sim
+                .surge_incidents()
+                .find(|row| row.id == incident)
+                .unwrap();
+            let launch = story.of_kind("gangway_survey_launch").collect::<Vec<_>>();
+            assert!(launch.len() <= 1);
+            assert_eq!(
+                story.of_kind("gangway_rush_dispatch").count(),
+                usize::from(intervention.is_some())
+            );
+            let repair = story.of_kind("gangway_repair").next().unwrap();
+            let reopened = story.of_kind("gangway_reopened").next().unwrap();
+            assert_ne!(reopened.actor, pilot);
+            if let Some(event) = intervention {
+                let launch = sim
+                    .s
+                    .events
+                    .iter()
+                    .find(|row| row.id == launch[0].event)
+                    .unwrap();
+                assert!(launch.parents.contains(&event));
+                let mapped = story.of_kind("gangway_survey_mapped").next().unwrap();
+                let repair = sim
+                    .s
+                    .events
+                    .iter()
+                    .find(|row| row.id == repair.event)
+                    .unwrap();
+                assert!(repair.parents.contains(&mapped.event));
+            }
+            reopenings.push(reopened.time);
+        }
+        assert!(reopenings[1] < reopenings[0], "{reopenings:?}");
+
+        let mut sim = Sim::gangway_survey_scene(true);
+        let dispatch = sim.gangway_dispatch().unwrap();
+        let pilot = dispatch.pilot;
+        let home = sim.s.data.people[pilot].home;
+        let runway = sim.s.data.people[pilot].job;
+        sim.edit(pilot).room = home;
+        sim.start(pilot, Rest, home, 60);
+        let offer = sim.gangway_dispatch().unwrap().offer.unwrap();
+        assert_eq!(offer.route.last(), Some(&runway));
+        sim.dispatch_gangway_survey(dispatch.incident).unwrap();
+        assert_eq!(sim.get(pilot).room, home);
+        assert_eq!(sim.get(pilot).act, Travel);
+        assert!(sim.bay_gangway_survey().is_none());
+        let (state, agents) = sim.snapshot();
+        let sim = Sim::restore(state, agents).unwrap();
+        assert!(sim.gangway_damage().rush.is_some());
+    }
 
     #[test]
     pub(crate) fn jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner() {

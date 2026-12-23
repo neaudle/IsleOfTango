@@ -20,6 +20,7 @@ use std::{
 pub enum Cmd {
     Rate(u32),
     Step,
+    DispatchGangway(u64),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
@@ -162,6 +163,8 @@ fn bay_crate_model(data: &Content, serial: u32, kind: Id, name: &str) -> BayCrat
 }
 
 pub struct Frame {
+    pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
+    pub(crate) dispatch_feedback: Option<(u64, &'static str)>,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
     /// One line per visitor on the island, for the inspector.
     pub(crate) tourists: std::collections::BTreeMap<Id, String>,
@@ -1613,6 +1616,8 @@ impl Frame {
             bay_gangway_worker: s.bay_gangway_worker(),
             bay_gangway_measuring: s.bay_gangway_measuring(),
             bay_gangway_survey: s.bay_gangway_survey(),
+            gangway_dispatch: s.gangway_dispatch(),
+            dispatch_feedback: None,
             bay_gangway_lift: s.bay_gangway_lift(),
             bay_gangway_on_blocks: s.bay_gangway_on_blocks(),
             bay_gangway_jacking: s.bay_gangway_jacking(),
@@ -1856,6 +1861,7 @@ impl Feed {
         let (input, rx) = mpsc::sync_channel(32);
         thread::spawn(move || {
             let mut selected = 0;
+            let mut dispatch_feedback = None;
             let mut speed = 0;
             let mut fraction = 0.;
             let mut last = Instant::now();
@@ -1884,6 +1890,12 @@ impl Feed {
                                     speed = 0;
                                     steps += 1;
                                     fraction = 0.
+                                }
+                                Cmd::DispatchGangway(incident) => {
+                                    dispatch_feedback = sim
+                                        .dispatch_gangway_survey(incident)
+                                        .err()
+                                        .map(|reason| (incident, reason));
                                 }
                                 Cmd::Select(i) => selected = i,
                                 Cmd::Life(i) => tales.life_of = Some(i),
@@ -1924,6 +1936,7 @@ impl Feed {
                     claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
                     f.tales = tales.get(&sim, speed != 0);
+                    f.dispatch_feedback = dispatch_feedback;
                     f.speed = speed;
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };
