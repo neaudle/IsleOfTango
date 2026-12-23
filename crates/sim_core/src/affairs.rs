@@ -654,6 +654,11 @@ pub(crate) mod tests {
         agents: Vec<Agent>,
     }
 
+    /// The month ends at the last step the kernel is read.
+    const END: Minute = 240 * 180;
+    /// Longer than the slowest unmediated cooling-off any resident can need.
+    const OBSERVE: Minute = 11 * DAY;
+
     fn month() -> &'static Month {
         static BASELINE: OnceLock<Month> = OnceLock::new();
         static OLI_CAFE: OnceLock<Month> = OnceLock::new();
@@ -721,33 +726,51 @@ pub(crate) mod tests {
         eprintln!("quietest quarter told {quiet}, chattiest {chatty}");
         assert!(chatty * 2 > quiet * 3, "{chatty} vs {quiet}");
 
+        // Count every quarrel the pair had to settle themselves. One that was
+        // never made up held out at least until the month ended, so it counts
+        // at that length instead of silently leaving the slower group: only
+        // counting finished amends hid the pairs that held out longest. Only
+        // quarrels with time left for even the slowest cooling-off are used.
         let mut calm = vec![];
         let mut stubborn = vec![];
-        for e in &m.events {
-            if let Payload::Amends {
-                days,
-                mediator: None,
-                ..
-            } = e.payload
-            {
-                let c = (people[e.actor].community + people[e.peer.unwrap()].community) / 2;
-                if c >= 65 {
-                    calm.push(days)
-                } else if c < 55 {
-                    stubborn.push(days)
-                }
+        let (mut calm_open, mut stubborn_open) = (0, 0);
+        for q in quarrels(m).into_iter().filter(|q| q.time + OBSERVE <= END) {
+            let amends = m.events.iter().find_map(|e| match e.payload {
+                Payload::Amends {
+                    quarrel,
+                    days,
+                    mediator,
+                } if quarrel == q.id => Some((days, mediator)),
+                _ => None,
+            });
+            let days = match amends {
+                Some((_, Some(_))) => continue,
+                Some((days, None)) => days,
+                None => (END - q.time) / DAY,
+            };
+            let c = (people[q.actor].community + people[q.peer.unwrap()].community) / 2;
+            if c >= 65 {
+                calm.push(days);
+                calm_open += usize::from(amends.is_none());
+            } else if c < 55 {
+                stubborn.push(days);
+                stubborn_open += usize::from(amends.is_none());
             }
         }
         let mean = |v: &[u64]| v.iter().sum::<u64>() as f64 / v.len().max(1) as f64;
         eprintln!(
-            "days to make up: community-minded {:.1} (n={}), others {:.1} (n={})",
+            "days held out: community-minded {:.1} (n={}, {calm_open} still open), \
+             others {:.1} (n={}, {stubborn_open} still open)",
             mean(&calm),
             calm.len(),
             mean(&stubborn),
             stubborn.len()
         );
-        assert!(calm.len() >= 3 && stubborn.len() >= 3);
-        assert!(mean(&calm) < mean(&stubborn));
+        assert!(
+            calm.len() >= 3 && stubborn.len() >= 3,
+            "{calm:?} vs {stubborn:?}"
+        );
+        assert!(mean(&calm) < mean(&stubborn), "{calm:?} vs {stubborn:?}");
     }
 
     /// Criteria 2 and 4: a quarrel is remembered. Until one of the two is

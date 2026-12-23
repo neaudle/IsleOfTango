@@ -738,11 +738,38 @@ fn recharge_tracks_elapsed_rain_and_limits_pumping() {
     assert!(supply.iter().min() < supply.iter().max());
     let initial = sim.s.resources[id].source;
     sim.advance(30 * 1440);
-    let r = &sim.s.data.resources[id];
-    assert_eq!(
-        sim.s.resources[id].source + sim.s.stats.harvested[id],
-        initial + supply.iter().sum::<usize>()
+    let pumped = sim.s.stats.harvested[id];
+    let rained = supply.iter().sum::<usize>();
+    assert_eq!(sim.s.resources[id].source + pumped, initial + rained);
+    eprintln!(
+        "spring month: {pumped} kg pumped against {rained} kg of recharge, {} kg left",
+        sim.s.resources[id].source
     );
-    assert!(sim.s.resources[id].source < r.renew);
+    // In an ordinary month the island pumps more than the rain puts back, so
+    // the spring is being drawn down.
+    assert!(pumped > rained, "{pumped} kg pumped, {rained} kg recharged");
+    assert!(sim.s.resources[id].stored > 0);
+
+    // Once the spring is nearly drawn down, the rain is what limits pumping:
+    // nobody pumps what is not there, and the spring sits below a day's
+    // recharge. Read it daily, since one full store pauses pumping.
+    let r = &sim.s.data.resources[id];
+    let low = 2 * r.renew;
+    sim.s.resources[id].source = low;
+    let before = sim.s.stats.harvested[id];
+    let site = &sim.s.data.landmarks[r.site];
+    let rained: usize = (31..=45)
+        .map(|day| sim.drainage.renewal(5, day, r, site))
+        .sum();
+    let renew = r.renew;
+    let mut lowest = usize::MAX;
+    for day in 31..=45 {
+        sim.advance(day * 1440);
+        lowest = lowest.min(sim.s.resources[id].source);
+    }
+    let pumped = sim.s.stats.harvested[id] - before;
+    assert_eq!(sim.s.resources[id].source + pumped, low + rained);
+    eprintln!("drawn-down spring: lowest {lowest} kg, {pumped} kg pumped of {rained} kg");
+    assert!(lowest < renew, "the spring never ran down to its recharge");
     assert!(sim.s.resources[id].stored > 0);
 }

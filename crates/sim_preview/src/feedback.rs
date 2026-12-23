@@ -687,11 +687,32 @@ mod tests {
             shown,
             "a paused frame stays put"
         );
-        watch.next_story();
-        watch.direct(31., 1., &feed, &mut v);
-        let next = watch.on_air(&feed).expect("another live subject");
-        assert_ne!(shown["target"], next["target"]);
-        assert!(v.zoom < 30., "frame the person, not the block");
+        // The tour moves on to other live subjects; the next one that is a
+        // resident on foot is framed close, not at block scale. Boat and place
+        // stories in between are framed by their own deck or site.
+        let mut seen = vec![];
+        let next = (0..8)
+            .find_map(|k| {
+                watch.next_story();
+                watch.direct(31. + k as f64, 1., &feed, &mut v);
+                let next = watch.on_air(&feed).expect("another live subject");
+                assert_ne!(shown["target"], next["target"]);
+                let on_foot = next["target"]
+                    .as_str()
+                    .and_then(|t| t.strip_prefix("resident:"))
+                    .and_then(|i| i.parse::<usize>().ok())
+                    .is_some_and(|i| {
+                        feed.view.poses[i].voyage.is_none() && feed.fleet.passenger(i).is_none()
+                    });
+                seen.push(next["target"].clone());
+                on_foot.then_some(next)
+            })
+            .unwrap_or_else(|| panic!("no resident story on foot among {seen:?}"));
+        assert!(
+            v.zoom < 30.,
+            "frame the person, not the block: {next} at {}",
+            v.zoom
+        );
         assert!(watch.stay(&mut v, &feed));
         assert!(!watch.auto);
         if v.follow {
