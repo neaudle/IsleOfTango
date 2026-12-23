@@ -311,7 +311,7 @@ impl Sim {
         }
         // The supply dropped on the way home: a pot already started stays
         // in the task for when the stove is live again.
-        if chore.kind == "cook" && !self.stove_live(here) {
+        if chore.uses_stove() && !self.stove_live(here) {
             return self.fail_chore(i, k, "the stove has no power", None);
         }
         // Taking up what was broken off.
@@ -751,6 +751,11 @@ impl Sim {
         let who = self.s.data.people[i].name.clone();
         let mut result = chore.line.clone();
         let mut made_meal = false;
+        let (cooking, unattended) = if chore.uses_stove() {
+            Self::cooking_result(&task, now)
+        } else {
+            (Cooking::Even, 0)
+        };
         match chore.kind.as_str() {
             "clear-gutter" => {
                 let gutter = &mut self.s.upkeep.entry(here).or_default().gutter;
@@ -758,7 +763,6 @@ impl Sim {
                 gutter.report = None;
             }
             "cook" => {
-                let (cooking, unattended) = Self::cooking_result(&task, now);
                 if chore.key == BERRY_RYE_RECIPE {
                     made_meal = self.settle_berry_rye(i, &task, cooking, &mut result);
                 } else {
@@ -886,7 +890,6 @@ impl Sim {
         });
         let done = self.log_chore(i, k, ChoreStage::Done, task.done, with, told.clone());
         if made_meal {
-            let (cooking, unattended) = Self::cooking_result(&task, now);
             let items: Vec<Id> = chore.produces.iter().map(|c| c.item_id).collect();
             self.mark_batch(
                 home,

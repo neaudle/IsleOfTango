@@ -3,6 +3,7 @@ name = "Toss a green salad"
 verb = "tossing a green salad"
 line = "tossed two bowls of green salad from the cut greens"
 kind = "cook"
+cold_prep = true
 venue = "home"
 minutes = 15
 domain = "craft"

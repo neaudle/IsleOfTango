@@ -9,9 +9,9 @@ impl Sim {
         let mut sim = Self::hydroponic_home(seed)?;
         sim.s.beds[0].grow_minutes = 720;
         sim.s.beds[0].dose_minutes = 2 * 1440;
-        // The staged snapshots must keep the ripe crop in place until the assigned cut.
+        // Keep the crop and the cut greens available for the staged chores.
         for chore in &mut sim.s.data.chores {
-            if chore.kind == "tend" {
+            if chore.kind == "tend" || chore.key == "toss-a-green-salad" {
                 chore.assigned_only = true;
             }
         }

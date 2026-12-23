@@ -254,7 +254,7 @@ impl Sim {
                 || a.end <= now
                 || !a
                     .chore_run
-                    .is_some_and(|k| self.s.data.chores[k].kind == "cook")
+                    .is_some_and(|k| self.s.data.chores[k].uses_stove())
                 || self.stove_live(a.room)
             {
                 continue;

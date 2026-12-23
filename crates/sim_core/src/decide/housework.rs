@@ -30,9 +30,10 @@ impl Sim {
         let local = data.district(a.room);
         // A broken-off chore is taken up again while it is fresh.
         if let Some(t) = &a.task {
-            let kind = data.chores[t.chore].kind.as_str();
+            let chore = &data.chores[t.chore];
+            let kind = chore.kind.as_str();
             if (kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
-                && (kind != "cook" || self.stove_live(t.room))
+                && (!chore.uses_stove() || self.stove_live(t.room))
                 && (kind != "tend" || self.bed_work_at(i, t.room).is_some())
                 && (!crate::building_care::is_care(kind) || self.care_wanted(i, kind))
                 && now < t.started + STALE
@@ -154,7 +155,7 @@ impl Sim {
                     // the feeder cannot supply; the counter feeds them.
                     if wanted == 0
                         || self.stove_dripping(home)
-                        || !self.stove_live(home)
+                        || (c.uses_stove() && !self.stove_live(home))
                         || up.dishes >= 12
                         || !self.can_supply(home, c)
                         || (!substitute

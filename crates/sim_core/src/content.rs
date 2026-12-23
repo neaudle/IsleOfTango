@@ -312,6 +312,9 @@ pub struct Chore {
     /// pottering kinds `straighten` and `keepsake` (`chores/pottering.rs`),
     /// and `tend` (a grow bed, `greenhouse.rs`).
     pub kind: String,
+    /// A meal prepared without using the stove.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cold_prep: bool,
     /// `home`, `shop` (the settlement's reserve counter room), `neighbour`
     /// (the doorstep of another household) or `bed` (a grow bed's room,
     /// `greenhouse.rs`).
@@ -358,6 +361,10 @@ pub struct Chore {
     pub venue_room: Vec<Id>,
 }
 impl Chore {
+    pub(crate) fn uses_stove(&self) -> bool {
+        self.kind == "cook" && !self.cold_prep
+    }
+
     fn one() -> i32 {
         1
     }

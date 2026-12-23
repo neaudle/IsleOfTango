@@ -185,7 +185,9 @@ pub fn plate_story(data: &Content, eater: Id, plate: &Plate) -> PlateStory {
     };
     let cook = &data.people[batch.cook].name;
     let chore = &data.chores[batch.chore];
-    let verb = if baked(data, plate.item) {
+    let verb = if chore.cold_prep {
+        "prepared"
+    } else if baked(data, plate.item) {
         "baked"
     } else {
         "cooked"
@@ -195,21 +197,27 @@ pub fn plate_story(data: &Content, eater: Id, plate: &Plate) -> PlateStory {
         Cooking::Browned => format!("{dish} {cook} {verb} · browned while {cook} was away"),
         Cooking::Scorched => format!("{dish} {cook} {verb} · scorched while {cook} was away"),
     };
-    let mut making = vec![match batch.helper {
-        Some(h) => format!(
-            "{cook} {verb} it with {} helping, put on {}",
-            data.people[h].name,
-            clock(batch.started)
-        ),
-        None => format!("{cook} {verb} it, put on {}", clock(batch.started)),
+    let mut making = vec![if chore.cold_prep {
+        format!("{cook} prepared it at {}", clock(batch.started))
+    } else {
+        match batch.helper {
+            Some(h) => format!(
+                "{cook} {verb} it with {} helping, put on {}",
+                data.people[h].name,
+                clock(batch.started)
+            ),
+            None => format!("{cook} {verb} it, put on {}", clock(batch.started)),
+        }
     }];
-    making.push(match batch.cooking {
-        Cooking::Even => "It cooked straight through with the cook at the stove.".into(),
-        _ => format!(
-            "It sat on the stove {} minutes while {cook} was pulled away.",
-            batch.unattended
-        ),
-    });
+    if !chore.cold_prep {
+        making.push(match batch.cooking {
+            Cooking::Even => "It cooked straight through with the cook at the stove.".into(),
+            _ => format!(
+                "It sat on the stove {} minutes while {cook} was pulled away.",
+                batch.unattended
+            ),
+        });
+    }
     let used: Vec<String> = chore
         .consumes
         .iter()
