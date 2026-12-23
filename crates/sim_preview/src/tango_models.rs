@@ -117,6 +117,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         WEATHER,
         TIDE,
         RELAY_PUMP,
+        SHOP,
     ]
     .iter()
     .flat_map(|batch| batch.iter())
@@ -298,6 +299,12 @@ const RELAY_PUMP: Batch = &[(
     [0.79, 1.48, 0.62],
 )];
 
+/// The empty slatted produce crate for a shop stall out front,
+/// scripts/blender-stall-crate.py: width x height x depth of the stall crate
+/// footprint in `storefront.rs`, origin under the floor centre on the skids,
+/// stencilled front facing +Z, handholds at both X ends.
+const SHOP: Batch = &[("shop/stall_crate_empty.glb", [0.62, 0.3, 0.64])];
+
 #[test]
 fn tango_models_home() {
     check(HOME);
@@ -435,6 +442,11 @@ fn tango_models_smokehouse() {
 #[test]
 fn tango_models_weather() {
     check_within(WEATHER, 1250);
+}
+
+#[test]
+fn tango_models_shop() {
+    check(SHOP);
 }
 
 #[test]
