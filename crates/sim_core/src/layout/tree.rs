@@ -315,12 +315,12 @@ mod tests {
 
     #[test]
     fn the_shipped_tree_assembles() {
-        let table = assemble(FILES).unwrap();
+        let content = crate::Content::parse(village_toml()).expect("shipped content resolves");
         assert_eq!(
-            table["people"].as_array().unwrap().len(),
+            content.people.len(),
             crate::VILLAGE,
             "Update the curated roster size when adding or removing authored residents."
         );
-        assert!(table["rooms"].as_array().unwrap().len() >= 66);
+        assert!(content.rooms.len() >= 66);
     }
 }
