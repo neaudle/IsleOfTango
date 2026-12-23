@@ -472,3 +472,21 @@ impl Provider for Chores {
         }
     }
 }
+
+/// A resident uses the wash house during the time left by their shift.
+pub(super) struct Laundry(pub(super) &'static str);
+
+impl Provider for Laundry {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if !cx.bedtime
+            && cx.p.machine.is_none()
+            && let Some((room, score)) = sim.laundry_offer(cx.i, self.0)
+        {
+            out.add(Need::Order, Personal, room, score, None);
+        }
+    }
+}

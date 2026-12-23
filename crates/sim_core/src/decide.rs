@@ -176,6 +176,8 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Haulage,
     &Repose,
     &Bathhouse,
+    &housework::Laundry(wash_house::laundry::WASH),
+    &housework::Laundry(wash_house::laundry::COLLECT),
     &Copper,
     &WashWater(wash_house::water::FETCH),
     &WashWater(wash_house::water::DELIVER),

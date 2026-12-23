@@ -380,6 +380,7 @@ impl Sim {
             let deadline = end
                 .min(self.thermal_deadline())
                 .min(larder_tick)
+                .min(self.laundry_deadline())
                 .min(midnight)
                 .min(surge_tick)
                 .min(stall)
@@ -396,6 +397,7 @@ impl Sim {
                     .min(self.field_deadline())
                     .min(self.range_deadline()),
             );
+            self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
             self.settle_refrigeration(previous);
             if self.s.clock.now == air_tick {

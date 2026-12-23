@@ -450,7 +450,8 @@ impl Sim {
 
     /// Whether a station order or workshop commission has reserved this object.
     pub fn spoken_for(&self, serial: u32) -> bool {
-        self.part_claimant(serial).is_some()
+        self.garment_in_laundry(serial)
+            || self.part_claimant(serial).is_some()
             || self
                 .things
                 .index

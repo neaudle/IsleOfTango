@@ -2549,6 +2549,26 @@ pub fn panel(
             };
             label(&painter, at, "Kittiwake wash house", MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, ink);
+            if v.span <= 220.
+                && let Some(load) = f.laundry.first()
+            {
+                let stage = if f.minute < load.washed_at {
+                    "washing a coat"
+                } else if f.minute >= load.dry_at {
+                    "clean coat ready to collect"
+                } else if load.sheltered {
+                    "clean coat drying under cover"
+                } else {
+                    "clean coat out to dry"
+                };
+                label(
+                    &painter,
+                    at + egui::vec2(0., 57.),
+                    &format!("{} · {stage}", name(load.owner)),
+                    MINT,
+                );
+            }
+
             if let Some(water) = water.filter(|_| v.span <= 220.) {
                 let supply = if water.carrying {
                     format!(

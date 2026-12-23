@@ -425,7 +425,7 @@ impl Sim {
         }
     }
 
-    fn wardrobe_at_home(&self, i: Id) -> impl Iterator<Item = u32> + '_ {
+    pub(super) fn wardrobe_at_home(&self, i: Id) -> impl Iterator<Item = u32> + '_ {
         let home = self.s.data.people[i].home;
         [
             Some(Place::Room(home)),

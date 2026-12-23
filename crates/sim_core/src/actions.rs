@@ -202,6 +202,7 @@ impl Sim {
         if act == Personal && wet && d >= 30 {
             self.observe_yard_shelter_shortfall(i, to);
         }
+        self.soil_clothes(i, act, start, rain);
         self.stow_umbrella(i, to);
         self.finish_gangway_task(i);
         if act == Travel {
@@ -834,6 +835,7 @@ impl Sim {
             );
         }
         self.note_wash_postponement(i, &plan);
+        self.note_laundry_shortage(i);
         self.begin_lost_thanks(i, &plan);
         if plan.act != Fetch {
             // A load promised for a deferred job is only promised while the
@@ -1087,6 +1089,7 @@ impl Sim {
                 self.note_ferry_bypass(i, to, self.paced_minutes(i, d));
             }
             let refueling = ride.is_some_and(|(slot, _)| self.wants_road_fuel(slot, next));
+            self.pack_laundry(i, &plan);
             self.edit(i).plan = Some(plan);
             self.start_action(
                 i,
@@ -1156,7 +1159,8 @@ impl Sim {
         {
             return;
         }
-        if self.start_construction_shift(i, &plan)
+        if self.arrive_for_laundry(i, &plan)
+            || self.start_construction_shift(i, &plan)
             || self.arrive_for_wash_water(i, &plan)
             || self.start_cart_step(i, &plan)
             || self.resume_refit(i, &plan)

@@ -296,6 +296,8 @@ pub struct Frame {
     pub kittiwake_outlook_post: Option<(Id, sim_core::Minute)>,
     pub kittiwake_crossing: sim_core::Availability,
     /// Kittiwake's wash house: the copper, the tubs and the bench.
+    pub laundry: Vec<sim_core::wash_house::Laundry>,
+    pub garment_soil: std::collections::BTreeMap<u32, sim_core::wash_house::Soil>,
     pub wash_house: Option<sim_core::wash_house::WashHouseView>,
     pub feuds: Vec<Id>,
     /// The island chronicle, grouped by season, week and day. Shared, and
@@ -1614,6 +1616,15 @@ impl Frame {
                 .map_or(sim_core::Availability::Unknown, |(id, room)| {
                     s.ferry_availability(id, room.parent)
                 }),
+            laundry: s.laundry().collect(),
+            garment_soil: s
+                .things()
+                .iter()
+                .filter_map(|thing| {
+                    let soil = s.garment_soil(thing.serial);
+                    (soil.dirt > 0 || soil.odour > 0).then_some((thing.serial, soil))
+                })
+                .collect(),
             wash_house: s.wash_house_view(),
             storm: {
                 let now = s.state().clock.now;

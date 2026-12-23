@@ -1277,6 +1277,7 @@ fn main() {
         .add_plugins(asset_watch::AssetWatchPlugin)
         .add_systems(Startup, air_service::build)
         .add_systems(Update, air_service::update)
+        .add_systems(Update, scene::show_laundry.after(animate))
         .add_systems(
             Startup,
             (

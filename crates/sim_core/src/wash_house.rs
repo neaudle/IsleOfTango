@@ -10,6 +10,8 @@
 
 use super::*;
 
+pub(crate) mod laundry;
+pub use laundry::{Laundry, Soil};
 pub(crate) mod water;
 use water::COPPER_DRAW;
 
@@ -55,6 +57,14 @@ pub struct WashHouse {
     water: water::Water,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     postponed: Vec<Id>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    soil: BTreeMap<u32, laundry::Soil>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    laundry: BTreeMap<Id, laundry::Laundry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    laundry_postponed: BTreeMap<Id, u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    personal_odour: BTreeMap<Id, u8>,
 }
 
 impl WashHouse {
@@ -63,6 +73,11 @@ impl WashHouse {
     }
     pub(super) fn valid(&self, residents: usize) -> bool {
         self.water.valid()
+            && self
+                .laundry
+                .iter()
+                .all(|(&i, load)| i < residents && load.owner == i && load.washed_at < load.dry_at)
+            && self.personal_odour.keys().all(|&i| i < residents)
             && self.lit.is_none_or(|(_, i)| i < residents)
             && self
                 .bathed
@@ -422,6 +437,7 @@ impl Sim {
             );
         } else if act == Rest && provider == BATH {
             self.wash_discharge();
+            self.s.wash_house.personal_odour.remove(&i);
             let job = self.s.data.people[i].job;
             let from = if job < self.s.data.rooms.len() {
                 format!(" after the {}", self.s.data.rooms[job].name.to_lowercase())

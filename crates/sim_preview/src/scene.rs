@@ -2066,6 +2066,7 @@ pub fn spawn_residents(
     };
     let use_cast = crate::cast::enabled();
     let patch = mat(0xe6bd80);
+    let soil = mat(0x6d5842);
     let worn_cuts: Vec<_> = WORN_CUTS
         .iter()
         .map(|&(key, cloth, trim, widen, drop, hang)| {
@@ -2126,6 +2127,7 @@ pub fn spawn_residents(
                         cloth,
                         trim,
                         &patch,
+                        &soil,
                         *key,
                     ));
                 }
@@ -2576,6 +2578,7 @@ pub fn spawn_residents(
                                 cloth,
                                 trim,
                                 &patch,
+                                &soil,
                                 *key,
                             ));
                         }
@@ -3778,6 +3781,7 @@ pub struct CoatDetail(RainGear, CoatMark);
 enum CoatMark {
     Frayed,
     Patch,
+    Soil,
 }
 
 fn parka(
@@ -3789,12 +3793,14 @@ fn parka(
     cloth: &Handle<StandardMaterial>,
     binding: &Handle<StandardMaterial>,
     patch: &Handle<StandardMaterial>,
+    soil: &Handle<StandardMaterial>,
     key: &'static str,
 ) -> impl Bundle {
     let mesh = mesh.clone();
     let cloth = cloth.clone();
     let binding = binding.clone();
     let patch = patch.clone();
+    let soil = soil.clone();
     let gear = || RainGear(sim_core::Place::Worn(id), key);
     (
         gear(),
@@ -3828,12 +3834,23 @@ fn parka(
             ),
             (
                 CoatDetail(gear(), CoatMark::Patch),
-                Mesh3d(mesh),
+                Mesh3d(mesh.clone()),
                 MeshMaterial3d(patch),
                 Visibility::Hidden,
                 Transform::from_xyz(width * 0.27, -width * 0.20 * hang, width * 0.16)
                     .with_rotation(Quat::from_rotation_z(-0.18))
                     .with_scale(Vec3::new(width * 0.28, width * 0.24, width * 0.04)),
+            ),
+            (
+                CoatDetail(gear(), CoatMark::Soil),
+                Mesh3d(mesh),
+                MeshMaterial3d(soil),
+                Visibility::Hidden,
+                Transform::from_xyz(0., -width * 0.40 * hang, width * 0.01).with_scale(Vec3::new(
+                    width * 1.005,
+                    width * 0.12,
+                    width * 0.65
+                )),
             ),
         ],
     )
@@ -3931,7 +3948,95 @@ pub fn show_rain_gear(
         let shown = at(&detail.0).is_some_and(|(item, coat)| match detail.1 {
             CoatMark::Frayed => sim_core::garment_worn(coat.left, feed.data.items[item].uses),
             CoatMark::Patch => coat.garment_mended,
+            CoatMark::Soil => feed
+                .view
+                .garment_soil
+                .get(&coat.serial)
+                .is_some_and(|soil| soil.dirt >= 24),
         });
         visibility.set_if_neq(visibility_for(shown));
+    }
+}
+
+#[derive(Component)]
+pub(crate) struct LaundryCoat(u32);
+
+/// Reuse the coat-rail geometry while a garment is off its owner.
+pub(crate) fn show_laundry(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    meshes: Res<ResidentMeshes>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut palette: Local<HashMap<u32, Handle<StandardMaterial>>>,
+    mut coats: Query<(Entity, &LaundryCoat, &mut Transform)>,
+) {
+    let Some(wash) = feed.view.wash_house else {
+        return;
+    };
+    let room = &feed.data.rooms[wash.room];
+    let q = facing(&feed.data, wash.room);
+    let mut displayed = std::collections::BTreeSet::new();
+    let pose = |slot: usize, load: &sim_core::wash_house::Laundry| {
+        let x = slot as f32 * 0.72 - room.width as f32 * 0.2;
+        let (local, tilt) = if feed.view.minute < load.washed_at {
+            (
+                Vec3::new(-room.width as f32 * 0.22, 1.1, -room.depth as f32 * 0.12),
+                1.15,
+            )
+        } else if load.sheltered {
+            (Vec3::new(x, 1.5, -room.depth as f32 * 0.5 + 1.), 0.)
+        } else {
+            (Vec3::new(x, 1.5, -room.depth as f32 * 0.5 - 1.3), 0.)
+        };
+        Transform::from_translation(center(room) + q * (local + Vec3::Y * interior::FLOOR))
+            .with_rotation(q * Quat::from_rotation_x(tilt))
+            .with_scale(Vec3::new(0.55, 0.9, 0.16))
+    };
+    for (entity, coat, mut transform) in &mut coats {
+        if let Some((slot, load)) = feed
+            .view
+            .laundry
+            .iter()
+            .enumerate()
+            .find(|(_, load)| load.serial == coat.0)
+        {
+            *transform = pose(slot, load);
+            displayed.insert(coat.0);
+        } else {
+            commands.entity(entity).despawn();
+        }
+    }
+    for (slot, load) in feed.view.laundry.iter().enumerate() {
+        if displayed.contains(&load.serial) {
+            continue;
+        }
+        let Some(item) = feed
+            .view
+            .storied_objects
+            .iter()
+            .find(|coat| coat.serial == load.serial)
+            .and_then(|coat| coat.item)
+        else {
+            continue;
+        };
+        let Some(&(_, tint, ..)) = WORN_CUTS
+            .iter()
+            .find(|cut| cut.0 == feed.data.items[item].key)
+        else {
+            continue;
+        };
+        let material = palette.entry(tint).or_insert_with(|| {
+            materials.add(StandardMaterial {
+                base_color: color(tint),
+                perceptual_roughness: 0.87,
+                ..default()
+            })
+        });
+        commands.spawn((
+            LaundryCoat(load.serial),
+            Mesh3d(meshes.cube.clone()),
+            MeshMaterial3d(material.clone()),
+            pose(slot, load),
+        ));
     }
 }

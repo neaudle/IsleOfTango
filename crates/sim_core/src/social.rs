@@ -22,7 +22,8 @@ impl Sim {
         if self.family_care(j).is_some() || self.visitor_story_place(j).is_some() {
             return false;
         }
-        !self.on_field(j)
+        !self.washing_clothes(j)
+            && !self.on_field(j)
             && exercise::active(a).is_none()
             && !self
                 .table_game()
@@ -127,6 +128,25 @@ impl Sim {
                 stack.order
             )
         });
+        if accepts && !amending && self.notices_laundry_odour(j, i, room) {
+            self.log(
+                j,
+                "social",
+                "quiet word about washing",
+                Some(i),
+                format!(
+                    "{} quietly suggested to {} that it might be time for a wash.",
+                    self.name(j),
+                    self.name(i)
+                ),
+                Payload::Exchange {
+                    intent: "suggested a wash".into(),
+                    aid: None,
+                    trust_delta: None,
+                },
+                vec![],
+            );
+        }
         if !accepts {
             self.s.stats.declined += 1;
             if helping {
