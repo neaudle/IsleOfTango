@@ -579,6 +579,17 @@ fn tango_models_hot_springs_pools() {
             Some(roots),
             "{asset}: Preview scene {scene}"
         );
+        // Bevy's glTF loader (gltf-json 1.4) rejects a scene with no `nodes`
+        // list, so the whole file loads as a pink placeholder. Blender writes
+        // stray empty scenes that way; scripts/glb-trim-scenes.py fixes them.
+        if asset == path {
+            for (i, s) in json["scenes"].as_array().into_iter().flatten().enumerate() {
+                assert!(
+                    s["nodes"].is_array(),
+                    "{asset}: scene {i} has no nodes list"
+                );
+            }
+        }
     }
     let glb = read(path);
     assert!(

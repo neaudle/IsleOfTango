@@ -4,7 +4,10 @@ spill channel, entry steps, dry approach and a sod-roofed changing shelter.
 Run from BlenderMCP with OUT set to the target directory, or use:
 blender -b --factory-startup -P scripts/blender-hot-springs-pools.py -- OUTPUT_DIRECTORY
 
-It writes hot_springs/pools.glb under OUTPUT_DIRECTORY. Everything is built
+It writes hot_springs/pools.glb under OUTPUT_DIRECTORY. Then run
+python scripts/glb-trim-scenes.py OUTPUT_DIRECTORY/hot_springs/pools.glb
+so Preview finds the set at scene index 1 (`hot_springs::SPRINGS_SCENE`) and
+no scene lacks a `nodes` list, which Bevy's glTF loader rejects. Everything is built
 from primitives here: no imported, generated, paid or textured parts.
 
 Footprint (glTF/Bevy axes, metres, Y up) is the one `src/hot_springs.rs` draws
@@ -450,6 +453,7 @@ def build(out):
             filepath=str(target),
             export_format="GLB",
             use_selection=True,
+            use_active_scene=True,
             export_yup=True,
             export_apply=True,
             export_materials="EXPORT",
