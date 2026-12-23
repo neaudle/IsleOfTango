@@ -2,8 +2,8 @@
 //! table, found by someone else and brought back to them.
 //!
 //! The owner sets the thing down at a counter's table while they eat; the
-//! residents in the room see them do it. If one of those is still in the room
-//! when the owner gets up, they call out and the owner takes it with them.
+//! residents in the room see them do it. A witness who is still at a
+//! neighbouring table when the owner leaves can call out to remind them.
 //! Otherwise it is left lying there, and nobody - not even the owner - knows
 //! where it is (the thing's `handler` is cleared). The next resident with a
 //! hand free who stops in that room picks it up. The finder does not read the
@@ -458,7 +458,7 @@ impl Sim {
         let seen: Vec<Id> = self.present[room]
             .iter()
             .copied()
-            .filter(|&j| j != i && self.s.data.people[j].machine.is_none())
+            .filter(|&j| j != i && self.can_see_table(j))
             .collect();
         if seen.is_empty() {
             return;
@@ -498,9 +498,17 @@ impl Sim {
         self.log_lost(i, None, FindMoment::SetDown, note, custody);
     }
 
-    /// The owner is getting up from the table. Someone who saw the thing set
-    /// down and is still here calls out; otherwise it stays behind, and with
-    /// it goes any knowledge of where it is.
+    // Travellers remain in their origin's occupancy set until
+    // arrival. They cannot see a table in the room they have already left.
+    fn can_see_table(&self, i: Id) -> bool {
+        let a = self.get(i);
+        self.s.data.people[i].machine.is_none()
+            && a.act != Sleep
+            && (a.act != Travel || a.room == a.target)
+    }
+
+    /// The owner is leaving. A witness still at the tables can call out.
+    /// Otherwise the thing stays behind and its handler is cleared.
     pub(super) fn leaving_table(&mut self, i: Id, room: Id) {
         let Some(f) = self.s.lost.open.clone() else {
             return;
@@ -511,11 +519,11 @@ impl Sim {
         if self.thing(f.thing).map(|r| r.place) != Some(Place::Room(room)) {
             return self.close_lost(FindEnd::Gone);
         }
-        let caller = f
-            .seen
-            .iter()
-            .copied()
-            .find(|&j| self.present[room].contains(&j));
+        let caller = f.seen.iter().copied().find(|&j| {
+            // Someone eating nearby is in a position to notice the owner
+            // leaving. Other witnesses can still identify the find later.
+            self.present[room].contains(&j) && self.can_see_table(j) && self.get(j).seat.is_some()
+        });
         let what = self.things.name(f.thing);
         if let Some(j) = caller
             && self.pick_up(i, f.thing)
@@ -564,6 +572,7 @@ impl Sim {
                 // Someone arriving while the owner still sits with it sees it too.
                 if room == f.venue
                     && i != f.owner
+                    && self.can_see_table(i)
                     && !f.seen.contains(&i)
                     && self.present[room].contains(&f.owner)
                 {
@@ -591,7 +600,7 @@ impl Sim {
                 let watching: Vec<Id> = self.present[room]
                     .iter()
                     .copied()
-                    .filter(|&j| j != i && j != f.owner && self.s.data.people[j].machine.is_none())
+                    .filter(|&j| j != i && j != f.owner && self.can_see_table(j))
                     .collect();
                 {
                     let open = self.s.lost.open.as_mut().unwrap();
@@ -1077,7 +1086,8 @@ mod tests {
 
     #[test]
     fn a_witness_still_at_the_table_calls_the_owner_back() {
-        let (mut sim, owner, _, _, thing) = staged();
+        let (mut sim, owner, witness, _, thing) = staged();
+        sim.edit(witness).seat = Some(0);
         let cafe = sim.s.lost.open.as_ref().unwrap().venue;
         sim.leaving_table(owner, cafe);
         assert_eq!(sim.thing(thing).unwrap().place, Place::Carried(owner));
@@ -1280,9 +1290,14 @@ mod tests {
 
     #[test]
     fn a_reminder_or_solo_recovery_does_not_create_a_thank_you_trip() {
-        let (mut sim, owner, _, _, _) = staged();
+        let (mut sim, owner, witness, _, _) = staged();
+        sim.edit(witness).seat = Some(0);
         let cafe = sim.s.lost.open.as_ref().unwrap().venue;
         sim.leaving_table(owner, cafe);
+        assert_eq!(
+            sim.s.lost.last.as_ref().unwrap().stage,
+            FindStage::Closed(FindEnd::Reminded)
+        );
         assert!(sim.s.lost.thanks.is_none());
         let (mut sim, owner, witness, _, _) = staged();
         let cafe = sim.s.lost.open.as_ref().unwrap().venue;

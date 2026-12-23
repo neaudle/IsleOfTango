@@ -1292,6 +1292,7 @@ impl Sim {
             None
         };
         let p = &self.s.data.people[i];
+        let mut carried_portion = None;
         let d = match plan.act {
             Service => {
                 assert!(p.machine.is_some() && here == p.home);
@@ -1302,6 +1303,7 @@ impl Sim {
                 assert!(
                     here == p.job
                         || self.s.data.field_workplace(here, p.job)
+                        || self.sea_work_mooring(p.job) == Some(here)
                         || self.second_shift_host(i) == Some(here)
                 );
                 // The shift is spent on one of the workplace's duties, which
@@ -1363,11 +1365,12 @@ impl Sim {
                     {
                         item = other;
                     }
-                    if self.get(i).inventory[item].count == 0
-                        && here == my_home
-                        && let Some(l) = self.larder(here)
-                        && self.fresh_in(l, item) > 0
-                    {
+                    let larder = self.larder(here).filter(|&l| {
+                        here == my_home
+                            && self.get(i).inventory[item].count == 0
+                            && self.fresh_in(l, item) > 0
+                    });
+                    if let Some(l) = larder {
                         let older = self.eat_first(l, item);
                         // The portion leaves from the oldest safe lot, so
                         // settle the lots first and read which one that is.
@@ -1398,6 +1401,7 @@ impl Sim {
                             batch: None,
                         });
                     }
+                    carried_portion = larder.is_none().then_some(item);
                     self.edit(i).packed = Some(item);
                     25
                 } else {
@@ -1516,7 +1520,7 @@ impl Sim {
             self.note_first_night(i);
         }
         if plan.act == Eat {
-            self.note_first_meal(i);
+            self.note_first_meal(i, carried_portion);
         }
         if plan.act == Work {
             self.note_restored_ferry_use(i, to, to, true);

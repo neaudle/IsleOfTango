@@ -321,11 +321,9 @@ impl Sim {
         self.walk_for_room_move(i, c.to);
     }
 
-    /// The first meal since the move, told where it was really eaten. The
-    /// meal-at-home option only exists when the home larder holds a meal
-    /// (`decide/body.rs`), so an empty larder upstairs is the true reason a
-    /// newly moved resident eats out.
-    pub(super) fn note_first_meal(&mut self, i: Id) {
+    /// A portion brought along can be eaten upstairs before the new larder
+    /// holds anything. Record the source when the resident starts the meal.
+    pub(super) fn note_first_meal(&mut self, i: Id, carried: Option<Id>) {
         let Some(s) = self
             .s
             .settling
@@ -344,22 +342,24 @@ impl Sim {
             16..=22 => "supper",
             _ => "a late meal",
         };
+        let room = &d.rooms[to].name;
+        let upstairs = match self.larder(to) {
+            None => format!("The {room} has no larder"),
+            Some(_) => match self.larder_meal_for(i, to) {
+                None => format!("The larder in the {room} was still empty"),
+                Some(item) => format!("The {room} larder held {}", d.items[item].name),
+            },
+        };
+        let carried = carried.map(|item| d.items[item].name.as_str());
         let detail = if here == to {
-            format!(
-                "{name} had {meal} in the {} for the first time since moving in.",
-                d.rooms[to].name
-            )
+            if let Some(dish) = carried {
+                format!(
+                    "{name} ate the {dish} they had brought along for {meal} in the {room}, their first meal since moving. {upstairs}."
+                )
+            } else {
+                format!("{name} had {meal} in the {room} for the first time since moving in.")
+            }
         } else {
-            let upstairs = match self.larder(to) {
-                None => format!("The {} has no larder", d.rooms[to].name),
-                Some(_) => match self.larder_meal_for(i, to) {
-                    None => format!("The larder in the {} was still empty", d.rooms[to].name),
-                    Some(item) => format!(
-                        "There was {} in the {} larder, but the counter won",
-                        d.items[item].name, d.rooms[to].name
-                    ),
-                },
-            };
             let before = self
                 .larder_choice(from, None)
                 .map(|item| {

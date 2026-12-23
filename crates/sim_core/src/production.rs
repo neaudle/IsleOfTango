@@ -54,9 +54,12 @@ impl Sim {
             }
             return;
         }
-        // At a far harvest site only the harvest is done; the workplace keeps
-        // its crafting, repairs and hauling for the days spent at its bench.
         let job = self.s.data.people[i].job;
+        if self.sea_work_mooring(job) == Some(work) && work != job {
+            self.tend_boats(i, work, false);
+            return;
+        }
+        // The bench keeps its crafting and hauling when the crew is out harvesting.
         if self.s.data.field_workplace(work, job) {
             self.unpack_field_tool(i, work);
             return self.harvest(i, job);
@@ -579,6 +582,17 @@ impl Sim {
         }
         craft
     }
+    /// The fleet for a sea harvest is serviced at its launch point.
+    pub(super) fn sea_work_mooring(&self, work: Id) -> Option<Id> {
+        let data = &self.s.data;
+        data.resources
+            .iter()
+            .filter(|r| r.work == work)
+            .filter_map(|r| r.field)
+            .find(|&field| matches!(data.rooms[field].portal, Portal::Sea))
+            .map(|field| data.rooms[field].parent)
+    }
+
     /// The outpost room a resident should work at instead of their workplace:
     /// when the shift would be spent harvesting at a far landmark and nothing
     /// at the workplace itself (a recipe to make, a road to patch, a load to
@@ -608,10 +622,18 @@ impl Sim {
             .storage_capacity
             .is_some_and(|c| stock.stored + stock.gathered >= c)
             || (r.service.is_none() && stock.gathered >= r.take * FIELD_FULL);
-        let boats = r.field.is_some_and(|f| {
-            let harbor = self.s.data.rooms[f].parent;
-            matches!(self.s.data.rooms[f].portal, Portal::Sea)
-                && (!self.boat_free_at(harbor) || self.boats_need_tending(work, false))
+        let harbor = self.sea_work_mooring(work);
+        if let Some(mooring) = harbor
+            && mooring != work
+            && !craft
+            && !repair
+            && !haul
+            && self.boats_need_tending(mooring, false)
+        {
+            return Some(mooring);
+        }
+        let boats = harbor.is_some_and(|harbor| {
+            !self.boat_free_at(harbor) || self.boats_need_tending(work, false)
         });
         let reserve = if r.edible { r.limit / 4 } else { 0 };
         (!craft
