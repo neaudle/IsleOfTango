@@ -118,6 +118,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         TIDE,
         RELAY_PUMP,
         SHOP,
+        NET_FRAME,
     ]
     .iter()
     .flat_map(|batch| batch.iter())
@@ -313,6 +314,13 @@ const SHOP: Batch = &[
     ("shop/shutter_leaf.glb", [0.6, 1.9, 0.06]),
 ];
 
+/// The Needle Cove shed's net-mending frame, scripts/blender-net-frame.py:
+/// posts 3.2 m apart under a 3.5 m head beam topping out at 2.5 m, on 0.7 m
+/// sole plates, matching the stand-in frame in `workbenches.rs`. The net hangs
+/// on the +Z face toward the mender and has its own node, so Preview can show
+/// it only while a repair is under way.
+const NET_FRAME: Batch = &[("workshop/needle_cove_net_frame.glb", [3.5, 2.5, 0.7])];
+
 #[test]
 fn tango_models_home() {
     check(HOME);
@@ -450,6 +458,37 @@ fn tango_models_smokehouse() {
 #[test]
 fn tango_models_weather() {
     check_within(WEATHER, 1250);
+}
+
+#[test]
+fn tango_models_needle_cove_net_frame() {
+    check_within(NET_FRAME, 2000);
+    let path = NET_FRAME[0].0;
+    let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let json = json_chunk(&bytes).unwrap();
+    // Frame and net are separate meshes on untransformed nodes, so the net
+    // can be toggled by name and both share the frame's floor-centre origin.
+    let nodes = json["nodes"].as_array().expect("nodes");
+    for (name, mesh) in [("net_frame", 0), ("net_frame_net", 1)] {
+        let node = nodes
+            .iter()
+            .find(|n| n["name"] == name)
+            .unwrap_or_else(|| panic!("{path}: no {name} node"));
+        assert_eq!(node["mesh"].as_u64(), Some(mesh), "{path}: {name} mesh");
+        for key in ["translation", "rotation", "scale", "matrix"] {
+            assert!(node[key].is_null(), "{path}: {name} has a {key}");
+        }
+    }
+    // Every part of the net clears the foot rail and hangs on the mender's side.
+    let parts: Vec<Glb> = (0..)
+        .map_while(|p| parse(&bytes, Some((1, p))).ok())
+        .collect();
+    assert!(!parts.is_empty(), "{path}: empty net");
+    for net in parts {
+        assert!(net.min[1] > 0.39, "{path}: net reaches the foot rail");
+        assert!(net.min[2] > 0.0, "{path}: net hangs behind the frame");
+    }
 }
 
 #[test]
