@@ -1592,6 +1592,9 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
         Some(sailing.phase())
     } else {
         let pose = &feed.view.poses[i];
+        if pose.springs_soak {
+            return Some("Soaking to warm up at Hot Springs");
+        }
         if pose.stove_rest {
             return Some("Warming up by the stove");
         }

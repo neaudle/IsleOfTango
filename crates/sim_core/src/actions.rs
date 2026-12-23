@@ -263,7 +263,14 @@ impl Sim {
             && self.get(i).activity_reason.as_ref().is_some_and(|active| {
                 active.reason.room_choice.as_deref() == Some(crate::thermal::COOL_OFF)
             });
-        let temp = if outdoor_rest {
+        let soaking = act == Rest
+            && self.s.data.rooms[old].key == crate::thermal::SPRINGS_ROOM
+            && self.get(i).activity_reason.as_ref().is_some_and(|active| {
+                active.reason.room_choice.as_deref() == Some(crate::thermal::SPRINGS_SOAK)
+            });
+        let temp = if soaking {
+            self.s.data.bodies[p.body].ideal
+        } else if outdoor_rest {
             self.outdoor_rest_temperature(i)
         } else {
             self.temperature(to) + self.stove_warmth_for(i, to)
@@ -1253,6 +1260,17 @@ impl Sim {
         if plan.act == Work && (self.take_parcel_round(i, here) || self.start_cable_haul(i, here)) {
             return;
         }
+        let soaking = plan.act == Rest
+            && self.s.data.rooms[here].key == crate::thermal::SPRINGS_ROOM
+            && plan.why.as_ref().is_some_and(|why| {
+                why.room_choice.as_deref() == Some(crate::thermal::SPRINGS_SOAK)
+            });
+        if soaking
+            && (!self.springs_open(i)
+                || self.present[here].iter().filter(|&&j| j != i).count() >= 4)
+        {
+            return self.start(i, Wait, here, FAIL_PAUSE);
+        }
         let hall_chair = if plan.act == Rest
             && self.s.data.rooms[here].key == ISLAND_HALL
             && plan.why.as_ref().is_some_and(|why| {
@@ -1306,6 +1324,7 @@ impl Sim {
             {
                 10
             }
+            Rest if soaking => 25,
             Rest => 50,
             // A pastime lasts the hours the day leaves over, and no more: a
             // body that has to be at the mill at six goes home at ten.

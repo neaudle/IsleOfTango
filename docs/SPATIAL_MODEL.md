@@ -10,7 +10,7 @@ Outlying landmarks with a road connection become outdoor destinations. Their pat
 
 ## Stream crossings
 
-Where a walked road or trail meets a stream big enough to draw, the stream can rise over it in a heavy-rain gale and close that leg (a flash flood). In the corridor from Lantern Bay through Alder Cut to Cold Spring, each of these crossings is now built and fitted to its stream: the stream's width, its usual depth, the angle the road meets it at, and how steep the ground is on either side.
+Where a walked road or trail meets a stream big enough to draw, the stream can rise over it in a heavy-rain gale and close that leg (a flash flood). In the corridor from Lantern Bay through Alder Cut to Hot Springs, each of these crossings is now built and fitted to its stream: the stream's width, its usual depth, the angle the road meets it at, and how steep the ground is on either side.
 
 - A shallow stream on gentle ground gets a **ford**: stepping stones across the water. On a day with at least 14 mm of rain the ford runs too high to wade, and anyone whose next step uses it turns back at departure. News names them, and names them again when they reach the place after all.
 - Any other narrow stream gets a short timber **stream bridge**. A wide or stepped stream, or one the road meets at a slant, gets a longer stone **river bridge**. A bridge deck stands clear of floodwater, so a bridged crossing no longer floods.

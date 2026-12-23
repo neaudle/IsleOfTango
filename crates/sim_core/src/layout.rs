@@ -68,6 +68,20 @@ impl Content {
     }
 
     pub(super) fn resolve(&mut self) -> Result<(), String> {
+        if let Some(site) = self
+            .landmarks
+            .iter_mut()
+            .find(|site| site.key == "cold-spring")
+        {
+            site.name = "Hot Springs".into();
+        }
+        if let Some(room) = self
+            .rooms
+            .iter_mut()
+            .find(|room| room.key == crate::thermal::SPRINGS_ROOM)
+        {
+            room.name = "Hot Springs".into();
+        }
         if self.version != 2 || self.settlements.is_empty() {
             return Err("expected v2 settlements".into());
         }

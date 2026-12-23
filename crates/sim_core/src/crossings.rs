@@ -1,4 +1,4 @@
-//! Built crossings in the Cold Spring–Alder Cut corridor. Where a walked road
+//! Built crossings in the Hot Springs–Alder Cut corridor. Where a walked road
 //! or trail meets a drawn stream, the crossing is fitted to that stream
 //! instead of the water running straight over the way.
 //!
@@ -26,7 +26,7 @@ use super::*;
 use geography::ground::Ground;
 
 /// The corridor surveyed and built so far, on the map: Lantern Bay, Alder
-/// Cut and the trail south to Cold Spring. Kettle Reach's crossings keep
+/// Cut and the trail south to Hot Springs. Kettle Reach's crossings keep
 /// the flash-flood behaviour they had.
 const CORRIDOR: [[f64; 2]; 2] = [[12_500., -2_600.], [21_500., 2_000.]];
 /// Each abutment stands this far back from the water's edge on its bank.

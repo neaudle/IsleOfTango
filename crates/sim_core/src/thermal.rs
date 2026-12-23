@@ -81,7 +81,20 @@ impl Room {
     }
 }
 
+pub const SPRINGS_ROOM: &str = "outpost-cold-spring";
+pub const SPRINGS_SOAK: &str = "soaking to warm up at Hot Springs";
+
 impl Sim {
+    pub(super) fn springs_open(&self, i: Id) -> bool {
+        let weather = self.weather();
+        !weather.precip
+            && !weather.fog
+            && weather.celsius > 0
+            && weather.wind_kmh < 30
+            && self.spell().is_none()
+            && !self.snowed_in(i)
+    }
+
     pub(super) fn thermal_deadline(&self) -> Minute {
         if self.thermal.homes.is_empty() {
             Minute::MAX
@@ -461,5 +474,48 @@ mod tests {
             sim.edit(cook).chore_run = None;
             assert_eq!(sim.comfort_rest(resting, home), None);
         }
+    }
+}
+
+#[cfg(test)]
+mod springs_tests {
+    use super::*;
+
+    #[test]
+    fn hot_springs_restore_the_legacy_site_and_water_source() {
+        let sim = Sim::new(42, ISLAND);
+        let (mut state, agents) = sim.snapshot();
+        let site = state
+            .data
+            .landmarks
+            .iter()
+            .position(|site| site.key == "cold-spring")
+            .unwrap();
+        let room = state
+            .data
+            .rooms
+            .iter()
+            .position(|room| room.key == SPRINGS_ROOM)
+            .unwrap();
+        let water = state
+            .data
+            .resources
+            .iter()
+            .position(|resource| resource.key == "spring-water")
+            .unwrap();
+        assert_eq!(state.data.landmarks[site].name, "Hot Springs");
+        assert_eq!(state.data.rooms[room].name, "Hot Springs");
+        assert_eq!(state.data.resources[water].site, site);
+        let source = state.resources[water].source;
+        let trail = state.data.rooms[room].trail.clone();
+        assert!(trail.len() > 2);
+        state.data.landmarks[site].name = "Cold Spring".into();
+        state.data.rooms[room].name = "Cold Spring".into();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(restored.s.data.landmarks[site].name, "Hot Springs");
+        assert_eq!(restored.s.data.rooms[room].name, "Hot Springs");
+        assert_eq!(restored.s.data.rooms[room].trail, trail);
+        assert_eq!(restored.s.data.resources[water].site, site);
+        assert_eq!(restored.s.resources[water].source, source);
     }
 }

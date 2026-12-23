@@ -24,6 +24,31 @@ impl Provider for Leisure {
             // station or a hamlet wants the weekend in the larger town more
             // than a village that has everyone it knows around it.
             && noise >= if sim.settlement_size(cx.local) < 12 { 30 } else { 39 };
+        if visiting
+            && sim.springs_open(i)
+            && a.cold > 0
+            && sim.weather().celsius + 3 < sim.s.data.bodies[p.body].ideal
+            && let Some(room) = sim
+                .s
+                .data
+                .rooms
+                .iter()
+                .position(|r| r.key == crate::thermal::SPRINGS_ROOM)
+            && room_for_company(sim, i, room)
+            && let Some(walk) = sim.walk_estimate(i, a.room, room)
+            && walk <= 45
+        {
+            let plan = out.add_walked(
+                Need::Play,
+                Rest,
+                room,
+                110 + noise + a.mood,
+                None,
+                WALK,
+                walk as i32,
+            );
+            plan.why.as_mut().unwrap().room_choice = Some(crate::thermal::SPRINGS_SOAK.into());
+        }
         let gather = if sim.snowed_in(i) {
             p.home
         } else if visiting {
@@ -262,10 +287,12 @@ fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
                 let other = sim.get(j);
                 other.room != room
                     && other.act == Travel
-                    && other
-                        .plan
-                        .as_ref()
-                        .is_some_and(|plan| plan.act == Personal && plan.to == room)
+                    && other.plan.as_ref().is_some_and(|plan| {
+                        plan.to == room
+                            && (plan.act == Personal
+                                || (sim.s.data.rooms[room].key == crate::thermal::SPRINGS_ROOM
+                                    && plan.act == Rest))
+                    })
             })
             .take(capacity - occupied)
             .count()

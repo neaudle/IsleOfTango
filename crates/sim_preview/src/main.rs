@@ -28,6 +28,7 @@ mod gait;
 mod goods;
 mod hand_objects;
 mod harbor_story;
+mod hot_springs;
 mod household_goods;
 mod hydroponics;
 mod infra;
@@ -1290,6 +1291,7 @@ fn main() {
                     terrain::build,
                     infra::build,
                     landmark::build,
+                    hot_springs::build,
                     ruins::build,
                     props::build,
                     props::build_apron,
@@ -1389,7 +1391,7 @@ fn main() {
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
-                landmark::shine,
+                (landmark::shine, hot_springs::steam),
                 storefront::show,
                 show_activity,
                 scene::sway.after(animate),
@@ -4021,6 +4023,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if a.springs_soak {
+        return hot_springs::pose(feed, i, progress(f, a) as f32);
+    }
     if let Some(swim) = a.swim {
         use sim_core::swimming::SwimPhase;
         let exit = world(swim.spot.exit);
@@ -4475,7 +4480,11 @@ fn animate(
             || freight::riding(&feed, i)
             || services::riding(&feed, i)
             || a.air_trip == Some(sim_core::TripStage::Away)
-            || !surveying && p.y > 3.9 && v.floor == 0 && !landmark::tending_lamp(d, a, i)
+            || !surveying
+                && !a.springs_soak
+                && p.y > 3.9
+                && v.floor == 0
+                && !landmark::tending_lamp(d, a, i)
         {
             Visibility::Hidden
         } else {

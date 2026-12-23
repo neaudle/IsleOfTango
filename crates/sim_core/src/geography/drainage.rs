@@ -678,7 +678,7 @@ fn target_basins_branch_and_reach_the_sea() {
         .data
         .landmarks
         .iter()
-        .find(|p| p.name == "Cold Spring")
+        .find(|p| p.key == "cold-spring")
         .unwrap();
     assert_eq!(d.catchment_ha(spring), 428);
 }

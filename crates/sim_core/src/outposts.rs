@@ -18,6 +18,9 @@ pub(super) fn slug(name: &str) -> String {
 impl Content {
     /// Key of the room a landmark becomes.
     pub fn outpost_key(name: &str) -> String {
+        if name == "Hot Springs" {
+            return crate::thermal::SPRINGS_ROOM.into();
+        }
         format!("outpost-{}", slug(name))
     }
 
