@@ -386,6 +386,12 @@ mod tests {
             traveler.act = Travel;
             traveler.plan = Some(queued);
             assert_eq!(local_destination(&sim), home);
+
+            let traveler = sim.edit(guest);
+            traveler.act = Rest;
+            traveler.plan = None;
+            assert_eq!(local_destination(&sim), gather);
+
             towns_checked.push(town);
             if towns_checked.len() == 2 {
                 break;
