@@ -304,7 +304,7 @@ fn inquiry_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option
     {
         let load = format!(
             "Ordered to leave on the next mainland boat\nHearing on day {}",
-            e.ruled_at / 1440
+            e.ruled_at / 1440 + 1
         );
         let mut leg = if e.set_out_for.is_some() {
             "Going to the harbour for the boat".to_string()

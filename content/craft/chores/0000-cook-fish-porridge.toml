@@ -1,7 +1,7 @@
 key = "cook-fish-porridge"
 name = "Cook fish porridge"
 verb = "cooking fish porridge"
-line = "cooked a pot of fish porridge"
+line = "stirred smoked fish through rye flour until the porridge thickened in the pot"
 kind = "cook"
 venue = "home"
 minutes = 40

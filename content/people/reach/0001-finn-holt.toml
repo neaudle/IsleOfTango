@@ -17,6 +17,7 @@ community = 61
 trust = 7
 likes = "singing"
 dislikes = "delays"
+favorite_meal = "shellfish-beet-broth"
 
 [story]
 task = "tune the piano"

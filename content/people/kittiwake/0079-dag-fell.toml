@@ -29,3 +29,7 @@ friend = "pell-fell"
 
 [craft]
 skill = "navigation"
+
+[style]
+favorite_colour = "slate"
+favorite_brand = "Tidewalk"

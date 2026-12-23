@@ -1,9 +1,9 @@
 //! Harbour clutter: bollards, barrels, crates on pallets, net piles, float
 //! stacks, fish racks, moored buoys. Placement follows the working waterfront
 //! (the pier edge, the service apron, the shed yard), not a random scatter, so
-//! a quay reads differently from a house yard. Decor only; nothing here is
-//! kernel state. One merged mesh per colour-carrying soup.
-use crate::{Feed, infra::Soup, scene::color};
+//! a quay reads differently from a house yard. Static scenery is decorative;
+//! cargo crates below follow the exact placed records and locations.
+use crate::{Feed, bridge::BayCrateModel, infra::Soup, scene::color};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 
@@ -300,8 +300,24 @@ const YARD_RACK_TOP: f32 = 0.72;
 pub struct DockCrate {
     serial: u32,
     slot: usize,
+    model: BayCrateModel,
+    wet_variant: bool,
     dry: Handle<StandardMaterial>,
     wet: Handle<StandardMaterial>,
+}
+
+/// Authored variants correspond only to the original, matching placed crates.
+/// Generic or newly spawned cargo keeps the existing robust fallback mesh.
+fn crate_model_path(model: BayCrateModel, wet: bool) -> Option<&'static str> {
+    Some(match (model, wet) {
+        (BayCrateModel::Rope, false) => "models/tango/fungus/bay-rope-crate.glb#Scene0",
+        (BayCrateModel::Rope, true) => "models/tango/fungus/bay-rope-crate-wet.glb#Scene0",
+        (BayCrateModel::Floats, false) => "models/tango/fungus/bay-floats-crate.glb#Scene0",
+        (BayCrateModel::Floats, true) => "models/tango/fungus/bay-floats-crate-wet.glb#Scene0",
+        (BayCrateModel::Fittings, false) => "models/tango/fungus/bay-fittings-crate.glb#Scene0",
+        (BayCrateModel::Fittings, true) => "models/tango/fungus/bay-fittings-crate-wet.glb#Scene0",
+        (BayCrateModel::Generic, _) => return None,
+    })
 }
 
 #[derive(Component)]
@@ -320,6 +336,7 @@ pub fn build_apron(
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let Some(apron) = feed
         .data
@@ -347,18 +364,23 @@ pub fn build_apron(
     let spare = materials.add(StandardMaterial::from(color(0x86c6eb)));
     for (slot, cargo) in feed.view.bay_cargo.iter().enumerate() {
         let dry = if cargo.spare { &spare } else { &dry };
-        commands.spawn((
+        let mut crate_ = commands.spawn((
             DockCrate {
                 serial: cargo.serial,
                 slot,
+                model: cargo.model,
+                wet_variant: cargo.wet,
                 dry: dry.clone(),
                 wet: wet.clone(),
             },
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(dry.clone()),
             Transform::default(),
             Visibility::Hidden,
         ));
+        if let Some(path) = crate_model_path(cargo.model, cargo.wet) {
+            crate_.insert(SceneRoot(server.load(path)));
+        } else {
+            crate_.insert((Mesh3d(mesh.clone()), MeshMaterial3d(dry.clone())));
+        }
     }
 
     if let Some(yard) = feed.data.rooms.iter().find(|r| r.key == "bay-pier-walk") {
@@ -603,11 +625,13 @@ pub fn salvage_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> 
 
 pub fn update_apron(
     feed: Res<Feed>,
+    server: Res<AssetServer>,
     figures: Query<(&crate::Figure, &Transform), Without<DockCrate>>,
     mut crates: Query<(
-        &DockCrate,
+        &mut DockCrate,
         &mut Transform,
-        &mut MeshMaterial3d<StandardMaterial>,
+        Option<&mut MeshMaterial3d<StandardMaterial>>,
+        Option<&mut SceneRoot>,
         &mut Visibility,
     )>,
     mut markers: Query<
@@ -654,47 +678,92 @@ pub fn update_apron(
             Visibility::Hidden
         });
     }
-    for (crate_, mut transform, mut material, mut visibility) in &mut crates {
+    for (mut crate_, mut transform, material, scene, mut visibility) in &mut crates {
         let place = feed
             .view
             .bay_cargo
             .iter()
             .find(|cargo| cargo.serial == crate_.serial);
-        let at = match place.map(|cargo| cargo.place) {
-            Some(Place::Room(room)) if feed.data.rooms[room].key == "bay-ferry" => feed
-                .fleet
-                .piers
-                .room(room)
-                .map(|pier| pier.head() + Vec3::new(0.0, 0.64, 1.6)),
-            Some(Place::Room(room)) => {
-                let r = &feed.data.rooms[room];
-                let x = r.x + (crate_.slot as f64 - 1.) * 2.5;
-                let z = r.y;
-                let y = match r.key.as_str() {
-                    "bay-pier-walk" => YARD_RACK_TOP,
-                    "bay-working-apron" => crate::scene::deck_top(),
-                    _ => feed.ground.kernel.height(x, z) as f32,
-                };
-                Some(Vec3::new(x as f32, y + 0.64, z as f32))
-            }
-            Some(Place::Carried(who)) => figures
-                .iter()
-                .find(|(person, _)| person.0 == who)
-                .map(|(_, tr)| tr.transform_point(Vec3::new(0., 1.35, 0.85))),
-            _ => None,
-        };
+        let authored = crate_model_path(crate_.model, crate_.wet_variant).is_some();
+        let at =
+            match place.map(|cargo| cargo.place) {
+                Some(Place::Room(room)) if feed.data.rooms[room].key == "bay-ferry" => {
+                    feed.fleet.piers.room(room).map(|pier| {
+                        pier.head() + Vec3::new(0.0, if authored { 0.0 } else { 0.64 }, 1.6)
+                    })
+                }
+                Some(Place::Room(room)) => {
+                    let r = &feed.data.rooms[room];
+                    let x = r.x + (crate_.slot as f64 - 1.) * 2.5;
+                    let z = r.y;
+                    let y = match r.key.as_str() {
+                        "bay-pier-walk" => YARD_RACK_TOP,
+                        "bay-working-apron" => crate::scene::deck_top(),
+                        _ => feed.ground.kernel.height(x, z) as f32,
+                    };
+                    Some(Vec3::new(
+                        x as f32,
+                        y + if authored { 0.0 } else { 0.64 },
+                        z as f32,
+                    ))
+                }
+                Some(Place::Carried(who)) => figures
+                    .iter()
+                    .find(|(person, _)| person.0 == who)
+                    .map(|(_, tr)| {
+                        tr.transform_point(Vec3::new(0., if authored { 1.03 } else { 1.35 }, 0.85))
+                    }),
+                _ => None,
+            };
         visibility.set_if_neq(if at.is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
         if let Some(at) = at {
+            let wet = place.is_some_and(|cargo| cargo.wet);
             transform.translation = at;
-            material.0 = if place.is_some_and(|cargo| cargo.wet) {
-                crate_.wet.clone()
-            } else {
-                crate_.dry.clone()
-            };
+            if let Some(mut material) = material {
+                material.0 = if wet {
+                    crate_.wet.clone()
+                } else {
+                    crate_.dry.clone()
+                };
+            }
+            if wet != crate_.wet_variant {
+                if let (Some(path), Some(mut scene)) = (crate_model_path(crate_.model, wet), scene)
+                {
+                    scene.0 = server.load(path);
+                }
+                crate_.wet_variant = wet;
+            }
         }
+    }
+}
+
+#[test]
+fn bay_crate_assets_have_drawable_dry_wet_pairs() {
+    for model in [
+        BayCrateModel::Rope,
+        BayCrateModel::Floats,
+        BayCrateModel::Fittings,
+    ] {
+        let dry = crate_model_path(model, false).unwrap();
+        let wet = crate_model_path(model, true).unwrap();
+        assert_ne!(dry, wet);
+        let mut triangle_counts = Vec::new();
+        for path in [dry, wet] {
+            let asset = path
+                .strip_prefix("models/tango/")
+                .and_then(|path| path.strip_suffix("#Scene0"))
+                .unwrap_or_else(|| panic!("invalid bay crate scene path: {path}"));
+            let glb = crate::tango_models::read(asset);
+            // The parser reports mesh-local accessor bounds, not the scene's
+            // transformed dimensions. The generator manifest records the
+            // re-imported Blender scene bounds; check drawable pairs here.
+            assert!(glb.triangles > 0, "{path} has no drawable geometry");
+            triangle_counts.push(glb.triangles);
+        }
+        assert_eq!(triangle_counts[0], triangle_counts[1]);
     }
 }

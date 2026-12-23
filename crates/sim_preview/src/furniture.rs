@@ -251,7 +251,7 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 pub const CHAIR_CUSHION: f32 = 0.575;
 
 pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
-pub const GAME_SEAT_OFFSET: f32 = 2.2;
+pub const GAME_SEAT_OFFSET: f32 = 0.86;
 
 pub const COUNTER_TOP: f32 = 1.25;
 pub const DINING_TOP: f32 = 0.95;
@@ -902,16 +902,16 @@ impl Piece {
                 }
             }
             GameTable => {
-                for x in [-1.48, 1.48] {
-                    for z in [-0.92, 0.92] {
-                        block(oak, x, 0.41, z, 0.18, 0.82, 0.18);
+                for x in [-0.42, 0.42] {
+                    for z in [-0.28, 0.28] {
+                        block(oak, x, 0.41, z, 0.09, 0.82, 0.09);
                     }
                 }
-                block(WOOD, 0., 0.88, 0., 3.45, 0.14, 2.24);
-                block(0x37434a, 0., 1.01, 0., 1.95, 0.12, 1.95);
-                for offset in [-0.305, 0.305] {
-                    block(0xc4aa83, offset, 1.074, 0., 0.035, 0.017, 1.83);
-                    block(0xc4aa83, 0., 1.074, offset, 1.83, 0.017, 0.035);
+                block(WOOD, 0., 0.88, 0., 1.05, 0.14, 0.8);
+                block(0x37434a, 0., 0.96, 0., 0.65, 0.02, 0.65);
+                for offset in [-0.1, 0.1] {
+                    block(0xc4aa83, offset, 0.979, 0., 0.012, 0.008, 0.62);
+                    block(0xc4aa83, 0., 0.979, offset, 0.62, 0.008, 0.012);
                 }
             }
             Table(w) => {

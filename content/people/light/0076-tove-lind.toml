@@ -17,6 +17,7 @@ community = 22
 trust = 6
 likes = "radio"
 dislikes = "damp"
+favorite_meal = "mussel-congee"
 
 [story]
 task = "service the air line"

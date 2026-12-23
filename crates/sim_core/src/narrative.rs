@@ -507,7 +507,7 @@ impl Follow {
         let p = &sim.state().data.people[me];
         let mut out = format!("\n# Following {}\n", p.name);
         for day in self.account(sim) {
-            out.push_str(&format!("\n## Day {}\n", day.index));
+            out.push_str(&format!("\n## Day {}\n", day.index + 1));
             let h: Vec<_> = day
                 .shape
                 .iter()
@@ -515,7 +515,7 @@ impl Follow {
                 .collect();
             if !h.is_empty() {
                 out.push_str(&format!(
-                    "The shape of it: {} (walks included).\n",
+                    "By the clock, they spent: {} (walks included).\n",
                     h.join(", ")
                 ));
             }
@@ -528,14 +528,42 @@ impl Follow {
                     .collect();
                 let mut met: Vec<_> = day.met.iter().map(|&o| Self::name(sim, o)).collect();
                 met.sort();
+                let choices = match day.decisions {
+                    0 => "No choices recorded".to_string(),
+                    1 => "1 choice".to_string(),
+                    n => format!("{n} choices"),
+                };
+                let reasons = if needs.is_empty() {
+                    if day.decisions == 0 {
+                        "No decision reasons were recorded.".to_string()
+                    } else {
+                        "The record gives no motive for those choices.".to_string()
+                    }
+                } else {
+                    format!("Most often for: {}.", needs.join(", "))
+                };
+                let journeys = match day.legs {
+                    0 => "No journeys recorded".to_string(),
+                    1 => "1 journey".to_string(),
+                    n => format!("{n} journeys"),
+                };
+                let wages = match day.wages {
+                    0 => "No pay arrived".to_string(),
+                    1 => "Pay arrived once".to_string(),
+                    n => format!("Pay arrived {n} times"),
+                };
+                let setbacks = match day.wrong {
+                    0 => "No recorded setbacks".to_string(),
+                    1 => "1 setback".to_string(),
+                    n => format!("{n} setbacks"),
+                };
+                let met = if met.is_empty() {
+                    "No meetings recorded".to_string()
+                } else {
+                    format!("Met {}", met.join(", "))
+                };
                 out.push_str(&format!(
-                    "{} choices (mostly {}), {} stretches on foot, paid {} times, {} went wrong. Met: {}.\n\n",
-                    day.decisions,
-                    if needs.is_empty() { "-".into() } else { needs.join(", ") },
-                    day.legs,
-                    day.wages,
-                    day.wrong,
-                    if met.is_empty() { "nobody".into() } else { met.join(", ") },
+                    "{choices}. {reasons} {journeys}. {wages}. {setbacks}. {met}.\n\n"
                 ));
             }
             for b in &day.beats {
@@ -946,9 +974,14 @@ mod resident_life_story {
             assert!(d.beats.iter().all(|b| b.time / DAY == d.index));
             assert_eq!(d.decisions, 1);
         }
+        let first_day = f.render(&sim);
+        assert!(first_day.contains("## Day 1\n"));
+        assert!(!first_day.contains("## Day 0\n"));
         f.forget_before(1);
         let index: Vec<u64> = f.account(&sim).iter().map(|d| d.index).collect();
         assert_eq!(index, [1, 2]);
+        assert!(f.render(&sim).contains("## Day 2\n"));
+        assert!(!f.render(&sim).contains("## Day 0\n"));
     }
 
     #[test]

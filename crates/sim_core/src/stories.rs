@@ -172,7 +172,9 @@ impl Told {
             .join(", ");
         format!(
             "**Day {} | {}**  {}  ({ids})",
-            self.day, self.category, self.story
+            self.day + 1,
+            self.category,
+            self.story
         )
     }
 
@@ -683,7 +685,7 @@ impl Stories {
             } else {
                 format!(
                     "On day {} at {:02}:{:02}",
-                    e.time / 1440,
+                    e.time / 1440 + 1,
                     e.time / 60 % 24,
                     e.time % 60
                 )
@@ -734,7 +736,7 @@ impl Stories {
             write!(
                 s,
                 "On day {}, {} brought word of a {what} due the next day, and {} made ready.",
-                f.time / 1440,
+                f.time / 1440 + 1,
                 name(f.actor),
                 count(g.ready, "resident", "residents")
             )
@@ -748,7 +750,7 @@ impl Stories {
             write!(
                 s,
                 "On day {} at {} the {what} broke over the island (force {})",
-                g.spell.starts / 1440,
+                g.spell.starts / 1440 + 1,
                 clock(g.spell.starts),
                 g.spell.severity
             )
@@ -775,9 +777,9 @@ impl Stories {
                     write!(
                         s,
                         " By day {} it had passed, having blown until {} on day {}.",
-                        p.time / 1440,
+                        p.time / 1440 + 1,
                         clock(g.spell.ends),
-                        g.spell.ends / 1440
+                        g.spell.ends / 1440 + 1
                     )
                     .unwrap();
                     for &(helper, helped) in g.aid.iter().take(2) {
@@ -927,21 +929,16 @@ impl Stories {
             d.rooms[bench].name,
             d.settlements[d.district(bench)].name
         );
-        let then = hand.asked.time / 1440;
         let job = &d.people[recipient].task;
         let mut story = if intent == "request help" {
-            format!(
-                "On day {then} at {at}, {taker} asked {giver} for help with a job they had to do: {job}."
-            )
+            format!("At {at}, {taker} asked {giver} for help with {job}.")
         } else {
-            format!(
-                "On day {then} at {at}, {giver} offered {taker} a hand with a job they had to do: {job}."
-            )
+            format!("At {at}, {giver} offered {taker} a hand with {job}.")
         };
         let bench_name = &d.rooms[bench].name;
         write!(
             story,
-            " {giver} spent the {minutes} minutes after that at the {bench_name} beside {taker}, and {} of {taker}'s strain came off.",
+            " {giver} stayed at the {bench_name} beside {taker} for {minutes} minutes. The work eased {taker}'s strain by {}.",
             aid.relief
         )
         .unwrap();
@@ -952,11 +949,6 @@ impl Stories {
         {
             write!(story, " The {} changed hands there.", d.items[item].name).unwrap();
         }
-        write!(
-            story,
-            " That is what {giver} did at the {bench_name} for {taker}: {giver} helped {taker} there."
-        )
-        .unwrap();
         // The help that took the most off, and that the reader can follow
         // furthest, is the one told.
         let rank = aid.relief.max(0) as u64
@@ -996,6 +988,7 @@ impl Stories {
             let first = &chain[0];
             let e = chain.last().unwrap();
             let day = e.time / 1440;
+            let day_number = day + 1;
             let who = name(e.actor);
             let at = place(e);
             let (mut category, mut rank, mut story) = match &e.payload {
@@ -1042,7 +1035,7 @@ impl Stories {
                         "Second thoughts",
                         w.urgency.max(0) as u64,
                         format!(
-                            "On day {day} at {at}, {who} left {dropped} and {sought} at {}.{}",
+                            "At {at}, {who} left {dropped} and {sought} at {}.{}",
                             d.rooms[p.to].name,
                             reckoning(p)
                         ),
@@ -1086,8 +1079,8 @@ impl Stories {
                         "A favor that sent them walking",
                         (day - first.time / 1440).min(364),
                         format!(
-                            "On day {} at {where_helped}, {help}. On day {day} at {at}, {taker} chose to walk to {venue} in search of {giver}: the room the help was done in, and not the room they chose in.{}",
-                            first.time / 1440,
+                            "On day {} at {where_helped}, {help}. Later, {taker} set out from {at} to look for {giver} in {venue}, where {giver} had helped them.{}",
+                            first.time / 1440 + 1,
                             reckoning(p)
                         ),
                     )
@@ -1111,7 +1104,7 @@ impl Stories {
                     let old = &d.hobby(t.previous).name;
                     let new = &d.hobby(*hobby).name;
                     let source = name(t.source);
-                    let start = t.started / 1440;
+                    let start = t.started / 1440 + 1;
                     let mut story = format!("On day {start}, {source} suggested {new} to {who}");
                     if first.kind == "suggested" {
                         write!(story, " at {}", place(first)).unwrap();
@@ -1123,7 +1116,7 @@ impl Stories {
                     if let Some(v) = visit {
                         if v.room == first.room
                             && first.kind == "suggested"
-                            && v.time / 1440 == start
+                            && v.time / 1440 + 1 == start
                         {
                             story.push_str(" The first practice was there that same day.");
                         } else {
@@ -1131,7 +1124,7 @@ impl Stories {
                                 story,
                                 " {who} tried it at {} on day {}.",
                                 place(v),
-                                v.time / 1440
+                                v.time / 1440 + 1
                             )
                             .unwrap();
                         }
@@ -1175,6 +1168,7 @@ impl Stories {
                     let taker = name(a.recipient);
                     if a.repayment && a.origin.is_some() && first.id == a.origin.unwrap() {
                         let then = first.time / 1440;
+                        let then_number = then + 1;
                         let task = &d.people[a.helper].task;
                         let next = &d.people[a.recipient].task;
                         let asked = matches!(&first.payload,Payload::Exchange{intent,..} if intent=="request help");
@@ -1187,7 +1181,7 @@ impl Stories {
                         let mut found = false;
                         for v in chain {
                             if let Payload::Revisit { available, .. } = v.payload {
-                                let when = v.time / 1440;
+                                let when = v.time / 1440 + 1;
                                 if available {
                                     found = true;
                                     write!(detour," On day {when}, {giver} went back and found {taker} available.").unwrap();
@@ -1226,7 +1220,7 @@ impl Stories {
                         let timing = if immediate {
                             String::new()
                         } else {
-                            format!(" on day {day}")
+                            format!(" on day {day_number}")
                         };
                         (
                             "Favors",
@@ -1239,7 +1233,7 @@ impl Stories {
                                     365
                                 },
                             format!(
-                                "On day {then} at {}, {start}. {giver} had to {task}.{detour} {end}{timing}. This time the job was to {next}.{reactions}",
+                                "On day {then_number} at {}, {start}. {giver} had to {task}.{detour} {end}{timing}. This time the job was to {next}.{reactions}",
                                 place(first)
                             ),
                         )
@@ -1271,7 +1265,7 @@ impl Stories {
                         "was unavailable"
                     };
                     let context = if first.id != e.id {
-                        format!("On day {}, {other} helped {who}. ", first.time / 1440)
+                        format!("On day {}, {other} helped {who}. ", first.time / 1440 + 1)
                     } else {
                         String::new()
                     };
@@ -1289,8 +1283,8 @@ impl Stories {
                         "Apprentices",
                         2,
                         format!(
-                            "On day {}, {teacher} learned {} from {} at {}. By day {day}, {teacher} had passed it on to {who} at {at}.",
-                            first.time / 1440,
+                            "On day {}, {teacher} learned {} from {} at {}. By day {day_number}, {teacher} had passed it on to {who} at {at}.",
+                            first.time / 1440 + 1,
                             d.specialties[*specialty].name,
                             name(first.peer.unwrap()),
                             place(first)
@@ -1349,7 +1343,7 @@ impl Stories {
                         "On errand",
                         (e.time - first.time) / 60,
                         format!(
-                            "{carrier} carried {kg} kg of {material} from {source} to {bench} for the {wanted}. At {clock} on day {day}, at {bench}, {who} worked the {worked} using {spent} kg of {material} from the store, and the {made} went to the {shelf}."
+                            "{carrier} brought {kg} kg of {material} from {source} to {bench} for the {wanted}. At {clock}, {who} worked the {worked} there, drawing {spent} kg of that material from the store. The {made} went to the {shelf}."
                         ),
                     )
                 }
@@ -1361,7 +1355,7 @@ impl Stories {
                     let meal = &d.items[*item].name;
                     let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
                     let when = if day != first.time / 1440 {
-                        format!(" on day {}", first.time / 1440)
+                        format!(" on day {}", first.time / 1440 + 1)
                     } else {
                         String::new()
                     };
@@ -1388,7 +1382,7 @@ impl Stories {
                             told,
                             "{}On day {} ({}): {}.",
                             if told.is_empty() { "" } else { " " },
-                            step.time / 1440,
+                            step.time / 1440 + 1,
                             kind.evidence().label().to_lowercase(),
                             step.detail
                         );
@@ -1396,25 +1390,17 @@ impl Stories {
                     ("Inquiries", 20 + chain.len() as u64, told)
                 }
                 Payload::FamilyGrowth | Payload::FamilyMeal { .. } => {
-                    ("Household life", 8, format!("On day {day}, {}", e.detail))
+                    ("Household life", 8, e.detail.clone())
                 }
-                Payload::FamilyBirth { .. } => {
-                    ("New residents", 10, format!("On day {day}, {}", e.detail))
-                }
-                Payload::BirthdayParty { .. } => {
-                    ("Birthday suppers", 7, format!("On day {day}, {}", e.detail))
-                }
+                Payload::FamilyBirth { .. } => ("New residents", 10, e.detail.clone()),
+                Payload::BirthdayParty { .. } => ("Birthday suppers", 7, e.detail.clone()),
                 Payload::Birthday { friends } => (
                     "Birthdays",
                     if *friends > 0 { 3 } else { 1 },
                     match friends {
-                        0 => format!("On day {day}, {who} had a birthday and spent it quietly."),
-                        1 => format!(
-                            "On day {day}, {who} had a birthday, and one friend remembered it."
-                        ),
-                        n => format!(
-                            "On day {day}, {who} had a birthday, and {n} friends were glad of it."
-                        ),
+                        0 => format!("No close friend was glad of {who}'s birthday."),
+                        1 => format!("One close friend was glad of {who}'s birthday."),
+                        n => format!("{n} close friends were glad of {who}'s birthday."),
                     },
                 ),
                 Payload::Visit {
@@ -1424,24 +1410,14 @@ impl Stories {
                         | crate::VisitMoment::Invited { .. }
                         | crate::VisitMoment::Lapsed { .. },
                     ..
-                } => (
-                    "Visits between settlements",
-                    9,
-                    format!("On day {day}, {}", e.detail),
-                ),
-                Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => (
-                    "Hall yard potluck",
-                    9,
-                    format!("On day {day}, {}", e.detail),
-                ),
+                } => ("Visits between settlements", 9, e.detail.clone()),
+                Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => {
+                    ("Hall yard potluck", 9, e.detail.clone())
+                }
                 Payload::Festival { which }
                     if usize::from(*which) == crate::community::LANTERN_NIGHT =>
                 {
-                    (
-                        "Midwinter lantern night",
-                        9,
-                        format!("On day {day}, {who} {}.", e.detail),
-                    )
+                    ("Midwinter lantern night", 9, format!("{who} {}.", e.detail))
                 }
                 Payload::Festival { which } => {
                     let n = self
@@ -1449,11 +1425,20 @@ impl Stories {
                         .get(&(e.time / 1440, e.room))
                         .copied()
                         .unwrap_or(1);
+                    let others = n.saturating_sub(1);
+                    let gathering = if others == 0 {
+                        "No one else came.".to_string()
+                    } else {
+                        format!(
+                            "{} joined them; by the end, each knew {who} a little better.",
+                            count(others as usize, "other resident", "other residents")
+                        )
+                    };
                     (
                         "Feasts",
                         9,
                         format!(
-                            "On day {day}, {n} residents came to the {} at {at}. {who} was the first there, and by the end of the evening they knew each other a little better.",
+                            "The evening began with {who}, first to arrive for the {} at {at}. {gathering}",
                             crate::community::FESTIVALS[*which as usize].1
                         ),
                     )
@@ -1461,34 +1446,30 @@ impl Stories {
                 Payload::Recovered { .. } => (
                     "Colds",
                     1,
-                    format!("On day {day}, {who} was well again and back on their feet."),
+                    format!("{who} was well again and back on their feet."),
                 ),
                 Payload::Illness { from, .. } => (
                     "Colds",
                     2,
                     match from {
-                        Some(j) => format!(
-                            "On day {day}, {who} caught a cold from {} and stayed in.",
-                            name(*j)
-                        ),
-                        None => format!("On day {day}, {who} came down with a cold and stayed in."),
+                        Some(j) => format!("{who} caught a cold from {} and stayed in.", name(*j)),
+                        None => format!("{who} came down with a cold and stayed in."),
                     },
                 ),
                 Payload::Care { item, ill } => (
                     "Colds",
                     6,
                     format!(
-                        "On day {day}, {who} left {} at {}'s door. {} was grateful for it.",
-                        d.items[*item].name,
+                        "With {} staying in, {who} left {} at their door.",
                         name(*ill),
-                        name(*ill)
+                        d.items[*item].name,
                     ),
                 ),
                 Payload::Season { kind } => (
                     "The island's weather",
                     4,
                     format!(
-                        "On day {day}, {}.",
+                        "{}.",
                         [
                             "the first gale of the autumn blew in",
                             "the first fog of the summer rolled in"
@@ -1499,14 +1480,14 @@ impl Stories {
                     "Tales",
                     2,
                     format!(
-                        "On day {day}, {who} told {} about the {} they had brought home.",
+                        "{who} told {} about the {} they had brought home.",
                         name(e.peer.unwrap()),
                         d.items[*item].name
                     ),
                 ),
                 Payload::Find { item, .. } => ("Finds", 1, {
                     format!(
-                        "On day {day}, {who} came home from {} with {}.",
+                        "{who} came home from {} with {}.",
                         place(e),
                         with_article(&d.items[*item].name)
                     )
@@ -1523,7 +1504,7 @@ impl Stories {
                         format!(
                             "{} found the {thing} on day {}, at {}. ",
                             name(first.actor),
-                            first.time / 1440,
+                            first.time / 1440 + 1,
                             place(first)
                         )
                     } else {
@@ -1540,7 +1521,7 @@ impl Stories {
                                 "{} gave the {thing} to {} on day {}. ",
                                 name(giver),
                                 name(receiver),
-                                e.time / 1440
+                                e.time / 1440 + 1
                             )),
                             _ => None,
                         })
@@ -1555,18 +1536,20 @@ impl Stories {
                         "Keepsakes",
                         5,
                         format!(
-                            "{origin}{previous}On day {day}, at {at}, {} {gave}. Both trusted the other a little more for it.",
+                            "{origin}{previous}At {at}, {} {gave}. Both trusted the other a little more for it.",
                             name(*giver)
                         ),
                     )
                 }
                 Payload::Stranded {
-                    wind_kmh, heeded, ..
+                    wind_kmh,
+                    trust,
+                    heeded,
                 } => (
                     "Stranded together",
                     3,
                     format!(
-                        "On day {day}, {who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. They bonded over it.",
+                        "{who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. The setback left them a little more trusting of one another (+{trust}).",
                         name(e.peer.unwrap()),
                         match heeded {
                             0 => "neither having heard a warning",
@@ -1592,7 +1575,7 @@ impl Stories {
                 let y = name(argument.peer.unwrap());
                 story = format!(
                     "On day {} at {}, {x} and {y} disagreed. Each lost some trust in the other. {story}",
-                    argument.time / 1440,
+                    argument.time / 1440 + 1,
                     place(argument)
                 );
                 category = "After a disagreement";
@@ -1770,14 +1753,13 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
                 hour.id
             );
         }
-        // The act comes first: minutes at the bench, strain off, then the credit.
+        // The act comes first, then its recorded consequence.
         let story = told_at_bench.2;
         let minutes = story.find("30 minutes").expect("the minutes told");
-        let off = story.find("strain came off").expect("the strain told");
-        let credit = story.rfind("helped").expect("the help credited");
+        let off = story.find("The work eased").expect("the strain told");
         assert!(
-            minutes < off && off < credit,
-            "act first, credit last: {story}"
+            minutes < off,
+            "the recorded work comes before its consequence: {story}"
         );
     }
     assert!(told > 0, "one of them is told: {told} of {shared}");
@@ -1790,7 +1772,7 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     assert!(lines.len() <= shared);
     for line in &lines {
         assert!(
-            line.contains("30 minutes") && line.contains("helped"),
+            line.contains("30 minutes") && line.contains("The work eased"),
             "{line}"
         );
     }
@@ -2112,9 +2094,9 @@ fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
     };
     assert!(
         story.contains(asked)
-            && story.ends_with("there.")
-            && story.contains(&format!("helped {}", d.people[aid.recipient].name)),
-        "asked, worked, then credited: {story}"
+            && story.contains("The work eased")
+            && story.contains(&format!("beside {}", d.people[aid.recipient].name)),
+        "asked, worked alongside them, then named the recorded effect: {story}"
     );
     // Every story the reader can tell about that bench, so the focus case is
     // among the printed lines and not dropped by the page limit.
@@ -2278,7 +2260,7 @@ fn a_typed_handover_names_the_tool_and_the_help_without_one_names_none() {
         "the work is told before the tool: {told}"
     );
     assert!(
-        told_without.contains("30 minutes") && told_without.contains("helped"),
+        told_without.contains("30 minutes") && told_without.contains("The work eased"),
         "a help with no handover is still told: {told_without}"
     );
     assert!(
@@ -2407,7 +2389,7 @@ fn a_walk_for_a_material_is_told_as_the_reason_a_resident_was_away() {
     );
     let text = stories.render(&sim, None, 40);
     assert!(
-        text.contains("On errand") && text.contains("carried") && text.contains("from the store"),
+        text.contains("On errand") && text.contains("brought") && text.contains("from the store"),
         "{text}"
     );
     assert!(!text.contains("kg of it"), "{text}");
@@ -2618,6 +2600,10 @@ fn a_walk_sent_by_a_favor_is_told_only_where_the_favor_is_named() {
     assert!(
         line.contains(&venue_name) && line.contains(&from_name),
         "both rooms are named: {line}"
+    );
+    assert!(
+        line.contains("set out from") && line.contains("had helped them"),
+        "the second walk points back to the place where help happened: {line}"
     );
     assert!(
         line.contains(&format!("#{helped}")) && line.contains(&format!("#{chose}")),
@@ -2835,10 +2821,10 @@ fn a_storm_is_told_from_forecast_to_aftermath_in_a_fixed_format() {
     assert_eq!(
         lines,
         vec![format!(
-            "**Day 4 | Storms**  On day 2, {a} brought word of a storm due the next day, \
-             and 2 residents made ready. On day 3 at 05:00 the storm broke over the island \
-             (force 2), and 1 resident was laid low by it. {b} took {a} in. By day 4 it had \
-             passed, having blown until 15:00 on day 3. {c} helped {b} clear up after it.  \
+            "**Day 5 | Storms**  On day 3, {a} brought word of a storm due the next day, \
+             and 2 residents made ready. On day 4 at 05:00 the storm broke over the island \
+             (force 2), and 1 resident was laid low by it. {b} took {a} in. By day 5 it had \
+             passed, having blown until 15:00 on day 4. {c} helped {b} clear up after it.  \
              (#{forecast}, #{damage}, #{ill}, #{shelter}, #{passed}, #{aid})"
         )],
         "{printed}"
@@ -3062,6 +3048,110 @@ fn feud_requires_opening() {
     );
     let printed = s.render(&sim, None, usize::MAX);
     assert!(!printed.contains("Feuds"), "{printed}");
+}
+
+#[test]
+fn story_days_are_numbered_for_people_not_arrays() {
+    let sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    social(
+        &mut stories,
+        401,
+        0,
+        0,
+        1,
+        "stranded",
+        Payload::Stranded {
+            wind_kmh: 42,
+            trust: 3,
+            heeded: 1,
+        },
+    );
+    let row = stories
+        .told(&sim, None, usize::MAX)
+        .into_iter()
+        .next()
+        .expect("the shared setback is a story");
+    assert_eq!(row.day, 0, "stored day remains zero-based");
+    assert!(row.line().starts_with("**Day 1 | "), "{}", row.line());
+    assert!(row.story.contains("wind"), "{}", row.story);
+    assert!(
+        row.story
+            .contains("a little more trusting of one another (+3)"),
+        "the recorded consequence is named: {}",
+        row.story
+    );
+    assert!(!row.story.contains("bonded over it"), "{}", row.story);
+}
+
+#[test]
+fn feast_story_tells_who_arrived_and_who_joined() {
+    let sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    social(
+        &mut stories,
+        501,
+        3 * 1440 + 17 * 60,
+        0,
+        1,
+        "festival",
+        Payload::Festival { which: 0 },
+    );
+    social(
+        &mut stories,
+        502,
+        3 * 1440 + 17 * 60 + 1,
+        1,
+        0,
+        "festival",
+        Payload::Festival { which: 0 },
+    );
+    let row = stories
+        .told(&sim, None, usize::MAX)
+        .into_iter()
+        .next()
+        .expect("a gathering is a story");
+    assert!(
+        row.story.contains("The evening began with"),
+        "{}",
+        row.story
+    );
+    assert!(row.story.contains("first to arrive"), "{}", row.story);
+    assert!(
+        row.story.contains("1 other resident joined them"),
+        "the attendance count is explicit: {}",
+        row.story
+    );
+    assert!(
+        row.story.contains("each knew") && row.story.contains("a little better"),
+        "the recorded familiarity change is explicit: {}",
+        row.story
+    );
+}
+
+#[test]
+fn birthday_story_does_not_invent_a_quiet_day() {
+    let sim = Sim::new(42, VILLAGE);
+    let celebrant = sim.state().data.people[0].name.clone();
+    let mut stories = Stories::default();
+    social(
+        &mut stories,
+        601,
+        0,
+        0,
+        1,
+        "birthday",
+        Payload::Birthday { friends: 0 },
+    );
+    let row = stories
+        .told(&sim, None, usize::MAX)
+        .into_iter()
+        .next()
+        .expect("birthday is told");
+    assert_eq!(
+        row.story,
+        format!("No close friend was glad of {celebrant}'s birthday.")
+    );
 }
 
 /// The decision's own structured reason, told after the sentence it explains.

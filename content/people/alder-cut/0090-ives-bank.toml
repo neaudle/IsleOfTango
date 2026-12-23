@@ -30,3 +30,7 @@ friend = "nessa-sill"
 [craft]
 skill = "broth"
 hours = ["day", "day", "off"]
+
+[style]
+favorite_fabric = "fleece"
+favorite_brand = "Saltmarsh"

@@ -557,6 +557,9 @@ impl Sim {
             .map(|p| p.body)
             .collect();
         let body = bodies[(d / 11) as usize % bodies.len()];
+        // Keep visitor interests drawn from the same real leisure catalog as
+        // residents; the former shorthand list had several unresolvable keys.
+        let hobbies: Vec<&str> = self.s.data.hobbies.keys().map(String::as_str).collect();
         let desk = self.s.data.rooms.iter().position(|r| r.key == inn::DESK);
         let keeper = desk.and_then(|desk| self.s.data.specialty_proprietor(desk));
         let sights = self.tourist_sights(d);
@@ -583,7 +586,7 @@ impl Sim {
             inactive: false,
             tourist: true,
             skill: String::new(),
-            likes: population::LIKES[(d / 23) as usize % population::LIKES.len()].into(),
+            likes: hobbies[(d / 23) as usize % hobbies.len()].into(),
             dislikes: String::new(),
             favorite_meal: None,
             needs_step_free_path: false,
@@ -1390,6 +1393,7 @@ pub(crate) mod tests {
         let visitor = landing(&mut sim);
         let data = &sim.s.data;
         assert!(data.people[visitor].is_tourist());
+        assert!(data.hobbies.contains_key(&data.people[visitor].likes));
         assert_eq!(
             data.sites().iter().map(|s| s.residents).sum::<usize>(),
             residents

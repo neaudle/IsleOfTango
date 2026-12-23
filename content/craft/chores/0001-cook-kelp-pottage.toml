@@ -1,7 +1,7 @@
 key = "cook-kelp-pottage"
 name = "Cook kelp pottage"
 verb = "cooking kelp pottage"
-line = "simmered a pot of kelp pottage"
+line = "simmered dried kelp and coarse salt into a pot of kelp pottage"
 kind = "cook"
 venue = "home"
 minutes = 35

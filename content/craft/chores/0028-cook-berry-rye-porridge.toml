@@ -1,7 +1,7 @@
 key = "cook-berry-rye-porridge"
 name = "Cook berry rye porridge"
 verb = "cooking berry rye porridge"
-line = "cooked berry rye porridge"
+line = "stirred berry preserve into rye porridge as it thickened"
 kind = "cook"
 venue = "home"
 minutes = 40

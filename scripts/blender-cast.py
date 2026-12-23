@@ -397,6 +397,11 @@ def resident_eyes(f, center, x, opening, tilt, iris):
                (0, 0, .006), "hex:f4e5cc", bone="head")
         f.ball("head", p + FWD * .020, (.022, opening * .72, .013), iris, "head")
         f.ball("head", p + FWD * .031, (.010, opening * .52, .007), "ink", "head")
+        # A small, off-centre catchlight keeps the eye legible as a wet,
+        # attentive surface instead of a painted bead at close conversation range.
+        glint = p + FWD * .039 + V((-s * .004, opening * .25, 0))
+        f.ball("head", glint, (opening * .15, opening * .18, .0035),
+               "hex:fff7e4", "head", n=6)
         brow = p + UP * (opening + .023 + (.012 if s > 0 else 0))
         f.slab("head", [brow + V((-s * .044, -.008, .028)),
                         brow + V((0, .013, .011)),
@@ -519,11 +524,11 @@ def wolf():
             (0.096, 0.082, 0.072), (0.14, 0.065), ("coat", "pale"), rounded=True)
     tail(f, [
         ((0, 0.93, -0.11), 0.07, 0.07, "body"),
-        ((0, 0.76, -0.27), 0.115, 0.115),
-        ((0, 0.52, -0.40), 0.14, 0.14),
-        ((0, 0.30, -0.50), 0.135, 0.13),
-        ((0, 0.15, -0.63), 0.10, 0.10, "pale"),
-        ((0, 0.10, -0.80), 0.06, 0.06),
+        ((0, 0.76, -0.27), 0.14, 0.13),
+        ((0, 0.52, -0.40), 0.17, 0.16),
+        ((0, 0.30, -0.50), 0.165, 0.15),
+        ((0, 0.15, -0.63), 0.125, 0.12, "pale"),
+        ((0, 0.10, -0.80), 0.075, 0.075),
         ((0, 0.20, -0.92), 0, 0),
     ])
     hc = V((0, 1.76, 0.07))
@@ -543,7 +548,7 @@ def wolf():
            n=6, parent="neck")
     for s in (-1, 1):
         sculpted_ear(f, s, (.105, hc.y + .109, hc.z - .045),
-                     (.175, hc.y + .445 - (.025 if s < 0 else 0), hc.z - .080), .099, .069)
+                     (.175, hc.y + .445 - (.025 if s < 0 else 0), hc.z - .080), .112, .088)
     resident_eyes(f, hc + V((0, .048, .123)), .112, .029, .016, "hex:69885c")
     swept_fur(f, hc)
     return f
@@ -572,14 +577,19 @@ def fox():
         z = lean_z(1.07, lean, hip)
         arm(f, s, (0.205, 1.07, z), (0.03, -0.20, -0.01), (0.02, -0.38, 0.06),
             (0.087, 0.073, 0.063), (0.12, 0.051), ("coat", "body"), rounded=True)
+    # A broad fox brush rests on the earth before its pale end curls back up.
+    # Keep the contact in the middle of the tail, not just at a needle tip;
+    # the slight lateral sweep makes the heavy silhouette read as a counterweight.
     tail(f, [
         ((0, 0.64, -0.16), 0.10, 0.10, "body"),
         ((0.03, 0.66, -0.36), 0.17, 0.165),
-        ((0.07, 0.62, -0.60), 0.215, 0.20),
-        ((0.11, 0.55, -0.84), 0.20, 0.185),
-        ((0.14, 0.50, -1.02), 0.15, 0.14, "pale"),
-        ((0.16, 0.50, -1.16), 0.085, 0.08),
-        ((0.17, 0.56, -1.27), 0, 0),
+        ((0.07, 0.54, -0.60), 0.215, 0.20),
+        ((0.11, 0.39, -0.84), 0.205, 0.185),
+        ((0.14, 0.14, -1.00), 0.17, 0.15, "pale"),
+        ((0.16, 0.11, -1.14), 0.13, 0.12),
+        ((0.20, 0.15, -1.26), 0.095, 0.09),
+        ((0.24, 0.27, -1.34), 0.055, 0.05),
+        ((0.27, 0.38, -1.33), 0, 0),
     ])
     hc = V((0, 1.37, j["top"].z + 0.05))
     head_part(f, j["top"])
@@ -597,7 +607,7 @@ def fox():
         f.slab("head", [(s * 0.11, hc.y + 0.02, hc.z + 0.03), (s * 0.13, hc.y - 0.13, hc.z + 0.03),
                         (s * 0.265, hc.y - 0.11, hc.z - 0.01)], (0, 0, 0.09), "pale", bone="head")
         sculpted_ear(f, s, (.117, hc.y + .111, hc.z - .034),
-                     (.254, hc.y + .445 - (.035 if s > 0 else 0), hc.z - .07), .104, .061)
+                     (.254, hc.y + .445 - (.035 if s > 0 else 0), hc.z - .07), .116, .079)
     resident_eyes(f, hc + V((0, .048, .126)), .116, .036, .006, "hex:ad7636")
     swept_fur(f, hc)
     return f
@@ -609,21 +619,25 @@ def lynx():
     f = Figure("lynx", {"body": 0xab8059, "pale": 0xd6be99, "coat": 0x7a4f6a, "cloth": 0x4a443d, "ink": 0x403832})
     hip = 0.74
     j = torso(f, [
-        (0.66, 0.18, 0.13, "cloth", "pelvis"),
-        (0.78, 0.21, 0.15, None, None),
-        (0.79, 0.235, 0.17, "coat", "spine"),
-        (0.95, 0.22, 0.16, None, None),
-        (1.12, 0.235, 0.16, None, "chest"),
-        (1.24, 0.22, 0.135, None, None),
+        (0.66, 0.19, 0.14, "cloth", "pelvis"),
+        (0.78, 0.225, 0.16, None, None),
+        (0.79, 0.255, 0.18, "coat", "spine"),
+        (0.95, 0.24, 0.17, None, None),
+        (1.12, 0.255, 0.17, None, "chest"),
+        (1.24, 0.235, 0.145, None, None),
         (1.29, 0.10, 0.09, None, None),
         (1.31, 0.085, 0.075, "body", "neck"),
         (1.36, 0.08, 0.07, None, None),
     ], hip=hip)
     for s in (-1, 1):
-        leg_planti(f, s, (0.11, hip, 0.), 0.40, (0.105, 0.092, 0.085), (0.24, 0.09, 0.10),
-                   ("cloth", "cloth", "body"))
-        arm(f, s, (0.265, 1.22, 0.), (0.03, -0.25, -0.01), (0.02, -0.46, 0.04),
-            (0.08, 0.072, 0.072), (0.12, 0.062), ("coat", "body"))
+        # A low knee and set-back hock make this cat read as a beastfolk
+        # body, not a little person in a cat mask. Keep the feet broad and
+        # close to the ground; the bobtail remains short, not fox-sized.
+        leg_digi(f, s, (0.145, hip, 0.), (0.43, 0.07), (0.18, -0.12), (0.09, 0.01),
+                 ((0.13, 0.14), 0.10, 0.06, 0.055), (0.22, 0.085, 0.075),
+                 ("cloth", "cloth", "body"))
+        arm(f, s, (0.278, 1.22, 0.), (0.03, -0.25, -0.01), (0.02, -0.46, 0.04),
+            (0.088, 0.078, 0.074), (0.13, 0.068), ("coat", "body"), rounded=True)
     tail(f, [
         ((0, 0.82, -0.13), 0.055, 0.055, "body"),
         ((0, 0.86, -0.22), 0.062, 0.062),
@@ -649,7 +663,7 @@ def lynx():
         # The dark tuft standing on the ear tip.
         f.slab("head", [(s * 0.175, hc.y + 0.28, hc.z - 0.04), (s * 0.20, hc.y + 0.28, hc.z - 0.04),
                         (s * 0.215, hc.y + 0.40, hc.z - 0.045)], (0, 0, 0.03), "ink", bone="ear" + (".R" if s > 0 else ".L"))
-    eyes(f, (0, hc.y + 0.025, hc.z + 0.115), 0.105, (0.026, 0.03, 0.02), "ink")
+    resident_eyes(f, hc + V((0, .026, .119)), .105, .031, -.008, "hex:996036")
     return f
 
 

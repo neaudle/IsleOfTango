@@ -17,6 +17,7 @@ community = 45
 trust = 16
 likes = "birding"
 dislikes = "crowds"
+favorite_meal = "berry-kelp-loaf"
 
 [story]
 task = "mend nets"

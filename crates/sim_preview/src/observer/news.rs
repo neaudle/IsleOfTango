@@ -763,7 +763,13 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             format!("{a} urged {b} to make peace with {}.", d.people[with].name)
         }
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),
-        ("social", "care", Some(b)) => format!("{a} left something for {b}, who is ill."),
+        ("social", "care", Some(_)) => match e.payload {
+            Payload::Care { item, ill } => format!(
+                "While {} was ill, {a} left {} for them.",
+                d.people[ill].name, d.items[item].name
+            ),
+            _ => e.detail.clone(),
+        },
         ("social", "stranded", Some(b)) => format!("High winds turned {a} and {b} back."),
         ("health", "ill", _) => format!("{a} came down with a cold."),
         ("vessel", "fault", _) => format!("{a} had boat trouble."),
@@ -977,6 +983,25 @@ mod tests {
         assert_eq!(
             exchange(&request, "Ana", "May"),
             "May agreed to help Ana repair a saw."
+        );
+    }
+
+    #[test]
+    fn news_says_what_was_left_for_a_sick_neighbor() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let d = &sim.state().data;
+        let item = 0;
+        let event = Event {
+            kind: "care".into(),
+            payload: Payload::Care { item, ill: 1 },
+            ..social("offer help", true)
+        };
+        assert_eq!(
+            sentence(d, &event, &[]),
+            format!(
+                "While {} was ill, {} left {} for them.",
+                d.people[1].name, d.people[0].name, d.items[item].name
+            )
         );
     }
 

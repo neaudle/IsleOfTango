@@ -125,12 +125,12 @@ pub(crate) fn line(d: &Content, story: &[Event], report: u64, step: Step) -> Str
         Step::Fault => format!("{} saw it happen: {}.", name(e.actor), e.detail),
         Step::Talk => match e.peer {
             Some(j) => format!(
-                "{} and {} got talking at {}.",
+                "{} and {} spoke at {}.",
                 name(e.actor),
                 name(j),
                 room(e.room)
             ),
-            None => format!("{} got talking at {}.", name(e.actor), room(e.room)),
+            None => format!("{} spoke at {}.", name(e.actor), room(e.room)),
         },
         Step::Report => format!("{}.", e.detail),
         Step::Choice => {
@@ -140,10 +140,10 @@ pub(crate) fn line(d: &Content, story: &[Event], report: u64, step: Step) -> Str
             };
             match witness {
                 Some(w) => format!(
-                    "{} chose to go and mend the skiff at {to}, because {w} had told them.",
+                    "After hearing {w}'s account, {} set out for {to} to mend the skiff.",
                     name(e.actor)
                 ),
-                None => format!("{} chose to go and mend the skiff at {to}.", name(e.actor)),
+                None => format!("{} set out for {to} to mend the skiff.", name(e.actor)),
             }
         }
         Step::Begun | Step::Mended => format!("{}.", e.detail),
@@ -251,8 +251,8 @@ fn harbor_news_scene_runs_from_the_report_to_the_repair_and_back_to_the_fault() 
     let listener = &d.people[told.peer.unwrap()].name;
     assert!(lines[0].starts_with(&format!("Fault: {witness} saw it happen")));
     assert!(lines[2].contains(&format!("{witness} told {listener}")));
-    assert!(lines[3].contains(&format!("{listener} chose to go and mend")));
-    assert!(lines[3].contains(&format!("because {witness} had told them")));
+    assert!(lines[3].contains(&format!("{listener} set out")));
+    assert!(lines[3].contains(&format!("After hearing {witness}'s account")));
     assert!(lines[5].contains(&format!("{listener} put ")), "{lines:?}");
     eprintln!("{}", lines.join("\n"));
 }

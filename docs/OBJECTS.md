@@ -15,6 +15,8 @@ is, who owns it, how worn it is, and whether someone borrowed it. The lender
 still owns it while it's on loan. Meals, groceries, and other goods that don't
 need their own records are counted instead.
 
+A thing should be more than a label when its identity or history matters. A particular repaired kettle, a favorite coat, a borrowed chisel or a loaf made by someone can be an object of attachment. Use real ownership, condition, provenance, sensory qualities and recorded experiences to explain why, when available. Show the thing and where it is, not just a stock count; distinguish the facts the island actually knows from a resident's opinion. Do not invent a sentimental biography for every item. A meaningful one can emerge from the same ordinary rules as everything else.
+
 Both kinds take up space in the same container. A resident must be able to
 reach the storage and have room to carry what they take. Moving an object
 does not, by itself, sell it or return a loan. A return only counts after the

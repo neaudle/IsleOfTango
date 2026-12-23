@@ -130,7 +130,7 @@ impl Logbook {
                             "put right {detail} on {}. The fault was logged while {} was using the boat on day {}",
                             boat.name,
                             resident(failed.actor),
-                            failed.time / 1440,
+                            failed.time / 1440 + 1,
                         )
                     } else {
                         format!("put right {detail} on {}", boat.name)
@@ -296,7 +296,7 @@ impl Logbook {
 }
 
 fn log_time(t: Minute) -> String {
-    format!("Day {} {:02}:{:02}", t / 1440, t / 60 % 24, t % 60)
+    format!("Day {} {:02}:{:02}", t / 1440 + 1, t / 60 % 24, t % 60)
 }
 
 fn activity(act: Act) -> &'static str {

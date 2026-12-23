@@ -6,9 +6,7 @@ never implies personality, job or social role. Any resident can wear any
 of the clothing cuts below. See [the original brief, §1.3](https://github.com/neaudle/IsleOfTango/blob/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/BRIEF.md) and
 [style direction](STYLE-DIRECTION.md).
 
-Keep fur and skin natural. Put the resident's identity colour on one
-broad, uninterrupted area of cloth. The round neck ruff and hornless
-heads below describe the fallback figures, not rules for new models.
+Keep fur and skin tied to an individual design; a clear cloth accent is useful, not mandatory. The round neck ruff and hornless heads below describe fallback figures, not rules for new models. The [style direction](STYLE-DIRECTION.md) describes the broader artistic goal: distinctive, expressive bodies of varied proportions and posture, including large, weight-bearing tails where appropriate. The [cast](cast/README.md) documents actual modeled bodies and should take precedence for those designs.
 
 Wolves, foxes, lynxes and two of the Icons now have modelled designs,
 described in [cast/README.md](cast/README.md). Where that page and this

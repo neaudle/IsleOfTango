@@ -12,9 +12,11 @@ Residents looking for company consider a few of the people in the room. An invit
 
 ## What the island keeps track of
 
-A broken ferry changes somebody's day. The island can keep track of the fault, the spare part, the canceled sailing, and who takes the long way home. It doesn't need to work out what happens inside each cylinder. Likewise, a conversation can change what someone knows without spelling out what was said.
+A broken ferry changes somebody's day. The island can keep track of the fault, the spare part, the canceled sailing, and who takes the long way home. It might track the compression of each cylinder if that affects a mechanic's diagnosis, the power available, or someone's decision; it need not simulate the entire combustion cycle to do so. Likewise, a conversation can change what someone knows without spelling out what was said.
 
 A computer is good at keeping track of facts like these and applying the same rules every time. Keep that detail where it changes somebody's choices, what someone else can do, or what a viewer can notice. For the rest, use a simpler rule or let Preview show the motion without making it part of the simulation.
+
+Physical detail and emotional detail should reinforce each other. A worn tool, a favorite scarf or a slightly burned meal becomes more interesting when its real history affects an ordinary choice. Give residents interests, contradictory preferences and room for harmless eccentricity. A system should allow surprising combinations of existing rules: attempts at unusual projects, awkward mishaps, improvisation, a failed plan somebody remembers, or the unremarkable kindness that changes it. Don't author a victory, friendship or catastrophe just to create a story. Make the consequence visible and the causes discoverable. An expensive simulation that only produces numbers is less valuable than a simple one that produces something worth following.
 
 ## What a resident knows
 

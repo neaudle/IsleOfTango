@@ -17,6 +17,7 @@ community = 80
 trust = 13
 likes = "knitting"
 dislikes = "jazz"
+favorite_meal = "brine-pickled-roots"
 
 [story]
 task = "check charts"

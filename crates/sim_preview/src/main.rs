@@ -4255,7 +4255,12 @@ fn animate(
                 v.follow,
             ))
         };
-        let mut lift = if ferry || salvaging { 0. } else { 0.19 } + h;
+        let cast_machine = p_.machine.is_some() && modelled.is_some();
+        let mut lift = if ferry || salvaging || cast_machine {
+            0.
+        } else {
+            0.19
+        } + h;
         if let Some(settle) = settle.filter(|_| !relay) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             let seated_lift = furniture::CHAIR_CUSHION - hip * tr.scale.y;

@@ -79,11 +79,11 @@ pub(crate) use crate::cast_data::DESIGNS;
 #[derive(Resource, Default)]
 pub struct Scales(pub Vec<Option<f32>>, pub Vec<f32>);
 
-/// How tall the named machine designs stand in the world, crest tip included.
-/// These match the block figures they replace (drawn at scale 4 on builds
-/// about 2.45 m and 2.25 m tall), so the Icons stay the giants they were.
-const SUNBEAM_HEIGHT: f32 = 10.;
-const FRAME_HEIGHT: f32 = 9.;
+/// Top height for the three humanoid-scale Icon designs, including crests.
+/// Fixed zoom scale means map overview never inflates them back into giants.
+const ICON_HEIGHT: f32 = 3.05;
+/// Mica is a working four-legged delivery/relay crawler, not one of the
+/// humanoid-scale Icons the player wanted reduced.
 const RELAY_HEIGHT: f32 = 4.5;
 
 /// Which design a resident wears, and the scale it is drawn at.
@@ -123,8 +123,7 @@ pub(crate) fn design_for(
     };
     let design = DESIGNS.iter().find(|d| d.key == key)?;
     let scale = match key {
-        "tanny" => SUNBEAM_HEIGHT / design.top,
-        "spindle" | "jetty" => FRAME_HEIGHT / design.top,
+        "tanny" | "spindle" | "jetty" => ICON_HEIGHT / design.top,
         "mica" => RELAY_HEIGHT / design.top,
         "dragon" | "dragon-swept" => 0.92,
         _ => 1.,
@@ -431,8 +430,8 @@ mod tests {
         }
     }
 
-    /// Who wears what: beast-folk by body kind at their modelled size, the
-    /// named Icons at their authored heights.
+    /// Who wears what: beast-folk by body kind at their modelled size, and
+    /// the three large named Icons at the same ten-foot display scale.
     #[test]
     fn cast_residents() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
@@ -448,7 +447,7 @@ mod tests {
                         let range = if d.key == "mica" {
                             4.3..=4.7
                         } else {
-                            8.0..=10.5
+                            3.0..=3.1
                         };
                         assert!(range.contains(&tall), "{}: {tall}", p.name);
                     } else {

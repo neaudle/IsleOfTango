@@ -30,3 +30,7 @@ friend = "ola-brandt"
 [craft]
 hours = ["night", "night", "off"]
 skill = "charts"
+
+[style]
+favorite_colour = "rust"
+favorite_fabric = "wool felt"

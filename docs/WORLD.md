@@ -34,6 +34,10 @@ Climate change has moderated the maritime climate. Provisional winter and summer
 
 See [the original project brief](https://github.com/neaudle/IsleOfTango/blob/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/BRIEF.md) for the full historical specification. Its setting details are subordinate to the current Project Bible summary above.
 
+## A place people call home
+
+The island is a prosperous and recovering place, not a generic wasteland or an amusement park built for the observer. Its strangeness matters more beside ordinary life: familiar shops, local jokes, a favorite meal, a distinctive yard, old equipment still doing useful work or a strange structure whose purpose has partly faded. Let places acquire different habits, signs, decoration, routines and stories through history and use. Not everybody agrees on a tradition or has the same tastes. Treat communities as ordinary people with their own agency; a strange, funny or melancholy detail is welcome when it belongs to this world. Preserve the canon and respect local geographic and cultural history.
+
 ## Visual reference notes
 
 The supplied Tanny art and the full-body sheet Illustration451 inform the preview's angular hooked bill, cyan optics, dark layered frame, swept segmented violet panels and digitigrade stance. Dimensions and colors are provisional approximations. Catalina and Matcha are separate visual references for future work. Preserve their distinct designs. They are not on the active roster. Reference artwork is not bundled.

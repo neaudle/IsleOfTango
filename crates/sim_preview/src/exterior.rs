@@ -27,19 +27,88 @@ impl Role {
         }
     }
 
-    pub fn finishes(self, j: usize) -> (u32, u32) {
+    /// Weathered wall and roof colours belong to a settlement, not to a
+    /// global index into the content file. Keep some variation house to house,
+    /// but let a cluster read as one place when it is seen from the island.
+    pub fn finishes(self, j: usize, town: &str, building: &str) -> (u32, u32) {
         match self {
             Self::Shop => (0xdcd6c6, 0x9c4a35),
             Self::Workshop => (0x7d7468, 0x54717b),
-            Self::Home => match j % 10 {
-                0 | 5 => (0x7d7468, 0xa83a3a),
-                2 | 7 => (0xdcd6c6, 0x9c4a35),
-                4 => (0x7d7468, 0xa9ada7),
-                1 | 6 => (PAINT[0], SLATE),
-                3 => (PAINT[2], SLATE),
-                8 => (PAINT[1], SLATE),
-                _ => (PAINT[3], SLATE),
-            },
+            Self::Home => {
+                // Each palette borrows the same low-chroma pigments used
+                // across the island, but gives a town its own recognizable
+                // balance. Roofs stay salt-faded slate or russet, not a bright
+                // checkerboard. The sequence is stable with content order.
+                let homes: [[(u32, u32); 4]; 7] = [
+                    // Leave most walls quiet. One local paint note and one
+                    // warm roof are enough to make the village recognizable
+                    // without turning it into a row of toy houses.
+                    // Reach: older civic centre, with a brick-red accent.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0xa8503e, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                    // Bay: working waterfront; tide teal and harbour blue.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0x4f7f7c, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                    // Light: fog-station grey and softened blue.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0x5f84a2, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                    // Kittiwake: weathered cottages among rock and sea.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0xc29a52, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                    // Alder Cut: heath greens beside pale, peat-worn boards.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0x66724f, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                    // Driftbank: strand-grey, driftwood and washed clay.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0x84403c, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                    // Switchback: sheltered slope and weathered blue.
+                    [
+                        (0x7d7468, SLATE),
+                        (0xd8cfb4, 0x9c4a35),
+                        (0x5f84a2, SLATE),
+                        (0xd8cfb4, SLATE),
+                    ],
+                ];
+                let palette = match town {
+                    "reach" => &homes[0],
+                    "bay" => &homes[1],
+                    "light" => &homes[2],
+                    "kittiwake" => &homes[3],
+                    "alder-cut" => &homes[4],
+                    "driftbank" => &homes[5],
+                    "switchback" => &homes[6],
+                    _ => &homes[0],
+                };
+                let slot = building.bytes().fold(0_u32, |hash, byte| {
+                    hash.wrapping_mul(31).wrapping_add(u32::from(byte))
+                }) as usize
+                    % palette.len();
+                palette[slot]
+            }
             Self::Other => (PAINT[j % PAINT.len()], SLATE),
         }
     }
@@ -137,10 +206,54 @@ fn street_entrances_follow_the_walk_and_ridges_clear_the_eaves() {
 fn rust_roofs_never_cap_red_walls() {
     for role in [Role::Home, Role::Shop, Role::Workshop, Role::Other] {
         for j in 0..30 {
-            let (wall, roof) = role.finishes(j);
+            let (wall, roof) = role.finishes(j, "reach", "test-house");
             if [0xa83a3a, 0x9c4a35].contains(&roof) {
-                assert!([0x7d7468, 0xdcd6c6].contains(&wall));
+                assert!([0x7d7468, 0xdcd6c6, 0xd8cfb4, 0xa3927b].contains(&wall));
             }
         }
     }
+}
+
+#[test]
+fn home_palettes_give_settlements_distinct_weathered_identities() {
+    let reach: Vec<_> = ["reach-red", "reach-cream", "reach-teal", "reach-cream-two"]
+        .into_iter()
+        .map(|building| Role::Home.finishes(0, "reach", building))
+        .collect();
+    let bay: Vec<_> = ["bay-gray", "bay-cream", "bay-blue", "bay-cream-two"]
+        .into_iter()
+        .map(|building| Role::Home.finishes(0, "bay", building))
+        .collect();
+    assert_ne!(reach, bay);
+    for town in [
+        "reach",
+        "bay",
+        "light",
+        "kittiwake",
+        "alder-cut",
+        "driftbank",
+        "switchback",
+    ] {
+        let homes: Vec<_> = ["home-0", "home-1", "home-2", "home-3"]
+            .into_iter()
+            .map(|building| Role::Home.finishes(0, town, building))
+            .collect();
+        assert!(
+            homes
+                .iter()
+                .map(|pair| pair.0)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                >= 3
+        );
+        assert!(
+            homes
+                .iter()
+                .all(|(_, roof)| [SLATE, 0x9c4a35, 0x54717b].contains(roof))
+        );
+    }
+    assert_eq!(
+        Role::Home.finishes(0, "light", "light-cottage"),
+        Role::Home.finishes(9, "light", "light-cottage")
+    );
 }

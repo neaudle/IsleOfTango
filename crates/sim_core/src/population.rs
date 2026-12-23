@@ -20,21 +20,17 @@ pub(super) const FAMILY_NAMES: [&str; 48] = [
     "Nash", "Neri", "Oda", "Park", "Pike", "Quill", "Reed", "Rook", "Sato", "Shore", "Song",
     "Tern", "Venn", "Wren",
 ];
-pub(super) const LIKES: [&str; 9] = [
-    "reading",
-    "gardening",
-    "fishing",
-    "walks",
-    "music",
-    "tea",
-    "cooking",
-    "stories",
-    "drawing",
-];
-
 impl Content {
     pub(super) fn add_civilian_households(&mut self, seed: u64, ground: &Ground) {
         assert_eq!(self.people.len(), VILLAGE);
+        // Draw from the same authored catalog the leisure scheduler resolves.
+        // The old shorthand list included names with no matching activity, so
+        // some generated residents had a hobby in their profile but no pastime.
+        let hobbies: Vec<String> = self.hobbies.keys().cloned().collect();
+        assert!(
+            !hobbies.is_empty(),
+            "civilian households need authored hobbies"
+        );
         let mut family = 0;
         for town in 0..self.settlements.len() {
             let center = self.center(town);
@@ -71,7 +67,16 @@ impl Content {
                     );
                     p.age = 20 + (draw(seed, p.id, 37) % 58) as u32;
                     p.home = room_id;
-                    p.likes = LIKES[draw(seed, p.id, 38) as usize % LIKES.len()].into();
+                    p.likes = hobbies[draw(seed, p.id, 38) as usize % hobbies.len()].clone();
+                    // A job template carries its trade and hours, not the
+                    // authored worker's personal tastes. Meal preferences can
+                    // be learned later from real meals; clothing taste remains
+                    // unknown until it is authored rather than copied by accident.
+                    p.dislikes.clear();
+                    p.favorite_meal = None;
+                    p.favorite_colour.clear();
+                    p.favorite_fabric.clear();
+                    p.favorite_brand.clear();
                     p.goal = format!("Make time for {}", p.likes);
                     p.history = format!("Lives in {}", self.settlements[town].name);
                     p.memory.clear();
@@ -170,6 +175,109 @@ impl Content {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_residents_get_real_hobbies_not_template_tastes() {
+        let sim = Sim::new(42, ISLAND);
+        let data = &sim.s.data;
+        let civilians = &data.people[VILLAGE..];
+
+        assert_eq!(civilians.len(), 2 * VILLAGE);
+        assert!(
+            civilians
+                .iter()
+                .all(|person| data.hobbies.contains_key(&person.likes))
+        );
+        assert!(
+            civilians
+                .iter()
+                .all(|person| { sim.get(person.id).hobby == data.leisure(&person.likes) })
+        );
+        let distinct: BTreeSet<_> = civilians
+            .iter()
+            .map(|person| person.likes.as_str())
+            .collect();
+        assert!(
+            distinct.len() >= 20,
+            "only {} real hobbies were drawn",
+            distinct.len()
+        );
+
+        assert!(civilians.iter().all(|person| {
+            person.dislikes.is_empty()
+                && person.favorite_meal.is_none()
+                && person.favorite_colour.is_empty()
+                && person.favorite_fabric.is_empty()
+                && person.favorite_brand.is_empty()
+        }));
+        let repeat = Sim::new(42, ISLAND);
+        assert_eq!(
+            civilians
+                .iter()
+                .map(|person| &person.likes)
+                .collect::<Vec<_>>(),
+            repeat.s.data.people[VILLAGE..]
+                .iter()
+                .map(|person| &person.likes)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            data.people
+                .iter()
+                .find(|person| person.name == "Ada Cho")
+                .unwrap()
+                .favorite_meal
+                .as_deref(),
+            Some("berry-flatbread")
+        );
+        let garments: Vec<_> = data
+            .items
+            .iter()
+            .filter_map(|item| item.garment.as_ref())
+            .collect();
+        assert!(data.people.iter().all(|person| {
+            (person.favorite_colour.is_empty()
+                || garments
+                    .iter()
+                    .any(|garment| garment.colour == person.favorite_colour))
+                && (person.favorite_fabric.is_empty()
+                    || garments
+                        .iter()
+                        .any(|garment| garment.fabric == person.favorite_fabric))
+                && (person.favorite_brand.is_empty()
+                    || garments
+                        .iter()
+                        .any(|garment| garment.brand == person.favorite_brand))
+        }));
+    }
+
+    #[test]
+    fn authored_style_changes_the_real_wardrobe_choice() {
+        let mut sim = Sim::new(42, ISLAND);
+        let resident = sim
+            .s
+            .data
+            .people
+            .iter()
+            .find(|person| person.name == "Nessa Sill")
+            .unwrap()
+            .id;
+        let cupboard = sim.cupboard(sim.s.data.people[resident].home).unwrap();
+        let fogbank = sim.s.data.item_id("fogbank-oilskin").unwrap();
+        let tidewalk = sim.s.data.item_id("tidewalk-shell").unwrap();
+        let fogbank_serial =
+            sim.spawn_object(fogbank, Owner::Person(resident), Place::Stored(cupboard));
+        let tidewalk_serial =
+            sim.spawn_object(tidewalk, Owner::Person(resident), Place::Stored(cupboard));
+
+        let (choice, reasons) = sim
+            .garment_by_taste(resident, &[tidewalk_serial, fogbank_serial], None)
+            .unwrap();
+        assert_eq!(sim.thing_item(choice), Some(fogbank));
+        assert!(reasons.iter().any(|reason| reason.contains("ochre")));
+        assert!(reasons.iter().any(|reason| reason.contains("oilskin")));
+        assert!(reasons.iter().any(|reason| reason.contains("Fogbank")));
+    }
 
     #[test]
     fn default_roster_triples_population_without_more_icons() {

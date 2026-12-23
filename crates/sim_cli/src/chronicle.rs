@@ -118,7 +118,7 @@ pub(super) struct Chronicle<'a> {
 }
 
 fn clock(t: Minute) -> String {
-    format!("day {} {:02}:{:02}", t / 1440, t % 1440 / 60, t % 60)
+    format!("day {} {:02}:{:02}", t / 1440 + 1, t % 1440 / 60, t % 60)
 }
 fn top(map: &BTreeMap<String, u64>, n: usize) -> String {
     let mut v: Vec<_> = map.iter().collect();
@@ -314,18 +314,22 @@ impl<'a> Chronicle<'a> {
             let mut week = Day::default();
             let mut start = None;
             for (d, day) in &self.days {
-                Self::describe(sim, &format!("day {d}"), day);
+                Self::describe(sim, &format!("day {}", d + 1), day);
                 week.fold(day);
                 let first = *start.get_or_insert(*d);
                 if (d - first) % 7 == 6 {
-                    Self::describe(sim, &format!("week of day {first}-{d}"), &week);
+                    Self::describe(sim, &format!("week of day {}-{}", first + 1, d + 1), &week);
                     week = Day::default();
                     start = None;
                 }
             }
             if let Some(first) = start {
                 let last = self.days.keys().next_back().copied().unwrap_or(first);
-                Self::describe(sim, &format!("partial week day {first}-{last}"), &week);
+                Self::describe(
+                    sim,
+                    &format!("partial week, days {}-{}", first + 1, last + 1),
+                    &week,
+                );
             }
         }
         if let Some(n) = self.req.search {
@@ -411,6 +415,12 @@ mod tests {
         }
         assert_eq!(c.seen, sim.state().stats.events);
         c
+    }
+
+    #[test]
+    fn clock_uses_the_day_number_people_count_from_one() {
+        assert_eq!(clock(0), "day 1 00:00");
+        assert_eq!(clock(1440), "day 2 00:00");
     }
 
     #[test]

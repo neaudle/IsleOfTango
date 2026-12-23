@@ -5,6 +5,9 @@
 //!   trinkets its residents own and a postcard someone sent them. A
 //!   beachcombing find appears there when it comes home, and leaves the
 //!   shelf for another home when it is given away.
+//! * The home table shows a real carving project at its current stage: a
+//!   roughed blank, the two pieces of a split prototype, or a later shallow
+//!   relief. Each visible stage follows the item the resident actually owns.
 //! * A resident with a backpack or shopping bag of their own wears it while
 //!   away and leaves it on the floor under the coats when home.
 //! * A resident carrying someone's postcard holds it up in their hand.
@@ -62,6 +65,35 @@ const TRINKETS: [(&str, &str, [f32; 2]); 7] = [
 ];
 const POSTCARD: &str = "models/tango/keepsakes/postcard.glb#Scene0";
 
+/// The home-table carving project, drawn as the actual stage the resident
+/// owns. The split model is one authored scene containing both fragments of
+/// the single split-carving Thing; it is not a second piece of simulated stock.
+const CARVINGS: [(&str, &str, f32, f32); 3] = [
+    (
+        "carving-blank",
+        "models/tango/fungus/carving-blank.glb#Scene0",
+        -0.52,
+        -0.25,
+    ),
+    (
+        "split-carving",
+        "models/tango/fungus/carving-split.glb#Scene0",
+        0.0,
+        0.45,
+    ),
+    (
+        "shallow-carving",
+        "models/tango/fungus/carving-shallow.glb#Scene0",
+        0.52,
+        0.15,
+    ),
+];
+
+/// Separate lanes for multiple residents' simultaneous projects on their
+/// shared home table. Models are roughly 16 cm long, with their narrow side
+/// along the lane, so 18 cm leaves a little breathing room.
+const CARVING_OWNER_PITCH: f32 = 0.18;
+
 /// Container category and the model drawn for it.
 const BAGS: [(&str, &str); 2] = [
     ("backpack", "models/tango/keepsakes/backpack.glb#Scene0"),
@@ -71,19 +103,30 @@ const BAGS: [(&str, &str); 2] = [
 /// Top of the peg rail's shelf board (scripts/blender-props.py `peg_rail`).
 const SHELF: f32 = 1.9;
 
-/// What one shelf spot shows.
+/// What one displayed home item represents.
 #[derive(Clone, Copy, PartialEq)]
 enum Shown {
-    Trinket(usize),
+    Item(usize),
     Card,
 }
 
-/// A keepsake spot on one home's shelf, shown while a resident of that home
-/// owns it.
+/// An item displayed in a home, shown only while one of its residents owns it.
 #[derive(Component)]
-pub struct ShelfKeepsake {
+pub struct HomeKeepsake {
     residents: Vec<usize>,
     shown: Shown,
+    /// Carving projects are real `ThingRecord`s on this home's table, not
+    /// merely items in a resident's inventory.
+    room: Option<usize>,
+}
+
+/// Stage-specific carving geometry, tied to one resident's actual project.
+/// At most one object of each stage is possible per resident, but different
+/// residents can each be working on their own blank or split piece.
+fn carving_spot(table: Vec2, owner: usize, owners: usize, x: f32, angle: f32) -> Transform {
+    let lane = (owner as f32 - (owners.saturating_sub(1) as f32 / 2.)) * CARVING_OWNER_PITCH;
+    Transform::from_xyz(table.x + x, 0.95, table.y + lane)
+        .with_rotation(Quat::from_rotation_y(angle))
 }
 
 /// A resident's own bag: worn on the figure, or set down at home.
@@ -261,70 +304,60 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
     for (j, residents, rail) in homes(data) {
         let room = &data.rooms[j];
         let q = facing(data, j);
-        let mut put = |local: Transform,
-                       scene: Handle<Scene>,
-                       extra: (Option<ShelfKeepsake>, Option<Bag>)| {
-            let mut child = commands.spawn((SceneRoot(scene), Visibility::Hidden));
-            if let Some(shelf) = extra.0 {
-                child.insert(shelf);
-            }
-            if let Some(bag) = extra.1 {
-                child.insert(bag);
-            }
-            let child = child.id();
-            // The room's cutaway drives the parent's visibility; ownership
-            // drives the model's own.
-            commands
-                .spawn((
-                    Transform::from_translation(
-                        center(room) + q * (local.translation + FLOOR * Vec3::Y),
-                    )
-                    .with_rotation(q * local.rotation)
-                    .with_scale(local.scale),
-                    Visibility::Inherited,
-                    Part {
-                        room: j,
-                        roof: false,
-                        wall: false,
-                    },
-                ))
-                .add_child(child);
-        };
+        let mut put =
+            |local: Transform, scene: Handle<Scene>, extra: (Option<HomeKeepsake>, Option<Bag>)| {
+                let mut child = commands.spawn((SceneRoot(scene), Visibility::Hidden));
+                if let Some(shelf) = extra.0 {
+                    child.insert(shelf);
+                }
+                if let Some(bag) = extra.1 {
+                    child.insert(bag);
+                }
+                let child = child.id();
+                // The room's cutaway drives the parent's visibility; ownership
+                // drives the model's own.
+                commands
+                    .spawn((
+                        Transform::from_translation(
+                            center(room) + q * (local.translation + FLOOR * Vec3::Y),
+                        )
+                        .with_rotation(q * local.rotation)
+                        .with_scale(local.scale),
+                        Visibility::Inherited,
+                        Part {
+                            room: j,
+                            roof: false,
+                            wall: false,
+                        },
+                    ))
+                    .add_child(child);
+            };
         for (item, scene, [x, z]) in &trinkets {
             put(
                 rail * Transform::from_xyz(*x, SHELF, *z),
                 scene.clone(),
                 (
-                    Some(ShelfKeepsake {
+                    Some(HomeKeepsake {
                         residents: residents.clone(),
-                        shown: Shown::Trinket(*item),
+                        shown: Shown::Item(*item),
+                        room: None,
                     }),
                     None,
                 ),
             );
         }
         let table = furniture::home_table(Vec2::new(room.width as f32, room.depth as f32));
-        let wood = trinkets
-            .iter()
-            .find(|(item, _, _)| data.items[*item].key == "driftwood-burl");
-        if let Some((_, model, _)) = wood {
-            let [blank, split, relief] = sim_core::CARVING_PIECES;
-            for (key, x, angle, scale) in [
-                (blank, -0.4, 0.0, Vec3::new(1.7, 0.8, 1.1)),
-                (split, -0.57, -0.5, Vec3::new(0.9, 0.65, 1.1)),
-                (split, -0.19, 0.55, Vec3::new(0.7, 0.55, 0.8)),
-                (relief, 0.43, 0.0, Vec3::new(1.45, 0.32, 1.0)),
-            ] {
+        for (owner, &resident) in residents.iter().enumerate() {
+            for &(key, path, x, angle) in &CARVINGS {
                 if let Some(item) = data.item_id(key) {
                     put(
-                        Transform::from_xyz(table.x + x, 0.95, table.y - 0.45)
-                            .with_rotation(Quat::from_rotation_y(angle))
-                            .with_scale(scale),
-                        model.clone(),
+                        carving_spot(table, owner, residents.len(), x, angle),
+                        server.load(path),
                         (
-                            Some(ShelfKeepsake {
-                                residents: residents.clone(),
-                                shown: Shown::Trinket(item),
+                            Some(HomeKeepsake {
+                                residents: vec![resident],
+                                shown: Shown::Item(item),
+                                room: Some(j),
                             }),
                             None,
                         ),
@@ -338,9 +371,10 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
             card.clone(),
             (
-                Some(ShelfKeepsake {
+                Some(HomeKeepsake {
                     residents: residents.clone(),
                     shown: Shown::Card,
+                    room: None,
                 }),
                 None,
             ),
@@ -373,12 +407,12 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 /// Keepsakes follow ownership; bags follow their owner in and out.
 pub fn show(
     feed: Res<Feed>,
-    mut shelf: Query<(&ShelfKeepsake, &mut Visibility), (Without<Bag>, Without<HeldCard>)>,
+    mut shelf: Query<(&HomeKeepsake, &mut Visibility), (Without<Bag>, Without<HeldCard>)>,
     mut bags: Query<
         (&Bag, &mut Visibility, &mut Transform),
-        (Without<ShelfKeepsake>, Without<HeldCard>),
+        (Without<HomeKeepsake>, Without<HeldCard>),
     >,
-    mut cards: Query<(&HeldCard, &mut Visibility), (Without<ShelfKeepsake>, Without<Bag>)>,
+    mut cards: Query<(&HeldCard, &mut Visibility), (Without<HomeKeepsake>, Without<Bag>)>,
 ) {
     let poses = &feed.view.poses;
     let data = &feed.data;
@@ -391,7 +425,16 @@ pub fn show(
     };
     for (spot, mut v) in &mut shelf {
         let owned = spot.residents.iter().any(|&i| match spot.shown {
-            Shown::Trinket(item) => poses[i].trinkets.contains(&item),
+            Shown::Item(item) => spot.room.map_or_else(
+                || poses[i].trinkets.contains(&item),
+                |room| {
+                    feed.view.storied_objects.iter().any(|thing| {
+                        thing.owner == sim_core::Owner::Person(i)
+                            && thing.item == Some(item)
+                            && thing.place == sim_core::Place::Room(room)
+                    })
+                },
+            ),
             Shown::Card => poses[i].cards > 0,
         });
         v.set_if_neq(vis(owned));
@@ -557,5 +600,58 @@ fn every_keepsake_has_an_item_and_a_shelf() {
                 .iter()
                 .any(|(_, residents, _)| residents.contains(&who))
         );
+    }
+}
+
+#[test]
+fn carving_displays_match_the_three_real_project_stages() {
+    let keys = CARVINGS.map(|(key, _, _, _)| key);
+    let models = CARVINGS.map(|(_, path, _, _)| path);
+    assert_eq!(keys, sim_core::CARVING_PIECES);
+    assert_ne!(models[0], models[1]);
+    assert_ne!(models[1], models[2]);
+    assert_ne!(models[0], models[2]);
+    for (key, path) in keys.into_iter().zip(models) {
+        assert!(path.starts_with("models/tango/fungus/"), "{key}: {path}");
+        let asset = path
+            .strip_prefix("models/tango/")
+            .and_then(|path| path.strip_suffix("#Scene0"))
+            .unwrap_or_else(|| panic!("{key}: invalid scene path {path}"));
+        let glb = crate::tango_models::read(asset);
+        assert!(glb.triangles > 0, "{key}: {asset} has no geometry");
+        let size = std::array::from_fn::<_, 3, _>(|axis| glb.max[axis] - glb.min[axis]);
+        assert!(
+            size.iter().all(|&dimension| dimension > 0.01),
+            "{key}: {asset} has an implausibly flat/empty extent {size:?}"
+        );
+    }
+}
+
+#[test]
+fn simultaneous_carving_projects_fit_in_distinct_home_table_lanes() {
+    // Typical home table surface, 2.92 m wide and 1.38 m deep.
+    let table = Vec2::ZERO;
+    let half_width = 2.92 / 2.;
+    let half_depth = 1.38 / 2.;
+    for owners in 1..=8 {
+        let mut spots = Vec::new();
+        for owner in 0..owners {
+            for &(_, _, x, angle) in &CARVINGS {
+                let spot = carving_spot(table, owner, owners, x, angle);
+                // GLBs are at most ~16 cm long / 6 cm deep; leave a small
+                // edge margin rather than clipping a prop through the table.
+                assert!(spot.translation.x.abs() + 0.09 < half_width);
+                assert!(spot.translation.z.abs() + 0.04 < half_depth);
+                spots.push(spot.translation);
+            }
+        }
+        for (index, a) in spots.iter().enumerate() {
+            for b in &spots[index + 1..] {
+                assert!(
+                    (a.x - b.x).abs() > 0.18 || (a.z - b.z).abs() > 0.08,
+                    "two project objects overlap on a {owners}-resident table: {a:?} / {b:?}"
+                );
+            }
+        }
     }
 }

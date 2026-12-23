@@ -21,19 +21,41 @@ fn wobble(x: f64, z: f64) -> f64 {
     ((x * 0.043).sin() + (z * 0.037 + 1.3).sin() + (x * 0.011 + z * 0.017).sin()) * 0.5
 }
 
-/// The shared centreline for ribbons, banks and falls. Only the existing
-/// Reach channel treatment adds a meander to aligned survey points.
+/// The shared, gently meandering centreline for ribbons, banks and falls.
+/// Surveyed runs retain their generous 14 m bends. Short drainage links get
+/// a proportionally smaller curve so even a 40 m reach does not read as a
+/// ruler-straight rope laid across the slope.
 pub fn course(a: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
     let (dx, dz) = (b.0 - a.0, b.1 - a.1);
     let len = dx.hypot(dz).max(1.);
     let (nx, nz) = (-dz / len, dx / len);
     let surveyed = [a.0, a.1, b.0, b.1].into_iter().all(|v| v % 200. == 0.);
-    let off = if surveyed {
-        wobble(a.0 + dx * t, a.1 + dz * t) * 14. * (std::f64::consts::PI * t).sin()
-    } else {
-        0.
-    };
+    let scale = if surveyed { 14. } else { len.min(200.) * 0.05 };
+    let envelope = (std::f64::consts::PI * t).sin().powi(2);
+    let off = wobble(a.0 + dx * t, a.1 + dz * t) * scale * envelope;
     (a.0 + dx * t + nx * off, a.1 + dz * t + nz * off)
+}
+
+/// Uneven banks make ordinary ribbons ebb and widen against the land rather
+/// than keeping the constant-width extrusion of a hose. Endpoints stay fixed
+/// so connected channels still meet exactly. The field is shared by the
+/// water and its gravel bed; engineered spillways and falls keep their exact
+/// surveyed width.
+fn bank_row(row: [[f64; 3]; 2], t: f64) -> [[f64; 3]; 2] {
+    let centre = [
+        (row[0][0] + row[1][0]) * 0.5,
+        (row[0][1] + row[1][1]) * 0.5,
+        (row[0][2] + row[1][2]) * 0.5,
+    ];
+    let envelope = (std::f64::consts::PI * t).sin().powi(2);
+    let scale = (1. + 0.2 * wobble(centre[0], centre[2]) * envelope).clamp(0.72, 1.28);
+    row.map(|edge| {
+        [
+            centre[0] + (edge[0] - centre[0]) * scale,
+            edge[1],
+            centre[2] + (edge[2] - centre[2]) * scale,
+        ]
+    })
 }
 
 /// Use the same row for the water ribbon and the terrain clearance beneath it.
@@ -75,7 +97,11 @@ impl Strip {
             b,
             (0..=steps).map(|k| {
                 let t = k as f64 / steps as f64;
-                (t, crate::falls::row(ground, a, b, width, lift, t, None))
+                (
+                    t,
+                    crate::falls::row(ground, a, b, width, lift, t, None)
+                        .map(|row| bank_row(row, t)),
+                )
             }),
         );
     }
@@ -388,6 +414,27 @@ pub fn build(
 #[cfg(test)]
 mod crossing_survey {
     use super::*;
+
+    #[test]
+    fn ordinary_streams_meander_without_moving_their_junctions() {
+        let a = (0., 0.);
+        let b = (40., 0.);
+        assert_eq!(course(a, b, 0.), a);
+        let end = course(a, b, 1.);
+        assert!((end.0 - b.0).hypot(end.1 - b.1) < 1e-9);
+        let bend = course(a, b, 0.25);
+        assert!(bend.1.abs() > 0.1, "short channel stayed ruler-straight");
+
+        let row = [[100., 3., -40.], [100., 3., -42.]];
+        let start = bank_row(row, 0.);
+        let mid = bank_row(row, 0.3);
+        let end = bank_row(row, 1.);
+        let width = |r: [[f64; 3]; 2]| (r[0][0] - r[1][0]).hypot(r[0][2] - r[1][2]);
+        assert!((width(start) - 2.).abs() < 1e-12);
+        assert!((width(end) - 2.).abs() < 1e-12);
+        assert!((0.72..=1.28).contains(&(width(mid) / 2.)));
+        assert!((width(mid) - 2.).abs() > 0.001);
+    }
 
     #[test]
     fn seed_42_cold_spring_to_lantern_bay() {

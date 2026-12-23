@@ -17,6 +17,7 @@ community = 69
 trust = 24
 likes = "knitting"
 dislikes = "gossip"
+favorite_meal = "berry-bake"
 
 [story]
 task = "raise crops for the co-op"

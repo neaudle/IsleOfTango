@@ -30,3 +30,7 @@ friend = "sela-tarn"
 [craft]
 skill = "salvage"
 hours = ["day", "day", "off"]
+
+[style]
+favorite_colour = "rust"
+favorite_brand = "Ridgeline"

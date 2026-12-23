@@ -17,6 +17,7 @@ community = 64
 trust = 12
 likes = "walks"
 dislikes = "wet kindling"
+favorite_meal = "sweet-kelp-pancakes"
 
 [story]
 task = "split dry wood for the pantry shelf"
@@ -30,3 +31,7 @@ friend = "oren-plank"
 [craft]
 skill = "salvage"
 hours = ["day", "day", "off"]
+
+[style]
+favorite_colour = "ochre"
+favorite_brand = "Fogbank"

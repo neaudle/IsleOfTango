@@ -74,7 +74,9 @@ Minute 900 at the same view is a clear-weather control.
 These are design targets. See the [preview style direction](visual/STYLE-DIRECTION.md)
 for the decisions and the [20 reference passes](visual/style/README.md) for the
 measurements behind them. The captures above and ground cover below describe
-the preview at different stages of development.
+the preview at different stages of development. The older numbers and captures
+are starting points, not an artistic ceiling. For layout, lighting, character
+and camera work, judge the visual result in ordinary play at more than one scale.
 
 - **[Palette](visual/style/palette.md)** — Keep `CHROMA` and `CONTRAST` at 1.0. Use at most three accent hues per street view, led by clothes and lit windows. Use bare timber grey and lime wash alongside brick, ochre, teal and harbour blue in `style.rs::PAINT`. Pair coloured walls with slate or pale metal and reserve rust and red roofs for neutral walls.
   - [Sea](visual/style/sea-and-shore.md) fades from shallow teal `0x3d6a6a` to slate `0x2c4a5e` by 20 m depth. Break up the off-white foam `0xd9e2e1` along the shore. Use `0x4c8782` for fresh water.

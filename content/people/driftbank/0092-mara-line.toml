@@ -17,6 +17,7 @@ community = 64
 trust = 12
 likes = "cooking"
 dislikes = "wet kindling"
+favorite_meal = "beet-green-frittata"
 
 [story]
 task = "set the landing table"
@@ -30,3 +31,7 @@ friend = "oren-plank"
 [craft]
 skill = "broth"
 hours = ["day", "day", "off"]
+
+[style]
+favorite_colour = "oatmeal"
+favorite_fabric = "fleece"

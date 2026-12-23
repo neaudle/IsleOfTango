@@ -17,6 +17,7 @@ community = 24
 trust = 20
 likes = "carving"
 dislikes = "static"
+favorite_meal = "berry-compote-toast"
 
 [story]
 task = "patch a sail"

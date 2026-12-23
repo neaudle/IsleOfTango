@@ -129,6 +129,34 @@ pub struct BayCargo {
     pub place: sim_core::Place,
     pub wet: bool,
     pub spare: bool,
+    /// A visual variant only when this is still the exact authored placed
+    /// object at the serial bootstrap assigned it. Replenished cargo that
+    /// shares the generic `dock-crate` kind stays generic.
+    pub model: BayCrateModel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BayCrateModel {
+    Generic,
+    Rope,
+    Floats,
+    Fittings,
+}
+
+fn bay_crate_model(data: &Content, serial: u32, kind: Id, name: &str) -> BayCrateModel {
+    let Some(placed) = data
+        .things
+        .get(serial as usize)
+        .filter(|placed| placed.kind == kind && placed.name == name)
+    else {
+        return BayCrateModel::Generic;
+    };
+    match placed.key.as_str() {
+        "bay-rope-crate" => BayCrateModel::Rope,
+        "bay-floats-crate" => BayCrateModel::Floats,
+        "bay-fittings-crate" => BayCrateModel::Fittings,
+        _ => BayCrateModel::Generic,
+    }
 }
 
 pub struct Frame {
@@ -1528,6 +1556,7 @@ impl Frame {
                         place: r.place,
                         wet: s.cargo_is_wet(r.serial),
                         spare,
+                        model: bay_crate_model(&s.state().data, r.serial, r.kind, &r.name),
                     })
                 })
                 .collect(),
@@ -2002,4 +2031,46 @@ fn tourist_line(d: &Content, trip: &sim_core::tourists::Trip) -> String {
         line += &format!(" · has seen {}", seen.join(", "));
     }
     line
+}
+
+#[test]
+fn bay_crate_variants_follow_only_their_matching_authored_records() {
+    let sim = Sim::new(42, VILLAGE);
+    let data = &sim.state().data;
+    for (key, expected) in [
+        ("bay-rope-crate", BayCrateModel::Rope),
+        ("bay-floats-crate", BayCrateModel::Floats),
+        ("bay-fittings-crate", BayCrateModel::Fittings),
+    ] {
+        let (serial, placed) = data
+            .things
+            .iter()
+            .enumerate()
+            .find(|(_, placed)| placed.key == key)
+            .unwrap_or_else(|| panic!("missing placed crate {key}"));
+        assert_eq!(
+            bay_crate_model(data, serial as u32, placed.kind, &placed.name),
+            expected
+        );
+        assert_eq!(
+            bay_crate_model(data, serial as u32, placed.kind, "different object"),
+            BayCrateModel::Generic,
+            "a name mismatch must not inherit an authored variant"
+        );
+        assert_eq!(
+            bay_crate_model(
+                data,
+                serial as u32,
+                placed.kind.wrapping_add(1),
+                &placed.name
+            ),
+            BayCrateModel::Generic,
+            "a kind mismatch must not inherit an authored variant"
+        );
+        assert_eq!(
+            bay_crate_model(data, u32::MAX, placed.kind, &placed.name),
+            BayCrateModel::Generic,
+            "a spawned record outside the authored list stays generic"
+        );
+    }
 }

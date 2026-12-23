@@ -148,7 +148,9 @@ pub fn taste(data: &Content, item: Id, batch: &Batch) -> String {
     let stove = match (baked(data, item), batch.cooking) {
         (false, Cooking::Even) => format!("smooth, nothing caught, and it smells of {first}"),
         (false, Cooking::Browned) => {
-            "a little caught on the bottom of the pot, with a toasted edge to it".into()
+            format!(
+                "a little caught on the bottom of the pot, with a toasted edge to it, and it smells of {first}"
+            )
         }
         (false, Cooking::Scorched) => format!(
             "burnt on at the bottom: a bitter, scorched taste runs through the {first}, and it smells of burnt pot"
@@ -156,7 +158,9 @@ pub fn taste(data: &Content, item: Id, batch: &Batch) -> String {
         (true, Cooking::Even) => {
             format!("baked evenly, soft in the middle, and it smells of {first}")
         }
-        (true, Cooking::Browned) => "browned crisp at the edges".into(),
+        (true, Cooking::Browned) => {
+            format!("browned crisp at the edges, and it smells of {first}")
+        }
         (true, Cooking::Scorched) => {
             "charred at the edges, bitter, and it smells of burnt crust".into()
         }
@@ -572,6 +576,18 @@ mod tests {
         );
         assert!(!words.contains("burnt"), "{words}");
 
+        let browned_dish = cook_pot(&mut sim, cook, "cook-kelp-pottage", BROWNS_AFTER);
+        let browned = sim
+            .next_lot(l, browned_dish)
+            .and_then(|lot| lot.batch)
+            .unwrap();
+        assert_eq!(browned.cooking, Cooking::Browned);
+        let words = taste(&sim.s.data, browned_dish, &browned);
+        assert!(
+            words.contains("toasted edge") && words.contains("smells of salty kelp"),
+            "{words}"
+        );
+
         // The same recipe left forty minutes: burnt on, and it says so.
         let tray = cook_pot(&mut sim, cook, "cook-berry-flatbread", 40);
         let burnt = sim.next_lot(l, tray).and_then(|lot| lot.batch).unwrap();
@@ -701,5 +717,34 @@ mod tests {
         let events = sim.s.stats.events;
         assert!(sim.taste_plate(cook, Some(own)));
         assert_eq!(sim.s.stats.events, events);
+    }
+
+    #[test]
+    fn browned_bake_mentions_its_real_ingredient_aroma() {
+        let sim = Sim::new(42, VILLAGE);
+        let dish = sim.s.data.item_id("berry-flatbread").unwrap();
+        let chore = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .position(|chore| chore.key == "cook-berry-flatbread")
+            .unwrap();
+        let batch = Batch {
+            cook: 0,
+            helper: None,
+            chore,
+            cooked: 0,
+            started: 0,
+            cooking: Cooking::Browned,
+            unattended: BROWNS_AFTER,
+            favorite_of: None,
+        };
+
+        let words = taste(&sim.s.data, dish, &batch);
+        assert!(
+            words.contains("browned crisp") && words.contains("smells of sweet-sharp berry"),
+            "{words}"
+        );
     }
 }

@@ -17,6 +17,7 @@ community = 46
 trust = -6
 likes = "rowing"
 dislikes = "drums"
+favorite_meal = "kelp-bowl"
 
 [story]
 task = "verify corridors"

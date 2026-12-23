@@ -26,17 +26,17 @@ designs.
 | Design | Residents (seed 42 content) | Drawn height | Triangles |
 | --- | --- | --- | --- |
 | `human` | residents with the human body | 1.82 m | See generated cast table |
-| `wolf` | the 11 residents with the `engineered-wolf` body | 2.21 m with ears | 1376 |
-| `fox` | the 11 with `engineered-fox` | 1.82 m | 1312 |
+| `wolf` | the 11 residents with the `engineered-wolf` body | 2.21 m with ears | 1424 |
+| `fox` | the 11 with `engineered-fox` | 1.82 m | 1392 |
 | `lynx` | the 10 with `engineered-lynx` | 1.92 m | 820 |
-| `bear` | residents with the engineered bear body | 1.87 m | 1318 |
-| `otter` | residents with the engineered otter body | 1.83 m | 1318 |
-| `seal` | residents with the engineered seal body | 1.76 m | 1040 |
-| `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip | See generated cast table |
+| `bear` | residents with the engineered bear body | 1.87 m | 1366 |
+| `otter` | residents with the engineered otter body | 1.83 m | 1366 |
+| `seal` | residents with the engineered seal body | 1.76 m | 1088 |
+| `tanny` | Tanny (the Sunbeam platform) | 3.05 m to the crest tip | See generated cast table |
 | `dragon` | Gus Roy and dragons from even-numbered founder lines | 2.25 m | See generated cast table |
 | `dragon-swept` | Kai Oka and dragons from odd-numbered founder lines | 2.25 m | See generated cast table |
-| spindle | Spindle, the dragon-shaped salvage mech | 9 m | See generated cast table |
-| jetty | Jetty, the canine rapid-response Icon | 9 m | See generated cast table |
+| spindle | Spindle, the dragon-shaped salvage mech | 3.05 m | See generated cast table |
+| jetty | Jetty, the canine rapid-response Icon | 3.05 m | See generated cast table |
 | mica | Mica, the four-legged relay and delivery crawler | 4.5 m to the dish | See generated cast table |
 
 Generic body kinds and residents whose files are missing use the block
@@ -47,9 +47,12 @@ swept fur and everyday clothes. The bear wears a roomy coat around a broad
 barrel and has round ears and heavy paws. The otter has a slimmer smock
 and a long low tail. The seal has a close scarf, broad paddle paws and
 an unbroken crown. Wolf and fox have thicker ears with uneven tips, layered
-crown fur and shaped eyelids. The wolf keeps its long upright stance and
-the fox keeps its raised hocks and forward lean against the brush.
-The wolf and fox sheets below document the earlier meshes.
+crown fur; lynx now gets the same shaped, glinting eyes without borrowing
+that canine crown. The wolf keeps its long upright stance and
+the fox keeps its raised hocks and forward lean against the brush. Resident
+eyes carry a restrained off-centre cream catchlight, a small wet glint that
+keeps close faces from reading like flat painted beads. The wolf and fox
+sheets below are regenerated from the current exported models.
 
 **Organic dragons** use the `engineered-dragon` body, with a thick tail and
 digitigrade garment fit. Gus works at the Reach workshop and Kai at the
@@ -64,7 +67,7 @@ thigh. The snoot, ears and layered forelock draw on r09, r10, r14 and
 matcha-03 as examples of shape and layering. The GLBs use original
 geometry and the existing hand, hip, head and tail anchors.
 
-Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
+Spindle is a separate 3.05 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Tanny, Spindle and Jetty now share the requested ten-foot scale. Mica stays taller as a four-legged delivery/relay crawler, not a humanoid Icon. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
 
 **Jetty** wears a separate white airframe with orange rescue markings, two
 small upward-facing dorsal jets recessed between the roots of its folded wings.
@@ -105,8 +108,8 @@ own proportions:
 
 | Axis | Variant | Shown by |
 | --- | --- | --- |
-| Leg | plantigrade, heel down | human, wolf, lynx |
-| Leg | digitigrade, raised hock | fox, dragon, Tanny |
+| Leg | plantigrade, heel down | human, wolf |
+| Leg | digitigrade, raised hock | fox, lynx, dragon, Tanny |
 | Tail and lean | big tail, trunk leaning from the pelvis | fox (0.20 rad), dragon (0.24 rad) |
 | Tail and lean | heavy hanging tail, upright | wolf |
 | Tail and lean | bobtail or none, upright | lynx, Tanny (0.07 rad) |
@@ -132,13 +135,13 @@ Each sheet shows front, side, three-quarter and raised game angle, then the
 two legs at the ends of the game's walk swing, then the seated pose.
 
 - Matches: tall and narrow with long straight legs (r14); a hooded top
-  over dark trousers; pale oversized feet flat on the ground; a tail as
-  thick as a thigh hanging to the ground behind the heels with a pale tip;
-  shaggy hair to the collar.
-- Gaps: the ears are flat plates, so from the side they thin to a spike
-  where r14 and r308 show broad cones nearly a head tall. The head is
-  small for the body next to r14. The tail in r14 fans wider. The trunk
-  has no hip-to-chest taper.
+  over dark trousers; pale oversized feet flat on the ground; a broad,
+  fan-shaped tail hanging behind the heels to its pale tip; shaggy hair to
+  the collar.
+- The ear shells are now thicker and more conical from the side, while
+  keeping their uneven tips. They still do not flare as broadly as r14's
+  ears; the head remains small for the body and the trunk could use a
+  stronger hip-to-chest taper.
 
 ### Fox (the small big-tailed figure at the left of r308)
 
@@ -146,20 +149,25 @@ two legs at the ends of the game's walk swing, then the seated pose.
 
 - Matches: short, with the mass at hip and thigh; a crouched digitigrade
   stance with a clear hock; the trunk leaning forward against a tail as
-  big as the trunk, carried level behind.
-- Gaps: r308 rests the tail on the ground with an upturned tip; here it
-  floats level. The ears share the wolf's flat-plate problem. The thighs
-  are less full than the reference.
+  big as the trunk.
+- The brush now settles onto the ground through its broad middle before
+  the pale end lifts into a hook; the contact and raised tip make the tail
+  feel like carried weight instead of a floating bar. Its ear shells now
+  hold more volume from the side without losing their uneven, foxlike tips;
+  its thighs remain less full than r308.
 
 ### Lynx (feline; no single private reference was matched)
 
 ![Lynx sheet](sheet-lynx.png)
 
 - Follows the written sheet in [CHARACTERS.md](../CHARACTERS.md): round
-  wide head, downward cheek wedges, tufted ears, bobtail, upright stance.
-- Gap: this is the least reference-led of the five. It reads as a
-  shorter wolf body with a different head. A feline reference needs to be
-  chosen and the body rebuilt to it.
+  wide head, downward cheek wedges, tufted ears and a bobtail. Its body now
+  has a low feline hock and broad planted toes rather than human-like long
+  straight legs; the chest and hip are fuller without stealing the fox's
+  heavy tail silhouette.
+- Still the least reference-led design: the library has no selected feline
+  sheet to tune the face against. Its short tail stays a bobtail rather than
+  inheriting the large-tail treatment used for foxes and dragons.
 
 ### Dragon (r25 for head and wings, r200 for the side stance, the large big-tailed figure in r308 for the hips)
 

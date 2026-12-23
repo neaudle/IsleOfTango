@@ -17,6 +17,7 @@ community = 55
 trust = 22
 likes = "puzzles"
 dislikes = "guesses"
+favorite_meal = "smoked-groundfish-roll"
 
 [story]
 task = "read the glass"

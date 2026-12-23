@@ -1756,7 +1756,7 @@ fn life(
             .map(|(w, m)| format!("{}h{:02} {w}", m / 60, m % 60))
             .collect();
         ui.label(format!(
-            "The shape of it: {} (walks included).",
+            "By the clock, they spent: {} (walks included).",
             h.join(", ")
         ));
     }
@@ -1766,17 +1766,37 @@ fn life(
         .take(3)
         .map(|(k, v)| format!("{k} ×{v}"))
         .collect();
-    ui.label(format!(
-        "{} choices{}, {} stretches on foot, paid {} times, {} went wrong.",
-        shown.decisions,
-        if needs.is_empty() {
-            String::new()
+    let choices = match shown.decisions {
+        0 => "No choices recorded".to_string(),
+        1 => "1 choice".to_string(),
+        n => format!("{n} choices"),
+    };
+    let reasons = if needs.is_empty() {
+        if shown.decisions == 0 {
+            "No decision reasons were recorded.".to_string()
         } else {
-            format!(" (mostly {})", needs.join(", "))
-        },
-        shown.legs,
-        shown.wages,
-        shown.wrong
+            "The record gives no motive for those choices.".to_string()
+        }
+    } else {
+        format!("Most often for: {}.", needs.join(", "))
+    };
+    let journeys = match shown.legs {
+        0 => "No journeys recorded".to_string(),
+        1 => "1 journey".to_string(),
+        n => format!("{n} journeys"),
+    };
+    let wages = match shown.wages {
+        0 => "No pay arrived".to_string(),
+        1 => "Pay arrived once".to_string(),
+        n => format!("Pay arrived {n} times"),
+    };
+    let setbacks = match shown.wrong {
+        0 => "No recorded setbacks".to_string(),
+        1 => "1 setback".to_string(),
+        n => format!("{n} setbacks"),
+    };
+    ui.label(format!(
+        "{choices}. {reasons} {journeys}. {wages}. {setbacks}."
     ));
     ui.horizontal_wrapped(|ui| {
         ui.weak("Met:");

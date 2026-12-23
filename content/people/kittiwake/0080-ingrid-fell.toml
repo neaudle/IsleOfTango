@@ -17,6 +17,7 @@ community = 64
 trust = 32
 likes = "knitting"
 dislikes = "rain on the racks"
+favorite_meal = "harbor-hotpot"
 
 [story]
 task = "salt the catch"

@@ -45,7 +45,7 @@ struct Edition {
 }
 
 #[derive(Default)]
-pub(super) struct Dock {
+pub(crate) struct Dock {
     active: Option<Tab>,
     editions: std::collections::HashMap<Tab, Edition>,
     live: bool,

@@ -308,7 +308,7 @@ pub fn build(
             }
             entity.id()
         };
-        let paint = Role::of(d, j).finishes(j).0;
+        let paint = Role::of(d, j).finishes(j, &r.town, &r.building).0;
         let open = open_station(d, j);
         let mut windows = Vec::new();
         for (_, mut wall) in walls(d, j)
@@ -489,7 +489,15 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
         let j = part.room;
         counts[j][part.wall as usize] += 1;
         if part.wall {
-            assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(Role::of(d, j).finishes(j).0));
+            assert!(
+                uses(LIMEWASH)
+                    && uses(WALL_CAP)
+                    && uses(
+                        Role::of(d, j)
+                            .finishes(j, &d.rooms[j].town, &d.rooms[j].building)
+                            .0
+                    )
+            );
             assert!(
                 children.is_some() || light_cottage_annex(&d.rooms[j].key),
                 "missing window lights on {}",

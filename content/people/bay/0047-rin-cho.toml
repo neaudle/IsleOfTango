@@ -17,6 +17,7 @@ community = 78
 trust = -6
 likes = "printing"
 dislikes = "static"
+favorite_meal = "shellfish-kelp-bake"
 
 [story]
 task = "seal leaks"

@@ -17,6 +17,7 @@ community = 35
 trust = -8
 likes = "poetry"
 dislikes = "noise"
+favorite_meal = "berry-rye-porridge"
 
 [story]
 task = "mend the long net"

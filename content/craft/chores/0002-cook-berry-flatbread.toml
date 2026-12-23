@@ -1,7 +1,7 @@
 key = "cook-berry-flatbread"
 name = "Bake berry flatbread"
 verb = "baking berry flatbread"
-line = "baked berry flatbread on the stove plate"
+line = "pressed berry preserve into rye dough and baked it against the stove plate"
 kind = "cook"
 venue = "home"
 minutes = 35

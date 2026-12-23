@@ -68,7 +68,7 @@ fn pair(a: Id, b: Id) -> (Id, Id) {
 }
 
 fn when(t: Minute) -> String {
-    format!("day {} {:02}:{:02}", t / 1440, t % 1440 / 60, t % 60)
+    format!("day {} {:02}:{:02}", t / 1440 + 1, t % 1440 / 60, t % 60)
 }
 
 impl Social {
@@ -378,7 +378,7 @@ impl Social {
                         m.text
                             .replace(&format!("#{}", f.a), name(f.a))
                             .replace(&format!("#{}", f.b), name(f.b)),
-                        m.time / 1440
+                        m.time / 1440 + 1
                     )
                 })
                 .collect();

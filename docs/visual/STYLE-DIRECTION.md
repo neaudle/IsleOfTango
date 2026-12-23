@@ -5,6 +5,14 @@ what kind of animal we see. Up close, we should notice the face first,
 then the cut and colour of the clothes. Keep the ground quiet enough for
 both to stand out.
 
+## Art direction: expressive, atmospheric, particular
+
+The island should feel beautiful and inhabited even with every label hidden. Human-scale gestures, expressive creature silhouettes, well-made useful objects and warmly lit everyday rooms contrast with enormous ridges, weather, worn coastal machinery and quiet stretches worth exploring. Look for deliberate Japanese illustration and graphic-design qualities: expressive shape, strong composition, focal color, appealing character acting, restrained detail, and attractive, legible signs and interfaces. That is a family of possibilities, not a demand for generic anime or a change of setting. The geography and architecture still belong to this particular Aleutian-inspired island.
+
+A resident is recognizable by weight, posture, movement and personal style as much as color. Shape the ears, muzzle, eyelids, hair, paws, hips and tails as a coherent body. Let some tails be enormous, substantial and expressive, arising naturally from posture and anatomy; use varied lengths, stances and species rather than one template. A rounded triangular reptilian section may have a broad underside with a slight inward curve and soft lower corners, tapering naturally. For real model details see the [cast](cast/README.md). Quiet physical contact, rest, tools held correctly and different ways of taking up space make a person feel present. Named Icons retain their distinct designed mechanical bodies.
+
+The technical targets below document prior choices, in some cases the old fallback figures and captures. They are useful comparisons, not mandatory ratios, color caps, camera settings or mesh limits. Prefer a stronger, legible result supported by the references and actual play over obeying a stale number.
+
 ## Reference qualities
 
 The [20 topic passes](style/README.md#topic-files) set these targets for new work.

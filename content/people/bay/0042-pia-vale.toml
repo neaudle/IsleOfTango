@@ -17,6 +17,7 @@ community = 47
 trust = 12
 likes = "gardening"
 dislikes = "smoke"
+favorite_meal = "tidepool-fritters"
 
 [story]
 task = "test hoist"

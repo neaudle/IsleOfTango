@@ -17,6 +17,7 @@ community = 29
 trust = -4
 likes = "sketching"
 dislikes = "shouting"
+favorite_meal = "sunfall-flatbread"
 
 [story]
 task = "trim the wick gear"

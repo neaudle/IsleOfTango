@@ -17,6 +17,7 @@ community = 55
 trust = 13
 likes = "cooking"
 dislikes = "ruts left to freeze"
+favorite_meal = "green-salad"
 
 [story]
 task = "set the grader blade"
@@ -30,3 +31,8 @@ friend = "lin-oka"
 [craft]
 skill = "motors"
 hours = ["tide", "tide", "off"]
+
+[style]
+favorite_colour = "ochre"
+favorite_fabric = "oilskin"
+favorite_brand = "Fogbank"

@@ -20,6 +20,17 @@ fn roll(seed: u64, x: usize, z: usize, salt: u64) -> f32 {
     ((v ^ (v >> 31)) >> 40) as f32 / 16_777_216.
 }
 
+/// Smooth, seeded moisture at twice the ground-cell spacing. Interpolating
+/// the coarse field keeps stands broad without drawing square 80 m edges.
+fn moisture(seed: u64, i: usize, j: usize) -> f32 {
+    let (x, z) = ((i as f32 + 0.5) * 0.5, (j as f32 + 0.5) * 0.5);
+    let (a, b) = (x.floor() as usize, z.floor() as usize);
+    let (u, v) = (x - a as f32, z - b as f32);
+    let top = roll(seed, a, b, 31) * (1. - u) + roll(seed, a + 1, b, 31) * u;
+    let bottom = roll(seed, a, b + 1, 31) * (1. - u) + roll(seed, a + 1, b + 1, 31) * u;
+    top * (1. - v) + bottom * v
+}
+
 // The renderer's cell is split from lower-right to upper-left, not bilinear.
 fn sample(y: [f32; 4], x: f32, z: f32) -> f32 {
     if x + z <= 1. {
@@ -52,13 +63,17 @@ fn scatter(
             if span > CELL as f32 * 0.62 {
                 continue;
             }
-            let moisture = roll(seed, i / 5, j / 5, 31);
-            let density = 0.035 + 0.24 * moisture * moisture;
+            // Moisture makes broad stands, not one evenly dotted lawn. The
+            // old 3.5–27.5% gate left only a couple of visible clumps per
+            // hectare; six chances per cell at this gentler gradient make
+            // the moor read as heath without turning it into a lawn.
+            let wet = moisture(seed, i, j);
+            let density = 0.14 + 0.36 * wet * wet;
             if roll(seed, i, j, 97) > density {
                 continue;
             }
-            let dominant = if moisture > 0.61 { 0 } else { 1 };
-            for k in 0..3 {
+            let dominant = if wet > 0.61 { 0 } else { 1 };
+            for k in 0..6 {
                 let salt = 101 + k * 13;
                 let (x, z) = (
                     0.12 + 0.76 * roll(seed, i, j, salt),
@@ -99,7 +114,7 @@ impl Geometry {
         self.c.extend([rgb; 3]);
     }
 
-    fn plant(&mut self, plant: Plant) {
+    fn plant(&mut self, plant: Plant, day: u32) {
         let Plant {
             p,
             form,
@@ -107,6 +122,16 @@ impl Geometry {
             scale,
         } = plant;
         let rgb = |hex| crate::scene::color(hex).to_linear().to_f32_array();
+        let season = day % 365;
+        let heath_leaf = if (60..120).contains(&season) {
+            0x68724a
+        } else if (120..240).contains(&season) {
+            0x687b48
+        } else if (240..320).contains(&season) {
+            0x8b6846
+        } else {
+            0x847654
+        };
         if form == 1 || form == 3 {
             // Low crowberry mound, dark underneath and olive on the sunward facets.
             let top = p + if form == 3 {
@@ -125,34 +150,57 @@ impl Geometry {
                     rgb(if form == 3 {
                         [0x565359, 0x686569, 0x827c71][j % 3]
                     } else if j % 2 == 0 {
-                        0x405638
+                        // Crowberry holds its dark, wet underside in winter;
+                        // the exposed facets follow the island's season.
+                        heath_leaf
                     } else {
-                        0x657b41
+                        if season < 60 || season >= 320 {
+                            0x685e43
+                        } else if season >= 240 {
+                            0x786047
+                        } else {
+                            0x657b41
+                        }
                     }),
                 );
             }
             return;
         }
-        let petals = form == 2;
-        for j in 0..5 {
+        let petals = form == 2 && crate::kenney::flowers_out(u64::from(day) * 1440);
+        for j in 0..6 {
             let a = roll + 2.39996 * j as f32;
             let axis = Vec3::new(a.cos(), 0., a.sin());
             let cross = Vec3::new(-axis.z, 0., axis.x);
-            let root = p + axis * (0.12 + j as f32 * 0.08) * scale;
-            let mid = root + (Vec3::Y * 0.46 + axis * 0.15) * scale;
-            let tip = root + (Vec3::Y * (0.72 + (j % 3) as f32 * 0.18) + axis * 0.58) * scale;
-            let w = cross * 0.105 * scale;
-            let green = rgb(if j % 2 == 0 { 0x829055 } else { 0x667943 });
-            self.tri(root - w, root + w, mid + w * 0.52, green);
-            self.tri(root - w, mid + w * 0.52, mid - w * 0.52, green);
-            self.tri(mid - w * 0.52, mid + w * 0.52, tip, green);
+            let root = p + axis * (0.08 + (j % 3) as f32 * 0.11) * scale;
+            let bend = roll + j as f32 * 1.73;
+            let lean = Vec3::new(bend.cos() * 0.12, 0., bend.sin() * 0.12);
+            let mid =
+                root + (Vec3::Y * (0.34 + (j % 3) as f32 * 0.08) + axis * 0.12 + lean) * scale;
+            let tip = root
+                + (Vec3::Y * (0.62 + (j % 3) as f32 * 0.13)
+                    + axis * (0.38 + (j % 2) as f32 * 0.12)
+                    + lean)
+                    * scale;
+            let w = cross * (0.09 + roll.sin().abs() * 0.045) * scale;
+            let green = rgb(if j % 3 == 0 { 0x829055 } else { 0x667943 });
+            // Two overlapping, bent leaves make a fan rather than a ring of
+            // identical arrowheads. Separate facets catch the existing light.
+            self.tri(root - w, root + w, mid + w * 0.55, green);
+            self.tri(root - w, mid + w * 0.55, mid - w * 0.55, green);
+            self.tri(mid - w * 0.55, mid + w * 0.55, tip, green);
             if petals && j < 3 {
-                let d = cross * 0.17 * scale;
+                // Small, softly lobed petals: a seasonal fleck above the
+                // blades, never a year-round pink triangle on the heath.
+                let side = cross * 0.085 * scale;
+                let centre = tip + Vec3::Y * 0.02 * scale;
+                let outer = tip + Vec3::Y * 0.16 * scale + axis * 0.02 * scale;
+                let petal = if season < 195 { 0xd9c79b } else { 0xd3acc5 };
+                self.tri(centre - side, centre + side, outer, rgb(petal));
                 self.tri(
-                    tip - d,
-                    tip + d,
-                    tip + Vec3::Y * 0.24 * scale,
-                    rgb(0xd3acc5),
+                    centre + side,
+                    centre - side,
+                    centre + Vec3::Y * 0.09 * scale,
+                    rgb(petal),
                 );
             }
         }
@@ -316,6 +364,7 @@ pub(super) fn build(
         }
     }
     commands.insert_resource(crate::kenney::Scatter(models));
+    let day = (feed.view.minute / 1440 % 365) as u32;
     let mut tiles = std::collections::BTreeMap::new();
     for p in plants {
         let key = (
@@ -328,7 +377,7 @@ pub(super) fn build(
                 p: Vec::new(),
                 c: Vec::new(),
             })
-            .plant(p);
+            .plant(p, day);
     }
     let mat = materials.add(StandardMaterial {
         cull_mode: None,
@@ -382,6 +431,13 @@ mod tests {
         };
         let a = run(42);
         assert!(!a.is_empty());
+        // Keep the denser scatter intentional: regressions back to the old
+        // near-empty 3.5–27.5% gate made open ground look almost bare.
+        assert!(
+            a.len() > 350,
+            "seeded meadow unexpectedly sparse: {}",
+            a.len()
+        );
         assert_eq!(a, run(42));
         assert_ne!(a, run(43));
         assert!(a.iter().all(|p| p.p.x >= 5. * CELL as f32

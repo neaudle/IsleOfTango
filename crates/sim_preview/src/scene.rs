@@ -1261,7 +1261,7 @@ pub fn setup(
         let h = interior::wall_height(d, j);
         let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
         let role = Role::of(d, j);
-        let (paint, roof) = role.finishes(j);
+        let (paint, roof) = role.finishes(j, &r.town, &r.building);
         let trim = TRIM;
         let mut put =
             |mesh: &Handle<Mesh>, c, p: Vec3, rot: Quat, size: Vec3, roof: bool, wall: bool| {
@@ -1638,25 +1638,54 @@ pub fn setup(
                     }
                 }
             }
-            // Firewood and a rain barrel against the wall.
-            put(
-                &cube,
-                0x8c6441,
-                Vec3::new(offset + 4.4, 0.5, z + 0.55),
-                id,
-                Vec3::new(2.4, 1., 0.9),
-                false,
-                true,
-            );
-            put(
-                &barrel,
-                0x4d6b74,
-                Vec3::new(offset - 3.9, 0.55, z + 0.7),
-                id,
-                Vec3::new(0.9, 1.1, 0.9),
-                false,
-                true,
-            );
+            // A home gets a small, believable wood stack. The old solid
+            // rectangle looked like an outdoor chest from above; separate
+            // rounds catch side light and read as actual firewood in free cam.
+            // Keep it out of shops and workshops, which do not all need a
+            // private household pile and rain barrel by their public door.
+            if role == Role::Home {
+                let key_seed = r.key.bytes().fold(0_u32, |hash, byte| {
+                    hash.wrapping_mul(31).wrapping_add(u32::from(byte))
+                });
+                let side = if key_seed % 2 == 0 { 1. } else { -1. };
+                let logs_along_wall = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                for layer in 0..3 {
+                    for log in 0..2 {
+                        let tint = if (key_seed as usize + layer + log) % 3 == 0 {
+                            0x997451
+                        } else {
+                            0x79583e
+                        };
+                        put(
+                            &barrel,
+                            tint,
+                            Vec3::new(
+                                offset + side * 4.25,
+                                0.15 + layer as f32 * 0.17,
+                                z + 0.52 + log as f32 * 0.18,
+                            ),
+                            logs_along_wall,
+                            Vec3::new(0.18, 0.92, 0.18),
+                            false,
+                            true,
+                        );
+                    }
+                }
+                // Rain collection is common but not identical on every plot.
+                // Stable by house key, so camera moves and reloads do not
+                // reshuffle the little details.
+                if key_seed % 3 != 0 {
+                    put(
+                        &barrel,
+                        0x4d6b74,
+                        Vec3::new(offset - side * 3.9, 0.55, z + 0.7),
+                        id,
+                        Vec3::new(0.9, 1.1, 0.9),
+                        false,
+                        true,
+                    );
+                }
+            }
         }
     }
     for (j, r) in d.rooms.iter().enumerate() {
@@ -2061,6 +2090,7 @@ pub fn spawn_residents(
             commands.entity(arm).add_child(grip);
             commands.entity(grip).with_children(|hand| {
                 hand.spawn(umbrella(p.id, 1.55, &cube, &shaft, &canopy, &canopy_cloth));
+                hand.spawn(folded_umbrella(p.id, &server));
             });
             let card = commands
                 .spawn(crate::keepsakes::held_card(&server, p.id, scale))
@@ -2635,6 +2665,7 @@ pub fn spawn_residents(
                                     &canopy,
                                     &canopy_cloth,
                                 ));
+                                grip.spawn(folded_umbrella(p.id, &server));
                                 grip.spawn(crate::keepsakes::held_card(&server, p.id, scale));
                                 for (kind, parts) in crate::activity::implements() {
                                     grip.spawn((
@@ -2920,6 +2951,32 @@ fn road_tint(wear: u8) -> u32 {
     } else {
         0x9a8f7c
     }
+}
+
+/// A footpath is dusty soil, not a dark groove cut into the island. It can
+/// darken where it is repeatedly trodden, but its fresh state stays close to
+/// the surrounding peat and gravel at the same camera distance.
+fn trail_tint(tread: u8) -> u32 {
+    if tread >= 65 {
+        0x7b6e5b
+    } else if tread >= 20 {
+        0x8a7b63
+    } else {
+        0x9a8a6d
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn fresh_trails_read_as_dusty_soil_and_wear_darker_gradually() {
+    use crate::style::color;
+    let light = |hex| bevy::color::Oklcha::from(color(hex)).lightness;
+    let fresh = light(trail_tint(0));
+    let worn = light(trail_tint(20));
+    let heavy = light(trail_tint(65));
+    let old_fresh = light(0x6a5d3f);
+    assert!(fresh > worn && worn > heavy);
+    assert!(fresh > old_fresh + 0.08);
 }
 
 /// A closed room's ground footprint: centre, yaw, and half width / half depth.
@@ -3450,23 +3507,11 @@ pub(crate) fn refresh_roads(
             }
         }
         let (width, tint) = if crossing {
-            (
-                0.40 + 0.014 * s.tread as f32,
-                if s.tread >= 20 { 0x756448 } else { 0x817450 },
-            )
+            (0.40 + 0.014 * s.tread as f32, trail_tint(s.tread))
         } else if road {
             (5.2, road_tint(s.wear))
         } else {
-            (
-                0.36 + 0.026 * s.tread as f32,
-                if s.tread >= 65 {
-                    0x4a3b2c
-                } else if s.tread >= 20 {
-                    0x5a4a37
-                } else {
-                    0x6a5d3f
-                },
-            )
+            (0.36 + 0.026 * s.tread as f32, trail_tint(s.tread))
         };
         if let Some(mut strip) = hillside {
             let width = if crossing {
@@ -3503,7 +3548,7 @@ pub(crate) fn refresh_roads(
         // So read first, and write only the few that really change.
         let tint = color(
             if !crossing && street.trail && on_reach_hillside(street) && s.tread < 20 {
-                0x8d7859
+                0x9a8a6d
             } else {
                 tint
             },
@@ -3549,6 +3594,9 @@ const WORN_CUTS: [(&str, u32, u32, f32, f32, f32); 5] = [
 
 #[derive(Component)]
 pub struct RainGear(sim_core::Place, &'static str);
+
+#[derive(Component)]
+pub(crate) struct FoldedUmbrella;
 
 #[derive(Component)]
 pub struct CoatDetail(RainGear, CoatMark);
@@ -3646,9 +3694,22 @@ fn umbrella(
     )
 }
 
+fn folded_umbrella(id: usize, server: &AssetServer) -> impl Bundle {
+    (
+        RainGear(sim_core::Place::Carried(id), sim_core::UMBRELLA),
+        FoldedUmbrella,
+        SceneRoot(server.load("models/tango/fungus/folding-umbrella.glb#Scene0")),
+        // The authored umbrella lies along X, with its hook at the negative
+        // end. Turn it upright and hang the canopy below the hand.
+        Transform::from_xyz(0., -0.14, 0.)
+            .with_rotation(Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2)),
+        Visibility::Hidden,
+    )
+}
+
 pub fn show_rain_gear(
     feed: Res<Feed>,
-    mut models: Query<(&RainGear, &mut Visibility), Without<CoatDetail>>,
+    mut models: Query<(&RainGear, Option<&FoldedUmbrella>, &mut Visibility), Without<CoatDetail>>,
     mut details: Query<(&CoatDetail, &mut Visibility), Without<RainGear>>,
 ) {
     let mut coats = std::collections::BTreeMap::new();
@@ -3671,8 +3732,11 @@ pub fn show_rain_gear(
             Visibility::Hidden
         }
     };
-    for (model, mut visibility) in &mut models {
+    for (model, folded, mut visibility) in &mut models {
         let equipped = match model.0 {
+            sim_core::Place::Carried(i) if folded.is_some() => {
+                !feed.view.poses[i].umbrella_open && at(model).is_some()
+            }
             sim_core::Place::Carried(i) => feed.view.poses[i].umbrella_open,
             _ => at(model).is_some(),
         };

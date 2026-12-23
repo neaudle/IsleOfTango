@@ -10,8 +10,8 @@ use sim_core::{
     table_game::{TableGame, TableStatus},
 };
 
-const CELL: f32 = 0.61;
-const BOARD_Y: f32 = 1.08;
+const CELL: f32 = 0.20;
+const BOARD_Y: f32 = 0.98;
 
 pub fn point(data: &Content, room: Id, offset: Vec3) -> Vec3 {
     center(&data.rooms[room])
@@ -53,6 +53,7 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
     feed: Res<Feed>,
 ) {
     let Some(room) = feed
@@ -63,12 +64,10 @@ pub fn build(
     else {
         return;
     };
-    let ring = meshes.add(Torus::new(0.11, 0.24));
-    let bar = meshes.add(Cuboid::new(0.50, 0.115, 0.13));
-    let tile = meshes.add(Cuboid::new(0.55, 0.018, 0.55));
-    let red = materials.add(Color::srgb(0.75, 0.19, 0.10));
-    let cream = materials.add(Color::srgb(0.96, 0.83, 0.56));
+    let tile = meshes.add(Cuboid::new(0.18, 0.012, 0.18));
     let gold = materials.add(Color::srgb(0.69, 0.53, 0.22));
+    let x_mark = server.load::<Scene>("models/tango/fungus/table-game-x.glb#Scene0");
+    let o_mark = server.load::<Scene>("models/tango/fungus/table-game-o.glb#Scene0");
     let q = facing(&feed.data, room);
     for cell in 0..9 {
         let x = (cell % 3) as f32 - 1.;
@@ -81,23 +80,18 @@ pub fn build(
             Transform::from_translation(at).with_rotation(q),
             Visibility::Hidden,
         ));
-        let piece = at + Vec3::Y * 0.09;
         commands.spawn((
             Square(cell, Some(1)),
-            Mesh3d(ring.clone()),
-            MeshMaterial3d(cream.clone()),
-            Transform::from_translation(piece).with_rotation(q),
+            SceneRoot(o_mark.clone()),
+            Transform::from_translation(at + Vec3::Y * 0.007).with_rotation(q),
             Visibility::Hidden,
         ));
-        for angle in [-std::f32::consts::FRAC_PI_4, std::f32::consts::FRAC_PI_4] {
-            commands.spawn((
-                Square(cell, Some(0)),
-                Mesh3d(bar.clone()),
-                MeshMaterial3d(red.clone()),
-                Transform::from_translation(piece).with_rotation(q * Quat::from_rotation_y(angle)),
-                Visibility::Hidden,
-            ));
-        }
+        commands.spawn((
+            Square(cell, Some(0)),
+            SceneRoot(x_mark.clone()),
+            Transform::from_translation(at + Vec3::Y * 0.007).with_rotation(q),
+            Visibility::Hidden,
+        ));
     }
 }
 
