@@ -1,0 +1,7 @@
+key = "comic-book"
+name = "Harbour Adventures"
+category = "equipment"
+stack = 1
+hunger = 0
+functions = ["read-book"]
+uses = 1000

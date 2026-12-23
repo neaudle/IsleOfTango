@@ -66,6 +66,7 @@ pub enum Kind {
     Hammer,
     Rod,
     Book,
+    OpenComic,
     Cup,
     ServingTray,
 }
@@ -78,7 +79,7 @@ pub fn bench_x(k: usize) -> f32 {
 
 type Part = (u32, Vec3, Vec3);
 /// The meshes of each hand-held implement, in the hand's local frame.
-pub fn implements() -> [(Kind, Vec<Part>); 5] {
+pub fn implements() -> [(Kind, Vec<Part>); 6] {
     [
         (
             Kind::Hammer,
@@ -118,6 +119,36 @@ pub fn implements() -> [(Kind, Vec<Part>); 5] {
                     0x923f32,
                     Vec3::new(0., -0.02, 0.05),
                     Vec3::new(0.32, 0.03, 0.24),
+                ),
+            ],
+        ),
+        (
+            Kind::OpenComic,
+            vec![
+                (
+                    0x285b77,
+                    Vec3::new(0., -0.04, 0.),
+                    Vec3::new(0.96, 0.06, 0.57),
+                ),
+                (
+                    0xffedcf,
+                    Vec3::new(-0.233, 0., 0.),
+                    Vec3::new(0.45, 0.045, 0.53),
+                ),
+                (
+                    0xffedcf,
+                    Vec3::new(0.233, 0., 0.),
+                    Vec3::new(0.45, 0.045, 0.53),
+                ),
+                (
+                    0xb84f34,
+                    Vec3::new(-0.233, 0.028, 0.095),
+                    Vec3::new(0.29, 0.012, 0.23),
+                ),
+                (
+                    0x377d89,
+                    Vec3::new(0.233, 0.028, -0.095),
+                    Vec3::new(0.29, 0.012, 0.23),
                 ),
             ],
         ),
@@ -212,6 +243,7 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
             // The kernel names no tool for this work, so none is drawn.
             _ => None,
         },
+        Act::Personal if reading(d, a) => Some(Kind::OpenComic),
         Act::Personal => match pastime(d, a)? {
             h if matches!(h.key.as_str(), "painting" | "sketching") => Some(Kind::Book),
             h if h.domain == "sea" => Some(Kind::Rod),
@@ -678,7 +710,7 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             (Some(Kind::Hammer), Some("sculpture" | "carving")) => -1.05,
             (Some(Kind::Hammer), _) if right => -1.0 + 0.4 * (phase * 4.).sin().max(-0.5),
             (Some(Kind::Rod), _) if right => -1.0 + 0.1 * (phase * 1.1).sin(),
-            (Some(Kind::Book), _) => -0.9,
+            (Some(Kind::Book | Kind::OpenComic), _) => -0.9,
             (None, _) if hobby_domain(d, a) == Some("social") => {
                 -1.8 + 0.7 * (phase * 3. + side).sin()
             }
@@ -930,7 +962,7 @@ fn seated_pastime(d: &Content, a: &Pose) -> bool {
             Act::Personal if a.chore.is_some_and(|k| d.chores[k].kind == "keepsake") => true,
             Act::Personal => a.hobby.is_some_and(|h| {
                 let h = d.hobby(h);
-                h.indoor && matches!(h.domain.as_str(), "mind" | "craft")
+                reading(d, a) || (h.indoor && matches!(h.domain.as_str(), "mind" | "craft"))
             }),
             _ => false,
         }
@@ -939,6 +971,21 @@ fn seated_pastime(d: &Content, a: &Pose) -> bool {
 /// The four chairs around a home's table, as offsets from the table centre in
 /// the room's frame. `furniture.rs` draws them at the same spots.
 pub const STOOLS: [(f32, f32); 4] = [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5)];
+
+/// Whether the resident is reading a borrowed comic right now.
+fn reading(d: &Content, a: &Pose) -> bool {
+    a.act == Act::Personal && a.hobby.is_some_and(|h| d.hobby(h).key == "comics")
+}
+
+/// How a held implement sits in the paw; only the open comic is turned.
+pub fn implement_transform(kind: Kind) -> Transform {
+    if kind == Kind::OpenComic {
+        // Centre the spread between the paws and tip the pages towards the reader.
+        Transform::from_xyz(-0.4, -0.07, 0.12).with_rotation(Quat::from_rotation_x(0.55))
+    } else {
+        Transform::IDENTITY
+    }
+}
 
 /// Which of the household table's four stools this resident sits on, while a
 /// seated pastime or a home meal keeps them there. `goods::home_plates` sets

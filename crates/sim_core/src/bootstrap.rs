@@ -633,6 +633,25 @@ impl Sim {
                 }
             }
         }
+        // Households where someone loves comics keep one copy at home. It joins
+        // the roster after the ferry so older serials stay as they were.
+        if let Some(item) = data.item_id("comic-book") {
+            let homes: BTreeSet<_> = data
+                .people
+                .iter()
+                .filter(|p| p.machine.is_none() && p.likes.trim() == "comics")
+                .map(|p| p.home)
+                .collect();
+            for home in homes {
+                things.push(made(
+                    &data,
+                    item,
+                    Owner::Household(home),
+                    Place::Room(home),
+                    things.len(),
+                ));
+            }
+        }
         // Friendships the island starts with: both sides already trust each other.
         let pairs: Vec<(Id, Id)> = agents
             .iter()

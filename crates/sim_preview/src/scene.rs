@@ -2100,7 +2100,7 @@ pub fn spawn_residents(
                 let held = commands
                     .spawn((
                         crate::activity::Tool(p.id, tool),
-                        Transform::IDENTITY,
+                        crate::activity::implement_transform(tool),
                         Visibility::Hidden,
                     ))
                     .id();
@@ -2670,7 +2670,7 @@ pub fn spawn_residents(
                                 for (kind, parts) in crate::activity::implements() {
                                     grip.spawn((
                                         crate::activity::Tool(p.id, kind),
-                                        Transform::IDENTITY,
+                                        crate::activity::implement_transform(kind),
                                         Visibility::Hidden,
                                     ))
                                     .with_children(|t| {

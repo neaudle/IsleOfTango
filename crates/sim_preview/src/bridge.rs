@@ -908,7 +908,9 @@ impl Frame {
                         .as_ref()
                         .filter(|p| p.visit.is_some())
                         .and_then(|p| p.peer),
-                    hobby: a.session,
+                    hobby: a.session.filter(|&h| {
+                        s.state().data.hobby(h).key != "comics" || s.reading_book(p.id).is_some()
+                    }),
                     chore: a.chore_run,
                     eating: a.packed.filter(|_| a.act == Act::Eat),
                     plate: a

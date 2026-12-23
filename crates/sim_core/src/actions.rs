@@ -19,11 +19,20 @@ impl Sim {
         }
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
-        self.start_action(i, act, target, d, false);
+        self.start_action(i, act, target, d, false, false);
     }
 
-    fn start_action(&mut self, i: Id, act: Act, target: Id, d: u64, riding: bool) {
+    fn start_action(
+        &mut self,
+        i: Id,
+        act: Act,
+        target: Id,
+        d: u64,
+        riding: bool,
+        reading_allowed: bool,
+    ) {
         let now = self.s.clock.now;
+        self.return_comic(i);
         self.stow_umbrella(i, self.get(i).room);
         if self.get(i).end > now {
             self.release_road_ride(i, None);
@@ -72,13 +81,24 @@ impl Sim {
                     .filter(|(h, room, ..)| {
                         *room == target
                             && (self.s.data.hobby(*h).key != "hiking" || !self.needle_peak_capped())
+                            && (self.s.data.hobby(*h).key != "comics" || reading_allowed)
                             && (self.s.data.hobby(*h).key != "fishing"
                                 || matches!(self.s.data.rooms[*room].portal, Portal::Sea))
                     })
-                    .map(|(h, ..)| h)
+                    .map(|(h, _, minutes, _)| (h, minutes))
             } else {
                 None
             };
+        let (session, d) = match session {
+            Some((h, minutes)) if self.s.data.hobby(h).key == "comics" => {
+                let duration = d.min(u64::from(minutes));
+                (
+                    self.borrow_comic(i, target, duration).then_some(h),
+                    duration,
+                )
+            }
+            _ => (session.map(|(h, _)| h), d),
+        };
         self.edit(i).session = session;
         if act == Work && self.get(i).room == target {
             self.unpack_field_tool(i, target);
@@ -386,6 +406,7 @@ impl Sim {
         // What the minutes just spent leave behind in the hands, in the skill,
         // and in the belief in it. A trade is only ever added to; the belief
         // moves both ways, and it is the leisure of the day that builds it.
+        self.return_comic(i);
         let session = self.edit(i).session.take();
         let errand = self.edit(i).errand.take();
         let chore = self.edit(i).chore_run.take();
@@ -1046,6 +1067,7 @@ impl Sim {
                         }
                 }),
                 ride.is_some(),
+                false,
             );
             if let Some((slot, _)) = ride {
                 let loaded = self.get(i).carried.is_some_and(|c| c.lifted != u64::MAX);
@@ -1414,7 +1436,11 @@ impl Sim {
             MendBoat => return self.start_harbor_repair(i),
             _ => unreachable!(),
         };
-        self.start(i, plan.act, to, d);
+        let reading_allowed = plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == "leisure");
+        self.start_action(i, plan.act, to, d, false, reading_allowed);
         self.note_table_break(i, &plan);
         self.note_snow_company(i, &plan);
         if plan.act == Sleep {
@@ -1672,5 +1698,45 @@ mod lunch_tests {
         }
         assert_eq!(wrapped[1], 0, "a buyer wrapped a portion");
         assert!(wrapped[0] > 0, "{wrapped:?}");
+    }
+}
+
+#[cfg(test)]
+mod reading_tests {
+    use super::*;
+
+    #[test]
+    fn the_free_day_reader_returns_the_same_household_copy() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let i = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Gus Roy")
+            .unwrap();
+        let home = sim.s.data.people[i].home;
+        let noon = 12 * 60;
+        sim.s.clock.now = 1440 + noon;
+        assert!(sim.leisure_offer(i).is_none());
+
+        sim.s.clock.now = 5 * 1440 + noon;
+        let (_, room, minutes, _) = sim.leisure_offer(i).expect("free-day reading at home");
+        assert_eq!(room, home);
+        sim.start_action(i, Personal, home, u64::from(minutes), false, true);
+        let book = sim.reading_book(i).expect("reading uses a real loan");
+        assert_eq!(sim.thing(book).unwrap().place, Place::Carried(i));
+        assert!(!sim.things_at(Place::Room(home)).contains(&book));
+        assert!(sim.leisure_offer(i).is_none());
+
+        sim.s.clock.now = sim.get(i).end;
+        sim.finish(i);
+        let returned = sim.thing(book).unwrap();
+        assert_eq!(returned.place, Place::Room(home));
+        assert!(returned.loan.is_none());
+        assert!(sim.reading_book(i).is_none());
+
+        sim.s.clock.now = 5 * 1440 + 22 * 60;
+        assert!(sim.leisure_offer(i).is_none());
     }
 }

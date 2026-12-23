@@ -443,6 +443,95 @@ impl Sim {
             h.venue_room.contains(&room)
         }
     }
+    fn household_comic(&self, i: Id, home: Id) -> Option<u32> {
+        self.things_at(Place::Room(home))
+            .into_iter()
+            .find(|&serial| {
+                self.item_of(serial)
+                    .is_some_and(|item| item.key == "comic-book")
+                    && self.thing(serial).is_some_and(|book| {
+                        book.owner == Owner::Household(home)
+                            && book.loan.is_none()
+                            && book.user.is_none()
+                    })
+                    && !self.spoken_for(serial)
+                    && self.can_hold(i, serial)
+            })
+    }
+
+    /// The household copy currently in use, identified by its object serial.
+    pub fn reading_book(&self, i: Id) -> Option<u32> {
+        if self
+            .get(i)
+            .session
+            .is_none_or(|h| self.s.data.hobby(h).key != "comics")
+        {
+            return None;
+        }
+        self.loans_held(i).into_iter().find(|&serial| {
+            self.item_of(serial)
+                .is_some_and(|item| item.key == "comic-book")
+        })
+    }
+
+    pub(super) fn borrow_comic(&mut self, i: Id, home: Id, minutes: u64) -> bool {
+        if self.get(i).room != home {
+            return false;
+        }
+        let Some(serial) = self.household_comic(i, home) else {
+            return false;
+        };
+        let from = Place::Room(home);
+        if !self.transfer_thing(serial, from, Place::Carried(i), i) {
+            return false;
+        }
+        let now = self.s.clock.now;
+        self.set_loan(
+            serial,
+            Some(Loan {
+                to: i,
+                since: now,
+                due: now + minutes,
+                asked: 0,
+                trip: None,
+            }),
+        );
+        let title = self.item_of(serial).unwrap().name.clone();
+        self.log_object(
+            i,
+            None,
+            "borrow",
+            serial,
+            from,
+            ObjectAct::Lent,
+            format!(
+                "{} borrowed {title} and sat down to read at home.",
+                self.s.data.people[i].name
+            ),
+        );
+        true
+    }
+
+    pub(super) fn return_comic(&mut self, i: Id) {
+        let Some(serial) = self.reading_book(i) else {
+            return;
+        };
+        let home = self.s.data.people[i].home;
+        let from = Place::Carried(i);
+        if self.return_thing_to(serial, i, Place::Room(home), i) {
+            let title = self.item_of(serial).unwrap().name.clone();
+            self.log_object(
+                i,
+                None,
+                "return",
+                serial,
+                from,
+                ObjectAct::Returned,
+                format!("{} put {title} back at home.", self.s.data.people[i].name),
+            );
+        }
+    }
+
     /// What the resident can take up in the time they have: the activity, the
     /// room to be in, the minutes it takes, and why they want it. A pastime at
     /// home needs no venue, no crowd and no weather, which is why it is always
@@ -482,6 +571,17 @@ impl Sim {
                 hobby.rest + hobby.social * self.present[room].len().min(6) as u32 / 4,
             )
         };
+        if self.s.data.hobby(hobby_id).key == "comics" {
+            let light = self.daylight();
+            let sunset = u64::from(light.sunset?);
+            if day < u64::from(light.sunrise?)
+                || self.present[room].iter().filter(|&&j| j != i).count() >= 3
+                || self.household_comic(i, room).is_none()
+            {
+                return None;
+            }
+            minutes = minutes.min(sunset.saturating_sub(day) as u32);
+        }
         let appeal = self.leisure_appeal(i, hobby_id, room, at_venue);
         // Nobody starts a pastime they have no hours for, and no tired body
         // starts one it cannot finish.
