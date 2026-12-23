@@ -673,13 +673,14 @@ fn target_basins_branch_and_reach_the_sea() {
 
     // Preserve the calibrated spring yield while the surface reaches move.
     let sim = crate::Sim::new(seed, crate::VILLAGE);
-    let spring = sim
-        .state()
-        .data
-        .landmarks
+    let data = &sim.state().data;
+    let water = data
+        .resources
         .iter()
-        .find(|p| p.name == "Hot Springs")
+        .find(|resource| resource.key == "spring-water")
         .unwrap();
+    let spring = &data.landmarks[water.site];
+    assert_eq!(spring.name, "Hot Springs");
     assert_eq!(d.catchment_ha(spring), 428);
 }
 
