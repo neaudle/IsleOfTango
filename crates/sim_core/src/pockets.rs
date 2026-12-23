@@ -251,11 +251,23 @@ impl State {
                 }
                 mounts.push(mount);
                 let valid = match mount {
-                    PocketMount::Coat(serial) => self.things.iter().any(|r| {
-                        r.serial == serial
-                            && r.item
-                                .is_some_and(|i| self.data.items[i].category == "outerwear")
-                    }),
+                    PocketMount::Coat(serial) => {
+                        match self.things.iter().find(|r| r.serial == serial) {
+                            Some(r) => r
+                                .item
+                                .is_some_and(|i| self.data.items[i].category == "outerwear"),
+                            // Pocket ids are container slots and are never reused.
+                            // Once its coat is gone, an empty pocket is just an
+                            // unused slot. One that still holds something would
+                            // strand what it holds.
+                            None => {
+                                self.container_inventory
+                                    .get(id)
+                                    .is_some_and(|stacks| stacks.iter().all(|s| s.count == 0))
+                                    && !self.things.iter().any(|r| r.place == Place::Stored(id))
+                            }
+                        }
+                    }
                     PocketMount::Pouch(bag) | PocketMount::Side(bag) => self
                         .data
                         .containers
@@ -367,6 +379,7 @@ mod tests {
         let owner = state.data.containers[bag].owner.unwrap();
         let bread = state.data.item_id("pantry-bread").unwrap();
         let sledge = state.data.item_id("hand-sledge").unwrap();
+        let sledge_uses = state.data.items[sledge].uses as i32;
         let t = state
             .things
             .iter_mut()
@@ -374,7 +387,9 @@ mod tests {
             .unwrap();
         let serial = t.serial;
         t.place = Place::Stored(bag);
+        // Out of the refit story, the sledge is an ordinary working tool.
         t.refit = None;
+        t.left = sledge_uses;
         state.container_inventory[bag][bread].count = 1;
         let original_count = state.things.len();
 

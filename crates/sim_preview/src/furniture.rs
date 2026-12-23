@@ -251,7 +251,9 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 pub const CHAIR_CUSHION: f32 = 0.575;
 
 pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
-pub const GAME_SEAT_OFFSET: f32 = 0.86;
+// Half the table's 1.05 m top plus the chair's 0.41 m reach to its backrest,
+// so the two seats sit close without overlapping the table.
+pub const GAME_SEAT_OFFSET: f32 = 0.95;
 
 pub const COUNTER_TOP: f32 = 1.25;
 pub const DINING_TOP: f32 = 0.95;
