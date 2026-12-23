@@ -76,27 +76,14 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
                 }
             }
         });
-        if !story.shifts.is_empty() {
-            let mut names: Vec<&str> = story
-                .shifts
-                .iter()
-                .filter_map(|e| d.people.get(e.actor).map(|p| p.name.as_str()))
-                .collect();
-            names.dedup();
-            let more = names.len().saturating_sub(3);
-            names.truncate(3);
-            ui.weak(format!(
-                "Because of it, {} shift{} changed: {}{}.",
-                story.shifts.len(),
-                if story.shifts.len() == 1 { "" } else { "s" },
-                names.join(", "),
-                if more > 0 {
-                    format!(" and {more} more")
-                } else {
-                    String::new()
+        ui.horizontal_wrapped(|ui| {
+            for shift in &story.shifts {
+                let who = d.people.get(shift.actor).map_or("Someone", |p| &p.name);
+                if ui.link(format!("{who} changed shift")).clicked() {
+                    navigation::go(v, feed, watch, Destination::Chronicle(Page::Event(shift.id)), Source::Scene);
                 }
-            ));
-        }
+            }
+        });
         if story.powered_now {
             ui.colored_label(
                 MINT,
@@ -157,4 +144,48 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
     });
     ui.separator();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        bridge::Frame,
+        chronicle::search::{Link, Record, because},
+    };
+    use sim_core::{Sim, causes::Why, power};
+
+    #[test]
+    fn changed_shift_opens_the_same_typed_chronicle_trace_after_save() {
+        let mut sim = Sim::reach_repair_scene(42, true);
+        sim.advance(power::REPAIR_SCENE_MINUTE);
+        let trace = |sim: &Sim| {
+            let frame = Frame::read(sim, 0);
+            let story = super::power_story(&frame.events, true, None, frame.minute).unwrap();
+            let shift = story.shifts.first().expect("a changed shift");
+            let record = Record::new(&frame.chronicle, &frame.events);
+            assert!(record.hit(shift.id).is_some());
+            let causes = record.causes(shift.id).unwrap();
+            let outage = story.outage().id;
+            let cause = causes
+                .iter()
+                .find_map(|link| match link {
+                    Link::Kept(hit, cause)
+                        if hit.event == outage && cause.why == Why::Disrupted =>
+                    {
+                        Some(cause)
+                    }
+                    _ => None,
+                })
+                .expect("the changed shift links to the kept outage");
+            assert_eq!(
+                because(&sim.state().data, cause).as_deref(),
+                Some("A service stopped, at the Workshop")
+            );
+            (shift.id, outage)
+        };
+        let before = trace(&sim);
+        let bytes = serde_json::to_vec(&sim.save_view()).unwrap();
+        let (state, agents) = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(trace(&Sim::restore(state, agents).unwrap()), before);
+    }
 }

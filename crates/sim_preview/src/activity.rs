@@ -832,6 +832,36 @@ pub(crate) fn supper_spot(f: &Frame, i: usize, j: usize) -> Option<Vec3> {
     Some(if i == low { origin } else { origin + offset })
 }
 
+fn return_arm(f: &Frame, i: usize, side: f32) -> Option<f32> {
+    if side <= 0. {
+        return None;
+    }
+    let pose = &f.poses[i];
+    if pose.umbrella_open || pose.hand_object.is_some() {
+        return None;
+    }
+    f.lost_story_events.iter().find_map(|event| {
+        let elapsed = (f.visual_time() - event.time as f64) as f32;
+        if !(0. ..6.).contains(&elapsed) || pose.room != event.room {
+            return None;
+        }
+        let owner = event.peer?;
+        if !crate::observer::news::witnessed_return(event)
+            || (i != event.actor && i != owner)
+            || f.poses.get(owner)?.room != event.room
+            || f.poses.get(event.actor)?.room != event.room
+        {
+            return None;
+        }
+        Some(reach_arm(elapsed, i == event.actor))
+    })
+}
+
+fn reach_arm(elapsed: f32, giver: bool) -> f32 {
+    let t = (elapsed - if giver { 0. } else { 2. }).clamp(0., 4.) / 4.;
+    -1.75 * (std::f32::consts::PI * t).sin()
+}
+
 fn kindness_arm(f: &Frame, i: usize, side: f32) -> Option<f32> {
     let (event, j, elapsed) = kindness(f, i)?;
     let giver = event.actor == i;
@@ -844,8 +874,7 @@ fn kindness_arm(f: &Frame, i: usize, side: f32) -> Option<f32> {
         };
         Some(-0.45 - 0.95 * reach)
     } else if side > 0. {
-        let t = (elapsed - if giver { 0. } else { 2. }).clamp(0., 4.) / 4.;
-        Some(-1.75 * (std::f32::consts::PI * t).sin())
+        Some(reach_arm(elapsed, giver))
     } else {
         Some(0.)
     }
@@ -882,7 +911,10 @@ pub fn swing(
             } else {
                 0.0
             }
-        } else if !w && let Some(angle) = kindness_arm(&feed.view, *i, *side) {
+        } else if !w
+            && let Some(angle) =
+                return_arm(&feed.view, *i, *side).or_else(|| kindness_arm(&feed.view, *i, *side))
+        {
             angle
         } else if a.act == Act::Travel
             && let Some((phase, t)) = crate::road_rides::rider_phase(&feed, *i)

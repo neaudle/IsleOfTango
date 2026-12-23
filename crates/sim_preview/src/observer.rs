@@ -1166,6 +1166,20 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
     if std::mem::take(&mut watch.show_thread_top) {
         ui.scroll_to_cursor(Some(egui::Align::TOP));
     }
+    if let Some(event) = f
+        .lost_story_events
+        .iter()
+        .find(|e| news::witnessed_return(e))
+        && ui.link(news::sentence(d, event, &f.vessels)).clicked()
+    {
+        navigation::go(
+            v,
+            feed,
+            watch,
+            Destination::Chronicle(crate::chronicle::Page::Event(event.id)),
+            Source::Scene,
+        );
+    }
     if let Some(last) = f.lost_story_events.first()
         && ui.small_button("Read latest lost & found story").clicked()
     {

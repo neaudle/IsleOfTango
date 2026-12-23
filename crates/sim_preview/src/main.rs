@@ -2748,7 +2748,32 @@ fn capture(
             watch.news = args.iter().any(|s| s == "--chronicle-with-news");
             v.inspect = false;
             let book = &feed.view.chronicle;
-            if args.iter().any(|s| s == "--chronicle-logbook") {
+            if let Some(chain) = arg_after(&args, "--chronicle-cause-chain") {
+                let id = match chain {
+                    "workshop" => observer::power_story::read(&feed)
+                        .and_then(|story| story.shifts.first().map(|shift| shift.id)),
+                    "lost-found" => feed
+                        .view
+                        .lost_story_events
+                        .iter()
+                        .find(|event| observer::news::witnessed_return(event))
+                        .map(|event| event.id),
+                    _ => None,
+                };
+                let Some(id) = id else {
+                    eprintln!(
+                        "No recorded {chain} cause chain at minute {}",
+                        feed.view.minute
+                    );
+                    exit.write(AppExit::error());
+                    return;
+                };
+                if let Some(room) = book.logged(id).map(|event| event.room) {
+                    panel::show_room(&mut v, &feed, room, Some(52.));
+                    v.inspect = false;
+                }
+                watch.chronicle.open_page(chronicle::Page::Event(id));
+            } else if args.iter().any(|s| s == "--chronicle-logbook") {
                 watch.chronicle.open_page(chronicle::Page::Logbook);
             } else if args.iter().any(|s| s == "--chronicle-places") {
                 watch.chronicle.open_page(chronicle::Page::Places);

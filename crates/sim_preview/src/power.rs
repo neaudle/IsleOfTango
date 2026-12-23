@@ -175,11 +175,16 @@ pub fn build(
             continue;
         };
         let at = crate::scene::world(door) + Vec3::Y * 3.5;
+        let indicator = if place.key == WORKSHOP {
+            Vec3::new(2.4, 0.85, 1.15)
+        } else {
+            Vec3::new(1.15, 0.68, 1.15)
+        };
         commands.spawn((
             Glow::FeederOut(room),
             Mesh3d(cube.clone()),
             MeshMaterial3d(outage.clone()),
-            Transform::from_translation(at).with_scale(Vec3::new(1.15, 0.68, 1.15)),
+            Transform::from_translation(at).with_scale(indicator),
             Visibility::Hidden,
             NotShadowCaster,
         ));

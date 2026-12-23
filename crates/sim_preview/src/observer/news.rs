@@ -27,6 +27,19 @@ fn intent(e: &Event) -> &str {
     }
 }
 
+pub(crate) fn witnessed_return(event: &Event) -> bool {
+    matches!(
+        event.payload,
+        Payload::LostFound {
+            moment: sim_core::FindMoment::Returned,
+            ..
+        }
+    ) && event
+        .links
+        .iter()
+        .any(|cause| cause.why == sim_core::causes::Why::Witnessed)
+}
+
 pub(super) fn place(event: &Event) -> usize {
     if let Some(room) = super::travel_story::site(event) {
         return room;
