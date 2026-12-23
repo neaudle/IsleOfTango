@@ -118,8 +118,16 @@ pub struct KenneyPlugin;
 
 impl Plugin for KenneyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, harbour)
-            .add_systems(Update, (swap, flora, seasonal_flowers, rack_stock));
+        app.add_systems(Startup, harbour).add_systems(
+            Update,
+            (
+                swap,
+                flora,
+                seasonal_flowers,
+                rack_stock,
+                float_harbour_props,
+            ),
+        );
     }
 }
 
@@ -146,12 +154,34 @@ fn skiff_berths(t: usize) -> Vec<(f32, f32)> {
     }
 }
 
+#[derive(Component)]
+struct HarbourProp {
+    slot: Vec3,
+    phase: u32,
+    heading: f32,
+}
+
+fn float_harbour_props(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    mut props: Query<(&HarbourProp, &mut Transform)>,
+) {
+    for (prop, mut transform) in &mut props {
+        *transform = crate::boat::moored_pose(
+            &feed,
+            prop.slot,
+            prop.phase,
+            time.elapsed_secs(),
+            prop.heading,
+        );
+    }
+}
+
 /// Moored skiffs and deck cargo along the two harbour piers (the pier line
 /// used by `props.rs`). Additive decor: if a file fails to load nothing is
 /// drawn and the procedural clutter stands alone.
 fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
     const CARGO: [&str; 2] = ["pirate/barrel", "pirate/crate"];
-    let sea = crate::water::LEVEL;
     let skiff: Handle<Scene> = server.load("models/tango/skiff.glb#Scene0");
 
     for (t, town) in feed
@@ -181,14 +211,17 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
         // `boat.rs`. It is authored in metres with the bow on +Z, so it needs
         // no scale.
         for (k, (along, side)) in skiff_berths(t).into_iter().enumerate() {
+            let slot = port.at(Vec3::new(first + along, 0., 370. + side * 8.6));
+            let heading = std::f32::consts::FRAC_PI_2 + 1.5 + k as f32 * 0.05;
+            let phase = (t * 10 + k) as u32;
             commands.spawn((
                 SceneRoot(skiff.clone()),
-                Transform::from_translation(port.at(Vec3::new(
-                    first + along,
-                    sea - 0.12,
-                    370. + side * 8.6,
-                )))
-                .with_rotation(port.rotation() * Quat::from_rotation_y(1.5 + k as f32 * 0.05)),
+                crate::boat::moored_pose(&feed, slot, phase, 0., heading),
+                HarbourProp {
+                    slot,
+                    phase,
+                    heading,
+                },
             ));
         }
         for k in 0..10 {

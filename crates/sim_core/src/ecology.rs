@@ -186,7 +186,11 @@ fn habitats(seed: u64, data: &Content) -> Vec<Habitat> {
         distance(a).total_cmp(&distance(b))
     });
     sites.extend(seal_site);
-    for key in ["sea-south-shoals", "sea-ribbon-beds"] {
+    for key in [
+        "sea-south-shoals",
+        "sea-ribbon-beds",
+        "sea-kittiwake-outer-water",
+    ] {
         if let Some(id) = room(key) {
             let r = &data.rooms[id];
             sites.push(Habitat {

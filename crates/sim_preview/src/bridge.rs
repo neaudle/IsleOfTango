@@ -501,6 +501,14 @@ impl Frame {
             .find(|thing| thing.serial == serial)
     }
 
+    /// A voyage takes precedence over the vessel's last recorded room.
+    pub(crate) fn vessel_voyage(&self, serial: u32) -> Option<sim_core::Voyage> {
+        self.poses
+            .iter()
+            .filter_map(|pose| pose.voyage)
+            .find(|v| v.boat == serial)
+    }
+
     /// A boat outing in words, naming the real boat from this frame's fleet.
     /// The inspector, captions and News all describe a voyage through here.
     pub(crate) fn voyage_caption(&self, d: &Content, voyage: &sim_core::Voyage) -> String {

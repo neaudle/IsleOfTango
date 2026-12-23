@@ -12,6 +12,13 @@ use bevy::shader::ShaderRef;
 
 /// Sea level just under the datum, as in `terrain::build`.
 pub const LEVEL: f32 = sim_core::geography::ground::SEA_LEVEL as f32;
+
+/// The shader perturbs normals in the fragment stage. The mesh itself
+/// stays on the tidal plane.
+pub(crate) fn surface_height(minute: u64) -> f32 {
+    LEVEL + sim_core::tide_height(minute) as f32
+}
+
 const CELL: f64 = 40.;
 /// Only quads with land (or shallows) near them get their own vertices; open
 /// water uses the slab.

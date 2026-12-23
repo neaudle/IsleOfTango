@@ -1,13 +1,9 @@
-//! The skiff carrying a resident offshore, under way or stopped to work.
-use crate::{
-    bridge::{Feed, Pose},
-    sample_pose,
-    scene::color,
-};
+//! One hull per vessel, placed from its current voyage or room.
+use crate::{bridge::Feed, sample_pose, scene::color};
 use bevy::prelude::*;
 
 #[derive(Component)]
-pub(crate) struct Skiff(usize);
+pub(crate) struct Skiff(u32);
 
 #[derive(Component)]
 pub(crate) struct Wake;
@@ -15,11 +11,27 @@ pub(crate) struct Wake;
 #[derive(Component)]
 pub(crate) struct CatchCrate;
 
+#[derive(Component)]
+struct Painter;
+
 /// Display berths at a shared offshore room. Use the same offset at the
 /// end of the approach so hulls and their sailors stay together.
 pub(crate) fn offshore_offset(serial: u32) -> Vec3 {
     let angle = (serial % 8) as f32 * std::f32::consts::FRAC_PI_4;
     Vec3::new(angle.cos(), 0., angle.sin()) * 10.
+}
+
+/// Authored boats keep their place in the row while they are away.
+pub(crate) fn island_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
+    let slots = feed.fleet.piers.island_slots(room);
+    let rank = feed
+        .data
+        .things
+        .iter()
+        .enumerate()
+        .filter(|(_, boat)| boat.at == room && feed.data.thing_kinds[boat.kind].key == "work-skiff")
+        .position(|(index, _)| index as u32 == serial)?;
+    slots.get(rank).copied()
 }
 
 pub fn build(
@@ -29,129 +41,219 @@ pub fn build(
     mut mats: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
 ) {
-    let model = server.load("models/tango/skiff.glb#Scene0");
-    let cube = meshes.add(Cuboid::default());
-    let hull = mats.add(color(0x704a35));
-    let trim = mats.add(color(0xd4c4a1));
-    let foam = mats.add(color(0xa6c6c5));
-    for i in 0..feed.data.people.len() {
+    commands.insert_resource(SkiffArt {
+        model: server.load("models/tango/skiff.glb#Scene0"),
+        cube: meshes.add(Cuboid::default()),
+        cargo: mats.add(color(0xd4c4a1)),
+        foam: mats.add(color(0xa6c6c5)),
+        rope: mats.add(color(0x9e8967)),
+    });
+    let timber = mats.add(color(0x574639));
+    let ladder = meshes.add(Cuboid::default());
+    for room in 0..feed.data.rooms.len() {
+        for slot in feed.fleet.piers.island_slots(room) {
+            let edge = slot.with_z(slot.z + 1.85);
+            let top = crate::scene::deck_top();
+            for x in [-0.48, 0.48] {
+                commands.spawn((
+                    Mesh3d(ladder.clone()),
+                    MeshMaterial3d(timber.clone()),
+                    Transform::from_translation(edge + Vec3::new(x, top - 2.1, 0.))
+                        .with_scale(Vec3::new(0.14, 4.5, 0.18)),
+                ));
+            }
+            for rung in 0..=10 {
+                commands.spawn((
+                    Mesh3d(ladder.clone()),
+                    MeshMaterial3d(timber.clone()),
+                    Transform::from_translation(edge.with_y(top - rung as f32 * 0.4))
+                        .with_scale(Vec3::new(1.04, 0.11, 0.18)),
+                ));
+            }
+        }
+    }
+}
+
+#[derive(Resource)]
+pub(crate) struct SkiffArt {
+    model: Handle<Scene>,
+    cube: Handle<Mesh>,
+    cargo: Handle<StandardMaterial>,
+    foam: Handle<StandardMaterial>,
+    rope: Handle<StandardMaterial>,
+}
+
+fn location(
+    feed: &Feed,
+    seconds: f32,
+    vessel: &sim_core::ThingRecord,
+) -> Option<(Transform, bool, bool, Option<Vec3>)> {
+    if let Some(voyage) = feed.view.vessel_voyage(vessel.serial) {
+        let (point, heading, _) = sample_pose(feed, voyage.crew);
+        let mut tr = Transform::from_translation(point - Vec3::Y * (0.5 + DRAFT));
+        if let Some(heading) = heading {
+            tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
+        }
+        return Some((tr, voyage.underway(), voyage.catch_kg > 0, None));
+    }
+    let sim_core::Place::Room(room) = vessel.place else {
+        return None;
+    };
+    if feed.data.thing_kinds[vessel.kind].key != "work-skiff" {
+        return None;
+    }
+    let slot = island_berth(feed, room, vessel.serial);
+    let transform = if let Some(slot) = slot {
+        moored_pose(
+            feed,
+            slot,
+            vessel.serial,
+            seconds,
+            -std::f32::consts::FRAC_PI_2,
+        )
+    } else if feed.data.rooms[room].key == "kitt-boatshed" {
+        Transform::from_translation(crate::world(feed.data.anchor(room)))
+    } else {
+        return None;
+    };
+    Some((transform, false, false, slot))
+}
+
+const DRAFT: f32 = 0.28;
+
+pub(crate) fn moored_pose(
+    feed: &Feed,
+    slot: Vec3,
+    serial: u32,
+    seconds: f32,
+    heading: f32,
+) -> Transform {
+    let phase = seconds * 1.15 + serial as f32 * 1.7;
+    let chop = (crate::water::wind_kmh(feed) / 50.).clamp(0.05, 1.);
+    let heave = (0.035 + 0.09 * chop) * phase.sin();
+    let surge = 0.22 * (phase * 0.8).sin();
+    let sway = 0.16 * phase.cos();
+    let yaw = heading + 0.035 * phase.sin();
+    Transform::from_xyz(
+        slot.x + surge,
+        crate::water::surface_height(feed.view.minute) - DRAFT + heave,
+        slot.z + sway,
+    )
+    .with_rotation(Quat::from_euler(
+        EulerRot::YXZ,
+        yaw,
+        0.035 * chop * phase.cos(),
+        0.055 * chop * phase.sin(),
+    ))
+}
+
+pub fn update(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    time: Res<Time>,
+    art: Res<SkiffArt>,
+    mut boats: Query<(Entity, &Skiff, &Children, &mut Transform), Without<Painter>>,
+    mut painters: Query<(&mut Transform, &mut Visibility), With<Painter>>,
+    mut parts: Query<
+        (&mut Visibility, Has<Wake>),
+        (Without<Painter>, Or<(With<Wake>, With<CatchCrate>)>),
+    >,
+) {
+    let mut visible = std::collections::BTreeMap::new();
+    for vessel in &feed.view.vessels {
+        if let Some(pose) = location(&feed, time.elapsed_secs(), vessel) {
+            visible.insert(vessel.serial, pose);
+        }
+    }
+    for (entity, skiff, children, mut transform) in &mut boats {
+        let Some((mut next, wake, cargo, slot)) = visible.remove(&skiff.0) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        // A stopped offshore boat keeps the last heading of its voyage.
+        if feed
+            .view
+            .vessel_voyage(skiff.0)
+            .is_some_and(|v| !v.underway())
+        {
+            next.rotation = transform.rotation;
+        }
+        *transform = next;
+        for child in children.iter() {
+            if let Ok((mut line, mut vis)) = painters.get_mut(child) {
+                if let Some(slot) = slot {
+                    *line = painter(next, slot);
+                }
+                *vis = hull_part(slot.is_some());
+            }
+            if let Ok((mut vis, is_wake)) = parts.get_mut(child) {
+                *vis = hull_part(if is_wake { wake } else { cargo });
+            }
+        }
+    }
+    for (serial, (transform, wake, cargo, slot)) in visible {
         commands
-            .spawn((Skiff(i), Transform::default(), Visibility::Hidden))
+            .spawn((Skiff(serial), transform, Visibility::Inherited))
             .with_children(|c| {
-                // The authored skiff is already sized and oriented for this renderer.
-                c.spawn((SceneRoot(model.clone()), Transform::default()));
+                c.spawn((SceneRoot(art.model.clone()), Transform::default()));
+                c.spawn((
+                    Painter,
+                    Mesh3d(art.cube.clone()),
+                    MeshMaterial3d(art.rope.clone()),
+                    slot.map_or(Transform::default(), |slot| painter(transform, slot)),
+                    hull_part(slot.is_some()),
+                ));
                 c.spawn((
                     CatchCrate,
-                    Mesh3d(cube.clone()),
-                    MeshMaterial3d(trim.clone()),
+                    Mesh3d(art.cube.clone()),
+                    MeshMaterial3d(art.cargo.clone()),
                     Transform::from_xyz(0., 0.65, -1.4).with_scale(Vec3::new(1.3, 0.6, 1.2)),
-                    Visibility::Hidden,
+                    hull_part(cargo),
                 ));
-                for (mesh, mat, pos, scale, angle) in [
-                    (
-                        cube.clone(),
-                        hull.clone(),
-                        Vec3::new(0., 0.20, 0.),
-                        Vec3::new(2.5, 0.55, 5.2),
-                        0.,
-                    ),
-                    (
-                        cube.clone(),
-                        trim.clone(),
-                        Vec3::new(0., 0.53, 0.),
-                        Vec3::new(2.7, 0.12, 4.8),
-                        0.,
-                    ),
-                    (
-                        cube.clone(),
-                        hull.clone(),
-                        Vec3::new(0., 0.37, 2.8),
-                        Vec3::new(1.8, 0.38, 1.1),
-                        0.,
-                    ),
-                    (
-                        cube.clone(),
-                        foam.clone(),
-                        Vec3::new(-0.9, 0.03, -4.0),
-                        Vec3::new(0.12, 0.05, 3.0),
-                        -0.32,
-                    ),
-                    (
-                        cube.clone(),
-                        foam.clone(),
-                        Vec3::new(0.9, 0.03, -4.0),
-                        Vec3::new(0.12, 0.05, 3.0),
-                        0.32,
-                    ),
-                ] {
-                    let wake = angle != 0.;
-                    let mut part = c.spawn((
-                        Mesh3d(mesh),
-                        MeshMaterial3d(mat),
-                        Transform::from_translation(pos)
-                            .with_rotation(Quat::from_rotation_y(angle))
-                            .with_scale(scale),
+                for side in [-1., 1.] {
+                    c.spawn((
+                        Wake,
+                        Mesh3d(art.cube.clone()),
+                        MeshMaterial3d(art.foam.clone()),
+                        Transform::from_xyz(side * 0.9, DRAFT + 0.03, -4.)
+                            .with_rotation(Quat::from_rotation_y(side * 0.32))
+                            .with_scale(Vec3::new(0.12, 0.05, 3.)),
+                        hull_part(wake),
                     ));
-                    // The box hull stands in only until the model loads.
-                    if wake {
-                        part.insert(Wake);
-                    } else {
-                        part.insert(crate::kenney::Stand(model.clone()));
-                    }
                 }
             });
     }
 }
-/// The hull shows while the kernel has the resident out in a boat, and
-/// leaves a wake only on the legs between mooring and water.
-fn display(a: &Pose) -> (bool, bool) {
-    a.voyage.map_or((false, false), |v| (true, v.underway()))
+
+fn painter(hull: Transform, slot: Vec3) -> Transform {
+    let bow = Vec3::new(0., 0.83, 1.95);
+    let post = Vec3::new(
+        slot.x - 0.48,
+        crate::scene::deck_top() + 0.12,
+        slot.z + 1.85,
+    );
+    let end = hull.rotation.inverse() * (post - hull.translation);
+    let span = end - bow;
+    Transform::from_translation(bow.midpoint(end))
+        .with_rotation(Quat::from_rotation_arc(Vec3::Z, span.normalize()))
+        .with_scale(Vec3::new(0.055, 0.055, span.length()))
 }
 
-pub fn update(
-    feed: Res<Feed>,
-    mut boats: Query<(&Skiff, &Children, &mut Transform, &mut Visibility), Without<Wake>>,
-    mut wakes: Query<&mut Visibility, (With<Wake>, Without<Skiff>, Without<CatchCrate>)>,
-    mut cargo: Query<&mut Visibility, (With<CatchCrate>, Without<Skiff>)>,
-) {
-    for (Skiff(i), children, mut tr, mut vis) in &mut boats {
-        let pose = &feed.view.poses[*i];
-        let (afloat, making_wake) = display(pose);
-        *vis = if afloat {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if !afloat {
-            continue;
-        }
-        let (point, heading, _) = sample_pose(&feed, *i);
-        tr.translation = point;
-        // At anchor keep the heading from the last leg, rather than snapping north.
-        if let Some(heading) = heading {
-            tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
-        }
-        for child in children.iter() {
-            if let Ok(mut crate_vis) = cargo.get_mut(child) {
-                *crate_vis = if pose.voyage.is_some_and(|v| v.catch_kg > 0) {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
-            }
-            if let Ok(mut wake) = wakes.get_mut(child) {
-                *wake = if making_wake {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
-            }
-        }
+fn hull_part(visible: bool) -> Visibility {
+    if visible {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
     }
 }
 
 #[cfg(test)]
-fn underway(a: &Pose) -> Option<sim_core::Voyage> {
+fn display(a: &crate::bridge::Pose) -> (bool, bool) {
+    a.voyage.map_or((false, false), |v| (true, v.underway()))
+}
+
+#[cfg(test)]
+fn underway(a: &crate::bridge::Pose) -> Option<sim_core::Voyage> {
     a.voyage.filter(|v| v.underway())
 }
 
@@ -262,7 +364,7 @@ fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
             assert!((actual.z as f64 - expected[1]).abs() < 0.01);
             assert_eq!(actual_heading, Some(heading));
         }
-        assert_eq!(actual.y, -2.7);
+        assert_eq!(actual.y, crate::water::surface_height(minute) + 0.5);
         assert!(!walking);
     }
 }
@@ -287,4 +389,58 @@ fn offshore_workers_remain_visible_with_their_vessel() {
         }
     }
     panic!("no offshore work observed");
+}
+
+#[test]
+fn kittiwake_skiffs_have_distinct_wet_berths_through_the_tide() {
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 0);
+    let landing = feed
+        .data
+        .rooms
+        .iter()
+        .position(|r| r.key == "kitt-landing")
+        .unwrap();
+    let ferry = feed.data.rooms[landing].parent;
+    let slots = feed.fleet.piers.island_slots(landing);
+    assert_eq!(slots.len(), 2);
+    let boats: Vec<_> = feed
+        .view
+        .vessels
+        .iter()
+        .filter_map(|v| island_berth(&feed, landing, v.serial).map(|slot| (v, slot)))
+        .collect();
+    assert_eq!(boats.len(), 2);
+    assert!(boats[0].1.distance(boats[1].1) >= 10.);
+    for (boat, slot) in boats {
+        assert_eq!(boat.place, sim_core::Place::Room(landing));
+        assert!(slot.z < crate::ferry::berth(&feed.data, &feed.fleet.piers, ferry).z - 12.);
+        for x in -4..=4 {
+            for z in -2..=2 {
+                let bottom = crate::terrain::surface(
+                    &feed.ground,
+                    f64::from(slot.x) + f64::from(x),
+                    f64::from(slot.z) + f64::from(z),
+                );
+                assert!(bottom < f64::from(crate::water::LEVEL) - 1.2);
+            }
+        }
+        for seconds in 0..20 {
+            let pose = moored_pose(
+                &feed,
+                slot,
+                boat.serial,
+                seconds as f32,
+                -std::f32::consts::FRAC_PI_2,
+            );
+            let immersion = crate::water::surface_height(feed.view.minute) - pose.translation.y;
+            assert!((0.15..0.41).contains(&immersion));
+            assert!(pose.translation.xz().distance(slot.xz()) < 0.28);
+        }
+    }
+    assert!(
+        feed.data
+            .rooms
+            .iter()
+            .any(|r| r.parent == landing && r.key == "sea-kittiwake-outer-water")
+    );
 }

@@ -80,7 +80,10 @@ impl Pier {
 }
 
 #[derive(Default)]
-pub(crate) struct Piers(Vec<Pier>);
+pub(crate) struct Piers {
+    ports: Vec<Pier>,
+    island: Option<(usize, Vec<Vec3>)>,
+}
 
 impl Piers {
     pub fn new(d: &Content, ground: &Ground) -> Self {
@@ -111,15 +114,49 @@ impl Piers {
                 reach: settlement == "reach",
             });
         }
-        Self(ports)
+        let island = d
+            .rooms
+            .iter()
+            .position(|r| r.key == "kitt-landing")
+            .and_then(|landing| {
+                let ferry = d.rooms.iter().position(|r| r.key == "kitt-ferry")?;
+                let shore = crate::world(d.anchor(ferry));
+                let head = crate::ferry::pier_head(d, &Self::default(), ferry);
+                // The ferry uses the south face and turns beyond the head.
+                // Reserve the north face and survey the hull and its room to swing.
+                let slots = (10..=80)
+                    .step_by(10)
+                    .map(|x| Vec3::new(head.x + x as f32, 0., shore.z - 4.85))
+                    .filter(|slot| {
+                        (-4..=4).all(|x| {
+                            (-2..=2).all(|z| {
+                                ground.height(
+                                    f64::from(slot.x) + f64::from(x),
+                                    f64::from(slot.z) + f64::from(z),
+                                ) < f64::from(crate::water::LEVEL) - 1.2
+                            })
+                        })
+                    })
+                    .take(2)
+                    .collect();
+                Some((landing, slots))
+            });
+        Self { ports, island }
+    }
+
+    pub fn island_slots(&self, room: usize) -> &[Vec3] {
+        self.island
+            .as_ref()
+            .filter(|(landing, _)| *landing == room)
+            .map_or(&[], |(_, slots)| slots.as_slice())
     }
 
     pub fn room(&self, i: usize) -> Option<Pier> {
-        self.0.iter().copied().find(|p| p.room == i)
+        self.ports.iter().copied().find(|p| p.room == i)
     }
 
     pub fn origin(&self, x: f32) -> Option<Pier> {
-        self.0.iter().copied().find(|p| p.origin_x == x)
+        self.ports.iter().copied().find(|p| p.origin_x == x)
     }
 }
 

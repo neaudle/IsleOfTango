@@ -2,6 +2,7 @@ key = "kittiwake"
 name = "Kittiwake Island"
 origin_x = 17000.0
 center = "kitt-landing"
+harbor = "kitt-landing"
 gather = "kitt-hall"
 visit = "bay"
 primary = "kitt-main"

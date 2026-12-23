@@ -43,7 +43,7 @@ const LENGTH_SCALE: f32 = 1.55;
 const DECK_WIDTH: f32 = 4.96 * WIDTH_SCALE;
 const OFFSET: f32 = 8.5;
 
-fn pier_head(d: &Content, piers: &Piers, room: usize) -> Vec3 {
+pub(crate) fn pier_head(d: &Content, piers: &Piers, room: usize) -> Vec3 {
     if let Some(pier) = piers.room(room) {
         return pier.head();
     }
@@ -256,7 +256,11 @@ impl Fleet {
                     .or_insert_with(|| lane(d, &self.piers, id.service));
                 self.live
                     .entry(id)
-                    .or_insert_with(|| Sailing::new(id, lane, now, &self.piers))
+                    .or_insert_with(|| {
+                        let mut sailing = Sailing::new(id, lane, now, &self.piers);
+                        sailing.hull.translation.y = water::surface_height(f.minute);
+                        sailing
+                    })
                     .riders
                     .push(i);
             }
@@ -471,8 +475,8 @@ pub fn build(
 
 // Keep the hull entity across docking and departure. Only its fittings
 // change at the berth: a lowered gangway in place of the trailing wake.
-#[derive(Component)]
-pub struct Fittings(Option<usize>, usize);
+#[derive(Component, PartialEq, Eq)]
+pub struct Fittings(Option<usize>, usize, u32);
 
 impl Launch {
     fn fit(&self, c: &mut ChildSpawnerCommands, s: &Sailing, loads: usize) {
@@ -538,7 +542,7 @@ pub fn update(
     model: Res<Launch>,
     mut boats: Query<(Entity, &Crossing, &mut Transform, &Children)>,
     mut fittings: Query<&mut Fittings>,
-    held: Query<Entity, With<HeldLaunch>>,
+    mut held: Query<(Entity, &mut Transform), (With<HeldLaunch>, Without<Crossing>)>,
 ) {
     let launch = &feed.view.ferry_launch;
     if launch.stopped() {
@@ -547,8 +551,9 @@ pub fn update(
             let path = lane(&feed.data, piers, launch.berth);
             let point = crate::world(path.sample(1.).0);
             let tangent = point - crate::world(path.sample(1. - 5. / path.length()).0);
-            let tr = Transform::from_translation(point)
-                .with_rotation(Quat::from_rotation_y(tangent.x.atan2(tangent.z)));
+            let tr =
+                Transform::from_translation(point.with_y(water::surface_height(feed.view.minute)))
+                    .with_rotation(Quat::from_rotation_y(tangent.x.atan2(tangent.z)));
             commands
                 .spawn((HeldLaunch, tr, Visibility::Inherited))
                 .with_children(|children| {
@@ -557,8 +562,11 @@ pub fn update(
                     }
                 });
         }
+        for (_, mut transform) in &mut held {
+            transform.translation.y = water::surface_height(feed.view.minute);
+        }
     } else {
-        for entity in &held {
+        for (entity, _) in &mut held {
             commands.entity(entity).despawn();
         }
     }
@@ -570,11 +578,16 @@ pub fn update(
         };
         *tr = s.hull;
         let loads = stowed_loads(s, &feed.view);
+        let gear_state = Fittings(
+            s.moored(),
+            loads,
+            s.moored().map_or(0, |_| s.hull.translation.y.to_bits()),
+        );
         for child in children.iter() {
             if let Ok(mut gear) = fittings.get_mut(child)
-                && (gear.0, gear.1) != (s.moored(), loads)
+                && *gear != gear_state
             {
-                *gear = Fittings(s.moored(), loads);
+                *gear = gear_state;
                 commands
                     .entity(child)
                     .despawn_children()
@@ -587,18 +600,19 @@ pub fn update(
             continue;
         }
         let loads = stowed_loads(s, &feed.view);
+        let gear_state = Fittings(
+            s.moored(),
+            loads,
+            s.moored().map_or(0, |_| s.hull.translation.y.to_bits()),
+        );
         commands
             .spawn((*id, s.hull, Visibility::Inherited))
             .with_children(|c| {
                 for part in &model.body {
                     c.spawn(part.clone());
                 }
-                c.spawn((
-                    Fittings(s.moored(), loads),
-                    Transform::default(),
-                    Visibility::Inherited,
-                ))
-                .with_children(|c| model.fit(c, s, loads));
+                c.spawn((gear_state, Transform::default(), Visibility::Inherited))
+                    .with_children(|c| model.fit(c, s, loads));
             });
     }
 }
@@ -729,6 +743,7 @@ mod tests {
         assert_eq!(
             s.hull.translation,
             berth(&feed.data, &feed.fleet.piers, id.from)
+                .with_y(water::surface_height(feed.view.minute))
         );
         let mut view = crate::View::default();
         crate::panel::follow_ferry(&mut view, feed, s);
@@ -777,6 +792,7 @@ mod tests {
         assert_eq!(
             s.hull.translation,
             berth(&feed.data, &feed.fleet.piers, id.to)
+                .with_y(water::surface_height(feed.view.minute))
         );
         for i in [9, 31] {
             let (p, _, walking) = crate::sample_pose(feed, i);

@@ -4125,22 +4125,30 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         let (point, h) = haul_leg.as_ref().unwrap_or(leg).sample(progress(f, a));
         if let Some(v) = a.voyage.filter(|v| v.underway()) {
             let mut at = world(point);
-            // The preview's sea slab has its surface at y = -2.7.
-            at.y = -2.7;
+            let deck = water::surface_height(f.minute) + 0.5;
+            at.y = deck;
             let progress = progress(f, a) as f32;
             let from_sea = v.stage == sim_core::VoyageStage::Returning;
             let offshore = if from_sea { 1. - progress } else { progress };
             let (port_room, sea_room) = (v.harbor, v.water);
-            let heading = if let Some(pier) = feed.fleet.piers.room(port_room) {
-                let head = (pier.head() - Vec3::X * 7.).with_y(-2.7);
-                let end = world(d.anchor(sea_room)).with_y(-2.7);
+            let berth = boat::island_berth(feed, port_room, v.boat).or_else(|| {
+                feed.fleet
+                    .piers
+                    .room(port_room)
+                    .map(|pier| pier.head() - Vec3::X * 7.)
+            });
+            let heading = if let Some(berth) = berth {
+                let head = berth.with_y(deck);
+                let end = world(d.anchor(sea_room)).with_y(deck);
                 let channel = d.rooms[sea_room]
                     .trail
                     .get(1)
                     .filter(|_| d.rooms[sea_room].trail.len() > 2);
                 let turn = channel
-                    .map(|&p| world(p).with_y(-2.7))
-                    .filter(|p| p.z > head.z)
+                    .map(|&p| world(p).with_y(deck))
+                    .filter(|p| {
+                        p.z > head.z || p.x < head.x && d.rooms[port_room].key == "kitt-landing"
+                    })
                     .unwrap_or(head);
                 let inlet = head.distance(turn);
                 let run = turn.distance(end);
@@ -4183,7 +4191,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     // A resident remains aboard the same vessel while working offshore.
     if let Some(v) = a.voyage {
         let mut at = world(d.anchor(v.water));
-        at.y = -2.7;
+        at.y = water::surface_height(f.minute) + 0.5;
         at += boat::offshore_offset(v.boat);
         return (at, None, false);
     }

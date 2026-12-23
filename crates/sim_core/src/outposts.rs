@@ -63,10 +63,19 @@ impl Content {
                             ) < 0.
                         })
                     };
+                    let island = at.key == "kitt-landing";
                     let channel = (1..=10)
-                        .map(|n| [at.x, at.y + f64::from(n) * 50., 0.])
+                        .map(|n| {
+                            let distance = f64::from(n) * 50.;
+                            if island {
+                                [at.x - 180. - distance, at.y - 4.85, 0.]
+                            } else {
+                                [at.x, at.y + distance, 0.]
+                            }
+                        })
                         .find(|&point| clear(point, end))?;
-                    let len = channel[1] - at.y + (m.x - channel[0]).hypot(m.y - channel[1]);
+                    let len = (channel[0] - at.x).hypot(channel[1] - at.y)
+                        + (m.x - channel[0]).hypot(m.y - channel[1]);
                     Some((len, k, harbor, vec![start, channel, end]))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
