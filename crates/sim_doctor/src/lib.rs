@@ -477,7 +477,7 @@ mod tests {
                 let scenario = Scenario::Isolation;
                 let outsider = {
                     let (state, agents) = sim_core::Sim::initial_state(seed, VILLAGE);
-                    crate::scenario::villager(&state, &agents).unwrap()
+                    crate::scenario::outsider(&state, &agents).unwrap()
                 };
                 let report = evaluate(&Config {
                     seed,

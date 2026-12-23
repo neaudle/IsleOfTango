@@ -1,5 +1,24 @@
 # Game integration triage
 
+## Four social and errand rows at `8d53106a`: not the free-morning change
+
+The question was whether the free-morning exercise bonus (`a5908b0c`) or
+overnight rest caused these four rows. It did not. All four already failed in
+batch `1bfb31f9`, which does not contain `a5908b0c`. `d914c471` has since
+reverted the bonus. The batch at `5357b476`, which looks clean for these rows,
+is not a pass: nearly every sim there panicked on the stale `VILLAGE` count
+(95) after Needle Cove (`ddbcfed6`) added Iona Reed and Milo Float.
+
+| Row | First real failing batch | Cause |
+| --- | --- | --- |
+| `sim_doctor` lib `tests::isolation_tracks_completed_contact_instead_of_initial_bonds` | `1bfb31f9` (passed at `ca446f14`) | The isolation pack isolated the *last* village resident. Needle Cove appended Milo Float (index 96), so he replaced Gil Tan (73). Milo works the Bay bakery counter. After `bff7c8f6` routed the Needle Cove road past his house (the likely trigger in that window), every one of the 21 seeds found him in conversation within the week, so no seed showed an isolated resident. **Fixed here.** The pack now names Gil Tan (`scenario::outsider`), so appending residents can't change whose life it follows. Pending Validation. |
+| `sim_core` lib `affairs::tests::temperament_shapes_who_tells_and_who_forgives` | `ca446f14` (chronic before) | Sample size, not temperament. The seed-42 month gave only 2 unmediated reconciliations between stubborn pairs (community < 55), and the test needs 3. The direction holds (4.7 days against 9.0). Across logged runs the stubborn count is usually 2, and the means have flipped either way (11.0 against 6.7). `cooling` separates the groups by only one or two days, which is less than the scatter in when the pair next meet. Stubborn quarrels still open at month end are also dropped, so the slowest cases never count. No change here. A fix needs either a larger effect in `cooling` or an estimate that counts still-open quarrels at their open time. Either one has to be run first. |
+| `sim_core` lib `errands::scenario::errand_boundary_a_week_of_real_errands_against_a_week_without` | `1bfb31f9` (chronic before) | Errand-goers miss more meals than the same people in the no-errand week: 38 hungry checks against 16 (51 against 30 for the island). That breaks the 1.5x + 5 bound by one. The single-seed week ranged from 26/18 to 137/24 in earlier logs. The test's own season proof says "one seed swings by tens either way". The recurring goer excess points to a real return-to-meal gap. It still needs a trace of which meal each goer missed after settling. The window also contains `e2b4c6dd` (salad without stove power), which changes home meals in both arms. |
+| `sim_core` lib `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | `ca446f14` (chronic since `60c583e8` and earlier) | Same stop as the open row below ("cart never hauled basalt" after the wheelset leaves by road). It predates Needle Cove and the exercise change. The ordered trace under "Integration at `699376aa8bab`" is still the next step. |
+
+The Game probe could not start a cold `sim_core` test build within its launch
+limit, so none of these rows was run in this pass.
+
 ## Smoke check of `a740bf18` (shutter model): three seed-42 rows, diagnostics added
 
 `a740bf18` only added a model. The four rows in its run were already failing

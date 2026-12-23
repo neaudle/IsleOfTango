@@ -82,7 +82,7 @@ impl Scenario {
                 state.stock.fill(0);
             }
             Scenario::Isolation => {
-                let outsider = villager(&state, &agents).ok_or(Error(
+                let outsider = outsider(&state, &agents).ok_or(Error(
                     "the isolation scenario needs a biological resident".into(),
                 ))?;
                 state.data.people[outsider].social = -40;
@@ -136,6 +136,23 @@ pub fn villager(state: &State, agents: &[Agent]) -> Option<usize> {
             .count()
             >= VILLAGE_MIN
     })
+}
+
+/// The authored resident the isolation pack cuts off: Gil Tan, a quiet Bay
+/// ferry hand. The pack used to take the last `villager`, so it named someone
+/// else each time a resident was appended. When Needle Cove added Milo Float
+/// (a baker on the Bay bakery counter), every seed's outsider was back in
+/// conversation by trade within the week and the pack stopped showing anyone
+/// left out. Naming the resident keeps the pack about the same life. Falls back
+/// to the last villager on a roster without Gil Tan.
+pub const ISOLATED_RESIDENT: &str = "Gil Tan";
+
+/// The resident the isolation pack starts without bonds.
+pub fn outsider(state: &State, agents: &[Agent]) -> Option<usize> {
+    biological(state, agents)
+        .into_iter()
+        .find(|&i| state.data.people[i].name == ISOLATED_RESIDENT)
+        .or_else(|| villager(state, agents))
 }
 
 /// Biological residents in content order. Residents keep their content ordinal, so a
@@ -205,7 +222,8 @@ mod tests {
     fn an_isolated_resident_starts_without_bonds() {
         let sim = Scenario::Isolation.build(7, VILLAGE).unwrap();
         let (before, agents) = Sim::initial_state(7, VILLAGE);
-        let outsider = villager(&before, &agents).unwrap();
+        let outsider = outsider(&before, &agents).unwrap();
+        assert_eq!(before.data.people[outsider].name, ISOLATED_RESIDENT);
         assert!(sim.get(outsider).bonds.is_empty());
         assert!(
             (0..sim.state().data.people.len())
