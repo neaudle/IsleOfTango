@@ -1055,6 +1055,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl/⌘+F", "Find a resident or place"),
     ("WASD", "Pan the camera"),
     ("Middle-drag", "Pan the camera with the mouse"),
+    ("Shift + middle-drag", "Orbit around the centre of the view"),
     ("Q/E", "Orbit the camera"),
     ("Up/Down arrows", "Tilt the camera"),
     ("Mouse wheel", "Zoom in and out"),

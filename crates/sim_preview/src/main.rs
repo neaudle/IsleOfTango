@@ -3238,7 +3238,7 @@ fn control(
                 // Return this frame, so the Escape that left the flight
                 // does not also unfollow or close the Inspector.
                 flight.leave(&mut v, &feed, &mut proj);
-                *camera = camera_at_tilt(&v, v.tilt + *lift, &mut proj);
+                *camera = camera_at_tilt(&v, (v.tilt + *lift).min(1.57), &mut proj);
                 return;
             }
             _ => {}
@@ -3270,7 +3270,6 @@ fn control(
         navigation::change_camera(&mut v, View::reset_camera);
         watch.auto = false;
     }
-    let rot = Quat::from_rotation_y(v.yaw);
     if !v.keyboard && !v.finder.open {
         use KeyCode::*;
         sim_keys(&feed, &keys);
@@ -3305,22 +3304,28 @@ fn control(
             v.room = None;
             v.follow = false;
         }
-        if keys.any_pressed([KeyQ, KeyE, ArrowUp, ArrowDown])
-            || (mouse.pressed(MouseButton::Middle) && !v.pointer)
-        {
+        let drag = mouse.pressed(MouseButton::Middle) && !v.pointer;
+        let orbit = drag && keys.any_pressed([ShiftLeft, ShiftRight]);
+        let mut yaw = (held(KeyQ) - held(KeyE)) * dt * 1.7;
+        let mut tilt = (held(ArrowUp) - held(ArrowDown)) * dt;
+        if orbit {
+            yaw -= motion.delta.x * 0.005;
+            tilt += motion.delta.y * 0.005;
+        }
+        if yaw != 0. || tilt != 0. || drag {
             watch.defer_broadcast(real.elapsed_secs_f64());
         }
-        v.yaw += (held(KeyQ) - held(KeyE)) * dt * 1.7;
-        v.tilt = (v.tilt + dt * (held(ArrowUp) - held(ArrowDown))).clamp(0.2, 1.57);
+        v.yaw += yaw;
+        v.tilt = (v.tilt + tilt).clamp(0.2, 1.57);
         let mut pan = Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)) * dt;
-        if mouse.pressed(MouseButton::Middle) && !v.pointer {
-            pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / v.tilt.sin()) / 800.;
+        if drag && !orbit {
+            pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / (v.tilt + *lift).sin()) / 800.;
         }
         if pan != Vec3::ZERO {
             watch.defer_broadcast(real.elapsed_secs_f64());
             v.follow = false;
             let span = v.span;
-            v.aim += rot * pan * span
+            v.aim += Quat::from_rotation_y(v.yaw) * pan * span
         }
     }
     if !v.pointer && scroll.delta.y != 0. {
@@ -3364,10 +3369,11 @@ fn control(
     } else {
         v.focus = v.focus.lerp(v.aim, alpha);
     }
-    if jump {
+    if jump || (span - v.span).abs() < span * 0.0001 {
         v.span = span;
     } else {
-        v.span += (span - v.span) * alpha;
+        // Ease in the same proportional units as the wheel.
+        v.span *= ((span / v.span).ln() * alpha).exp();
     }
     if let Some(staged) = staged {
         // A playtest's scripted frame; the session swapped the lens itself
@@ -3400,7 +3406,7 @@ fn control(
     }
     let rate = if wanted > *lift { 20. } else { 3. };
     *lift += (wanted - *lift) * (1. - (-rate * dt).exp());
-    *camera = camera_at_tilt(&v, v.tilt + *lift, &mut proj);
+    *camera = camera_at_tilt(&v, (v.tilt + *lift).min(1.57), &mut proj);
 }
 
 /// Whether the follow camera should jump to `aim` rather than ease toward it.

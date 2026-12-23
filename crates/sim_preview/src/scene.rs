@@ -483,16 +483,17 @@ pub fn clear_tilt(
     distance: f32,
     floor: impl Fn(f32, f32) -> f32,
 ) -> f32 {
-    const SAMPLES: usize = 24;
     let back = Quat::from_rotation_y(yaw) * Vec3::Z;
     let reach = distance * tilt.cos();
+    if reach < 6. {
+        return tilt;
+    }
     let mut needed = tilt;
-    for i in 1..=SAMPLES {
-        let along = reach * i as f32 / SAMPLES as f32;
-        // The subject's own doorstep and kerb are not in the way.
-        if along < 6. {
-            continue;
-        }
+    let mut station: f32 = 6.;
+    // Keep nearby samples fixed as the eye moves. The last sample checks
+    // the eye itself, and coincides with each station as it passes it.
+    loop {
+        let along = station.min(reach);
         let at = focus + back * along;
         // Clear the ground by a little more the farther it is from the
         // subject, so a long grazing slope does not fill the lower view.
@@ -500,6 +501,10 @@ pub fn clear_tilt(
         if rise > 0. {
             needed = needed.max(rise.atan2(along));
         }
+        if along == reach {
+            break;
+        }
+        station *= 1.55;
     }
     needed.min(1.57)
 }
@@ -516,6 +521,13 @@ fn overhead_eye_rises_over_a_hill_between_it_and_the_subject() {
     assert!(tilt > 0.2);
     // The raised sight line passes over the ridge.
     assert!(focus.y + 80. * tilt.tan() > 40.);
+    // Once the eye is beyond the ridge, zoom does not move the samples on it.
+    for span in [250., 1_000., 45_000.] {
+        assert_eq!(
+            clear_tilt(focus, 0., 0.2, overhead_distance(span, OVERHEAD_FOV), ridge),
+            tilt
+        );
+    }
     // The same ridge on the far side of the subject is not in the way.
     assert_eq!(
         clear_tilt(focus, std::f32::consts::PI, 0.2, distance, ridge),
