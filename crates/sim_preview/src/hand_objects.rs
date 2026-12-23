@@ -15,7 +15,6 @@ use crate::{
 #[derive(Resource)]
 pub struct RegistryModels {
     drill: Vec<PropPart>,
-    chisel: Vec<PropPart>,
     sledge: Vec<PropPart>,
     deck: Vec<PropPart>,
     wheelset: Vec<PropPart>,
@@ -79,11 +78,6 @@ pub fn build(
             Transform::from_translation(at.into()).with_scale(size.into()),
         )
     };
-    let chisel = vec![
-        box_part(0x825a36, [0., 0., 0.03], [0.047, 0.048, 0.17]),
-        box_part(0x9aafad, [0., 0., 0.18], [0.035, 0.022, 0.15]),
-        box_part(0xc2c9c3, [0., 0., 0.26], [0.046, 0.011, 0.035]),
-    ];
     // The grip sits below the balance point so the steel head reads above the fist.
     let sledge = vec![
         box_part(0xb4814d, [0., 0.12, 0.], [0.08, 0.88, 0.08]),
@@ -115,7 +109,6 @@ pub fn build(
 
     commands.insert_resource(RegistryModels {
         drill: parts,
-        chisel,
         sledge,
         deck,
         wheelset,
@@ -125,6 +118,7 @@ pub fn build(
 
 pub fn update(
     mut commands: Commands,
+    server: Res<AssetServer>,
     feed: Res<Feed>,
     walking: Res<Walking>,
     models: Res<RegistryModels>,
@@ -166,7 +160,6 @@ pub fn update(
             Some("cart-deck") => &models.deck,
             Some("cart-wheelset") => &models.wheelset,
             Some("hand-cart") => &models.cart,
-            Some("stone-chisel") => &models.chisel,
             _ => &models.drill,
         };
         let wheelset_ride = feed.view.cart_freight.as_ref().and_then(|cart| {
@@ -292,8 +285,16 @@ pub fn update(
                 entity.insert(ChildOf(parent));
             }
             entity.with_children(|tool| {
-                for (mesh, material, at) in model {
-                    tool.spawn((mesh.clone(), material.clone(), *at));
+                if key == Some("stone-chisel") {
+                    // The model already uses the socket origin and points its edge along +Z.
+                    tool.spawn((
+                        SceneRoot(server.load("models/tango/workshop/stone_chisel.glb#Scene0")),
+                        Transform::IDENTITY,
+                    ));
+                } else {
+                    for (mesh, material, at) in model {
+                        tool.spawn((mesh.clone(), material.clone(), *at));
+                    }
                 }
             });
         }
@@ -371,7 +372,9 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
     let (state, residents) = sim.snapshot();
     let feed = Feed::from_sim(42, Sim::restore(state, residents).unwrap(), 0);
     let mut app = App::new();
-    app.insert_resource(Walking(vec![false; feed.data.people.len()], Vec::new()))
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Scene>()
+        .insert_resource(Walking(vec![false; feed.data.people.len()], Vec::new()))
         .insert_resource(feed)
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()
