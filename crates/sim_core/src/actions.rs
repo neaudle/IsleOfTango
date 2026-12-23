@@ -58,6 +58,7 @@ impl Sim {
             d
         };
         if act == Travel && self.get(i).room != target {
+            self.repack_field_tool(i);
             self.return_tools(i, self.get(i).room);
             self.leaving_table(i, self.get(i).room);
             if self.rain_exposed(self.get(i).room) || self.rain_exposed(target) {
@@ -79,6 +80,9 @@ impl Sim {
                 None
             };
         self.edit(i).session = session;
+        if act == Work && self.get(i).room == target {
+            self.unpack_field_tool(i, target);
+        }
         // The day's pastime minutes are booked when it is taken up, so a
         // session broken off by a chat still counts against the day off.
         if session.is_some() {

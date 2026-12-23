@@ -1101,6 +1101,8 @@ pub struct State {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) air_trips: BTreeMap<Id, AirTrip>,
     #[serde(default)]
+    pub(super) pockets_initialized: bool,
+    #[serde(default)]
     pub power: power::Grid,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) thermal: BTreeMap<Id, thermal::Zone>,

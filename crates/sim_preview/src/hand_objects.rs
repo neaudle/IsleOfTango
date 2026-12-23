@@ -15,6 +15,7 @@ use crate::{
 #[derive(Resource)]
 pub struct RegistryModels {
     drill: Vec<PropPart>,
+    chisel: Vec<PropPart>,
     sledge: Vec<PropPart>,
     deck: Vec<PropPart>,
     wheelset: Vec<PropPart>,
@@ -78,6 +79,11 @@ pub fn build(
             Transform::from_translation(at.into()).with_scale(size.into()),
         )
     };
+    let chisel = vec![
+        box_part(0x825a36, [0., 0., 0.03], [0.047, 0.048, 0.17]),
+        box_part(0x9aafad, [0., 0., 0.18], [0.035, 0.022, 0.15]),
+        box_part(0xc2c9c3, [0., 0., 0.26], [0.046, 0.011, 0.035]),
+    ];
     // The grip sits below the balance point so the steel head reads above the fist.
     let sledge = vec![
         box_part(0xb4814d, [0., 0.12, 0.], [0.08, 0.88, 0.08]),
@@ -109,6 +115,7 @@ pub fn build(
 
     commands.insert_resource(RegistryModels {
         drill: parts,
+        chisel,
         sledge,
         deck,
         wheelset,
@@ -135,7 +142,7 @@ pub fn update(
         .workshop_drills
         .iter()
         .chain(&feed.view.cart_workpieces)
-        .chain(&feed.view.carried_sledges)
+        .chain(&feed.view.field_tools)
         .collect();
     let rendered: HashMap<_, _> = objects
         .iter()
@@ -159,6 +166,7 @@ pub fn update(
             Some("cart-deck") => &models.deck,
             Some("cart-wheelset") => &models.wheelset,
             Some("hand-cart") => &models.cart,
+            Some("stone-chisel") => &models.chisel,
             _ => &models.drill,
         };
         let wheelset_ride = feed.view.cart_freight.as_ref().and_then(|cart| {
@@ -232,7 +240,7 @@ pub fn update(
                 let r = &data.rooms[room];
                 let on_cart_bench =
                     matches!(r.key.as_str(), "reach-prep-room" | "reach-repair-room")
-                        && key != Some("basalt-drill");
+                        && matches!(key, Some("cart-deck" | "cart-wheelset" | "hand-cart"));
                 let local = if on_cart_bench {
                     let size = Vec2::new(r.width as f32, r.depth as f32);
                     let mut top =

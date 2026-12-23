@@ -9,22 +9,81 @@ const CHISEL: &str = "stone-chisel";
 impl Sim {
     /// The workplace tool this resident has signed out for the far site.
     pub(super) fn checked_out(&self, i: Id) -> Option<u32> {
-        self.carried_things(i).into_iter().find(|&t| {
-            self.thing(t).is_some_and(|r| {
-                matches!(r.owner, Owner::Workplace(_))
-                    && r.loan.is_some_and(|l| l.to == i && l.trip.is_some())
+        self.things
+            .at(Place::Carried(i))
+            .chain(
+                self.worn_pocket(i)
+                    .into_iter()
+                    .chain(self.bag_pockets(i))
+                    .flat_map(|pocket| self.things.at(Place::Stored(pocket))),
+            )
+            .find(|&t| {
+                self.thing(t).is_some_and(|r| {
+                    matches!(r.owner, Owner::Workplace(_))
+                        && r.loan.is_some_and(|l| l.to == i && l.trip.is_some())
+                })
             })
-        })
     }
 
     pub(super) fn field_tool_in_hand(&self, i: Id, t: u32, resource: Id) -> bool {
-        self.thing(t).and_then(|r| r.loan).is_some_and(|loan| {
-            loan.to == i
-                && loan.trip.is_some_and(|trip| {
-                    trip.field == self.get(i).room
-                        && self.s.data.resources[resource].field == Some(trip.field)
-                })
-        })
+        self.thing(t)
+            .and_then(|r| (r.place == Place::Carried(i)).then_some(r.loan).flatten())
+            .is_some_and(|loan| {
+                loan.to == i
+                    && loan.trip.is_some_and(|trip| {
+                        trip.field == self.get(i).room
+                            && self.s.data.resources[resource].field == Some(trip.field)
+                    })
+            })
+    }
+
+    /// Unpack only at the work site. The serial stays signed out while stowed.
+    pub(super) fn unpack_field_tool(&mut self, i: Id, field: Id) {
+        if !self
+            .s
+            .data
+            .field_workplace(field, self.s.data.people[i].job)
+        {
+            return;
+        }
+        let Some(t) = self.checked_out(i) else { return };
+        if let Some(r) = self.thing(t)
+            && r.loan
+                .and_then(|l| l.trip)
+                .is_some_and(|trip| trip.field == field)
+            && let Place::Stored(bag) = r.place
+        {
+            self.take_thing(i, t, bag);
+        }
+    }
+
+    fn pack_field_tool(&mut self, i: Id, serial: u32) -> Option<Id> {
+        let item = self.thing_item(serial);
+        let pocket = self
+            .worn_pocket(i)
+            .into_iter()
+            .chain(self.bag_pockets(i))
+            .find(|&pocket| self.container_room_for(pocket, item) > 0)?;
+        self.put_thing(i, serial, pocket).then_some(pocket)
+    }
+
+    pub(super) fn repack_field_tool(&mut self, i: Id) {
+        if !self
+            .s
+            .data
+            .field_workplace(self.get(i).room, self.s.data.people[i].job)
+        {
+            return;
+        }
+        if let Some(serial) = self.checked_out(i)
+            && let Some(r) = self.thing(serial)
+            && r.place == Place::Carried(i)
+            && r.loan
+                .and_then(|l| l.trip)
+                .is_some_and(|trip| trip.field == self.get(i).room)
+        {
+            self.pack_field_tool(i, serial);
+        }
     }
 
     /// Whether this tool is the kind that is signed out to the far site, and
@@ -178,8 +237,20 @@ impl Sim {
                 }),
             }),
         );
+        let fit = if self.too_long_for_coat_pocket(self.thing_item(t)) {
+            "It was too long for a coat pocket. "
+        } else {
+            ""
+        };
+        let packing = match self.pack_field_tool(i, t) {
+            Some(pocket) => format!(
+                "{} packed it in {}.",
+                self.s.data.people[i].name, self.s.data.containers[pocket].name
+            ),
+            None => format!("{} carried it by hand.", self.s.data.people[i].name),
+        };
         let detail = format!(
-            "{} signed the {} #{} out from {from} for a day cutting {} at {} ({uses} uses left).",
+            "{} signed the {} #{} out from {from} for a day cutting {} at {} ({uses} uses left). {fit}{packing}",
             self.s.data.people[i].name,
             self.things.name(t),
             t,
@@ -253,7 +324,11 @@ impl Sim {
         let Some(r) = self.thing(t) else {
             return false;
         };
-        let Some(trip) = r.loan.and_then(|l| l.trip) else {
+        let Some(trip) = r
+            .loan
+            .filter(|loan| loan.to == i)
+            .and_then(|loan| loan.trip)
+        else {
             return false;
         };
         let Some(resource) = self.field_resource(work) else {
@@ -268,9 +343,10 @@ impl Sim {
             // A full cabinet leaves it on the floor, still the room's tool.
             None => Place::Room(work),
         };
-        if !self.return_thing_to(t, i, to, i) {
+        if !self.transfer_thing(t, r.place, to, i) {
             return false;
         }
+        self.set_loan(t, None);
         self.s.stats.item_taken += 1;
         let carried = if trip.cut > 0 {
             let room = self.s.data.resources[resource]
@@ -399,12 +475,26 @@ mod tests {
 
         assert!(sim.check_out(worker, field));
         assert_eq!(sim.checked_out(worker), Some(serial));
+        let backpack = sim
+            .s
+            .data
+            .containers
+            .iter()
+            .position(|c| c.key == "tao-backpack")
+            .unwrap();
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Stored(backpack));
+        let (state, agents) = sim.snapshot();
+        let mut sim = Sim::restore(state, agents).unwrap();
+        assert_eq!(sim.checked_out(worker), Some(serial));
         sim.edit(worker).room = field;
         sim.s.resources[resource].stored = 0;
         sim.s.resources[resource].gathered = 0;
         sim.s.resources[resource].source = sim.s.data.resources[resource].limit;
         sim.complete_work(worker, field);
         assert_eq!(sim.thing(serial).unwrap().left, fresh - 1);
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Carried(worker));
+        sim.repack_field_tool(worker);
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Stored(backpack));
 
         sim.edit(worker).room = work;
         assert!(sim.check_in(worker, serial));

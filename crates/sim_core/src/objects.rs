@@ -145,6 +145,7 @@ impl Sim {
             .saturating_sub(self.shop_restock_space(c, item))
             .saturating_sub(self.container_load(c))
             .saturating_sub(self.refit_away(c).len())
+            .min(self.pocket_room_for(c, item))
     }
 
     /// Storage in a room, in content order.
@@ -168,6 +169,7 @@ impl Sim {
         match c.category.as_str() {
             "storage" => c.room == Some(agent.room) && self.s.data.can_enter(i, agent.room),
             "backpack" | "bag" => c.owner == Some(i),
+            "pocket" => c.pocket.is_some_and(|mount| self.pocket_access(i, mount)),
             _ => false,
         }
     }
@@ -290,8 +292,6 @@ impl Sim {
     /// If the object isn't where expected, is in use, or won't fit, leave it
     /// where it is. Count individual objects and stacked goods against the
     /// same space in a container.
-    /// If containers ever nest, reject putting a container inside itself
-    /// (even through another container) and find its holder through the parent.
     pub(super) fn transfer_thing(
         &mut self,
         serial: u32,

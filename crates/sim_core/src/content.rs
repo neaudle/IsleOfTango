@@ -550,6 +550,8 @@ pub struct Item {
     pub name: String,
     pub category: String,
     pub stack: usize,
+    #[serde(default)]
+    pub size: Option<PackSize>,
     pub hunger: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<ItemComponent>,
@@ -663,6 +665,8 @@ pub struct Container {
     pub owner: Option<Id>,
     #[serde(skip)]
     pub room: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pocket: Option<PocketMount>,
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -773,10 +773,11 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
-        ("tool-checkout", "return", _) => e.detail.clone(),
-        ("sledge-refit" | "housing" | "home" | "cart-assembly" | "cart-method", _, _) => {
-            e.detail.clone()
-        }
+        (
+            "sledge-refit" | "tool-checkout" | "housing" | "home" | "cart-assembly" | "cart-method",
+            _,
+            _,
+        ) => e.detail.clone(),
         ("supply", "carry", _) => match e.payload {
             Payload::Supply { part, to, .. } => {
                 format!(

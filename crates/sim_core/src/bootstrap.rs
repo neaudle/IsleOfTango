@@ -259,6 +259,7 @@ impl Sim {
                 location: Some(airstrip),
                 owner: None,
                 room: None,
+                pocket: None,
             });
         }
         data.add_sea_rooms(&ground);
@@ -647,6 +648,7 @@ impl Sim {
             State {
                 air_service: Default::default(),
                 air_trips: Default::default(),
+                pockets_initialized: false,
                 power: Default::default(),
                 thermal: Default::default(),
                 wastewater: Default::default(),
@@ -722,7 +724,8 @@ impl Sim {
                 beds: vec![],
                 assigned: BTreeMap::new(),
                 events: Default::default(),
-            },
+            }
+            .with_initial_pockets(),
             agents,
         )
     }

@@ -59,7 +59,7 @@ impl State {
 }
 
 impl Sim {
-    fn bags(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
+    pub(super) fn bags(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
         self.s
             .data
             .containers
@@ -70,8 +70,15 @@ impl Sim {
                     .then_some(k)
             })
     }
+    pub(super) fn bag_pockets(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
+        self.bags(i).flat_map(move |bag| {
+            std::iter::once(bag).chain(self.s.data.containers.iter().enumerate().filter_map(
+                move |(id, c)| (c.pocket.and_then(PocketMount::bag) == Some(bag)).then_some(id),
+            ))
+        })
+    }
     pub(super) fn bag_with(&self, i: Id, item: Id) -> Option<Id> {
-        self.bags(i)
+        self.bag_pockets(i)
             .find(|&k| self.s.container_inventory[k][item].count > 0)
     }
     pub(super) fn carried_meal(&self, i: Id) -> Option<Id> {
@@ -81,7 +88,7 @@ impl Sim {
             .zip(&self.s.data.items)
             .position(|(slot, item)| slot.count > 0 && item.category == "meal")
             .or_else(|| {
-                self.bags(i).find_map(|k| {
+                self.bag_pockets(i).find_map(|k| {
                     self.s.container_inventory[k]
                         .iter()
                         .zip(&self.s.data.items)
@@ -117,7 +124,10 @@ impl Sim {
             .filter(|(item, _)| self.s.data.items[*item].category != "trinket")
             .map(|(_, slot)| slot.count)
             .sum::<usize>()
-            + self.bags(i).map(|k| self.container_load(k)).sum::<usize>()
+            + self
+                .bag_pockets(i)
+                .map(|k| self.container_load(k))
+                .sum::<usize>()
     }
     pub fn take_item_from_container(&mut self, i: Id, item: Id, container: Id) -> bool {
         if i >= self.agents.len() || item >= self.s.data.items.len() {
@@ -445,6 +455,7 @@ mod tests {
             location: Some("reach-cafe".into()),
             owner: Some(0),
             room: None,
+            pocket: None,
         });
         assert!(data.resolve().is_err());
     }

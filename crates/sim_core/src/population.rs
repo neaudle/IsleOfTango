@@ -89,6 +89,7 @@ impl Content {
                         location: None,
                         owner: Some(p.id),
                         room: None,
+                        pocket: None,
                     });
                     self.people.push(p);
                 }

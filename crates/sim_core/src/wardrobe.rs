@@ -115,20 +115,6 @@ impl Sim {
         })
     }
 
-    fn umbrella_bags(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
-        self.s
-            .data
-            .containers
-            .iter()
-            .enumerate()
-            .filter_map(move |(id, bag)| {
-                (bag.owner == Some(i)
-                    && bag.room.is_none()
-                    && matches!(bag.category.as_str(), "bag" | "backpack"))
-                .then_some(id)
-            })
-    }
-
     pub(super) fn take_umbrella(&mut self, i: Id, target: Id, duration: u64) {
         let a = self.get(i);
         let now = self.s.clock.now;
@@ -158,7 +144,7 @@ impl Sim {
             return;
         }
         let umbrella = self
-            .umbrella_bags(i)
+            .bag_pockets(i)
             .flat_map(|bag| self.things.at(Place::Stored(bag)))
             .find(|&serial| {
                 self.owns_usable_gear(i, serial)
@@ -197,8 +183,8 @@ impl Sim {
             return;
         };
         let bag = self
-            .umbrella_bags(i)
-            .find(|&bag| self.container_has_room(bag));
+            .bag_pockets(i)
+            .find(|&bag| self.container_room_for(bag, self.thing_item(serial)) > 0);
         let from = Place::Carried(i);
         let packed =
             bag.is_some_and(|bag| self.transfer_thing(serial, from, Place::Stored(bag), i));
@@ -564,6 +550,7 @@ impl Sim {
                         ));
                     }
                 }
+                self.s.ensure_coat_pocket(&coat);
                 self.set_place(serial, Place::Worn(resident));
                 let name = &self.s.data.people[resident].name;
                 let because = if why.is_empty() {

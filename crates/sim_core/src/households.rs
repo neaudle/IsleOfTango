@@ -78,6 +78,7 @@ impl Content {
                 location: Some(this.rooms[room].key.clone()),
                 owner: None,
                 room: None,
+                pocket: None,
             });
         };
         for home in homes {

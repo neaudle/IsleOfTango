@@ -226,7 +226,7 @@ pub struct Frame {
     pub birthday: Option<sim_core::BirthdayTable>,
     pub household_hands: Vec<[Option<usize>; 2]>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
-    pub carried_sledges: Vec<sim_core::ThingRecord>,
+    pub field_tools: Vec<sim_core::ThingRecord>,
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
     pub cart_freight: Option<sim_core::CartFreight>,
     pub cart_shortage: Option<&'static str>,
@@ -1059,20 +1059,28 @@ impl Frame {
                 }
             }
         }
-        let sledge_item = s.state().data.item_id("hand-sledge");
-        let carried_sledges: Vec<_> = s
+        let field_tools: Vec<_> = s
             .things()
             .iter()
             .filter(|thing| {
-                sledge_item.is_some()
-                    && thing.item == sledge_item
-                    && matches!(thing.place, sim_core::Place::Carried(_))
+                matches!(thing.place, sim_core::Place::Carried(_))
+                    && thing.item.is_some_and(|item| {
+                        match s.state().data.items[item].key.as_str() {
+                            "hand-sledge" => true,
+                            "stone-chisel" => thing.loan.is_some_and(|loan| loan.trip.is_some()),
+                            _ => false,
+                        }
+                    })
             })
             .cloned()
             .collect();
-        for sledge in &carried_sledges {
-            if let sim_core::Place::Carried(person) = sledge.place {
-                poses[person].hand_object = Some(sledge.serial);
+        for tool in &field_tools {
+            if let sim_core::Place::Carried(person) = tool.place {
+                if tool.item == s.state().data.item_id("hand-sledge") {
+                    poses[person].hand_object = Some(tool.serial);
+                } else {
+                    poses[person].hand_object.get_or_insert(tool.serial);
+                }
             }
         }
         let mut household_hands = vec![[None; 2]; poses.len()];
@@ -1329,7 +1337,7 @@ impl Frame {
             birthday: s.birthday_table(),
             household_hands,
             workshop_drills,
-            carried_sledges,
+            field_tools,
             cart_workpieces,
             cart_freight,
             cart_shortage: s.cart_assembly_shortage(),

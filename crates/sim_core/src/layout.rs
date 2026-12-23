@@ -76,7 +76,12 @@ impl Content {
         let rooms = keys(self.rooms.iter().map(|r| &r.key))?;
         keys(self.containers.iter().map(|c| &c.key))?;
         for item in &mut self.items {
-            if item.stack == 0 || item.hunger < 0 {
+            if item.stack == 0
+                || item.hunger < 0
+                || item.size.is_some_and(|size| {
+                    size.length_mm == 0 || size.mass_g == 0 || size.volume_ml == 0
+                })
+            {
                 return Err(format!("invalid item definition for {}", item.name));
             }
             item.work_room = item
@@ -125,7 +130,17 @@ impl Content {
             }
         }
         for container in &mut self.containers {
-            if container.capacity == 0
+            if container.category == "pocket" && container.pocket.is_some() {
+                if container.capacity == 0
+                    || container.location.is_some()
+                    || container.owner.is_some()
+                {
+                    return Err(format!("invalid pocket placement for {}", container.name));
+                }
+                continue;
+            }
+            if container.pocket.is_some()
+                || container.capacity == 0
                 || container.category.trim().is_empty()
                 || !matches!(container.category.as_str(), "storage" | "backpack" | "bag")
             {

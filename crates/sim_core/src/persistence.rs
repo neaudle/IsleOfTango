@@ -6,12 +6,16 @@ impl Sim {
     pub fn restore(mut s: State, mut agents: Vec<Agent>) -> Result<Self, String> {
         Self::restore_hunt_item(&mut s, &mut agents);
         s.data.resolve()?;
-        // Saves from before coats had cuts keep their coats wearable: each
-        // takes its cut from today's item of the same key.
+        // Older saves carry their own item definitions. Restore missing
+        // measurements before migrating their bags to the new fit limits.
+        let needs_cut = |item: &Item| item.category == "outerwear" && item.garment.is_none();
+        let needs_size = |item: &Item| {
+            item.size.is_none() && matches!(item.key.as_str(), "stone-chisel" | "hand-sledge")
+        };
         if s.data
             .items
             .iter()
-            .any(|item| item.category == "outerwear" && item.garment.is_none())
+            .any(|item| needs_cut(item) || needs_size(item))
         {
             let fresh: Content =
                 toml::from_str(layout::village_toml()).map_err(|e| e.to_string())?;
@@ -19,13 +23,16 @@ impl Sim {
                 .data
                 .items
                 .iter_mut()
-                .filter(|item| item.garment.is_none())
+                .filter(|item| needs_cut(item) || needs_size(item))
             {
-                item.garment = fresh
-                    .items
-                    .iter()
-                    .find(|cut| cut.key == item.key)
-                    .and_then(|cut| cut.garment.clone());
+                if let Some(current) = fresh.items.iter().find(|current| current.key == item.key) {
+                    if needs_cut(item) {
+                        item.garment = current.garment.clone();
+                    }
+                    if needs_size(item) {
+                        item.size = current.size;
+                    }
+                }
             }
         }
         if s.surfaces.is_empty() {
@@ -81,6 +88,10 @@ impl Sim {
             },
         );
         s.data.connect_ferry_bypass(s.seed, &network);
+        s.validate_object_identities()?;
+        s.validate_inventories(&agents)?;
+        s.initialize_pockets(false);
+        s.validate_pockets()?;
         let d = &s.data;
         if s.beds.iter().any(|b| !b.valid(d, s.clock.now))
             || s.assigned.iter().any(|(&i, p)| {
@@ -93,8 +104,6 @@ impl Sim {
             return Err("invalid grow beds or assignments".into());
         }
         s.transport.validate(agents.len())?;
-        s.validate_object_identities()?;
-        s.validate_inventories(&agents)?;
         Self::validate_cart_assembly(&s)?;
         if s.yard_shelter_demand
             .is_some_and(|(i, day)| i >= agents.len() || day > s.clock.now / 1440)

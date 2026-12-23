@@ -6,3 +6,4 @@ hunger = 0
 workplace = "reach-workshop"
 uses = 130
 harvest_bonus = 2
+size = { length_mm = 320, mass_g = 620, volume_ml = 460 }

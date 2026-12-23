@@ -1,0 +1,5 @@
+key = "tao-backpack"
+name = "Tao's backpack"
+category = "backpack"
+capacity = 6
+owner = "tao-li"

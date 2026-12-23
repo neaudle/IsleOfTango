@@ -58,6 +58,7 @@ impl Sim {
         // its crafting, repairs and hauling for the days spent at its bench.
         let job = self.s.data.people[i].job;
         if self.s.data.field_workplace(work, job) {
+            self.unpack_field_tool(i, work);
             return self.harvest(i, job);
         }
         // A commissioned part owed to another workshop comes before stock work.
