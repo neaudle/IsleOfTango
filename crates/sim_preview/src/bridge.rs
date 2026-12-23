@@ -25,6 +25,7 @@ pub enum Cmd {
     Life(Id),
 }
 pub struct Pose {
+    pub icon_charge_caption: Option<&'static str>,
     pub swim: Option<sim_core::swimming::Swim>,
     pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
@@ -876,6 +877,32 @@ impl Frame {
                 let potluck_portions = s.potluck_portions(p.id);
                 let road_patch = s.road_patch_view(p.id);
                 Pose {
+                    icon_charge_caption: if p.machine.is_some()
+                        && sim_core::icon_power::feeder(&d.rooms[p.home].key).is_some()
+                    {
+                        if sim_core::icon_power::charging(
+                            a,
+                            p.home,
+                            &d.rooms[p.home].key,
+                            &s.state().power,
+                        ) {
+                            Some("Charging")
+                        } else if sim_core::icon_power::docked(a, p.home) {
+                            let powered = sim_core::icon_power::feeder(&d.rooms[p.home].key)
+                                .is_some_and(|key| s.state().power.dock_powered(key));
+                            if powered {
+                                Some("Docked")
+                            } else {
+                                Some("Docked · waiting for power")
+                            }
+                        } else if a.icon_battery.returning {
+                            Some("Returning to charge")
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    },
                     swim: a.swim,
                     road_patch,
                     clinic: s.clinic_role(p.id),

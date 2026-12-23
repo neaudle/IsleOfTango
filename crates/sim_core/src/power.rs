@@ -185,6 +185,11 @@ impl Grid {
         self.range.last()
     }
 
+    // Auxiliary dock circuits shed before either building loses its base allocation.
+    pub fn dock_powered(&self, feeder: &str) -> bool {
+        self.fuel > LOW_FUEL_RESERVE && self.room_service(feeder) == Service::Normal
+    }
+
     fn connected_load(&self) -> u64 {
         if self.workshop_isolated() {
             FEEDERS[0].1
@@ -269,7 +274,7 @@ impl Sim {
         let now = self.s.clock.now;
         let today = now / 1440 * 1440;
         let delivery = today + DELIVERY + if now % 1440 >= DELIVERY { 1440 } else { 0 };
-        let burn = self.s.power.burn_rate();
+        let burn = self.s.power.burn_rate() + self.icon_dock_load();
         let fuel = if burn == 0 {
             delivery
         } else {
@@ -289,11 +294,11 @@ impl Sim {
 
     /// Finish work through the last supplied minute before opening the feeders.
     /// Starts and choices at this boundary then see the new supply.
-    pub(super) fn settle_power(&mut self, previous: Minute) {
+    pub(super) fn settle_power(&mut self, previous: Minute, dock_load: u64) {
         let now = self.s.clock.now;
         let had_fuel = self.s.power.supply() > 0;
         let workshop_before = self.s.power.room_service(WORKSHOP);
-        self.s.power.fuel -= (now - previous) * self.s.power.burn_rate();
+        self.s.power.fuel -= (now - previous) * self.s.power.burn_rate() + dock_load;
         if now != previous && now % 1440 == DELIVERY {
             self.s.power.fuel = TANK;
             self.s.power.road_fuel_grams = road_fuel_delivery();

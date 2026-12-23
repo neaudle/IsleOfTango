@@ -102,6 +102,11 @@ impl Sim {
     /// resident it trusts most among those it knows whose household could
     /// use an introduction.
     pub(crate) fn neighbourly_call_for(&self, icon: Id) -> Option<(Introduction, Minute)> {
+        self.candidate_neighbourly_call(icon)
+            .filter(|(intro, walk)| self.icon_can_call(icon, intro.doorstep, *walk))
+    }
+
+    pub(crate) fn candidate_neighbourly_call(&self, icon: Id) -> Option<(Introduction, Minute)> {
         if self.s.data.people[icon].machine.is_none() {
             return None;
         }
@@ -448,6 +453,40 @@ mod tests {
         );
     }
 
+    #[test]
+    fn tanny_defers_a_call_until_the_dock_can_charge() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (icon, a, b) = strangers(&mut sim);
+        short_of_flour(&mut sim, a, b);
+        sim.edit(a).money = 0;
+        let (intro, walk) = sim
+            .neighbourly_call_for(icon)
+            .expect("charged Icon can call");
+        sim.edit(icon).icon_battery.charge = icon_power::RESERVE;
+        assert!(sim.neighbourly_call_for(icon).is_none());
+        assert!(sim.continue_icon_charge(icon));
+        assert!(
+            sim.s
+                .events
+                .iter()
+                .any(|e| e.actor == icon && e.kind == "call delayed")
+        );
+
+        sim.s.power.set_test_fuel(0);
+        let previous = sim.s.clock.now;
+        sim.s.clock.now += 10;
+        assert_eq!(sim.settle_icons(previous), 0);
+        assert_eq!(sim.get(icon).icon_battery.charge, icon_power::RESERVE);
+
+        sim.s.power.set_test_fuel(2_000);
+        sim.s.clock.now += 80;
+        assert_eq!(sim.settle_icons(previous + 10), 80);
+        sim.s.clock.now = previous;
+        assert!(!sim.continue_icon_charge(icon));
+        assert!(sim.icon_can_call(icon, intro.doorstep, walk));
+        assert_eq!(sim.neighbourly_call_for(icon), Some((intro, walk)));
+    }
+
     /// The ordinary island, unforced: over five days Icons call at the
     /// doors of households they know are going without, and an accepted
     /// introduction is followed by that household's own swap. Long;
@@ -457,8 +496,10 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         sim.event_capture = Some(crate::events::EventCapture {
             filter: |e| {
-                matches!(e.payload, Payload::NeighbourlyCall { .. })
-                    || (e.kind == "barter" && !e.parents.is_empty())
+                matches!(
+                    e.payload,
+                    Payload::NeighbourlyCall { .. } | Payload::IconCharge { .. }
+                ) || (e.kind == "barter" && !e.parents.is_empty())
             },
             captured: Vec::new(),
             last: sim.s.stats.events,

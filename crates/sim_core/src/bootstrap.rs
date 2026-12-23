@@ -89,6 +89,7 @@ impl Sim {
             money: 0,
             pay_accrued: 0,
             neighbourly_call: None,
+            icon_battery: Default::default(),
             practice,
             efficacy,
             interest,

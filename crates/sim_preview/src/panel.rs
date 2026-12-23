@@ -2783,6 +2783,7 @@ pub fn panel(
         let lamp_caption = tending_lamp.then_some("Tending the lamp");
         let activity_badge = if let Some(status) = assist
             .as_deref()
+            .or(a.icon_charge_caption)
             .or(swim_caption)
             .or(air_caption)
             .or(clinic_caption)
@@ -4322,6 +4323,18 @@ if f.focus_gutter_waiting_for_thaw {
     ui.label("The gutter is still blocked. Deep snow makes it unsafe to set up the ladder.");
 }
 let a = &f.focus.1;
+if p.machine.is_some() && let Some(feeder) = sim_core::icon_power::feeder(&d.rooms[p.home].key) {
+    use sim_core::icon_power::{CAPACITY, RESERVE, draw};
+    let battery = a.icon_battery;
+    ui.label(format!("Charge {} / {} · return reserve {} units", battery.charge, CAPACITY, battery.charge.min(RESERVE)));
+    ui.label(format!("Battery draw {} units/min", draw(a.act, battery.returning).min(battery.charge)));
+    let dock = &d.rooms[p.home].name;
+    let supply = if f.reach_power.dock_powered(feeder) { "powered" } else { "unpowered" };
+    ui.label(format!("{dock} charger · {supply}"));
+    if let Some(status) = f.poses[i].icon_charge_caption {
+        ui.colored_label(MINT, status);
+    }
+}
 let pos = location(feed, i);
 let left = a.end.saturating_sub(f.minute);
 let failure = if a.act == Act::Wait {

@@ -706,6 +706,9 @@ pub enum Payload {
         vehicle: usize,
         grams: u32,
     },
+    IconCharge {
+        dock: Id,
+    },
 }
 #[cfg(test)]
 pub(crate) struct EventCapture {

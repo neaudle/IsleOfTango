@@ -43,7 +43,8 @@ impl Sim {
         self.leave_field_game(i);
         self.pause_tool_lesson(i);
         let d = if act == Work {
-            self.begin_tool_lesson(i, target).unwrap_or(d)
+            let minutes = self.begin_tool_lesson(i, target).unwrap_or(d);
+            self.icon_work_minutes(i, minutes)
         } else {
             d
         };
@@ -63,6 +64,11 @@ impl Sim {
             && !riding
         {
             self.walking_party_minutes(i, d)
+        } else {
+            d
+        };
+        let d = if act == Travel && self.get(i).icon_battery.returning && !riding {
+            d + d.div_ceil(2)
         } else {
             d
         };

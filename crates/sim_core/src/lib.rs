@@ -47,6 +47,7 @@ mod home_rooms;
 mod households;
 mod housing_pressure;
 pub use home_rooms::{HomeRoom, RoomUse};
+pub mod icon_power;
 pub mod inquiry;
 mod invariants;
 mod inventory;
@@ -381,6 +382,7 @@ impl Sim {
                     .min(self.field_deadline())
                     .min(self.range_deadline()),
             );
+            let dock_load = self.settle_icons(previous);
             self.settle_refrigeration(previous);
             if self.s.clock.now == air_tick {
                 self.run_air_service();
@@ -437,7 +439,7 @@ impl Sim {
                 self.stall_truck();
             }
             if batch.is_empty() {
-                self.settle_power(previous);
+                self.settle_power(previous, dock_load);
                 self.settle_wastewater();
                 // Nobody was due: the clock reached a deadline between resident turns.
                 continue;
@@ -453,7 +455,7 @@ impl Sim {
                 self.notice_gutter(i);
                 self.notice_leak(i);
             }
-            self.settle_power(previous);
+            self.settle_power(previous, dock_load);
             self.settle_wastewater();
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
@@ -512,6 +514,7 @@ impl Sim {
             batch.retain(|&i| !self.continue_family_care(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
+            batch.retain(|&i| !self.continue_icon_charge(i));
             self.batches.record(batch.len());
             // Choices all read the same world here. Searching for options can
             // run in parallel because no choice has reserved anything yet.

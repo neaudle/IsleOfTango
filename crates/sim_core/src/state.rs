@@ -762,6 +762,8 @@ pub struct Agent {
     /// home and the minute, whether the introduction was taken or not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) neighbourly_call: Option<(Id, Minute)>,
+    #[serde(default, skip_serializing_if = "icon_power::Battery::is_full")]
+    pub icon_battery: icon_power::Battery,
     /// Pay earned but not yet a whole unit, in tenths of a unit times
     /// minutes worked (`economy.rs`). Never reaches 600.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
