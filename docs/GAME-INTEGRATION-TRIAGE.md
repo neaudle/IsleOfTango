@@ -1,5 +1,26 @@
 # Game integration triage
 
+## Seed-42 connected social developments at `f9a0f4c5`
+
+The original batch marked `affairs::tests::a_month_has_connected_social_developments`
+failed. Its retained summary lacks the assertion output. A later failure at
+`1bfb31f9` recorded nine quarrels that were discussed and mended, with zero
+peacemakers, and panicked at `assertion failed: urged >= 1`. The same test
+passed at `8d53106a` and `7541e457` with the original thresholds.
+
+`9b39913` introduced the ordinary Workshop feeder outage and changed which
+duties residents can do while power is out. It also added a relay whose empty
+`functions` list fails equipment validation. `3658f6e` supplied that missing
+field in the same commit as family inheritance. An unmodified run at
+`9b39913` therefore cannot isolate the effect of the outage on the month.
+For historical attribution, compare the parent of `9b39913`, `9b39913`
+with only the relay metadata correction, and `3658f6e`, using the same
+test and recording both counts.
+
+The exact probe on `be637a4b` deferred during compilation. Current-main
+verification and historical attribution remain pending. The test and
+simulation rules are unchanged.
+
 ## Four social and errand rows at `8d53106a`: not the free-morning change
 
 The question was whether the free-morning exercise bonus (`a5908b0c`) or
