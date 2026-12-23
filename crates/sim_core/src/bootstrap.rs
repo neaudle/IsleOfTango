@@ -276,6 +276,10 @@ impl Sim {
         data.survey_crossings(seed, &ground);
         data.resolve().unwrap();
         data.people.truncate(n);
+        let container_count = data.containers.len();
+        // Reduced rosters must omit bags whose owners were left out.
+        data.containers
+            .retain(|container| container.owner.is_none_or(|owner| owner < n));
         for p in &mut data.people {
             // Reduced test rosters can omit relatives from the playable cast.
             if p.family.parents.iter().any(|&parent| parent >= n) {
@@ -283,9 +287,8 @@ impl Sim {
             }
             p.family.caregivers.retain(|&caregiver| caregiver < n);
         }
-        if (VILLAGE + 1..ISLAND).contains(&n) {
-            data.containers
-                .retain(|container| container.owner.is_none_or(|owner| owner < n));
+        let partial_expansion = (VILLAGE + 1..ISLAND).contains(&n);
+        if partial_expansion {
             let (original, added) = data.people.split_at_mut(VILLAGE);
             for p in added {
                 if p.friend >= n {
@@ -296,6 +299,8 @@ impl Sim {
                         .id;
                 }
             }
+        }
+        if partial_expansion || data.containers.len() != container_count {
             data.resolve().unwrap();
         }
         if n >= VILLAGE {
