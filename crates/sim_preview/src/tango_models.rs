@@ -447,6 +447,33 @@ fn tango_models_relay_pump() {
     check_within(RELAY_PUMP, 3000);
 }
 
+/// The Crosswind berth fittings, scripts/blender-crosswind-berth-fittings.py.
+/// Its origin is the deck top on the pier's west face at one berth's z, with
+/// the water on -X: the face gear has to reach 5 m down past spring low water
+/// and stay inside the 8 m spacing of `CROSSWIND_BERTH_OFFSETS`.
+#[test]
+fn tango_models_crosswind_berth_fittings() {
+    let path = "harbor/crosswind-berth-fittings.glb";
+    let glb = read(path);
+    assert!(
+        glb.triangles > 0 && glb.triangles <= 2500,
+        "{path}: {} triangles",
+        glb.triangles
+    );
+    let (min, max) = ([-0.77, -5.0, -3.2], [1.13, 0.99, 3.2]);
+    for i in 0..3 {
+        assert!(
+            (glb.min[i] - min[i]).abs() <= 0.05 && (glb.max[i] - max[i]).abs() <= 0.05,
+            "{path}: axis {i} spans {}..{} m, documented {}..{} m",
+            glb.min[i],
+            glb.max[i],
+            min[i],
+            max[i]
+        );
+    }
+    assert!(glb.metallic.iter().all(|&m| m == 0.), "{path}: metallic");
+}
+
 /// The Hot Springs pool set, scripts/blender-hot-springs-pools.py. Unlike a
 /// prop it is a whole site, so its origin is not the middle of its box: it is
 /// the ground under the thermal pool's centre (`hot_springs::pool` minus the
