@@ -475,6 +475,48 @@ fn tango_models_hot_springs_pools() {
     assert!(glb.metallic.iter().all(|&m| m == 0.), "{path}: metallic");
 }
 
+/// The Hot Springs soak clips, scripts/blender-soak-clips.py: the seven
+/// resident bodies skinned on the crew rig's bone contract, each a
+/// `soak-<kind>` armature node placed like pools.glb and turned to face
+/// pool +X, with the StepIn, Soak and StepOut clips the preview will play.
+#[test]
+fn tango_models_hot_springs_soak_clips() {
+    let path = "hot_springs/soak_clips.glb";
+    let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let glb = parse(&bytes, None).unwrap_or_else(|why| panic!("{path}: {why}"));
+    assert!(
+        glb.triangles > 0 && glb.triangles <= 12000,
+        "{path}: {} triangles",
+        glb.triangles
+    );
+    assert!(glb.metallic.iter().all(|&m| m == 0.), "{path}: metallic");
+    let json = json_chunk(&bytes).unwrap();
+    let clips: Vec<&str> = json["animations"]
+        .as_array()
+        .expect("animations")
+        .iter()
+        .filter_map(|a| a["name"].as_str())
+        .collect();
+    assert_eq!(clips, ["StepIn", "Soak", "StepOut"], "{path}: clips");
+    let nodes = json["nodes"].as_array().expect("nodes");
+    for kind in ["human", "wolf", "fox", "lynx", "bear", "otter", "seal"] {
+        let name = format!("soak-{kind}");
+        let node = nodes
+            .iter()
+            .find(|n| n["name"] == name.as_str())
+            .unwrap_or_else(|| panic!("{path}: no {name}"));
+        // +90 degrees about Y: the body's +Z front looks along pool +X.
+        let y = node["rotation"][1].as_f64().unwrap_or(0.);
+        assert!((y - 0.7071).abs() < 0.01, "{path}: {name} turned {y}");
+        assert!(
+            node["extras"]["pool_frame"].is_string(),
+            "{path}: {name} pool_frame"
+        );
+    }
+    assert_eq!(json["skins"].as_array().map(Vec::len), Some(7), "{path}");
+}
+
 /// A truncated or foreign file is reported, not panicked on, so Preview can
 /// keep running and size a stand-in from the documented table instead.
 #[test]
