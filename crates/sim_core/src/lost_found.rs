@@ -53,6 +53,8 @@ struct ThanksVisit {
     room: Id,
     at: Minute,
     origin: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thing: Option<u32>,
     set_out: bool,
 }
 
@@ -241,12 +243,23 @@ impl Sim {
             && plan.to == visit.room
     }
 
-    pub(super) fn lost_thanks_reason(&self, i: Id, plan: &Plan) -> Option<u64> {
+    pub(super) fn lost_thanks_reason(&self, i: Id, plan: &Plan) -> Option<Cause> {
         self.s
             .lost
             .thanks
             .filter(|&visit| Self::thanks_matches(visit, i, plan))
-            .map(|visit| visit.origin)
+            .map(|visit| {
+                let thing = visit
+                    .thing
+                    .or_else(|| match &self.find(visit.origin)?.payload {
+                        Payload::LostFound { thing, .. } => Some(*thing),
+                        _ => None,
+                    });
+                Cause::new(visit.origin, Why::Answers)
+                    .who(visit.finder)
+                    .place(visit.room)
+                    .thing(thing)
+            })
     }
 
     pub(super) fn begin_lost_thanks(&mut self, i: Id, plan: &Plan) {
@@ -869,6 +882,7 @@ impl Sim {
                 room,
                 at: self.s.clock.now,
                 origin: id,
+                thing: Some(f.thing),
                 set_out: false,
             });
         }
@@ -1235,7 +1249,7 @@ mod tests {
             control.to, choice.to,
             "the return changed where the resident went"
         );
-        assert_eq!(sim.reason(owner, &choice), vec![receipt.origin]);
+        assert_eq!(sim.reason(owner, &choice)[0].event, receipt.origin);
 
         sim.run_plan(owner, choice);
         assert_eq!(sim.get(owner).act, Travel);

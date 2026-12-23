@@ -1043,20 +1043,23 @@ mod resident_life_story {
         let d = &sim.state().data;
         let mut s = Stories::default();
         let social = |s: &mut Stories, id: u64, time: Minute, kind: &str, payload: Payload| {
-            s.observe(&Event {
-                outcome: Outcome::of("social", kind),
-                payload,
-                id,
-                time,
-                actor: 0,
-                room: 3,
-                peer: Some(1),
-                kind: kind.into(),
-                detail: String::new(),
-                parents: vec![],
-                links: vec![],
-                system: "social".into(),
-            });
+            s.observe(
+                &sim,
+                &Event {
+                    outcome: Outcome::of("social", kind),
+                    payload,
+                    id,
+                    time,
+                    actor: 0,
+                    room: 3,
+                    peer: Some(1),
+                    kind: kind.into(),
+                    detail: String::new(),
+                    parents: vec![],
+                    links: vec![],
+                    system: "social".into(),
+                },
+            );
         };
         let standing = |shift| Payload::Standing {
             teller: 0,

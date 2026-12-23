@@ -34,9 +34,6 @@ pub struct Stories {
     /// so a later choice that names that id as its reason can be told beside the
     /// help it was written as the effect of.
     favors: BTreeMap<u64, Event>,
-    /// Each event's actor and parents, so a join can follow the kernel's own
-    /// cause link across the one event it logged in between.
-    causes: BTreeMap<u64, (Id, Vec<u64>)>,
     /// Each spell of hard weather by the minute it breaks, told from the
     /// weather events the kernel wrote for it.
     spells: BTreeMap<Minute, Gust>,
@@ -226,15 +223,7 @@ struct Load {
 }
 
 impl Stories {
-    pub fn observe(&mut self, e: &Event) {
-        // The kernel's own cause links, kept for as long as the ring keeps the
-        // events they join.
-        self.causes.insert(e.id, (e.actor, e.parents.clone()));
-        if let Some(first) = self.causes.keys().next().copied()
-            && e.id > first + 4096
-        {
-            self.causes.remove(&first);
-        }
+    pub fn observe(&mut self, history: &impl Lookup<Item = Event>, e: &Event) {
         if e.system == "social" {
             self.feud_event(e);
         }
@@ -457,7 +446,7 @@ impl Stories {
             // logged in between - and by the pair of hands that spent it there.
             Payload::Activity {
                 act: Act::Assist, ..
-            } => match self.helped_at(e) {
+            } => match self.helped_at(history, e) {
                 Some(root) => root,
                 None => return,
             },
@@ -465,7 +454,7 @@ impl Stories {
                 // A tool put into the helped resident's hands at that very
                 // minute is part of the same half hour, and is the plainest
                 // thing to report about it.
-                self.tool_at(e);
+                self.tool_at(history, e);
                 e.id
             }
             Payload::Item { item, .. } => {
@@ -824,8 +813,8 @@ impl Stories {
     /// most one event of the same resident's logged in between. Nothing here
     /// reads a shared room as a shared task: an Assist that no help caused, and
     /// a help nobody worked out at the bench, are both left untold.
-    fn helped_at(&mut self, e: &Event) -> Option<u64> {
-        let root = self.hand_of(e)?;
+    fn helped_at(&mut self, history: &impl Lookup<Item = Event>, e: &Event) -> Option<u64> {
+        let root = self.hand_of(history, e)?;
         let asked = self.hands.get(&root)?.asked.clone();
         // The help opens the chain its half hours are told in. A help that
         // repays an older exchange keeps joining the chain of that exchange.
@@ -840,8 +829,8 @@ impl Stories {
     }
 
     /// The help a tool handed over at a bench belongs to.
-    fn tool_at(&mut self, e: &Event) {
-        let Some(root) = self.hand_of(e) else {
+    fn tool_at(&mut self, history: &impl Lookup<Item = Event>, e: &Event) {
+        let Some(root) = self.hand_of(history, e) else {
             return;
         };
         if let Some(hand) = self.hands.get_mut(&root) {
@@ -851,7 +840,7 @@ impl Stories {
 
     /// Which help an event was written as the effect of, by the kernel's own
     /// cause links and the two residents named in the help.
-    fn hand_of(&self, e: &Event) -> Option<u64> {
+    fn hand_of(&self, history: &impl Lookup<Item = Event>, e: &Event) -> Option<u64> {
         let owed = self.owing.get(&e.actor)?;
         for root in owed.iter().rev() {
             let hand = self.hands.get(root)?;
@@ -865,7 +854,7 @@ impl Stories {
                 && hand.asked.room == e.room
                 && e.time >= hand.asked.time
                 && e.time - hand.asked.time <= 30
-                && self.caused_by(e, *root)
+                && self.caused_by(history, e, *root)
             {
                 return Some(*root);
             }
@@ -875,23 +864,15 @@ impl Stories {
 
     /// Whether the kernel wrote this event as standing on that one, in the same
     /// resident's own chain of causes.
-    fn caused_by(&self, e: &Event, cause: u64) -> bool {
-        let mut frontier: Vec<u64> = e.parents.clone();
-        for _ in 0..2 {
-            let mut next = vec![];
-            for id in frontier {
-                if id == cause {
-                    return true;
-                }
-                if let Some((actor, parents)) = self.causes.get(&id)
-                    && *actor == e.actor
-                {
-                    next.extend(parents.iter().copied());
-                }
-            }
-            frontier = next;
+    fn caused_by(&self, history: &impl Lookup<Item = Event>, e: &Event, cause: u64) -> bool {
+        if e.parents.contains(&cause) {
+            return true;
         }
-        false
+        e.causes().iter().any(|link| {
+            history
+                .find(link.event)
+                .is_some_and(|parent| parent.actor == e.actor && parent.parents.contains(&cause))
+        })
     }
 
     /// The help at a bench both of them are written to work at, told from what
@@ -1717,7 +1698,7 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
                     shared += 1;
                 }
             }
-            stories.observe(e);
+            stories.observe(&sim, e);
         }
         prior = sim.state().stats.events;
     }
@@ -1809,6 +1790,7 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
 /// under and the handover it wrote, of which there is none when `tool` is None.
 #[cfg(test)]
 fn help_written_as_the_kernel_writes_it(
+    sim: &Sim,
     stories: &mut Stories,
     next: &mut u64,
     bench: Id,
@@ -1841,7 +1823,7 @@ fn help_written_as_the_kernel_writes_it(
             links: Vec::new(),
             system: system.into(),
         };
-        stories.observe(&e);
+        stories.observe(sim, &e);
         e
     };
     let asked = write(
@@ -1921,7 +1903,7 @@ fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
         sim.advance((sim.state().clock.now + 60).min(1440 * 120));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
             written.insert(e.id, (e.actor, e.parents.clone()));
-            stories.observe(e);
+            stories.observe(&sim, e);
         }
         prior = sim.state().stats.events;
     }
@@ -2162,6 +2144,7 @@ fn a_typed_handover_names_the_tool_and_the_help_without_one_names_none() {
     // in the minute the two of them agreed the help.
     let at = 10 * 60;
     let (with_tool, handed) = help_written_as_the_kernel_writes_it(
+        &sim,
         &mut stories,
         &mut next,
         bench,
@@ -2174,6 +2157,7 @@ fn a_typed_handover_names_the_tool_and_the_help_without_one_names_none() {
     // The same help between two other residents of that bench, with nothing
     // handed over between them.
     let (no_tool, no_handed) = help_written_as_the_kernel_writes_it(
+        &sim,
         &mut stories,
         &mut next,
         bench,
@@ -2311,7 +2295,7 @@ fn stories_survive_ring_eviction_and_ignore_sampling_frequency() {
             sim.advance((sim.state().clock.now + chunk).min(1440 * 7));
             assert!(sim.state().stats.events - prior <= sim.state().events.len() as u64);
             for e in sim.state().events.iter().filter(|e| e.id > prior) {
-                stories.observe(e);
+                stories.observe(&sim, e);
             }
         }
         let mut visits = 0;
@@ -2362,7 +2346,7 @@ fn a_walk_for_a_material_is_told_as_the_reason_a_resident_was_away() {
                 let d = &sim.state().data;
                 loads.push((d.rooms[e.room].name.clone(), d.rooms[*to].name.clone()));
             }
-            stories.observe(e);
+            stories.observe(&sim, e);
         }
         prior = sim.state().stats.events;
     }
@@ -2416,7 +2400,7 @@ fn resolved_hobby_trial_is_told_after_practice() {
         sim.advance((sim.state().clock.now + 60).min(1440 * 7));
         assert!(sim.state().stats.events - prior <= sim.state().events.len() as u64);
         for event in sim.state().events.iter().filter(|e| e.id > prior) {
-            stories.observe(event);
+            stories.observe(&sim, event);
         }
     }
     let text = stories.render(&sim, None, 500);
@@ -2432,6 +2416,7 @@ fn resolved_hobby_trial_is_told_after_practice() {
 /// it left out the two events share nothing but a pair of names.
 #[cfg(test)]
 fn help_and_the_walk_it_sends(
+    sim: &Sim,
     stories: &mut Stories,
     next: &mut u64,
     venue: Id,
@@ -2464,7 +2449,7 @@ fn help_and_the_walk_it_sends(
             links: Vec::new(),
             system: system.into(),
         };
-        stories.observe(&e);
+        stories.observe(sim, &e);
         e
     };
     let helped = write(
@@ -2563,11 +2548,11 @@ fn a_walk_sent_by_a_favor_is_told_only_where_the_favor_is_named() {
     let at = 18 * 60;
     // One help, and the choice the kernel wrote as standing on it.
     let (helped, chose) =
-        help_and_the_walk_it_sends(&mut stories, &mut next, venue, from, at, 0, 1, true);
+        help_and_the_walk_it_sends(&sim, &mut stories, &mut next, venue, from, at, 0, 1, true);
     // The same two events, the same two rooms, the same minutes, between two
     // other residents - and no cause id written into the choice.
     let (same_help, same_choice) =
-        help_and_the_walk_it_sends(&mut stories, &mut next, venue, from, at, 2, 3, false);
+        help_and_the_walk_it_sends(&sim, &mut stories, &mut next, venue, from, at, 2, 3, false);
     // The chain the reader joined is the help and the choice that names it, and
     // the two are written at two different rooms.
     let chain = &stories.threads[&chose];
@@ -2634,7 +2619,7 @@ fn the_chronicle_tells_a_find_a_gift_and_a_shared_turning_back() {
     while sim.state().clock.now < end {
         sim.advance((sim.state().clock.now + 60).min(end));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
-            stories.observe(e);
+            stories.observe(&sim, e);
         }
         prior = sim.state().stats.events;
     }
@@ -2687,7 +2672,7 @@ fn a_gift_with_no_find_names_the_thing_with_its_article() {
             links: Vec::new(),
             system: "social".into(),
         };
-        stories.observe(&e);
+        stories.observe(&sim, &e);
         let text = stories.render(&sim, None, usize::MAX);
         let thing = &d.items[item].name;
         let line = text
@@ -2756,7 +2741,7 @@ fn a_storm_is_told_from_forecast_to_aftermath_in_a_fixed_format() {
             links: Vec::new(),
             system: system.into(),
         };
-        stories.observe(&e);
+        stories.observe(&sim, &e);
         e.id
     };
     let w = || what.clone();
@@ -2851,7 +2836,7 @@ fn a_fortnight_on_seed_42_tells_a_storm() {
     while sim.state().clock.now < end {
         sim.advance((sim.state().clock.now + 60).min(end));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
-            stories.observe(e);
+            stories.observe(&sim, e);
         }
         prior = sim.state().stats.events;
     }
@@ -2876,6 +2861,7 @@ fn a_fortnight_on_seed_42_tells_a_storm() {
 /// write it, fed straight to the reader.
 #[cfg(test)]
 fn social(
+    sim: &Sim,
     stories: &mut Stories,
     id: u64,
     time: Minute,
@@ -2884,20 +2870,23 @@ fn social(
     kind: &str,
     payload: Payload,
 ) -> u64 {
-    stories.observe(&Event {
-        outcome: Outcome::of("social", kind),
-        payload,
-        id,
-        time,
-        actor,
-        room: 0,
-        peer: Some(peer),
-        kind: kind.into(),
-        detail: String::new(),
-        parents: vec![],
-        links: Vec::new(),
-        system: "social".into(),
-    });
+    stories.observe(
+        sim,
+        &Event {
+            outcome: Outcome::of("social", kind),
+            payload,
+            id,
+            time,
+            actor,
+            room: 0,
+            peer: Some(peer),
+            kind: kind.into(),
+            detail: String::new(),
+            parents: vec![],
+            links: Vec::new(),
+            system: "social".into(),
+        },
+    );
     id
 }
 
@@ -2930,8 +2919,9 @@ fn feud_arc() {
         trust: 6,
     };
     let day = 1440;
-    let q = social(&mut s, 101, 2 * day + 600, 0, 1, "quarrel", quarrel);
+    let q = social(&sim, &mut s, 101, 2 * day + 600, 0, 1, "quarrel", quarrel);
     let r1 = social(
+        &sim,
         &mut s,
         102,
         3 * day + 540,
@@ -2941,6 +2931,7 @@ fn feud_arc() {
         Payload::Failure,
     );
     let r2 = social(
+        &sim,
         &mut s,
         103,
         4 * day + 720,
@@ -2950,6 +2941,7 @@ fn feud_arc() {
         Payload::Failure,
     );
     let f = social(
+        &sim,
         &mut s,
         104,
         5 * day + 900,
@@ -2959,6 +2951,7 @@ fn feud_arc() {
         standing(0, 1, -20),
     );
     let o = social(
+        &sim,
         &mut s,
         105,
         5 * day + 903,
@@ -2967,7 +2960,16 @@ fn feud_arc() {
         "feud",
         standing(2, 1, -20),
     );
-    let m = social(&mut s, 106, 6 * day + 800, 0, 1, "mend", standing(0, 1, 8));
+    let m = social(
+        &sim,
+        &mut s,
+        106,
+        6 * day + 800,
+        0,
+        1,
+        "mend",
+        standing(0, 1, 8),
+    );
     // The third resident's feud is its own episode, still open.
     assert_eq!(s.feuds.len(), 2);
     assert_eq!((s.feuds[1].holder, s.feuds[1].target), (2, 1));
@@ -3012,6 +3014,7 @@ fn feud_still_open() {
     let (a, b) = (d.people[0].name.clone(), d.people[1].name.clone());
     let mut s = Stories::default();
     let f = social(
+        &sim,
         &mut s,
         201,
         3 * 1440 + 600,
@@ -3020,7 +3023,16 @@ fn feud_still_open() {
         "feud",
         standing(0, 1, -21),
     );
-    let back = social(&mut s, 202, 4 * 1440 + 600, 1, 0, "mend", standing(1, 0, 8));
+    let back = social(
+        &sim,
+        &mut s,
+        202,
+        4 * 1440 + 600,
+        1,
+        0,
+        "mend",
+        standing(1, 0, 8),
+    );
     assert!(s.feuds[0].mend.is_none());
     let printed = s.render(&sim, None, usize::MAX);
     let line = printed
@@ -3045,8 +3057,9 @@ fn feud_requires_opening() {
         blame: [1, 1],
         trust: 6,
     };
-    social(&mut s, 301, 2 * 1440, 0, 1, "quarrel", quarrel);
+    social(&sim, &mut s, 301, 2 * 1440, 0, 1, "quarrel", quarrel);
     social(
+        &sim,
         &mut s,
         302,
         2 * 1440 + 60,
@@ -3064,6 +3077,7 @@ fn story_days_are_numbered_for_people_not_arrays() {
     let sim = Sim::new(42, VILLAGE);
     let mut stories = Stories::default();
     social(
+        &sim,
         &mut stories,
         401,
         0,
@@ -3098,6 +3112,7 @@ fn feast_story_tells_who_arrived_and_who_joined() {
     let sim = Sim::new(42, VILLAGE);
     let mut stories = Stories::default();
     social(
+        &sim,
         &mut stories,
         501,
         3 * 1440 + 17 * 60,
@@ -3107,6 +3122,7 @@ fn feast_story_tells_who_arrived_and_who_joined() {
         Payload::Festival { which: 0 },
     );
     social(
+        &sim,
         &mut stories,
         502,
         3 * 1440 + 17 * 60 + 1,
@@ -3144,6 +3160,7 @@ fn birthday_story_does_not_invent_a_quiet_day() {
     let celebrant = sim.state().data.people[0].name.clone();
     let mut stories = Stories::default();
     social(
+        &sim,
         &mut stories,
         601,
         0,

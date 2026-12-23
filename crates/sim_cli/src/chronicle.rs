@@ -185,7 +185,7 @@ impl<'a> Chronicle<'a> {
         let keep = self.req.trace.is_some() || needle.is_some();
         for e in sim.state().events.iter().rev().take(fresh as usize).rev() {
             if self.req.stories {
-                self.stories.observe(e);
+                self.stories.observe(sim, e);
             }
             if let Some(logbook) = &mut self.logbook {
                 logbook.observe(sim, e);
@@ -486,6 +486,45 @@ mod tests {
             },
         );
         assert_eq!(none.hit_total, 0);
+    }
+
+    #[test]
+    fn a_rerouted_meal_traces_to_the_closed_counter_sign() {
+        use sim_core::Why;
+
+        let mut sim = Sim::new(42, sim_core::ISLAND);
+        let mut report = Chronicle::new(Request {
+            trace: Some(0),
+            ..Request::default()
+        });
+        let mut prior = 0;
+        while sim.state().clock.now < 3 * 1440 {
+            sim.advance((sim.state().clock.now + 15).min(3 * 1440));
+            report.absorb(&sim, prior).unwrap();
+            prior = sim.state().stats.events;
+        }
+
+        let evidence = report.index.iter().any(|(&id, choice)| {
+            choice.kind == "choose"
+                && choice.detail.starts_with("Eat ->")
+                && Lookup::chain(&report, id).0.windows(3).any(|steps| {
+                    let [sign, shared, decision] = steps else {
+                        return false;
+                    };
+                    let source = &report.index[sign];
+                    let account = &report.index[shared];
+                    *decision == id
+                        && source.kind == "read sign"
+                        && source.detail.contains("the cafe was shut")
+                        && account.kind == "share"
+                        && account.cause(*sign).why == Why::Witnessed
+                        && choice.cause(*shared).why == Why::Talk
+                })
+        });
+        assert!(
+            evidence,
+            "a meal reroute should trace through a report to the sign"
+        );
     }
 
     #[test]

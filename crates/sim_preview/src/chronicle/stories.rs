@@ -176,7 +176,7 @@ impl TaleCache {
         let held = (st.events.len() as u64).min(fresh) as usize;
         self.seen = st.stats.events;
         for e in st.events.iter().skip(st.events.len() - held) {
-            self.stories.observe(e);
+            self.stories.observe(sim, e);
             self.physical.observe(&mut self.logbook, sim, e);
             social::Record::observe(&mut self.social, e);
         }
@@ -250,7 +250,7 @@ mod tests {
             system: "social".into(),
         };
         let mut fold = Stories::default();
-        fold.observe(&gift);
+        fold.observe(&sim, &gift);
         let tales = Tales {
             every: fold.told(&sim, Some(""), EVERY_LIMIT),
             ..Tales::default()

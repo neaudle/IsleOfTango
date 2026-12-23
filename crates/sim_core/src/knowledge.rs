@@ -69,7 +69,7 @@ impl Sim {
     /// The recorded events the kernel writes as the reason for a decision. A
     /// reason is an event id the kernel has in hand, never a guess from what
     /// two residents were seen doing near each other.
-    pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<u64> {
+    pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<Cause> {
         if let Some(returned) = self.lost_thanks_reason(i, p) {
             return vec![returned];
         }
@@ -78,7 +78,7 @@ impl Sim {
             return p
                 .peer
                 .and_then(|j| self.get(i).bonds.get(&j)?.rift)
-                .map(|rift| rift.event)
+                .map(|rift| Cause::new(rift.event, Why::Answers).who(p.peer))
                 .into_iter()
                 .collect();
         }
@@ -86,7 +86,14 @@ impl Sim {
             return self
                 .get(i)
                 .harbor_account
-                .and_then(|a| a.report)
+                .and_then(|a| {
+                    Some(
+                        Cause::new(a.report?, Why::Talk)
+                            .who(a.witness)
+                            .place(a.harbor)
+                            .thing(a.boat),
+                    )
+                })
                 .into_iter()
                 .collect();
         }
@@ -106,7 +113,7 @@ impl Sim {
             && venue.0 == p.to
             && venue.0 != self.get(i).room
         {
-            return vec![favor];
+            return vec![Cause::new(favor, Why::Answers).who(j).place(venue.0)];
         }
         if p.act != Eat
             || p.packed.is_some()
@@ -126,12 +133,7 @@ impl Sim {
             if b.source != i {
                 self.s.stats.reroutes += 1;
                 if self.s.stats.example.is_none() {
-                    let original = self
-                        .s
-                        .events
-                        .iter()
-                        .find(|e| e.id == b.evidence)
-                        .map(|e| e.parents.first());
+                    let original = self.find(b.evidence).map(|e| e.parents.first());
                     self.s.stats.example = Some(format!(
                         "minute {now}: {} chose store instead of cafe after {} reported closure (report #{}, prior evidence {:?}, decision #{})",
                         self.s.data.people[i].name,
@@ -142,10 +144,23 @@ impl Sim {
                     ));
                 }
             }
-            return vec![b.evidence];
+            let why = if b.source == i {
+                Why::Witnessed
+            } else {
+                Why::Talk
+            };
+            return vec![
+                Cause::new(b.evidence, why)
+                    .who(b.source)
+                    .place(self.counter_room(b.district)),
+            ];
         }
         vec![]
     }
+    fn counter_room(&self, district: usize) -> Id {
+        self.s.data.objects[self.s.data.index.towns[district].primary].room
+    }
+
     /// Exchange at most one current, local account per accepted conversation.
     pub(super) fn share_service(&mut self, i: Id, j: Id, room: Id, event: u64) {
         let now = self.s.clock.now;
@@ -155,13 +170,25 @@ impl Sim {
                 && b.district == self.s.data.district(room)
             {
                 let confidence = (b.confidence - 15 + self.get(y).bonds[&x].trust / 2).clamp(0, 95);
+                let place = self.counter_room(b.district);
+                let prior = |belief: &Belief, holder| {
+                    let why = if belief.source == holder {
+                        Why::Witnessed
+                    } else {
+                        Why::Talk
+                    };
+                    Cause::new(belief.evidence, why)
+                        .who(belief.source)
+                        .place(place)
+                };
+                let talk = Cause::new(event, Why::Talk).who(y).place(room);
                 let note = format!("Cafe closed = {} confidence {confidence}", b.closed);
                 if let Some(existing) = self.get(y).belief.clone()
                     && existing.district == b.district
                     && existing.day == b.day
                     && existing.closed != b.closed
                 {
-                    let evidence = self.log(
+                    let evidence = self.log_caused(
                         x,
                         "social",
                         "share",
@@ -175,7 +202,7 @@ impl Sim {
                             confidence,
                             cause: None,
                         },
-                        vec![b.evidence, event, existing.evidence],
+                        vec![prior(&b, x), talk, prior(&existing, y)],
                     );
                     self.edit(y).cause = evidence;
                     self.remember(
@@ -192,7 +219,7 @@ impl Sim {
                 if self.get(y).belief.as_ref().is_some_and(|k| k.day >= b.day) {
                     continue;
                 }
-                let evidence = self.log(
+                let evidence = self.log_caused(
                     x,
                     "social",
                     "share",
@@ -203,7 +230,7 @@ impl Sim {
                         confidence,
                         cause: None,
                     },
-                    vec![b.evidence, event],
+                    vec![prior(&b, x), talk],
                 );
                 self.edit(y).belief = Some(Belief {
                     source: x,

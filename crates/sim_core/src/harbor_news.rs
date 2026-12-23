@@ -113,7 +113,7 @@ impl Sim {
             let note = format!(
                 "{who} told {whom} at {venue} that {boat} was grounded at {harbor} by {fault}"
             );
-            let report = self.log(
+            let report = self.log_caused(
                 teller,
                 "social",
                 "harbor account",
@@ -126,7 +126,15 @@ impl Sim {
                     incident: account.incident,
                     conversation,
                 },
-                vec![account.incident, conversation],
+                vec![
+                    Cause::new(account.incident, Why::Witnessed)
+                        .who(teller)
+                        .place(account.harbor)
+                        .thing(account.boat),
+                    Cause::new(conversation, Why::Talk)
+                        .who(listener)
+                        .place(self.get(teller).room),
+                ],
             );
             let shared = Some(HarborAccount {
                 report: Some(report),

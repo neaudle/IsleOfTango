@@ -610,15 +610,15 @@ impl Sim {
                     a.decided = now;
                     a.gave_way = gave_way;
                     self.intend(i, &plan);
-                    let parents = self.reason(i, &plan);
-                    let decision = self.log(
+                    let causes = self.reason(i, &plan);
+                    let decision = self.log_caused(
                         i,
                         "utility",
                         "choose",
                         plan.peer,
                         format!("{:?} -> {} | {}", plan.act, plan.to, self.get(i).scores),
                         Payload::Decision(plan.clone()),
-                        parents,
+                        causes,
                     );
                     if let Some(earlier) = changed_trip {
                         let evidence = self.get(i).bulletin_event;
