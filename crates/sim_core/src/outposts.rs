@@ -275,7 +275,24 @@ mod sea_tests {
         let sea: Vec<Id> = (0..sim.s.data.rooms.len())
             .filter(|&r| matches!(sim.s.data.rooms[r].portal, Portal::Sea))
             .collect();
-        assert_eq!(sea.len(), 2, "both fishing grounds have a harbor");
+        let data = &sim.s.data;
+        for site in ["South Shoals", "Ribbon Beds", "Kittiwake Outer Water"] {
+            let key = Content::sea_key(site);
+            assert!(
+                sea.iter().any(|&r| data.rooms[r].key == key),
+                "{site} has no offshore room"
+            );
+        }
+        for &r in &sea {
+            let room = &data.rooms[r];
+            let town = &data.settlements[data.district(r)];
+            assert_eq!(
+                town.harbor.as_deref(),
+                Some(data.rooms[room.parent].key.as_str()),
+                "{} must connect to its district's harbor",
+                room.name
+            );
+        }
         let sea = if boats { sea } else { vec![] };
         let mut samples: BTreeMap<String, u32> = BTreeMap::new();
         let mut went = std::collections::BTreeSet::new();
