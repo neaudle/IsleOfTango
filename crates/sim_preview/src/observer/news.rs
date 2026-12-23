@@ -446,6 +446,7 @@ fn stories_for(
     let mut rough_seas = HashSet::new();
     let mut boat_incidents = HashSet::new();
     let mut cookouts = HashSet::new();
+    let mut storm_stages = HashSet::new();
     for e in events {
         if hidden(e) || folded.contains(&e.id) {
             continue;
@@ -549,6 +550,17 @@ fn stories_for(
                 Highlights
             }
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
+            ("weather", "forecast" | "damage" | "aftermath") => {
+                let Payload::Weather { starts, ends, .. } = e.payload else {
+                    continue;
+                };
+                if (e.kind == "aftermath" && e.time < ends)
+                    || !storm_stages.insert((starts, e.kind.as_str()))
+                {
+                    continue;
+                }
+                Highlights
+            }
             // The ridge line's side of a gale, so a repair meeting's choice can
             // be followed in News to the service it reopened first.
             ("transport", "line_down" | "works_dispatched" | "line_restored") => Highlights,
@@ -745,7 +757,7 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
 }
 
 pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
-    if e.system == "tourist" {
+    if e.system == "tourist" || matches!(e.payload, Payload::Weather { .. }) {
         return e.detail.clone();
     }
     // An inquiry step says what kind of knowledge it is - a claim, a

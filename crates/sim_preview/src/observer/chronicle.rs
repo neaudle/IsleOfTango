@@ -152,7 +152,7 @@ impl Chronicle {
         let mut go = None;
         // A resident's days are folded on the simulation thread; ask for
         // the one on screen once.
-        if let Page::Life { who, .. } = self.trail.current()
+        if let Page::Life { who, .. } | Page::LifeAt { who, .. } = self.trail.current()
             && f.tales.life.as_ref().map(|l| l.who) != Some(who)
             && self.asked != Some(who)
             && feed.input.try_send(Cmd::Life(who)).is_ok()
@@ -204,7 +204,21 @@ impl Chronicle {
                     Page::LogbookStory(story) => logbook::related(ui, feed, story),
                     Page::Event(id) => event(ui, d, feed, id, &self.search),
                     Page::Stories(who) => stories(ui, d, &f.tales, who),
+                    Page::Story { category, opening } => {
+                        let mut link = None;
+                        if let Some(story) = f
+                            .tales
+                            .published()
+                            .find(|t| t.category == category && t.opening == opening)
+                        {
+                            told(ui, d, story, &mut link);
+                        } else {
+                            ui.weak("This story is no longer in the published collection.");
+                        }
+                        link
+                    }
                     Page::Life { who, day } => life(ui, d, feed, b, who, day),
+                    Page::LifeAt { who, time, event } => life_at(ui, d, &f.tales, who, time, event),
                 };
             });
 
@@ -1858,6 +1872,47 @@ fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut 
             });
         }
     });
+}
+
+/// Open the recorded hour directly, with the rest of the day one click away.
+fn life_at(
+    ui: &mut egui::Ui,
+    d: &Content,
+    tales: &Tales,
+    who: Id,
+    time: sim_core::Minute,
+    event: u64,
+) -> Option<Go> {
+    let day = time / book::DAY;
+    let mut go = None;
+    ui.strong(format!("Day {} · {}", book::day_number(day), hm(time)));
+    ui.horizontal_wrapped(|ui| {
+        if ui.link("Read the full day").clicked() {
+            go = Some(Go::Page(Page::Life {
+                who,
+                day: Some(day),
+            }));
+        }
+        if ui.link("Read the News event").clicked() {
+            go = Some(Go::Page(Page::Event(event)));
+        }
+    });
+    match tales.life.as_ref().filter(|life| life.who == who) {
+        None => {
+            ui.weak("Reading this resident's day…");
+        }
+        Some(life) => {
+            let beat = life
+                .day(day)
+                .and_then(|day| day.beats.iter().rev().find(|beat| beat.time <= time));
+            if let Some(beat) = beat {
+                stretch(ui, d, beat, who, day, &mut go);
+            } else {
+                ui.weak("No stretch of this resident's day was kept for that time.");
+            }
+        }
+    }
+    go
 }
 
 /// One resident's own days: a chooser of the days kept, the shape and counts

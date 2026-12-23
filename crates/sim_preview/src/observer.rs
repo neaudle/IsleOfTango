@@ -1318,6 +1318,31 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
         let place = news::place(e);
         let headline = news::sentence(d, e, &f.vessels);
+        use crate::chronicle::Page;
+        let account = f.tales.about_event(e);
+        let destination = account.map_or(Page::Event(e.id), |story| Page::Story {
+            category: story.category,
+            opening: story.opening,
+        });
+        let mut residents = d
+            .people
+            .iter()
+            .enumerate()
+            .filter(|(_, person)| {
+                headline
+                    .match_indices(person.name.as_str())
+                    .any(|(start, name)| {
+                        !headline[..start]
+                            .chars()
+                            .next_back()
+                            .is_some_and(char::is_alphanumeric)
+                            && !headline[start + name.len()..]
+                                .chars()
+                                .next()
+                                .is_some_and(char::is_alphanumeric)
+                    })
+            })
+            .peekable();
         let mut text = if section == Section::Arrivals {
             egui::RichText::new(format!("{}   {headline}", story_time(e.time, f.minute)))
         } else {
@@ -1329,21 +1354,47 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                 ))
                 .size(12.),
             );
-            egui::RichText::new(headline)
+            egui::RichText::new(headline.as_str())
         };
         if section == Section::Highlights {
             text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
         }
+        if ui.link(text).clicked() {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(destination),
+                Source::Scene,
+            );
+        }
+        if residents.peek().is_some() {
+            ui.horizontal_wrapped(|ui| {
+                for (who, person) in residents {
+                    if ui
+                        .link(&person.name)
+                        .on_hover_text(format!(
+                            "Read their day at {}",
+                            crate::chronicle::clock(e.time)
+                        ))
+                        .clicked()
+                    {
+                        navigation::go(
+                            v,
+                            feed,
+                            watch,
+                            Destination::Chronicle(Page::LifeAt {
+                                who,
+                                time: e.time,
+                                event: e.id,
+                            }),
+                            Source::Scene,
+                        );
+                    }
+                }
+            });
+        }
         if section == Section::Highlights {
-            if ui.link(text).clicked() {
-                navigation::go(
-                    v,
-                    feed,
-                    watch,
-                    Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
-                    Source::Scene,
-                );
-            }
             if let Some(old) = news::lead_in(&f.events, e) {
                 ui.weak(format!("Earlier · {}", news::sentence(d, old, &f.vessels)));
             }
@@ -1377,14 +1428,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                             {
                                 crate::panel::open_harbor_story(v, f, report);
                             }
-        } else if ui.link(text).clicked() {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
-                Source::Scene,
-            );
         }
         if let sim_core::Payload::Surge { starts, ends, .. } = e.payload
             && let Some(incident) = f

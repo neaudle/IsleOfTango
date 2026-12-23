@@ -50,6 +50,23 @@ pub struct Tales {
     pub(crate) people: social::People,
 }
 impl Tales {
+    pub fn published(&self) -> impl Iterator<Item = &Told> {
+        self.every.iter().rev().chain(self.island.iter().rev())
+    }
+
+    pub fn about_event(&self, event: &sim_core::Event) -> Option<&Told> {
+        let category = match (&event.payload, event.system.as_str(), event.kind.as_str()) {
+            (sim_core::Payload::Weather { .. }, _, _) => Some("Storms"),
+            (_, "social", "feud" | "mend") => Some("Feuds"),
+            _ => None,
+        };
+        self.published()
+            .filter(|t| {
+                category.is_none_or(|kind| kind == t.category) && t.cited.contains(&event.id)
+            })
+            .max_by_key(|t| (t.opening == event.id, t.last == event.id, t.last))
+    }
+
     /// The stories a resident is part of, oldest first.
     pub fn of_person(&self, who: Id) -> Vec<&Told> {
         self.every.iter().filter(|t| t.involves(who)).collect()
@@ -209,6 +226,44 @@ impl TaleCache {
 mod tests {
     use super::*;
     use sim_core::VILLAGE;
+
+    #[test]
+    fn news_links_follow_the_recorded_gift() {
+        let sim = Sim::new(42, VILLAGE);
+        let gift = sim_core::Event {
+            outcome: Default::default(),
+            payload: sim_core::Payload::Gift {
+                giver: 0,
+                receiver: 1,
+                item: 0,
+                found: None,
+            },
+            id: 100,
+            time: 3 * super::super::DAY + 600,
+            actor: 0,
+            room: 0,
+            peer: Some(1),
+            kind: "gift".into(),
+            detail: String::new(),
+            parents: vec![],
+            links: vec![],
+            system: "social".into(),
+        };
+        let mut fold = Stories::default();
+        fold.observe(&gift);
+        let tales = Tales {
+            every: fold.told(&sim, Some(""), EVERY_LIMIT),
+            ..Tales::default()
+        };
+        let account = tales.about_event(&gift).expect("the published gift");
+        assert_eq!(account.category, "Keepsakes");
+        assert!(account.involves(0) && account.involves(1));
+        assert!(
+            tales
+                .about_event(&sim_core::Event { id: 101, ..gift })
+                .is_none()
+        );
+    }
 
     #[test]
     fn resident_life_story_days_are_numbered_as_the_chronicle_numbers_them() {

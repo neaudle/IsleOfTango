@@ -146,7 +146,7 @@ impl Dock {
                 });
                 let waiting_for_life = |edition: &Edition| {
                     tab == Tab::Chronicle
-                        && matches!(watch.chronicle.page(), crate::chronicle::Page::Life { who, .. }
+                        && matches!(watch.chronicle.page(), crate::chronicle::Page::Life { who, .. } | crate::chronicle::Page::LifeAt { who, .. }
                             if edition.frame.tales.life.as_ref().map(|life| life.who) != Some(who)
                                 && feed.view.tales.life.as_ref().map(|life| life.who) == Some(who))
                 };

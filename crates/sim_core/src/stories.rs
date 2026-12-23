@@ -103,6 +103,8 @@ struct Gust {
 /// events name. Nothing in it is inferred beyond what `told` wrote.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Told {
+    /// Stable key within the category as the account gains an aftermath.
+    pub opening: u64,
     /// The id of the latest event it tells.
     pub last: u64,
     /// The 0-based day of that event.
@@ -152,6 +154,7 @@ impl Told {
             }
         }
         Self {
+            opening: last,
             last,
             day,
             category,
@@ -1595,7 +1598,11 @@ impl Stories {
                 *entry = (
                     rank,
                     e.id,
-                    Some(Told::of(e.id, day, category, story, &events, &[])),
+                    Some({
+                        let mut told = Told::of(e.id, day, category, story, &events, &[]);
+                        told.opening = root;
+                        told
+                    }),
                 )
             }
         }
@@ -1632,6 +1639,7 @@ impl Stories {
                     .filter(|e| cited.contains(&e.id))
                     .collect();
                 let mut told = Told::of(last.id, day, category, story, &events, &[]);
+                told.opening = f.opened.id;
                 told.cited = cited;
                 *entry = (rank, last.id, Some(told));
             }
@@ -1677,6 +1685,7 @@ impl Stories {
                 .flat_map(|&(a, b)| [a, b])
                 .collect();
             let mut told = Told::of(last.id, last.time / 1440, "Storms", story, &events, &pairs);
+            told.opening = g.spell.starts;
             told.cited = g.cited.clone();
             rows.push(told);
         }

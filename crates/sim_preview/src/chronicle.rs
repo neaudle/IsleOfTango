@@ -153,6 +153,15 @@ pub enum Page {
     /// The island's longer stories (gifts, favours, feuds, storms...), or
     /// only those one resident is part of.
     Stories(Option<Id>),
+    Story {
+        category: &'static str,
+        opening: u64,
+    },
+    LifeAt {
+        who: Id,
+        time: Minute,
+        event: u64,
+    },
     /// One resident's own days, stretch by stretch: a chosen day, or the
     /// latest kept.
     Life {
@@ -479,6 +488,11 @@ impl Book {
             Page::LogbookStory(_) | Page::Object(_) => Some(Page::Logbook),
             Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
+            Page::Story { .. } => Some(Page::Stories(None)),
+            Page::LifeAt { who, time, .. } => Some(Page::Life {
+                who,
+                day: Some(time / DAY),
+            }),
             Page::Event(_) => Some(Page::Search),
             Page::Week(w) => Some(Page::Season(w / SEASON_WEEKS)),
             Page::Day(d) => Some(Page::Week(d / WEEK_DAYS)),
@@ -536,6 +550,8 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Logbook => "Recent island episodes".into(),
         Page::LogbookStory(_) => "Related stages".into(),
         Page::Stories(None) => "Stories".into(),
+        Page::Story { category, .. } => category.into(),
+        Page::LifeAt { who, time, .. } => format!("{} · {}", name(who), clock(time)),
         Page::Stories(Some(who)) => format!("Stories with {}", name(who)),
         Page::Life { who, day: None } => format!("{}'s days", name(who)),
         Page::Life { who, day: Some(d) } => format!("{} · day {}", name(who), day_number(d)),
