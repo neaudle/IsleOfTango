@@ -109,6 +109,8 @@ General flags:
     --scenario-control       open the same file's matched control run instead
 
 Capture flags (save a PNG under target/ and exit):
+  --windowless-capture SHA   render an exact town, harbor or free-camera still offscreen;
+                             use scripts/capture-visual.py --windowless SHA for proof
   --capture                  tour of set views, saved as target/tango-FRAME.png
   --capture-waterfront PORT frame the street approach and pier at reach or bay (target/town.png)
   --from-water              reverse the waterfront view to face land

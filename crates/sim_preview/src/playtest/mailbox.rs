@@ -252,13 +252,8 @@ impl Mailbox {
         let name = format!("frame-{}-{sample}.png", self.step);
         let frames = self.frames.clone();
         let expected = self.windowless.then(presentation::physical);
-        let shot = if self.windowless {
-            Screenshot::image(presentation::OUTPUT)
-        } else {
-            Screenshot::primary_window()
-        };
         commands
-            .spawn(shot)
+            .spawn(presentation::screenshot(self.windowless))
             .observe(move |event: On<ScreenshotCaptured>| {
                 let temp = path.with_extension("pending.png");
                 let outcome = match event.image.clone().try_into_dynamic() {

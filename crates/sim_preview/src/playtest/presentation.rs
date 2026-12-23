@@ -9,7 +9,7 @@
 //! as the windowed session, so a locked but awake Mac can still be playtested.
 //!
 //! What must stay true:
-//! - Desktop Preview never sees any of this; only the mailbox launch can opt in.
+//! - Desktop Preview never sees any of this; the mailbox and exact capture launches can opt in.
 //! - The opening observation is held until the world and UI have actually drawn
 //!   (cold shader compilation can take minutes), and that wait has its own
 //!   deadline, separate from the short per-action capture deadline.
@@ -19,7 +19,10 @@ use bevy::{
     asset::{RecursiveDependencyLoadState, uuid_handle},
     camera::{ImageRenderTarget, RenderTarget},
     prelude::*,
-    render::render_resource::{TextureFormat, TextureUsages},
+    render::{
+        render_resource::{TextureFormat, TextureUsages},
+        view::screenshot::Screenshot,
+    },
 };
 
 /// Appended after `--isolated-playtester-v1 MAILBOX BUILD_SHA`.
@@ -88,6 +91,10 @@ pub fn camera_target(windowless: bool) -> RenderTarget {
     }
 }
 
+pub fn screenshot(windowless: bool) -> Screenshot {
+    Screenshot(camera_target(windowless))
+}
+
 /// Physical pixel size of the windowless image.
 pub fn physical() -> (u32, u32) {
     (
@@ -96,8 +103,7 @@ pub fn physical() -> (u32, u32) {
     )
 }
 
-fn target_image() -> Image {
-    let (w, h) = physical();
+fn target_image((w, h): (u32, u32)) -> Image {
     let mut image = Image::new_target_texture(w, h, TextureFormat::bevy_default(), None);
     // Screenshots copy out of this texture.
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
@@ -105,10 +111,10 @@ fn target_image() -> Image {
 }
 
 /// Call after the default plugins are added.
-pub fn install(app: &mut App) {
+pub fn install(app: &mut App, size: (u32, u32)) {
     app.world_mut()
         .resource_mut::<Assets<Image>>()
-        .insert(OUTPUT.id(), target_image())
+        .insert(OUTPUT.id(), target_image(size))
         .expect("the windowless target image could not be stored");
     app.init_resource::<Windowless>()
         .add_systems(Last, watch_ready);
@@ -116,12 +122,13 @@ pub fn install(app: &mut App) {
 
 /// What the world and UI still need before the opening may be captured.
 pub fn pending(
+    size: (u32, u32),
     gpu: bool,
     main_size: Option<UVec2>,
     scenes_loading: usize,
     ui_drawn: bool,
 ) -> Option<&'static str> {
-    let (w, h) = physical();
+    let (w, h) = size;
     if !gpu {
         Some("a GPU adapter")
     } else if main_size != Some(UVec2::new(w, h)) {
@@ -144,6 +151,8 @@ fn watch_ready(
     scenes: Query<&SceneRoot, Without<crate::asset_watch::GaveUp>>,
     ui: Query<&bevy_egui::EguiRenderOutput, With<bevy_egui::PrimaryEguiContext>>,
     main: Query<&Camera, With<pip::MainCam>>,
+    viewport: Res<crate::Windowless>,
+    game_only: Option<Res<crate::free_camera::GameOnly>>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
 ) {
     if state.ready.is_some() {
@@ -161,10 +170,11 @@ fn watch_ready(
         })
         .count();
     let waiting = pending(
+        viewport.0.expect("windowless viewport"),
         adapter.is_some(),
         main.single().ok().and_then(Camera::physical_target_size),
         loading,
-        ui.iter().any(|out| !out.paint_jobs.is_empty()),
+        game_only.is_some() || ui.iter().any(|out| !out.paint_jobs.is_empty()),
     );
     match waiting {
         Some(what) => {
@@ -233,20 +243,23 @@ mod tests {
     #[test]
     fn windowless_opening_waits_for_gpu_target_models_and_ui_in_order() {
         let size = UVec2::new(physical().0, physical().1);
-        assert_eq!(pending(false, None, 0, false), Some("a GPU adapter"));
         assert_eq!(
-            pending(true, Some(UVec2::new(1, 1)), 0, true),
+            pending(physical(), false, None, 0, false),
+            Some("a GPU adapter")
+        );
+        assert_eq!(
+            pending(physical(), true, Some(UVec2::new(1, 1)), 0, true),
             Some("the main camera's image target")
         );
         assert_eq!(
-            pending(true, Some(size), 3, true),
+            pending(physical(), true, Some(size), 3, true),
             Some("island models to load")
         );
         assert_eq!(
-            pending(true, Some(size), 0, false),
+            pending(physical(), true, Some(size), 0, false),
             Some("the first UI frame")
         );
-        assert_eq!(pending(true, Some(size), 0, true), None);
+        assert_eq!(pending(physical(), true, Some(size), 0, true), None);
         let mut state = Windowless {
             waiting: "the first UI frame",
             ..default()

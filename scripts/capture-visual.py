@@ -8,6 +8,8 @@ Pass --pose SEED MINUTE EX EY EZ TX TY TZ FOV for one exact free-camera shot
 (eye and target in world metres, height included; FOV in degrees). Free-camera
 scenes also write NAME.pose.json with the build, seed, minute and the pose the
 preview actually used, and fail when that pose differs from the request.
+Pass --windowless BUILD_SHA with one ordinary town, harbor or free-camera
+still on Linux Vulkan. It also saves the full PNG and verified readback metadata.
 Each scene is a deterministic seed, minute and camera taken from the previewer's
 own --capture-* flags. Output is a half-size PNG per scene plus a verdict line:
 a missing file, a panic in the log, or an almost uniform viewport is
@@ -19,7 +21,7 @@ live window, starting the clock when Max is observed. The three full-size
 frames and the .camera.json sidecar record the samples at or after 1, 3 and
 9 wall-clock seconds. Use those same outputs to review the News camera.
 """
-import json, math, subprocess, sys, os, pathlib
+import hashlib, json, math, subprocess, sys, os, pathlib, re
 
 MAC_PYTHONS = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3")
 
@@ -497,6 +499,64 @@ def pose_metadata(stdout, seed, minute, extra):
     return pose
 
 
+WINDOWLESS_PREFIX = "Windowless capture: "
+
+
+def windowless_viewport(extra):
+    """Use the existing still's camera arguments and logical viewport."""
+    viewport = (1440, 900)
+    if extra[-3:-2] == ["--window-size"]:
+        viewport = tuple(map(int, extra[-2:]))
+        extra = extra[:-3]
+    if not (640 <= viewport[0] <= 4096 and 480 <= viewport[1] <= 4096):
+        raise ValueError("windowless viewport out of range")
+    if extra[-1:] == ["--game-only"] and extra[:1] == ["--capture-pose"]:
+        extra = extra[:-1]
+    if not extra or len(extra) != {"--capture-town": 4, "--capture-harbor": 1,
+                                   "--capture-pose": 9}.get(extra[0]):
+        raise ValueError("windowless replay requires one ordinary town, harbor or free-camera still")
+    return viewport
+
+
+def windowless_metadata(stdout, sha, preset, im):
+    seed, minute, extra, _ = preset
+    viewport = windowless_viewport(extra)
+    samples = [line[len(WINDOWLESS_PREFIX):] for line in stdout.splitlines()
+               if line.startswith(WINDOWLESS_PREFIX)]
+    if len(samples) != 1:
+        raise ValueError("missing or ambiguous windowless readback metadata")
+    report = json.loads(samples[0])
+    if (report["build"], report["seed"], report["minute"]) != (sha, seed, minute):
+        raise ValueError("windowless frame used a different build, seed or minute")
+    if tuple(report["viewport"]) != viewport or im.size != viewport:
+        raise ValueError("windowless frame used a different viewport")
+    if report["adapter"] != {"backend": "Vulkan", "device_type": "DiscreteGpu", "vendor": 4318}:
+        raise ValueError("windowless evidence requires a discrete NVIDIA Vulkan adapter")
+    camera = report["camera"]
+
+    def matches(values, expected, tolerance=0.011):
+        return (len(values) == len(expected)
+                and all(math.isfinite(a) and abs(a - b) <= tolerance for a, b in zip(values, expected)))
+
+    if extra[0] == "--capture-pose":
+        pose = pose_metadata(stdout, seed, minute, extra)
+        eye, target, fov = requested_pose(extra) or (pose["eye"], pose["target"], pose["fov_deg"])
+        ray = [t - e for e, t in zip(eye, target)]
+        forward = [axis / math.hypot(*ray) for axis in ray]
+        correct = (matches(camera["eye"], eye) and matches(camera["target"], target)
+                   and matches([camera["fov_deg"]], [fov])
+                   and matches(camera["forward"], forward, 0.001))
+    else:
+        if extra[0] == "--capture-harbor":
+            x, z, span = 39, 323, 165
+        else:
+            x, z, span = map(float, extra[1:4])
+        correct = matches([*camera["target"], camera["span"]], [x, 0, z, span])
+    if not correct:
+        raise ValueError("windowless frame used a different camera")
+    return report
+
+
 def build_id():
     """The checked-out commit, so the stored pose names the exact build."""
     try:
@@ -535,10 +595,13 @@ def main():
         exe = exe[: -len(".exe")]
     names = []
     custom = None
+    windowless = None
     while args:
         a = args.pop(0)
         if a == "--exe": exe = args.pop(0)
         elif a == "--out": out = args.pop(0)
+        elif a == "--windowless":
+            windowless = args.pop(0) if args else ""
         elif a == "--camera":
             try:
                 custom = camera_scene(args[:5])
@@ -557,6 +620,15 @@ def main():
     if custom and names:
         raise SystemExit("--camera or --pose cannot be combined with named scenes")
     custom_name = "free-pose" if custom and "--capture-pose" in custom[2] else "custom"
+    if windowless is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", windowless) or windowless != build_id():
+            raise SystemExit("--windowless requires the full SHA of the checked-out build")
+        if sys.platform != "linux" or (not custom and (len(names) != 1 or names[0] not in SCENES)):
+            raise SystemExit("--windowless requires Linux and one known still")
+        try:
+            windowless_viewport((custom if custom else SCENES[names[0]])[2])
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
     names = [custom_name] if custom else names or [name for name in SCENES if "-max" not in name]
     Image = load_image()
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
@@ -564,7 +636,13 @@ def main():
     pathlib.Path("target").mkdir(exist_ok=True)
     bad = 0
     for name in names:
-        seed, minute, extra, produced = custom if custom else SCENES[name]
+        preset = custom if custom else SCENES[name]
+        seed, minute, extra, produced = preset
+        native_png = pathlib.Path(out) / f"{name}.native.png"
+        native_report = pathlib.Path(out) / f"{name}.native.json"
+        if windowless:
+            for path in (native_png, native_report, pathlib.Path(out) / f"{name}.png"):
+                path.unlink(missing_ok=True)
         sidecar = pathlib.Path(out) / f"{name}.camera.json"
         sidecar.unlink(missing_ok=True)
         pose_sidecar = pathlib.Path(out) / f"{name}.pose.json"
@@ -580,14 +658,22 @@ def main():
         for frame in sequence:
             frame.unlink(missing_ok=True)
         try:
-            r = subprocess.run([os.path.abspath(exe), str(seed), "--minute", str(minute), *extra],
-                               capture_output=True, text=True, timeout=TIMEOUTS.get(name, DEFAULT_TIMEOUT))
+            argv = [os.path.abspath(exe), str(seed), "--minute", str(minute), *extra]
+            options = {}
+            if windowless:
+                argv.extend(["--windowless-capture", windowless])
+                env = {key: value for key, value in os.environ.items()
+                       if key not in {"DISPLAY", "WAYLAND_DISPLAY", "WGPU_ADAPTER_NAME"}}
+                options["env"] = dict(env, WGPU_BACKEND="vulkan")
+            r = subprocess.run(argv, capture_output=True, text=True,
+                               timeout=TIMEOUTS.get(name, DEFAULT_TIMEOUT), **options)
         except subprocess.TimeoutExpired:
             bad += 1
             print(f"{name:10s} seed {seed} minute {minute}: FAIL (timed out)")
             continue
         log = r.stdout + r.stderr
         verdict = "ok"
+        readback = None
         if "panicked" in log or r.returncode != 0:
             verdict = f"FAIL (preview exit {r.returncode})" if r.returncode else "FAIL (preview panic)"
             # Preserve a bounded reason in Validation's stderr log, not the full renderer output.
@@ -601,9 +687,17 @@ def main():
         elif any(not frame.exists() for frame in sequence):
             verdict = "FAIL (incomplete capture sequence)"
         else:
-            im = Image.open(src).convert("RGB")
-            verdict = scene_verdict(im)
-            im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
+            try:
+                with Image.open(src) as frame:
+                    im = frame.convert("RGB")
+                verdict = scene_verdict(im)
+                if verdict == "ok" and windowless:
+                    readback = windowless_metadata(r.stdout, windowless, preset, im)
+                if verdict == "ok" or not windowless:
+                    im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(
+                        pathlib.Path(out) / f"{name}.png", optimize=True)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                verdict = f"FAIL ({error})"
         if verdict == "ok":
             metadata = {"scene": name, "seed": seed, "minute": minute, "argv": extra}
             if "--capture-waterfront" in extra:
@@ -665,6 +759,11 @@ def main():
                     verdict = f"FAIL ({error})"
             if verdict == "ok":
                 sidecar.write_text(json.dumps(metadata) + chr(10), encoding="utf-8")
+                if readback:
+                    image = src.read_bytes()
+                    native_png.write_bytes(image)
+                    readback.update(scene=name, argv=extra, sha256=hashlib.sha256(image).hexdigest())
+                    native_report.write_text(json.dumps(readback) + "\n", encoding="utf-8")
                 if pose_record:
                     pose_sidecar.write_text(json.dumps(pose_record) + chr(10), encoding="utf-8")
         bad += verdict != "ok"

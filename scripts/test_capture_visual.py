@@ -1,6 +1,8 @@
 """Run with python -m unittest scripts/test_capture_visual.py."""
 
 import contextlib
+import hashlib
+import math
 import io
 import json
 import os
@@ -137,6 +139,79 @@ class CaptureTests(unittest.TestCase):
                 self.assertTrue(Path("files/custom.png").exists())
             finally:
                 os.chdir(previous)
+
+
+class WindowlessCaptureTests(unittest.TestCase):
+    SHA = "a" * 40
+    PRESET = capture["SCENES"]["bay-shore"]
+    REPORT = {
+        "build": SHA, "seed": 42, "minute": 5100, "viewport": [1440, 900],
+        "camera": {"target": [20030, 0, 620], "span": 200},
+        "adapter": {"backend": "Vulkan", "device_type": "DiscreteGpu", "vendor": 4318},
+    }
+
+    def test_capture_reuses_named_argv_and_rejects_wrong_readback(self):
+        def run(report, size=(1440, 900), draw_world=True):
+            with tempfile.TemporaryDirectory() as root, contextlib.chdir(root):
+                def render(args, *, env, **_):
+                    self.assertEqual(args[1:], [
+                        "42", "--minute", "5100", *self.PRESET[2], "--windowless-capture", self.SHA,
+                    ])
+                    self.assertEqual(env["WGPU_BACKEND"], "vulkan")
+                    self.assertNotIn("DISPLAY", env)
+                    if size:
+                        frame = Image.new("RGB", size, "#4788bd")
+                        if draw_world:
+                            ImageDraw.Draw(frame).rectangle((520, 320, 900, 550), fill="#667748")
+                        frame.save("target/town.png")
+                    return mock.Mock(returncode=0, stdout="Windowless capture: " + json.dumps(report),
+                                     stderr="")
+
+                with mock.patch("sys.platform", "linux"), \
+                        mock.patch("sys.argv", ["capture-visual.py", "--out", "files",
+                                                 "--windowless", self.SHA, "bay-shore"]), \
+                        mock.patch("subprocess.run", side_effect=render), \
+                        mock.patch("subprocess.check_output", return_value=self.SHA), \
+                        contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
+                    capture["main"]()
+                if result.exception.code == 0:
+                    metadata = json.loads(Path("files/bay-shore.camera.json").read_text())
+                    self.assertEqual(metadata, {"scene": "bay-shore", "seed": 42, "minute": 5100,
+                                                "argv": self.PRESET[2]})
+                    with Image.open("files/bay-shore.png") as image:
+                        self.assertEqual(image.size, (720, 450))
+                    native = json.loads(Path("files/bay-shore.native.json").read_text())
+                    self.assertEqual(native["sha256"], hashlib.sha256(
+                        Path("files/bay-shore.native.png").read_bytes()).hexdigest())
+                else:
+                    self.assertEqual(list(Path("files").iterdir()), [])
+                return result.exception.code
+
+        self.assertEqual(run(self.REPORT), 0)
+        for change in ({"build": "b" * 40}, {"seed": 988}, {"minute": 5060},
+                       {"camera": {"target": [20029, 0, 620], "span": 200}},
+                       {"viewport": [720, 450]}, {"adapter": {"backend": "Metal"}}):
+            with self.subTest(change=change):
+                self.assertEqual(run(dict(self.REPORT, **change)), 1)
+        self.assertEqual(run(self.REPORT, (1000, 750)), 1)
+        self.assertEqual(run(self.REPORT, None), 1)
+        self.assertEqual(run(self.REPORT, draw_world=False), 1)
+
+    def test_free_pose_requires_matching_rendered_eye_and_direction(self):
+        preset = capture["SCENES"]["bay-street-ground"]
+        eye, target, fov = capture["requested_pose"](preset[2])
+        ray = [t - e for e, t in zip(eye, target)]
+        forward = [axis / math.hypot(*ray) for axis in ray]
+        pose = {"seed": 42, "minute": 5100, "form": "at", "projection": "perspective",
+                "eye": eye, "target": target, "fov_deg": fov}
+        report = dict(self.REPORT, camera=dict(pose, forward=forward))
+        frame = Image.new("RGB", (1440, 900))
+        prefix = "Free camera pose: " + json.dumps(pose) + "\nWindowless capture: "
+        check = capture["windowless_metadata"]
+        self.assertEqual(check(prefix + json.dumps(report), self.SHA, preset, frame), report)
+        report["camera"]["forward"] = [0, 0, 1]
+        with self.assertRaisesRegex(ValueError, "different camera"):
+            check(prefix + json.dumps(report), self.SHA, preset, frame)
 
 
 class FreeCameraTests(unittest.TestCase):

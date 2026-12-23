@@ -25,7 +25,7 @@ pub struct PipCam;
 pub fn build(mut commands: Commands, windowless: Res<crate::Windowless>) {
     commands.spawn((
         Camera3d::default(),
-        crate::playtest::presentation::camera_target(windowless.0),
+        crate::playtest::presentation::camera_target(windowless.0.is_some()),
         Camera {
             order: 1,
             is_active: false,
@@ -59,9 +59,11 @@ pub fn follow(
         return;
     }
     // The inset is sized from whatever the main view draws into.
-    let (w, h) = match window {
-        Some(window) => (window.physical_width(), window.physical_height()),
-        None if windowless.0 => crate::playtest::presentation::physical(),
+    let (w, h) = match windowless
+        .0
+        .or_else(|| window.map(|window| (window.physical_width(), window.physical_height())))
+    {
+        Some(size) => size,
         None => {
             cam.0.is_active = false;
             return;

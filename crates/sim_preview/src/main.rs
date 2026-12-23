@@ -227,6 +227,56 @@ impl View {
         self.options[10] = false;
     }
 }
+const WINDOWLESS_CAPTURE: &str = "--windowless-capture";
+
+fn exact_capture(args: &[String], built: Option<&str>) -> Result<bool, &'static str> {
+    let Some(index) = args.iter().position(|arg| arg == WINDOWLESS_CAPTURE) else {
+        return Ok(false);
+    };
+    let sha = args.get(index + 1).map(String::as_str);
+    if !sha.is_some_and(playtest::full_sha) || sha != built {
+        return Err("windowless capture requires the exact build commit");
+    }
+    // Still captures use the existing camera setup and save points. Keep
+    // interactive modes and scripted simulation changes out of this launch.
+    let [seed, minute_flag, minute, camera, rest @ ..] = &args[..index] else {
+        return Err("windowless capture requires SEED --minute MINUTE and a still camera");
+    };
+    let camera_fields = match camera.as_str() {
+        "--capture-town" => 3,
+        "--capture-harbor" => 0,
+        "--capture-pose" => 8,
+        _ => return Err("windowless capture requires a town, harbor or free camera still"),
+    };
+    if index + 2 != args.len()
+        || seed.parse::<u64>().is_err()
+        || minute_flag != "--minute"
+        || minute.parse::<u64>().is_err()
+        || rest.len() < camera_fields
+        || rest[..camera_fields]
+            .iter()
+            .any(|arg| arg.starts_with("--"))
+        || (camera == "--capture-town"
+            && !rest[..3]
+                .iter()
+                .all(|field| field.parse::<f32>().is_ok_and(f32::is_finite)))
+    {
+        return Err("invalid windowless capture arguments");
+    }
+    match &rest[camera_fields..] {
+        [] => Ok(true),
+        [flag] if flag == "--game-only" && camera == "--capture-pose" => Ok(true),
+        [flag, w, h]
+            if flag == "--window-size"
+                && w.parse::<u32>().is_ok_and(|w| (640..=4096).contains(&w))
+                && h.parse::<u32>().is_ok_and(|h| (480..=4096).contains(&h)) =>
+        {
+            Ok(true)
+        }
+        _ => Err("invalid windowless capture options"),
+    }
+}
+
 fn main() {
     frame_bench::mark_launch();
     let mut given: Vec<String> = std::env::args().skip(1).collect();
@@ -245,8 +295,12 @@ fn main() {
         }
         None => (None, None),
     };
-    // Only an isolated mailbox session can ask to run without a window.
-    let windowless = mailbox.as_ref().is_some_and(|mailbox| mailbox.windowless);
+    let exact_capture =
+        exact_capture(&given, option_env!("ISLE_CHECKOUT_COMMIT")).unwrap_or_else(|why| {
+            eprintln!("{why}");
+            std::process::exit(2);
+        });
+    let windowless = exact_capture || mailbox.as_ref().is_some_and(|mailbox| mailbox.windowless);
     let harbor_story_capture = arg_after(&given, "--capture-harbor-story");
     let boat_scene = given.iter().find(|s| {
         matches!(
@@ -1161,7 +1215,7 @@ fn main() {
         .insert_resource(watch)
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
-        .insert_resource(Windowless(windowless))
+        .insert_resource(Windowless(windowless.then_some(resolution)))
         .add_plugins(water::WaterPlugin)
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
@@ -1344,7 +1398,10 @@ fn main() {
         app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(
             std::time::Duration::from_secs_f64(1. / 60.),
         ));
-        playtest::presentation::install(&mut app);
+        playtest::presentation::install(&mut app, resolution);
+        if exact_capture {
+            app.add_systems(Last, report_windowless_capture);
+        }
     }
     // A windowless session has no window to close, so its exit code is the
     // only way the smoke command or Runner learns it failed.
@@ -1354,10 +1411,49 @@ fn main() {
         std::process::exit(i32::from(code.get()));
     }
 }
-/// Whether Preview's cameras draw into the windowless image. Always false
-/// outside an isolated `--windowless` mailbox session.
+// Last sees the camera and projection that will be extracted for this shot.
+fn report_windowless_capture(
+    shots: Query<&Screenshot, Added<Screenshot>>,
+    main: Single<(&Camera, &Transform, &Projection), With<pip::MainCam>>,
+    view: Res<View>,
+    feed: Res<Feed>,
+    pose: Option<Res<free_camera::Pose>>,
+    adapter: Res<bevy::render::renderer::RenderAdapterInfo>,
+) {
+    if !shots.iter().any(|shot| {
+        matches!(&shot.0, bevy::camera::RenderTarget::Image(image)
+            if image.handle == playtest::presentation::OUTPUT)
+    }) {
+        return;
+    }
+    let (camera, transform, projection) = main.into_inner();
+    let Projection::Perspective(lens) = projection else {
+        return;
+    };
+    let report = serde_json::json!({
+        "build": option_env!("ISLE_CHECKOUT_COMMIT"),
+        "seed": feed.seed,
+        "minute": feed.view.minute,
+        "viewport": camera.physical_target_size().map(|size| size.to_array()),
+        "camera": {
+            "target": pose.as_ref().map_or(view.focus, |pose| pose.target).to_array(),
+            "span": view.span,
+            "eye": transform.translation.to_array(),
+            "forward": transform.forward().as_vec3().to_array(),
+            "fov_deg": lens.fov.to_degrees(),
+        },
+        "adapter": {
+            "backend": format!("{:?}", adapter.backend),
+            "device_type": format!("{:?}", adapter.device_type),
+            "vendor": adapter.vendor,
+        },
+    });
+    println!("Windowless capture: {report}");
+}
+
+/// Physical size of the shared image when Preview runs without a window.
 #[derive(Resource, Clone, Copy)]
-pub struct Windowless(pub bool);
+pub struct Windowless(pub Option<(u32, u32)>);
 /// Longest a capture may take, in seconds, counted from the first frame on which
 /// `capture` runs. A debug build needs a few minutes for the wide views.
 const CAPTURE_LIMIT_SECS: u64 = 240;
@@ -1714,11 +1810,11 @@ fn capture(
         Option<Res<falls::Sites>>,
         Option<Res<work_tools::HallYardShot>>,
         Option<Res<free_camera::Pose>>,
+        Option<Res<playtest::presentation::Windowless>>,
     ),
 ) {
-    let (falls_sites, yard_shot, free_pose) = sites;
+    let (falls_sites, yard_shot, free_pose, offscreen) = sites;
     let args: Vec<String> = std::env::args().collect();
-    *frame += 1;
     // The world is already at the requested minute when the app starts (`Feed::at`
     // fast-forwards it first), but loading the wide views takes a while too. So the
     // clock starts on the first frame this system runs, not at app start.
@@ -1730,6 +1826,17 @@ fn capture(
         exit.write(AppExit::error());
         return;
     }
+    // Apply the authored camera on frame one, then let the ordinary world
+    // and UI reach the shared offscreen readiness gate around that view.
+    if *frame == 1
+        && capture_run()
+        && offscreen
+            .as_ref()
+            .is_some_and(|state| state.ready.is_none())
+    {
+        return;
+    }
+    *frame += 1;
     // `--capture-pose`: hold the paused world at the requested minute, load the
     // scenery around the target, then save one perspective frame and print the
     // pose actually used.
@@ -1758,7 +1865,7 @@ fn capture(
         }
         if *frame == 35 {
             commands
-                .spawn(Screenshot::primary_window())
+                .spawn(playtest::presentation::screenshot(offscreen.is_some()))
                 .observe(save_to_disk("target/pose.png"));
             let report = pose.report(feed.seed, feed.view.minute, Some(ground));
             println!("{}{report}", free_camera::REPORT_PREFIX);
@@ -2930,7 +3037,7 @@ fn capture(
         }
         if *frame == 35 {
             commands
-                .spawn(Screenshot::primary_window())
+                .spawn(playtest::presentation::screenshot(offscreen.is_some()))
                 .observe(save_to_disk("target/town.png"));
         }
         if *frame == 65 {
@@ -3083,7 +3190,7 @@ fn capture(
         }
         if *frame == 35 && !args.iter().any(|s| s == "--sequence") {
             commands
-                .spawn(Screenshot::primary_window())
+                .spawn(playtest::presentation::screenshot(offscreen.is_some()))
                 .observe(save_to_disk(if harbor {
                     "target/harbor.png"
                 } else if roads {
@@ -3468,6 +3575,29 @@ fn camera_at_tilt(v: &View, tilt: f32, proj: &mut Projection) -> Transform {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn windowless_still_launch_requires_exact_build_and_ordinary_camera() {
+        let sha = "a".repeat(40);
+        let parse = |command: &str, built: Option<&str>| {
+            let command = command.replace("BUILD", &sha);
+            let args: Vec<_> = command.split_whitespace().map(str::to_owned).collect();
+            exact_capture(&args, built)
+        };
+        let town = "42 --minute 5100 --capture-town 20030 620 200 --windowless-capture BUILD";
+        assert_eq!(parse(town, Some(&sha)), Ok(true));
+        assert_eq!(parse("42 --minute 5060", None), Ok(false));
+        assert!(parse(town, Some(&"b".repeat(40))).is_err());
+        assert!(parse(town, None).is_err());
+        for command in [
+            "42 --minute 5100 --capture-town 20030 620 200 --sequence --windowless-capture BUILD",
+            "42 --minute 5100 --capture-town 20030 620 NaN --windowless-capture BUILD",
+            "42 --minute 5100 --capture-harbor --window-size 800 0 --windowless-capture BUILD",
+            "42 --minute 5100 --capture-news --windowless-capture BUILD",
+        ] {
+            assert!(parse(command, Some(&sha)).is_err(), "{command}");
+        }
+    }
 
     #[test]
     fn follow_jumps_across_the_island_but_eases_along_a_road() {

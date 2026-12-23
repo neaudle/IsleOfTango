@@ -636,7 +636,7 @@ pub fn setup(
     let d = &feed.data;
     commands.spawn((
         Camera3d::default(),
-        crate::playtest::presentation::camera_target(windowless.0),
+        crate::playtest::presentation::camera_target(windowless.0.is_some()),
         crate::pip::MainCam,
         bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,

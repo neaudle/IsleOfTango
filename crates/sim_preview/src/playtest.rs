@@ -183,7 +183,7 @@ impl Session {
     }
 }
 
-fn full_sha(text: &str) -> bool {
+pub(crate) fn full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 

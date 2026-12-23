@@ -124,6 +124,49 @@ python scripts/windowless-smoke.py --compare-window   # also opens the windowed 
 
 It checks the opening frame, orient, find, follow of the resident Find returned, MAX then 1x speed with the clock advancing, Back, and a clean exit once the mailbox folder is removed. It writes frames, `preview.log` and `proof.json` under the ignored `target/playtest/windowless-ID/`. Exit status: 0 passed, 1 a check failed, 3 a deadline passed, 4 no GPU adapter. `--compare-window` compares the windowed and windowless openings by seed, viewport, camera and minute, not pixels, because a Retina window draws at twice the windowless image's scale. Native mouse and keyboard checks and frame-time benchmarks stay with the windowed Preview.
 
+## Replay an exact still on SMIC
+
+Use a clean, detached checkout of the published commit and the existing
+qualified Linux NVIDIA Vulkan host. From the Game repo root on that host:
+
+```sh
+sha=$(git rev-parse HEAD)
+ISLE_BUILD_COMMIT="$sha" cargo build --frozen --release -p sim_preview
+BEVY_ASSET_ROOT="$PWD/crates/sim_preview" python3 scripts/capture-visual.py \
+  --windowless "$sha" --exe "${CARGO_TARGET_DIR:-target}/release/sim_preview" \
+  --out target/windowless-bay-shore bay-shore
+```
+
+The same command accepts ordinary still presets using `--capture-town`,
+`--capture-harbor` or `--capture-pose`, such as `street`, `harbor` and
+`bay-street-ground`. The script also accepts its existing `--camera` and
+`--pose` arguments. Scripted simulation setups and timed sequences use their
+existing native capture commands. Windowless player controls have their own
+`windowless-smoke.py` check.
+
+For `bay-shore`, the expected view is seed 42 at minute 5100, centered on
+(20030, 620) with a 200 m span and a 1440×900 viewport. Compare the shoreline,
+roads and buildings with the desktop preset at the same zoom. The script
+checks the compiled checkout SHA, seed, rendered minute, camera, adapter and
+PNG dimensions. It uses the same central world crop as the desktop capture
+to reject frames where only the interface drew. It keeps the normal
+`bay-shore.png` and `bay-shore.camera.json` outputs and adds the full
+`bay-shore.native.png` with a `bay-shore.native.json` record of the viewport,
+camera, adapter and full PNG's SHA-256.
+
+For Runner's reviewed import, copy the verified full PNG to
+`screenshot.png` in a private bundle and check its SHA-256 against the native
+record. Put the existing receipt fields in `capture.json`. Use the job ID and
+full published `sha`, the requested `preset` (for example,
+`{"kind":"scene","scene":"bay-shore"}`), the `camera` object from the
+`.camera.json` file, `platform` set to `Linux`, `backend` set to `Vulkan`,
+and the operator's `review` note. From the Runner Game queue, run
+`python3 pipeline.py validation-import-capture JOB FULL_SHA LOCAL_BUNDLE_DIR`
+for an eligible capture-needed row. Keep the native record with the reviewed
+files. This attaches supplemental still evidence. Required before-and-after
+views, timed sequences and Mac/Metal or Windows obligations retain their
+existing Validation paths.
+
 ## Native Preview check for navigation and parcel rounds
 
 Use the standard island with seed 42 on the published commit under review.
