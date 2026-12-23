@@ -561,8 +561,7 @@ fn stories_for(
             ("air service", _) => Highlights,
             ("weather", "ferry outlook") => Local,
             ("wash house", _) | ("work", "tool duty") => Local,
-            // A resident turned away from a taken bathroom or bedroom.
-            ("home", "room taken") => Local,
+            ("home", "room taken" | "wash deferred" | "wash started" | "wash finished") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
             // A lone report is local; a case's steps and a weak lead are news.

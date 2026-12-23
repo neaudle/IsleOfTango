@@ -70,6 +70,8 @@ impl Sim {
         }
         let room = data.bed_location(i).map_or(p.home, |(room, _)| room);
         Agent {
+            freshness: crate::home_rooms::full_freshness(),
+            retry_hygiene: 0,
             storm_lodging: None,
             swim: None,
             last_swim_day: None,

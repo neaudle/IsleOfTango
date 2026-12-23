@@ -239,6 +239,8 @@ impl Clock {
     }
 }
 pub struct Sim {
+    #[cfg(test)]
+    unavailable_bathroom: Option<Id>,
     s: State,
     thermal: thermal::Zones,
     drainage: std::sync::Arc<geography::Drainage>,

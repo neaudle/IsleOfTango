@@ -431,6 +431,8 @@ impl Sim {
         }
         let things = Sim::things_from(&s);
         let mut sim = Self {
+            #[cfg(test)]
+            unavailable_bathroom: None,
             thermal: thermal::Zones::new(&s.data, s.power.home_service()),
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),

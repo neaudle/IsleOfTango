@@ -27,6 +27,13 @@ pub enum RoomUse {
 const WASH_STRAIN: i32 = 240;
 /// Cold at which a resident in from the weather wants a hot wash.
 const WASH_COLD: i32 = 30;
+pub(super) const HYGIENE: &str = "personal wash";
+const WASH_THRESHOLD: u16 = 200;
+
+pub(super) const fn full_freshness() -> u16 {
+    1000
+}
+
 pub(super) const MORNING_WASH: &str = "morning wash";
 /// Fatigue at which a rest is a lie-down in a bedroom.
 const LIE_DOWN: i32 = 600;
@@ -152,9 +159,20 @@ impl Sim {
         out
     }
 
+    fn bathroom_usable_now(&self, _room: Id) -> bool {
+        #[cfg(test)]
+        if self.unavailable_bathroom == Some(_room) {
+            return false;
+        }
+        // Add water and warmth checks here when utilities-water-supply-and-interruptions
+        // and thermal-room-zones-and-local-warmth are ready for integration.
+        true
+    }
+
     fn wash_route_open(&self, i: Id, to: Id) -> bool {
         let here = self.get(i).room;
-        self.wastewater_room_open(to)
+        self.bathroom_usable_now(to)
+            && self.wastewater_room_open(to)
             && self.access(i, here, to, Some(Rest)).is_ok_and(|route| {
                 std::iter::once(here)
                     .chain(route.path.iter().copied())
@@ -163,21 +181,28 @@ impl Sim {
             })
     }
 
-    /// A short wash before the day's first choice, when waking in a home bed.
-    pub(super) fn morning_wash_plan(&self, i: Id) -> Option<Plan> {
+    pub(super) fn hygiene_plan(&self, i: Id) -> Option<Plan> {
         let d = &self.s.data;
         let a = self.get(i);
-        if !matches!(a.act, Wake | Sleep)
-            || !(5..11).contains(&(self.s.clock.now % 1440 / 60))
-            || d.bed_location(i)?.0 != a.room
+        let person = &d.people[i];
+        if person.machine.is_some()
+            || person.is_tourist()
+            || a.freshness > WASH_THRESHOLD
+            || a.retry_hygiene > self.s.clock.now
         {
             return None;
         }
-        let to = d.home_annexes(d.people[i].home).into_iter().find(|&room| {
-            d.room_use(room) == RoomUse::Bathroom
-                && self.room_holders(i, room).is_empty()
-                && self.wash_route_open(i, room)
-        })?;
+        let rooms = d.home_annexes(person.home);
+        let mut baths = rooms
+            .into_iter()
+            .filter(|&r| d.room_use(r) == RoomUse::Bathroom);
+        let first = baths.next();
+        let to = first
+            .into_iter()
+            .chain(baths)
+            .find(|&r| self.wash_route_open(i, r) && self.room_holders(i, r).is_empty())
+            .or(first)
+            .unwrap_or(a.room);
         Some(Plan {
             visit: None,
             packed: None,
@@ -188,13 +213,102 @@ impl Sim {
             errand: None,
             chore: None,
             why: Some(Reason {
-                provider: MORNING_WASH.into(),
+                provider: HYGIENE.into(),
                 need: Need::Ease,
-                room_choice: Some("They went for a wash after waking up.".into()),
+                room_choice: Some("They wanted a wash because they felt unclean.".into()),
                 committed: true,
                 ..Reason::default()
             }),
         })
+    }
+
+    /// Recheck in turn order, including after each leg of a queued walk.
+    pub(super) fn defer_hygiene(&mut self, i: Id, to: Id) -> bool {
+        let d = &self.s.data;
+        let here = self.get(i).room;
+        let person = &d.people[i];
+        let (reason, holder) =
+            if d.room_use(to) != RoomUse::Bathroom || d.household_room(to) != person.home {
+                ("there was no bathroom at home".to_owned(), None)
+            } else if !self.wash_route_open(i, to) {
+                (
+                    format!("{} was closed or unreachable", d.rooms[to].name),
+                    None,
+                )
+            } else if let Some(&holder) = self.room_holders(i, to).first() {
+                (
+                    format!(
+                        "{} was using or heading to {}",
+                        d.people[holder].name, d.rooms[to].name
+                    ),
+                    Some(holder),
+                )
+            } else {
+                return false;
+            };
+        let detail = format!("{} put off washing because {reason}.", person.name);
+        self.log(
+            i,
+            "home",
+            "wash deferred",
+            holder,
+            detail,
+            Payload::HomeRoom {
+                wanted: to,
+                chose: here,
+            },
+            vec![],
+        );
+        let retry = self.s.clock.now + if holder.is_some() { 30 } else { 360 };
+        self.edit(i).retry_hygiene = retry;
+        true
+    }
+
+    pub(super) fn settle_hygiene(&mut self, i: Id, act: Act, room: Id, minutes: Minute) {
+        if self.s.data.people[i].machine.is_some() {
+            return;
+        }
+        if act == Rest
+            && self.s.data.room_use(room) == RoomUse::Bathroom
+            && self.get(i).room == room
+            && self.wash_route_open(i, room)
+        {
+            self.edit(i).freshness = full_freshness();
+            self.soil(self.s.data.household_room(room), 1, 0);
+            self.note_hygiene(
+                i,
+                room,
+                "wash finished",
+                "finished washing and felt fresh again in",
+            );
+            return;
+        }
+        let rate = match act {
+            Work => 3,
+            Travel => 2,
+            _ => 1,
+        };
+        let loss = minutes
+            .saturating_mul(rate)
+            .min(u64::from(full_freshness())) as u16;
+        let a = self.edit(i);
+        a.freshness = a.freshness.saturating_sub(loss);
+    }
+
+    pub(super) fn note_hygiene(&mut self, i: Id, room: Id, kind: &str, action: &str) {
+        let d = &self.s.data;
+        self.log(
+            i,
+            "home",
+            kind,
+            None,
+            format!("{} {action} {}.", d.people[i].name, d.rooms[room].name),
+            Payload::HomeRoom {
+                wanted: room,
+                chose: room,
+            },
+            vec![],
+        );
     }
 
     /// The room a resident rests in at home. Read-only, so the decision can
@@ -508,6 +622,77 @@ mod tests {
             slept.len(),
             household.len(),
             "slept {slept:?}, crossed {crossed:?}"
+        );
+    }
+
+    #[test]
+    fn hygiene_routes_excludes_defers_and_resumes() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let hall = room(&sim.s.data, "kitt-cottage-north");
+        let bath = room(&sim.s.data, "kitt-cottage-north-bathroom");
+        let other_bath = room(&sim.s.data, "light-cottage-bathroom");
+        let house = sim.household(hall);
+        let (first, second) = (house[0], house[1]);
+        for i in [first, second] {
+            put(&mut sim, i, hall);
+            sim.edit(i).freshness = 100;
+        }
+        assert!(!sim.wash_route_open(first, other_bath));
+        for (act, expected) in [(Rest, 90), (Travel, 80), (Work, 70)] {
+            sim.edit(first).freshness = 100;
+            sim.settle_hygiene(first, act, hall, 10);
+            assert_eq!(sim.get(first).freshness, expected);
+        }
+        let plan = sim.hygiene_plan(first).unwrap();
+        assert_eq!(plan.to, bath);
+        sim.unavailable_bathroom = Some(bath);
+        sim.run_plan(first, plan.clone());
+        assert_eq!(sim.get(first).act, Wait);
+        assert_eq!(sim.get(first).room, hall);
+        assert!(
+            sim.s
+                .events
+                .iter()
+                .any(|event| event.kind == "wash deferred")
+        );
+
+        sim.unavailable_bathroom = None;
+        sim.run_plan(first, plan);
+        assert_eq!(sim.get(first).act, Travel);
+        assert_eq!(sim.get(first).target, bath);
+        let plan = sim.hygiene_plan(second).unwrap();
+        sim.run_plan(second, plan);
+        assert_eq!(sim.get(second).act, Wait);
+        assert!(sim.get(second).retry_hygiene > sim.s.clock.now);
+
+        fn round_trip(sim: &Sim) -> Sim {
+            let saved = serde_json::to_vec(&sim.save_view()).unwrap();
+            let (state, agents) = serde_json::from_slice(&saved).unwrap();
+            Sim::restore(state, agents).unwrap()
+        }
+        let mut resumed = round_trip(&sim);
+        let arrival = sim.get(first).end;
+        for run in [&mut sim, &mut resumed] {
+            run.advance(arrival);
+            assert_eq!(run.get(first).act, Rest);
+            assert_eq!(run.get(first).room, bath);
+        }
+        let mut mid_wash = round_trip(&sim);
+        let end = sim.get(first).end;
+        for run in [&mut sim, &mut resumed, &mut mid_wash] {
+            run.advance(end);
+            assert_eq!(run.get(first).freshness, full_freshness());
+            assert!(run.s.events.iter().any(|event| event.actor == first
+                && event.room == bath
+                && event.kind == "wash finished"));
+        }
+        assert_eq!(
+            serde_json::to_vec(&sim.save_view()).unwrap(),
+            serde_json::to_vec(&resumed.save_view()).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_vec(&sim.save_view()).unwrap(),
+            serde_json::to_vec(&mid_wash.save_view()).unwrap()
         );
     }
 

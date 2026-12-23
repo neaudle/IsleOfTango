@@ -202,6 +202,7 @@ impl Sim {
         if act == Personal && wet && d >= 30 {
             self.observe_yard_shelter_shortfall(i, to);
         }
+        self.settle_hygiene(i, act, to, d as Minute);
         self.soil_clothes(i, act, start, rain);
         self.stow_umbrella(i, to);
         self.finish_gangway_task(i);
@@ -818,7 +819,25 @@ impl Sim {
             self.edit(i).storm_lodging = None;
         }
         self.turn_back_capped_outing(i, &mut plan);
+        let hygiene = plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == home_rooms::HYGIENE);
+        if hygiene && self.defer_hygiene(i, plan.to) {
+            self.edit(i).plan = None;
+            self.start(i, Wait, self.get(i).room, 1);
+            return;
+        }
         self.reroute_at_home_door(i, &mut plan);
+        if !hygiene
+            && plan.act == Rest
+            && self.s.data.room_use(plan.to) == RoomUse::Bathroom
+            && self.defer_hygiene(i, plan.to)
+        {
+            self.edit(i).plan = None;
+            self.start(i, Wait, self.get(i).room, 1);
+            return;
+        }
         if !self.wastewater_room_open(plan.to) {
             if plan
                 .why
@@ -1329,11 +1348,12 @@ impl Sim {
                 return self
                     .listen_to_visitor(i, plan.peer.expect("a visitor story names its speaker"));
             }
-            Rest if plan
-                .why
-                .as_ref()
-                .is_some_and(|why| why.provider == home_rooms::MORNING_WASH)
-                && self.s.data.room_use(here) == RoomUse::Bathroom =>
+            Rest if plan.why.as_ref().is_some_and(|why| {
+                matches!(
+                    why.provider.as_str(),
+                    home_rooms::MORNING_WASH | home_rooms::HYGIENE
+                )
+            }) && self.s.data.room_use(here) == RoomUse::Bathroom =>
             {
                 10
             }
@@ -1523,6 +1543,9 @@ impl Sim {
             .as_ref()
             .is_some_and(|why| why.provider == "leisure");
         self.start_action(i, plan.act, to, d, false, reading_allowed);
+        if plan.act == Rest && self.s.data.room_use(to) == RoomUse::Bathroom {
+            self.note_hygiene(i, to, "wash started", "began washing in");
+        }
         self.note_table_break(i, &plan);
         self.note_snow_company(i, &plan);
         if plan.act == Sleep {
