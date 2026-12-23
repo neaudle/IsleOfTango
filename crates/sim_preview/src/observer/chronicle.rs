@@ -131,7 +131,7 @@ impl Chronicle {
         self.shown = Some(page);
     }
 
-    pub(crate) fn window(&mut self, ctx: &egui::Context, feed: &Feed, v: &mut View) {
+    pub(crate) fn read(&mut self, ui: &mut egui::Ui, feed: &Feed, v: &mut View) {
         if !self.open {
             return;
         }
@@ -142,7 +142,6 @@ impl Chronicle {
                 .get(i)
                 .map_or_else(|| "Someone".to_string(), |p| p.name.clone())
         };
-        let mut open = self.open;
         let mut go = None;
         // A resident's days are folded on the simulation thread; ask for
         // the one on screen once.
@@ -153,66 +152,54 @@ impl Chronicle {
         {
             self.asked = Some(who);
         }
-        egui::Window::new("Island chronicle")
-            .open(&mut open)
-            .default_pos([ctx.content_rect().right() - 480., 124.])
-            .default_width(430.)
-            .constrain_to(ctx.available_rect())
-            .max_height((ctx.available_rect().height() * 0.75).max(120.))
-            .show(ctx, |ui| {
-                ui.weak(format!(
-                    "{} moments remembered{} · now {}",
-                    b.total,
-                    if b.total > b.kept as u64 {
-                        format!(", the latest {} kept in full", b.kept)
-                    } else {
-                        String::new()
-                    },
-                    book::clock(b.now),
-                ));
-                self.trail.bar(ui, |p| book::title(b, p, name));
-                self.arrive();
-                let page = self.trail.current();
-                let steps = b.neighbours(page);
-                if steps != (None, None) {
-                    self.trail.steps(ui, steps, |p| book::title(b, p, name));
-                }
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt(("chronicle", format!("{page:?}")))
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        go = match page {
-                            Page::Overview => overview(ui, d, b, &f.tales),
-                            Page::Season(s) => season(ui, d, b, s),
-                            Page::Week(w) => week(ui, d, b, w),
-                            Page::Day(n) => day(ui, d, b, n),
-                            Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
-                            Page::People => self.people.show(ui, feed, people::View::Village),
-                            Page::Relationships(who) => {
-                                self.people.show(ui, feed, people::View::Resident(who))
-                            }
-                            Page::Pair(a, b) => {
-                                self.people.show(ui, feed, people::View::Pair(a, b))
-                            }
-                            Page::News(origin) => {
-                                self.people.show(ui, feed, people::View::News(origin))
-                            }
-                            Page::Person(who) => person(ui, d, b, &f.tales, who),
-                            Page::Places => places(ui, d, b),
-                            Page::Object(serial) => object(ui, feed, serial),
-                            Page::Incidents => incidents(ui, d, b, &mut self.query),
-                            Page::Incident(id) => incident(ui, d, feed, b, id),
-                            Page::Search => search(ui, d, feed, &mut self.search),
-                            Page::Logbook => self.logbook.show(ui, feed),
-                            Page::LogbookStory(story) => logbook::related(ui, feed, story),
-                            Page::Event(id) => event(ui, d, feed, id, &self.search),
-                            Page::Stories(who) => stories(ui, d, &f.tales, who),
-                            Page::Life { who, day } => life(ui, d, feed, b, who, day),
-                        };
-                    });
+        ui.weak(format!(
+            "{} moments remembered{} · now {}",
+            b.total,
+            if b.total > b.kept as u64 {
+                format!(", the latest {} kept in full", b.kept)
+            } else {
+                String::new()
+            },
+            book::clock(b.now),
+        ));
+        self.trail.bar(ui, |p| book::title(b, p, name));
+        self.arrive();
+        let page = self.trail.current();
+        let steps = b.neighbours(page);
+        if steps != (None, None) {
+            self.trail.steps(ui, steps, |p| book::title(b, p, name));
+        }
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt(("chronicle", format!("{page:?}")))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                go = match page {
+                    Page::Overview => overview(ui, d, b, &f.tales),
+                    Page::Season(s) => season(ui, d, b, s),
+                    Page::Week(w) => week(ui, d, b, w),
+                    Page::Day(n) => day(ui, d, b, n),
+                    Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
+                    Page::People => self.people.show(ui, feed, people::View::Village),
+                    Page::Relationships(who) => {
+                        self.people.show(ui, feed, people::View::Resident(who))
+                    }
+                    Page::Pair(a, b) => self.people.show(ui, feed, people::View::Pair(a, b)),
+                    Page::News(origin) => self.people.show(ui, feed, people::View::News(origin)),
+                    Page::Person(who) => person(ui, d, b, &f.tales, who),
+                    Page::Places => places(ui, d, b),
+                    Page::Object(serial) => object(ui, feed, serial),
+                    Page::Incidents => incidents(ui, d, b, &mut self.query),
+                    Page::Incident(id) => incident(ui, d, feed, b, id),
+                    Page::Search => search(ui, d, feed, &mut self.search),
+                    Page::Logbook => self.logbook.show(ui, feed),
+                    Page::LogbookStory(story) => logbook::related(ui, feed, story),
+                    Page::Event(id) => event(ui, d, feed, id, &self.search),
+                    Page::Stories(who) => stories(ui, d, &f.tales, who),
+                    Page::Life { who, day } => life(ui, d, feed, b, who, day),
+                };
             });
-        self.open = open;
+
         match go {
             Some(Go::Page(p)) => self.trail.open(p),
             Some(Go::Result(id)) => self.open_result(id),

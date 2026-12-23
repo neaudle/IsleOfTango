@@ -43,6 +43,8 @@ pub fn build(mut commands: Commands, windowless: Res<crate::Windowless>) {
 
 pub fn follow(
     watch: Res<Watch>,
+    time: Res<Time>,
+    mut riding: Local<Option<usize>>,
     view: Res<View>,
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     windowless: Res<crate::Windowless>,
@@ -53,6 +55,7 @@ pub fn follow(
     cam.0.is_active =
         !view.quiet_ui && (broadcast.is_some() || (watch.pip && !watch.broadcast_pip));
     if !cam.0.is_active {
+        *riding = None;
         return;
     }
     // The inset is sized from whatever the main view draws into.
@@ -64,8 +67,9 @@ pub fn follow(
             return;
         }
     };
+    let scene_width = (w as f32 * (1. - view.reading_width)) as u32;
     let size = UVec2::new(
-        (w / 3).max(200).min(w.saturating_sub(24)),
+        (w / 3).max(200).min(scene_width.saturating_sub(24)),
         (h / 3).max(150).min(h.saturating_sub(24)),
     );
     if size.x == 0 || size.y == 0 {
@@ -75,7 +79,7 @@ pub fn follow(
     cam.0.viewport = Some(Viewport {
         physical_position: UVec2::new(
             if broadcast.is_some() {
-                w.saturating_sub(size.x + 12)
+                scene_width.saturating_sub(size.x + 12)
             } else {
                 12
             },
@@ -85,6 +89,7 @@ pub fn follow(
         ..default()
     });
     if let Some(broadcast) = broadcast {
+        *riding = None;
         if !lens_is(&cam.2, crate::scene::OVERHEAD_FOV) {
             *cam.2 = crate::scene::main_projection();
         }
@@ -105,6 +110,15 @@ pub fn follow(
     let s = at.compute_transform().scale.y.max(0.5);
     let head = at.translation() + Vec3::Y * 1.0 * s;
     let back = at.compute_transform().rotation * Vec3::new(0., 0., -1.0);
-    cam.1.translation = head + Vec3::new(back.x * 2.8 * s, 1.1 * s, back.z * 2.8 * s);
-    cam.1.look_at(head, Vec3::Y);
+    let mut target =
+        Transform::from_translation(head + Vec3::new(back.x * 2.8 * s, 1.1 * s, back.z * 2.8 * s));
+    target.look_at(head, Vec3::Y);
+    if *riding == Some(view.selected) && cam.1.translation.distance(target.translation) < 12. * s {
+        let blend = 1. - (-18. * time.delta_secs()).exp();
+        cam.1.translation = cam.1.translation.lerp(target.translation, blend);
+        cam.1.rotation = cam.1.rotation.slerp(target.rotation, blend);
+    } else {
+        *cam.1 = target;
+    }
+    *riding = Some(view.selected);
 }

@@ -24,7 +24,7 @@ mod shot;
 mod thread;
 mod travel_story;
 pub(crate) mod watch_now;
-mod watchlist;
+pub(crate) mod watchlist;
 
 /// Open the same News action used by the Harbor story button.
 pub(crate) fn open_mended_harbor_news(v: &mut View, f: &Frame) -> Option<u64> {
@@ -86,7 +86,7 @@ pub struct Watch {
     /// they change.
     saved: (Vec<usize>, Vec<usize>),
     /// The watchlist is expanded. Collapsed by default.
-    list_open: bool,
+    pub(crate) list_open: bool,
     /// How each bookmark looked when the viewer last saw it.
     seen: LastSeen,
     saved_seen: LastSeen,
@@ -312,7 +312,7 @@ impl Watch {
         });
     }
 
-    fn broadcast_caption(&self, ctx: &egui::Context, feed: &Feed) {
+    fn broadcast_caption(&self, ctx: &egui::Context, feed: &Feed, v: &View) {
         let Some(phase) = self.director.phase() else {
             return;
         };
@@ -323,7 +323,10 @@ impl Watch {
             14.
         };
         egui::Area::new(egui::Id::new("island-broadcast-caption"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, [-12., -bottom])
+            .anchor(
+                egui::Align2::RIGHT_BOTTOM,
+                [-12. - ctx.content_rect().width() * v.reading_width, -bottom],
+            )
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -599,6 +602,7 @@ impl PartialEq for Shown {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PanelContext {
     news: bool,
+    list_open: bool,
     news_filter: Option<news::Section>,
     shown: Option<std::sync::Arc<Shown>>,
     island_life: island_life::Overview,
@@ -612,6 +616,7 @@ impl Watch {
     pub(crate) fn panel_context(&self) -> PanelContext {
         PanelContext {
             news: self.news,
+            list_open: self.list_open,
             news_filter: self.news_filter,
             shown: self.shown.clone(),
             island_life: self.island_life,
@@ -624,6 +629,7 @@ impl Watch {
 
     pub(crate) fn restore_panels(&mut self, context: PanelContext) {
         self.news = context.news;
+        self.list_open = context.list_open;
         self.news_filter = context.news_filter;
         self.shown = context.shown;
         self.island_life = context.island_life;
@@ -966,20 +972,10 @@ pub fn ui(
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
     }
 
-    island_life::window(ctx, &feed, v, &mut watch);
     if v.quiet_ui {
         return Ok(());
     }
-    watchlist::window(ctx, &feed, v, &mut watch);
-    watch.chronicle.window(ctx, &feed, v);
-    if watch.thread_seen != f.total {
-        watch.thread_seen = f.total;
-        if let Some(story) = &mut watch.story_thread {
-            story.update(f.events.iter().chain(&f.lost_story_events));
-        }
-    }
-
-    watch.broadcast_caption(ctx, &feed);
+    watch.broadcast_caption(ctx, &feed, v);
     if !v.atlas
         && let Some(shown) = &watch.shown
         && shown.holds(v)
@@ -987,461 +983,6 @@ pub fn ui(
     {
         travel_story::marker(ctx, *camera, &feed, event, shown.angle);
     }
-    let mut open = watch.news;
-    egui::Window::new("Village news")
-        .open(&mut open)
-        .default_pos([20., 80.])
-        .default_width(380.)
-        .max_height((ctx.content_rect().height() - 32.).max(120.))
-        .show(ctx, |ui| {
-            watch.broadcast_controls(ui, v);
-            ui.horizontal(|ui| {
-                if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected)
-                {
-                    watch.marks.push(v.selected);
-                }
-                if let Some(j) = v.room
-                    && ui.button("★ Bookmark room").clicked()
-                    && !watch.rooms.contains(&j)
-                {
-                    watch.rooms.push(j);
-                }
-            });
-            if v.follow {
-                if v.ferry.is_some() {
-                    ui.strong("Camera locked to the ferry");
-                } else {
-                    ui.strong(format!("Camera locked to {}", d.people[v.selected].name));
-                }
-                if ui.small_button("Release camera lock").clicked() {
-                    v.follow = false;
-                    v.ferry = None;
-                }
-            } else if let Some(room) = v.room.filter(|_| !watch.broadcast_pip) {
-                ui.strong(format!("Camera at {}", d.rooms[room].name));
-                if (watch.auto || watch.broadcast_pip) && ui.small_button("Release place lock").clicked() {
-                    v.room = None;
-                }
-            } else if watch.auto || watch.broadcast_pip {
-                watch.director.news(ui, &feed, !watch.hide_captions);
-                if let Some((id, _)) = watch.director.status()
-                    && ui.small_button("Read this incident").clicked()
-                {
-                    navigation::go(v, &feed, &mut watch,
-                        Destination::Chronicle(crate::chronicle::Page::Event(id)), Source::Scene);
-                }
-            } else {
-                ui.weak("Free camera");
-            }
-            // Forget the choice once the viewer moves the camera elsewhere.
-            if watch.shown.as_ref().is_some_and(|shown| !shown.holds(v)) {
-                watch.shown = None;
-            }
-            if let Some(shown) = watch.shown.clone() {
-                let (title, lines) = shown.lines(d, f);
-                ui.colored_label(egui::Color32::from_rgb(255, 208, 114), title);
-                for line in lines {
-                    ui.weak(line);
-                }
-                if let Some(event) = &shown.event
-                    && let Some((event, angle)) = travel_story::history(ui, d, f, event)
-                {
-                    show_news_story(v, &feed, &mut watch, event, angle);
-                }
-            }
-            let mut drop_person = None;
-            let mut drop_room = None;
-            ui.horizontal_wrapped(|ui| {
-                for &i in &watch.marks {
-                    let name = d.people.get(i).map_or("Unknown resident", |p| &p.name);
-                    if ui.button(format!("★ {name}")).clicked() && i < d.people.len() {
-                        go(v, &feed, i);
-                    }
-                    if ui
-                        .small_button("x")
-                        .on_hover_text("Remove bookmark")
-                        .clicked()
-                    {
-                        drop_person = Some(i);
-                    }
-                }
-                for &j in &watch.rooms {
-                    let name = d.rooms.get(j).map_or("Unknown place", |r| &r.name);
-                    if ui.button(format!("★ {name}")).clicked() {
-                        crate::panel::open_room(v, &feed, j, Some(40.));
-                    }
-                    if ui.small_button("x").clicked() {
-                        drop_room = Some(j);
-                    }
-                }
-            });
-            if let Some(i) = drop_person {
-                watch.marks.retain(|&m| m != i);
-            }
-            if let Some(j) = drop_room {
-                watch.rooms.retain(|&m| m != j);
-            }
-            ui.separator();
-            if watch.hide_log {
-                return;
-            }
-            if ui.small_button("Browse past incidents").clicked() {
-                navigation::go(v, &feed, &mut watch,
-                    Destination::Chronicle(crate::chronicle::Page::Logbook), Source::Scene);
-            }
-            use news::Section;
-            let views = [
-                (None, "All"),
-                (Some(Section::Highlights), "Top stories"),
-                (Some(Section::Arrivals), "Arrivals"),
-                (Some(Section::Local), "Around town"),
-            ];
-            ui.horizontal_wrapped(|ui| {
-                for (filter, name) in views {
-                    ui.selectable_value(&mut watch.news_filter, filter, name);
-                }
-            });
-            let page = views
-                .iter()
-                .position(|(section, _)| *section == watch.news_filter);
-            // Account for the controls above the list and the window bottom.
-            // A screen-relative height alone can put the last row outside the
-            // window, where it is clipped but cannot be scrolled into view.
-            let screen_bottom = ctx.content_rect().bottom() - 16.;
-            let visible_height = (screen_bottom - ui.cursor().top() - 12.).max(0.);
-            let list_height = ui.available_height().min(visible_height).min(520.);
-            let mut scroll = egui::ScrollArea::vertical()
-                .id_salt(("news-feed-section", page))
-                .max_height(list_height)
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
-            if std::mem::take(&mut watch.show_thread_top) {
-                scroll = scroll.vertical_scroll_offset(0.);
-            }
-            scroll.show(ui, |ui| {
-                if let Some(last) = f.lost_story_events.first()
-                    && ui.small_button("Read latest lost & found story").clicked()
-                {
-                    let mut story = thread::StoryThread::new(last);
-                    story.update(f.events.iter().chain(&f.lost_story_events));
-                    watch.story_thread = Some(story);
-                }
-                if let Some(story) = &watch.story_thread {
-                    let mut destination = None;
-                    let close = ui
-                        .horizontal(|ui| {
-                            ui.strong("Story thread");
-                            ui.small_button("Close thread").clicked()
-                        })
-                        .inner;
-                    ui.weak("Recorded events only. Follow a person or revisit where it happened.");
-                    for e in story.steps() {
-                        let j = news::place(e);
-                        ui.label(format!(
-                            "Day {} · {} · {}",
-                            e.time / 1440 + 1,
-                            clock(e.time),
-                            thread::phase(e)
-                        ));
-                        ui.label(thread::sentence(d, e, &f.vessels));
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .link(format!("Follow {}", d.people[e.actor].name))
-                                .clicked()
-                            {
-                                destination = Some(Destination::Follow(e.actor, None));
-                            }
-                            if let Some(peer) = e.peer.filter(|&p| p != e.actor)
-                                && ui.link(format!("Follow {}", d.people[peer].name)).clicked()
-                            {
-                                destination = Some(Destination::Follow(peer, None));
-                            }
-                            if ui.link(format!("Go to {}", d.rooms[j].name)).clicked() {
-                                destination = Some(Destination::Room(j, 40.));
-                            }
-                        });
-                        ui.add_space(4.);
-                    }
-                    if let Some(destination) = destination {
-                        navigation::go(v, &feed, &mut watch, destination, Source::Scene);
-                    }
-                    if close {
-                        watch.story_thread = None;
-                    }
-                    ui.separator();
-                }
-                    if !watch.capture_visit
-                        && let Some(moment) = &f.workshop_news
-                        && matches!(watch.news_filter, None | Some(Section::Highlights))
-                        && (moment.what == "tool-checkout/return"
-                            || !f.events.iter().any(|e| e.id == moment.event))
-                    {
-                        ui.label(format!(
-                            "{}   ·   {}",
-                            story_time(moment.time, f.minute),
-                            d.rooms[moment.room].name
-                        ));
-                        ui.label(
-                            egui::RichText::new(&moment.detail)
-                                .size(15.)
-                                .color(egui::Color32::from_rgb(255, 208, 114)),
-                        );
-                        // Keep the workshop story navigable after the log rolls over.
-                        let older = sim_core::Event {
-                            actor: moment.actor,
-                            peer: moment.peer,
-                            room: moment.room,
-                            time: moment.time,
-                            id: moment.event,
-                            parents: vec![],
-                            links: Vec::new(),
-                            system: String::new(),
-                            kind: String::new(),
-                            outcome: sim_core::Outcome::Fine,
-                            detail: String::new(),
-                            payload: sim_core::Payload::Failure,
-                        };
-                        let event = f.events.iter().find(|e| e.id == moment.event).unwrap_or(&older);
-                        if let Some(angle) = angle_buttons(ui, d, f, event) {
-                            show_news_story(v, &feed, &mut watch, event, angle);
-                        }
-                        ui.separator();
-                    }
-                    let mut incident_shown = false;
-                    if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
-                        incident_shown |= road_story::show(ui, &feed, v, &mut watch);
-                        incident_shown |= power_story::show(ui, &feed, v, &mut watch);
-                        if let Some(miss) = &f.missed_freight {
-                            salt_story::show(ui, &feed, v, &mut watch, miss);
-                            ui.separator();
-                            incident_shown = true;
-                        }
-                    }
-                    let mut previous = None;
-                    // Rows the outage card already tells, under its own steps.
-                    let power = power_story::read(&feed)
-                        .filter(|_| matches!(watch.news_filter, None | Some(Section::Highlights)));
-                    let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
-                        sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
-                            || power.as_ref().is_some_and(|p| p.owns(event))
-                            || (incident_shown && !watch.capture_visit && f.road_beats.owns(event))
-                            || (matches!(watch.news_filter, None | Some(Section::Highlights))
-                                && f.workshop_news.as_ref().is_some_and(|moment| {
-                                    moment.what == "tool-checkout/return" && moment.event == event.id
-                                }))
-                    }).collect();
-                    stories.sort_by_cached_key(|(section, event)| {
-                        let (cue, _) = director::story_subject(&feed, event);
-                        (*section, std::cmp::Reverse(director::rank(cue)))
-                    });
-                    if watch.capture_visit
-                        && let Some(welcome) = f.events.iter().find(|e| pia_return_welcome(d, e))
-                    {
-                        let (invite, _) = news::visit_links(&f.events, welcome);
-                        stories.sort_by_key(|(_, event)| {
-                            if event.id == welcome.id {
-                                0
-                            } else if invite.is_some_and(|invite| event.id == invite.id) {
-                                1
-                            } else {
-                                2
-                            }
-                        });
-                    }
-                    for (section, e) in stories.into_iter().take(40) {
-                        if previous != Some(section) {
-                            if previous.is_some() {
-                                ui.separator();
-                            }
-                            if watch.news_filter.is_none() {
-                                ui.strong(match section {
-                                    Section::Highlights => "Top stories",
-                                    Section::Arrivals => "Recent arrivals",
-                                    Section::Local => "Around town",
-                                });
-                            }
-                            previous = Some(section);
-                        }
-                        let place = news::place(e);
-                        let headline = news::sentence(d, e, &f.vessels);
-                        let mut text = if section == Section::Arrivals {
-                            egui::RichText::new(format!(
-                                "{}   {headline}",
-                                story_time(e.time, f.minute)
-                            ))
-                        } else {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{}   ·   {}",
-                                    story_time(e.time, f.minute),
-                                    d.rooms[place].name
-                                ))
-                                .size(12.),
-                            );
-                            egui::RichText::new(headline)
-                        };
-                        if section == Section::Highlights {
-                            text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
-                        }
-                        if section == Section::Highlights {
-                            if ui.link(text).clicked() {
-                                navigation::go(v, &feed, &mut watch,
-                                    Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
-                                    Source::Scene);
-                            }
-                            if let Some(old) = news::lead_in(&f.events,e) {
-                                ui.weak(format!("Earlier · {}", news::sentence(d, old, &f.vessels)));
-                            }
-                            if let Some(angle) = angle_buttons(ui, d, f, e) {
-                                show_news_story(v, &feed, &mut watch, e, angle);
-                            }
-                            if let Some(origin) = news::favor_origin(&f.events, e)
-                                && let Payload::Exchange { aid: Some(aid), .. } = &origin.payload
-                                && ui.link(crate::why::favor_caption(d, origin, aid.helper)).clicked()
-                            {
-                                navigation::go(v, &feed, &mut watch,
-                                    Destination::Chronicle(crate::chronicle::Page::Event(origin.id)),
-                                    Source::Scene);
-                            }
-                            if let Some((linked, angle)) = visit_link_buttons(ui, d, f, e) {
-                                show_news_story(v, &feed, &mut watch, linked, angle);
-                            }
-                            if let Some(report) = crate::harbor_story::report_of(e, &f.events)
-                                && ui
-                                    .small_button("Harbor story · fault to repair")
-                                    .on_hover_text(
-                                        "Open the Log on this report: the fault that was seen, who was told, and the repair it led to.",
-                                    )
-                                    .clicked()
-                            {
-                                crate::panel::open_harbor_story(v, f, report);
-                            }
-                        } else if ui.link(text).clicked() {
-                            navigation::go(v, &feed, &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
-                                Source::Scene);
-                        }
-                        if let sim_core::Payload::Surge { starts, ends, .. } = e.payload
-                            && let Some(incident) = f
-                                .chronicle
-                                .incidents
-                                .iter()
-                                .rev()
-                                .find(|i| (i.starts, i.ends) == (starts, ends))
-                            && ui.small_button("Whole incident").clicked()
-                        {
-                            navigation::go(
-                                v,
-                                &feed,
-                                &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::Incident(incident.id)),
-                                Source::Scene,
-                            );
-                        }
-                        use crate::chronicle::logbook::Category;
-                        let episode_category = match &e.payload {
-                            sim_core::Payload::Potluck { .. } => Some(Category::Gatherings),
-                            sim_core::Payload::FerryService { .. } => Some(Category::Disruptions),
-                            _ => None,
-                        };
-                        if let Some(category) = episode_category
-                            && let Some(story) = f.logbook().entries(category)
-                                .rev()
-                                .find(|row| row.event == e.id)
-                                .and_then(|row| row.story)
-                            && ui.small_button("Read episode").clicked()
-                        {
-                            navigation::go(
-                                v,
-                                &feed,
-                                &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::LogbookStory(story)),
-                                Source::Scene,
-                            );
-                        }
-                        if e.system == "potluck"
-                            && matches!(
-                                e.kind.as_str(),
-                                "returned favor"
-                                    | "cleared yard"
-                                    | "called on"
-                                    | "asked to co-host"
-                                    | "counter short"
-                            )
-                            && ui.small_button("Trace the supper in the Log").clicked()
-                        {
-                            navigation::go(
-                                v,
-                                &feed,
-                                &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
-                                Source::Scene,
-                            );
-                        }
-                        if let Some(rescue) = news::thanked_rescue(&f.events, e)
-                            && ui
-                                .small_button("The rescue")
-                                .on_hover_text(rescue.detail.as_str())
-                                .clicked()
-                        {
-                            navigation::go(
-                                v,
-                                &feed,
-                                &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::Event(rescue.id)),
-                                Source::Scene,
-                            );
-                        }
-                        if let Some(cup) = news::thanks_returned(&f.events, e)
-                            && ui
-                                .small_button("The bonfire that thanked them")
-                                .on_hover_text(cup.detail.as_str())
-                                .clicked()
-                        {
-                            navigation::go(
-                                v,
-                                &feed,
-                                &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::Event(cup.id)),
-                                Source::Scene,
-                            );
-                        }
-                        if let Some(plate) = news::shared_plate(&f.events, e)
-                            && ui
-                                .small_button("The favourite they shared")
-                                .on_hover_text(plate.detail.as_str())
-                                .clicked()
-                        {
-                            navigation::go(
-                                v,
-                                &feed,
-                                &mut watch,
-                                Destination::Chronicle(crate::chronicle::Page::Event(plate.id)),
-                                Source::Scene,
-                            );
-                        }
-                    if thread::can_open(e)
-                        && ui
-                            .small_button("Read the thread")
-                            .on_hover_text("Pin the events behind this story")
-                            .clicked()
-                    {
-                        let mut story = thread::StoryThread::new(e);
-                        story.update(f.events.iter().chain(&f.lost_story_events));
-                        watch.story_thread = Some(story);
-                        watch.show_thread_top = true;
-                    }
-                        ui.add_space(3.);
-                    }
-                    if previous.is_none() && !incident_shown {
-                        ui.weak(if watch.news_filter.is_some() {
-                            "No recent stories here."
-                        } else {
-                            "All quiet for now."
-                        });
-                    }
-                });
-        });
-    watch.news = open;
     if watch.persist {
         // Pin controls can change the list after the watchlist has drawn.
         watch.refresh_seen(d, f, v);
@@ -1458,6 +999,474 @@ pub fn ui(
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
     }
     Ok(())
+}
+
+pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Watch) {
+    let (d, f) = (&feed.data, &feed.view);
+    if watch.thread_seen != f.total {
+        watch.thread_seen = f.total;
+        if let Some(story) = &mut watch.story_thread {
+            story.update(f.events.iter().chain(&f.lost_story_events));
+        }
+    }
+
+    watch.broadcast_controls(ui, v);
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected) {
+            watch.marks.push(v.selected);
+        }
+        if let Some(j) = v.room
+            && ui.button("★ Bookmark room").clicked()
+            && !watch.rooms.contains(&j)
+        {
+            watch.rooms.push(j);
+        }
+    });
+    if v.follow {
+        if v.ferry.is_some() {
+            ui.strong("Camera locked to the ferry");
+        } else {
+            ui.strong(format!("Camera locked to {}", d.people[v.selected].name));
+        }
+        if ui.small_button("Release camera lock").clicked() {
+            v.follow = false;
+            v.ferry = None;
+        }
+    } else if let Some(room) = v.room.filter(|_| !watch.broadcast_pip) {
+        ui.strong(format!("Camera at {}", d.rooms[room].name));
+        if (watch.auto || watch.broadcast_pip) && ui.small_button("Release place lock").clicked() {
+            v.room = None;
+        }
+    } else if watch.auto || watch.broadcast_pip {
+        watch.director.news(ui, feed, !watch.hide_captions);
+        if let Some((id, _)) = watch.director.status()
+            && ui.small_button("Read this incident").clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(id)),
+                Source::Scene,
+            );
+        }
+    } else {
+        ui.weak("Free camera");
+    }
+    // Forget the choice once the viewer moves the camera elsewhere.
+    if watch.shown.as_ref().is_some_and(|shown| !shown.holds(v)) {
+        watch.shown = None;
+    }
+    if let Some(shown) = watch.shown.clone() {
+        let (title, lines) = shown.lines(d, f);
+        ui.colored_label(egui::Color32::from_rgb(255, 208, 114), title);
+        for line in lines {
+            ui.weak(line);
+        }
+        if let Some(event) = &shown.event
+            && let Some((event, angle)) = travel_story::history(ui, d, f, event)
+        {
+            show_news_story(v, feed, watch, event, angle);
+        }
+    }
+    let mut drop_person = None;
+    let mut drop_room = None;
+    ui.horizontal_wrapped(|ui| {
+        for &i in &watch.marks {
+            let name = d.people.get(i).map_or("Unknown resident", |p| &p.name);
+            if ui.button(format!("★ {name}")).clicked() && i < d.people.len() {
+                go(v, feed, i);
+            }
+            if ui
+                .small_button("x")
+                .on_hover_text("Remove bookmark")
+                .clicked()
+            {
+                drop_person = Some(i);
+            }
+        }
+        for &j in &watch.rooms {
+            let name = d.rooms.get(j).map_or("Unknown place", |r| &r.name);
+            if ui.button(format!("★ {name}")).clicked() {
+                crate::panel::open_room(v, feed, j, Some(40.));
+            }
+            if ui.small_button("x").clicked() {
+                drop_room = Some(j);
+            }
+        }
+    });
+    if let Some(i) = drop_person {
+        watch.marks.retain(|&m| m != i);
+    }
+    if let Some(j) = drop_room {
+        watch.rooms.retain(|&m| m != j);
+    }
+    ui.separator();
+    if watch.hide_log {
+        return;
+    }
+    if ui.small_button("Browse past incidents").clicked() {
+        navigation::go(
+            v,
+            feed,
+            watch,
+            Destination::Chronicle(crate::chronicle::Page::Logbook),
+            Source::Scene,
+        );
+    }
+    use news::Section;
+    let views = [
+        (None, "All"),
+        (Some(Section::Highlights), "Top stories"),
+        (Some(Section::Arrivals), "Arrivals"),
+        (Some(Section::Local), "Around town"),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (filter, name) in views {
+            ui.selectable_value(&mut watch.news_filter, filter, name);
+        }
+    });
+    if std::mem::take(&mut watch.show_thread_top) {
+        ui.scroll_to_cursor(Some(egui::Align::TOP));
+    }
+    if let Some(last) = f.lost_story_events.first()
+        && ui.small_button("Read latest lost & found story").clicked()
+    {
+        let mut story = thread::StoryThread::new(last);
+        story.update(f.events.iter().chain(&f.lost_story_events));
+        watch.story_thread = Some(story);
+    }
+    if let Some(story) = &watch.story_thread {
+        let mut destination = None;
+        let close = ui
+            .horizontal(|ui| {
+                ui.strong("Story thread");
+                ui.small_button("Close thread").clicked()
+            })
+            .inner;
+        ui.weak("Recorded events only. Follow a person or revisit where it happened.");
+        for e in story.steps() {
+            let j = news::place(e);
+            ui.label(format!(
+                "Day {} · {} · {}",
+                e.time / 1440 + 1,
+                clock(e.time),
+                thread::phase(e)
+            ));
+            ui.label(thread::sentence(d, e, &f.vessels));
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .link(format!("Follow {}", d.people[e.actor].name))
+                    .clicked()
+                {
+                    destination = Some(Destination::Follow(e.actor, None));
+                }
+                if let Some(peer) = e.peer.filter(|&p| p != e.actor)
+                    && ui.link(format!("Follow {}", d.people[peer].name)).clicked()
+                {
+                    destination = Some(Destination::Follow(peer, None));
+                }
+                if ui.link(format!("Go to {}", d.rooms[j].name)).clicked() {
+                    destination = Some(Destination::Room(j, 40.));
+                }
+            });
+            ui.add_space(4.);
+        }
+        if let Some(destination) = destination {
+            navigation::go(v, feed, watch, destination, Source::Scene);
+        }
+        if close {
+            watch.story_thread = None;
+        }
+        ui.separator();
+    }
+    if !watch.capture_visit
+        && let Some(moment) = &f.workshop_news
+        && matches!(watch.news_filter, None | Some(Section::Highlights))
+        && (moment.what == "tool-checkout/return" || !f.events.iter().any(|e| e.id == moment.event))
+    {
+        ui.label(format!(
+            "{}   ·   {}",
+            story_time(moment.time, f.minute),
+            d.rooms[moment.room].name
+        ));
+        ui.label(
+            egui::RichText::new(&moment.detail)
+                .size(15.)
+                .color(egui::Color32::from_rgb(255, 208, 114)),
+        );
+        // Keep the workshop story navigable after the log rolls over.
+        let older = sim_core::Event {
+            actor: moment.actor,
+            peer: moment.peer,
+            room: moment.room,
+            time: moment.time,
+            id: moment.event,
+            parents: vec![],
+            links: Vec::new(),
+            system: String::new(),
+            kind: String::new(),
+            outcome: sim_core::Outcome::Fine,
+            detail: String::new(),
+            payload: sim_core::Payload::Failure,
+        };
+        let event = f
+            .events
+            .iter()
+            .find(|e| e.id == moment.event)
+            .unwrap_or(&older);
+        if let Some(angle) = angle_buttons(ui, d, f, event) {
+            show_news_story(v, feed, watch, event, angle);
+        }
+        ui.separator();
+    }
+    let mut incident_shown = false;
+    if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
+        incident_shown |= road_story::show(ui, feed, v, watch);
+        incident_shown |= power_story::show(ui, feed, v, watch);
+        if let Some(miss) = &f.missed_freight {
+            salt_story::show(ui, feed, v, watch, miss);
+            ui.separator();
+            incident_shown = true;
+        }
+    }
+    let mut previous = None;
+    // Rows the outage card already tells, under its own steps.
+    let power = power_story::read(feed)
+        .filter(|_| matches!(watch.news_filter, None | Some(Section::Highlights)));
+    let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
+        sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
+            || power.as_ref().is_some_and(|p| p.owns(event))
+            || (incident_shown && !watch.capture_visit && f.road_beats.owns(event))
+            || (matches!(watch.news_filter, None | Some(Section::Highlights))
+                && f.workshop_news.as_ref().is_some_and(|moment| {
+                    moment.what == "tool-checkout/return" && moment.event == event.id
+                }))
+    })
+    .collect();
+    stories.sort_by_cached_key(|(section, event)| {
+        let (cue, _) = director::story_subject(feed, event);
+        (*section, std::cmp::Reverse(director::rank(cue)))
+    });
+    if watch.capture_visit
+        && let Some(welcome) = f.events.iter().find(|e| pia_return_welcome(d, e))
+    {
+        let (invite, _) = news::visit_links(&f.events, welcome);
+        stories.sort_by_key(|(_, event)| {
+            if event.id == welcome.id {
+                0
+            } else if invite.is_some_and(|invite| event.id == invite.id) {
+                1
+            } else {
+                2
+            }
+        });
+    }
+    for (section, e) in stories.into_iter().take(40) {
+        if previous != Some(section) {
+            if previous.is_some() {
+                ui.separator();
+            }
+            if watch.news_filter.is_none() {
+                ui.strong(match section {
+                    Section::Highlights => "Top stories",
+                    Section::Arrivals => "Recent arrivals",
+                    Section::Local => "Around town",
+                });
+            }
+            previous = Some(section);
+        }
+        let place = news::place(e);
+        let headline = news::sentence(d, e, &f.vessels);
+        let mut text = if section == Section::Arrivals {
+            egui::RichText::new(format!("{}   {headline}", story_time(e.time, f.minute)))
+        } else {
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}   ·   {}",
+                    story_time(e.time, f.minute),
+                    d.rooms[place].name
+                ))
+                .size(12.),
+            );
+            egui::RichText::new(headline)
+        };
+        if section == Section::Highlights {
+            text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
+        }
+        if section == Section::Highlights {
+            if ui.link(text).clicked() {
+                navigation::go(
+                    v,
+                    feed,
+                    watch,
+                    Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
+                    Source::Scene,
+                );
+            }
+            if let Some(old) = news::lead_in(&f.events, e) {
+                ui.weak(format!("Earlier · {}", news::sentence(d, old, &f.vessels)));
+            }
+            if let Some(angle) = angle_buttons(ui, d, f, e) {
+                show_news_story(v, feed, watch, e, angle);
+            }
+            if let Some(origin) = news::favor_origin(&f.events, e)
+                && let Payload::Exchange { aid: Some(aid), .. } = &origin.payload
+                && ui
+                    .link(crate::why::favor_caption(d, origin, aid.helper))
+                    .clicked()
+            {
+                navigation::go(
+                    v,
+                    feed,
+                    watch,
+                    Destination::Chronicle(crate::chronicle::Page::Event(origin.id)),
+                    Source::Scene,
+                );
+            }
+            if let Some((linked, angle)) = visit_link_buttons(ui, d, f, e) {
+                show_news_story(v, feed, watch, linked, angle);
+            }
+            if let Some(report) = crate::harbor_story::report_of(e, &f.events)
+                                && ui
+                                    .small_button("Harbor story · fault to repair")
+                                    .on_hover_text(
+                                        "Open the Log on this report: the fault that was seen, who was told, and the repair it led to.",
+                                    )
+                                    .clicked()
+                            {
+                                crate::panel::open_harbor_story(v, f, report);
+                            }
+        } else if ui.link(text).clicked() {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
+                Source::Scene,
+            );
+        }
+        if let sim_core::Payload::Surge { starts, ends, .. } = e.payload
+            && let Some(incident) = f
+                .chronicle
+                .incidents
+                .iter()
+                .rev()
+                .find(|i| (i.starts, i.ends) == (starts, ends))
+            && ui.small_button("Whole incident").clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Incident(incident.id)),
+                Source::Scene,
+            );
+        }
+        use crate::chronicle::logbook::Category;
+        let episode_category = match &e.payload {
+            sim_core::Payload::Potluck { .. } => Some(Category::Gatherings),
+            sim_core::Payload::FerryService { .. } => Some(Category::Disruptions),
+            _ => None,
+        };
+        if let Some(category) = episode_category
+            && let Some(story) = f
+                .logbook()
+                .entries(category)
+                .rev()
+                .find(|row| row.event == e.id)
+                .and_then(|row| row.story)
+            && ui.small_button("Read episode").clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::LogbookStory(story)),
+                Source::Scene,
+            );
+        }
+        if e.system == "potluck"
+            && matches!(
+                e.kind.as_str(),
+                "returned favor"
+                    | "cleared yard"
+                    | "called on"
+                    | "asked to co-host"
+                    | "counter short"
+            )
+            && ui.small_button("Trace the supper in the Log").clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
+                Source::Scene,
+            );
+        }
+        if let Some(rescue) = news::thanked_rescue(&f.events, e)
+            && ui
+                .small_button("The rescue")
+                .on_hover_text(rescue.detail.as_str())
+                .clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(rescue.id)),
+                Source::Scene,
+            );
+        }
+        if let Some(cup) = news::thanks_returned(&f.events, e)
+            && ui
+                .small_button("The bonfire that thanked them")
+                .on_hover_text(cup.detail.as_str())
+                .clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(cup.id)),
+                Source::Scene,
+            );
+        }
+        if let Some(plate) = news::shared_plate(&f.events, e)
+            && ui
+                .small_button("The favourite they shared")
+                .on_hover_text(plate.detail.as_str())
+                .clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(plate.id)),
+                Source::Scene,
+            );
+        }
+        if thread::can_open(e)
+            && ui
+                .small_button("Read the thread")
+                .on_hover_text("Pin the events behind this story")
+                .clicked()
+        {
+            let mut story = thread::StoryThread::new(e);
+            story.update(f.events.iter().chain(&f.lost_story_events));
+            watch.story_thread = Some(story);
+            watch.show_thread_top = true;
+        }
+        ui.add_space(3.);
+    }
+    if previous.is_none() && !incident_shown {
+        ui.weak(if watch.news_filter.is_some() {
+            "No recent stories here."
+        } else {
+            "All quiet for now."
+        });
+    }
 }
 
 #[cfg(test)]

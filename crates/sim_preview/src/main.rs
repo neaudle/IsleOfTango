@@ -88,6 +88,7 @@ use sim_core::Act;
 use speed_keys::{SPEED_KEYS, speed_for_key};
 #[derive(Resource)]
 struct View {
+    reading_width: f32,
     aim: Vec3,
     focus: Vec3,
     zoom: f32,
@@ -134,6 +135,7 @@ impl Default for View {
     fn default() -> Self {
         let aim = Vec3::new(86., 0., 347.);
         Self {
+            reading_width: 0.,
             aim,
             focus: aim,
             zoom: 316.,
@@ -2413,8 +2415,7 @@ fn capture(
             if args.iter().any(|s| s == "--news-local") {
                 watch.show_local_news();
             }
-            // `--watchlist` pins two residents and a busy room and opens the
-            // watchlist, to show it beside News without taking the camera.
+            // Keep News selected and include sample bookmarks in its controls.
             if args.iter().any(|s| s == "--watchlist") && !watch.pin_sample(&feed) {
                 eprintln!("--watchlist found nothing to pin");
                 exit.write(AppExit::error());

@@ -207,6 +207,7 @@ pub(super) fn inspect_bar(
             .on_hover_text("What is happening on the island now");
         ui.toggle_value(&mut watch.chronicle.open, "Chronicle")
             .on_hover_text("The island's history by season, week and day");
+        ui.toggle_value(&mut watch.list_open, "Watchlist");
         ui.toggle_value(&mut watch.pip, "Follow view")
             .on_hover_text("A small camera that stays on the selected resident");
 

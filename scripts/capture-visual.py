@@ -125,7 +125,7 @@ SCENES = {
     "harbor-story-log": (42, 0, ["--capture-harbor-story", "log"], "harbor-story.png"),
     "harbor-story-fault": (42, 0, ["--capture-harbor-story", "fault"], "harbor-story.png"),
     "news-follow-max": (42, 5100, ["--capture-news", "--news-max"], "news.png"),
-    # News at Max with two residents and a room pinned in the open watchlist.
+    # News at Max with two residents and a room bookmarked.
     "news-watchlist-max": (42, 5100, ["--capture-news", "--news-max", "--watchlist"], "news.png"),
     # Seed 42's first shared favor (about 08:01): live, then after it ends.
     "news-now": (42, 490, ["--capture-news", "--news-show", "now"], "news.png"),
@@ -150,6 +150,9 @@ SCENES = {
     "chronicle-day": (42, 12000, ["--capture-chronicle", "--chronicle-day"], "chronicle.png"),
     "chronicle-max": (42, 12000, ["--capture-chronicle", "--chronicle-max"], "chronicle.png"),
     "chronicle-week": (42, 12000, ["--capture-chronicle", "--chronicle-week"], "chronicle.png"),
+    "chronicle-max-narrow": (
+        42, 12000, ["--capture-chronicle", "--chronicle-max", "--window-size", "720", "540"], "chronicle.png"
+    ),
     "chronicle-week-max": (42, 12000, ["--capture-chronicle", "--chronicle-week", "--chronicle-max"], "chronicle.png"),
     "chronicle-day-max": (42, 12000, ["--capture-chronicle", "--chronicle-day", "--chronicle-max", "--chronicle-with-news"], "chronicle.png"),
     "chronicle-people-village": (42, 43200, ["--capture-chronicle", "--chronicle-people", "village"], "chronicle.png"),

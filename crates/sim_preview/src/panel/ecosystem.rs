@@ -4,7 +4,7 @@ use crate::bridge::crossings;
 use crate::navigation::{self, Destination, Source};
 
 pub(super) fn window(
-    ctx: &egui::Context,
+    ui: &mut egui::Ui,
     v: &mut View,
     feed: &Feed,
     watch: &mut observer::Watch,
@@ -28,6 +28,7 @@ pub(super) fn window(
     } else {
         None
     };
+    let ctx = ui.ctx().clone();
     let layers_key = egui::Id::new("island chart layers");
     let mut layers = ctx
         .data(|data| data.get_temp::<Layers>(layers_key))
@@ -43,184 +44,180 @@ pub(super) fn window(
                 && d.district(room.parent) != d.district(*id)
         })
         .collect();
-    egui::Window::new("Island overview")
-        .anchor(egui::Align2::RIGHT_TOP, [-10., 65.])
-        .default_width(280.)
-        .max_width(330.)
-        .resizable(false)
-        .vscroll(true)
-        .max_height((ctx.content_rect().height() - 100.).max(180.))
-        .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut layers.places, "Places");
-                ui.checkbox(&mut layers.trails, "Land trails");
-                ui.checkbox(&mut layers.transit, "Ferry & air");
-                ui.checkbox(&mut layers.ecology, "Ecology & weather");
-                ui.checkbox(&mut layers.power, "Reach power");
-            });
-            ui.horizontal_wrapped(|ui| {
-                if let Some((name, _)) = &subject {
-                    ui.colored_label(GOLD, format!("○ {name}"));
-                }
-                if layers.places {
-                    ui.colored_label(MINT, "● Settlement");
-                    ui.colored_label(GOLD, "■ Building");
-                }
-                if layers.trails {
-                    ui.colored_label(TRAIL, "Land trail");
-                    if !d.crossings().is_empty() {
-                        ui.colored_label(UNWORN, "┄ Unworn open ground");
-                        ui.colored_label(FAINT, "Faint path");
-                        ui.colored_label(DESIRE, "Desire path");
-                    }
-                }
-                if layers.transit {
-                    ui.colored_label(BLUE, "Ferry lane");
-                    ui.colored_label(CLOSED, "Suspended departures");
-                    ui.colored_label(GOLD, "● Live ferry");
-                    ui.colored_label(AIR, "– – Active survey flight");
-                }
-                if layers.ecology {
-                    ui.colored_label(blue, "Streams & pools");
-                    ui.colored_label(MINT, "○ Wildlife habitat");
-                    ui.label("• Landmark");
-                }
-            });
-            if layers.transit {
-                for &(id, room) in &ferries {
-                    let (tint, status) = departure_status(d, &feed.view, id);
-                    let trips = feed.fleet.live.values().filter(|s| s.id.service == id);
-                    let aboard: usize = trips.clone().map(|s| s.riders.len()).sum();
-                    ui.colored_label(
-                        tint,
-                        format!(
-                            "{} ↔ {} · {status} · {aboard} crossing now",
-                            d.settlements[d.district(room.parent)].name,
-                            d.settlements[d.district(id)].name
-                        ),
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        for endpoint in [room.parent, id] {
-                            let town = &d.settlements[d.district(endpoint)].name;
-                            if ui.link(format!("{town} landing")).clicked() {
-                                landing_jump = Some(endpoint);
-                            }
-                        }
-                    });
-                    observations::ferry(ui, feed, id, aboard);
-                    if room.key == "bay-ferry" {
-                        ferry_service(ui, feed, id);
-                        story_jump = crossing_story(ui, &feed.view);
-                    }
-                    for s in trips {
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .add_enabled(
-                                    !s.riders.is_empty(),
-                                    egui::Button::new(format!(
-                                        "Follow {} ferry",
-                                        time_of_day(s.id.start)
-                                    ))
-                                    .small(),
-                                )
-                                .clicked()
-                            {
-                                boat = Some(s);
-                            }
-                            for &resident in &s.riders {
-                                let name = &d.people[resident].name;
-                                let destination = &d.settlements[d.district(s.id.to)].name;
-                                if ui
-                                    .link(format!("{name} to {destination}"))
-                                    .on_hover_text("Follow this passenger")
-                                    .clicked()
-                                {
-                                    follow_resident = Some(resident);
-                                }
-                            }
-                        });
-                    }
-                }
-                if let Some((pilot, _)) = feed.view.bay_gangway_survey
-                    && ui
-                        .link(format!(
-                            "Follow {} on the gangway survey",
-                            d.people[pilot].name
-                        ))
-                        .clicked()
-                {
-                    follow_resident = Some(pilot);
-                }
-            }
-            if layers.trails
-                && let Some(resident) = open_ground(ui, feed, &mut landing_jump)
-            {
-                follow_resident = Some(resident);
+    let mut map_rect = ctx.available_rect();
+    map_rect.max.x = ui.max_rect().left();
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut layers.places, "Places");
+            ui.checkbox(&mut layers.trails, "Land trails");
+            ui.checkbox(&mut layers.transit, "Ferry & air");
+            ui.checkbox(&mut layers.ecology, "Ecology & weather");
+            ui.checkbox(&mut layers.power, "Reach power");
+        });
+        ui.horizontal_wrapped(|ui| {
+            if let Some((name, _)) = &subject {
+                ui.colored_label(GOLD, format!("○ {name}"));
             }
             if layers.places {
-                ui.collapsing("Visit a settlement or building", |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (id, town) in d.settlements.iter().enumerate() {
-                            if ui.link(&town.name).clicked() {
-                                town_jump = Some(id);
-                            }
+                ui.colored_label(MINT, "● Settlement");
+                ui.colored_label(GOLD, "■ Building");
+            }
+            if layers.trails {
+                ui.colored_label(TRAIL, "Land trail");
+                if !d.crossings().is_empty() {
+                    ui.colored_label(UNWORN, "┄ Unworn open ground");
+                    ui.colored_label(FAINT, "Faint path");
+                    ui.colored_label(DESIRE, "Desire path");
+                }
+            }
+            if layers.transit {
+                ui.colored_label(BLUE, "Ferry lane");
+                ui.colored_label(CLOSED, "Suspended departures");
+                ui.colored_label(GOLD, "● Live ferry");
+                ui.colored_label(AIR, "– – Active survey flight");
+            }
+            if layers.ecology {
+                ui.colored_label(blue, "Streams & pools");
+                ui.colored_label(MINT, "○ Wildlife habitat");
+                ui.label("• Landmark");
+            }
+        });
+        if layers.transit {
+            for &(id, room) in &ferries {
+                let (tint, status) = departure_status(d, &feed.view, id);
+                let trips = feed.fleet.live.values().filter(|s| s.id.service == id);
+                let aboard: usize = trips.clone().map(|s| s.riders.len()).sum();
+                ui.colored_label(
+                    tint,
+                    format!(
+                        "{} ↔ {} · {status} · {aboard} crossing now",
+                        d.settlements[d.district(room.parent)].name,
+                        d.settlements[d.district(id)].name
+                    ),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for endpoint in [room.parent, id] {
+                        let town = &d.settlements[d.district(endpoint)].name;
+                        if ui.link(format!("{town} landing")).clicked() {
+                            landing_jump = Some(endpoint);
                         }
-                        for id in place_names(feed) {
-                            let room = &d.rooms[id];
-                            if ui.link(&room.name).clicked() {
-                                landing_jump = Some(id);
+                    }
+                });
+                observations::ferry(ui, feed, id, aboard);
+                if room.key == "bay-ferry" {
+                    ferry_service(ui, feed, id);
+                    story_jump = crossing_story(ui, &feed.view);
+                }
+                for s in trips {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(
+                                !s.riders.is_empty(),
+                                egui::Button::new(format!(
+                                    "Follow {} ferry",
+                                    time_of_day(s.id.start)
+                                ))
+                                .small(),
+                            )
+                            .clicked()
+                        {
+                            boat = Some(s);
+                        }
+                        for &resident in &s.riders {
+                            let name = &d.people[resident].name;
+                            let destination = &d.settlements[d.district(s.id.to)].name;
+                            if ui
+                                .link(format!("{name} to {destination}"))
+                                .on_hover_text("Follow this passenger")
+                                .clicked()
+                            {
+                                follow_resident = Some(resident);
                             }
                         }
                     });
+                }
+            }
+            if let Some((pilot, _)) = feed.view.bay_gangway_survey
+                && ui
+                    .link(format!(
+                        "Follow {} on the gangway survey",
+                        d.people[pilot].name
+                    ))
+                    .clicked()
+            {
+                follow_resident = Some(pilot);
+            }
+        }
+        if layers.trails
+            && let Some(resident) = open_ground(ui, feed, &mut landing_jump)
+        {
+            follow_resident = Some(resident);
+        }
+        if layers.places {
+            ui.collapsing("Visit a settlement or building", |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (id, town) in d.settlements.iter().enumerate() {
+                        if ui.link(&town.name).clicked() {
+                            town_jump = Some(id);
+                        }
+                    }
+                    for id in place_names(feed) {
+                        let room = &d.rooms[id];
+                        if ui.link(&room.name).clicked() {
+                            landing_jump = Some(id);
+                        }
+                    }
                 });
-                if let Some(counter) = feed.view.salt_counter {
-                    if ui.link(salt_status(d, &feed.view, counter)).clicked() {
-                        landing_jump = Some(counter.room);
-                    }
+            });
+            if let Some(counter) = feed.view.salt_counter {
+                if ui.link(salt_status(d, &feed.view, counter)).clicked() {
+                    landing_jump = Some(counter.room);
+                }
+            } else {
+                ui.weak("Salt counter stock unknown");
+            }
+        }
+        if layers.power {
+            for &(id, tint) in &feeders {
+                let room = &d.rooms[id];
+                let service = feed.view.reach_power.room_service(&room.key).label();
+                let reading = if room.key == sim_core::power::CAFE {
+                    let (supply, cold) = feed.view.reach_power.cold_store(true);
+                    let temperature = if cold { "cold" } else { "warm" };
+                    format!(
+                        "{} · {service} · cold store {temperature} · {supply}",
+                        room.name
+                    )
                 } else {
-                    ui.weak("Salt counter stock unknown");
+                    format!("{} · {service}", room.name)
+                };
+                if ui.link(egui::RichText::new(reading).color(tint)).clicked() {
+                    landing_jump = Some(id);
                 }
+                observations::power(ui, feed, id);
             }
-            if layers.power {
-                for &(id, tint) in &feeders {
-                    let room = &d.rooms[id];
-                    let service = feed.view.reach_power.room_service(&room.key).label();
-                    let reading = if room.key == sim_core::power::CAFE {
-                        let (supply, cold) = feed.view.reach_power.cold_store(true);
-                        let temperature = if cold { "cold" } else { "warm" };
-                        format!(
-                            "{} · {service} · cold store {temperature} · {supply}",
-                            room.name
-                        )
-                    } else {
-                        format!("{} · {service}", room.name)
-                    };
-                    if ui.link(egui::RichText::new(reading).color(tint)).clicked() {
-                        landing_jump = Some(id);
-                    }
-                    observations::power(ui, feed, id);
-                }
-                if let Some(story) = observer::power_story::read(feed)
-                    && ui.link("Trace the Workshop outage and repair").clicked()
-                {
-                    story_jump = Some(crate::chronicle::Page::Event(story.latest().id));
-                }
+            if let Some(story) = observer::power_story::read(feed)
+                && ui.link("Trace the Workshop outage and repair").clicked()
+            {
+                story_jump = Some(crate::chronicle::Page::Event(story.latest().id));
             }
-            if layers.ecology {
-                landing_jump = ecology(ui, feed).or(landing_jump);
-            }
-        });
+        }
+        if layers.ecology {
+            landing_jump = ecology(ui, feed).or(landing_jump);
+        }
+    });
     ctx.data_mut(|data| data.insert_temp(layers_key, layers));
     let p = ctx
         .layer_painter(egui::LayerId::background())
-        .with_clip_rect(ctx.available_rect());
+        .with_clip_rect(map_rect);
     let xy = |x: f64, z: f64| {
         let height = crate::terrain::surface(&feed.ground, x, z).max(0.) as f32;
         project(Vec3::new(x as f32, height, z as f32))
     };
     let hover = (!ctx.is_pointer_over_area())
         .then(|| ctx.pointer_hover_pos())
-        .flatten();
+        .flatten()
+        .filter(|point| map_rect.contains(*point));
     let clicked = hover.filter(|_| ctx.input(|i| i.pointer.primary_clicked()));
     let drainage = &feed.view.drainage;
     let mut place_targets = Vec::new();

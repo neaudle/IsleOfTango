@@ -377,7 +377,7 @@ impl Watch {
             .collect()
     }
 
-    /// Capture aid: open the watchlist and pin two awake residents in
+    /// Capture aid: pin two awake residents in
     /// different places and the busiest room neither of them is in.
     pub fn pin_sample(&mut self, feed: &Feed) -> bool {
         let (d, f) = (&feed.data, &feed.view);
@@ -395,7 +395,6 @@ impl Watch {
             .max_by_key(|&j| (occupants(d, f, j).len(), std::cmp::Reverse(j)));
         self.marks = vec![a, b];
         self.rooms = busiest.into_iter().collect();
-        self.list_open = true;
         !self.rooms.is_empty()
     }
 
@@ -417,115 +416,86 @@ fn subject(v: &View) -> Option<Target> {
     })
 }
 
-pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut Watch) {
+pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Watch) {
     let (d, f) = (&feed.data, &feed.view);
     watch.refresh_seen(d, f, v);
     let rows = watch.rows(d, f, v);
     if rows.is_empty() {
-        return;
+        ui.weak("No bookmarks yet. Bookmark a resident or place from News or Inspector.");
     }
     let fresh = rows.iter().filter(|r| r.fresh).count();
     let mut chosen = None;
     let mut drop = None;
     let mut add = None;
-    egui::Window::new("Watchlist")
-        .id(egui::Id::new("watchlist"))
-        .title_bar(false)
-        .resizable(false)
-        .default_pos([410., 80.])
-        .default_width(300.)
-        .show(ctx, |ui| {
-            ui.set_max_width(320.);
-            let arrow = if watch.list_open { "⏷" } else { "⏵" };
-            let mut header = format!("{arrow} ★ Watchlist · {}", rows.len());
-            if fresh > 0 {
-                header += &format!(" · {fresh} changed");
-            }
-            let mut text = egui::RichText::new(header).strong();
-            if fresh > 0 {
-                text = text.color(egui::Color32::from_rgb(255, 208, 114));
-            }
-            if ui
-                .add(egui::Button::new(text).frame(false))
-                .on_hover_text("Your bookmarks, with what changed since you last looked")
+    ui.strong(format!("{} bookmarks · {fresh} changed", rows.len()));
+    ui.weak("Click a name to inspect. The camera stays put.");
+    for r in &rows {
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            let dot = if r.fresh { "●" } else { "○" };
+            let colour = if r.fresh {
+                egui::Color32::from_rgb(255, 208, 114)
+            } else {
+                ui.visuals().weak_text_color()
+            };
+            ui.colored_label(colour, dot);
+            let label = egui::RichText::new(&r.name).strong();
+            if r.missing {
+                ui.label(label);
+            } else if ui
+                .link(label)
+                .on_hover_text("Inspect without moving the camera")
                 .clicked()
             {
-                watch.list_open = !watch.list_open;
+                chosen = Some((r.pin, finder::Action::Inspect));
             }
-            if !watch.list_open {
-                return;
+            ui.label(&r.now);
+        });
+        ui.horizontal_wrapped(|ui| {
+            let mut change = egui::RichText::new(&r.change).size(12.);
+            if r.fresh {
+                change = change.color(egui::Color32::from_rgb(255, 208, 114));
+            } else {
+                change = change.weak();
             }
-            ui.weak("Click a name to inspect. The camera stays put.");
-            for r in &rows {
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    let dot = if r.fresh { "●" } else { "○" };
-                    let colour = if r.fresh {
-                        egui::Color32::from_rgb(255, 208, 114)
-                    } else {
-                        ui.visuals().weak_text_color()
-                    };
-                    ui.colored_label(colour, dot);
-                    let label = egui::RichText::new(&r.name).strong();
-                    if r.missing {
-                        ui.label(label);
-                    } else if ui
-                        .link(label)
-                        .on_hover_text("Inspect without moving the camera")
-                        .clicked()
-                    {
-                        chosen = Some((r.pin, finder::Action::Inspect));
-                    }
-                    ui.label(&r.now);
-                });
-                ui.horizontal(|ui| {
-                    let mut change = egui::RichText::new(&r.change).size(12.);
-                    if r.fresh {
-                        change = change.color(egui::Color32::from_rgb(255, 208, 114));
-                    } else {
-                        change = change.weak();
-                    }
-                    ui.add(egui::Label::new(change).truncate())
-                        .on_hover_text(&r.change);
-                });
-                ui.horizontal(|ui| {
-                    if !r.missing {
-                        let (label, action, hover) = match r.pin {
-                            Target::Resident(_) => (
-                                "Follow",
-                                finder::Action::Follow,
-                                "Lock the camera to this resident",
-                            ),
-                            Target::Place(_) => {
-                                ("Go", finder::Action::Locate, "Move the camera here")
-                            }
-                        };
-                        if ui.small_button(label).on_hover_text(hover).clicked() {
-                            chosen = Some((r.pin, action));
-                        }
-                    }
-                    if ui
-                        .small_button("Remove")
-                        .on_hover_text("Remove bookmark")
-                        .clicked()
-                    {
-                        drop = Some(r.pin);
-                    }
-                });
-            }
-            if let Some(pin) = subject(v).filter(|p| !watch.pins().contains(p)) {
-                let name = match pin {
-                    Target::Resident(i) => d.people.get(i).map(|p| p.name.as_str()),
-                    Target::Place(j) => d.rooms.get(j).map(|r| r.name.as_str()),
+            ui.add(egui::Label::new(change).truncate())
+                .on_hover_text(&r.change);
+        });
+        ui.horizontal_wrapped(|ui| {
+            if !r.missing {
+                let (label, action, hover) = match r.pin {
+                    Target::Resident(_) => (
+                        "Follow",
+                        finder::Action::Follow,
+                        "Lock the camera to this resident",
+                    ),
+                    Target::Place(_) => ("Go", finder::Action::Locate, "Move the camera here"),
                 };
-                if let Some(name) = name {
-                    ui.separator();
-                    if ui.small_button(format!("★ Watch {name}")).clicked() {
-                        add = Some(pin);
-                    }
+                if ui.small_button(label).on_hover_text(hover).clicked() {
+                    chosen = Some((r.pin, action));
                 }
             }
+            if ui
+                .small_button("Remove")
+                .on_hover_text("Remove bookmark")
+                .clicked()
+            {
+                drop = Some(r.pin);
+            }
         });
+    }
+    if let Some(pin) = subject(v).filter(|p| !watch.pins().contains(p)) {
+        let name = match pin {
+            Target::Resident(i) => d.people.get(i).map(|p| p.name.as_str()),
+            Target::Place(j) => d.rooms.get(j).map(|r| r.name.as_str()),
+        };
+        if let Some(name) = name {
+            ui.separator();
+            if ui.small_button(format!("★ Watch {name}")).clicked() {
+                add = Some(pin);
+            }
+        }
+    }
     match drop {
         Some(Target::Resident(i)) => watch.marks.retain(|&m| m != i),
         Some(Target::Place(j)) => watch.rooms.retain(|&m| m != j),

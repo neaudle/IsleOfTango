@@ -1,6 +1,7 @@
 mod ecosystem;
 mod map_labels;
 pub(crate) mod observations;
+mod reading;
 mod toolbar;
 
 use super::*;
@@ -1492,7 +1493,7 @@ fn watch_strip(
 
 pub fn panel(
     mut contexts: EguiContexts,
-    feed: Res<Feed>,
+    mut feed: ResMut<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     mut feedback: ResMut<feedback::Feedback>,
@@ -1501,6 +1502,7 @@ pub fn panel(
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
     mut styled: Local<bool>,
+    mut reading: Local<reading::Dock>,
     mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -1525,8 +1527,6 @@ pub fn panel(
         });
     }
     let v = &mut *view;
-    let d = &feed.data;
-    let f = &feed.view;
     let (cam, transform) = *camera;
     let project = |x: Vec3| {
         cam.world_to_viewport(transform, x)
@@ -1568,7 +1568,7 @@ pub fn panel(
         free_camera_hint(ctx, &feed, &mut flight);
     }
     if v.history {
-        remember_supply_story(v, &f.events);
+        remember_supply_story(v, &feed.view.events);
     }
     if v.quiet_ui {
         let (headline, story_subject) = watch.compact_story(&feed, v);
@@ -1580,17 +1580,11 @@ pub fn panel(
             v,
             &feed,
         );
-    } else {
-        if v.history {
-            events(ctx, v, &feed)
-        }
-        if v.inspect && !v.atlas {
-            inspect(ctx, v, &feed, &mut watch)
-        }
     }
+    let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), project);
     finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
-    let overview_click =
-        v.atlas && ecosystem::window(ctx, v, &feed, &mut watch, arrivals.as_deref(), project);
+    let d = &feed.data;
+    let f = &feed.view;
     v.pointer = ctx.is_pointer_over_area();
     v.keyboard = ctx.wants_keyboard_input();
     let click = ctx.input(|i| {
@@ -3365,19 +3359,19 @@ fn watch_toggle(ui: &mut egui::Ui, watch: &mut observer::Watch, pin: finder::Tar
     }
 }
 
-fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    let ctx = ui.ctx().clone();
     let d = &feed.data;
     let f = &feed.view;
-    egui::SidePanel::right("detail").default_width(320.).min_width(300.).show(ctx,|ui|{
-ui.horizontal(|ui| {
-    ui.heading("Inspect");
     finder::button(ui, v);
-    if ui.button("Close").clicked() {
-        v.inspect = false;
-        if v.peek.take().is_some() { let _ = feed.input.try_send(Cmd::Select(v.selected)); }
-    }
-});
-egui::ScrollArea::vertical().show(ui,|ui|{
+    let ferry = v.ferry.map(|id| (id.service, id.from, id.to, id.start));
+    let subject = (
+        v.peek
+            .or_else(|| v.room.map(finder::Target::Place))
+            .unwrap_or(finder::Target::Resident(v.selected)),
+        ferry.filter(|_| v.peek.is_none()),
+    );
+    egui::ScrollArea::vertical().id_salt(subject).show(ui,|ui|{
 if v.peek.is_none() && let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
 if v.peek.is_some() { ui.weak("Inspecting without moving the camera"); }
 let room = match v.peek {
@@ -4127,7 +4121,7 @@ ui.collapsing("Recent events", |ui| {
         ui.weak("No recent events for this resident.");
     }
 });
-});});
+});
 }
 
 impl View {
@@ -4353,192 +4347,200 @@ fn harbor_story_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, report: u64) 
     }
 }
 
-fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+fn events(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
-    egui::TopBottomPanel::bottom("events")
-        .resizable(true)
-        .default_height(if v.story_report.is_some() { 340. } else { 202. })
-        .show(ctx, |ui| {
+    ui.horizontal_wrapped(|ui| {
+        ui.strong(format!(
+            "Log   {} events / {} decisions",
+            f.total, f.decisions
+        ));
+        for (name, field) in [
+            ("Person", &mut v.person),
+            ("Place", &mut v.place),
+            ("Type", &mut v.kind),
+            ("Minute >=", &mut v.after),
+        ] {
+            ui.label(name);
+            ui.add(egui::TextEdit::singleline(field).desired_width(88.));
+        }
+        if ui.button("Live").clicked() {
+            v.event_back.clear();
+            v.event = None
+        }
+    });
+    if v.event.is_some()
+        && ui
+            .add_enabled(!v.event_back.is_empty(), egui::Button::new("Back"))
+            .clicked()
+    {
+        v.event = v.event_back.pop();
+    }
+    if let Some(id) = v.event {
+        // A followed story keeps its own events after the log rolls over.
+        let kept = v.story_events.clone();
+        if let Some(e) = f.events.iter().chain(&kept).find(|e| e.id == id) {
             ui.horizontal_wrapped(|ui| {
-                ui.strong(format!(
-                    "Log   {} events / {} decisions",
-                    f.total, f.decisions
-                ));
-                for (name, field) in [
-                    ("Person", &mut v.person),
-                    ("Place", &mut v.place),
-                    ("Type", &mut v.kind),
-                    ("Minute >=", &mut v.after),
-                ] {
-                    ui.label(name);
-                    ui.add(egui::TextEdit::singleline(field).desired_width(88.));
+                if ui.button("Go to room").clicked() {
+                    open_room(v, feed, e.room, Some(70.));
                 }
-                if ui.button("Live").clicked() {
-                    v.event_back.clear();
-                    v.event = None
+                for id in event_residents(d, e) {
+                    if ui.button(format!("Follow {}", d.people[id].name)).clicked() {
+                        select(v, feed, id);
+                        v.follow = true;
+                        v.zoom = 45.;
+                    }
+                }
+                ui.strong(format!(
+                    "#{id}   {}   {}",
+                    event_time(e.time, f.minute),
+                    e.kind
+                ))
+                .on_hover_text(format!("Simulation minute {}", e.time));
+            });
+            ui.label(&e.detail);
+            if let sim_core::Payload::Supply { order, .. }
+            | sim_core::Payload::Freight { order, .. } = e.payload
+            {
+                if ui.button("Follow this supply story").clicked() {
+                    if let Some(cart) = f
+                        .cart_freight
+                        .as_ref()
+                        .filter(|c| order == c.order || order == c.supplier_order)
+                    {
+                        open_cart_order(v, f, cart);
+                    } else {
+                        v.story_order = Some(order);
+                        v.story_events.clear();
+                        remember_supply_story(v, &f.events);
+                    }
+                }
+            }
+            let known: Vec<_> = f.events.iter().chain(&kept).cloned().collect();
+            if let Some(report) = crate::harbor_story::report_of(e, &known)
+                && v.story_report != Some(report)
+                && ui.button("Follow this harbor story").clicked()
+            {
+                open_harbor_story(v, f, report);
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Causes:");
+                if e.parents.is_empty() {
+                    ui.weak("none recorded");
+                }
+                for &p in &e.parents {
+                    if known.iter().any(|row| row.id == p) {
+                        event_link(ui, v, p);
+                    } else {
+                        ui.weak(format!("#{p} (older than this view)"));
+                    }
                 }
             });
-            if v.event.is_some()
-                && ui
-                    .add_enabled(!v.event_back.is_empty(), egui::Button::new("Back"))
-                    .clicked()
-            {
-                v.event = v.event_back.pop();
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Effects in view:");
+                let mut effects: Vec<u64> = known
+                    .iter()
+                    .filter(|row| row.parents.contains(&id))
+                    .map(|row| row.id)
+                    .collect();
+                effects.sort_unstable();
+                effects.dedup();
+                if effects.is_empty() {
+                    ui.weak("none in the recent log");
+                }
+                for row in effects {
+                    event_link(ui, v, row);
+                }
+            });
+        } else {
+            ui.label("Outside recent 384 events");
+        }
+    }
+    if let Some(order) = f
+        .cart_freight
+        .as_ref()
+        .filter(|c| v.story_order == Some(c.order))
+    {
+        ui.separator();
+        cart_order_view(ui, v, feed, order);
+    } else if v.story_order.is_some() {
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.strong("Supply story");
+            if ui.button("Close story").clicked() {
+                v.story_order = None;
             }
-            if let Some(id) = v.event {
-                // A followed story keeps its own events after the log rolls over.
-                let kept = v.story_events.clone();
-                if let Some(e) = f.events.iter().chain(&kept).find(|e| e.id == id) {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("Go to room").clicked() {
-                            open_room(v, feed, e.room, Some(70.));
-                        }
-                        for id in event_residents(d, e) {
-                            if ui.button(format!("Follow {}", d.people[id].name)).clicked() {
-                                select(v, feed, id);
-                                v.follow = true;
-                                v.zoom = 45.;
-                            }
-                        }
-                        ui.strong(format!(
-                            "#{id}   {}   {}",
-                            event_time(e.time, f.minute),
-                            e.kind
-                        ))
-                        .on_hover_text(format!("Simulation minute {}", e.time));
-                    });
+        });
+        let story = v.story_events.clone();
+        for (stage, missing) in [
+            (sim_core::Supply::Asked, "Request not in the recent log"),
+            (sim_core::Supply::Lifted, "No pickup recorded yet"),
+            (sim_core::Supply::Delivered, "No delivery recorded yet"),
+        ] {
+            if let Some(e) = story.iter().find(
+                |e| matches!(e.payload, sim_core::Payload::Supply { stage: s, .. } if s == stage),
+            ) {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(&e.detail);
-                    if let sim_core::Payload::Supply { order, .. }
-                    | sim_core::Payload::Freight { order, .. } = e.payload
-                    {
-                        if ui.button("Follow this supply story").clicked() {
-                            if let Some(cart) = f.cart_freight.as_ref()
-                                .filter(|c| order == c.order || order == c.supplier_order)
-                            {
-                                open_cart_order(v, f, cart);
-                            } else {
-                                v.story_order = Some(order);
-                                v.story_events.clear();
-                                remember_supply_story(v, &f.events);
-                            }
-                        }
-                    }
-                    let known: Vec<_> = f.events.iter().chain(&kept).cloned().collect();
-                    if let Some(report) = crate::harbor_story::report_of(e, &known)
-                        && v.story_report != Some(report)
-                        && ui.button("Follow this harbor story").clicked()
-                    {
-                        open_harbor_story(v, f, report);
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Causes:");
-                        if e.parents.is_empty() {
-                            ui.weak("none recorded");
-                        }
-                        for &p in &e.parents {
-                            if known.iter().any(|row| row.id == p) {
-                                event_link(ui, v, p);
-                            } else {
-                                ui.weak(format!("#{p} (older than this view)"));
-                            }
-                        }
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Effects in view:");
-                        let mut effects: Vec<u64> = known
-                            .iter()
-                            .filter(|row| row.parents.contains(&id))
-                            .map(|row| row.id)
-                            .collect();
-                        effects.sort_unstable();
-                        effects.dedup();
-                        if effects.is_empty() {
-                            ui.weak("none in the recent log");
-                        }
-                        for row in effects {
-                            event_link(ui, v, row);
-                        }
-                    });
-                } else {
-                    ui.label("Outside recent 384 events");
-                }
-            }
-            if let Some(order) = f.cart_freight.as_ref().filter(|c| v.story_order == Some(c.order)) {
-                ui.separator();
-                cart_order_view(ui, v, feed, order);
-            } else if v.story_order.is_some() {
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.strong("Supply story");
-                    if ui.button("Close story").clicked() { v.story_order = None; }
-                });
-                let story = v.story_events.clone();
-                for (stage, missing) in [
-                    (sim_core::Supply::Asked, "Request not in the recent log"),
-                    (sim_core::Supply::Lifted, "No pickup recorded yet"),
-                    (sim_core::Supply::Delivered, "No delivery recorded yet"),
-                ] {
-                    if let Some(e) = story.iter().find(|e| matches!(e.payload, sim_core::Payload::Supply { stage: s, .. } if s == stage)) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(&e.detail);
-                            if ui.link(format!("Follow {}", d.people[e.actor].name)).clicked() {
-                                select(v, feed, e.actor);
-                                v.follow = true;
-                                v.zoom = 45.;
-                            }
-                            if ui.link("Go to place").clicked() {
-                                open_room(v, feed, e.room, Some(70.));
-                            }
-                        });
-                    } else { ui.weak(missing); }
-                }
-                if story.iter().any(|e| matches!(e.payload, sim_core::Payload::Supply { stage: sim_core::Supply::Delivered, to, .. } if Some(to) == f.light_station)) {
-                    ui.label(RichText::new(light_effect(d, f)).color(GOLD));
-                }
-            }
-            if let Some(report) = v.story_report {
-                harbor_story_view(ui, v, feed, report);
-            }
-            crate::scenario::section(ui, v, feed);
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                let matches = |s: &str, q: &str| s.to_lowercase().contains(&q.to_lowercase());
-                for e in &f.events {
-                    let actor = &d.people[e.actor].name;
-                    let room = &d.rooms[e.room].name;
-                    let who = e.peer.map_or_else(
-                        || actor.clone(),
-                        |j| format!("{actor} / {}", d.people[j].name),
-                    );
-                    if e.time < v.after.parse().unwrap_or(0)
-                        || !matches(&who, &v.person)
-                        || !matches(room, &v.place)
-                        || !matches(&e.kind, &v.kind)
-                    {
-                        continue;
-                    }
                     if ui
-                        .selectable_label(
-                            Some(e.id) == v.event,
-                            format!(
-                                "#{}   {}   {}   {}   {}   {}",
-                                e.id,
-                                event_time(e.time, f.minute),
-                                who,
-                                room,
-                                e.kind,
-                                e.detail.split('|').next().unwrap()
-                            ),
-                        )
-                        .on_hover_text(format!("Simulation minute {}", e.time))
+                        .link(format!("Follow {}", d.people[e.actor].name))
                         .clicked()
                     {
-                        v.event_back.clear();
-                        v.event = Some(e.id)
+                        select(v, feed, e.actor);
+                        v.follow = true;
+                        v.zoom = 45.;
                     }
+                    if ui.link("Go to place").clicked() {
+                        open_room(v, feed, e.room, Some(70.));
+                    }
+                });
+            } else {
+                ui.weak(missing);
+            }
+        }
+        if story.iter().any(|e| matches!(e.payload, sim_core::Payload::Supply { stage: sim_core::Supply::Delivered, to, .. } if Some(to) == f.light_station)) {
+                    ui.label(RichText::new(light_effect(d, f)).color(GOLD));
                 }
-            });
-        });
+    }
+    if let Some(report) = v.story_report {
+        harbor_story_view(ui, v, feed, report);
+    }
+    crate::scenario::section(ui, v, feed);
+    let matches = |s: &str, q: &str| s.to_lowercase().contains(&q.to_lowercase());
+    for e in &f.events {
+        let actor = &d.people[e.actor].name;
+        let room = &d.rooms[e.room].name;
+        let who = e.peer.map_or_else(
+            || actor.clone(),
+            |j| format!("{actor} / {}", d.people[j].name),
+        );
+        if e.time < v.after.parse().unwrap_or(0)
+            || !matches(&who, &v.person)
+            || !matches(room, &v.place)
+            || !matches(&e.kind, &v.kind)
+        {
+            continue;
+        }
+        if ui
+            .selectable_label(
+                Some(e.id) == v.event,
+                format!(
+                    "#{}   {}   {}   {}   {}   {}",
+                    e.id,
+                    event_time(e.time, f.minute),
+                    who,
+                    room,
+                    e.kind,
+                    e.detail.split('|').next().unwrap()
+                ),
+            )
+            .on_hover_text(format!("Simulation minute {}", e.time))
+            .clicked()
+        {
+            v.event_back.clear();
+            v.event = Some(e.id)
+        }
+    }
 }
 #[test]
 fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {

@@ -131,99 +131,90 @@ fn visit(watch: &mut Watch, v: &mut View, feed: &Feed, destination: Destination)
     navigation::go(v, feed, watch, destination, Source::IslandLife);
 }
 
-pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut Watch) {
+pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Watch) {
     if !watch.island_life.open {
         return;
     }
     let overview = &mut watch.island_life;
     let d = &feed.data;
-    let mut open = true;
     let mut go = None;
-    let height = (ctx.content_rect().height() * 0.55).clamp(145., 460.);
-    egui::Window::new("Island life")
-        .open(&mut open)
-        .default_pos([16., 112.])
-        .default_width(440.)
-        .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for section in Section::ALL {
-                    ui.selectable_value(&mut overview.section, section, section.label());
+    ui.horizontal_wrapped(|ui| {
+        for section in Section::ALL {
+            ui.selectable_value(&mut overview.section, section, section.label());
+        }
+    });
+    if let Some(subject) = overview.subject {
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button("All island").clicked() {
+                overview.subject = None;
+            }
+            let name = match subject {
+                Target::Place(id) => d.rooms.get(id).map(|r| r.name.as_str()),
+                Target::Resident(id) => d.people.get(id).map(|p| p.name.as_str()),
+            };
+            if let Some(name) = name {
+                ui.strong(name);
+            }
+        });
+    }
+    ui.separator();
+    let facts = feed.view.island_life.facts(overview.section);
+    let mut groups = groups(d, facts, overview.subject);
+    if overview.subject.is_none() && overview.section != Section::Weather {
+        let selected = overview.district.and_then(|id| d.town_sites().get(id));
+        egui::ComboBox::from_id_salt("island life settlement")
+            .selected_text(selected.map_or("All settlements", |site| site.name.as_str()))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut overview.district, None, "All settlements");
+                for (id, site) in d.town_sites().iter().enumerate() {
+                    ui.selectable_value(&mut overview.district, Some(id), &site.name);
                 }
             });
-            if let Some(subject) = overview.subject {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.small_button("All island").clicked() {
-                        overview.subject = None;
-                    }
-                    let name = match subject {
-                        Target::Place(id) => d.rooms.get(id).map(|r| r.name.as_str()),
-                        Target::Resident(id) => d.people.get(id).map(|p| p.name.as_str()),
-                    };
-                    if let Some(name) = name {
-                        ui.strong(name);
-                    }
+        if let Some(district) = overview.district {
+            groups.retain(|town, _| *town == Some(district));
+        }
+    }
+    egui::ScrollArea::vertical()
+        .id_salt((
+            overview.section.label(),
+            overview.subject,
+            overview.district,
+        ))
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            if groups.is_empty() {
+                ui.weak(if overview.subject.is_some() {
+                    "Nothing in this section for the current selection."
+                } else {
+                    overview.section.empty()
                 });
             }
-            ui.separator();
-            let facts = feed.view.island_life.facts(overview.section);
-            let mut groups = groups(d, facts, overview.subject);
-            if overview.subject.is_none() && overview.section != Section::Weather {
-                let selected = overview.district.and_then(|id| d.town_sites().get(id));
-                egui::ComboBox::from_id_salt("island life settlement")
-                    .selected_text(selected.map_or("All settlements", |site| site.name.as_str()))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut overview.district, None, "All settlements");
-                        for (id, site) in d.town_sites().iter().enumerate() {
-                            ui.selectable_value(&mut overview.district, Some(id), &site.name);
-                        }
-                    });
-                if let Some(district) = overview.district {
-                    groups.retain(|town, _| *town == Some(district));
+            for (town, facts) in groups {
+                if let Some(site) = town.and_then(|id| d.town_sites().get(id)) {
+                    ui.heading(&site.name);
+                }
+                let (roads, other): (Vec<_>, Vec<_>) =
+                    facts.into_iter().partition(|fact| fact.road_wear.is_some());
+                for fact in other {
+                    go = draw_fact(ui, fact, d, overview.subject).or(go);
+                    ui.add_space(5.);
+                }
+                if let Some(summary) = road_summary(&roads) {
+                    egui::CollapsingHeader::new(summary)
+                        .id_salt(("island life road repairs", town))
+                        .show(ui, |ui| {
+                            for fact in roads {
+                                go = draw_fact(ui, fact, d, overview.subject).or(go);
+                                ui.add_space(5.);
+                            }
+                        });
+                } else if let Some(fact) = roads.first() {
+                    go = draw_fact(ui, fact, d, overview.subject).or(go);
+                    ui.add_space(5.);
                 }
             }
-            egui::ScrollArea::vertical()
-                .id_salt((
-                    overview.section.label(),
-                    overview.subject,
-                    overview.district,
-                ))
-                .max_height(height)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    if groups.is_empty() {
-                        ui.weak(if overview.subject.is_some() {
-                            "Nothing in this section for the current selection."
-                        } else {
-                            overview.section.empty()
-                        });
-                    }
-                    for (town, facts) in groups {
-                        if let Some(site) = town.and_then(|id| d.town_sites().get(id)) {
-                            ui.heading(&site.name);
-                        }
-                        let (roads, other): (Vec<_>, Vec<_>) =
-                            facts.into_iter().partition(|fact| fact.road_wear.is_some());
-                        for fact in other {
-                            go = draw_fact(ui, fact, d, overview.subject).or(go);
-                            ui.add_space(5.);
-                        }
-                        if let Some(summary) = road_summary(&roads) {
-                            egui::CollapsingHeader::new(summary)
-                                .id_salt(("island life road repairs", town))
-                                .show(ui, |ui| {
-                                    for fact in roads {
-                                        go = draw_fact(ui, fact, d, overview.subject).or(go);
-                                        ui.add_space(5.);
-                                    }
-                                });
-                        } else if let Some(fact) = roads.first() {
-                            go = draw_fact(ui, fact, d, overview.subject).or(go);
-                            ui.add_space(5.);
-                        }
-                    }
-                });
         });
-    watch.island_life.open = open;
+
     if let Some(destination) = go {
         visit(watch, v, feed, destination);
     }
