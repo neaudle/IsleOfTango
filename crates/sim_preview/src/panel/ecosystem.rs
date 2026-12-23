@@ -463,7 +463,15 @@ pub(super) fn window(
     if let Some(page) = story_jump {
         navigation::go(v, feed, watch, Destination::Chronicle(page), Source::Chart);
     } else if let Some(town) = town_jump {
-        map_labels::visit(v, feed, watch, arrivals, town);
+        navigation::jump(v, watch, |v, _| {
+            frame_settlement(v, feed, arrivals, town);
+            v.ferry = None;
+            v.room = None;
+            v.peek = None;
+            v.peek_ferry = None;
+            v.inspect = false;
+            v.atlas = false;
+        });
     } else if let Some(room) = landing_jump {
         navigation::go(v, feed, watch, Destination::Room(room, 72.), Source::Chart);
     } else if let Some(s) = boat {
