@@ -14,9 +14,7 @@ impl Provider for Leisure {
         let (i, a, p, now, hour, noise) = (cx.i, cx.a, cx.p, cx.now, cx.hour, cx.noise);
         let towns = &sim.s.data.index.towns;
         let town = &towns[cx.local];
-        let gather = if sim.snowed_in(i) {
-            p.home
-        } else if sim.agents.len() >= VILLAGE
+        let visiting = sim.agents.len() >= VILLAGE
             && p.machine.is_none()
             && cx.local == cx.home
             && !cx.workday
@@ -25,19 +23,24 @@ impl Provider for Leisure {
             // A handful of neighbours is a short list of company: the crew of a
             // station or a hamlet wants the weekend in the larger town more
             // than a village that has everyone it knows around it.
-            && noise >= if sim.settlement_size(cx.local) < 12 { 30 } else { 39 }
-        {
+            && noise >= if sim.settlement_size(cx.local) < 12 { 30 } else { 39 };
+        let gather = if sim.snowed_in(i) {
+            p.home
+        } else if visiting {
             // A settlement can also visit places that name it as their destination.
             let mut destinations = vec![town.visit];
             destinations.extend(towns.iter().enumerate().filter_map(|(id, other)| {
                 (id != cx.local && other.visit == cx.local && id != town.visit).then_some(id)
             }));
-            let choice = draw(sim.s.seed, i, now + 31) as usize % destinations.len();
-            towns[destinations[choice]].gather
-        } else if noise + p.social > 62 {
-            town.gather
+            destinations.retain(|&id| room_for_company(sim, i, towns[id].gather));
+            if destinations.is_empty() {
+                local_hour(sim, cx)
+            } else {
+                let choice = draw(sim.s.seed, i, now + 31) as usize % destinations.len();
+                towns[destinations[choice]].gather
+            }
         } else {
-            p.home
+            local_hour(sim, cx)
         };
         let idle = 45 + noise + a.mood;
         let need = |room: Id| {
@@ -220,6 +223,38 @@ impl Provider for FieldFootball {
     }
 }
 
+fn local_hour(sim: &Sim, cx: &Ctx) -> Id {
+    let gather = sim.s.data.index.towns[cx.local].gather;
+    if cx.noise + cx.p.social > 62 && room_for_company(sim, cx.i, gather) {
+        gather
+    } else {
+        cx.p.home
+    }
+}
+
+/// Leave room for a small gathering during an unplanned hour. People
+/// already there can stay, and a queued Personal trip counts before arrival.
+/// Meals, games and weather gatherings have their own reason to draw a crowd.
+fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
+    const SMALL_GATHERING: usize = 4;
+
+    let resident = sim.get(i);
+    resident.room == room
+        || sim.present[room].len()
+            + (0..sim.agents.len())
+                .filter(|&j| {
+                    let other = sim.get(j);
+                    other.room != room
+                        && other.act == Travel
+                        && other
+                            .plan
+                            .as_ref()
+                            .is_some_and(|plan| plan.act == Personal && plan.to == room)
+                })
+                .count()
+            < SMALL_GATHERING
+}
+
 /// An hour at the gathering room, or at home. At home the resident picks
 /// something of the household to potter at (`chores/pottering.rs`), when
 /// anything is worth it. It fills the hour the plain idle hour would have,
@@ -278,5 +313,70 @@ impl Provider for Festival {
             90 + p.social / 3 + cx.noise,
             None,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unplanned_hour_uses_home_when_the_gathering_place_is_busy() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut towns_checked = Vec::new();
+        for i in 0..sim.agents.len() {
+            let home = sim.s.data.people[i].home;
+            let town = sim.s.data.district(home);
+            let gather = sim.s.data.index.towns[town].gather;
+            if home == gather || towns_checked.contains(&town) {
+                continue;
+            }
+            let local_destination = |sim: &Sim| {
+                let mut cx = sim.context(i);
+                cx.local = town;
+                cx.noise = 63;
+                local_hour(sim, &cx)
+            };
+            if sim.get(i).room == gather || local_destination(&sim) != gather {
+                continue;
+            }
+
+            let mut crowd = Vec::new();
+            while room_for_company(&sim, i, gather) {
+                let guest = (0..sim.agents.len())
+                    .find(|&j| j != i && sim.get(j).room != gather && !crowd.contains(&j))
+                    .unwrap();
+                let origin = sim.get(guest).room;
+                crate::tests::relocate(&mut sim, guest, gather);
+                crowd.push((guest, origin));
+            }
+            assert_eq!(local_destination(&sim), home);
+            let (guest, origin) = crowd.pop().unwrap();
+            crate::tests::relocate(&mut sim, guest, origin);
+            assert_eq!(local_destination(&sim), gather);
+
+            let cx = sim.context(guest);
+            let mut offers = Offers {
+                cx: &cx,
+                provider: "leisure",
+                options: Vec::new(),
+            };
+            let queued = offers.add(Need::Company, Personal, gather, 0, None).clone();
+            let traveler = sim.edit(guest);
+            traveler.act = Travel;
+            traveler.plan = Some(queued);
+            assert_eq!(local_destination(&sim), home);
+            let traveler = sim.edit(guest);
+            traveler.act = Rest;
+            traveler.plan = None;
+            for (guest, origin) in crowd {
+                crate::tests::relocate(&mut sim, guest, origin);
+            }
+            towns_checked.push(town);
+            if towns_checked.len() == 2 {
+                break;
+            }
+        }
+        assert_eq!(towns_checked.len(), 2);
     }
 }
