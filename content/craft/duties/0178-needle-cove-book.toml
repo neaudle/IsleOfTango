@@ -1,0 +1,7 @@
+key = "needle-cove-book"
+room = "bay-needle-cove-shed"
+name = "Keeping the repair book"
+line = "updated the net shed repair book"
+stance = "desk"
+minutes = 55
+effort = 55

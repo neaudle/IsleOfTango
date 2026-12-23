@@ -1,0 +1,7 @@
+key = "needle-cove-twine"
+room = "bay-needle-cove-shed"
+name = "Sorting twine"
+line = "sorted tarred twine by thickness"
+stance = "bench"
+minutes = 60
+effort = 70

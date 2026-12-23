@@ -1,0 +1,7 @@
+key = "needle-cove-mesh"
+room = "bay-needle-cove-shed"
+name = "Checking mesh"
+line = "checked the mesh at the net frame"
+stance = "bench"
+minutes = 80
+effort = 85

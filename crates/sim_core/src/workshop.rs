@@ -1258,10 +1258,16 @@ pub(crate) mod tests {
             .id;
         let boatshed = sim.s.data.people[fisher].job;
         let net = sim
-            .things_at(Place::Stored(sim.cabinets(boatshed)[0]))
+            .cabinets(boatshed)
             .into_iter()
-            .find(|&thing| sim.torn_net(thing))
-            .unwrap();
+            .flat_map(|cabinet| sim.things_at(Place::Stored(cabinet)))
+            .find(|&thing| {
+                sim.torn_net(thing)
+                    && sim
+                        .item_of(thing)
+                        .is_some_and(|item| item.key == ISLAND_NET)
+            })
+            .expect("the boatshed starts with a torn island net");
         crate::tests::relocate(&mut sim, fisher, boatshed);
         sim.seek_workplace_repair(fisher, net);
         let ask = sim.get(fisher).repair_ask.clone().unwrap();

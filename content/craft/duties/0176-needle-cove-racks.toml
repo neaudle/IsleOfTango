@@ -1,0 +1,7 @@
+key = "needle-cove-racks"
+room = "bay-needle-cove-shed"
+name = "Clearing the drying racks"
+line = "cleared the drying racks for wet nets"
+stance = "carry"
+minutes = 65
+effort = 110
