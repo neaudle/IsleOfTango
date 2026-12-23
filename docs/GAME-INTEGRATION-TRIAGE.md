@@ -1,6 +1,6 @@
 # Game integration triage
 
-## Headless smoke at `1221f51c` and `dffbe46f`
+## Headless smoke at `1221f51c`, `dffbe46f` and `b11bfb00`
 
 The drying-rack and hand-wash model landings both built successfully.
 Both smoke runs recorded the same two assertion failures before four
@@ -8,6 +8,11 @@ executables reached the 180-second limit. At `dffbe46f`, those executables
 were sim_core, sim_cli and two sim_doctor targets. The last progress
 update showed sim_core at 179 of 533 tests, so the run left much of the
 suite unverified.
+
+The `b11bfb00` build also succeeded. Isolated reruns reproduced both
+assertion failures below. The sim_cli and preview_story targets passed.
+The sim_core target and both sim_doctor targets reached the 180-second
+limit, leaving their remaining tests unverified.
 
 - Both cottage keepers slept but missed all three morning checkpoints.
   `acdcb251` restored the wake-up wash route in `home_rooms.rs`. Keep
