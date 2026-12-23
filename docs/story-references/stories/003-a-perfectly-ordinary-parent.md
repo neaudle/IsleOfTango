@@ -58,9 +58,11 @@ Mugi hit him with a pencil case.
 
 ***
 
-Amelia received the message at eleven twenty-three, just as they'd got the last of the solder off a particularly inaccessible capacitor in the bottom of the kitchen mixer.
+Amelia received the message at eleven twenty-three, just as the occupant of burrow seventeen came home with a beak full of sand eels.
 
-They put the hot iron back in its stand and went into the living room to wake Matcha.
+Amelia was a biologist. For the past fortnight they'd been going through a summer's worth of pictures from the nesting grounds on the headland, and they'd grown particularly fond of the little puffin at seventeen. On the way into his burrow he invariably caught the long end of a fish on the doorpost. Sometimes he had to back out into the daylight and have another go.
+
+They marked the time, ran the last few seconds back for the pleasure of seeing him get it right and went into the living room to wake Matcha.
 
 He'd been up since four, delivered eighty kilos of bakery supplies and spent a substantial part of the morning arguing with a harbor clerk about a missing crate of onions. He'd been asleep just long enough for the damp tips of his ears to have left two little dark triangles on the upholstery.
 
@@ -94,7 +96,7 @@ He opened his eyes and looked down at himself.
 
 By the time they arrived Emil had had a cold cloth on his cheek and a long talk with Mrs. Aalto about the various ways in which a person might reasonably be expected to receive an inquiry about the thickness of their parent.
 
-It was Mugi's turn on the bench outside the classroom. Through the glass in the door he could see them explaining themselves, at some length, to an exceptionally well-dressed dragon and a small human being with a little burn in the cuff of their sweater.
+It was Mugi's turn on the bench outside the classroom. Through the glass in the door he could see them explaining themselves, at some length, to an exceptionally well-dressed dragon and a small human being with a sprig of dried grass caught in the cuff of their sweater.
 
 The dragon appeared to find something funny. The human gave him a sharp dig in the ribs.
 
@@ -178,6 +180,12 @@ Amelia wriggled a little further in.
 
 It was lovely under there. Warm from the pipes that ran along the skirting board, with a rich dusty smell of old wood and the sweet almond smell of the paste the children used. The afternoon sun came in at a low angle between the feet of the cupboard and struck the upper windows of the houses on the hill. Somebody had gone to the trouble of putting a very small fried egg in a pan on a stove.
 
+A woodlouse came round the corner of the bakery. Amelia lay quite still to see where it was going. It went a little way up the street, feeling along the fronts of the shops with one antenna, and disappeared into the yard of the house with the green door.
+
+“Have you got a pet?” Amelia called.
+
+“Is he still there?” Emil asked delightedly.
+
 They found the man in the red hat lying face down in somebody's vegetable garden and put him back on the bench with his friend.
 
 “Could you see if there's any water in the bath?” Emil asked.
@@ -210,7 +218,7 @@ On Saturday morning Matcha answered the door in an exceptionally fluffy dressing
 
 Emil hesitated, which in the Kikunami household settled the matter.
 
-By the time Amelia came out of the workshop the children were at the kitchen table with pastries approximately the size of their heads and a sheet of paper on which Emil had drawn, from memory, a plan of the town.
+By the time Amelia came down to breakfast the children were at the kitchen table with pastries approximately the size of their heads and a sheet of paper on which Emil had drawn, from memory, a plan of the town.
 
 He wanted to know a great many things. Was there still a boat on the slip? Had anybody finished the roof of the fish market? Was there a little blue bicycle leaning against the side of his house?
 
@@ -246,15 +254,19 @@ Amelia got up to put the kettle on. There were things about that little house th
 
 “Probably. Why?”
 
-“Amelia, have you still got that thing you put down the sink to see what Papa did?”
+“Amelia, have you still got the little camera you used to put down the puffin holes?”
 
-From the yard, where Matcha was hanging out the washing, came a perfectly audible sigh.
+“The old one? Somewhere. Why?”
+
+Mugi turned the truck round so it was facing along the road on the map and put a finger where the driver's head ought to be.
 
 ***
 
 It was a fine bright morning to be working in the kitchen. The sun came in low over the hill and shone through the marmalade jar, making a beautiful trembling orange patch on the ceiling whenever anybody knocked the table.
 
-They had the camera off the end of the long flexible probe by ten. By eleven they'd got it mounted on the truck, which now had a proper steering wheel made out of the lid of a pickle jar at the near end of a very long piece of wire. By half past eleven Emil could drive all the way round the kitchen table by the picture alone, although there was a very bad moment when the enormous pink underside of a foot filled the screen.
+The camera was in a tin of spare tent pegs, quite useless since the day a young fox had taken a fancy to the lead. Fortunately Kaisa had taught Amelia how to solder two bits of wire together on a wet hillside with the wind blowing the rain in under the hood of your coat. At a kitchen table, with somebody to hold the ends, it was quite a pleasant little job.
+
+By eleven they'd got it mounted on the truck, which now had a proper steering wheel made out of the lid of a pickle jar at the near end of a very long piece of wire. By half past eleven Emil could drive all the way round the kitchen table by the picture alone, although there was a very bad moment when the enormous pink underside of a foot filled the screen.
 
 “Would it help,” Matcha asked, balancing on one leg with an armful of damp sheets, “if I were to spend the rest of the morning somewhere else?”
 
@@ -386,7 +398,9 @@ Mugi leaned down between his ears.
 
 ***
 
-It took Amelia about ten minutes to get the steering working over the call and the better part of an hour to get a picture they were happy with. The camera had been made to look very closely at the inside of a pipe. It had been fine for the streets of the little town. You could get an extraordinarily good picture of the weave of the living room rug, and beyond that a soft, rosy blur which was Emil lying on his stomach with his chin on the floor.
+Kaisa, consulted over supper, showed them where to find the little box to tick that would let somebody at the other end of a call work the controls. That part took ten minutes, eight of which went to showing Kaisa the truck.
+
+It took the better part of an hour to get a picture Amelia was happy with. The camera had been made to give a good view of a puffin chick at very close quarters. It had been fine for the streets of the little town. You could get an extraordinarily good picture of the weave of the living room rug, and beyond that a soft, rosy blur which was Emil lying on his stomach with his chin on the floor.
 
 In the end Emil's papa came up with a little lens out of an old pair of field glasses. Amelia held it in front of the camera while he wound a bit of tape round the whole business to keep it in place.
 
