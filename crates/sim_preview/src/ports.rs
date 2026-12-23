@@ -1,7 +1,10 @@
 //! Landings start at the real shoreline. Harbor props, boarding, and
 //! ferry turn-in all share the same pier frame, with no dug inland pool.
 use bevy::prelude::*;
-use sim_core::{Content, geography::ground::Ground};
+use sim_core::{
+    Content,
+    geography::ground::{CROSSWIND_BERTH_OFFSETS, CROSSWIND_BERTH_X, CROSSWIND_LANDING, Ground},
+};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Pier {
@@ -82,6 +85,7 @@ impl Pier {
 #[derive(Default)]
 pub(crate) struct Piers {
     ports: Vec<Pier>,
+    pub crosswind: Option<Pier>,
     island: Option<(usize, Vec<Vec3>)>,
 }
 
@@ -141,7 +145,53 @@ impl Piers {
                     .collect();
                 Some((landing, slots))
             });
-        Self { ports, island }
+        let crosswind = d
+            .rooms
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.key == CROSSWIND_LANDING)
+            .and_then(|(room, r)| {
+                let shore = ground.crosswind_shore(r.x, r.y)?;
+                Some(Pier {
+                    room,
+                    shore: Vec3::new(r.x as f32, 0., shore as f32),
+                    origin_x: r.x as f32,
+                    reach: true,
+                })
+            });
+        Self {
+            ports,
+            crosswind,
+            island,
+        }
+    }
+
+    pub fn crosswind_slots(&self, room: usize) -> impl Iterator<Item = Vec3> {
+        self.crosswind
+            .filter(|pier| pier.room == room)
+            .into_iter()
+            .flat_map(|pier| {
+                CROSSWIND_BERTH_OFFSETS.map(|offset| {
+                    pier.shore + Vec3::new(CROSSWIND_BERTH_X as f32, 0., offset as f32)
+                })
+            })
+    }
+
+    pub fn crosswind_leg(
+        &self,
+        room: usize,
+        berth: Vec3,
+        turn: [f64; 3],
+        end: [f64; 3],
+    ) -> Option<sim_core::Leg> {
+        let pier = self.crosswind.filter(|pier| pier.room == room)?;
+        let lane_x = f64::from(pier.shore.x) + sim_core::geography::ground::CROSSWIND_CHANNEL_X;
+        Some(sim_core::Leg::new(vec![
+            [f64::from(berth.x), f64::from(berth.z), 0.],
+            [lane_x, f64::from(berth.z) + 9., 0.],
+            turn,
+            end,
+        ]))
     }
 
     pub fn island_slots(&self, room: usize) -> &[Vec3] {
@@ -197,4 +247,125 @@ fn straight_piers_connect_dry_approaches_to_unmodified_sea() {
         let bed = crate::terrain::surface(&feed.ground, point[0], point[1]);
         assert!(bed < low_water, "Bay ferry approach dries at {point:?}");
     }
+}
+
+#[test]
+fn crosswind_landing_connects_road_and_two_ordinary_catches() {
+    use sim_core::{Payload, Place, Sim, VILLAGE, VoyageStage};
+
+    let feed = crate::Feed::at(42, 0);
+    let port = feed
+        .fleet
+        .piers
+        .crosswind
+        .expect("surveyed Crosswind landing");
+    let room = &feed.data.rooms[port.room];
+    assert_eq!(room.name, feed.data.port);
+    assert!(
+        feed.data
+            .approach(port.room, room.parent)
+            .iter()
+            .any(|&i| feed.data.streets()[i].road)
+    );
+    let ground = |x, z| crate::terrain::surface(&feed.ground, x, z);
+    let low = f64::from(crate::water::LEVEL) - 0.8;
+    for dx in [-8., 0., 8.] {
+        for dz in [-6., 0., 6.] {
+            assert!(ground(room.x + dx, room.y + dz) > f64::from(crate::water::LEVEL) + 1.);
+        }
+    }
+    let sea = feed
+        .data
+        .rooms
+        .iter()
+        .position(|r| r.key == "sea-south-shoals")
+        .unwrap();
+    assert_eq!(feed.data.rooms[sea].parent, port.room);
+    let slots: Vec<_> = feed.fleet.piers.crosswind_slots(port.room).collect();
+    assert_eq!(slots.len(), 2);
+    assert!(slots[0].distance(slots[1]) > 10.);
+    for dz in (0..=80).step_by(2) {
+        for dx in [-2.9, 0., 2.9] {
+            assert!(ground(room.x + dx, f64::from(port.shore.z) + f64::from(dz)) < low);
+        }
+    }
+    for slot in slots {
+        assert!((slot.x - port.shore.x).abs() > 4.5);
+        let leg = feed
+            .fleet
+            .piers
+            .crosswind_leg(
+                port.room,
+                slot,
+                feed.data.rooms[sea].trail[1],
+                feed.data.anchor(sea),
+            )
+            .unwrap();
+        for step in 0..=(leg.length() / 4.).ceil() as usize {
+            let (point, _) = leg.sample(step as f64 * 4. / leg.length());
+            assert!(
+                ground(point[0], point[1]) < low,
+                "shallow approach at {point:?}"
+            );
+        }
+    }
+
+    let mut sim = Sim::new(42, VILLAGE);
+    let (mut state, agents) = sim.snapshot();
+    for boat in &mut state.things {
+        if boat.place == Place::Room(port.room) {
+            boat.place = Place::Room(room.parent);
+        }
+    }
+    let mut closed = Sim::restore(state, agents).unwrap();
+    let mut returns = std::collections::BTreeMap::new();
+    let mut crews = std::collections::BTreeSet::new();
+    let mut cutoff = 0;
+    for minute in 0..10 * 1440 {
+        cutoff = minute;
+        sim.advance(minute);
+        for actor in 0..sim.state().data.people.len() {
+            if sim.voyage(actor).is_some_and(|trip| {
+                trip.harbor == port.room
+                    && trip.stage == VoyageStage::Returning
+                    && trip.catch_kg > 0
+            }) {
+                returns.entry(actor).or_insert(minute);
+            }
+        }
+        for event in sim
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take_while(|event| event.time == minute)
+        {
+            if event.room == port.room
+                && event.kind == "landed catch"
+                && matches!(event.payload, Payload::Harvest { kg, .. } if kg > 0)
+                && let Some(sailing) = returns.remove(&event.actor)
+                && crews.insert(event.actor)
+            {
+                eprintln!(
+                    "{} returning at minute {sailing}, unloading at minute {minute}",
+                    sim.state().data.people[event.actor].name
+                );
+            }
+        }
+        if crews.len() >= 2 {
+            break;
+        }
+    }
+    assert!(
+        crews.len() >= 2,
+        "two residents unload naturally at Crosswind"
+    );
+    closed.advance(cutoff);
+    assert!(
+        !closed
+            .state()
+            .events
+            .iter()
+            .any(|event| event.room == port.room && event.kind == "landed catch")
+    );
 }

@@ -1267,6 +1267,61 @@ pub fn setup(
             );
         }
     }
+    if let Some(port) = feed.fleet.piers.crosswind {
+        let room = &d.rooms[port.room];
+        let apron = world(d.anchor(port.room));
+        let end = port.shore.z + sim_core::geography::ground::CROSSWIND_DECK as f32;
+        make(
+            &cube,
+            0x747b77,
+            apron - Vec3::Y * 0.09,
+            id,
+            Vec3::new(room.width as f32, 0.2, room.depth as f32),
+            None,
+        );
+        let start = apron.z + room.depth as f32 / 2.;
+        make(
+            &cube,
+            WOOD,
+            Vec3::new(apron.x, deck_top() - 0.22, (end + start) / 2.),
+            id,
+            Vec3::new(5.8, 0.44, end - start),
+            None,
+        );
+        for i in 0..=((end - start) / 9.) as usize {
+            let z = end - 2. - i as f32 * 9.;
+            for x in [apron.x - 2.4, apron.x + 2.4] {
+                let bottom =
+                    crate::terrain::surface(&feed.ground, x as f64, z as f64) as f32 - 0.35;
+                let top = deck_top() - 0.12;
+                make(
+                    &cube,
+                    SLATE,
+                    Vec3::new(x, (bottom + top) / 2., z),
+                    id,
+                    Vec3::new(0.65, top - bottom, 0.65),
+                    None,
+                );
+            }
+        }
+        for slot in feed.fleet.piers.crosswind_slots(port.room) {
+            for offset in [-1.85, 1.85] {
+                make(
+                    &cube,
+                    0x66534a,
+                    Vec3::new(
+                        apron.x - 2.85,
+                        (deck_top() + crate::water::LEVEL) / 2.,
+                        slot.z + offset,
+                    ),
+                    id,
+                    Vec3::new(0.32, deck_top() - crate::water::LEVEL + 0.55, 0.34),
+                    None,
+                );
+            }
+        }
+    }
+
     // Exterior kit on every closed building: gable fills, ridge cap, corner
     // boards, a door canopy with steps, a wood stack. Cosmetic, drawn
     // from room size and the door the layout already has; roof pieces hide with

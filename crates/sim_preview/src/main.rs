@@ -4136,13 +4136,25 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             let from_sea = v.stage == sim_core::VoyageStage::Returning;
             let offshore = if from_sea { 1. - progress } else { progress };
             let (port_room, sea_room) = (v.harbor, v.water);
-            let berth = boat::island_berth(feed, port_room, v.boat).or_else(|| {
+            let berth = boat::work_berth(feed, port_room, v.boat).or_else(|| {
                 feed.fleet
                     .piers
                     .room(port_room)
                     .map(|pier| pier.head() - Vec3::X * 7.)
             });
-            let heading = if let Some(berth) = berth {
+            let crosswind = berth.and_then(|berth| {
+                feed.fleet.piers.crosswind_leg(
+                    port_room,
+                    berth,
+                    *d.rooms[sea_room].trail.get(1)?,
+                    d.anchor(sea_room),
+                )
+            });
+            let heading = if let Some(channel) = crosswind {
+                let (point, heading) = channel.sample(f64::from(offshore));
+                at = world(point).with_y(deck);
+                heading + if from_sea { std::f64::consts::PI } else { 0. }
+            } else if let Some(berth) = berth {
                 let head = berth.with_y(deck);
                 let end = world(d.anchor(sea_room)).with_y(deck);
                 let channel = d.rooms[sea_room]

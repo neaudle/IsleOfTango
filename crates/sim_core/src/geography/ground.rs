@@ -20,6 +20,12 @@ const BUCKET: f64 = REACH;
 /// The relief has detail finer than any map cell: average a few samples.
 const SMOOTH: f64 = 70.;
 
+pub const CROSSWIND_LANDING: &str = "crosswind-landing";
+pub const CROSSWIND_DECK: f64 = 80.;
+pub const CROSSWIND_BERTH_OFFSETS: [f64; 2] = [44., 65.];
+pub const CROSSWIND_BERTH_X: f64 = -5.;
+pub const CROSSWIND_CHANNEL_X: f64 = -13.;
+
 struct Foundation {
     a: [f64; 2],
     b: [f64; 2],
@@ -97,6 +103,23 @@ impl Ground {
             }
         }
         best
+    }
+
+    /// Find a continuous wet deck and enough depth along its sheltered face
+    /// for both skiffs to reach open water at spring low tide.
+    pub fn crosswind_shore(&self, x: f64, apron: f64) -> Option<f64> {
+        (0..=160).map(|i| apron + f64::from(i) * 4.).find(|&shore| {
+            let wet = |dx, dz| self.height(x + dx, shore + dz) < SEA_LEVEL - 1.;
+            (0..=40).all(|i| {
+                [-3., 0., 3.]
+                    .into_iter()
+                    .all(|dx| wet(dx, f64::from(i) * 2.))
+            }) && (18..=50).all(|i| {
+                [CROSSWIND_CHANNEL_X - 2., CROSSWIND_BERTH_X, -3.]
+                    .into_iter()
+                    .all(|dx| wet(dx, f64::from(i) * 2.))
+            })
+        })
     }
 
     pub fn natural(&self, x: f64, y: f64) -> f64 {

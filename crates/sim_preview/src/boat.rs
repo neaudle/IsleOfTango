@@ -14,6 +14,9 @@ pub(crate) struct CatchCrate;
 #[derive(Component)]
 pub(crate) struct Painter;
 
+#[derive(Component)]
+pub(crate) struct CrosswindCatch;
+
 /// Display berths at a shared offshore room. Use the same offset at the
 /// end of the approach so hulls and their sailors stay together.
 pub(crate) fn offshore_offset(serial: u32) -> Vec3 {
@@ -22,7 +25,7 @@ pub(crate) fn offshore_offset(serial: u32) -> Vec3 {
 }
 
 /// Authored boats keep their place in the row while they are away.
-pub(crate) fn island_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
+pub(crate) fn work_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
     let slots = feed.fleet.piers.island_slots(room);
     let rank = feed
         .data
@@ -31,7 +34,10 @@ pub(crate) fn island_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3
         .enumerate()
         .filter(|(_, boat)| boat.at == room && feed.data.thing_kinds[boat.kind].key == "work-skiff")
         .position(|(index, _)| index as u32 == serial)?;
-    slots.get(rank).copied()
+    slots
+        .get(rank)
+        .copied()
+        .or_else(|| feed.fleet.piers.crosswind_slots(room).nth(rank))
 }
 
 pub fn build(
@@ -48,6 +54,14 @@ pub fn build(
         foam: mats.add(color(0xa6c6c5)),
         rope: mats.add(color(0x9e8967)),
     });
+    if feed.fleet.piers.crosswind.is_some() {
+        commands.spawn((
+            CrosswindCatch,
+            SceneRoot(server.load("models/tango/tools/fish_basket.glb#Scene0")),
+            Transform::from_scale(Vec3::splat(1.65)),
+            Visibility::Hidden,
+        ));
+    }
     let timber = mats.add(color(0x574639));
     let ladder = meshes.add(Cuboid::default());
     for room in 0..feed.data.rooms.len() {
@@ -102,14 +116,23 @@ fn location(
     if feed.data.thing_kinds[vessel.kind].key != "work-skiff" {
         return None;
     }
-    let slot = island_berth(feed, room, vessel.serial);
+    let slot = work_berth(feed, room, vessel.serial);
+    let crosswind = feed
+        .fleet
+        .piers
+        .crosswind
+        .is_some_and(|pier| pier.room == room);
     let transform = if let Some(slot) = slot {
         moored_pose(
             feed,
             slot,
             vessel.serial,
             seconds,
-            -std::f32::consts::FRAC_PI_2,
+            if crosswind {
+                0.
+            } else {
+                -std::f32::consts::FRAC_PI_2
+            },
         )
     } else if feed.data.rooms[room].key == "kitt-boatshed" {
         Transform::from_translation(crate::world(feed.data.anchor(room)))
@@ -152,13 +175,61 @@ pub fn update(
     feed: Res<Feed>,
     time: Res<Time>,
     art: Res<SkiffArt>,
-    mut boats: Query<(Entity, &Skiff, &Children, &mut Transform), Without<Painter>>,
-    mut painters: Query<(&mut Transform, &mut Visibility), With<Painter>>,
+    mut landing: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<CrosswindCatch>,
+            Without<Painter>,
+            Without<Skiff>,
+            Without<Wake>,
+            Without<CatchCrate>,
+        ),
+    >,
+    mut boats: Query<
+        (Entity, &Skiff, &Children, &mut Transform),
+        (Without<Painter>, Without<CrosswindCatch>),
+    >,
+    mut painters: Query<
+        (&mut Transform, &mut Visibility),
+        (With<Painter>, Without<CrosswindCatch>),
+    >,
     mut parts: Query<
         (&mut Visibility, Has<Wake>),
         (Without<Painter>, Or<(With<Wake>, With<CatchCrate>)>),
     >,
 ) {
+    if let (Some(pier), Ok((mut transform, mut visibility))) =
+        (feed.fleet.piers.crosswind, landing.single_mut())
+    {
+        let delivery = feed.view.events.iter().find(|event| {
+            event.room == pier.room
+                && event.kind == "landed catch"
+                && feed.view.minute.saturating_sub(event.time) < 3
+                && matches!(event.payload, sim_core::Payload::Harvest { kg, .. } if kg > 0)
+        });
+        let transfer = delivery.and_then(|delivery| {
+            let sim_core::Payload::Harvest {
+                boat: Some(vessel), ..
+            } = delivery.payload
+            else {
+                return None;
+            };
+            let berth = work_berth(&feed, pier.room, vessel)?;
+            let elapsed = (feed.view.visual_time() - delivery.time as f64).max(0.) as f32;
+            let from = berth.with_y(crate::water::surface_height(feed.view.minute) + 0.3);
+            let deck_edge = Vec3::new(pier.shore.x - 2., crate::scene::deck_top(), berth.z);
+            let lift = from.with_y(deck_edge.y + 0.5);
+            Some(if elapsed < 0.45 {
+                from.lerp(lift, elapsed / 0.45)
+            } else {
+                lift.lerp(deck_edge, ((elapsed - 0.45) / 0.55).clamp(0., 1.))
+            })
+        });
+        if let Some(at) = transfer {
+            transform.translation = at;
+        }
+        *visibility = hull_part(transfer.is_some());
+    }
     let mut visible = std::collections::BTreeMap::new();
     for vessel in &feed.view.vessels {
         if let Some(pose) = location(&feed, time.elapsed_secs(), vessel) {
@@ -226,11 +297,13 @@ pub fn update(
 
 fn painter(hull: Transform, slot: Vec3) -> Transform {
     let bow = Vec3::new(0., 0.83, 1.95);
-    let post = Vec3::new(
-        slot.x - 0.48,
-        crate::scene::deck_top() + 0.12,
-        slot.z + 1.85,
-    );
+    let forward = hull.rotation * Vec3::Z;
+    let edge = if forward.z.abs() > 0.8 {
+        Vec3::new(2.1, 0., 1.85)
+    } else {
+        Vec3::new(-0.48, 0., 1.85)
+    };
+    let post = slot.with_y(crate::scene::deck_top() + 0.12) + edge;
     let end = hull.rotation.inverse() * (post - hull.translation);
     let span = end - bow;
     Transform::from_translation(bow.midpoint(end))
@@ -342,7 +415,19 @@ fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
         let (actual, actual_heading, walking) = sample_pose(&feed, person);
         let from_sea = v.stage == VoyageStage::Returning;
         let (land, sea) = (v.harbor, v.water);
-        if let Some(pier) = feed.fleet.piers.room(land) {
+        if let Some(berth) = work_berth(&feed, land, v.boat)
+            && let Some(channel) = feed.fleet.piers.crosswind_leg(
+                land,
+                berth,
+                feed.data.rooms[sea].trail[1],
+                feed.data.anchor(sea),
+            )
+        {
+            let (point, _) = channel.sample(if from_sea { 1. - t } else { t });
+            let expected = crate::world(point)
+                + offshore_offset(v.boat) * (if from_sea { 1. - t } else { t } as f32).powi(8);
+            assert!(actual.xz().distance(expected.xz()) < 0.01);
+        } else if let Some(pier) = feed.fleet.piers.room(land) {
             let dock = pier.head() - Vec3::X * 7.;
             let offshore = crate::world(feed.data.anchor(sea));
             assert!(actual_heading.is_some());
@@ -406,7 +491,7 @@ fn kittiwake_skiffs_have_distinct_wet_berths_through_the_tide() {
         .view
         .vessels
         .iter()
-        .filter_map(|v| island_berth(&feed, landing, v.serial).map(|slot| (v, slot)))
+        .filter_map(|v| work_berth(&feed, landing, v.serial).map(|slot| (v, slot)))
         .collect();
     assert_eq!(boats.len(), 2);
     assert!(boats[0].1.distance(boats[1].1) >= 10.);

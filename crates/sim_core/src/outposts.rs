@@ -57,6 +57,12 @@ impl Content {
                     // Leave the inlet southbound before turning toward the fishing
                     // ground. A straight line from the landside room can cut across
                     // the harbor apron and the shoulder of the inlet.
+                    let crosswind = at.key == geography::ground::CROSSWIND_LANDING;
+                    let clearance = if crosswind {
+                        geography::ground::SEA_LEVEL - 1.
+                    } else {
+                        0.
+                    };
                     let clear = |from: Waypoint, to: Waypoint| {
                         let steps =
                             ((to[0] - from[0]).hypot(to[1] - from[1]) / 50.).ceil() as usize;
@@ -65,15 +71,26 @@ impl Content {
                             ground.height(
                                 from[0] + (to[0] - from[0]) * u,
                                 from[1] + (to[1] - from[1]) * u,
-                            ) < 0.
+                            ) < clearance
                         })
                     };
                     let island = at.key == "kitt-landing";
+                    let shore = if crosswind {
+                        ground.crosswind_shore(at.x, at.y)?
+                    } else {
+                        at.y
+                    };
                     let channel = (1..=10)
                         .map(|n| {
                             let distance = f64::from(n) * 50.;
                             if island {
                                 [at.x - 180. - distance, at.y - 4.85, 0.]
+                            } else if crosswind {
+                                [
+                                    at.x + geography::ground::CROSSWIND_CHANNEL_X,
+                                    shore + 100. + distance,
+                                    0.,
+                                ]
                             } else {
                                 [at.x, at.y + distance, 0.]
                             }

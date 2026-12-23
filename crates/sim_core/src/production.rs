@@ -1279,6 +1279,13 @@ impl Sim {
             self.receive_harvest(load.resource, counter_kg);
             let resource = &self.s.data.resources[load.resource];
             let destination = resource.destination_room.unwrap_or(harbor);
+            let boat = self.s.events.iter().rev().find_map(|event| {
+                if event.id == load.event {
+                    crate::Catch::of(&self.s.data, event).and_then(|catch| catch.boat)
+                } else {
+                    None
+                }
+            });
             let landing = self.log(
                 i,
                 "resources",
@@ -1300,7 +1307,7 @@ impl Sim {
                     tool: None,
                     uses_remaining: None,
                     tool_container: None,
-                    boat: None,
+                    boat,
                 },
                 vec![load.event],
             );
