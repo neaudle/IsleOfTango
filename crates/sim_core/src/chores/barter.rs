@@ -73,13 +73,25 @@ impl Sim {
         Some((give, take))
     }
 
+    // Residents can answer from a room inside their home, as with supper guests.
+    fn swap_host(&self, i: Id, home: Id) -> Option<Id> {
+        self.household(home).into_iter().find(|&member| {
+            let host = self.get(member);
+            (host.room == home || self.s.data.household_room(host.room) == home)
+                && host.act != Sleep
+                && host.bonds.get(&i).is_none_or(|bond| bond.trust >= 0)
+        })
+    }
+
     /// The best swap the resident knows of: a neighbour they get on with,
     /// whose kitchen they know, in the same district. The good goes from the
     /// home's stores, so the resident sets out from home.
     pub(crate) fn swap_for(&self, i: Id) -> Option<Swap> {
         let a = self.get(i);
         let mine = self.s.data.people[i].home;
-        if a.room != mine || self.personal_item_count(i) >= self.carried_capacity(i).max(4) {
+        if (a.room != mine && self.s.data.household_room(a.room) != mine)
+            || self.personal_item_count(i) >= self.carried_capacity(i).max(4)
+        {
             return None;
         }
         let local = self.s.data.district(mine);
@@ -96,7 +108,9 @@ impl Sim {
                 let (give, take) = self.swap_with(i, home, cash_tight)?;
                 let doorstep = self.s.data.rooms[home].parent;
                 self.s.data.route_for(i, a.room, doorstep)?;
+                // An occupied door is a better bet than a closer friend who is out.
                 Some((
+                    self.swap_host(i, home).is_some(),
                     b.trust,
                     j,
                     Swap {
@@ -108,7 +122,7 @@ impl Sim {
                     },
                 ))
             })
-            .max_by_key(|&(trust, j, _)| (trust, std::cmp::Reverse(j)))
+            .max_by_key(|&(can_answer, trust, j, _)| (can_answer, trust, std::cmp::Reverse(j)))
             .map(|(.., swap)| swap)
     }
 
@@ -125,13 +139,9 @@ impl Sim {
         if self.s.data.rooms[their_home].parent != here {
             return self.fail_chore(i, k, "not at the right door", None);
         }
-        let Some(m) = self
-            .household(their_home)
-            .into_iter()
-            .find(|&m| self.get(m).room == their_home)
-        else {
+        let Some(m) = self.swap_host(i, their_home) else {
             let note = format!(
-                "{me} called at {} with a spare to swap and nobody was in",
+                "{me} called at {} with a spare to swap and nobody could answer",
                 self.s.data.rooms[their_home].name
             );
             self.log_chore(i, k, ChoreStage::Failed, 0, Some(j), note);
@@ -147,8 +157,7 @@ impl Sim {
                 None,
             );
         };
-        if self.get(m).bonds.get(&i).is_some_and(|b| b.trust < 0)
-            || self.personal_item_count(i) >= self.carried_capacity(i).max(4)
+        if self.personal_item_count(i) >= self.carried_capacity(i).max(4)
             || self.get(i).inventory[take].count >= self.s.data.items[take].stack
         {
             return self.fail_chore(i, k, "the swap was turned down", None);
