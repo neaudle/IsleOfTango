@@ -320,8 +320,10 @@ fn the_logbook_follows_real_boats_and_limits_each_section() {
     let mut fulmar = Logbook::new(Some("FuLmAr"), 30);
     let mut catches = Logbook::new(Some("harvested"), 30);
     let mut last = 0;
-    for step in 1..=60 {
-        sim.advance(step * 360);
+    let chunk = crate::audit::audit_chunk(sim.state().data.people.len());
+    let end = 15 * 1440;
+    while sim.state().clock.now < end {
+        sim.advance(end.min(sim.state().clock.now + chunk));
         let events = &sim.state().events;
         assert!(sim.state().stats.events - last <= events.len() as u64);
         for event in events.iter().filter(|event| event.id > last) {
