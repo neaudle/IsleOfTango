@@ -863,6 +863,31 @@ historical control and the failing doctor month at `74f8b88`.
 
 ### Locating the later increase
 
+For the `e5553798` baseline, read the month's printed needs totals even
+if an earlier assertion fails. Compare Reach against the existing
+bounds of 600 peak hunger and 80 unmet meals. If either bound is
+exceeded, use the evaluation's shipped roster and run
+`cargo run --release --locked -p sim_doctor --example reach_hunger_trace`
+on the exact pushed commit. The `worst` rows give every resident tied
+at Reach's peak and the first minute each reaches it. Each
+`first_sustained` row gives the start and recovery samples for the
+resident's first stretch above 430 that spans at least 60 minutes on
+the sample grid. A recovery of `ongoing` means the sampling window
+ended before hunger returned to 430 or below.
+
+Confirm the trace totals match the month's Reach totals before using
+the trace to attribute the failure. Rerun with the shipped roster size,
+an end minute one sample after
+recovery (or 43,200 if ongoing), the quoted resident name, and the
+reported `replay_from` minute. Read the meal events, weighed options,
+and counter availability together to identify the first missed
+opportunity. Keep the resident and window fixed for the repaired trace
+so it can show what food they actually ate. If the pushed commit
+predates the new trace output, copy only the diagnostic example into
+a disposable Validation checkout of that commit.
+
+The historical comparison below uses the older 91-resident roster.
+
 The matched endpoints are `1d019a1` with the lane removed (489 peak,
 53 Reach missed meals) and `74f8b88` (826 peak, 475 Reach missed meals).
 The earlier `292fe2d` batch already measured 556 peak and 160 missed
