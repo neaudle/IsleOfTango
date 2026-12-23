@@ -1,5 +1,34 @@
 # Game integration triage
 
+## Headless smoke at `11fccc63`
+
+The headless build succeeded. Four test executables reached their 180-second
+limits. Before those limits, smoke recorded three assertion failures:
+
+- The temperament test had too few reconciled pairs. `70af94af` now counts
+  quarrels still open at the end of the observation period and retains the
+  minimum sample size and temperament comparison. Replay on current main.
+- The Reach freight commission put the wheelset on the road but recorded no
+  basalt haul by day seven. It failed again at `d6078088` and passed at
+  `4ff7bde6`. The exact probe at `b28c29b9` reproduced the day-seven
+  failure. Compare the first missing freight or work event with the
+  passing run using the ordered trace under the smoke check at
+  `699376aa8bab`.
+- Doctor's fixture week recorded five of 93 residents with almost nobody
+  to talk to, exceeding the existing five percent bound. The row failed
+  again at `d6078088` and passed at `4ff7bde6`. If it recurs after the
+  routine changes in `acdcb251`, compare completed contacts for the
+  affected residents.
+
+The two passing rows establish a later working snapshot. The interval
+includes the freshness and bathhouse changes `2b82c5b` and `be637a4b`
+and narrative processing changes in `4ff7bde6`. The batch results cannot
+attribute either recovery to an individual change.
+
+The basin asset landing changed Preview assets and their catalog, outside
+the build and simulation exercised by headless smoke. Keep the existing
+assertions and use the scheduled validation batch for the incomplete rows.
+
 ## Integration at `4ff7bde6`
 
 The batch reported 41 failed rows (25 core, 13 Preview, two CLI and one
