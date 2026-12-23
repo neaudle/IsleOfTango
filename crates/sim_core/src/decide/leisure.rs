@@ -356,17 +356,18 @@ mod tests {
                 cx.noise = 63;
                 local_hour(sim, &cx)
             };
-            if sim.get(i).room == gather || local_destination(&sim) != gather {
+            if sim.get(i).room == gather || sim.present[gather].len() >= 4 {
                 continue;
             }
 
+            assert_eq!(local_destination(&sim), gather);
             let (guest, origin) = loop {
                 let guest = (0..sim.agents.len())
                     .find(|&j| j != i && sim.get(j).room != gather)
                     .unwrap();
                 let origin = sim.get(guest).room;
                 crate::tests::relocate(&mut sim, guest, gather);
-                if !room_for_company(&sim, i, gather) {
+                if sim.present[gather].len() == 4 {
                     break (guest, origin);
                 }
             };
