@@ -436,6 +436,15 @@ impl Sim {
         } else {
             service
         };
+        // Once a meal is overdue, take a visibly open seat here before
+        // walking to another counter or waiting out an old failed visit.
+        let immediate_meal = self.s.data.index.counters[a.room].filter(|&k| {
+            a.hunger > 430
+                && (k == town.primary || k == town.backup)
+                && self.meal_counter_availability(a.room) == Availability::Available
+                && self.counter_queue(a.room).1 == 0
+        });
+        let service = immediate_meal.unwrap_or(service);
         // A meal in hand, or else one in the larder of the home they are in.
         let packed = self.carried_meal(i).or_else(|| {
             (a.room == p.home && p.machine.is_none())
@@ -469,7 +478,7 @@ impl Sim {
             local,
             home,
             service,
-            service_out: waiting(service),
+            service_out: immediate_meal.is_none() && waiting(service),
             counter_fallback: fallback.filter(|reason| {
                 let skipped = match reason {
                     CounterFallback::BelievedClosed(k)
@@ -478,7 +487,7 @@ impl Sim {
                     | CounterFallback::SoldOut(k)
                     | CounterFallback::Shut(k) => *k,
                 };
-                skipped != service
+                immediate_meal.is_none() && skipped != service
             }),
             avoid,
             packed,

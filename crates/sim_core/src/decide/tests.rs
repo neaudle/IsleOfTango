@@ -913,6 +913,39 @@ fn missed_counters_are_private_and_expire() {
     sim.s.clock.now += 100;
     assert_eq!(sim.choose(0).0.act, Eat);
 }
+
+#[test]
+fn an_overdue_diner_recovers_when_the_counter_reopens() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let town = &sim.s.data.index.towns[0];
+    let (primary, backup) = (town.primary, town.backup);
+    let room = sim.s.data.objects[backup].room;
+    crate::tests::relocate(&mut sim, 0, room);
+    let until = sim.s.clock.now + 100;
+    let hunger = 460;
+    let agent = sim.edit(0);
+    agent.hunger = hunger;
+    agent.inventory.fill(ItemStack::default());
+    for counter in [primary, backup] {
+        agent.retry_meal.insert(counter, until);
+    }
+
+    sim.s.stock[backup] = 0;
+    assert_ne!(sim.choose(0).0.act, Eat);
+
+    sim.s.stock[backup] = 1;
+    let (meal, trace, _, _) = sim.choose(0);
+    assert_eq!(
+        (meal.act, meal.to, meal.packed),
+        (Eat, room, None),
+        "{trace}"
+    );
+    sim.run_plan(0, meal);
+    assert_eq!(sim.s.stock[backup], 0);
+    sim.advance(sim.get(0).end);
+    assert!(sim.get(0).hunger < hunger);
+}
+
 #[test]
 fn meal_and_work_plans_respond_to_local_supply() {
     let mut sim = Sim::new(42, VILLAGE);
