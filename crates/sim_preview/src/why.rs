@@ -732,16 +732,17 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
             a.end = 1;
             a.belief = Some(belief);
             let mut sim = sim_core::Sim::restore(state, residents).unwrap();
-            sim.advance(1);
-            let a = sim.get(ada);
-            let fell_back = a.activity_reason.as_ref().is_some_and(|active| {
-                matches!(
-                    active.reason.counter_fallback,
-                    Some(CounterFallback::BelievedClosed(_))
-                )
-            });
-            (a.act == Act::Eat && a.room == shop && a.seat.is_some() && fell_back)
-                .then_some((ada, sim))
+            crate::sim_scan::try_until(&mut sim, 1, 1, |sim| {
+                let a = sim.get(ada);
+                let fell_back = a.activity_reason.as_ref().is_some_and(|active| {
+                    matches!(
+                        active.reason.counter_fallback,
+                        Some(CounterFallback::BelievedClosed(_))
+                    )
+                });
+                (a.act == Act::Eat && a.room == shop && a.seat.is_some() && fell_back).then_some(())
+            })?;
+            Some((ada, sim))
         })
         .expect("a hungry resident who believes the cafe is closed eats at the co-op shop");
     let d = &sim.state().data;
@@ -777,12 +778,21 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
 #[test]
 fn a_decision_reads_as_choice_and_runners_up() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    sim.advance(8 * 60);
+    let who = crate::sim_scan::until(
+        &mut sim,
+        8 * 60,
+        1,
+        "no active resident weighed two options by 08:00",
+        |sim| {
+            sim.state()
+                .data
+                .active_residents()
+                .map(|p| p.id)
+                .find(|&who| sim.get(who).weighed.len() >= 2)
+        },
+    );
     let d = &sim.state().data;
-    let (who, a) = (0..d.people.len())
-        .map(|i| (i, sim.get(i)))
-        .find(|(_, a)| a.weighed.len() >= 2)
-        .expect("someone has weighed two options by 08:00");
+    let a = sim.get(who);
     let lines = account(d, who, a);
     assert!(lines.windows(2).all(|w| w[0].1 >= w[1].1), "{lines:?}");
     assert!(

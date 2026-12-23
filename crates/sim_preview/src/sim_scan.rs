@@ -18,15 +18,28 @@ pub fn until<T>(
     deadline: u64,
     step: u64,
     missing: impl std::fmt::Display,
-    mut probe: impl FnMut(&Sim) -> Option<T>,
+    probe: impl FnMut(&Sim) -> Option<T>,
 ) -> T {
+    try_until(sim, deadline, step, probe)
+        .unwrap_or_else(|| panic!("{missing} (scanned to minute {})", sim.state().clock.now))
+}
+
+/// Scan a candidate that may fail before the caller tries another setup.
+pub fn try_until<T>(
+    sim: &mut Sim,
+    deadline: u64,
+    step: u64,
+    mut probe: impl FnMut(&Sim) -> Option<T>,
+) -> Option<T> {
     assert!(step > 0, "a scan must move forward");
     loop {
         if let Some(found) = probe(sim) {
-            return found;
+            return Some(found);
         }
         let now = sim.state().clock.now;
-        assert!(now < deadline, "{missing} (scanned to minute {now})");
+        if now >= deadline {
+            return None;
+        }
         sim.advance(now + step);
     }
 }
