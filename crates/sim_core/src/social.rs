@@ -306,6 +306,7 @@ impl Sim {
         self.share_service(i, j, room, event);
         self.share_harbor_account(i, j, event);
         self.mention_visitor(i, j, event);
+        self.trend_talk(i, j, event);
         self.lost_found_talk(i, j, event);
         self.inquiry_talk(i, j, event);
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {

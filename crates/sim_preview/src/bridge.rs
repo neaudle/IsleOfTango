@@ -178,6 +178,9 @@ pub struct Frame {
     pub ferry_launch: sim_core::ferry_parts::Launch,
     /// Suppers older residents shared with neighbours, and who came back.
     pub welcomes: Vec<sim_core::welcome::Welcome>,
+    /// Who took up an island fashion, from whom, who passed and who folded
+    /// theirs away (`sim_core::trends`).
+    pub trends: Vec<sim_core::trends::Take>,
     pub reach_power: sim_core::power::Grid,
     pub wastewater: sim_core::wastewater::Branch,
     pub field_game: Option<sim_core::field_game::FieldGame>,
@@ -1290,6 +1293,7 @@ impl Frame {
                 .collect(),
             ferry_launch: s.state().ferry_launch.clone(),
             welcomes: s.welcomes().to_vec(),
+            trends: s.trend_takes().to_vec(),
             reach_power: s.state().power.clone(),
             wastewater: s.state().wastewater.clone(),
             field_game: s.field_game(),

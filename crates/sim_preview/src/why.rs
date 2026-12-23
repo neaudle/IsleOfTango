@@ -76,6 +76,11 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
                         None => format!("look in on a neighbour {at}"),
                     };
                 }
+                Some(sim_core::trends::CUT) => {
+                    return format!(
+                        "cut a sailcloth neckerchief {at}, like the ones they have seen"
+                    );
+                }
                 Some(sim_core::NEIGHBOURLY_CALL) => {
                     return match peer {
                         Some(n) => format!("call at {n}'s door with a neighbour's name"),

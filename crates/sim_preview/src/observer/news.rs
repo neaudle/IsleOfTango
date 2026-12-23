@@ -40,6 +40,7 @@ pub(super) fn place(event: &Event) -> usize {
         | Payload::FlashFlood { room, .. } => room,
         Payload::Thanks { venue, .. } => venue,
         Payload::Welcome { venue, .. } => venue,
+        Payload::Trend { room, .. } => room,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -369,6 +370,15 @@ pub(super) fn welcome_supper<'a>(events: &'a [Event], e: &Event) -> Option<&'a E
     }
 }
 
+/// The talk where a resident first saw the neckerchief they took up, or the
+/// cut a folded one goes back to, while it is in the feed.
+pub(super) fn trend_origin<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
+    if e.system != "trend" || !matches!(e.kind.as_str(), "took up" | "folded" | "passed") {
+        return None;
+    }
+    e.parents.first().and_then(|&id| find(events, id))
+}
+
 /// The raised cup a favor repaid goes back to, while it is in the feed: the
 /// host owed the helper from that bonfire, and the sim names it as the
 /// help's origin.
@@ -473,6 +483,14 @@ fn stories_for(
             // the knocks at the door stay quiet local news.
             ("welcome", "checked in") => Highlights,
             ("welcome", _) => Local,
+            // An island fashion: the first one cut, and the first time it
+            // reaches another settlement, lead. Each ordinary uptake and each
+            // one folded away is local; a resident passing on it stays in
+            // their own thread and inspector, so News is not a list of noes.
+            ("trend", "started") => Highlights,
+            ("trend", "took up") if e.detail.contains(" is the first from ") => Highlights,
+            ("trend", "took up" | "folded") => Local,
+            ("trend", _) => continue,
             ("social", "accepted") if welcome_supper(events, e).is_some() => Highlights,
             ("tourist", "stopped for ferry story" | "heard visitor again") => Local,
             ("social", _) if turning_point(e) => Highlights,
@@ -768,7 +786,7 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "flood" | "ford" | "family" | "ferry" | "thanks" | "welcome",
+            | "wastewater" | "flood" | "ford" | "family" | "ferry" | "thanks" | "welcome" | "trend",
             _,
             _,
         )

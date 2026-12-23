@@ -1122,6 +1122,10 @@ pub struct State {
     /// the guest came back to look in on them.
     #[serde(default)]
     pub welcomes: welcome::Kitchens,
+    /// Island fashions: who wears one, who it came from, who passed on it
+    /// and who folded theirs away (`trends.rs`).
+    #[serde(default)]
+    pub trends: trends::Trends,
     /// The ferry vessel's serviceable parts and any repair under way.
     #[serde(default)]
     pub ferry_launch: ferry_parts::Launch,

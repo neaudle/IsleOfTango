@@ -358,7 +358,11 @@ impl Sim {
     }
 
     pub(super) fn worn_outerwear(&self, resident: Id) -> Option<u32> {
-        self.things.at(Place::Worn(resident)).next()
+        // A neckerchief is worn too (`trends.rs`); only a coat is outerwear.
+        self.things.at(Place::Worn(resident)).find(|&serial| {
+            self.item_of(serial)
+                .is_some_and(|item| item.category == "outerwear")
+        })
     }
 
     pub(super) fn warm_outerwear(&self, i: Id) -> bool {

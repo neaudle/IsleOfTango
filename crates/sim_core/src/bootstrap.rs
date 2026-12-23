@@ -680,6 +680,7 @@ impl Sim {
                 flash_floods: Default::default(),
                 thanks: Default::default(),
                 welcomes: Default::default(),
+                trends: Default::default(),
                 ferry_launch,
                 table_games: Default::default(),
                 target_range: Default::default(),

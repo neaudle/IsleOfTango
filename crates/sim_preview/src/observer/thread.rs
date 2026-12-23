@@ -36,6 +36,7 @@ fn relevant(event: &Event) -> bool {
             | "harbor-help"
             | "thanks"
             | "welcome"
+            | "trend"
             | "boat-assist"
             | sim_core::swimming::OFFER
     ) || (event.system == "potluck" && matches!(event.kind.as_str(), "invited" | "served"))
@@ -109,6 +110,14 @@ pub(super) fn phase(event: &Event) -> &'static str {
         s if s == sim_core::swimming::OFFER => return "How it started",
         "thanks" => return "What happened",
         // An older resident's supper for a neighbour, and the visit back.
+        // An island fashion: seeing it and taking it up, then folding it away.
+        "trend" => {
+            return match event.kind.as_str() {
+                "folded" => "What happened later",
+                "took up" | "passed" => "What happened",
+                _ => "How it started",
+            };
+        }
         "welcome" => {
             return match event.kind.as_str() {
                 "checked in" | "nobody in" => "What happened later",

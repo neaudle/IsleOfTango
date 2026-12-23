@@ -1198,6 +1198,7 @@ impl Sim {
         if self.finish_lost_thanks(i, &plan)
             || self.finish_neighbourly_call(i, &plan)
             || self.finish_welcome(i, &plan)
+            || self.finish_trend(i, &plan)
         {
             return;
         }

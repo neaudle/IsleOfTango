@@ -1471,6 +1471,24 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                 Source::Scene,
             );
         }
+        if let Some(origin) = news::trend_origin(&f.events, e)
+            && ui
+                .small_button(if e.kind == "folded" {
+                    "When they took it up"
+                } else {
+                    "Where they saw it"
+                })
+                .on_hover_text(origin.detail.as_str())
+                .clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(origin.id)),
+                Source::Scene,
+            );
+        }
         if let Some(supper) = news::welcome_supper(&f.events, e)
             && ui
                 .small_button("The supper they shared")

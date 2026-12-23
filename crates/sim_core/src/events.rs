@@ -123,6 +123,13 @@ pub enum Payload {
         guest: Id,
         venue: Id,
     },
+    /// A step in an island fashion (`trends.rs`): who took it up, passed on
+    /// it or folded theirs away, the wearer it came from, and where.
+    Trend {
+        who: Id,
+        from: Option<Id>,
+        room: Id,
+    },
     RepairAppreciated {
         regard_delta: i32,
     },
