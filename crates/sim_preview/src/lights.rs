@@ -321,6 +321,34 @@ fn night_capture_has_working_lights_near_town_centre() {
         let local = camera.rotation.inverse() * (p - view.focus);
         local.x.abs() < 240. && local.y.abs() < 150.
     };
+    // Every public porch beam in frame, lit or not, named by its room, so a
+    // failure says which porch went dark rather than only how many stayed lit.
+    let mut porches = Vec::new();
+    for (at, parent, visible, glow) in world
+        .query::<(&Transform, Option<&ChildOf>, &Visibility, &Glow)>()
+        .iter(world)
+    {
+        if !matches!(glow, Glow::PublicEntry(_)) {
+            continue;
+        }
+        let (position, room) = parent.map_or((at.translation, None), |parent| {
+            let wall = world.get::<Transform>(parent.parent()).unwrap();
+            let room = world.get::<Part>(parent.parent()).map(|part| part.room);
+            (wall.transform_point(at.translation), room)
+        });
+        if near(position) {
+            let feed = world.resource::<Feed>();
+            let key = room.map_or("covered shop", |j| feed.data.rooms[j].key.as_str());
+            porches.push(format!("{key} {visible:?}"));
+        }
+    }
+    porches.sort();
+    porches.dedup();
+    let isolated = world
+        .resource::<Feed>()
+        .view
+        .reach_power
+        .workshop_isolated();
     let mut roads = 0;
     let mut steps = 0;
     let mut windows = 0;
@@ -356,7 +384,8 @@ fn night_capture_has_working_lights_near_town_centre() {
     }
     assert!(
         roads >= 2 && steps >= 2 && windows >= 4,
-        "{roads} street lights and {steps} public porches in frame, {windows} occupied panes across town"
+        "{roads} street lights and {steps} public porches in frame, {windows} occupied panes across town; \
+         porch beams in frame: {porches:?}; Workshop feeder isolated: {isolated}"
     );
     let noon = Feed::at(42, 3 * 1440 + 720);
     assert!(!noon.view.weather.fog);

@@ -1,5 +1,24 @@
 # Game integration triage
 
+## Chronic Preview rows at `60c583e83ca1`
+
+Four of the five Preview rows named in the chronic-failure job pass in the
+`60c583e8` batch: `bridge::max_can_pause_after_consumer_stall`,
+`hand_objects::the_same_drill_moves_between_cabinet_and_its_holders_grip`,
+`lights::night_capture_has_working_lights_near_town_centre` and
+`panel::seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner`.
+`observer::island_life::tests::island_life_overview` passes too, and it again
+asserts that Back reopens Island life on the section it was left on.
+
+- **Ferry Atlas label.** The scan stopped at minute 3851, the first minute
+  after Ana Li's departure. The launch waits at the gangway for that minute
+  (`Sailing::new`'s dwell), so "Boarding ferry" was correct. The test now
+  starts sampling one minute later, inside the crossing. The assertions are
+  unchanged.
+- **Night porches.** This test passes now. If it fails again, the failure
+  message lists each public porch in frame, whether it is visible, and whether
+  the Workshop feeder is isolated.
+
 ## Integration at `699376aa8bab`
 
 The batch reported 29 failures. Twenty were already open at `dadc4cf35836`

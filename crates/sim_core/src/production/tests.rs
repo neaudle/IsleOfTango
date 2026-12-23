@@ -178,6 +178,7 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
             ..
         } if *item == net && *source == cabinet
     ));
+    // The net's bonus rides home in the hold and counts only once landed.
     dock_with_catch(&mut sim, worker, harbor);
     assert_eq!(sim.s.stock[service], before + base + bonus);
 

@@ -5136,9 +5136,11 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
             let (d, minute) = (&sim.state().data, sim.state().clock.now);
             (0..d.people.len()).find(|&i| {
                 let a = sim.get(i);
+                // The launch spends its first and last minute at the gangway
+                // (`Sailing::new`'s dwell), so sample strictly inside the crossing.
                 a.act == Act::Travel
                     && sim.voyage(i).is_none()
-                    && a.start < minute
+                    && a.start + 1 < minute
                     && minute + 1 < a.end
                     && d.ferry_between(a.room, a.target) == Some(ferry)
             })
