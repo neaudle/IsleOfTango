@@ -3,6 +3,7 @@ use crate::{bridge::Feed, sample_pose, scene::color};
 use bevy::prelude::*;
 
 pub(crate) mod crew;
+pub(crate) mod crosswind;
 
 #[derive(Component)]
 pub(crate) struct Skiff(u32);
@@ -15,9 +16,6 @@ pub(crate) struct CatchCrate;
 
 #[derive(Component)]
 pub(crate) struct Painter;
-
-#[derive(Component)]
-pub(crate) struct CrosswindCatch;
 
 /// Display berths at a shared offshore room. Use the same offset at the
 /// end of the approach so hulls and their sailors stay together.
@@ -56,14 +54,6 @@ pub fn build(
         foam: mats.add(color(0xa6c6c5)),
         rope: mats.add(color(0x9e8967)),
     });
-    if feed.fleet.piers.crosswind.is_some() {
-        commands.spawn((
-            CrosswindCatch,
-            SceneRoot(server.load("models/tango/tools/fish_basket.glb#Scene0")),
-            Transform::from_scale(Vec3::splat(1.65)),
-            Visibility::Hidden,
-        ));
-    }
     let timber = mats.add(color(0x574639));
     let ladder = meshes.add(Cuboid::default());
     for room in 0..feed.data.rooms.len() {
@@ -177,61 +167,13 @@ pub fn update(
     feed: Res<Feed>,
     time: Res<Time>,
     art: Res<SkiffArt>,
-    mut landing: Query<
-        (&mut Transform, &mut Visibility),
-        (
-            With<CrosswindCatch>,
-            Without<Painter>,
-            Without<Skiff>,
-            Without<Wake>,
-            Without<CatchCrate>,
-        ),
-    >,
-    mut boats: Query<
-        (Entity, &Skiff, &Children, &mut Transform),
-        (Without<Painter>, Without<CrosswindCatch>),
-    >,
-    mut painters: Query<
-        (&mut Transform, &mut Visibility),
-        (With<Painter>, Without<CrosswindCatch>),
-    >,
+    mut boats: Query<(Entity, &Skiff, &Children, &mut Transform), Without<Painter>>,
+    mut painters: Query<(&mut Transform, &mut Visibility), With<Painter>>,
     mut parts: Query<
         (&mut Visibility, Has<Wake>),
         (Without<Painter>, Or<(With<Wake>, With<CatchCrate>)>),
     >,
 ) {
-    if let (Some(pier), Ok((mut transform, mut visibility))) =
-        (feed.fleet.piers.crosswind, landing.single_mut())
-    {
-        let delivery = feed.view.events.iter().find(|event| {
-            event.room == pier.room
-                && event.kind == "landed catch"
-                && feed.view.minute.saturating_sub(event.time) < 3
-                && matches!(event.payload, sim_core::Payload::Harvest { kg, .. } if kg > 0)
-        });
-        let transfer = delivery.and_then(|delivery| {
-            let sim_core::Payload::Harvest {
-                boat: Some(vessel), ..
-            } = delivery.payload
-            else {
-                return None;
-            };
-            let berth = work_berth(&feed, pier.room, vessel)?;
-            let elapsed = (feed.view.visual_time() - delivery.time as f64).max(0.) as f32;
-            let from = berth.with_y(crate::water::surface_height(feed.view.minute) + 0.3);
-            let deck_edge = Vec3::new(pier.shore.x - 2., crate::scene::deck_top(), berth.z);
-            let lift = from.with_y(deck_edge.y + 0.5);
-            Some(if elapsed < 0.45 {
-                from.lerp(lift, elapsed / 0.45)
-            } else {
-                lift.lerp(deck_edge, ((elapsed - 0.45) / 0.55).clamp(0., 1.))
-            })
-        });
-        if let Some(at) = transfer {
-            transform.translation = at;
-        }
-        *visibility = hull_part(transfer.is_some());
-    }
     let mut visible = std::collections::BTreeMap::new();
     for vessel in &feed.view.vessels {
         if let Some(pose) = location(&feed, time.elapsed_secs(), vessel) {
@@ -301,7 +243,7 @@ fn painter(hull: Transform, slot: Vec3) -> Transform {
     let bow = Vec3::new(0., 0.83, 1.95);
     let forward = hull.rotation * Vec3::Z;
     let edge = if forward.z.abs() > 0.8 {
-        Vec3::new(2.1, 0., 1.85)
+        Vec3::new(crosswind::cleat_offset(), 0.10, 2.55)
     } else {
         Vec3::new(-0.48, 0., 1.85)
     };

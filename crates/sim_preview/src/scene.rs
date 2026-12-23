@@ -1285,7 +1285,7 @@ pub fn setup(
             WOOD,
             Vec3::new(apron.x, deck_top() - 0.22, (end + start) / 2.),
             id,
-            Vec3::new(5.8, 0.44, end - start),
+            Vec3::new(crate::boat::crosswind::DECK_HALF * 2., 0.44, end - start),
             None,
         );
         for i in 0..=((end - start) / 9.) as usize {
@@ -1300,22 +1300,6 @@ pub fn setup(
                     Vec3::new(x, (bottom + top) / 2., z),
                     id,
                     Vec3::new(0.65, top - bottom, 0.65),
-                    None,
-                );
-            }
-        }
-        for slot in feed.fleet.piers.crosswind_slots(port.room) {
-            for offset in [-1.85, 1.85] {
-                make(
-                    &cube,
-                    0x66534a,
-                    Vec3::new(
-                        apron.x - 2.85,
-                        (deck_top() + crate::water::LEVEL) / 2.,
-                        slot.z + offset,
-                    ),
-                    id,
-                    Vec3::new(0.32, deck_top() - crate::water::LEVEL + 0.55, 0.34),
                     None,
                 );
             }
@@ -1890,6 +1874,9 @@ pub fn setup(
         }
     }
     drop(make);
+    if let Some(port) = feed.fleet.piers.crosswind {
+        crate::boat::crosswind::build(&mut commands, &server, &feed, port);
+    }
     for (j, loft) in d.rooms.iter().enumerate() {
         if !matches!(loft.portal, sim_core::Portal::Stairs) {
             continue;

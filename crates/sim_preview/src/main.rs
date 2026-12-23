@@ -1343,6 +1343,7 @@ fn main() {
                     hot_springs::update,
                     boat::update,
                     boat::crew::update,
+                    boat::crosswind::update,
                     ferry::update,
                     freight::update,
                     road_rides::update,

@@ -329,7 +329,7 @@ fn crosswind_landing_connects_road_and_two_ordinary_catches() {
             boat.place = Place::Room(room.parent);
         }
     }
-    let mut closed = Sim::restore(state, agents).unwrap();
+    let closed = Sim::restore(state, agents).unwrap();
     let mut returns = std::collections::BTreeMap::new();
     let mut crews = std::collections::BTreeSet::new();
     let mut cutoff = 0;
@@ -355,9 +355,19 @@ fn crosswind_landing_connects_road_and_two_ordinary_catches() {
             if event.room == port.room
                 && event.kind == "landed catch"
                 && matches!(event.payload, Payload::Harvest { kg, .. } if kg > 0)
+                && let Payload::Harvest {
+                    boat: Some(vessel), ..
+                } = event.payload
                 && let Some(sailing) = returns.remove(&event.actor)
                 && crews.insert(event.actor)
             {
+                let preview = crate::Feed::at(42, minute);
+                assert_eq!(
+                    crate::boat::crosswind::delivery(&preview, port.room, vessel)
+                        .map(|(crew, _)| crew),
+                    Some(event.actor),
+                    "the handoff follows the crew and hull from the landed catch"
+                );
                 eprintln!(
                     "{} returning at minute {sailing}, unloading at minute {minute}",
                     sim.state().data.people[event.actor].name
@@ -372,10 +382,13 @@ fn crosswind_landing_connects_road_and_two_ordinary_catches() {
         crews.len() >= 2,
         "two residents unload naturally at Crosswind"
     );
-    closed.advance(cutoff);
+    let control = crate::Feed::from_sim(42, closed, cutoff);
+    for vessel in &control.view.vessels {
+        assert!(crate::boat::crosswind::delivery(&control, port.room, vessel.serial).is_none());
+    }
     assert!(
-        !closed
-            .state()
+        !control
+            .view
             .events
             .iter()
             .any(|event| event.room == port.room && event.kind == "landed catch")
