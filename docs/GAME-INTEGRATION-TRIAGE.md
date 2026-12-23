@@ -1755,3 +1755,21 @@ narrow the range through `4db30589`. The final commit only changes
 Preview terrain and wildlife rendering, so checking its parent alone
 would miss earlier simulation changes. Preserve the existing seed,
 duration and assertions.
+
+## Integration at `e5f39173`
+
+The last fully green batch, `23b8341b`, passed a smaller suite. Later
+evidence is more useful for rows that recur. The exact salt probe reproduced
+the published failure on main at `7eb1cbb3`.
+
+| Scenario | First failed condition and next comparison |
+| --- | --- |
+| Reach cart commission | The wheelset went out by road and the commissioned cart never hauled basalt by day seven. Compare delivery, Workshop assignment, basalt ready for loading and cart selection against the passing `4ff7bde6` run. |
+| Errand boundary | The errand week hit 58 hungry checks against 24 in the control. Compare the same residents' first missed meals with the passing `e488b8fb` run, starting with the meal choice when the errand ends. |
+| Ridge practice | A pair missed their run because of weather, but no recovery event showed time saved through practice. Trace completed runs per resident before investigating the recovery event. |
+| Missed salt load | The original order delivered and the on-time branch staffed the counter. The delayed branch never recorded a staffed reopening. The candidate prioritizes the stocked counter at an eligible shift after the retry. Recheck both branches and the delivery parent on the pushed commit. `79045531` is a known exact pass. |
+| Preview home routine | The control showed the watched resident eating at home after the larder was emptied. Trace whether the serving came from a replenished larder or carried food before changing the assertion. Preview's meal pose can reflect either source. |
+
+The existing integration batch owns the exact replays. Only the salt row
+has a repair candidate here. The other four rows still need current-main
+results and causal traces if they recur.

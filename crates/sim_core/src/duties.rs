@@ -148,6 +148,15 @@ impl Sim {
         {
             return Some(duty);
         }
+        // Reopen the counter at the first eligible shift after the retry.
+        // Until someone actually starts serving, the delivered stock is only shelf stock.
+        if self.salt_counter_waiting_to_reopen(work)
+            && let Some(&counter) = fits
+                .iter()
+                .find(|&&k| self.s.data.duties[k].key == supply::SALT_COUNTER)
+        {
+            return Some(counter);
+        }
         if fits.len() > 1 {
             fits.retain(|k| Some(*k) != last);
         }

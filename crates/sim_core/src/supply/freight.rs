@@ -385,22 +385,25 @@ impl Sim {
         self.s.missed_freight.as_mut().unwrap().shift = self.s.events.back().cloned();
     }
 
-    /// The first staffed salt shift after this load actually reached the shelf.
-    pub(crate) fn record_salt_recovery(&mut self, i: Id, room: Id) {
-        let Some((order, delivery)) = self.s.missed_freight.as_ref().and_then(|miss| {
-            let delivery = miss.delivery.as_ref()?;
-            matches!(delivery.payload, Payload::Supply { to, .. } if to == room)
-                .then_some((miss.order, delivery.id))
-                .filter(|_| miss.serving.is_none())
-        }) else {
-            return;
-        };
-        if !self
+    pub(crate) fn salt_counter_waiting_to_reopen(&self, room: Id) -> bool {
+        self.s.missed_freight.as_ref().is_some_and(|miss| {
+            miss.serving.is_none()
+                && miss.delivery.as_ref().is_some_and(
+                    |delivery| matches!(delivery.payload, Payload::Supply { to, .. } if to == room),
+                )
+        }) && self
             .salt_counter()
             .is_some_and(|counter| counter.room == room && counter.bags > 0)
-        {
+    }
+
+    /// The first staffed salt shift after this load actually reached the shelf.
+    pub(crate) fn record_salt_recovery(&mut self, i: Id, room: Id) {
+        if !self.salt_counter_waiting_to_reopen(room) {
             return;
         }
+        let miss = self.s.missed_freight.as_ref().unwrap();
+        let order = miss.order;
+        let delivery = miss.delivery.as_ref().unwrap().id;
         self.log(
             i,
             "freight",
