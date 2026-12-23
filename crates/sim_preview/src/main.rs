@@ -4189,7 +4189,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         let (point, h) = haul_leg.as_ref().unwrap_or(leg).sample(progress(f, a));
         if let Some(v) = a.voyage.filter(|v| v.underway()) {
             let mut at = world(point);
-            let deck = water::surface_height(f.minute) + 0.5;
+            let deck = water::surface_height(f.minute) + boat::crew_height(feed, v.boat);
             at.y = deck;
             let progress = progress(f, a) as f32;
             let from_sea = v.stage == sim_core::VoyageStage::Returning;
@@ -4216,16 +4216,21 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             } else if let Some(berth) = berth {
                 let head = berth.with_y(deck);
                 let end = world(d.anchor(sea_room)).with_y(deck);
-                let channel = d.rooms[sea_room]
-                    .trail
-                    .get(1)
-                    .filter(|_| d.rooms[sea_room].trail.len() > 2);
-                let turn = channel
-                    .map(|&p| world(p).with_y(deck))
-                    .filter(|p| {
-                        p.z > head.z || p.x < head.x && d.rooms[port_room].key == "kitt-landing"
-                    })
-                    .unwrap_or(head);
+                let turn = if boat::is_bay_fishing_boat(feed, v.boat) {
+                    // Clear the east side of the mooring row before heading offshore.
+                    head + Vec3::new(8., 0., 4.)
+                } else {
+                    let channel = d.rooms[sea_room]
+                        .trail
+                        .get(1)
+                        .filter(|_| d.rooms[sea_room].trail.len() > 2);
+                    channel
+                        .map(|&p| world(p).with_y(deck))
+                        .filter(|p| {
+                            p.z > head.z || p.x < head.x && d.rooms[port_room].key == "kitt-landing"
+                        })
+                        .unwrap_or(head)
+                };
                 let inlet = head.distance(turn);
                 let run = turn.distance(end);
                 let distance = offshore * (inlet + run);
@@ -4267,7 +4272,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     // A resident remains aboard the same vessel while working offshore.
     if let Some(v) = a.voyage {
         let mut at = world(d.anchor(v.water));
-        at.y = water::surface_height(f.minute) + 0.5;
+        at.y = water::surface_height(f.minute) + boat::crew_height(feed, v.boat);
         at += boat::offshore_offset(v.boat);
         return (at, None, false);
     }

@@ -43,6 +43,24 @@ fn harbour_mooring(feed: &Feed, serial: u32) -> Option<(Vec3, Vec3)> {
         .harbour_mooring(home_rank(feed, room, serial)?)
 }
 
+pub(crate) fn is_bay_fishing_boat(feed: &Feed, serial: u32) -> bool {
+    feed.data
+        .things
+        .get(serial as usize)
+        .is_some_and(|boat| matches!(boat.key.as_str(), "bay-eider" | "bay-auklet"))
+}
+
+// The authored fishing hull's open sole, measured from its keel.
+const FISHING_SOLE: f32 = 0.42;
+
+pub(crate) fn crew_height(feed: &Feed, serial: u32) -> f32 {
+    if is_bay_fishing_boat(feed, serial) {
+        FISHING_SOLE - DRAFT
+    } else {
+        0.5
+    }
+}
+
 /// Authored boats keep their place in the row while they are away.
 pub(crate) fn work_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
     let slots = feed.fleet.piers.island_slots(room);
@@ -65,6 +83,7 @@ pub fn build(
 ) {
     commands.insert_resource(SkiffArt {
         model: server.load("models/tango/skiff.glb#Scene0"),
+        fishing: server.load("models/tango/harbor/fishing_boat.glb#Scene0"),
         cube: meshes.add(Cuboid::default()),
         cargo: server.load("models/tango/tools/fish_basket.glb#Scene0"),
         foam: mats.add(color(0xa6c6c5)),
@@ -99,6 +118,7 @@ pub fn build(
 #[derive(Resource)]
 pub(crate) struct SkiffArt {
     model: Handle<Scene>,
+    fishing: Handle<Scene>,
     cube: Handle<Mesh>,
     cargo: Handle<Scene>,
     foam: Handle<StandardMaterial>,
@@ -112,7 +132,9 @@ fn location(
 ) -> Option<(Transform, bool, bool, Option<Vec3>)> {
     if let Some(voyage) = feed.view.vessel_voyage(vessel.serial) {
         let (point, heading, _) = sample_pose(feed, voyage.crew);
-        let mut tr = Transform::from_translation(point - Vec3::Y * (0.5 + DRAFT));
+        let mut tr = Transform::from_translation(
+            point - Vec3::Y * (crew_height(feed, vessel.serial) + DRAFT),
+        );
         if let Some(heading) = heading {
             tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
         }
@@ -224,13 +246,16 @@ pub fn update(
     }
     for (serial, (transform, wake, cargo, slot)) in visible {
         let harbour_scale = harbour_mooring(&feed, serial).map_or(Vec3::ONE, |(_, scale)| scale);
+        let fishing = is_bay_fishing_boat(&feed, serial);
+        let (model, scale, cargo_height) = if fishing {
+            (&art.fishing, Vec3::ONE, FISHING_SOLE)
+        } else {
+            (&art.model, harbour_scale, 0.36)
+        };
         commands
             .spawn((Skiff(serial), transform, Visibility::Inherited))
             .with_children(|c| {
-                c.spawn((
-                    SceneRoot(art.model.clone()),
-                    Transform::from_scale(harbour_scale),
-                ));
+                c.spawn((SceneRoot(model.clone()), Transform::from_scale(scale)));
                 c.spawn((
                     Painter,
                     Mesh3d(art.cube.clone()),
@@ -243,7 +268,7 @@ pub fn update(
                 c.spawn((
                     CatchCrate,
                     SceneRoot(art.cargo.clone()),
-                    Transform::from_xyz(0., 0.36, -1.4).with_scale(Vec3::splat(1.65)),
+                    Transform::from_xyz(0., cargo_height, -1.4).with_scale(Vec3::splat(1.65)),
                     hull_part(cargo),
                 ));
                 for side in [-1., 1.] {
@@ -263,7 +288,11 @@ pub fn update(
 
 fn painter(feed: &Feed, hull: Transform, slot: Vec3, serial: u32) -> Transform {
     let harbour = harbour_mooring(feed, serial).filter(|(home, _)| *home == slot);
-    let bow = Vec3::new(0., 0.83, 1.95 * harbour.map_or(1., |(_, scale)| scale.z));
+    let bow = if is_bay_fishing_boat(feed, serial) {
+        Vec3::new(0., 1.42, 3.38)
+    } else {
+        Vec3::new(0., 0.83, 1.95 * harbour.map_or(1., |(_, scale)| scale.z))
+    };
     let forward = hull.rotation * Vec3::Z;
     let edge = if harbour.is_some() {
         Vec3::new(-2.55, 0., 2.55)
@@ -417,7 +446,10 @@ fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
             assert!((actual.z as f64 - expected[1]).abs() < 0.01);
             assert_eq!(actual_heading, Some(heading));
         }
-        assert_eq!(actual.y, crate::water::surface_height(minute) + 0.5);
+        assert_eq!(
+            actual.y,
+            crate::water::surface_height(minute) + crew_height(&feed, v.boat)
+        );
         assert!(!walking);
     }
 }
@@ -517,6 +549,26 @@ fn harbour_rows_have_clear_hulls_and_bay_uses_live_vessels() {
                 unreachable!()
             };
             assert!(b.z - a.z > 2.6 * (a_scale.z + b_scale.z) + 1.);
+        }
+        for (rank, (_, scale)) in row.iter().enumerate() {
+            let serial = feed
+                .data
+                .things
+                .iter()
+                .enumerate()
+                .filter(|(_, boat)| {
+                    boat.at == port.room && feed.data.thing_kinds[boat.kind].key == "work-skiff"
+                })
+                .nth(rank)
+                .map(|(serial, _)| serial);
+            if !port.reach {
+                assert_eq!(
+                    is_bay_fishing_boat(&feed, serial.expect("live Bay berth") as u32),
+                    scale.z > 1.,
+                );
+            } else if let Some(serial) = serial {
+                assert!(!is_bay_fishing_boat(&feed, serial as u32));
+            }
         }
         if !port.reach {
             let mut live: Vec<_> = feed

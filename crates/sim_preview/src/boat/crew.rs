@@ -18,14 +18,15 @@ enum Action {
 
 fn action(feed: &Feed, boat: u32) -> Option<(usize, Action, u64)> {
     let frame = &feed.view;
+    let bay = super::is_bay_fishing_boat(feed, boat);
     if let Some(voyage) = frame.vessel_voyage(boat) {
-        if feed.data.rooms[voyage.water].key != "sea-kittiwake-outer-water" {
+        if !bay && feed.data.rooms[voyage.water].key != "sea-kittiwake-outer-water" {
             return None;
         }
         let pose = &frame.poses[voyage.crew];
         let action = match voyage.stage {
             VoyageStage::Working => Action::Haul,
-            VoyageStage::Outbound if frame.minute.saturating_sub(pose.start) < 2 => {
+            VoyageStage::Outbound if !bay && frame.minute.saturating_sub(pose.start) < 2 => {
                 let checkout = frame.events.iter().find(|event| {
                     event.actor == voyage.crew
                         && event.system == "tool-checkout"
@@ -46,9 +47,9 @@ fn action(feed: &Feed, boat: u32) -> Option<(usize, Action, u64)> {
         (frame.minute.saturating_sub(event.time) < 2
             && event.kind == "landed catch"
             && event.system == "resources"
-            && feed.data.rooms[event.room].key == "kitt-landing"
+            && feed.data.rooms[event.room].key == if bay { "bay-ferry" } else { "kitt-landing" }
             && matches!(event.payload, Payload::Harvest { boat: Some(serial), kg, resource: Some(resource), .. }
-                if serial == boat && kg > 0 && feed.data.resources[resource].key == "kitt-groundfish"))
+                if serial == boat && kg > 0 && (bay || feed.data.resources[resource].key == "kitt-groundfish")))
         .then_some((event.actor, Action::Unload, event.time))
     })
 }
@@ -159,7 +160,7 @@ pub(crate) fn update(
                     && matches!(vessel.place, sim_core::Place::Room(room)
                         if feed.data.rooms[room].key == "kitt-landing")
             });
-            if work.is_some() || moored_at_kittiwake {
+            if work.is_some() || moored_at_kittiwake || super::is_bay_fishing_boat(&feed, skiff.0) {
                 spawn(&mut commands, &server, hull);
             }
             continue;
@@ -213,6 +214,16 @@ pub(crate) fn update(
             if action == Action::Haul { 0.30 } else { 0. },
             if action == Action::Haul { -1.05 } else { stern },
         );
+        if super::is_bay_fishing_boat(&feed, skiff.0) {
+            // The outboard occupies the transom. Work from the open sole
+            // and face the pier when lifting the landed basket.
+            transform.translation = Vec3::new(0., super::FISHING_SOLE, 0.);
+            transform.rotation = if action == Action::Unload {
+                Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2)
+            } else {
+                Quat::IDENTITY
+            };
+        }
         rig.playing = Some(key);
         if let Some((entity, _)) = figures.iter().find(|(_, figure)| figure.0 == crew)
             && let Ok(mut vis) = visibility.get_mut(entity)
