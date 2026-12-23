@@ -91,7 +91,14 @@ impl Provider for Company {
             }
         }
         for (j, score) in talk_partners(sim, cx).into_iter().take(OFFERS) {
-            out.add(Need::Company, Talk, a.room, score, Some(j));
+            let offer = out.add(Need::Company, Talk, a.room, score, Some(j));
+            if sim.can_offer_stacking(i, j)
+                && let Some(why) = &mut offer.why
+            {
+                why.base -= 30;
+                why.factors
+                    .push(("split the remaining freight lifts".into(), 30));
+            }
         }
     }
 }
@@ -304,9 +311,12 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
                     || b.amends_before_help.is_some()
                     || b.romance.is_some()
             });
-            (slot < 8 || known || a.trial.is_some_and(|t| t.source == j)).then_some(j)
+            (slot < 8 || known || a.trial.is_some_and(|t| t.source == j) || sim.stacking_alone(j))
+                .then_some(j)
         })
-        .filter(|&j| i != j && sim.available(j))
+        .filter(|&j| {
+            i != j && sim.available(j) && (!sim.stacking_alone(j) || sim.can_offer_stacking(i, j))
+        })
         .map(|j| {
             let score = 48
                 + p.social / 2
@@ -316,6 +326,7 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
                     0
                 }
                 + p.community / 5
+                + if sim.can_offer_stacking(i, j) { 30 } else { 0 }
                 + a.mood
                 + a.bonds.get(&j).map_or(0, |b| b.trust / 2 + b.owed * 9)
                 + (draw(sim.s.seed, j, now) % 40) as i32;

@@ -868,7 +868,19 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
             && (stack.keeper == i || stack.helper == Some(i))
     }) {
         return Some((
-            format!("stacking salt from ferry consignment #{}", stack.order),
+            if let Some(helper) = stack.helper {
+                let partner = if i == stack.keeper {
+                    helper
+                } else {
+                    stack.keeper
+                };
+                format!(
+                    "Splitting the salt lifts with {} · consignment #{}",
+                    data.people[partner].name, stack.order
+                )
+            } else {
+                format!("Stacking salt alone · consignment #{}", stack.order)
+            },
             data.rooms[stack.store].name.clone(),
         ));
     }

@@ -578,6 +578,12 @@ fn label_text(data: &Content, frame: &Frame, room: usize, open: bool) -> String 
     }
     if data.rooms[room].key == "kitt-store" {
         if let Some(stack) = frame.store_stack.filter(|stack| stack.store == room) {
+            if let Some(helper) = stack.helper {
+                return format!(
+                    "Counter shut · {} and {} stacking ferry salt",
+                    data.people[stack.keeper].name, data.people[helper].name
+                );
+            }
             return format!(
                 "Counter shut · {} stacking ferry salt",
                 data.people[stack.keeper].name

@@ -73,11 +73,16 @@ impl Sim {
         let until = b.end;
         let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
         let returning = owes(i, j);
-        let helping = !amending
-            && !cold
-            && (returning || offers_help(self.s.seed, i, now, self.friends(i, j)));
-        // A strained initiator can ask for help without inspecting the peer's needs.
-        let requesting = helping && !returning && self.get(i).strain >= 120;
+        let stacking = self.stacking_alone(j);
+        let helping = if stacking {
+            self.can_offer_stacking(i, j)
+        } else {
+            !amending
+                && !cold
+                && (returning || offers_help(self.s.seed, i, now, self.friends(i, j)))
+        };
+        // A strained initiator may ask; approaching a visible stack is an offer.
+        let requesting = helping && !stacking && !returning && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
         let repaying = helping && owes(helper, recipient);
         let intent = if amending {
@@ -104,12 +109,21 @@ impl Sim {
         };
         // A store hand stacking a consignment alone can be offered a hand
         // with it, and only that: a chat would leave the bags on the floor.
-        let stacking = self.stacking_alone(j);
-        if stacking && !(helping && !requesting) {
+        if stacking && !helping {
             return self.fail(i, "partner busy stacking freight");
         }
         self.edit(i).last_chat = now;
         self.pass_bulletin(i, j);
+        let stack_detail = stacking.then(|| {
+            let stack = self.store_stack().unwrap();
+            format!(
+                "{} offered to split the remaining lifts with {} at {} (ferry consignment #{}).",
+                self.name(i),
+                self.name(j),
+                self.s.data.rooms[room].name,
+                stack.order
+            )
+        });
         if !accepts {
             self.s.stats.declined += 1;
             if helping {
@@ -120,7 +134,10 @@ impl Sim {
                 "social",
                 "declined",
                 Some(j),
-                intent.into(),
+                stack_detail.map_or_else(
+                    || intent.into(),
+                    |offer| format!("{offer} {} chose to finish alone.", self.name(j)),
+                ),
                 Payload::Failure,
                 std::iter::once(prior)
                     .chain(rifts.into_iter().flatten().map(|rift| rift.event).take(1))
@@ -174,7 +191,11 @@ impl Sim {
         // the full half hour on Assist and incur its normal exertion.
         let aid = helping.then(|| {
             let strain_before = self.get(recipient).strain;
-            let relief = strain_before.min(60).max(0);
+            let relief = if stacking {
+                0
+            } else {
+                strain_before.clamp(0, 60)
+            };
             let origin = if repaying {
                 self.get(helper).bonds[&recipient].favor_event
             } else {
@@ -209,7 +230,9 @@ impl Sim {
         }
         // An ordinary favor is not work on the resident's authored job.
         // Concrete help (e.g. a workshop repair) comes from its own event.
-        let detail = if helping {
+        let detail = if let Some(offer) = stack_detail {
+            format!("{offer} {} accepted.", self.name(j))
+        } else if helping {
             intent.to_owned()
         } else {
             format!("{intent} about {}", self.s.data.people[recipient].task)
@@ -300,7 +323,7 @@ impl Sim {
             self.edit(x).partner = Some(y);
             self.edit(x).started_talk = !helping && x == i;
         }
-        if helping && self.hand_over(helper, recipient).is_some() {
+        if helping && !stacking && self.hand_over(helper, recipient).is_some() {
             self.s.stats.help_items += 1;
         }
         self.share_service(i, j, room, event);

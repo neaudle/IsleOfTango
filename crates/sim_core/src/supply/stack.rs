@@ -18,6 +18,8 @@ use super::*;
 
 /// Minutes one pair of hands spends on one bag: opened, counted and stacked.
 pub(crate) const STACK_MINUTES: Minute = 8;
+const STRAINED_LIFT_MINUTES: Minute = 12;
+const STRAINED: i32 = 120;
 /// The store's duty that stacking is done on, as content names it.
 pub(crate) const FREIGHT_DUTY: &str = "kitt-store-freight";
 
@@ -57,6 +59,25 @@ impl Sim {
             && self.get(i).act == Work
     }
 
+    pub(crate) fn can_offer_stacking(&self, helper: Id, keeper: Id) -> bool {
+        let now = self.s.clock.now;
+        let giver = self.get(helper);
+        let receiver = self.get(keeper);
+        let bond = giver.bonds.get(&keeper);
+        self.stacking_alone(keeper)
+            && helper != keeper
+            && giver.room == receiver.room
+            && self.available(keeper)
+            && receiver.end > now + 2
+            && giver.hunger < 300
+            && giver.fatigue < 900
+            && now >= giver.last_chat + 115
+            && bond.is_none_or(|b| b.rift.is_none())
+            && receiver.bonds.get(&helper).is_none_or(|b| b.rift.is_none())
+            && (bond.is_some_and(|b| b.owed > 0 || b.trust > 0 || b.friends.is_some())
+                || self.s.data.people[helper].community >= 60)
+    }
+
     /// A store hand has walked a counted consignment into the Island store.
     /// Instead of the bags landing on the shelf at once, the hand sets them
     /// down and starts stacking them. Returns false where there is nothing to
@@ -88,7 +109,17 @@ impl Sim {
             return false;
         }
         let units = line.batch;
-        let alone = units as Minute * STACK_MINUTES;
+        let per_bag = if self.get(i).strain >= STRAINED {
+            STRAINED_LIFT_MINUTES
+        } else {
+            STACK_MINUTES
+        };
+        let alone = units as Minute * per_bag;
+        let pace = if per_bag == STRAINED_LIFT_MINUTES {
+            ", pacing the lifts because of accumulated strain"
+        } else {
+            ""
+        };
         let now = self.s.clock.now;
         let event = self.log(
             i,
@@ -96,7 +127,7 @@ impl Sim {
             "stacking",
             None,
             format!(
-                "set down {} from ferry consignment #{} in the {} and began stacking them",
+                "set down {} from ferry consignment #{} in the {} and began stacking them{pace}",
                 self.cargo_words(carried.part, units),
                 order.number(),
                 self.s.data.rooms[store].name
@@ -144,9 +175,12 @@ impl Sim {
                 && self.get(helper).room == stack.store
                 && self.get(keeper).room == stack.store
         })?;
-        let shared = remaining.div_ceil(2).max(1);
+        let shared = remaining.div_ceil(2);
+        if shared == 0 {
+            return None;
+        }
         let detail = format!(
-            "joined {} stacking {} from ferry consignment #{} at the {}",
+            "spent the next {shared} minutes splitting the remaining lifts with {} for {} from ferry consignment #{} at the {}",
             self.s.data.people[keeper].name,
             self.cargo_words(stack.part, stack.units),
             stack.order,
@@ -271,6 +305,7 @@ mod tests {
             spoils: None,
         });
         stand(&mut sim, keeper, store, Act::Supply);
+        sim.edit(keeper).strain = 0;
         sim.edit(keeper).order = Some(CarriedPart {
             part: run.part,
             cabinet: run.cabinet,
@@ -429,13 +464,22 @@ mod tests {
         stand(&mut sim, neighbour, store, Rest);
         let end = sim.get(neighbour).end;
         assert!(sim.s.clock.queue.remove(&(end, neighbour)));
-        sim.edit(neighbour).bonds.entry(keeper).or_default().owed = 1;
+        {
+            let a = sim.edit(neighbour);
+            a.hunger = 0;
+            a.fatigue = 0;
+            let bond = a.bonds.entry(keeper).or_default();
+            bond.owed = 1;
+            bond.rift = None;
+        }
         {
             let a = sim.edit(keeper);
             a.mood = 100;
             a.hunger = 0;
             a.last_chat = 0;
-            a.bonds.entry(neighbour).or_default().trust = 40;
+            let bond = a.bonds.entry(neighbour).or_default();
+            bond.trust = 40;
+            bond.rift = None;
         }
         sim.talk(neighbour, keeper);
         let joined = told(&sim, "joined stacking");
@@ -465,6 +509,39 @@ mod tests {
             (keeper, Some(neighbour))
         );
         assert!(stacked[0].parents.contains(&joined[0].id));
+
+        let (mut declined, _, keeper, neighbour) = consignment();
+        declined.edit(keeper).strain = STRAINED;
+        assert!(declined.begin_store_stack(keeper, store));
+        let solo_end = declined.get(keeper).end;
+        assert_eq!(solo_end, began + 4 * STRAINED_LIFT_MINUTES);
+        declined.advance(began + 10);
+        stand(&mut declined, neighbour, store, Rest);
+        let end = declined.get(neighbour).end;
+        assert!(declined.s.clock.queue.remove(&(end, neighbour)));
+        {
+            let a = declined.edit(neighbour);
+            a.hunger = 0;
+            a.fatigue = 0;
+            let bond = a.bonds.entry(keeper).or_default();
+            bond.owed = 1;
+            bond.rift = None;
+        }
+        {
+            let a = declined.edit(keeper);
+            a.mood = -100;
+            a.last_chat = 0;
+            let bond = a.bonds.entry(neighbour).or_default();
+            bond.trust = -40;
+            bond.rift = None;
+        }
+        assert!(declined.can_offer_stacking(neighbour, keeper));
+        declined.talk(neighbour, keeper);
+        assert!(declined.store_stack().unwrap().helper.is_none());
+        assert_eq!(declined.get(keeper).end, solo_end);
+        assert!(declined.s.events.iter().any(|e| {
+            e.actor == neighbour && e.kind == "declined" && e.detail.contains("finish alone")
+        }));
 
         // Without a consignment there is nothing to begin, and nobody joins.
         let (mut none, _, keeper, neighbour) = consignment();
