@@ -1296,6 +1296,12 @@ mod tests {
             let sim = Sim::new(42, VILLAGE);
             let (resource, work, worker, id) = mending_setup(&sim);
             let (mut state, mut agents) = sim.snapshot();
+            if gathered > 0 {
+                // Without a cart, the road crew collects its patch directly
+                // from the cut. With a cart, the load goes to the store first.
+                let cart = state.data.item_id("hand-cart").unwrap();
+                state.things.retain(|thing| thing.item != Some(cart));
+            }
             state.clock.now = 600;
             for a in &mut agents {
                 a.act = Wait;

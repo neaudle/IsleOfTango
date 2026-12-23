@@ -1315,19 +1315,25 @@ impl Sim {
             return stocked;
         }
 
+        let control = Self::lamp_fog_control(seed, stocked.s.clock.now);
+        assert!(control.weather().fog && !control.lighthouse_lit());
+        control
+    }
+
+    fn lamp_fog_control(seed: u64, until: Minute) -> Self {
         let mut control = Self::new(seed, crate::VILLAGE);
-        while control.s.clock.now < stocked.s.clock.now {
-            for thing in control.things_at(Place::Stored(run.cabinet)) {
-                if control
-                    .thing(thing)
-                    .is_some_and(|row| row.item == Some(run.part))
-                {
-                    control.things.remove(thing);
-                }
-            }
+        let run = control.supply_run().expect("the light's lamp supply route");
+        for serial in control.parts_in(run.cabinet, run.part) {
+            control.things.remove(serial);
+        }
+        // Production and reservation can happen in the same minute. Leave
+        // the depot unable to replenish its lamp before any keeper sets out.
+        control.s.data.recipes.retain(|recipe| {
+            recipe.output_item != run.part || recipe.output_container != run.cabinet
+        });
+        while control.s.clock.now < until {
             control.advance(control.s.clock.now + 1);
         }
-        assert!(control.weather().fog && !control.lighthouse_lit());
         control
     }
 

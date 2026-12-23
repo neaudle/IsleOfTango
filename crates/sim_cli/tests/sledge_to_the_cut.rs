@@ -5,7 +5,16 @@ use sim_core::{Event, Owner, Payload, Place, Sim, SledgeRefit, VILLAGE};
 /// back up, and the run records its wear and the basalt it brought in.
 #[test]
 fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let (mut state, agents) = Sim::new(42, VILLAGE).snapshot();
+    // Keep the crew on hand loads for this check of the cutter's return.
+    // A working cart would pool the cut for a separate trip to the store.
+    let cart = state.data.item_id("hand-cart").unwrap();
+    state.things.retain(|thing| thing.item != Some(cart));
+    state
+        .data
+        .recipes
+        .retain(|recipe| recipe.output_item != cart);
+    let mut sim = Sim::restore(state, agents).unwrap();
     let piece = sim
         .snapshot()
         .0

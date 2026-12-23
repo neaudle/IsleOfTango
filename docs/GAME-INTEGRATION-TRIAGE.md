@@ -1,5 +1,42 @@
 # Game integration triage
 
+## Seed-42 failures after the pocket and furniture repair
+
+Validation on `5f286a6312b1` stopped at the CLI Preview test compile error.
+`4060db4f07ab` passed its focused roof test. The next batch at
+`cc1b31ee43a1` stopped at a Preview panel compile error, addressed by
+`37ea4c82f2a3`. These records give no new behavior results for this group.
+
+A source comparison found several independent changes. Carrying at
+`cb32aed3c04d` added the backpack and pockets. `b5c1fa69594f` fixes
+the resulting reduced-roster startup panic by removing bags whose owners
+are absent. `5f286a6312b1` addresses the orphaned empty pocket and café
+chair clearance. Keep their regressions in the next batch. The carrying
+commit's retained check stopped at compilation. The fungus commit
+`03f13cc27cee` passed its generated-hobby test. Neither retained result
+locates the onset of the remaining ordinary-run failures.
+
+| Pending on the candidate | Cause and check |
+| --- | --- |
+| Lamp delivery and fog | The empty-depot test and capture used to delete lamps between minutes. A build and a reservation can occur in a single minute, leaving an order pointing at a deleted serial. Start the control without the depot's lamp or its replenishment recipe. Keep the stocked run and require the same fog minute, an unfilled request and the full delay in the control. |
+| Plate, potluck and Preview favorite caption | `03f13cc27cee` changed the displayed dish names. Check the current item names while retaining the named favorite, invitation order, and the distinction between the favorite and the food actually eaten. |
+| Sledge return and basalt road patch | `09319338a0e2` started pooling cut basalt for the cart. In the failed sledge trace the tool was refitted, used and returned, with the cut left for the cart. The hand-load scenarios now start without a cart where they require a direct pickup. Keep the wear, weight, storage, and repair assertions. |
+| Installed-bed harvest | `379ed90cc5c5` still reported two greens harvested and zero in the larder at the checkpoint. Account for the greens drawn by a chore begun after the harvest at that checkpoint. Keep the two-unit total and the unfed control. The ordinary two-household supper still needs its own replay. |
+| Preview counter fallback | The resident scan set hunger on Tanny, a machine, and failed before reaching the caption checks. Scan residents who can eat and keep the same choice and wording checks. |
+
+Run the next scheduled integration batch on the pushed candidate. Recheck
+the spectacles witness and return, corridor bridges, Icon visits, both
+salt freight cases, ordinary home-garden suppers, the wash-house cases,
+ferry visitor stories, tidal detours, roster meals and sleep, the Doctor
+month bounds and the remaining Preview rows from `dadc4cf35836`. The
+bridge case has a later vehicle placement change at `cc1b31ee43a1` and
+expanded vehicle selection at `eb4e5490`. The Doctor's exact run at
+`3d6c168c17a1` still counted 67 stalls against a limit of 60. Its trace
+includes repeated six-hour Work and Personal episodes for machines.
+For failures that recur, replay each on the parent and child of
+`cb32aed3c04d` and `03f13cc27cee` in Validation. Use the first failed
+assertion and the first divergent event to narrow the cause.
+
 ## Batch `abda60b35118` after the mutual-trust repair
 
 The batch ran to completion with 834 passes and 34 failures. Exact-commit

@@ -113,11 +113,7 @@ fn a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not() {
 
     // The control: the same seed and minutes, with the bay's cabinet never
     // holding a lamp to send.
-    let mut dark = Sim::new(42, VILLAGE);
-    while dark.s.clock.now < foggy {
-        set_stock(&mut dark, run.cabinet, run.part, 0);
-        dark.advance(dark.s.clock.now + 1);
-    }
+    let dark = Sim::lamp_fog_control(42, foggy);
     let lines = lamp_lines(&dark, run.part);
     assert!(!lines.is_empty(), "the control still asks for a lamp");
     assert!(

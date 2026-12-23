@@ -534,20 +534,17 @@ fn favorite_meal_caption_names_the_taken_dish_not_an_unavailable_favorite() {
     let who = d.people.iter().position(|p| p.name == "Ada Cho").unwrap();
     let mut resident = sim.get(who).clone();
     resident.act = Act::Eat;
-    resident.packed = d.item_id("berry-flatbread");
+    let flatbread = d.item_id("berry-flatbread").unwrap();
+    resident.packed = Some(flatbread);
     assert_eq!(
-        caption(d, who, &resident).as_deref(),
-        Some("Eating Berry flatbread · favorite")
+        caption(d, who, &resident),
+        Some(format!("Eating {} · favorite", d.items[flatbread].name))
     );
-    resident.packed = d.item_id("fish-porridge");
-    assert_eq!(
-        caption(d, who, &resident).as_deref(),
-        Some("Eating Fish porridge")
-    );
-    assert_eq!(
-        active_meal_caption(d, who, &resident).as_deref(),
-        Some("Eating Fish porridge")
-    );
+    let porridge = d.item_id("fish-porridge").unwrap();
+    resident.packed = Some(porridge);
+    let fallback = Some(format!("Eating {}", d.items[porridge].name));
+    assert_eq!(caption(d, who, &resident), fallback);
+    assert_eq!(active_meal_caption(d, who, &resident), fallback);
     resident.act = Act::Rest;
     assert!(active_meal_caption(d, who, &resident).is_none());
 }
@@ -709,7 +706,11 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
         .iter()
         .position(|o| o.key == "reach-reserve")
         .unwrap();
-    let candidates: Vec<_> = d.active_residents().map(|p| p.id).collect();
+    let candidates: Vec<_> = d
+        .active_residents()
+        .filter(|p| p.machine.is_none())
+        .map(|p| p.id)
+        .collect();
     let (ada, sim) = candidates
         .into_iter()
         .find_map(|ada| {

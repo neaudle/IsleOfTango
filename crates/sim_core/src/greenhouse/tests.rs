@@ -467,7 +467,25 @@ fn keeper_chooses_to_tend_installed_bed() {
     assert!(matches!(cut.payload, Payload::Item {
         item, quantity: 2, container, used: false
     } if item == crop && container == sim.larder(home)));
-    assert_eq!(sim.stores_of(home, crop), 2);
+    // A cook can draw the greens from the larder in the harvest minute.
+    let used: usize = sim
+        .s
+        .events
+        .iter()
+        .filter(|event| event.id > cut.id && event.room == home)
+        .filter_map(|event| match event.payload {
+            Payload::Chore {
+                chore,
+                stage: ChoreStage::Begun,
+                ..
+            } => Some(&sim.s.data.chores[chore].consumes),
+            _ => None,
+        })
+        .flatten()
+        .filter(|ingredient| ingredient.item_id == crop)
+        .map(|ingredient| ingredient.count)
+        .sum();
+    assert_eq!(sim.stores_of(home, crop) + used, 2);
     short.advance(cut.time);
     assert_eq!(short.s.beds[0].harvests, 0, "missed feed delayed the cut");
     assert_ne!(short.s.beds[0].stage(), CropStage::Harvestable);

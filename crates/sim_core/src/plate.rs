@@ -694,8 +694,9 @@ mod tests {
         };
         let story = plate_story(&sim.s.data, diner, &plate);
         let care = story.care.expect("the choice is told");
+        let fish = sim.s.data.item_id("fish-porridge").unwrap();
         assert!(
-            care.contains("favourite") && care.contains("fish porridge"),
+            care.contains("favourite") && care.contains(&sim.s.data.items[fish].name),
             "{care}"
         );
         let trust = |sim: &Sim| sim.get(diner).bonds.get(&cook).map(|b| b.trust);

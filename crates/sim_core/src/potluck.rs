@@ -2625,8 +2625,9 @@ mod tests {
             }
             assert!(
                 invited.detail.contains(&format!(
-                    "asked {} first, remembering the fish porridge",
-                    names[guest].name
+                    "asked {} first, remembering the {}",
+                    names[guest].name,
+                    sim.s.data.items[dish].name.to_lowercase()
                 )),
                 "{}",
                 invited.detail
