@@ -1155,7 +1155,10 @@ The `1604a20d28da` integration batch passed six of the seven and failed
 on the Market purchase. The later `d9b7829` batch also failed on the
 purchase. Between those results, the focused check at `6f6be4e` passed
 the purchase, delivery and closing-hour assertions after the galley
-layout repair. The reason the purchase fails in some runs is still open.
+layout repair. The focused exact-commit replay at `5e72f54` also passed
+all those assertions. At `7f0f6da`, five of the seven seeded checks
+passed and both spectacles checks failed. The reason the salt purchase
+failed on earlier commits is still open.
 
 | Crate | Target | Exact test | First failure at `55085ca` and evidence since |
 | --- | --- | --- | --- |
@@ -1169,22 +1172,39 @@ layout repair. The reason the purchase fails in some runs is still open.
 
 ### Validation comparison
 
-The named no-ride salt probe and the named old-Tern temperament probe
-each stopped during compilation at the 30-second limit. Neither reached
-an assertion. Both temporary edits were restored. No missing cached
-crate was reported. The exact-commit post-land check on `a856e2f` passed
-compilation only. It ran neither the seven tests nor the control arms.
+| Run | Measured result | Evidence available |
+| --- | --- | --- |
+| `55085ca`, unmodified | Salt purchase passed, delivery failed by day seven | The test reached the Sill House stock assertion. This revision already offered Store while carrying salt away from home. The log has no Store choice or completion trace. |
+| `55085ca`, no road rides | Named salt probe deferred | Compilation reached the 30-second limit before any assertion. |
+| `55085ca`, old Tern layout | Named temperament probe deferred | Compilation reached the 30-second limit before any assertion. |
+| `afac8b4`, unmodified | Exact salt test passed the purchase assertion and failed delivery in 1.51 seconds | The full scenario output ends at the Sill House stock assertion. It has no samples or decision trace. |
+| `5e72f54`, unmodified | Exact salt test passed in 2.44 seconds | The full scenario output reports one passing test. The test printed its trace only on failure at this revision. |
+| `929beaf`, unmodified | Salt test reported failed during integration in 25.029 seconds | The core executable's full log, `sim_core-sim_core-e395083b.log`, had the failure status while still running. Read the captured stdout block once the executable finishes for the half-hour samples and first failed assertion. |
 
-Retain the full output of the next exact salt run. On an errand failure
-the test prints the half-hour samples, including Market stock, trip
-eligibility, chore offers, the active plan, and salt on the shelf, in
-Nessa's inventory, and at home. If the samples miss a change in the
-offer or plan, trace Nessa's actual decision minutes in Validation. If
-the purchase completes, follow the carried salt and the Store offer
-through to Sill House. Keep the seven-day deadline and the purchase,
-delivery and closing-hour assertions. The Game probe at `581e908`
-deferred after 30 seconds of compilation with no missing cached crates
-reported. The current salt result is pending exact-commit Validation.
+Both historical probe edits were restored. The exact-commit post-land
+check on `a856e2f` passed compilation only. The available logs contain
+no completed historical control results or paired decisions. A later
+search of the retained runner state also found no salt trace or
+`55085ca` control output. No production repair is justified until a run
+shows the first diverging choice.
+
+The salt test detects the purchase by the `sale` Trade event, which
+names the Market proprietor as seller and Nessa as buyer. It does not
+use an Item event on the shelf. The Game probe of the traced test after
+`e38e7e7` deferred during compilation, so its result is pending
+Validation.
+
+In a manual Validation session, retain the full output with
+`ISLE_TRACE_SALT=1 cargo test -p sim_core --lib chores::shopping::tests::nessa_walks_to_bay_for_salt -- --exact --show-output`.
+The named post-land scenario captures the trace on failure. The manual
+command also displays it on a pass.
+The test records the actual decision minutes and scores from the event
+log, the purchase and shop and Store stages, and half-hour samples of
+trip eligibility, chore offers, the active plan, and salt on the shelf,
+in Nessa's inventory and at home. Print the trace even on a pass so the
+first changed choice can be compared with the same diagnostics applied
+in the disposable historical checkouts. Keep the seven-day deadline
+and purchase, delivery and closing-hour assertions.
 
 Run the seven exact tests in the table on the pushed commit with its
 unmodified code and content. For historical attribution, use separate
@@ -1197,7 +1217,11 @@ disposable Validation checkouts of `55085ca`, with one change in each:
    rides enabled.
 
 Run all seven exact tests on each arm with the same seeds, deadlines and
-assertions. Record the first missing step as well as the result. If
+assertions. Run the salt trace on unmodified `55085ca` too. Compare the
+first change that affects the errand by minute, destination key and chore
+kind. Record whether the Market offer was eligible and chosen, whether the
+purchase completed, and, if it did, whether Store was offered, chosen and
+completed. Record the first missing step as well as the result. If
 neither arm restores a test, check the repairs between `4fe339b` and
 `55085ca` before concluding that the two changes interact. Use the
 pushed results to choose which failures still need a production repair.

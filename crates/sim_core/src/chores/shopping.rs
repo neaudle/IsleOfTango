@@ -603,18 +603,37 @@ mod tests {
         });
         let mut bought = false;
         let mut trace = Vec::new();
+        let mut last_event = 0;
         for now in (30..=7 * 1440).step_by(30) {
             sim.advance(now);
-            bought |= sim.s.events.iter().any(|e| {
-                e.actor == nessa
-                    && e.room == market
+            let events = &sim.s.events;
+            for e in events
+                .iter()
+                .filter(|e| e.id > last_event && e.actor == nessa)
+            {
+                let purchase = e.room == market
                     && matches!(e.payload, Payload::Trade {
                         seller: paid, buyer, item, quantity: 1, ..
-                    } if paid == seller && buyer == nessa && item == salt)
-            });
-            if bought && sim.stores_of(home, salt) > 0 {
-                break;
+                    } if paid == seller && buyer == nessa && item == salt);
+                bought |= purchase;
+                let errand_chore = matches!(e.payload, Payload::Chore { chore, .. }
+                    if matches!(sim.s.data.chores[chore].kind.as_str(), "shop" | "store"));
+                let origin = &sim.s.data.rooms[e.room].key;
+                if let Payload::Decision(plan) = &e.payload {
+                    let destination = &sim.s.data.rooms[plan.to].key;
+                    let chore = plan.chore.map(|id| sim.s.data.chores[id].kind.as_str());
+                    trace.push(format!(
+                        "m{} {origin} decision to {destination} chore={chore:?}: {}",
+                        e.time, e.detail
+                    ));
+                } else if purchase || errand_chore {
+                    trace.push(format!(
+                        "m{} {origin} {} {}: {}",
+                        e.time, e.system, e.kind, e.detail
+                    ));
+                }
             }
+            last_event = events.back().map_or(last_event, |event| event.id);
             let a = sim.get(nessa);
             let data = &sim.s.data;
             let shop = &data.chores[shop];
@@ -625,7 +644,13 @@ mod tests {
                 .chore_offers(nessa)
                 .into_iter()
                 .filter(|offer| offer.room == market || data.chores[offer.chore].kind == "store")
-                .map(|offer| (&data.chores[offer.chore].kind, offer.room, offer.score))
+                .map(|offer| {
+                    (
+                        &data.chores[offer.chore].kind,
+                        &data.rooms[offer.room].key,
+                        offer.score,
+                    )
+                })
                 .collect();
             trace.push(format!(
                 "m{now} {} {:?} plan={:?} task={:?} hunger={} fatigue={} money={} load={}/{} salt(shelf/carried/home)={}/{}/{} local={:?} market_open={} walk={:?}/{:?} workday={:?} leisure={:?} free_day={} salt_trip={salt_trip:?} chores={offers:?}",
@@ -649,8 +674,14 @@ mod tests {
                 sim.leisure_hour(nessa),
                 sim.free_day(),
             ));
+            if bought && sim.stores_of(home, salt) > 0 {
+                break;
+            }
         }
-        if !bought || sim.stores_of(home, salt) == 0 {
+        if !bought
+            || sim.stores_of(home, salt) == 0
+            || std::env::var_os("ISLE_TRACE_SALT").is_some()
+        {
             eprintln!("{}", trace.join("\n"));
             for e in &sim.event_capture.as_ref().unwrap().captured {
                 if e.room == market
