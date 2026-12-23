@@ -119,6 +119,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         RELAY_PUMP,
         SHOP,
         NET_FRAME,
+        WASH_HOUSE,
     ]
     .iter()
     .flat_map(|batch| batch.iter())
@@ -321,6 +322,10 @@ const SHOP: Batch = &[
 /// it only while a repair is under way.
 const NET_FRAME: Batch = &[("workshop/needle_cove_net_frame.glb", [3.5, 2.5, 0.7])];
 
+/// Kittiwake wash house, wash_house/README.md: the soaking tub fills the
+/// 2.6 x 1.7 m footprint of the block stand-in in `furniture.rs`.
+const WASH_HOUSE: Batch = &[("wash_house/coopered_tub.glb", [2.6, 1.18, 1.7])];
+
 #[test]
 fn tango_models_home() {
     check(HOME);
@@ -489,6 +494,12 @@ fn tango_models_needle_cove_net_frame() {
         assert!(net.min[1] > 0.39, "{path}: net reaches the foot rail");
         assert!(net.min[2] > 0.0, "{path}: net hangs behind the frame");
     }
+}
+
+/// The tub is a room fixture, not a hand prop, so it gets a fixture budget.
+#[test]
+fn tango_models_wash_house() {
+    check_within(WASH_HOUSE, 900);
 }
 
 #[test]
