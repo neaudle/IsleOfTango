@@ -67,11 +67,25 @@ fn last(sim: &Sim, kind: &str) -> Event {
         .unwrap_or_else(|| panic!("no welcome {kind} event"))
 }
 
+/// Move the clock without running the days between. Anyone whose activity
+/// would already have ended stands a minute where they are, so the world
+/// still saves and restores as a real one at that time would.
+fn jump_to(sim: &mut Sim, t: Minute) {
+    sim.s.clock.now = t;
+    let stale: Vec<Id> = (0..sim.s.data.people.len())
+        .filter(|&i| sim.s.data.people[i].is_active() && sim.get(i).end <= t)
+        .collect();
+    for i in stale {
+        let room = sim.get(i).room;
+        sim.start(i, Wait, room, 1);
+    }
+}
+
 /// A time on a later day when the resident is off shift, in the guest's
 /// free hours.
 fn free_hour(sim: &mut Sim, i: Id, day: Minute) -> u64 {
     for hour in 10..20 {
-        sim.s.clock.now = day * 1440 + hour * 60;
+        jump_to(sim, day * 1440 + hour * 60);
         if !sim.on_shift(i) {
             return hour;
         }

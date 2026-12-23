@@ -1,8 +1,9 @@
 //! A neighbour asked round for supper, and the neighbour who comes back.
 //!
 //! An older resident with a warm temper and food in their own larder may, on a
-//! free afternoon, walk to the door of a neighbour they know who lives alone
-//! or has no close friend, and ask them to share supper. If the neighbour says yes
+//! free afternoon, ask a neighbour they know who lives alone or has no close
+//! friend to share supper: face to face if they are in the same room, or by
+//! walking to the neighbour's door, where nobody may answer. If the neighbour says yes
 //! the host fetches portions from their own larder and the two eat together at the
 //! settlement's café, a public room near the host's home. Homes stay private: an
 //! invitation never lets anyone into another household's rooms.
@@ -210,6 +211,12 @@ impl Sim {
 
     /// The neighbour this host would ask round now, if any.
     fn welcome_guest(&self, host: Id) -> Option<(Id, Id)> {
+        self.welcome_guests(host).first().copied()
+    }
+
+    /// Every neighbour this host might ask round now, with the door of their
+    /// home, the one they trust most first.
+    fn welcome_guests(&self, host: Id) -> Vec<(Id, Id)> {
         let now = self.s.clock.now;
         let d = &self.s.data;
         let home = d.people[host].home;
@@ -221,10 +228,11 @@ impl Sim {
                     || w.stage == WelcomeStage::Asked
                     || matches!(w.stage, WelcomeStage::Served { at, .. } if now < at + REST_GAP))
         }) {
-            return None;
+            return Vec::new();
         }
         let a = self.get(host);
-        a.bonds
+        let mut guests: Vec<_> = a
+            .bonds
             .iter()
             .filter(|(_, b)| {
                 b.familiar >= 2 && b.trust >= 1 && b.rift.is_none() && b.feud.is_none()
@@ -257,8 +265,15 @@ impl Sim {
                 let door = d.rooms[q.home].parent;
                 Some(((b.trust, std::cmp::Reverse(j)), j, door))
             })
-            .max_by_key(|&(key, ..)| key)
-            .map(|(_, j, door)| (j, door))
+            .collect();
+        guests.sort_by_key(|&(key, ..)| std::cmp::Reverse(key));
+        guests.into_iter().map(|(_, j, door)| (j, door)).collect()
+    }
+
+    /// Whether `j` is in this room, awake and off shift: someone the host
+    /// can ask face to face instead of walking to their door.
+    fn met_here(&self, j: Id, here: Id) -> bool {
+        self.present[here].contains(&j) && self.get(j).act != Sleep && !self.on_shift(j)
     }
 
     /// The walk the welcome offers resident `i` under provider `step`.
@@ -296,11 +311,19 @@ impl Sim {
                 {
                     return None;
                 }
-                let (j, door) = self.welcome_guest(i)?;
-                let walk = walk_to(door).filter(|&w| w <= 25)?;
+                let guests = self.welcome_guests(i);
+                // A neighbour already in the same room is asked on the spot;
+                // otherwise the host walks to the door of the one they trust most.
+                let (peer, to, walk) = match guests.iter().find(|&&(j, _)| self.met_here(j, here)) {
+                    Some(&(j, _)) => (j, here, 0),
+                    None => {
+                        let &(j, door) = guests.first()?;
+                        (j, door, walk_to(door).filter(|&w| w <= 25)?)
+                    }
+                };
                 Some(WelcomeOption {
-                    to: door,
-                    peer: j,
+                    to,
+                    peer,
                     score: 70 + p.community / 3 + p.social / 4,
                     walk,
                 })
@@ -365,30 +388,37 @@ impl Sim {
         true
     }
 
-    /// At a neighbour's door: they are in and say yes, they are in and say
-    /// no, or nobody answers.
+    /// At a neighbour's door, or face to face wherever the host met them: they
+    /// say yes, they say no, or at the door nobody answers.
     fn knock_with_invitation(&mut self, host: Id, guest: Option<Id>) {
         let here = self.get(host).room;
         let now = self.s.clock.now;
         let venue = self.welcome_venue(host);
         let target = guest.filter(|&j| {
-            self.welcome_guest(host)
-                .is_some_and(|(g, door)| g == j && door == here)
+            self.welcome_guests(host)
+                .iter()
+                .any(|&(g, door)| g == j && (door == here || self.met_here(j, here)))
         });
         let (Some(j), Some(venue)) = (target, venue) else {
             self.start(host, Wait, here, 5);
             return;
         };
+        let met = self.met_here(j, here);
         let d = &self.s.data;
         let home = d.people[j].home;
         let (host_name, guest_name, place, cafe) = (
             d.people[host].name.clone(),
             d.people[j].name.clone(),
-            d.rooms[home].name.clone(),
+            d.rooms[if met { here } else { home }].name.clone(),
             d.rooms[venue].name.clone(),
         );
         let b = self.get(j);
-        let in_and_up = d.household_room(b.room) == home && b.act != Sleep;
+        let in_and_up = met || (d.household_room(b.room) == home && b.act != Sleep);
+        let asked = if met {
+            format!("{host_name} met {guest_name} at {place} and asked")
+        } else {
+            format!("{host_name} knocked at {place} and asked")
+        };
         let (stage, kind, detail) = if !in_and_up {
             (
                 WelcomeStage::NoAnswer,
@@ -406,15 +436,20 @@ impl Sim {
                     WelcomeStage::Asked,
                     "invited",
                     format!(
-                        "{host_name} knocked at {place} and asked {guest_name} to share supper at {cafe}; {guest_name} said yes."
+                        "{asked} {guest_name} to share supper at {cafe}; {guest_name} said yes."
                     ),
                 )
             } else {
+                let no = if met {
+                    "said another time"
+                } else {
+                    "stayed in"
+                };
                 (
                     WelcomeStage::Declined,
                     "declined",
                     format!(
-                        "{host_name} knocked at {place} and asked {guest_name} round for supper; {guest_name} thanked {host_name} and stayed in."
+                        "{asked} {guest_name} round for supper; {guest_name} thanked {host_name} and {no}."
                     ),
                 )
             }
