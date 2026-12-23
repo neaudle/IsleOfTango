@@ -25,7 +25,7 @@ impl Content {
         assert_eq!(
             self.people.len(),
             VILLAGE,
-            "The authored resident count must match VILLAGE. Update VILLAGE when adding or removing authored residents."
+            "The loaded roster must match the embedded resident files."
         );
         // Draw from the same authored catalog the leisure scheduler resolves.
         // The old shorthand list included names with no matching activity, so

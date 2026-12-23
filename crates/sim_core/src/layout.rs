@@ -1,6 +1,7 @@
 use super::*;
 
 mod tree;
+pub(crate) use tree::AUTHORED_RESIDENT_COUNT;
 // The island is assembled from the `content/` tree by key; see `tree.rs`.
 pub(super) use tree::village_toml;
 

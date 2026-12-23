@@ -29,17 +29,24 @@ fn main() {
     let mut files = Vec::new();
     walk(&root, &mut files);
     let mut code = String::from("pub(super) const FILES: &[(&str, &str)] = &[\n");
+    let mut resident_count = 0;
     for file in files {
         let rel = file
             .strip_prefix(&root)
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
+        if rel.starts_with("people/") {
+            resident_count += 1;
+        }
         let abs = file.to_string_lossy().replace('\\', "/");
         let abs = abs.strip_prefix("//?/").unwrap_or(&abs);
         code.push_str(&format!("    ({rel:?}, include_str!({abs:?})),\n"));
     }
     code.push_str("];\n");
+    code.push_str(&format!(
+        "pub(crate) const AUTHORED_RESIDENT_COUNT: usize = {resident_count};\n"
+    ));
     fs::write(
         Path::new(&env::var("OUT_DIR").unwrap()).join("content_files.rs"),
         code,

@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(
             content.people.len(),
             crate::VILLAGE,
-            "Update the curated roster size when adding or removing authored residents."
+            "The loaded roster must match the embedded resident files."
         );
         assert!(content.rooms.len() >= 66);
     }
