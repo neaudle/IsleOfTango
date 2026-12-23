@@ -1412,8 +1412,10 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
                             flight.photo_request = true;
                         }
                         if ui
-                            .button("Return (C or Esc)")
-                            .on_hover_text("Back to the camera you had before")
+                            .button("Overhead map (C)")
+                            .on_hover_text(
+                                "Return to the overhead view or the camera you entered from",
+                            )
                             .clicked()
                         {
                             flight.request = Some(false);

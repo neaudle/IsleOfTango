@@ -71,7 +71,7 @@ Controls:
   R             reset the camera
   F9            switch the ground between generated and photo detail
   F12           save a screenshot to target/tango-FRAME.png
-  C             free camera: fly the view yourself; C or Escape returns
+  C             switch between free camera and overhead; Escape leaves free camera
                   W A S D move, E / Q rise and fall, hold the right mouse
                   button (or Up / Down) to look, wheel sets the speed,
                   Shift is faster, P saves a photo without the interface to

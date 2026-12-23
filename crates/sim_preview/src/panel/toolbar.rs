@@ -154,7 +154,14 @@ fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
 fn free_camera_button(ui: &mut egui::Ui, flight: &mut crate::free_camera::Flight) {
     let flying = flight.active();
     if ui
-        .selectable_label(flying, "Free camera")
+        .selectable_label(
+            flying,
+            if flying {
+                "Overhead (C)"
+            } else {
+                "Free camera (C)"
+            },
+        )
         .on_hover_text(
             "Fly the view yourself (C). WASD move, E/Q rise and fall, \
              hold right mouse to look, P saves a photo. C or Esc returns.",

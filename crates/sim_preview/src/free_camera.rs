@@ -446,10 +446,12 @@ struct Photo {
     linger: u8,
 }
 
-/// The player's free camera, off unless they turn it on.
+/// The player's free camera and its overhead return view.
 #[derive(Resource, Default)]
 pub struct Flight {
     fly: Option<Fly>,
+    persist_mode: bool,
+    open_in_flight: bool,
     prior: Option<Prior>,
     written: Option<Written>,
     photo: Option<Photo>,
@@ -473,7 +475,67 @@ pub fn floor(feed: &crate::bridge::Feed) -> impl Fn(f32, f32) -> f32 + '_ {
     }
 }
 
+// Use the same local target directory as Preview's bookmarks and photos.
+const PLAYER_MODE: &str = "target/preview-camera-mode.txt";
+
+pub(crate) fn ordinary_launch(args: &[String]) -> bool {
+    args.iter().enumerate().all(|(index, arg)| {
+        matches!(arg.as_str(), "--watch-mode" | "--ambience")
+            || (index == 0 && (arg == "random" || arg.parse::<u64>().is_ok()))
+    })
+}
+
+fn prefers_flight(saved: Option<&str>) -> bool {
+    saved.map(str::trim) != Some("overhead")
+}
+
+fn harbor_opening(feed: &crate::bridge::Feed) -> Option<Fly> {
+    let pier = feed.fleet.piers.origin(0.)?;
+    // Stand at walking height above the inshore deck, looking along the
+    // public approach into Reach. Use the generated shoreline for this seed.
+    let mut eye = pier.head().with_z(pier.shore.z + 24.);
+    eye.y = eye.y.max(floor(feed)(eye.x, eye.z)) + 2.4;
+    Some(Fly {
+        eye,
+        yaw: 0.,
+        pitch: -3.,
+        speed: 4.,
+        fov_deg: FLY_FOV,
+    })
+}
+
 impl Flight {
+    pub(crate) fn for_player() -> Self {
+        let saved = std::fs::read_to_string(PLAYER_MODE).ok();
+        Self {
+            persist_mode: true,
+            open_in_flight: prefers_flight(saved.as_deref()),
+            ..default()
+        }
+    }
+
+    pub(crate) fn save_preference(&self, flying: bool) {
+        if self.persist_mode {
+            let mode = if flying { "free\n" } else { "overhead\n" };
+            if let Err(error) =
+                std::fs::create_dir_all("target").and_then(|()| std::fs::write(PLAYER_MODE, mode))
+            {
+                eprintln!("Could not save Preview camera mode: {error}");
+            }
+        }
+    }
+
+    pub(crate) fn open_player_view(
+        &mut self,
+        v: &mut crate::View,
+        feed: &crate::bridge::Feed,
+        lens: &mut Projection,
+    ) {
+        if std::mem::take(&mut self.open_in_flight) {
+            self.enter_at(v, feed, lens, harbor_opening(feed));
+        }
+    }
+
     pub fn active(&self) -> bool {
         self.fly.is_some()
     }
@@ -510,14 +572,25 @@ impl Flight {
         feed: &crate::bridge::Feed,
         lens: &mut Projection,
     ) {
+        self.enter_at(v, feed, lens, None);
+    }
+
+    fn enter_at(
+        &mut self,
+        v: &mut crate::View,
+        feed: &crate::bridge::Feed,
+        lens: &mut Projection,
+        opening: Option<Fly>,
+    ) {
         if self.fly.is_some() {
             return;
         }
-        // Start from the sight line the overhead eye actually had, raised
-        // over any hill between it and the subject.
-        let overhead = crate::scene::overhead_distance(v.span, crate::scene::OVERHEAD_FOV);
-        let tilt = crate::scene::clear_tilt(v.focus, v.yaw, v.tilt, overhead, floor(feed));
-        let fly = Fly::from_ordinary(v.focus, v.yaw, tilt, v.span, floor(feed));
+        let fly = opening.unwrap_or_else(|| {
+            // Match the overhead sight line, including its clearance over hills.
+            let overhead = crate::scene::overhead_distance(v.span, crate::scene::OVERHEAD_FOV);
+            let tilt = crate::scene::clear_tilt(v.focus, v.yaw, v.tilt, overhead, floor(feed));
+            Fly::from_ordinary(v.focus, v.yaw, tilt, v.span, floor(feed))
+        });
         self.prior = Some(Prior {
             aim: v.aim,
             focus: v.focus,
@@ -779,6 +852,26 @@ mod tests {
 
     fn args(text: &str) -> Vec<String> {
         text.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn player_camera_startup_respects_explicit_launches_and_saved_mode() {
+        for launch in ["", "42", "random --ambience", "--watch-mode"] {
+            assert!(ordinary_launch(&args(launch)), "{launch}");
+        }
+        for launch in [
+            "--capture-harbor",
+            "42 --capture-pose",
+            "42 --minute 5060",
+            "--scenario example.json",
+            "--playtest example.json",
+            "--bench",
+        ] {
+            assert!(!ordinary_launch(&args(launch)), "{launch}");
+        }
+        assert!(prefers_flight(None));
+        assert!(prefers_flight(Some("free\n")));
+        assert!(!prefers_flight(Some("overhead\n")));
     }
 
     #[test]

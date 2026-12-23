@@ -1201,22 +1201,18 @@ fn main() {
         app.insert_resource(playtest::Link::start(session, mailbox))
             .add_systems(Update, playtest::drive.after(control));
     }
-    let mut watch = observer::Watch::new(!capturing && !benching && !playtesting);
-    // Ordinary launches begin in the world. Leave scripted cameras and
-    // explicitly requested simulation snapshots under operator control.
-    if !capturing
+    let watch = observer::Watch::new(!capturing && !benching && !playtesting);
+    if free_camera::ordinary_launch(&given)
+        && !capturing
         && !benching
         && !playtesting
-        && !view.follow
-        && view.room.is_none()
-        && given.iter().skip(1).all(|arg| {
-            !arg.starts_with("--") || matches!(arg.as_str(), "--watch-mode" | "--ambience")
-        })
+        && !windowless
     {
-        watch.play_stories(&mut view, &feed);
-        watch.direct(0., 1., &feed, &mut view);
-        view.focus = view.aim;
-        view.span = view.zoom;
+        view.quiet_ui = true;
+        app.insert_resource(free_camera::Flight::for_player());
+        if feed.view.speed == 0 {
+            let _ = feed.input.try_send(Cmd::Rate(10));
+        }
     }
     app.insert_resource(feed)
         .insert_resource(view)
@@ -3390,10 +3386,12 @@ fn control(
         }
         match asked {
             Some(true) if !flight.active() => {
+                flight.save_preference(true);
                 watch.stop_tour(&mut v);
                 flight.enter(&mut v, &feed, &mut proj);
             }
             Some(false) if flight.active() => {
+                flight.save_preference(false);
                 // Return this frame, so the Escape that left the flight
                 // does not also unfollow or close the Inspector.
                 flight.leave(&mut v, &feed, &mut proj);
@@ -3402,6 +3400,7 @@ fn control(
             }
             _ => {}
         }
+        flight.open_player_view(&mut v, &feed, &mut proj);
         if flight.active() && watch.auto {
             flight.hand_over(&mut proj);
         }
