@@ -82,6 +82,9 @@ fn joy_asks_teo_and_moves_one_belonging() {
             if matches!(e.payload, Payload::RoomMove { thing, .. } if thing == kit) {
                 if e.kind == "first meal" {
                     assert_eq!(e.time, minute);
+                    if e.room == to {
+                        assert_eq!(sim.meals_ready(to), 0);
+                    }
                     first_meal_portion = sim.get(joy).packed;
                 }
                 trace.push(e.clone());
@@ -121,7 +124,6 @@ fn joy_asks_teo_and_moves_one_belonging() {
         assert!(meal.parents.contains(&moved.id));
         assert!(meal.detail.contains("larder"), "{}", meal.detail);
         if meal.room == to {
-            assert!(sim.larder(to).is_none());
             let item = first_meal_portion.expect("the upstairs meal had to be brought along");
             let dish = &sim.state().data.items[item].name;
             assert!(

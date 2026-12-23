@@ -438,14 +438,19 @@ impl Sim {
                     && sim.kind_of(serial).class == "vessel"
                     && matches!(r.place, Place::Room(room) if room == harbor || room == water)
                 {
-                    // Crews already afloat have enough hull left to finish
-                    // coming in. Their worn boats are then out of service.
-                    sim.things.set::<crate::things::Durability>(serial, |d| {
-                        d.0 = i32::from(r.user.is_some())
-                    });
-                    // An idle boat is due for more than one shift's care: a
-                    // hand finishing a shift at the slip cannot make it ready
-                    // in the same minute that shore notices Tess.
+                    // Boats already afloat will be worn out when they return.
+                    // An idle boat needs a fault repaired before it can launch.
+                    let worn_out = r.user.is_some()
+                        || !sim
+                            .kind_of(serial)
+                            .faults
+                            .iter()
+                            .any(|fault| fault.disables);
+                    if worn_out {
+                        sim.things.set::<crate::things::Durability>(serial, |d| {
+                            d.0 = i32::from(r.user.is_some())
+                        });
+                    }
                     if r.user.is_none()
                         && let Some(disabling) =
                             sim.kind_of(serial).faults.iter().position(|f| f.disables)
