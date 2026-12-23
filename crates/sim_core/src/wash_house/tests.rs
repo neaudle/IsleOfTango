@@ -31,6 +31,10 @@ fn afternoon(lit: bool) -> (Sim, Id, Id, Id) {
         sim.s.wash_house.lit.is_some_and(|(_, who)| who == wynn),
         "Wynn should have lit the copper on her own by now"
     );
+    // Both copper cases need a working outflow. Wastewater tests cover
+    // closures separately, including residents being sent home.
+    sim.suppress_wastewater_faults();
+    assert!(sim.wastewater_room_open(wash));
     sim.s.wash_house = WashHouse::default();
     let inside: Vec<Id> = sim.present[wash].iter().copied().collect();
     for j in inside {
