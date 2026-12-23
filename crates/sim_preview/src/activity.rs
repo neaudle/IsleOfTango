@@ -79,7 +79,7 @@ pub fn bench_x(k: usize) -> f32 {
 
 type Part = (u32, Vec3, Vec3);
 /// The meshes of each hand-held implement, in the hand's local frame.
-pub fn implements() -> [(Kind, Vec<Part>); 6] {
+pub fn implements() -> [(Kind, Vec<Part>); 5] {
     [
         (
             Kind::Hammer,
@@ -119,36 +119,6 @@ pub fn implements() -> [(Kind, Vec<Part>); 6] {
                     0x923f32,
                     Vec3::new(0., -0.02, 0.05),
                     Vec3::new(0.32, 0.03, 0.24),
-                ),
-            ],
-        ),
-        (
-            Kind::OpenComic,
-            vec![
-                (
-                    0x285b77,
-                    Vec3::new(0., -0.04, 0.),
-                    Vec3::new(0.96, 0.06, 0.57),
-                ),
-                (
-                    0xffedcf,
-                    Vec3::new(-0.233, 0., 0.),
-                    Vec3::new(0.45, 0.045, 0.53),
-                ),
-                (
-                    0xffedcf,
-                    Vec3::new(0.233, 0., 0.),
-                    Vec3::new(0.45, 0.045, 0.53),
-                ),
-                (
-                    0xb84f34,
-                    Vec3::new(-0.233, 0.028, 0.095),
-                    Vec3::new(0.29, 0.012, 0.23),
-                ),
-                (
-                    0x377d89,
-                    Vec3::new(0.233, 0.028, -0.095),
-                    Vec3::new(0.29, 0.012, 0.23),
                 ),
             ],
         ),
@@ -1045,6 +1015,15 @@ pub const STOOLS: [(f32, f32); 4] = [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5
 /// Whether the resident is reading a borrowed comic right now.
 fn reading(d: &Content, a: &Pose) -> bool {
     a.act == Act::Personal && a.hobby.is_some_and(|h| d.hobby(h).key == "comics")
+}
+
+pub fn open_comic(server: &AssetServer, resident: usize) -> impl Bundle {
+    (
+        Tool(resident, Kind::OpenComic),
+        SceneRoot(server.load("models/tango/props/open_comic.glb#Scene0")),
+        implement_transform(Kind::OpenComic),
+        Visibility::Hidden,
+    )
 }
 
 /// How a held implement sits in the paw; only the open comic is turned.

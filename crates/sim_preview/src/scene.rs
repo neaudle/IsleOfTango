@@ -2102,6 +2102,7 @@ pub fn spawn_residents(
             commands.entity(grip).with_children(|hand| {
                 hand.spawn(umbrella(p.id, 1.55, &cube, &shaft, &canopy, &canopy_cloth));
                 hand.spawn(folded_umbrella(p.id, &server));
+                hand.spawn(crate::activity::open_comic(&server, p.id));
             });
             let card = commands
                 .spawn(crate::keepsakes::held_card(&server, p.id, scale))
@@ -2685,6 +2686,7 @@ pub fn spawn_residents(
                                     &canopy_cloth,
                                 ));
                                 grip.spawn(folded_umbrella(p.id, &server));
+                                grip.spawn(crate::activity::open_comic(&server, p.id));
                                 grip.spawn(crate::keepsakes::held_card(&server, p.id, scale));
                                 for (kind, parts) in crate::activity::implements() {
                                     grip.spawn((

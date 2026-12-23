@@ -345,10 +345,8 @@ fn tango_models_stone_chisel() {
 }
 
 /// The open comic held at the home table, scripts/blender-open-comic.py. Its
-/// origin is the middle of the spread, as the `OpenComic` placeholder in
-/// activity.rs, so `check` (bottom-centre origin) does not apply: it must keep
-/// the placeholder's 0.96 x 0.57 footprint and stay inside its height range,
-/// so `implement_transform` still centres it between the paws.
+/// origin is the middle of the spread so the held implement transform can
+/// centre the 0.96 x 0.57 footprint between the reader's paws.
 #[test]
 fn tango_models_open_comic() {
     let glb = read("props/open_comic.glb");
