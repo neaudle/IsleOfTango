@@ -817,7 +817,7 @@ pub(crate) fn kindness(f: &Frame, i: usize) -> Option<(&sim_core::Event, usize, 
 }
 
 pub(crate) fn supper_spot(f: &Frame, i: usize, j: usize) -> Option<Vec3> {
-    let (low, high) = (i.min(j), i.max(j));
+    let low = i.min(j);
     let (_, origin) = f.poses[low].spot?;
     let angle = low as f32 * 1.13;
     let offset = Vec3::new(angle.cos(), 0., angle.sin()) * 1.25;

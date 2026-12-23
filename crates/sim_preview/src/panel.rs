@@ -878,7 +878,7 @@ impl ConversationTopic {
     }
 
     fn draw(self, painter: &egui::Painter, at: Pos2, color: C) {
-        let stroke = egui::Stroke::new(1.5, color);
+        let stroke = egui::Stroke::new(1.5_f32, color);
         let point = |x, y| at + egui::vec2(x, y);
         let line = |points: &[(f32, f32)]| {
             painter.add(egui::Shape::line(
