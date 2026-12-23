@@ -1979,7 +1979,7 @@ pub fn spawn_residents(
         .collect();
     let canopy_cloth = mat(0x267e83);
     // Undyed sailcloth, and the darker fold of its knot.
-    let kerchief = (mat(0xe8dcbf), mat(0x9a8660));
+    let kerchief = server.load("models/tango/clothing/sailcloth_neckerchief.glb#Scene0");
     let shaft = mat(0x293239);
     for p in d.people[first..].iter().filter(|p| p.is_active()) {
         let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
@@ -2036,7 +2036,6 @@ pub fn spawn_residents(
                     p.id,
                     Vec3::new(0., sy - 0.24 + width * 0.39 + 0.04, sz),
                     width * 0.6,
-                    &cube,
                     &kerchief,
                 ));
             });
@@ -2486,7 +2485,6 @@ pub fn spawn_residents(
                             p.id,
                             Vec3::from_array(torso.at) + Vec3::Y * (width * 0.39 + 0.04),
                             width * 0.6,
-                            &cube,
                             &kerchief,
                         ));
                     }
@@ -3690,36 +3688,12 @@ fn parka(
 /// A sailcloth neckerchief (`sim_core::trends`): a band at the collar and
 /// its knot at the front. Shown by `show_rain_gear` only while the resident
 /// wears the real object.
-fn neckerchief(
-    id: usize,
-    at: Vec3,
-    width: f32,
-    mesh: &Handle<Mesh>,
-    (cloth, knot): &(Handle<StandardMaterial>, Handle<StandardMaterial>),
-) -> impl Bundle {
+fn neckerchief(id: usize, at: Vec3, width: f32, scene: &Handle<Scene>) -> impl Bundle {
     (
         RainGear(sim_core::Place::Worn(id), sim_core::trends::NECKERCHIEF),
-        Transform::from_translation(at),
+        SceneRoot(scene.clone()),
+        Transform::from_translation(at).with_scale(Vec3::splat(width)),
         Visibility::Hidden,
-        children![
-            (
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(cloth.clone()),
-                Transform::from_xyz(0., 0., -width * 0.1).with_scale(Vec3::new(
-                    width * 1.15,
-                    width * 0.2,
-                    width * 1.1
-                )),
-            ),
-            (
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(knot.clone()),
-                // A turned square reads as the knotted point hanging in front.
-                Transform::from_xyz(0., -width * 0.2, width * 0.44)
-                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4))
-                    .with_scale(Vec3::new(width * 0.34, width * 0.34, width * 0.08)),
-            ),
-        ],
     )
 }
 
