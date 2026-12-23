@@ -34,8 +34,6 @@ pub struct DishAt {
 const TABLE: Vec3 = Vec3::new(-4.4, 0., 0.);
 /// Top of `table.glb` (3.21 x 1.80 x 0.90 m).
 const TABLE_TOP: f32 = 0.9;
-/// Dishes are scaled until their wider side spans this, readable at play zoom.
-const DISH_SPAN: f32 = 0.6;
 /// Six places' dishes, two rows of three along the table.
 const DISH_SPOTS: [(f32, f32); 6] = [
     (0.4, -1.05),
@@ -132,7 +130,7 @@ pub fn build(
                         part(0.35, false),
                         SceneRoot(server.load(m.path)),
                         Transform::from_translation(TABLE + Vec3::new(x, TABLE_TOP, z))
-                            .with_scale(Vec3::splat(DISH_SPAN / m.size.x.max(m.size.z))),
+                            .with_scale(Vec3::splat(m.scale())),
                     ));
                 }
             }
@@ -255,7 +253,7 @@ pub fn burn(
                     commands
                         .entity(entity)
                         .insert(SceneRoot(server.load(m.path)));
-                    transform.scale = Vec3::splat(DISH_SPAN / m.size.x.max(m.size.z));
+                    transform.scale = Vec3::splat(m.scale());
                 }
                 visibility.set_if_neq(Visibility::Inherited);
             }

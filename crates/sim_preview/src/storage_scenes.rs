@@ -14,8 +14,9 @@ const CABINET: &str = "models/tango/home/storage_cabinet.glb#Scene0";
 /// only while the pantry really holds some. Pantry-local positions: the
 /// cupboard is 1.6 m wide and its front is at z = 0.35. The tall sack, crock
 /// and jar stand against it; the flat fish and kelp bundles lie in front.
-/// Scaled like the counter dishes in `goods.rs` so they read at play zoom.
-const GROCERY_SCALE: f32 = 2.0;
+/// Drawn at true size, like every dish in `goods.rs` (`TABLEWARE_SCALE`), so
+/// a flour sack stands at a resident's knee rather than their chest.
+const GROCERY_SCALE: f32 = crate::goods::TABLEWARE_SCALE;
 #[derive(Clone, Copy)]
 enum GroceryModel {
     Scene(&'static str),
@@ -28,41 +29,41 @@ const GROCERIES: &[(&str, GroceryModel, [f32; 2])] = &[
     (
         "rye-flour",
         Scene("models/tango/food/rye_flour.glb#Scene0"),
-        [-0.45, 0.75],
+        [-0.45, 0.55],
     ),
     (
         "coarse-salt",
         Scene("models/tango/food/coarse_salt.glb#Scene0"),
-        [0.3, 0.65],
+        [0.3, 0.5],
     ),
     (
         "berry-preserve",
         Scene("models/tango/food/berry_preserve.glb#Scene0"),
-        [0.72, 0.55],
+        [0.72, 0.45],
     ),
     (
         "smoked-fish",
         Scene("models/tango/food/smoked_fish.glb#Scene0"),
-        [-0.52, 1.38],
+        [-0.52, 0.87],
     ),
     (
         "dried-kelp",
         Scene("models/tango/food/dried_kelp.glb#Scene0"),
-        [0.52, 1.38],
+        [0.52, 0.87],
     ),
     // The hydroponic bed's greens, heaped on a plate against the wall
     // beside the cupboard, clear of the front row and the market's tool oil.
     (
         "salad-greens",
         Scene("models/tango/food/meal_greens.glb#Scene0"),
-        [1.2, 0.62],
+        [1.2, 0.49],
     ),
     (
         "fresh-basil",
         Scene("models/tango/food/meal_greens.glb#Scene0"),
-        [-1.18, 0.62],
+        [-1.18, 0.49],
     ),
-    ("ripe-tomatoes", Tomatoes, [0.0, 1.48]),
+    ("ripe-tomatoes", Tomatoes, [0.0, 0.92]),
 ];
 
 /// Open wooden bins beside the Market pantry for the two goods the depot's
@@ -567,12 +568,12 @@ pub fn build(
             (
                 "tool-oil",
                 Scene("models/tango/goods/tool_oil.glb#Scene0"),
-                [1.0, 1.26],
+                [1.0, 0.8],
             ),
             (
                 "cooking-pot",
                 Scene("models/tango/goods/cooking_pot.glb#Scene0"),
-                [-1.2, 1.3],
+                [-1.2, 0.83],
             ),
         ];
         let pantry_key = data.containers[container].key.as_str();

@@ -91,8 +91,12 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
         wash_stand * at(-0.4, 1.0, 0., FRAC_PI_2),
         at(shelf.x, SHELF_TOP, shelf.y, -FRAC_PI_2),
         at(shelf.x, SHELF_TOP, shelf.y + 0.9, -FRAC_PI_2),
-        at(table.x - 0.65, TABLE_TOP, table.y, 0.).with_scale(Vec3::splat(1.5)),
-        at(table.x + 0.2, TABLE_TOP, table.y, 0.).with_scale(Vec3::splat(1.5)),
+        // Salad bowls at true size (`goods::TABLEWARE_SCALE`), matching the
+        // plates set in front of each stool.
+        at(table.x - 0.65, TABLE_TOP, table.y, 0.)
+            .with_scale(Vec3::splat(crate::goods::TABLEWARE_SCALE)),
+        at(table.x + 0.2, TABLE_TOP, table.y, 0.)
+            .with_scale(Vec3::splat(crate::goods::TABLEWARE_SCALE)),
     ]
 }
 

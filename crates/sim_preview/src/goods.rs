@@ -17,12 +17,18 @@ pub struct TableServing {
 
 const DISHES: usize = 8;
 const PER_DISH: usize = 12;
-const PLAIN_DISH_HEIGHT: f32 = 0.17;
-// Each dish is scaled up uniformly until its wider side spans DISH_SPAN, so a
-// plate of strips reads as clearly as a skillet at play zoom and neighbours
-// (1.1 m apart) never touch. Tall pieces stop at DISH_HEIGHT instead.
-const DISH_SPAN: f32 = 0.85;
-const DISH_HEIGHT: f32 = 0.45;
+const PLAIN_DISH_HEIGHT: f32 = 0.1;
+const PLAIN_DISH_WIDTH: f32 = 0.3;
+/// Food and tableware are drawn at the size their models were made, in
+/// metres. Residents are true-metre figures (a human stands about 1.83 m with
+/// 0.44 m shoulders; beastfolk are drawn 1.24 times larger), and the counter,
+/// tables and chairs in `furniture` are already sized to serve both. Earlier
+/// passes blew each dish up to a fixed span "to read at play zoom", which made
+/// a plate wider than the diner's chest; every place that sets food or small
+/// goods on a surface uses this one scale instead, so a plate, a loaf and the
+/// hands reaching for them agree. Readability comes from the camera, not from
+/// inflating props.
+pub(crate) const TABLEWARE_SCALE: f32 = 1.0;
 
 /// One shared dish shape and the meals it stands for. `size` is the model's
 /// real bounding box (width, height, depth) in metres, from
@@ -34,8 +40,8 @@ pub(crate) struct MealModel {
 }
 
 impl MealModel {
-    fn scale(&self) -> f32 {
-        (DISH_SPAN / self.size.x.max(self.size.z)).min(DISH_HEIGHT / self.size.y)
+    pub(crate) fn scale(&self) -> f32 {
+        TABLEWARE_SCALE
     }
 }
 
@@ -225,7 +231,8 @@ pub fn build(
             })
         })
         .collect();
-    let mug = meshes.add(Cylinder::new(0.16, 0.32));
+    // A tankard: about 10 cm across and 15 cm tall, beside the bowl.
+    let mug = meshes.add(Cylinder::new(0.05, 0.15));
     for (k, o) in d.objects.iter().enumerate() {
         let r = &d.rooms[o.room];
         let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
@@ -268,7 +275,7 @@ pub fn build(
                         Mesh3d(mug.clone()),
                         MeshMaterial3d(shades[1].clone()),
                         Transform::from_translation(
-                            center(r) + q * (local + Vec3::new(0.48, 0.16, 0.0)),
+                            center(r) + q * (local + Vec3::new(0.3, 0.075, 0.0)),
                         ),
                         Visibility::Hidden,
                     ));
@@ -299,7 +306,11 @@ pub fn build(
                             .with_translation(
                                 transform.translation + Vec3::Y * (PLAIN_DISH_HEIGHT / 2.),
                             )
-                            .with_scale(Vec3::new(0.7, PLAIN_DISH_HEIGHT / 0.5, 0.7)),
+                            .with_scale(Vec3::new(
+                                PLAIN_DISH_WIDTH,
+                                PLAIN_DISH_HEIGHT / 0.5,
+                                PLAIN_DISH_WIDTH,
+                            )),
                         NotShadowCaster,
                     ));
                 }
@@ -328,10 +339,6 @@ const HOME_PLATES: [(f32, f32, f32); 4] = [
     (0., 0.98, -0.46),
     (0., 0.98, 0.46),
 ];
-/// Home dishes are true-size models scaled up until their wider side spans
-/// this much, so a bowl reads at room zoom without crowding the 1.44 m table.
-const HOME_DISH_SPAN: f32 = 0.5;
-
 /// The dish model for a meal item key, if it has one.
 pub(crate) fn meal_model(key: &str) -> Option<usize> {
     MEAL_MODELS.iter().position(|m| m.meals.contains(&key))
@@ -351,13 +358,11 @@ pub(crate) fn home_plate(feed: &Feed, resident: usize) -> Option<(usize, Transfo
     let (x, y, z) = HOME_PLATES[stool];
     let local = Vec3::new(table.x + x, crate::interior::FLOOR + y, table.y + z);
     let q = crate::scene::facing(d, a.room);
-    let m = &MEAL_MODELS[model];
-    let scale = (HOME_DISH_SPAN / m.size.x.max(m.size.z)).min(DISH_HEIGHT / m.size.y);
     Some((
         model,
         Transform::from_translation(center(r) + q * local)
             .with_rotation(q)
-            .with_scale(Vec3::splat(scale)),
+            .with_scale(Vec3::splat(MEAL_MODELS[model].scale())),
     ))
 }
 
@@ -452,16 +457,21 @@ fn every_meal_has_a_counter_model() {
 }
 
 #[test]
-fn counter_dishes_read_without_touching() {
+fn counter_dishes_match_the_hands_that_serve_them() {
+    // A human's shoulders (`figure::model`, 440 mm). A served dish may be as
+    // wide as a skillet with its handle, but never wider than the chest of the
+    // person carrying it, and counter neighbours (1.1 m apart) never touch.
+    const SHOULDERS: f32 = 0.44;
     for m in MEAL_MODELS {
         let s = m.scale() * m.size;
         let wide = s.x.max(s.z);
         assert!(
-            (0.5..=1.0).contains(&wide) && s.y <= DISH_HEIGHT + 1e-4,
-            "{} scales to {s:?}",
+            wide <= SHOULDERS * 1.2 && wide < 1.1 - 0.2 && s.y <= 0.3,
+            "{} is drawn {s:?}",
             m.path
         );
     }
+    assert!(PLAIN_DISH_WIDTH <= SHOULDERS);
 }
 
 #[test]
@@ -533,8 +543,15 @@ fn home_cooked_meals_have_a_plate_that_fits_the_table() {
     let flat = meal_model("berry-flatbread").unwrap();
     assert!(MEAL_MODELS[flat].path.contains("meal_flatbread"));
     // The household table is 3.2 m by 1.44 m (`furniture`, Table(3.2)).
-    for (x, _, z) in HOME_PLATES {
-        assert!(x.abs() + HOME_DISH_SPAN / 2. <= 1.6 && z.abs() + HOME_DISH_SPAN / 2. <= 0.72);
+    for m in MEAL_MODELS {
+        let half = m.scale() * m.size.x.max(m.size.z) / 2.;
+        for (x, _, z) in HOME_PLATES {
+            assert!(
+                x.abs() + half <= 1.6 && z.abs() + half <= 0.72,
+                "{}",
+                m.path
+            );
+        }
     }
     assert_eq!(HOME_PLATES.len(), crate::activity::STOOLS.len());
 }
