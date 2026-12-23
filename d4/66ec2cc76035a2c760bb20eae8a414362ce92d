@@ -1,0 +1,29 @@
+{
+  "approval_to_claim_s": 8401.3,
+  "attempt": 1,
+  "checks_recorded": 0,
+  "elapsed_s": 172.3,
+  "extra_builds": [],
+  "focused_check": "check",
+  "landing_replay_s": 2.2,
+  "last_check_exit": null,
+  "last_reported_round_tokens": {
+    "cached_input_tokens": 677770,
+    "input_tokens": 725851,
+    "output_tokens": 5984
+  },
+  "model": "gpt-6.2-sol",
+  "phase_seconds": {
+    "Prepare candidate": 5.4,
+    "Setup": 1.1,
+    "Worker": 165.7
+  },
+  "post_push_verification": {
+    "exit_code": null,
+    "seconds": null,
+    "status": "pending"
+  },
+  "review_wait_s": 0.2,
+  "size": "medium",
+  "version": 1
+}
