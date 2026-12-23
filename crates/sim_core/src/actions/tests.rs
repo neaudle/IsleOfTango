@@ -134,6 +134,17 @@ fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
         chore: None,
         visit: None,
     };
+    let followed = diners[slots];
+    let (state, agents) = sim.snapshot();
+    let mut open = Sim::restore(state, agents).unwrap();
+    if open.get(followed).room != cafe {
+        relocate(&mut open, followed, cafe);
+    }
+    open.run_plan(followed, order.clone());
+    assert_eq!(open.get(followed).act, Eat);
+    assert!(open.get(followed).seat.is_some());
+    assert!(open.get(followed).counter_wait.is_none());
+
     let stock = sim.s.stock[counter];
     for &i in &diners {
         if sim.get(i).room != cafe {
@@ -143,6 +154,7 @@ fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
     }
     assert_eq!(sim.seats[counter], slots);
     assert_eq!(sim.s.stock[counter], stock - slots);
+    assert_eq!(sim.get(followed).act, Wait);
     let waiting = &diners[slots..];
     for &i in waiting {
         assert!(sim.get(i).counter_wait.is_some());
@@ -161,8 +173,9 @@ fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
     assert!(Sim::restore(state.clone(), invalid).is_err());
     let mut sim = Sim::restore(state, agents).unwrap();
     sim.advance(first_end + 3);
-    assert!(sim.get(waiting[0]).seat.is_some());
-    assert!(sim.get(waiting[0]).counter_wait.is_none());
+    assert_eq!(sim.get(followed).act, Eat);
+    assert!(sim.get(followed).seat.is_some());
+    assert!(sim.get(followed).counter_wait.is_none());
     assert_eq!(sim.counter_queue(cafe).0, Some((0, waiting[1])));
     sim.advance(CounterWait::MAX_MINUTES);
     assert_eq!(sim.counter_queue(cafe), (None, 0));
