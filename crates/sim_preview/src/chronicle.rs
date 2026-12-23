@@ -138,6 +138,7 @@ pub enum Page {
     News(u64),
     /// Places and their names.
     Places,
+    Place(Id),
     Object(u32),
     /// Incidents told whole (Lantern Bay surges), with a search.
     Incidents,
@@ -474,6 +475,7 @@ impl Book {
             Page::Search | Page::Stories(None) | Page::People | Page::Logbook => {
                 Some(Page::Overview)
             }
+            Page::Place(_) => Some(Page::Places),
             Page::LogbookStory(_) | Page::Object(_) => Some(Page::Logbook),
             Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
@@ -523,6 +525,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Pair(a, b) => format!("{} and {}", name(a), name(b)),
         Page::News(_) => "News trail".into(),
         Page::Places => "Places".into(),
+        Page::Place(_) => "Place history".into(),
         Page::Object(_) => "Object history".into(),
         Page::Incidents => "Incidents".into(),
         Page::Incident(id) => match book.incident(id) {

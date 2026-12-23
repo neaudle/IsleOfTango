@@ -142,6 +142,13 @@ impl Chronicle {
                 .get(i)
                 .map_or_else(|| "Someone".to_string(), |p| p.name.clone())
         };
+        let title = |page| match page {
+            Page::Place(room) => room_name(d, room).to_owned(),
+            Page::Object(serial) => f
+                .story_object(serial)
+                .map_or_else(|| book::title(b, page, name), |thing| thing.name.clone()),
+            _ => book::title(b, page, name),
+        };
         let mut go = None;
         // A resident's days are folded on the simulation thread; ask for
         // the one on screen once.
@@ -162,12 +169,12 @@ impl Chronicle {
             },
             book::clock(b.now),
         ));
-        self.trail.bar(ui, |p| book::title(b, p, name));
+        self.trail.bar(ui, title);
         self.arrive();
         let page = self.trail.current();
         let steps = b.neighbours(page);
         if steps != (None, None) {
-            self.trail.steps(ui, steps, |p| book::title(b, p, name));
+            self.trail.steps(ui, steps, title);
         }
         ui.separator();
         egui::ScrollArea::vertical()
@@ -188,6 +195,7 @@ impl Chronicle {
                     Page::News(origin) => self.people.show(ui, feed, people::View::News(origin)),
                     Page::Person(who) => person(ui, d, b, &f.tales, who),
                     Page::Places => places(ui, d, b),
+                    Page::Place(room) => place(ui, d, b, room),
                     Page::Object(serial) => object(ui, feed, serial),
                     Page::Incidents => incidents(ui, d, b, &mut self.query),
                     Page::Incident(id) => incident(ui, d, feed, b, id),
@@ -269,10 +277,10 @@ fn busiest(ui: &mut egui::Ui, d: &Content, r: &DayRecord, go: &mut Option<Go>) {
             for (room, n) in places {
                 if ui
                     .link(room_name(d, room))
-                    .on_hover_text(format!("{n} moments here · go there now"))
+                    .on_hover_text(format!("{n} moments here · open its chronicle"))
                     .clicked()
                 {
-                    *go = Some(Go::Place(room));
+                    *go = Some(Go::Page(Page::Place(room)));
                 }
             }
         });
@@ -431,10 +439,10 @@ fn place_line(ui: &mut egui::Ui, d: &Content, p: &book::PlaceLine, go: &mut Opti
     ui.horizontal_wrapped(|ui| {
         if ui
             .link(room_name(d, p.room))
-            .on_hover_text("Go there now")
+            .on_hover_text("Open its chronicle")
             .clicked()
         {
-            *go = Some(Go::Place(p.room));
+            *go = Some(Go::Page(Page::Place(p.room)));
         }
         if let Some(n) = &p.nickname {
             ui.label(RichText::new(format!("\"{n}\"")).color(GOLD));
@@ -589,7 +597,23 @@ fn moment(
     event: u64,
 ) -> Option<Go> {
     let mut go = None;
-    let Some(e) = b.moment(event) else {
+    let Some(e) = b
+        .moment(event)
+        .or_else(|| {
+            b.accounts
+                .objects
+                .values()
+                .flatten()
+                .find(|e| e.event == event)
+        })
+        .or_else(|| {
+            b.accounts
+                .rooms
+                .values()
+                .flat_map(|account| account.naming_example.iter().chain(&account.latest))
+                .find(|e| e.event == event)
+        })
+    else {
         ui.weak("This moment is no longer kept in the chronicle.");
         if ui.link(format!("Day {}", book::day_number(day))).clicked() {
             go = Some(Go::Page(Page::Day(day)));
@@ -629,11 +653,11 @@ fn moment(
                 book::Target::Place(room) => {
                     if room < d.rooms.len()
                         && ui
-                            .button(format!("Go to {}", room_name(d, room)))
-                            .on_hover_text("Visit this place now")
+                            .button(room_name(d, room))
+                            .on_hover_text("Open its chronicle")
                             .clicked()
                     {
-                        go = Some(Go::Place(room));
+                        go = Some(Go::Page(Page::Place(room)));
                     }
                 }
                 book::Target::Event(id) => {
@@ -660,6 +684,7 @@ fn moment(
         }
     });
     ui.add_space(4.);
+    object_links(ui, feed, event, &mut go);
     let rec = Record::new(b, &feed.view.events);
     kept_chain(ui, d, b, &rec, e.event, e.time, &mut go);
     let others: Vec<&Entry> = b
@@ -757,22 +782,76 @@ fn places(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
         ui.add_space(6.);
         ui.strong("Names given and lost");
         for n in b.namings.iter().rev() {
-            let said = match (&n.was, &n.now) {
-                (None, Some(new)) => format!("came to be called \"{new}\""),
-                (Some(old), Some(new)) => format!("went from \"{old}\" to \"{new}\""),
-                (Some(old), None) => format!("is no longer called \"{old}\""),
-                (None, None) => continue,
-            };
             ui.horizontal_wrapped(|ui| {
                 ui.weak(book::clock(n.time));
                 if ui.link(room_name(d, n.room)).clicked() {
-                    go = Some(Go::Place(n.room));
+                    go = Some(Go::Page(Page::Place(n.room)));
                 }
-                ui.label(said);
+                ui.label(naming(n));
             });
         }
     }
     go
+}
+
+fn naming(n: &book::NamingLine) -> String {
+    match (&n.was, &n.now) {
+        (None, Some(new)) => format!("Came to be called “{new}”"),
+        (Some(old), Some(new)) => format!("Went from “{old}” to “{new}”"),
+        (Some(old), None) => format!("Stopped being called “{old}”"),
+        (None, None) => String::new(),
+    }
+}
+
+fn place(ui: &mut egui::Ui, d: &Content, b: &Book, room: Id) -> Option<Go> {
+    ui.heading(room_name(d, room));
+    let mut go = ui.link("Find it now").clicked().then_some(Go::Place(room));
+    if let Some(account) = b.accounts.rooms.get(&room) {
+        for line in account.summary() {
+            ui.label(line);
+        }
+    }
+    ui.separator();
+    ui.strong("Naming history");
+    let mut names = b.namings.iter().rev().filter(|n| n.room == room).peekable();
+    if names.peek().is_none() {
+        ui.weak("No name changes are recorded.");
+    }
+    for name in names {
+        ui.label(format!("{} · {}", book::clock(name.time), naming(name)));
+    }
+    ui.separator();
+    ui.strong("Kept moments");
+    let mut moments = std::collections::BTreeMap::new();
+    for e in b.entries().filter(|e| e.room == room) {
+        moments.insert(e.event, e);
+    }
+    if let Some(account) = b.accounts.rooms.get(&room) {
+        for e in account.naming_example.iter().chain(&account.latest) {
+            moments.insert(e.event, e);
+        }
+    }
+    if moments.is_empty() {
+        ui.weak("No moments are kept for this place.");
+    }
+    for e in moments.into_values().rev() {
+        entry(ui, e, true, &mut go);
+    }
+    go
+}
+
+fn object_links(ui: &mut egui::Ui, feed: &Feed, event: u64, go: &mut Option<Go>) {
+    for (&serial, moments) in &feed.view.chronicle.accounts.objects {
+        if moments.iter().any(|e| e.event == event) {
+            let label = feed.view.story_object(serial).map_or_else(
+                || format!("Object #{serial}"),
+                |thing| format!("{} #{}", thing.name, serial),
+            );
+            if ui.link(label).clicked() {
+                *go = Some(Go::Page(Page::Object(serial)));
+            }
+        }
+    }
 }
 
 fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
@@ -781,6 +860,27 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
     let mut go = None;
     if let Some(thing) = f.story_object(serial) {
         ui.heading(format!("{} · #{}", thing.name, thing.serial));
+        if let Some(e) = f
+            .chronicle
+            .accounts
+            .objects
+            .get(&serial)
+            .into_iter()
+            .flatten()
+            .find(|e| {
+                matches!(
+                    e.what.as_str(),
+                    "lost/returned"
+                        | "lost/collected"
+                        | "lost/recovered"
+                        | "lost/left behind"
+                        | "objects/return"
+                ) && !e.detail.is_empty()
+            })
+            && ui.link(&e.detail).clicked()
+        {
+            go = Some(Go::Page(e.page()));
+        }
         if d.thing_kinds[thing.kind].class != "vessel" {
             use sim_core::{Owner, Place};
             let owner = match thing.owner {
@@ -864,13 +964,32 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
             moments.insert(row.event, (row.time, row.actor, room, row.text.clone()));
         }
     }
-    if moments.is_empty() {
-        ui.weak("No moments have been recorded for this object yet.");
-    }
-    for (time, actor, room, text) in moments.into_values().rev() {
+    for (id, (time, actor, room, text)) in moments.into_iter().rev() {
         ui.separator();
         ui.weak(book::clock(time));
-        ui.label(text);
+        let target = if accounts
+            .objects
+            .get(&serial)
+            .is_some_and(|rows| rows.iter().any(|e| e.event == id))
+            || f.chronicle.moment(id).is_some()
+        {
+            Some(Page::Moment {
+                day: time / book::DAY,
+                event: id,
+            })
+        } else {
+            f.events
+                .iter()
+                .any(|e| e.id == id)
+                .then_some(Page::Event(id))
+        };
+        if let Some(page) = target {
+            if ui.link(text).clicked() {
+                go = Some(Go::Page(page));
+            }
+        } else {
+            ui.label(text);
+        }
         ui.horizontal_wrapped(|ui| {
             if let Some(person) = d.people.get(actor)
                 && ui.link(&person.name).clicked()
@@ -1154,12 +1273,13 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
         }
         if h.room < d.rooms.len()
             && ui
-                .button(format!("Go to {}", room_name(d, h.room)))
-                .on_hover_text("Visit this place now")
+                .button(room_name(d, h.room))
+                .on_hover_text("Open its chronicle")
                 .clicked()
         {
-            go = Some(Go::Place(h.room));
+            go = Some(Go::Page(Page::Place(h.room)));
         }
+        object_links(ui, feed, id, &mut go);
         if h.moment
             && ui
                 .small_button("Chronicle moment")
@@ -1920,6 +2040,23 @@ fn life(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn place_and_object_pages_return_to_their_origin() {
+        let mut chronicle = Chronicle::default();
+        let moment = Page::Moment { day: 1, event: 42 };
+        chronicle.open_page(moment);
+        chronicle.open_page(Page::Place(7));
+        chronicle.trail.back();
+        assert_eq!(chronicle.page(), moment);
+        chronicle.open_page(Page::Object(12));
+        chronicle.trail.back();
+        assert_eq!(chronicle.page(), moment);
+        chronicle.open_person(2);
+        chronicle.open_page(Page::Object(12));
+        chronicle.trail.back();
+        assert_eq!(chronicle.page(), Page::Person(2));
+    }
 
     #[test]
     fn resident_life_story_pages_nest_under_the_person() {

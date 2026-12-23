@@ -647,6 +647,19 @@ impl Event {
             | Payload::Mend { thing, .. }
             | Payload::RepairAsk { thing, .. } => Some(*thing),
             Payload::BoatAssist { boat, .. } | Payload::HarborAccount { boat, .. } => Some(*boat),
+            Payload::LostFound { thing, moment, .. }
+                if matches!(
+                    moment,
+                    crate::FindMoment::SetDown
+                        | crate::FindMoment::LeftBehind
+                        | crate::FindMoment::Shelved
+                        | crate::FindMoment::Returned
+                        | crate::FindMoment::Collected
+                        | crate::FindMoment::Recovered
+                ) =>
+            {
+                Some(*thing)
+            }
             Payload::Object { thing, act, .. }
                 if !matches!(act, ObjectAct::Took | ObjectAct::Put | ObjectAct::Set) =>
             {

@@ -3823,6 +3823,8 @@ fn coat_rail(ui: &mut egui::Ui, v: &mut View, watch: &mut observer::Watch, feed:
         let g = item.garment.as_ref().unwrap();
         object_history_link(
             ui,
+            v,
+            feed,
             watch,
             thing.serial,
             format!(
@@ -3856,6 +3858,8 @@ fn coat_rail(ui: &mut egui::Ui, v: &mut View, watch: &mut observer::Watch, feed:
 
 fn object_history_link(
     ui: &mut egui::Ui,
+    v: &mut View,
+    feed: &Feed,
     watch: &mut observer::Watch,
     serial: u32,
     label: impl Into<egui::WidgetText>,
@@ -3867,9 +3871,13 @@ fn object_history_link(
         ))
         .clicked()
     {
-        watch
-            .chronicle
-            .open_page(crate::chronicle::Page::Object(serial));
+        crate::navigation::go(
+            v,
+            feed,
+            watch,
+            crate::navigation::Destination::Chronicle(crate::chronicle::Page::Object(serial)),
+            crate::navigation::Source::Scene,
+        );
     }
 }
 
@@ -4072,6 +4080,13 @@ if let Some(home) = f.home_appliances.get(d.household_room(j)).and_then(Option::
 }
 observations::power(ui, feed, j);
 feeder_record(ui, v, feed, watch, j);
+if ui.link("Place history").clicked() {
+    crate::navigation::go(
+        v, feed, watch,
+        crate::navigation::Destination::Chronicle(crate::chronicle::Page::Place(j)),
+        crate::navigation::Source::Scene,
+    );
+}
 place_account(ui, feed, j, v.selected);
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
 if let Some(order) = f.cart_freight.as_ref().filter(|c|
@@ -4273,7 +4288,7 @@ let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Plac
 if !moored.is_empty() {
     ui.strong("Moored vessels");
     for boat in moored {
-        object_history_link(ui, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
+        object_history_link(ui, v, feed, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
     }
 }
 coat_rail(ui, v, watch, feed, j);
@@ -4290,7 +4305,7 @@ if objects.peek().is_some() {
                 sim_core::Place::Stored(container) => format!("{} #{} · {}", thing.name, thing.serial, d.containers[container].name),
                 _ => format!("{} #{}", thing.name, thing.serial),
             };
-            object_history_link(ui, watch, thing.serial, label);
+            object_history_link(ui, v, feed, watch, thing.serial, label);
         }
     });
 }
@@ -4675,7 +4690,8 @@ if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
 }
 for thing in f.storied_objects.iter().filter(|thing| {
     thing.place.holder(d) == Some(i) || (thing.owner == sim_core::Owner::Person(i)
-        && thing.item.is_some_and(|item| d.items[item].category == "outerwear"))
+        && (thing.item.is_some_and(|item| d.items[item].category == "outerwear")
+            || f.chronicle.accounts.objects.contains_key(&thing.serial)))
 }) {
     let location = match thing.place {
         sim_core::Place::Worn(_) => "wearing it",
@@ -4705,10 +4721,10 @@ for thing in f.storied_objects.iter().filter(|thing| {
             ""
         }
     });
-    object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}{fit}{state}", thing.name, thing.serial));
+    object_history_link(ui, v, feed, watch, thing.serial, format!("{} #{} · {location}{fit}{state}", thing.name, thing.serial));
 }
 if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
-    object_history_link(ui, watch, boat.serial, format!("{} · {}", f.voyage_caption(d, &voyage), vessel_condition(d, boat)));
+    object_history_link(ui, v, feed, watch, boat.serial, format!("{} · {}", f.voyage_caption(d, &voyage), vessel_condition(d, boat)));
     let mooring = voyage.harbor;
     if ui.link(format!("Go to {}", d.rooms[mooring].name)).clicked() {
         open_room(v, feed, mooring, Some(64.));
