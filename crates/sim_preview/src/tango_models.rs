@@ -111,6 +111,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         KEEPSAKES,
         TOOLS,
         SKIFF,
+        FISHING_BOAT,
         DEPOT_TRUCK,
         VEHICLES,
         SMOKEHOUSE,
@@ -262,6 +263,12 @@ const TOOLS: Batch = &[
 /// (width x height to the stem top x length), origin at the centre of the hull
 /// bottom, bow facing +Z.
 const SKIFF: Batch = &[("skiff.glb", [2.7, 0.95, 5.2])];
+
+/// The 7 m open fishing boat, scripts/blender-fishing-boat.py: width over the
+/// rubbing strakes x height to the bow roller x length from the outboard
+/// cowling to the bow roller. The skiff's frame: keel and skeg on y = 0, bow
+/// facing +Z, the box centred on the origin.
+const FISHING_BOAT: Batch = &[("harbor/fishing_boat.glb", [2.56, 1.47, 6.99])];
 
 /// The Lantern Bay depot truck, scripts/blender-depot-truck.py: width (mirror
 /// to mirror) x height (roof lantern) x length, origin on the road under the
@@ -447,6 +454,11 @@ fn tango_models_tools() {
 #[test]
 fn tango_models_skiff() {
     check_within(SKIFF, 400);
+}
+
+#[test]
+fn tango_models_fishing_boat() {
+    check_within(FISHING_BOAT, 4500);
 }
 
 #[test]
