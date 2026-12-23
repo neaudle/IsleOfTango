@@ -39,6 +39,7 @@ pub(super) fn place(event: &Event) -> usize {
         | Payload::AirService { room }
         | Payload::FlashFlood { room, .. } => room,
         Payload::Thanks { venue, .. } => venue,
+        Payload::Welcome { venue, .. } => venue,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -339,6 +340,24 @@ pub(super) fn thanked_rescue<'a>(events: &'a [Event], e: &Event) -> Option<&'a E
     }
 }
 
+/// The supper an older resident shared that a later visit or favour goes
+/// back to, while it is in the feed. A visit back names the supper as its
+/// cause; a favour returned names it as the help's origin.
+pub(super) fn welcome_supper<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
+    let supper = |id: u64| find(events, id).filter(|o| o.system == "welcome" && o.kind == "supper");
+    match &e.payload {
+        Payload::Welcome { .. } if e.kind != "supper" => {
+            e.parents.iter().find_map(|&id| supper(id))
+        }
+        Payload::Exchange { aid: Some(aid), .. }
+            if e.system == "social" && e.kind == "accepted" && aid.repayment =>
+        {
+            supper(aid.origin?)
+        }
+        _ => None,
+    }
+}
+
 /// The raised cup a favor repaid goes back to, while it is in the feed: the
 /// host owed the helper from that bonfire, and the sim names it as the
 /// help's origin.
@@ -438,6 +457,12 @@ fn stories_for(
             // found its guest, and the favor the host later returned.
             ("thanks", "raised a cup" | "missed") => Highlights,
             ("thanks", _) => Local,
+            // A neighbour coming back to an older resident who fed them,
+            // and the favour returned for it, lead; the supper itself and
+            // the knocks at the door stay quiet local news.
+            ("welcome", "checked in") => Highlights,
+            ("welcome", _) => Local,
+            ("social", "accepted") if welcome_supper(events, e).is_some() => Highlights,
             ("tourist", "stopped for ferry story" | "heard visitor again") => Local,
             ("social", _) if turning_point(e) => Highlights,
             ("social", "accepted") if matches!(e.payload, Payload::Exchange { aid:Some(_), .. })
@@ -700,7 +725,7 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "flood" | "ford" | "family" | "ferry" | "thanks",
+            | "wastewater" | "flood" | "ford" | "family" | "ferry" | "thanks" | "welcome",
             _,
             _,
         )

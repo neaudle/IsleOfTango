@@ -55,6 +55,27 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
                 }
                 Some(sim_core::ecology::HUNT) => return format!("take the licensed hunt {at}"),
                 Some(sim_core::ecology::RETURN) => return "bring the hare home for supper".into(),
+                Some(sim_core::welcome::INVITE) => {
+                    return match peer {
+                        Some(n) => format!("knock at {n}'s door to ask them round for supper"),
+                        None => format!("call at a door {at}"),
+                    };
+                }
+                Some(sim_core::welcome::FETCH) => {
+                    return "fetch supper from the larder at home".into();
+                }
+                Some(sim_core::welcome::SUPPER) => {
+                    return match peer {
+                        Some(n) => format!("share supper with {n} {at}"),
+                        None => format!("share supper {at}"),
+                    };
+                }
+                Some(sim_core::welcome::CHECK_IN) => {
+                    return match peer {
+                        Some(n) => format!("look in on {n}, who shared supper with them"),
+                        None => format!("look in on a neighbour {at}"),
+                    };
+                }
                 Some(sim_core::NEIGHBOURLY_CALL) => {
                     return match peer {
                         Some(n) => format!("call at {n}'s door with a neighbour's name"),

@@ -156,6 +156,38 @@ impl Provider for NeighbourlyCall {
     }
 }
 
+/// An older resident's supper for a neighbour, one step per provider
+/// (`welcome.rs`): the walk to ask them, home for the portions, to the café
+/// to eat, and the guest's walk back days later to look in on the host.
+pub(super) struct Welcoming(pub &'static str);
+impl Provider for Welcoming {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let Some(o) = sim.welcome_option(cx.i, self.0, cx.hour, cx.bedtime) else {
+            return;
+        };
+        let walk = if o.to == cx.a.room {
+            "stay"
+        } else if self.0 == crate::welcome::INVITE || self.0 == crate::welcome::CHECK_IN {
+            "walk to their door"
+        } else {
+            "walk over"
+        };
+        out.add_walked(
+            Need::Company,
+            Personal,
+            o.to,
+            o.score,
+            Some(o.peer),
+            walk,
+            (o.walk / 4) as i32,
+        );
+    }
+}
+
 /// A personal invitation competes with the resident's ordinary free-time choices.
 pub(super) struct RomanceCompany;
 

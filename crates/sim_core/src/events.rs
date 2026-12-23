@@ -116,6 +116,13 @@ pub enum Payload {
         helper: Id,
         venue: Id,
     },
+    /// A step in an older resident's supper for a neighbour (`welcome.rs`):
+    /// who asked, who was asked, and where it happened.
+    Welcome {
+        host: Id,
+        guest: Id,
+        venue: Id,
+    },
     RepairAppreciated {
         regard_delta: i32,
     },

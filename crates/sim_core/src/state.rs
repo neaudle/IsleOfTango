@@ -1118,6 +1118,10 @@ pub struct State {
     /// thanked them at a bonfire yet.
     #[serde(default)]
     pub thanks: thanks::Gratitude,
+    /// Neighbours an older resident asked round for supper, and whether
+    /// the guest came back to look in on them.
+    #[serde(default)]
+    pub welcomes: welcome::Kitchens,
     /// The ferry vessel's serviceable parts and any repair under way.
     #[serde(default)]
     pub ferry_launch: ferry_parts::Launch,

@@ -102,6 +102,7 @@ mod tool_lesson;
 pub mod tourists;
 mod transport;
 mod visits;
+pub mod welcome;
 pub use air_service::{AirDisruption, AirService, AirTrip, TripStage};
 mod road_rides;
 mod voyage;
@@ -464,6 +465,7 @@ impl Sim {
                 }
             }
             self.update_visits();
+            self.update_welcomes();
             self.update_potluck();
             self.update_birthday();
             // A shared activity can start another resident's next action.

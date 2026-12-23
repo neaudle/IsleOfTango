@@ -1460,6 +1460,20 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                 Source::Scene,
             );
         }
+        if let Some(supper) = news::welcome_supper(&f.events, e)
+            && ui
+                .small_button("The supper they shared")
+                .on_hover_text(supper.detail.as_str())
+                .clicked()
+        {
+            navigation::go(
+                v,
+                feed,
+                watch,
+                Destination::Chronicle(crate::chronicle::Page::Event(supper.id)),
+                Source::Scene,
+            );
+        }
         if let Some(plate) = news::shared_plate(&f.events, e)
             && ui
                 .small_button("The favourite they shared")

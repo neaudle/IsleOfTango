@@ -466,6 +466,90 @@ fn plate_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
     ui.separator();
 }
 
+/// The small circle around a resident who asks neighbours round: the last
+/// few suppers they shared and whether the guest came back to her door, and
+/// from the guest's side, who fed them. Every line is the island's own record
+/// of that supper or visit; nobody with no supper on record gets a section.
+fn kitchen_circle(
+    ui: &mut egui::Ui,
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut observer::Watch,
+    i: usize,
+) {
+    use sim_core::welcome::WelcomeStage;
+    let (d, f) = (&feed.data, &feed.view);
+    let served = |w: &&sim_core::welcome::Welcome| !w.supper_note.is_empty();
+    let hosted: Vec<_> = f
+        .welcomes
+        .iter()
+        .rev()
+        .filter(|w| w.host == i)
+        .filter(served)
+        .take(4)
+        .collect();
+    let fed: Vec<_> = f
+        .welcomes
+        .iter()
+        .rev()
+        .filter(|w| w.guest == i)
+        .filter(served)
+        .take(2)
+        .collect();
+    if hosted.is_empty() && fed.is_empty() {
+        return;
+    }
+    ui.separator();
+    let mut open = |ui: &mut egui::Ui, id: u64| {
+        if ui
+            .small_button("Log")
+            .on_hover_text("Open this in the Log")
+            .clicked()
+        {
+            watch.chronicle.open_page(crate::chronicle::Page::Event(id));
+        }
+    };
+    if !hosted.is_empty() {
+        ui.colored_label(GOLD, format!("At {}'s table lately", d.people[i].name));
+    }
+    for w in hosted {
+        ui.horizontal_wrapped(|ui| {
+            if ui.link(&d.people[w.guest].name).clicked() {
+                select(v, feed, w.guest);
+            }
+            let back = match w.stage {
+                WelcomeStage::CheckedIn { .. } => "came back to look in",
+                WelcomeStage::Served { .. } => "fed, not back yet",
+                _ => "has not come back",
+            };
+            ui.weak(back);
+            if let Some(id) = w.supper() {
+                open(ui, id);
+            }
+        });
+        ui.weak(&w.supper_note);
+        if !w.visit_note.is_empty() {
+            ui.weak(&w.visit_note);
+        }
+    }
+    for w in fed {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Fed by");
+            if ui.link(&d.people[w.host].name).clicked() {
+                select(v, feed, w.host);
+            }
+            if let Some(id) = w.supper() {
+                open(ui, id);
+            }
+        });
+        ui.weak(if w.visit_note.is_empty() {
+            &w.supper_note
+        } else {
+            &w.visit_note
+        });
+    }
+}
+
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
     crate::navigation::change_camera(v, |v| {
         navigation::inspect_target(v, feed, finder::Target::Resident(i));
@@ -3774,6 +3858,11 @@ for p in d.active_residents().filter(|p| p.home == j) {
         ui.weak(format!("Inn guest: {}, visiting from the mainland", p.name));
     } else {
         ui.weak(format!("Home of {}", p.name));
+        // A host's door leads to the neighbours they have fed.
+        let guests = f.welcomes.iter().filter(|w| w.host == p.id && !w.supper_note.is_empty()).count();
+        if guests > 0 && ui.link(format!("Who {} has had to supper", p.name)).clicked() {
+            select(v, feed, p.id);
+        }
     }
 }
 return}
@@ -3792,6 +3881,7 @@ if !p.is_active() {
 }
 observations::resident(ui, feed, i);
 plate_section(ui, v, feed, i);
+kitchen_circle(ui, v, feed, watch, i);
 if ui.link(format!("Visit {}", d.rooms[f.poses[i].room].name)).clicked() {
     crate::navigation::go(v, feed, watch, crate::navigation::Destination::Room(f.poses[i].room, 72.), crate::navigation::Source::Scene);
 }

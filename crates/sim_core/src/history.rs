@@ -154,6 +154,8 @@ impl Mark {
             ("social", "care" | "share" | "accepted") => Mark::Kindness,
             // A rescue's helper thanked at a bonfire in their honor.
             ("thanks", "raised a cup") => Mark::Kindness,
+            // A neighbour fed by an older resident, and coming back to them.
+            ("welcome", "supper" | "checked in") => Mark::Kindness,
             // A resident going out of their way to welcome a visitor.
             ("tourist", "welcomed") => Mark::Kindness,
             _ => match e.outcome {

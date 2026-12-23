@@ -1169,7 +1169,10 @@ impl Sim {
         {
             return self.start_swim(i, here);
         }
-        if self.finish_lost_thanks(i, &plan) || self.finish_neighbourly_call(i, &plan) {
+        if self.finish_lost_thanks(i, &plan)
+            || self.finish_neighbourly_call(i, &plan)
+            || self.finish_welcome(i, &plan)
+        {
             return;
         }
         if plan.act == Personal
