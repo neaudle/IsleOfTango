@@ -8,8 +8,8 @@
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::{EguiContexts, egui};
-use sim_core::{Act, Availability, Content, ServiceReason};
-use std::collections::HashSet;
+use sim_core::{Act, Content, ServiceReason};
+use sim_preview::storefront::Front;
 
 #[derive(Component)]
 pub struct StorefrontLabel(usize);
@@ -140,65 +140,15 @@ fn trade(role: Role) -> bool {
     matches!(role, Role::Shop | Role::Workshop)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Front {
-    Shut,
-    Open,
-    SoldOut,
-}
-
+/// The street fronts from this frame: open, sold out or shut, decided by the
+/// renderer-free rule in the library so its tests run without Bevy.
 fn fronts(d: &Content, frame: &Frame) -> Vec<Front> {
-    use Front::*;
-    let busy: HashSet<&str> = frame
-        .poses
-        .iter()
-        .filter(|a| matches!(a.act, Act::Work | Act::Assist))
-        .filter_map(|a| d.rooms.get(a.room))
-        .filter(|r| r.building != "outside" && !r.outdoor)
-        .map(|r| r.building.as_str())
-        .collect();
-    let mut open: Vec<_> = d
-        .rooms
-        .iter()
-        .enumerate()
-        .map(|(j, r)| {
-            if trade(Role::of(d, j)) && busy.contains(r.building.as_str()) {
-                Open
-            } else {
-                Shut
-            }
-        })
-        .collect();
-    for &(room, serving) in &frame.specialty_shops {
-        open[room] = if serving { Open } else { Shut };
-    }
-    for &(room, status) in &frame.service_availability {
-        match d.rooms[room].key.as_str() {
-            "bay-bakery" | "reach-cafe" | "reach-co-op-shop" if open[room] == Open => {
-                open[room] = match status {
-                    Availability::Unavailable(ServiceReason::NoStock) => SoldOut,
-                    Availability::Unavailable(
-                        ServiceReason::NoStaff
-                        | ServiceReason::StaffIll { .. }
-                        | ServiceReason::Gale,
-                    ) => Shut,
-                    _ => Open,
-                };
-            }
-            sim_core::table_game::VENUE => {
-                open[room] = if matches!(
-                    status,
-                    Availability::Available | Availability::Unavailable(ServiceReason::NoSeats)
-                ) {
-                    Open
-                } else {
-                    Shut
-                };
-            }
-            _ => {}
-        }
-    }
-    open
+    sim_preview::storefront::fronts(
+        d,
+        frame.poses.iter().map(|a| (a.room, a.act)),
+        &frame.specialty_shops,
+        &frame.service_availability,
+    )
 }
 
 pub fn build(
@@ -753,6 +703,7 @@ pub fn labels(
 fn trades_open_by_day_and_shut_by_night() {
     use crate::bridge::Frame;
     use sim_core::{Sim, VILLAGE};
+    use std::collections::HashSet;
     let mut sim = Sim::new(42, VILLAGE);
     let day = 2 * 1440;
     let mut seen_open = HashSet::new();
@@ -831,34 +782,6 @@ fn trades_open_by_day_and_shut_by_night() {
         morning > night,
         "{morning} trades open at 11:00, {night} at 03:00"
     );
-}
-
-#[test]
-fn staffed_counter_front_follows_stock_closure_and_refill() {
-    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let d = &sim.state().data;
-    let mut frame = Frame::read(&sim, 0);
-    for key in ["bay-bakery", "reach-cafe"] {
-        let room = d.rooms.iter().position(|r| r.key == key).unwrap();
-        frame.poses[0].room = room;
-        frame.poses[0].act = Act::Work;
-        frame.specialty_shops.retain(|&(id, _)| id != room);
-        if key == "bay-bakery" {
-            frame.specialty_shops.push((room, true));
-        }
-        frame.service_availability =
-            vec![(room, Availability::Unavailable(ServiceReason::NoStock))];
-        assert!(fronts(d, &frame)[room] == Front::SoldOut, "{key}");
-        frame.service_availability = vec![(room, Availability::Available)];
-        assert!(fronts(d, &frame)[room] == Front::Open, "{key}");
-
-        frame.poses.clear();
-        frame.specialty_shops.retain(|&(id, _)| id != room);
-        frame.service_availability =
-            vec![(room, Availability::Unavailable(ServiceReason::NoStock))];
-        assert!(fronts(d, &frame)[room] == Front::Shut, "{key}");
-        frame = Frame::read(&sim, 0);
-    }
 }
 
 #[cfg(test)]

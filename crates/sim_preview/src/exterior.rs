@@ -14,16 +14,12 @@ pub enum Role {
 
 impl Role {
     pub fn of(d: &Content, room: Id) -> Self {
-        match d.rooms[room].key.as_str() {
-            "reach-workshop" | "bay-forge" | "bay-kelp-shed" | "kitt-boatshed"
-            | "kitt-smokehouse" | "kitt-wash-house" | "alder-grader-shed"
-            | "drift-sorting-shed" | "switch-fuel-shed" => Self::Workshop,
-            "reach-cafe" | "reach-co-op-shop" | "reach-cooperative" | "bay-market"
-            | "bay-bakery" | "light-store" | "kitt-store" | "alder-pantry" | "alder-kitchen" => {
-                Self::Shop
-            }
-            _ if d.is_home(room) => Self::Home,
-            _ => Self::Other,
+        use sim_preview::storefront::{Trade, trade};
+        match trade(d, room) {
+            Some(Trade::Workshop) => Self::Workshop,
+            Some(Trade::Shop) => Self::Shop,
+            None if d.is_home(room) => Self::Home,
+            None => Self::Other,
         }
     }
 
