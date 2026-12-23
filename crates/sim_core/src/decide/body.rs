@@ -239,6 +239,31 @@ impl Provider for Repose {
                 pick.why = Some(crate::thermal::WARMING_UP.into());
             }
         }
+        // A wash is an alternative to resting when already at home. An
+        // unavailable bathroom must not displace a meal, shift or other plan.
+        let wash = !cx.bedtime && sim.s.data.household_room(a.room) == cx.p.home;
+        let wash = wash
+            .then(|| sim.hygiene_plan(cx.i))
+            .flatten()
+            .filter(|plan| {
+                sim.wash_route_open(cx.i, plan.to)
+                    && sim.room_holders(cx.i, plan.to).is_empty()
+                    && sim.s.data.room_use(plan.to) == crate::home_rooms::RoomUse::Bathroom
+            });
+        if let Some(plan) = wash {
+            let option = out.add(
+                Need::Ease,
+                Rest,
+                plan.to,
+                a.strain / 3 + a.cold + a.fatigue / 23,
+                None,
+            );
+            if let (Some(why), Some(wash_why)) = (&mut option.why, plan.why) {
+                why.provider = wash_why.provider;
+                why.room_choice = wash_why.room_choice;
+            }
+            return;
+        }
         let o = out.add(
             Need::Ease,
             Rest,

@@ -122,7 +122,7 @@ fn names(d: &Content, who: &[Id]) -> String {
 
 impl Sim {
     /// Who besides `i` is in `room`, or has set out for it.
-    fn room_holders(&self, i: Id, room: Id) -> Vec<Id> {
+    pub(super) fn room_holders(&self, i: Id, room: Id) -> Vec<Id> {
         let home = self.s.data.household_room(room);
         let mut out: Vec<Id> = self.present[room]
             .iter()
@@ -169,7 +169,7 @@ impl Sim {
         true
     }
 
-    fn wash_route_open(&self, i: Id, to: Id) -> bool {
+    pub(super) fn wash_route_open(&self, i: Id, to: Id) -> bool {
         let here = self.get(i).room;
         self.bathroom_usable_now(to)
             && self.wastewater_room_open(to)
@@ -179,6 +179,40 @@ impl Sim {
                     .zip(route.path.iter().copied())
                     .all(|(from, next)| self.closure_on(i, from, next).is_none())
             })
+    }
+
+    /// A short wash before the day's first choice, when waking in a home bed.
+    pub(super) fn morning_wash_plan(&self, i: Id) -> Option<Plan> {
+        let d = &self.s.data;
+        let a = self.get(i);
+        if !matches!(a.act, Wake | Sleep)
+            || !(5..11).contains(&(self.s.clock.now % 1440 / 60))
+            || d.bed_location(i)?.0 != a.room
+        {
+            return None;
+        }
+        let to = d.home_annexes(d.people[i].home).into_iter().find(|&room| {
+            d.room_use(room) == RoomUse::Bathroom
+                && self.room_holders(i, room).is_empty()
+                && self.wash_route_open(i, room)
+        })?;
+        Some(Plan {
+            visit: None,
+            packed: None,
+            act: Rest,
+            to,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+            why: Some(Reason {
+                provider: MORNING_WASH.into(),
+                need: Need::Ease,
+                room_choice: Some("They went for a wash after waking up.".into()),
+                committed: true,
+                ..Reason::default()
+            }),
+        })
     }
 
     pub(super) fn hygiene_plan(&self, i: Id) -> Option<Plan> {

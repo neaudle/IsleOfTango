@@ -1,5 +1,53 @@
 # Game integration triage
 
+## Integration at `4ff7bde6`
+
+The batch reported 41 failed rows (25 core, 13 Preview, two CLI and one
+Doctor). The last green reference, `23b8341b`, ran a smaller suite. The
+nearer `d6078088` batch already shows 27 of these failures. It passed the
+core month and cottage checks, while Doctor's month already failed.
+The comparison below records the first failed condition when the underlying
+cause still needs a trace.
+
+`2b82c5b` directly removed the cottage wake-up wash and inserted freshness
+ahead of scored decisions. At low freshness, even a closed or absent
+bathroom could replace a resident's next choice with a wait. This candidate
+restores the wake-up wash and makes additional washes a local rest choice.
+The source comparison identifies the cottage regression. Attribution for
+other changed runs still needs a replay. `be637a4b` separately changed soak
+eligibility and arrival cutoff.
+
+| Owner | Rows and first failure to check |
+| --- | --- |
+| Home routines (`home_rooms.rs`) | Cottage keepers lost the morning route. Verify washing and the move back out of the bathroom. |
+| Meals and daily routines (`decide/body.rs`) | Core month exceeded a resident hunger bound; island roster missed its combined meal and sleep minimum; Doctor month exceeded Reach's hunger bound. Compare completed meals, stock and sleep by resident. |
+| Wash house (`wash_house.rs`) | Hot-copper run missed the soak; third bather recorded two waits; wastewater control could not offer a bath even with the room open. Compare offer, arrival and bench release in order. |
+| Resident leisure (`exercise.rs`, `stories.rs`) | Ridge run had a missed plan but no practice; hobby trial failed to enter the told stories. Trace practice first, then story selection. |
+| Resident relationships (`social.rs`, `affairs.rs`, `neighbourly.rs`, `welcome.rs`) | Favours had no scored checkpoint; temperament lacked enough reconciled pairs; Icons made no call; elders shared no supper. `70af94a` changed reconciliation behavior, pending replay. |
+| Crossings (`crossings.rs`, `walk/open_ground.rs`) | No mounted bridge crossing and no surveyed tidal shortcut on a commute. Compare vehicle pickup and route selection separately. |
+| Growers and power (`greenhouse/tests.rs`) | Long outage never reached dispatch, short outage missed its yield assertion, and the household garden run lacked a meal record. Trace production and consumption separately. |
+| Groundwater (`geography/drainage.rs`) | Recharge failed the pumping bound. `70af94a` changes elapsed sampling; replay before reopening. |
+| Freight (`supply/stack.rs`, `supply/tests.rs`, `supply/freight.rs`) | No stack helper; truck load mismatch; freight supper restore rejected a displaced air passenger; Cape lamp run lacked a dark interval. |
+| Emergency services (`surge/meeting.rs`) | Ordinary double-outage meeting missed power restoration. |
+| Harbour help (`thanks/tests.rs`, CLI `boat_assist`, Preview `observer.rs` and `harbor_story.rs`) | Wrong thanks recipient; Tess travelled when expected to wait; News framed a different breakdown site; no listener-led repair story qualified. |
+| Ferry visitors (`tourists.rs`) | No visitor occasions, so repeat listening and reload proof did not run. |
+| Lost objects (CLI `lost_and_found`, Preview `panel.rs`) | Neither run saw the witnessed return within its window. Trace find, witness and return in order. |
+| Chronicle (`chronicle/logbook/tests.rs`) | Sampling fell behind retained physical events. Compare event volume and the ring interval. |
+| Preview framing (`feedback.rs`, `landmark.rs`, `main.rs`) | Tour framed too widely; lighthouse bearing differed; street view clipped a corner. `70af94a` changes tour framing only. |
+| Preview harbour props (`kenney.rs`) | Paddle rack lookup sees zero skiffs in the old Reach room. The fleet moved to Crosswind Landing in `d66afc19`; the lookup still uses `reach-harbor`. Keep with the harbour fleet repair. |
+| Preview fishing News (`observer/news.rs`) | Rough-seas copy no longer satisfies the stopped-trip caption. |
+| Preview director (`observer/director.rs`) | No qualifying live stint past 90 minutes. Trace the actions admitted to the director. |
+| Preview shoreline (`surf.rs`) | Cape rock fails its open-sea check and Bay exposure is too close to Cape exposure. Compare the coastline sampling and normals. |
+| Preview inspector (`why.rs`) | Counter fallback checkpoint was absent. Trace the fallback choice before changing the explanation. |
+
+Keep the scheduled batch as the verification owner. Check both month rows
+on the pushed candidate, then use the full batch to confirm any recurrence.
+For a historical replay, compare the parent of `2b82c5b`, that commit,
+`be637a4b`, and `70af94a` using the existing assertions. The asset-only
+`11fccc6` adds no resident decision change, the rack stays with `c8b88d8`,
+and `f9ae1392` separately addresses the laundry remark proof for
+`f73c214`.
+
 ## Seed-42 connected social developments at `f9a0f4c5`
 
 The original batch marked `affairs::tests::a_month_has_connected_social_developments`
