@@ -3784,6 +3784,9 @@ mod tests {
     fn reset_camera_restores_defaults_and_keeps_ui_state() {
         let defaults = View::default();
         let options = defaults.options.map(|enabled| !enabled);
+        // Every field is listed on purpose, so a new `View` field fails to
+        // compile here until its author sets a non-default value and asserts
+        // below whether a camera reset keeps it.
         let mut view = View {
             aim: Vec3::X,
             focus: Vec3::Z,
@@ -3827,7 +3830,7 @@ mod tests {
             keyboard: true,
             fps: 60.,
             reading_width: 320.,
-            sequence_resident: None,
+            sequence_resident: Some(4),
         };
 
         navigation::remember(&mut view);
@@ -3859,6 +3862,8 @@ mod tests {
         assert_eq!(view.after, "100");
         assert!(view.pointer && view.keyboard);
         assert_eq!(view.fps, 60.);
+        assert!(view.quiet_ui);
+        assert_eq!(view.sequence_resident, Some(4));
     }
 
     #[test]
