@@ -22,14 +22,17 @@ three clips that every body plays:
 
 - StepIn: from the last dry flagstone, up the three flagstone steps, onto
   the mossy threshold, a pause with a hand out over the water, down the
-  three wet steps into the pool and onto the submerged seat ledge, then
-  down to sit back on the heels, facing the middle of the pool.
+  three wet steps into the pool (short legs, hip under 0.75 m, sit on the
+  lip instead and slide off onto the first wet step) and onto the
+  submerged seat ledge, then down to sit back on the heels, facing the
+  middle of the pool.
 - Soak: a seamless loop sitting back on the heels on the ledge with the
   water at the collar: slow breathing, the head tipping back and rolling,
   shoulders dropping, a hand trailing through the water, a heavy tail
   floating up and drifting behind.
 - StepOut: rise off the heels, turn on the ledge to face the steps, climb
-  the wet steps, cross the threshold and step down the flagstones to where
+  the wet steps (short legs put their hands on the lip and climb up onto
+  it), cross the threshold and step down the flagstones to where
   StepIn began, facing away from the pool.
 
 Space. The clips are authored in the pool's own frame, so the file drops in
@@ -706,10 +709,177 @@ def stairs(c, xs, heading, first="R"):
             s = other[s]
     return out
 
+def short_legs(c):
+    return c["hip"] < 0.75
+
+def own_groups(c):
+    """The bone that moves each body vertex most."""
+    if "own" not in c:
+        names = {g.index: g.name for g in c["body"].vertex_groups}
+        c["own"] = [names[max(v.groups, key=lambda e: e.weight).group] if len(v.groups) else ""
+                    for v in c["body"].data.vertices]
+    return c["own"]
+
+def lift_clear(c, p, groups=("pelvis", "spine", "thigh")):
+    """Raise pose p's pelvis until no vertex the `groups` bones carry is in
+    the stone: a seat rests on the slab instead of sinking into it or
+    hovering over it (start the guess low). The feet are IK targets, so they
+    stay where they are."""
+    rig = c["rig"]
+    if rig.animation_data:
+        rig.animation_data.action = None
+        for tr in rig.animation_data.nla_tracks:
+            tr.mute = True
+    own = own_groups(c)
+    for _ in range(5):
+        pose_frame(c, p)
+        bpy.context.view_layer.update()
+        ev = c["body"].evaluated_get(bpy.context.evaluated_depsgraph_get())
+        worst = max((in_stone(STONE_TREE, STONE_INV, ev.matrix_world @ v.co, STONE_MW)
+                     for v, g in zip(ev.data.vertices, own) if g.startswith(groups)), default=0.)
+        if worst <= 0.004:
+            break
+        x, y, z = p["pelvis"]
+        p = dict(p, pelvis=(x, y + worst + 0.008, z))
+    return p
+
+def aim_arms(c, p, target, pitches=(0.,)):
+    """Swing and bend both arms (and, if given, try more trunk pitches) so
+    the grip sockets come down nearest pool point `target` (x, y): a hand
+    flat on the lip. The rig has no arm IK, so this searches the pose's own
+    arm angles; the result is a plain pose like any other key."""
+    rig = c["rig"]
+    if rig.animation_data:
+        rig.animation_data.action = None
+        for tr in rig.animation_data.nla_tracks:
+            tr.mute = True
+    tx, ty = target
+    best = None
+    for pitch in pitches:
+        for swing in range(-110, 61, 5):
+            for elbow in (-50., -35., -20., -8., 0.):
+                q = dict(p, pitch=pitch, arms={s: (float(swing), elbow, p["arms"][s][2]) for s in "LR"})
+                pose_frame(c, q)
+                bpy.context.view_layer.update()
+                g = rig.matrix_world @ c["pb"]["grip.R"].head
+                # Hands rest on the stone: penalise one pushed into it more
+                # than one held a little above.
+                dy = g.z - ty
+                err = math.hypot(g.x - tx, dy if dy > 0 else 2.5 * dy)
+                if best is None or err < best[0]:
+                    best = (err, q)
+    return best[1]
+
+def on_toes(c, foot, pitch):
+    """A planted foot (x, y, yaw, 0) raised `pitch` degrees onto its toe
+    tip, which stays where it was (as the gait's push-off does)."""
+    x, y, yaw, _ = foot
+    d = math.cos(math.radians(yaw))
+    a = math.radians(pitch)
+    return (x - d * c["toe"] * (1 - math.cos(a)), y + c["toe"] * math.sin(a), yaw, pitch)
+
+def lip(c):
+    """The 0.44 m drop from the mossy threshold to the first wet tread, read
+    from pools.glb: the slab's front edge and top, the tread's top, and a
+    foot spot in the middle of that tread clear of the lining wedge (which
+    rises to 0.75 m just in front of the riser)."""
+    _, edge = tread_span(-6.3)
+    lo, hi = tread_span(-5.4)
+    land = ((lo + 0.02 + c["heel"]) + (hi - 0.04 - c["toe"])) / 2
+    return edge, tread_y(-6.3), tread_y(-5.4), land
+
+def lip_slide(c, top, walk_on):
+    """Short legs (hip under 0.75 m) don't step down the 0.44 m riser: from
+    standing on the threshold the body crouches, sits on the lip with its
+    feet hanging over the wet tread, feels the water with one hand, then
+    puts both hands on the lip behind the hips, scoots forward and slides
+    off onto the tread. 84 frames, as long as the long legs' pause plus
+    their first step down, so the clip keeps its length. `walk_on(stand)`
+    is the gait on down from the landing; its first frame ends the slide."""
+    edge, high, low, land = lip(c)
+    H = c["hip"]
+    feet = top["feet"]
+    tx = (feet["L"][0] + feet["R"][0]) / 2
+    sit_x = edge - 0.14
+    hang = {s: (land + 0.02, low + 0.13, 0., 28.) for s in "LR"}
+    # Sitting down, the legs slide out straight along the slab and over
+    # the edge, then drop to hang: the feet stay well forward of the lining
+    # wedge and the knees never fold back under the seat.
+    out_x = min(sit_x + 0.8 * (c["thigh"] + c["shin"] + c["hock"]), land + 0.06)
+    tuck = {s: (out_x, high + 0.05, 0., -6.) for s in "LR"}
+    on_lip = {s: (20., -8., 24.) for s in "LR"}
+    crouch = dict(top, pelvis=(tx + 0.06, high + 0.62 * H, 0.), pitch=30., look=-14.,
+                  arms={s: (-38., -22., 10.) for s in "LR"})
+    seated = lift_clear(c, dict(top, pelvis=(sit_x, high - 0.04, 0.), feet=hang, pitch=2., look=-16.,
+                                arms=on_lip, tail=(14., 0.)))
+    sy = seated["pelvis"][1]
+    seated = aim_arms(c, seated, (sit_x + 0.02, high + 0.04), (2., 8.))
+    on_lip = seated["arms"]
+    perch = lift_clear(c, dict(seated, pelvis=(sit_x, sy, 0.), feet=tuck, pitch=12., look=-10.))
+    feel = dict(seated, look=-26., pitch=seated["pitch"], arms={"R": (-58., -26., 8.), "L": on_lip["L"]})
+    push = lift_clear(c, dict(seated, pelvis=(edge + 0.05, sy, 0.), pitch=16., look=-12.,
+                              feet={s: (land, low + 0.06, 0., 18.) for s in "LR"}))
+    push = aim_arms(c, push, (edge - 0.06, high + 0.04), (12., 18., 24.))
+    stood = stand(c, land, 0.)
+    walk = walk_on(stood)
+    first = walk[1](0)
+    landed = dict(first, pelvis=(land + 0.03, low + 0.8 * H, 0.), pitch=18., look=-8.,
+                  arms={s: (-18., -20., 10.) for s in "LR"})
+    return keys((0, top), (10, crouch), (22, perch), (32, seated), (42, feel), (56, feel),
+                (64, push), (76, landed), (84, first)), walk
+
+def lip_climb(c, low_pose, walk_on):
+    """Short legs climbing out: standing on the wet tread facing the 0.44 m
+    riser, the body leans in and puts both hands on the lip, lifts the
+    leading foot straight up clear of the lining wedge and onto the slab,
+    pushes on the hands and the leading leg to bring the hips over the
+    edge, lifts the trailing foot up beside it and stands. 68 frames; the
+    flights either side walk a frame faster per step than the long legs'
+    so the clip keeps its length."""
+    edge, high, low, _ = lip(c)
+    H = c["hip"]
+    f0 = low_pose["feet"]
+    ax = (f0["L"][0] + f0["R"][0]) / 2
+    top_x = edge - 0.14 - c["heel"]
+    lead, trail = "R", "L"
+    grip = (edge - 0.1, high + 0.04)
+    reach = aim_arms(c, dict(low_pose, pelvis=(ax + 0.02, low + H - 0.1, 0.), look=-6.), grip,
+                     (30., 38., 46., 54.))
+    def feet(l, t):
+        return {lead: l, trail: t}
+    up_l = (f0[lead][0] - 0.05, high + 0.08, 180., -12.)
+    on_l = (top_x, high, 180., 0.)
+    lift = aim_arms(c, dict(reach, feet=feet(up_l, f0[trail]), pelvis=(ax - 0.04, low + H - 0.04, 0.)),
+                    grip, (30., 38., 46., 54.))
+    # The hips come up as the foot lands so the knee is over the slab and
+    # the shin doesn't cut the corner of the riser.
+    step = aim_arms(c, dict(reach, feet=feet(on_l, f0[trail]), pelvis=(ax - 0.12, low + H + 0.12, 0.)),
+                    grip, (30., 38., 46., 54.))
+    toes = on_toes(c, f0[trail], 34.)
+    push = lift_clear(c, dict(step, feet=feet(on_l, toes), pelvis=(edge - 0.08, high + 0.7 * H, 0.),
+                              pitch=30., look=-2.))
+    push = aim_arms(c, push, (edge - 0.16, high + 0.04), (24., 32., 40.))
+    # The trailing foot comes up under the body, high enough to clear the
+    # lining wedge before it moves in over the riser.
+    up_t = (f0[trail][0] - 0.08, high + 0.04, 180., -14.)
+    over_t = (top_x + 0.06, high + 0.08, 180., 0.)
+    raise_t = dict(push, feet=feet(on_l, up_t))
+    swing = dict(push, feet=feet(on_l, over_t), pelvis=(top_x + 0.02, high + 0.78 * H, 0.), pitch=22.,
+                 arms={s: (-24., -14., 10.) for s in "LR"})
+    stood = stand(c, top_x, 180.)
+    walk = walk_on(stood)
+    first = walk[1](0)
+    return keys((0, low_pose), (12, reach), (20, lift), (28, step), (40, push), (48, raise_t),
+                (58, swing), (68, first)), walk
+
 def clip_step_in(c):
     s0 = stand(c, START_X, 0., look=-6.)
     walk_up = gait(c, s0, stairs(c, [-8.05, -7.45, -6.9, -6.3], 0.), stride=17, settle=3, lean=8.)
     top = walk_up[1](walk_up[0])
+    if short_legs(c):
+        slide, walk_down = lip_slide(c, top, lambda st: gait(
+            c, st, stairs(c, [-4.95, -4.38, -3.62], 0.), stride=18, settle=4, lean=10.))
+        return seq(walk_up, slide, walk_down, settle_in(c, walk_down))
     # On the threshold: look down at the water, reach a hand out over it to
     # feel the heat, then go on down.
     feel = dict(top, look=-22., pitch=14., arms={"R": (-52., -30., 6.), "L": (-6., -12., 6.)})
@@ -719,6 +889,9 @@ def clip_step_in(c):
     lead = "L" if walk_up_feet["L"][0] <= walk_up_feet["R"][0] else "R"
     walk_down = gait(c, down0, stairs(c, [-5.55, -4.95, -4.38, -3.62], 0., first=lead),
                      stride=18, settle=4, lean=10.)
+    return seq(walk_up, pause, walk_down, settle_in(c, walk_down))
+
+def settle_in(c, walk_down):
     at_ledge = walk_down[1](walk_down[0])
     k = kneel(c)
     # Crouch, put the knees down on the ledge, sit back on the heels.
@@ -728,8 +901,7 @@ def clip_step_in(c):
     knees = dict(k, pelvis=(SEAT_X + 0.18, k["pelvis"][1] + 0.18, 0.), pitch=18., look=-4.,
                  feet={s: (SEAT_X - 0.02, LEDGE_TOP + 0.04 + c["toe"] * 0.9 + kd[1] - LEDGE_TOP, 0., (kd[3] * 0.6)) for s in "LR"},
                  arms={s: (-34., -40., 10.) for s in "LR"})
-    settle = keys((0, at_ledge), (14, crouch), (30, knees), (48, dict(k, pitch=4.)), (64, k))
-    return seq(walk_up, pause, walk_down, settle)
+    return keys((0, at_ledge), (14, crouch), (30, knees), (48, dict(k, pitch=4.)), (64, k))
 
 def soak_pose(c, f, n):
     """The looping soak: every motion is a whole number of cycles in n."""
@@ -768,6 +940,13 @@ def clip_step_out(c):
     turn = gait(c, up, [("R", -3.55, 90.), ("L", -3.6, 180.), ("R", -3.62, 180.)],
                 stride=14, settle=2, lean=4.)
     t_end = turn[1](turn[0])
+    if short_legs(c):
+        below = gait(c, t_end, stairs(c, [-4.3, -4.9, -5.4], 180., first="L"), stride=15, settle=3, lean=9.)
+        up_lip, above = lip_climb(c, below[1](below[0]), lambda st: gait(
+            c, st, stairs(c, [-6.88, -7.45, -8.05, -8.85], 180.), stride=15, settle=3, lean=9.))
+        end = above[1](above[0])
+        rest_ = keys((0, end), (14, dict(end, pitch=0., look=2.)))
+        return seq(rise, turn, below, up_lip, above, rest_)
     climb = gait(c, t_end, stairs(c, [-4.3, -4.9, -5.4, -6.2, -6.88, -7.45, -8.05, -8.85], 180., first="L"),
                  stride=17, settle=3, lean=9.)
     end = climb[1](climb[0])
@@ -799,11 +978,52 @@ def keep_tail_clear(c):
                 for off in (V((0, 0, -r)), V((r, 0, -0.5 * r)), V((-r, 0, -0.5 * r)),
                             V((0, r, -0.5 * r)), V((0, -r, -0.5 * r))):
                     worst = max(worst, in_stone(STONE_TREE, STONE_INV, w + off, STONE_MW))
+        if worst <= 0. and short_legs(c):
+            # The joint probes miss a brush draped over the threshold's
+            # front edge (the joints hang out over the riser while the fur
+            # lies on the corner): check the tail's own vertices too.
+            ev = c["body"].evaluated_get(bpy.context.evaluated_depsgraph_get())
+            own = own_groups(c)
+            worst = max((in_stone(STONE_TREE, STONE_INV, ev.matrix_world @ v.co, STONE_MW)
+                         for v, g in zip(ev.data.vertices, own) if g.startswith("tail")), default=0.)
+            worst = worst if worst > 0.01 else 0.
         if worst <= 0.:
             return
         b = pb[c["tail"][0]]
         b.rotation_quaternion = Quaternion(b.bone.matrix_local.to_quaternion().inverted() @ V((1, 0, 0)),
                                            math.radians(4)) @ b.rotation_quaternion
+
+def keep_hips_clear(c, poses, name, groups=("pelvis", "spine", "thigh")):
+    """Short legs fold hard on 0.24 to 0.44 m risers, so a thigh or seat
+    can dip into a tread edge between keys. Measure every frame, raise the
+    pelvis by what went in (the IK feet stay put, so the legs straighten
+    and the knee draws back from the riser), spread each lift over the
+    frames around it so nothing pops, and measure again."""
+    own = own_groups(c)
+    n = len(poses)
+    lift = [0.] * n
+    for _ in range(3):
+        need = [0.] * n
+        for f in range(n):
+            x, y, z = poses[f]["pelvis"]
+            pose_frame(c, dict(poses[f], pelvis=(x, y + lift[f], z)))
+            bpy.context.view_layer.update()
+            ev = c["body"].evaluated_get(bpy.context.evaluated_depsgraph_get())
+            need[f] = max((in_stone(STONE_TREE, STONE_INV, ev.matrix_world @ v.co, STONE_MW)
+                           for v, g in zip(ev.data.vertices, own) if g.startswith(groups)), default=0.)
+        if max(need) <= 0.008:
+            break
+        add = [d + 0.01 if d > 0.008 else 0. for d in need]
+        # Hold each lift over the 5 frames either side, then ease it in and out.
+        held = [max(add[max(0, f - 5):f + 6]) for f in range(n)]
+        eased = [sum(held[max(0, f - 5):f + 6]) / len(held[max(0, f - 5):f + 6]) for f in range(n)]
+        lift = [l + max(a, e) if a else l + e for l, a, e in zip(lift, add, eased)]
+    print(c["kind"], name, "hip lift max %.3f at frame %d" % (max(lift), lift.index(max(lift))))
+    out = []
+    for p, l in zip(poses, lift):
+        x, y, z = p["pelvis"]
+        out.append(dict(p, pelvis=(x, y + l, z)))
+    return out
 
 # ---------------------------------------------------------------------- bake
 def bake(c, name, fn):
@@ -816,9 +1036,12 @@ def bake(c, name, fn):
     rig_ob.animation_data.action = None
     for tr in rig_ob.animation_data.nla_tracks:
         tr.mute = True
+    poses = [at(f) for f in range(n + 1)]
+    if short_legs(c) and name != "Soak":
+        poses = keep_hips_clear(c, poses, name)
     frames = []
     for f in range(n + 1):
-        pose_frame(c, at(f))
+        pose_frame(c, poses[f])
         keep_tail_clear(c)
         frames.append({b.name: (tuple(b.location), tuple(b.rotation_quaternion)) for b in pb})
     act = bpy.data.actions.new(c["kind"] + "-" + name)
