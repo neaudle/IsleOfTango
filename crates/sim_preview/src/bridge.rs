@@ -1271,7 +1271,7 @@ impl Frame {
         for (id, room) in s.state().data.rooms.iter().enumerate() {
             if matches!(
                 room.key.as_str(),
-                "bay-bakery" | sim_core::table_game::VENUE
+                "bay-bakery" | "reach-cafe" | "reach-co-op-shop" | sim_core::table_game::VENUE
             ) {
                 service_availability.push((id, s.meal_counter_availability(id)));
             }

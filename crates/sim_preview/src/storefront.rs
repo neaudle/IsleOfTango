@@ -4,6 +4,7 @@
 //! by the porch and its stall or sawhorses stand out front. Shut, the shutters
 //! cover every window, the flag comes down and the street front is bare.
 //! Staffed retail, Bay specialty shops and the Reach café use kernel service state.
+//! Staffed counters that run out keep their empty stall and partly open shutters.
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::{EguiContexts, egui};
@@ -15,11 +16,16 @@ pub struct StorefrontLabel(usize);
 
 #[derive(Component, Clone, Copy)]
 pub enum Sign {
-    /// Covers a window while nobody works in the room's building.
-    Shutter(usize),
+    Shutter {
+        room: usize,
+        closed: Transform,
+        side: f32,
+    },
+    ShutterBar(usize),
+    Stall(usize),
     /// Stands out front while somebody does.
     Open(usize),
-    BakeryStock {
+    CounterStock {
         room: usize,
         counter: usize,
     },
@@ -134,9 +140,15 @@ fn trade(role: Role) -> bool {
     matches!(role, Role::Shop | Role::Workshop)
 }
 
-/// For every room: is it a shop or workshop with someone at work in its
-/// building right now?
-fn open(d: &Content, frame: &Frame) -> Vec<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Front {
+    Shut,
+    Open,
+    SoldOut,
+}
+
+fn fronts(d: &Content, frame: &Frame) -> Vec<Front> {
+    use Front::*;
     let busy: HashSet<&str> = frame
         .poses
         .iter()
@@ -149,17 +161,41 @@ fn open(d: &Content, frame: &Frame) -> Vec<bool> {
         .rooms
         .iter()
         .enumerate()
-        .map(|(j, r)| trade(Role::of(d, j)) && busy.contains(r.building.as_str()))
+        .map(|(j, r)| {
+            if trade(Role::of(d, j)) && busy.contains(r.building.as_str()) {
+                Open
+            } else {
+                Shut
+            }
+        })
         .collect();
     for &(room, serving) in &frame.specialty_shops {
-        open[room] = serving;
+        open[room] = if serving { Open } else { Shut };
     }
     for &(room, status) in &frame.service_availability {
-        if d.rooms[room].key == sim_core::table_game::VENUE {
-            open[room] = matches!(
-                status,
-                Availability::Available | Availability::Unavailable(ServiceReason::NoSeats)
-            );
+        match d.rooms[room].key.as_str() {
+            "bay-bakery" | "reach-cafe" | "reach-co-op-shop" if open[room] == Open => {
+                open[room] = match status {
+                    Availability::Unavailable(ServiceReason::NoStock) => SoldOut,
+                    Availability::Unavailable(
+                        ServiceReason::NoStaff
+                        | ServiceReason::StaffIll { .. }
+                        | ServiceReason::Gale,
+                    ) => Shut,
+                    _ => Open,
+                };
+            }
+            sim_core::table_game::VENUE => {
+                open[room] = if matches!(
+                    status,
+                    Availability::Available | Availability::Unavailable(ServiceReason::NoSeats)
+                ) {
+                    Open
+                } else {
+                    Shut
+                };
+            }
+            _ => {}
         }
     }
     open
@@ -193,7 +229,7 @@ pub fn build(
     let wood = paint(0x8a6a48);
     let fresh = paint(0xc9a067);
     let crate_wood = paint(0x9c7a52);
-    let produce = [paint(0xd99a2b), paint(0x6d9a3c), paint(0xb4432f)];
+    let meals = paint(0xd99a2b);
     let board = paint(0x2b2f35);
     let chalk = paint(0xece4d2);
     for (entity, wall, part, wall_pose) in &walls {
@@ -211,19 +247,24 @@ pub fn build(
         };
         for (x, width) in wall.windows() {
             for side in [-1., 1.] {
+                let closed = Transform::from_xyz(x + side * (width + 0.12) / 4., 2.06, 0.36)
+                    .with_scale(Vec3::new((width + 0.12) / 2. - 0.03, 1.9, 0.06));
                 commands.spawn((
-                    Sign::Shutter(j),
+                    Sign::Shutter {
+                        room: j,
+                        closed,
+                        side,
+                    },
                     Mesh3d(cube.clone()),
                     MeshMaterial3d(leaf.clone()),
-                    Transform::from_xyz(x + side * (width + 0.12) / 4., 2.06, 0.36)
-                        .with_scale(Vec3::new((width + 0.12) / 2. - 0.03, 1.9, 0.06)),
+                    closed,
                     Visibility::Hidden,
                     ChildOf(entity),
                 ));
             }
             // A dark rail across both leaves, read as the bar that locks them.
             commands.spawn((
-                Sign::Shutter(j),
+                Sign::ShutterBar(j),
                 Mesh3d(cube.clone()),
                 MeshMaterial3d(batten.clone()),
                 Transform::from_xyz(x, 2.06, 0.41).with_scale(Vec3::new(width + 0.3, 0.16, 0.05)),
@@ -333,15 +374,6 @@ pub fn build(
                             v.push((&wood, Vec3::new(lx, 0.4, lz), Vec3::new(0.08, 0.8, 0.08)));
                         }
                     }
-                    for (k, goods) in produce.iter().enumerate().filter(|_| !specialty) {
-                        let cx = (k as f32 - 1.) * 0.78;
-                        v.push((
-                            &crate_wood,
-                            Vec3::new(cx, 1.05, 0.),
-                            Vec3::new(0.7, 0.3, 0.6),
-                        ));
-                        v.push((goods, Vec3::new(cx, 1.24, 0.), Vec3::new(0.62, 0.12, 0.52)));
-                    }
                     // A chalk board on the street side.
                     v.push((&board, Vec3::new(1.7, 0.55, 0.5), Vec3::new(0.7, 1.1, 0.06)));
                     v.push((
@@ -370,6 +402,42 @@ pub fn build(
                     }
                     v
                 };
+            let counter = d.objects.iter().position(|o| o.room == j);
+            let crate_positions: &[f32] = match room.key.as_str() {
+                "bay-bakery" => &[-0.63, 0.54],
+                "bay-market" => &[-0.78, 0.05, 0.68],
+                _ if counter.is_some() => &[0.],
+                _ => &[],
+            };
+            for &cx in crate_positions {
+                let mut piece = |x, y, z, w, h, depth| {
+                    commands.spawn((
+                        Sign::Stall(j),
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(crate_wood.clone()),
+                        base.mul_transform(
+                            Transform::from_xyz(cx + x, y, z).with_scale(Vec3::new(w, h, depth)),
+                        ),
+                        Visibility::Hidden,
+                    ));
+                };
+                piece(0., 0.94, 0., 0.62, 0.08, 0.64);
+                for side in [-1., 1.] {
+                    piece(side * 0.28, 1.08, 0., 0.06, 0.24, 0.64);
+                    piece(0., 1.08, side * 0.29, 0.5, 0.24, 0.06);
+                }
+            }
+            if let Some(counter) = counter.filter(|_| room.key != "bay-bakery") {
+                commands.spawn((
+                    Sign::CounterStock { room: j, counter },
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(meals.clone()),
+                    base.mul_transform(
+                        Transform::from_xyz(0., 1.12, 0.).with_scale(Vec3::new(0.49, 0.24, 0.49)),
+                    ),
+                    Visibility::Hidden,
+                ));
+            }
             let mut display = |path: &'static str, sign, x, y, scale| {
                 commands.spawn((
                     SceneRoot(server.load(path)),
@@ -382,8 +450,8 @@ pub fn build(
             };
             match room.key.as_str() {
                 "bay-bakery" => {
-                    if let Some(counter) = d.objects.iter().position(|o| o.room == j) {
-                        let stock = Sign::BakeryStock { room: j, counter };
+                    if let Some(counter) = counter {
+                        let stock = Sign::CounterStock { room: j, counter };
                         display(
                             "models/tango/food/meal_loaf.glb#Scene0",
                             stock,
@@ -460,7 +528,7 @@ pub fn build(
                 _ => {}
             }
             commands
-                .spawn((Sign::Open(j), base, Visibility::Hidden))
+                .spawn((Sign::Stall(j), base, Visibility::Hidden))
                 .with_children(|set| {
                     for (material, at, size) in parts {
                         set.spawn((
@@ -477,11 +545,11 @@ pub fn build(
 pub fn show(
     feed: Res<Feed>,
     time: Option<Res<Time>>,
-    mut signs: Query<(&Sign, &mut Visibility), Without<Flag>>,
+    mut signs: Query<(&Sign, &mut Transform, &mut Visibility), Without<Flag>>,
     mut flags: Query<(&Flag, &mut Transform, &mut Visibility), Without<Sign>>,
 ) {
-    let open = open(&feed.data, &feed.view);
-    let is_open = |j: usize| open.get(j).copied().unwrap_or(false);
+    let fronts = fronts(&feed.data, &feed.view);
+    let is_open = |j: usize| fronts[j] == Front::Open;
     let shown = |on: bool| {
         if on {
             Visibility::Inherited
@@ -494,11 +562,22 @@ pub fn show(
             .salt_server(&feed.data, counter)
             .map(|_| counter.room)
     });
-    for (sign, mut vis) in &mut signs {
+    for (sign, mut transform, mut vis) in &mut signs {
         let on = match *sign {
-            Sign::Shutter(j) => !is_open(j),
+            Sign::Shutter { room, closed, side } => {
+                let mut pose = closed;
+                if fronts[room] == Front::SoldOut {
+                    let half_leaf = Vec3::X * side * (closed.scale.x + 0.03) / 2.;
+                    pose.rotation = Quat::from_rotation_y(side * std::f32::consts::FRAC_PI_4);
+                    pose.translation += half_leaf - pose.rotation * half_leaf;
+                }
+                transform.set_if_neq(pose);
+                !is_open(room)
+            }
+            Sign::ShutterBar(j) => fronts[j] == Front::Shut,
+            Sign::Stall(j) => fronts[j] != Front::Shut,
             Sign::Open(j) => is_open(j),
-            Sign::BakeryStock { room, counter } => is_open(room) && feed.view.stock[counter] > 0,
+            Sign::CounterStock { room, counter } => is_open(room) && feed.view.stock[counter] > 0,
             Sign::MarketStock { room, shelf, item } => {
                 is_open(room)
                     && feed
@@ -531,9 +610,9 @@ pub fn show(
     }
 }
 
-fn label_text(data: &Content, frame: &Frame, room: usize, open: bool) -> String {
+fn label_text(data: &Content, frame: &Frame, room: usize, front: Front) -> String {
     let building = &data.rooms[room].building;
-    if open {
+    if front != Front::Shut {
         let worker = if frame.specialty_shops.iter().any(|&(id, _)| id == room) {
             frame
                 .staffed_retail
@@ -572,6 +651,13 @@ fn label_text(data: &Content, frame: &Frame, room: usize, open: bool) -> String 
                     },
                     |duty| data.duties[duty].name.as_str(),
                 );
+                if front == Front::SoldOut {
+                    return format!(
+                        "{} · {}",
+                        data.people[worker].name,
+                        ServiceReason::NoStock.describe(data)
+                    );
+                }
                 format!("{} · {duty}", data.people[worker].name)
             },
         );
@@ -621,7 +707,7 @@ pub fn labels(
     if view.span > 160. {
         return Ok(());
     }
-    let open = open(&feed.data, &feed.view);
+    let fronts = fronts(&feed.data, &feed.view);
     let (camera, transform) = *camera;
     let ctx = contexts.ctx_mut()?;
     let painter = ctx.layer_painter(egui::LayerId::new(
@@ -643,7 +729,7 @@ pub fn labels(
     candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
     let mut drawn: Vec<egui::Rect> = Vec::new();
     for (room, point, _) in candidates {
-        let text = label_text(&feed.data, &feed.view, room, open[room]);
+        let text = label_text(&feed.data, &feed.view, room, fronts[room]);
         let galley =
             painter.layout_no_wrap(text, egui::FontId::proportional(13.), egui::Color32::WHITE);
         let origin = point - egui::vec2(galley.size().x / 2., galley.size().y);
@@ -678,14 +764,15 @@ fn trades_open_by_day_and_shut_by_night() {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
-        let opened = open(d, &frame);
+        let fronts = fronts(d, &frame);
+        let opened: Vec<bool> = fronts.iter().map(|&f| f != Front::Shut).collect();
         let coop = d
             .rooms
             .iter()
             .position(|r| r.key == "reach-co-op-shop")
             .unwrap();
         assert_eq!(opened[coop], sim.retail_open(coop).unwrap());
-        let label = label_text(d, &frame, coop, opened[coop]);
+        let label = label_text(d, &frame, coop, fronts[coop]);
         if let Some(worker) = sim.shop_worker(coop) {
             if !coop_staffed {
                 let (state, mut residents) = sim.snapshot();
@@ -699,9 +786,9 @@ fn trades_open_by_day_and_shut_by_night() {
                 let unstaffed = Sim::restore(state, residents).unwrap();
                 let control = Frame::read(&unstaffed, 0);
                 assert_eq!(unstaffed.retail_open(coop), Some(false));
-                let control_open = open(&unstaffed.state().data, &control)[coop];
-                assert!(!control_open);
-                assert!(label_text(d, &control, coop, control_open).starts_with("Shut"));
+                let control_front = fronts(&unstaffed.state().data, &control)[coop];
+                assert!(control_front == Front::Shut);
+                assert!(label_text(d, &control, coop, control_front).starts_with("Shut"));
             }
             coop_staffed = true;
             assert!(label.starts_with(&d.people[worker].name));
@@ -744,6 +831,34 @@ fn trades_open_by_day_and_shut_by_night() {
         morning > night,
         "{morning} trades open at 11:00, {night} at 03:00"
     );
+}
+
+#[test]
+fn staffed_counter_front_follows_stock_closure_and_refill() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.state().data;
+    let mut frame = Frame::read(&sim, 0);
+    for key in ["bay-bakery", "reach-cafe"] {
+        let room = d.rooms.iter().position(|r| r.key == key).unwrap();
+        frame.poses[0].room = room;
+        frame.poses[0].act = Act::Work;
+        frame.specialty_shops.retain(|&(id, _)| id != room);
+        if key == "bay-bakery" {
+            frame.specialty_shops.push((room, true));
+        }
+        frame.service_availability =
+            vec![(room, Availability::Unavailable(ServiceReason::NoStock))];
+        assert!(fronts(d, &frame)[room] == Front::SoldOut, "{key}");
+        frame.service_availability = vec![(room, Availability::Available)];
+        assert!(fronts(d, &frame)[room] == Front::Open, "{key}");
+
+        frame.poses.clear();
+        frame.specialty_shops.retain(|&(id, _)| id != room);
+        frame.service_availability =
+            vec![(room, Availability::Unavailable(ServiceReason::NoStock))];
+        assert!(fronts(d, &frame)[room] == Front::Shut, "{key}");
+        frame = Frame::read(&sim, 0);
+    }
 }
 
 #[cfg(test)]
