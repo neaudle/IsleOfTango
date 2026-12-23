@@ -315,7 +315,7 @@ Simulation
   --until WHEN      Stop at an absolute minute, or at D:HH:MM (day D at HH:MM,
                     as the chronicle prints it), instead of using --days.
   --workers N       Use N worker threads (default available cores, capped at 8).
-  --scenario NAME   Select the scenario (default and only option is village).
+  --scenario NAME   Use village for the fixture roster (default is the full island).
   --original        Start with 15 residents instead of the full island roster.
   --no-wastewater-fault  Suppress new wastewater faults for a matched control run.
   --quiet           Hide daily progress and the final timing line.
@@ -354,7 +354,7 @@ struct Args<'a> {
     until: Option<u64>,
     workers: usize,
     bench: bool,
-    original: bool,
+    people: usize,
     no_wastewater_fault: bool,
     list_residents: bool,
     load: Option<&'a str>,
@@ -460,7 +460,13 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         until: num("--until"),
         workers,
         bench,
-        original: has("--original"),
+        people: if has("--original") {
+            15
+        } else if val("--scenario") == Some("village") {
+            VILLAGE
+        } else {
+            ISLAND
+        },
         no_wastewater_fault: has("--no-wastewater-fault"),
         list_residents: has("--list-residents"),
         load: val("--load"),
@@ -497,7 +503,7 @@ fn main() -> Result<()> {
         until,
         workers,
         bench,
-        original,
+        people,
         no_wastewater_fault,
         list_residents,
         load,
@@ -555,7 +561,7 @@ fn main() -> Result<()> {
     let mut sim = if let Some(path) = load {
         storage::load_file(path)?
     } else {
-        Sim::new(seed, if original { 15 } else { ISLAND })
+        Sim::new(seed, people)
     };
     if no_wastewater_fault {
         sim.suppress_wastewater_faults();
@@ -726,6 +732,22 @@ mod cli_args {
         assert!(error(&["--until", "3:25:00"]).contains("hours must be under 24"));
         assert!(error(&["--until", "3:12:60"]).contains("minutes must be under 60"));
         assert!(error(&["--until", "3:12"]).contains("expected day, hours and minutes"));
+    }
+
+    #[test]
+    fn fresh_runs_select_the_island_or_an_explicit_fixture() {
+        for (flags, people) in [
+            (&[][..], ISLAND),
+            (&["--scenario", "village"][..], VILLAGE),
+            (&["--original"][..], 15),
+            (&["--scenario", "village", "--original"][..], 15),
+        ] {
+            let args = flags
+                .iter()
+                .map(|flag| flag.to_string())
+                .collect::<Vec<_>>();
+            assert_eq!(parse_args(&args).unwrap().unwrap().people, people);
+        }
     }
 
     #[test]
