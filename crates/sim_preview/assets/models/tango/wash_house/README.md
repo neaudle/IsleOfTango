@@ -3,6 +3,7 @@
 | GLB | Size (m, w × h × d) | Triangles | What it shows |
 | --- | --- | --- | --- |
 | `coopered_tub.glb` | 2.59 × 1.18 × 1.67 | 814 | An oval coopered soaking tub with three iron hoops, filled to a visible waterline |
+| `waiting_settle.glb` | 3.41 × 1.40 × 0.81 | 590 | A high-backed oak settle by the door, where bathers wait their turn |
 
 **Source.** An original model, built from scratch in Blender 5.3 by
 `scripts/blender-coopered-tub.py`. No reference image, downloaded asset or
@@ -51,6 +52,52 @@ room fixture, so `tango_models_wash_house` in `src/tango_models.rs` checks it
 against a 900-triangle fixture budget instead of the 250-triangle prop rule.
 Faces nobody sees are never built: the inner staves below the water, the
 tub floor and the undersides of the skids.
+
+This pass adds only the file and its contract check. Swapping it in for the
+block stand-in is up to the Game job that asked for it.
+
+## Waiting settle
+
+**Source.** An original model, built from scratch in Blender 5.3 by
+`scripts/blender-waiting-settle.py`. No reference image, downloaded asset or
+paid or AI generator was used. No existing project model fitted: the
+workshop `bench_vise.glb` is a work bench, and no seat in the project has a
+back or reaches 3.4 m. Regenerate it from the repo root:
+
+```sh
+blender -b --factory-startup -P scripts/blender-waiting-settle.py -- \
+    crates/sim_preview/assets/models/tango/wash_house/waiting_settle.glb [front.png [high.png [end.png [back.png]]]]
+```
+
+**Scale and orientation.** Metres, Y-up. The feet rest on y = 0 and the
+origin is the centre of the footprint. The 3.4 m length runs along X and the
+0.8 m depth along Z, the same as the block stand-in for `Item::Settle` in
+`src/furniture.rs` (3.4 × 0.8 seat, back along local -Z). The seat top is at
+0.46 m and the back rail at 1.40 m. The seat front faces +Z, so it can be used
+at scale 1 with the same yaw as the stand-in (`put(Settle, wash_bench(size),
+Vec2::NEG_Y)`). The 3.41 × 0.81 bounds include the 3 mm wet band round the
+feet.
+
+**Waiting places.** `occupancy.rs` puts two people at `wash_bench` plus
+(±0.55, -0.2) in the room, which is x = ±0.55 and 0.2 m toward the front in
+the model. The front seat planks are rubbed paler in two 0.44 m patches
+centred on x = ±0.55, and nothing stands on the seat between x = -1.0 and
++1.0. The folded blanket sits at the +X end (x 1.08 to 1.54) and the clogs
+are under the seat near x = -0.95, clear of both places.
+
+**What it shows.** There are ten raked tongue-and-groove back boards in
+uneven weathered oak. The seventh was replaced in paler pine. The arm caps
+and top rail are rubbed pale by hands. A dark wet band runs round the
+bracket feet, where the floor is sluiced like the tub's. A chalked tally of
+five counts the queue at the left, and a small kittiwake is cut into the
+back between the two places. Three turned pegs stand on the back, and a blue
+towel with a cream stripe hangs on the right one to dry. A folded red rag
+blanket is left on the far end for cold waits, and someone's wooden-soled
+clogs have been kicked under the seat.
+
+**Budget.** One mesh with 15 matte materials, and 590 triangles. It is
+checked by `tango_models_wash_house` against the same 900-triangle fixture
+budget as the tub.
 
 This pass adds only the file and its contract check. Swapping it in for the
 block stand-in is up to the Game job that asked for it.

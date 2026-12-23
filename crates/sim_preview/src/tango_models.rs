@@ -324,7 +324,10 @@ const NET_FRAME: Batch = &[("workshop/needle_cove_net_frame.glb", [3.5, 2.5, 0.7
 
 /// Kittiwake wash house, wash_house/README.md: the soaking tub fills the
 /// 2.6 x 1.7 m footprint of the block stand-in in `furniture.rs`.
-const WASH_HOUSE: Batch = &[("wash_house/coopered_tub.glb", [2.6, 1.18, 1.7])];
+const WASH_HOUSE: Batch = &[
+    ("wash_house/coopered_tub.glb", [2.6, 1.18, 1.7]),
+    ("wash_house/waiting_settle.glb", [3.4, 1.4, 0.8]),
+];
 
 #[test]
 fn tango_models_home() {
