@@ -22,3 +22,7 @@ The local file protocol is version 1. A report is
 same name ending in `.png`; marks are normalized image coordinates. The PNG
 is written first and the JSON is the final signal that the report is ready.
 Runner replies in `results/<same id>.json`. These files do not belong in Git.
+
+To check the whole round trip on one commit without clicking, run
+`python scripts/feedback-round-trip.py` (see [Testing](TESTING.md)). It uses
+the same buttons through a playtest session and a scratch Runner queue.

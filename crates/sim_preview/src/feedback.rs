@@ -51,6 +51,128 @@ impl Feedback {
         self.open = true;
         self.inbox = false;
     }
+
+    // The methods below are what the Feedback window's tabs and buttons do.
+    // A playtest session calls them too, so a scripted round trip exercises
+    // the same draft, capture and file-writing code a viewer does.
+
+    /// Opens the window on New note or Sent notes, or closes it.
+    pub(crate) fn show(&mut self, tab: Option<bool>) {
+        match tab {
+            None => self.open = false,
+            Some(sent) => {
+                self.open();
+                self.inbox = sent;
+                self.inbox_checked = None;
+            }
+        }
+    }
+
+    /// Typing into the note box: replaces the draft text.
+    pub(crate) fn write(&mut self, note: &str) {
+        self.note = note.chars().take(NOTE_BYTES).collect();
+    }
+
+    /// "Capture current view". The screenshot arrives a frame or more later.
+    pub(crate) fn request_capture(&mut self) -> Result<(), &'static str> {
+        if !self.open || self.inbox {
+            return Err("Open Feedback on New note first");
+        }
+        self.requested = true;
+        Ok(())
+    }
+
+    /// True once a requested screenshot has arrived, failed or timed out.
+    pub(crate) fn capture_settled(&self) -> bool {
+        !self.requested && self.pending.is_none()
+    }
+
+    pub(crate) fn has_shot(&self) -> bool {
+        self.shot.is_some()
+    }
+
+    /// Whether Submit has a recorded scene: the picture's, or the moment the
+    /// open window first drew this draft.
+    pub(crate) fn has_context(&self) -> bool {
+        self.shot.is_some() || self.note_context.is_some()
+    }
+
+    /// A click on the captured picture, in 0..1 image coordinates.
+    pub(crate) fn mark(&mut self, at: [f32; 2]) -> Result<usize, &'static str> {
+        if self.shot.is_none() {
+            return Err("Capture the view before marking it");
+        }
+        if self.marks.len() >= MARK_LIMIT || at.iter().any(|p| !(0.0..=1.0).contains(p)) {
+            return Err("The mark is outside the picture or there are too many marks");
+        }
+        self.marks.push(at);
+        Ok(self.marks.len())
+    }
+
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// "Submit feedback": writes the private draft and clears the editor, or
+    /// leaves everything in place and says why. `now` gives the scene context
+    /// when neither a screenshot nor the opened draft recorded one.
+    pub(crate) fn submit(
+        &mut self,
+        root: &Path,
+        now: impl FnOnce() -> Value,
+    ) -> Result<String, ()> {
+        let context = self
+            .shot
+            .as_ref()
+            .map(|s| s.context.clone())
+            .or_else(|| self.note_context.clone())
+            .unwrap_or_else(now);
+        let encoded = self
+            .shot
+            .as_ref()
+            .map(|s| {
+                let mut bytes = Cursor::new(Vec::new());
+                s.image
+                    .write_to(&mut bytes, image::ImageFormat::Png)
+                    .map(|_| bytes.into_inner())
+            })
+            .transpose();
+        let Ok(bytes) = encoded else {
+            self.message = "Couldn't encode the screenshot. Remove it or try again.".into();
+            return Err(());
+        };
+        match publish(root, &self.note, &context, &self.marks, bytes.as_deref()) {
+            Ok(id) => {
+                self.note.clear();
+                self.note_context = None;
+                self.shot = None;
+                self.marks.clear();
+                self.message =
+                    format!("Saved privately as report {id}. Runner approval is separate.");
+                Ok(id)
+            }
+            Err(error) => {
+                self.message = error.into();
+                Err(())
+            }
+        }
+    }
+
+    /// The Sent notes rows as the tab shows them, newest first: report ID and
+    /// Runner status. The note text stays out of the returned rows.
+    pub(crate) fn sent_notes(&mut self, root: &Path) -> Vec<(String, String)> {
+        self.reports = inbox(root);
+        self.inbox_checked = Some(Instant::now());
+        self.reports
+            .iter()
+            .map(|row| (row.id.clone(), row.status.clone()))
+            .collect()
+    }
+}
+
+/// The configured private folder, checked the way the window checks it.
+pub(crate) fn root() -> Result<PathBuf, &'static str> {
+    feedback_root()
 }
 
 fn view_context(feed: &Feed, view: &View, camera: &Transform, watch: &observer::Watch) -> Value {
@@ -512,42 +634,7 @@ pub(crate) fn ui(
                 .clicked()
                 && let Ok(root) = &root
             {
-                let context = draft
-                    .shot
-                    .as_ref()
-                    .map(|s| s.context.clone())
-                    .or_else(|| draft.note_context.clone())
-                    .unwrap_or_else(|| view_context(&feed, &view, &camera, &watch));
-                let encoded = draft
-                    .shot
-                    .as_ref()
-                    .map(|s| {
-                        let mut bytes = Cursor::new(Vec::new());
-                        s.image
-                            .write_to(&mut bytes, image::ImageFormat::Png)
-                            .map(|_| bytes.into_inner())
-                    })
-                    .transpose();
-                match encoded {
-                    Ok(bytes) => {
-                        match publish(root, &draft.note, &context, &draft.marks, bytes.as_deref()) {
-                            Ok(id) => {
-                                draft.note.clear();
-                                draft.note_context = None;
-                                draft.shot = None;
-                                draft.marks.clear();
-                                draft.message = format!(
-                                    "Saved privately as report {id}. Runner approval is separate."
-                                );
-                            }
-                            Err(error) => draft.message = error.into(),
-                        }
-                    }
-                    Err(_) => {
-                        draft.message =
-                            "Couldn't encode the screenshot. Remove it or try again.".into()
-                    }
-                }
+                let _ = draft.submit(root, || view_context(&feed, &view, &camera, &watch));
             }
             ui.label(&draft.message);
         });
@@ -673,6 +760,52 @@ mod tests {
         let messages = inbox(&d.0);
         assert_eq!(messages[0].status, "landed · validation: passed");
         assert_eq!(messages[0].note, "a private note");
+    }
+
+    #[test]
+    fn window_actions_submit_one_marked_picture_and_show_the_runner_job() {
+        let d = Directory::new();
+        let mut draft = Feedback::default();
+        draft.show(Some(false));
+        draft.write("The jetty label hides the boat");
+        assert!(draft.mark([0.5, 0.5]).is_err(), "nothing to mark yet");
+        draft.note_context = Some(json!({"seed": 42, "minute": 5060}));
+        draft.shot = Some(Shot {
+            image: image::RgbImage::new(4, 3),
+            texture: None,
+            context: json!({"seed": 42, "minute": 5061, "viewport_px": [4, 3]}),
+        });
+        assert!(draft.mark([1.2, 0.5]).is_err());
+        assert_eq!(draft.mark([0.25, 0.75]), Ok(1));
+        let id = draft.submit(&d.0, || json!({})).unwrap();
+        assert!(draft.message().contains(&id));
+        assert!(!draft.has_shot() && draft.note.is_empty() && draft.marks.is_empty());
+        let reports = d.0.join("reports");
+        let record = read_record(&reports.join(format!("{id}.json")), &id).unwrap();
+        assert_eq!(
+            record["context"]["minute"], 5061,
+            "the picture's moment wins"
+        );
+        assert_eq!(record["marks"], json!([{"x": 0.25, "y": 0.75}]));
+        assert!(reports.join(format!("{id}.png")).is_file());
+        assert!(
+            draft.submit(&d.0, || json!({})).is_err(),
+            "an empty editor sends nothing"
+        );
+
+        draft.show(Some(true));
+        assert_eq!(
+            draft.sent_notes(&d.0),
+            vec![(id.clone(), String::from("Waiting for Runner"))]
+        );
+        let job = format!("player-feedback-{id}");
+        let results = checked_subdir(&d.0, "results", true).unwrap();
+        fs::write(
+            results.join(format!("{id}.json")),
+            json!({"version": 1, "id": id, "job_id": job, "status": "proposed"}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(draft.sent_notes(&d.0)[0].1, format!("proposed · {job}"));
     }
 
     #[test]

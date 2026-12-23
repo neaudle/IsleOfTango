@@ -23,6 +23,10 @@
 //! the island's own. Replies label each action `ordinary` (a viewer could do
 //! the same), `staged` (scripted framing a viewer cannot reach) or `observe`
 //! (reads or waits without changing anything).
+//!
+//! The Feedback commands press the same tabs and buttons a viewer does. Only
+//! `feedback-submit` writes anything: the viewer's private draft, into the
+//! `ISLE_FEEDBACK_DIR` folder, exactly as the Submit button would.
 
 pub mod mailbox;
 pub mod presentation;
@@ -74,7 +78,7 @@ const ALLOWED_FLAGS: [(&str, usize); 6] = [
 
 /// Every command name, so an unknown one gets its own error rather than a
 /// parse failure.
-pub const COMMANDS: [&str; 26] = [
+pub const COMMANDS: [&str; 31] = [
     "play-stories",
     "next-story",
     "stay",
@@ -101,6 +105,11 @@ pub const COMMANDS: [&str; 26] = [
     "sequence",
     "routine",
     "leave",
+    "feedback",
+    "feedback-note",
+    "feedback-capture",
+    "feedback-mark",
+    "feedback-submit",
 ];
 
 /// The session the command line started, checked against the build.
@@ -196,6 +205,15 @@ pub enum PanelName {
     Log,
     Inspector,
     Finder,
+}
+
+/// Which Feedback tab to open, or `closed`.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum FeedbackTab {
+    NewNote,
+    SentNotes,
+    Closed,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -302,6 +320,22 @@ pub enum Command {
         target: Option<String>,
     },
     Leave,
+    /// The toolbar's Feedback button and the window's two tabs.
+    Feedback {
+        tab: FeedbackTab,
+    },
+    /// Typing the note: replaces the draft text.
+    FeedbackNote {
+        text: String,
+    },
+    /// "Capture current view"; the step waits until the picture arrives.
+    FeedbackCapture,
+    /// One click on the captured picture, in 0..1 image coordinates.
+    FeedbackMark {
+        at: [f32; 2],
+    },
+    /// "Submit feedback" to the private `ISLE_FEEDBACK_DIR` folder.
+    FeedbackSubmit,
 }
 
 /// Why a line was refused. Nothing in a refused line is applied.
@@ -475,6 +509,12 @@ fn check(command: &Command) -> Result<(), String> {
                 Ok(())
             }
         }
+        Command::FeedbackNote { text } if text.trim().is_empty() || text.len() > 4000 => {
+            Err("a feedback note is 1 to 4000 bytes".into())
+        }
+        Command::FeedbackMark { at } if at.iter().any(|p| !(0.0..=1.0).contains(p)) => {
+            Err("a mark is two numbers from 0 to 1 across and down the picture".into())
+        }
         Command::Routine { name, target } => match (name, target) {
             (Routine::Orient, _) => Ok(()),
             (_, Some(t)) if text_ok(t) => Ok(()),
@@ -620,6 +660,11 @@ fn name(command: &Command) -> &'static str {
         Command::Sequence { .. } => "sequence",
         Command::Routine { .. } => "routine",
         Command::Leave => "leave",
+        Command::Feedback { .. } => "feedback",
+        Command::FeedbackNote { .. } => "feedback-note",
+        Command::FeedbackCapture => "feedback-capture",
+        Command::FeedbackMark { .. } => "feedback-mark",
+        Command::FeedbackSubmit => "feedback-submit",
     }
 }
 
@@ -640,6 +685,8 @@ enum Hold {
     Until(f64),
     /// Until the sim reaches this minute, or the real deadline passes.
     Minute(u64, f64),
+    /// Until the Feedback screenshot arrives, or the real deadline passes.
+    FeedbackShot(f64),
 }
 
 /// The running session: its input, the command in progress and the record.
@@ -870,6 +917,7 @@ pub(crate) fn drive(
     mut exit: MessageWriter<AppExit>,
     mut flight: ResMut<free_camera::Flight>,
     windowless: Option<Res<presentation::Windowless>>,
+    mut feedback: ResMut<crate::feedback::Feedback>,
 ) {
     let now = real.elapsed_secs_f64();
     let flight = &mut *flight;
@@ -989,6 +1037,25 @@ pub(crate) fn drive(
                 );
                 continue;
             }
+            Some(Hold::FeedbackShot(deadline)) => {
+                if !feedback.capture_settled() && now < deadline {
+                    return;
+                }
+                link.hold = None;
+                if !feedback.has_shot() {
+                    let why = format!("no screenshot: {}", feedback.message());
+                    finish(
+                        link,
+                        &feed,
+                        v,
+                        watch,
+                        staged.as_ref(),
+                        camera.translation,
+                        Some(why),
+                    );
+                    continue;
+                }
+            }
             _ => link.hold = None,
         }
         // A capture right after a camera change would save this frame, which
@@ -1027,6 +1094,7 @@ pub(crate) fn drive(
             now,
             &step,
             flight,
+            &mut feedback,
         );
         link.flying = flight.fly().map(|f| f.pose(free_camera::floor(&feed)));
         if outcome.is_ok() && matches!(origin(&step), "ordinary" | "staged") {
@@ -1110,6 +1178,7 @@ fn run(
     now: f64,
     step: &Command,
     flight: &mut free_camera::Flight,
+    feedback: &mut crate::feedback::Feedback,
 ) -> Result<Value, String> {
     use navigation::{Destination, Source};
     let mut moved = true;
@@ -1429,6 +1498,57 @@ fn run(
             moved = false;
             Ok(json!({"shots": link.shots}))
         }
+        Command::Feedback { tab } => {
+            moved = false;
+            feedback.show(match tab {
+                FeedbackTab::NewNote => Some(false),
+                FeedbackTab::SentNotes => Some(true),
+                FeedbackTab::Closed => None,
+            });
+            if *tab != FeedbackTab::SentNotes {
+                return Ok(Value::Null);
+            }
+            // The rows the tab is about to draw, so a harness can check the
+            // Runner status without reading the private folder itself.
+            let root = crate::feedback::root().map_err(String::from)?;
+            let rows: Vec<Value> = feedback
+                .sent_notes(&root)
+                .into_iter()
+                .map(|(id, status)| json!({"report": id, "status": status}))
+                .collect();
+            Ok(json!({ "sent": rows }))
+        }
+        Command::FeedbackNote { text } => {
+            moved = false;
+            feedback.write(text);
+            Ok(json!({ "bytes": text.len() }))
+        }
+        Command::FeedbackCapture => {
+            moved = false;
+            feedback.request_capture().map_err(String::from)?;
+            // Twice the window's own screenshot wait, so its timeout message
+            // is what the reply carries.
+            link.hold = Some(Hold::FeedbackShot(now + 20.));
+            Ok(Value::Null)
+        }
+        Command::FeedbackMark { at } => {
+            moved = false;
+            let marks = feedback.mark(*at).map_err(String::from)?;
+            Ok(json!({ "marks": marks }))
+        }
+        Command::FeedbackSubmit => {
+            moved = false;
+            let root = crate::feedback::root().map_err(String::from)?;
+            // The open window records the scene on its first drawn frame; a
+            // made-up camera here would be a false reading in the report.
+            if !feedback.has_context() {
+                return Err("Feedback has not drawn yet; wait a moment after opening it".into());
+            }
+            match feedback.submit(&root, || json!({})) {
+                Ok(id) => Ok(json!({"report": id, "message": feedback.message()})),
+                Err(()) => Err(feedback.message().to_string()),
+            }
+        }
     };
     if moved && result.is_ok() {
         link.view += 1;
@@ -1631,6 +1751,9 @@ mod tests {
             r#""do":"sequence","name":"walk","frames":40,"every_seconds":1"#,
             r#""do":"free-camera","eye":[0,2,0],"target":[0,2,0],"fov":50"#,
             r#""do":"routine","name":"follow-action""#,
+            r#""do":"feedback","tab":"inbox""#,
+            r#""do":"feedback-note","text":"   ""#,
+            r#""do":"feedback-mark","at":[1.5,0.2]"#,
         ];
         for body in bad {
             assert_eq!(
@@ -1645,6 +1768,11 @@ mod tests {
             r#""do":"speed","rate":50"#,
             r#""do":"panel","name":"island-life","open":true"#,
             r#""do":"camera","aim":[86,347],"span":120,"yaw_deg":-30,"tilt_deg":40"#,
+            r#""do":"feedback","tab":"sent-notes""#,
+            r#""do":"feedback-note","text":"The boat label covers the jetty""#,
+            r#""do":"feedback-capture""#,
+            r#""do":"feedback-mark","at":[0.4,0.6]"#,
+            r#""do":"feedback-submit""#,
         ] {
             assert!(parse_line(&s, &line(body)).is_ok(), "refused {body}");
         }
