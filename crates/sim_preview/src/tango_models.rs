@@ -482,6 +482,17 @@ fn tango_models_crosswind_berth_fittings() {
 #[test]
 fn tango_models_hot_springs_pools() {
     let path = "hot_springs/pools.glb";
+    for (asset, roots) in [(path, 3), ("hot_springs/soak_clips.glb", 7)] {
+        let file = format!("{}/assets/models/tango/{asset}", env!("CARGO_MANIFEST_DIR"));
+        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let json = json_chunk(&bytes).unwrap();
+        let scene = crate::hot_springs::SPRINGS_SCENE;
+        assert_eq!(
+            json["scenes"][scene]["nodes"].as_array().map(Vec::len),
+            Some(roots),
+            "{asset}: Preview scene {scene}"
+        );
+    }
     let glb = read(path);
     assert!(
         glb.triangles > 0 && glb.triangles <= 3000,

@@ -12,6 +12,9 @@ use bevy::{
 };
 use sim_core::thermal::SPRINGS_ROOM;
 
+// Both shipped GLBs put their authored scene after an empty scene.
+pub(crate) const SPRINGS_SCENE: usize = 1;
+const POOLS: &str = "models/tango/hot_springs/pools.glb";
 const CLIPS: &str = "models/tango/hot_springs/soak_clips.glb";
 const WATERLINE: f32 = 0.7;
 const POOL_OFFSET: f32 = 10.;
@@ -45,8 +48,8 @@ pub fn build(
     };
     let centre = pool(&feed, room);
     commands.spawn((
-        SceneRoot(server.load("models/tango/hot_springs/pools.glb#Scene0")),
-        Transform::from_translation(centre - Vec3::Y * WATERLINE),
+        SceneRoot(server.load(GltfAssetLabel::Scene(SPRINGS_SCENE).from_asset(POOLS))),
+        Transform::from_translation(pool_origin(&feed, room)),
     ));
     let rock = meshes.add(Sphere::new(1.).mesh().ico(1).unwrap());
     let mist = materials.add(StandardMaterial {
@@ -165,7 +168,7 @@ fn spawn(
                 slot,
                 animation: None,
             },
-            SceneRoot(server.load(GltfAssetLabel::Scene(0).from_asset(CLIPS))),
+            SceneRoot(server.load(GltfAssetLabel::Scene(SPRINGS_SCENE).from_asset(CLIPS))),
             Visibility::Hidden,
             Transform::IDENTITY,
         ))
