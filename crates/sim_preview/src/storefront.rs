@@ -168,8 +168,8 @@ pub fn build(
             ..default()
         })
     };
-    let shop_shutter = paint(0x24514f);
-    let work_shutter = paint(0x3a2c22);
+    let shutter = server.load("models/tango/shop/shutter_leaf.glb#Scene0");
+    let stall_crate = server.load("models/tango/shop/stall_crate_empty.glb#Scene0");
     let batten = paint(0x1d2224);
     let pole = paint(0x3b3f42);
     let shop_flag = paint(0xe8b33a);
@@ -178,7 +178,6 @@ pub fn build(
     let canvas = paint(0xd6cfbb);
     let wood = paint(0x8a6a48);
     let fresh = paint(0xc9a067);
-    let crate_wood = paint(0x9c7a52);
     let meals = paint(0xd99a2b);
     let board = paint(0x2b2f35);
     let chalk = paint(0xece4d2);
@@ -190,23 +189,18 @@ pub fn build(
         }
         let j = part.room;
         // Shutters, one pair of leaves per pane; they go with the wall in cutaways.
-        let leaf = if role == Role::Shop {
-            &shop_shutter
-        } else {
-            &work_shutter
-        };
         for (x, width) in wall.windows() {
+            let leaf_width = (width + 0.12) / 2. - 0.03;
             for side in [-1., 1.] {
-                let closed = Transform::from_xyz(x + side * (width + 0.12) / 4., 2.06, 0.36)
-                    .with_scale(Vec3::new((width + 0.12) / 2. - 0.03, 1.9, 0.06));
+                let closed = Transform::from_xyz(x + side * (width + 0.12) / 4., 1.11, 0.36)
+                    .with_scale(Vec3::new(side * leaf_width / 0.6, 1., 1.));
                 commands.spawn((
                     Sign::Shutter {
                         room: j,
                         closed,
                         side,
                     },
-                    Mesh3d(cube.clone()),
-                    MeshMaterial3d(leaf.clone()),
+                    SceneRoot(shutter.clone()),
                     closed,
                     Visibility::Hidden,
                     ChildOf(entity),
@@ -360,22 +354,12 @@ pub fn build(
                 _ => &[],
             };
             for &cx in crate_positions {
-                let mut piece = |x, y, z, w, h, depth| {
-                    commands.spawn((
-                        Sign::Stall(j),
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(crate_wood.clone()),
-                        base.mul_transform(
-                            Transform::from_xyz(cx + x, y, z).with_scale(Vec3::new(w, h, depth)),
-                        ),
-                        Visibility::Hidden,
-                    ));
-                };
-                piece(0., 0.94, 0., 0.62, 0.08, 0.64);
-                for side in [-1., 1.] {
-                    piece(side * 0.28, 1.08, 0., 0.06, 0.24, 0.64);
-                    piece(0., 1.08, side * 0.29, 0.5, 0.24, 0.06);
-                }
+                commands.spawn((
+                    Sign::Stall(j),
+                    SceneRoot(stall_crate.clone()),
+                    base.mul_transform(Transform::from_xyz(cx, 0.9, 0.)),
+                    Visibility::Hidden,
+                ));
             }
             if let Some(counter) = counter.filter(|_| room.key != "bay-bakery") {
                 commands.spawn((
@@ -526,9 +510,10 @@ pub fn show(
             Sign::Shutter { room, closed, side } => {
                 let mut pose = closed;
                 if fronts[room] == Front::SoldOut {
-                    let half_leaf = Vec3::X * side * (closed.scale.x + 0.03) / 2.;
+                    // Keep the model's pintle line fixed as the leaf swings outward.
+                    let hinge = closed.scale * Vec3::new(0.285, 0., -0.012);
                     pose.rotation = Quat::from_rotation_y(side * std::f32::consts::FRAC_PI_4);
-                    pose.translation += half_leaf - pose.rotation * half_leaf;
+                    pose.translation += hinge - pose.rotation * hinge;
                 }
                 transform.set_if_neq(pose);
                 !is_open(room)
