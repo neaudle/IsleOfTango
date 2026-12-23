@@ -170,11 +170,7 @@ pub fn rain(
     if !rain_visible {
         return;
     }
-    let framed = framed_room(d, &view, f.poses[view.selected].room);
-    let framed_building = framed
-        .and_then(|j| d.rooms.get(j))
-        .filter(|r| !r.outdoor && r.building != "outside")
-        .map(|r| r.building.as_str());
+    let framed = framed_room(d, &view, &f.poses);
     // Only footprints that overlap the drop field need a world-space check.
     let drift = slant * height * 0.3;
     let field_center = view.focus + drift / 2.;
@@ -206,10 +202,8 @@ pub fn rain(
         if r.z == 0. {
             footprints.push((base, inverse, half, canopy));
         }
-        let aim = inverse * (view.aim - base);
-        let manual_cut = view.cut && Vec2::new(aim.x, aim.z).abs().cmple(half).all();
         if view.span < 90.
-            && (manual_cut || r.key == COVERED_SHOP || framed_building == Some(r.building.as_str()))
+            && (r.key == COVERED_SHOP || crate::roof_cutaway::same_building(d, framed, j))
         {
             let direction =
                 Dir3A::new((inverse * *camera.forward()).into()).expect("unit camera direction");

@@ -8,21 +8,32 @@ use sim_core::Content;
 
 pub(crate) const COVERED_SHOP: &str = "reach-co-op-shop";
 
-pub(crate) fn framed_room(d: &Content, view: &View, resident_room: usize) -> Option<usize> {
-    let framed = view
-        .story_room
-        .or_else(|| view.inspect.then_some(view.room.unwrap_or(resident_room)))
-        // Following someone home opens the house like the inspector does, so
-        // a meal at the table or turning in is visible without opening it.
-        .or_else(|| {
-            (view.follow
-                && resident_room < d.rooms.len()
-                && d.is_home(d.household_room(resident_room)))
-            .then_some(resident_room)
-        });
+pub(crate) fn framed_room(
+    d: &Content,
+    view: &View,
+    poses: &[crate::bridge::Pose],
+) -> Option<usize> {
+    let selected = || {
+        if view.peek_ferry.is_some() {
+            return None;
+        }
+        match view.peek {
+            Some(crate::finder::Target::Place(room)) => Some(room),
+            Some(crate::finder::Target::Resident(id)) => poses.get(id).map(|p| p.room),
+            None => view
+                .room
+                .or_else(|| poses.get(view.selected).map(|p| p.room)),
+        }
+    };
+    let framed = if view.cut {
+        selected()
+    } else {
+        view.story_room
+    };
     // A travel action's room can be either side of the doorway for the whole
-    // leg. Keep the shop open while the tracked position is near its entrance.
-    if (view.follow || view.story_room.is_some())
+    // leg. Keep the tour's shop cutaway aligned with the covered entrance.
+    if !view.cut
+        && view.story_room.is_some()
         && let Some(shop) = d.rooms.iter().position(|r| r.key == COVERED_SHOP)
     {
         let r = &d.rooms[shop];

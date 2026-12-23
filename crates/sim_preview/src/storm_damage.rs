@@ -209,10 +209,7 @@ pub fn show(
 ) {
     let (d, f) = (&feed.data, &feed.view);
     let plain = std::env::args().any(|a| a == "--plain");
-    let framed = f
-        .poses
-        .get(view.selected)
-        .and_then(|p| framed_room(d, &view, p.room));
+    let framed = framed_room(d, &view, &f.poses);
     let houses: Vec<(usize, StormLook)> = f
         .stripped
         .iter()
@@ -242,8 +239,8 @@ pub fn show(
             vis.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let inspecting = framed.is_some_and(|j| d.rooms[j].building == r.building);
-        if roof && roof_hidden(false, false, true, view.roofs, inspecting, view.span) {
+        let inspecting = crate::roof_cutaway::same_building(d, framed, room);
+        if roof_hidden(r.z > 0., view.floor == 0, roof, view.roofs, inspecting) {
             vis.set_if_neq(Visibility::Hidden);
             continue;
         }

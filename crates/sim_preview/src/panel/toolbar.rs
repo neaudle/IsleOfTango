@@ -72,7 +72,7 @@ fn speed_menu(ui: &mut egui::Ui, feed: &Feed) {
 fn play_stories(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     if watch.auto {
         if ui.button("Stop tour").on_hover_text("Keep this view and let the island run").clicked() {
-            watch.auto = false;
+            watch.stop_tour(v);
         }
     } else if ui.button(RichText::new("Play stories").color(MINT).strong())
         .on_hover_text("Follow live events and everyday life. Starts time at 10× if paused. Back returns to your view.")
@@ -219,7 +219,7 @@ pub(super) fn inspect_bar(
 
         ui.separator();
         free_camera_button(ui, flight);
-        view_menu(ui, v, feed);
+        view_menu(ui, v, feed, watch);
         feedback_button(ui, feedback);
     });
 }
@@ -315,30 +315,37 @@ fn busiest_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
 }
 
 /// Low-use camera, lighting and debug switches.
-fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
+fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let f = &feed.view;
     ui.menu_button("View", |ui| {
         ui.horizontal(|ui| {
             ui.label("Floor");
-            ui.selectable_value(&mut v.floor, 0, "Ground");
+            ui.selectable_value(&mut v.floor, 0, "Ground")
+                .on_hover_text("Hide upper storeys and their roofs");
             ui.selectable_value(&mut v.floor, 1, "Upper");
         });
         ambience_toggle(ui, v);
         ui.checkbox(&mut v.roofs, "Roofs");
-        ui.checkbox(&mut v.cut, "Cutaway");
+        ui.checkbox(&mut v.cut, "Cutaway").on_hover_text(
+            "Open the inspected building. Story tours can open the building they are showing.",
+        );
         ui.toggle_value(&mut v.atmosphere, "World light")
             .on_hover_text("Use simulated daylight and fog; turn off for constant survey lighting");
         ui.horizontal(|ui| {
             ui.label("Camera");
             // These go through the navigation history so Back undoes them.
             if ui.button("Top").clicked() {
-                crate::navigation::change_camera(v, |v| {
+                crate::navigation::jump(v, watch, |v, watch| {
+                    watch.stop_tour(v);
+                    v.release_follow();
                     v.tilt = 1.57;
                     v.yaw = 0.;
                 });
             }
             if ui.button("Iso").clicked() {
-                crate::navigation::change_camera(v, |v| {
+                crate::navigation::jump(v, watch, |v, watch| {
+                    watch.stop_tour(v);
+                    v.release_follow();
                     v.tilt = 0.72;
                     v.yaw = -0.785;
                 });

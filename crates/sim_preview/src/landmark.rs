@@ -309,8 +309,8 @@ impl Shot {
         v.ferry = None;
         v.inspect = false;
         v.room = None;
-        v.roofs = true;
-        v.cut = false;
+        v.peek = None;
+        v.peek_ferry = None;
         v.atlas = false;
         if v.focus.distance(self.aim) > 1800. {
             v.focus = self.aim;
@@ -1035,7 +1035,7 @@ pub fn shine(
             light.intensity = i;
         }
     }
-    let shown = alpha > 0.01 && view.roofs && view.span >= 45.;
+    let shown = alpha > 0.01 && view.roofs;
     for (mut pivot, mut vis) in &mut beams {
         // One sweep every eight seconds of real time, whatever the sim speed.
         pivot.rotation = Quat::from_rotation_y((time.elapsed_secs() * TAU / 8.) % (2. * PI));

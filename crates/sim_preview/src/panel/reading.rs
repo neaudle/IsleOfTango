@@ -61,7 +61,10 @@ impl Dock {
             .zip(requested)
             .rev()
             .filter(|((tab, _), open)| {
-                *open && (!v.quiet_ui || matches!(tab, Tab::Life | Tab::Overview))
+                *open
+                    && (!v.quiet_ui
+                        || matches!(tab, Tab::Life | Tab::Overview)
+                        || (*tab == Tab::Inspector && (v.peek.is_some() || v.peek_ferry.is_some())))
             })
             .map(|((tab, _), _)| tab)
             .min_by_key(|tab| Some(*tab) == self.active)
@@ -121,7 +124,7 @@ impl Dock {
                     if let Some(next) = next {
                         v.quiet_ui = false;
                         *next.flag(v, watch) = true;
-                    } else if tab == Tab::Inspector && v.peek.take().is_some() {
+                    } else if tab == Tab::Inspector && v.peek.is_some() && v.follow {
                         let _ = feed.input.try_send(Cmd::Select(v.selected));
                     }
                     return;
@@ -134,7 +137,8 @@ impl Dock {
 
                 let can_hold =
                     matches!(tab, Tab::Chronicle | Tab::News | Tab::Inspector | Tab::Log)
-                        && !(tab == Tab::Inspector && v.ferry.is_some());
+                        && !(tab == Tab::Inspector
+                            && (v.ferry.is_some() || v.peek_ferry.is_some()));
                 let subject = (tab == Tab::Inspector).then(|| {
                     v.peek
                         .or_else(|| v.room.map(finder::Target::Place))

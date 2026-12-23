@@ -165,7 +165,7 @@ pub fn section(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
             ),
         });
         if ui.link(format!("Follow {}", p.follow)).clicked() {
-            crate::panel::select(v, feed, o.follow);
+            crate::panel::select_resident(v, feed, o.follow);
             v.follow = true;
             v.zoom = 45.;
         }

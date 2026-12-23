@@ -405,12 +405,8 @@ struct Prior {
     yaw: f32,
     tilt: f32,
     selected: usize,
-    room: Option<usize>,
     ferry: Option<crate::ferry::Crossing>,
     follow: bool,
-    floor: usize,
-    roofs: bool,
-    cut: bool,
     lens: Projection,
 }
 
@@ -424,8 +420,6 @@ struct Written {
     yaw: f32,
     tilt: f32,
     follow: bool,
-    room: Option<usize>,
-    ferry: Option<crate::ferry::Crossing>,
 }
 
 impl Written {
@@ -436,8 +430,6 @@ impl Written {
             yaw: v.yaw,
             tilt: v.tilt,
             follow: v.follow,
-            room: v.room,
-            ferry: v.ferry,
         }
     }
 }
@@ -534,21 +526,11 @@ impl Flight {
             yaw: v.yaw,
             tilt: v.tilt,
             selected: v.selected,
-            room: v.room,
             ferry: v.ferry,
             follow: v.follow,
-            floor: v.floor,
-            roofs: v.roofs,
-            cut: v.cut,
             lens: lens.clone(),
         });
-        // Whole buildings with their roofs: a cutaway would follow the eye.
         v.follow = false;
-        v.ferry = None;
-        v.room = None;
-        v.roofs = true;
-        v.cut = false;
-        v.floor = 1;
         *lens = fly.pose(floor(feed)).projection();
         self.fly = Some(fly);
         self.written = None;
@@ -578,22 +560,18 @@ impl Flight {
             v.span = prior.span;
             v.yaw = prior.yaw;
             v.tilt = prior.tilt;
-            v.room = prior.room.filter(|&r| r < feed.data.rooms.len());
             v.ferry = ferry;
             v.follow = prior.follow && (ferry.is_some() || resident);
             if v.follow && ferry.is_none() {
                 v.selected = prior.selected;
             }
-            v.floor = prior.floor;
-            v.roofs = prior.roofs;
-            v.cut = prior.cut;
             *lens = prior.lens;
         }
     }
 
     /// Hands over to a view something else chose while flying, keeping it
     /// rather than the one from before the flight.
-    fn hand_over(&mut self, lens: &mut Projection) {
+    pub(crate) fn hand_over(&mut self, lens: &mut Projection) {
         self.fly = None;
         self.written = None;
         self.looking = false;

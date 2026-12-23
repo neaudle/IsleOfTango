@@ -24,6 +24,7 @@ pub(crate) struct Stop {
     selected: usize,
     room: Option<usize>,
     peek: Option<crate::finder::Target>,
+    peek_ferry: Option<Crossing>,
     ferry: Option<Crossing>,
     follow: bool,
     inspect: bool,
@@ -49,6 +50,7 @@ impl Stop {
             selected: v.selected,
             room: v.room,
             peek: v.peek,
+            peek_ferry: v.peek_ferry,
             ferry: v.ferry,
             follow: v.follow,
             inspect: v.inspect,
@@ -72,6 +74,7 @@ impl Stop {
             crate::finder::Target::Place(id) => id < rooms,
         });
         v.ferry = self.ferry.filter(|&trip| live(trip));
+        v.peek_ferry = self.peek_ferry.filter(|&trip| live(trip));
         // An ended sailing falls back to its saved resident. A deleted room or
         // unavailable resident leaves a free camera at the saved location.
         v.follow = self.follow && (v.ferry.is_some() || has_resident);
@@ -104,6 +107,7 @@ pub(crate) enum Source {
 
 pub(crate) enum Destination {
     Inspect(Target),
+    InspectFerry(Crossing),
     LocateResident(usize),
     Follow(usize, Option<f32>),
     Room(usize, f32),
@@ -124,9 +128,10 @@ pub(crate) fn go(
         Destination::Inspect(target) => Some(*target),
         Destination::LocateResident(id) | Destination::Follow(id, _) => Some(Target::Resident(*id)),
         Destination::Room(id, _) => Some(Target::Place(*id)),
-        Destination::Waterfall(_) | Destination::Chronicle(_) | Destination::ChronicleSearch(_) => {
-            None
-        }
+        Destination::InspectFerry(_)
+        | Destination::Waterfall(_)
+        | Destination::Chronicle(_)
+        | Destination::ChronicleSearch(_) => None,
     };
     if subject.is_some_and(|subject| match subject {
         Target::Resident(id) => id >= people,
@@ -135,6 +140,11 @@ pub(crate) fn go(
         return;
     }
 
+    let inspect = matches!(
+        target,
+        Destination::Inspect(_) | Destination::InspectFerry(_)
+    );
+    let auto = watch.auto;
     jump(v, watch, |v, watch| {
         let watching = matches!(source, Source::WatchActivity);
         let mut headline = None;
@@ -160,24 +170,32 @@ pub(crate) fn go(
         if watching {
             v.inspect = false;
             v.atlas = false;
-            let aim = if v.follow {
-                crate::location(feed, v.selected)
-            } else {
-                v.aim
-            };
-            v.floor = usize::from(aim.y > 1.);
         }
     });
+    if inspect {
+        watch.auto = auto;
+    }
+}
+
+pub(crate) fn inspect_target(v: &mut View, feed: &Feed, target: Target) {
+    v.peek = Some(target);
+    v.peek_ferry = None;
+    v.inspect = true;
+    if let Target::Resident(id) = target {
+        if !v.follow {
+            v.selected = id;
+        }
+        let _ = feed.input.try_send(Cmd::Select(id));
+    }
 }
 
 fn show(v: &mut View, feed: &Feed, watch: &mut Watch, target: Destination) {
     match target {
-        Destination::Inspect(target) => {
-            v.peek = Some(target);
+        Destination::Inspect(target) => inspect_target(v, feed, target),
+        Destination::InspectFerry(id) => {
+            v.peek = None;
+            v.peek_ferry = Some(id);
             v.inspect = true;
-            if let Target::Resident(id) = target {
-                let _ = feed.input.try_send(Cmd::Select(id));
-            }
         }
         Destination::LocateResident(id) => {
             panel::select_resident(v, feed, id);
@@ -273,6 +291,115 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inspection_preserves_camera_ownership_and_cutaway_scope() {
+        use crate::{free_camera, roof_cutaway, room_cutaway};
+        let feed = Feed::at(42, 0);
+        let mut residents = feed.data.active_residents();
+        let owner = residents.next().unwrap().id;
+        let other = residents.next().unwrap().id;
+        let room = feed
+            .data
+            .rooms
+            .iter()
+            .position(|r| !r.outdoor && r.z == 0.)
+            .unwrap();
+        let neighbor = feed
+            .data
+            .rooms
+            .iter()
+            .position(|r| !r.outdoor && r.z == 0. && r.building != feed.data.rooms[room].building)
+            .unwrap();
+        let mut v = View {
+            selected: owner,
+            follow: true,
+            zoom: 38.,
+            span: 38.,
+            ..View::default()
+        };
+        let mut watch = Watch::default();
+        let camera = (v.aim, v.focus, v.yaw, v.tilt, v.zoom, v.span);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Inspect(Target::Resident(other)),
+            Source::Scene,
+        );
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Inspect(Target::Place(room)),
+            Source::Scene,
+        );
+        assert!(v.inspect && v.follow);
+        assert_eq!(v.selected, owner);
+        assert_eq!(camera, (v.aim, v.focus, v.yaw, v.tilt, v.zoom, v.span));
+
+        let mut flight = free_camera::Flight::default();
+        let mut lens = crate::scene::main_projection();
+        flight.enter(&mut v, &feed, &mut lens);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Inspect(Target::Place(neighbor)),
+            Source::Scene,
+        );
+        assert!(
+            flight
+                .frame(
+                    &mut v,
+                    &feed,
+                    &mut lens,
+                    free_camera::Controls::default(),
+                    0.
+                )
+                .is_some()
+        );
+        v.floor = 0;
+        flight.leave(&mut v, &feed, &mut lens);
+        assert_eq!(camera, (v.aim, v.focus, v.yaw, v.tilt, v.zoom, v.span));
+        assert_eq!(v.peek, Some(Target::Place(neighbor)));
+        assert!(v.follow && v.selected == owner);
+        assert_eq!(v.floor, 0);
+        v.release_follow();
+        assert_eq!((v.aim, v.zoom), (v.focus, v.span));
+
+        for span in [7., 38., 316.] {
+            v.span = span;
+            v.cut = false;
+            let cutaway = room_cutaway::framed_room(&feed.data, &v, &feed.view.poses);
+            assert_eq!(cutaway, None);
+            assert!(!roof_cutaway::roof_hidden(
+                false, true, true, v.roofs, false
+            ));
+            assert!(roof_cutaway::roof_hidden(true, true, false, v.roofs, false));
+            assert!(!roof_cutaway::roof_hidden(
+                true, false, true, v.roofs, false
+            ));
+            v.cut = true;
+            let cutaway = room_cutaway::framed_room(&feed.data, &v, &feed.view.poses);
+            let hidden_at = |room| {
+                roof_cutaway::roof_hidden(
+                    false,
+                    true,
+                    true,
+                    v.roofs,
+                    roof_cutaway::same_building(&feed.data, cutaway, room),
+                )
+            };
+            assert!(hidden_at(neighbor));
+            assert!(!hidden_at(room));
+        }
+
+        assert_eq!(crate::wheel_span(7., 100.), 7.);
+        assert_eq!(crate::wheel_span(45_000., -100.), 45_000.);
+        let span = crate::wheel_span(crate::wheel_span(38., 1.), -1.);
+        assert!((span - 38.).abs() < 0.001);
+    }
 
     #[test]
     fn routes_restore_source_panels_and_skip_no_ops() {

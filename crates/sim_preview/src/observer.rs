@@ -128,6 +128,14 @@ impl Watch {
         self.manual_until = now + 4.;
     }
 
+    pub(crate) fn stop_tour(&mut self, view: &mut View) {
+        if self.auto {
+            view.hold_camera();
+            view.story_room = None;
+            self.auto = false;
+        }
+    }
+
     /// The tour uses the same live subjects and navigation as the player's Watch menu.
     pub(crate) fn play_stories(&mut self, view: &mut View, feed: &Feed) {
         navigation::jump(view, self, |v, w| {
@@ -137,6 +145,7 @@ impl Watch {
             v.follow = false;
             v.inspect = false;
             v.peek = None;
+            v.peek_ferry = None;
             v.atlas = false;
             v.finder.open = false;
             w.chronicle.open = false;
@@ -249,6 +258,8 @@ impl Watch {
             if view.quiet_ui
                 && let Some(who) = self.story_person()
                 && who != view.selected
+                && view.peek.is_none()
+                && view.peek_ferry.is_none()
             {
                 crate::panel::select_resident(view, feed, who);
             }
@@ -297,6 +308,11 @@ impl Watch {
         if next != mode {
             if next == 1 {
                 navigation::remember(view);
+            }
+            self.stop_tour(view);
+            if next == 1 {
+                view.release_follow();
+                view.room = None;
             }
             self.auto = next == 1;
             self.broadcast_pip = next == 2;
@@ -924,7 +940,7 @@ fn locate_object(v: &mut View, feed: &Feed, serial: u32) {
     match current_target(&feed.data, thing.place, thing.user) {
         Some(Target::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
         Some(Target::Resident(who)) => {
-            crate::panel::select(v, feed, who);
+            crate::navigation::change_camera(v, |v| crate::panel::select_resident(v, feed, who));
             v.follow = true;
             v.zoom = 30.;
         }
@@ -938,15 +954,9 @@ fn go(v: &mut View, feed: &Feed, who: usize) {
         return;
     }
     crate::navigation::remember(v);
-    v.ferry = None;
-    v.room = None;
-    v.selected = who;
-    v.inspect = true;
+    crate::panel::select_resident(v, feed, who);
     v.follow = true;
     v.zoom = 30.;
-    if v.peek.and_then(crate::finder::Target::resident).is_none() {
-        let _ = feed.input.try_send(Cmd::Select(who));
-    }
 }
 
 pub fn ui(
@@ -1044,8 +1054,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             ui.strong(format!("Camera locked to {}", d.people[v.selected].name));
         }
         if ui.small_button("Release camera lock").clicked() {
-            v.follow = false;
-            v.ferry = None;
+            v.release_follow();
         }
     } else if let Some(room) = v.room.filter(|_| !watch.broadcast_pip) {
         ui.strong(format!("Camera at {}", d.rooms[room].name));

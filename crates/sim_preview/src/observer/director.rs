@@ -676,7 +676,6 @@ impl Director {
                 }
             }
         };
-        let mut floor = usize::from(feed.data.rooms[room].z > 0.);
         // Ignore a one-frame position jump. A persistent jump eventually cuts
         // to a new frame of the same subject instead of panning across the sea.
         if let Some(aim) = self.aim
@@ -688,7 +687,6 @@ impl Director {
             }
             if now - since < 0.35 || target.distance(pending) > span {
                 target = aim;
-                floor = view.floor;
                 span = view.zoom;
                 room = episode.last_room;
                 note = "Holding the last clear view".into();
@@ -707,11 +705,10 @@ impl Director {
         self.frame_note = note;
         view.aim = target;
         view.zoom = span;
-        view.floor = floor;
     }
 
     /// Frames the room around a home routine at play zoom. Setting the story
-    /// room opens the cutaway: the roof lifts below a 45 m span and the walls
+    /// room opens the cutaway: the roof and the walls
     /// toward the camera drop, so the table or bed is visible without opening
     /// the inspector. Once the action ends the last view is held, unmoved.
     fn frame_routine(&mut self, feed: &Feed, view: &mut View, routine: Routine, live: bool) {
@@ -740,7 +737,6 @@ impl Director {
         self.aim = Some(target);
         view.aim = target;
         view.zoom = span;
-        view.floor = usize::from(feed.data.rooms[room].z > 0.);
     }
 
     /// Whether the broadcast has anything on screen: a story or a home routine.

@@ -122,6 +122,7 @@ impl Shot {
                     v.yaw = feed.data.yaw(room) as f32 + 0.5;
                     v.room = Some(room);
                     v.inspect = true;
+                    v.cut = true;
                 }
             }
             Shot::FollowNews => {

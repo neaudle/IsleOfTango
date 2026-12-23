@@ -467,13 +467,16 @@ fn plate_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
 }
 
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
-    crate::navigation::change_camera(v, |v| select_resident(v, feed, i));
+    crate::navigation::change_camera(v, |v| {
+        navigation::inspect_target(v, feed, finder::Target::Resident(i));
+    });
 }
 
 pub(crate) fn select_resident(v: &mut View, feed: &Feed, i: usize) {
     v.ferry = None;
     v.room = None;
     v.peek = None;
+    v.peek_ferry = None;
     v.selected = i;
     v.follow &= feed.data.people[i].is_active();
     v.inspect = true;
@@ -955,6 +958,7 @@ pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
     v.ferry = None;
     v.room = Some(room);
     v.peek = None;
+    v.peek_ferry = None;
     v.inspect = true;
     v.follow = false;
     if let Some(span) = span {
@@ -1715,7 +1719,7 @@ pub fn panel(
     }
     if let Some(game) = f.table_game
         && v.span < 90.
-        && crate::room_cutaway::framed_room(d, v, f.poses[v.selected].room) == Some(game.room)
+        && crate::room_cutaway::framed_room(d, v, &f.poses) == Some(game.room)
         && let Some(at) = project(crate::table_game::point(d, game.room, Vec3::Y * 3.1))
     {
         let (summary, detail) = crate::table_game::caption(d, game);
@@ -1808,9 +1812,9 @@ pub fn panel(
                 });
         }
     }
-    let home_cutaway = (v.span < 90.)
-        .then(|| room_cutaway::framed_room(d, v, f.poses[v.selected].room))
-        .flatten()
+    let cutaway_room = room_cutaway::framed_room(d, v, &f.poses);
+    let home_cutaway = cutaway_room
+        .filter(|_| v.span < 90.)
         .and_then(|room| room_cutaway::divided_home(d, room));
     if let Some((hall, annexes)) = &home_cutaway {
         for room in std::iter::once(*hall).chain(annexes.iter().copied()) {
@@ -2199,7 +2203,13 @@ pub fn panel(
         ) else {
             continue;
         };
-        let selected = v.selected == i && v.room.is_none() && v.ferry.is_none();
+        let selected = match v.peek {
+            Some(finder::Target::Resident(id)) => id == i,
+            Some(finder::Target::Place(_)) => false,
+            None => {
+                v.selected == i && v.room.is_none() && v.ferry.is_none() && v.peek_ferry.is_none()
+            }
+        };
         let subject = selected && (v.follow || v.inspect);
         let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
         let diagnostics = overlays[8] || overlays[10];
@@ -2428,7 +2438,10 @@ pub fn panel(
             let story = sim_core::plate::plate_story(d, i, &plate);
             label(&painter, at + egui::vec2(0., 12.), &story.headline, GOLD);
         }
-        if let Some(at) = click.filter(|_| subject || diagnostics || (v.span < 180. && visible)) {
+        let visible_in_cutaway = crate::roof_cutaway::same_building(d, cutaway_room, a.room);
+        if let Some(at) = click.filter(|_| {
+            subject || diagnostics || (v.span < 180. && (visible || visible_in_cutaway))
+        }) {
             let dist = dish
                 .map_or(f32::MAX, |dish| dish.distance(at))
                 .min(c.distance(at));
@@ -2506,37 +2519,36 @@ pub fn panel(
             .filter(|at| at.distance(center) < 15.)
             .map(|_| (order, truck))
     });
-    if let Some(room) = outage_hit {
-        navigation::go(
-            v,
-            &feed,
-            &mut watch,
-            navigation::Destination::Room(room, 120.),
-            navigation::Source::Chart,
-        );
+    let target = if let Some(room) = outage_hit {
+        Some(navigation::Destination::Inspect(finder::Target::Place(
+            room,
+        )))
     } else if let Some(town) = town_hit {
-        map_labels::visit(v, &feed, &mut watch, arrivals.as_deref(), town);
+        Some(navigation::Destination::Inspect(finder::Target::Place(
+            d.center(town),
+        )))
     } else if let Some(room) = landmark_hit {
-        navigation::go(
-            v,
-            &feed,
-            &mut watch,
-            navigation::Destination::Room(room, 72.),
-            navigation::Source::Chart,
-        );
+        Some(navigation::Destination::Inspect(finder::Target::Place(
+            room,
+        )))
     } else if let Some((order, truck)) = commission_vehicle {
-        if let Some(driver) = truck.driver {
-            select(v, &feed, driver);
-        }
         open_cart_order(v, f, order);
+        truck
+            .driver
+            .map(|id| navigation::Destination::Inspect(finder::Target::Resident(id)))
     } else if let Some(s) = boat_hit
         && (hit.is_none() || v.span > 80.)
     {
-        follow_ferry(v, &feed, s);
+        Some(navigation::Destination::InspectFerry(s.id))
     } else if let Some(i) = hit {
-        select(v, &feed, i)
-    } else if let Some(j) = room_hit {
-        open_room(v, &feed, j, None);
+        Some(navigation::Destination::Inspect(finder::Target::Resident(
+            i,
+        )))
+    } else {
+        room_hit.map(|id| navigation::Destination::Inspect(finder::Target::Place(id)))
+    };
+    if let Some(target) = target {
+        navigation::go(v, &feed, &mut watch, target, navigation::Source::Scene);
     }
     Ok(())
 }
@@ -2855,7 +2867,14 @@ fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailin
         egui::ProgressBar::new(s.progress)
             .text(format!("{phase} · {} min left", id.end - feed.view.minute)),
     );
-    ui.checkbox(&mut v.follow, "Follow ferry");
+    if v.follow && v.ferry == Some(id) {
+        if ui.button("Stop following ferry").clicked() {
+            v.release_follow();
+            v.peek_ferry = Some(id);
+        }
+    } else if ui.button("Follow ferry").clicked() {
+        follow_ferry(v, feed, s);
+    }
     ui.separator();
     ui.strong(format!("Passengers ({})", s.riders.len()));
     for &i in &s.riders {
@@ -2864,7 +2883,7 @@ fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailin
             .on_hover_text("Follow this passenger ashore")
             .clicked()
         {
-            select(v, feed, i);
+            navigation::change_camera(v, |v| select_resident(v, feed, i));
             v.follow = true;
         }
         let pose = &feed.view.poses[i];
@@ -3365,7 +3384,10 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
     let d = &feed.data;
     let f = &feed.view;
     finder::button(ui, v);
-    let ferry = v.ferry.map(|id| (id.service, id.from, id.to, id.start));
+    let inspected_sailing = v
+        .peek_ferry
+        .or_else(|| v.peek.is_none().then_some(v.ferry).flatten());
+    let ferry = inspected_sailing.map(|id| (id.service, id.from, id.to, id.start));
     let subject = (
         v.peek
             .or_else(|| v.room.map(finder::Target::Place))
@@ -3373,7 +3395,7 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
         ferry.filter(|_| v.peek.is_none()),
     );
     egui::ScrollArea::vertical().id_salt(subject).show(ui,|ui|{
-if v.peek.is_none() && let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
+if let Some(s) = inspected_sailing.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
 if v.peek.is_some() { ui.weak("Inspecting without moving the camera"); }
 let room = match v.peek {
     Some(finder::Target::Place(id)) => Some(id),
@@ -3883,14 +3905,22 @@ ui.add(egui::ProgressBar::new(
 ));
 ui.horizontal_wrapped(|ui| {
     if v.peek.is_some() {
-        if ui.button("Follow").clicked() {
+        if v.follow && v.ferry.is_none() && v.selected == i {
+            if ui.button("Stop following").clicked() {
+                v.release_follow();
+            }
+        } else if ui.button("Follow").clicked() {
             finder::apply(v, feed, watch, finder::Target::Resident(i), finder::Action::Follow);
         }
     } else {
         let mut follow = v.follow;
         if ui.checkbox(&mut follow, "Follow").changed() {
             crate::navigation::remember(v);
-            v.follow = follow;
+            if follow {
+                v.follow = true;
+            } else {
+                v.release_follow();
+            }
         }
     }
     if ui.button("Locate").clicked() {
@@ -4244,7 +4274,7 @@ fn cart_order_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, order: &sim_cor
                 .link(format!("Follow {}", feed.data.people[driver].name))
                 .clicked()
         {
-            select(v, feed, driver);
+            navigation::change_camera(v, |v| select_resident(v, feed, driver));
             v.follow = true;
             v.zoom = 45.;
         }
@@ -4332,7 +4362,7 @@ fn harbor_story_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, report: u64) 
                 .link(format!("Follow {}", d.people[e.actor].name))
                 .clicked()
             {
-                select(v, feed, e.actor);
+                navigation::change_camera(v, |v| select_resident(v, feed, e.actor));
                 v.follow = true;
                 v.zoom = 45.;
             }
@@ -4387,7 +4417,7 @@ fn events(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
                 }
                 for id in event_residents(d, e) {
                     if ui.button(format!("Follow {}", d.people[id].name)).clicked() {
-                        select(v, feed, id);
+                        navigation::change_camera(v, |v| select_resident(v, feed, id));
                         v.follow = true;
                         v.zoom = 45.;
                     }
@@ -4487,7 +4517,7 @@ fn events(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
                         .link(format!("Follow {}", d.people[e.actor].name))
                         .clicked()
                     {
-                        select(v, feed, e.actor);
+                        navigation::change_camera(v, |v| select_resident(v, feed, e.actor));
                         v.follow = true;
                         v.zoom = 45.;
                     }

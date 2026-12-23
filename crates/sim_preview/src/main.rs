@@ -77,7 +77,7 @@ mod wind_grass;
 mod work_tools;
 mod workbenches;
 use bevy::{
-    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
@@ -109,6 +109,7 @@ struct View {
     event_back: Vec<u64>,
     finder: finder::Finder,
     peek: Option<finder::Target>,
+    peek_ferry: Option<ferry::Crossing>,
     navigation: std::collections::VecDeque<navigation::Stop>,
     story_room: Option<usize>,
     story_order: Option<u64>,
@@ -158,6 +159,7 @@ impl Default for View {
             event_back: Vec::new(),
             finder: Default::default(),
             peek: None,
+            peek_ferry: None,
             navigation: Default::default(),
             story_room: None,
             story_order: None,
@@ -182,6 +184,19 @@ impl Default for View {
     }
 }
 impl View {
+    fn hold_camera(&mut self) {
+        self.aim = self.focus;
+        self.zoom = self.span;
+    }
+
+    fn release_follow(&mut self) {
+        if self.follow {
+            self.hold_camera();
+            self.follow = false;
+            self.ferry = None;
+        }
+    }
+
     fn reset_camera(&mut self) {
         let defaults = Self::default();
         self.aim = defaults.aim;
@@ -190,9 +205,7 @@ impl View {
         self.span = defaults.span;
         self.yaw = defaults.yaw;
         self.tilt = defaults.tilt;
-        self.floor = defaults.floor;
         self.follow = false;
-        self.roofs = true;
     }
 
     fn island(&mut self) {
@@ -205,9 +218,9 @@ impl View {
         self.follow = false;
         self.ferry = None;
         self.inspect = false;
+        self.peek = None;
+        self.peek_ferry = None;
         self.room = None;
-        self.roofs = true;
-        self.cut = false;
     }
     fn harbor(&mut self) {
         self.aim = Vec3::new(39., 0., 323.);
@@ -219,9 +232,9 @@ impl View {
         self.follow = false;
         self.ferry = None;
         self.inspect = false;
+        self.peek = None;
+        self.peek_ferry = None;
         self.room = None;
-        self.roofs = true;
-        self.cut = false;
         self.atlas = false;
         self.options[8] = false;
         self.options[10] = false;
@@ -1964,7 +1977,7 @@ fn capture(
         let path = match *frame {
             1 => {
                 *stamp = feed.view.minute;
-                panel::select(&mut v, &feed, ren);
+                panel::select_resident(&mut v, &feed, ren);
                 v.follow = true;
                 v.zoom = 36.;
                 v.span = 36.;
@@ -2060,7 +2073,7 @@ fn capture(
         let path = match *frame {
             1 => {
                 *stamp = feed.view.minute;
-                panel::select(&mut v, &feed, 58);
+                panel::select_resident(&mut v, &feed, 58);
                 v.follow = true;
                 v.zoom = 30.;
                 v.span = v.zoom;
@@ -3047,6 +3060,7 @@ fn capture(
     if let Some(j) = room {
         if *frame == 1 {
             v.inspect = true;
+            v.cut = true;
             v.room = Some(j);
             if let Some(i) = bench_learner {
                 v.selected = i;
@@ -3259,12 +3273,14 @@ fn capture(
                 v.options[0] = false;
                 v.zoom = 37.;
                 v.floor = 0;
+                v.cut = true;
             }
             242 => {
                 v.inspect = false;
                 v.room = None;
                 v.zoom = 780.;
                 v.floor = 1;
+                v.cut = false;
                 v.aim = Vec3::new(20420., 0., 350.);
                 v.focus = v.aim;
                 v.options[2] = true;
@@ -3313,18 +3329,51 @@ fn control(
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
-    time: Res<Time>,
     cam: Single<(&mut Transform, &mut Projection), With<pip::MainCam>>,
     free_pose: Option<Res<free_camera::Pose>>,
     staged: Option<Res<playtest::Staged>>,
     mut flight: ResMut<free_camera::Flight>,
-    mut lift: Local<f32>,
+    mut clearance: Local<CameraClearance>,
 ) {
     feed.refresh();
-    let dt = time.delta_secs().min(0.1);
+    let dt = real.delta_secs().min(0.1);
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
     let (mut camera, mut proj) = cam.into_inner();
+    if !v.keyboard && !v.finder.open {
+        use KeyCode::*;
+        if keys.just_pressed(KeyF)
+            && !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight])
+        {
+            let resident = v
+                .peek
+                .and_then(finder::Target::resident)
+                .unwrap_or(v.selected);
+            navigation::go(
+                &mut v,
+                &feed,
+                &mut watch,
+                navigation::Destination::Follow(resident, None),
+                navigation::Source::Scene,
+            );
+        }
+    }
+    // Trackpad deltas arrive in pixels and wheel deltas arrive in lines.
+    let wheel = if v.pointer {
+        0.
+    } else {
+        match scroll.unit {
+            MouseScrollUnit::Line => scroll.delta.y,
+            MouseScrollUnit::Pixel => scroll.delta.y / 40.,
+        }
+    };
+    v.peek_ferry = v.peek_ferry.filter(|id| feed.fleet.live.contains_key(id));
+    // An expired sailing falls back to the selected passenger.
+    v.ferry = v.ferry.filter(|id| feed.fleet.live.contains_key(id));
+    if v.follow && watch.auto {
+        watch.auto = false;
+        v.story_room = None;
+    }
     // The player's free camera: C or the toolbar button switches to it and
     // back, Escape also returns. Scripted frames (a capture pose or a
     // playtest's staged frame) take precedence and leave it alone.
@@ -3340,15 +3389,21 @@ fn control(
             asked = Some(false);
         }
         match asked {
-            Some(true) if !flight.active() => flight.enter(&mut v, &feed, &mut proj),
+            Some(true) if !flight.active() => {
+                watch.stop_tour(&mut v);
+                flight.enter(&mut v, &feed, &mut proj);
+            }
             Some(false) if flight.active() => {
                 // Return this frame, so the Escape that left the flight
                 // does not also unfollow or close the Inspector.
                 flight.leave(&mut v, &feed, &mut proj);
-                *camera = camera_at_tilt(&v, (v.tilt + *lift).min(1.57), &mut proj);
+                *camera = camera_at_tilt(&v, (v.tilt + clearance.lift).min(1.57), &mut proj);
                 return;
             }
             _ => {}
+        }
+        if flight.active() && watch.auto {
+            flight.hand_over(&mut proj);
         }
         if flight.active() {
             if !typing {
@@ -3363,7 +3418,6 @@ fn control(
             let input = if typing {
                 free_camera::Controls::default()
             } else {
-                let wheel = if v.pointer { 0. } else { scroll.delta.y };
                 free_camera::keys(&keys, flight.looking(), motion.delta, wheel, dt)
             };
             if let Some(transform) = flight.frame(&mut v, &feed, &mut proj, input, dt) {
@@ -3386,30 +3440,14 @@ fn control(
         if keys.just_pressed(Backspace) {
             navigation::back(&mut v, &feed, &mut watch);
         }
-        if keys.just_pressed(KeyF)
-            && !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight])
-        {
-            let resident = v
-                .peek
-                .and_then(finder::Target::resident)
-                .unwrap_or(v.selected);
-            navigation::go(
-                &mut v,
-                &feed,
-                &mut watch,
-                navigation::Destination::Follow(resident, None),
-                navigation::Source::Scene,
-            );
-        }
         if keys.just_pressed(Escape) {
-            if !v.follow {
-                watch.auto = false;
-            }
+            watch.stop_tour(&mut v);
+            v.release_follow();
             v.inspect = false;
             v.peek = None;
+            v.peek_ferry = None;
             v.ferry = None;
             v.room = None;
-            v.follow = false;
         }
         let drag = mouse.pressed(MouseButton::Middle) && !v.pointer;
         let orbit = drag && keys.any_pressed([ShiftLeft, ShiftRight]);
@@ -3419,38 +3457,38 @@ fn control(
             yaw -= motion.delta.x * 0.005;
             tilt += motion.delta.y * 0.005;
         }
-        if yaw != 0. || tilt != 0. || drag {
-            watch.defer_broadcast(real.elapsed_secs_f64());
-        }
         v.yaw += yaw;
         v.tilt = (v.tilt + tilt).clamp(0.2, 1.57);
         let mut pan = Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)) * dt;
         if drag && !orbit {
-            pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / (v.tilt + *lift).sin()) / 800.;
+            pan -= Vec3::new(
+                motion.delta.x,
+                0.,
+                motion.delta.y / (v.tilt + clearance.lift).sin(),
+            ) / 800.;
         }
-        if pan != Vec3::ZERO {
+        if pan != Vec3::ZERO || yaw != 0. || tilt != 0. {
+            watch.stop_tour(&mut v);
+            v.release_follow();
             watch.defer_broadcast(real.elapsed_secs_f64());
-            v.follow = false;
             let pan_offset = Quat::from_rotation_y(v.yaw) * pan * v.span;
             v.aim += pan_offset;
         }
     }
-    if !v.pointer && scroll.delta.y != 0. {
+    if wheel != 0. {
+        watch.stop_tour(&mut v);
         watch.defer_broadcast(real.elapsed_secs_f64());
-        v.zoom = (v.zoom * (-scroll.delta.y.clamp(-6., 6.) * 0.16).exp()).clamp(7., 45000.)
+        // The centre of the world camera stays on the same point during a zoom.
+        v.zoom = wheel_span(v.zoom, wheel);
     }
     let alpha = 1. - (-12. * dt).exp();
     watch.direct(real.elapsed_secs_f64(), alpha, &feed, &mut v);
-    // The boat selection expires with this exact sailing. Following then
-    // continues ashore with the selected passenger.
-    v.ferry = v.ferry.filter(|id| feed.fleet.live.contains_key(id));
     let mut span = v.zoom;
     if v.follow {
         if let Some(id) = v.ferry {
             v.aim = feed.fleet.live[&id].deck() + Vec3::Y;
         } else {
             v.aim = location(&feed, v.selected);
-            v.floor = usize::from(v.aim.y > 1.);
             v.aim.y += if feed.data.people[v.selected].machine.is_some() {
                 5.6
             } else {
@@ -3511,9 +3549,32 @@ fn control(
         let ground = free_camera::floor(&feed);
         wanted = scene::clear_tilt(v.focus, v.yaw, v.tilt, distance, ground) - v.tilt;
     }
-    let rate = if wanted > *lift { 20. } else { 3. };
-    *lift += (wanted - *lift) * (1. - (-rate * dt).exp());
-    *camera = camera_at_tilt(&v, (v.tilt + *lift).min(1.57), &mut proj);
+    let pose = (v.focus, v.yaw, v.tilt);
+    // Zooming in can move the eye in front of a ridge. Keep the established
+    // angle until the player pans or orbits, but still lift for new terrain.
+    if clearance.pose != Some(pose) {
+        clearance.minimum = 0.;
+        clearance.pose = Some(pose);
+    } else if clearance.span != v.span {
+        clearance.minimum = clearance.minimum.max(clearance.lift);
+    }
+    clearance.span = v.span;
+    wanted = wanted.max(clearance.minimum);
+    let rate = if wanted > clearance.lift { 20. } else { 3. };
+    clearance.lift += (wanted - clearance.lift) * (1. - (-rate * dt).exp());
+    *camera = camera_at_tilt(&v, (v.tilt + clearance.lift).min(1.57), &mut proj);
+}
+
+#[derive(Default)]
+struct CameraClearance {
+    pose: Option<(Vec3, f32, f32)>,
+    span: f32,
+    lift: f32,
+    minimum: f32,
+}
+
+fn wheel_span(span: f32, scroll: f32) -> f32 {
+    (span * (-scroll.clamp(-6., 6.) * 0.16).exp()).clamp(7., 45_000.)
 }
 
 /// Whether the follow camera should jump to `aim` rather than ease toward it.
@@ -3687,6 +3748,7 @@ mod tests {
             event_back: vec![7],
             finder: Default::default(),
             peek: None,
+            peek_ferry: None,
             navigation: Default::default(),
             story_room: None,
             story_order: None,
@@ -3713,8 +3775,8 @@ mod tests {
         assert_eq!(view.span, defaults.span);
         assert_eq!(view.yaw, defaults.yaw);
         assert_eq!(view.tilt, defaults.tilt);
-        assert_eq!(view.floor, defaults.floor);
-        assert!(!view.follow && view.roofs);
+        assert_eq!(view.floor, 0);
+        assert!(!view.follow && !view.roofs);
         assert_eq!(view.selected, 3);
         assert_eq!(view.room, Some(2));
         assert!(view.inspect && view.cut);
@@ -4197,9 +4259,10 @@ fn animate(
             &mut Visibility,
             Option<&mut cast::dragon::Rig>,
         ),
-        Without<Part>,
+        (Without<Part>, Without<pip::MainCam>),
     >,
-    mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
+    mut limbs: Query<(&Limb, &mut Transform), (Without<Figure>, Without<pip::MainCam>)>,
+    camera: Single<&Transform, With<pip::MainCam>>,
     mut parts: Query<
         (&Part, &Transform, &mut Visibility, Has<HomeDoor>),
         (Without<Figure>, Without<Limb>),
@@ -4207,23 +4270,23 @@ fn animate(
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
-    let framed_room = room_cutaway::framed_room(d, &v, feed.view.poses[v.selected].room);
+    let framed_room = room_cutaway::framed_room(d, &v, &feed.view.poses);
     poses.clear();
     poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
     #[cfg(target_os = "macos")]
     if let Some(sounds) = sounds.as_deref_mut() {
         sounds.begin(v.ambience, poses.len());
     }
+    let camera_back = -camera.forward().as_vec3().with_y(0.);
     for (part, wall_pose, mut vis, home_door) in &mut parts {
         let r = &d.rooms[part.room];
-        let inspecting = framed_room.is_some_and(|room| d.rooms[room].building == r.building);
+        let inspecting = roof_cutaway::same_building(d, framed_room, part.room);
         let hide_roof = roof_cutaway::roof_hidden(
             (r.z as f32) > 0.,
             v.floor == 0,
             part.roof,
             v.roofs,
             inspecting,
-            v.span,
         );
         // The door export combines the leaf and frame. Clear the opening
         // while a resident crosses so the closed leaf never masks the walk.
@@ -4242,13 +4305,7 @@ fn animate(
         }
         let hide = hide_roof
             || crossing
-            || part.wall
-                && (v.cut
-                    || inspecting
-                        && v.span < 90.
-                        && (wall_pose.translation - center(r))
-                            .dot(Quat::from_rotation_y(v.yaw) * Vec3::Z)
-                            > 0.);
+            || part.wall && inspecting && (wall_pose.translation - center(r)).dot(camera_back) > 0.;
         vis.set_if_neq(if hide {
             Visibility::Hidden
         } else {

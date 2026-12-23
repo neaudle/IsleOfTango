@@ -205,15 +205,17 @@ pub fn rise(
     )>,
 ) {
     let f = &feed.view;
+    let framed = crate::room_cutaway::framed_room(&feed.data, &view, &f.poses);
     let mut lit = vec![false; chimneys.list.len()];
     for (c, chimney) in chimneys.list.iter().enumerate() {
         let roof = &feed.data.rooms[chimney.roof_room];
-        if !view.roofs
-            || (roof.z > 0. && view.floor == 0)
-            || (view.inspect
-                && feed.data.rooms[view.room.unwrap_or(f.poses[view.selected].room)].building
-                    == roof.building)
-        {
+        if crate::roof_cutaway::roof_hidden(
+            roof.z > 0.,
+            view.floor == 0,
+            true,
+            view.roofs,
+            crate::roof_cutaway::same_building(&feed.data, framed, chimney.roof_room),
+        ) {
             continue;
         }
         // The wash-house flue steams while the copper is hot, whoever is in.

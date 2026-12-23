@@ -111,23 +111,6 @@ fn settlement_zone_click_follows_the_projected_outline() {
     assert!(!inside_zone(&corners, pos2(1., 1.)));
 }
 
-pub(super) fn visit(
-    v: &mut View,
-    feed: &Feed,
-    watch: &mut observer::Watch,
-    arrivals: Option<&crate::landmark::Arrivals>,
-    town: usize,
-) {
-    navigation::jump(v, watch, |v, _| {
-        frame_settlement(v, feed, arrivals, town);
-        v.ferry = None;
-        v.room = None;
-        v.peek = None;
-        v.inspect = false;
-        v.atlas = false;
-    });
-}
-
 pub(super) fn outage(
     painter: &egui::Painter,
     feed: &Feed,
