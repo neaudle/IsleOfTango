@@ -1,7 +1,7 @@
 key = "kitt-boatshed-mend"
 room = "kitt-boatshed"
 name = "Mending nets"
-line = "mended nets on the shed bench"
+line = "mended nets at the shed frame"
 stance = "bench"
 minutes = 110
 effort = 100

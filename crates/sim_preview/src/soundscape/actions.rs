@@ -101,7 +101,9 @@ impl Actions {
             .zip(previous.bench)
             .is_some_and(|((trade, angle), (last_trade, last))| {
                 let contact = match trade {
-                    crate::workbenches::Trade::NetLoft => -2.05,
+                    crate::workbenches::Trade::NetLoft | crate::workbenches::Trade::ShedNet => {
+                        -2.05
+                    }
                     crate::workbenches::Trade::CableStand => -1.2,
                 };
                 trade == last_trade && last < contact && angle >= contact

@@ -32,6 +32,7 @@ pub enum Trade {
     CableStand,
     /// The cooperative's net loft frame and its cable coils.
     NetLoft,
+    ShedNet,
 }
 
 struct Spec {
@@ -62,7 +63,15 @@ const SPECS: [Spec; 2] = [
 /// spot for its material. Clear of the back-wall benches, the side desks and
 /// the rounds and carry routes `activity::station` walks.
 const STATION: Vec2 = Vec2::new(4.5, 0.);
-const STAND: Vec2 = Vec2::new(4.5, 1.3);
+const STAND_Z: f32 = 1.3;
+
+fn station_x(trade: Trade) -> f32 {
+    if trade == Trade::ShedNet {
+        9.
+    } else {
+        STATION.x
+    }
+}
 const STAGE: Vec2 = Vec2::new(7.6, 0.2);
 /// How many coils or drums can stand on a staging spot.
 const STAGED: usize = 4;
@@ -129,6 +138,7 @@ pub fn read(s: &Sim) -> Vec<Bench> {
             let (stock_kg, full_kg) = match spec.trade {
                 // What the yard has salvaged and not yet hauled; the yard
                 // stops gathering at ten harvests' worth (`FIELD_FULL`).
+                Trade::ShedNet => unreachable!("shed nets do not draw from the cable store"),
                 Trade::CableStand => (stock.gathered, resource.take * 10),
                 Trade::NetLoft => (stock.stored, COIL_KG * STAGED),
             };
@@ -144,7 +154,7 @@ pub fn read(s: &Sim) -> Vec<Bench> {
                     .iter()
                     .find_map(|&i| s.bench_waiting_on(i))
                     .map(|(_, material, kg)| (material, kg)),
-                Trade::CableStand => None,
+                Trade::CableStand | Trade::ShedNet => None,
             };
             let store_full = resource
                 .storage_capacity
@@ -186,7 +196,17 @@ pub fn read(s: &Sim) -> Vec<Bench> {
 }
 
 /// Mark the workers using the fixtures. Lifted material is read in the bridge.
-pub fn dress(benches: &[Bench], poses: &mut [Pose]) {
+pub fn dress(d: &Content, benches: &[Bench], poses: &mut [Pose]) {
+    for pose in poses.iter_mut() {
+        if pose.act == Act::Work
+            && d.rooms[pose.room].key == "kitt-boatshed"
+            && pose
+                .duty
+                .is_some_and(|duty| d.duties[duty].key == "kitt-boatshed-mend")
+        {
+            pose.bench = Some(Trade::ShedNet);
+        }
+    }
     for bench in benches {
         if let Some(i) = bench.worker {
             poses[i].bench = Some(bench.trade);
@@ -223,9 +243,9 @@ pub fn haul_leg(d: &Content, pose: &Pose, leg: &Leg) -> Option<Leg> {
 
 /// Where a station's worker stands and the heading they face (kernel
 /// convention, as `activity::station` returns it).
-pub fn stand(d: &Content, room: Id) -> (Vec3, f64) {
+pub fn stand(d: &Content, room: Id, trade: Trade) -> (Vec3, f64) {
     let r = &d.rooms[room];
-    let at = center(r) + facing(d, room) * Vec3::new(STAND.x, 0., STAND.y);
+    let at = center(r) + facing(d, room) * Vec3::new(station_x(trade), 0., STAND_Z);
     // Facing local -z is the room's yaw plus pi in the preview's frame.
     let face = d.yaw(room) as f32 + PI;
     (at, std::f64::consts::FRAC_PI_2 - face as f64)
@@ -235,7 +255,7 @@ pub fn stand(d: &Content, room: Id) -> (Vec3, f64) {
 /// close in at the splice, the right one working the fid.
 pub fn arm(trade: Trade, side: f32, now: f32) -> f32 {
     match trade {
-        Trade::NetLoft => -2.05 + 0.5 * (now * 2.2 + side * FRAC_PI_2).sin(),
+        Trade::NetLoft | Trade::ShedNet => -2.05 + 0.5 * (now * 2.2 + side * FRAC_PI_2).sin(),
         Trade::CableStand if side > 0. => -1.2 + 0.3 * (now * 5.).sin().max(-0.4),
         Trade::CableStand => -1.0 + 0.06 * (now * 2.).sin(),
     }
@@ -248,10 +268,15 @@ pub fn caption(d: &Content, b: &Bench) -> (String, String) {
     let title = match b.trade {
         Trade::CableStand => "Relay yard · cable stand",
         Trade::NetLoft => "Cooperative · net loft",
+        Trade::ShedNet => "Boat shed · net frame",
     }
     .to_string();
     let haul = b.haul.map(|(who, kg, _)| (name(who), kg));
     let status = match (b.trade, b.worker) {
+        (Trade::ShedNet, worker) => worker.map_or_else(
+            || "Net frame idle".to_string(),
+            |i| format!("{} is mending the net", name(i)),
+        ),
         (Trade::NetLoft, Some(i)) => {
             format!(
                 "{} is pulling a net across the frame · {} kg {material} on the pegs",
@@ -363,8 +388,12 @@ pub fn build(
     let cable = paint(&mut materials, CABLE);
     let drum = paint(&mut materials, DRUM);
     let steel = paint(&mut materials, STEEL);
-    for spec in &SPECS {
-        let Some(j) = d.rooms.iter().position(|r| r.key == spec.room) else {
+    for (key, trade) in SPECS
+        .iter()
+        .map(|spec| (spec.room, spec.trade))
+        .chain([("kitt-boatshed", Trade::ShedNet)])
+    {
+        let Some(j) = d.rooms.iter().position(|r| r.key == key) else {
             continue;
         };
         let room = &d.rooms[j];
@@ -386,8 +415,7 @@ pub fn build(
                 },
             ))
             .id();
-        let trade = spec.trade;
-        let station = Vec3::new(STATION.x, 0., STATION.y);
+        let station = Vec3::new(station_x(trade), 0., STATION.y);
         let stage = Vec3::new(STAGE.x, 0., STAGE.y);
         // Fixed timber and steel, there whenever the station is.
         let mut fixture = |size: Vec3, at: Vec3, m: &Handle<StandardMaterial>| {
@@ -404,7 +432,7 @@ pub fn build(
             ));
         };
         match trade {
-            Trade::NetLoft => {
+            Trade::NetLoft | Trade::ShedNet => {
                 // Two posts, a head beam and a foot rail: a frame 3.2 m wide
                 // and 2.5 m high that reads at yard zoom.
                 for side in [-1.6, 1.6] {
@@ -440,7 +468,7 @@ pub fn build(
             }
         }
         match trade {
-            Trade::NetLoft => {
+            Trade::NetLoft | Trade::ShedNet => {
                 // The net being worked: a mesh of cord hung from the head
                 // beam, with a float line along its top.
                 let panel = commands
@@ -550,10 +578,17 @@ pub fn show(
 ) {
     let benches = &feed.view.workbenches;
     let bench = |trade: Trade| benches.iter().find(|b| b.trade == trade);
+    let working = |trade| {
+        if trade == Trade::ShedNet {
+            feed.view.poses.iter().any(|pose| pose.bench == Some(trade))
+        } else {
+            bench(trade).is_some_and(|b| b.worker.is_some())
+        }
+    };
     for (piece, mut vis) in &mut pieces {
         let on = match piece.role {
-            Role::Fixture => bench(piece.trade).is_some(),
-            Role::Handled => bench(piece.trade).is_some_and(|b| b.worker.is_some()),
+            Role::Fixture => piece.trade == Trade::ShedNet || bench(piece.trade).is_some(),
+            Role::Handled => working(piece.trade),
             Role::Staged(k) => bench(piece.trade).is_some_and(|b| k < b.staged()),
         };
         vis.set_if_neq(if on {
@@ -564,13 +599,13 @@ pub fn show(
     }
     let now = feed.view.visual_time() as f32;
     for (Moving(trade), mut tr) in &mut moving {
-        if !bench(*trade).is_some_and(|b| b.worker.is_some()) {
+        if !working(*trade) {
             continue;
         }
-        let station = Vec3::new(STATION.x, 0., STATION.y);
+        let station = Vec3::new(station_x(*trade), 0., STATION.y);
         match trade {
             // Drawn across the frame a hand at a time, swinging as it goes.
-            Trade::NetLoft => {
+            Trade::NetLoft | Trade::ShedNet => {
                 tr.translation = station
                     + Vec3::new(
                         0.3 * (now * 1.1).sin(),

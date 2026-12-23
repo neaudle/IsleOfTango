@@ -1160,7 +1160,7 @@ impl Frame {
             }
         }
         let workbenches = crate::workbenches::read(s);
-        crate::workbenches::dress(&workbenches, &mut poses);
+        crate::workbenches::dress(&s.state().data, &workbenches, &mut poses);
         for thing in &workshop_drills {
             if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
                 (thing.place, thing.owner)

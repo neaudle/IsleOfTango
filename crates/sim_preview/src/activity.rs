@@ -324,8 +324,8 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         return Some((at, heading, false));
     }
     // The one resident working a trade station stands at it, facing it.
-    if a.bench.is_some() {
-        let (at, heading) = crate::workbenches::stand(d, a.room);
+    if let Some(trade) = a.bench {
+        let (at, heading) = crate::workbenches::stand(d, a.room, trade);
         return Some((at, heading, false));
     }
     if let Some(chore) = a.chore
@@ -471,6 +471,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
                 (0., 1.),
                 false,
             ),
+            Some("rounds") if r.key == "kitt-boatshed" => {
+                let x = -12. + rank as f32 * 1.4;
+                route(&[(x, -6.5), (x, 2.), (x + 1., 2.), (x + 1., -6.5)], phase)
+            }
             Some("rounds") => {
                 let (x0, z0) = (-w * 0.28, -l * 0.28);
                 route(

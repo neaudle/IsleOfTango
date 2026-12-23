@@ -4133,6 +4133,18 @@ if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
         ui.colored_label(if *fault { GOLD } else { MINT }, line);
     }
 }
+if r.key == "kitt-boatshed" {
+    ui.strong("Roller bay");
+    ui.label("Cradle empty");
+    ui.strong("Net frame");
+    if let Some(worker) = f.poses.iter().position(|pose| {
+        pose.room == j && pose.bench == Some(crate::workbenches::Trade::ShedNet)
+    }) {
+        ui.label(format!("{} is mending a net", d.people[worker].name));
+    } else {
+        ui.label("Frame idle");
+    }
+}
 if let Some(bench) = f.workbenches.iter().find(|bench| bench.room == j) {
     let (title, status) = crate::workbenches::caption(d, bench);
     ui.strong(title);

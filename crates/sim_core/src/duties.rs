@@ -125,6 +125,13 @@ impl Sim {
                     // begun only by the hand who walks a real consignment in
                     // (`supply::stack`), so no shift claims bags that are not there.
                     && duty.key != supply::FREIGHT_DUTY
+                    // These legacy duties have no vessel reserved to the shed.
+                    && !matches!(duty.key.as_str(), "kitt-boatshed-haul" | "kitt-boatshed-hull")
+                    && (duty.key != "kitt-boatshed-mend"
+                        || !self.present[work].iter().any(|&peer| {
+                            peer != i && self.get(peer).act == Act::Work
+                                && self.get(peer).duty == Some(k)
+                        }))
             })
             .collect();
         let open = |k: &Id| {
@@ -224,6 +231,59 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_kittiwake_shifts_share_the_net_frame_without_claiming_a_hull() {
+        let mut sim = Sim::new(42, ISLAND);
+        let room = sim
+            .s
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "kitt-boatshed")
+            .unwrap();
+        let crew: Vec<_> = sim
+            .s
+            .data
+            .people
+            .iter()
+            .filter(|p| p.job == room)
+            .map(|p| p.id)
+            .collect();
+        assert!(!crew.is_empty());
+        let mut first = None;
+        for minute in (15..=3 * 1440).step_by(15) {
+            sim.advance(minute);
+            let mut at_frame = Vec::new();
+            for &i in &crew {
+                let a = sim.get(i);
+                if a.act != Act::Work || a.room != room {
+                    continue;
+                }
+                if let Some(duty) = a.duty {
+                    match sim.s.data.duties[duty].key.as_str() {
+                        "kitt-boatshed-mend" => at_frame.push(i),
+                        "kitt-boatshed-haul" | "kitt-boatshed-hull" => {
+                            panic!("shed shift claimed a hull at minute {minute}")
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            assert!(
+                at_frame.len() <= 1,
+                "net frame double booked at minute {minute}"
+            );
+            if let Some(&i) = at_frame.first() {
+                first.get_or_insert((minute, i));
+            }
+        }
+        let (minute, worker) = first.expect("ordinary shifts should reach the net frame");
+        eprintln!(
+            "Seed 42, kitt-boatshed, minute {minute}, {}",
+            sim.s.data.people[worker].name
+        );
+    }
 
     #[test]
     fn every_workplace_has_a_variety_of_duties() {

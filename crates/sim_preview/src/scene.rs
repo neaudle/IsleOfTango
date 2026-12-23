@@ -1791,7 +1791,34 @@ pub fn setup(
                     );
                 }
             }
-            if gap > 0. {
+            if r.key == "kitt-boatshed" {
+                for side in [-1., 1.] {
+                    block(
+                        WOOD,
+                        offset + side * (gap / 2. + 1.45),
+                        1.65,
+                        l / 2. + 0.28,
+                        2.9,
+                        3.3,
+                        0.18,
+                        0.,
+                        false,
+                        true,
+                    );
+                }
+                block(
+                    TRIM,
+                    offset,
+                    3.42,
+                    l / 2. + 0.42,
+                    12.,
+                    0.14,
+                    0.16,
+                    0.,
+                    false,
+                    true,
+                );
+            } else if gap > 0. {
                 block(
                     WOOD,
                     offset - gap / 2. + 0.12,

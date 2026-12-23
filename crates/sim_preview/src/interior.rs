@@ -21,6 +21,8 @@ pub fn wall_height(d: &Content, j: usize) -> f32 {
 pub fn door_width(d: &Content, j: usize) -> f32 {
     if d.door(j).is_none() {
         0.
+    } else if d.rooms[j].key == "kitt-boatshed" {
+        6.
     } else if wall_height(d, j) > 4. {
         12.
     } else {
@@ -351,7 +353,26 @@ pub fn build(
             room.add(TRIM, r.door_x as f32, FLOOR, z, 3., 0.06, 0.46);
         }
         let mut models = Vec::new();
-        for piece in furniture::layout(kind, size) {
+        let fixtures = if r.key == "kitt-boatshed" {
+            // The landing-side threshold feeds a central roller bed. Keep
+            // the net frame and gear store outside the sweep of the hull.
+            for x in [-1.1, 1.1] {
+                room.add(0x6b4f36, x, FLOOR + 0.10, 4.0, 0.22, 0.20, 13.);
+            }
+            for z in [-2., 0., 2., 4., 6., 8., 10.] {
+                room.add(0x667278, 0., FLOOR + 0.22, z, 2.6, 0.18, 0.28);
+            }
+            for x in [-13., -10.] {
+                room.add(0x6b4f36, x, FLOOR + 1.1, -8., 2.8, 2.2, 0.85);
+                for y in [0.55, 1.1, 1.65] {
+                    room.add(TRIM, x, FLOOR + y, -7.55, 2.6, 0.07, 0.12);
+                }
+            }
+            Vec::new()
+        } else {
+            furniture::layout(kind, size)
+        };
+        for piece in fixtures {
             if let Some(server) = &assets
                 && let Some((path, local)) = piece
                     .shop_shelf_scene(&r.key)
