@@ -23,6 +23,48 @@ existing owners. **Pending in Validation**: the named probe for
 `depot_shop_restock_walks_salt_from_the_depot_to_the_market` was deferred
 while compiling.
 
+## Ordinary-run drift around the greenhouse and storm changes
+
+The strip-crew call-out passed its exact Linux Validation scenario at
+`97140dd8`. The check covered the natural accident and clinic handoff.
+The ordinary-run checks need their own evidence.
+
+| Parent → change | Retained evidence for that pair |
+| --- | --- |
+| `7eaf27bc` → `c9c2dba5` | The parent has a completed integration batch. The greenhouse commit's named check passed `greenhouse::tests::paid_greenhouse_delivers_after_restore`. |
+| `c9c2dba5` → `56ebbdbe` | The new rebuild assertion requires a timber reserve, but the fixture jumps straight to storm season with the opening store still empty. There is no retained adjacent run of the requested rows. |
+| `21b19dce` → `4fc4ddde` | The named checks passed the home-plate test and `duties::tests::every_workplace_has_a_variety_of_duties` respectively. Neither ran the requested rows. |
+
+The table below gives the earliest failure visible in retained integration
+logs. That is a tested snapshot. The precise first failing commit for each
+intermittent row still needs an adjacent replay. The Game worker can read
+the historical revisions and run named probes at its assigned revision.
+Historical builds and the full matrix belong to Validation.
+
+| Exact test | First observed failure | Evidence around this batch and current status |
+| --- | --- | --- |
+| `sim_core / lib / tests::basalt_cut_is_worked_most_weeks` | `bc7c6e56` | Introduced at `9ebe86c6` after the greenhouse and storm changes. `fbacbd71` completed without this failure. Replay `21b19dce` → `4fc4ddde` to test the greenhouse-duty hypothesis. Passed at `e488b8fb`. |
+| `sim_doctor / lib / tests::a_week_of_the_fixture_needs_no_operator` | `4cc46dfc` | Already intermittent before the greenhouse changes. At `bc7c6e56` Kittiwake spent too little time at home. At `a67b9a1c` the Cape's peak work hour was 14:00. Trace these assertions separately. |
+| `sim_preview / bin:sim_preview / observer::news::tests::news_shows_the_handoff_and_remembers_the_delivery` | `69e252b5` | At `bc7c6e56` a newer workshop beat displaced the delivery in News. The test passed again at `a67b9a1c`. This candidate retains the delivery for the existing three-day window and still shows a newer workshop update. The named probe deferred before compilation (exit 75). |
+| `chores::barter::tests::cash_tight_households_swap_more_in_an_ordinary_run` | `35135691` | Recurred at `fbacbd71`. Passed at `e488b8fb`. |
+| `economy::tests::a_week_of_household_cash_and_stores` | `35135691` | Recurred at `fbacbd71`. Passed at `e488b8fb`. |
+| `errands::scenario::errand_boundary_a_week_of_real_errands_against_a_week_without` | `25453d6d` | Recurred at `fbacbd71`. Passed at `e488b8fb`. |
+| `production::tests::a_stocked_store_keeps_the_smith_at_the_bench` | `5ee42ca1` | Recurred at `fbacbd71`. Passed at `e488b8fb`. |
+| `stories::stories_survive_ring_eviction_and_ignore_sampling_frequency` | `69e12715` | Recurred at `fbacbd71`. Passed at `e488b8fb`. |
+| `storm_damage::tests::a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them` | `4e26e743` for an earlier version. `56ebbdbe` introduced the empty-store assertion failure in the rebuild version. | The timber fixture repair passed in integration at `e488b8fb` and `a67b9a1c`. |
+| `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | `5627444d` | Recurred at `fbacbd71`. The latest completed failure in this record was the shared freight fixture at `e488b8fb`. `37462c88` repaired that fixture. |
+| `chores::shopping::tests::nessa_walks_to_bay_for_salt` | `8a418c4a` | Predates this batch. Still failed at `a67b9a1c`. The salt-trip repair keeps its existing owner. |
+| `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | `5ee42ca1` | Predates this batch. Still failed at `a67b9a1c`. The cart repair keeps its existing owner. |
+
+The nine unprefixed rows are `sim_core / lib`. For the recurrence in
+`fbacbd71`, compare the three unique snapshots `7eaf27bc`,
+`c9c2dba5` and `56ebbdbe`. If the new failure first appears after the
+latter, extend through `9ebe86c6` and `fbacbd71`. Compare
+`21b19dce` and `4fc4ddde` for the `bc7c6e56` recurrences, then include
+`bc7c6e56` if both sides pass. Basalt has no test to run before
+`9ebe86c6`. For each already intermittent test, match the assertion
+and first divergent event before attributing it to a change.
+
 ## Bisecting the nine pending `sim_core` rows of batch `fbacbd7186ad`
 
 The [fbacbd7 section](#batch-fbacbd7186ad-12-new-failures-across-five-commits)
@@ -41,13 +83,13 @@ batch `d2d07b25` (the newest one that ran `sim_core`):
 | `errands::scenario::errand_boundary_a_week_of_real_errands_against_a_week_without` | ok (32.9 s) | seed-42 drift in the batch | passing |
 | `production::tests::a_stocked_store_keeps_the_smith_at_the_bench` | ok (1.2 s) | seed-42 drift in the batch | passing |
 | `stories::stories_survive_ring_eviction_and_ignore_sampling_frequency` | ok (13.3 s) | seed-42 drift in the batch | passing |
-| `storm_damage::tests::a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them` | FAILED | **`56ebbdb`**, which wrote the rebuild half of this test. `storm_damage.rs:407` (`:409` on main): `assertion failed: stock >= RAFTER_KG + sim.s.data.resources[wood].daily_use`. It has failed in every batch since then. | **Fixed here.** `1e94545d` (an ancestor of `56ebbdb`) opens every resource store at 0 kg. Driftwood reaches the store only through ferry-crew hauls. The test goes straight from `Sim::new` to the day-213+ remnant without simulating those months, so the store is still empty. The rebuild code is correct (it is what correctly logs "waiting on driftwood"). The test now sets up its own premise: right after `Sim::new` it puts two rafter loads above the day's own use (`2 × RAFTER_KG + daily_use`) in the store, as those hauls would have. All assertions are unchanged. **Pending in Validation**: the named probe was deferred while compiling (exit 75). |
+| `storm_damage::tests::a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them` | FAILED | **`56ebbdb`**, which wrote the rebuild half of this test. `storm_damage.rs:407` (`:409` on main): `assertion failed: stock >= RAFTER_KG + sim.s.data.resources[wood].daily_use`. It continued to fail through `d2d07b25`. | **Fixed at `e488b8fb`.** `1e94545d` (an ancestor of `56ebbdb`) opens every resource store at 0 kg. Driftwood reaches the store only through ferry-crew hauls. The test goes straight from `Sim::new` to the day-213+ remnant without simulating those months, so the store is still empty. The rebuild code is correct (it is what correctly logs "waiting on driftwood"). The test now sets up its own premise: right after `Sim::new` it puts two rafter loads above the day's own use (`2 × RAFTER_KG + daily_use`) in the store, as those hauls would have. All assertions are unchanged. Integration passed at `e488b8fb` and `a67b9a1c`. |
 | `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | FAILED | At `fbacbd7` the panic wasn't in the log excerpt. In the next batches it was `tests.rs:1240` (no on-time counter shift between delivery at 1989 and retry at 3767). In `d2d07b25` it is now `tests.rs:1318`: `stats.restocked` 13, expected 12. That last count includes the Kittiwake island store's salt from the bay depot (`island_store_run`, added later by `34ef3d5a`). | Fixed on main by `52e6d0ad` (`bay_freight_only` takes the island store off the bay's books); **pending in Validation** on a pushed commit. |
 | `chores::shopping::tests::nessa_walks_to_bay_for_salt` | FAILED | not new in `fbacbd7`. Earlier batches already failed with `the salt did not reach Sill House` and `Nessa never bought salt`. The salt trip is planned at m660, and the `shop` chore is dropped at m1110 without a walk, before the Market closes. | chronic; owned by `follow-1a5075dedf8a`. Not changed here. |
 | `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | FAILED | not new in `fbacbd7`: `cart never hauled basalt` already appears in batches `90b5c9a` and `3513569` and has been in almost every batch since. It skipped batch `7eaf27b`. | chronic and intermittent; owned by `follow-64b0dda1826aa8c9c1d66e8e`. Not changed here. |
 
-So `c9c2dba` and `9ebe86c` are not the first failing commit for any row that
-still fails. `56ebbdb` is, for the storm row only.
+The specific timber-stock assertion first appears at `56ebbdb`. The other rows
+need the adjacent replay above to identify the cause of their recurrence.
 
 ## Smoke check of `8565fd1b` (tide staff model): nothing new
 
@@ -218,11 +260,9 @@ and `bc7c6e5` (air incident test on natural seeds).
 | sim_doctor / lib | `tests::a_week_of_the_fixture_needs_no_operator` | Kittiwake Island spends under six hours a day at home | intermittent (14 of 78 batches); pending |
 | sim_preview / bin:sim_preview | `observer::news::tests::news_shows_the_handoff_and_remembers_the_delivery` | workshop news event 15953, expected the delivery 12399 | intermittent (8 of 78 batches); pending |
 
-Of the commits in this batch, only `4fc4ddd` changes ordinary seeded runs: it
-gives Nell Bell three open greenhouse duties. The three pending new rows
-probably come from that drift and belong with the single-change control
-below. The incident fix only runs on the rare accident day, so it should not
-move them.
+`4fc4ddd` gives Nell Bell three open greenhouse duties. The adjacent
+replay above can test whether those duties moved the ordinary runs. The
+Doctor and News tests had recorded failures before these duties landed.
 
 ## Batch `fbacbd7186ad`: 12 new failures across five commits
 

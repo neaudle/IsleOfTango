@@ -1180,11 +1180,14 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
         ui.separator();
     }
-    if !watch.capture_visit
-        && let Some(moment) = &f.workshop_news
-        && matches!(watch.news_filter, None | Some(Section::Highlights))
-        && (moment.what == "tool-checkout/return" || !f.events.iter().any(|e| e.id == moment.event))
-    {
+    let workshop_moments = || f.workshop_followup.iter().chain(f.workshop_news.iter());
+    let show_workshop =
+        !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights));
+    for moment in workshop_moments().filter(|moment| {
+        show_workshop
+            && (moment.what == "tool-checkout/return"
+                || !f.events.iter().any(|e| e.id == moment.event))
+    }) {
         ui.label(format!(
             "{}   ·   {}",
             story_time(moment.time, f.minute),
@@ -1238,8 +1241,8 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
             || power.as_ref().is_some_and(|p| p.owns(event))
             || (incident_shown && !watch.capture_visit && f.road_beats.owns(event))
-            || (matches!(watch.news_filter, None | Some(Section::Highlights))
-                && f.workshop_news.as_ref().is_some_and(|moment| {
+            || (show_workshop
+                && workshop_moments().any(|moment| {
                     moment.what == "tool-checkout/return" && moment.event == event.id
                 }))
     })

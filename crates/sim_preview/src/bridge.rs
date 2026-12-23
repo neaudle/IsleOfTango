@@ -240,6 +240,7 @@ pub struct Frame {
     pub exercise_history: Vec<Event>,
     pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
+    pub workshop_followup: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
     pub focus_gutter_waiting_for_thaw: bool,
     pub why: Option<String>,
@@ -1134,6 +1135,43 @@ impl Frame {
             &s.state().events,
             s.state().roadside_outcome.as_ref(),
         );
+        // Keep a completed refit in Highlights through the delivery window,
+        // even if the sledge has since come back from another shift.
+        let mut workshop_delivery = None;
+        let mut latest_workshop_update = None;
+        let delivery_is_recent = |moment: &sim_core::Moment| {
+            moment.what == "sledge-refit/deliver" && s.state().clock.now < moment.time + 3 * 1440
+        };
+        for (&serial, moments) in &s.state().history.objects {
+            for moment in moments {
+                let workshop_update = match moment.what.as_str() {
+                    "sledge-refit/deliver"
+                    | "sledge-refit/handoff"
+                    | "sledge-refit/resume"
+                    | "sledge-refit/fit" => true,
+                    "tool-checkout/return" => {
+                        sledge_item.is_some()
+                            && s.thing(serial)
+                                .is_some_and(|thing| thing.item == sledge_item)
+                    }
+                    _ => false,
+                };
+                if workshop_update
+                    && latest_workshop_update
+                        .is_none_or(|previous: &sim_core::Moment| moment.event > previous.event)
+                {
+                    latest_workshop_update = Some(moment);
+                }
+                if delivery_is_recent(moment)
+                    && workshop_delivery
+                        .is_none_or(|previous: &sim_core::Moment| moment.event > previous.event)
+                {
+                    workshop_delivery = Some(moment);
+                }
+            }
+        }
+        let latest_workshop_update = latest_workshop_update
+            .filter(|moment| moment.what != "sledge-refit/deliver" || delivery_is_recent(moment));
         Self {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
@@ -1342,28 +1380,10 @@ impl Frame {
                 beats.truncate(24);
                 beats
             }),
-            workshop_news: s
-                .state()
-                .history
-                .objects
-                .iter()
-                .flat_map(|(&serial, moments)| moments.iter().map(move |m| (serial, m)))
-                .filter_map(|(serial, m)| {
-                    (matches!(
-                        m.what.as_str(),
-                        "sledge-refit/handoff"
-                            | "sledge-refit/resume"
-                            | "sledge-refit/fit"
-                            | "sledge-refit/deliver"
-                    ) || (m.what == "tool-checkout/return"
-                        && sledge_item.is_some()
-                        && s.thing(serial)
-                            .is_some_and(|thing| thing.item == sledge_item)))
-                    .then_some(m)
-                })
-                .max_by_key(|m| m.event)
-                .filter(|m| {
-                    m.what != "sledge-refit/deliver" || s.state().clock.now < m.time + 3 * 1440
+            workshop_news: workshop_delivery.or(latest_workshop_update).cloned(),
+            workshop_followup: latest_workshop_update
+                .filter(|update| {
+                    workshop_delivery.is_some_and(|delivery| update.event > delivery.event)
                 })
                 .cloned(),
             exercise_history: s
