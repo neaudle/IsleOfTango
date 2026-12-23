@@ -80,4 +80,6 @@ exported by `scripts/blender-cast.py`.
 The skinned organic dragon `models/tango/cast/dragon-rigged.glb` is the same
 original geometry, joined, skinned and animated (Walk, Turn, Sit) by
 `scripts/blender-dragon-rigged.py`. It has no imported, generated or
-textured parts.
+textured parts. `models/tango/cast/dragon-swept-rigged.glb` is the
+`dragon-swept` geometry rigged and animated the same way by that script's
+`--variant swept`, likewise with no imported, generated or textured parts.

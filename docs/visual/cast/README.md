@@ -295,6 +295,51 @@ loading code and the in-game check. Rebuild it with
   feet stay planted through stance, with no vertical drift. No vertex goes
   below the floor in any clip. `grip.R` sits at game (0.217, 0.861, 0.292).
 
+## The skinned swept-tail dragon (`dragon-swept-rigged.glb`)
+
+`cast/dragon-swept-rigged.glb` is Kai Oka's `dragon-swept` body on the
+same skeleton and clips as `dragon-rigged.glb`. It is **not wired into the
+game yet**; the Game job that requested it owns loading and the in-game
+check. Rebuild it with
+`blender -b --factory-startup --python scripts/blender-dragon-rigged.py --
+--variant swept --glb crates/sim_preview/assets/models/tango/cast/dragon-swept-rigged.glb [--renders DIR]`.
+The default variant still rebuilds `dragon-rigged.glb` byte for byte.
+
+- **Source.** The same `dragon(swept=True)` geometry as `dragon-swept.glb`,
+  not remodelled: 2114 triangles. It keeps the rounded, keeled tail section
+  (the same loft profile as the long tail), the darker `hex:423646` dusk
+  colour, the swept horns and the shorter muzzle, and has no tail fluke.
+  Original; nothing imported, generated or textured.
+- **Space and scale.** Same as `dragon-rigged`: metres, +Y up, facing +Z,
+  feet on y = 0, root on the floor between the feet, 2.45 m to the horn
+  tips, hip 0.84 m, base scale as `dragon-swept`. The tail reaches 1.34 m
+  behind the root and curls 0.99 m out to the `.R` (+X) side, so the
+  footprint is wider to the right than `dragon-rigged` but much shorter.
+- **Wardrobe slots and grip.** The same paint order and names
+  (`slot:body`, `slot:cloth`, `slot:coat`, `slot:ink`, `slot:pale`, then
+  `hex:` colours, listed in the mesh's `paint` extra), and `grip.R` at game
+  (0.217, 0.861, 0.292) on the right hand.
+- **Skeleton.** The same 31 joints with the same names, so code written for
+  `dragon-rigged` drives this one unchanged. At most three weights per
+  vertex here.
+- **Clips.** Walk, Turn and Sit have the same frame counts, timing, foot
+  paths, ground speed (1.075 m per Walk loop) and seat height (0.56 m on
+  the 0.575 m cushion) as `dragon-rigged`. Only the tail differs, because
+  its outer half already points sideways: in Walk it swings less
+  (3° plus 0.8° per segment, against 4° plus 1.6°) and answers the hips
+  sooner; in Turn its sideways bias is smaller, so the curl opens a little
+  rather than wrapping further; in Sit the tail root lifts 17° and swings
+  toward `.R`, and the outer two segments open by 8 to 10°, so the tail
+  leaves the seat at its back and lies along the floor beside the chair
+  instead of under the hips. Whether it clears the preview chair's back
+  posts and 0.95 m rail has not been checked against the real chair; the
+  Game job should look at that when it seats Kai.
+- **Checked** by re-importing the exported GLB into a fresh Blender: three
+  animations named Walk, Turn and Sit, 31 joints, nine materials in paint
+  order, provenance and clip extras on the armature. The build's own checks
+  report no IK gap, no stance slip, no vertex below the floor in any clip
+  and a 0.56 m seat.
+
 ## Path to animation
 
 Keep the rigid parts until a skinned figure is worth its cost; the same

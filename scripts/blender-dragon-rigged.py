@@ -1,8 +1,16 @@
-"""Build the skinned, animated organic dragon (Gus Roy's long-tailed body).
+"""Build the skinned, animated organic dragons.
 
     blender -b --factory-startup --python scripts/blender-dragon-rigged.py -- \
         --glb crates/sim_preview/assets/models/tango/cast/dragon-rigged.glb \
-        [--renders DIR] [--blend FILE]
+        [--variant swept] [--renders DIR] [--blend FILE]
+
+The default builds Gus Roy's long-tailed `dragon` (dragon-rigged.glb).
+`--variant swept` builds Kai Oka's `dragon-swept` body
+(dragon-swept-rigged.glb) on the same skeleton: its tail is shorter and
+already curls out to the .R side, so its clips swing that tail less, let
+it answer the hips sooner and, when seated, uncurl it a little so it lies
+beside the chair instead of under the hips. Everything else (legs, arms,
+spine, foot IK, ground speed, seat height) is shared.
 
 Run it only in a background Blender: like blender-cast.py it builds into
 the file it runs in.
@@ -39,6 +47,11 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 def opt(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 GLB, RENDERS, BLEND = opt("--glb"), opt("--renders"), opt("--blend")
+VARIANT = opt("--variant", "long")
+if VARIANT not in ("long", "swept"):
+    raise SystemExit("--variant must be long or swept")
+SWEPT = VARIANT == "swept"
+NAME = "dragon-swept-rigged" if SWEPT else "dragon-rigged"
 
 if not bpy.app.background:
     raise RuntimeError("run with blender -b --factory-startup: this script builds into the open file")
@@ -65,10 +78,10 @@ for ob in list(bpy.data.objects):
 sc = bpy.context.scene
 sc.render.fps = FPS
 
-fig = cast["dragon"]()
+fig = cast["dragon"](swept=SWEPT)
 coll, objs = cast["realise"](fig)
 rig_ob = cast["rig"](fig, objs)
-rig_ob.name = rig_ob.data.name = "dragon-rigged"
+rig_ob.name = rig_ob.data.name = NAME
 pivot = fig.parts["arm_p"]["pivot"]
 GRIP_GAME = pivot + V(fig.parts["arm_p"]["tool_grip"])
 
@@ -97,7 +110,7 @@ for ob in objs.values():
 body = objs["body"]
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
-body.name = body.data.name = "dragon-rigged-mesh"
+body.name = body.data.name = NAME + "-mesh"
 for k in ("paint", "tool_grip"):
     if k in body:
         del body[k]
@@ -261,6 +274,26 @@ def gait_foot(p):
     return 2 * u * u * (3 - 2 * u) - 1, math.sin(math.pi * u)
 
 # ------------------------------------------------------------------- clips
+TAILS = ("tail.01", "tail.02", "tail.03", "tail.04")
+# Tail motion per variant. The long tail is heavy and far-reaching: it
+# lags the hips and its tip travels furthest. The swept tail is about two
+# thirds as long and its outer half already points sideways (.R), so a
+# bend about the vertical there moves the tip fore and aft rather than out:
+# it gets smaller, quicker swings and less sideways bias.
+if SWEPT:
+    T_WALK_SWING, T_WALK_GROW, T_WALK_LAG = 3.0, 0.8, 0.4
+    T_WALK_LIFT = (2.5, 1.5, 0.5, 0.)
+    T_TURN_BIAS, T_TURN_GROW, T_TURN_WAVE = 3.0, 1.0, (2.5, 0.6)
+    # name, lift, sweep (degrees). The root lifts and swings .R so the
+    # tail leaves the seat at its side; the curl opens slightly to rest
+    # the tip along the floor beside the chair.
+    T_SIT = (("tail.01", 17, -16), ("tail.02", 6, -4), ("tail.03", -6, 8), ("tail.04", -8, 10))
+else:
+    T_WALK_SWING, T_WALK_GROW, T_WALK_LAG = 4.0, 1.6, 0.55
+    T_WALK_LIFT = (0., 2.0, 0., 0.)
+    T_TURN_BIAS, T_TURN_GROW, T_TURN_WAVE = 5.0, 3.0, (3.0, 1.0)
+    T_SIT = (("tail.01", 15, -14), ("tail.02", 7, -12), ("tail.03", -2, -16), ("tail.04", -4, -18))
+
 def walk(f):
     ph = f / WALK_N
     w = math.tau * ph
@@ -281,9 +314,9 @@ def walk(f):
         bend("forearm." + s, x=-12 - 6 * max(0., -side * math.cos(w - 0.4)))
         bend("wing." + s, x=1.5 * math.sin(2 * w - 1.0), y=side * 1.5)
     # The heavy tail answers the hips late and travels further at the tip.
-    for k, name in enumerate(("tail.01", "tail.02", "tail.03", "tail.04")):
-        bend(name, x=(2.0 if k == 1 else 0.) + 1.2 * math.cos(2 * w - 1.0 - 0.6 * k),
-             z=(4 + 1.6 * k) * math.sin(w - 0.9 - 0.55 * k))
+    for k, name in enumerate(TAILS):
+        bend(name, x=T_WALK_LIFT[k] + 1.2 * math.cos(2 * w - 1.0 - 0.6 * k),
+             z=(T_WALK_SWING + T_WALK_GROW * k) * math.sin(w - 0.9 - T_WALK_LAG * k))
 
 def turn(f):
     ph = f / TURN_N
@@ -306,8 +339,10 @@ def turn(f):
         bend("upper_arm." + s, x=6 * side * math.cos(w) - 4, y=-side * 6)
         bend("forearm." + s, x=-18)
     # Turning toward .L flings the tail toward .R; it lags and settles.
-    for k, name in enumerate(("tail.01", "tail.02", "tail.03", "tail.04")):
-        bend(name, x=(2.5 if k == 1 else 0.), z=(5 + 3 * k) + (3 + k) * math.sin(w - 1.1 - 0.6 * k))
+    for k, name in enumerate(TAILS):
+        bend(name, x=(2.5 if k == 1 else 0.),
+             z=(T_TURN_BIAS + T_TURN_GROW * k)
+             + (T_TURN_WAVE[0] + T_TURN_WAVE[1] * k) * math.sin(w - 1.1 - 0.6 * k))
 
 def sit(f):
     s_ = smooth(f / SIT_DOWN)
@@ -331,8 +366,7 @@ def sit(f):
         bend("forearm." + s, x=-48 * s_)
         bend("hand." + s, x=10 * s_)
         bend("wing." + s, x=-4 * s_)
-    for k, (name, lift, sweep) in enumerate((("tail.01", 15, -14), ("tail.02", 7, -12),
-                                              ("tail.03", -2, -16), ("tail.04", -4, -18))):
+    for name, lift, sweep in T_SIT:
         bend(name, x=lift * t_, z=sweep * t_)
 
 actions = []
@@ -405,7 +439,8 @@ for tr in rig_ob.animation_data.nla_tracks:
 print("CHECKS", json.dumps(report))
 
 # --------------------------------------------------------------- provenance
-rig_ob["provenance"] = ("Original Isle of Tango geometry from scripts/blender-cast.py dragon(); "
+rig_ob["provenance"] = ("Original Isle of Tango geometry from scripts/blender-cast.py "
+                        + ("dragon(swept=True)" if SWEPT else "dragon()") + "; "
                         "skinned and animated by scripts/blender-dragon-rigged.py. No imported, "
                         "generated, scanned or textured parts.")
 rig_ob["space"] = "metres; +Y up; faces +Z; feet on y=0; .R / grip.R is the preview's right (arm_p, +X)"
@@ -464,7 +499,10 @@ if RENDERS:
              ("walk-contact", 0, 0, (-1, 0.1, 0.05)), ("walk-passing", 0, 8, (-1, 0.1, 0.05)),
              ("walk-quarter", 0, 4, (-0.7, 0.35, 0.7)),
              ("turn", 1, 12, (-0.5, 0.9, 0.6)), ("sit-side", 2, SIT_N, (-1, 0.15, 0.1)),
-             ("sit-quarter", 2, SIT_N, (-0.6, 0.35, 0.75))]
+             ("sit-quarter", 2, SIT_N, (-0.6, 0.35, 0.75)),
+             # From above and behind, where the tail's sideways curl reads.
+             ("rest-top", None, 0, (0.08, 1, -0.3)), ("walk-rear", 0, 8, (0.55, 0.45, -0.75)),
+             ("sit-top", 2, SIT_N, (0.08, 1, -0.3))]
     for name, a, frame, d in shots:
         if a is None:
             rig_ob.animation_data.action = None
@@ -484,10 +522,12 @@ if RENDERS:
             colour(cm, 0x7a5a3c)
             cushion.data.materials.append(cm)
             sc.collection.objects.link(cushion)
+        if cushion:
+            cushion.hide_render = a != 2
         cam = cast["camera"]("cam-" + name, d, (0, 1.05, -0.45), 3.4)
         cast["shot"](f"{RENDERS}/{name}.png", bpy.data.objects["cam-" + name], False, (640, 640))
-    cast["sheet"](f"{RENDERS}/sheet.png", [[f"{RENDERS}/{n}.png" for n, *_ in shots[:4]],
-                                           [f"{RENDERS}/{n}.png" for n, *_ in shots[3:]]])
+    cast["sheet"](f"{RENDERS}/sheet.png", [[f"{RENDERS}/{n}.png" for n, *_ in shots[:5]],
+                                           [f"{RENDERS}/{n}.png" for n, *_ in shots[5:]]])
     rig_ob.animation_data.action = None
     for tr in rig_ob.animation_data.nla_tracks:
         tr.mute = False
