@@ -3827,6 +3827,7 @@ mod tests {
             keyboard: true,
             fps: 60.,
             reading_width: 320.,
+            sequence_resident: None,
         };
 
         navigation::remember(&mut view);

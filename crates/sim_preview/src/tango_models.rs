@@ -116,6 +116,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         SMOKEHOUSE,
         WEATHER,
         TIDE,
+        RELAY_PUMP,
     ]
     .iter()
     .flat_map(|batch| batch.iter())
@@ -288,6 +289,15 @@ const WEATHER: Batch = &[("weather/weather_recording_console.glb", [1.6, 1.869, 
 /// post in a concrete foot. The board's zero mark is 0.55 m over the origin.
 const TIDE: Batch = &[("weather/tide_staff.glb", [0.64, 2.5, 0.64])];
 
+/// The Reach Relay Yard hand-crank petrol dispenser,
+/// scripts/blender-relay-yard-petrol-dispenser.py: concrete pad width x globe
+/// height x pad depth, origin on the ground under the pad centre, dial and
+/// drip tray facing +Z, crank on +X, hose and nozzle on -X.
+const RELAY_PUMP: Batch = &[(
+    "transport/relay_yard_petrol_dispenser.glb",
+    [0.79, 1.48, 0.62],
+)];
+
 #[test]
 fn tango_models_home() {
     check(HOME);
@@ -373,6 +383,11 @@ fn tango_models_weather() {
 #[test]
 fn tango_models_tide() {
     check(TIDE);
+}
+
+#[test]
+fn tango_models_relay_pump() {
+    check_within(RELAY_PUMP, 3000);
 }
 
 /// A truncated or foreign file is reported, not panicked on, so Preview can
