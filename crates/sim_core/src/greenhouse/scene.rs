@@ -68,12 +68,24 @@ impl Sim {
         if !cook {
             return true;
         }
-        let Some(salad) = self.s.data.item_id("green-salad") else {
+        let Some(chore) = self
+            .s
+            .data
+            .chores
+            .iter()
+            .position(|chore| chore.key == "toss-a-green-salad")
+        else {
             return false;
         };
-        let portions = self.stores_of(home, salad);
+        // Someone can take a portion on the same turn the cook puts it away.
+        let last = self.s.stats.events;
         self.assign_chore(keeper, "toss-a-green-salad")
-            && self.advance_grow_demo(|sim| sim.stores_of(home, salad) > portions)
+            && self.advance_grow_demo(|sim| {
+                sim.s.events.iter().rev().take_while(|e| e.id > last).any(|e| {
+                    e.actor == keeper && e.room == home
+                        && matches!(e.payload, Payload::Chore { chore: id, stage: ChoreStage::Done, .. } if id == chore)
+                })
+            })
     }
 
     /// Stop with the keeper working at the ripe bed, before stock moves.

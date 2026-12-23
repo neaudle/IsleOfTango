@@ -1,5 +1,43 @@
 # Game integration triage
 
+## Batch `abda60b35118` after the mutual-trust repair
+
+The batch ran to completion with 834 passes and 34 failures. Exact-commit
+Validation on `df75efcc2a4e` ran
+`sim_doctor / evaluation / mutual_trust_requires_two_positive_opinions`
+and passed (1 test, 11.23 s). The report and independent count now use the
+same Doctor baseline. That Validation result covers one of the 34 rows.
+
+The remaining 33 rows are below. Evidence is current through main
+`1dfa26a14a0e`. The newer integration run at `09319338a0e2` stopped at
+compilation because Preview lacked the hand-sledge lookup. Main has the
+lookup repair, and its focused Validation is queued. A source change or
+an older passing run still needs a result on the current exact commit.
+
+| Rows | Observed cause or next check |
+| --- | --- |
+| **1** · Preview `hydroponics::bed_to_dinner_presets_read_live_stock` | The old test treated two portions cooked as two portions still in the larder. The staged checkpoint now uses the cook's completed chore, and the test accounts for both portions through live larder stock and recorded withdrawals. It still checks the harvest, a stocked salad shot, and the keeper eating at home. Candidate, pending. |
+| **5** · `greenhouse::tests::greenhouse_backed_and_unbacked_diverge_during_outage`, `greenhouse_long_outage_reduces_yield_and_links_to_power`, `greenhouse_outage_resume_preserves_seed_crop_and_nutrient_lots`, `greenhouse_short_outage_preserves_full_yield`, `paid_greenhouse_delivers_after_restore` | The co-op checks counted home windowsill beds as co-op benches. `cfb913b1d0db` scopes the fixtures to the co-op benches. Its exact short-outage check passed. Recheck all five on current main. The separate `ordinary_home_gardens_use_household_stock_and_resume` case below needs both household and ordinary-play evidence. |
+| **8** · `supply::tests::a_keeper_turned_aside_gives_the_depot_lamp_back`, `a_station_shelf_that_is_full_keeps_the_lamp_in_hand`, `a_truck_with_room_takes_the_waiting_shed_order_on_by_the_depot`, `bay_truck_delivers_the_depot_load_and_returns_empty`, `depot_shop_restock_walks_salt_from_the_depot_to_the_market`, `missed_market_load_changes_a_shift_and_reopens_from_the_same_order`, `two_shops_send_the_truck_and_the_cart_out_on_their_own_roads`, `worn_depot_truck_keeps_its_load_until_roadside_repair` | Later logs confirmed order-book contamination by Kittiwake's new supply and a recipe left pointed at a removed shelf. The lamp checks now select the station's own order. `37462c884d42` repaired the shared Bay freight fixture and passed the exact depot-restock scenario. The earlier truck probe at `52e6d0ad28ef` failed before that repair. Recheck both fixtures' callers on integrated main. |
+| **1** · `storm_damage::tests::a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them` | The scenario skipped the months that would stock the timber store. `e488b8fbea7b` supplies that opening stock in the fixture and passed the exact test. Integration at `a67b9a1c` also passed this row. |
+| **2** · `cart_assembly::cart_commission_uses_both_parts_and_survives_resume`, `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | Both reached the cart but lacked a basalt haul. `09319338` keeps the cart at work and lets the crew pool cut basalt for dispatch. This landed repair is awaiting a behavioral result. |
+| **1** · `power::tests::outage_cookout_draws_cold_stock_only_when_power_fails` | The fixture woke participants before fuel ran out, allowing them to start other activities. `09319338` aligns the fixture with the fuel cutoff. Recheck both arms. |
+| **4** · CLI `lost_and_found / a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back`, Preview `panel::seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner`, `harbor_news::rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month`, Doctor `tests::isolation_tracks_completed_contact_instead_of_initial_bonds` | `a04081ab` re-anchors the outcome checks or improves their traces after changes to ordinary commute routing. Doctor now uses the scenario's own resident selector. The spectacles checks share the missing witness beat in the original batch. Current outcomes and any remaining causes are pending. |
+| **2** · `chores::barter::tests::cash_tight_households_swap_more_in_an_ordinary_run`, `economy::tests::a_week_of_household_cash_and_stores` | Both failed on zero cash-tight swaps. Both passed at `e488b8fb`. If they recur, trace the first failing condition shared by the two checks (eligible stores, a trusted neighbour, or a resident available at the door). No current root cause is confirmed. |
+| **2** · `production::tests::a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand`, `production::tests::bay_specialty_shops_ordinary_week` | The Bay production chain has separate bench and shop assertions. The newer basalt dispatch repair changes bench supply, but there is no exact result connecting it to either assertion. Keep both in the rerun. |
+| **1** · `supply::tests::freight_supper_scene_runs_each_arm_to_its_own_dish` | This uses its own Preview freight-supper setup. The batch kept no panic for this row. Replay both arms with the existing Market-to-household timeline before attributing it to the shared Bay fixture. |
+| **1** · `greenhouse::tests::ordinary_home_gardens_use_household_stock_and_resume` | The co-op scoping repair cannot establish whether households cut, cook and eat their own greens. Read the exact replay before changing the ordinary-run assertions. |
+| **1** · Doctor `evaluation / a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | The batch panicked on 75 stall episodes. The counter-meal fix in `466d1d09` addresses one hunger mechanism. Recheck the original stall and needs bounds before attributing this failure to hunger. |
+| **2** · Preview `tests::streetzoom_keeps_ground_and_buildings_in_view`, `observer::director::tests::ongoing_stints_stay_live_until_the_resident_moves_on` | The camera test had a point outside the frustum at span 166. The overhead camera changed in `52e55651`, but its hill-clearance check exercises a different condition. The director test found no qualifying stints beyond 90 minutes. The cause may be the ordinary run or the director's live test. Both need current evidence. |
+| **2** · `walk::open_ground::tests::ordinary_tidal_crossing_has_passage_and_detours`, `tourists::tests::ordinary_ferry_story_following_survives_reload` | The retained batch only names the failures. The crossing needs matched trips in both tidal states, and the ferry story needs a second occasion, a repeat listener and a reload. Read the first failed condition on current main. |
+
+Run the next scheduled integration batch on the exact pushed commit. Use
+the existing repair owners for rows that still fail. For the greenhouse
+candidate, the focused Preview check covers a staged snapshot. In ordinary
+Preview, the observable outcome is a resident cutting greens, preparing a
+salad and taking a portion at home, with the inspector reading the larder's
+remaining stock. This pass adds no ordinary-play evidence.
+
 ## Batch `e488b8fb`: seven supply tests broken by their own helper
 
 Compared with batch `d2d07b25`, the storm rebuild row and

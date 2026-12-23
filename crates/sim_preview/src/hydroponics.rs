@@ -654,25 +654,58 @@ pub fn table_position(feed: &Feed, room: usize) -> Vec3 {
 
 #[test]
 fn bed_to_dinner_presets_read_live_stock() {
-    for (shot, greens, portions) in [
-        ("tending", 0, Some(0)),
-        ("cut", 2, Some(0)),
-        ("salad", 0, Some(2)),
-        ("dinner", 0, None),
-    ] {
+    for (shot, greens) in [("tending", 0), ("cut", 2), ("salad", 0), ("dinner", 0)] {
         let sim = preset(42, shot).unwrap_or_else(|| panic!("{shot} was not reached"));
         let frames = BedFrame::read(&sim);
         let bed = &frames[0];
         assert_eq!(bed.yield_item, greens, "{shot}");
-        if let Some(portions) = portions {
-            assert_eq!(bed.portions, portions, "{shot}");
-        } else {
-            let keeper = &sim.state().data.people[bed.keeper].name;
-            assert!(
-                bed.trail
+        match shot {
+            "tending" | "cut" => assert_eq!(bed.portions, 0, "{shot}"),
+            "salad" => {
+                let state = sim.state();
+                let home = state.data.people[bed.keeper].home;
+                let larder = sim.larder(home).unwrap();
+                let salad = state.data.item_id("green-salad").unwrap();
+                let cooked = state
+                    .events
                     .iter()
-                    .any(|(_, line)| line == &format!("{keeper} ate a green salad at home"))
-            );
+                    .rfind(|event| {
+                        event.actor == bed.keeper && event.room == home
+                            && matches!(event.payload, Payload::Chore { chore, stage: ChoreStage::Done, .. }
+                                if state.data.chores[chore].key == "toss-a-green-salad")
+                    })
+                    .expect("the keeper cooked their greens");
+                let served: usize = state
+                    .events
+                    .iter()
+                    .filter(|event| event.id > cooked.id && event.kind == "take")
+                    .filter_map(|event| match event.payload {
+                        Payload::Item {
+                            item,
+                            container: Some(store),
+                            quantity,
+                            used: false,
+                        } if item == salad && store == larder => Some(quantity),
+                        _ => None,
+                    })
+                    .sum();
+                let stocked = sim.container_item_count(larder, salad).unwrap();
+                assert_eq!(
+                    bed.portions, stocked,
+                    "show the portions still in the larder"
+                );
+                assert!(stocked > 0, "the salad shot has a portion to show");
+                assert_eq!(stocked + served, 2, "the batch made two portions");
+            }
+            "dinner" => {
+                let keeper = &sim.state().data.people[bed.keeper].name;
+                assert!(
+                    bed.trail
+                        .iter()
+                        .any(|(_, line)| line == &format!("{keeper} ate a green salad at home"))
+                );
+            }
+            _ => unreachable!(),
         }
     }
 }
