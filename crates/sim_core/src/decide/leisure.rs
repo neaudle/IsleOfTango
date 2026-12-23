@@ -236,23 +236,35 @@ fn local_hour(sim: &Sim, cx: &Ctx) -> Id {
 /// already there can stay, and a queued Personal trip counts before arrival.
 /// Meals, games and weather gatherings have their own reason to draw a crowd.
 fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
-    const SMALL_GATHERING: usize = 4;
+    let yard = sim.s.data.rooms[room].key == crate::HALL_YARD;
+    let capacity = if yard { crate::HALL_YARD_PLACES } else { 4 };
 
     let resident = sim.get(i);
-    resident.room == room
-        || sim.present[room].len()
-            + (0..sim.agents.len())
-                .filter(|&j| {
-                    let other = sim.get(j);
-                    other.room != room
-                        && other.act == Travel
-                        && other
-                            .plan
-                            .as_ref()
-                            .is_some_and(|plan| plan.act == Personal && plan.to == room)
-                })
-                .count()
-            < SMALL_GATHERING
+    if resident.room == room && (!yard || crate::hall_yard_downtime(resident.act)) {
+        return true;
+    }
+    let occupied = if yard {
+        sim.present[room]
+            .iter()
+            .filter(|&&j| crate::hall_yard_downtime(sim.get(j).act))
+            .count()
+    } else {
+        sim.present[room].len()
+    };
+    occupied < capacity
+        && (0..sim.agents.len())
+            .filter(|&j| {
+                let other = sim.get(j);
+                other.room != room
+                    && other.act == Travel
+                    && other
+                        .plan
+                        .as_ref()
+                        .is_some_and(|plan| plan.act == Personal && plan.to == room)
+            })
+            .take(capacity - occupied)
+            .count()
+            < capacity - occupied
 }
 
 /// An hour at the gathering room, or at home. At home the resident picks
@@ -260,6 +272,15 @@ fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
 /// anything is worth it. It fills the hour the plain idle hour would have,
 /// so it changes what the hour is, not whether it is chosen.
 fn hour_at(sim: &Sim, cx: &Ctx, out: &mut Offers, need: Need, room: Id, score: i32) {
+    let (room, need) = if sim.s.data.rooms[room].key == crate::HALL_YARD {
+        if room_for_company(sim, cx.i, room) {
+            (room, if cx.p.social < 50 { Need::Play } else { need })
+        } else {
+            (cx.p.home, Need::Play)
+        }
+    } else {
+        (room, need)
+    };
     let potter = (room == cx.p.home)
         .then(|| sim.potter_choice(cx.i))
         .flatten();

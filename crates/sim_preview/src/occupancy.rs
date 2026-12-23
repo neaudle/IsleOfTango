@@ -9,7 +9,10 @@
 //! a tighter fallback. These spots don't decide where residents can go.
 use crate::bridge::Pose;
 use bevy::prelude::{Vec2, Vec3};
-use sim_core::{Act, COUNTER_QUEUE_PLACES, Content, Id};
+use sim_core::{
+    Act, COUNTER_QUEUE_PLACES, Content, HALL_YARD, HALL_YARD_OFFSETS, HALL_YARD_PLACES,
+    HALL_YARD_TABLES, Id, hall_yard_downtime,
+};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Golden angle in radians: consecutive spiral points never line up.
@@ -33,8 +36,8 @@ pub fn stands(a: &Pose) -> bool {
 
 #[derive(Default)]
 pub struct Claims {
-    /// Resident → (room, spot index).
-    held: HashMap<Id, (Id, usize)>,
+    /// Resident → (room, spot index, yard downtime).
+    held: HashMap<Id, (Id, usize, bool)>,
     /// Room → spot indices in use.
     taken: HashMap<Id, BTreeSet<usize>>,
     /// Room → clear spot positions found so far, in spiral order.
@@ -49,18 +52,20 @@ impl Claims {
         let stale: Vec<Id> = self
             .held
             .iter()
-            .filter(|&(&i, &(room, _))| {
+            .filter(|&(&i, &(room, _, downtime))| {
                 d.people.get(i).is_none_or(|p| !p.is_active())
                     || poses.get(i).is_none_or(|a| {
                         !stands(a)
                             || a.room != room
+                            || (d.rooms[room].key == HALL_YARD
+                                && downtime != hall_yard_downtime(a.act))
                             || (d.people[i].born_at.is_some() && a.act == Act::Sleep)
                     })
             })
             .map(|(&i, _)| i)
             .collect();
         for i in stale {
-            if let Some((room, k)) = self.held.remove(&i)
+            if let Some((room, k, _)) = self.held.remove(&i)
                 && let Some(set) = self.taken.get_mut(&room)
             {
                 set.remove(&k);
@@ -79,18 +84,66 @@ impl Claims {
         }
         for (room, people) in arrivals {
             let set = self.taken.entry(room).or_default();
-            let mut k = 0;
+            let yard = d.rooms[room].key == HALL_YARD;
+            let mut first = 0;
+            let mut overflow = HALL_YARD_PLACES;
             for i in people {
-                while set.contains(&k) {
-                    k += 1;
+                let downtime = yard && hall_yard_downtime(poses[i].act);
+                let cursor = if yard && !downtime {
+                    &mut overflow
+                } else {
+                    &mut first
+                };
+                while set.contains(cursor) {
+                    *cursor += 1;
                 }
+                let k = *cursor;
                 set.insert(k);
-                self.held.insert(i, (room, k));
+                self.held.insert(i, (room, k, downtime));
+            }
+        }
+        // A reciprocal conversation can share a table if it has room for
+        // both people. Never move a bystander to make room for a pair.
+        for (i, a) in poses.iter().enumerate() {
+            if d.rooms[a.room].key != HALL_YARD || a.act != Act::Talk {
+                continue;
+            }
+            let Some(j) = a.partner.filter(|&j| j > i) else {
+                continue;
+            };
+            if !poses
+                .get(j)
+                .is_some_and(|b| b.room == a.room && b.act == Act::Talk && b.partner == Some(i))
+            {
+                continue;
+            }
+            let (Some(&(_, left, _)), Some(&(_, right, _))) =
+                (self.held.get(&i), self.held.get(&j))
+            else {
+                continue;
+            };
+            let width = HALL_YARD_OFFSETS.len();
+            if left < HALL_YARD_PLACES && left / width == right / width {
+                continue;
+            }
+            let set = self.taken.entry(a.room).or_default();
+            let open = |k| k == left || k == right || !set.contains(&k);
+            let pair = (0..HALL_YARD_PLACES).find_map(|k| {
+                let next = k / width * width + (k + 1) % width;
+                (open(k) && open(next)).then_some((k, next))
+            });
+            if let Some((first, second)) = pair {
+                set.remove(&left);
+                set.remove(&right);
+                set.insert(first);
+                set.insert(second);
+                self.held.insert(i, (a.room, first, true));
+                self.held.insert(j, (a.room, second, true));
             }
         }
         for (i, a) in poses.iter_mut().enumerate() {
             let held = self.held.get(&i).copied();
-            a.spot = held.map(|(room, k)| (k, self.place(d, room, k)));
+            a.spot = held.map(|(room, k, _)| (k, self.place(d, room, k)));
         }
         let mut queue: Vec<_> = poses
             .iter()
@@ -108,6 +161,14 @@ impl Claims {
 
     /// World position of spot `k` in `room`.
     fn place(&mut self, d: &Content, room: Id, k: usize) -> Vec3 {
+        let k = if d.rooms[room].key == HALL_YARD {
+            if let Some(([x, y], [dx, dy])) = yard_place(k) {
+                return to_world(d, room, x + dx, y + dy);
+            }
+            k - HALL_YARD_PLACES
+        } else {
+            k
+        };
         let list = self
             .spots
             .entry(room)
@@ -178,8 +239,53 @@ fn to_world(d: &Content, room: Id, x: f64, y: f64) -> Vec3 {
 /// Whether a room-local point is a sensible place to stand: inside the walls,
 /// off the café tables and their chairs, behind nobody's counter and out of
 /// the doorway. Open ground has no walls to keep to.
+fn yard_place(slot: usize) -> Option<([f64; 2], [f64; 2])> {
+    let table = *HALL_YARD_TABLES.get(slot / HALL_YARD_OFFSETS.len())?;
+    Some((table, HALL_YARD_OFFSETS[slot % HALL_YARD_OFFSETS.len()]))
+}
+
+pub fn yard_heading(d: &Content, a: &Pose) -> Option<f64> {
+    let ([x, _], [dx, dy]) = yard_place(a.spot?.0)?;
+    let yaw = d.yaw(a.room)
+        + if a.act == Act::Personal && a.hobby.is_none() {
+            -x.signum() * std::f64::consts::FRAC_PI_2
+        } else {
+            (-dx).atan2(-dy)
+        };
+    Some(std::f64::consts::FRAC_PI_2 - yaw)
+}
+
+pub fn build_yard_tables(
+    mut commands: bevy::prelude::Commands,
+    feed: bevy::prelude::Res<crate::bridge::Feed>,
+    server: bevy::prelude::Res<bevy::prelude::AssetServer>,
+) {
+    use bevy::prelude::{Quat, SceneRoot, Transform};
+
+    let d = &feed.data;
+    let Some(room) = d.rooms.iter().position(|r| r.key == HALL_YARD) else {
+        return;
+    };
+    let model = server.load("models/tango/table.glb#Scene0");
+    for [x, y] in HALL_YARD_TABLES {
+        let at = crate::ground_walker(&feed, to_world(d, room, x, y));
+        commands.spawn((
+            SceneRoot(model.clone()),
+            Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y(d.yaw(room) as f32)),
+        ));
+    }
+}
+
 fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
     let r = &d.rooms[room];
+    if r.key == HALL_YARD {
+        // Keep the approach and the furnished bays clear of overflow.
+        return x.abs() > 5.5
+            && HALL_YARD_TABLES
+                .iter()
+                .all(|&[tx, ty]| (x - tx).hypot(y - ty) > 6.2);
+    }
     if r.building == "outside" || r.outdoor {
         return true;
     }
@@ -258,6 +364,52 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
 mod tests {
     use super::*;
     use sim_core::{Sim, VILLAGE};
+
+    #[test]
+    fn hall_yard_tables_fill_in_order_and_overflow_keeps_unique_spots() {
+        let sim = Sim::new(42, VILLAGE);
+        let d = &sim.state().data;
+        let yard = d.rooms.iter().position(|r| r.key == HALL_YARD).unwrap();
+        let mut frame = crate::bridge::Frame::read(&sim, 0);
+        let n = HALL_YARD_PLACES + 2;
+        for a in &mut frame.poses[..n] {
+            a.room = yard;
+            a.act = Act::Personal;
+            a.seat = None;
+            a.counter_joined = None;
+            a.potluck_place = None;
+            a.voyage = None;
+        }
+        let spots = |poses: &[Pose]| {
+            poses[..n]
+                .iter()
+                .map(|a| a.spot.unwrap())
+                .collect::<Vec<_>>()
+        };
+        let mut claims = Claims::default();
+        claims.assign(d, &mut frame.poses);
+        let first = spots(&frame.poses);
+        assert_eq!(
+            first.iter().map(|&(k, _)| k).collect::<Vec<_>>(),
+            (0..n).collect::<Vec<_>>()
+        );
+        for (i, &(_, at)) in first.iter().enumerate() {
+            for &(_, other) in &first[..i] {
+                assert!(at.distance(other) > 2.5);
+            }
+        }
+        Claims::default().assign(d, &mut frame.poses);
+        assert_eq!(spots(&frame.poses), first);
+        frame.poses[0].act = Act::Travel;
+        claims.assign(d, &mut frame.poses);
+        assert!(frame.poses[0].spot.is_none());
+        assert!(
+            frame.poses[1..n]
+                .iter()
+                .zip(&first[1..])
+                .all(|(a, &old)| a.spot == Some(old))
+        );
+    }
 
     /// A full queue shares the café with a standing crowd. Clear someone's
     /// spot for an arrival without moving either the crowd or the queue.

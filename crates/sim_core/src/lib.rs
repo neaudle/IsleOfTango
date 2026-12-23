@@ -5,6 +5,17 @@ mod affairs;
 mod availability;
 mod birthday;
 mod births;
+pub const HALL_YARD: &str = "reach-hall-yard";
+/// Standing tables, on the two sides of the yard's central approach.
+pub const HALL_YARD_TABLES: [[f64; 2]; 5] =
+    [[-12., 8.], [12., 8.], [-12., -3.], [12., -3.], [-12., 19.]];
+pub const HALL_YARD_OFFSETS: [[f64; 2]; 4] = [[-3.3, 0.], [0., -3.3], [3.3, 0.], [0., 3.3]];
+pub const HALL_YARD_PLACES: usize = HALL_YARD_TABLES.len() * HALL_YARD_OFFSETS.len();
+
+pub fn hall_yard_downtime(act: Act) -> bool {
+    matches!(act, Act::Personal | Act::Talk | Act::Rest | Act::Eat)
+}
+
 pub use births::FamilyPlanning;
 mod boat_assist;
 mod bootstrap;

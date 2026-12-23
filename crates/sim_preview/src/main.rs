@@ -1276,6 +1276,7 @@ fn main() {
                     build_roads.after(terrain::build),
                     smoke::build,
                     cookout::build,
+                    occupancy::build_yard_tables,
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
@@ -4283,6 +4284,14 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         && let Some(at) = activity::supper_spot(f, i, peer)
     {
         return (at, None, false);
+    }
+    if d.rooms[a.room].key == sim_core::HALL_YARD {
+        let heading = if a.act == Act::Talk {
+            None
+        } else {
+            occupancy::yard_heading(d, a)
+        };
+        return (ground_walker(feed, spot(i)), heading, false);
     }
     // Café conversations keep both claimed spots, clear of seats and the line.
     // The figure turns to the partner's drawn position below.
