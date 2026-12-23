@@ -6,10 +6,39 @@
 //! Staffed retail, Bay specialty shops and the Reach café use kernel service state.
 //! Staffed counters that run out keep their empty stall and partly open shutters.
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
+use bevy::scene::SceneInstanceReady;
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::{EguiContexts, egui};
 use sim_core::{Act, Content, ServiceReason};
 use sim_preview::storefront::Front;
+use std::collections::HashMap;
+
+fn fix_mirrored_shutter_winding(
+    ready: On<SceneInstanceReady>,
+    signs: Query<&Sign>,
+    children: Query<&Children>,
+    primitives: Query<&Mesh3d>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mirrored: Local<HashMap<AssetId<Mesh>, Handle<Mesh>>>,
+    mut commands: Commands,
+) {
+    if !matches!(signs.get(ready.entity), Ok(Sign::Shutter { side, .. }) if *side < 0.) {
+        return;
+    }
+    // The reflection is on the scene root, outside glTF's node hierarchy.
+    // Keep outward triangles front-facing so double-sided lighting uses their normals.
+    for entity in children.iter_descendants(ready.entity) {
+        let Ok(Mesh3d(original)) = primitives.get(entity) else {
+            continue;
+        };
+        let mesh = mirrored.entry(original.id()).or_insert_with(|| {
+            let mut mesh = meshes.get(original).expect("loaded shutter mesh").clone();
+            mesh.invert_winding().expect("shutter triangle mesh");
+            meshes.add(mesh)
+        });
+        commands.entity(entity).insert(Mesh3d(mesh.clone()));
+    }
+}
 
 #[derive(Component)]
 pub struct StorefrontLabel(usize);
@@ -169,6 +198,7 @@ pub fn build(
         })
     };
     let shutter = server.load("models/tango/shop/shutter_leaf.glb#Scene0");
+    commands.add_observer(fix_mirrored_shutter_winding);
     let stall_crate = server.load("models/tango/shop/stall_crate_empty.glb#Scene0");
     let batten = paint(0x1d2224);
     let pole = paint(0x3b3f42);
