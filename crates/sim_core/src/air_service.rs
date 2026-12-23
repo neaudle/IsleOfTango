@@ -227,8 +227,8 @@ impl Sim {
         };
         let now = self.s.clock.now;
         let a = self.get(staff);
-        if !self.available(staff)
-            || a.end <= now
+        // An emergency call can interrupt a routine even during the social cooldown.
+        if !self.can_interrupt_routine(staff)
             || a.ill_until > now
             || a.seat.is_some()
             || a.workshop_task.is_some()
@@ -887,6 +887,7 @@ mod tests {
         for (seed, day) in NATURAL_ACCIDENTS {
             let mut sim = Sim::new(seed, VILLAGE);
             capture(&mut sim);
+            sim.event_capture.as_mut().unwrap().filter = |_| true;
             sim.advance(day * DAY + 16 * 60);
             let (flight, _) = sim.air_service().unwrap();
             assert_eq!(flight.disruption(), AirDisruption::Incident, "seed {seed}");
@@ -912,7 +913,18 @@ mod tests {
             let helped = events
                 .iter()
                 .find(|e| e.actor == passenger && e.kind == "helped")
-                .unwrap_or_else(|| panic!("seed {seed}: {name} was not helped: {kinds:?}"));
+                .unwrap_or_else(|| {
+                    let incident = events
+                        .iter()
+                        .find(|e| e.actor == staff && e.kind == "incident" && e.time / DAY == day)
+                        .expect("the incident called the strip crew");
+                    let crew: Vec<_> = events
+                        .iter()
+                        .filter(|e| e.actor == staff && e.time + 60 >= incident.time)
+                        .map(|e| (e.time, &sim.s.data.rooms[e.room].key, &e.system, &e.kind))
+                        .collect();
+                    panic!("seed {seed}: {name} was not helped: {kinds:?}. Strip crew: {crew:?}");
+                });
             assert_eq!(helped.peer, Some(staff), "seed {seed}");
             let clinic: Vec<_> = events
                 .iter()

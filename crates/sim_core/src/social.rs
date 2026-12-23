@@ -9,6 +9,12 @@ pub(super) fn offers_help(seed: u64, speaker: Id, now: Minute, friends: bool) ->
 
 impl Sim {
     pub(super) fn available(&self, j: Id) -> bool {
+        self.can_interrupt_routine(j)
+            && self.s.clock.now > self.get(j).last_chat + 105
+            && self.s.clock.now >= self.get(j).start + 10
+    }
+
+    pub(super) fn can_interrupt_routine(&self, j: Id) -> bool {
         if self.active_resident(j).is_none() {
             return false;
         }
@@ -16,7 +22,6 @@ impl Sim {
         if self.family_care(j).is_some() || self.visitor_story_place(j).is_some() {
             return false;
         }
-        let now = self.s.clock.now;
         !self.on_field(j)
             && exercise::active(a).is_none()
             && !self
@@ -24,9 +29,7 @@ impl Sim {
                 .is_some_and(|g| g.status.live() && g.players.contains(&Some(j)))
             && matches!(a.act, Personal | Rest | Work)
             && !(a.errand.is_some() && a.partner.is_some())
-            && a.end > now
-            && now > a.last_chat + 105
-            && now >= a.start + 10
+            && a.end > self.s.clock.now
     }
     pub(super) fn account_for_interrupted_chat(&mut self, i: Id, now: Minute) {
         let organic = self.s.data.people[i].machine.is_none();

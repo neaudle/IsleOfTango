@@ -500,6 +500,9 @@ impl Sim {
             });
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_freight(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
+            // Let the strip crew respond once travel and service commitments
+            // have settled, before routine work can claim their next turn.
+            batch.retain(|&i| !self.continue_air_response(i));
             batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {
@@ -513,7 +516,6 @@ impl Sim {
                 batch.retain(|&i| !self.follow_cookout(i));
             }
             batch.retain(|&i| !self.work_surge(i));
-            batch.retain(|&i| !self.continue_air_response(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
             batch
