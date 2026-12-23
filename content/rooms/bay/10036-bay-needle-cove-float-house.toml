@@ -1,0 +1,17 @@
+key = "bay-needle-cove-float-house"
+name = "Float House"
+town = "bay"
+building = "bay-needle-cove-float-house"
+parent = "bay-isle-pier"
+outdoor = false
+width = 20.0
+depth = 15.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-4.0, -4.0]]
+x = 20255.0
+y = 549.0
+z = 0.0
+capacity = 3
+temperature = 20

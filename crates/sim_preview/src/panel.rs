@@ -4153,9 +4153,11 @@ if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
         ui.colored_label(if *fault { GOLD } else { MINT }, line);
     }
 }
-if r.key == "kitt-boatshed" {
-    ui.strong("Roller bay");
-    ui.label("Cradle empty");
+if matches!(r.key.as_str(), "kitt-boatshed" | "bay-needle-cove-shed") {
+    if r.key == "kitt-boatshed" {
+        ui.strong("Roller bay");
+        ui.label("Cradle empty");
+    }
     ui.strong("Net frame");
     if let Some(worker) = f.poses.iter().position(|pose| {
         pose.room == j && pose.bench == Some(crate::workbenches::Trade::ShedNet)

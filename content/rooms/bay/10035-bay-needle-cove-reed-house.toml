@@ -1,0 +1,17 @@
+key = "bay-needle-cove-reed-house"
+name = "Reed House"
+town = "bay"
+building = "bay-needle-cove-reed-house"
+parent = "bay-isle-pier"
+outdoor = false
+width = 20.0
+depth = 15.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-4.0, -4.0]]
+x = 20249.0
+y = 505.0
+z = 0.0
+capacity = 3
+temperature = 20

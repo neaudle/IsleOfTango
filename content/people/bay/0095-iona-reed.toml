@@ -1,0 +1,32 @@
+key = "iona-reed"
+
+[identity]
+name = "Iona Reed"
+age = 49
+body = "human"
+role = "net mender"
+
+[place]
+home = "bay-needle-cove-reed-house"
+job = "bay-needle-cove-shed"
+
+[personality]
+social = 48
+duty = 70
+community = 65
+trust = 20
+likes = "knotwork"
+dislikes = "blunt needles"
+
+[story]
+task = "splice torn mesh"
+goal = "keep the island boats fishing"
+
+history = ""
+memory = ""
+
+[relations]
+friend = "milo-float"
+
+[craft]
+skill = "nets"

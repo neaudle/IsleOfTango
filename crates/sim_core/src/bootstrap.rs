@@ -398,6 +398,10 @@ impl Sim {
         // cabinet, the room's tool cabinet where it has one, because a tool
         // wears out when its last use is spent and a room that makes tools
         // makes them one at a time.
+        let has_net_mender = data
+            .people
+            .iter()
+            .any(|p| data.rooms[p.job].key == crate::workshop::NET_SHED && p.machine.is_none());
         for (item, tool) in data.items.iter().enumerate() {
             if tool.category != "tool" {
                 continue;
@@ -436,6 +440,10 @@ impl Sim {
                 }
                 if tool.key == "kelp-knife" && data.rooms[work].key == "bay-kelp-shed" {
                     record.left = (record.left / 2 - 1).max(1);
+                }
+                // The island crew inherits a net whose mesh needs stitching.
+                if tool.key == crate::workshop::ISLAND_NET && has_net_mender {
+                    record.left = 20;
                 }
                 things.push(record);
             }
@@ -527,6 +535,11 @@ impl Sim {
             }
         }
         for (container, stock) in container_inventory.iter_mut().enumerate() {
+            if data.containers[container].key == "bay-needle-cove-twine"
+                && let Some(twine) = data.item_id("tarred-twine")
+            {
+                stock[twine].count = 4;
+            }
             if data.containers[container].key == "reach-pantry" {
                 if let Some(item) = data
                     .items

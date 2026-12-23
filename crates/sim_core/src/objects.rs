@@ -438,9 +438,12 @@ impl Sim {
         let a = self.get(i);
         (a.repair_ask.as_ref().is_some_and(|ask| ask.thing == thing)
             || a.repair_job.is_some_and(|job| job.thing == thing))
-            && self
-                .item_of(thing)
-                .is_some_and(|item| matches!(item.key.as_str(), "groundfish-net" | "kelp-knife"))
+            && self.item_of(thing).is_some_and(|item| {
+                matches!(
+                    item.key.as_str(),
+                    "groundfish-net" | "kelp-knife" | crate::workshop::ISLAND_NET
+                )
+            })
     }
 
     /// The best tool for a job at a room: in hand, or hanging in the room's

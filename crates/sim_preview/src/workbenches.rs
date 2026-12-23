@@ -345,13 +345,14 @@ enum Role {
 
 #[derive(Component)]
 pub struct Piece {
+    room: Id,
     trade: Trade,
     role: Role,
 }
 
 /// The net panel or the turning cable loop, moved while worked.
 #[derive(Component)]
-pub struct Moving(Trade);
+pub struct Moving(Trade, Id);
 
 /// Material in a resident's arms, a child of their figure.
 #[derive(Component)]
@@ -388,11 +389,10 @@ pub fn build(
     let cable = paint(&mut materials, CABLE);
     let drum = paint(&mut materials, DRUM);
     let steel = paint(&mut materials, STEEL);
-    for (key, trade) in SPECS
-        .iter()
-        .map(|spec| (spec.room, spec.trade))
-        .chain([("kitt-boatshed", Trade::ShedNet)])
-    {
+    for (key, trade) in SPECS.iter().map(|spec| (spec.room, spec.trade)).chain([
+        ("kitt-boatshed", Trade::ShedNet),
+        ("bay-needle-cove-shed", Trade::ShedNet),
+    ]) {
         let Some(j) = d.rooms.iter().position(|r| r.key == key) else {
             continue;
         };
@@ -425,6 +425,7 @@ pub fn build(
                 Transform::from_translation(at),
                 Visibility::Hidden,
                 Piece {
+                    room: j,
                     trade,
                     role: Role::Fixture,
                 },
@@ -476,10 +477,11 @@ pub fn build(
                         Transform::from_translation(station + Vec3::new(0., 1.4, 0.06)),
                         Visibility::Hidden,
                         Piece {
+                            room: j,
                             trade,
                             role: Role::Handled,
                         },
-                        Moving(trade),
+                        Moving(trade, j),
                         ChildOf(root),
                     ))
                     .id();
@@ -513,6 +515,7 @@ pub fn build(
                         Transform::from_translation(stage + Vec3::Y * (0.12 + k as f32 * 0.24)),
                         Visibility::Hidden,
                         Piece {
+                            room: j,
                             trade,
                             role: Role::Staged(k),
                         },
@@ -530,10 +533,11 @@ pub fn build(
                         .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
                     Visibility::Hidden,
                     Piece {
+                        room: j,
                         trade,
                         role: Role::Handled,
                     },
-                    Moving(trade),
+                    Moving(trade, j),
                     ChildOf(root),
                 ));
                 // The splice is on the board, where the worker reaches.
@@ -543,6 +547,7 @@ pub fn build(
                     Transform::from_translation(station + Vec3::new(0., 0.975, 0.5)),
                     Visibility::Hidden,
                     Piece {
+                        room: j,
                         trade,
                         role: Role::Handled,
                     },
@@ -559,6 +564,7 @@ pub fn build(
                         .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
                         Visibility::Hidden,
                         Piece {
+                            room: j,
                             trade,
                             role: Role::Staged(k),
                         },
@@ -578,9 +584,12 @@ pub fn show(
 ) {
     let benches = &feed.view.workbenches;
     let bench = |trade: Trade| benches.iter().find(|b| b.trade == trade);
-    let working = |trade| {
+    let working = |trade, room| {
         if trade == Trade::ShedNet {
-            feed.view.poses.iter().any(|pose| pose.bench == Some(trade))
+            feed.view
+                .poses
+                .iter()
+                .any(|pose| pose.room == room && pose.bench == Some(trade))
         } else {
             bench(trade).is_some_and(|b| b.worker.is_some())
         }
@@ -588,7 +597,7 @@ pub fn show(
     for (piece, mut vis) in &mut pieces {
         let on = match piece.role {
             Role::Fixture => piece.trade == Trade::ShedNet || bench(piece.trade).is_some(),
-            Role::Handled => working(piece.trade),
+            Role::Handled => working(piece.trade, piece.room),
             Role::Staged(k) => bench(piece.trade).is_some_and(|b| k < b.staged()),
         };
         vis.set_if_neq(if on {
@@ -598,8 +607,8 @@ pub fn show(
         });
     }
     let now = feed.view.visual_time() as f32;
-    for (Moving(trade), mut tr) in &mut moving {
-        if !working(*trade) {
+    for (Moving(trade, room), mut tr) in &mut moving {
+        if !working(*trade, *room) {
             continue;
         }
         let station = Vec3::new(station_x(*trade), 0., STATION.y);

@@ -4,7 +4,7 @@ use super::*;
 /// The name the standing order signs its walks with.
 pub(super) const CHECKOUT: &str = "tool checkout";
 const SLEDGE: &str = "hand-sledge";
-const KITT_NET: &str = "kitt-groundfish-net";
+use crate::workshop::ISLAND_NET as KITT_NET;
 const CHISEL: &str = "stone-chisel";
 
 impl Sim {
@@ -112,18 +112,24 @@ impl Sim {
         self.cabinets(work)
             .into_iter()
             .map(Place::Stored)
-            .chain(std::iter::once(Place::Room(work)))
+            .chain([Place::Room(work), Place::Carried(i)])
             .flat_map(|place| self.things_at(place).into_iter().map(move |t| (place, t)))
             .filter_map(|(place, t)| {
                 let r = self.thing(t)?;
                 let item = self.item_of(t)?;
-                if r.owner != Owner::Workplace(work)
+                if (place == Place::Carried(i) && item.key != KITT_NET)
+                    || r.owner != Owner::Workplace(work)
                     || r.loan.is_some()
                     || r.refit.is_some()
                     || r.left <= 0
                     || item.work_room != Some(work)
                     || self.spoken_for(t)
-                    || !self.can_hold(i, t)
+                    || self
+                        .get(i)
+                        .repair_ask
+                        .as_ref()
+                        .is_some_and(|ask| ask.thing == t)
+                    || (place != Place::Carried(i) && !self.can_hold(i, t))
                 {
                     return None;
                 }
@@ -214,10 +220,15 @@ impl Sim {
         let Some((place, t)) = self.checkout_tool(i, work) else {
             return false;
         };
+        if self.torn_net(t) && self.item_of(t).is_some_and(|item| item.key == KITT_NET) {
+            self.seek_workplace_repair(i, t);
+            return self.get(i).repair_ask.is_some();
+        }
         let picked_up = match place {
             Place::Stored(cabinet) => self.take_thing(i, t, cabinet),
             Place::Room(_) => self.pick_up(i, t),
-            Place::Carried(_) | Place::Worn(_) => false,
+            Place::Carried(holder) => holder == i,
+            Place::Worn(_) => false,
         };
         if !picked_up {
             return false;
@@ -416,6 +427,9 @@ impl Sim {
             },
             vec![],
         );
+        if self.item_of(t).is_some_and(|item| item.key == KITT_NET) {
+            self.seek_workplace_repair(i, t);
+        }
         true
     }
 }

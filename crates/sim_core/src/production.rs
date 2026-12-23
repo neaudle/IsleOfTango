@@ -73,6 +73,7 @@ impl Sim {
         }
         // Steel repairs still use the bench shift. Basalt leaves with the road crew at dispatch.
         if !self.finish_forge_repair(i, work)
+            && !self.finish_net_repair(i, work)
             && !self.maintain(i, work)
             && !self.craft_at(i, work)
             && !self.tend_boats(i, work, false)

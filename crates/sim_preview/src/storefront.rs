@@ -452,6 +452,15 @@ pub fn build(
                         }
                     }
                 }
+                "bay-needle-cove-shed" => {
+                    display(
+                        "models/tango/tools/groundfish_net.glb#Scene0",
+                        Sign::Open(j),
+                        -0.48,
+                        0.91,
+                        1.6,
+                    );
+                }
                 "bay-forge" => {
                     display(
                         "models/tango/workshop/bench_vise.glb#Scene0",

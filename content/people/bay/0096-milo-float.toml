@@ -1,0 +1,32 @@
+key = "milo-float"
+
+[identity]
+name = "Milo Float"
+age = 38
+body = "human"
+role = "baker"
+
+[place]
+home = "bay-needle-cove-float-house"
+job = "bay-bakery"
+
+[personality]
+social = 48
+duty = 70
+community = 65
+trust = 20
+likes = "baking"
+dislikes = "wet flour sacks"
+
+[story]
+task = "bring a loaf back down the pier"
+goal = "share supper with Iona"
+
+history = ""
+memory = ""
+
+[relations]
+friend = "iona-reed"
+
+[craft]
+skill = "bread"

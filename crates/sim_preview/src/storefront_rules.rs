@@ -15,10 +15,16 @@ pub enum Trade {
 /// The one list of trades on the island, by room key.
 pub fn trade(d: &Content, room: Id) -> Option<Trade> {
     match d.rooms[room].key.as_str() {
-        "reach-workshop" | "bay-forge" | "bay-kelp-shed" | "kitt-boatshed" | "kitt-smokehouse"
-        | "kitt-wash-house" | "alder-grader-shed" | "drift-sorting-shed" | "switch-fuel-shed" => {
-            Some(Trade::Workshop)
-        }
+        "reach-workshop"
+        | "bay-forge"
+        | "bay-kelp-shed"
+        | "kitt-boatshed"
+        | "kitt-smokehouse"
+        | "bay-needle-cove-shed"
+        | "kitt-wash-house"
+        | "alder-grader-shed"
+        | "drift-sorting-shed"
+        | "switch-fuel-shed" => Some(Trade::Workshop),
         "reach-cafe" | "reach-co-op-shop" | "reach-cooperative" | "bay-market" | "bay-bakery"
         | "light-store" | "kitt-store" | "alder-pantry" | "alder-kitchen" => Some(Trade::Shop),
         _ => None,

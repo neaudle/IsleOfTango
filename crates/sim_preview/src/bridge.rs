@@ -1182,6 +1182,11 @@ impl Frame {
         }
         let workbenches = crate::workbenches::read(s);
         crate::workbenches::dress(&s.state().data, &workbenches, &mut poses);
+        for (i, pose) in poses.iter_mut().enumerate() {
+            if s.mending_island_net(i) {
+                pose.bench = Some(crate::workbenches::Trade::ShedNet);
+            }
+        }
         for thing in &workshop_drills {
             if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
                 (thing.place, thing.owner)

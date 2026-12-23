@@ -1,5 +1,5 @@
 key = "bay-isle-pier"
-name = "Island pier"
+name = "Needle Cove landing"
 town = "bay"
 building = "outside"
 parent = "bay-pier-walk"

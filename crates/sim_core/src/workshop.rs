@@ -25,6 +25,9 @@ const REPAIR_WAIT: Minute = 1440;
 /// A broken tool nobody has agreed to mend in this long is thrown away.
 const REPAIR_LAPSE: Minute = 7 * 1440;
 
+pub(super) const NET_SHED: &str = "bay-needle-cove-shed";
+pub(super) const ISLAND_NET: &str = "kitt-groundfish-net";
+
 impl Sim {
     fn workshop_room(&self, key: &str) -> Option<Id> {
         self.s.data.rooms.iter().position(|r| r.key == key)
@@ -65,6 +68,9 @@ impl Sim {
         if self.s.data.items[item].key == "kelp-knife" {
             return self.workshop_room("bay-forge");
         }
+        if self.s.data.items[item].key == ISLAND_NET {
+            return self.workshop_room(NET_SHED);
+        }
         let shop = self.workshop_room("reach-workshop")?;
         self.workshop_room("reach-prep-room")?;
         self.workshop_room("reach-repair-room")?;
@@ -80,12 +86,12 @@ impl Sim {
 
     // The cooperative makes nets, but the workshop can patch torn netting.
     // Use the same wear threshold that disables the mesh harvest bonus.
-    fn torn_net(&self, thing: u32) -> bool {
+    pub(super) fn torn_net(&self, thing: u32) -> bool {
         let Some(r) = self.thing(thing) else {
             return false;
         };
         self.item_of(thing).is_some_and(|item| {
-            item.key == "groundfish-net"
+            matches!(item.key.as_str(), "groundfish-net" | ISLAND_NET)
                 && item.components.iter().any(|c| {
                     c.name == "netting" && c.faults.iter().any(|f| r.left <= f.at_uses as i32)
                 })
@@ -138,7 +144,9 @@ impl Sim {
                 continue;
             }
             let bond = bonds.get(&q.id);
-            if bond.is_some_and(|b| b.owed > 0 || b.rift.is_some() || b.feud.is_some()) {
+            if self.s.data.rooms[shop].key != NET_SHED
+                && bond.is_some_and(|b| b.owed > 0 || b.rift.is_some() || b.feud.is_some())
+            {
                 continue;
             }
             let trust = bond.map_or(0, |b| b.trust);
@@ -217,6 +225,9 @@ impl Sim {
             RepairStage::Chosen => format!("{who} means to ask {whom} to repair {tool}"),
             RepairStage::Accepted => format!("{who} asked {whom} to repair {tool}: agreed"),
             RepairStage::Refused => format!("{who} asked {whom} to repair {tool}: refused"),
+            RepairStage::Busy if kind == "needs-twine" => {
+                format!("{who} must bring {tool} back another day. {whom} is out of tarred twine.")
+            }
             RepairStage::Busy if kind == "needs-steel" => {
                 format!("{who} must bring {tool} back another day. {whom} is out of repair steel.")
             }
@@ -261,7 +272,7 @@ impl Sim {
         let here = self.get(i).room;
         let shop = self.s.data.people[j].job;
         let doorstep = self.s.data.rooms[shop].parent;
-        if self.s.data.rooms[shop].key == "bay-forge" {
+        if matches!(self.s.data.rooms[shop].key.as_str(), "bay-forge" | NET_SHED) {
             return (here == doorstep || here == shop) && self.staffing_shop(j, shop);
         }
         b.room == here || (here == doorstep && self.repair_inside(j))
@@ -294,9 +305,9 @@ impl Sim {
     /// What the owner of a broken tool does about it next, if anything is
     /// due: the act, the room and the repairer. They speak to the repairer
     /// at once when the two can speak. Otherwise, in the repairer's working
-    /// hours and within the settlement, they walk to the workshop, or to its
+    /// hours they head to the workshop, or to its
     /// doorstep when the workshop is closed to them. They know the working
-    /// hours and the door, not whether the repairer is behind it.
+    /// hours and the door. Needle Cove also serves customers from across the ferry.
     pub(super) fn repair_errand(&self, i: Id) -> Option<(Act, Id, Id)> {
         let a = self.get(i);
         let ask = a.repair_ask.as_ref()?;
@@ -328,7 +339,7 @@ impl Sim {
             d.rooms[shop].parent
         };
         let reachable = here != spot
-            && d.district(spot) == d.district(here)
+            && (d.rooms[shop].key == NET_SHED || d.district(spot) == d.district(here))
             && (if d.rooms[shop].key == "bay-forge" {
                 self.staffing_shop(j, shop)
             } else {
@@ -417,7 +428,13 @@ impl Sim {
             self.defer_repair(i, now + REPAIR_RETRY);
             return self.start(i, Wait, here, 5);
         }
-        if !forge && !self.grants_repair(i, j) {
+        let net_shed = self.s.data.rooms[self.s.data.people[j].job].key == NET_SHED;
+        if net_shed && self.net_twine(self.s.data.people[j].job).is_none() {
+            self.log_repair(i, j, thing, item, RepairStage::Busy, "needs-twine");
+            self.defer_repair(i, now + REPAIR_RETRY);
+            return self.start(i, Wait, here, 5);
+        }
+        if !forge && !net_shed && !self.grants_repair(i, j) {
             self.log_repair(i, j, thing, item, RepairStage::Refused, "refused");
             self.snub(i, j);
             self.edit(i).emotion = -3;
@@ -440,8 +457,11 @@ impl Sim {
             mine.next = now + REPAIR_WAIT;
         }
         let tool = self.things.name(thing);
-        let about = format!("repairing {tool}");
-        let event = self.owe_favour(i, j, &about, request);
+        let event = if net_shed {
+            request
+        } else {
+            self.owe_favour(i, j, &format!("repairing {tool}"), request)
+        };
         let asker = self.s.data.people[i].name.clone();
         let repairer = self.s.data.people[j].name.clone();
         self.remember(i, event, format!("{repairer} agreed to repair {tool}"));
@@ -744,6 +764,59 @@ impl Sim {
             "mended",
             Some(job.asker),
             format!("{name} restored {tool} at the repair counter using 1 kg of reclaimed steel ({left} uses left)"),
+            Payload::Workshop {
+                thing: job.thing,
+                stage: WorkshopStage::Repairing,
+                peer: Some(job.asker),
+            },
+            vec![job.request],
+        );
+        true
+    }
+
+    fn net_twine(&self, work: Id) -> Option<(Id, Id)> {
+        let twine = self.s.data.item_id("tarred-twine")?;
+        self.cabinets(work)
+            .into_iter()
+            .find(|&shelf| self.s.container_inventory[shelf][twine].count > 0)
+            .map(|shelf| (shelf, twine))
+    }
+
+    pub fn mending_island_net(&self, i: Id) -> bool {
+        let a = self.get(i);
+        self.s.data.rooms[a.room].key == NET_SHED
+            && a.act == Work
+            && self.net_twine(a.room).is_some()
+            && self
+                .promised_repair(i)
+                .is_some_and(|net| self.torn_net(net))
+    }
+
+    pub(super) fn finish_net_repair(&mut self, i: Id, work: Id) -> bool {
+        if self.s.data.rooms[work].key != NET_SHED || self.s.data.people[i].job != work {
+            return false;
+        }
+        let Some(job) = self.get(i).repair_job else {
+            return false;
+        };
+        let Some((shelf, twine)) = self.net_twine(work) else {
+            return false;
+        };
+        if self.promised_repair(i) != Some(job.thing) || !self.torn_net(job.thing) {
+            return false;
+        }
+        let uses = self.item_of(job.thing).unwrap().uses as i32;
+        self.s.container_inventory[shelf][twine].count -= 1;
+        self.mend_thing(job.thing, uses);
+        self.s.stats.mended += 1;
+        let name = &self.s.data.people[i].name;
+        let net = self.things.name(job.thing);
+        self.log(
+            i,
+            "workshop",
+            "mended",
+            Some(job.asker),
+            format!("{name} stitched the torn mesh on {net} with tarred twine at Needle Cove"),
             Payload::Workshop {
                 thing: job.thing,
                 stage: WorkshopStage::Repairing,
@@ -1170,6 +1243,58 @@ pub(crate) mod tests {
         assert_eq!(returned.place, Place::Carried(i));
         assert_eq!(returned.owner, Owner::Workplace(shed));
         assert_eq!(returned.left, sim.s.data.items[ask.item].uses as i32);
+    }
+
+    #[test]
+    fn needle_cove_repairs_the_same_island_net_only_with_twine() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let fisher = sim
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.name == "Pell Fell")
+            .unwrap()
+            .id;
+        let boatshed = sim.s.data.people[fisher].job;
+        let net = sim
+            .things_at(Place::Stored(sim.cabinets(boatshed)[0]))
+            .into_iter()
+            .find(|&thing| sim.torn_net(thing))
+            .unwrap();
+        crate::tests::relocate(&mut sim, fisher, boatshed);
+        sim.seek_workplace_repair(fisher, net);
+        let ask = sim.get(fisher).repair_ask.clone().unwrap();
+        let mender = ask.repairer;
+        let shed = sim.s.data.people[mender].job;
+        assert_eq!(sim.s.data.rooms[shed].key, NET_SHED);
+        let route = sim.s.data.route_for(fisher, boatshed, shed).unwrap();
+        assert!(route.contains(&crate::tests::room(&sim.s.data, "kitt-ferry")));
+
+        crate::tests::relocate(&mut sim, mender, shed);
+        sim.edit(mender).act = Work;
+        crate::tests::relocate(&mut sim, fisher, shed);
+        let (shelf, twine) = sim.net_twine(shed).unwrap();
+        sim.s.container_inventory[shelf][twine].count = 0;
+        sim.request_repair(fisher, &ask);
+        assert_eq!(sim.thing(net).unwrap().place, Place::Carried(fisher));
+        assert_eq!(sim.tool_ability(net, ItemAbilityKind::Harvest), 0);
+
+        sim.s.container_inventory[shelf][twine].count = 1;
+        sim.s.clock.now = sim.get(fisher).repair_ask.as_ref().unwrap().next;
+        sim.request_repair(fisher, &ask);
+        assert_eq!(sim.thing(net).unwrap().place, Place::Carried(mender));
+        assert!(sim.finish_net_repair(mender, shed));
+        assert_eq!(sim.s.container_inventory[shelf][twine].count, 0);
+        assert!(!sim.finish_net_repair(mender, shed));
+
+        let accepted = sim.get(fisher).repair_ask.clone().unwrap();
+        sim.s.clock.now = accepted.next;
+        sim.collect_repair(fisher, &accepted);
+        let returned = sim.thing(net).unwrap();
+        assert_eq!(returned.owner, Owner::Workplace(boatshed));
+        assert_eq!(returned.place, Place::Carried(fisher));
+        assert_eq!(sim.tool_ability(net, ItemAbilityKind::Harvest), 2);
     }
 
     #[test]
