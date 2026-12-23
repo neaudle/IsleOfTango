@@ -445,6 +445,9 @@ fn keeper_chooses_to_tend_installed_bed() {
         e.system == "greenhouse" && e.kind == "sown"
     });
     assert_eq!(sim.bed_work_at(keeper, home), None, "freshly fed bed");
+    // Cooking draws from the same kelp stock. Establish a fed arm with
+    // enough for a second dose even if the household makes another pot.
+    assert_eq!(sim.stow_stores(home, nutrient, 2), 0);
     let mut short = round_trip(&sim);
     assert!(short.use_stores(home, nutrient, short.stores_of(home, nutrient)));
 
