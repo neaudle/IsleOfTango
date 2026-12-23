@@ -470,6 +470,79 @@ The game does not load it yet. A separate Game job owns the wiring.
   ladder and its rails without touching them, and the basket clears the
   north fender by 0.04 m.
 
+## The Needle Cove net stitch (`needle_cove_net_stitch.glb`)
+
+`cast/needle_cove_net_stitch.glb` shows a mender at the Needle Cove net
+frame (`workshop/needle_cove_net_frame.glb`), working the half-mended tear
+one stitch at a time. Rebuild and re-check it with
+`blender -b --factory-startup --python scripts/blender-net-stitch.py --
+--glb crates/sim_preview/assets/models/tango/cast/needle_cove_net_stitch.glb [--renders DIR]`
+and `... -- --check crates/sim_preview/assets/models/tango/cast/needle_cove_net_stitch.glb`.
+The game does not load it yet. The Game job that asked for it owns the
+wiring.
+
+- **Source.** The body was not remodelled. It is the shipped `human()`
+  builder in `scripts/blender-cast.py`, the same figure as `cast/human.glb`
+  (1,100 triangles), skinned and posed with the Kittiwake crew tools from
+  `scripts/blender-skiff-crew.py`. The only new geometry is built in the
+  script: a flat wooden netting needle with tarred twine wound on it (0.22
+  x 0.032 m, 64 triangles, like the one hanging on the frame's right post)
+  and one strand of twine (8 triangles). The frame was imported only to
+  fit the clip and render it; it is not in the export. Everything is
+  original. Nothing was imported, generated, scanned or textured.
+- **Space and scale.** Metres, +Y up, facing +Z (toward the net), feet on
+  y = 0 (the shed floor), at base cast scale (human 1.82 m). There is one
+  top-level armature, `netstitch-human`, in scene 0. Its origin is the
+  mending spot in front of the tear. To place it, put the node at (0.48, 0,
+  0.62) in the net frame's own space, turned 180° about Y so it faces the
+  net (the `station_at_net_frame` extra). That spot is 0.62 m out from the
+  frame. The worker's current stand point in `workbenches.rs` (`STAND_Z`,
+  1.3 m) is out of arm's reach of the net, so the Game job should stand
+  the mender here while the clip plays.
+- **Skeleton.** The 22 cast bones plus `grip.L`/`grip.R` at the palms and
+  three prop bones. The needle mesh hangs on `prop.needle`, with its grip
+  point at the bone head and its tip along the bone's +Y. The twine strand
+  is skinned between `prop.knot`, fixed at the net's last knot (rig-local
+  (-0.02, 1.33, 0.44)), and `prop.twine`, at the needle's heel, so it
+  stretches as the needle draws away. Hands and feet were solved with IK
+  at build time, and only the baked bone transforms are exported. Each
+  vertex has at most four weights. The wardrobe slots are in the body's
+  `paint` extra.
+- **NetStitch** (72 frames, 30 fps, looping, frame 72 = frame 0). Both
+  hands hold the whole time.
+  - The `.L` hand pinches the fresh mesh just beside the knot, palm on the
+    net's face, and tugs it 1 cm toward the body as the stitch sets
+    (frames 30 to 62).
+  - The `.R` hand pushes the needle in under the mesh bar (frames 0 to
+    12), lifts it up behind the bar, with the tip up to 0.037 m through
+    the net (frames 12 to 22), and draws it back out above the bar
+    (frame 30).
+  - It then pulls the needle out and down to the `.R` side at arm's
+    length, drawing the twine taut from the knot (frames 30 to 52), and
+    swings back up for the next pass.
+  - The trunk leans in 3 to 9° and the shoulders open 8° toward the draw.
+- **Retargeting.** `cast/human.glb` itself is a rigid-part figure (cast.rs
+  Body, Head, Arm and Leg parts), so the armature carries a `retarget`
+  extra, like the Crosswind handoff. It samples the clip every two frames,
+  37 rows. Each row gives the stance turn, the hip drop, the trunk pitch,
+  an `activity::Arm` angle and reach ratio for each arm, and the needle's
+  grip point and tip direction. Any design can play the gesture from it
+  without a skeleton. Keep the needle and knot positions unscaled because
+  they belong to the net.
+- **Duplicate twine.** The frame's net mesh already has a loose working
+  end hanging from the same knot. While the clip plays, the clip's strand
+  runs beside it. The Game job can leave both in place or hide the
+  frame's needle on its nail while this one is in hand.
+- **Checked** by re-importing the GLB into an empty Blender. The `.R` grip
+  stays within 0.004 m of the needle's surface. The `.L` grip stays within
+  0.022 m of the net's face (palm thickness). The twine's fixed end stays
+  on the knot (0.010 m, its own half-width) while its span runs from 0.16
+  to 0.39 m. No body vertex goes below the floor. Frame 0 and frame 72
+  match exactly. The build's own checks, with the frame placed from the
+  extra, show IK gaps under 0.5 mm. No part of the body except the hands
+  passes the net's face, and no body vertex comes within 0.3 m of the
+  frame's timber.
+
 ## Path to animation
 
 Keep the rigid parts until a skinned figure is worth its cost; the same
