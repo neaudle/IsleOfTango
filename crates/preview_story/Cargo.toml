@@ -1,0 +1,10 @@
+[package]
+name = "preview_story"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sim_core = { path = "../sim_core" }
+
+[dev-dependencies]
+serde_json = "1"

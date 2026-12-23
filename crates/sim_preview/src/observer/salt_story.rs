@@ -3,8 +3,8 @@
 use super::{Watch, show_incident_target, story_time};
 use crate::{View, bridge::Feed};
 use bevy_egui::egui;
+use preview_story::incidents::{Status, Target, salt_story};
 use sim_core::{Event, MissedFreight};
-use sim_preview::incidents::{Status, Target, salt_story};
 
 pub(super) fn show(
     ui: &mut egui::Ui,

@@ -11,8 +11,8 @@ use crate::{
     scene::center,
 };
 use bevy::prelude::*;
+use preview_story::incidents::salt_pickup;
 use sim_core::{Act, Event, FreightStage, Payload, Place};
-use sim_preview::incidents::salt_pickup;
 
 /// How long, in island minutes, any story counts as just happened.
 const FRESH_MINUTES: u64 = 90;
@@ -315,7 +315,7 @@ pub(super) fn story_candidates(frame: &Frame) -> impl Iterator<Item = &Event> {
             .unwrap_or(&miss.delay)
     });
     news::filter_stories(&frame.events, Some(news::Section::Highlights), |event| {
-        sim_preview::incidents::salt_owns_event(frame.missed_freight.as_ref(), event)
+        preview_story::incidents::salt_owns_event(frame.missed_freight.as_ref(), event)
     })
     .map(|(_, event)| event)
     .chain(salt)

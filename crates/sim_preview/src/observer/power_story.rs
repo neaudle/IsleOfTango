@@ -9,7 +9,7 @@ use crate::{
     navigation::{self, Destination, Source},
 };
 use bevy_egui::egui;
-use sim_preview::incidents::{PowerStory, Status, power_story};
+use preview_story::incidents::{PowerStory, Status, power_story};
 
 const GOLD: egui::Color32 = egui::Color32::from_rgb(255, 208, 114);
 const MINT: egui::Color32 = egui::Color32::from_rgb(150, 226, 180);
@@ -129,7 +129,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
             {
                 picked = Some((latest, Angle::Then(story.workshop)));
             }
-            if let (Status::Live, Some(sim_preview::incidents::Target::Resident(who))) =
+            if let (Status::Live, Some(preview_story::incidents::Target::Resident(who))) =
                 (story.story.status, story.story.target)
                 && ui
                     .small_button(format!("Live · follow {}", d.people[who].name))

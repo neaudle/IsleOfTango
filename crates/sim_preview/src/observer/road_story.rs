@@ -1,7 +1,7 @@
 use super::{Watch, show_incident_target};
 use crate::{View, bridge::Feed};
 use bevy_egui::egui;
-use sim_preview::incidents::{Status, Target, road_story};
+use preview_story::incidents::{Status, Target, road_story};
 
 pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut Watch) -> bool {
     let beats = &feed.view.road_beats;

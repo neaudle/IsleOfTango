@@ -932,10 +932,10 @@ fn show_incident_target(
     v: &mut View,
     feed: &Feed,
     watch: &mut Watch,
-    target: sim_preview::incidents::Target,
+    target: preview_story::incidents::Target,
     zoom: f32,
 ) {
-    use sim_preview::incidents::Target;
+    use preview_story::incidents::Target;
     let destination = match target {
         Target::Resident(who) => Destination::Follow(who, Some(30.)),
         Target::Place(room) => Destination::Room(room, zoom),
@@ -1273,7 +1273,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
     let power = power_story::read(feed)
         .filter(|_| matches!(watch.news_filter, None | Some(Section::Highlights)));
     let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
-        sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
+        preview_story::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
             || power.as_ref().is_some_and(|p| p.owns(event))
             || (incident_shown && !watch.capture_visit && f.road_beats.owns(event))
             || (show_workshop

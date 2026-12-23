@@ -4,7 +4,7 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 
 | Area | Open first | Also |
 | --- | --- | --- |
-| Story selection, no renderer (`lib.rs`) | `incidents.rs`, `incidents/road.rs`, `incidents/salt.rs` | test: `incidents/tests.rs` |
+| Story selection | [`preview_story/src/incidents.rs`](../preview_story/src/incidents.rs) | fixtures in `preview_story/src/incidents/tests.rs` |
 | Observer windows: News, Log, watchlist, Chronicle | `observer.rs` | `observer/news.rs`, `observer/*_story.rs`, `observer/director.rs` (auto camera), `observer/home_routine.rs` (home meals and bedtimes the auto camera shows when no story is live), `chronicle.rs`, `why.rs`, `finder.rs`, `navigation.rs`, `pip.rs` |
 | Frame from the simulation thread | `bridge.rs` (`Frame`, `Pose`) | |
 | Where a resident stands in a room (one owner per spot) | `occupancy.rs` (`Claims`, filled in `bridge.rs`, read by `sample_pose` in `main.rs`) | stations and counter staff: `activity.rs::station` |
@@ -18,7 +18,7 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 | Driving an isolated window from a playtest harness | `playtest.rs` (`--playtest TOKEN --playtest-build SHA`, JSON lines on stdin) | `free_camera.rs`, `navigation.rs`, `finder.rs`; fixture: `scripts/playtest-session.py` |
 | App wiring, options, look | `args.rs`, `style.rs` | `speed_keys.rs`, `feedback.rs`, `main.rs`, `scene.rs`, `panel.rs` (large; search them, don't read them whole) |
 
-Tests in `incidents/` are in the library (`--lib`). Tests in every other module are in the binary (`--bin sim_preview`).
+Use `-p preview_story --lib` for incident policy tests and `-p sim_preview --bin sim_preview` for native Preview tests.
 
 Runner opens a private playtest with `--isolated-playtester-v1 MAILBOX BUILD_SHA`.
 It starts at the ordinary default opening and uses the same controls as the stdin

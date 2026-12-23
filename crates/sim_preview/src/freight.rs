@@ -784,7 +784,7 @@ pub(crate) fn show_salt_hand_load(
         .or_else(|| {
             frame.missed_freight.as_ref().and_then(|miss| {
                 let pickup =
-                    sim_preview::incidents::salt_pickup(miss, |who| frame.poses.get(who)?.order)?;
+                    preview_story::incidents::salt_pickup(miss, |who| frame.poses.get(who)?.order)?;
                 let by_vehicle = frame.freight.iter().any(|truck| {
                     truck.driver == Some(pickup.actor)
                         && (truck.order == Some(miss.order)

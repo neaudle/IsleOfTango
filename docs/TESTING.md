@@ -77,8 +77,9 @@ If you fill the fields by hand, take each one from the test itself:
   `crates/sim_preview/src/` is `sim_preview`, not `sim_cli`.
 - **TARGET** is `lib` for tests in a library, `bin:NAME` for tests compiled
   into a binary, or the file stem of an integration test under `tests/`.
-  In `sim_preview`, tests under `src/incidents/` are `lib`; all its other
-  unit tests are `bin:sim_preview`.
+  Incident policy tests use `preview_story` with `lib`. Storefront rule tests
+  in `storefront_rules.rs` use `sim_preview` with `lib`. Other Preview unit
+  tests use `sim_preview` with `bin:sim_preview`.
 - **TEST** is the full path that cargo prints, including modules, such as
   `terrain::tests::catchment_reach_burn_valley_and_spur_read_apart`. With
   `--exact`, a bare function name inside a module matches nothing, and

@@ -224,7 +224,7 @@ pub struct Frame {
     /// Shuttle travelers and where each is on their trip.
     pub air_trips: Vec<(Id, sim_core::AirTrip)>,
     pub parcels: Vec<sim_core::ParcelView>,
-    pub road_beats: sim_preview::incidents::RoadBeats,
+    pub road_beats: preview_story::incidents::RoadBeats,
     /// Each shop's road from the depot and who is serving it.
     pub road_rides: Vec<sim_core::RoadRide>,
     pub freight_routes: Vec<sim_core::FreightRoute>,
@@ -1292,7 +1292,7 @@ impl Frame {
             }
         }
         let freight = s.freight_fleet();
-        let road_beats = sim_preview::incidents::RoadBeats::read(
+        let road_beats = preview_story::incidents::RoadBeats::read(
             &freight,
             &s.state().events,
             s.state().roadside_outcome.as_ref(),

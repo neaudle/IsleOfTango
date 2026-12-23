@@ -4105,6 +4105,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "preview_story"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sim_core",
+]
+
+[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4578,6 +4586,7 @@ dependencies = [
  "bevy_egui",
  "bevy_input",
  "image",
+ "preview_story",
  "rand",
  "rayon",
  "serde",

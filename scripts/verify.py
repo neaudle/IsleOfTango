@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "target", "verify")
-HEADLESS = ["sim_core", "sim_cli", "sim_doctor"]
+HEADLESS = ["sim_core", "sim_cli", "sim_doctor", "preview_story"]
 GRAPHICS = ["sim_preview", "sim_inspector"]
 CORES = os.cpu_count() or 4
 # Machine-wide concurrency limits shared by every worktree: compiling and running test suites are

@@ -26,9 +26,9 @@ Pick the kind of change you're making. Open the first file listed, then run the 
 
 Example: the News incident stories for the stalled truck and the missed salt load.
 
-- **Decide what the story shows:** [`sim_preview/src/incidents/road.rs`](../crates/sim_preview/src/incidents/road.rs) and `incidents/salt.rs` read the simulation data and return the story's ID, what stage it's at, and where the camera should look. The shared types are in `incidents.rs`. You can test the story and its location without opening a window.
+- **Decide what the story shows:** [`preview_story/src/incidents/road.rs`](../crates/preview_story/src/incidents/road.rs) and `incidents/salt.rs` read the simulation data and return the story's ID, what stage it's at, and where the camera should look. The shared types are in `incidents.rs`. You can test the story and its location without opening a window.
 - **Show it in the window:** `observer.rs` (`show_incident_target`) moves the camera to a `Target`. News card wording is in `observer/road_story.rs` and `observer/salt_story.rs`.
-- **Check:** `cargo test -p sim_preview --lib incidents::tests::freight_incident_targets -- --exact`.
+- **Check:** `cargo test -p preview_story --lib incidents::tests::freight_incident_targets -- --exact`.
 - **Watch:** `cargo run --release -p sim_preview -- 42`, then open News. More detail is in [Preview incident stories](PREVIEW-INCIDENTS.md).
 - **Find and Back:** Start with [finder.rs](../crates/sim_preview/src/finder.rs) for search results and [navigation.rs](../crates/sim_preview/src/navigation.rs) for what Back restores. Search `main.rs`, `panel.rs`, or `scene.rs` for the button or system you need; don't start by reading them end to end.
 

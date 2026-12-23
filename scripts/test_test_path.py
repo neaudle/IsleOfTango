@@ -18,7 +18,7 @@ class TestPathTests(unittest.TestCase):
 
     def test_known_scenarios_resolve_to_their_documented_paths(self):
         for name, want in [
-            ("freight_incident_targets", ["sim_preview", "lib", "incidents::tests::freight_incident_targets"]),
+            ("freight_incident_targets", ["preview_story", "lib", "incidents::tests::freight_incident_targets"]),
             ("the_shipped_tree_assembles", ["sim_core", "lib", "layout::tree::tests::the_shipped_tree_assembles"]),
             ("calendar_shows_sim_day_and_season_across_years",
              ["sim_preview", "bin:sim_preview", "panel::tests::calendar_shows_sim_day_and_season_across_years"]),

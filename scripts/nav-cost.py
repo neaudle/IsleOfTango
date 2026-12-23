@@ -37,7 +37,7 @@ TASKS = [
     {
         "name": "preview",
         "brief": "When News opens the stalled-truck story, frame the truck instead of the driver.",
-        "entry": "crates/sim_preview/src/incidents/road.rs",
+        "entry": "crates/preview_story/src/incidents/road.rs",
         "crate": "crates/sim_preview/src",
         "keyword": "stalled",
         "check": "incidents::tests::freight_incident_targets",

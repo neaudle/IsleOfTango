@@ -1,6 +1,6 @@
 # Preview incident stories
 
-Start at [the incident boundary](../crates/sim_preview/src/incidents.rs). The road
+Start at [the incident boundary](../crates/preview_story/src/incidents.rs). The road
 producer reads the truck, roadside recovery and delivery events. The salt
 producer reads the pinned missed load, the carrier's trip and freight. Each
 supplies a story ID, status and camera target. The individual News cards own
@@ -56,13 +56,25 @@ at day 1, 14:00, if the island has a Relay Yard operator.
 
 ## Focused check
 
-Run the test with the following command. It uses event and fleet fixtures and
-opens no window. On a warm build, run it again and record the command's elapsed
-time. The exact-commit timing is pending.
+The freight check uses event and fleet fixtures. The library depends on
+`sim_core` and uses `serde_json` for fixtures. The dependency graph includes
+`bevy_ecs` through `sim_core` and excludes Preview's rendering and windowing
+dependencies.
+
+The shipped Preview probe deferred in 0.119 seconds on the migration host
+because it found no local Bevy render artifacts. It stopped before compilation
+and reached no assertions.
+
+For comparison, run the original and migrated freight fixture on the same
+host and build profile with separate, initially empty target directories.
+Repeat each with its populated directory. Record launch-to-first-assertion
+time using the same marker immediately before the first assertion in both
+fixtures, and record the test result separately. Cold and warm assertion
+timings are pending.
 
 ```sh
-time cargo test -p sim_preview --lib incidents::tests::freight_incident_targets -- --exact
-cargo test -p sim_preview --lib incidents::tests::feeder_outage_story_follows_typed_links_and_survives_restore -- --exact
+time cargo test -p preview_story --lib incidents::tests::freight_incident_targets -- --exact
+cargo test -p preview_story --lib incidents::tests::feeder_outage_story_follows_typed_links_and_survives_restore -- --exact
 ```
 
 ## Native Validation
