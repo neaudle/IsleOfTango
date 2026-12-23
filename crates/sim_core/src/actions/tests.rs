@@ -575,8 +575,12 @@ fn island_hall_quiet_chairs_leave_dining_and_other_activities_free() {
 
     // Meeting an available neighbour still starts a real conversation.
     // Pick a minute when the visitor's own seeded roll is to chat rather
-    // than offer a hand, so the meeting is a conversation, not help.
+    // than offer a hand, and settle any favour the visitor already owes:
+    // a debt makes the meeting a repayment, which is help, not a chat.
     let visitor = 0;
+    if let Some(bond) = sim.edit(visitor).bonds.get_mut(&1) {
+        bond.owed = 0;
+    }
     let now = sim.s.clock.now;
     let friends = sim.friends(visitor, 1);
     let minute = (now + 11..now + 71)
