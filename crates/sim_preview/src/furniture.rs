@@ -182,6 +182,7 @@ enum Item {
     Tub,
     Settle,
     Smoker,
+    IntakeRack,
     /// A store bay: the same frame as `Shelf` but bare, because what stands
     /// on it is the store's real stock (`storage_scenes::store_goods`).
     StoreShelf,
@@ -320,6 +321,18 @@ const SMOKER_BACK: f32 = 1.15;
 /// facing into the room, midway between the benches and the door.
 pub fn smoker_spot(size: Vec2) -> Vec2 {
     Vec2::new(-size.x / 2. + 0.32 + SMOKER_BACK * SMOKER_SCALE, -1.5)
+}
+
+pub const SMOKE_PREP: Vec2 = Vec2::new(-5., 3.);
+pub const SMOKE_DISPATCH: Vec2 = Vec2::new(6., 3.);
+pub const SMOKE_LOADED: f32 = 0.25;
+pub const SMOKE_UNLOAD: f32 = 0.78;
+pub const SMOKE_SHELVED: f32 = 0.93;
+
+pub fn smoker_anchor(size: Vec2, anchor: Vec3) -> Vec3 {
+    let at = smoker_spot(size);
+    Vec3::new(at.x, 0., at.y)
+        + Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * (anchor * SMOKER_SCALE)
 }
 
 /// The room laid out as a weather station.
@@ -732,7 +745,13 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             put(Shelf, plan.shelf, Vec2::NEG_X);
             put(Crate, Vec2::new(plan.partition_x + 1.2, z - 1.2), Vec2::Y);
         }
-        Kind::Public | Kind::Repair | Kind::Smokehouse => {
+        Kind::Smokehouse => {
+            put(IntakeRack, SMOKE_PREP + Vec2::Y * 2.7, Vec2::NEG_Y);
+            put(Bench, SMOKE_PREP - Vec2::Y * 1.6, Vec2::Y);
+            put(Smoker, smoker_spot(size), Vec2::X);
+            put(StoreShelf, SMOKE_DISPATCH - Vec2::Y * 1.6, Vec2::Y);
+        }
+        Kind::Public | Kind::Repair => {
             // Small inspection rooms only have space for a single bench.
             if x < 10. {
                 let bench = if matches!(kind, Kind::Repair) {
@@ -749,9 +768,6 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 for i in 0..4 {
                     put(Crate, Vec2::new(x - 1.3, 0.5 + i as f32 * 1.65), Vec2::Y);
                 }
-            }
-            if matches!(kind, Kind::Smokehouse) {
-                put(Smoker, smoker_spot(size), Vec2::X);
             }
         }
     }
@@ -796,6 +812,16 @@ impl Piece {
             Transform::from_xyz(self.at.x, 0., self.at.y)
                 .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
         ))
+    }
+
+    pub fn smokehouse_rack_scene(self) -> Option<(&'static str, Transform)> {
+        (self.item == Item::IntakeRack).then(|| {
+            (
+                "models/tango/tools/drying_rack.glb#Scene0",
+                Transform::from_xyz(self.at.x, 0., self.at.y)
+                    .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+            )
+        })
     }
 
     /// The authored smoking cabinet, scaled, its door and stoke hole facing
@@ -1017,6 +1043,7 @@ impl Piece {
                 block(oak, 0., 0.95, -0.36, 3.4, 0.9, 0.1);
                 block(CREAM, -1.0, 0.56, 0.05, 0.7, 0.1, 0.5);
             }
+            IntakeRack => {}
             Smoker => {
                 // Stand-in for the model, measured from its anchors: stone
                 // base, boarded body, tarred roof and the door swung open.

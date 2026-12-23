@@ -18,6 +18,19 @@ impl Sim {
 
     pub(super) fn begin_duty(&mut self, i: Id, work: Id) -> Option<Id> {
         let normal = self.pick_duty(i, work);
+        // A stocked bench takes precedence over routine tally and rack upkeep.
+        let normal = if self.s.data.rooms[work].key == "kitt-smokehouse"
+            && self.smokehouse_delay().is_none()
+        {
+            self.s
+                .data
+                .duties
+                .iter()
+                .position(|d| d.room == work && d.key == production::KITT_SALTING)
+                .or(normal)
+        } else {
+            normal
+        };
         if normal.is_some_and(|k| self.s.data.duties[k].key == production::KITT_SALTING)
             && let Some(reason) = self.smokehouse_delay()
         {

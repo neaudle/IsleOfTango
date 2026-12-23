@@ -1,7 +1,7 @@
 key = "kitt-smokehouse-smoke"
 room = "kitt-smokehouse"
-name = "Tending the smoke"
-line = "tended the smokers and turned the racks"
+name = "Checking the cabinet"
+line = "checked the cabinet and its rack rods"
 stance = "bench"
 minutes = 110
 effort = 110

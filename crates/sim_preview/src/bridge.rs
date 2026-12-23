@@ -75,6 +75,7 @@ pub struct Pose {
     pub plate: Option<sim_core::Plate>,
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
+    pub smokehouse_progress: Option<f32>,
     pub chisel_lesson: Option<ChiselLesson>,
     pub hand_object: Option<u32>,
     /// The drawn workplace tool in the resident's hands (`work_tools`), as an
@@ -1000,6 +1001,7 @@ impl Frame {
                             })
                             .map(|stack| stack.duty)
                     }),
+                    smokehouse_progress: s.smokehouse_progress(p.id),
                     chisel_lesson: None,
                     hand_object: None,
                     work_tool: None,
@@ -1214,6 +1216,19 @@ impl Frame {
             {
                 hands[0] = Some(model);
                 pose.hand_object = Some(thing.serial);
+            }
+        }
+        for (resident, pose) in poses.iter().enumerate() {
+            if let Some(progress) = pose.smokehouse_progress {
+                household_hands[resident][1] = if progress < crate::furniture::SMOKE_LOADED {
+                    Some(crate::household_goods::SMOKEHOUSE_FISH_BASKET)
+                } else if (crate::furniture::SMOKE_UNLOAD..crate::furniture::SMOKE_SHELVED)
+                    .contains(&progress)
+                {
+                    Some(crate::household_goods::SMOKEHOUSE_FINISHED_FISH)
+                } else {
+                    None
+                };
             }
         }
         if let Some(salt) = d.item_id("coarse-salt") {

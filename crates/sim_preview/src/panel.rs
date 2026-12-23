@@ -3913,6 +3913,26 @@ let room = match v.peek {
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 watch_toggle(ui, watch, finder::Target::Place(j));
+if r.key == crate::furniture::SMOKEHOUSE {
+    use crate::furniture::{SMOKE_LOADED, SMOKE_SHELVED, SMOKE_UNLOAD};
+    if let Some((worker, progress)) = f.poses.iter().enumerate().find_map(|(i, pose)| {
+        (pose.room == j).then_some(pose.smokehouse_progress).flatten().map(|p| (i, p))
+    }) {
+        let bay = if progress < SMOKE_LOADED {
+            "Intake and salting"
+        } else if progress < SMOKE_UNLOAD {
+            "Smoking cabinet"
+        } else if progress < SMOKE_SHELVED {
+            "Unloading the cabinet"
+        } else {
+            "Finished stock and dispatch"
+        };
+        ui.label(format!("{bay} · {}", d.people[worker].name));
+    } else {
+        ui.label("No batch in progress");
+    }
+}
+
 if let Some((hall, annexes)) = room_cutaway::divided_home(d, j) {
     let resident = &d.people[v.selected];
     let entry = if d.can_enter(v.selected, hall) { "can enter" } else { "cannot enter" };

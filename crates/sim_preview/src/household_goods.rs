@@ -167,6 +167,9 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 // The first five cupboard models are individually tracked equipment.
 const EQUIPMENT_COUNT: usize = 5;
 pub(crate) const SMOKEHOUSE_SALT_BAG: usize = GOODS.len();
+pub(crate) const SMOKEHOUSE_FISH_BASKET: usize = GOODS.len() + 1;
+pub(crate) const SMOKEHOUSE_FINISHED_FISH: usize = GOODS.len() + 2;
+pub(crate) const SMOKED_FISH_MODEL: &str = "models/tango/food/smoked_fish.glb#Scene0";
 
 pub(crate) fn equipment_slot(key: &str) -> Option<usize> {
     GOODS[..EQUIPMENT_COUNT]
@@ -230,10 +233,11 @@ pub fn show_equipment(
         } else {
             commands.spawn((
                 ChildOf(socket),
-                SceneRoot(server.load(if slot == SMOKEHOUSE_SALT_BAG {
-                    crate::storage_scenes::SALT_MODEL
-                } else {
-                    GOODS[slot].1
+                SceneRoot(server.load(match slot {
+                    SMOKEHOUSE_SALT_BAG => crate::storage_scenes::SALT_MODEL,
+                    SMOKEHOUSE_FISH_BASKET => "models/tango/tools/fish_basket.glb#Scene0",
+                    SMOKEHOUSE_FINISHED_FISH => SMOKED_FISH_MODEL,
+                    _ => GOODS[slot].1,
                 })),
                 HeldEquipment(slot),
                 pose,

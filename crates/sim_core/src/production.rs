@@ -89,7 +89,9 @@ impl Sim {
 
     pub(super) fn smokehouse_delay(&self) -> Option<&'static str> {
         let recipe = &self.s.data.recipes[self.smokehouse_batch()?];
-        if !self.curing_salt_ready(recipe) {
+        if self.agents.iter().any(|a| a.smokehouse_intake.is_some()) {
+            Some("the cabinet was already in use")
+        } else if !self.curing_salt_ready(recipe) {
             Some("there was no salt at the bench")
         } else if !self.output_vacant(recipe) {
             Some("the store shelf had no room for another batch")
@@ -100,30 +102,88 @@ impl Sim {
         }
     }
 
-    fn complete_smokehouse_work(&mut self, i: Id) {
+    pub(super) fn begin_smokehouse_batch(&mut self, i: Id) {
         if !self
             .get(i)
             .duty
-            .is_some_and(|duty| self.s.data.duties[duty].key == KITT_SALTING)
+            .is_some_and(|d| self.s.data.duties[d].key == KITT_SALTING)
+            || self.smokehouse_delay().is_some()
         {
             return;
         }
-        if let Some(reason) = self.smokehouse_delay() {
-            self.log(
-                i,
-                "production",
-                "curing delayed",
-                None,
-                format!(
-                    "{} finished the smokehouse shift without a batch because {reason}.",
-                    self.s.data.people[i].name
-                ),
-                Payload::Failure,
-                vec![],
-            );
-        } else if let Some(recipe) = self.smokehouse_batch() {
-            self.craft_recipe(i, recipe);
+        let Some(recipe) = self.smokehouse_batch() else {
+            return;
+        };
+        let salt = self.smokehouse_salt_run().expect("ready bench salt");
+        let parent = self.latest_salt_delivery(salt);
+        let inputs = self.s.data.recipes[recipe].inputs.clone();
+        for input in &inputs {
+            self.s.resources[input.resource_id].source -= input.kg;
         }
+        self.s.container_inventory[salt.shelf][salt.part].count -= 1;
+        let event = self.log(
+            i,
+            "production",
+            "smokehouse intake",
+            None,
+            format!(
+                "{} took {} kg of groundfish and one bag of salt to the salting bench.",
+                self.s.data.people[i].name,
+                inputs.iter().map(|input| input.kg).sum::<usize>()
+            ),
+            Payload::Item {
+                item: salt.part,
+                container: Some(salt.shelf),
+                quantity: 1,
+                used: true,
+            },
+            parent.into_iter().collect(),
+        );
+        self.edit(i).smokehouse_intake = Some(event);
+    }
+
+    pub(super) fn cancel_smokehouse_batch(&mut self, i: Id) {
+        let Some(event) = self.edit(i).smokehouse_intake.take() else {
+            return;
+        };
+        let recipe = self.smokehouse_batch().expect("active smokehouse recipe");
+        let salt = self
+            .smokehouse_salt_run()
+            .expect("active smokehouse salt bin");
+        for input in &self.s.data.recipes[recipe].inputs {
+            self.s.resources[input.resource_id].source += input.kg;
+        }
+        self.s.container_inventory[salt.shelf][salt.part].count += 1;
+        self.log(
+            i,
+            "production",
+            "smokehouse interrupted",
+            None,
+            "Returned the batch inputs after the shift was interrupted.".into(),
+            Payload::Item {
+                item: salt.part,
+                container: Some(salt.shelf),
+                quantity: 1,
+                used: false,
+            },
+            vec![event],
+        );
+    }
+
+    /// Progress through the batch owned by this worker's active shift.
+    pub fn smokehouse_progress(&self, i: Id) -> Option<f32> {
+        let a = self.get(i);
+        (a.act == Act::Work && a.smokehouse_intake.is_some()).then(|| {
+            self.s.clock.now.saturating_sub(a.start) as f32 / (a.end - a.start).max(1) as f32
+        })
+    }
+
+    fn complete_smokehouse_work(&mut self, i: Id) {
+        let Some(intake) = self.edit(i).smokehouse_intake.take() else {
+            return;
+        };
+        let recipe = self.smokehouse_batch().expect("active smokehouse recipe");
+        self.finish_recipe(i, recipe, None, Some(intake));
     }
 
     /// Called after checking seat or takeaway availability. Both draw oldest first.
@@ -168,6 +228,18 @@ impl Sim {
     }
     /// Whether the shelf has room for another batch of this output. A tool is
     /// made one at a time; shop goods are kept stocked to a small target.
+    pub(super) fn smokehouse_dispatch_space(&self, container: Id) -> usize {
+        if self.s.data.containers[container].key != "kitt-store-pantry"
+            || !self.agents.iter().any(|a| a.smokehouse_intake.is_some())
+        {
+            return 0;
+        }
+        self.smokehouse_batch()
+            .map(|id| &self.s.data.recipes[id])
+            .filter(|recipe| recipe.output_container == container)
+            .map_or(0, |recipe| recipe.count)
+    }
+
     fn output_vacant(&self, recipe: &Recipe) -> bool {
         let container = recipe.output_container;
         let output = recipe.output_item;
@@ -373,10 +445,16 @@ impl Sim {
     /// Make one batch of a ready recipe: the inputs leave the stock, the
     /// output goes on its shelf. Returns the craft event.
     pub(super) fn craft_recipe(&mut self, i: Id, recipe_id: Id) -> u64 {
-        self.finish_recipe(i, recipe_id, None)
+        self.finish_recipe(i, recipe_id, None, None)
     }
 
-    fn finish_recipe(&mut self, i: Id, recipe_id: Id, landing: Option<u64>) -> u64 {
+    fn finish_recipe(
+        &mut self,
+        i: Id,
+        recipe_id: Id,
+        landing: Option<u64>,
+        smokehouse_intake: Option<u64>,
+    ) -> u64 {
         let recipe = &self.s.data.recipes[recipe_id];
         let inputs: Vec<_> = recipe
             .inputs
@@ -398,7 +476,7 @@ impl Sim {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        if landing.is_none() {
+        if landing.is_none() && smokehouse_intake.is_none() {
             for &(resource, kg) in &inputs {
                 if self.s.data.resources[resource].edible {
                     self.s.resources[resource].source -= kg;
@@ -413,7 +491,7 @@ impl Sim {
                 .expect("smoking needs salt at the bench")
         });
         let intake = island_salt.and_then(|run| self.latest_salt_delivery(run));
-        if let Some(run) = island_salt {
+        if let Some(run) = island_salt.filter(|_| smokehouse_intake.is_none()) {
             self.s.container_inventory[run.shelf][run.part].count -= 1;
         }
         let salt_left = if recipe.key == BAY_KELP_CURE {
@@ -456,8 +534,10 @@ impl Sim {
             (
                 "smoked fish",
                 format!(
-                    "{} used one bag of salt at the salting bench to smoke {count} portions of fish for its shelf.",
-                    self.s.data.people[i].name
+                    "{} dispatched {count} portions of smoked fish to {} after salting {} kg of groundfish with one bag of salt.",
+                    self.s.data.people[i].name,
+                    self.s.data.containers[container].name,
+                    inputs.iter().map(|&(_, kg)| kg).sum::<usize>()
                 ),
             )
         } else if let Some(left) = salt_left {
@@ -489,7 +569,10 @@ impl Sim {
                 item,
                 container,
             },
-            landing.into_iter().chain(intake).collect(),
+            landing
+                .into_iter()
+                .chain(smokehouse_intake.or(intake))
+                .collect(),
         );
         if landing.is_none() {
             self.note_first_load_use(i, recipe_id);
@@ -1221,7 +1304,7 @@ impl Sim {
                 vec![load.event],
             );
             if let Some((recipe, _)) = preservation {
-                self.finish_recipe(i, recipe, Some(landing));
+                self.finish_recipe(i, recipe, Some(landing), None);
             }
         }
     }

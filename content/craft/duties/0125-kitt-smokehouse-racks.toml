@@ -1,7 +1,7 @@
 key = "kitt-smokehouse-racks"
 room = "kitt-smokehouse"
-name = "Carrying racks"
-line = "carried racks between the cold room and the smokers"
+name = "Cleaning the racks"
+line = "cleaned the intake and cabinet racks"
 stance = "carry"
 minutes = 100
 effort = 120

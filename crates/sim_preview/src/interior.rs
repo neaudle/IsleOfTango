@@ -357,6 +357,7 @@ pub fn build(
                     .shop_shelf_scene(&r.key)
                     .or_else(|| piece.appliance_scene())
                     .or_else(|| piece.smoker_scene())
+                    .or_else(|| piece.smokehouse_rack_scene())
                     .or_else(|| piece.console_scene())
             {
                 models.push((server.load(path), local));

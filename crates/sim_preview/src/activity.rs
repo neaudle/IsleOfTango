@@ -386,6 +386,9 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if !at_station(d, a) {
         return None;
     }
+    if let Some(at) = smokehouse_station(d, a) {
+        return Some(at);
+    }
     if let Some(at) = weather_station(feed, a) {
         return Some(at);
     }
@@ -544,6 +547,58 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     // local -z, which is yaw + pi in the preview's frame.
     let facing = yaw + dir.0.atan2(dir.1);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64, moving))
+}
+
+fn smokehouse_station(d: &Content, a: &Pose) -> Option<(Vec3, f64, bool)> {
+    use crate::furniture::*;
+    let progress = a.smokehouse_progress?;
+    let room = &d.rooms[a.room];
+    let size = Vec2::new(room.width as f32, room.depth as f32);
+    let stand = |anchor| {
+        let point = smoker_anchor(size, anchor);
+        Vec2::new(point.x, point.z)
+    };
+    let load = stand(Vec3::new(0.16, 0., 0.64));
+    let stoke = stand(Vec3::new(0.06, 0., 0.85));
+    let prep_aisle = Vec2::new(load.x, SMOKE_PREP.y);
+    let (at, front, walking) = if progress < 0.10 {
+        (SMOKE_PREP, Vec2::NEG_Y, false)
+    } else if progress < 0.20 {
+        (
+            SMOKE_PREP.lerp(prep_aisle, (progress - 0.10) / 0.10),
+            Vec2::NEG_X,
+            true,
+        )
+    } else if progress < SMOKE_LOADED {
+        (
+            prep_aisle.lerp(load, (progress - 0.20) / (SMOKE_LOADED - 0.20)),
+            Vec2::NEG_Y,
+            true,
+        )
+    } else if progress < SMOKE_UNLOAD {
+        (stoke, Vec2::NEG_X, false)
+    } else if progress < 0.83 {
+        (
+            load.lerp(
+                prep_aisle,
+                (progress - SMOKE_UNLOAD) / (0.83 - SMOKE_UNLOAD),
+            ),
+            Vec2::Y,
+            true,
+        )
+    } else if progress < SMOKE_SHELVED {
+        (
+            prep_aisle.lerp(SMOKE_DISPATCH, (progress - 0.83) / (SMOKE_SHELVED - 0.83)),
+            Vec2::X,
+            true,
+        )
+    } else {
+        (SMOKE_DISPATCH, Vec2::NEG_Y, false)
+    };
+    let yaw = d.yaw(a.room) as f32;
+    let world = center(room) + Quat::from_rotation_y(yaw) * Vec3::new(at.x, 0., at.y);
+    let heading = std::f64::consts::FRAC_PI_2 - f64::from(yaw + front.x.atan2(front.y));
+    Some((world, heading, walking))
 }
 
 /// Where the weather observer works in the Kittiwake hut, by the duty the

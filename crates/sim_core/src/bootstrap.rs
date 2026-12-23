@@ -110,6 +110,7 @@ impl Sim {
             session: None,
             pastime_today: (0, 0),
             duty: None,
+            smokehouse_intake: None,
             trial: None,
             reconsider: 0,
             boat: None,

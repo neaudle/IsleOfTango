@@ -150,6 +150,7 @@ impl Sim {
             .capacity
             .saturating_sub(self.shop_restock_space(c, item))
             .saturating_sub(self.container_load(c))
+            .saturating_sub(self.smokehouse_dispatch_space(c))
             .saturating_sub(self.refit_away(c).len())
             .min(self.pocket_room_for(c, item))
     }

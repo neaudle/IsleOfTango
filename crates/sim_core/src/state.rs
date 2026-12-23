@@ -734,6 +734,9 @@ pub struct StormLodging {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    /// Intake event for the fish and salt already withdrawn for this shift.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) smokehouse_intake: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storm_lodging: Option<StormLodging>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -38,6 +38,7 @@ impl Sim {
             self.release_road_ride(i, None);
             self.cancel_road_patch(i);
         }
+        self.cancel_smokehouse_batch(i);
         self.interrupt_construction_shift(i);
         self.leave_table_game(i);
         self.leave_field_game(i);
@@ -138,6 +139,9 @@ impl Sim {
         a.crossing = None;
         a.crowd_wait = None;
         a.counter_wait = None;
+        if act == Work && self.get(i).room == target {
+            self.begin_smokehouse_batch(i);
+        }
     }
     /// How long an hour of their own in a room runs: the pastime's minutes
     /// when the pastime is here, else an hour and five.

@@ -31,8 +31,14 @@ pub struct Puff {
 }
 pub struct Chimney {
     top: Vec3,
+    cabinet: bool,
     roof_room: usize,
     rooms: Vec<usize>,
+}
+#[derive(Component)]
+pub struct SmokehouseStock {
+    room: usize,
+    loaded: bool,
 }
 #[derive(Resource, Default)]
 pub struct Chimneys {
@@ -103,7 +109,40 @@ pub fn build(
             roof: true,
             wall: false,
         };
-        let top = if let Some(server) = &assets
+        let cabinet = r.key == crate::furniture::SMOKEHOUSE;
+        let top = if cabinet {
+            use crate::furniture::*;
+            let size = Vec2::new(r.width as f32, r.depth as f32);
+            let facing = crate::scene::facing(d, j);
+            let floor = center(r) + crate::interior::FLOOR * Vec3::Y;
+            if let Some(server) = &assets {
+                for (loaded, point) in [
+                    (true, smoker_anchor(size, Vec3::new(0.06, 0.94, -0.293))),
+                    (
+                        false,
+                        Vec3::new(
+                            SMOKE_DISPATCH.x,
+                            crate::furniture::STORE_BOARDS[1],
+                            SMOKE_DISPATCH.y - 1.6,
+                        ),
+                    ),
+                ] {
+                    commands.spawn((
+                        SmokehouseStock { room: j, loaded },
+                        SceneRoot(server.load(crate::household_goods::SMOKED_FISH_MODEL)),
+                        Transform::from_translation(floor + facing * point)
+                            .with_rotation(facing)
+                            .with_scale(Vec3::ZERO),
+                        Part {
+                            room: j,
+                            roof: false,
+                            wall: false,
+                        },
+                    ));
+                }
+            }
+            floor + facing * smoker_anchor(size, Vec3::new(0.06, 2.42, -0.513))
+        } else if let Some(server) = &assets
             && let Some((path, height)) = authored_chimney(building_role)
         {
             commands.spawn((
@@ -151,6 +190,7 @@ pub fn build(
         }
         list.push(Chimney {
             top,
+            cabinet,
             roof_room: j,
             rooms: rooms.clone(),
         });
@@ -198,16 +238,41 @@ pub fn rise(
     time: Res<Time>,
     view: Res<crate::View>,
     chimneys: Res<Chimneys>,
-    mut puffs: Query<(
-        &mut Puff,
-        &mut Transform,
-        &mut MeshMaterial3d<StandardMaterial>,
-    )>,
+    mut puffs: Query<
+        (
+            &mut Puff,
+            &mut Transform,
+            &mut MeshMaterial3d<StandardMaterial>,
+        ),
+        Without<SmokehouseStock>,
+    >,
+    mut stock: Query<(&SmokehouseStock, &mut Transform), Without<Puff>>,
 ) {
+    use crate::furniture::{SMOKE_LOADED, SMOKE_SHELVED, SMOKE_UNLOAD};
     let f = &feed.view;
     let framed = crate::room_cutaway::framed_room(&feed.data, &view, &f.poses);
+    let progress = |room| {
+        f.poses
+            .iter()
+            .find_map(|a| (a.room == room).then_some(a.smokehouse_progress).flatten())
+    };
+    for (batch, mut tr) in &mut stock {
+        let shown = progress(batch.room).is_some_and(|p| {
+            if batch.loaded {
+                (SMOKE_LOADED..SMOKE_UNLOAD).contains(&p)
+            } else {
+                p >= SMOKE_SHELVED
+            }
+        });
+        tr.scale = if shown { Vec3::ONE } else { Vec3::ZERO };
+    }
     let mut lit = vec![false; chimneys.list.len()];
     for (c, chimney) in chimneys.list.iter().enumerate() {
+        if chimney.cabinet {
+            lit[c] = progress(chimney.roof_room)
+                .is_some_and(|p| (SMOKE_LOADED..SMOKE_UNLOAD).contains(&p));
+            continue;
+        }
         let roof = &feed.data.rooms[chimney.roof_room];
         if crate::roof_cutaway::roof_hidden(
             roof.z > 0.,
@@ -238,7 +303,7 @@ pub fn rise(
             continue;
         };
         // Close in, the plume is a wall of blobs in front of the room being studied.
-        if !lit[puff.chimney] || view.span < 60. {
+        if !lit[puff.chimney] || (!chimney.cabinet && view.span < 60.) {
             tr.scale = Vec3::ZERO;
             continue;
         }
@@ -252,6 +317,10 @@ pub fn rise(
                 wind.y * strength * age * age * 3. + wob,
             );
         tr.scale = Vec3::splat(0.55 + age * 2.95);
+        if chimney.cabinet {
+            tr.translation = chimney.top + (tr.translation - chimney.top) * 0.22;
+            tr.scale *= 0.28;
+        }
         let bucket = ((age * 4.) as usize).min(3);
         if bucket != puff.bucket {
             puff.bucket = bucket;
