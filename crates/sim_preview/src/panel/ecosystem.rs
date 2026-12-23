@@ -435,7 +435,7 @@ pub(super) fn window(
         town_jump = town_jump.or(map_labels::settlements(
             &p,
             feed,
-            project,
+            &project,
             clicked,
             &mut map_labels,
         ));
