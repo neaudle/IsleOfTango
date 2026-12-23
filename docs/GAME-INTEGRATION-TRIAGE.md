@@ -1,9 +1,13 @@
 # Game integration triage
 
-## Headless smoke at `1221f51c`
+## Headless smoke at `1221f51c` and `dffbe46f`
 
-The drying-rack model landing built successfully. Smoke recorded two
-assertion failures before four executables reached the 180-second limit.
+The drying-rack and hand-wash model landings both built successfully.
+Both smoke runs recorded the same two assertion failures before four
+executables reached the 180-second limit. At `dffbe46f`, those executables
+were sim_core, sim_cli and two sim_doctor targets. The last progress
+update showed sim_core at 179 of 533 tests, so the run left much of the
+suite unverified.
 
 - Both cottage keepers slept but missed all three morning checkpoints.
   `acdcb251` restored the wake-up wash route in `home_rooms.rs`. Keep
@@ -14,9 +18,11 @@ assertion failures before four executables reached the 180-second limit.
   and the comparison between groups. The original smoke result predates
   that change.
 
-Both exact tests passed on `55091478`. The scheduled Validation batch
-owns the unfinished rows from the four executables that reached their
-deadlines.
+Both exact tests passed on `55091478`. The only change between that
+snapshot and `692c6a81` was this triage document. The scheduled Validation
+batch owns the unfinished smoke rows. If the deadlines recur, compare
+per-target progress and test-thread settings before attributing the
+timeouts to a simulation regression.
 
 ## Headless smoke at `11fccc63`
 
