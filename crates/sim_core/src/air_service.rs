@@ -25,6 +25,11 @@ pub struct AirService {
     response: Option<u64>,
     #[serde(default)]
     event: Option<u64>,
+    /// When the strip crew set off to answer the accident. A stranded
+    /// passenger who knows help is on the road waits for it instead of giving
+    /// up at the usual turnaround.
+    #[serde(default)]
+    crew_set_off: Option<u64>,
     pub unloaded: usize,
     pub returned: usize,
 }
@@ -105,6 +110,12 @@ const AWAY_CHECK: u64 = 240;
 /// doing, which can run past an hour, so a passenger who gave up at the
 /// flight's usual turnaround almost never met them.
 const STRANDED_WAIT: u64 = 180;
+/// How long after the departure a stranded passenger waits once the strip
+/// crew is on the road. Old Airstrip is an outpost walk from Reach, often by
+/// way of the ferry, which takes longer than `STRANDED_WAIT`; a crew already
+/// coming is worth waiting for into the afternoon, and one that still has
+/// not come by then is not.
+const CREW_WAIT: u64 = 6 * 60;
 
 fn clock(t: u64) -> String {
     format!("{:02}:{:02}", t % DAY / 60, t % 60)
@@ -277,7 +288,10 @@ impl Sim {
         if person != staff {
             return false;
         }
-        if self.get(person).room != room {
+        let here = self.get(person).room;
+        if here != room {
+            let now = self.s.clock.now;
+            self.s.air_service.crew_set_off.get_or_insert(now);
             self.run_plan(
                 person,
                 Plan {
@@ -815,7 +829,14 @@ impl Sim {
             );
             self.s.air_trips.remove(&i);
             event
-        } else if flight.is_none_or(|(start, _)| now >= start + STRANDED_WAIT) {
+        } else if flight.is_none_or(|(start, f)| {
+            now >= start
+                + if f.crew_set_off.is_some() {
+                    CREW_WAIT
+                } else {
+                    STRANDED_WAIT
+                }
+        }) {
             self.end_air_trip(
                 i,
                 strip,
