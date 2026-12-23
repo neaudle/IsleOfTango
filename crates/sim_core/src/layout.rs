@@ -69,9 +69,10 @@ impl Content {
 
     pub(super) fn resolve(&mut self) -> Result<(), String> {
         if let Some(site) = self
-            .landmarks
-            .iter_mut()
-            .find(|site| site.key == "cold-spring")
+            .resources
+            .iter()
+            .find(|resource| resource.key == "spring-water")
+            .and_then(|resource| self.landmarks.get_mut(resource.site))
         {
             site.name = "Hot Springs".into();
         }

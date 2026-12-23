@@ -489,7 +489,7 @@ mod springs_tests {
             .data
             .landmarks
             .iter()
-            .position(|site| site.key == "cold-spring")
+            .position(|site| site.name == "Hot Springs")
             .unwrap();
         let room = state
             .data
