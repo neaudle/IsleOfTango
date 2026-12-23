@@ -58,11 +58,9 @@ Mugi hit him with a pencil case.
 
 ***
 
-Amelia received the message at eleven twenty-three, just as the occupant of burrow seventeen came home with a beak full of sand eels.
+At eleven twenty-three Amelia was sitting on the floor of the living room with a cup of coffee, trying to decide how badly they wanted the book underneath Matcha.
 
-Amelia was a biologist. For the past fortnight they'd been going through a summer's worth of pictures from the nesting grounds on the headland, and they'd grown particularly fond of the little puffin at seventeen. On the way into his burrow he invariably caught the long end of a fish on the doorpost. Sometimes he had to back out into the daylight and have another go.
-
-They marked the time, ran the last few seconds back for the pleasure of seeing him get it right and went into the living room to wake Matcha.
+They'd got as far as easing the back cover out from under his thigh when the message came through from the school.
 
 He'd been up since four, delivered eighty kilos of bakery supplies and spent a substantial part of the morning arguing with a harbor clerk about a missing crate of onions. He'd been asleep just long enough for the damp tips of his ears to have left two little dark triangles on the upholstery.
 
@@ -208,6 +206,84 @@ They lay there a little longer. From outside came the scrape of chairs being put
 
 ***
 
+On Friday night, once they'd got into bed and had the light out for a decent interval, Mugi called down the stairs.
+
+“Amelia?”
+
+“Yes, sweetheart?”
+
+“Can we have the one with the fish?”
+
+There was a little drawer in the bottom of Amelia's old writing desk that stuck in the summer. Mugi heard the familiar double thump of a drawer being kicked in order to get it open, and presently Amelia came upstairs with the little orange box and a plate of apple slices.
+
+They got in on the wall side. Mugi made a tent of the quilt over the two of them and waited for the warm, dusty smell of the box and the small square of daylight that would appear on the underside of the quilt.
+
+For a long time all you could see was the mouth of a hole looking out on a few blades of grass and a great deal of sky. The wind blew the grass flat and let it up again. A feather on the very edge of the hole trembled incessantly without ever quite coming loose.
+
+Somewhere close by, in the dark, a small creature took a tremendous snorting breath.
+
+Mugi giggled.
+
+“That's you,” Amelia said.
+
+“That's Papa.”
+
+They ate their apple. Every so often a little shower of earth came down across the picture, each grain of it wonderfully distinct for the instant it spent in the light.
+
+“Shall I run it on a bit?”
+
+“No.”
+
+Amelia settled a little further down into the pillow.
+
+They knew to within a second how long it would be before the puffin came home. They'd spent a good part of a wet summer on the mainland writing down the times of his arrivals and departures, what he brought home and, on one memorable occasion, what he took out again. Somewhere in the back of the desk there was still a book with a swollen spine and a drawing in the margin of a very surprised little crab.
+
+Under the quilt a cold foot came feeling about for a warm place between their knees.
+
+“Here he comes,” Mugi whispered.
+
+There was a brief disturbance in the grass and the whole bright opening filled up with fish.
+
+Every time, in spite of knowing perfectly well how it would come out, Mugi had a moment of awful doubt about whether the puffin was going to get that last long sand eel in through the door. He tried sideways. He withdrew a little, put one foot on the fish and very nearly fell over. Then in he came, all in a rush, and the chick woke up properly and there was a great deal of business in the dark.
+
+Ordinarily this was where Mugi wanted to go back to the beginning. Tonight they caught Amelia's hand as it went to the box.
+
+“Can we see the bit at the end?”
+
+“There's about forty minutes of somebody sleeping on your face.”
+
+“After that.”
+
+Amelia ran it on.
+
+A long way off, through the little round mouth of the burrow, somebody was calling to somebody else about the rain. A hand came in, the picture gave a violent lurch and for a glorious moment they were flying backwards out of the earth into a blue sky full of wheeling birds.
+
+Then there was Amelia, lying on their stomach in the grass, squinting into the sun. Their hair was quite long in those days. Every time they tucked it behind an ear the wind took it out again.
+
+“Oh, look,” said the young Amelia, turning the little camera round in their fingers. “He's had a go at it.”
+
+“Let me see,” said Kaisa, very close to Mugi's ear.
+
+The picture ended.
+
+“Did you have that when I was a baby?” Mugi asked.
+
+“Oh, yes. It was getting on a bit by then. I hadn't even met Papa when we took these.”
+
+“Did you ever put it in my bed to see what I did?”
+
+“Once or twice. You used to insist on holding the camera yourself. We've got hours and hours of the inside of your mouth.”
+
+Mugi lay quite still, considering this piece of information.
+
+“Have we still got it?”
+
+“Your mouth?”
+
+“Amelia.”
+
+***
+
 On Saturday morning Matcha answered the door in an exceptionally fluffy dressing gown.
 
 “Hello, Emil. Have you eaten?”
@@ -254,17 +330,27 @@ Amelia got up to put the kettle on. There were things about that little house th
 
 “Probably. Why?”
 
-“Amelia, have you still got the little camera you used to put down the puffin holes?”
+Mugi went off down the hall. There was a double thump from the living room.
 
-“The old one? Somewhere. Why?”
+“Give it a good one on the left,” Amelia called.
 
-Mugi turned the truck round so it was facing along the road on the map and put a finger where the driver's head ought to be.
+When Mugi came back they had a small brass cylinder on the end of a long black lead. They turned the truck round so it was facing along the road on the map and put the little glass eye where the driver's head ought to be.
+
+“Look,” they said to Emil. “You could go home.”
 
 ***
 
 It was a fine bright morning to be working in the kitchen. The sun came in low over the hill and shone through the marmalade jar, making a beautiful trembling orange patch on the ceiling whenever anybody knocked the table.
 
-The camera was in a tin of spare tent pegs, quite useless since the day a young fox had taken a fancy to the lead. Fortunately Kaisa had taught Amelia how to solder two bits of wire together on a wet hillside with the wind blowing the rain in under the hood of your coat. At a kitchen table, with somebody to hold the ends, it was quite a pleasant little job.
+There was a place on the lead where the rubber had perished and a little green fur had grown over the ends of the wire. Underneath the old tape they found a second, much neater repair.
+
+“Kaisa did that one,” Amelia said. “Look how beautifully all the little ends are tucked in.”
+
+“Can you do that?”
+
+“Well, I could the day after they showed me. Hold these a minute.”
+
+It took two goes. On the second an enormous amber eye opened on the kitchen wall. Emil, who'd been peering into the camera to see if there was anything inside it, gave a little cry of fright.
 
 By eleven they'd got it mounted on the truck, which now had a proper steering wheel made out of the lid of a pickle jar at the near end of a very long piece of wire. By half past eleven Emil could drive all the way round the kitchen table by the picture alone, although there was a very bad moment when the enormous pink underside of a foot filled the screen.
 
@@ -400,7 +486,7 @@ Mugi leaned down between his ears.
 
 Kaisa, consulted over supper, showed them where to find the little box to tick that would let somebody at the other end of a call work the controls. That part took ten minutes, eight of which went to showing Kaisa the truck.
 
-It took the better part of an hour to get a picture Amelia was happy with. The camera had been made to give a good view of a puffin chick at very close quarters. It had been fine for the streets of the little town. You could get an extraordinarily good picture of the weave of the living room rug, and beyond that a soft, rosy blur which was Emil lying on his stomach with his chin on the floor.
+It took the better part of an hour to get a picture Amelia was happy with. What had been a very satisfactory distance at which to see a woodlouse crossing the street turned out to be rather close for a dragon. You could get an extraordinarily good picture of the weave of the living room rug, and beyond that a soft, rosy blur which was Emil lying on his stomach with his chin on the floor.
 
 In the end Emil's papa came up with a little lens out of an old pair of field glasses. Amelia held it in front of the camera while he wound a bit of tape round the whole business to keep it in place.
 
