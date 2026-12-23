@@ -37,7 +37,9 @@ impl Content {
         let mut rooms = vec![];
         for (j, site) in self.landmark_sites().iter().enumerate() {
             let m = &self.landmarks[j];
-            if site.part_of.is_some() || m.z >= 0. {
+            // Settlement proximity can annex a landmark on land, but offshore
+            // work still needs a sea room and a boat route from the harbor.
+            if m.z >= 0. {
                 continue;
             }
             let best = self
