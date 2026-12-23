@@ -669,6 +669,19 @@ mod tests {
 
         let mut control = Sim::new(42, VILLAGE);
         control.edit(nessa).money = 10;
+        control.edit(nessa).hunger = 0;
+        let offers_market_trip = |sim: &Sim| {
+            sim.chore_offers(nessa)
+                .iter()
+                .any(|offer| offer.chore == shop && offer.room == market)
+        };
+        control.s.clock.now = 600;
+        assert!(control.on_shift(nessa));
+        assert!(!offers_market_trip(&control));
+        control.s.clock.now = 800;
+        assert!(!control.on_shift(nessa));
+        assert!(800 < control.leisure_hour(nessa).unwrap());
+        assert!(offers_market_trip(&control));
         control.s.clock.now = 1140;
         assert_eq!(control.alder_salt_shop(nessa, pantry, 20), None);
         control.s.clock.now = 1020;

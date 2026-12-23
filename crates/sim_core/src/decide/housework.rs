@@ -53,14 +53,24 @@ impl Sim {
         }
         // The day the island leaves to the resident: weekday mornings before
         // the shift, evenings after it, and free days from nine.
-        let (open, _) = self.workday(i);
-        let free = if self.free_day() {
+        let (open, shift) = self.workday(i);
+        let free_day = self.free_day();
+        let free = if free_day {
             minute >= 540
         } else {
             (minute >= 390 && minute + 60 < open)
                 || self.leisure_hour(i).is_some_and(|h| minute >= h)
         };
-        if !free || minute >= CHORE_END - 30 {
+        // A short shift can finish hours before the village's leisure time.
+        // Use that gap for the market trip while the counter is still open.
+        let after_shift = !free_day && minute >= open + shift && !self.on_shift(i);
+        let early_salt_trip = !free && after_shift && self.alder_salt_needed(i).is_some();
+        let carrying_salt_home = (free || after_shift)
+            && self.sill_pottage(i).is_some()
+            && data
+                .item_id("coarse-salt")
+                .is_some_and(|salt| self.carried_count(i, salt) > 0);
+        if (!free && !early_salt_trip && !carrying_salt_home) || minute >= CHORE_END - 30 {
             return None;
         }
         let up = self.upkeep(home);
@@ -70,6 +80,12 @@ impl Sim {
         let favorite = self.favorite_meal(i);
         let mut all: Vec<ChoreOffer> = vec![];
         for (k, c) in data.chores.iter().enumerate() {
+            if !(free
+                || c.kind == "shop" && early_salt_trip
+                || c.kind == "store" && carrying_salt_home)
+            {
+                continue;
+            }
             if c.assigned_only || minute < c.from || minute + c.minutes > c.until {
                 continue;
             }
@@ -226,10 +242,6 @@ impl Sim {
                     (home, None, 30 + 12 * lying as i32)
                 }
                 "store" => {
-                    let carrying_salt_home = self.sill_pottage(i).is_some()
-                        && data
-                            .item_id("coarse-salt")
-                            .is_some_and(|salt| self.carried_count(i, salt) > 0);
                     if (!at_home && !carrying_salt_home) || self.carried_stores(i).is_empty() {
                         continue;
                     }
@@ -293,7 +305,7 @@ impl Sim {
                     {
                         let walk = self.travel_minutes(i, a.room, room);
                         (room, None, 190 - walk as i32 / 2)
-                    } else {
+                    } else if free {
                         let list = self.shopping_list(i);
                         let Some(first) = list.iter().find(|wanted| {
                             !matches!(wanted, Wanted::Garment(_))
@@ -354,6 +366,8 @@ impl Sim {
                                 + if replacement { 70 } else { 0 }
                                 + if restock { 90 } else { 0 },
                         )
+                    } else {
+                        continue;
                     }
                 }
                 "borrow" => {
