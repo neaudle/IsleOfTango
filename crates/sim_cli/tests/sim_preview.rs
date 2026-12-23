@@ -2,7 +2,8 @@
 #[path = "../../sim_preview/src/roof_cutaway.rs"]
 mod roof_cutaway;
 
-use roof_cutaway::{at_covered_entrance, roof_hidden};
+use roof_cutaway::{at_covered_entrance, roof_hidden, same_building};
+use sim_core::{Sim, VILLAGE};
 
 #[test]
 fn co_op_cutaway_spans_the_covered_threshold() {
@@ -16,40 +17,39 @@ fn co_op_cutaway_spans_the_covered_threshold() {
 
 #[test]
 fn roof_owned_pieces_hide_in_the_active_cutaway_but_walls_stay() {
-    let upstairs = false;
-    let ground_floor_only = false;
-    let stack = true;
-    let fixture = false;
-    let show_roofs = true;
+    let sim = Sim::new(42, VILLAGE);
+    let data = &sim.state().data;
+    let selected = data
+        .rooms
+        .iter()
+        .position(|room| !room.outdoor && room.building != "outside")
+        .unwrap();
+    let other_building = data
+        .rooms
+        .iter()
+        .position(|room| {
+            !room.outdoor
+                && room.town == data.rooms[selected].town
+                && room.building != "outside"
+                && room.building != data.rooms[selected].building
+        })
+        .unwrap();
 
-    assert!(roof_hidden(
-        upstairs,
-        ground_floor_only,
-        stack,
-        show_roofs,
-        true,
-    ));
-    assert!(!roof_hidden(
-        upstairs,
-        ground_floor_only,
-        fixture,
-        show_roofs,
-        true,
-    ));
-    assert!(!roof_hidden(
-        upstairs,
-        ground_floor_only,
-        stack,
-        show_roofs,
-        false,
-    ));
-    assert!(roof_hidden(
-        upstairs,
-        ground_floor_only,
-        stack,
-        !show_roofs,
-        false,
-    ));
+    let hidden = |room, roof_owned, show_roofs, cutaway| {
+        roof_hidden(
+            false,
+            false,
+            roof_owned,
+            show_roofs,
+            same_building(data, cutaway, room),
+        )
+    };
+
+    assert!(hidden(selected, true, true, Some(selected)));
+    assert!(!hidden(selected, false, true, Some(selected)));
+    assert!(!hidden(other_building, true, true, Some(selected)));
+    assert!(!hidden(selected, true, true, None));
+    assert!(hidden(selected, true, false, None));
 }
 
 #[path = "../../sim_preview/src/speed_keys.rs"]
