@@ -4058,7 +4058,17 @@ fn animate(
     v: Res<View>,
     cast: Option<Res<cast::Scales>>,
     #[cfg(target_os = "macos")] mut sounds: Option<ResMut<soundscape::Actions>>,
-    mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
+    time: Res<Time>,
+    mut dragon_players: Query<&mut AnimationPlayer>,
+    mut people: Query<
+        (
+            &Figure,
+            &mut Transform,
+            &mut Visibility,
+            Option<&mut cast::dragon::Rig>,
+        ),
+        Without<Part>,
+    >,
     mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
     mut parts: Query<
         (&Part, &Transform, &mut Visibility, Has<HomeDoor>),
@@ -4141,7 +4151,7 @@ fn animate(
         step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run);
         walk.1.push(step);
     }
-    for (Figure(i), mut tr, mut vis) in &mut people {
+    for (Figure(i), mut tr, mut vis, dragon) in &mut people {
         let i = *i;
         let a = &feed.view.poses[i];
         let (p, heading, walking) = poses[i];
@@ -4199,7 +4209,11 @@ fn animate(
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a));
         let riding = road_rides::rider(&feed, i).map(|(_, _, seated)| seated);
+        let dragon_seat = dragon.is_some()
+            && !walking
+            && (settle.is_some() || activity::seat(&feed, i).is_some());
         let (pitch, h) = match a.act {
+            _ if dragon_seat => (0., 0.),
             _ if a.swim.is_some() && !walking => (1.1, 0.45),
             _ if walk.1[i].running => (0.26, walk.1[i].flight()),
             _ if a.exercise.is_some() => {
@@ -4222,6 +4236,7 @@ fn animate(
             }
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             Act::Eat if a.potluck_place.is_some() => (0.06, 0.),
+            Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
@@ -4256,12 +4271,12 @@ fn animate(
             ))
         };
         let cast_machine = p_.machine.is_some() && modelled.is_some();
-        let mut lift = if ferry || salvaging || cast_machine {
+        let mut lift = if ferry || salvaging || cast_machine || dragon.is_some() {
             0.
         } else {
             0.19
         } + h;
-        if let Some(settle) = settle.filter(|_| !relay) {
+        if let Some(settle) = settle.filter(|_| !relay && !dragon_seat) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             let seated_lift = furniture::CHAIR_CUSHION - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
@@ -4276,6 +4291,15 @@ fn animate(
         } else {
             0.
         };
+        let yaw = dragon.map_or(yaw, |mut rig| {
+            rig.pose(
+                &mut dragon_players,
+                yaw,
+                walking.then_some(walk.1[i].phase),
+                dragon_seat.then_some(settle.unwrap_or(1.)),
+                time.delta_secs(),
+            )
+        });
         tr.rotation =
             Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(bank);
     }

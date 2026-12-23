@@ -5,6 +5,8 @@
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
 //! and tail. A resident whose design has no file on disk, or who has no
 //! design, keeps the block figure from `figure.rs`.
+pub(crate) mod dragon;
+
 use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
 use bevy::gltf::GltfAssetLabel;
@@ -221,6 +223,11 @@ pub(crate) fn spawn(
         Paint::Slot(Slot::Ink) => dress.ink.clone(),
         Paint::Hex(c) => mat(*c),
     };
+    if let Some(key) = dragon::rigged_key(design.key).filter(|key| on_disk(key)) {
+        return dragon::spawn(
+            commands, server, base, id, design, scale, dress, key, &mut paint,
+        );
+    }
     let pieces: Vec<(&Piece, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>)> = design
         .parts
         .iter()

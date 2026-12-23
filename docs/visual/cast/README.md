@@ -250,9 +250,8 @@ knee, hock, shoulder and muzzle deform cleanly is unchecked.
 ## The skinned dragon (`dragon-rigged.glb`)
 
 `cast/dragon-rigged.glb` is the first skinned cast model: Gus Roy's
-long-tailed `dragon` body as one mesh with a skeleton and three clips. It is
-**not wired into the game yet**. The Game job that requested it owns the
-loading code and the in-game check. Rebuild it with
+long-tailed `dragon` body as one mesh with a skeleton and three clips. Preview uses its Walk, Turn and Sit clips for organic dragons with the long tail.
+Rebuild it with
 `blender -b --factory-startup --python scripts/blender-dragon-rigged.py --
 --glb crates/sim_preview/assets/models/tango/cast/dragon-rigged.glb [--renders DIR]`.
 
@@ -298,9 +297,8 @@ loading code and the in-game check. Rebuild it with
 ## The skinned swept-tail dragon (`dragon-swept-rigged.glb`)
 
 `cast/dragon-swept-rigged.glb` is Kai Oka's `dragon-swept` body on the
-same skeleton and clips as `dragon-rigged.glb`. It is **not wired into the
-game yet**; the Game job that requested it owns loading and the in-game
-check. Rebuild it with
+same skeleton and clips as `dragon-rigged.glb`. Preview uses the same clip
+driver and attachment sockets for both models. Rebuild it with
 `blender -b --factory-startup --python scripts/blender-dragon-rigged.py --
 --variant swept --glb crates/sim_preview/assets/models/tango/cast/dragon-swept-rigged.glb [--renders DIR]`.
 The default variant still rebuilds `dragon-rigged.glb` byte for byte.
