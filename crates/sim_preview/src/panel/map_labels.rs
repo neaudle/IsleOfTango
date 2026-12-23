@@ -32,7 +32,7 @@ impl Labels {
 pub(super) fn settlements(
     painter: &egui::Painter,
     feed: &Feed,
-    project: impl Fn(Vec3) -> Option<Pos2>,
+    project: &impl Fn(Vec3) -> Option<Pos2>,
     click: Option<Pos2>,
     labels: &mut Labels,
 ) -> Option<usize> {

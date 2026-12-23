@@ -1601,7 +1601,7 @@ pub fn panel(
     let mut map_labels = map_labels::Labels::default();
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
-        map_labels::settlements(&painter, &feed, project, click, &mut map_labels)
+        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels)
     } else {
         None
     };
