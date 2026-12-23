@@ -1,8 +1,19 @@
-use crate::{Feed, scene::color, terrain};
-use bevy::{light::NotShadowCaster, prelude::*};
+use crate::{
+    Feed, figure,
+    scene::{Figure, color},
+    terrain,
+};
+use bevy::{
+    camera::visibility::NoFrustumCulling,
+    gltf::{GltfAssetLabel, GltfMaterialName},
+    light::NotShadowCaster,
+    prelude::*,
+    scene::SceneInstanceReady,
+};
 use sim_core::thermal::SPRINGS_ROOM;
 
-const RADIUS: f32 = 6.;
+const CLIPS: &str = "models/tango/hot_springs/soak_clips.glb";
+const WATERLINE: f32 = 0.7;
 const POOL_OFFSET: f32 = 10.;
 
 fn bank(feed: &Feed, room: usize) -> Vec3 {
@@ -16,7 +27,7 @@ fn bank(feed: &Feed, room: usize) -> Vec3 {
 
 fn pool(feed: &Feed, room: usize) -> Vec3 {
     let at = bank(feed, room) + Vec3::X * POOL_OFFSET;
-    at.with_y(terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32 + 0.7)
+    at.with_y(terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32 + WATERLINE)
 }
 
 #[derive(Component)]
@@ -33,73 +44,11 @@ pub fn build(
         return;
     };
     let centre = pool(&feed, room);
-    let approach = bank(&feed, room);
-    let stone = materials.add(color(0x55554e));
-    let gravel = materials.add(color(0x9a8972));
-    let water = materials.add(StandardMaterial {
-        base_color: color(0x478980),
-        perceptual_roughness: 0.24,
-        ..default()
-    });
-    // Carry the spill on the side opposite the footpath.
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(1.4, 0.12, 0.8))),
-        MeshMaterial3d(water.clone()),
-        Transform::from_translation(centre + Vec3::new(6.25, -0.14, 0.))
-            .with_rotation(Quat::from_rotation_z(-0.28)),
+        SceneRoot(server.load("models/tango/hot_springs/pools.glb#Scene0")),
+        Transform::from_translation(centre - Vec3::Y * WATERLINE),
     ));
     let rock = meshes.add(Sphere::new(1.).mesh().ico(1).unwrap());
-    for (at, radius, count) in [
-        (centre, RADIUS, 24),
-        (centre + Vec3::new(8., -0.35, 0.), 2.7, 12),
-    ] {
-        commands.spawn((
-            Mesh3d(meshes.add(Cylinder::new(radius, 0.15))),
-            MeshMaterial3d(water.clone()),
-            Transform::from_translation(at),
-        ));
-        for i in 0..count {
-            let angle = i as f32 * std::f32::consts::TAU / count as f32;
-            let p = at + Vec3::new(angle.cos(), 0., angle.sin()) * radius;
-            let ground = terrain::surface(&feed.ground, p.x.into(), p.z.into()) as f32;
-            let bottom = ground.min(p.y) - 0.3;
-            if count == 24 && i == 12 {
-                continue;
-            }
-            let spill = (count == 24 && i == 0) || (count == 12 && (i == 0 || i == 6));
-            let top = p.y
-                + if spill {
-                    0.
-                } else {
-                    0.35 + 0.12 * (i % 3) as f32
-                };
-            commands.spawn((
-                Mesh3d(rock.clone()),
-                MeshMaterial3d(stone.clone()),
-                Transform::from_xyz(p.x, (top + bottom) * 0.5, p.z)
-                    .with_rotation(Quat::from_rotation_y(-angle))
-                    .with_scale(Vec3::new(1.05, (top - bottom) * 0.65, 1.)),
-            ));
-        }
-    }
-    for i in 0..5 {
-        let at = approach + Vec3::X * i as f32;
-        let y = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
-        commands.spawn((
-            Mesh3d(meshes.add(Cuboid::new(1.15, 0.22, 1.8))),
-            MeshMaterial3d(gravel.clone()),
-            Transform::from_translation(at.with_y(y + 0.04)),
-        ));
-    }
-    let seat = approach + Vec3::Z * 2.;
-    commands.spawn((
-        SceneRoot(server.load("models/tango/stool.glb#Scene0")),
-        Transform::from_translation(seat.with_y(terrain::surface(
-            &feed.ground,
-            seat.x.into(),
-            seat.z.into(),
-        ) as f32)),
-    ));
     let mist = materials.add(StandardMaterial {
         base_color: Color::srgba(0.87, 0.94, 0.91, 0.13),
         alpha_mode: AlphaMode::Blend,
@@ -137,31 +86,219 @@ pub fn steam(
     }
 }
 
-pub fn pose(feed: &Feed, i: usize, progress: f32) -> (Vec3, Option<f64>, bool) {
-    let room = feed.view.poses[i].room;
-    let at = pool(feed, room);
+// Keep the first and last stretch between the trail node and the authored
+// dry flagstone on the normal walking rig.
+const APPROACH: f32 = 0.025;
+const TRANSITION: f32 = 0.16;
+const FLAGSTONE: Vec3 = Vec3::new(-8.85, 0.07, 0.);
+const LEDGE: Vec3 = Vec3::new(-3.45, -0.2, 0.);
+
+fn seat_offset(feed: &Feed, i: usize) -> f32 {
+    let action = &feed.view.poses[i];
     let slot = feed
         .view
         .poses
         .iter()
-        .take(i)
-        .filter(|p| p.room == room && p.springs_soak)
+        .enumerate()
+        .filter(|&(j, p)| {
+            p.room == action.room && p.springs_soak && (p.start, j) < (action.start, i)
+        })
         .count();
-    let spot = at + Vec3::new(-3., -0.85, (slot as f32 - 1.5) * 0.85);
-    let fraction = (progress.min(1. - progress) / 0.16).clamp(0., 1.);
-    let entry = bank(feed, room) + Vec3::X * 4.;
-    let point = if fraction < 0.5 {
-        bank(feed, room).lerp(entry, fraction * 2.)
+    (slot as f32 - 1.5) * 0.85
+}
+
+fn pool_origin(feed: &Feed, room: usize) -> Vec3 {
+    pool(feed, room) - Vec3::Y * WATERLINE
+}
+
+pub fn pose(feed: &Feed, i: usize, progress: f32) -> (Vec3, Option<f64>, bool) {
+    let room = feed.view.poses[i].room;
+    let origin = pool_origin(feed, room);
+    let distance = progress.min(1. - progress);
+    let flagstone = origin + FLAGSTONE;
+    let point = if distance < APPROACH {
+        bank(feed, room).lerp(flagstone, distance / APPROACH)
     } else {
-        entry.lerp(spot, fraction * 2. - 1.)
+        let t = ((distance - APPROACH) / (TRANSITION - APPROACH)).min(1.);
+        flagstone.lerp(origin + LEDGE + Vec3::Z * seat_offset(feed, i), t)
     };
-    (
-        point,
-        Some(if progress < 0.84 {
-            0.
+    let heading = if progress < 0.5 {
+        0.
+    } else {
+        std::f64::consts::PI
+    };
+    (point, Some(heading), distance < TRANSITION)
+}
+
+#[derive(Component, Default)]
+pub struct Soaker {
+    resident: usize,
+    slot: usize,
+    animation: Option<(Entity, [AnimationNodeIndex; 3])>,
+}
+
+fn spawn(
+    commands: &mut Commands,
+    server: &AssetServer,
+    feed: &Feed,
+    i: usize,
+    kind: figure::FigureKind,
+    body: &'static str,
+    slot: usize,
+) {
+    let clips: [Handle<AnimationClip>; 3] =
+        [0, 1, 2].map(|index| server.load(GltfAssetLabel::Animation(index).from_asset(CLIPS)));
+    let person = &feed.data.people[i];
+    let tones = figure::model(kind);
+    let wardrobe = [
+        ("coat", crate::style::COATS[i % crate::style::COATS.len()]),
+        ("cloth", figure::CLOTH),
+        ("body", tones.body_tone(person.body_tone_source())),
+        ("pale", tones.pale),
+        ("ink", 0x191619),
+    ];
+    let armature = format!("soak-{body}");
+    commands
+        .spawn((
+            Soaker {
+                resident: i,
+                slot,
+                animation: None,
+            },
+            SceneRoot(server.load(GltfAssetLabel::Scene(0).from_asset(CLIPS))),
+            Visibility::Hidden,
+            Transform::IDENTITY,
+        ))
+        .observe(
+            move |ready: On<SceneInstanceReady>,
+                  mut commands: Commands,
+                  children: Query<&Children>,
+                  nodes: Query<(&Name, Has<AnimationPlayer>)>,
+                  meshes: Query<Option<&GltfMaterialName>, With<Mesh3d>>,
+                  mut materials: ResMut<Assets<StandardMaterial>>,
+                  mut graphs: ResMut<Assets<AnimationGraph>>,
+                  mut rigs: Query<&mut Soaker>| {
+                let Ok(mut rig) = rigs.get_mut(ready.entity) else {
+                    return;
+                };
+                for entity in children.iter_descendants(ready.entity) {
+                    let Ok((name, true)) = nodes.get(entity) else {
+                        continue;
+                    };
+                    if name.as_str() != armature {
+                        commands.entity(entity).insert(Visibility::Hidden);
+                        continue;
+                    }
+                    let (graph, indices) = AnimationGraph::from_clips(clips.clone());
+                    rig.animation = Some((entity, [indices[0], indices[1], indices[2]]));
+                    commands
+                        .entity(entity)
+                        .insert(AnimationGraphHandle(graphs.add(graph)));
+                    for child in children.iter_descendants(entity) {
+                        if let Ok(material) = meshes.get(child) {
+                            let mut child = commands.entity(child);
+                            child.insert(NoFrustumCulling);
+                            if let Some((_, slot)) =
+                                material.and_then(|name| name.0.split_once("/slot:"))
+                                && let Some(&(_, tint)) =
+                                    wardrobe.iter().find(|&&(key, _)| key == slot)
+                            {
+                                child.insert(MeshMaterial3d(materials.add(color(tint))));
+                            }
+                        }
+                    }
+                }
+            },
+        );
+}
+
+pub fn update(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    server: Res<AssetServer>,
+    mut figures: Query<(&Figure, &mut Visibility), Without<Soaker>>,
+    mut rigs: Query<(Entity, &Soaker, &mut Visibility, &mut Transform)>,
+    mut players: Query<&mut AnimationPlayer>,
+) {
+    use figure::FigureKind::*;
+    // Keep a visitor on the same ledge spot when another resident leaves.
+    // The simulation decides who can visit. These slots only space the rigs.
+    let mut occupied = [false; 4];
+    for (entity, rig, mut visibility, _) in &mut rigs {
+        *visibility = Visibility::Hidden;
+        if !feed
+            .view
+            .poses
+            .get(rig.resident)
+            .is_some_and(|pose| pose.springs_soak)
+        {
+            commands.entity(entity).despawn();
         } else {
-            std::f64::consts::PI
-        }),
-        fraction < 1.,
-    )
+            occupied[rig.slot] = true;
+        }
+    }
+    for (Figure(i), mut figure_visibility) in &mut figures {
+        let i = *i;
+        let pose = &feed.view.poses[i];
+        if !pose.springs_soak || *figure_visibility == Visibility::Hidden {
+            continue;
+        }
+        let kind = figure::resident_kind(&feed.data, &feed.data.people[i]);
+        let body = match kind {
+            Human => "human",
+            Wolf => "wolf",
+            Fox => "fox",
+            Lynx => "lynx",
+            Bear => "bear",
+            Otter => "otter",
+            Seal => "seal",
+            _ => continue,
+        };
+        let Some((_, rig, mut visibility, mut transform)) =
+            rigs.iter_mut().find(|(_, rig, _, _)| rig.resident == i)
+        else {
+            if let Some(slot) = occupied.iter().position(|taken| !taken) {
+                occupied[slot] = true;
+                spawn(&mut commands, &server, &feed, i, kind, body, slot);
+            }
+            continue;
+        };
+        let progress = crate::progress(&feed.view, pose) as f32;
+        if !(APPROACH..=1. - APPROACH).contains(&progress) {
+            continue;
+        }
+        let Some((entity, clips)) = rig.animation else {
+            continue;
+        };
+        let Ok(mut player) = players.get_mut(entity) else {
+            continue;
+        };
+
+        // Frame ranges are the per-body clip lengths and slot-shift windows
+        // in the shipped GLB. Shorter tracks hold at the end of the shared clip.
+        let long_legs = matches!(kind, Human | Wolf);
+        let (clip, seconds, shift) = if progress < TRANSITION {
+            let t = (progress - APPROACH) / (TRANSITION - APPROACH);
+            let frame = t * if long_legs { 314. } else { 440. };
+            let shift_start = if long_legs { 214. } else { 340. };
+            (0, frame / 30., (frame - shift_start) / 80.)
+        } else if progress >= 1. - TRANSITION {
+            let t = (progress - (1. - TRANSITION)) / (TRANSITION - APPROACH);
+            let frame = t * if long_legs { 308. } else { 448. };
+            (2, frame / 30., (66. - frame) / 56.)
+        } else {
+            let elapsed = (feed.view.visual_time() - pose.start as f64) as f32;
+            (1, (elapsed * 2.).rem_euclid(8.), 1.)
+        };
+        let shift = shift.clamp(0., 1.);
+        let shift = shift * shift * (3. - 2. * shift);
+        transform.translation =
+            pool_origin(&feed, pose.room) + Vec3::Z * (rig.slot as f32 - 1.5) * 0.85 * shift;
+        if !player.is_playing_animation(clips[clip]) {
+            player.stop_all().start(clips[clip]).pause();
+        }
+        player.play(clips[clip]).set_seek_time(seconds);
+        *visibility = Visibility::Inherited;
+        *figure_visibility = Visibility::Hidden;
+    }
 }

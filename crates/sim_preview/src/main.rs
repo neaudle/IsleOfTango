@@ -1312,6 +1312,7 @@ fn main() {
                 (
                     spawn_residents.after(control),
                     animate,
+                    hot_springs::update,
                     boat::update,
                     boat::crew::update,
                     ferry::update,
