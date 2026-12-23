@@ -338,6 +338,64 @@ The default variant still rebuilds `dragon-rigged.glb` byte for byte.
   report no IK gap, no stance slip, no vertex below the floor in any clip
   and a 0.56 m seat.
 
+## The boat-shed skiff crew (`kittiwake-skiff-work.glb`)
+
+`cast/kittiwake-skiff-work.glb` is the work rig for the Kittiwake boat
+shed crew at the skiff and landing: a human, an engineered lynx and an
+engineered fox (Dag Fell, Pell Fell and Hollis Bree), each with its own
+groundfish net and catch basket, all playing the same three clips. Rebuild
+and re-check it with
+`blender -b --factory-startup --python scripts/blender-skiff-crew.py --
+--glb crates/sim_preview/assets/models/tango/cast/kittiwake-skiff-work.glb [--renders DIR]`
+and `... -- --check crates/sim_preview/assets/models/tango/cast/kittiwake-skiff-work.glb`.
+It is not wired into Preview yet; the Game job that requested it owns that.
+
+- **Source.** Nothing new was modelled. The bodies are the shipped
+  `human()`, `lynx()` and `fox()` builders in `scripts/blender-cast.py`
+  (1132, 1068 and 1392 triangles); the props are the meshes of
+  `tools/groundfish_net.glb` (180) and `tools/fish_basket.glb` (132),
+  re-centred on their bounding boxes. The crew were fitted against
+  `skiff.glb`, which is not in the export because the game already draws
+  it. Original; nothing imported, generated, scanned or textured.
+- **Space and scale.** Metres, +Y up, facing +Z, feet on y = 0, base cast
+  scale (human 1.82 m, lynx 1.92 m to the ear tips, fox 1.82 m). There are
+  three top-level armatures, `crew-human`, `crew-lynx` and `crew-fox`. Each
+  one's origin is its work station on the landing astern of the skiff,
+  facing the bow over the transom. To place a crew, put its node at the
+  `station_in_skiff` extra in `skiff.glb`'s own frame: (0, 0, -2.80) for
+  the human, -2.82 for the lynx and -2.92 for the fox (it stands further
+  back so its chest clears the transom cap when it leans in), with no yaw
+  and the skiff's floor as the crew's floor.
+- **Skeleton.** The cast bones (22 human, 28 lynx with tail, 30 fox with
+  tail and hocks) plus `grip.L`/`grip.R` at the palms and two prop bones,
+  `prop.net` and `prop.basket`, with the prop meshes parented to them.
+  One clip therefore moves body and props together. Feet and hands were
+  solved with IK during the build; only the resulting bone transforms are
+  exported. Each vertex has at most four weights. The wardrobe slots
+  follow the cast convention (`<kind>/slot:*` then `hex:` colours, in the
+  body mesh's `paint` extra).
+- **NetLoad** (122 frames, 30 fps, one-shot). Turn to the net lying by the
+  `.L` hip, squat and take it by its float edge, turn back, swing it over
+  the transom (frames 32 to 84 held) and let it drop onto the stern
+  sheets, then straighten and breathe.
+- **NetHaul** (136 frames, one-shot). Lean over the transom, take the net
+  by its near edge, draw it aft in two pulls, heave it over the cap
+  (frames 18 to 108 held), turn and set it down by the `.L` hip.
+- **CatchBasketLift** (122 frames, one-shot). Lean in, take both rope
+  handles, lift the basket clear of the cap, step back with it at the
+  belly, turn and set it down by the `.R` hip (frames 20 to 94 held).
+- **Prop rest spots.** In every clip, the prop that isn't in use stays
+  still on the landing (net by the `.L` hip, basket by the `.R` hip). The
+  game can therefore hide whichever prop the scene doesn't need, or show a
+  clip's first or last frame as an idle pose.
+- **Checked** by re-importing the GLB into an empty Blender with `skiff.glb`
+  placed under each crew from its extra. While each hold lasts, both
+  `grip` sockets stay within 0.035 to 0.049 m of the held prop's surface
+  (this is palm thickness). No body vertex goes more than 0.04 m into the
+  hull; the deepest are hands and forearms resting on the transom cap. No
+  vertex goes below the floor. The build's own checks show zero IK gap at
+  hands and feet.
+
 ## Path to animation
 
 Keep the rigid parts until a skinned figure is worth its cost; the same
