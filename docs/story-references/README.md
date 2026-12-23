@@ -7,6 +7,7 @@ Short fiction about ordinary residents and the things that happen when their pla
 | 001 | [The last delivery](stories/001-the-last-delivery.md) | [An ordinary errand becomes a story](guides/001-the-last-delivery.md) |
 | 002 | [The inconvenience of kindness](stories/002-the-inconvenience-of-kindness.md) | [When a relationship changes the work](guides/002-the-inconvenience-of-kindness.md) |
 | 003 | [A perfectly ordinary parent](stories/003-a-perfectly-ordinary-parent.md) (canon) | [School projects and family routines](guides/003-a-perfectly-ordinary-parent.md) |
+| 004 | [Somewhere to Go](stories/004-somewhere-to-go.md) (canon) | *Terminal Tango*, day four |
 
 ## Writing a living island
 
