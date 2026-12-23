@@ -344,6 +344,29 @@ fn tango_models_stone_chisel() {
     assert!(!glb.metallic.is_empty() && glb.metallic.iter().all(|&m| m == 0.));
 }
 
+/// The open comic held at the home table, scripts/blender-open-comic.py. Its
+/// origin is the middle of the spread, as the `OpenComic` placeholder in
+/// activity.rs, so `check` (bottom-centre origin) does not apply: it must keep
+/// the placeholder's 0.96 x 0.57 footprint and stay inside its height range,
+/// so `implement_transform` still centres it between the paws.
+#[test]
+fn tango_models_open_comic() {
+    let glb = read("props/open_comic.glb");
+    assert!(
+        glb.triangles > 0 && glb.triangles <= 400,
+        "{} triangles",
+        glb.triangles
+    );
+    for (i, want) in [(0, 0.96), (2, 0.57)] {
+        let span = glb.max[i] - glb.min[i];
+        assert!((span - want).abs() <= 0.005, "axis {i} spans {span}");
+        let mid = (glb.min[i] + glb.max[i]) / 2.;
+        assert!(mid.abs() <= 0.002, "axis {i} centred on {mid}");
+    }
+    assert!(glb.min[1] >= -0.075 && glb.max[1] <= 0.04, "lies flat");
+    assert!(!glb.metallic.is_empty() && glb.metallic.iter().all(|&m| m == 0.));
+}
+
 #[test]
 fn tango_models_keepsakes() {
     check_within(KEEPSAKES, 150);
