@@ -1,36 +1,28 @@
 ## The inconvenience of kindness
 
-Mrs. Takahashi was in the bath when the first of the men came to rebuild her greenhouse.
+On the Monday after the big December gale Mrs. Takahashi went down to the bottom of the garden in her slippers and discovered that from the step of the potting shed you could see the sea.
 
-She heard the gate go, followed by a certain amount of subdued conversation under the bathroom window and the unmistakable sound of somebody tipping a load of gravel onto the spot where, in a few months' time, her snowdrops would be coming up.
+She went back for her boots and a cup of tea.
 
-She lay quite still in the hot water, hoping there might be some way out of this that would allow her to finish washing her hair.
+It was a particularly lovely color that morning, a pale milky green close in where the seas had been breaking all night over the sand, and further out a deep, clear blue. There was still enough wind coming over the hill to take the tops off the waves and blow them a good way back out to sea.
 
-Then she heard her son say, “Right the way down to the wall, I should think,” and got out.
+She sat on the step with the hot cup between her knees, enjoying the view. It had been forty-one years since she'd seen it from here and she'd forgotten altogether about the little island with the hole through it.
 
-By the time she'd found her slippers and got downstairs there were five of them in the garden, all very dear to her, with a little yellow excavator between them.
-
-“Oh, boys,” she said.
-
-They were so pleased with themselves.
+Between her and the garden wall lay the remains of her husband's greenhouse.
 
 ***
 
-For the first winter of her widowhood Mrs. Takahashi had made a few modest plans.
+By eleven she'd got most of the good glass out and stacked it against the shed. There was a surprising amount of it. Her husband had built the place one summer when they were putting new windows in the school, and for years afterwards, on particularly damp mornings, a large, beautifully executed portrait of the old headmaster eating a child would come up in the condensation over the tomatoes.
 
-She was going to have the big bed turned round so that she could see the sea when she woke up. She was going to let the white hairs come in at her temples and see how far back they went. And as soon as she could bear to go down to the bottom of the garden with a pair of shears she was going to cut the grapevine off at the root and have the greenhouse taken away.
+She found that pane whole, too. She knew it by the crescent missing from one corner.
 
-In the event the wind had done most of the work for her one Sunday night in December.
+It was when she came to the grapevine that she had to sit down.
 
-She'd woken to a sound like a great many people applauding, and in the morning there it all lay, right across the path, with the long white roots of the vine standing up out of the earth and a good deal of the old school glass, which her husband had been so delighted to get for nothing, in very small pieces among the cabbages.
+He'd cut up an old shirt for ties the year the weight of the fruit began to bring the wires down. In the shelter of the eaves, where the rain couldn't get at them, the strips of cotton had kept a surprisingly good color. She knew the blue at once. There was a photograph upstairs of the two of them on a hired bicycle in a seaside town in Hokkaido, his back bent over the handlebars and herself sitting sideways on the carrier with a parcel of hot sweet potatoes in her lap.
 
-She'd managed rather well until she came across his shirt.
+She got one of the knots undone. There was the little white button that used to do up the point of his collar.
 
-There was very little of it left. He'd cut it up for ties one summer when the weight of the fruit began to bring the wires down, and in the shelter of the eaves, where the rain couldn't get at them, the strips of cotton had kept a surprisingly good color. She knew the blue at once. There was a photograph upstairs of the two of them on a hired bicycle in a seaside town in Hokkaido, his back bent over the handlebars and herself sitting sideways on the carrier with a parcel of hot sweet potatoes in her lap.
-
-She sat down rather abruptly on an upturned bucket.
-
-It was an awkward place to have a good cry. The people coming down the northern road could see right in over the wall, and almost immediately a considerable piece of municipal machinery drew up alongside.
+It was a very awkward place to have a good cry. Everybody coming down the northern road could see right in over the wall, and almost immediately a considerable piece of municipal machinery drew up alongside.
 
 “Mrs. Takahashi?”
 
@@ -38,7 +30,7 @@ She got a hand up, hoping to convey that she was quite all right and it could go
 
 “Would you like me to stay here a little while?”
 
-She'd been about to say no when a truck went by in the other direction. Through the gap between the grader's enormous wheels she could see the driver's boots and the bottom of his door.
+She'd been about to say no when a truck went by in the other direction. Through the gap between the grader's enormous wheels she could see the lower half of a door with the name of the bakery on it.
 
 He couldn't see her at all.
 
@@ -46,206 +38,212 @@ He couldn't see her at all.
 
 ***
 
-By Tuesday the two of them had worked out a very agreeable arrangement.
+She'd known the road grader for years, in the way that you knew somebody who went past your house twice a day at a speed that allowed for a fairly civil exchange about the weather. It was called G-12. There was a little yellow scar on the gatepost from an encounter in its youth with the back end of her husband's truck.
 
-The grader would pull off the road onto the wide gravel apron where they used to sell tomatoes in the summer. She'd get a chair out of the shed and sit on the garden side of the low wall, and it would bring the end of its blade round over the stones for her to put her tea on.
+It stood very obligingly between her and the road while she had her cry and for some time afterwards, while she sat on an upturned bucket blowing her nose and picking little bits of putty out of the fur on her wrists.
 
-She'd known it by sight for years. In fact there was a little yellow scar on the gatepost from an encounter in its youth with the back end of her husband's truck. It was called G-12, and it knew an astonishing amount about what went on in the first eighteen inches or so beneath her feet.
+Presently it said, “Would you mind telling me what you're looking at?”
 
-At present they were discussing worms.
+She'd been staring for some minutes at the ground between its front wheels.
 
-“Even down there in the clay?” she asked.
+“Is something leaking?” it asked.
 
-“Particularly in the clay. Would you like to see?”
+“Oh, no, love. I was wondering how on earth you got that in there.”
 
-It had a quantity of very good pictures taken during the laying of a water main. She fetched her reading glasses.
+Halfway up the inside of the near tire, wedged in a deep fold of the tread, was a beautiful little pink scallop shell.
 
-In the course of the afternoon they got through most of the excavations of the previous summer, a small pot of tea and the better part of a packet of ginger biscuits. Once, while she was indoors getting a blanket, she saw the superintendent of public works draw up behind G-12, look down into the garden and drive away again.
+“Is it still in one piece?” G-12 asked.
 
-“Are you supposed to be somewhere?” she asked when she came out.
+She bent down to have a look. “Yes, there's even a little bit of the other half hanging on.”
 
-“Yes,” said G-12.
+“Would you have a look on the other side, please? There ought to be quite a long white one, pointed at both ends.”
 
-“Will you get into trouble?”
+She went round the front of the grader. There it was.
 
-“I expect so.”
+“How lovely. Where have you been?”
 
-She tucked the blanket in round her legs. It had been a long time since she'd been in the company of somebody playing truant. She'd forgotten how pleasant it was.
+“Up by the reservoir.”
 
-“Shall we have a look at the ones from under the tennis court?”
+“That's a hell of a long way above the beach.”
 
-***
+“Yes,” said G-12, with considerable satisfaction. “Would you like to see what else I found?”
 
-That evening, while she was making her supper, her son called to see how she was doing. She told him about the greenhouse coming down and about the shirt, which she hadn't intended to mention, and had to put the phone on the counter for a minute while she blew her nose.
-
-When she came back he was still there, very quiet, with his chin on his hand.
-
-“Do you remember that summer we got so many grapes we tried to make wine?” he asked.
-
-“Your father drank every bottle of it.”
-
-“I know. I helped him.”
-
-“You were fourteen!”
-
-“Well, I didn't help him very much.”
-
-He had his father's hands. She liked to watch him doing things when they talked, seasoning a pan or tying up a parcel, the broad, capable fingers making such delicate adjustments. Tonight he was turning a little brass nut over and over on the end of a bolt.
-
-“Don't worry about the mess, Mum,” he said. “I'll get the boys together and we'll come out Saturday.”
-
-She'd been very grateful.
-
-It hadn't occurred to her to ask what they were bringing.
+She went indoors for her reading glasses.
 
 ***
 
-On Saturday, standing in the midst of all that washed gravel with the shampoo still in her hair, she'd let them put the footings in.
+The pictures went back to the beginning of the month, when the grader had first gone up to widen the road around the reservoir. In the cut on the uphill side, under a considerable depth of black earth and a thin, perfectly even layer of yellow ash, was a bank of seashells.
 
-They'd had the timber cut to length at the yard and the new glass was coming over on Monday, the proper stuff this time. Her youngest grandson, home for a fortnight from his first job on the mainland, had spent two evenings making a pair of handsome little ventilators that would open all by themselves when it got hot.
+In places they were packed so closely together that you could have put your hand in up to the wrist and scarcely touched earth. There were great fluted fans the color of old teeth and tiny coiled things like the curls of butter they used to give you on the passenger boats. In one picture a pair of mussel shells lay open side by side, the insides still a lovely violet.
 
-He'd set one up on the kitchen table and held her hair dryer up to it until the little arm extended and the window came open, slowly and sweetly, of its own accord.
+“Go back a bit,” Mrs. Takahashi said.
 
-Now it was Sunday. The men had gone home, the excavator was parked neatly up against the shed, and G-12 had come round to ask if she'd like to go for a walk.
+The picture on her phone went back a bit.
 
-“How fast do you walk?” she asked.
+“A bit more. There. What's that one with the little holes all along the edge?”
 
-“How fast do you?”
+“I was hoping you'd know.”
 
-They went up the northern road together, Mrs. Takahashi on the narrow strip of grass at the edge and G-12 with its outside wheels just touching the white line. When a car came they drew in at the next passing place and had a look at whatever there was to see in the ditch.
+They looked it up.
 
-The hills had had a little snow in the night. Where the wind came down between them it lifted the loose stuff off the tops and carried it out over the dark earth in long streaming veils. She was glad she'd put on her good boots.
+By the time they'd got a name for it she'd fetched a chair out of the shed and made another pot of tea. G-12 had swung the end of its blade round over the wall for her to put her cup on.
 
-“How did you get on with Mr. Halonen?” she asked.
+There were several hundred pictures. She began to get a feel for the ones G-12 was particularly pleased with. It would give her a good long look at one and then, just as she was about to say something, up would come another of exactly the same shell, wet.
 
-“I had to do the road in the dark on Wednesday morning. He came out at five with a lamp to show me where the edge had gone soft.”
+“How do you get them so clean?” she asked.
 
-“Does he often do that?”
+“I carry a little water for washing the cameras.”
 
-“No. Usually the plow would go ahead of me.”
+“And how do you get the water on the shell?”
 
-She remembered the old snowplow. It had a great orange flag on a length of whippy cane so you could tell where it was in a drift. In bad weather she'd see the flag coming along above the wall, wagging furiously, a good minute before anything else appeared.
+There was a pause.
 
-“Where's it got to?”
+“I have to get quite close.”
 
-“It's retired. It's gone to live at the airfield on the other island.”
+She took her glasses off to look at the great long yellow frame, the high cab with its windows full of sky and, down among the complicated works behind the blade, a little bright eye on the end of a jointed arm.
 
-“Oh, that's a nice spot. Does it like it there?”
+“Is that how you got the dent in the front of your nose?”
 
-“Very much. They've given it a little job keeping the birds off the grass.”
+“Yes.”
 
-There was a steep bit here. She put a hand on the step below the cab and let herself be helped up it.
-
-“We shared a shed for seventeen years,” G-12 said. “I used to know what sort of day it had had by how far it came in before it put the brake on.”
-
-She smiled. “Did you ever get it wrong?”
-
-“Yes. Once it went straight through the back wall.”
-
-She had to stop for a bit at the top.
-
-When she had her breath back she asked, “Do you talk much?”
-
-“Every evening at six.”
-
-“That's good.”
-
-“We've run out of things to say.”
-
-A little way below them a pair of ravens were taking turns sliding down a patch of snow on their backs. One would go tumbling off the lip at the bottom, open its wings and come sailing back up the slope just in time to see the other one go over.
-
-“Sometimes,” G-12 said, “at about a quarter to six I begin to wish it were over.”
-
-Mrs. Takahashi watched the birds.
-
-“I'm having a new greenhouse put in,” she said.
-
-“Yes. I saw.”
-
-“I'd rather have all my teeth out.”
+She laughed so hard she had to put her cup down. The blade came up a little to meet her hand.
 
 ***
 
-On Monday morning she rang her son before he left for work.
+It was nearly three when G-12 left. It still had the better part of a mile of road to do before the first hard frost that evening, and from her kitchen window, well after dark, she could see its lights going slowly backwards and forwards high up on the hill.
 
-It was a thoroughly disagreeable conversation. He'd taken a day off, the glass had already been paid for and he'd had a hell of a time getting hold of the excavator. Why on earth hadn't she said something on Saturday?
+She'd meant to ask it to come again.
 
-“Because I was so pleased to see you all,” she said, and to her great annoyance began to cry again.
+On Tuesday morning, however, there it was at the gate with a piece of paper tucked under a wiper.
 
-He was quiet for a while.
+“I've been thinking about your greenhouse,” it said.
 
-“Do you want me to come out?”
+It had drawn her a very nice set of plans.
 
-“Yes, please.”
+She spread them out on the garden wall, weighting the corners with stones. There was the little step down into the house, and the long bench at just the right height for her to work at standing up. It had even got the slight irregularity in the back wall where her husband had gone round a particularly fine clump of rhubarb.
 
-“All right. It'll have to be after supper.”
+“You've got a good memory,” she said.
 
-He came alone. She'd got the photograph down to show him, and he sat at the kitchen table for a long time looking at the two young people on the bicycle.
+“I had a good view.”
 
-“Who's taking the picture?”
+It reckoned they could put it back up for very little money. There was timber left over from the work at the reservoir, and on the way up the hill yesterday it had stopped at the workshop and arranged to borrow a trailer on Sunday. With the two of them working together they could have the frame up in a day.
 
-“A policeman. He stopped us to make me get off the back.”
+“And I've been wondering about the windows,” it said. “Do you still have to come home to open them when the sun comes out?”
 
-“That's a lovely shirt Dad's got on.”
+She looked up from the drawing.
 
-“Yes,” she said. “It was mine.”
+“How did you know about that?”
 
-They spent the evening going through the little paper envelopes the photographs had come in. There were whole holidays in there she'd forgotten about, and a quite extraordinary number of pictures of a cat they'd had for six months in the early days of their marriage.
+“I used to see you running.”
 
-About ten, as he was getting his coat on, her son asked what she wanted to do with the bottom of the garden.
+Oh, those bloody windows.
 
-“I want to be able to go away in August,” she said.
+In August, when the days were long and the tomatoes were coming ripe, she'd go down to the beach after breakfast with a towel and a book and her bathing things rolled up inside her hat. And just about the time she'd got up the courage to go in up to her waist, the sun would come out from behind the hill and she'd have to get dressed and run all the way home to let the heat out of the greenhouse.
 
-He looked at her.
+Her husband would be halfway up a ladder somewhere in the village with a mouthful of nails, quite happily telling somebody how easy it was to grow tomatoes this far north.
 
-“For how long?”
+“I think I could make them open by themselves,” G-12 said.
 
-“I don't know. I've never been away in August.”
+It showed her how, on the back of the paper.
 
-***
+There was a little cylinder full of wax that would expand in the heat and push an arm out. It was an ingenious arrangement, beautifully simple, and she could see just how much pleasure it was going to give G-12 to make one.
 
-It took till March to get the garden straight. The school took the glass and most of the timber, and the ventilators went up in the propagation house at the hydroponics works, where her grandson could get a picture of them opening and closing on his phone whenever he liked.
-
-The snowdrops came up through the gravel in astonishing quantities.
-
-By then G-12 knew most of the people along the northern road. It had six hours a week to do with as it pleased, an arrangement arrived at after some difficulty with the district council and a little private tuition from Mrs. Takahashi on the subject of opening offers.
-
-On fine Sundays they went out together. There was a second seat in the cab now, with a restraint approved by the harbor mechanics and a little square cushion covered in blue flowers. From up there she could see right down into the gardens along the valley, and a good deal of what she'd believed for years about her neighbors' horticultural accomplishments turned out to be quite untrue.
-
-She could also see where the water was coming from that kept washing the gravel off the bend by her house. It took the two of them an afternoon to walk the old field drain back up to its source, and G-12 a further morning to persuade Mr. Lindström to move his heap of manure.
-
-Halonen was delighted with the road. He came by one evening to tell her so and stayed to help turn the bed round.
+She asked if it would like to stay and have a look through the seed catalogues.
 
 ***
 
-In August she went to the other island for three days.
+For the next couple of days Mrs. Takahashi had a great deal of trouble getting to sleep.
 
-She had a room above a shop that sold fishing tackle, with a little balcony just wide enough for a chair. On the first day she took the bus out to the airfield and made the acquaintance of the snowplow, who turned out to have a very dry sense of humor and a flock of devoted starlings following it about the place.
+Her husband had been dead since October. For much of that time she'd been sleeping curled up on his side of the bed with her nose in the hollow of his pillow. Now she lay flat on her back on her own side, wide awake, putting up a greenhouse.
 
-On the second it rained. She spent most of the day in bed with a book.
+She got as far as the roof on Thursday night. By Friday night she'd got all the way to next July. She was down on her hands and knees in the hot, damp earth, trying to find the end of a piece of string among the roots of the cucumbers.
 
-On the third she went down to the passenger office and changed her ticket.
+At half past two she got up, went downstairs and wrote a little note to G-12.
 
-At six that evening, sitting on the balcony in her stocking feet with a paper parcel of fried fish open on her knees, she heard somebody coming up the street below. There was a familiar long scrape, a pause and a second, shorter scrape as the plow lifted its bad corner clear of the paving.
+*I've been thinking about what you said about the windows. I don't think I want a greenhouse anymore.*
 
-She leaned out over the rail.
+She sent it before she could change her mind and sat for a while at the kitchen table in her dressing gown with the phone in her hand.
 
-“Have you got G with you?”
+She'd been looking forward to Sunday all week.
 
-“Yes. Hang on.”
+***
 
-There was a little crackle from the speaker on the roof of the cab.
+On Saturday morning she was out at the gate in plenty of time to see G-12 coming down the hill. It had rained a little in the night and the long white shell was gone from its tire.
 
-“Good evening, Mrs. Takahashi.”
+“Did you get my message?” she asked.
 
-“Hello, love. How's the weather over there?”
+“Yes. I've told them I won't need the trailer.”
 
-“Thick fog. I can hear the children down on the beach but I can't see them.”
+“I'm sorry about that. I should have said something straightaway.”
 
-“It's lovely here. We've got the sun right down to the water.”
+“That's all right. Is there anything you'd like me to do before I go?”
 
-She offered to come down, but the two of them were on their way to the end of the pier to watch a man trying to get an old tractor out of a boat. The plow had been down twice that afternoon to see how he was getting on, and G-12 had some ideas about the angle of the ramp.
+She'd had a perfectly good answer to this in the kitchen. Out here, looking up at the grader with the low sun in her eyes, it seemed an awfully forward thing to ask of somebody she'd only really known since Monday.
 
-She stood at the rail to watch them go. At the corner the plow stopped and backed up a little so that G could have a good look at something in the window of the ironmonger's.
+“Could you come anyway?”
 
-By the time she'd finished her fish they were still there.
+“Tomorrow?”
+
+“Yes.”
+
+“What would you like to do?”
+
+“Well, I've got a book.”
+
+She'd found it up in the attic in a box of things from her husband's boat. It was a great fat volume on the seashore life of the North Pacific, with colored plates and a good many little penciled amendments in the margins.
+
+“There's a picture in there of that one we spent so long looking up. I think we got it wrong.”
+
+G-12 turned off its engine.
+
+“How wrong?”
+
+***
+
+On Sunday morning they took the book down to the bottom of the garden.
+
+It was still enough for Mrs. Takahashi to sit quite comfortably on the step of the potting shed with a blanket round her shoulders. G-12 had come in through the wide gate and settled on the gravel path beside her, and between them, on the end of the blade, lay the book, a pot of tea and a saucer full of damp shells.
+
+They'd got as far as the limpets when the sun came out.
+
+For a little while they watched the light coming across the water. First the little island with the hole through it went green at the top, and then, quite suddenly, every wet stone on the beach below the garden shone.
+
+“Do you know what I'm going to do in August?” she said.
+
+“What?”
+
+“I'm going to take my lunch down there at low water and stay till the tide comes in and floats me off.”
+
+“Whereabouts do you sit?”
+
+She showed it the little shelf of black rock at the foot of the path. There was a hollow just the shape of her bottom, worn beautifully smooth by the sea.
+
+“You'll get quite wet.”
+
+“That's the general idea.”
+
+G-12 had a good look down the beach in both directions.
+
+“There's a way down at the far end,” Mrs. Takahashi said. “They used to take the boats out there. It's quite firm under the shingle.”
+
+“I was just looking at that.”
+
+“I know.”
+
+She turned a page.
+
+“It's a good mile round by the road,” she added. “If you get there before I do, would you mind putting your blade down on my rock?”
+
+“What for?”
+
+“Otherwise somebody'll sit on it.”
+
+***
+
+In August, on the first really fine morning, Mrs. Takahashi went down to the beach with her towel, her book and a couple of thick egg sandwiches wrapped in paper.
+
+It was a very low tide. There were acres of wet sand to walk across and out at the edge of the water, a good way beyond the last of the rocks, G-12 was down on its nose looking at something.
+
+In the hollow of her rock, just where she'd have to move it before she could sit down, was a long white shell, pointed at both ends.
+
+She put it in the pocket of her dress, took her shoes off and went out to see.
