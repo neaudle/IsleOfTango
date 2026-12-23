@@ -303,7 +303,15 @@ const RELAY_PUMP: Batch = &[(
 /// scripts/blender-stall-crate.py: width x height x depth of the stall crate
 /// footprint in `storefront.rs`, origin under the floor centre on the skids,
 /// stencilled front facing +Z, handholds at both X ends.
-const SHOP: Batch = &[("shop/stall_crate_empty.glb", [0.62, 0.3, 0.64])];
+///
+/// The shop window's board-and-batten shutter leaf,
+/// scripts/blender-shutter-leaf.py: one 0.6 x 1.9 m leaf of the pair in
+/// `storefront.rs`, origin under the bottom centre, battened face toward +Z,
+/// strap hinges and pintle knuckles on the +X edge.
+const SHOP: Batch = &[
+    ("shop/stall_crate_empty.glb", [0.62, 0.3, 0.64]),
+    ("shop/shutter_leaf.glb", [0.6, 1.9, 0.06]),
+];
 
 #[test]
 fn tango_models_home() {
