@@ -74,7 +74,7 @@ impl Sim {
     }
 
     // Residents can answer from a room inside their home, as with supper guests.
-    fn swap_host(&self, i: Id, home: Id) -> Option<Id> {
+    pub(crate) fn swap_host(&self, i: Id, home: Id) -> Option<Id> {
         self.household(home).into_iter().find(|&member| {
             let host = self.get(member);
             (host.room == home || self.s.data.household_room(host.room) == home)
@@ -452,17 +452,44 @@ mod tests {
     fn cash_tight_households_swap_more_in_an_ordinary_run() {
         let mut sim = Sim::new(42, VILLAGE);
         sim.event_capture = Some(crate::events::EventCapture {
-            filter: |e| e.kind == "barter" && matches!(e.payload, Payload::Barter { .. }),
+            filter: |e| {
+                matches!(e.payload, Payload::Barter { .. })
+                    || matches!(
+                        e.payload,
+                        Payload::Chore {
+                            stage: ChoreStage::Failed,
+                            ..
+                        }
+                    ) && (e.detail.contains("Swap stores with a neighbour")
+                        || e.detail.contains("with a spare to swap"))
+            },
             captured: Vec::new(),
             last: sim.s.stats.events,
         });
         // Stepped on the hour, which `advance` already stops at, so the run
         // is the same one; each hour records what held cash-tight swaps back.
         let mut blockers = std::collections::BTreeMap::new();
+        let swap_chore = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .position(|c| c.kind == "swap")
+            .unwrap();
+        let mut eligible = 0;
         let mut tight_residents = std::collections::BTreeSet::new();
         for hour in 1..=4 * 24 {
             sim.advance(hour * 60);
             sim.tally_cash_tight_blockers(&mut blockers, &mut tight_residents);
+            eligible += (0..sim.s.data.people.len())
+                .filter(|&i| {
+                    sim.swap_for(i).is_some_and(|swap| swap.cash_tight)
+                        && sim
+                            .chore_offers(i)
+                            .iter()
+                            .any(|offer| offer.chore == swap_chore)
+                })
+                .count();
         }
         let swaps: Vec<_> = sim
             .event_capture
@@ -479,8 +506,17 @@ mod tests {
         for d in &swaps {
             eprintln!("  {d}");
         }
+        let failures: Vec<_> = sim
+            .event_capture
+            .as_ref()
+            .unwrap()
+            .captured
+            .iter()
+            .filter(|e| !matches!(e.payload, Payload::Barter { .. }))
+            .map(|e| e.detail.as_str())
+            .collect();
         let why = format!(
-            "{} cash-tight residents; hourly swap gates {blockers:?}",
+            "{} cash-tight residents; hourly swap gates {blockers:?}; {eligible} eligible chore readings; failed attempts {failures:?}",
             tight_residents.len()
         );
         assert!(

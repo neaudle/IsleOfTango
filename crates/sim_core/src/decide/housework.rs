@@ -65,12 +65,26 @@ impl Sim {
         // Use that gap for the market trip while the counter is still open.
         let after_shift = !free_day && minute >= open + shift && !self.on_shift(i);
         let early_salt_trip = !free && after_shift && self.alder_salt_needed(i).is_some();
+        // A short purse makes a swap a restocking errand. Use the gap
+        // after work while there is someone at the door to trade with.
+        let early_swap = if !free && after_shift {
+            self.swap_for(i).filter(|swap| {
+                swap.cash_tight
+                    && self
+                        .swap_host(i, data.people[swap.neighbour].home)
+                        .is_some()
+            })
+        } else {
+            None
+        };
         let carrying_salt_home = (free || after_shift)
             && self.sill_pottage(i).is_some()
             && data
                 .item_id("coarse-salt")
                 .is_some_and(|salt| self.carried_count(i, salt) > 0);
-        if (!free && !early_salt_trip && !carrying_salt_home) || minute >= CHORE_END - 30 {
+        if (!free && !early_salt_trip && !carrying_salt_home && early_swap.is_none())
+            || minute >= CHORE_END - 30
+        {
             return None;
         }
         let up = self.upkeep(home);
@@ -82,7 +96,8 @@ impl Sim {
         for (k, c) in data.chores.iter().enumerate() {
             if !(free
                 || c.kind == "shop" && early_salt_trip
-                || c.kind == "store" && carrying_salt_home)
+                || c.kind == "store" && carrying_salt_home
+                || c.kind == "swap" && early_swap.is_some())
             {
                 continue;
             }
@@ -389,7 +404,7 @@ impl Sim {
                     // purse can't make (at 90 it never beat the evening's
                     // other plans in a seed-42 run). With cash in hand it
                     // only clears a surplus, worth less than a shop trip.
-                    let Some(swap) = self.swap_for(i) else {
+                    let Some(swap) = early_swap.or_else(|| self.swap_for(i)) else {
                         continue;
                     };
                     (
