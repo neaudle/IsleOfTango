@@ -1153,6 +1153,7 @@ impl Frame {
         );
         // Keep a completed refit in Highlights through the delivery window,
         // even if the sledge has since come back from another shift.
+        let sledge_item = d.item_id("hand-sledge");
         let mut workshop_delivery = None;
         let mut latest_workshop_update = None;
         let delivery_is_recent = |moment: &sim_core::Moment| {
