@@ -18,7 +18,9 @@ and smoke, 360 for integration, and 900 for ignored tests.
 Per-test runtimes are reported, not gated by default. ISLE_TEST_BUDGET_UNIT and
 ISLE_TEST_BUDGET_INTEGRATION optionally enforce warning and failure times (milliseconds)
 for non-ignored tests. ISLE_DOCTEST_TIMEOUT defaults to 300 seconds and
-ISLE_REPLAY_TIMEOUT to 1200 seconds.
+ISLE_REPLAY_TIMEOUT to 1200 seconds. When an executable times out after some of its tests
+already failed, those tests run again on their own (ISLE_FAILED_RERUN_TIMEOUT, default 150
+seconds) so their panic messages reach the log.
 """
 import argparse, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -201,6 +203,40 @@ def show_unfinished(args, cwd, env, text):
 FAILED_LINE = re.compile(r"^test (.+?) \.\.\. FAILED\b", re.MULTILINE)
 
 
+def show_failed_alone(exe, cwd, env, tests, ignored=False):
+    """Run tests that already failed inside an executable that later timed out, each on its own.
+
+    libtest prints panic messages only when the whole executable finishes, so a timeout loses
+    the reason a finished test failed. Each rerun is the same test, judged the same way, bounded
+    by ISLE_FAILED_RERUN_TIMEOUT (default 150 s) for the whole group."""
+    limit = float(os.environ.get("ISLE_FAILED_RERUN_TIMEOUT", "150"))
+    group = (dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt"
+             else dict(start_new_session=True))
+    start, runs = time.monotonic(), []
+    for test in dict.fromkeys(tests):
+        out = tempfile.TemporaryFile()
+        p = subprocess.Popen([exe, test, "--exact"] + (["--ignored"] if ignored else []), cwd=cwd,
+                             env=env, stdout=out, stderr=subprocess.STDOUT, **group)
+        runs.append((test, p, out))
+    for test, p, out in runs:
+        rc, _ = wait_test(p, start, limit)
+        out.seek(0)
+        lines = out.read().decode("utf-8", errors="replace").splitlines()
+        out.close()
+        if rc is None:
+            say(f"      {test} alone: no result within {limit:g}s")
+            continue
+        at = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), None)
+        if rc == 0 or at is None:
+            say(f"      {test} alone: {'passed' if rc == 0 else f'exit {rc}'}")
+            excerpt = [] if rc == 0 else lines[-20:]
+        else:
+            say(f"      {test} alone: failed")
+            excerpt = lines[at:at + 60]
+        if excerpt:
+            say("\n".join("        " + l for l in excerpt))
+
+
 def rerun_command(pkg, kind, test, ignored=False):
     """The command that runs one test again on its own, as docs/BUILD.md describes."""
     if ignored:
@@ -322,6 +358,9 @@ def run_tests(exes, filt=None, ignored=False, label="tests", default_timeout=180
                 unfinished = show_unfinished(*timeouts[log]) or []
                 say_reruns(pkg, kinds[log], FAILED_LINE.findall(text) + unfinished, ignored)
                 say("\n".join("      " + line for line in lines[-40:]))
+                args, cwd, env, _ = timeouts[log]
+                if FAILED_LINE.findall(text):
+                    show_failed_alone(args[0], cwd, env, FAILED_LINE.findall(text), ignored)
             else:
                 start = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), max(0, len(lines) - 40))
                 say("\n".join("      " + l for l in lines[start:start + 60]))
