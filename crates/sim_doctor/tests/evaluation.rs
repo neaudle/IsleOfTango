@@ -105,6 +105,14 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
         "plan reversal moved: {:?}",
         report.anomalies
     );
+    if report.anomalies.stall_episodes > 60 {
+        for finding in report.findings.iter().filter(|f| f.kind == "stalled") {
+            eprintln!("month stall: {finding:?}");
+        }
+        if report.findings_truncated {
+            eprintln!("month findings were truncated");
+        }
+    }
     assert!(
         report.anomalies.stall_episodes <= 60,
         "stalls grew: {:?}",
