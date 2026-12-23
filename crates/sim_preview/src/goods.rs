@@ -366,6 +366,24 @@ pub(crate) fn home_plate(feed: &Feed, resident: usize) -> Option<(usize, Transfo
     ))
 }
 
+/// Draw the guest's actual portion between the two sets of hands.
+fn shared_plate(feed: &Feed, guest: usize) -> Option<(usize, Transform)> {
+    let (event, host, elapsed) = crate::activity::kindness(&feed.view, guest)?;
+    if event.kind != "supper" || event.actor != host {
+        return None;
+    }
+    let model = meal_model(&feed.data.items[feed.view.poses[guest].eating?].key)?;
+    let from = crate::activity::supper_spot(&feed.view, host, guest)?;
+    let to = crate::activity::supper_spot(&feed.view, guest, host)?;
+    let t = 0.22 + 0.56 * ((elapsed - 1.) / 4.).clamp(0., 1.);
+    let height = 0.92 + 0.18 * (std::f32::consts::PI * elapsed / 8.).sin();
+    Some((
+        model,
+        Transform::from_translation(from.lerp(to, t) + Vec3::Y * height)
+            .with_scale(Vec3::splat(MEAL_MODELS[model].scale())),
+    ))
+}
+
 /// A resident eating a home-cooked (or carried) meal at their own table gets
 /// the matching dish in front of their stool; it clears when the meal ends.
 /// Plates are spawned as residents appear, so arrivals and births get one too.
@@ -388,7 +406,9 @@ pub fn home_plates(
     }
     *spawned = (*spawned).max(feed.view.poses.len());
     for (entity, mut plate, mut transform, mut vis) in &mut plates {
-        let Some((model, next)) = home_plate(&feed, plate.resident) else {
+        let Some((model, next)) =
+            home_plate(&feed, plate.resident).or_else(|| shared_plate(&feed, plate.resident))
+        else {
             vis.set_if_neq(Visibility::Hidden);
             continue;
         };

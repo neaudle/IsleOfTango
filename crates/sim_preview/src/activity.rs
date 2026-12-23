@@ -746,6 +746,74 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     }
 }
 
+/// The opening gesture belongs to this particular meeting, even if the
+/// residents talk again later in the same room.
+pub(crate) fn kindness(f: &Frame, i: usize) -> Option<(&sim_core::Event, usize, f32)> {
+    let a = &f.poses[i];
+    let j = a.partner?;
+    let b = f.poses.get(j)?;
+    let elapsed = (f.visual_time() - a.start as f64) as f32;
+    if !(0. ..8.).contains(&elapsed)
+        || a.room != b.room
+        || a.start != b.start
+        || b.partner != Some(i)
+        || ![a, b].iter().all(|p| {
+            matches!(p.act, Act::Talk | Act::Eat)
+                && !p.umbrella_open
+                && p.hand_object.is_none()
+                && p.seat.is_none()
+        })
+    {
+        return None;
+    }
+    let event = f.events.iter().find(|e| {
+        e.time == a.start
+            && e.room == a.room
+            && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
+            && (matches!(
+                e.payload,
+                sim_core::Payload::Visit {
+                    moment: sim_core::VisitMoment::Welcomed { .. },
+                    ..
+                }
+            ) && a.act == Act::Talk
+                && b.act == Act::Talk
+                || e.kind == "supper"
+                    && matches!(e.payload, sim_core::Payload::Welcome { .. })
+                    && e.peer
+                        .and_then(|guest| f.poses.get(guest))
+                        .is_some_and(|guest| guest.eating.is_some()))
+    })?;
+    Some((event, j, elapsed))
+}
+
+pub(crate) fn supper_spot(f: &Frame, i: usize, j: usize) -> Option<Vec3> {
+    let (low, high) = (i.min(j), i.max(j));
+    let (_, origin) = f.poses[low].spot?;
+    let angle = low as f32 * 1.13;
+    let offset = Vec3::new(angle.cos(), 0., angle.sin()) * 1.25;
+    Some(if i == low { origin } else { origin + offset })
+}
+
+fn kindness_arm(f: &Frame, i: usize, side: f32) -> Option<f32> {
+    let (event, j, elapsed) = kindness(f, i)?;
+    let giver = event.actor == i;
+    if event.kind == "supper" {
+        supper_spot(f, i, j)?;
+        let reach = if giver {
+            (elapsed / 2.).clamp(0., 1.) * ((5. - elapsed) / 1.5).clamp(0., 1.)
+        } else {
+            ((elapsed - 2.) / 2.).clamp(0., 1.) * ((8. - elapsed) / 1.5).clamp(0., 1.)
+        };
+        Some(-0.45 - 0.95 * reach)
+    } else if side > 0. {
+        let t = (elapsed - if giver { 0. } else { 2. }).clamp(0., 4.) / 4.;
+        Some(-1.75 * (std::f32::consts::PI * t).sin())
+    } else {
+        Some(0.)
+    }
+}
+
 pub fn swing(
     feed: Res<Feed>,
     mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>), Without<Tool>>,
@@ -767,6 +835,8 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if !w && let Some(angle) = kindness_arm(&feed.view, *i, *side) {
+            angle
         } else if a.act == Act::Travel
             && let Some((phase, t)) = crate::road_rides::rider_phase(&feed, *i)
             && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)

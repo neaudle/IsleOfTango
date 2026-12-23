@@ -4083,6 +4083,13 @@ for note in services::notes_for(f, Some(i)).take(2) {
         ),
     );
 }
+if let Some((event, _, _)) = crate::activity::kindness(f, i)
+    && ui.link(&event.detail).clicked()
+{
+    crate::navigation::go(v, feed, watch,
+        crate::navigation::Destination::Chronicle(crate::chronicle::Page::Event(event.id)),
+        crate::navigation::Source::Scene);
+}
 let show_trip = supply.is_none() && a.act == Act::Travel;
 if show_trip {
     ui.strong(why::trip_destination(d, i, a));

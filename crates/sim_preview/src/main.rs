@@ -4274,6 +4274,12 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             .filter(|_| f.poses[k].room == a.room)
             .map_or_else(|| world(d.anchor(a.room)), |(_, at)| at)
     };
+    if let Some((event, peer, _)) = activity::kindness(f, i)
+        && event.kind == "supper"
+        && let Some(at) = activity::supper_spot(f, i, peer)
+    {
+        return (at, None, false);
+    }
     // Café conversations keep both claimed spots, clear of seats and the line.
     // The figure turns to the partner's drawn position below.
     if a.act == Act::Talk && d.rooms[a.room].key == sim_core::table_game::VENUE {
