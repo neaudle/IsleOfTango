@@ -1,5 +1,35 @@
 # Game integration triage
 
+## Four recurring rows at `b698fb82`
+
+The seed-42 simulation is deterministic here. The errand week printed
+identical counts at `e5f39173` and `b698fb82`. All four rows passed at
+`4ff7bde6` except the ridge fortnight. All four failed at `e5f39173`, whose
+`sim_core` change restored the wake-up wash and moved freshness washes into
+the home rest choice. Across the batches since 22 December, the cart, home-meal
+and ridge rows have passed and failed as unrelated changes reshaped the same
+seed-42 world. The errand row has failed in five batches.
+
+- Preview home meals (`observer/home_routine.rs`), **fixed in the test**.
+  The control picked resident 1's 16:14 meal of saltrise pantry loaf. Pantry
+  loaf is counter stock and is never put in a home larder (`households.rs`
+  `STAPLES`), so emptying the larder could not remove that meal. The control
+  now picks the earliest meal that the larder held at 15:00, eaten by a
+  resident carrying no food. The assertions are unchanged. The exact pass is
+  pending in Validation.
+- Reach cart (`cart_assembly.rs`), **open**. The wheelset leaves by road,
+  but no basalt haul is recorded by day seven. A trace without the test's
+  final save and restore after the wheelset left finished in under four
+  seconds, which suggests that the cart hauled. The next step is to trace
+  the same scene with and without that restore and compare the fitter's
+  and driver's plans.
+- Errand week (`errands.rs`), **open**. With errands, residents who took
+  none still recorded 26 hungry checks, against 3 without errands. Find
+  which non-goers went hungry and compare their meals across both arms.
+- Ridge fortnight (`exercise.rs`), **open**. A buddy skip is recorded, but
+  no solo third ridge run. The test runs for about 118 seconds, beyond the
+  Game probe limit, so it needs a Validation trace.
+
 ## Headless smoke at `1221f51c`, `dffbe46f` and `b11bfb00`
 
 The drying-rack and hand-wash model landings both built successfully.

@@ -189,13 +189,31 @@ mod tests {
             "expected two households going to bed, saw {seen:?}"
         );
 
-        // The control: the earliest evening home meal, with its larder emptied.
-        // Skip a meal already under way when the larder could be emptied.
+        // The control: the earliest evening home meal served from the larder,
+        // with that larder emptied. Skip a meal already under way when the
+        // larder could be emptied, and one the larder never held: a loaf
+        // bought at a counter and carried home is eaten at the same table,
+        // but emptying the larder cannot take it away.
+        let from_larder = |r: &&&Routine| {
+            let Kind::Meal(item) = r.kind else {
+                return false;
+            };
+            let carried = agents[r.who]
+                .inventory
+                .iter()
+                .enumerate()
+                .any(|(k, slot)| slot.count > 0 && state.data.items[k].category == "meal");
+            !carried
+                && sim
+                    .larder(r.home)
+                    .is_some_and(|l| state.container_inventory[l][item].count > 0)
+        };
         let first = **meals
             .iter()
             .filter(|r| r.start > BEFORE + 30)
+            .filter(from_larder)
             .min_by_key(|r| r.start)
-            .expect("a home meal starts after the larder can be emptied");
+            .expect("a larder meal starts after the larder can be emptied");
         let larder = sim.larder(first.home).expect("a home meal needs a larder");
         let (mut empty, agents) = (state, agents);
         for slot in &mut empty.container_inventory[larder] {
