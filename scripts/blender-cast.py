@@ -68,7 +68,7 @@ class Figure:
         part["g"].setdefault(bone, []).append(i)
         return i
 
-    def loft(self, part, rings, n=8, parent=None, caps=(True, True)):
+    def loft(self, part, rings, n=8, parent=None, caps=(True, True), profile=None):
         """A tube through `rings`: (centre, half width, half depth, material,
         bone[, tangent]). Material and bone carry on from the ring before.
         A ring belongs to the bone it names; a new bone pivots on the last
@@ -80,6 +80,10 @@ class Figure:
             r = list(r) + [None] * (6 - len(r))
             mat, bone = r[3] or mat, r[4] or bone
             full.append((V(r[0]), r[1], r[2], mat, bone, r[5]))
+        if profile is None:
+            angles = [(k + 0.5) * math.tau / n for k in range(n)]
+            profile = [(math.cos(a), math.sin(a)) for a in angles]
+        n = len(profile)
         loops = []
         for i, (c, rx, rz, mat, bone, t) in enumerate(full):
             if t is None:
@@ -94,8 +98,8 @@ class Figure:
                 loops.append([self._vert(part, c, bone)])
             else:
                 loops.append([
-                    self._vert(part, c + u * rx * math.cos(a) + w * rz * math.sin(a), bone)
-                    for a in [(k + 0.5) * math.tau / n for k in range(n)]
+                    self._vert(part, c + u * rx * x + w * rz * y, bone)
+                    for x, y in profile
                 ])
             if i and bone != full[i - 1][4]:
                 self.bone(bone, full[i - 1][0], c, full[i - 1][4])
@@ -259,7 +263,7 @@ def arm(f, s, shoulder, elbow, wrist, radius, hand, mats, claws=None, *, rounded
                    (0, 0, 0.035), claws[1], bone="hand" + S)
     f.attach.setdefault("hand", tuple(round(v, 3) for v in (V((0, (tip - sh).y, (tip - sh).z)))))
 
-def tail(f, rings, n=8):
+def tail(f, rings, n=8, *, profile=None):
     """Tail from the rump. Rings are (centre, half width, half height,
     material); the bones tail.01, tail.02 ... take the rings in pairs."""
     root = V(rings[0][0])
@@ -268,7 +272,7 @@ def tail(f, rings, n=8):
     for i, r in enumerate(rings):
         r = list(r) + [None] * (4 - len(r))
         out.append((r[0], r[1], r[2], r[3], "tail.%02d" % (max(i - 1, 0) // 2 + 1)))
-    f.loft("tail", out, n=n, parent="pelvis")
+    f.loft("tail", out, n=n, parent="pelvis", profile=profile)
 
 def ear(f, s, base, tip, width, depth, inner, outer, lean_fwd=0.03):
     """A flat triangular ear with a contrasting inner face towards the front."""
@@ -649,12 +653,15 @@ def lynx():
     return f
 
 
-def dragon(mech=False):
+def dragon(mech=False, swept=False):
     """Tall digitigrade dragon: pear-shaped trunk leaning from a wide pelvis,
-    long neck, wedge head with swept horns and cheek fins, folded wings and
-    a tail longer than the body lying on the ground."""
+    long neck, rounded snout with swept horns and cheek fins, folded wings
+    and a low, heavy tail."""
     teal, cream, rust, dusk = "hex:2f5d62", "hex:d9d2b8", "hex:c8643c", "hex:23434a"
     f = Figure("spindle" if mech else "dragon", {"coat": 0xb0503c, "ink": 0x191619})
+    if not mech:
+        f.name = "dragon-swept" if swept else "dragon"
+        teal, cream, dusk = "body", "pale", "hex:423646" if swept else "hex:283840"
     hip, lean = 0.84, 0.24
     trunk = [
         (0.70, 0.24, 0.20, teal, "pelvis"),
@@ -670,17 +677,36 @@ def dragon(mech=False):
         (1.70, 0.07, 0.075, None, None, 0.04),
         (1.84, 0.065, 0.07, None, None, 0.05),
     ]
+    if not mech:
+        # Cropped above the tail root, with a close hem under the wing roots.
+        trunk[2] = (0.96, 0.302, 0.250, "coat", None)
+        trunk[3] = (1.12, 0.218, 0.188, "coat", "spine")
+        trunk[4] = (1.30, 0.200, 0.174, None, "chest")
     j = torso(f, trunk, lean=lean, hip=hip)
-    belly(f, [(0.74, 0.24, 0.20, 0), (0.86, 0.30, 0.26, 0), (1.12, 0.21, 0.18, 0), (1.30, 0.19, 0.165, 0),
+    if mech:
+        belly(f, [(0.74, 0.24, 0.20, 0), (0.86, 0.30, 0.26, 0), (1.12, 0.21, 0.18, 0), (1.30, 0.19, 0.165, 0),
               (1.44, 0.15, 0.13, 0)], lean, hip, cream)
     f.loft("body", [((0, y, lean_z(y, lean, hip) + dz + 0.03), 0.045, rz, cream, "neck")
                     for y, rz, dz in [(1.56, 0.085, 0.01), (1.70, 0.075, 0.04), (1.83, 0.07, 0.05)]], n=6, parent="chest")
     for s in (-1, 1):
         leg_digi(f, s, (0.19, hip, 0.02), (0.47, 0.16), (0.25, -0.15), (0.06, 0.02),
-                 ((0.165, 0.20), 0.115, 0.062, 0.062), (0.27, 0.085, 0.09), (teal, teal, teal), claws=cream)
+                 ((0.165, 0.20), 0.115, 0.062, 0.062), (0.27, 0.085, 0.09), (teal if mech else "cloth", teal, teal), claws=cream)
+        if not mech:
+            for v in f.parts["leg_p" if s > 0 else "leg_n"]["v"]:
+                v.y = max(0., v.y)
         z = lean_z(1.40, lean, hip)
         arm(f, s, (0.20, 1.40, z), (0.04, -0.24, -0.03), (0.02, -0.44, 0.09),
-            (0.062, 0.055, 0.05), (0.12, 0.05), (teal, cream), claws=(0.09, cream))
+            (0.062, 0.055, 0.05), (0.12, 0.05 if mech or s < 0 else 0.043),
+            (teal if mech else "cloth", cream), claws=(0.09 if mech else (0.055 if s < 0 else 0.031), cream))
+        if not mech:
+            part = "arm_p" if s > 0 else "arm_n"
+            thumb = V((s * .19, .916, z + .126))
+            f.loft(part, [(thumb, .026, .025, cream, "hand.R" if s > 0 else "hand.L"),
+                          (thumb + V((-s * .033, -.039, .020)), .019, .018),
+                          (thumb + V((-s * .024, -.055, .043)), .008, .009)],
+                   n=6)
+            if s > 0:
+                f.parts[part]["tool_grip"] = [.017, -.539, .155]
         # A swept wrist and two separate spar lines read from front and
         # side without turning a dock worker into a fully spread silhouette.
         sh = V((s * 0.09, 1.36, lean_z(1.36, lean, hip) - 0.15))
@@ -688,6 +714,10 @@ def dragon(mech=False):
         tip = V((s * 0.28, 0.84, sh.z - 0.48))
         middle = V((s * 0.38, 1.18, sh.z - 0.44))
         root = sh + V((0, -0.37, -0.11))
+        if not mech:
+            wrist = sh.lerp(wrist, .76)
+            tip = sh.lerp(tip, .85)
+            middle = sh.lerp(middle, .81)
         bone = "wing.R" if s > 0 else "wing.L"
         f.loft("body", [(sh, 0.046, 0.039, dusk, bone),
                         (sh.lerp(wrist, 0.56), 0.041, 0.034),
@@ -711,16 +741,36 @@ def dragon(mech=False):
         ((0.327, 0.140, -2.08), 0.054, 0.046),
         ((0.474, 0.171, -2.17), 0, 0),
     ]
-    tail(f, tail_rings)
+    if swept:
+        # Same root and weight at the base, with a compact sideways sweep.
+        tail_rings[2:] = [
+            ((.045, .41, -.76), .218, .167),
+            ((.165, .25, -1.04), .185, .139),
+            ((.405, .16, -1.25), .142, .103),
+            ((.655, .15, -1.34), .098, .073),
+            ((.858, .23, -1.36), .051, .043),
+            ((.986, .39, -1.34), 0, 0),
+        ]
+    if mech:
+        tail(f, tail_rings)
+    else:
+        # On this rear-facing loft positive section height points down.
+        # The belly spreads between two shallow keels and the back rounds up.
+        tail(f, tail_rings, profile=[
+            (1., .20), (.95, .48), (.77, .73), (.59, .66), (.29, .69),
+            (-.29, .69), (-.59, .66), (-.77, .73), (-.95, .48), (-1., .20),
+            (-.85, -.18), (-.61, -.60), (-.32, -.89), (0., -1.),
+            (.32, -.89), (.61, -.60), (.85, -.18),
+        ])
     # Tail weight is carried through the middle; a small upturned fluke
     # finishes the curve without changing the pivot used by the walk cycle.
-    f.slab("tail", [(0.275, 0.145, -1.99), (0.364, 0.290, -2.215), (0.458, 0.173, -2.14)],
+    if not swept:
+        f.slab("tail", [(0.275, 0.145, -1.99), (0.364, 0.290, -2.215), (0.458, 0.173, -2.14)],
            (0.02, 0, 0.02), rust, bone="tail.04")
     top = j["top"]
     hc = V((0, top.y + 0.10, top.z + 0.04))
     head_part(f, top)
-    # A broad crown and a distinct, rounded muzzle rather than a pointed
-    # cone. The original neck, head pivot and total height remain the same.
+    # Keep the broad crown and jaw on the original neck pivot.
     f.loft("head", [
         (hc + V((0, 0.024, -0.154)), 0.084, 0.088, teal, "head", FWD),
         (hc + V((0, 0.045, -0.064)), 0.149, 0.133, None, None, FWD),
@@ -728,7 +778,7 @@ def dragon(mech=False):
         (hc + V((0, -0.002, 0.139)), 0.112, 0.089, None, None, FWD),
         (hc + V((0, -0.022, 0.255)), 0.079, 0.064, None, None, FWD),
         (hc + V((0, -0.025, 0.327)), 0.077, 0.055, None, None, FWD),
-        (hc + V((0, -0.029, 0.369)), 0.054, 0.043, dusk, None, FWD),
+        (hc + V((0, -0.029, 0.369)), 0.054, 0.043, dusk if mech else teal, None, FWD),
         (hc + V((0, -0.031, 0.378)), 0.036, 0.029, None, None, FWD),
     ], parent="neck")
     # The lower face comes off the cheek plane in one continuous pale shell.
@@ -791,6 +841,24 @@ def dragon(mech=False):
         f.ball("head", eye + normal * 0.032 - across * 0.003, (0.009, 0.017, 0.009), "ink", "head")
         f.ball("head", eye + normal * 0.040 + UP * 0.008, (0.005, 0.005, 0.005), cream, "head")
         f.ball("head", hc + V((s * 0.052, 0.001, 0.355)), (0.009, 0.006, 0.009), "ink", "head")
+    if not mech:
+        # Pull the snout back without moving the eyes or the neck pivot.
+        muzzle = hc.z + .17
+        for v in f.parts["head"]["v"]:
+            if v.z > muzzle:
+                v.z = muzzle + (v.z - muzzle) * (.68 if swept else .79)
+        for side in (-1, 1):
+            base = hc + V((side * .13, .087, -.083))
+            tip = base + V((side * (.17 if swept else .12), .16 if swept else .22, -.10))
+            sculpted_ear(f, side, base, tip, .062, .042)
+        # Keep the forelock off the near eye and give each crown a different outline.
+        for i, x in enumerate([-.07, 0., .07]):
+            crown = hc + V((x, .144, -.041))
+            end = hc + V((x + (.136 if swept else -.10), .094 + .021 * i,
+                          .112 if swept else .064))
+            f.loft("head", [(crown, .062, .057, dusk, "head"),
+                            (crown.lerp(end, .48) + UP * .022, .05, .043),
+                            (end, 0, 0)], n=7)
     if mech:
         # Overlay lofts may update bone tips in Figure; keep the base rest
         # rig unchanged for future skinning as well as current rigid pivots.
@@ -1627,7 +1695,7 @@ def mica():
     return f
 
 
-BUILDERS = {"human": human, "wolf": wolf, "fox": fox, "lynx": lynx, "bear": bear, "otter": otter, "seal": seal, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
+BUILDERS = {"human": human, "wolf": wolf, "fox": fox, "lynx": lynx, "bear": bear, "otter": otter, "seal": seal, "dragon": dragon, "dragon-swept": lambda: dragon(swept=True), "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
 
 # ------------------------------------------------------------- Blender
 

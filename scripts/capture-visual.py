@@ -203,6 +203,12 @@ SCENES = {
     "north-cottage-news": (42, 1560, ["--capture-room", "kitt-cottage-north", "--capture-news"], "news.png"),
     "shopfront": (42, 5100, ["--capture-building", "cafe", "0", "26", "1.2"], "town.png"),
     "resident": (42, 5100, ["--capture-resident", "0", "--close"], "resident.png"),
+    "dragon-front": (42, 5100, ["--capture-cast-views", "18", "--cast-front"], "cast-front.png"),
+    "dragon-profile": (42, 5100, ["--capture-cast-views", "18"], "cast-profile.png"),
+    "dragon-swept-profile": (42, 5100, ["--capture-cast-views", "59"], "cast-profile.png"),
+    "dragon-sequence": (42, 5100, ["--capture-resident", "18", "--sequence"], "seq-024.png"),
+    "bear-profile": (42, 5100, ["--capture-cast-views", "31"], "cast-profile.png"),
+    "seal-profile": (42, 5100, ["--capture-cast-views", "30"], "cast-profile.png"),
     "resident-trip": (42, 5251, ["--capture-resident", "26"], "resident.png"),
     # Eva Holt (resident 0) at home in Tern on day 3, 12:20, straightening the
     # dusty cupboard (11:50-12:55): an idle hour at home made into a named

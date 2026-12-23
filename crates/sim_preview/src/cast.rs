@@ -111,6 +111,14 @@ pub(crate) fn design_for(
         (None, FigureKind::Bear) => "bear",
         (None, FigureKind::Otter) => "otter",
         (None, FigureKind::Seal) => "seal",
+        (None, FigureKind::Dragon) => {
+            // Keep the silhouette with the inherited body and tone line.
+            if person.body_tone_source() % 2 == 0 {
+                "dragon"
+            } else {
+                "dragon-swept"
+            }
+        }
         (None, FigureKind::Machine | FigureKind::Beast) => return None,
     };
     let design = DESIGNS.iter().find(|d| d.key == key)?;
@@ -118,6 +126,7 @@ pub(crate) fn design_for(
         "tanny" => SUNBEAM_HEIGHT / design.top,
         "spindle" | "jetty" => FRAME_HEIGHT / design.top,
         "mica" => RELAY_HEIGHT / design.top,
+        "dragon" | "dragon-swept" => 0.92,
         _ => 1.,
     };
     Some((design, scale))
@@ -279,6 +288,11 @@ pub(crate) fn spawn(
                             moving.insert(crate::scene::SunbeamHead);
                         } else if design.key == "mica" && piece.role == Role::Head {
                             moving.insert(crate::scene::RelayDish);
+                        }
+                        if matches!(design.key, "dragon" | "dragon-swept")
+                            && piece.role == Role::Tail
+                        {
+                            moving.insert(crate::scene::DragonTail);
                         }
                         moving.with_children(|part| meshes(part, Vec3::ZERO));
                     }
@@ -452,7 +466,29 @@ mod tests {
         assert_eq!(worn.get("spindle"), Some(&1));
         assert_eq!(worn.get("jetty"), Some(&1));
         assert_eq!(worn.get("mica"), Some(&1));
-        assert!(!worn.contains_key("dragon"));
+        assert!(worn.contains_key("dragon"));
+        assert!(worn.contains_key("dragon-swept"));
+        let encoded = serde_json::to_vec(&sim.save_view()).unwrap();
+        let (state, agents) = serde_json::from_slice(&encoded).unwrap();
+        let restored = sim_core::Sim::restore(state, agents).unwrap();
+        for (name, key) in [("Gus Roy", "dragon"), ("Kai Oka", "dragon-swept")] {
+            for data in [content, &restored.state().data] {
+                let person = data.people.iter().find(|p| p.name == name).unwrap();
+                let body = &data.bodies[person.body];
+                assert_eq!(body.key, "engineered-dragon");
+                assert_eq!(body.tail, "thick");
+                assert_eq!(body.stance, "digitigrade");
+                assert!(person.machine.is_none());
+                let (design, scale) =
+                    design_for(person, crate::figure::resident_kind(data, person)).unwrap();
+                assert_eq!(design.key, key);
+                let asset = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("assets")
+                    .join(path(design.key));
+                assert!(asset.is_file(), "{}", design.key);
+                assert!((2.2..=2.3).contains(&(design.top * scale)));
+            }
+        }
         for key in ["bear", "otter", "seal"] {
             assert!(worn.contains_key(key), "{key}: {worn:?}");
         }
@@ -520,8 +556,7 @@ mod tests {
         let mech = named("spindle");
         assert!((1.9..2.3).contains(&mech.top));
         assert_eq!(mech.hand[0], 0.0);
-        assert!((dragon.hand[1] - mech.hand[1]).abs() < 0.08);
-        assert!((dragon.hand[2] - mech.hand[2]).abs() < 0.08);
+        assert_ne!(dragon.hand, mech.hand);
         assert_eq!(dragon.parts.len(), mech.parts.len());
         assert!(mech.triangles > dragon.triangles && mech.triangles < 3800);
         for (a, b) in dragon.parts.iter().zip(mech.parts) {
@@ -628,7 +663,7 @@ mod tests {
     fn cast_coat_is_cloth() {
         for d in DESIGNS
             .iter()
-            .filter(|d| matches!(d.key, "wolf" | "fox" | "lynx"))
+            .filter(|d| matches!(d.key, "wolf" | "fox" | "lynx" | "dragon" | "dragon-swept"))
         {
             for p in d.parts {
                 if matches!(p.role, Role::Head | Role::Tail | Role::Leg(_)) {

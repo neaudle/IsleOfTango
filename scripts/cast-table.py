@@ -14,7 +14,7 @@ import json, struct, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CAST = ROOT / "crates/sim_preview/assets/models/tango/cast"
-ORDER = ["human", "wolf", "fox", "lynx", "bear", "otter", "seal", "dragon", "spindle", "tanny", "jetty", "mica"]
+ORDER = ["human", "wolf", "fox", "lynx", "bear", "otter", "seal", "dragon", "dragon-swept", "spindle", "tanny", "jetty", "mica"]
 ROLE = {"body": "Body", "head": "Head", "tail": "Tail", "leg_n": "Leg(-1.)", "leg_p": "Leg(1.)",
         "arm_n": "Arm(-1.)", "arm_p": "Arm(1.)",
         "leg_n_rear": "Leg(-1.)", "leg_p_rear": "Leg(1.)"}
@@ -45,7 +45,7 @@ for name in ORDER:
     doc, blob = read(CAST / f"{name}.glb")
     tris, top, hand, rows = 0, 0.0, (0.0, -0.62, 0.1), []
     for node in doc["nodes"]:
-        part = node["name"].split("-", 1)[1]
+        part = node["name"].rsplit("-", 1)[1]
         pivot = node.get("translation", [0, 0, 0])
         paint = []
         for prim in doc["meshes"][node["mesh"]]["primitives"]:

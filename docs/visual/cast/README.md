@@ -33,7 +33,8 @@ designs.
 | `otter` | residents with the engineered otter body | 1.83 m | 1318 |
 | `seal` | residents with the engineered seal body | 1.76 m | 1040 |
 | `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip | See generated cast table |
-| dragon | Organic dragon base, not currently assigned | 2.45 m | 1774 |
+| `dragon` | Gus Roy and dragons from even-numbered founder lines | 2.25 m | See generated cast table |
+| `dragon-swept` | Kai Oka and dragons from odd-numbered founder lines | 2.25 m | See generated cast table |
 | spindle | Spindle, the dragon-shaped salvage mech | 9 m | See generated cast table |
 | jetty | Jetty, the canine rapid-response Icon | 9 m | See generated cast table |
 | mica | Mica, the four-legged relay and delivery crawler | 4.5 m to the dish | See generated cast table |
@@ -50,7 +51,20 @@ crown fur and shaped eyelids. The wolf keeps its long upright stance and
 the fox keeps its raised hocks and forward lean against the brush.
 The wolf and fox sheets below document the earlier meshes.
 
-**The organic dragon has no resident assigned.** Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
+**Organic dragons** use the `engineered-dragon` body, with a thick tail and
+digitigrade garment fit. Gus works at the Reach workshop and Kai at the
+Bay infirmary. The inherited body-tone line picks the silhouette, so
+reloading or inheriting a body keeps its shape. The longer tail hangs
+behind the hips and the shorter one curls out to the side. Both have
+rounded backs and broad bellies with shallow edges inspired by
+[ventrolateral keels in snakes](https://pubmed.ncbi.nlm.nih.gov/26677261/).
+Both wear
+cropped jackets above the tail root and trousers shaped around the
+thigh. The snoot, ears and layered forelock draw on r09, r10, r14 and
+matcha-03 as examples of shape and layering. The GLBs use original
+geometry and the existing hand, hip, head and tail anchors.
+
+Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
 
 **Jetty** wears a separate white airframe with orange rescue markings, two
 small upward-facing dorsal jets recessed between the roots of its folded wings.
@@ -72,8 +86,7 @@ The stylized form loosely takes its chassis and roof-arm layout from
 The beast designs take the resident's own colours the way the block figures
 do: natural tone on fur, the lightest tone on muzzle, feet and tail tip,
 the identity colour on the coat or smock only, plain cloth on trousers.
-Tanny and the dragon carry their own colours; the dragon's collar band
-takes the identity colour.
+The dragons take the resident’s colours on scales and jacket. Tanny carries its own colours.
 
 ## The parts
 

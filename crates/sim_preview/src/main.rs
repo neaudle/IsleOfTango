@@ -1322,7 +1322,7 @@ fn main() {
                 landmark::shine,
                 storefront::show,
                 show_activity,
-                scene::sway,
+                scene::sway.after(animate),
             ),
         )
         .add_systems(
@@ -2033,7 +2033,12 @@ fn capture(
                         0.9
                     };
             v.focus = v.aim;
-            v.yaw = face + 0.37;
+            v.yaw = face
+                + if args.iter().any(|s| s == "--cast-front") {
+                    0.
+                } else {
+                    0.37
+                };
             v.tilt = 0.31;
             v.zoom = if relay {
                 11.
@@ -2051,7 +2056,11 @@ fn capture(
         }
         if *frame == 36 || *frame == 86 {
             let path = if *frame == 36 {
-                "target/cast-quarter.png"
+                if args.iter().any(|s| s == "--cast-front") {
+                    "target/cast-front.png"
+                } else {
+                    "target/cast-quarter.png"
+                }
             } else {
                 "target/cast-profile.png"
             };

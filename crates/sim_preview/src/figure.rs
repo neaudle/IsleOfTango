@@ -7,6 +7,7 @@ pub(crate) enum FigureKind {
     Seal,
     Bear,
     Lynx,
+    Dragon,
     Machine,
     Beast,
 }
@@ -20,6 +21,7 @@ pub(crate) fn figure_kind(body_key: &str) -> FigureKind {
         "engineered-seal" => FigureKind::Seal,
         "engineered-bear" => FigureKind::Bear,
         "engineered-lynx" => FigureKind::Lynx,
+        "engineered-dragon" => FigureKind::Dragon,
         "icon" => FigureKind::Machine,
         _ => FigureKind::Beast,
     }
@@ -122,6 +124,7 @@ pub(crate) fn palette(kind: FigureKind) -> (&'static [u32], u32) {
         Seal => (&[0x464d50, 0x80898a], 0xbbc1bd),
         Bear => (&[0x493329, 0x75503a], 0xaf8863),
         Lynx => (&[0xab8059], 0xd6be99),
+        Dragon => (&[0x426d66, 0x80616e], 0xe1cbaa),
         Machine => (&[], 0),
     }
 }
@@ -143,6 +146,7 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         Seal => ([310, 280, 300, 530], [148, 230, 50]),
         Bear => ([390, 340, 360, 640], [178, 210, 145]),
         Lynx => ([340, 280, 290, 430], [145, 180, 105]),
+        Dragon => ([315, 280, 295, 420], [115, 175, 90]),
         Beast => ([300, 280, 280, 440], [110, 160, 90]),
         Machine => {
             return Model {
@@ -243,18 +247,20 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         Lynx => (50, [54, 38, 32]),
         _ => (80, [58, 40, 36]),
     };
-    add(
-        Nose,
-        if matches!(kind, Fox | Lynx) {
-            Point
-        } else {
-            Oval
-        },
-        Ink,
-        [0, y - if kind == Fox { 46 } else { 25 }, z + reach],
-        nose,
-        [0., 0., std::f32::consts::PI],
-    );
+    if kind != Dragon {
+        add(
+            Nose,
+            if matches!(kind, Fox | Lynx) {
+                Point
+            } else {
+                Oval
+            },
+            Ink,
+            [0, y - if kind == Fox { 46 } else { 25 }, z + reach],
+            nose,
+            [0., 0., std::f32::consts::PI],
+        );
+    }
     for s in [-1, 1] {
         let x = if kind == Bear { 65 } else { w / 4 };
         add(
@@ -283,6 +289,14 @@ pub(crate) fn model(kind: FigureKind) -> Model {
                 [s * 124, y + 166, 0],
                 [134, 180, 87],
                 [0., 0., -0.38 * s as f32],
+            ),
+            Dragon => add(
+                Ear,
+                Point,
+                Body,
+                [s * 134, y + 153, -34],
+                [100, 236, 88],
+                [0., 0., -0.48 * s as f32],
             ),
             Lynx => {
                 add(
@@ -317,6 +331,14 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         }
     }
     match kind {
+        Dragon => add(
+            Muzzle,
+            Oval,
+            Pale,
+            [0, y - 48, z + 74],
+            [168, 105, 235],
+            flat,
+        ),
         Wolf => add(
             Muzzle,
             Block,
@@ -344,6 +366,14 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         _ => {}
     }
     match kind {
+        Dragon => add(
+            Tail,
+            Oval,
+            Body,
+            [0, 510, -825],
+            [370, 420, 1540],
+            [-0.42, 0., 0.],
+        ),
         Otter => add(
             Tail,
             Point,
@@ -426,7 +456,9 @@ mod tests {
     fn species_silhouette() {
         use super::{Feature::*, Slot, model};
         let mut seen = Vec::new();
-        for kind in [Human, Otter, Wolf, Fox, Seal, Bear, Lynx, Beast, Machine] {
+        for kind in [
+            Human, Otter, Wolf, Fox, Seal, Bear, Lynx, Dragon, Beast, Machine,
+        ] {
             let parts = model(kind).parts;
             if kind == Machine {
                 assert!(parts.is_empty());

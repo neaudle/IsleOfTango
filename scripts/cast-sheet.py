@@ -17,7 +17,7 @@ import json, math, struct, sys, zlib, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CAST = ROOT / "crates/sim_preview/assets/models/tango/cast"
 OUT = pathlib.Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT / "docs/visual/cast"
-ORDER = ["wolf", "fox", "lynx", "bear", "otter", "seal", "dragon", "tanny"]
+ORDER = ["wolf", "fox", "lynx", "bear", "otter", "seal", "dragon", "dragon-swept", "tanny"]
 # One resident's colours for the slots the game dresses per resident.
 SLOTS = {
     "wolf": {"body": 0x89877f, "pale": 0xcdc5b5, "coat": 0x2f5d62, "cloth": 0x4a443d, "ink": 0x191619},
@@ -26,7 +26,8 @@ SLOTS = {
     "bear": {"body": 0x75503a, "pale": 0xaf8863, "coat": 0x56665a, "cloth": 0x4a443d, "ink": 0x291d1a},
     "otter": {"body": 0x896347, "pale": 0xd3b993, "coat": 0x526969, "cloth": 0x4a443d, "ink": 0x2d221d},
     "seal": {"body": 0x80898a, "pale": 0xbbc1bd, "coat": 0x626488, "cloth": 0x4a443d, "ink": 0x212831},
-    "dragon": {"coat": 0xb0503c, "ink": 0x191619},
+    "dragon": {"body": 0x426d66, "pale": 0xe1cbaa, "coat": 0xb0503c, "cloth": 0x4a443d, "ink": 0x191619},
+    "dragon-swept": {"body": 0x80616e, "pale": 0xe1cbaa, "coat": 0x56665a, "cloth": 0x4a443d, "ink": 0x191619},
     "tanny": {"ink": 0x191619},
 }
 VIEWS = {"front": (0, 0, 1), "side": (-1, 0, 0), "quarter": (-0.7, 0.25, 0.7), "game": (-0.5, 0.9, 0.6)}
@@ -47,7 +48,7 @@ def load(name):
 
     parts = {}
     for node in doc["nodes"]:
-        part = node["name"].split("-", 1)[1]
+        part = node["name"].rsplit("-", 1)[1]
         tris = []
         for prim in doc["meshes"][node["mesh"]]["primitives"]:
             m = doc["materials"][prim["material"]]["name"].split("/")[-1]

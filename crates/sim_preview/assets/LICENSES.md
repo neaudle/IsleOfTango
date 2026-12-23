@@ -72,3 +72,8 @@ Preview synthesizes wind, surf, harbor water, footsteps, door, workbench and ski
 [`soundscape/output.rs`](../src/soundscape/output.rs) from filtered noise, tones and
 wave envelopes written for Isle of Tango. There are no third-party recordings,
 samples or audio asset licenses.
+
+
+The organic dragon meshes `models/tango/cast/dragon.glb` and
+`models/tango/cast/dragon-swept.glb` are original project geometry
+exported by `scripts/blender-cast.py`.
