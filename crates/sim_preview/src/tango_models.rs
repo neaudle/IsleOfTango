@@ -447,6 +447,34 @@ fn tango_models_relay_pump() {
     check_within(RELAY_PUMP, 3000);
 }
 
+/// The Hot Springs pool set, scripts/blender-hot-springs-pools.py. Unlike a
+/// prop it is a whole site, so its origin is not the middle of its box: it is
+/// the ground under the thermal pool's centre (`hot_springs::pool` minus the
+/// 0.7 m waterline), with the entry steps and shelter on -X and the overflow
+/// basin on +X, and footings reaching 0.7 m down into uneven ground.
+#[test]
+fn tango_models_hot_springs_pools() {
+    let path = "hot_springs/pools.glb";
+    let glb = read(path);
+    assert!(
+        glb.triangles > 0 && glb.triangles <= 3000,
+        "{path}: {} triangles",
+        glb.triangles
+    );
+    let (min, max) = ([-12.48, -0.7, -7.89], [12.6, 2.9, 7.89]);
+    for i in 0..3 {
+        assert!(
+            (glb.min[i] - min[i]).abs() <= 0.1 && (glb.max[i] - max[i]).abs() <= 0.1,
+            "{path}: axis {i} spans {}..{} m, documented {}..{} m",
+            glb.min[i],
+            glb.max[i],
+            min[i],
+            max[i]
+        );
+    }
+    assert!(glb.metallic.iter().all(|&m| m == 0.), "{path}: metallic");
+}
+
 /// A truncated or foreign file is reported, not panicked on, so Preview can
 /// keep running and size a stand-in from the documented table instead.
 #[test]
