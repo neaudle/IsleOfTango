@@ -397,6 +397,79 @@ voyage and landed-catch records.
   vertex goes below the floor. The build's own checks show zero IK gap at
   hands and feet.
 
+## The Crosswind catch handoff (`crosswind-catch-handoff.glb`)
+
+`cast/crosswind-catch-handoff.glb` shows a resident at the Crosswind Harbor
+pier taking a fish basket off the landing lift. A work skiff is moored
+broadside below them. They lift the basket in over the deck edge with both
+hands, then set it down on the deck. Rebuild and re-check it with
+`blender -b --factory-startup --python scripts/blender-crosswind-handoff.py --
+--glb crates/sim_preview/assets/models/tango/cast/crosswind-catch-handoff.glb [--renders DIR]`
+and `... -- --check crates/sim_preview/assets/models/tango/cast/crosswind-catch-handoff.glb`.
+The game does not load it yet. A separate Game job owns the wiring.
+
+- **Source.** Nothing new was modelled. The script runs the Kittiwake crew
+  tools from `scripts/blender-skiff-crew.py` (bodies, skinning, IK, posing,
+  baking). The bodies are the shipped `human()`, `wolf()`, `fox()`,
+  `lynx()`, `bear()`, `otter()` and `seal()` builders in
+  `scripts/blender-cast.py`, 1068 to 1424 triangles each. The one prop is
+  the `tools/fish_basket.glb` mesh at scale 1 (0.60 x 0.45 x 0.40 m, 132
+  triangles), the same basket the Kittiwake crew lifts. The fit used the
+  deck slab, the skiff and `harbor/crosswind-berth-fittings.glb` (ladder,
+  rails, fenders, walers, tally board). None of those are exported because
+  the game already draws them. Everything is original; nothing was
+  imported, generated, scanned or textured.
+- **Space and scale.** Metres, +Y up, facing +Z, feet on y = 0 (the deck's
+  walking surface), at base cast scale (human 1.82 m, wolf 2.21 m to the
+  ear tips, seal 1.76 m). There are seven top-level armatures,
+  `handoff-<kind>`, in scene 0. Each armature's origin is the handoff
+  station, 0.40 m back from the berth-side deck edge. The
+  `station_at_crosswind` extra places it from a `Piers::crosswind_slots`
+  berth slot: (+2.5, deck_top(), +0.72), yawed -90 degrees so that the
+  resident faces the skiff. That puts them between the slot's mooring
+  posts, on the bow side of the boarding ladder. The `deck` extra records
+  the edge, slab, slot, pile and skiff-centre figures used for the fit.
+- **Skeleton.** The cast bones (21 to 29 joints) plus `grip.L`/`grip.R`
+  and `prop.basket`, with the basket mesh parented to `prop.basket`, so
+  the clip moves the body and the basket together. Hands and feet were
+  solved with IK at build time, and only the baked bone transforms are
+  exported. The wardrobe slots are in each body's `paint` extra.
+- **CatchHandoff** (124 frames, 30 fps, one-shot). One animation drives
+  all seven rigs:
+  - Frames 0 to 24: look down at the boat while the basket rises up the
+    pier face, 4 cm outside the face gear.
+  - Frames 20 to 44: squat at the edge, take both rope handles (held from
+    frame 26 to 94) and lift the basket up and in with the legs driving.
+  - Frames 44 to 94: step back with it at the belly, turn 70 degrees to
+    the `.R` side and set it down on the deck.
+  - Frames 94 to 124: straighten and look back at the boat.
+
+  The first frame works as the waiting pose and the last as the idle pose.
+  The deck stands about 3.3 m above the water, so the clip takes the
+  basket from the top of the landing lift in `boat.rs` rather than from
+  someone's arms in the skiff.
+- **Retargeting.** The `handoff-human` armature carries a `retarget` extra
+  for rigid-part Preview residents (cast.rs Body, Head, Arm, Leg and Tail
+  parts). It samples the clip every two frames, 63 rows. Each row gives:
+  - the stance turn and the hip drop (as a share of hip height);
+  - the trunk pitch;
+  - an `activity::Arm` angle and reach ratio for each arm;
+  - the grip weight;
+  - the basket's station-frame position and yaw.
+
+  Any design can play the gesture from it without a skeleton. Scale the
+  body angles, but keep the basket positions unscaled because they belong
+  to the deck.
+- **Checked** by re-importing the GLB into an empty Blender. While the
+  basket is held, both `grip` sockets stay within 0.030 to 0.054 m of its
+  surface. No basket vertex enters the deck slab. No foot passes the edge
+  (the toe comes no closer than 0.06 m). The deepest body vertex is the
+  bear's heel, 0.014 m into the deck; every other body stays within
+  0.001 m. The build's own checks show at most a 0.012 m IK gap at the
+  hands and none at the feet. The bodies come no closer than 1 mm to the
+  ladder and its rails without touching them, and the basket clears the
+  north fender by 0.04 m.
+
 ## Path to animation
 
 Keep the rigid parts until a skinned figure is worth its cost; the same

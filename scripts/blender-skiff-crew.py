@@ -291,6 +291,10 @@ def rest_on_boards(key, x, z):
 # forward against its brush, so it stands further back to keep its chest
 # clear of the transom cap.
 STATIONS = {"human": -2.80, "lynx": -2.82, "fox": -2.92}
+# How far out to the side of the elbow its IK pole sits: larger flares the
+# elbows wider round a load. scripts/blender-crosswind-handoff.py narrows it
+# to clear a ladder rail beside its station.
+ELBOW_OUT = 0.35
 
 def set_station(kind):
     """Point the station-dependent globals (skiff placement, transom and
@@ -455,7 +459,7 @@ def build(kind):
         side = 1 if s == "R" else -1
         ep = eb.new("pole_arm." + s)
         elbow = eb["forearm." + s].head
-        ep.head = elbow + V((side * 0.35, 0.45, 0.0))
+        ep.head = elbow + V((side * ELBOW_OUT, 0.45, 0.0))
         ep.tail = ep.head + V((0, 0, 0.05))
         ep.parent = eb["chest"]
         for b in (ik, t, pole, h, ep):
