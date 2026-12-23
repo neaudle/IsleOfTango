@@ -1,0 +1,27 @@
+{
+  "approval_to_claim_s": 4.4,
+  "attempt": 1,
+  "checks_recorded": 1,
+  "elapsed_s": 393.0,
+  "extra_builds": [
+    "sim_preview"
+  ],
+  "focused_check": "check",
+  "landing_replay_s": 2.1,
+  "last_check_exit": 0,
+  "last_reported_round_tokens": {
+    "cache_read_input_tokens": 881598,
+    "input_tokens": 38,
+    "output_tokens": 11539
+  },
+  "model": "claude-fable-5-2",
+  "phase_seconds": {
+    "Prepare candidate": 1.8,
+    "Setup": 0.5,
+    "Verify": 20.9,
+    "Worker": 369.8
+  },
+  "review_wait_s": 0.5,
+  "size": "small",
+  "version": 1
+}
