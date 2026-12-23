@@ -269,8 +269,7 @@ fn print_report(sim: &Sim) {
     );
 }
 /// The worker counts a benchmark compares: one, two, four and the requested
-/// cap, in that order and without repeats. One always runs first so every
-/// other count is checked against the sequential result.
+/// cap, in ascending order and without repeats.
 fn bench_workers(cap: usize) -> Vec<usize> {
     let mut counts = vec![1];
     for w in [2, 4, cap] {
@@ -321,6 +320,8 @@ Simulation
   --quiet           Hide daily progress and the final timing line.
   --bench           Benchmark several populations with 1, 2, 4 and N workers.
 
+  --bench-reverse   Run the benchmark worker counts in descending order.
+
 Files (off by default)
   --load FILE       Resume a saved simulation.
   --save FILE       Write the final state to a new JSON file.
@@ -354,6 +355,7 @@ struct Args<'a> {
     until: Option<u64>,
     workers: usize,
     bench: bool,
+    bench_reverse: bool,
     people: usize,
     no_wastewater_fault: bool,
     list_residents: bool,
@@ -426,6 +428,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             }
             "--quiet"
             | "--bench"
+            | "--bench-reverse"
             | "--original"
             | "--brief"
             | "--report"
@@ -452,7 +455,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
     if workers == 0 {
         return Err("--workers must be positive".into());
     }
-    let bench = has("--bench");
+    let bench = has("--bench") || has("--bench-reverse");
     let logbook = has("--logbook");
     Ok(Some(Args {
         seed: num("--seed").unwrap_or(42),
@@ -460,6 +463,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         until: num("--until"),
         workers,
         bench,
+        bench_reverse: has("--bench-reverse"),
         people: if has("--original") {
             15
         } else if val("--scenario") == Some("village") {
@@ -503,6 +507,7 @@ fn main() -> Result<()> {
         until,
         workers,
         bench,
+        bench_reverse,
         people,
         no_wastewater_fault,
         list_residents,
@@ -526,9 +531,13 @@ fn main() -> Result<()> {
         storage::check_save_path(path)?;
     }
     if bench && !list_residents {
+        let mut counts = bench_workers(workers);
+        if bench_reverse {
+            counts.reverse();
+        }
         for n in [15, VILLAGE, 100, ISLAND, 500, 1000] {
-            let mut serial = None;
-            for w in bench_workers(workers) {
+            let mut results = Vec::with_capacity(counts.len());
+            for &w in &counts {
                 let mut sim = Sim::new(seed, n);
                 if no_wastewater_fault {
                     sim.suppress_wastewater_faults();
@@ -542,17 +551,15 @@ fn main() -> Result<()> {
                         ..Output::default()
                     },
                 )?;
-                // Every worker count must end in the same world as one worker.
-                let print = fingerprint(&sim)?;
-                match &serial {
-                    None => serial = Some(print),
-                    Some(expected) if *expected != print => {
-                        return Err(format!(
-                            "n={n}: {w} workers diverged from 1 worker ({print:?} vs {expected:?})"
-                        )
-                        .into());
-                    }
-                    Some(_) => {}
+                results.push((w, fingerprint(&sim)?));
+            }
+            let (_, expected) = results.iter().find(|(w, _)| *w == 1).unwrap();
+            for (w, result) in &results {
+                if result != expected {
+                    return Err(format!(
+                        "n={n}: {w} workers diverged from 1 worker ({result:?} vs {expected:?})"
+                    )
+                    .into());
                 }
             }
         }

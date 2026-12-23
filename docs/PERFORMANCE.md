@@ -3,7 +3,7 @@
 From the repository root, run the scaling benchmark:
 
 ```sh
-cargo run --release -p sim_cli -- --bench --seed 42 --days 3 --workers 4
+cargo run --release -p sim_cli -- --bench --seed 42 --days 3
 ```
 
 The benchmark tries one, two, four and the requested number of workers,
@@ -30,11 +30,26 @@ cargo run --release -p sim_cli -- --seed 42 --days 30 --workers 1 --brief
 
 Use the same machine, build profile, seed, roster size, and number of simulated days. Compare elapsed time, scoring time and time spent applying decisions. Timing excludes world creation, worker-pool setup, final serialization and printing. Snapshot bytes measure saved state, not total process memory.
 
+On a quiet host, run the release command three times on the same commit.
+Use `--bench-reverse` in place of `--bench` for the second run so worker
+counts run in descending order. Keep only complete runs that exit successfully
+after comparing every worker count with the one-worker result. Record the host,
+commit, cap and per-field medians for each roster and worker count.
+
 The [scaling report](../benchmarks/scaling.txt) records an early fixture and is the place for the next release benchmark. Do not use the old results as a baseline for the current island. Run the benchmark on the target machine before changing the worker threshold.
 
 ## Worker-count tuning status (December 2026)
 
 Development-build measurements on an M5 (seed 42, three days, four warm alternating runs each) gave 0.833 s with one worker and 0.803 s with two for the 89-resident village, with overlapping ranges. One exploratory pair gave 2.981 s and 2.554 s at 500 residents, and 10.279 s and 6.289 s at 1,000. These figures are not release measurements, so no threshold or default changed: `MIN_PARALLEL_BATCH` stays 16, `sim_cli` keeps its capped default and Preview still advances the sim on its own thread with `parallel` off. Only scoring runs in parallel. Completion, daily systems and commits stay serial because they write shared state in canonical order. The release matrix above, with batch shapes and the parity check, is pending on a quiet host. Change the threshold only if that matrix shows a clear gain.
+
+The prior exact-commit Validation scenario passed on `4d3e0e373b14`
+(`tests::parallel_batch_large_roster_matches_sequential`). The three-run
+release matrix is pending. Keep the threshold at 16 until the release
+measurements support a tuning decision. A worker-count comparison at 16
+can show a throughput gain at that setting. To locate a different crossover,
+repeat the release comparison with candidate batch thresholds and require
+the same parity check. Keep Preview serial until a same-host Max comparison
+with a bounded two-thread pool measures frame tails and simulation throughput.
 
 ## Room route planning (December 2026)
 
