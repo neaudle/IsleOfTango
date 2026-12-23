@@ -316,6 +316,7 @@ fn activity(act: Act) -> &'static str {
 fn the_logbook_follows_real_boats_and_limits_each_section() {
     let mut sim = Sim::new(42, sim_core::VILLAGE);
     let mut book = Logbook::new(None, 3);
+    let mut full_book = Logbook::new(None, usize::MAX);
     let mut fulmar = Logbook::new(Some("FuLmAr"), 30);
     let mut catches = Logbook::new(Some("harvested"), 30);
     let mut last = 0;
@@ -325,6 +326,7 @@ fn the_logbook_follows_real_boats_and_limits_each_section() {
         assert!(sim.state().stats.events - last <= events.len() as u64);
         for event in events.iter().filter(|event| event.id > last) {
             book.observe(&sim, event);
+            full_book.observe(&sim, event);
             fulmar.observe(&sim, event);
             catches.observe(&sim, event);
         }
@@ -332,7 +334,15 @@ fn the_logbook_follows_real_boats_and_limits_each_section() {
     }
 
     assert_eq!(book.entries.len(), 5);
-    assert!(book.entries.values().all(|section| section.len() == 3));
+    assert!(full_book.entries.values().any(|entries| entries.len() > 3));
+    for (section, all_entries) in &full_book.entries {
+        let latest = all_entries.iter().skip(all_entries.len().saturating_sub(3));
+        assert!(
+            book.entries[section].iter().eq(latest),
+            "{} should keep the latest entries up to the limit",
+            section.title()
+        );
+    }
     let followed = fulmar.render();
     assert!(followed.contains("put out in Fulmar"));
     let recorded_catches = catches.render();

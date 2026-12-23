@@ -475,7 +475,7 @@ pub fn build(
 
 // Keep the hull entity across docking and departure. Only its fittings
 // change at the berth: a lowered gangway in place of the trailing wake.
-#[derive(Component, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct Fittings(Option<usize>, usize, u32);
 
 impl Launch {
