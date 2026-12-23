@@ -7,7 +7,7 @@
 //! "inside a village" or "outside" one: there is only distance from where
 //! people have levelled the ground.
 use super::{regional_relief, rock_relief};
-use crate::{Content, Portal};
+use crate::{Content, Portal, Waypoint};
 use std::collections::BTreeMap;
 
 /// Distance over which the relief rises from a foundation to its natural height.
@@ -35,6 +35,7 @@ struct Foundation {
 pub struct Ground {
     seed: u64,
     grid: BTreeMap<(i64, i64), Vec<Foundation>>,
+    cape: Vec<(Waypoint, Waypoint, f64)>,
 }
 
 fn cell(x: f64, y: f64) -> (i64, i64) {
@@ -59,6 +60,7 @@ impl Ground {
             let (cx, cy) = cell((f.a[0] + f.b[0]) / 2., (f.a[1] + f.b[1]) / 2.);
             grid.entry((cx, cy)).or_default().push(f);
         };
+        let approach = d.rooms.iter().find(|r| r.key == "light-headland");
         // A far place on the wild ground has no foundation, but a station's
         // centre does: it is where its people live.
         let centres: Vec<_> = (0..d.settlements.len()).map(|k| d.center(k)).collect();
@@ -67,7 +69,8 @@ impl Ground {
             .iter()
             .enumerate()
             .filter(|(i, r)| {
-                !matches!(r.portal, Portal::Trail | Portal::Sea) || centres.contains(i)
+                (approach.is_none() || r.key != "light-tower")
+                    && (!matches!(r.portal, Portal::Trail | Portal::Sea) || centres.contains(i))
             })
             .map(|(_, r)| r)
         {
@@ -84,11 +87,39 @@ impl Ground {
                 r: 8.,
             });
         }
-        Self { seed, grid }
+        // Grade the service walk to its surveyed levels. The larger pad
+        // supports both the keeper's room and the beacon behind it.
+        let mut cape = Vec::new();
+        if let Some(approach) = approach
+            && let Some(tower) = d.rooms.iter().find(|r| r.key == "light-tower")
+        {
+            let pad = [tower.x + 8., tower.y, tower.z];
+            cape.push((pad, pad, 38.));
+            cape.extend(approach.trail.windows(2).map(|w| (w[0], w[1], 5.)));
+        }
+        Self { seed, grid, cape }
     }
 
     /// Metres from the nearest levelled ground, 0 on it, capped at `REACH`.
     pub fn gap(&self, x: f64, y: f64) -> f64 {
+        self.flat_gap(x, y).min(self.cape_grade(x, y).0)
+    }
+
+    fn cape_grade(&self, x: f64, y: f64) -> (f64, f64) {
+        let mut best = (REACH, 0.);
+        for &(a, b, radius) in &self.cape {
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let t =
+                (((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0., 1.);
+            let gap = ((x - a[0] - t * dx).hypot(y - a[1] - t * dy) - radius).max(0.);
+            if gap < best.0 {
+                best = (gap, a[2] + t * (b[2] - a[2]));
+            }
+        }
+        best
+    }
+
+    fn flat_gap(&self, x: f64, y: f64) -> f64 {
         let (cx, cy) = cell(x, y);
         let mut best = REACH;
         for i in cx - 1..=cx + 1 {
@@ -128,12 +159,19 @@ impl Ground {
 
     /// Ground height in metres; negative is below the sea's surface datum.
     pub fn height(&self, x: f64, y: f64) -> f64 {
-        let gap = self.gap(x, y);
-        if gap <= 0. {
+        let (cape_gap, grade) = self.cape_grade(x, y);
+        if cape_gap == 0. {
+            return grade;
+        }
+        let gap = self.flat_gap(x, y);
+        if gap == 0. {
             return 0.;
         }
-        let s = (gap / BLEND).clamp(0., 1.);
-        let s = s * s * (3. - 2. * s);
-        self.natural(x, y) * s
+        let h = self.natural(x, y) * super::smooth(gap / BLEND);
+        if cape_gap >= 70. {
+            return h;
+        }
+        let blend = super::smooth(cape_gap / 70.);
+        grade + (h - grade) * blend
     }
 }

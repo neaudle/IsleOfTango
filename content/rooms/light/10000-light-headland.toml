@@ -1,0 +1,25 @@
+key = "light-headland"
+name = "Tower approach"
+town = "light"
+building = "outside"
+parent = "light-yard"
+outdoor = true
+width = 8.0
+depth = 8.0
+portal = "trail"
+private = false
+x = 28798.0
+y = -4300.0
+z = 60.0
+capacity = 16
+temperature = 11
+trail = [
+    [27700.0, -4300.0, 0.0],
+    [27800.0, -4300.0, 8.0],
+    [28000.0, -4300.0, 34.0],
+    [28200.0, -4300.0, 60.0],
+    [28350.0, -4300.0, 72.0],
+    [28550.0, -4300.0, 72.0],
+    [28750.0, -4300.0, 60.0],
+    [28798.0, -4300.0, 60.0],
+]

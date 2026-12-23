@@ -3062,7 +3062,14 @@ fn capture(
     let arrival = arg_after(&args, "--capture-settlement").and_then(|key| {
         let town = feed.data.settlements.iter().position(|t| t.key == key)?;
         let wide = args.iter().any(|s| s == "wide");
-        landmark::shot(&feed.data, &feed.ground, town, wide)
+        let shot = landmark::shot(&feed.data, &feed.ground, town, wide)?;
+        Some(
+            if key == "light" && args.iter().any(|s| s == "--from-water") {
+                landmark::cape_from_sea(shot)
+            } else {
+                shot
+            },
+        )
     });
     if let Some(shot) = arrival {
         town = vec![shot.aim.x, shot.aim.z, shot.span];

@@ -333,34 +333,35 @@ fn yaw_facing(toward: Vec2, turn: f32) -> f32 {
     (-toward.x).atan2(-toward.y) + turn
 }
 
+/// Reverse the Cape reveal for an approach over open water.
+pub fn cape_from_sea(mut shot: Shot) -> Shot {
+    shot.yaw += PI;
+    shot
+}
+
 /// The arrival shot for settlement `town`, close or wide; `None` for towns
 /// that keep the plain framing.
 pub fn shot(d: &Content, ground: &Surface, town: usize, wide: bool) -> Option<Shot> {
     let settlement = d.settlements.get(town)?;
     let yard = center(&d.rooms[d.center(town)]).with_y(0.);
     match settlement.key.as_str() {
-        // Look from the landward side toward the sea: the keepers' buildings
-        // and the walk to the tower in front, the tower standing against the
-        // seaward ridge; wide, the ridge's far side drops to open water.
         "light" => {
             let (_, tower) = tower_site(d, ground)?;
             let (sea, far) = seaward(ground, tower);
             let yaw = yaw_facing(sea, 0.32);
-            let between = yard.lerp(tower.with_y(0.), 0.55);
             Some(if wide {
-                let ahead = Vec3::new(sea.x, 0., sea.y) * (far * 0.45).min(800.);
                 Shot {
-                    aim: between + ahead,
+                    aim: yard.lerp(tower, 0.55),
                     yaw,
                     tilt: 0.6,
-                    span: ((far + 450.) * 0.6_f32.sin()).clamp(600., 1700.),
+                    span: (yard.distance(tower) * 0.85).max(820.),
                 }
             } else {
                 Shot {
-                    aim: between,
+                    aim: tower + Vec3::new(sea.x, 0., sea.y) * (far * 0.3).min(85.),
                     yaw,
                     tilt: 0.5,
-                    span: 210.,
+                    span: 280.,
                 }
             })
         }
@@ -1003,8 +1004,8 @@ pub fn shine(
             .any(|(i, pose)| tending_lamp(&feed.data, pose, i));
     // Lit from dusk to dawn and in fog, as the street lamps are, but only
     // while the station's shelf holds a signal lamp: a light out of lamps
-    // stands dark in the fog it is meant for. The composed still keeps it lit.
-    let stocked = feed.view.light_lit || !view.atmosphere;
+    // stands dark in the fog it is meant for.
+    let stocked = feed.view.light_lit;
     let on = if stocked {
         dark.max(if fog { 0.8 } else { 0. })
     } else {
@@ -1070,7 +1071,41 @@ mod tests {
             gap < (r.width.max(r.depth) / 2.) as f32 + TOWER_FOOT + 2.,
             "{gap}"
         );
-        assert!(foot.y >= 0., "{foot}");
+        assert!(foot.y >= 55., "{foot}");
+        let approach = r.parent;
+        let yard = d.rooms[approach].parent;
+        assert_eq!(d.rooms[approach].key, "light-headland");
+        assert_eq!(d.rooms[yard].key, "light-yard");
+        assert!(!d.approach(yard, approach).is_empty());
+        let store = d.rooms.iter().position(|r| r.key == "light-store").unwrap();
+        let keeper = d.people.iter().position(|p| p.job == j).unwrap();
+        let route = d
+            .route_for(keeper, store, j)
+            .expect("keeper can reach the tower");
+        assert!(route.contains(&approach));
+        for pair in d.leg(yard, approach).points().windows(2) {
+            for step in 0..=10 {
+                let t = f64::from(step) / 10.;
+                let p: [f64; 3] =
+                    std::array::from_fn(|k| pair[0][k] + (pair[1][k] - pair[0][k]) * t);
+                let actual = crate::terrain::surface(&ground, p[0], p[1]);
+                assert!(
+                    (actual - p[2]).abs() < 0.5,
+                    "path at {p:?}, ground {actual}"
+                );
+            }
+        }
+        // The lower edge of the revolving beam clears the ridge behind it.
+        for k in 0..32 {
+            let angle = k as f32 * TAU / 32.;
+            for distance in (10..=BEAM_LENGTH as i32).step_by(5) {
+                let distance = distance as f32;
+                let p = foot + Vec3::new(angle.cos(), 0., angle.sin()) * distance;
+                let edge = foot.y + (GLASS.0 + GLASS.1) / 2. - 11. * distance / BEAM_LENGTH;
+                let actual = crate::terrain::surface(&ground, p.x as f64, p.z as f64) as f32;
+                assert!(actual < edge, "beam at {p:?}, ground {actual}, edge {edge}");
+            }
+        }
         // No other room of the station under the tower.
         for (k, o) in d.rooms.iter().enumerate() {
             if k == j || d.district(k) != d.district(j) || o.building == "outside" {
@@ -1126,14 +1161,15 @@ mod tests {
         let (sea, far) = seaward(&ground, tower);
         // Storm Cape faces the open ocean to the east (see `surf.rs`).
         assert!(sea.x > 0.5, "{sea:?}");
-        assert!(far > 200. && far < 3000., "{far}");
+        assert!(far > 100. && far < 350., "{far}");
         let close = shot(d, &ground, town, false).unwrap();
         let wide = shot(d, &ground, town, true).unwrap();
         // The eye sits on the landward side, looking out over the tower.
         let eye = Quat::from_rotation_y(close.yaw) * Vec3::Z;
         assert!(Vec2::new(eye.x, eye.z).dot(sea) < -0.7, "{eye}");
-        // Close: the tower and the yard both inside the frame.
-        assert!(close.aim.distance(tower.with_y(0.)) < close.span * 0.4);
+        assert!(close.aim.distance(tower) < close.span * 0.4);
+        let sea_eye = Quat::from_rotation_y(cape_from_sea(close).yaw) * Vec3::Z;
+        assert!(Vec2::new(sea_eye.x, sea_eye.z).dot(sea) > 0.7);
         // Wide: enough ground to reach the sea beyond the ridge.
         assert!(wide.span > close.span * 3.);
         let depth = wide.span / wide.tilt.sin() / 2.;

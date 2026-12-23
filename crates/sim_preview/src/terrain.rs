@@ -258,7 +258,8 @@ fn patch_bounds() -> impl Iterator<Item = ([f64; 4], usize)> {
     let west_stack = ([-9100., -8300., 220., 1380.], 4);
     // Basalt Cut's floor and walls are narrower than a coarse cell.
     let basalt_cut = ([4790., 4960., -3270., -3150.], 16);
-    harbours.chain([west_stack, basalt_cut])
+    let cape = ([27680., 29120., -4390., -4210.], 8);
+    harbours.chain([west_stack, basalt_cut, cape])
 }
 
 /// Whether a point lies in a finely meshed window, where the drawn ground

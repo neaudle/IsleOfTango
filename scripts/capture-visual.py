@@ -260,11 +260,12 @@ SCENES = {
     # Storm Cape Light, minute 5100. (27700, -4300) is the Lighthouse yard,
     # content/rooms/light/0066-light-yard.toml.
     "lighthouse": (42, 5100, ["--capture-town", "27700", "-4300", "700"], "town.png"),
-    # The Storm Cape Light toolbar button at minute 5100: the close arrival
-    # shot (tower, keepers' buildings and yard walk against the seaward
-    # ridge) and the wider one a second click gives (ridge and open sea).
-    # Composed by crates/sim_preview/src/landmark.rs `shot`.
+    # Match the toolbar reveal on the baseline and candidate. The water
+    # view reverses the same camera around the tower on the candidate.
     "lighthouse-arrival": (42, 5100, ["--capture-settlement", "light"], "town.png"),
+    "lighthouse-arrival-water": (42, 5100, ["--capture-settlement", "light", "--from-water"], "town.png"),
+    "lighthouse-night": (42, 5700, ["--capture-settlement", "light"], "town.png"),
+    "lighthouse-night-water": (42, 5700, ["--capture-settlement", "light", "--from-water"], "town.png"),
     # Preview finds the first fog after the ordinary delivery and uses that
     # same minute for the empty-cabinet control. The minute argument is unused.
     "lamp-fog-stocked-arrival": (42, 0, ["--capture-lamp-fog", "stocked", "--capture-settlement", "light"], "town.png"),
