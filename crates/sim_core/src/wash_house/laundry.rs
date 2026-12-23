@@ -366,6 +366,32 @@ impl Sim {
             .unwrap_or(0);
         familiar && clothing.saturating_add(personal) >= threshold
     }
+
+    /// A familiar listener who smells the wearer's clothes says so quietly.
+    /// The remark is logged as an exchange that moves neither side's trust.
+    pub(crate) fn suggest_wash(&mut self, listener: Id, wearer: Id, room: Id) -> Option<u64> {
+        if !self.notices_laundry_odour(listener, wearer, room) {
+            return None;
+        }
+        let detail = format!(
+            "{} quietly suggested to {} that it might be time for a wash.",
+            self.name(listener),
+            self.name(wearer)
+        );
+        Some(self.log(
+            listener,
+            "social",
+            "quiet word about washing",
+            Some(wearer),
+            detail,
+            Payload::Exchange {
+                intent: "suggested a wash".into(),
+                aid: None,
+                trust_delta: [0, 0],
+            },
+            vec![],
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -388,6 +414,42 @@ mod tests {
                 ..Default::default()
             }),
         }
+    }
+
+    #[test]
+    fn familiar_neighbour_suggests_a_wash_without_moving_trust() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let room = sim.wash_house_room().unwrap();
+        let owner = sim.copper_keeper().unwrap();
+        let observer = sim
+            .active_residents()
+            .find(|p| p.id != owner && p.machine.is_none())
+            .unwrap()
+            .id;
+        let item = sim.s.data.item_id(crate::RAINCOAT).unwrap();
+        sim.edit(observer).bonds.entry(owner).or_default().familiar = 5;
+        let start = 1440 + 17 * 60;
+        crate::tests::jump_to(&mut sim, start);
+        crate::tests::relocate(&mut sim, owner, room);
+        sim.spawn_object(item, Owner::Person(owner), Place::Worn(owner));
+        assert_eq!(sim.suggest_wash(observer, owner, room), None);
+
+        sim.soil_clothes(owner, Work, start - 720, false);
+        let trust = |sim: &Sim| {
+            [(observer, owner), (owner, observer)]
+                .map(|(a, b)| sim.get(a).bonds.get(&b).map_or(0, |bond| bond.trust))
+        };
+        let before = trust(&sim);
+        let id = sim.suggest_wash(observer, owner, room).unwrap();
+        let event = sim.s.events.iter().find(|e| e.id == id).unwrap();
+        assert_eq!(event.kind, "quiet word about washing");
+        assert_eq!((event.actor, event.peer), (observer, Some(owner)));
+        assert!(matches!(
+            &event.payload,
+            Payload::Exchange { intent, trust_delta: [0, 0], aid: None }
+                if intent == "suggested a wash"
+        ));
+        assert_eq!(trust(&sim), before);
     }
 
     #[test]

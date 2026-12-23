@@ -128,24 +128,8 @@ impl Sim {
                 stack.order
             )
         });
-        if accepts && !amending && self.notices_laundry_odour(j, i, room) {
-            self.log(
-                j,
-                "social",
-                "quiet word about washing",
-                Some(i),
-                format!(
-                    "{} quietly suggested to {} that it might be time for a wash.",
-                    self.name(j),
-                    self.name(i)
-                ),
-                Payload::Exchange {
-                    intent: "suggested a wash".into(),
-                    aid: None,
-                    trust_delta: [0, 0],
-                },
-                vec![],
-            );
+        if accepts && !amending {
+            self.suggest_wash(j, i, room);
         }
         if !accepts {
             self.s.stats.declined += 1;
