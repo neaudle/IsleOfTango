@@ -119,8 +119,23 @@ impl Sim {
             appeal - a.fatigue / 25 - walk as i32 / 2
                 + if company { 28 } else { 0 }
                 + if standing { 68 } else { 0 }
-                - if football { 55 } else { 0 },
+                - if football { 55 } else { 0 }
+                + self.fresh_morning(i),
         ))
+    }
+
+    /// The pull of a free morning on legs that slept well. A free day opens
+    /// the resident's own pastime at ten as well (`free_daytime`), and its
+    /// capped appeal would otherwise outrank the run every time, so someone
+    /// who likes the ridge only got out once the pastime's minutes were spent.
+    /// Before noon a rested body wants the run first and keeps the pastime for
+    /// later in the day; the pull fades as the morning's fatigue builds, so a
+    /// short night or a busy early start still leaves the pastime ahead.
+    fn fresh_morning(&self, i: Id) -> i32 {
+        if !self.free_day() || self.s.clock.now % 1440 >= 12 * 60 {
+            return 0;
+        }
+        ((480 - self.get(i).fatigue) / 4).clamp(0, 60)
     }
 
     fn exercise_session(&self, i: Id, room: Id) -> Option<(Exercise, Minute)> {
@@ -640,6 +655,30 @@ mod tests {
             }
         }
         assert!(run && workout, "ridge run {run}, outdoor workout {workout}");
+    }
+
+    #[test]
+    fn a_rested_hiker_runs_the_ridge_on_a_free_morning() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut seen = None;
+        'week: for end in (4..=7 * 1440).step_by(4) {
+            sim.advance(end);
+            if !sim.free_day() || !(600..720).contains(&(end % 1440)) {
+                continue;
+            }
+            for p in sim.active_residents() {
+                let a = sim.get(p.id);
+                if p.likes == "hiking"
+                    && end > a.start
+                    && end < a.end
+                    && active(a) == Some(Exercise::Run)
+                {
+                    seen = Some(p.id);
+                    break 'week;
+                }
+            }
+        }
+        assert!(seen.is_some(), "no hiker ran the ridge on a free morning");
     }
 
     #[test]
