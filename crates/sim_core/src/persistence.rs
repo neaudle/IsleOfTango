@@ -62,7 +62,7 @@ impl Sim {
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
         s.target_range.validate(&s.data, &agents, s.clock.now)?;
         s.table_games.validate(&s.data, &agents, s.clock.now)?;
-        s.clinic.validate(agents.len())?;
+        s.clinic.validate(agents.len(), s.road_rides.len())?;
         if !s.wash_house.valid(agents.len()) {
             return Err("invalid wash house".into());
         }

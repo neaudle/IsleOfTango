@@ -180,6 +180,7 @@ impl Sim {
         let (act, old, to, start) = (a.act, a.room, a.target, a.start);
         let d = (a.end - start) as i32;
         assert_eq!(a.end, self.s.clock.now);
+        let ride_slot = self.shared_ride(i).map(|(slot, _)| slot);
         let refueling = self.shared_ride(i).is_some_and(|(_, ride)| ride.refueling);
         let parked = self.release_road_ride(i, Some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
@@ -631,6 +632,9 @@ impl Sim {
                 self.borrow_tool(i, to);
                 self.begin_workshop_repair(i, to);
             }
+        }
+        if let Some(slot) = ride_slot {
+            self.notice_rider_accident(i, slot);
         }
         self.lost_found_here(i);
         self.inquiry_here(i);

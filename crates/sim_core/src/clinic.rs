@@ -24,11 +24,12 @@ impl Clinic {
         self.cases.is_empty() && self.desk_until == 0 && self.latest.is_none()
     }
 
-    pub(super) fn validate(&self, people: usize) -> Result<(), String> {
+    pub(super) fn validate(&self, people: usize, rides: usize) -> Result<(), String> {
         if self.linens_used > LINENS || self.cases.iter().any(|(&i, v)| {
             i >= people
                 || v.escort.is_some_and(|j| j >= people || i == j)
                 || matches!(v.stage, Stage::Waiting { slot, .. } if slot >= CLINIC_WAITING_PLACES)
+                || matches!(v.stage, Stage::Roadside { slot, .. } if slot >= rides)
         }) {
             return Err("invalid clinic state".into());
         }
@@ -49,10 +50,20 @@ struct Visit {
 enum Stage {
     Considering,
     Coming,
-    Waiting { since: Minute, slot: usize },
-    Seen { until: Minute },
+    Waiting {
+        since: Minute,
+        slot: usize,
+    },
+    Seen {
+        until: Minute,
+    },
     GoingHome,
     Resting,
+    Roadside {
+        until: Minute,
+        slot: usize,
+        met: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -62,6 +73,7 @@ pub enum ClinicRole {
     Seen,
     Coming,
     Escort,
+    Roadside,
     Resting,
 }
 
@@ -72,6 +84,7 @@ impl ClinicRole {
             Self::Waiting(_) => "Waiting to be seen",
             Self::Seen => "Being seen",
             Self::Coming => "Heading to the clinic",
+            Self::Roadside => "Waiting for help beside the road",
             Self::Escort => "Walking someone to the clinic",
             Self::Resting => "Taking time to rest",
         }
@@ -193,6 +206,7 @@ impl Sim {
         if let Some(visit) = self.s.clinic.cases.get(&i) {
             return match visit.stage {
                 Stage::Considering => None,
+                Stage::Roadside { .. } => Some(ClinicRole::Roadside),
                 Stage::Coming => Some(ClinicRole::Coming),
                 Stage::Waiting { slot, .. } => Some(ClinicRole::Waiting(slot)),
                 Stage::Seen { .. } => Some(ClinicRole::Seen),
@@ -207,7 +221,7 @@ impl Sim {
             .then_some(ClinicRole::Escort)
     }
 
-    pub(super) fn clinic_recovery_pending(&self, i: Id) -> bool {
+    pub(crate) fn clinic_recovery_pending(&self, i: Id) -> bool {
         self.s
             .clinic
             .cases
@@ -276,6 +290,159 @@ impl Sim {
         if !(OPEN..=CLOSE - CONSULT).contains(&(now % DAY)) {
             self.defer_clinic_case(i, "the clinic cannot take another patient now");
         }
+    }
+
+    pub fn roadside_position(&self, i: Id) -> Option<[f64; 3]> {
+        self.s.clinic.cases.iter().find_map(|(&patient, visit)| {
+            let Stage::Roadside { slot, .. } = visit.stage else {
+                return None;
+            };
+            let room = self.get(patient).room;
+            let offset = if patient == i {
+                0.9
+            } else if visit.escort == Some(i) && self.get(i).room == room && self.get(i).act == Wait
+            {
+                -0.9
+            } else {
+                return None;
+            };
+            let (mut point, heading) = self.road_rides().get(slot)?.bay(&self.s.data, slot, room);
+            point[0] -= heading.sin() * offset;
+            point[1] += heading.cos() * offset;
+            Some(point)
+        })
+    }
+
+    pub(super) fn ride_awaiting_pickup(&self, slot: usize) -> bool {
+        self.s.clinic.cases.values().any(
+            |visit| matches!(visit.stage, Stage::Roadside { slot: stopped, .. } if stopped == slot),
+        )
+    }
+
+    pub(super) fn notice_rider_accident(&mut self, i: Id, slot: usize) {
+        let Some(nurse) = self.clinic_nurse else {
+            return;
+        };
+        let now = self.s.clock.now;
+        let room = self.get(i).room;
+        let clinic = self.s.data.people[nurse].job;
+        if i == nurse
+            || self.s.data.people[i].machine.is_some()
+            || self.s.clinic.cases.contains_key(&i)
+            || self.s.data.district(room) != self.s.data.district(clinic)
+            || !self
+                .walk_estimate(i, room, clinic)
+                .is_some_and(|minutes| minutes <= 60)
+            || draw(self.s.seed, i, self.get(i).start + 79061) % 256 != 0
+        {
+            return;
+        }
+        self.open_clinic_case(i, now);
+        let cause = self.get(i).cause;
+        self.s.clinic.cases.get_mut(&i).unwrap().last_event = (cause != 0).then_some(cause);
+        let site = &self.s.data.rooms[room].name;
+        let kind = self.road_rides()[slot].kind;
+        let detail = format!(
+            "had a spill at {site}, stopped the {} at the bay and called for help.",
+            kind.name()
+        );
+        self.clinic_note(i, "rider call", None, detail);
+        self.s.clinic.cases.get_mut(&i).unwrap().stage = Stage::Roadside {
+            until: now + 30,
+            slot,
+            met: false,
+        };
+        self.edit(i).plan = None;
+        self.start(i, Wait, room, 5);
+    }
+
+    pub(super) fn continue_roadside_care(&mut self, i: Id) -> bool {
+        let Some(visit) = self.s.clinic.cases.get(&i) else {
+            // Hold the responder at the bay until the rider is ready to leave.
+            if self.s.clinic.cases.values().any(|visit| {
+                visit.escort == Some(i) && matches!(visit.stage, Stage::Roadside { .. })
+            }) {
+                self.start(i, Wait, self.get(i).room, 5);
+                return true;
+            }
+            return false;
+        };
+        let Stage::Roadside { until, slot, met } = visit.stage else {
+            return false;
+        };
+        let here = self.get(i).room;
+        let now = self.s.clock.now;
+        if let Some(helper) = visit.escort {
+            if met {
+                self.s.clinic.cases.get_mut(&i).unwrap().stage = Stage::Coming;
+                if !(OPEN..=CLOSE - CONSULT).contains(&(now % DAY)) {
+                    self.defer_clinic_case(i, "the clinic cannot take another patient now");
+                    self.s.clinic.cases.get_mut(&i).unwrap().escort = Some(helper);
+                }
+                return false;
+            }
+            if self.get(helper).room == here
+                && (self.get(helper).act != Travel || self.get(helper).end == now)
+            {
+                let name = &self.s.data.people[helper].name;
+                self.clinic_note(
+                    i,
+                    "rider transfer",
+                    Some(helper),
+                    format!("met {name} beside the stopped ride and is leaving the bay with them."),
+                );
+                self.s.clinic.cases.get_mut(&i).unwrap().stage = Stage::Roadside {
+                    until,
+                    slot,
+                    met: true,
+                };
+                self.start(i, Wait, here, 5);
+                return true;
+            }
+        } else if now < until {
+            let helper = (0..self.agents.len()).find(|&j| {
+                let from = self.get(j).room;
+                j != i
+                    && from != here
+                    && self.s.data.adjacent(from, here)
+                    && self.s.data.ferry_between(from, here).is_none()
+                    && self.available_roadside_helper(j)
+                    && self
+                        .walk_estimate(j, from, here)
+                        .is_some_and(|m| m <= until - now)
+            });
+            if let Some(helper) = helper {
+                self.s.clinic.cases.get_mut(&i).unwrap().escort = Some(helper);
+                self.clinic_walk(helper, here, Wait);
+                if self.get(helper).act == Travel {
+                    let name = &self.s.data.people[helper].name;
+                    self.clinic_note(
+                        i,
+                        "rider response",
+                        Some(helper),
+                        format!("is waiting at the bay while {name} walks over to help."),
+                    );
+                } else {
+                    self.s.clinic.cases.get_mut(&i).unwrap().escort = None;
+                }
+            }
+        }
+        if now >= until {
+            self.s.clinic.cases.get_mut(&i).unwrap().escort = None;
+            self.clinic_note(
+                i,
+                "rider waiting ended",
+                None,
+                "left the bay on their own after waiting for help.".into(),
+            );
+            self.s.clinic.cases.get_mut(&i).unwrap().stage = Stage::Considering;
+            if !(OPEN..=CLOSE - CONSULT).contains(&(now % DAY)) {
+                self.defer_clinic_case(i, "the clinic cannot take another patient now");
+            }
+            return false;
+        }
+        self.start(i, Wait, here, 5);
+        true
     }
 
     fn clinic_walk(&mut self, i: Id, to: Id, act: Act) {
@@ -399,13 +566,25 @@ impl Sim {
             .iter()
             .find_map(|(&patient, v)| (v.escort == Some(i)).then_some(patient))
         {
-            if here != room
+            let destination = if matches!(
+                self.s.clinic.cases[&patient].stage,
+                Stage::GoingHome | Stage::Resting
+            ) {
+                self.s.data.people[patient].home
+            } else {
+                room
+            };
+            if here != destination
                 && matches!(
                     self.s.clinic.cases[&patient].stage,
-                    Stage::Coming | Stage::Waiting { .. } | Stage::Seen { .. }
+                    Stage::Coming
+                        | Stage::Waiting { .. }
+                        | Stage::Seen { .. }
+                        | Stage::GoingHome
+                        | Stage::Resting
                 )
             {
-                self.clinic_walk(i, room, Wait);
+                self.clinic_walk(i, destination, Wait);
                 if self.get(i).act == Travel {
                     return true;
                 }
@@ -479,7 +658,7 @@ impl Sim {
                 i,
                 "seeking",
                 None,
-                "feels run down and is heading to Reach Clinic.".into(),
+                "is heading to Reach Clinic for a checkup.".into(),
             );
             let friend = self.s.data.people[i].friend;
             if friend != nurse && friend != i && friend < self.agents.len() {
@@ -617,6 +796,56 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rare_rider_call_holds_the_bike_and_enters_clinic_recovery() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let nurse = sim.clinic_nurse.unwrap();
+        let clinic = sim.s.data.people[nurse].job;
+        let (i, slot, room) = sim
+            .s
+            .data
+            .active_residents()
+            .filter(|p| p.id != nurse && p.machine.is_none())
+            .find_map(|p| {
+                sim.road_rides()
+                    .iter()
+                    .enumerate()
+                    .find_map(|(slot, ride)| {
+                        let room = ride.parked;
+                        (sim.s.data.district(room) == sim.s.data.district(clinic)
+                            && sim
+                                .walk_estimate(p.id, room, clinic)
+                                .is_some_and(|m| m <= 60))
+                        .then_some((p.id, slot, room))
+                    })
+            })
+            .expect("a ride parks within walking distance of the clinic");
+        let old = sim.get(i).room;
+        sim.present[old].remove(&i);
+        sim.present[room].insert(i);
+        sim.edit(i).room = room;
+        let salt = sim.get(i).start + 79061;
+
+        sim.s.seed = (0..).find(|&seed| draw(seed, i, salt) % 256 != 0).unwrap();
+        sim.notice_rider_accident(i, slot);
+        assert!(!sim.clinic_recovery_pending(i));
+        assert!(!sim.ride_awaiting_pickup(slot));
+
+        sim.s.seed = (0..).find(|&seed| draw(seed, i, salt) % 256 == 0).unwrap();
+        sim.notice_rider_accident(i, slot);
+        assert!(sim.clinic_recovery_pending(i));
+        assert!(sim.ride_awaiting_pickup(slot));
+        assert_eq!(sim.road_rides()[slot].parked, room);
+        assert_eq!(sim.get(i).act, Wait);
+        assert!(sim.roadside_position(i).is_some());
+        assert!(
+            sim.s
+                .events
+                .iter()
+                .any(|e| e.actor == i && e.kind == "rider call")
+        );
+    }
 
     #[test]
     fn clinic_queue_and_closed_control_change_the_next_morning() {

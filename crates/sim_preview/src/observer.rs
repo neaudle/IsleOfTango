@@ -778,17 +778,18 @@ impl Shown {
     }
 }
 
-/// The two viewing choices under a headline: where it happened, and who to
-/// follow now. Missing places or people show as disabled, never as a guess.
-/// A visit told as one exchange: the welcome being returned and the return
-/// visit itself, each with a camera link to the room where it happened.
-fn visit_link_buttons<'a>(
+/// Links between recorded steps of a visit or care story.
+fn story_link_buttons<'a>(
     ui: &mut egui::Ui,
     d: &sim_core::Content,
     frame: &'a Frame,
     e: &sim_core::Event,
 ) -> Option<(&'a sim_core::Event, Angle)> {
-    let (cause, answer) = news::visit_links(&frame.events, e);
+    let (cause, answer) = if e.system == "clinic" {
+        news::clinic_links(&frame.events, e)
+    } else {
+        news::visit_links(&frame.events, e)
+    };
     let mut picked = None;
     for (label, linked) in [("Because", cause), ("Answered by", answer)] {
         let Some(linked) = linked else { continue };
@@ -799,7 +800,17 @@ fn visit_link_buttons<'a>(
                 news::sentence(d, linked, &frame.vessels)
             ));
             let room = news::place(linked);
-            let button = if linked.kind == "welcomed" && cause.is_some_and(|c| c.id == linked.id) {
+            let button = if e.system == "clinic" {
+                format!(
+                    "{} · {}",
+                    if linked.kind == "rider call" {
+                        "Incident"
+                    } else {
+                        "Care update"
+                    },
+                    d.rooms[room].name
+                )
+            } else if linked.kind == "welcomed" && cause.is_some_and(|c| c.id == linked.id) {
                 format!("First visit · {}", d.rooms[room].name)
             } else if linked.kind == "welcomed" {
                 format!("Return visit · {}", d.rooms[room].name)
@@ -808,7 +819,7 @@ fn visit_link_buttons<'a>(
             };
             if ui
                 .small_button(button)
-                .on_hover_text("Go to the room where this part of the visit happened.")
+                .on_hover_text("Go to the room where this happened.")
                 .clicked()
             {
                 picked = Some((linked, Angle::Then(room)));
@@ -1351,7 +1362,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                     Source::Scene,
                 );
             }
-            if let Some((linked, angle)) = visit_link_buttons(ui, d, f, e) {
+            if let Some((linked, angle)) = story_link_buttons(ui, d, f, e) {
                 show_news_story(v, feed, watch, linked, angle);
             }
             if let Some(report) = crate::harbor_story::report_of(e, &f.events)

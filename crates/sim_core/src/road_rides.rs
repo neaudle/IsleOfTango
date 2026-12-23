@@ -536,6 +536,8 @@ impl Sim {
         let d = &self.s.data;
         let weather = self.weather();
         if access.mode != Mode::Foot
+            || self.clinic_recovery_pending(i)
+            || matches!(self.clinic_role(i), Some(ClinicRole::Escort))
             || plan.peer.is_some()
             || d.ferry_between(here, next).is_some()
             || d.rooms[here].town != d.rooms[next].town
@@ -563,9 +565,10 @@ impl Sim {
         self.road_rides()
             .iter()
             .enumerate()
-            .filter(|(_, ride)| {
+            .filter(|(slot, ride)| {
                 ride.parked == here
                     && ride.rider.is_none()
+                    && !self.ride_awaiting_pickup(*slot)
                     && ride.owner.is_none_or(|owner| owner == i)
                     && ride.fuel_grams >= ride.leg_fuel(d, next)
             })

@@ -30,6 +30,7 @@ pub struct Pose {
     pub clinic: Option<sim_core::ClinicRole>,
     /// Where this resident is on a shuttle trip. Away means off the island.
     pub air_trip: Option<sim_core::TripStage>,
+    pub roadside_position: Option<[f64; 3]>,
     pub wildwatch: Option<usize>,
     pub follows_sighting: bool,
     pub exercise: Option<sim_core::exercise::Exercise>,
@@ -838,6 +839,7 @@ impl Frame {
                     road_patch,
                     clinic: s.clinic_role(p.id),
                     air_trip: s.air_trip(p.id).map(|trip| trip.stage),
+                    roadside_position: s.roadside_position(p.id),
                     hunt: s.hunt_stage(p.id),
                     exercise: sim_core::exercise::active(a),
                     follows_sighting: match a.act {

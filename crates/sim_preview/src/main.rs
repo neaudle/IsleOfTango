@@ -4105,6 +4105,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         );
         return (spot, Some(angle as f64), false);
     }
+    if let Some(point) = a.roadside_position {
+        return (ground_walker(feed, world(point)), None, false);
+    }
     if a.act == Act::Travel {
         if let Some((at, heading, _, walking)) = road_rides::rider(feed, i) {
             return (at, Some(heading), walking);

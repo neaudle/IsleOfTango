@@ -1292,23 +1292,29 @@ impl Sim {
     /// A resident standing in one of these rooms who can drop what they are
     /// doing to help at the stalled truck.
     fn roadside_helper(&self, i: Id, r: &RoadRecovery, rooms: &[Id]) -> Option<Id> {
-        let now = self.s.clock.now;
         rooms.iter().find_map(|&here| {
             self.present[here].iter().copied().find(|&j| {
-                let a = self.get(j);
                 j != i
-                    && self.active_resident(j).is_some()
-                    && self.s.data.people[j].machine.is_none()
-                    && matches!(a.act, Personal | Rest | Work | Wait)
-                    && a.end > now
-                    && a.order.is_none()
-                    && a.carried.is_none()
-                    && a.partner.is_none()
-                    && a.errand.is_none()
-                    && !self.hauling_freight(j)
+                    && self.available_roadside_helper(j)
                     && !self.apron_leg_closed(j, r.depot, r.stop)
             })
         })
+    }
+
+    pub(crate) fn available_roadside_helper(&self, i: Id) -> bool {
+        let a = self.get(i);
+        self.active_resident(i).is_some()
+            && self.s.data.people[i].machine.is_none()
+            && matches!(a.act, Personal | Rest | Work | Wait)
+            && a.end > self.s.clock.now
+            && a.order.is_none()
+            && a.carried.is_none()
+            && a.partner.is_none()
+            && a.errand.is_none()
+            && a.swim.is_none()
+            && a.ill_until <= self.s.clock.now
+            && self.clinic_role(i).is_none()
+            && !self.hauling_freight(i)
     }
 
     fn continue_stalled_truck(&mut self, i: Id) -> bool {

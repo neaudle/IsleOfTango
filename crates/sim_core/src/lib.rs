@@ -472,7 +472,12 @@ impl Sim {
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
-            batch.retain(|&i| !self.continue_road_responder(i));
+            batch.retain(|&i| {
+                self.get(i).end == self.s.clock.now && !self.continue_roadside_care(i)
+            });
+            batch.retain(|&i| {
+                self.get(i).end == self.s.clock.now && !self.continue_road_responder(i)
+            });
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_freight(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.work_parcel_round(i));

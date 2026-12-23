@@ -98,7 +98,18 @@ pub(super) fn angles(d: &Content, frame: &crate::bridge::Frame, e: &Event) -> An
     let then = Some(place(e)).filter(|&room| room < d.rooms.len());
     let named = [Some(story_subject(e)), Some(e.actor), e.peer];
     // Live detection reads the payload's residents, so it needs them all.
-    let live = if named.iter().flatten().all(present) {
+    let live = if e.system == "clinic"
+        && matches!(
+            e.kind.as_str(),
+            "rider call" | "rider response" | "rider transfer"
+        )
+        && frame
+            .poses
+            .get(e.actor)
+            .is_some_and(|pose| pose.roadside_position.is_some())
+    {
+        Some(e.actor)
+    } else if named.iter().flatten().all(present) {
         super::director::live_resident(frame, e).filter(present)
     } else {
         None
@@ -536,7 +547,19 @@ fn stories_for(
             ("inquiry", "reported missing") => Local,
             ("inquiry", _) => Highlights,
             (sim_core::swimming::OFFER, "entered") => Local,
-            (sim_core::swimming::OFFER, _) | ("clinic", "shore transfer") => Highlights,
+            (sim_core::swimming::OFFER, _)
+            | (
+                "clinic",
+                "shore transfer"
+                | "rider call"
+                | "rider response"
+                | "rider transfer"
+                | "rider waiting ended"
+                | "seen"
+                | "resting"
+                | "follow-up"
+                | "delayed",
+            ) => Highlights,
             ("lost" | "harbor-help" | "boat-assist", _)
             | ("production", "preserved catch" | "cured kelp" | "curing delayed" | "smoked fish")
             | ("resources", "landed catch" | "could not launch") => Highlights,
@@ -621,6 +644,26 @@ pub(super) fn visit_links<'a>(
                 .min_by_key(|x| x.id)
         })
         .flatten();
+    (cause, answer)
+}
+
+pub(super) fn clinic_links<'a>(
+    events: &'a [Event],
+    e: &Event,
+) -> (Option<&'a Event>, Option<&'a Event>) {
+    if e.system != "clinic" {
+        return (None, None);
+    }
+    let related = |other: &&Event| other.system == "clinic" && other.actor == e.actor;
+    let cause = events
+        .iter()
+        .filter(related)
+        .find(|other| e.parents.contains(&other.id));
+    let answer = events
+        .iter()
+        .filter(related)
+        .filter(|other| other.parents.contains(&e.id))
+        .min_by_key(|other| other.id);
     (cause, answer)
 }
 
