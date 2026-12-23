@@ -3804,6 +3804,7 @@ mod tests {
             room: Some(2),
             inspect: true,
             quiet_ui: true,
+            conversation_cues: false,
             cut: true,
             options,
             roads: true,
@@ -3865,6 +3866,7 @@ mod tests {
         assert!(view.pointer && view.keyboard);
         assert_eq!(view.fps, 60.);
         assert!(view.quiet_ui);
+        assert!(!view.conversation_cues);
         assert_eq!(view.sequence_resident, Some(4));
     }
 

@@ -365,6 +365,42 @@ fn tango_models_open_comic() {
     assert!(!glb.metallic.is_empty() && glb.metallic.iter().all(|&m| m == 0.));
 }
 
+/// The sailcloth neckerchief, scripts/blender-sailcloth-neckerchief.py. It
+/// is authored at unit width in the frame of `neckerchief()` in scene.rs
+/// (scaled by that function's `width`), origin in the middle of the collar
+/// loop, so `check` (bottom-centre origin) does not apply: it must keep the
+/// stand-in band's footprint, with the knot and tails in front (+Z).
+#[test]
+fn tango_models_sailcloth_neckerchief() {
+    let glb = read("clothing/sailcloth_neckerchief.glb");
+    assert!(
+        glb.triangles > 0 && glb.triangles <= 400,
+        "{} triangles",
+        glb.triangles
+    );
+    let span = |i: usize| glb.max[i] - glb.min[i];
+    assert!((1.1..=1.25).contains(&span(0)), "width {}", span(0));
+    let mid = (glb.min[0] + glb.max[0]) / 2.;
+    assert!(mid.abs() <= 0.02, "x centred on {mid}");
+    assert!(
+        glb.min[2] >= -0.7 && glb.min[2] <= -0.6,
+        "back of the loop at z {}",
+        glb.min[2]
+    );
+    assert!(
+        glb.max[2] >= 0.5 && glb.max[2] <= 0.65,
+        "knot in front at z {}",
+        glb.max[2]
+    );
+    assert!(
+        glb.max[1] <= 0.15 && glb.min[1] >= -0.5,
+        "y {} to {}",
+        glb.min[1],
+        glb.max[1]
+    );
+    assert!(!glb.metallic.is_empty() && glb.metallic.iter().all(|&m| m == 0.));
+}
+
 #[test]
 fn tango_models_keepsakes() {
     check_within(KEEPSAKES, 150);
