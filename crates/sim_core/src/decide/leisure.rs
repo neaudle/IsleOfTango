@@ -360,17 +360,17 @@ mod tests {
                 continue;
             }
 
-            let mut crowd = Vec::new();
-            while room_for_company(&sim, i, gather) {
+            let (guest, origin) = loop {
                 let guest = (0..sim.agents.len())
                     .find(|&j| j != i && sim.get(j).room != gather)
                     .unwrap();
                 let origin = sim.get(guest).room;
                 crate::tests::relocate(&mut sim, guest, gather);
-                crowd.push((guest, origin));
-            }
+                if !room_for_company(&sim, i, gather) {
+                    break (guest, origin);
+                }
+            };
             assert_eq!(local_destination(&sim), home);
-            let (guest, origin) = crowd.pop().unwrap();
             crate::tests::relocate(&mut sim, guest, origin);
             assert_eq!(local_destination(&sim), gather);
 
@@ -385,16 +385,12 @@ mod tests {
             traveler.act = Travel;
             traveler.plan = Some(queued);
             assert_eq!(local_destination(&sim), home);
-            let traveler = sim.edit(guest);
-            traveler.act = Rest;
-            traveler.plan = None;
-            for (guest, origin) in crowd {
-                crate::tests::relocate(&mut sim, guest, origin);
-            }
             towns_checked.push(town);
             if towns_checked.len() == 2 {
                 break;
             }
+            // Relocating a guest also clears their activity and reservation.
+            sim = Sim::new(42, VILLAGE);
         }
         assert_eq!(towns_checked.len(), 2);
     }
