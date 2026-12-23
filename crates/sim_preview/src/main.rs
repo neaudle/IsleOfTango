@@ -3324,9 +3324,8 @@ fn control(
         if pan != Vec3::ZERO {
             watch.defer_broadcast(real.elapsed_secs_f64());
             v.follow = false;
-            let span = v.span;
-            let yaw = v.yaw;
-            v.aim += Quat::from_rotation_y(yaw) * pan * span
+            let pan_offset = Quat::from_rotation_y(v.yaw) * pan * v.span;
+            v.aim += pan_offset;
         }
     }
     if !v.pointer && scroll.delta.y != 0. {
