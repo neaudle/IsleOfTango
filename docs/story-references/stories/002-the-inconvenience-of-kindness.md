@@ -1,253 +1,251 @@
 ## The inconvenience of kindness
 
-The first indication that the municipal road grader had developed a social life came on a Tuesday in December, when it failed to grade a road.
+Mrs. Takahashi was in the bath when the first of the men came to rebuild her greenhouse.
 
-Mika Halonen, superintendent of public works for the eastern district, got as far as Mrs. Takahashi's gate before he found it. From there to the turnoff for the hydroponics works the road had acquired a series of little transverse ridges at just the right spacing to walk the lid off a travel mug.
+She heard the gate go, followed by a certain amount of subdued conversation under the bathroom window and the unmistakable sound of somebody tipping a load of gravel onto the spot where, in a few months' time, her snowdrops would be coming up.
 
-He pulled in behind the grader and spent a little while blotting his trousers with a glove.
+She lay quite still in the hot water, hoping there might be some way out of this that would allow her to finish washing her hair.
 
-Down in the garden Mrs. Takahashi was sitting in a white plastic chair with a blanket over her knees. She had a cup of tea balanced on the broad yellow end of the grader's blade, which it was holding at a convenient height for her elbow. They were looking at what remained of her greenhouse.
+Then she heard her son say, “Right the way down to the wall, I should think,” and got out.
 
-As Halonen watched, she reached out and the blade came up a little to meet her hand.
+By the time she'd found her slippers and got downstairs there were five of them in the garden, all very dear to her, with a little yellow excavator between them.
 
-He backed out of the drive and went on up to the works. He had a pump to look at and there was plenty of daylight left to do the road.
+“Oh, boys,” she said.
 
-By the time he came back it was dark. The grader had its work lights on so she could see to get up the steps.
-
-***
-
-“What sort of assistance?” he asked that evening.
-
-“Emotional,” said G-12.
-
-Halonen put down his tablet.
-
-The grader occupied most of the maintenance shed. In the days when they'd kept the old snowplow in there too, you'd had to go sideways between the two of them to get to the toilet. Now there was a great bare patch of concrete down one side, quite pale except for a long brown stain where the plow had leaked a little oil in its sleep.
-
-“Were you able to do anything about the greenhouse?”
-
-“No. My manipulator is unsuitable for glass.”
-
-“Did you get hold of anybody who could?”
-
-“No.”
-
-He took his glasses off and rubbed the bridge of his nose. He had six employees, fourteen pieces of heavy equipment and a budget apparently calculated for an island without weather. Tomorrow he'd have to be up before the first load of cucumbers came down from the works if he wanted to hear the end of this.
-
-“Four hours, G. What did you do for four hours?”
-
-For the first little while, it turned out, they'd watched the starlings helping themselves to the last of the grapes.
-
-Mrs. Takahashi's husband had trained a vine all along the ridge of the greenhouse and back down the other side. Even in December there were usually a few little bunches left up in the warmest corner, well out of reach unless you were willing to get up on a pair of steps with one foot on the potting bench.
-
-Sunday's gale had laid the whole thing down in the garden, very nearly intact, with the vine still tied to it at intervals with strips of an old cotton shirt.
-
-She'd been particularly upset about the birds when G-12 arrived. Later in the afternoon she'd gone inside for her good binoculars so they could settle a question about the color of their feet.
-
-“And what color are they?” Halonen asked, in spite of himself.
-
-“Rather a lovely pink.”
-
-He picked up his tablet again.
-
-“Northern road first thing tomorrow, please.”
-
-“Certainly.”
+They were so pleased with themselves.
 
 ***
 
-Dr. Elena Sato was eating her lunch when Halonen came into the district technical office the following day. She was a systems specialist, although in the eastern district this meant she was also occasionally an electrician, a locksmith and the person you telephoned when an unfamiliar symbol appeared in the corner of your television.
+For the first winter of her widowhood Mrs. Takahashi had made a few modest plans.
 
-She read through the activity log while he went downstairs for a couple of coffees.
+She was going to have the big bed turned round so that she could see the sea when she woke up. She was going to let the white hairs come in at her temples and see how far back they went. And as soon as she could bear to go down to the bottom of the garden with a pair of shears she was going to cut the grapevine off at the root and have the greenhouse taken away.
 
-“There's nothing wrong with it,” she said when he got back.
+In the event the wind had done most of the work for her one Sunday night in December.
 
-“It neglected an entire afternoon's work.”
+She'd woken to a sound like a great many people applauding, and in the morning there it all lay, right across the path, with the long white roots of the vine standing up out of the earth and a good deal of the old school glass, which her husband had been so delighted to get for nothing, in very small pieces among the cabbages.
 
-“That's a perfectly ordinary thing to do. I've got a television downstairs I've been meaning to look at since August.”
+She'd managed rather well until she came across his shirt.
 
-“Elena, it's a municipal vehicle.”
+There was very little of it left. He'd cut it up for ties one summer when the weight of the fruit began to bring the wires down, and in the shelter of the eaves, where the rain couldn't get at them, the strips of cotton had kept a surprisingly good color. She knew the blue at once. There was a photograph upstairs of the two of them on a hired bicycle in a seaside town in Hokkaido, his back bent over the handlebars and herself sitting sideways on the carrier with a parcel of hot sweet potatoes in her lap.
 
-“It's also an Icon.”
+She sat down rather abruptly on an upturned bucket.
 
-“It became an Icon eleven years ago. Until yesterday it was a perfectly reasonable one.”
+It was an awkward place to have a good cry. The people coming down the northern road could see right in over the wall, and almost immediately a considerable piece of municipal machinery drew up alongside.
 
-She made a space for his coffee among the little dishes of pickles she'd brought from home.
+“Mrs. Takahashi?”
 
-“Has anything changed for it lately? At work, I mean. Who does it see during the day?”
+She got a hand up, hoping to convey that she was quite all right and it could go on about its business.
 
-“Well, there's me. The boys from the shop come over most mornings. We retired the old snowplow a little while ago.”
+“Would you like me to stay here a little while?”
 
-“Did they get along?”
+She'd been about to say no when a truck went by in the other direction. Through the gap between the grader's enormous wheels she could see the driver's boots and the bottom of his door.
 
-“I suppose so. They shared a shed for seventeen years.”
+He couldn't see her at all.
 
-He sat down.
-
-“Oh,” he said.
+“Yes,” she said. “Just there, please.”
 
 ***
 
-When they went out to the shed the next morning G-12 was warming up for the day's work. There'd been a light fall of snow overnight, and through the open door they could see the delicate tracks of a cat going all the way across the yard and coming back in great bounds.
+By Tuesday the two of them had worked out a very agreeable arrangement.
 
-“Yes,” G-12 said when Sato asked. “I miss the plow very much.”
+The grader would pull off the road onto the wide gravel apron where they used to sell tomatoes in the summer. She'd get a chair out of the shed and sit on the garden side of the low wall, and it would bring the end of its blade round over the stones for her to put her tea on.
 
-“I wish you'd said something,” Halonen told it.
+She'd known it by sight for years. In fact there was a little yellow scar on the gatepost from an encounter in its youth with the back end of her husband's truck. It was called G-12, and it knew an astonishing amount about what went on in the first eighteen inches or so beneath her feet.
 
-“Would you have kept it on?”
+At present they were discussing worms.
 
-He'd spent a good deal of the previous spring trying to find a source of parts for the old plow. In the end they'd had to have a steering knuckle made specially, at a cost he could still recall to the penny.
+“Even down there in the clay?” she asked.
 
-“No,” he said. “I couldn't have.”
+“Particularly in the clay. Would you like to see?”
 
-“That was my understanding.”
+It had a quantity of very good pictures taken during the laying of a water main. She fetched her reading glasses.
 
-G-12 lifted its blade off the blocks. Halonen bent down out of habit to kick them clear.
+In the course of the afternoon they got through most of the excavations of the previous summer, a small pot of tea and the better part of a packet of ginger biscuits. Once, while she was indoors getting a blanket, she saw the superintendent of public works draw up behind G-12, look down into the garden and drive away again.
 
-“Mrs. Takahashi's husband died in October,” it went on.
+“Are you supposed to be somewhere?” she asked when she came out.
 
-“I know, G. I was at the funeral.”
+“Yes,” said G-12.
 
-“Did you know how much it cost him to build that greenhouse?”
+“Will you get into trouble?”
 
-Halonen hadn't the faintest idea.
+“I expect so.”
 
-“Very little. The glass came out of the old school. He bought the putty and most of the screws.”
+She tucked the blanket in round her legs. It had been a long time since she'd been in the company of somebody playing truant. She'd forgotten how pleasant it was.
 
-It waited while Halonen got the second block out of the way.
-
-“I thought it might be possible to make somebody feel a little better even if you couldn't do anything about the thing that was upsetting them. I wanted to see if it worked.”
-
-“Did it?” Sato asked.
-
-“Yes. Quite early in the afternoon.”
-
-Halonen stood up with a block in each hand.
-
-“Then how come you were still there at four?”
-
-“I was enjoying her company.”
+“Shall we have a look at the ones from under the tennis court?”
 
 ***
 
-The northern road served thirty-eight households, the hydroponics works and the island's secondary communications facility. Halonen took a map along to the next district council meeting and spread it out on the table, in the hope of keeping the discussion somewhere in the neighborhood of the northern road.
+That evening, while she was making her supper, her son called to see how she was doing. She told him about the greenhouse coming down and about the shirt, which she hadn't intended to mention, and had to put the phone on the counter for a minute while she blew her nose.
 
-Within ten minutes Councilwoman Berg was drawing up a rota for visiting the elderly.
+When she came back he was still there, very quiet, with his chin on his hand.
 
-The harbor representative objected to the use of municipal machinery for companionship, whereupon the school representative reminded him that the district already employed three human beings for precisely that purpose.
+“Do you remember that summer we got so many grapes we tried to make wine?” he asked.
 
-“Human beings,” said the harbor representative, “are substantially cheaper to operate.”
+“Your father drank every bottle of it.”
 
-“Not the ones we employ,” said Halonen.
+“I know. I helped him.”
 
-It took forty minutes to get back to the road. By then they'd agreed that, provided the work allowed it, G-12 could have four hours a week to spend as it pleased.
+“You were fourteen!”
 
-“I'd like eight,” G-12 said when he brought it the news.
+“Well, I didn't help him very much.”
 
-“You can have four.”
+He had his father's hands. She liked to watch him doing things when they talked, seasoning a pan or tying up a parcel, the broad, capable fingers making such delicate adjustments. Tonight he was turning a little brass nut over and over on the end of a bolt.
 
-“I'll take six.”
+“Don't worry about the mess, Mum,” he said. “I'll get the boys together and we'll come out Saturday.”
 
-Halonen looked up from the little space he'd left on the schedule.
+She'd been very grateful.
 
-“Where'd you learn to do that?”
-
-“Mrs. Takahashi.”
-
-He put it down for six.
+It hadn't occurred to her to ask what they were bringing.
 
 ***
 
-Three weeks later, on his way up to the works, Halonen went round the bend above Mrs. Takahashi's with his coffee sitting open on the dash.
+On Saturday, standing in the midst of all that washed gravel with the shampoo still in her hair, she'd let them put the footings in.
 
-It was only when he reached for it on the long straight stretch by the school that he realized what he'd done.
+They'd had the timber cut to length at the yard and the new glass was coming over on Monday, the proper stuff this time. Her youngest grandson, home for a fortnight from his first job on the mainland, had spent two evenings making a pair of handsome little ventilators that would open all by themselves when it got hot.
 
-He drove the road again that afternoon. There was a little fan of clean gravel where the water usually came across by the culvert, and up at Lindström's, where the first good northeaster generally put a yard of snow across both lanes, somebody had already cut a generous pocket for the drift. Even the puddle by the school gate was gone.
+He'd set one up on the kitchen table and held her hair dryer up to it until the little arm extended and the window came open, slowly and sweetly, of its own accord.
 
-Back at the office he went through the fuel figures and the hours, and then, since he couldn't make head or tail of it, he telephoned Sato.
+Now it was Sunday. The men had gone home, the excavator was parked neatly up against the shed, and G-12 had come round to ask if she'd like to go for a walk.
 
-“Ask the children,” she said. “They've got quite a grievance.”
+“How fast do you walk?” she asked.
 
-It appeared that the puddle, once frozen, had been an excellent place to slide. The younger children had complained to G-12 about falling over on the way in to school, and the older ones, coming out that afternoon with a good run at it, had found six inches of coarse gravel where the ice had been.
+“How fast do you?”
 
-Mr. Lindström had told it about the wind, and Mrs. Takahashi could tell from her kitchen window when the culvert was beginning to back up. If you caught it early enough the obstruction usually came out in one wet armful.
+They went up the northern road together, Mrs. Takahashi on the narrow strip of grass at the edge and G-12 with its outside wheels just touching the white line. When a car came they drew in at the next passing place and had a look at whatever there was to see in the ditch.
 
-“We've got a public reporting system for all that,” Halonen said.
+The hills had had a little snow in the night. Where the wind came down between them it lifted the loose stuff off the tops and carried it out over the dark earth in long streaming veils. She was glad she'd put on her good boots.
 
-“Have you ever tried to use it?”
+“How did you get on with Mr. Halonen?” she asked.
 
-“Of course I have. I put in a request for a light over the back steps here.”
+“I had to do the road in the dark on Wednesday morning. He came out at five with a lamp to show me where the edge had gone soft.”
 
-“How's that coming along?”
+“Does he often do that?”
 
-He looked out the window.
+“No. Usually the plow would go ahead of me.”
 
-“Fair enough,” he said.
+She remembered the old snowplow. It had a great orange flag on a length of whippy cane so you could tell where it was in a drift. In bad weather she'd see the flag coming along above the wall, wagging furiously, a good minute before anything else appeared.
+
+“Where's it got to?”
+
+“It's retired. It's gone to live at the airfield on the other island.”
+
+“Oh, that's a nice spot. Does it like it there?”
+
+“Very much. They've given it a little job keeping the birds off the grass.”
+
+There was a steep bit here. She put a hand on the step below the cab and let herself be helped up it.
+
+“We shared a shed for seventeen years,” G-12 said. “I used to know what sort of day it had had by how far it came in before it put the brake on.”
+
+She smiled. “Did you ever get it wrong?”
+
+“Yes. Once it went straight through the back wall.”
+
+She had to stop for a bit at the top.
+
+When she had her breath back she asked, “Do you talk much?”
+
+“Every evening at six.”
+
+“That's good.”
+
+“We've run out of things to say.”
+
+A little way below them a pair of ravens were taking turns sliding down a patch of snow on their backs. One would go tumbling off the lip at the bottom, open its wings and come sailing back up the slope just in time to see the other one go over.
+
+“Sometimes,” G-12 said, “at about a quarter to six I begin to wish it were over.”
+
+Mrs. Takahashi watched the birds.
+
+“I'm having a new greenhouse put in,” she said.
+
+“Yes. I saw.”
+
+“I'd rather have all my teeth out.”
 
 ***
 
-In February G-12 put in for a second seat in its cab. Halonen turned it down on safety grounds and received, nine days later, a handsome set of drawings from the harbor mechanics showing a certified passenger restraint, two additional handholds and the necessary alterations to the steps. Attached was a quotation for the revised insurance.
+On Monday morning she rang her son before he left for work.
 
-On the first Sunday in March Mrs. Takahashi came out of her house with a thermos of tea and a little square cushion covered in blue flowers.
+It was a thoroughly disagreeable conversation. He'd taken a day off, the glass had already been paid for and he'd had a hell of a time getting hold of the excavator. Why on earth hadn't she said something on Saturday?
 
-It took her a while to get up into the cab. At the top she turned round to see what the garden looked like from there.
+“Because I was so pleased to see you all,” she said, and to her great annoyance began to cry again.
 
-“Oh,” she said. “You can see right into my kitchen.”
+He was quiet for a while.
 
-“Yes.”
+“Do you want me to come out?”
 
-“Can you see the clock?”
+“Yes, please.”
 
-“Very well.”
+“All right. It'll have to be after supper.”
 
-“I wondered how you always knew when it was fast.”
+He came alone. She'd got the photograph down to show him, and he sat at the kitchen table for a long time looking at the two young people on the bicycle.
 
-They went all the way up to the communications facility, where the road ran out on a high bare shoulder of the hill. From there the sea was a wonderful deep blue, with the shadows of the clouds going over it all the way to the horizon. Mrs. Takahashi poured herself some tea and put the cup down on the broad flat sill beside her.
+“Who's taking the picture?”
 
-On the way back they found a drainage channel that had partly fallen in. G-12 put in a report, and Mrs. Takahashi, who'd had a good long look at the slope while it was occupied with the form, suggested taking the water round the other side of the rock altogether.
+“A policeman. He stopped us to make me get off the back.”
 
-It was an excellent suggestion.
+“That's a lovely shirt Dad's got on.”
 
-They were nearly home when she asked if there was time to go up again. She'd been on the wrong side of the cab to get a good look down into the valley, and there was a house down there she'd always been curious about.
+“Yes,” she said. “It was mine.”
 
-They had an hour and a half left. They went up again.
+They spent the evening going through the little paper envelopes the photographs had come in. There were whole holidays in there she'd forgotten about, and a quite extraordinary number of pictures of a cat they'd had for six months in the early days of their marriage.
+
+About ten, as he was getting his coat on, her son asked what she wanted to do with the bottom of the garden.
+
+“I want to be able to go away in August,” she said.
+
+He looked at her.
+
+“For how long?”
+
+“I don't know. I've never been away in August.”
 
 ***
 
-Years later the mainland administration asked Halonen for an account of the district's unusually efficient maintenance program. He wrote a very thorough report on predictive maintenance, decentralized information gathering, resident engagement and the judicious allocation of resources, for which he received a modest commendation.
+It took till March to get the garden straight. The school took the glass and most of the timber, and the ventilators went up in the propagation house at the hydroponics works, where her grandson could get a picture of them opening and closing on his phone whenever he liked.
 
-G-12 read it over one evening in the shed.
+The snowdrops came up through the gravel in astonishing quantities.
 
-“You've left something out,” it said.
+By then G-12 knew most of the people along the northern road. It had six hours a week to do with as it pleased, an arrangement arrived at after some difficulty with the district council and a little private tuition from Mrs. Takahashi on the subject of opening offers.
 
-“What's that?”
+On fine Sundays they went out together. There was a second seat in the cab now, with a restraint approved by the harbor mechanics and a little square cushion covered in blue flowers. From up there she could see right down into the gardens along the valley, and a good deal of what she'd believed for years about her neighbors' horticultural accomplishments turned out to be quite untrue.
 
-“Friendship.”
+She could also see where the water was coming from that kept washing the gravel off the bend by her house. It took the two of them an afternoon to walk the old field drain back up to its source, and G-12 a further morning to persuade Mr. Lindström to move his heap of manure.
 
-“Oh, come on, G. You can't put friendship in a municipal infrastructure report.”
+Halonen was delighted with the road. He came by one evening to tell her so and stayed to help turn the bed round.
 
-“Why not?”
+***
 
-“It isn't a technical term.”
+In August she went to the other island for three days.
 
-The grader considered this for several seconds.
+She had a room above a shop that sold fishing tackle, with a little balcony just wide enough for a chair. On the first day she took the bus out to the airfield and made the acquaintance of the snowplow, who turned out to have a very dry sense of humor and a flock of devoted starlings following it about the place.
 
-“Perhaps,” it said, “your technical vocabulary is insufficient.”
+On the second it rained. She spent most of the day in bed with a book.
 
-Halonen went home a little early that evening and telephoned his brother, whom he hadn't spoken to in eleven months.
+On the third she went down to the passenger office and changed her ticket.
 
-He'd been meaning to ring as soon as he had something to tell him. In the event they spent the better part of an hour trying to remember the name of a fellow who used to live next door to them when they were boys.
+At six that evening, sitting on the balcony in her stocking feet with a paper parcel of fried fish open on her knees, she heard somebody coming up the street below. There was a familiar long scrape, a pause and a second, shorter scrape as the plow lifted its bad corner clear of the paving.
 
-At twenty past ten, just as Halonen was getting into bed, the phone rang again.
+She leaned out over the rail.
 
-“Bertil,” said his brother.
+“Have you got G with you?”
 
-“Bertil! Of course it was.”
+“Yes. Hang on.”
 
-There was a comfortable little silence on the line. He could hear his brother drawing on a cigarette he wasn't supposed to be having.
+There was a little crackle from the speaker on the roof of the cab.
 
-“Are you in bed?” his brother asked.
+“Good evening, Mrs. Takahashi.”
 
-“Nearly.”
+“Hello, love. How's the weather over there?”
 
-“Have you got a minute? I've just remembered something else.”
+“Thick fog. I can hear the children down on the beach but I can't see them.”
+
+“It's lovely here. We've got the sun right down to the water.”
+
+She offered to come down, but the two of them were on their way to the end of the pier to watch a man trying to get an old tractor out of a boat. The plow had been down twice that afternoon to see how he was getting on, and G-12 had some ideas about the angle of the ramp.
+
+She stood at the rail to watch them go. At the corner the plow stopped and backed up a little so that G could have a good look at something in the window of the ironmonger's.
+
+By the time she'd finished her fish they were still there.

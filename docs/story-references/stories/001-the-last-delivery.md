@@ -1,179 +1,283 @@
 ## The last delivery
 
-By half past four the fog had come in through the harbor mouth and gone a good way up the hill, taking with it most of the village. From his desk in the harbor office Niko could still see the yellow windows of the cooperative store, and occasionally, quite high up in the grey above them, a pair of white lights would appear and come swimming down to join the traffic on the quay.
+On the afternoon of her last day with the passenger service, Sanna walked down to the end of the breakwater, had a good look at the sea and cancelled her own farewell party.
 
-Somewhere a municipal vehicle was backing up. He'd heard the first six notes of a very pretty little tune about forty times now and was beginning to wish they'd give the fellow a hand.
+She came back along the inside wall where there was a little shelter from the wind. Even here the water came over in places, and by the time she got to the harbor office the fine long hairs inside her ears were full of salt.
 
-He had twenty-three parcels left to deliver, of which one, rather pleasantly, was addressed to him. He gave it a little shake against his ear. There was a rattle underneath all the packing, and he thought with some satisfaction of the bearings he'd ordered in September.
+“Did you tell them?” she asked.
 
-The door opened just far enough to admit a wet arctic fox.
+Niko, who had been looking forward to an evening off the delivery round almost as much as she had, was on the phone. He held up a finger.
 
-“Ferry's cancelled,” said Sanna.
+“Yes, I know how much cream there is in it. Well, I imagine you could cut it up and freeze it. Hang on, she's here.”
 
-“Figured.”
+He offered her the phone.
 
-“Tomorrow's cancelled too.”
+“Absolutely not,” she whispered.
 
-“Less figured.”
+“Just missed her,” he said.
 
-She got her boots off, one heel against the other, and put her feet up against the radiator. There was a little fringe of seawater hanging from the fine long hairs under her chin.
+She got her boots off and sat down on the radiator.
 
-Sanna ran the smaller of the island's two passenger boats, an elderly vessel whose previous owners had apparently considered corrosion a structural material. On evenings when the weather obliged her to stay ashore she liked to come into the office and sit where she could see the boat.
+Through the window she could see the stern of the little passenger boat lifting and falling against the fenders. Somebody on the other island had made a cake in the shape of it, with the name picked out in silver balls and a small white fox on the bridge. She'd had a picture of it that morning from the fellow who did the engines.
 
-Tonight she had to take Niko's word for it that it was there.
+She'd been looking forward to eating herself.
 
-“Have you eaten?” she asked.
+“Tomorrow?” Niko asked when he got off the phone.
 
-“No.”
+“Worse. Should be quite nice on Thursday, though.”
 
-“Idiot.”
+“Want me to put it up on the board?”
 
-She fished two sandwiches out of her waterproof bag and gave him the one with the little greasy circle coming through the paper. He liked the end of the fish best and she knew it.
+Sanna opened her mouth and shut it again.
 
-Outside, one of the lesser Icons who worked for the harbor authority was gathering up loose rope. Every so often it would stop with a great armful of wet line and look out over the edge of the quay. The swell was just high enough to lift the skirts of weed that hung down the wall and spread them out beautifully on the water.
+“You'll have to ask Arvo.”
 
-“Want to help me finish the deliveries?” Niko asked.
+“Oh,” he said. “Right.”
 
-“Absolutely not.”
+For a little while they sat watching the boat.
 
-“There's one for the bakery.”
+“Have you got anything going up the hill?” she asked.
 
-Sanna put her boots back on.
+“Most of the contents of this room.”
 
-***
-
-By the time they got to the bakery they'd acquired a parcel of smoked fish from an elderly woman on the lower road and spent a good ten minutes getting a greenhouse door back on its runners. There'd been a note asking them to be particularly careful to shut it as the tomatoes were having a difficult year.
-
-At the bakery Sanna went round the back to see what was left on the cooling racks while Niko took in a box of paper bags. When he got back to the van there was a warm bun on the dash in front of the heater and quite a lot of sugar down the front of Sanna's coat.
-
-They ate on the way up to Olli's.
-
-Olli came out in his slippers, carrying most of a water pump in the crook of one arm. He was so pleased to see them that Niko got the van's sticky side door open for him so he could put the pump down and open his seal kit out of the rain.
-
-It contained six pairs of socks.
-
-“Oh,” he said, feeling down the sides of the box in case there was anything else in there. “I did order those.”
-
-“Nice thick ones,” Sanna said.
-
-“Yes. My feet are going to be extremely well maintained.”
-
-He stood in the light of the porch watching them go, the pump tucked up under his arm again and a pair of good wool socks hanging over his shoulder.
-
-Further uphill they came out of the fog. For a little way the road ran along the top of it, and through holes in the cloud below they could see the lighted windows of the school, the long orange curve of a street and the very tops of the harbor cranes. Beyond the last red light on the communications tower was the enormous darkness of the Pacific.
-
-Sanna reached over and turned the heater up another notch. The van revised its estimate of how far they could go on the remaining charge.
-
-“Christ,” she said. “I'll put my coat back on.”
-
-Niko was slowing down. Up ahead, in the wash of the headlights, a little tracked machine was sitting with its bottom sticking out into the road and its nose well down in a drainage ditch.
-
-Sanna rolled down her window.
-
-“You all right?”
-
-A camera came up out of the grass and turned toward her.
-
-“I have encountered an unfavorable surface.”
-
-“How long have you been there?”
-
-“Two hours and eleven minutes.”
-
-“Why didn't you call anyone?”
-
-“I anticipated improvement.”
-
-Sanna looked at Niko.
-
-“It's you.”
-
-“Shut up.”
-
-It took them a quarter of an hour to get it out. Sanna lay on her stomach on the wet bank to pass the tow strap underneath it, and Niko, who'd gone down into the ditch to catch the other end, discovered that his left boot had given up somewhere along the line.
-
-The little machine thanked them, made a correction to its map and went briskly on up the hill with a tray of soil samples held perfectly level on its back.
-
-“I could do with seeing Olli again,” Niko said, emptying his boot.
+“Can I come?”
 
 ***
 
-Their last call was at Eero's, out where the pavement gave way to gravel and the grass grew practically horizontal in the prevailing wind.
+There were certain advantages to having Sanna along on a delivery round. For one thing she could get the side door of the van open, a trick which involved lifting it very slightly by a part of the bodywork Niko had always understood to be ornamental. For another she knew where everybody had gone.
 
-“Oh,” said Eero, turning the little padded envelope over in his hands. “I'd forgotten about that. Come in, come in. You'll want to hear it.”
+“Try the swimming pool,” she said at the third house where nobody answered. “Her little boy's got his test today.”
 
-He'd been a surveyor before he retired. On the wall above the workbench were several beautifully drawn versions of the coast, some of which you could still go out and walk along. There were photographs of the village when the road was a pair of ruts through the grass and a very good one of the old harbor, taken from the water.
+At the pool they found the boy's mother in the gallery with both hands over her mouth, watching a small dark head making painfully slow progress up the middle lane. They sat down beside her with the box of curtain rings on Niko's knees.
 
-Niko found the window of his office. A little girl in a red bathing suit was standing on the sill, about to jump.
+There was a lovely smell in there of chlorine and the hot wet wood of the benches. Below them, at the deep end, an instructor in a red bathing suit was walking backwards along the edge of the pool, talking all the while to the boy in the water. Every time he turned his head to breathe he got a little of whatever she was saying.
 
-“Used to be deep enough to swim there,” Eero said from the bench.
+Sanna, who'd had some experience of teaching people to swim, thought he was going to be all right if he could just get over the fright of seeing the bottom drop away beneath him.
 
-“That's where I park.”
+Halfway over the slope he stopped kicking.
 
-“Yes, I know. Would you hold this a moment?”
+His mother took hold of Sanna's wrist.
 
-Niko held the arm of the record player steady while Eero fitted the new needle. By the time they'd got it seated to his satisfaction Sanna had found the coffee and put Niko's wet sock over the back of a chair by the stove.
+“Oh, come on, love,” Sanna murmured.
 
-The house smelled of cedar and hot dust. Eero turned the radio off, and for a moment they could hear the rain working its way along the roof from one end of the house to the other.
+For a few awful seconds the boy hung there, paddling busily with his hands. Then he put his face down and went like stink for the end of the pool.
 
-Then, very softly, a woman began to sing.
+All three of them stood up.
 
-She'd made the recording somewhere on the mainland nearly two hundred years ago. There was a piano with her and, a good way back in the room, somebody keeping time on what sounded very much like a pair of spoons. Halfway through the second song she got a fit of the giggles and had to come in again on the next bar.
+On the way out Sanna bought a little bag of hot chestnuts from the machine in the lobby. She worked the shells off with her teeth and fed Niko one for every two she ate while he drove them up through the fog.
 
-Eero, sitting with his eyes shut, smiled a little in advance of it.
+“Who's going to tell me where everybody is now?” he asked.
 
-They stayed for the whole side.
+“Same people who've been telling me, I suppose.”
 
-“Funny thing,” he said, getting up to turn it over. “When I was young I couldn't wait to get out of here.”
+“Who tells you?”
 
-“Why didn't you?” Niko asked.
-
-“I did. Thirty-seven years.”
-
-He gave the record a gentle wipe with a square of blue velvet.
-
-“Turns out I missed the weather.”
-
-Sanna looked toward the window, where the rain was traveling sideways.
-
-“That's a medical condition.”
-
-Eero laughed, and put the needle down again.
+She looked at him in surprise. “They do.”
 
 ***
 
-They got back to the harbor shortly before eight. The rope was all put away and the little Icon was sitting under a lamp watching the rain fall into a puddle.
+At the bakery they took in a box of paper bags and came out with a parcel of smoked fish somebody had left for Sanna. At Olli's they had to stand in the porch and admire six new pairs of wool socks which had come as something of a disappointment to Olli, who'd had the water off since breakfast in anticipation of a seal kit.
 
-“Finished?” Niko asked as he plugged the van in.
+By half past five they were out beyond the last of the streetlights with a replacement needle for Eero's record player and a small, surprisingly heavy parcel addressed to Niko himself.
 
-“Yes.”
+“Bearings,” he said when Sanna shook it. “Finally.”
 
-“Going home?”
+She put it back between them on the seat and wiped a clear patch on her window.
 
-“Eventually.”
+From this high up they could usually see across the sound to the long pale beach on the other island, where she reckoned she'd spent a good six years of her life waiting for the tide to come up over the sill of the little harbor. Tonight, in the light coming back off the fog, she could see a rather tired-looking arctic fox with a bit of chestnut in the fur under her chin.
 
-He left it to it.
+“Are you going to be all right for money?” Niko asked.
 
-Inside, Sanna got the heater going while he opened his parcel. The rattle turned out to be a little ceramic puffin on a string, tied by its feet to the handle of an exceedingly ugly green mug. There were several more puffins painted on the sides, all looking rather ill at ease on a narrow ledge of brown rock.
+“Oh, plenty. I've got the job at the yard if I want it. Three mornings a week doing the estimates.”
 
-Inside the mug was a scrap of paper in his sister's handwriting.
+“That's good.”
+
+“Mm.”
+
+He took the bend by the cattle grid very gently. There was a spring under her seat that came up through the stuffing if you took it at any speed.
+
+“I wish I'd known yesterday,” she said.
+
+“About the weather?”
+
+“That that was it. I'd have let the kids up to blow the horn.”
+
+“You always let the kids up to blow the horn.”
+
+“Well, yesterday I didn't. I had a headache.”
+
+***
+
+Eero was down on the floor behind a speaker when they arrived. He called out to them to come in and have a look at the bloody thing he'd done to his hand.
+
+It was a magnificent bruise. Having established that all the fingers still worked, Sanna went to put the coffee on while Niko helped him fit the needle.
+
+She liked Eero's kitchen. He'd been a surveyor and he'd made the table himself out of a great flat wooden case that had once held a very delicate instrument. You could still get at the little velvet-lined compartment for the eyepiece if you knew where to put your finger. He kept the good biscuits in there.
+
+By the time the coffee was ready a woman was singing in the other room, accompanied by a piano and, a good way back from the microphone, somebody keeping time on what sounded like a pair of spoons.
+
+Sanna stood in the doorway with the pot.
+
+“Where did you get this?”
+
+“Bought it off a fellow on the mainland. Why?”
+
+She put the pot down and waited for the woman to get to the end of the verse.
+
+There it was. Six notes up and a long, lovely way down.
+
+“Oh, you bastard,” she said affectionately.
+
+“What's the matter?” Niko asked.
+
+“There used to be a man who whistled this on the boat. Every single morning going over, all the way from the end of the breakwater till we got in under the cliffs. And he only knew the first bit.”
+
+“Little fellow with a sort of dent in his nose?” Eero asked.
+
+“Yes!”
+
+“He knew the whole thing. He used to sing it at dances.”
+
+“Well, I wish he'd sung it on the bloody boat. I've been wanting to know how that went for twenty years.”
+
+Eero turned it up a little.
+
+They had their coffee on the old green sofa with the good biscuits between them. Halfway through the next song the woman got a fit of the giggles and had to come in again on the following bar. Eero, sitting with his eyes shut, smiled a little in advance of it.
+
+“Will you miss them?” he asked eventually.
+
+Sanna knew who he meant.
+
+“Some of them. There's a fellow who takes a boiled egg out of his pocket the minute we cast off. I think I could go quite a long time without seeing him again.”
+
+“He'll be there Thursday,” Eero said. “He's got an appointment about his feet.”
+
+She turned to look at him.
+
+“How do you know?”
+
+“Because I'm going with him.”
+
+Niko reached across her for a biscuit.
+
+“Ask him,” he suggested, “where Mrs. Lindström's going to be tomorrow afternoon. I've got a carpet for her.”
+
+***
+
+On the way down the hill Sanna got a message from Arvo. The weather looked good for Thursday. Did she want him to come round with the van for her things?
+
+She'd taken everything off the boat that morning except for an old pair of oilskins and a little pot of chives on the wheelhouse sill. She told him he could have both.
+
+“And that's that,” she said, putting the phone away.
+
+“Are you going over for your cake?”
+
+“They've cut it up. Apparently there's a piece of the engine room in a freezer somewhere with my name on it.”
+
+“Well, there you are.”
+
+“I don't think I'll bother.”
+
+They were coming down through the first of the houses. In a lighted room above the swimming pool somebody was taking a class through a series of very slow, graceful movements. They'd all got their arms up when the van went by and Sanna found herself turning round to see what they did with them.
+
+“Do you know what I was looking forward to most about that party?” she said.
+
+“Eating your head.”
+
+“Apart from that.”
+
+He shook his head.
+
+“I was going to sit down and have a drink with everybody. I had Arvo lined up to bring us back. I was going to get a seat right up front by the heater and have a beer and find out what it is that's so bloody funny every morning about ten minutes out of port.”
+
+“About ten minutes out?”
+
+“Yes. By the time I get down there to put the kettle on they've usually finished.”
+
+***
+
+Back at the office Niko opened his parcel. It was an exceedingly ugly green mug with a little ceramic puffin tied by the feet to the handle and a note from his sister on the mainland.
 
 *You mentioned yours broke.*
 
-He'd been talking to her one morning while he swept up the pieces. She'd been out on her balcony on the mainland, trying to get a fitted cover over a garden chair in a high wind, and he'd had the distinct impression that she hadn't heard a word he said.
+He turned it over in his hands, looking for a maker's mark. He'd been on the phone to her one morning while he swept up the pieces. She'd been trying to get a fitted cover over a garden chair in a high wind and he'd had the distinct impression that she hadn't heard a word he said.
 
-Sanna leaned over his shoulder.
+“Thursday,” he said. “I'll come with you.”
 
-“That's hideous.”
+“Don't you work Thursdays?”
 
-“Yeah.”
+“Afternoons. We can come straight back.”
 
-“Make me a coffee in it.”
+“That's a long way to go for a bit of cake.”
 
-It was considerably too big to fit under the machine. He had to fill it in two goes with the little paper cups they kept for passengers, and by the time he'd finished Sanna had got her boots off again and settled down in the chair by the window.
+“Well, I need some bearings.”
 
-He took a picture for his sister. He had to go quite a long way back to get the whole of Sanna's pleased, tired face in it above the mug.
+***
 
-Just as he was putting his feet up beside hers, the vehicle out in the fog backed up another few yards.
+On Thursday morning, for the first time in her life, Sanna went down the passenger ramp at Kettle Reach and turned left at the foot of the stairs.
 
-Sanna, eyes closed, sang the rest of the tune.
+It was quite a business getting settled. People kept wanting to shake her hand, and the children, who'd got wind of the change in management, wanted to know what their prospects were with Arvo. By the time she'd assured them that he was a very decent fellow and got into the seat Niko had saved her by the heater, they were well clear of the breakwater.
+
+She could feel through the soles of her feet the slight hesitation in the port engine as Arvo brought her up to speed. She'd have to tell him about that.
+
+Upstairs he'd be putting the welcome on. There was a little green button for it, one of a row of identical little green buttons along the bottom of the radio. She'd stuck half a shirt button to it years ago so she could find it with a finger without taking her eyes off the water.
+
+Across the aisle Eero's friend was peeling his egg into a folded square of paper.
+
+Sanna undid the top button of her coat. It was wonderfully warm down here. She'd had no idea how much of the sea you could see from so low in the water. The swell came shouldering up alongside, dark green and full of long silver threads of air, and just as it seemed certain to come in through the glass the whole bright morning opened out again beyond it.
+
+A little way along the bench somebody said, “Well?”
+
+“Give her a minute,” said somebody else.
+
+Sanna looked up.
+
+Half a dozen people were watching her expectantly. Eero had his watch out.
+
+“What?”
+
+“What's the first line?” he asked.
+
+She looked at Niko, who was beginning to grin.
+
+“It'll come over the speaker in a minute,” Eero explained. “We've been trying to work out what you say since the spring.”
+
+“I usually say good morning and welcome aboard the *Summer Petrel*.”
+
+There was an outcry from the far end of the bench.
+
+“See, I told you she says *aboard*!”
+
+“That's what I said!”
+
+“You had *abroad*. I've got it written down.”
+
+“Hang on,” Sanna said. “Hang on a minute. How bad is it?”
+
+Somebody shushed her. Overhead there was a click, a long comfortable clearing of the throat which she recognized as her own, and then, out of the little round grille above the window, came a noise very like a man trying to start an outboard underwater.
+
+In the middle of it, clear as a bell, she heard herself say *September*.
+
+The cabin dissolved.
+
+“Oh, my God,” she said, when she could speak again. “That's the recording I made for the school trip.”
+
+She'd had the whole lot of them in the wheelhouse one wet afternoon, taking turns at the microphone. She remembered now how difficult it had been to get the glue off the panel when the shirt button came loose.
+
+“How long have you been getting this one?”
+
+“Since about Easter,” Eero said.
+
+“Well,” she said, “if anybody's interested, there's a lovely clear recording of me welcoming you aboard on the button marked SCHOOL PARTIES.”
+
+This set them all off again. The fellow with the egg had to put it down.
+
+“Does Arvo know about this?”
+
+“We let him play when he's down here,” Eero said. “He's got *good morning, you miserable buggers*. He's been very firm about it.”
+
+She sat back in her seat. Her face hurt. Outside, the first of the cliffs was coming up out of the sea, and from the deck above them came the long, wildly extravagant blast of a small child getting both hands on the horn.
+
+There was a little table folded into the arm of her seat. Sanna got it out, took the pencil from behind Eero's ear and drew his piece of paper toward her.
+
+“Go on, then,” she said. “Let's see what you've got for the bit about the nesting habits of the puffin.”

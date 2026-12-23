@@ -1,46 +1,58 @@
 ## A perfectly ordinary parent
 
-For a good part of Tuesday morning the children at Kettle Reach Primary School were free to use the very nice colored pencils that lived in the bottom drawer of Mrs. Aalto's desk. There was some trouble with the radiator under the windows, and Mrs. Aalto, who'd been down on her knees beside it since shortly after the register, had asked them to draw a picture of their family.
+There was a house underneath the cupboard at the back of Mrs. Aalto's classroom, a little way in from the left front foot, where a person of the right size could have sat on the step in the afternoon and enjoyed a very fine view of the sea.
 
-Mugi Kikunami had been waiting for an opportunity to use the gold one.
+Emil had built it in his first year at Kettle Reach Primary School. It had a tin roof, four good glass windows cut from the flat part of a marmalade jar by his papa, and a green front door which opened inwards if you gave it a little help with the end of a ruler.
 
-Papa had a green jacket with a pattern of little gold leaves worked all the way up the front, over the shoulders and down the back, where the two branches met just above his tail. To do it justice Mugi had drawn him twice, coming and going, and by the time Mrs. Aalto came round to see how they were getting on there was very little room on the paper for the rest of the family.
+In the two years since, a considerable town had grown up behind it.
 
-“That's Papa,” Mugi explained. “And that's the back of Papa.”
+There was a bakery with a flat above the shop, a yard where they built boats and a long, low building with a splendid clock tower which had begun life as a hospital and was now, by general agreement, a place where you could go and get your trousers altered.
 
-“Very nice, dear. And which one's you?”
+Emil had seen very little of the town since the previous Easter, when he'd discovered, with his ears folded painfully down against the sides of his head, that he could still get in under the cupboard but there was some doubt about his ability to get out again.
 
-Mugi indicated a small tan dragon with a disproportionately large head and a stubborn tuft of grey hair sticking up between the ears. Beside the dragon, holding hands with it, was a still smaller human being in a blue sweater.
+It had taken Mrs. Aalto a quantity of washing-up liquid and the better part of the morning break to get him loose. Afterwards she'd let him go home in her good scarf because of the state of the fur round his neck.
 
-“That's Amelia.”
+For a while he'd tried looking round corners with a little mirror on a stick. Everything was backwards, though, and it was quite distressing to see the sun going down in the east.
 
-Mrs. Aalto bent a little closer.
+He'd kept on building. There were younger children who could be trusted to put things more or less where you asked them to, and once in a while, lying flat on the floor with his cheek against the boards, he caught a glimpse down the length of a street that gave him enormous pleasure.
 
-“Is Amelia quite as small as that?”
+Still, there were a number of matters down there he'd have liked to see to himself.
 
-Mugi had a good look at the picture. There was a little room left between Amelia's feet and the grass, so they borrowed the brown pencil from Emil and added about four millimeters to Amelia's legs.
+***
+
+On Tuesday morning the radiator under the windows developed a leak. Mrs. Aalto put a baking tray under it, got out the good colored pencils and asked everybody to draw a picture of their family while she went to look for a spanner.
+
+Mugi Kikunami, who'd been waiting all term for an opportunity to use the gold pencil, drew Papa in his beautiful green jacket with the little gold leaves worked all the way up the front, over the shoulders and down the back to the root of his tail.
+
+To do it justice they had to draw him twice, coming and going, which left comparatively little room on the paper for the rest of the family. In the narrow space between the two Papas they put a small tan dragon with a stubborn tuft of grey hair sticking up between the ears, holding hands with a still smaller human in a blue sweater.
+
+“Is Amelia quite as small as that?” Mrs. Aalto asked when she came round to collect the pictures.
+
+Mugi considered this. There was a little room between Amelia's feet and the grass, so they borrowed the brown pencil from Emil and added about four millimeters to Amelia's legs.
 
 “There.”
 
-Across the table Emil had been following the progress of the drawing with considerable interest. He'd seen Amelia at the school gate a few times, usually from a distance and once, quite unexpectedly, at eye level through the window of his papa's truck.
+Emil leaned across the table.
 
-“Is Amelia really from the mainland?” he asked.
+“How big's Amelia's head?”
 
-“Yes.”
+Mugi held their hands apart.
 
-“Were they born like that?”
+“Including the ears?”
 
-“Like what?”
+“Of course including the ears. Where do you think they are?”
 
-“Without anything.”
+He'd seen Amelia at the school gate a few times, usually from a distance and once, quite unexpectedly, at eye level through the window of his papa's truck. He remembered a little pink curl of ear with a silver ring in it.
 
-Mugi frowned. “Amelia has lots of things.”
+“What about here?” He put his hands on either side of his chest.
 
-“No, I mean, like, muscles and stuff.”
+“I don't know. Why?”
 
-“Amelia has muscles.”
+“Can you feel all the bones?”
 
-“Not proper ones.”
+Mugi pulled the drawing a little closer.
+
+“Were they born like that?” Emil asked. “Without any proper muscles?”
 
 Mugi hit him with a pencil case.
 
@@ -48,9 +60,9 @@ Mugi hit him with a pencil case.
 
 Amelia received the message at eleven twenty-three, just as they'd got the last of the solder off a particularly inaccessible capacitor in the bottom of the kitchen mixer.
 
-They read it twice, put the hot iron carefully back in its stand and went into the living room to wake Matcha.
+They put the hot iron back in its stand and went into the living room to wake Matcha.
 
-He'd been up since four, delivered eighty kilos of bakery supplies and spent a substantial part of the morning arguing with a harbor clerk about a missing crate of onions. He'd come home just long enough ago for the damp tips of his ears to have left two dark little triangles on the upholstery.
+He'd been up since four, delivered eighty kilos of bakery supplies and spent a substantial part of the morning arguing with a harbor clerk about a missing crate of onions. He'd been asleep just long enough for the damp tips of his ears to have left two little dark triangles on the upholstery.
 
 “Matcha,” Amelia said, giving him a prod. “Our child has committed violence.”
 
@@ -66,7 +78,7 @@ An ear came up.
 
 “Good.”
 
-They waited until they heard the beginnings of a snore and prodded him again.
+They waited for the beginnings of a snore and prodded him again.
 
 “Darling, we have to go to the school.”
 
@@ -80,63 +92,41 @@ He opened his eyes and looked down at himself.
 
 ***
 
-Mrs. Aalto had been teaching on the island for twenty-six years and had developed an admirable capacity for remaining unimpressed by parents. She did, however, take a moment to admire the embroidery on the collar of Matcha's cream-colored coat. She'd been wanting to see who did his buttonholes.
+By the time they arrived Emil had had a cold cloth on his cheek and a long talk with Mrs. Aalto about the various ways in which a person might reasonably be expected to receive an inquiry about the thickness of their parent.
 
-Amelia had come in one of Matcha's old sweaters, with a little burn in the cuff.
+It was Mugi's turn on the bench outside the classroom. Through the glass in the door he could see them explaining themselves, at some length, to an exceptionally well-dressed dragon and a small human being with a little burn in the cuff of their sweater.
 
-Between them on the bench outside the classroom sat Mugi, industriously worrying a loose bit of rubber off the toe of one boot with the heel of the other.
+The dragon appeared to find something funny. The human gave him a sharp dig in the ribs.
 
-“Would you like to tell Amelia and Papa what happened?” Mrs. Aalto asked.
+Emil went back to his drawing.
 
-“He said Amelia didn't have proper muscles.”
+He'd been trying to get the tails right. Both his parents were dragons and when they sat together on the sofa of an evening their tails generally ended up in a complicated arrangement on the floor which he could see quite clearly in his head and which, on paper, seemed to require at least one more parent.
 
-“And what did you do?”
+Presently the door opened and Mugi came in to say sorry.
 
-“I corrected him.”
+“I'm sorry too,” he said. “I didn't mean there was anything wrong with Amelia.”
 
-“With a pencil case,” Mrs. Aalto said.
+“I know,” Mugi said, after a moment. “Did it hurt much?”
 
-“Yes.”
+“Quite a bit.”
 
-Matcha made a peculiar noise. Amelia put an elbow into his side.
+“I'm glad I took the sharpener out.”
 
-“He said you were weak,” Mugi told them, looking up for the first time.
+So was Emil. He moved his chair over to let Mugi sit down.
 
-“Well,” said Amelia, “I am.”
-
-The expression on Mugi's face was so awful that Amelia hurried to qualify this.
-
-“Compared to Papa, anyway. Have you seen him carry flour?”
-
-“Three sacks at once,” Matcha said, sitting a little straighter.
-
-“Not helping, darling.”
-
-Through the glass in the door they could see Emil at the table, carefully rubbing out a large part of his family. He'd decided to have another go at the tails.
-
-“He could have put it a good deal more nicely,” Mrs. Aalto said. “We've had a talk about that. But it's a perfectly reasonable thing to want to know about somebody. You can ask Amelia how strong they are, can't you, Mugi?”
-
-Mugi nodded reluctantly.
-
-“And if you hit Emil again with that lovely tin case I'm afraid you'll have to bring your pencils to school in a sock.”
-
-This was a dreadful prospect. Mugi had a small collection of very good stickers on the lid.
-
-While the children were making their apologies Mrs. Aalto stood at the window with Amelia, working a bit of black grease out from under her thumbnail. They'd done a little on the subject of human bodies last term, she said. There was a very good chart, and the children had been particularly taken with a life-size model of a human skeleton that came apart at all the joints. Very few of them had spent much time with a live specimen.
-
-“Would you like one?” Amelia asked.
+Outside in the corridor Amelia was saying something to Mrs. Aalto that made her laugh so hard she had to take her glasses off.
 
 ***
 
 The following Thursday Amelia became the first parent in the history of Kettle Reach Primary School to volunteer as a demonstration of physical inadequacy.
 
-They had a lovely morning. Mrs. Aalto had set out a row of boxes full of sand in the gymnasium, a little instrument you squeezed as hard as you could and a long roll of paper on which to record everybody's results. There was a place to put a finger to get your pulse taken, and after the running they all sat on the floor watching their hearts slow down in a great many different colors on the wall.
+They had a lovely morning. Mrs. Aalto had set out a row of boxes full of sand in the gymnasium, a little instrument you squeezed as hard as you could and a long roll of paper on which to record everybody's results. After the running they all sat on the floor with clips on their fingers watching their hearts slow down in a great many different colors on the wall.
 
 Amelia's was the little purple one still going like the clappers long after everybody else had gone to get a drink.
 
-A girl of seven had beaten them at lifting. Emil had beaten them quite handsomely at running, and Mugi, who'd been holding out some hope for the squeezing thing, had watched in mounting dismay as Amelia gave it everything they had and came in just ahead of a boy with two fingers in a splint.
+A girl of seven beat them at lifting. Emil beat them quite handsomely at running, and Mugi, who'd been holding out some hope for the squeezing thing, watched in mounting dismay as Amelia gave it everything they had and came in just ahead of a boy with two fingers in a splint.
 
-On the way back to the classroom Amelia felt a small warm hand slip into theirs.
+On the way back to the classroom Amelia felt a warm hand slip into theirs.
 
 “Are you very tired?” Mugi asked.
 
@@ -144,85 +134,69 @@ On the way back to the classroom Amelia felt a small warm hand slip into theirs.
 
 Mugi went ahead and got them a chair.
 
-In the event they all wound up sitting on the floor. Mrs. Aalto had brought out a shallow wooden tray full of little electric motors, batteries and bits of insulated wire, and it was much easier to keep track of the interesting things you could do with these if everybody was down where the things were happening.
+In the event they all wound up sitting on the floor. Mrs. Aalto had brought out a wooden tray full of little electric motors, batteries and bits of insulated wire, and it was much easier to keep track of the interesting things you could do with these if everybody was down where the things were happening.
 
-By the end of twenty minutes there was a pleasant breeze blowing across the room from a variety of homemade fans. Somebody discovered that if you swapped the wires round you could make a feather that had been blowing away from your fan turn round and come right back to you, and for a little while there was a brisk trade in feathers from a split in the window cushion.
+Within twenty minutes there was a pleasant breeze blowing across the room from a variety of homemade fans. By the time Mrs. Aalto discovered the source of the feathers the children were using to demonstrate the reversal of the motors, the window cushion had gone quite flat in the middle.
 
-Mugi and Emil had other plans.
-
-They'd got a motor apiece, four wheels and the lid of a small plastic box. By the time Amelia came over to see what they were up to, their little vehicle had made a beautiful sweeping turn across the floor and disappeared underneath the cupboard.
+Mugi and Emil had a motor apiece, four wheels and the lid of a small plastic box. They'd got as far as agreeing which end was the front when the vehicle took off in a beautiful sweeping curve across the floor and disappeared underneath the cupboard.
 
 There was a distant, busy whirring from somewhere near the wall.
 
-“Excellent,” said Amelia, lying down on their stomach. “Why'd it turn?”
+“Oh, shit,” said Emil.
 
-“One wheel's faster,” Emil suggested.
+Mrs. Aalto, who was within her rights to ask him to spend another morning on the bench, went on sewing up the cushion.
 
-“Could be. How could we tell?”
+“Did you see which way it went?” Amelia asked, getting down on their stomach.
 
-They put a dab of white paint on each of the back wheels and lay side by side on the floor to watch them go round. Mugi did the counting on the left and Emil on the right, and Amelia, who had the important job of saying when to start and stop, was obliged to retrieve the vehicle from under the cupboard a further six times.
+“Past the boatyard. Can you see if it's hit anything?”
 
-At the end of the lesson Mrs. Aalto asked what they'd learned.
+“Hang on. Oh, gosh.”
 
-Amelia, it was generally agreed, was good at electricity and bad at running. Emil put in a word for their quite extraordinary ability to get underneath furniture.
+Amelia took their glasses off, folded them and handed them back to Mugi.
 
-Mugi raised a hand.
+“Oh, *gosh*.”
 
-“Amelia doesn't have to be good at running.”
-
-“That's right, dear.”
-
-“Because Papa can carry them.”
-
-Amelia put their face in their hands.
+For the next few minutes the children had an excellent view of the soles of Amelia's shoes.
 
 ***
 
-The following week the class began a unit on the history of the island. Mrs. Aalto had a big envelope of photographs of the settlement going back nearly two hundred years, and on a wet afternoon when nobody much fancied going out to play they pushed the tables together and tried to work out where everything was.
+There'd been a landslide in the hills above the town.
 
-Mugi found the bakery by the shape of the upstairs windows. Emil found the harbor, and Linnea found her grandmother's house, though she was considerably more interested in the enormous black figure parked outside it.
+A great bank of folded brown paper had come away from the wall, carrying with it several sheep, a section of railway line and a little bench where two elderly gentlemen had been sitting looking out to sea since Emil was six. The truck had gone straight up the bank and turned over, and one of its wheels was still going round very slowly in the branches of a tree.
 
-“That's Tanny,” she announced.
+Amelia got it out, disconnected the battery and passed it back to the children.
 
-“Quite right.”
+“Is it bad?” Emil asked.
 
-“Why does Tanny look like that?”
+“Well, I've got one of the gentlemen. He's all right. Do you know what the other one was wearing?”
 
-“People dressed differently in those days,” Mrs. Aalto said.
+“A red hat. He's got a little dog with him.”
 
-This seemed reasonable enough.
+“Got the dog.”
 
-In one of the older pictures a group of humans in heavy coats stood among several islanders in front of a half-finished building. They looked very cold. One had got right inside somebody else's coat with them, and only the top of a woolly hat was visible under the other fellow's chin.
+Amelia wriggled a little further in.
 
-“Were there more humans here before?” Emil asked.
+It was lovely under there. Warm from the pipes that ran along the skirting board, with a rich dusty smell of old wood and the sweet almond smell of the paste the children used. The afternoon sun came in at a low angle between the feet of the cupboard and struck the upper windows of the houses on the hill. Somebody had gone to the trouble of putting a very small fried egg in a pan on a stove.
 
-“Yes, quite a few. A lot of the people who built the original settlement were humans.”
+They found the man in the red hat lying face down in somebody's vegetable garden and put him back on the bench with his friend.
 
-“Even the big buildings?”
+“Could you see if there's any water in the bath?” Emil asked.
 
-“Yes.”
+“Which house?”
 
-“Even the hangars?”
+“The green door. Just by your elbow.”
 
-“Yes, Emil.”
+There was a bath in the little lean-to at the back, with a washcloth hanging over the side and a remarkably convincing ring round the inside.
 
-He studied the picture for some time.
+“It's dry,” Amelia told him.
 
-“How'd they lift everything?”
+“Oh, good. I was worried about the radiator.”
 
-“With machines.”
+They lay there a little longer. From outside came the scrape of chairs being put up on tables and Mrs. Aalto asking if anybody knew why there was a feather in her tea.
 
-“Oh,” he said, a little disappointed.
+“Who lives in this one?” Amelia asked.
 
-Beside him Mugi had turned up a photograph of an old railway crane. It was lying on its side in a field with a splendid growth of wildflowers coming up through the latticework of the jib.
-
-“Amelia would like that.”
-
-“Would they?”
-
-“Amelia likes things that don't work anymore.”
-
-Mrs. Aalto let them take it home for the weekend.
+“I do,” said Emil.
 
 ***
 
@@ -236,49 +210,63 @@ On Saturday morning Matcha answered the door in an exceptionally fluffy dressing
 
 Emil hesitated, which in the Kikunami household settled the matter.
 
-By the time Amelia emerged from the workshop the children were at the kitchen table with pastries approximately the size of their heads, studying the picture of the railway crane. Mugi had been telling Emil what Amelia had told Mugi last night about the great weight at the back of it.
+By the time Amelia came out of the workshop the children were at the kitchen table with pastries approximately the size of their heads and a sheet of paper on which Emil had drawn, from memory, a plan of the town.
 
-“Ah, my engineering department. What are we making?”
+He wanted to know a great many things. Was there still a boat on the slip? Had anybody finished the roof of the fish market? Was there a little blue bicycle leaning against the side of his house?
 
-“We want it to carry things,” Emil said, producing the little vehicle from his bag.
+Amelia could help him with the first two. They were fairly sure they'd have noticed a bicycle.
 
-“What sort of things?”
+“It's very small,” he said. “I made it out of the wire off a bottle of wine. It took me the whole Christmas holidays.”
 
-“Everything.”
+“Did you leave it there?”
 
-“An ambitious specification.”
+“I lent it to somebody.”
 
-It was a fine bright morning to be working in the kitchen. The sun came in low over the hill and shone through the marmalade jar, making a beautiful trembling orange patch on the ceiling whenever anybody knocked the table. Matcha had a wash going and from time to time came through with an armful of damp clothes to hang out in the yard.
+“I'm sorry, sweetheart. I could pop in on Monday and have another look.”
 
-On each of these trips he offered a little professional advice on the subject of securing cargo.
+Emil nodded. He turned the pencil round and began to rub out a little oval he'd drawn beside the house.
 
-The children, who were busy fitting larger wheels and making a cargo bed out of scrap plastic, gave this very little consideration until the first trial run, when the truck shed a load of wooden blocks all over the kitchen floor.
+“Can't we just take the cupboard away?” Mugi asked.
 
-Matcha stood in the doorway with a pair of Mugi's little trousers pegged to the front of his gown for want of a free hand.
+“It's built into the wall. Anyway, then it'd all be out in the classroom.”
 
-He looked at the blocks. He looked at the children.
+“Yes,” said Mugi. “You could see it.”
 
-They put sides on it.
+“So could everybody.”
 
-At noon the truck successfully transported a small pastry all the way from the kitchen to the living room, where Matcha intercepted it.
+Mugi looked down at the map again.
 
-“Papa! That wasn't for you!”
+Amelia got up to put the kettle on. There were things about that little house they hadn't mentioned to anybody. The photograph by the bed, for instance, cut very carefully out of a school picture of Emil and a much smaller boy with the same ears. The two pairs of slippers by the door.
 
-“Who was it for?”
+“How high's the bridge?” Mugi asked suddenly.
 
-“Amelia!”
+“Which one?”
 
-“Well,” said Matcha, licking a little sugar off his thumb, “you'll want to do something about the address.”
+“The one by the fish market. Could we get the truck under it?”
+
+“Probably. Why?”
+
+“Amelia, have you still got that thing you put down the sink to see what Papa did?”
+
+From the yard, where Matcha was hanging out the washing, came a perfectly audible sigh.
 
 ***
 
-Emil stayed for lunch. He'd never eaten in a household with a human before and was sufficiently concerned by the size of Amelia's helping to ask if they were feeling poorly.
+It was a fine bright morning to be working in the kitchen. The sun came in low over the hill and shone through the marmalade jar, making a beautiful trembling orange patch on the ceiling whenever anybody knocked the table.
 
-“Amelia eats like a bird,” Mugi explained.
+They had the camera off the end of the long flexible probe by ten. By eleven they'd got it mounted on the truck, which now had a proper steering wheel made out of the lid of a pickle jar at the near end of a very long piece of wire. By half past eleven Emil could drive all the way round the kitchen table by the picture alone, although there was a very bad moment when the enormous pink underside of a foot filled the screen.
 
-“Amelia eats like a human,” Amelia said, helping themself to the last pickle.
+“Would it help,” Matcha asked, balancing on one leg with an armful of damp sheets, “if I were to spend the rest of the morning somewhere else?”
 
-Afterward they climbed up on the sofa beside Matcha, who put an arm around them without looking up from his book. There was a considerable quantity of soft tan fur around his chest and for a little while all Emil could see of Amelia was one foot in a striped sock.
+“Could you put your other foot down a bit further to the left?” Mugi asked.
+
+At noon, in appreciation of his assistance, they sent him a small pastry on the back of the truck. He ate it, wrote a little note on the paper and sent it back to the kitchen.
+
+*Very good. Another, please.*
+
+Emil stayed for lunch.
+
+Afterwards Amelia climbed up on the sofa beside Matcha, who put an arm around them without looking up from his book. There was a considerable quantity of soft tan fur around his chest and for a little while all Emil could see of Amelia was one foot in a striped sock.
 
 Mugi climbed up too. There was a brief dispute over the whereabouts of somebody's elbow, which Matcha settled by putting his book down, picking up both occupants and arranging them afresh.
 
@@ -300,51 +288,69 @@ Amelia's head came up out of the fluff.
 
 Amelia conceded that it might.
 
-Emil thought about his own parents, both considerably larger than Amelia, who rarely carried one another anywhere. He was beginning to suspect that there were certain advantages to being human which hadn't come up in the gymnasium.
+There was room at the other end of the sofa. Emil climbed up and sat with his feet against Mugi's, and for a while the four of them watched the washing fill up with wind and empty itself again.
 
-There was room at the other end of the sofa. He climbed up and sat with his feet against Mugi's, and for the rest of the afternoon, while the washing snapped and bellied on the line outside, the two of them drew up plans for a crane small enough to go on the back of the truck.
+“Can I ask you something?” Amelia said.
 
-***
+Emil nodded.
 
-On Monday Mrs. Aalto asked the children to write a short paragraph about something interesting they'd learned about another family.
+“Where do you get the little glass windows?”
 
-Emil was the first to finish.
+“My papa cuts them for me. Do you want some?”
 
-*Humans are not very strong. They eat small lunches and can get things from underneath furniture. Mugi's human knows about motors. Also, humans are apparently very comfortable to hold.*
+“I'd love some.”
 
-Mrs. Aalto read the paragraph twice and gave him full marks.
+“What are you making?”
 
-Mugi's was a little shorter.
-
-*Emil's family has two dragons. Neither of them is a human. This means nobody in his house can reach the screw behind the washing machine.*
-
-“I'm not sure that's entirely true, dear,” Mrs. Aalto said when Mugi came up to get their book.
-
-“It happened yesterday.”
-
-“What happened yesterday?”
-
-“Emil's papa called Amelia because the washing machine was making a noise.”
-
-“And Amelia fixed it?”
-
-“Yes.”
-
-“Because they're good at repairing things?”
-
-“Because they fit behind it.”
-
-Mrs. Aalto took the cap off her pen again.
-
-Full marks.
+“Well,” Amelia said, “I was rather hoping there might be a bit of land going cheap down by the water.”
 
 ***
 
-That afternoon Matcha found the children sitting on the school steps with their heads together over a drawing. They'd worked out how to lift things onto the truck and were having some difficulty with the problem of keeping the front wheels on the ground.
+On Monday afternoon, when the others had gone out to play, Mrs. Aalto drew the blinds on the sunny side of the room so Emil could see the picture better. Mugi lay beside him on the floor, feeding the wire in a little at a time between the feet of the cupboard.
+
+They took the coast road.
+
+For the first little while Emil had to keep stopping. There were gardens where he'd been expecting open country, and at the turn by the boatyard somebody had put up a handsome pair of gateposts much too close together for comfort. He took a little paint off one of them getting through.
+
+Then they came out onto the long straight street that led up to his house, and he let the truck go as fast as it would.
+
+“Slow down,” Mugi said. “You're going to go right past it.”
+
+“I know. I want to come in the other way.”
+
+He went up to the top of the hill, turned in the yard behind the hospital and came down again very slowly, keeping well over to the left.
+
+There, just as he came round the bend, was the sea.
+
+It was a narrow strip of blue between the white legs of the classroom tables, with a little of the real sky above it. A ship was going by on the horizon, so far away that it was exactly the right size.
+
+He'd wondered for a long time whether he'd got that right.
+
+They parked on the grass by the green door. The bicycle was gone, but on the step were two small figures made of clay, one considerably lumpier than the other, sitting shoulder to shoulder with their feet sticking straight out in front of them.
+
+“Oh,” Emil said.
+
+“What's the matter?”
+
+“That's my little brother's work. Look at the ears.”
+
+Mugi had a look. Each figure had a pair of enormous ears with the print of a small thumb still quite distinct in the middle.
+
+“He was in Mrs. Aalto's class last year,” Emil said. “He's over on the other island with his mum now.”
+
+“Which one's you?”
+
+“The ugly one, I suppose.”
+
+They sat there until the bell went, watching the ship go by.
+
+***
+
+That afternoon Matcha found the children on the school steps working out how to get a whole house in under the cupboard without damaging the chimney. Amelia had been given a very desirable piece of property at the mouth of the river, on condition that there be a room upstairs where the children could come and stay.
 
 “Come along, little creature.”
 
-Mugi folded the drawing carefully and tucked it away in the tin pencil case. Emil had given them a very nice sticker of a tow truck for the lid.
+Mugi put the drawing away in the tin pencil case. Emil had given them a very nice sticker of a tow truck for the lid.
 
 “Papa?” they asked as Matcha lifted them onto his shoulders. “Can Amelia come to school again?”
 
@@ -364,12 +370,98 @@ Halfway to the bakery they met Amelia coming the other way with a bag of groceri
 
 Mugi leaned down between his ears.
 
-“Amelia! Emil says he wants a human.”
+“Amelia! Emil wants to know if you're busy tonight.”
 
-Amelia laughed. “Well, he'll have to find his own.”
+“Depends. What does he need?”
 
-“Correct,” said Matcha, settling them a little more comfortably on his arm.
+“He wants you to come over to his house after supper. He's going to call his brother and see if he wants to go for a drive.”
 
-They went on up the hill toward the bakery. It was getting on for the time of day when the sun came in under the clouds, and ahead of them on the whitewashed wall of the cooperative store their long, complicated shadow went along beside them, all ears and tails and a bag of leeks.
+“Oh, lovely. Does he want me to bring the truck home from school?”
 
-Mugi waved to it. A little hand came out from under Papa's arm and waved back.
+“No, he's got it. Mrs. Aalto said he could keep it overnight.”
+
+“What's he want me for, then?”
+
+“He wants to know if you can make the steering work from the other island.”
+
+***
+
+It took Amelia about ten minutes to get the steering working over the call and the better part of an hour to get a picture they were happy with. The camera had been made to look very closely at the inside of a pipe. It had been fine for the streets of the little town. You could get an extraordinarily good picture of the weave of the living room rug, and beyond that a soft, rosy blur which was Emil lying on his stomach with his chin on the floor.
+
+In the end Emil's papa came up with a little lens out of an old pair of field glasses. Amelia held it in front of the camera while he wound a bit of tape round the whole business to keep it in place.
+
+On the screen beside them a little boy in a pair of green pajamas was making minute adjustments to the position of his own face.
+
+“Can you see me yet?” Emil asked.
+
+“Your nose.”
+
+He moved back a little.
+
+“Now?”
+
+“Both holes.”
+
+The boys fell about laughing.
+
+Amelia sat back on their heels. It was getting on for the time of day when they'd have to go home and see about getting Mugi into the bath. They'd got as far as gathering up their tools when the little boy asked if he could try driving.
+
+Emil showed him how to put a thumb on either side of the picture to steer. The truck went backwards into the wall, turned round twice and came rattling off the rug onto the living room floor.
+
+For a few minutes it wandered in and out among the legs of the furniture, stopping now and then to have a good look at something. Then it made a very competent turn into the hall and went off down the length of it, trailing its wire behind it.
+
+“Where's he going?” Amelia whispered.
+
+“I know where he's going.”
+
+Emil got up and followed, carrying the screen very carefully in both hands.
+
+At the far end of the hall the truck was nosing at a closed door. He reached over it and turned the handle.
+
+Everything in the room was the color of the late sun coming through a yellow blind. There were two beds, one with the covers in a great heap at the bottom and the other neatly made up, with a row of smooth round stones along the sill beside it.
+
+The truck went straight under the second bed.
+
+“Is it there?” Emil asked.
+
+There was a little intake of breath from the speaker.
+
+“Yeah.”
+
+“Can you get it?”
+
+“Hang on.”
+
+Amelia, standing in the doorway, heard the small laboring sound of the motors and then, very slowly, a blue bicycle came out from under the bed, pushed along on its side by the front bumper of the truck.
+
+“I *told* you I didn't take it with me,” said his brother.
+
+Emil picked it up. One of the wheels was bent a little where the truck had caught it, but that was easy enough to put right. He sat on the floor with his back against the bed and straightened it out between his nails.
+
+“Do you want it back at the house?” he asked.
+
+“Can we leave it here for a bit?”
+
+“Yeah, all right.”
+
+He set it against the leg of the bed and lay down on his side to see how it looked from there.
+
+“Hey,” his brother said. “Can you get the marbles?”
+
+On the way out Amelia met Emil's papa in the hall. He was standing very still with one hand on the linen cupboard door, listening to the boys in the bedroom.
+
+“Everything working?” he asked quietly.
+
+“Seems to be. They might need a hand getting the wire untangled if they go round the legs of the bed too many times.”
+
+“Right.”
+
+There was a hollow wooden rumble from the bedroom and then the unmistakable sound of a great many marbles falling quite a long way onto a bare floor.
+
+“Oh, God,” he said.
+
+A little blue one came all the way down the hall to where they were standing. He stopped it with his foot, bent down to pick it up and stood turning it between his fingers.
+
+“Do you know,” he said, “when it's just the two of us here, he's quite tidy.”
+
+He rolled it back.
