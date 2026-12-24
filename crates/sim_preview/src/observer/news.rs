@@ -158,6 +158,20 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         }
         .into();
     }
+    if let Some((pursuit, _)) = frame.pursuits.iter().find(|(_, people)| people.contains(&who)) {
+        use sim_core::pursuits::Pursuit;
+        let activity = match pursuit {
+            Pursuit::BoardGame => Some("is playing tic-tac-toe"),
+            Pursuit::Cups => Some("is playing dice cups"),
+            Pursuit::Range => Some("is practising at the target range"),
+            Pursuit::Cooking => Some("is cooking"),
+            Pursuit::FieldGame => Some("is playing a field game"),
+            _ => None,
+        };
+        if let Some(activity) = activity {
+            return format!("{activity} at {}", d.rooms[pose.room].name);
+        }
+    }
     if let Some((visitor, room, slot)) = pose.visitor_story {
         let place = &d.rooms[room].name;
         return if slot == 0 {

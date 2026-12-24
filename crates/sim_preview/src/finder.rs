@@ -348,173 +348,166 @@ pub(crate) fn button(ui: &mut Ui, v: &mut View) {
     }
 }
 
+pub(crate) fn shortcut(ctx: &Context, v: &mut View) {
+    if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
+        open(v);
+    }
+}
+
 pub(crate) fn show(
-    ctx: &Context,
+    ui: &mut Ui,
     v: &mut View,
     feed: &Feed,
     watch: &mut Watch,
     falls: Option<&falls::Sites>,
 ) {
-    if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
-        open(v);
-    }
     let state = &mut v.finder;
-    if !state.open {
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        state.open = false;
         return;
     }
-    let mut open = true;
     let mut chosen = None;
     let mut history = false;
-    let esc = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-    if !esc {
-        egui::Window::new("Find on the island")
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(410.)
-            .show(ctx, |ui| {
-                let key = |ui: &Ui, key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
-                let (down, up, enter) = (
-                    key(ui, Key::ArrowDown),
-                    key(ui, Key::ArrowUp),
-                    key(ui, Key::Enter),
-                );
-                let next = key(ui, Key::PageDown);
-                let previous = key(ui, Key::PageUp);
-                let edit = ui.add(
-                    egui::TextEdit::singleline(&mut state.query)
-                        .hint_text("e.g. waterfall, fishing, or open shop")
-                        .desired_width(f32::INFINITY),
-                );
-                if std::mem::take(&mut state.focus) {
+    ui.vertical(|ui| {
+        let key = |ui: &Ui, key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+        let (down, up, enter) = (
+            key(ui, Key::ArrowDown),
+            key(ui, Key::ArrowUp),
+            key(ui, Key::Enter),
+        );
+        let next = key(ui, Key::PageDown);
+        let previous = key(ui, Key::PageUp);
+        let edit = ui.add(
+            egui::TextEdit::singleline(&mut state.query)
+                .hint_text("e.g. waterfall, fishing, or open shop")
+                .desired_width(f32::INFINITY),
+        );
+        if std::mem::take(&mut state.focus) {
+            edit.request_focus();
+        }
+        let mut results = matches(feed, &state.query, falls);
+        let mut reset = edit.changed();
+        ui.horizontal_wrapped(|ui| {
+            for (filter, label) in Filter::TABS {
+                let count = results.iter().filter(|row| filter.includes(row)).count();
+                if ui
+                    .selectable_value(&mut state.filter, filter, format!("{label} {count}"))
+                    .changed()
+                {
+                    reset = true;
                     edit.request_focus();
                 }
-                let mut results = matches(feed, &state.query, falls);
-                let mut reset = edit.changed();
-                ui.horizontal_wrapped(|ui| {
-                    for (filter, label) in Filter::TABS {
-                        let count = results.iter().filter(|row| filter.includes(row)).count();
-                        if ui
-                            .selectable_value(&mut state.filter, filter, format!("{label} {count}"))
-                            .changed()
-                        {
-                            reset = true;
-                            edit.request_focus();
-                        }
-                    }
-                });
-                results.retain(|row| state.filter.includes(row));
-                let mut index = if reset { 0 } else { state.selection(&results) };
-                let last = results.len().saturating_sub(1);
-                if down {
-                    index = (index + 1).min(last);
-                }
-                if up {
-                    index = index.saturating_sub(1);
-                }
-                if !state.query.trim().is_empty() {
-                    history = ui.button("Search past events").clicked();
-                }
-                if results.is_empty() {
-                    state.selected = None;
-                    ui.weak(if state.filter == Filter::All {
-                        "No live matches."
-                    } else {
-                        "No matches in this category. Try All."
-                    });
-                    return;
-                }
-                if results.len() > PAGE_SIZE {
-                    ui.horizontal(|ui| {
-                        let start = index / PAGE_SIZE * PAGE_SIZE;
-                        if ui
-                            .add_enabled(start > 0, egui::Button::new("Previous"))
-                            .on_hover_text("Page Up")
-                            .clicked()
-                            || (previous && start > 0)
-                        {
-                            index = start - PAGE_SIZE;
-                            reset = true;
-                        }
-                        ui.label(format!(
-                            "{}–{} of {}",
-                            start + 1,
-                            (start + PAGE_SIZE).min(results.len()),
-                            results.len()
-                        ));
-                        if ui
-                            .add_enabled(start + PAGE_SIZE <= last, egui::Button::new("Next"))
-                            .on_hover_text("Page Down")
-                            .clicked()
-                            || (next && start + PAGE_SIZE <= last)
-                        {
-                            index = start + PAGE_SIZE;
-                            reset = true;
-                        }
-                    });
-                }
-                let start = index / PAGE_SIZE * PAGE_SIZE;
-                egui::ScrollArea::vertical()
-                    .max_height(255.)
-                    .show(ui, |ui| {
-                        for (i, row) in results.iter().enumerate().skip(start).take(PAGE_SIZE) {
-                            let response = ui.selectable_label(
-                                i == index,
-                                format!("{}\n{}", row.name, row.detail),
-                            );
-                            if response.clicked() {
-                                index = i;
-                            }
-                            if response.double_clicked() {
-                                chosen = Some((row.target, Action::Inspect));
-                            }
-                            if i == index && (down || up || reset) {
-                                response.scroll_to_me(Some(egui::Align::Center));
-                            }
-                        }
-                    });
-                state.selected = Some(results[index].target);
-                let target = results[index].target;
-                ui.horizontal_wrapped(|ui| {
-                    let inspect = match target {
-                        ResultTarget::Live(_) => Some("Inspect"),
-                        ResultTarget::Object(_) => Some("Object history"),
-                        ResultTarget::Waterfall(_) => None,
-                    };
-                    if let Some(inspect) = inspect
-                        && (ui
-                            .button(inspect)
-                            .on_hover_text("Open details without moving the camera · Enter")
-                            .clicked()
-                            || enter)
-                    {
-                        chosen = Some((target, Action::Inspect));
-                    }
-                    let can_locate = match target {
-                        ResultTarget::Live(_) | ResultTarget::Waterfall(_) => true,
-                        ResultTarget::Object(serial) => feed
-                            .view
-                            .story_object(serial)
-                            .and_then(|thing| object_target(feed, thing))
-                            .is_some(),
-                    };
-                    if ui
-                        .add_enabled(can_locate, egui::Button::new("Locate"))
-                        .clicked()
-                        || (inspect.is_none() && enter)
-                    {
-                        chosen = Some((target, Action::Locate));
-                    }
-                    if matches!(target, ResultTarget::Live(Target::Resident(_)))
-                        && ui.button("Follow").clicked()
-                    {
-                        chosen = Some((target, Action::Follow));
-                    }
-                });
+            }
+        });
+        results.retain(|row| state.filter.includes(row));
+        let mut index = if reset { 0 } else { state.selection(&results) };
+        let last = results.len().saturating_sub(1);
+        if down {
+            index = (index + 1).min(last);
+        }
+        if up {
+            index = index.saturating_sub(1);
+        }
+        if !state.query.trim().is_empty() {
+            history = ui.button("Search past events").clicked();
+        }
+        if results.is_empty() {
+            state.selected = None;
+            ui.weak(if state.filter == Filter::All {
+                "No live matches."
+            } else {
+                "No matches in this category. Try All."
             });
-    }
-    if esc || !open {
-        state.open = false;
-    }
+            return;
+        }
+        if results.len() > PAGE_SIZE {
+            ui.horizontal(|ui| {
+                let start = index / PAGE_SIZE * PAGE_SIZE;
+                if ui
+                    .add_enabled(start > 0, egui::Button::new("Previous"))
+                    .on_hover_text("Page Up")
+                    .clicked()
+                    || (previous && start > 0)
+                {
+                    index = start - PAGE_SIZE;
+                    reset = true;
+                }
+                ui.label(format!(
+                    "{}–{} of {}",
+                    start + 1,
+                    (start + PAGE_SIZE).min(results.len()),
+                    results.len()
+                ));
+                if ui
+                    .add_enabled(start + PAGE_SIZE <= last, egui::Button::new("Next"))
+                    .on_hover_text("Page Down")
+                    .clicked()
+                    || (next && start + PAGE_SIZE <= last)
+                {
+                    index = start + PAGE_SIZE;
+                    reset = true;
+                }
+            });
+        }
+        let start = index / PAGE_SIZE * PAGE_SIZE;
+        egui::ScrollArea::vertical()
+            .max_height((ui.available_height() - 64.).max(80.))
+            .show(ui, |ui| {
+                for (i, row) in results.iter().enumerate().skip(start).take(PAGE_SIZE) {
+                    let response = ui.selectable_label(
+                        i == index,
+                        format!("{}\n{}", row.name, row.detail),
+                    );
+                    if response.clicked() {
+                        index = i;
+                    }
+                    if response.double_clicked() {
+                        chosen = Some((row.target, Action::Inspect));
+                    }
+                    if i == index && (down || up || reset) {
+                        response.scroll_to_me(Some(egui::Align::Center));
+                    }
+                }
+            });
+        state.selected = Some(results[index].target);
+        let target = results[index].target;
+        ui.horizontal_wrapped(|ui| {
+            let inspect = match target {
+                ResultTarget::Live(_) => Some("Inspect"),
+                ResultTarget::Object(_) => Some("Object history"),
+                ResultTarget::Waterfall(_) => None,
+            };
+            if let Some(inspect) = inspect
+                && (ui
+                    .button(inspect)
+                    .on_hover_text("Open details without moving the camera · Enter")
+                    .clicked()
+                    || enter)
+            {
+                chosen = Some((target, Action::Inspect));
+            }
+            let can_locate = match target {
+                ResultTarget::Live(_) | ResultTarget::Waterfall(_) => true,
+                ResultTarget::Object(serial) => feed
+                    .view
+                    .story_object(serial)
+                    .and_then(|thing| object_target(feed, thing))
+                    .is_some(),
+            };
+            if ui
+                .add_enabled(can_locate, egui::Button::new("Locate"))
+                .clicked()
+                || (inspect.is_none() && enter)
+            {
+                chosen = Some((target, Action::Locate));
+            }
+            if matches!(target, ResultTarget::Live(Target::Resident(_)))
+                && ui.button("Follow").clicked()
+            {
+                chosen = Some((target, Action::Follow));
+            }
+        });
+    });
     use crate::navigation::{Destination, Source};
     let destination = if history {
         Some(Destination::ChronicleSearch(state.query.trim().to_owned()))
@@ -644,7 +637,7 @@ mod tests {
                     modifiers: Modifiers::NONE,
                 });
             }
-            let _ = ctx.run(input, |ctx| show(ctx, view, &feed, &mut watch, None));
+            let _ = ctx.run(input, |ctx| { egui::CentralPanel::default().show(ctx, |ui| show(ui, view, &feed, &mut watch, None)); });
         };
         frame(&mut view, None);
         for (key, index) in [

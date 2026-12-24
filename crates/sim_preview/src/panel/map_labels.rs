@@ -4,6 +4,42 @@ use super::*;
 pub(super) struct Labels(Vec<egui::Rect>);
 
 impl Labels {
+    /// Keep short captions on one line. Long destinations wrap above the
+    /// head and slide inward near the viewport edge or the reading dock.
+    pub(super) fn resident(&mut self, painter: &egui::Painter, at: Pos2, feed: &Feed, i: usize) {
+        let clip = painter.clip_rect().shrink(5.);
+        if !clip.contains(at) || clip.width() < 90. {
+            return;
+        }
+        let name = &feed.data.people[i].name;
+        let doing = observer::news::doing(&feed.data, &feed.view, i);
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = (clip.width() - 16.).min(280.);
+        job.halign = egui::Align::Center;
+        for (text, color) in [(name.as_str(), GOLD), (" ", GOLD), (&doing, C::WHITE)] {
+            job.append(text, 0., egui::TextFormat::simple(FontId::proportional(14.), color));
+        }
+        let galley = painter.layout_job(job);
+        let size = galley.size() + egui::vec2(16., 9.);
+        if size.x > clip.width() {
+            return;
+        }
+        let x = at.x.clamp(clip.left() + size.x / 2., clip.right() - size.x / 2.);
+        for shift in [0., 25., 50.] {
+            let bottom = at.y + 7. - shift;
+            let badge = egui::Rect::from_center_size(pos2(x, bottom - size.y / 2.), size);
+            if clip.contains_rect(badge) && !self.0.iter().any(|r| r.intersects(badge.expand(3.))) {
+                self.0.push(badge);
+                let tip = at + egui::vec2(0., 12.);
+                painter.line_segment([badge.center_bottom(), tip], (1.5, GOLD));
+                painter.rect_filled(badge, 6., C::from_rgb(18, 35, 43));
+                painter.galley(pos2(x, badge.top() + 4.), galley, C::WHITE);
+                return;
+            }
+        }
+        self.draw(painter, at, name, GOLD);
+    }
+
     pub(super) fn draw(
         &mut self,
         painter: &egui::Painter,

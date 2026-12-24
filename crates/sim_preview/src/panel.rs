@@ -1593,17 +1593,6 @@ pub fn shortcut_help() -> String {
         .join("\n")
 }
 
-/// Watch is the compact layout with the story strip; Inspect is the full
-/// layout. Neither moves the camera or changes the subject, story or overlays.
-/// Arriving in Inspect from Watch opens the Inspector, because that is what
-/// the observer asked to see.
-fn set_watch_layout(view: &mut View, watch: bool) {
-    if view.quiet_ui && !watch {
-        view.inspect = true;
-    }
-    view.quiet_ui = watch;
-}
-
 /// Activity labels for residents whose destination or current work tells the story.
 pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
     if let Some(activity) = feed
@@ -1681,7 +1670,6 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
             if ui.button(&c.label).on_hover_text(&c.hint).clicked() {
                 let _ = feed.input.try_send(Cmd::Whisper(i, c.nudge, c.peer));
             }
-            ui.weak(&c.hint);
         }
     }
     if let Some((who, note)) = &w.note
@@ -2030,8 +2018,7 @@ fn view_history_buttons(
     {
         crate::navigation::back(v, feed, watch);
     }
-    if ui
-        .add_enabled(!v.forward.is_empty(), egui::Button::new("Forward"))
+    if !v.forward.is_empty() && ui.button("Forward")
         .on_hover_text("Next view or panel (Shift+Backspace)")
         .clicked()
     {
@@ -2065,7 +2052,7 @@ pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
 }
 
 fn chart_button(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    let label = if v.atlas { "Return" } else { "Island overview" };
+    let label = if v.atlas { "Return" } else { "Map" };
     if ui
         .button(label)
         .on_hover_text("Island overview / Return (M)")
@@ -2279,19 +2266,7 @@ pub fn panel(
                 .inner_margin(9),
         )
         .show(ctx, |ui| {
-            if v.quiet_ui {
-                toolbar::watch_bar(ui, v, &feed, &mut watch, &mut feedback, &mut flight);
-            } else {
-                toolbar::inspect_bar(
-                    ui,
-                    v,
-                    &feed,
-                    &mut watch,
-                    &mut feedback,
-                    arrivals.as_deref(),
-                    &mut flight,
-                );
-            }
+            toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
             if let Some((name, distance)) = falls.as_deref().and_then(|sites| {
                 let at = v.aim.xz();
                 sites
@@ -2320,11 +2295,12 @@ pub fn panel(
             &feed,
         );
     }
-    cold_store::show(ctx, v, &feed, &mut watch);
     join::found(v, &feed, &mut watch);
-    let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), project);
+    let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
+    if !flight.active() {
+        join::invitation(ctx, v, &feed, &mut watch, project);
+    }
     crate::rod::bank(ctx, v, &feed, project);
-    finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
     join::menu(ctx, v, &feed, &mut flight);
     let d = &feed.data;
     let f = &feed.view;
@@ -3266,12 +3242,6 @@ pub fn panel(
         }
         if subject && !marked {
             painter.circle_stroke(c, 10., (2., GOLD));
-            if f.focus.0 == i
-                && !overlays[2]
-                && let Some(text) = why::caption(d, i, &f.focus.1)
-            {
-                label(&painter, c + egui::vec2(0., 20.), &text, GOLD);
-            }
         }
         if v.span > 120. && (diagnostics || subject || assist.is_some()) {
             painter.circle_filled(
@@ -3309,8 +3279,10 @@ pub fn panel(
             }
             let ink = if subject { GOLD } else { C::WHITE };
             let at = c - egui::vec2(0., 17.);
-            if map_labels.draw(&painter, at, &txt, ink).is_none() && subject {
-                map_labels.draw(&painter, at - egui::vec2(0., 23.), &txt, ink);
+            if subject && !diagnostics {
+                map_labels.resident(&painter, at, &feed, i);
+            } else {
+                map_labels.draw(&painter, at, &txt, ink);
             }
         }
     }
@@ -3362,7 +3334,7 @@ pub fn panel(
     if let (Some(i), Some((head, labelled))) = (hit, hover_anchor) {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         if !labelled && !overlays[2] {
-            label(&painter, head - egui::vec2(0., 17.), &d.people[i].name, GOLD);
+            map_labels.resident(&painter, head - egui::vec2(0., 17.), &feed, i);
         }
     } else if let Some((at, room)) = cabinet {
         if click.is_some() {
@@ -4157,7 +4129,7 @@ fn watch_toggle(ui: &mut egui::Ui, watch: &mut observer::Watch, pin: finder::Tar
     };
     let on = list.contains(&id);
     if ui
-        .small_button(if on { "★ Unwatch" } else { "★ Watch" })
+        .small_button(if on { "Unpin" } else { "Pin to watchlist" })
         .clicked()
     {
         if on {
@@ -4168,11 +4140,17 @@ fn watch_toggle(ui: &mut egui::Ui, watch: &mut observer::Watch, pin: finder::Tar
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum ResidentPage {
+    Now,
+    Life,
+    Details,
+}
+
 fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let ctx = ui.ctx().clone();
     let d = &feed.data;
     let f = &feed.view;
-    finder::button(ui, v);
     let inspected_sailing = v
         .peek_ferry
         .or_else(|| v.peek.is_none().then_some(v.ferry).flatten());
@@ -4183,7 +4161,41 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
             .unwrap_or(finder::Target::Resident(v.selected)),
         ferry.filter(|_| v.peek.is_none()),
     );
-    egui::ScrollArea::vertical().id_salt(subject).show(ui,|ui|{
+    let mut page = ResidentPage::Now;
+    if let (finder::Target::Resident(i), None) = subject {
+        let key = ui.id().with("resident page");
+        page = ui.data(|data| data.get_temp::<(usize, ResidentPage)>(key))
+            .filter(|(id, _)| *id == i).map_or(ResidentPage::Now, |(_, p)| p);
+        ui.heading(&d.people[i].name);
+        if d.people[i].is_active() {
+            ui.horizontal_wrapped(|ui| {
+                if v.follow && v.ferry.is_none() && v.selected == i {
+                    if ui.button("Stop following").clicked() {
+                        v.release_follow();
+                    }
+                } else if ui.button("Follow").clicked() {
+                    finder::apply(v, feed, watch, subject.0, finder::Action::Follow);
+                }
+                if ui.button("Locate").clicked() {
+                    finder::apply(v, feed, watch, subject.0, finder::Action::Locate);
+                }
+                watch_toggle(ui, watch, subject.0);
+                if let Some((s, _)) = feed.fleet.passenger(i) && ui.button("Inspect ferry").clicked() {
+                    follow_ferry(v, feed, s);
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut page, ResidentPage::Now, "Now");
+                ui.selectable_value(&mut page, ResidentPage::Life, "Life");
+                ui.selectable_value(&mut page, ResidentPage::Details, "Details");
+            });
+            ui.data_mut(|data| data.insert_temp(key, (i, page)));
+        } else {
+            page = ResidentPage::Life;
+        }
+        ui.separator();
+    }
+    egui::ScrollArea::vertical().id_salt((subject, page)).show(ui,|ui|{
 if let Some(s) = inspected_sailing.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
 if v.peek.is_some() && v.embodiment.is_none() { ui.weak("Inspecting without moving the camera"); }
 let room = match v.peek {
@@ -4621,38 +4633,69 @@ for p in d.active_residents().filter(|p| p.home == j) {
 return}
 let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
-ui.heading(&p.name);
-watch_toggle(ui, watch, finder::Target::Resident(i));
-let resident = crate::spirit::Subject::Resident(i);
-crate::spirit::entry(ui, v, feed, watch, resident);
-if v.embodiment.as_ref().is_some_and(|active| active.subject == resident)
-    && let Some(room) = resident.room(feed)
-    && ui.link(&d.rooms[room].name).clicked()
-{
-    crate::spirit::related(v, feed, watch, finder::Target::Place(room));
-}
-if p.is_active() {
+if page == ResidentPage::Now {
     ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
-    if f.focus.0 == i {
-        portrait(ui, v, feed, watch, i);
-        crate::rod::section(ui, feed, i, v, watch);
-        crate::throwing::section(ui, feed, i);
-        crate::cooking::section(ui, feed, i);
-        crate::dice::section(ui, feed, i);
-        whisper_section(ui, v, feed, i);
-        plans_section(ui, v, feed);
-        food_section(ui, v, feed);
+    if f.focus.0 != i {
+        ui.spinner();
+        return;
     }
-}
-resident_family(ui, v, watch, feed, i);
-if !p.is_active() {
-    ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
+    let a = &f.focus.1;
+    if let Some(reason) = why::decision_reason(d, i, a).or_else(|| why::caption(d, i, a)) {
+        ui.label(reason);
+    }
+    if a.end > a.start && a.end > f.minute {
+        let remaining = a.end - f.minute;
+        ui.add(egui::ProgressBar::new(
+            ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.) as f32
+        ).text(format!("{remaining} min left")));
+    }
+    join::resident(ui, v, feed, watch, i);
+    ui.separator();
+    whisper_section(ui, v, feed, i);
+    if f.poses[i].angling.is_none() && (f.fishing.bar.is_none() || f.fishing.urged) {
+        crate::rod::section(ui, feed, i, v, watch);
+    }
     return;
 }
-observations::resident(ui, feed, i);
-plate_section(ui, v, feed, i);
-kitchen_circle(ui, v, feed, watch, i);
-trend_section(ui, v, feed, watch, i);
+if page == ResidentPage::Life {
+    let resident = crate::spirit::Subject::Resident(i);
+    crate::spirit::entry(ui, v, feed, watch, resident);
+    if v.embodiment.as_ref().is_some_and(|active| active.subject == resident)
+        && let Some(room) = resident.room(feed)
+        && ui.link(&d.rooms[room].name).clicked()
+    {
+        crate::spirit::related(v, feed, watch, finder::Target::Place(room));
+    }
+    if p.is_active() {
+        ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
+        if f.focus.0 == i {
+            portrait(ui, v, feed, watch, i);
+            // The angler's own card lets you take the rod without skipping to a bite.
+            if f.poses[i].angling.is_some() {
+                crate::rod::section(ui, feed, i, v, watch);
+            } else if f.pursuits.iter().any(|(p, people)| p.playable() && people.contains(&i)) {
+                join::resident(ui, v, feed, watch, i);
+            } else {
+                crate::rod::section(ui, feed, i, v, watch);
+                crate::throwing::section(ui, feed, i);
+                crate::cooking::section(ui, feed, i);
+                crate::dice::section(ui, feed, i);
+            }
+            plans_section(ui, v, feed);
+            food_section(ui, v, feed);
+        }
+    }
+    resident_family(ui, v, watch, feed, i);
+    if !p.is_active() {
+        ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
+        return;
+    }
+    observations::resident(ui, feed, i);
+    plate_section(ui, v, feed, i);
+    kitchen_circle(ui, v, feed, watch, i);
+    trend_section(ui, v, feed, watch, i);
+    return;
+}
 if ui.link(format!("Visit {}", d.rooms[f.poses[i].room].name)).clicked() {
     crate::navigation::go(v, feed, watch, crate::navigation::Destination::Room(f.poses[i].room, 72.), crate::navigation::Source::Scene);
 }
@@ -4860,35 +4903,6 @@ if let Some(order) = f.cart_freight.as_ref().filter(|c| {
 ui.add(egui::ProgressBar::new(
     ((f.visual_time() - a.start as f64) / (a.end - a.start).max(1) as f64).clamp(0., 1.) as f32
 ));
-ui.horizontal_wrapped(|ui| {
-    if v.peek.is_some() {
-        if v.follow && v.ferry.is_none() && v.selected == i {
-            if ui.button("Stop following").clicked() {
-                v.release_follow();
-            }
-        } else if ui.button("Follow").clicked() {
-            finder::apply(v, feed, watch, finder::Target::Resident(i), finder::Action::Follow);
-        }
-    } else {
-        let mut follow = v.follow;
-        if ui.checkbox(&mut follow, "Follow").changed() {
-            crate::navigation::remember(v);
-            if follow {
-                v.follow = true;
-            } else {
-                v.release_follow();
-            }
-        }
-    }
-    if ui.button("Locate").clicked() {
-        finder::apply(v, feed, watch, finder::Target::Resident(i), finder::Action::Locate);
-    }
-    if let Some((s, _)) = feed.fleet.passenger(i)
-        && ui.button("Inspect ferry").clicked()
-    {
-        follow_ferry(v, feed, s);
-    }
-});
 if let Some(dish) = d.favorite_dish(i, a) {
     let label = if a.learned_favorite == Some(dish) { "Learned favorite" } else { "Favorite dish" };
     ui.label(format!("{label} · {}", d.items[dish].name));

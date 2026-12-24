@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
+    Fridge,
+    Find,
     Join,
     Life,
     News,
@@ -15,7 +17,7 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 8] = [
+    const ALL: [(Self, &'static str); 9] = [
         (Self::Life, "Island life"),
         (Self::News, "News"),
         (Self::Chronicle, "Chronicle"),
@@ -24,10 +26,13 @@ impl Tab {
         (Self::Watchlist, "Watchlist"),
         (Self::Log, "Event log"),
         (Self::Join, "Join in"),
+        (Self::Find, "Find on the island"),
     ];
 
     fn flag<'a>(self, v: &'a mut View, watch: &'a mut observer::Watch) -> &'a mut bool {
         match self {
+            Self::Fridge => unreachable!("cold storage tracks its room directly"),
+            Self::Find => &mut v.finder.open,
             Self::Join => &mut v.join,
             Self::Life => &mut watch.island_life.open,
             Self::News => &mut watch.news,
@@ -56,6 +61,9 @@ pub(crate) struct Dock {
 
 impl Dock {
     fn requested(&self, v: &mut View, watch: &mut observer::Watch) -> Option<Tab> {
+        if v.fridge.is_some() && self.active != Some(Tab::Fridge) {
+            return Some(Tab::Fridge);
+        }
         let requested = Tab::ALL.map(|(tab, _)| *tab.flag(v, watch));
         // Links and toolbar buttons still use the same panel flags. A new
         // destination takes the dock from the view that was already open.
@@ -66,11 +74,12 @@ impl Dock {
             .filter(|((tab, _), open)| {
                 *open
                     && (!v.quiet_ui
-                        || matches!(tab, Tab::Life | Tab::Overview | Tab::Join)
+                        || matches!(tab, Tab::Life | Tab::Overview | Tab::Join | Tab::Find)
                         || (*tab == Tab::Inspector && (v.peek.is_some() || v.peek_ferry.is_some())))
             })
             .map(|((tab, _), _)| tab)
             .min_by_key(|tab| Some(*tab) == self.active)
+            .or_else(|| v.fridge.map(|_| Tab::Fridge))
     }
 
     pub(super) fn show(
@@ -80,8 +89,10 @@ impl Dock {
         feed: &mut Feed,
         watch: &mut observer::Watch,
         arrivals: Option<&crate::landmark::Arrivals>,
+        falls: Option<&crate::falls::Sites>,
         project: impl Fn(Vec3) -> Option<Pos2>,
     ) -> bool {
+        finder::shortcut(ctx, v);
         let active = self.requested(v, watch);
         let entering = active != self.active;
         if entering && self.active == Some(Tab::Join) {
@@ -90,6 +101,7 @@ impl Dock {
         self.active = active;
         v.reading_width = 0.;
         let Some(tab) = active else { return false };
+        if tab != Tab::Fridge { v.fridge = None; }
         for (item, _) in Tab::ALL {
             *item.flag(v, watch) = item == tab;
         }
@@ -107,35 +119,24 @@ impl Dock {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                let mut next = Some(tab);
-                ui.horizontal_wrapped(|ui| {
-                    for (item, label) in Tab::ALL {
-                        if ui.selectable_label(item == tab, label).clicked() {
-                            next = Some(item);
-                        }
-                    }
-                    if ui.small_button("Close").clicked() {
-                        next = None;
-                    }
+                let title = Tab::ALL.iter().find(|(item, _)| *item == tab).map_or("Cold storage", |(_, title)| *title);
+                let mut close = false;
+                ui.horizontal(|ui| {
+                    ui.heading(RichText::new(title).color(MINT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        close = ui.button("Close").clicked();
+                    });
                 });
-                if next != Some(tab) {
-                    if next == Some(Tab::Overview) {
+                if close {
+                    if tab == Tab::Fridge {
+                        v.fridge = None;
+                    } else if tab == Tab::Overview {
                         toggle_overview(v, feed, watch);
-                        return;
-                    }
-                    if tab == Tab::Overview {
-                        toggle_overview(v, feed, watch);
-                    }
-                    for (item, _) in Tab::ALL {
-                        if next.is_some() || item == tab {
-                            *item.flag(v, watch) = false;
+                    } else {
+                        *tab.flag(v, watch) = false;
+                        if tab == Tab::Inspector && v.peek.is_some() && v.follow {
+                            let _ = feed.input.try_send(Cmd::Select(v.selected));
                         }
-                    }
-                    if let Some(next) = next {
-                        v.quiet_ui = false;
-                        *next.flag(v, watch) = true;
-                    } else if tab == Tab::Inspector && v.peek.is_some() && v.follow {
-                        let _ = feed.input.try_send(Cmd::Select(v.selected));
                     }
                     return;
                 }
@@ -160,7 +161,7 @@ impl Dock {
                             if edition.frame.tales.life.as_ref().map(|life| life.who) != Some(who)
                                 && feed.view.tales.life.as_ref().map(|life| life.who) == Some(who))
                 };
-                if can_hold {
+                if can_hold && (feed.view.speed == u32::MAX || self.live) {
                     ui.horizontal_wrapped(|ui| {
                         ui.weak(format!(
                             "Island now · {}",
@@ -217,6 +218,8 @@ impl Dock {
 
                 ui.separator();
                 ui.push_id(tab, |ui| match tab {
+                    Tab::Fridge => cold_store::show(ui, v, feed, watch),
+                    Tab::Find => finder::show(ui, v, feed, watch, falls),
                     Tab::Join => join::read(ui, v, feed, watch),
                     Tab::Life => observer::island_life::read(ui, feed, v, watch),
                     Tab::Chronicle => watch.chronicle.read(ui, feed, v),
@@ -240,5 +243,63 @@ impl Dock {
                 }
             });
         overview_click
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, PointerButton, Shape};
+
+    #[test]
+    fn one_dock_from_search_to_resident_to_activity() {
+        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
+        let mut dock = Dock::default();
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        let ctx = egui::Context::default();
+        let mut feedback = feedback::Feedback::default();
+        let mut flight = crate::free_camera::Flight::default();
+        let mut frame = |events: Vec<Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., 680.))),
+                events,
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| {
+                egui::TopBottomPanel::top("clock").show(ctx, |ui| {
+                    toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
+                });
+                dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+            }).shapes.into_iter().filter_map(|s| match s.shape {
+                Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        frame(vec![]);
+        let mut click = |title: &str| {
+            let labels = frame(vec![]);
+            let pos = labels.iter().rev().find(|(s, _)| s == title)
+                .unwrap_or_else(|| panic!("Missing {title} in {labels:?}")).1;
+            for pressed in [true, false] {
+                frame(vec![Event::PointerMoved(pos), Event::PointerButton {
+                    pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+                }]);
+            }
+            frame(vec![Event::PointerGone]).into_iter().map(|(s, _)| s).collect::<Vec<_>>()
+        };
+        let find = click("Find");
+        assert!(find.contains(&"Find on the island".to_string()));
+        let now = click("Inspect");
+        assert!(now.contains(&"Now".to_string()));
+        assert!(!now.contains(&"Find on the island".to_string()));
+        let life = click("Life");
+        assert!(!life.iter().any(|s| s.starts_with("Whisper to ")));
+        let join = click("Join in");
+        assert!(join.contains(&"Fishing from the shore".to_string()));
+        assert!(!join.contains(&"Inspector".to_string()));
+        click("Close");
+        assert_eq!(dock.active, None);
+        assert_eq!(v.reading_width, 0.);
     }
 }

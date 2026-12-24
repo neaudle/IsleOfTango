@@ -74,6 +74,60 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
     }
 }
 
+fn available(feed: &Feed, i: usize) -> Option<Pursuit> {
+    feed.view.pursuits.iter().find_map(|(p, people)| {
+        (p.playable() && people.contains(&i)).then_some(*p)
+    })
+}
+
+/// Use the same entry as the activity list, including its camera and handoff.
+pub(super) fn resident(
+    ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize,
+) {
+    let Some(pursuit) = available(feed, i) else { return };
+    let title = match pursuit {
+        Pursuit::BoardGame => "Play tic-tac-toe",
+        Pursuit::Range => "Take the next throw",
+        Pursuit::Cooking => "Take the spoon",
+        Pursuit::Cups => "Play dice cups",
+        Pursuit::Fishing => "Fish together",
+        _ => return,
+    };
+    let button = egui::Button::new(RichText::new(title).strong().color(GOLD))
+        .fill(C::from_rgb(23, 58, 64))
+        .corner_radius(8.);
+    if ui.add(button).on_hover_text(pursuit.blurb()).clicked() {
+        if pursuit == Pursuit::BoardGame {
+            if let Some(game) = feed.view.table_game {
+                let _ = feed.input.try_send(Cmd::JoinTable(game.started));
+            }
+        } else {
+            join(v, feed, watch, pursuit, i);
+        }
+    }
+}
+
+/// A follower can enter play from the scene even with the inspector closed.
+pub(super) fn invitation(
+    ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
+    project: impl Fn(Vec3) -> Option<Pos2>,
+) {
+    let i = v.selected;
+    if !v.follow || v.reading_width > 0. || v.join || v.menu.is_some()
+        || v.ferry.is_some() || v.embodiment.is_some() || available(feed, i).is_none()
+    {
+        return;
+    }
+    let Some(at) = project(location(feed, i)) else { return };
+    if !ctx.available_rect().contains(at) { return; }
+    egui::Area::new(egui::Id::new(("join at feet", i)))
+        .movable(false)
+        .pivot(egui::Align2::CENTER_TOP)
+        .fixed_pos(at + egui::vec2(0., 26.))
+        .constrain_to(ctx.available_rect())
+        .show(ctx, |ui| resident(ui, v, feed, watch, i));
+}
+
 fn elapsed(minutes: u64) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),
@@ -371,6 +425,15 @@ mod tests {
 
     #[test]
     fn cafe_click_from_dock_to_first_move() {
+        play_cafe(false);
+    }
+
+    #[test]
+    fn cafe_click_from_scene_to_first_move() {
+        play_cafe(true);
+    }
+
+    fn play_cafe(scene: bool) {
         let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         for m in 1..=4320 {
             sim.advance(m);
@@ -386,7 +449,12 @@ mod tests {
         let mut feed = Feed::from_sim(42, sim, minute);
         let ctx = egui::Context::default();
         let mut v = View::default();
-        v.join = true;
+        v.join = !scene;
+        if scene {
+            v.selected = feed.view.table_game.unwrap().players[0].unwrap();
+            v.follow = true;
+        }
+        let title = if scene { "Play tic-tac-toe" } else { "Join game" };
         let mut watch = observer::Watch::default();
         let mut dock = reading::Dock::default();
         let mut render = |feed: &mut Feed, events: Vec<Event>| {
@@ -397,7 +465,8 @@ mod tests {
             };
             ctx.run(input, |ctx| {
                 found(&mut v, feed, &mut watch);
-                dock.show(ctx, &mut v, feed, &mut watch, None, |_| None);
+                dock.show(ctx, &mut v, feed, &mut watch, None, None, |_| None);
+                invitation(ctx, &mut v, feed, &mut watch, |_| Some(pos2(500., 340.)));
             }).shapes
         };
         let click = |pos| [true, false].map(|pressed| vec![
@@ -416,7 +485,7 @@ mod tests {
         };
         render(&mut feed, vec![]);
         let join = render(&mut feed, vec![]).into_iter().find_map(|s| match s.shape {
-            Shape::Text(t) if t.galley.text() == "Join game" => Some(t.visual_bounding_rect().center()),
+            Shape::Text(t) if t.galley.text() == title => Some(t.visual_bounding_rect().center()),
             _ => None,
         }).expect("live café invitation");
         for events in click(join) {
@@ -435,5 +504,14 @@ mod tests {
         }
         wait(&mut feed, |f| f.table_game.unwrap().board[4] == Some(0));
         assert_eq!(feed.view.table_game.unwrap().board.iter().flatten().count(), 2);
+        let close = render(&mut feed, vec![]).into_iter().find_map(|s| match s.shape {
+            Shape::Text(t) if t.galley.text() == "Close" => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        }).unwrap();
+        for events in click(close) {
+            render(&mut feed, events);
+        }
+        render(&mut feed, vec![]);
+        wait(&mut feed, |f| f.table_hand.is_none());
     }
 }

@@ -1,38 +1,5 @@
-//! The top bar, grouped by what the observer wants to do.
-//!
-//! The first row always carries the layout switch, Back, Forward and the clock with
-//! pause and speed, so they stay on screen however narrow the window is: the
-//! row wraps, it never hides them. The second row groups the rest by intent:
-//! Find (get somewhere), Watch (live and recent activity) and Inspect (a
-//! person, place or road). Camera, lighting and debug switches sit in the
-//! View menu so they don't compete with the observer's main actions.
+//! Shared controls for the island and the story tour.
 use super::*;
-
-fn layout_switch(ui: &mut egui::Ui, v: &mut View) {
-    // Switching never moves the camera, so it isn't a navigation stop and
-    // Back keeps whatever history was already there.
-    if ui
-        .selectable_label(v.quiet_ui, "Watch")
-        .on_hover_text("Give the world more space and follow the island's stories")
-        .clicked()
-    {
-        set_watch_layout(v, true);
-    }
-    if ui
-        .selectable_label(!v.quiet_ui, "Inspect")
-        .on_hover_text(
-            "Show the full controls and the Inspector for the selected resident or place",
-        )
-        .clicked()
-    {
-        set_watch_layout(v, false);
-    }
-}
-
-fn group(ui: &mut egui::Ui, name: &str) {
-    ui.separator();
-    ui.label(RichText::new(name).small().color(MINT));
-}
 
 fn pause_button(ui: &mut egui::Ui, feed: &Feed) {
     let active = feed.view.speed != 0;
@@ -82,6 +49,7 @@ fn play_stories(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observ
         .on_hover_text("Follow live events and everyday life. Starts time at 10× if paused. Back returns to your view.")
         .clicked() {
         watch.play_stories(v, feed);
+        ui.close();
     }
 }
 
@@ -106,46 +74,6 @@ fn watch_now_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
                 crate::navigation::Source::WatchActivity,
             );
             ui.close();
-        }
-    });
-}
-
-/// The compact Watch layout: one row that still reaches Find, the chart and
-/// Island life without switching layouts.
-pub(super) fn watch_bar(
-    ui: &mut egui::Ui,
-    v: &mut View,
-    feed: &Feed,
-    watch: &mut crate::observer::Watch,
-    feedback: &mut feedback::Feedback,
-    flight: &mut crate::free_camera::Flight,
-) {
-    let f = &feed.view;
-    ui.horizontal_wrapped(|ui| {
-        layout_switch(ui, v);
-        view_history_buttons(ui, v, feed, watch);
-        ui.separator();
-        ui.strong(calendar(f.minute));
-        play_stories(ui, v, feed, watch);
-        pause_button(ui, feed);
-        speed_menu(ui, feed);
-        run_until::menu(ui, feed, v, watch);
-        ui.weak("?")
-            .on_hover_text(RichText::new(shortcut_help()).monospace());
-        group(ui, "FIND");
-        finder::button(ui, v);
-        chart_button(ui, v, feed, watch);
-        group(ui, "WATCH");
-        join::button(ui, v);
-        watch_now_menu(ui, v, feed, watch);
-        watch.island_life_button(ui);
-        ui.toggle_value(&mut v.conversation_cues, "Speech");
-        feedback_button(ui, feedback);
-        ambience_toggle(ui, v);
-        if v.embodiment.is_some() {
-            crate::spirit::toolbar(ui, v, feed, watch);
-        } else {
-            free_camera_button(ui, flight);
         }
     });
 }
@@ -184,8 +112,7 @@ fn free_camera_button(ui: &mut egui::Ui, flight: &mut crate::free_camera::Flight
     }
 }
 
-/// The full Inspect layout.
-pub(super) fn inspect_bar(
+pub(super) fn bar(
     ui: &mut egui::Ui,
     v: &mut View,
     feed: &Feed,
@@ -196,56 +123,53 @@ pub(super) fn inspect_bar(
 ) {
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
-        layout_switch(ui, v);
-        view_history_buttons(ui, v, feed, watch);
-        ui.separator();
-        ui.strong(calendar(f.minute));
-        ui.label(format!(
-            "{} C   {}{}",
-            f.weather.celsius,
-            why::wind_label(f.weather.wind_kmh, f.bulletin_kmh),
-            if f.weather.fog { "   fog" } else { "" }
+        ui.strong(calendar(f.minute)).on_hover_text(format!(
+            "{} °C · {}{}", f.weather.celsius, why::wind_label(f.weather.wind_kmh, f.bulletin_kmh),
+            if f.weather.fog { " · fog" } else { "" }
         ));
-        play_stories(ui, v, feed, watch);
         pause_button(ui, feed);
         speed_menu(ui, feed);
         run_until::menu(ui, feed, v, watch);
-        ui.weak("?")
-            .on_hover_text(RichText::new(shortcut_help()).monospace());
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("FIND").small().color(MINT));
-        finder::button(ui, v);
-        go_to_menu(ui, v, feed, watch, arrivals);
-        chart_button(ui, v, feed, watch);
-
-        group(ui, "WATCH");
-        join::button(ui, v);
-        watch_now_menu(ui, v, feed, watch);
-        busiest_menu(ui, v, feed);
-        watch.island_life_button(ui);
-        ui.toggle_value(&mut watch.news, "News")
-            .on_hover_text("What is happening on the island now");
-        ui.toggle_value(&mut watch.chronicle.open, "Chronicle")
-            .on_hover_text("The island's history by season, week and day");
-        ui.toggle_value(&mut watch.list_open, "Watchlist");
-        ui.toggle_value(&mut watch.pip, "Follow view")
-            .on_hover_text("A small camera that stays on the selected resident");
-
-        group(ui, "INSPECT");
-        ui.toggle_value(&mut v.inspect, "Inspector")
-            .on_hover_text("The selected resident or place (F follows and inspects)");
-        ui.toggle_value(&mut v.roads, "Roads")
-            .on_hover_text("Road wear and worn trails; hover a section to inspect it");
-
         ui.separator();
+        view_history_buttons(ui, v, feed, watch);
+        finder::button(ui, v);
+        chart_button(ui, v, feed, watch);
+        ui.separator();
+        join::button(ui, v);
+        if ui.selectable_label(v.inspect, "Inspect").on_hover_text("Open the selected resident or place").clicked() {
+            v.quiet_ui = false;
+            v.inspect = !v.inspect;
+        }
+        ui.menu_button("Stories", |ui| {
+            play_stories(ui, v, feed, watch);
+            watch_now_menu(ui, v, feed, watch);
+            busiest_menu(ui, v, feed);
+            ui.separator();
+            let was_open = watch.island_life.open;
+            watch.island_life_button(ui);
+            if watch.island_life.open != was_open { ui.close(); }
+            for (flag, title, hint) in [
+                (&mut watch.news, "News", "Recent events across the island"),
+                (&mut watch.chronicle.open, "Chronicle", "Stories, diaries and island history"),
+                (&mut watch.list_open, "Watchlist", "People and places you saved"),
+            ] {
+                if ui.selectable_label(*flag, title).on_hover_text(hint).clicked() {
+                    *flag = !*flag;
+                    v.quiet_ui = false;
+                    ui.close();
+                }
+            }
+            if ui.checkbox(&mut v.quiet_ui, "Story strip").on_hover_text("Show a headline and hide diagnostic overlays").changed() {
+                ui.close();
+            }
+        });
+        if watch.auto && ui.button("Stop tour").clicked() { watch.stop_tour(v); }
+        view_menu(ui, v, feed, watch, arrivals, flight, feedback);
         if v.embodiment.is_some() {
             crate::spirit::toolbar(ui, v, feed, watch);
-        } else {
+        } else if flight.active() {
             free_camera_button(ui, flight);
         }
-        view_menu(ui, v, feed, watch);
-        feedback_button(ui, feedback);
     });
 }
 
@@ -340,9 +264,14 @@ fn busiest_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
 }
 
 /// Low-use camera, lighting and debug switches.
-fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
+    arrivals: Option<&crate::landmark::Arrivals>, flight: &mut crate::free_camera::Flight, feedback: &mut feedback::Feedback) {
     let f = &feed.view;
     ui.menu_button("View", |ui| {
+        go_to_menu(ui, v, feed, watch, arrivals);
+        if v.embodiment.is_none() { free_camera_button(ui, flight); }
+        ui.checkbox(&mut watch.pip, "Follow view").on_hover_text("Keep a second camera on the selected resident");
+        ui.separator();
         ui.horizontal(|ui| {
             ui.label("Floor");
             ui.selectable_value(&mut v.floor, 0, "Ground")
@@ -383,7 +312,12 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
                 "{:.0} fps   {:.1}x achieved   {:.1} us per simulated minute",
                 v.fps, f.achieved, f.cost
             ));
-            ui.toggle_value(&mut v.history, "Event log");
+            let log = ui.toggle_value(&mut v.history, "Event log").clicked();
+            let roads = ui.toggle_value(&mut v.roads, "Roads").clicked();
+            if log || roads {
+                v.quiet_ui = false;
+                ui.close();
+            }
             ui.separator();
             ui.label("Overlays");
             for (j, name) in [
@@ -403,10 +337,13 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
             .iter()
             .enumerate()
             {
-                ui.checkbox(&mut v.options[j], *name);
+                if ui.checkbox(&mut v.options[j], *name).changed() { v.quiet_ui = false; }
             }
             ui.weak("Collision, sensory ranges and spatial partitions are not modeled.");
         });
+        ui.separator();
+        ui.menu_button("Controls", |ui| { ui.label(RichText::new(shortcut_help()).monospace()); });
+        feedback_button(ui, feedback);
     })
     .response
     .on_hover_text("Floors, roofs, lighting, camera angle and diagnostics");

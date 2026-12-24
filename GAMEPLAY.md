@@ -2,15 +2,21 @@
 
 This is the living guide to implemented player-facing gameplay. When adding or changing a feature, update the relevant section here in plain English. Keep README.md focused on the project overview, building, running and testing the game; do not append individual gameplay items to README. Document only what actually exists in this build, not the private wishlist or development plans.
 
+### Getting around
+
+**Find** (Ctrl/⌘+F), **Map**, **Join in** and **Inspect** share one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island. **Stories** has the live tour, island life, news, Chronicle and your watchlist. Turn on **Story strip** there for a running headline. **View** has camera controls, destinations, sound on Mac, diagnostics and feedback. Hover over the date for the weather.
+
+Hover over a resident to see what they’re doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows family, plans, belongings and pastimes. **Details** has the longer report, including needs, relationships and recent events. Pin someone to your watchlist to find them again later.
+
 ### Looking inside
 
-Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Hover over a resident to see their name, then click to inspect them. Back restores the previous view. The View menu lets you switch floors or close the cutaway.
+Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. The View menu lets you switch floors or close the cutaway.
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
 ### Join in
 
-Open **Join in** from the top bar, side panel or quick menu. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch a field game or follow a run. Closing the panel or changing tabs hands control back.
+Open **Join in** from the top bar or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch a field game or follow a run. Closing the activity panel or switching views hands control back.
 
 If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 
@@ -38,7 +44,7 @@ Two residents of the Reach take turns at the boards on the hill path: three thro
 
 ### Fishing
 
-Choose **Fishing from the shore** in **Join in** to follow an angler at Reach Harbor and run to the next bite. To watch at your own pace, select an angler and take the rod whenever you like. You can also suggest fishing to a free resident of the Reach.
+Choose **Fishing from the shore** in **Join in** to follow an angler at Reach Harbor and run to the next bite. To watch at your own pace, select an angler and take the rod from **Life** whenever you like. You can also suggest fishing to a free resident of the Reach.
 
 Watch the float. A twitch is just a nibble. When the float disappears, press **J** or **Strike**. Hold **J** or the reel button to bring the fish in. Ease off when the rod nods ahead of a run. Too much strain snaps the line, and too much slack lets the hook shake loose.
 

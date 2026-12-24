@@ -96,7 +96,7 @@ General flags:
   --no-models                skip the scattered kit models (rocks, bushes, flowers)
   --no-cast                  draw every resident as a block figure, not a modelled design
   --pip                      open the picture-in-picture view at start
-  --watch-mode               start with the compact observer interface
+  --watch-mode               show the story strip and hide diagnostic overlays
   --roster-lifecycle         preview the village after a resident leaves and another joins
     --roster-control         use the original village roster for comparison
   --construction MOMENT     Hall yard (unloading, frame, open, rain, ready, missing-sailcloth)

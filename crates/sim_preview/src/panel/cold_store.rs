@@ -52,7 +52,7 @@ fn person(ui: &mut egui::Ui, feed: &Feed, id: usize, jump: &mut Option<finder::T
     }
 }
 
-pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+pub(super) fn show(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let Some(room) = v.fridge else { return };
     let Some(Some(store)) = feed.view.cold_stores.get(room) else {
         v.fridge = None;
@@ -60,62 +60,52 @@ pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut o
     };
     let place = &feed.data.rooms[room];
     let cafe = place.key == CAFE;
-    let mut open = true;
     let mut jump = None;
-    egui::Window::new(if cafe { "Café cold store" } else { "Fridge" })
-        .id(egui::Id::new("cold_store"))
-        .open(&mut open)
-        .default_width(315.)
-        .default_height(375.)
-        .vscroll(true)
-        .show(ctx, |ui| {
-            if ui.link(&place.name).clicked() {
-                jump = Some(finder::Target::Place(room));
-            }
-            cooling(ui, feed, room, cafe);
+    egui::ScrollArea::vertical().id_salt(room).show(ui, |ui| {
+        if ui.link(&place.name).clicked() {
+            jump = Some(finder::Target::Place(room));
+        }
+        cooling(ui, feed, room, cafe);
+        ui.separator();
+        if store.stock.is_empty() {
+            ui.label("No perishable stock");
+        }
+        for line in &store.stock {
+            ui.label(line);
+        }
+        for (lot, left) in &store.lots {
             ui.separator();
-            if store.stock.is_empty() {
-                ui.label("No perishable stock");
+            ui.strong(format!(
+                "{} × {}",
+                lot.count, feed.data.items[lot.item].name
+            ));
+            ui.small(format!("Stored {}", chronicle::clock(lot.made)));
+            if *left == 0 {
+                ui.colored_label(GOLD, "Spoiled · awaiting disposal");
+            } else {
+                ui.colored_label(MINT, format!("{} of cold storage left", duration(*left)));
             }
-            for line in &store.stock {
-                ui.label(line);
-            }
-            for (lot, left) in &store.lots {
-                ui.separator();
-                ui.strong(format!(
-                    "{} × {}",
-                    lot.count, feed.data.items[lot.item].name
-                ));
-                ui.small(format!("Stored {}", chronicle::clock(lot.made)));
-                if *left == 0 {
-                    ui.colored_label(GOLD, "Spoiled · awaiting disposal");
-                } else {
-                    ui.colored_label(MINT, format!("{} of cold storage left", duration(*left)));
-                }
-                if let Some(batch) = lot.batch {
+            if let Some(batch) = lot.batch {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Cooked by");
+                    person(ui, feed, batch.cook, &mut jump);
+                    if let Some(helper) = batch.helper {
+                        ui.label("with");
+                        person(ui, feed, helper, &mut jump);
+                    }
+                });
+                if let Some(favourite) = batch.favorite_of {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label("Cooked by");
-                        person(ui, feed, batch.cook, &mut jump);
-                        if let Some(helper) = batch.helper {
-                            ui.label("with");
-                            person(ui, feed, helper, &mut jump);
-                        }
+                        ui.label("A favourite of");
+                        person(ui, feed, favourite, &mut jump);
                     });
-                    if let Some(favourite) = batch.favorite_of {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("A favourite of");
-                            person(ui, feed, favourite, &mut jump);
-                        });
-                    }
-                    if *left > 0 {
-                        ui.label(sim_core::plate::taste(&feed.data, lot.item, &batch));
-                    }
+                }
+                if *left > 0 {
+                    ui.label(sim_core::plate::taste(&feed.data, lot.item, &batch));
                 }
             }
-        });
-    if !open {
-        v.fridge = None;
-    }
+        }
+    });
     if let Some(target) = jump {
         navigation::go(
             v,
@@ -152,7 +142,7 @@ mod tests {
             assert!(reserve > 0 && recovery > 0);
             v.fridge = Some(room);
             let _ = ctx.run(Default::default(), |ctx| {
-                show(ctx, &mut v, &feed, &mut watch)
+                egui::CentralPanel::default().show(ctx, |ui| show(ui, &mut v, &feed, &mut watch));
             });
             assert_eq!(v.fridge, Some(room));
         }
