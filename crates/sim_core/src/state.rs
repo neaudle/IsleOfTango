@@ -1093,6 +1093,9 @@ pub struct Agent {
     /// The last bowl taken from a pot on a communal table (`kitchen.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bowl: Option<crate::kitchen::Bowl>,
+    /// A bowl being fetched or carried to someone who went without (`carried.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrying: Option<crate::carried::Carry>,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,

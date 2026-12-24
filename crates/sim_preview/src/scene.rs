@@ -2037,6 +2037,8 @@ pub fn spawn_residents(
             let packs = [
                 (0, 0x8a6a44, Vec3::new(0., sy - 0.2, sz - 0.33)),
                 (1, 0xf2dec0, Vec3::new(-sx - 0.16, sy - 0.62, sz)),
+                // A dish carried to someone, held in front of the chest.
+                (2, 0xe8dcc0, Vec3::new(0., sy - 0.42, sz + 0.36)),
             ];
             for (slot, colour, at) in packs {
                 let pack = commands
@@ -2535,6 +2537,13 @@ pub fn spawn_residents(
                     Mesh3d(cube.clone()),
                     MeshMaterial3d(mat(0xf2dec0)),
                     Transform::from_xyz(-0.42, 0.78, 0.),
+                    Visibility::Hidden,
+                ));
+                c.spawn((
+                    crate::activity::Pack(p.id, 2),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(mat(0xe8dcc0)),
+                    Transform::from_xyz(0., 1.0, 0.36),
                     Visibility::Hidden,
                 ));
                 // On the chest oval's back (depth 3/4 of its width) and,

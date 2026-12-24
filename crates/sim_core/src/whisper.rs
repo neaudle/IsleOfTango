@@ -177,7 +177,7 @@ impl Sim {
     }
 
     /// Whether `j` is somewhere `i` could walk to and find them.
-    fn within_reach(&self, i: Id, j: Id) -> bool {
+    pub(super) fn within_reach(&self, i: Id, j: Id) -> bool {
         let d = &self.s.data;
         let Some(q) = self.active_resident(j) else {
             return false;
@@ -276,6 +276,47 @@ impl Sim {
                     j,
                     format!("Take {you} something to eat"),
                     format!("{me} is carrying {} to spare, and {} {state}.", article(&dish), first(&you)),
+                );
+            }
+        }
+        // Nothing in hand, but a pot on a table nearby and someone who has
+        // gone without: fetch a bowl and carry it over (`carried.rs`).
+        if self.spare_meal(i).is_none()
+            && let Some((serial, room, _)) = self.pot_within_reach(i)
+            && let Some(pot) = self.s.kitchen.pot(serial)
+        {
+            let d = &self.s.data;
+            let hungriest = known
+                .iter()
+                .copied()
+                .filter(|&j| self.could_use_a_bowl(i, j) && self.can_interrupt_routine(j))
+                .max_by_key(|&j| (self.get(j).hunger, std::cmp::Reverse(j)));
+            if let Some(j) = hungriest {
+                let you = self.name(j);
+                let unit = crate::carried::unit_of(d, pot.dish);
+                let dish = crate::kitchen::dish_name(d, pot.dish);
+                let whose = if pot.cook == i {
+                    "their own".to_string()
+                } else {
+                    format!("{}'s", d.people[pot.cook].name)
+                };
+                let state = if self.get(j).hunger >= 300 {
+                    "has gone a long time without a meal"
+                } else {
+                    "is getting hungry"
+                };
+                let place = &d.rooms[room].name;
+                let on_table = if room == a.room {
+                    format!("There is {whose} {dish} on the table here at {place}.")
+                } else {
+                    format!("There is {whose} {dish} on the table at {place}.")
+                };
+                add(
+                    &mut out,
+                    Nudge::Feed,
+                    j,
+                    format!("Take {you} a {unit} of {dish}"),
+                    format!("{} {state}. {on_table}", first(&you)),
                 );
             }
         }
@@ -472,6 +513,16 @@ impl Sim {
                     format!("I miss {you}, if I'm honest. One of us has to go first."),
                 ][pick(1, 2)]
                 .clone(),
+                Nudge::Feed if self.spare_meal(i).is_none() => {
+                    let place = self.pot_within_reach(i).map_or("the table".to_string(), |(_, room, _)| {
+                        self.s.data.rooms[room].name.clone()
+                    });
+                    [
+                        format!("{you} won't have eaten. There's food at {place}. I'll take some over."),
+                        format!("Has {you} had anything today? I'll fetch something from {place}."),
+                    ][pick(1, 2)]
+                    .clone()
+                }
                 Nudge::Feed => {
                     let dish = self
                         .spare_meal(i)
@@ -562,6 +613,9 @@ impl Sim {
                 waits: 0,
             });
             self.remember(i, event, format!("A thought of {other} came to me from nowhere."));
+            if nudge == Nudge::Feed && self.spare_meal(i).is_none() {
+                self.begin_whispered_carry(i, peer, serial, event);
+            }
             // Someone at an ordinary task looks up from it at once; anyone
             // else comes to the thought when what they are doing is done.
             if self.can_interrupt_routine(i) && self.whisper_goal(i).is_some() {
@@ -581,6 +635,9 @@ impl Sim {
     pub(crate) fn whisper_goal(&self, i: Id) -> Option<(Id, Minute)> {
         let a = self.get(i);
         let w = a.whisper?;
+        if a.carrying.is_some() {
+            return self.carry_goal(i);
+        }
         if !self.within_reach(i, w.peer) {
             return None;
         }
@@ -596,14 +653,14 @@ impl Sim {
         self.walk_estimate(i, a.room, b.room).map(|walk| (b.room, walk))
     }
 
-    fn told_step(&mut self, serial: u32, text: String) {
+    pub(super) fn told_step(&mut self, serial: u32, text: String) {
         let now = self.s.clock.now;
         if let Some(t) = self.s.whispers.told.iter_mut().find(|t| t.serial == serial) {
             t.steps.push((now, text));
         }
     }
 
-    fn close_whisper(&mut self, i: Id, serial: u32) {
+    pub(super) fn close_whisper(&mut self, i: Id, serial: u32) {
         self.edit(i).whisper = None;
         if let Some(t) = self.s.whispers.told.iter_mut().find(|t| t.serial == serial) {
             t.open = false;

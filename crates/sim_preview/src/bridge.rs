@@ -109,6 +109,9 @@ pub struct Pose {
     /// The first of the goods this guest is carrying to a cook's door to
     /// repay a cookout supper, and whether they are taking them home again.
     pub favor_basket: Option<(Id, bool)>,
+    /// Who this resident is taking a bowl to (`sim_core::carried`), and
+    /// whether the bowl is in their hands yet or still to be fetched.
+    pub carrying_for: Option<(Id, bool)>,
     /// The boat outing, read once from the kernel. Hull, labels and News
     /// all take "afloat" from here.
     pub voyage: Option<sim_core::Voyage>,
@@ -282,6 +285,9 @@ pub struct KitchenView {
     pub(crate) tables: Vec<(Id, Vec<sim_core::kitchen::Card>)>,
     /// A sentence and the person it leads to.
     pub(crate) mine: Vec<(String, Option<Id>)>,
+    /// Bowls the selected resident carried to someone, or was brought,
+    /// newest first (`sim_core::carried`).
+    pub(crate) runs: Vec<sim_core::carried::Run>,
 }
 
 pub struct Frame {
@@ -1139,6 +1145,7 @@ impl Frame {
                         })
                         .and_then(|plan| plan.peer),
                     favor_basket: s.favor_basket(p.id),
+                    carrying_for: a.carrying.map(|c| (c.to, c.took.is_some())),
                     voyage: s.voyage(p.id),
                     target: a.target,
                     dest,
@@ -1825,6 +1832,14 @@ impl Frame {
                     .filter(|(_, cards)| !cards.is_empty())
                     .collect(),
                 mine: s.food_lines(selected),
+                runs: s
+                    .bowl_runs()
+                    .iter()
+                    .rev()
+                    .filter(|r| r.who == selected || r.to == selected)
+                    .take(2)
+                    .cloned()
+                    .collect(),
             },
             whisper: WhisperView {
                 choices: s.whisper_choices(selected),

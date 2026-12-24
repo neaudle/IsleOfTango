@@ -296,7 +296,8 @@ impl Provider for Heeding {
         let Some(w) = cx.a.whisper else {
             return;
         };
-        if cx.a.ill_until > cx.now {
+        // A bowl to fetch and carry is `Carrying`'s walk.
+        if cx.a.ill_until > cx.now || cx.a.carrying.is_some() {
             return;
         }
         let Some((room, walk)) = sim.whisper_goal(cx.i) else {
@@ -309,6 +310,37 @@ impl Provider for Heeding {
             240,
             Some(w.peer),
             "walk to find them",
+            (walk / 4) as i32,
+        );
+    }
+}
+
+/// A bowl taken from a communal table for someone who went without
+/// (`carried.rs`): first to the table for it, then to wherever they are.
+pub(super) struct Carrying;
+impl Provider for Carrying {
+    fn name(&self) -> &'static str {
+        crate::carried::CARRY
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let Some(c) = cx.a.carrying else {
+            return;
+        };
+        let Some((room, walk)) = sim.carry_goal(cx.i) else {
+            return;
+        };
+        out.add_walked(
+            Need::Company,
+            Talk,
+            room,
+            260,
+            Some(c.to),
+            if c.took.is_some() {
+                "walk over with the bowl"
+            } else {
+                "walk to the table for a bowl"
+            },
             (walk / 4) as i32,
         );
     }

@@ -219,6 +219,9 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
             "errands" => format!("ran an errand by way of {place}"),
             _ => format!("took some time for themselves at {place}"),
         },
+        Act::Talk if provider == crate::carried::CARRY => {
+            format!("headed to {place}, taking {with} something to eat")
+        }
         Act::Talk => format!("sought out {with} at {place}"),
         Act::Assist => format!("went to help {with} at {place}"),
         Act::Wait => format!("waited at {place}"),
@@ -634,6 +637,8 @@ impl Follow {
                 };
                 return Some(format!("ate {whose} {dish} at {place}{origin}"));
             }
+            // A bowl taken for someone and carried over (`carried.rs`).
+            ("kitchen", "took a bowl" | "carried a bowl", _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = detail
                     .split(" for the ")
@@ -891,6 +896,7 @@ impl Follow {
                     Self::room(sim, e.room)
                 );
             }
+            ("kitchen", "carried a bowl", _) => e.detail.clone(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = e
                     .detail
@@ -1043,7 +1049,8 @@ impl Follow {
             // Someone setting out toward them is told by what came of it.
             let approach = matches!(&e.payload, Payload::Decision(plan) if plan.act != Act::Assist);
             // A thought someone had of them is that someone's own business.
-            let private = e.system == "spirit" && e.kind != "meal";
+            let private = (e.system == "spirit" && e.kind != "meal")
+                || (e.system == "kitchen" && e.kind == "took a bowl");
             if !approach && !private {
                 let text = Self::quoted(sim, e, Self::brought(sim, me, e));
                 self.note(e, text, false, Some(e.actor));

@@ -1026,6 +1026,17 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
     }) {
         return Some((event, event.time, event.time + THOUGHT_MINUTES));
     }
+    // Thanks to a cook, and the words over a bowl carried to someone, hang
+    // over the two for a few minutes.
+    if let Some(event) = frame.events.iter().find(|e| {
+        e.actor == i
+            && e.system == "kitchen"
+            && !e.said.is_empty()
+            && frame.minute < e.time + THOUGHT_MINUTES
+            && frame.minute >= e.time
+    }) {
+        return Some((event, event.time, event.time + THOUGHT_MINUTES));
+    }
     if pose.act != Act::Wait || frame.minute >= pose.end {
         return None;
     }
@@ -1253,6 +1264,40 @@ fn conversation_cues(
         }
         if placed.len() >= if fast { 1 } else { 8 } {
             break;
+        }
+    }
+    // Someone walking a bowl over to another says so above their head.
+    if !fast {
+        for (i, pose) in frame.poses.iter().enumerate() {
+            let (Some((to, held)), Some(head)) = (pose.carrying_for, positions[i]) else {
+                continue;
+            };
+            let Some(person) = feed.data.people.get(to) else {
+                continue;
+            };
+            let first = person.name.split(' ').next().unwrap_or(&person.name);
+            let text = if held {
+                format!("Taking {first} something to eat")
+            } else {
+                format!("Fetching {first} something to eat")
+            };
+            let ink = C::from_rgb(255, 214, 150);
+            let galley = painter.layout_no_wrap(text, FontId::proportional(12.5), ink);
+            let rect = egui::Rect::from_center_size(
+                head - egui::vec2(0., 10. + galley.size().y / 2.),
+                galley.size() + egui::vec2(12., 6.),
+            );
+            if !painter.clip_rect().contains_rect(rect)
+                || placed.iter().any(|other| other.expand(3.).intersects(rect))
+            {
+                continue;
+            }
+            painter.rect_filled(rect, 5., C::from_black_alpha(200));
+            painter.galley(rect.min + egui::vec2(6., 3.), galley, ink);
+            placed.push(rect);
+            if click.is_some_and(|p| rect.contains(p)) {
+                hit = Some((i, None));
+            }
         }
     }
     // Someone just turned away still has the refusal hanging over them.
@@ -1655,7 +1700,7 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
 /// what they cooked, and where their catch ended up.
 fn food_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
     let (d, f) = (&feed.data, &feed.view);
-    if f.kitchen.mine.is_empty() {
+    if f.kitchen.mine.is_empty() && f.kitchen.runs.is_empty() {
         return;
     }
     ui.strong("Food");
@@ -1671,6 +1716,31 @@ fn food_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
                 }
             }
         });
+    }
+    // A bowl carried to someone, or brought to this one: the whole of it
+    // on demand, in order, with what was said.
+    for run in &f.kitchen.runs {
+        let name = |who: usize| {
+            d.people
+                .get(who)
+                .map_or("someone", |p| p.name.split(' ').next().unwrap_or(&p.name))
+        };
+        let title = if run.who == f.focus.0 {
+            format!("The meal taken to {}", name(run.to))
+        } else {
+            format!("The meal {} brought", name(run.who))
+        };
+        egui::CollapsingHeader::new(title)
+            .id_salt(("bowl run", run.serial))
+            .show(ui, |ui| {
+                for (at, step) in &run.steps {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.weak(time_of_day(*at));
+                        ui.label(step);
+                    });
+                }
+                observer::news::show_words(ui, d, &run.said);
+            });
     }
     ui.separator();
 }

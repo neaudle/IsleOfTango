@@ -1073,6 +1073,8 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
                 a.meals - a.potluck_portions
             }
             1 => a.meals,
+            // A covered dish held in front, on its way to someone.
+            2 => usize::from(a.carrying_for.is_some_and(|(_, held)| held)),
             _ => 0,
         };
         vis.set_if_neq(if n > 0 {
@@ -1090,6 +1092,7 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
             1 if a.favor_basket.is_some() => Vec3::new(0.38, 0.34, 0.38),
             1 => Vec3::new(0.22, 0.2 + fill * 0.12, 0.22),
             0 => Vec3::new(0.46, 0.2 + fill * 0.2, 0.16 + fill * 0.12),
+            2 => Vec3::new(0.26, 0.1, 0.26),
             _ => Vec3::ONE,
         };
     }

@@ -108,6 +108,9 @@ pub struct Pot {
     pub cleared: usize,
     #[serde(default)]
     pub how: How,
+    /// Bowls carried away from the table to someone: who took it, and for whom.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carried: Vec<(Id, Id)>,
 }
 
 /// The bowl a resident last had from a pot.
@@ -120,6 +123,9 @@ pub struct Bowl {
     /// Whether the cook has heard about it from this diner.
     #[serde(default)]
     pub told: bool,
+    /// Who carried it to them, when it was not eaten at the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Id>,
 }
 
 /// One pot as an inspector shows it: a line, and the whole story on demand.
@@ -157,6 +163,11 @@ pub struct Kitchens {
     /// the same cook once in three.
     #[serde(default)]
     thanks: VecDeque<(Id, Id, Minute)>,
+    /// Bowls carried from a table to someone who went without, oldest first.
+    #[serde(default)]
+    pub runs: VecDeque<crate::carried::Run>,
+    #[serde(default)]
+    pub(crate) next_run: u32,
 }
 
 impl Kitchens {
@@ -176,7 +187,7 @@ impl Kitchens {
     fn on_hand(&self, counter: Id) -> usize {
         self.table(counter).map(|p| p.left).sum()
     }
-    fn tally_mut(&mut self, counter: Id) -> &mut Tally {
+    pub(crate) fn tally_mut(&mut self, counter: Id) -> &mut Tally {
         if self.tally.len() <= counter {
             self.tally.resize(counter + 1, Tally::default());
         }
@@ -188,7 +199,7 @@ fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
 }
 
-fn clock(at: Minute) -> String {
+pub(crate) fn clock(at: Minute) -> String {
     format!("{:02}:{:02}", at % 1440 / 60, at % 60)
 }
 
@@ -397,6 +408,12 @@ impl Pot {
                 }
             )),
             _ => {}
+        }
+        for &(carrier, to) in self.carried.iter().take(3) {
+            lines.push(format!(
+                "{} carried a {unit} of it over to {}.",
+                d.people[carrier].name, d.people[to].name
+            ));
         }
         if let Some(done) = self.done {
             lines.push(if self.cleared > 0 {
@@ -677,6 +694,7 @@ impl Sim {
             done: None,
             cleared: 0,
             how,
+            carried: vec![],
         };
         let d = &self.s.data;
         let detail = format!(
@@ -753,6 +771,7 @@ impl Sim {
             dish: pot.dish,
             at: now,
             told: false,
+            by: None,
         });
         Some((pot.dish, Some(pot.event)))
     }
@@ -1054,7 +1073,80 @@ impl Sim {
         let d = &self.s.data;
         let recent = |at: Minute| now.saturating_sub(at) < 1440;
         let mut lines = vec![];
-        if let Some(bowl) = self.get(who).bowl.filter(|b| recent(b.at))
+        // A bowl on its way to someone, or one that was brought.
+        if let Some(c) = self.get(who).carrying {
+            let to = &d.people[c.to].name;
+            lines.push((
+                if c.took.is_some() {
+                    let whose = if c.cook == who {
+                        "their own".to_string()
+                    } else {
+                        format!("{}'s", d.people[c.cook].name)
+                    };
+                    format!(
+                        "Is carrying a {} of {whose} {} to {to}.",
+                        crate::carried::unit_of(d, c.dish),
+                        dish_name(d, c.dish)
+                    )
+                } else {
+                    format!(
+                        "Is on the way to {} to fetch {to} something to eat.",
+                        d.rooms[d.objects[c.counter].room].name
+                    )
+                },
+                Some(c.to),
+            ));
+        }
+        for run in self
+            .s
+            .kitchen
+            .runs
+            .iter()
+            .rev()
+            .filter(|r| (r.who == who || r.to == who) && r.end.is_some_and(|(at, _)| recent(at)))
+            .take(2)
+        {
+            let Some((at, end)) = run.end else { continue };
+            let Some((_, cook, dish)) = run.bowl else { continue };
+            use crate::carried::End;
+            if !matches!(end, End::Given | End::Later) {
+                continue;
+            }
+            let unit = crate::carried::unit_of(d, dish);
+            let dish = dish_name(d, dish);
+            let whose = |me: Id| {
+                if cook == me {
+                    "their own".to_string()
+                } else {
+                    format!("{}'s", d.people[cook].name)
+                }
+            };
+            let from = &d.rooms[d.objects[run.counter].room].name;
+            lines.push(if run.who == who {
+                (
+                    format!(
+                        "Carried a {unit} of {} {dish} from {from} to {}, {} at {}.",
+                        whose(who),
+                        d.people[run.to].name,
+                        when(now, at),
+                        clock(at)
+                    ),
+                    Some(run.to),
+                )
+            } else {
+                (
+                    format!(
+                        "{} brought them a {unit} of {} {dish} from {from}, {} at {}.",
+                        d.people[run.who].name,
+                        whose(who),
+                        when(now, at),
+                        clock(at)
+                    ),
+                    Some(run.who),
+                )
+            });
+        }
+        if let Some(bowl) = self.get(who).bowl.filter(|b| recent(b.at) && b.by.is_none())
             && let Some(pot) = self.s.kitchen.pot(bowl.pot)
         {
             let place = &d.rooms[d.objects[pot.counter].room].name;

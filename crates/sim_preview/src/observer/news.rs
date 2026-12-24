@@ -673,6 +673,9 @@ fn stories_for(
             ("kitchen", "thanked the cook") if e.detail.contains("own catch") => Highlights,
             ("kitchen", "thanked the cook") => Local,
             ("kitchen", "pot on") if !e.detail.ends_with("from the stores.") => Highlights,
+            // A bowl carried across to someone who went without is a choice
+            // somebody made; taking it from the table is the step before.
+            ("kitchen", "carried a bowl") => Highlights,
             // A big pot scraped clean says how many it fed. A pot from the
             // stores going on, or a small one finished, is in the Log.
             ("kitchen", "pot empty")
@@ -870,7 +873,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("trend", "started")
         | ("thanks", "raised a cup")
         | ("spirit", "meal")
-        | ("kitchen", "thanked the cook")
+        | ("kitchen", "thanked the cook" | "carried a bowl")
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")

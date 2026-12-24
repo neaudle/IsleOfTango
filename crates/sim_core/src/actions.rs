@@ -334,6 +334,7 @@ impl Sim {
                     );
                     if pot.is_some() {
                         self.after_bowl(i, ate, hunger_before);
+                        self.think_of_absent(i, k);
                     }
                     self.appreciate_meal(i, item);
                     let food = &self.s.data.items[item];
@@ -1567,6 +1568,9 @@ impl Sim {
                 }
                 if plan.is_whisper() {
                     return self.keep_whisper(i, peer);
+                }
+                if plan.is_carry() {
+                    return self.keep_carry(i, peer);
                 }
                 if plan.is_amends_visit() {
                     if !self.ready(i, peer) {

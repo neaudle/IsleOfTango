@@ -183,6 +183,7 @@ impl Sim {
             lantern_guest: None,
             whisper: None,
             bowl: None,
+            carrying: None,
             turned_back: None,
             visit_after: 0,
             counts: Default::default(),
