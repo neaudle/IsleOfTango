@@ -761,7 +761,9 @@ impl Stories {
                 write!(s, " {} took {} in.", name(host), name(guest)).unwrap();
             }
             if g.shelter.len() > 2 {
-                write!(s, " {} more were taken in.", g.shelter.len() - 2).unwrap();
+                let more = g.shelter.len() - 2;
+                let verb = if more == 1 { "was" } else { "were" };
+                write!(s, " {more} more {verb} taken in.").unwrap();
             }
             last = Some(b);
             match &g.passed {
@@ -799,9 +801,9 @@ impl Stories {
         if let Some(first) = kept.next() {
             write!(
                 s,
-                " The island's history keeps {} of it, the first: {}.",
+                " The island remembers {} of it, the first: {}.",
                 count(1 + kept.count(), "moment", "moments"),
-                sim.tell(first)
+                sim.sentence(first)
             )
             .unwrap();
         }
@@ -915,15 +917,19 @@ impl Stories {
         );
         let job = &d.people[recipient].task;
         let mut story = if intent == "request help" {
-            format!("At {at}, {taker} asked {giver} for help with {job}.")
+            format!("At {at}, {taker} asked {giver} to help {job}.")
         } else {
-            format!("At {at}, {giver} offered {taker} a hand with {job}.")
+            format!("At {at}, {giver} offered to help {taker} {job}.")
         };
         let bench_name = &d.rooms[bench].name;
+        let eased = if aid.relief >= 50 {
+            "a good deal of"
+        } else {
+            "some of"
+        };
         write!(
             story,
-            " {giver} stayed at the {bench_name} beside {taker} for {minutes} minutes. The work eased {taker}'s strain by {}.",
-            aid.relief
+            " {giver} stayed at the {bench_name} beside {taker} for {minutes} minutes, and it took {eased} the strain off {taker}.",
         )
         .unwrap();
         if let Some(tool) = &hand.tool
@@ -1021,7 +1027,7 @@ impl Stories {
                         format!(
                             "At {at}, {who} left {dropped} and {sought} at {}.{}",
                             d.rooms[p.to].name,
-                            reckoning(p)
+                            reckoning_kept(p)
                         ),
                     )
                 }
@@ -1124,8 +1130,13 @@ impl Stories {
                             "Ten days passed without three practice days. {who} returned to {old}."
                         ),
                         _ => format!(
-                            "The choice between {old} and {new} is still open ({} of 3 days).",
-                            t.visits
+                            "{who} has practised on {} of the three days it takes to choose between {old} and {new}.",
+                            match t.visits {
+                                0 => "none".to_string(),
+                                1 => "one".to_string(),
+                                2 => "two".to_string(),
+                                n => n.to_string(),
+                            }
                         ),
                     };
                     let open = matches!(e.kind.as_str(), "suggested" | "practised");
@@ -1314,9 +1325,8 @@ impl Stories {
                     let material = &d.resources[*resource].name;
                     let source = &d.rooms[*from].name;
                     let bench = &d.rooms[*to].name;
-                    let wanted = &d.recipes[*job].key;
-                    let worked = &d.recipes[*recipe].key;
-                    let made = &d.items[*item].name;
+                    let wanted = common(&d.items[d.recipes[*job].output_item].name);
+                    let made = common(&d.items[*item].name);
                     let shelf = &d.containers[*container].name;
                     let spent = inputs
                         .iter()
@@ -1327,7 +1337,7 @@ impl Stories {
                         "On errand",
                         (e.time - first.time) / 60,
                         format!(
-                            "{carrier} brought {kg} kg of {material} from {source} to {bench} for the {wanted}. At {clock}, {who} worked the {worked} there, drawing {spent} kg of that material from the store. The {made} went to the {shelf}."
+                            "{carrier} brought {kg} kg of {material} from {source} to {bench} for the {wanted}. At {clock}, {who} drew {spent} kg of {material} from the store there, and the {made} they made went to the {shelf}."
                         ),
                     )
                 }
@@ -1533,13 +1543,14 @@ impl Stories {
                     "Stranded together",
                     3,
                     format!(
-                        "{who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. The setback left them a little more trusting of one another (+{trust}).",
+                        "{who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. The setback left them {} more trusting of one another.",
                         name(e.peer.unwrap()),
                         match heeded {
                             0 => "neither having heard a warning",
                             1 => "one of them having had the warning",
                             _ => "both having had the warning",
-                        }
+                        },
+                        if *trust >= 3 { "rather" } else { "a little" }
                     ),
                 ),
                 Payload::Item { item, .. } => (
@@ -1696,12 +1707,40 @@ impl Stories {
 
 
 
+/// An item's name as it reads mid-sentence. Content names its goods in
+/// sentence case ("Split stove wood"), so the capital is dropped unless the
+/// first word is a proper adjective ("Japanese glass fishing float") or an
+/// initialism.
+fn common(name: &str) -> String {
+    const PROPER: [&str; 2] = ["Japanese", "Harbour"];
+    let first = name.split_whitespace().next().unwrap_or("");
+    let initialism = first.chars().filter(|c| c.is_uppercase()).count() > 1;
+    if PROPER.contains(&first) || initialism {
+        return name.to_string();
+    }
+    let mut c = name.chars();
+    c.next()
+        .map_or(String::new(), |f| f.to_lowercase().chain(c).collect())
+}
+
 /// The decision's own structured reason, told after the sentence it explains.
 /// Nothing is added for a choice the kernel wrote no reason on.
 fn reckoning(p: &crate::Plan) -> String {
     p.why
         .as_ref()
-        .map(|w| format!(" As they weighed it: {}.", w.explain()))
+        .map(|w| format!(" {}", w.tell()))
+        .unwrap_or_default()
+}
+
+/// The reason for a story whose own sentence already says what was dropped.
+fn reckoning_kept(p: &crate::Plan) -> String {
+    p.why
+        .as_ref()
+        .map(|w| {
+            let mut w = w.clone();
+            w.interrupted = None;
+            format!(" {}", w.tell())
+        })
         .unwrap_or_default()
 }
 

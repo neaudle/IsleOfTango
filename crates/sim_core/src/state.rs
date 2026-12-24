@@ -482,6 +482,118 @@ impl Reason {
         }
         s
     }
+
+    /// The same reason in a story's words, without the scores: the need and
+    /// how pressing it was, what most drew them to this option, what most
+    /// counted against it and what they set aside. "They were hungry and liked
+    /// the sound of it, though the cost of eating out counted against it."
+    pub fn tell(&self) -> String {
+        /// Nudges smaller than this are not worth a reader's attention.
+        const NOTABLE: i32 = 5;
+        let (strong, plain, mild) = match self.need {
+            Need::Food => ("They were very hungry", "They were hungry", "They were a little peckish"),
+            Need::Sleep => ("They were exhausted", "They were tired", "They were a little tired"),
+            Need::Ease => ("They were worn out", "They needed a rest", "They could do with a rest"),
+            Need::Purpose => (
+                "They badly wanted to get some work done",
+                "They wanted to get some work done",
+                "They had work in mind",
+            ),
+            Need::Company => ("They badly wanted company", "They wanted company", "They felt like some company"),
+            Need::Play => ("They badly needed some fun", "They wanted some fun", "They felt like something to enjoy"),
+            Need::Order => (
+                "The house badly needed seeing to",
+                "The house needed seeing to",
+                "The house could do with some tidying",
+            ),
+            Need::Upkeep => ("It was overdue for servicing", "It was due for servicing", "It could do with servicing"),
+        };
+        let mut s = match self.urgency {
+            u if u >= 80 => strong,
+            u if u >= 40 => plain,
+            _ => mild,
+        }
+        .to_string();
+        let mut notable: Vec<&(String, i32)> = self
+            .factors
+            .iter()
+            .filter(|(name, d)| name != "urgency" && d.abs() >= NOTABLE)
+            .collect();
+        notable.sort_by_key(|(_, d)| -d.abs());
+        let pulls: Vec<String> = notable
+            .iter()
+            .filter(|(_, d)| *d > 0)
+            .take(2)
+            .map(|(name, _)| drew(name))
+            .collect();
+        let against = notable.iter().find(|(_, d)| *d < 0).map(|(name, _)| deterred(name));
+        match pulls.as_slice() {
+            [] => {}
+            [one] => s.push_str(&format!(", and {one}")),
+            [one, two, ..] => s.push_str(&format!(", {one} and {two}")),
+        }
+        if self.committed {
+            s.push_str(", and they meant to see it through");
+        }
+        if let Some(against) = against {
+            s.push_str(&format!(", though {against} counted against it"));
+        }
+        if let Some(dropped) = self.interrupted.filter(|&n| n != self.need) {
+            let what = match dropped {
+                Need::Food => "a meal",
+                Need::Sleep => "sleep",
+                Need::Ease => "their rest",
+                Need::Purpose => "work",
+                Need::Company => "company",
+                Need::Play => "their own pastime",
+                Need::Order => "the chores",
+                Need::Upkeep => "servicing",
+            };
+            s.push_str(&format!(". It meant setting aside {what}"));
+        }
+        s.push('.');
+        s
+    }
+}
+
+/// What a named nudge in favour of an option says in a story.
+fn drew(name: &str) -> String {
+    let tip = crate::ecology::SIGHTING_TIP;
+    match name {
+        "returning a favor" => "they owed a favor".into(),
+        "appetite" => "they had an appetite for it".into(),
+        "temperament" => "it suited their temperament".into(),
+        "history" => "the place held good memories".into(),
+        "bond" => "they were fond of the company".into(),
+        "standing" => "they thought well of the company".into(),
+        "commitment" => "they had already set their mind on it".into(),
+        "plan" => "it was in their plans".into(),
+        "bulletin" => "the forecast favoured it".into(),
+        "weather" => "the weather suited it".into(),
+        "scarcity" => "there was little of it about".into(),
+        n if n.starts_with(tip) => format!("{} had passed on word of a sighting", &n[tip.len()..]),
+        n if n.starts_with("won at ") => format!("they had won at {} before", &n[7..]),
+        n => format!("{n} drew them"),
+    }
+}
+
+/// What a named nudge against an option says in a story.
+fn deterred(name: &str) -> String {
+    match name {
+        "walk" => "the walk".into(),
+        "eating out" => "the cost of eating out".into(),
+        "temperament" => "their temperament".into(),
+        "memory" => "being turned back at the ferry the day before".into(),
+        "history" => "what had happened there before".into(),
+        "bond" => "bad blood with the other".into(),
+        "standing" => "a grudge".into(),
+        "bulletin" => "the forecast".into(),
+        "weather" => "the weather".into(),
+        "illness" => "feeling ill".into(),
+        "run down" => "feeling run down".into(),
+        n if n.starts_with("lost at ") => format!("losing at {} last time", &n[8..]),
+        n => n.into(),
+    }
 }
 
 /// The plan's reason bound to the particular activity it started.
@@ -1355,4 +1467,50 @@ pub struct BoatAssist {
     pub responder: Option<(Id, u32)>,
     pub noticed: bool,
     pub repaired: bool,
+}
+
+#[cfg(test)]
+mod reason_tests {
+    use super::*;
+
+    fn reason(need: Need, urgency: i32, factors: &[(&str, i32)]) -> Reason {
+        Reason {
+            provider: "company".into(),
+            need,
+            urgency,
+            base: 100,
+            factors: factors.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
+            ..Reason::default()
+        }
+    }
+
+    #[test]
+    fn a_story_tells_the_reason_without_its_scores() {
+        let mut r = reason(
+            Need::Company,
+            45,
+            &[
+                ("walk", -6),
+                ("returning a favor", 24),
+                ("urgency", 2),
+                ("temperament", 1),
+                ("weather", -14),
+            ],
+        );
+        r.interrupted = Some(Need::Play);
+        assert_eq!(
+            r.tell(),
+            "They wanted company, and they owed a favor, though the weather counted against it. \
+             It meant setting aside their own pastime."
+        );
+        let r = reason(Need::Play, 90, &[("eating out", -12), ("appetite", 8), ("history", 6)]);
+        assert_eq!(
+            r.tell(),
+            "They badly needed some fun, they had an appetite for it and the place held good \
+             memories, though the cost of eating out counted against it."
+        );
+        let told = reason(Need::Order, 20, &[("walk", -2)]).tell();
+        assert_eq!(told, "The house could do with some tidying.");
+        assert!(!told.chars().any(|c| c.is_ascii_digit()));
+    }
 }

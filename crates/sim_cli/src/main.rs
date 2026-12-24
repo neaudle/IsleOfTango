@@ -501,6 +501,12 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    cli(&args)
+}
+
+/// Runs the island exactly as `main` does with `args`. Tests use it to
+/// drive the CLI where launching the binary is not possible.
+fn cli(args: &[String]) -> Result<()> {
     let Args {
         seed,
         days,
@@ -514,7 +520,7 @@ fn main() -> Result<()> {
         load,
         save,
         mut output,
-    } = match parse_args(&args) {
+    } = match parse_args(args) {
         Ok(Some(options)) => options,
         Ok(None) => {
             print!("{HELP}");
@@ -607,4 +613,20 @@ fn main() -> Result<()> {
             .map_err(|error| format!("cannot save to {path}: {error}"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod probe {
+    /// Runs sim_cli with the arguments in `target/cli_probe_args.txt`, one
+    /// whitespace-separated command line, for sandboxes that allow
+    /// `cargo test` but not `cargo run`:
+    /// `cargo test --release -p sim_cli probe -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn probe() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/cli_probe_args.txt");
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let args: Vec<String> = text.split_whitespace().map(str::to_string).collect();
+        super::cli(&args).unwrap();
+    }
 }

@@ -7,7 +7,7 @@ mod people;
 
 use super::browse::{Pages, Trail};
 use crate::chronicle::search::{self as find, Found, Link, Query, Record};
-use crate::chronicle::stories::{Tales, one_based};
+use crate::chronicle::stories::Tales;
 use crate::chronicle::{self as book, Book, Coverage, Entry, Page};
 use crate::{
     View,
@@ -1678,7 +1678,8 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
 /// places and recorded events it stands on.
 fn told(ui: &mut egui::Ui, d: &Content, t: &Told, go: &mut Option<Go>) {
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
-    ui.label(RichText::new(one_based(&t.story)).color(GOLD));
+    // sim_core tells its stories with days counted from 1, as the Chronicle does.
+    ui.label(RichText::new(&t.story).color(GOLD));
     ui.horizontal_wrapped(|ui| {
         for &who in &t.people {
             if let Some(p) = d.people.get(who)

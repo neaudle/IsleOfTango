@@ -105,35 +105,6 @@ impl Tales {
     }
 }
 
-/// The CLI counts days from 0 and the Chronicle from 1: renumber each whole
-/// "day N" in a told story so it matches the pages around it. Display only.
-pub fn one_based(story: &str) -> String {
-    let mut out = String::with_capacity(story.len());
-    let mut rest = story;
-    while let Some(i) = [rest.find("day "), rest.find("Day ")]
-        .into_iter()
-        .flatten()
-        .min()
-    {
-        let word = !rest[..i]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_alphabetic);
-        let (head, tail) = rest.split_at(i + 4);
-        out.push_str(head);
-        let digits = tail.chars().take_while(char::is_ascii_digit).count();
-        match tail[..digits].parse::<u64>() {
-            Ok(n) if word => {
-                out.push_str(&(n + 1).to_string());
-                rest = &tail[digits..];
-            }
-            _ => rest = tail,
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
 /// Folds every event into the stories and residents' days, and rebuilds the
 /// published [`Tales`] only when something can have changed.
 pub(crate) struct TaleCache {

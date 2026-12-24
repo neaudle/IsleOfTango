@@ -4,6 +4,8 @@
 use super::*;
 
 mod crowd;
+#[cfg(test)]
+mod seat_tests;
 
 /// How long a resident waits when a plan no longer works, such as when the
 /// room filled or an order was already delivered. Use the same wait whichever
@@ -52,6 +54,15 @@ impl Sim {
         // A chore cut short by something else keeps what was done.
         if self.get(i).chore_run.is_some() && self.get(i).end > now {
             self.break_off(i);
+        }
+        // A seat at a counter belongs to the meal eaten there. Anything else
+        // that takes the resident over mid-meal gives the seat back, or the
+        // counter would count a diner who has already left.
+        let a = self.get(i);
+        if a.seat.is_some() && !(act == Eat && target == a.room) {
+            let k = self.s.data.counter(a.room);
+            self.seats[k] -= 1;
+            self.edit(i).seat = None;
         }
         // A meal set aside for eating that is cut short by anything other than
         // eating stays uneaten in the hands; only an Eat holds the reservation.
