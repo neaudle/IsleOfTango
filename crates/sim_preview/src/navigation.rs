@@ -220,23 +220,37 @@ pub(crate) fn go(
         target,
         Destination::Inspect(_) | Destination::InspectFerry(_)
     );
+    // Changing the subject in an open inspector is still the same visit.
+    if inspect && matches!(source, Source::Scene) && v.inspect && v.fridge.is_none() {
+        show(v, feed, watch, target);
+        v.forward.clear();
+        return;
+    }
     let auto = watch.auto;
     jump(v, watch, |v, watch| {
         v.fridge = None;
-        let watching = matches!(source, Source::WatchActivity);
-        let mut headline = None;
-        match source {
-            Source::Scene => {}
+        let watching = match source {
             Source::Find => {
                 v.finder.open = false;
                 v.quiet_ui = false;
+                matches!(
+                    target,
+                    Destination::LocateResident(_) | Destination::Room(..)
+                    | Destination::Waterfall(_) | Destination::Follow(..)
+                )
             }
-            Source::News(story) => headline = Some(story),
-            Source::WatchActivity => {}
-            Source::Chart => v.atlas = false,
+            Source::WatchActivity => true,
+            Source::Chart => {
+                v.atlas = false;
+                false
+            }
+            _ => false,
+        };
+        if watching {
+            watch.stop_tour(v);
         }
         show(v, feed, watch, target);
-        if let Some(headline) = headline {
+        if let Source::News(headline) = source {
             headline.frame_site(v, feed);
             watch.show_headline(headline);
         }
@@ -481,9 +495,15 @@ mod tests {
             let at = crate::scene::center(&d.rooms[annex]) + Vec3::Y * 50.;
             assert_eq!(crate::scene_pick::room(d, Ray3d::new(at, Dir3::NEG_Y), v.show_upper, true, open), Some(annex));
         }
+        for target in [Target::Resident(0), Target::Place(j), Target::Resident(1)] {
+            go(&mut v, &feed, &mut watch, Destination::Inspect(target), Source::Scene);
+        }
+        assert_eq!(v.navigation.len(), 1);
         assert!(back(&mut v, &feed, &mut watch));
+        assert!(!v.inspect);
         assert!(!v.cut);
         assert!(forward(&mut v, &feed, &mut watch));
+        assert_eq!(v.peek, Some(Target::Resident(1)));
         assert!(v.cut);
     }
 

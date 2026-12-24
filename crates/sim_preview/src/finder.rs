@@ -97,7 +97,7 @@ fn object_target(feed: &Feed, thing: &sim_core::ThingRecord) -> Option<Target> {
     }
 }
 
-const PAGE_SIZE: usize = 32;
+const PAGE_STEP: usize = 32;
 
 struct Match<'a> {
     category: Filter,
@@ -204,7 +204,7 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
             Filter::People,
             ResultTarget::Live(Target::Resident(i)),
             &p.name,
-            format!("Happening now · {action} · {} · {town}", place.name),
+            format!("{action} · {} · {town}", place.name),
             aliases,
         );
     }
@@ -220,7 +220,7 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
         if let Some((_, open)) = shop {
             labels.push(
                 if *open {
-                    "Available here · Shop open"
+                    "Shop open"
                 } else {
                     "Shop closed"
                 }
@@ -255,7 +255,7 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
             Filter::Services
         };
         if fishing_grounds.clone().any(|ground| ground == id) {
-            labels.push("Usual location · Fishing grounds".to_owned());
+            labels.push("Fishing grounds".to_owned());
             aliases.push("fish angling");
         }
         if labels.is_empty() {
@@ -316,9 +316,7 @@ pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
     }
 }
 
-/// The first `limit` live results for `query` as (target, name, detail), the
-/// same rows and order the Find window lists. Stored objects are left out
-/// because they have no live target of their own.
+/// Live results in Find order, excluding objects and landmarks.
 pub(crate) fn search(feed: &Feed, query: &str, limit: usize) -> Vec<(Target, String, String)> {
     if query.trim().is_empty() {
         return Vec::new();
@@ -352,6 +350,49 @@ pub(crate) fn shortcut(ctx: &Context, v: &mut View) {
     if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
         open(v);
     }
+}
+
+fn result_row(ui: &mut Ui, row: &Match<'_>, height: f32, selected: bool) -> Option<Action> {
+    let mut action = None;
+    let size = egui::vec2(ui.available_width(), height);
+    ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if !matches!(row.target, ResultTarget::Waterfall(_)) {
+            let label = if row.category == Filter::Objects { "History" } else { "Inspect" };
+            if ui.button(label).clicked() {
+                action = Some(Action::Inspect);
+            }
+        }
+        if row.category == Filter::People && ui.button("Follow").clicked() {
+            action = Some(Action::Follow);
+        }
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), height), egui::Sense::click(),
+        );
+        let style = ui.style().interact_selectable(&response, selected);
+        if selected || response.hovered() {
+            ui.painter().rect_filled(rect, 4., style.weak_bg_fill);
+        }
+        let icon = match row.category {
+            Filter::People => "👤",
+            Filter::Services => "🏪",
+            Filter::Objects => "📦",
+            _ if matches!(row.target, ResultTarget::Waterfall(_)) => "💧",
+            _ => "📍",
+        };
+        let mut text = ui.new_child(egui::UiBuilder::new()
+            .max_rect(rect.shrink(4.))
+            .layout(egui::Layout::top_down(egui::Align::Min)));
+        text.spacing_mut().item_spacing.y = 2.;
+        let title = egui::RichText::new(format!("{icon}  {}", row.name)).strong();
+        let detail = egui::RichText::new(&row.detail).small();
+        for line in [title, detail] {
+            text.add(egui::Label::new(line).truncate().selectable(false));
+        }
+        if response.on_hover_text(format!("{}\n{}", row.name, row.detail)).clicked() {
+            action = Some(Action::Locate);
+        }
+    });
+    action
 }
 
 pub(crate) fn show(
@@ -389,9 +430,8 @@ pub(crate) fn show(
         let mut reset = edit.changed();
         ui.horizontal_wrapped(|ui| {
             for (filter, label) in Filter::TABS {
-                let count = results.iter().filter(|row| filter.includes(row)).count();
                 if ui
-                    .selectable_value(&mut state.filter, filter, format!("{label} {count}"))
+                    .selectable_value(&mut state.filter, filter, label)
                     .changed()
                 {
                     reset = true;
@@ -420,109 +460,52 @@ pub(crate) fn show(
             });
             return;
         }
-        if results.len() > PAGE_SIZE {
-            ui.horizontal(|ui| {
-                let start = index / PAGE_SIZE * PAGE_SIZE;
-                if ui
-                    .add_enabled(start > 0, egui::Button::new("Previous"))
-                    .on_hover_text("Page Up")
-                    .clicked()
-                    || (previous && start > 0)
-                {
-                    index = start - PAGE_SIZE;
-                    reset = true;
-                }
-                ui.label(format!(
-                    "{}–{} of {}",
-                    start + 1,
-                    (start + PAGE_SIZE).min(results.len()),
-                    results.len()
-                ));
-                if ui
-                    .add_enabled(start + PAGE_SIZE <= last, egui::Button::new("Next"))
-                    .on_hover_text("Page Down")
-                    .clicked()
-                    || (next && start + PAGE_SIZE <= last)
-                {
-                    index = start + PAGE_SIZE;
-                    reset = true;
-                }
-            });
+        if next {
+            index = (index + PAGE_STEP).min(last);
         }
-        let start = index / PAGE_SIZE * PAGE_SIZE;
-        egui::ScrollArea::vertical()
-            .max_height((ui.available_height() - 64.).max(80.))
-            .show(ui, |ui| {
-                for (i, row) in results.iter().enumerate().skip(start).take(PAGE_SIZE) {
-                    let response = ui.selectable_label(
-                        i == index,
-                        format!("{}\n{}", row.name, row.detail),
-                    );
-                    if response.clicked() {
-                        index = i;
-                    }
-                    if response.double_clicked() {
-                        chosen = Some((row.target, Action::Inspect));
-                    }
-                    if i == index && (down || up || reset) {
-                        response.scroll_to_me(Some(egui::Align::Center));
-                    }
+        if previous {
+            index = index.saturating_sub(PAGE_STEP);
+        }
+        let height = ui.text_style_height(&egui::TextStyle::Body)
+            + ui.text_style_height(&egui::TextStyle::Small) + 12.;
+        let mut scroll = egui::ScrollArea::vertical();
+        if reset || next || previous || up || down {
+            let stride = height + ui.spacing().item_spacing.y;
+            scroll = scroll.vertical_scroll_offset(
+                ((index as f32 + 0.5) * stride - ui.available_height() * 0.5).max(0.),
+            );
+        }
+        scroll.show_rows(ui, height, results.len(), |ui, visible| {
+            for i in visible {
+                let row = &results[i];
+                if let Some(action) = result_row(ui, row, height, i == index) {
+                    index = i;
+                    chosen = Some((row.target, action));
                 }
-            });
-        state.selected = Some(results[index].target);
-        let target = results[index].target;
-        ui.horizontal_wrapped(|ui| {
-            let inspect = match target {
-                ResultTarget::Live(_) => Some("Inspect"),
-                ResultTarget::Object(_) => Some("Object history"),
-                ResultTarget::Waterfall(_) => None,
-            };
-            if let Some(inspect) = inspect
-                && (ui
-                    .button(inspect)
-                    .on_hover_text("Open details without moving the camera · Enter")
-                    .clicked()
-                    || enter)
-            {
-                chosen = Some((target, Action::Inspect));
-            }
-            let can_locate = match target {
-                ResultTarget::Live(_) | ResultTarget::Waterfall(_) => true,
-                ResultTarget::Object(serial) => feed
-                    .view
-                    .story_object(serial)
-                    .and_then(|thing| object_target(feed, thing))
-                    .is_some(),
-            };
-            if ui
-                .add_enabled(can_locate, egui::Button::new("Locate"))
-                .clicked()
-                || (inspect.is_none() && enter)
-            {
-                chosen = Some((target, Action::Locate));
-            }
-            if matches!(target, ResultTarget::Live(Target::Resident(_)))
-                && ui.button("Follow").clicked()
-            {
-                chosen = Some((target, Action::Follow));
             }
         });
+        state.selected = Some(results[index].target);
+        if enter {
+            chosen = Some((results[index].target, Action::Locate));
+        }
     });
     use crate::navigation::{Destination, Source};
     let destination = if history {
         Some(Destination::ChronicleSearch(state.query.trim().to_owned()))
     } else {
-        chosen.and_then(|(target, action)| match target {
-            ResultTarget::Live(target) => Some(destination(target, action)),
-            ResultTarget::Waterfall(site) => Some(Destination::Waterfall(site)),
-            ResultTarget::Object(serial) if matches!(action, Action::Locate) => feed
-                .view
-                .story_object(serial)
-                .and_then(|thing| object_target(feed, thing))
-                .map(|target| destination(target, action)),
-            ResultTarget::Object(serial) => Some(Destination::Chronicle(
-                crate::chronicle::Page::Object(serial),
-            )),
+        chosen.map(|(target, action)| match target {
+            ResultTarget::Live(target) => destination(target, action),
+            ResultTarget::Waterfall(site) => Destination::Waterfall(site),
+            ResultTarget::Object(serial) => {
+                if matches!(action, Action::Locate)
+                    && let Some(place) = feed.view.story_object(serial)
+                        .and_then(|thing| object_target(feed, thing))
+                {
+                    destination(place, action)
+                } else {
+                    Destination::Chronicle(crate::chronicle::Page::Object(serial))
+                }
+            }
         })
     };
     if let Some(destination) = destination {
@@ -615,7 +598,7 @@ mod tests {
     }
 
     #[test]
-    fn keyboard_pages_past_the_old_cutoff_and_inspects_the_highlight() {
+    fn keyboard_pages_and_locates_the_highlight() {
         let feed = Feed::from_sim(1, sim_core::Sim::new(1, sim_core::ISLAND), 0);
         let ctx = Context::default();
         let mut view = View::default();
@@ -652,6 +635,7 @@ mod tests {
         }
         frame(&mut view, Some(Key::Enter));
         assert!(!view.finder.open);
-        assert_eq!(view.peek.map(ResultTarget::Live), Some(places[32].target));
+        assert_eq!(view.room.map(|id| ResultTarget::Live(Target::Place(id))), Some(places[32].target));
+        assert!(!view.inspect);
     }
 }

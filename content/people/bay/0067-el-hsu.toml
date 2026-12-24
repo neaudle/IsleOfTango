@@ -19,7 +19,7 @@ likes = "hiking"
 dislikes = "crowds"
 
 [story]
-task = "test backup"
+task = "check the spare batteries"
 goal = "visit the mainland"
 history = "Moved from Kettle Reach, now a radio operator"
 memory = "Tom missed a meeting"

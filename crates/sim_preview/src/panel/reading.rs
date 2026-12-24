@@ -310,6 +310,54 @@ mod tests {
     }
 
     #[test]
+    fn find_clicks_frame_the_result_and_back_restores_search() {
+        let mut feed = Feed::at(1, 0);
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        let mut dock = Dock::default();
+        let ctx = egui::Context::default();
+        let site = falls::Site {
+            kind: falls::Kind::Falls, pool: Vec3::X, face: Vec3::Y * 15.,
+            dir: Vec2::X, drop: 15.,
+        };
+        let sites = falls::Sites(vec![site]);
+        let person = &feed.data.people[0];
+        let name = person.name.clone();
+        let (serial, item, room) = feed.view.storied_objects.iter().chain(&feed.view.vessels)
+            .find_map(|thing| match thing.place {
+                sim_core::Place::Room(id) => Some((thing.serial, thing.name.clone(), id)),
+                _ => None,
+            }).unwrap();
+        let mut click = |v: &mut View, feed: &mut Feed, watch: &mut observer::Watch, query: &str, label: &str| {
+            finder::open(v);
+            v.finder.query = query.into();
+            let mut frame = |events| draw_labels(&ctx, 680., events, |ctx| {
+                dock.show(ctx, v, feed, watch, None, Some(&sites), |_| None);
+            });
+            frame(vec![]);
+            clicks(frame)(label);
+        };
+        for (query, label, aim) in [
+            (name.clone(), format!("👤  {name}"), crate::location(&feed, 0)),
+            (format!("#{serial}"), format!("📦  {item}"), room_cutaway::room_aim(&feed.data, room)),
+            ("waterfall".into(), "💧  Waterfall 1".into(), site.shot(60.).0),
+        ] {
+            click(&mut v, &mut feed, &mut watch, &query, &label);
+            assert_eq!(v.aim, aim);
+            assert!(!v.inspect && !v.finder.open && !v.follow);
+            assert!(navigation::back(&mut v, &feed, &mut watch));
+            assert!(v.finder.open);
+            assert_eq!(v.finder.query, query);
+        }
+        let aim = v.aim;
+        click(&mut v, &mut feed, &mut watch, &name, "Inspect");
+        assert!(v.inspect);
+        assert_eq!(v.aim, aim);
+        click(&mut v, &mut feed, &mut watch, &name, "Follow");
+        assert!(v.follow && !v.inspect && !v.finder.open);
+    }
+
+    #[test]
     fn camera_controls_share_one_row_and_work_without_a_menu() {
         let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
         let mut watch = observer::Watch::default();

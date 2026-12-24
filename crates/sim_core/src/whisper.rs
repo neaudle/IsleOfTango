@@ -1,18 +1,5 @@
-//! The observer's one small power over the island: a whisper.
-//!
-//! The observer may put the thought of one other person into a resident's
-//! head: look in on them, lend them a hand, make up a quarrel, take them
-//! something to eat. The resident stays their own: hungry, worn out, ill,
-//! busy or still angry, they may let the thought go, and they stop
-//! listening to a voice that nags. A thought that is taken up is carried
-//! out by the ordinary rules: it is one more option at the resident's next
-//! decision (`decide/company.rs`, `Heeding`), the walk is a real walk, and
-//! the conversation at the end of it is `Sim::talk`, where the other person
-//! is as free to refuse as ever.
-//!
-//! Each whisper is kept (`Whispers::told`) with what came of it in plain
-//! sentences and the words that were said, so the observer can read the
-//! consequence long after the events themselves have left the log.
+//! A whisper can put a conversation on the resident's agenda. Both people
+//! can refuse. Told keeps the outcome after the events leave the log.
 use super::*;
 use crate::dialogue::Line;
 
@@ -217,7 +204,6 @@ impl Sim {
         }
         known.retain(|&j| self.within_reach(i, j));
         let mut out: Vec<Choice> = vec![];
-        // Only someone there is a permitted way to is worth a thought.
         let add = |out: &mut Vec<Choice>, nudge, peer: Id, label: String, hint: String| {
             let there = self.get(peer).room;
             if !out.iter().any(|c: &Choice| c.peer == peer)
@@ -510,73 +496,102 @@ impl Sim {
         let (chance, against) = self.heed(i, nudge, peer);
         let roll = (draw(self.s.seed, i, now + 77) % 100) as i32;
         let heeded = roll < chance;
-        let pick = |salt: u64, n: usize| (draw(self.s.seed, i * 311 + peer, now + 500 + salt) % n as u64) as usize;
         let asleep = self.get(i).act == Sleep;
-        let owes = self.get(i).bonds.get(&peer).is_some_and(|b| b.owed > 0);
+        let p = &self.s.data.people[i];
+        let bond = self.get(i).bonds.get(&peer);
+        let strangers = p.friend != peer && bond.is_none_or(|b| b.familiar == 0 && b.friends.is_none());
+        // More sociable residents lean toward the second reading.
+        let outgoing = (draw(self.s.seed, i * 311 + peer, now + 501) % 100) < p.social as u64;
+        let say = |quiet: &str, chatty: &str| {
+            (if outgoing { chatty } else { quiet }).replace("{you}", &you)
+        };
         let thought = if heeded {
             match nudge {
-                Nudge::Visit if owes => [
-                    format!("I still owe {you} for that. Today, then."),
-                    format!("{you} did me a good turn and I've let it lie. Enough of that."),
-                ][pick(1, 2)]
-                .clone(),
-                Nudge::Visit => [
-                    format!("{you}. I ought to look in on {you}."),
-                    format!("Now why did {you} come into my head?"),
-                    format!("I wonder how {you} is getting on. I'll go and see."),
-                ][pick(1, 3)]
-                .clone(),
-                Nudge::Help => [
-                    format!("{you} must be worn out by now. I could spare half an hour."),
-                    format!("I've two good hands, and {you} could use them."),
-                ][pick(1, 2)]
-                .clone(),
-                Nudge::Amends => [
-                    format!("This business with {you} has gone on long enough."),
-                    format!("I miss {you}, if I'm honest. One of us has to go first."),
-                ][pick(1, 2)]
-                .clone(),
-                Nudge::Yield => [
-                    format!("There isn't enough in that pot for all of us. {you} can have mine."),
-                    format!("{you} is going to miss out. Not if I can help it."),
-                ][pick(1, 2)]
-                .clone(),
-                Nudge::Feed if self.spare_meal(i).is_none() => {
-                    let place = self.pot_within_reach(i).map_or("the table".to_string(), |(_, room, _)| {
-                        self.s.data.rooms[room].name.clone()
-                    });
-                    [
-                        format!("{you} won't have eaten. There's food at {place}. I'll take some over."),
-                        format!("Has {you} had anything today? I'll fetch something from {place}."),
-                    ][pick(1, 2)]
-                    .clone()
-                }
+                Nudge::Visit if bond.is_some_and(|b| b.owed > 0) => say(
+                    "I still owe {you}. Best go see what I can do.",
+                    "{you} did me a good turn. Time I paid it back.",
+                ),
+                Nudge::Visit if self.get(peer).ill_until > now => say(
+                    "I'll check on {you}. Just a quick word at the door.",
+                    "Poor {you}. I'll go see if that cold's any better.",
+                ),
+                Nudge::Visit if p.friend == peer => say(
+                    "I could use a bit of quiet with {you}.",
+                    "I want a good long gossip with {you}.",
+                ),
+                Nudge::Visit if strangers => say(
+                    "Just say hello to {you}. I can manage that.",
+                    "How have I never said a word to {you}? Here goes.",
+                ),
+                Nudge::Visit => say(
+                    "I wonder how {you} is getting on. I'll go see.",
+                    "{you}! I could do with a chat.",
+                ),
+                Nudge::Help => say(
+                    "I'll see if {you} needs an extra pair of hands.",
+                    "I'll see if I can talk {you} into taking a break.",
+                ),
+                Nudge::Amends => say(
+                    "If I wait till I know what to say to {you}, we'll be old.",
+                    "I miss {you}. All right, I'll go first.",
+                ),
+                Nudge::Yield => say(
+                    "I'll let {you} go ahead. Quietly.",
+                    "There's room for {you} if I step out of line.",
+                ),
                 Nudge::Feed => {
-                    let dish = self
-                        .spare_meal(i)
-                        .map_or("meal".into(), |k| self.s.data.items[k].name.to_lowercase());
-                    [
-                        format!("I'll not get to this {dish}. {you} could do with it."),
-                        format!("{you} won't have eaten. I'll take the {dish} over."),
-                    ][pick(1, 2)]
-                    .clone()
+                    if let Some(k) = self.spare_meal(i) {
+                        let dish = self.s.data.items[k].name.to_lowercase();
+                        format!("I'll save this {dish} for {you}.")
+                    } else {
+                        say(
+                            "I'll fetch {you} a helping before it's all gone.",
+                            "Bet {you} could eat. I'll bring some over.",
+                        )
+                    }
                 }
             }
         } else {
             match against {
-                Some("ill") if nudge == Nudge::Yield => "Not with this cold. I need something hot in me.".to_string(),
-                Some("tired") if nudge == Nudge::Yield => "Not today. I've earned this one.".to_string(),
-                Some("ill") => "Not with this cold. I'm staying where I am.".to_string(),
-                Some("hungry") => "Not on an empty stomach.".to_string(),
-                Some("tired") => "Tomorrow, maybe. I'm dead on my feet.".to_string(),
-                Some("angry") => format!("{you} can come to me first."),
-                Some("work") => "It'll have to wait. I've work to finish.".to_string(),
-                Some("nagged") => "Enough. My head's too full today.".to_string(),
-                _ => [
-                    "No. Not today.".to_string(),
-                    format!("{you} will manage without me."),
-                ][pick(2, 2)]
-                .clone(),
+                Some("ill") if nudge == Nudge::Yield => "With this cold? I need mine.".into(),
+                Some("ill") => say(
+                    "I've got a cold. Best keep my distance.",
+                    "What, and give {you} my cold for company?",
+                ),
+                Some("hungry") if nudge == Nudge::Yield => say(
+                    "I'm hungry too. I'm keeping my place.",
+                    "I like to think I'm generous. Then I smell the food.",
+                ),
+                Some("hungry") => say(
+                    "Let me eat first.",
+                    "All I can hear is my stomach.",
+                ),
+                Some("tired") if nudge == Nudge::Yield => "I'm worn out. I've earned this one.".into(),
+                Some("tired") => say(
+                    "Tomorrow, maybe. I'm dead on my feet.",
+                    "If I close my eyes for a second, will this idea go away?",
+                ),
+                Some("angry") => say(
+                    "{you} can come to me first.",
+                    "Oh, I've got a few words for {you}. Best keep them to myself.",
+                ),
+                Some("work") if !p.task.is_empty() => format!("Who's going to {} if I go?", p.task),
+                Some("work") => "I've work to finish.".into(),
+                Some("nagged") => say(
+                    "I'd like a minute alone in my own head.",
+                    "You again? Go whisper in somebody else's ear.",
+                ),
+                _ => match nudge {
+                    Nudge::Visit if strangers => say(
+                        "What would I even say to {you}?",
+                        "If {you} says hello first, I'll say it back.",
+                    ),
+                    Nudge::Visit => say("I'd sooner be on my own.", "{you} can come find me."),
+                    Nudge::Amends => "I've rehearsed my bit. I don't like how it ends.".into(),
+                    Nudge::Help => format!("{you} can manage without me."),
+                    Nudge::Feed => "Let somebody else play waiter.".into(),
+                    Nudge::Yield => "I'm keeping my place.".into(),
+                },
             }
         };
         let reason = match against {
@@ -611,12 +626,14 @@ impl Sim {
         }
         self.s.whispers.count += 1;
         let serial = self.s.whispers.count;
-        let step = if !heeded {
-            format!("{me} let the thought go, {reason}. \"{thought}\"")
+        let step = if asleep && !heeded {
+            format!("{me} slept through it.")
+        } else if !heeded {
+            format!("{me} shrugged. \"{thought}\"")
         } else if asleep {
             format!("{me} stirred in their sleep. The thought of {you} will be there on waking.")
         } else {
-            format!("{me} stopped as if someone had spoken. \"{thought}\"")
+            format!("{me} paused. \"{thought}\"")
         };
         self.s.whispers.told.push_back(Told {
             serial,

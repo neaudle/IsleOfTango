@@ -21,7 +21,7 @@ likes = "chess"
 dislikes = "noise"
 
 [story]
-task = "secure gangway"
+task = "check the mooring lines"
 goal = "adopt a dog"
 history = "Moved from Kettle Reach, now a ferry hand"
 memory = "Teo repaired the stove"

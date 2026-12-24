@@ -20,7 +20,7 @@ dislikes = "smoke"
 favorite_meal = "tidepool-fritters"
 
 [story]
-task = "test hoist"
+task = "test the hoist"
 goal = "grow citrus"
 history = "Former seasonal worker, now working as a mechanic"
 memory = "Ana brought a map"

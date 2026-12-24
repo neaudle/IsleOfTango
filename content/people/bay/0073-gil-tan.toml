@@ -19,7 +19,7 @@ likes = "poetry"
 dislikes = "noise"
 
 [story]
-task = "secure gangway"
+task = "help passengers aboard"
 goal = "visit the mainland"
 history = "Former kitchen apprentice, now a ferry hand"
 memory = "Nora missed a meeting"

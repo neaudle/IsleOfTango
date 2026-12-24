@@ -19,7 +19,7 @@ likes = "sketching"
 dislikes = "clutter"
 
 [story]
-task = "survey catch"
+task = "measure the day's catch"
 goal = "map kelp beds"
 history = "Returned after training away, now working as a biologist"
 memory = "Ray missed a shift"

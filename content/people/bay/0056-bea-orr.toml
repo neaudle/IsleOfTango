@@ -19,7 +19,7 @@ likes = "chess"
 dislikes = "clutter"
 
 [story]
-task = "secure gangway"
+task = "secure the gangway"
 goal = "open a tea room"
 history = "Grew up by the spring, now a ferry hand"
 memory = "Milo carried supplies"
