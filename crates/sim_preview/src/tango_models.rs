@@ -412,7 +412,21 @@ fn tango_models_open_comic() {
 /// stand-in band's footprint, with the knot and tails in front (+Z).
 #[test]
 fn tango_models_sailcloth_neckerchief() {
-    let glb = read("clothing/sailcloth_neckerchief.glb");
+    let path = "clothing/sailcloth_neckerchief.glb";
+    // `scene.rs` loads `#Scene0`. Stray empty scenes from the Blender
+    // session, written with no `nodes` list, make Bevy's glTF loader refuse
+    // the file and draw a placeholder; scripts/glb-trim-scenes.py strips them.
+    let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let json = json_chunk(&bytes).unwrap();
+    let scenes = json["scenes"].as_array().expect("scenes");
+    assert_eq!(scenes.len(), 1, "{path}: {} scenes", scenes.len());
+    assert_eq!(
+        scenes[0]["nodes"].as_array().map(Vec::len),
+        Some(1),
+        "{path}: scene 0 roots"
+    );
+    let glb = read(path);
     assert!(
         glb.triangles > 0 && glb.triangles <= 400,
         "{} triangles",

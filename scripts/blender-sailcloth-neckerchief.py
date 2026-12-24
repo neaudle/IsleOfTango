@@ -4,7 +4,10 @@ Run from BlenderMCP with OUT set to the target directory, or use:
 blender -b --factory-startup -P scripts/blender-sailcloth-neckerchief.py -- OUTPUT_DIRECTORY
 
 It writes clothing/sailcloth_neckerchief.glb under OUTPUT_DIRECTORY (the
-clothing folder must already exist; in the repo it does). It is built from
+clothing folder must already exist; in the repo it does). Then run
+python scripts/glb-trim-scenes.py OUTPUT_DIRECTORY/clothing/sailcloth_neckerchief.glb --index 0
+so the neckerchief is the file's only scene (Preview loads `#Scene0`) and no
+scene lacks a `nodes` list, which Bevy's glTF loader rejects. It is built from
 primitives only, with no imported, generated, paid or textured parts and
 nothing from the private references. It is the neckerchief of the island
 trend in `sim_core::trends` (NECKERCHIEF), cut from worn-out sailcloth.
@@ -306,6 +309,7 @@ def build(out, keep=False):
             filepath=str(target),
             export_format="GLB",
             use_selection=True,
+            use_active_scene=True,
             export_yup=True,
             export_apply=True,
             export_materials="EXPORT",
