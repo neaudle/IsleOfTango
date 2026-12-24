@@ -2323,6 +2323,7 @@ pub fn panel(
     cold_store::show(ctx, v, &feed, &mut watch);
     join::found(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), project);
+    crate::rod::bank(ctx, v, &feed, project);
     finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
     join::menu(ctx, v, &feed, &mut flight);
     let d = &feed.data;
@@ -3063,7 +3064,7 @@ pub fn panel(
         let swim_caption = a
             .swim
             .map(|swim| swim.phase.caption())
-            .or(a.angling.map(|g| g.phase.caption()));
+            .or(a.angling.filter(|g| !g.held).map(|g| g.phase.caption()));
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let air_caption = a.air_trip.and_then(sim_core::TripStage::caption);
         let water_caption = f.wash_house.and_then(|wash| {
@@ -4634,7 +4635,7 @@ if p.is_active() {
     ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
     if f.focus.0 == i {
         portrait(ui, v, feed, watch, i);
-        crate::rod::section(ui, feed, i);
+        crate::rod::section(ui, feed, i, v, watch);
         crate::throwing::section(ui, feed, i);
         crate::cooking::section(ui, feed, i);
         crate::dice::section(ui, feed, i);

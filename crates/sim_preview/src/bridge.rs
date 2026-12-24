@@ -114,6 +114,7 @@ pub enum RodCmd {
     Drop(Id),
     /// What the observer's hand did at a bite or with a fish on.
     Play(Id, sim_core::angling::Play),
+    Recast(Id, sim_core::angling::Bait),
     /// Run the island flat out until the float goes under.
     Skip,
 }
@@ -2533,26 +2534,17 @@ impl Feed {
                                         RodCmd::Play(i, play) => {
                                             rod_note =
                                                 sim.rod_play(i, play).err().map(|why| (i, why));
-                                            // Landed, lost or handed back: the island
-                                            // moves again at the pace it had.
-                                            if sim.rod_waiting().is_none() {
-                                                rod_waiting = false;
-                                                speed = rod_prev
-                                                    .take()
-                                                    .filter(|&v| v != 0 && v != u32::MAX)
-                                                    .unwrap_or(if resume_speed == u32::MAX {
-                                                        1
-                                                    } else {
-                                                        resume_speed
-                                                    });
-                                                sample = Instant::now();
-                                                base = sim.state().clock.now as f64;
-                                                fraction = 0.;
-                                                last = sample;
-                                            }
+                                            // Keep the result on the bank until the next
+                                            // cast, a manual resume or handing the rod back.
                                         }
-                                        RodCmd::Skip => {
-                                            if sim.rod_hand().is_some() {
+                                        RodCmd::Recast(..) | RodCmd::Skip => {
+                                            if let RodCmd::Recast(i, bait) = rod {
+                                                rod_note = sim.recast(i, bait).err().map(|why| (i, why));
+                                            }
+                                            if rod_note.is_none()
+                                                && sim.rod_hand().is_some()
+                                                && sim.rod_waiting().is_none()
+                                            {
                                                 rod_prev.get_or_insert(if speed == 0 {
                                                     resume_speed
                                                 } else {
@@ -2886,6 +2878,12 @@ impl Feed {
                             fraction = 0.;
                             last = sample;
                         }
+                        if k.pursuit == Pursuit::Fishing && sim.rod_hand() == Some(who)
+                            && sim.rod_waiting().is_none()
+                        {
+                            rod_prev.get_or_insert(if speed == 0 { resume_speed } else { speed });
+                            speed = u32::MAX;
+                        }
                         dirty = true;
                     } else if now >= k.deadline {
                         seek = None;
@@ -3183,6 +3181,12 @@ mod playback_tests {
         });
         assert_eq!(bite.fishing.hand, Some(who));
         assert!(bite.fishing.creel.is_empty());
+        feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Missed(sim_core::angling::Slip::Early)))).unwrap();
+        let missed = wait_for(&feed, |f| f.poses[who].angling.is_some_and(|g| g.phase == Phase::Lost));
+        assert_eq!((missed.speed, missed.minute), (0, bite.minute));
+        feed.input.send(Cmd::Rod(RodCmd::Recast(who, sim_core::angling::Bait::Scrap))).unwrap();
+        let bite = wait_for(&feed, |f| f.speed == 0 && f.poses[who].angling.is_some_and(|g| g.phase == Phase::Bite && g.casts == 2));
+        assert!((3..=7).contains(&(bite.minute - missed.minute)));
         feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Hooked))).unwrap();
         let on = wait_for(&feed, |f| {
             f.poses[who].angling.is_some_and(|g| g.phase == Phase::Reel)
@@ -3190,14 +3194,15 @@ mod playback_tests {
         assert_eq!((on.speed, on.minute), (0, bite.minute));
         feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Landed))).unwrap();
         let landed = wait_for(&feed, |f| {
-            f.poses[who].angling.is_some_and(|g| g.phase == Phase::Landed) && f.speed != 0
+            f.poses[who].angling.is_some_and(|g| g.phase == Phase::Landed) && f.speed == 0
         });
-        assert_eq!(landed.speed, 10);
+        assert_eq!(landed.speed, 0);
         assert_eq!(landed.fishing.creel.len(), 1);
         assert_eq!(landed.fishing.note, None);
         // Handing the rod back leaves the resident fishing on their own.
         feed.input.send(Cmd::Rod(RodCmd::Drop(who))).unwrap();
         let free = wait_for(&feed, |f| f.fishing.hand.is_none());
+        assert_eq!(free.speed, 10);
         assert!(free.poses[who].angling.is_some_and(|g| !g.held));
     }
 

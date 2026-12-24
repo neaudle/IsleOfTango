@@ -94,6 +94,10 @@ impl Dock {
             *item.flag(v, watch) = item == tab;
         }
 
+        // The fishing controls live on the water while the rod is held.
+        if tab == Tab::Join && feed.view.fishing.hand.is_some() {
+            return false;
+        }
         let available = ctx.available_rect().width();
         let width = (available * 0.42).min(480.);
         v.reading_width = width / available.max(1.);

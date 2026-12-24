@@ -94,6 +94,8 @@ use sim_core::Act;
 use speed_keys::{SPEED_KEYS, speed_for_key};
 #[derive(Resource)]
 struct View {
+    rod_game: Option<rod::Game>,
+    rod_camera: Option<usize>,
     reading_width: f32,
     aim: Vec3,
     focus: Vec3,
@@ -155,6 +157,8 @@ impl Default for View {
     fn default() -> Self {
         let aim = Vec3::new(86., 0., 347.);
         Self {
+            rod_game: None,
+            rod_camera: None,
             reading_width: 0.,
             aim,
             focus: aim,
@@ -3742,7 +3746,24 @@ fn control(
             };
         }
     }
-    if v.follow
+    if feed.view.fishing.hand != v.rod_camera {
+        v.rod_camera = None;
+    }
+    if v.follow && feed.view.fishing.hand == Some(v.selected)
+        && let Some(g) = feed.view.poses[v.selected].angling
+    {
+        let float = world(g.spot.float).with_y(water::surface_height(feed.view.minute));
+        // Look along the bank so the rod and float read side by side.
+        // Set the lens once, leaving orbit and zoom in the player's hands.
+        if v.rod_camera.is_none() {
+            v.rod_camera = Some(v.selected);
+            v.yaw = -1.77;
+            v.tilt = 0.39;
+            v.zoom = (v.aim.distance(float) * 0.94 + 5.).max(10.);
+        }
+        span = v.zoom;
+        v.aim = v.aim.lerp(float, 0.5);
+    } else if v.follow
         && v.ferry.is_none()
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =
             wildlife::observed(&feed.view, v.selected)

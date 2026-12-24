@@ -4,13 +4,13 @@
 //! with a resident's rod in hand: pure state stepped by real seconds, so
 //! they can be tested without a window. [`section`] is the card on the
 //! resident's panel: what the angler is doing, the button that takes the
-//! rod, and the game itself while a fish waits on the observer's hand.
+//! rod. [`bank`] puts the controls and live cues beside the actual cast.
 //! [`build`] and [`update`] put the rod, line, float, fish and lantern of
 //! every angler on the bank in the world.
 
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::egui;
-use sim_core::angling::{Angling, Fish, Phase, Play, STANDS, Slip, tally};
+use sim_core::angling::{Angling, Bait, Fish, Phase, Play, STANDS, Slip, tally};
 
 use crate::{
     Feed, View,
@@ -57,7 +57,12 @@ impl Strike {
         let take = at + 0.7 + roll(&mut seed) * 1.8;
         // A hard fighter takes fast and lets go fast.
         let window = 1.15 - f32::from(fish.fight) * 0.006;
-        Strike { t: 0., nibbles, take, window }
+        Strike {
+            t: 0.,
+            nibbles,
+            take,
+            window,
+        }
     }
 
     /// Advance by real seconds. Some when the fish has gone unanswered.
@@ -89,7 +94,9 @@ impl Strike {
         self.nibbles
             .iter()
             .find(|&&n| (n..n + NIBBLE).contains(&self.t))
-            .map_or(0., |&n| 0.35 * (std::f32::consts::PI * (self.t - n) / NIBBLE).sin())
+            .map_or(0., |&n| {
+                0.35 * (std::f32::consts::PI * (self.t - n) / NIBBLE).sin()
+            })
     }
 }
 
@@ -125,7 +132,14 @@ impl Reel {
             runs.push((start, end));
             at = end;
         }
-        Reel { t: 0., line: 1., tension: 0.25, slack: 0., runs, fight }
+        Reel {
+            t: 0.,
+            line: 1.,
+            tension: 0.25,
+            slack: 0.,
+            runs,
+            fight,
+        }
     }
 
     /// The fish is running: reeling now is what parts lines.
@@ -135,7 +149,9 @@ impl Reel {
 
     /// It is about to run.
     pub fn turning(&self) -> bool {
-        self.runs.iter().any(|&(a, _)| (a - TELL..a).contains(&self.t))
+        self.runs
+            .iter()
+            .any(|&(a, _)| (a - TELL..a).contains(&self.t))
     }
 
     /// Seconds of slack line the hook survives.
@@ -184,9 +200,9 @@ enum Stage {
     Reel(Reel),
 }
 
-/// The game in progress, kept between frames in egui's memory.
+/// The game in progress, shared between the controls and the world.
 #[derive(Clone, Debug)]
-struct Game {
+pub(crate) struct Game {
     who: usize,
     seed: u64,
     stage: Stage,
@@ -194,48 +210,13 @@ struct Game {
     sent: Option<Play>,
 }
 
-const WATER: egui::Color32 = egui::Color32::from_rgb(46, 84, 104);
 const SKY: egui::Color32 = egui::Color32::from_rgb(28, 40, 52);
-const FLOAT: egui::Color32 = egui::Color32::from_rgb(240, 96, 60);
 const GOOD: egui::Color32 = egui::Color32::from_rgb(120, 210, 150);
 const WARN: egui::Color32 = egui::Color32::from_rgb(255, 208, 114);
 const BAD: egui::Color32 = egui::Color32::from_rgb(235, 100, 90);
 
 fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
-}
-
-/// A strip of water with the float on it. `dip` 0 to 1 pulls it under,
-/// `near` 0 to 1 brings it from far out to the bank at the left.
-fn water_strip(ui: &mut egui::Ui, dip: f32, near: f32, shake: f32) {
-    let width = ui.available_width().min(360.);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 64.), egui::Sense::hover());
-    let p = ui.painter_at(rect);
-    let level = rect.top() + 30.;
-    p.rect_filled(rect, 4., SKY);
-    p.rect_filled(
-        egui::Rect::from_min_max(egui::pos2(rect.left(), level), rect.max),
-        4.,
-        WATER,
-    );
-    let x = rect.right() - 36. - (rect.width() - 72.) * near + shake;
-    let y = level - 5. + dip * 13.;
-    // The line from the rod tip at the bank.
-    p.line_segment(
-        [egui::pos2(rect.left() + 6., rect.top() + 6.), egui::pos2(x, y - 6.)],
-        egui::Stroke::new(1_f32, egui::Color32::from_gray(200)),
-    );
-    if dip < 0.9 {
-        p.circle_filled(egui::pos2(x, y), 5., FLOAT);
-        p.circle_filled(egui::pos2(x, y - 5.), 2.5, egui::Color32::WHITE);
-    } else {
-        // Under: only the ring it left.
-        p.circle_stroke(
-            egui::pos2(x, level + 1.),
-            9.,
-            egui::Stroke::new(1.5_f32, egui::Color32::from_gray(220)),
-        );
-    }
 }
 
 fn bar(ui: &mut egui::Ui, label: &str, value: f32, colour: egui::Color32, marks: &[f32]) {
@@ -258,13 +239,174 @@ fn bar(ui: &mut egui::Ui, label: &str, value: f32, colour: egui::Color32, marks:
     });
 }
 
-/// The strike or the reeling for the fish that waits on the observer.
-fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &Angling, fish: Fish) {
-    let id = egui::Id::new("rod-game");
+/// Controls stay still below the cast. The moving cue follows the actual
+/// float, so a run doesn't drag a held button out from under the pointer.
+pub fn bank(
+    ctx: &egui::Context,
+    v: &mut View,
+    feed: &Feed,
+    project: impl Fn(Vec3) -> Option<egui::Pos2>,
+) {
+    let f = &feed.view;
+    let Some((i, g)) = f
+        .fishing
+        .hand
+        .and_then(|i| Some((i, f.poses.get(i)?.angling?)))
+    else {
+        v.rod_game = None;
+        return;
+    };
+    if v.menu.is_some() {
+        return;
+    }
+    let n = first(&feed.data.people[i].name);
+    let screen = ctx.available_rect();
+    let foot = stand_point(feed, &g);
+    let water = world(g.spot.float).with_y(water::surface_height(f.minute));
+    let mut pos = project(foot.lerp(water, 0.5)).unwrap_or(screen.center());
+    pos.y += 75.;
+    let width = 280_f32.min(screen.width());
+    pos.x = pos.x.clamp(
+        screen.left() + width / 2.,
+        (screen.right() - width / 2.).max(screen.left() + width / 2.),
+    );
+    pos.y = pos
+        .y
+        .clamp(screen.top(), (screen.bottom() - 154.).max(screen.top()));
+    let mut cue = None;
+    egui::Area::new(egui::Id::new("shore controls"))
+        .pivot(egui::Align2::CENTER_TOP)
+        .fixed_pos(pos)
+        .movable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgba_unmultiplied(13, 35, 43, 235))
+                .corner_radius(10)
+                .inner_margin(10)
+                .show(ui, |ui| {
+                    ui.set_width(width - 20.);
+                    ui.horizontal(|ui| {
+                        ui.strong(format!(
+                            "{n}  ·  Cast {}  ·  {} in creel",
+                            g.casts, g.landed
+                        ));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("Give back").clicked() {
+                                v.join = false;
+                                let _ = feed.input.try_send(Cmd::Rod(RodCmd::Drop(i)));
+                            }
+                        });
+                    });
+                    if matches!(g.phase, Phase::Bite | Phase::Reel)
+                        && let Some(fish) = g.fish
+                    {
+                        cue = Some(play(ui, feed, i, &g, fish, &mut v.rod_game));
+                        return;
+                    }
+                    v.rod_game = None;
+                    if f.fishing.skipping {
+                        ui.label("Watching for a bite…");
+                    } else if matches!(g.phase, Phase::Landed | Phase::Lost) {
+                        if g.phase == Phase::Landed
+                            && let Some(fish) = g.fish
+                        {
+                            ui.colored_label(GOOD, format!("Landed {}!", fish.words()));
+                        } else {
+                            ui.colored_label(
+                                WARN,
+                                match g.slip {
+                                    Some(Slip::Early) => "Too soon! Wait for the float to vanish.",
+                                    Some(Slip::Slack) => "Slack line! Keep a little tension.",
+                                    Some(Slip::Snapped) => "Line snapped! Ease off on a run.",
+                                    _ => "Too late! The fish took the bait.",
+                                },
+                            );
+                        }
+                        if let Some(why) = g.recast_block(f.minute, Bait::Scrap) {
+                            ui.label(why);
+                        } else {
+                            ui.label(format!(
+                                "Cast again  ·  {} min left",
+                                g.until.saturating_sub(f.minute)
+                            ));
+                            ui.horizontal(|ui| {
+                                for (bait, label) in [
+                                    (Bait::Scrap, "Scrap\nQuick bite"),
+                                    (Bait::Whole, "Whole bait\nBigger fish"),
+                                ] {
+                                    let allowed = g.recast_block(f.minute, bait).is_none();
+                                    let button =
+                                        egui::Button::new(label).min_size(egui::vec2(120., 36.));
+                                    if ui
+                                        .add_enabled(allowed, button)
+                                        .on_hover_text(if bait == Bait::Whole {
+                                            "Takes longer. You might run out of time."
+                                        } else {
+                                            "A smaller fish in a few minutes."
+                                        })
+                                        .clicked()
+                                    {
+                                        let _ =
+                                            feed.input.try_send(Cmd::Rod(RodCmd::Recast(i, bait)));
+                                    }
+                                }
+                            });
+                        }
+                    } else {
+                        ui.label(watching(n, &g));
+                        if g.phase != Phase::Pack && ui.button("Skip to the bite").clicked() {
+                            let _ = feed.input.try_send(Cmd::Rod(RodCmd::Skip));
+                        }
+                    }
+                    note(ui, &f.fishing, i);
+                });
+        });
+    if let (Some((text, color)), Some(game)) = (cue, &v.rod_game) {
+        let size = crate::cast::ground_scale(1.24, v.span, false, v.follow);
+        let (_, _, float) = tackle(feed, &g, 0., 0., size, Some(game));
+        let Some(at) = project(float.with_y(float.y.max(water.y))) else {
+            return;
+        };
+        let p = ctx
+            .layer_painter(egui::LayerId::background())
+            .with_clip_rect(screen);
+        let (t, strength) = match &game.stage {
+            Stage::Strike(s) => (s.t, s.dip()),
+            Stage::Reel(r) => (r.t, if r.running() { 1. } else { 0.35 }),
+        };
+        for offset in [0., 0.5] {
+            let k = (t * 1.1 + offset).fract();
+            let radius = 6. + k * (14. + strength * 15.);
+            p.add(egui::Shape::ellipse_stroke(
+                at,
+                egui::vec2(radius, radius * 0.48),
+                egui::Stroke::new(1.7, color.linear_multiply(1. - k)),
+            ));
+        }
+        let center = at - egui::vec2(0., 34.);
+        let galley = p.layout_no_wrap(text.into(), egui::FontId::proportional(16.), color);
+        let bounds = egui::Rect::from_center_size(center, galley.size());
+        p.rect_filled(bounds.expand2(egui::vec2(9., 4.)), 8., SKY);
+        p.galley(bounds.min, galley, color);
+    }
+}
+
+fn play(
+    ui: &mut egui::Ui,
+    feed: &Feed,
+    i: usize,
+    g: &Angling,
+    fish: Fish,
+    kept: &mut Option<Game>,
+) -> (&'static str, egui::Color32) {
     let dt = ui.input(|input| input.stable_dt).min(0.1);
-    let fresh = |stage| Game { who: i, seed: fish.seed, stage, sent: None };
-    let kept: Option<Game> = ui.data(|d| d.get_temp(id));
-    let mut game = match kept {
+    let fresh = |stage| Game {
+        who: i,
+        seed: fish.seed,
+        stage,
+        sent: None,
+    };
+    let mut game = match kept.take() {
         Some(game)
             if game.who == i
                 && game.seed == fish.seed
@@ -278,76 +420,81 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &Angling, fish: Fish) {
         _ if g.phase == Phase::Bite => fresh(Stage::Strike(Strike::new(&fish))),
         _ => fresh(Stage::Reel(Reel::new(&fish))),
     };
-    let mut result = None;
-    match &mut game.stage {
-        Stage::Strike(strike) => {
-            if game.sent.is_none() {
-                result = strike.step(dt);
-            }
-            let twitch = if strike.dip() > 0. && !strike.under() { 1.5 } else { 0. };
-            water_strip(ui, strike.dip(), 0., twitch);
-            ui.label(if strike.under() {
-                egui::RichText::new("It's under. Strike!").color(GOOD).strong()
-            } else if strike.dip() > 0. {
-                egui::RichText::new("A nibble... not yet.").color(WARN)
+    let keys = !ui.ctx().wants_keyboard_input();
+    let button = |ui: &mut egui::Ui, label| {
+        ui.add_sized(
+            [260., 32.],
+            egui::Button::new(egui::RichText::new(label).size(17.)),
+        )
+    };
+    let (result, cue) = match &mut game.stage {
+        Stage::Strike(s) => {
+            let mut outcome = s.step(dt);
+            let cue = if s.under() {
+                ("Strike!", GOOD)
+            } else if s.dip() > 0. {
+                ("Nibble…", WARN)
             } else {
-                egui::RichText::new("Something is at the bait. Wait for the float to go right under.")
-            });
-            let button = egui::Button::new(egui::RichText::new("Strike").size(18.))
-                .min_size(egui::vec2(160., 34.));
-            if ui.add_enabled(game.sent.is_none(), button).clicked() {
-                result = Some(strike.strike());
+                ("Wait…", egui::Color32::WHITE)
+            };
+            let strike = button(
+                ui,
+                if s.under() {
+                    "Strike now!   [J]"
+                } else {
+                    "Strike   [J]"
+                },
+            );
+            if strike.is_pointer_button_down_on()
+                || strike.clicked()
+                || keys && ui.input(|k| k.key_pressed(egui::Key::J))
+            {
+                outcome = Some(s.strike());
             }
+            ui.label("Wait until the float goes all the way under.");
+            (outcome, cue)
         }
-        Stage::Reel(reel) => {
-            let button = egui::Button::new(egui::RichText::new("Hold to reel").size(18.))
-                .min_size(egui::vec2(160., 34.));
-            let shake = if reel.running() { (reel.t * 40.).sin() * 3. } else { 0. };
-            water_strip(ui, 0.4, 1. - reel.line, shake);
-            ui.label(if reel.running() {
-                egui::RichText::new("It's running! Let go of the reel.").color(BAD).strong()
-            } else if reel.turning() {
-                egui::RichText::new("The rod tip nods: it is about to run.").color(WARN)
-            } else if reel.tension < SLACK {
-                egui::RichText::new("The line is slack. Reel, or it shakes the hook.").color(WARN)
+        Stage::Reel(r) => {
+            let down = button(ui, "Hold to reel   [J]").is_pointer_button_down_on()
+                || keys && ui.input(|k| k.key_down(egui::Key::J));
+            let outcome = r.step(dt, down);
+            let cue = if r.tension < SLACK {
+                ("Slack! Reel", WARN)
+            } else if r.running() {
+                ("Running! Ease off", BAD)
+            } else if r.turning() {
+                ("About to run", WARN)
+            } else if r.tension > 0.76 {
+                ("Ease off", WARN)
             } else {
-                egui::RichText::new(format!("{} on. Reel it in.", capital(&fish.words())))
-                    .color(GOOD)
-            });
-            let strain = if reel.tension > 0.8 {
+                ("Reel", GOOD)
+            };
+            let color = if r.tension > 0.8 {
                 BAD
-            } else if reel.tension > 0.6 {
+            } else if r.tension > 0.6 || r.tension < SLACK {
                 WARN
             } else {
                 GOOD
             };
-            bar(ui, "Strain", reel.tension, strain, &[SLACK, 0.8]);
-            bar(ui, "Line out", reel.line, egui::Color32::from_gray(170), &[]);
-            if reel.loosening() > 0.25 {
-                bar(ui, "Hook", 1. - reel.loosening(), WARN, &[]);
+            bar(ui, "Strain", r.tension, color, &[SLACK, 0.8]);
+            bar(ui, "Line out", r.line, egui::Color32::LIGHT_BLUE, &[]);
+            if r.loosening() > 0.25 {
+                bar(ui, "Hook", 1. - r.loosening(), WARN, &[]);
+            } else {
+                ui.label(fish.words());
             }
-            let held = ui
-                .add_enabled(game.sent.is_none(), button)
-                .is_pointer_button_down_on();
-            if game.sent.is_none() {
-                result = reel.step(dt, held);
-            }
+            (outcome, cue)
         }
-    }
+    };
     if let Some(play) = result
         && game.sent.is_none()
         && feed.input.try_send(Cmd::Rod(RodCmd::Play(i, play))).is_ok()
     {
         game.sent = Some(play);
     }
-    ui.data_mut(|d| d.insert_temp(id, game));
+    *kept = Some(game);
     ui.ctx().request_repaint();
-}
-
-fn capital(s: &str) -> String {
-    let mut c = s.chars();
-    c.next()
-        .map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+    cue
 }
 
 /// "about every 9 minutes just now: the tide is coming in and the light is low".
@@ -385,7 +532,13 @@ pub fn watching(name: &str, g: &Angling) -> String {
 }
 
 /// The fishing card on a resident's panel.
-pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
+pub fn section(
+    ui: &mut egui::Ui,
+    feed: &Feed,
+    i: usize,
+    view: &mut View,
+    watch: &mut crate::observer::Watch,
+) {
     let (d, f) = (&feed.data, &feed.view);
     let v = &f.fishing;
     let name = d.people[i].name.as_str();
@@ -432,47 +585,6 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
     let held = g.held && v.hand == Some(i);
     if held {
         ui.colored_label(WARN, format!("You have {n}'s rod."));
-        match (g.phase, g.fish) {
-            (Phase::Bite | Phase::Reel, Some(fish)) => play(ui, feed, i, &g, fish),
-            (Phase::Cast, _) => {
-                ui.label("The float is going out.");
-            }
-            (Phase::Wait, _) => {
-                ui.label(format!(
-                    "The float is on the water. {} The clock stops by itself when something bites.",
-                    water_words(&v.water)
-                ));
-                if v.skipping {
-                    ui.weak("Running on to the next bite...");
-                } else if ui.button("Skip to the bite").clicked() {
-                    let _ = feed.input.try_send(Cmd::Rod(RodCmd::Skip));
-                }
-            }
-            (Phase::Landed, Some(fish)) => {
-                ui.colored_label(
-                    GOOD,
-                    format!("On the bank: {}. {n} unhooks it for the creel.", fish.words()),
-                );
-            }
-            (Phase::Lost, _) => {
-                ui.colored_label(
-                    BAD,
-                    match g.slip {
-                        Some(Slip::Early) => {
-                            "Too soon: that was only a nibble, and the bait came away from it."
-                        }
-                        Some(Slip::Late) | None => "Too late: it took the bait and went.",
-                        Some(Slip::Snapped) => {
-                            "The line parted. The fish has the hook now, and a new one must be tied on."
-                        }
-                        Some(Slip::Slack) => "The line went slack and it shook the hook.",
-                    },
-                );
-            }
-            _ => {
-                ui.label(watching(name, &g));
-            }
-        }
         if ui.button(format!("Give the rod back to {n}")).clicked() {
             let _ = feed.input.try_send(Cmd::Rod(RodCmd::Drop(i)));
         }
@@ -481,6 +593,15 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         ui.weak(water_words(&v.water));
         if g.phase != Phase::Pack {
             if ui.button(format!("Take {n}'s rod")).clicked() {
+                crate::navigation::go(
+                    view,
+                    feed,
+                    watch,
+                    crate::navigation::Destination::Follow(i, None),
+                    crate::navigation::Source::WatchActivity,
+                );
+                view.inspect = false;
+                view.join = true;
                 let _ = feed.input.try_send(Cmd::Rod(RodCmd::Take(i)));
             }
             ui.weak(format!(
@@ -531,7 +652,11 @@ fn log_lines(ui: &mut egui::Ui, n: &str, v: &crate::bridge::FishingView) {
         k => format!("{n} has landed {k} fish in {outings}."),
     };
     if let Some((best, at)) = log.best {
-        s.push_str(&format!(" Best: {}, on day {}.", best.words(), at / 1440 + 1));
+        s.push_str(&format!(
+            " Best: {}, on day {}.",
+            best.words(),
+            at / 1440 + 1
+        ));
     }
     if let Some((away, at)) = log.away {
         s.push_str(&format!(
@@ -546,9 +671,12 @@ fn log_lines(ui: &mut egui::Ui, n: &str, v: &crate::bridge::FishingView) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Rod,
+    Tip,
     Line,
     Float,
+    Cap,
     Catch,
+    Tail,
     Lantern,
 }
 
@@ -597,9 +725,12 @@ pub fn build(
     for stand in 0..STANDS {
         for (part, mesh, material) in [
             (Part::Rod, &stick, &cane),
+            (Part::Tip, &stick, &cane),
+            (Part::Cap, &ball, &gut),
             (Part::Line, &stick, &gut),
             (Part::Float, &ball, &cork),
             (Part::Catch, &ball, &scales),
+            (Part::Tail, &ball, &cane),
             (Part::Lantern, &ball, &flame),
         ] {
             let mut e = commands.spawn((
@@ -648,14 +779,33 @@ pub fn stand_point(feed: &Feed, g: &Angling) -> Vec3 {
 /// Where everything of one angler's tackle is at this instant: the hand,
 /// the rod tip, the float, and how far under the float is.
 /// `size` is how large the figures are drawn at this zoom.
-fn tackle(feed: &Feed, g: &Angling, t: f32, now: f32, size: f32) -> (Vec3, Vec3, Vec3) {
+fn tackle(
+    feed: &Feed,
+    g: &Angling,
+    t: f32,
+    now: f32,
+    size: f32,
+    game: Option<&Game>,
+) -> (Vec3, Vec3, Vec3) {
     let foot = stand_point(feed, g);
     let level = water::surface_height(feed.view.minute);
     let out = world(g.spot.float).with_y(level);
     let flat = (out - foot).with_y(0.).normalize_or_zero();
     let hand = foot + (Vec3::Y * 1.05 + flat * 0.32) * size;
     // The rod's lean above the water, in radians.
+    let stage = game
+        .filter(|game| g.held && g.fish.is_some_and(|f| f.seed == game.seed))
+        .map(|game| &game.stage);
     let lean = match g.phase {
+        Phase::Bite if let Some(Stage::Strike(s)) = stage => 0.72 - s.dip() * 0.18,
+        Phase::Reel if let Some(Stage::Reel(r)) = stage => {
+            let nod = if r.turning() || r.running() {
+                0.12
+            } else {
+                0.025
+            };
+            1.23 - r.tension * 0.65 + (r.t * 21.).sin() * nod
+        }
         // Back over the shoulder, then forward.
         Phase::Cast => 2.2 - 1.5 * crate::style::fade(0.15, 0.6, t),
         Phase::Bite => 0.62 + (now * 9.).sin() * 0.05,
@@ -673,12 +823,25 @@ fn tackle(feed: &Feed, g: &Angling, t: f32, now: f32, size: f32) -> (Vec3, Vec3,
             tip.lerp(out, fly) + Vec3::Y * (fly * (1. - fly) * 9.)
         }
         Phase::Wait => out + Vec3::Y * bob,
+        Phase::Bite if let Some(Stage::Strike(s)) = stage => {
+            out + Vec3::Y * (0.11 + bob - s.dip() * 0.56)
+        }
+        Phase::Reel if let Some(Stage::Reel(r)) = stage => {
+            let side =
+                flat.cross(Vec3::Y) * (r.t * 2.8).sin() * if r.running() { 1.8 } else { 0.45 };
+            let line = r.line.clamp(0., 1.);
+            let lift = crate::style::fade(0.78, 1., 1. - line);
+            near.with_y(level).lerp(out + side, line)
+                + Vec3::Y * (bob + 0.07 + lift * (near.y - level + 0.6))
+        }
         Phase::Bite => out - Vec3::Y * (0.1 + 0.08 * (now * 11.).sin().abs()),
         Phase::Reel => {
             let side = flat.cross(Vec3::Y) * ((now * 3.1).sin() * 1.6 * (1. - t));
             out.lerp(near.with_y(level), t) + side - Vec3::Y * 0.06
         }
-        Phase::Landed | Phase::Lost | Phase::Rig | Phase::Pack => hand + (flat * 0.25 - Vec3::Y * 0.35) * size,
+        Phase::Landed | Phase::Lost | Phase::Rig | Phase::Pack => {
+            hand + (flat * 0.25 - Vec3::Y * 0.35) * size
+        }
     };
     (hand, tip, float)
 }
@@ -705,33 +868,79 @@ pub fn update(
             *visibility = Visibility::Hidden;
             continue;
         };
-        let (hand, tip, float) = tackle(&feed, g, t, now, size);
+        let (hand, tip, float) = tackle(&feed, g, t, now, size, view.rod_game.as_ref());
         let grip = hand - (tip - hand).normalize_or_zero() * 0.35 * size;
+        let reel = view.rod_game.as_ref().and_then(|game| match &game.stage {
+            Stage::Reel(r) if g.held && g.phase == Phase::Reel => Some(r),
+            _ => None,
+        });
         let shown = match piece.part {
-            Part::Rod => {
-                *transform = span(grip, tip, 0.016 * size);
+            Part::Rod | Part::Tip => {
+                // The flexible upper section bows toward the water under load.
+                let bend = reel.map_or(0., |r| 0.36 * r.tension);
+                let joint = grip.lerp(tip, 0.59) + (Vec3::Y - Vec3::Z) * bend * size;
+                *transform = if piece.part == Part::Rod {
+                    span(grip, joint, 0.022 * size)
+                } else {
+                    span(joint, tip, 0.014 * size)
+                };
                 true
             }
+            Part::Cap => {
+                *transform = Transform::from_translation(float + Vec3::Y * 0.105 * size)
+                    .with_scale(Vec3::new(0.06, 0.081, 0.06) * size);
+                !matches!(g.phase, Phase::Landed)
+            }
             Part::Line => {
-                *transform = span(tip, float, 0.006 * size);
+                *transform = span(tip, float, if g.held { 0.014 } else { 0.006 } * size);
                 true
             }
             Part::Float => {
-                *transform = Transform::from_translation(float).with_scale(Vec3::splat(0.075 * size));
+                *transform = Transform::from_translation(float)
+                    .with_scale(Vec3::new(0.085, 0.16, 0.085) * size);
                 !matches!(g.phase, Phase::Landed)
             }
-            Part::Catch => {
+            Part::Catch | Part::Tail => {
                 let grams = g.fish.map_or(500, |fish| fish.grams) as f32;
-                let long = (0.16 + (grams / 7000.).sqrt() * 0.45) * size;
-                *transform = Transform::from_translation(float - Vec3::Y * long * 0.6)
-                    .with_scale(Vec3::new(long * 0.22, long * 0.5, long * 0.12));
-                g.phase == Phase::Landed
+                let long = (0.24 + (grams / 7000.).sqrt() * 0.55) * size;
+                let flick = (now * 14.).sin();
+                let (head, turn, shown) = if let Some(r) = reel {
+                    // Break the surface in an arc on each run, then dive back.
+                    let jump = r
+                        .runs
+                        .iter()
+                        .find(|&&(a, b)| (a..b).contains(&r.t))
+                        .map(|&(a, b)| (r.t - a) / (b - a));
+                    let k = jump.unwrap_or(0.);
+                    let height = 4. * k * (1. - k) * long * 1.55 - 0.2;
+                    (
+                        float + Vec3::Y * height,
+                        Quat::from_rotation_x(-0.7 - k * 1.8) * Quat::from_rotation_z(flick * 0.3),
+                        jump.is_some(),
+                    )
+                } else {
+                    (
+                        float,
+                        Quat::from_rotation_y(now * 2.) * Quat::from_rotation_z(flick * 0.42),
+                        g.phase == Phase::Landed,
+                    )
+                };
+                let (depth, shape) = if piece.part == Part::Catch {
+                    (0.48, Vec3::new(0.18, 0.48, 0.11))
+                } else {
+                    (0.97, Vec3::new(0.23, 0.14, 0.045))
+                };
+                *transform = Transform::from_translation(head - turn * Vec3::Y * long * depth)
+                    .with_rotation(turn)
+                    .with_scale(shape * long);
+                shown
             }
             Part::Lantern => {
                 let foot = stand_point(&feed, g);
                 let side = (float - foot).with_y(0.).normalize_or_zero().cross(Vec3::Y);
-                *transform = Transform::from_translation(foot + (side * 0.7 + Vec3::Y * 0.22) * size)
-                    .with_scale(Vec3::splat(0.07 * size));
+                *transform =
+                    Transform::from_translation(foot + (side * 0.7 + Vec3::Y * 0.22) * size)
+                        .with_scale(Vec3::splat(0.07 * size));
                 f.fishing.lantern
             }
         };
@@ -749,7 +958,106 @@ mod tests {
     use sim_core::angling::Kind;
 
     fn fish(fight: u8, seed: u64) -> Fish {
-        Fish { kind: Kind::Cod, grams: 2000, fight, seed }
+        Fish {
+            kind: Kind::Cod,
+            grams: 2000,
+            fight,
+            seed,
+        }
+    }
+
+    #[test]
+    fn shore_buttons_miss_recast_and_release() {
+        use egui::{Event, PointerButton, Pos2, Shape};
+        use std::time::{Duration, Instant};
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let who = loop {
+            let minute = sim.state().clock.now;
+            assert!(minute < 8 * 1440);
+            sim.advance(minute + 1);
+            if let Some(&i) = sim.anglers().first()
+                && sim.get(i).angling.is_some_and(|g| {
+                    g.phase == Phase::Wait && g.casts == 1 && g.until > minute + 45
+                })
+            {
+                break i;
+            }
+        };
+        let minute = sim.state().clock.now;
+        let mut feed = Feed::from_sim(42, sim, minute);
+        feed.input.send(Cmd::Select(who)).unwrap();
+        feed.input.send(Cmd::Rod(RodCmd::Take(who))).unwrap();
+        feed.input.send(Cmd::Rod(RodCmd::Skip)).unwrap();
+        let ctx = egui::Context::default();
+        let mut view = View::default();
+        let mut render = |feed: &Feed, events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        Pos2::ZERO,
+                        egui::vec2(1024., 768.),
+                    )),
+                    ..default()
+                },
+                |ctx| bank(ctx, &mut view, feed, |_| Some(egui::pos2(512., 370.))),
+            )
+            .shapes
+        };
+        for (phase, cast, label) in [
+            (Phase::Bite, 1, "Strike   [J]"),
+            (Phase::Lost, 1, "Scrap"),
+            (Phase::Bite, 2, "Give back"),
+        ] {
+            let start = Instant::now();
+            loop {
+                feed.refresh();
+                if feed.view.poses[who]
+                    .angling
+                    .is_some_and(|g| g.held && g.phase == phase && g.casts == cast)
+                {
+                    break;
+                }
+                assert!(
+                    start.elapsed() < Duration::from_secs(5),
+                    "waiting for {label}"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(feed.view.speed, 0);
+            render(&feed, vec![]);
+            let pos = render(&feed, vec![])
+                .into_iter()
+                .find_map(|s| match s.shape {
+                    Shape::Text(t) if t.galley.text().starts_with(label) => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {label}"));
+            for pressed in [true, false] {
+                render(
+                    &feed,
+                    vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            pressed,
+                            button: PointerButton::Primary,
+                            modifiers: default(),
+                        },
+                    ],
+                );
+            }
+        }
+        for _ in 0..400 {
+            feed.refresh();
+            if feed.view.fishing.hand.is_none() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("rod still held");
     }
 
     #[test]
@@ -792,7 +1100,11 @@ mod tests {
                     lag = 0.;
                 }
             }
-            let reeling = if seen { r.tension < 0.25 } else { r.tension < 0.7 };
+            let reeling = if seen {
+                r.tension < 0.25
+            } else {
+                r.tension < 0.7
+            };
             if let Some(end) = r.step(1. / 60., reeling) {
                 return (end, r.t);
             }

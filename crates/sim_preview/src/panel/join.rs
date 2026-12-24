@@ -59,6 +59,7 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
     match pursuit {
         Pursuit::Fishing => {
             let _ = feed.input.try_send(Cmd::Rod(RodCmd::Take(who)));
+            let _ = feed.input.try_send(Cmd::Rod(RodCmd::Skip));
         }
         Pursuit::Range => {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Take(who)));
@@ -126,7 +127,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             if f.table_hand.is_some() {
                 board(ui, v, feed, i);
             } else if f.fishing.hand.is_some() {
-                crate::rod::section(ui, feed, i);
+                crate::rod::section(ui, feed, i, v, watch);
             } else if f.range.hand.is_some() {
                 crate::throwing::section(ui, feed, i);
             } else if f.stove.hand.is_some() {

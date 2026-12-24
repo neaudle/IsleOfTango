@@ -10,7 +10,7 @@ When people overlap, right-click to choose a name or follow someone. The list ho
 
 ### Join in
 
-Open **Join in** from the top bar, side panel or quick menu. Pick someone fishing, cooking, playing dice or practising at the range to take a turn right in the side panel. You can also play or watch tic-tac-toe, watch a field game or follow a run. Closing the panel or changing tabs hands control back.
+Open **Join in** from the top bar, side panel or quick menu. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch a field game or follow a run. Closing the panel or changing tabs hands control back.
 
 If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 
@@ -38,4 +38,10 @@ Two residents of the Reach take turns at the boards on the hill path: three thro
 
 ### Fishing
 
-Residents of the Reach fish from the shore beside the harbor with a rod, mostly in the evening by lantern and on days off. News lists who is on the bank under "Coming up". Select an angler to see the Fishing card on their panel: "Take the rod" puts the strike and the reeling in your hands (the clock stops by itself when the float goes under; "Skip to the bite" runs on to that moment), and "Give the rod back" returns it. Whatever is landed goes into that resident's creel and up to the Cafe kitchen like any catch. Selecting a Reach resident who is free also offers "Put the thought of fishing in their head".
+Choose **Fishing from the shore** in **Join in** to follow an angler at Reach Harbor and run to the next bite. To watch at your own pace, select an angler and take the rod whenever you like. You can also suggest fishing to a free resident of the Reach.
+
+Watch the float. A twitch is just a nibble. When the float disappears, press **J** or **Strike**. Hold **J** or the reel button to bring the fish in. Ease off when the rod nods ahead of a run. Too much strain snaps the line, and too much slack lets the hook shake loose.
+
+The clock holds after each catch or miss. Cast again with a **scrap** for a quick bite or **whole bait** for a better chance at a big fish. A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
+
+**Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.
