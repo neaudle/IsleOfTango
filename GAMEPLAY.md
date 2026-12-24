@@ -8,6 +8,12 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 Hover over a resident to see what they’re doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows family, plans, belongings and pastimes. **Details** has the longer report, including needs, relationships and recent events. Pin someone to your watchlist to find them again later.
 
+### Watching a whisper
+
+In **Now**, tick **Follow and pause at each turn** before choosing a suggestion. The camera moves in for the first reaction. If the resident takes the idea to heart, choose **Watch what happens**. The whole island runs quickly while they’re busy, then slows for the walk. **Skip walk** speeds up the rest of the trip. Time pauses at each development, even if the person they wanted to see just left.
+
+Step through the conversation over the speakers’ heads with **Next line** and **Previous**, then choose **See outcome**. **Hear it again** repeats the words with time still paused. **Close** or **Stop here** leaves the island paused. You can pick up a pending suggestion from that resident’s **Now** page or choose a normal speed to carry on.
+
 ### Looking inside
 
 Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. The View menu lets you switch floors or close the cutaway.

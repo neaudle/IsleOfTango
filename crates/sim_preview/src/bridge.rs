@@ -72,6 +72,32 @@ impl ActivityWatch {
     }
 }
 
+/// A suggestion can sit for hours before a resident is free. Once the
+/// actual errand begins, let the player see the approach. Each new entry
+/// holds the scene, even if it is just a refusal or a missed connection.
+#[derive(Clone, Copy)]
+struct WhisperWatch {
+    serial: u32,
+    seen: usize,
+    skip_walk: bool,
+}
+
+impl WhisperWatch {
+    fn speed(self, sim: &Sim) -> u32 {
+        let Self { serial, seen, skip_walk } = self;
+        let Some(t) = sim.whispers().iter().find(|t| t.serial == serial) else {
+            return 0;
+        };
+        if !t.open || t.steps.len() != seen {
+            0
+        } else if !skip_walk && sim.get(t.who).plan.as_ref().is_some_and(|p| p.is_whisper()) {
+            100
+        } else {
+            3000
+        }
+    }
+}
+
 pub enum Cmd {
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
@@ -80,7 +106,11 @@ pub enum Cmd {
     Step,
     DispatchGangway(u64),
     /// Whisper to a resident a thought of another (`sim_core::whisper`).
-    Whisper(Id, sim_core::whisper::Nudge, Id),
+    Whisper(Id, sim_core::whisper::Nudge, Id, bool),
+    /// Only run past steps the player has actually seen.
+    NextWhisper(u32, usize),
+    EndWhisper(u32),
+    SkipWalk(u32),
     /// Something the observer does with a rod (`sim_core::angling`).
     Rod(RodCmd),
     /// Something the observer does at the target range
@@ -459,6 +489,7 @@ impl ColdStore {
 /// of every whisper the island still remembers.
 #[derive(Default)]
 pub struct WhisperView {
+    pub(crate) watching: Option<u32>,
     pub(crate) choices: Vec<sim_core::whisper::Choice>,
     /// Why the selected resident cannot be whispered to just now.
     pub(crate) block: Option<String>,
@@ -2158,6 +2189,7 @@ impl Frame {
                 }
             },
             whisper: WhisperView {
+                watching: None,
                 choices: s.whisper_choices(selected),
                 block: s.whisper_block(selected),
                 told: s.whispers().iter().cloned().collect(),
@@ -2429,6 +2461,7 @@ impl Feed {
             let mut resume_speed = initial_speed;
             let mut stop_at = None;
             let mut activity_watch = None;
+            let mut story: Option<WhisperWatch> = None;
             let mut fraction = 0.;
             let mut last = Instant::now();
             let mut published = last;
@@ -2458,6 +2491,14 @@ impl Feed {
                                 Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::Step | Cmd::WatchActivity(_)
                             ) {
                                 seek = None;
+                            }
+                            if story.is_some() && !matches!(c, Cmd::NextWhisper(..)
+                                | Cmd::EndWhisper(_) | Cmd::SkipWalk(_)
+                                | Cmd::Life(_) | Cmd::Steady(_) | Cmd::DispatchGangway(_))
+                                && !matches!(c, Cmd::Select(i) if i == selected)
+                            {
+                                story = None;
+                                speed = 0;
                             }
                             // A café turn holds the clock, including the final board.
                             // Leaving returns both seats to ordinary island time.
@@ -2511,9 +2552,48 @@ impl Feed {
                                         .err()
                                         .map(|reason| (incident, reason));
                                 }
-                                Cmd::Whisper(who, nudge, peer) => {
-                                    whisper_note =
-                                        sim.whisper(who, nudge, peer).err().map(|why| (who, why));
+                                Cmd::SkipWalk(id) => {
+                                    if let Some(w) = &mut story
+                                        && w.serial == id && speed != 0
+                                    {
+                                        w.skip_walk = true;
+                                        speed = w.speed(&sim);
+                                    }
+                                }
+                                Cmd::EndWhisper(id) => {
+                                    if story.is_some_and(|w| w.serial == id) {
+                                        story = None;
+                                        speed = 0;
+                                    }
+                                }
+                                Cmd::Whisper(..) | Cmd::NextWhisper(..) => {
+                                    let free = table_hand.is_none() && sim.rod_hand().is_none()
+                                        && sim.range_hand().is_none() && sim.stove_hand().is_none()
+                                        && sim.cup_hand().is_none();
+                                    let (serial, seen) = match c {
+                                        Cmd::Whisper(who, nudge, peer, watch) => {
+                                            whisper_note = sim.whisper(who, nudge, peer)
+                                                .err().map(|why| (who, why));
+                                            if !watch || whisper_note.is_some() { continue; }
+                                            (sim.whispers().back().unwrap().serial, 0)
+                                        }
+                                        Cmd::NextWhisper(id, seen) => (id, seen),
+                                        _ => unreachable!(),
+                                    };
+                                    if free && let Some(t) = sim.whispers().iter()
+                                        .find(|t| t.serial == serial)
+                                    {
+                                        selected = t.who;
+                                        seek = None;
+                                        activity_watch = None;
+                                        stop_at = None;
+                                        let w = WhisperWatch { serial, seen, skip_walk: false };
+                                        story = Some(w);
+                                        steps = 0;
+                                        fraction = 0.;
+                                        last = Instant::now();
+                                        speed = w.speed(&sim);
+                                    }
                                 }
                                 Cmd::Rod(rod) => {
                                     rod_note = None;
@@ -2825,6 +2905,8 @@ impl Feed {
                     fraction = fraction.fract()
                 }
                 last = now;
+                // A slow render or a stalled worker must never skip an arrival.
+                if story.is_some() { steps = steps.min(1); }
                 if steps > 0 {
                     let start = Instant::now();
                     sim.advance(sim.state().clock.now + steps);
@@ -2832,6 +2914,14 @@ impl Feed {
                     cost = took.as_secs_f64() * 1e6 / steps as f64;
                     recorder.record(|t| t.advance.push((took.as_secs_f32() * 1e3, steps as u32)));
                     tales.absorb(&sim);
+                    if let Some(w) = story {
+                        let pace = w.speed(&sim);
+                        if pace != speed {
+                            dirty = true;
+                            fraction = 0.;
+                            speed = pace;
+                        }
+                    }
                 }
                 // A fish on the observer's rod stops the clock once, so the
                 // strike and the reeling are played in the observer's own
@@ -2946,6 +3036,7 @@ impl Feed {
                     f.cups.note = cups_note.clone();
                     f.cups.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.stove.skipping = rod_prev.is_some() && speed == u32::MAX;
+                    f.whisper.watching = story.map(|w| w.serial);
                     f.table_hand = table_hand;
                     f.seek = seek;
                     f.found = found;
@@ -3063,6 +3154,44 @@ mod playback_tests {
                 "stuck at minute {} at speed {}", frame.minute, frame.speed);
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn a_whisper_walk_can_be_skipped_without_skipping_the_arrival() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.advance(600);
+        let who = 23;
+        let c = sim.whisper_choices(who).remove(0);
+        assert!(sim.whisper(who, c.nudge, c.peer).unwrap());
+        let t = &sim.whispers()[0];
+        let watch = WhisperWatch { serial: t.serial, seen: t.steps.len(), skip_walk: false };
+        let fast = WhisperWatch { skip_walk: true, ..watch };
+        let mut walked = false;
+        while watch.speed(&sim) != 0 {
+            assert!(sim.state().clock.now < 1000);
+            walked |= watch.speed(&sim) == 100;
+            assert_eq!(fast.speed(&sim), 3000);
+            sim.advance(sim.state().clock.now + 1);
+        }
+        assert!(walked);
+        assert_eq!(fast.speed(&sim), 0);
+        assert_eq!(sim.whispers()[0].steps[watch.seen].0, sim.state().clock.now);
+    }
+
+    #[test]
+    fn a_refused_whisper_holds_even_on_a_stale_continue() {
+        let feed = Feed::at(42, 600);
+        feed.input.send(Cmd::Whisper(3, sim_core::whisper::Nudge::Visit, 2, true)).unwrap();
+        let paused = wait_for(&feed, |f| f.whisper.watching.is_some());
+        let t = &paused.whisper.told[0];
+        assert!(!t.heeded && !t.open);
+        feed.input.send(Cmd::NextWhisper(t.serial, t.steps.len())).unwrap();
+        let held = wait_for(&feed, |f| f.created > paused.created);
+        assert_eq!((held.minute, held.speed), (600, 0));
+        feed.input.send(Cmd::Rate(50)).unwrap();
+        feed.input.send(Cmd::EndWhisper(t.serial)).unwrap();
+        let resumed = wait_for(&feed, |f| f.whisper.watching.is_none());
+        assert_eq!(resumed.speed, 50);
     }
 
     #[test]

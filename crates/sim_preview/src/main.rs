@@ -150,6 +150,8 @@ struct View {
     join: bool,
     /// The last search result the camera has already gone to.
     found_seen: u64,
+    watch_whispers: bool,
+    whisper_scene: Option<u32>,
     /// The quick menu's Quit was pressed.
     quit: bool,
 }
@@ -211,6 +213,8 @@ impl Default for View {
             menu: None,
             join: false,
             found_seen: 0,
+            watch_whispers: false,
+            whisper_scene: None,
             quit: false,
         }
     }

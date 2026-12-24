@@ -6,6 +6,7 @@ pub(crate) mod observations;
 mod reading;
 mod run_until;
 mod toolbar;
+mod whispered;
 
 use super::*;
 use egui::{Color32 as C, FontId, Pos2, RichText, pos2};
@@ -1196,6 +1197,11 @@ fn conversation_cues(
         return None;
     }
     let frame = &feed.view;
+    // The player is stepping through these lines in the scene.
+    if frame.whisper.watching.is_some_and(|id| frame.whisper.told.iter()
+        .any(|t| t.serial == id && !t.said.is_empty())) {
+        return None;
+    }
     let priority = if view.follow {
         Some(view.selected)
     } else if view.inspect {
@@ -1656,6 +1662,8 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
     let name = d.people[i].name.as_str();
     let first = name.split(' ').next().unwrap_or(name);
     ui.strong(format!("Whisper to {first}"));
+    let free = f.fishing.hand.is_none() && f.range.hand.is_none()
+        && f.stove.hand.is_none() && f.cups.hand.is_none() && f.table_hand.is_none();
     if let Some(block) = &w.block {
         ui.weak(block);
     } else if w.choices.is_empty() {
@@ -1666,9 +1674,13 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
         ui.weak(format!(
             "Put a thought of someone in {first}'s head. {first} may act on it, or let it go."
         ));
+        if free {
+            ui.checkbox(&mut v.watch_whispers, "Follow and pause at each turn")
+                .on_hover_text("See the first reaction, then skip waiting and stop whenever something happens.");
+        }
         for c in &w.choices {
             if ui.button(&c.label).on_hover_text(&c.hint).clicked() {
-                let _ = feed.input.try_send(Cmd::Whisper(i, c.nudge, c.peer));
+                let _ = feed.input.try_send(Cmd::Whisper(i, c.nudge, c.peer, free && v.watch_whispers));
             }
         }
     }
@@ -1698,6 +1710,11 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
         observer::news::show_words(ui, d, &t.said);
         if t.open {
             ui.weak(format!("{first} is still carrying the thought."));
+            if free && ui.button("Watch what happens").on_hover_text(
+                "Follow through the wait and pause at the next development."
+            ).clicked() {
+                let _ = feed.input.try_send(Cmd::NextWhisper(t.serial, t.steps.len()));
+            }
         }
     }
     // Someone who came looking for this resident because of a whisper.
@@ -2296,10 +2313,12 @@ pub fn panel(
         );
     }
     join::found(v, &feed, &mut watch);
+    whispered::follow(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
-    if !flight.active() {
+    if !flight.active() && feed.view.whisper.watching.is_none() {
         join::invitation(ctx, v, &feed, &mut watch, project);
     }
+    whispered::scene(ctx, v, &feed, project, flight.active());
     crate::rod::bank(ctx, v, &feed, project);
     join::menu(ctx, v, &feed, &mut flight);
     let d = &feed.data;
