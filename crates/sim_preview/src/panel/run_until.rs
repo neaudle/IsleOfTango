@@ -15,7 +15,16 @@ fn when(now: u64, target: u64) -> String {
     format!("{day} {}", time_of_day(target))
 }
 
-pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed) {
+fn activity(act: sim_core::Act) -> &'static str {
+    match act {
+        sim_core::Act::Travel => "Travelling",
+        sim_core::Act::Fetch => "Fetching",
+        sim_core::Act::Supply => "Delivering supplies",
+        _ => why::act_word(act),
+    }
+}
+
+pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut observer::Watch) {
     let now = feed.view.minute;
     if let Some(target) = feed.view.stop_at {
         ui.colored_label(
@@ -25,8 +34,60 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed) {
         .on_hover_text("Pause or choose a speed to cancel");
         return;
     }
+    if let Some(goal) = feed.view.activity_watch {
+        let i = goal.resident;
+        let person = &feed.data.people[i];
+        let from = activity(goal.from);
+        let current = feed.view.poses[i].act;
+        let running = feed.view.speed != 0;
+        let status = if running {
+            format!(
+                "{from} · up to {} min left",
+                goal.deadline.saturating_sub(now)
+            )
+        } else if !person.is_active() {
+            "No longer active".to_owned()
+        } else if current != goal.from {
+            format!("{from} → {}", activity(current))
+        } else {
+            format!("{from} · one day reached")
+        };
+        if person.is_active() {
+            if ui
+                .link(&person.name)
+                .on_hover_text("Follow this resident")
+                .clicked()
+            {
+                navigation::go(
+                    v,
+                    feed,
+                    watch,
+                    navigation::Destination::Follow(i, None),
+                    navigation::Source::WatchActivity,
+                );
+            }
+        } else {
+            ui.label(&person.name);
+        }
+        ui.colored_label(if running { GOLD } else { MINT }, status);
+        if running {
+            return;
+        }
+    }
     ui.menu_button("Run until", |ui| {
         ui.label("Run at Max and pause automatically");
+        let i = v.selected;
+        if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
+            let from = feed.view.poses[i].act;
+            let goal = ActivityWatch { resident: i, from, deadline: now + DAY };
+            if ui.button(format!("{} · Next activity", person.name))
+                .on_hover_text(format!("{} now. Pause at the next change of activity category or after one day, even if you select someone else.", activity(from)))
+                .clicked() && feed.input.try_send(Cmd::WatchActivity(goal)).is_ok()
+            {
+                ui.close();
+            }
+            ui.separator();
+        }
         let start = |ui: &mut egui::Ui, target| {
             if feed.input.try_send(Cmd::RunUntil(target)).is_ok() {
                 ui.close();

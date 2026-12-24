@@ -39,7 +39,7 @@ fn pause_button(ui: &mut egui::Ui, feed: &Feed) {
     if ui
         .button(if active { "Pause" } else { "Resume" })
         .on_hover_text(if active {
-            "Pause the island and cancel any timed run (Space)".to_owned()
+            "Pause the island and cancel any automatic run (Space)".to_owned()
         } else {
             format!("Resume at {} (Space)", rate_text(feed.view.resume_speed))
         })
@@ -129,7 +129,7 @@ pub(super) fn watch_bar(
         play_stories(ui, v, feed, watch);
         pause_button(ui, feed);
         speed_menu(ui, feed);
-        run_until::menu(ui, feed);
+        run_until::menu(ui, feed, v, watch);
         ui.weak("?")
             .on_hover_text(RichText::new(shortcut_help()).monospace());
         group(ui, "FIND");
@@ -207,7 +207,7 @@ pub(super) fn inspect_bar(
         play_stories(ui, v, feed, watch);
         pause_button(ui, feed);
         speed_menu(ui, feed);
-        run_until::menu(ui, feed);
+        run_until::menu(ui, feed, v, watch);
         ui.weak("?")
             .on_hover_text(RichText::new(shortcut_help()).monospace());
     });

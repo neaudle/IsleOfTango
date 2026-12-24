@@ -17,10 +17,28 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Keep the displayed activity and resident fixed even if the camera moves.
+/// A completed watch stays on the paused frame until playback resumes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActivityWatch {
+    pub resident: Id,
+    pub from: Act,
+    pub deadline: u64,
+}
+
+impl ActivityWatch {
+    fn finished(self, sim: &Sim) -> bool {
+        sim.state().clock.now >= self.deadline
+            || sim.state().data.people.get(self.resident).is_none_or(|p| !p.is_active())
+            || sim.get(self.resident).act != self.from
+    }
+}
+
 pub enum Cmd {
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
     RunUntil(u64),
+    WatchActivity(ActivityWatch),
     Step,
     DispatchGangway(u64),
     Select(Id),
@@ -297,6 +315,7 @@ pub struct Frame {
     pub speed: u32,
     pub resume_speed: u32,
     pub stop_at: Option<u64>,
+    pub activity_watch: Option<ActivityWatch>,
     pub achieved: f64,
     pub cost: f64,
     pub decisions: u64,
@@ -1523,6 +1542,7 @@ impl Frame {
             speed: 0,
             resume_speed: 10,
             stop_at: None,
+            activity_watch: None,
             achieved: 0.,
             cost: 0.,
             decisions: s.state().stats.decisions,
@@ -1973,6 +1993,7 @@ impl Feed {
             let mut speed = 0;
             let mut resume_speed = initial_speed;
             let mut stop_at = None;
+            let mut activity_watch = None;
             let mut fraction = 0.;
             let mut last = Instant::now();
             let mut published = last;
@@ -1988,13 +2009,21 @@ impl Feed {
                     match rx.try_recv() {
                         Ok(c) => {
                             dirty = true;
-                            if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_)) {
+                            if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::WatchActivity(_)) {
                                 sample = Instant::now();
                                 base = sim.state().clock.now as f64 + fraction;
                                 achieved = 0.;
                                 last = sample;
                             }
+                            if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::Step) {
+                                activity_watch = None;
+                            }
                             match c {
+                                Cmd::WatchActivity(watch) => {
+                                    activity_watch = Some(watch);
+                                    stop_at = None;
+                                    speed = u32::MAX;
+                                }
                                 Cmd::RunUntil(target) => {
                                     stop_at = Some(target);
                                     speed = u32::MAX;
@@ -2028,16 +2057,14 @@ impl Feed {
                 }
                 let now = Instant::now();
                 if speed == u32::MAX {
-                    steps += 60;
-                    // The displayed frame can lag the worker. A target already
-                    // passed means stop now, never wrap to the following day.
-                    if let Some(target) = stop_at {
-                        let left = target.saturating_sub(sim.state().clock.now);
-                        if left <= steps {
-                            steps = left;
-                            speed = 0;
-                            stop_at = None;
-                            dirty = true;
+                    // The worker may already have left the displayed activity.
+                    // Check before advancing, then after each simulated minute.
+                    if let Some(watch) = activity_watch {
+                        steps = u64::from(!watch.finished(&sim));
+                    } else {
+                        steps += 60;
+                        if let Some(target) = stop_at {
+                            steps = steps.min(target.saturating_sub(sim.state().clock.now));
                         }
                     }
                     fraction = 0.
@@ -2054,6 +2081,14 @@ impl Feed {
                     cost = took.as_secs_f64() * 1e6 / steps as f64;
                     recorder.record(|t| t.advance.push((took.as_secs_f32() * 1e3, steps as u32)));
                     tales.absorb(&sim);
+                }
+                if speed == u32::MAX
+                    && (stop_at.is_some_and(|target| sim.state().clock.now >= target)
+                        || activity_watch.is_some_and(|watch| watch.finished(&sim)))
+                {
+                    speed = 0;
+                    stop_at = None;
+                    dirty = true;
                 }
                 if sample.elapsed().as_secs_f64() >= 1. {
                     achieved = (sim.state().clock.now as f64 + fraction - base) * 60.
@@ -2072,6 +2107,7 @@ impl Feed {
                     f.speed = speed;
                     f.resume_speed = resume_speed;
                     f.stop_at = stop_at;
+                    f.activity_watch = activity_watch;
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };
                     f.cost = cost;
@@ -2181,6 +2217,52 @@ mod playback_tests {
                 "stuck at minute {} at speed {}", frame.minute, frame.speed);
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn activity_watch_stops_on_first_change_and_keeps_its_subject() {
+        let mut reference = Sim::new(1, VILLAGE);
+        reference.advance(1);
+        let from = reference.get(0).act;
+        let watch = ActivityWatch { resident: 0, from, deadline: 1440 };
+        for minute in 2..=watch.deadline {
+            reference.advance(minute);
+            if reference.get(0).act != from {
+                break;
+            }
+        }
+        assert_ne!(reference.get(0).act, from);
+        assert!(reference.state().clock.now > 2);
+        let feed = Feed::at(1, 1);
+        feed.input.send(Cmd::WatchActivity(watch)).unwrap();
+        feed.input.send(Cmd::Select(1)).unwrap();
+        let paused = wait_for(&feed, |f| f.activity_watch.is_some() && f.speed == 0);
+        assert_eq!(paused.minute, reference.state().clock.now);
+        assert_eq!(paused.poses[0].act, reference.get(0).act);
+        assert_eq!(paused.activity_watch, Some(watch));
+        feed.input.send(Cmd::Step).unwrap();
+        let stepped = wait_for(&feed, |f| f.minute > paused.minute);
+        assert_eq!(stepped.minute, paused.minute + 1);
+        assert_eq!(stepped.activity_watch, None);
+    }
+
+    #[test]
+    fn activity_watch_handles_stale_frames_and_deadlines() {
+        let feed = Feed::at(1, 1);
+        let from = feed.view.poses[0].act;
+        let stale = ActivityWatch {
+            resident: 0,
+            from: if from == Act::Eat { Act::Rest } else { Act::Eat },
+            deadline: 1440,
+        };
+        feed.input.send(Cmd::WatchActivity(stale)).unwrap();
+        let paused = wait_for(&feed, |f| f.activity_watch == Some(stale));
+        assert_eq!((paused.minute, paused.speed), (1, 0));
+        let short = ActivityWatch { from, deadline: 2, ..stale };
+        feed.input.send(Cmd::WatchActivity(short)).unwrap();
+        let paused = wait_for(&feed, |f| f.activity_watch == Some(short));
+        assert_eq!((paused.minute, paused.speed), (2, 0));
+        assert_eq!(paused.poses[0].act, from);
     }
 
     #[test]
