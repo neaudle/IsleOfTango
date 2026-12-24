@@ -78,7 +78,7 @@ const ALLOWED_FLAGS: [(&str, usize); 6] = [
 
 /// Every command name, so an unknown one gets its own error rather than a
 /// parse failure.
-pub const COMMANDS: [&str; 33] = [
+pub const COMMANDS: &[&str] = &[
     "play-stories",
     "next-story",
     "stay",
@@ -1232,7 +1232,7 @@ fn run(
         }
         Command::Routines => {
             moved = false;
-            Ok(json!({"routines": catalog(), "commands": &COMMANDS[..]}))
+            Ok(json!({"routines": catalog(), "commands": COMMANDS}))
         }
         Command::Find { query } => {
             moved = false;

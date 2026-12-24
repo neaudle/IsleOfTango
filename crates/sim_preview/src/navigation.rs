@@ -475,6 +475,10 @@ mod tests {
         assert_eq!(frame(&mut flight, &mut view, &mut lens), flight_pose);
         assert!(matches!(lens, bevy::prelude::Projection::Perspective(p) if p.far == 30_000.));
         assert_eq!(feed.view.speed, speed);
+
+        assert!(embody(&mut view, &feed, &mut watch, generator));
+        view.reset_camera();
+        assert!(view.embodiment.is_none());
     }
 
     #[test]
