@@ -589,6 +589,8 @@ fn drew(name: &str) -> String {
     match name {
         "returning a favor" => "they owed a favor".into(),
         "appetite" => "they had an appetite for it".into(),
+        "family table" => "the household was sitting down together".into(),
+        "snow falling outside" => "snow was falling outside".into(),
         "temperament" => "it suited their temperament".into(),
         "history" => "the place held good memories".into(),
         "bond" => "they were fond of the company".into(),

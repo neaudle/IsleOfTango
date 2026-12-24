@@ -1831,18 +1831,13 @@ fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut 
     ui.indent(("stretch", b.time), |ui| {
         if !b.why.is_empty() {
             ui.label(
-                RichText::new(format!("Why: {}", b.why))
+                RichText::new(&b.why)
                     .italics()
                     .color(Color32::LIGHT_GRAY),
             );
         }
-        if b.legs > 0 {
-            ui.weak(format!(
-                "Walked {} stretch{}, there by {}",
-                b.legs,
-                if b.legs == 1 { "" } else { "es" },
-                hm(b.arrived)
-            ));
+        if let Some(walk) = b.walk() {
+            ui.weak(format!("{walk}, there by {}", hm(b.arrived)));
         }
         for n in &b.notes {
             ui.horizontal_wrapped(|ui| {
@@ -1994,55 +1989,10 @@ fn life(
     if let Some(note) = t.coverage(shown.index) {
         ui.label(RichText::new(note).italics().color(Color32::LIGHT_GRAY));
     }
-    if !shown.shape.is_empty() {
-        let h: Vec<String> = shown
-            .shape
-            .iter()
-            .map(|(w, m)| format!("{}h{:02} {w}", m / 60, m % 60))
-            .collect();
-        ui.label(format!(
-            "By the clock, they spent: {} (walks included).",
-            h.join(", ")
-        ));
+    if let Some(hours) = shown.hours() {
+        ui.label(hours);
     }
-    let needs: Vec<String> = shown
-        .needs
-        .iter()
-        .take(3)
-        .map(|(k, v)| format!("{k} ×{v}"))
-        .collect();
-    let choices = match shown.decisions {
-        0 => "No choices recorded".to_string(),
-        1 => "1 choice".to_string(),
-        n => format!("{n} choices"),
-    };
-    let reasons = if needs.is_empty() {
-        if shown.decisions == 0 {
-            "No decision reasons were recorded.".to_string()
-        } else {
-            "The record gives no motive for those choices.".to_string()
-        }
-    } else {
-        format!("Most often for: {}.", needs.join(", "))
-    };
-    let journeys = match shown.legs {
-        0 => "No journeys recorded".to_string(),
-        1 => "1 journey".to_string(),
-        n => format!("{n} journeys"),
-    };
-    let wages = match shown.wages {
-        0 => "No pay arrived".to_string(),
-        1 => "Pay arrived once".to_string(),
-        n => format!("Pay arrived {n} times"),
-    };
-    let setbacks = match shown.wrong {
-        0 => "No recorded setbacks".to_string(),
-        1 => "1 setback".to_string(),
-        n => format!("{n} setbacks"),
-    };
-    ui.label(format!(
-        "{choices}. {reasons} {journeys}. {wages}. {setbacks}."
-    ));
+    ui.label(shown.summary(&[]));
     ui.horizontal_wrapped(|ui| {
         ui.weak("Met:");
         if shown.met.is_empty() {
