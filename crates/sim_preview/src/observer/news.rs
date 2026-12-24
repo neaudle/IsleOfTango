@@ -456,12 +456,35 @@ fn stories_for(
     let mut rows = Vec::new();
     let mut pairs = HashSet::new();
     let mut folded = HashSet::new();
-    let mut rough_seas = HashSet::new();
     let mut boat_incidents = HashSet::new();
     let mut cookouts = HashSet::new();
     let mut storm_stages = HashSet::new();
+    let mut groups = HashSet::new();
+    let mut repaid = HashSet::new();
+    let mut errands = 0;
     for e in events {
         if hidden(e) || folded.contains(&e.id) {
+            continue;
+        }
+        // One row tells a whole group: everyone kept ashore by the same sea,
+        // everyone who woke with the same cold, each step of one delivery.
+        if let Some(key) = group_key(e)
+            && !groups.insert(key)
+        {
+            continue;
+        }
+        // A favor repaid is the story; setting out to repay it leads only
+        // until then.
+        if let Payload::Exchange { aid: Some(aid), .. } = &e.payload
+            && aid.repayment
+            && e.kind == "accepted"
+        {
+            repaid.insert((aid.helper, aid.recipient));
+        }
+        if let Payload::Decision(plan) = &e.payload
+            && let Some(peer) = plan.peer
+            && repaid.contains(&(e.actor, peer))
+        {
             continue;
         }
         if e.system == "potluck" {
@@ -491,7 +514,15 @@ fn stories_for(
             continue;
         }
         let section = match (e.system.as_str(), e.kind.as_str()) {
-            ("utility", "choose") if favor_origin(events, e).is_some() => Highlights,
+            // Most days hold twenty of these walks. The two newest lead;
+            // the rest wait for the favor itself.
+            ("utility", "choose") if favor_origin(events, e).is_some() => {
+                errands += 1;
+                if errands > 2 {
+                    continue;
+                }
+                Highlights
+            }
             // A rescue's helper thanked at a bonfire, a thanks that never
             // found its guest, and the favor the host later returned.
             ("thanks", "raised a cup" | "missed") => Highlights,
@@ -524,6 +555,11 @@ fn stories_for(
                     Highlights
                 }
                 "offer help" | "request help" => continue,
+                // A greeting, a chat about nothing and a talk that never
+                // started are not worth a line.
+                "greet" | "complain" => continue,
+                "chat" if !e.detail.starts_with("chat about ") => continue,
+                _ if e.kind == "declined" => continue,
                 action => {
                     let p = e.peer.unwrap_or(e.actor);
                     if !pairs.insert((p.min(e.actor), p.max(e.actor), action)) {
@@ -549,7 +585,16 @@ fn stories_for(
             ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back" | "went around") => Highlights,
             // A store hand starting a stack alone is local; a neighbour
             // joining it and the two finishing it are the story.
-            ("freight", "stacking") => Local,
+            ("freight", "stacking" | "shop shortage") => Local,
+            // The truck being loaded and driven home empty are steps of a
+            // delivery News already tells.
+            ("freight", "loading" | "returning") => continue,
+            // Routine landings and a full curing shelf are the day's work.
+            ("resources", "landed catch") | ("production", "curing delayed") => Local,
+            // Told once by the crews who could not launch.
+            ("social", "stranded") => continue,
+            // A win is news. A drawn board and the quiet hour after are not.
+            (sim_core::table_game::OFFER, "draw" | "changed plans") => Local,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater" | "flood" | "ford",
@@ -625,12 +670,9 @@ fn stories_for(
             {
                 Highlights
             }
-            ("resources", "rough_seas") => {
-                if !rough_seas.insert(e.room) {
-                    continue;
-                }
-                Highlights
-            }
+            ("resources", "rough_seas") => Highlights,
+            // Each load gathered, carried and set down is in the Log.
+            ("resources", "harvest" | "haul" | "fetch" | "deliver") => continue,
             ("resources", _) | ("items", "crafted") | (_, "repair" | "Repair") => Local,
             _ => continue,
         };
@@ -744,6 +786,13 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
     let ordinary_favor = matches!(&e.payload, Payload::Exchange { aid: Some(aid), .. }
         if aid.relief != 0 || matches!(action, "offer help")
             || !task.is_some_and(|t| t.starts_with("repairing ")));
+    if e.kind == "accepted"
+        && let Payload::Exchange { aid: Some(aid), .. } = &e.payload
+        && aid.repayment
+    {
+        let (helper, helped) = if aid.helper == e.actor { (a, b) } else { (b, a) };
+        return format!("{helper} returned a favor and lent {helped} a hand.");
+    }
     match action {
         "request help" if ordinary_favor => format!("{b} agreed to help {a}."),
         "offer help" if ordinary_favor => format!("{b} accepted {a}’s offer to help."),
@@ -769,7 +818,188 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
     }
 }
 
+/// Headlines that stay in the feed for the rest of the day, after the busy
+/// tail of ordinary events has moved on. Only what needs no other event to
+/// be understood, and only kinds that stay rare.
+pub(crate) fn lasting(e: &Event) -> bool {
+    if turning_point(e) {
+        return true;
+    }
+    match (e.system.as_str(), e.kind.as_str()) {
+        ("health", "ill")
+        | ("resources", "could not launch" | "rough_seas")
+        | ("social", "quarrel" | "amends" | "care" | "feud")
+        | ("romance", "mutual interest" | "first evening")
+        | ("family", "birth" | "made plans")
+        | ("birthday", "held" | "missed" | "called off")
+        | ("visit", "welcomed")
+        | ("power", "outage" | "restored")
+        | ("vessel", "fault")
+        | ("trend", "started")
+        | ("thanks", "raised a cup")
+        | ("welcome", "checked in")
+        | ("nature", "observed")
+        | ("clinic", "seen" | "rider call")
+        | ("boat-assist", _)
+        | ("flood" | "ford" | "inquiry" | "hunting", _)
+        | (sim_core::target_range::OFFER, "finished")
+        | (sim_core::field_game::OFFER, "won" | "draw")
+        | (sim_core::table_game::OFFER, "won") => true,
+        ("weather", "forecast" | "damage" | "aftermath") => true,
+        _ => false,
+    }
+}
+
+/// Events News tells as one row: the same thing happening to many people on
+/// the same day, or the steps of one errand. The newest stands for them all.
+fn group_key(e: &Event) -> Option<(u8, u64, usize)> {
+    let day = e.time / 1440;
+    Some(match (e.system.as_str(), e.kind.as_str()) {
+        ("health", "ill") => (0, day, 0),
+        ("resources", "could not launch") => (1, day, e.room),
+        ("resources", "rough_seas") => (2, day, 0),
+        ("resources", "landed catch") => (3, day, e.room),
+        ("production", "curing delayed") => (4, day, 0),
+        ("freight", "unloading") | ("supply", "drive") => (5, day, e.actor),
+        ("supply", "deliver") if matches!(e.payload, Payload::Freight { .. }) => {
+            (5, day, e.actor)
+        }
+        ("visit", "departed" | "ferry") => (6, day, e.actor),
+        ("freight", "shop shortage") => (7, day, e.room),
+        ("roads", "repair") => (8, day, 0),
+        _ => return None,
+    })
+}
+
+/// Everyone in the feed who shares `e`'s group, newest first, each once.
+fn group<'a>(events: &'a [Event], e: &Event) -> Vec<&'a Event> {
+    let Some(key) = group_key(e) else {
+        return Vec::new();
+    };
+    let mut seen = HashSet::new();
+    events
+        .iter()
+        .filter(|other| group_key(other) == Some(key) && seen.insert(other.actor))
+        .collect()
+}
+
+fn count(n: usize) -> String {
+    const WORDS: [&str; 13] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    WORDS.get(n).map_or_else(|| n.to_string(), |w| w.to_string())
+}
+
+/// "Ana Li", "Ana Li and Bo Vale", "Ana Li, Bo Vale and three others".
+fn names(d: &Content, members: &[&Event]) -> String {
+    let name = |e: &Event| d.people.get(e.actor).map_or("someone", |p| p.name.as_str());
+    match members {
+        [] => "Nobody".into(),
+        [a] => name(a).into(),
+        [a, b] => format!("{} and {}", name(a), name(b)),
+        [a, b, c] => format!("{}, {} and {}", name(a), name(b), name(c)),
+        [a, b, rest @ ..] => format!(
+            "{}, {} and {} others",
+            name(a),
+            name(b),
+            count(rest.len())
+        ),
+    }
+}
+
+/// The line News shows for `e`. Unlike `sentence` it can read the rest of the
+/// feed, so one row speaks for everyone the same thing happened to.
+pub(crate) fn headline(
+    d: &Content,
+    events: &[Event],
+    e: &Event,
+    vessels: &[sim_core::ThingRecord],
+) -> String {
+    let members = group(events, e);
+    let room = |r: usize| d.rooms.get(r).map_or("the harbor", |r| r.name.as_str());
+    match (e.system.as_str(), e.kind.as_str()) {
+        ("health", "ill") if members.len() > 1 => {
+            format!("{} came down with colds overnight.", names(d, &members))
+        }
+        ("resources", "could not launch") if members.len() > 1 => format!(
+            "Too rough to put out from {}: {} stayed ashore.",
+            room(e.room),
+            names(d, &members)
+        ),
+        ("resources", "rough_seas") if members.len() > 1 => {
+            let wind = e
+                .detail
+                .split_once(": ")
+                .and_then(|(_, rest)| rest.split_once(" over "))
+                .map(|(wind, _)| wind);
+            match wind {
+                Some(wind) => format!(
+                    "{} called off their hauls: {wind}.",
+                    names(d, &members)
+                ),
+                None => format!("{} called off their hauls.", names(d, &members)),
+            }
+        }
+        ("resources", "landed catch") if members.len() > 1 => format!(
+            "{} crews have landed catches at {} today. {}",
+            capital(&count(members.len())),
+            room(e.room),
+            sentence(d, e, vessels)
+        ),
+        ("roads", "repair") if members.len() > 1 => {
+            format!("{} have been mending the road today.", names(d, &members))
+        }
+        ("utility", "choose") if favor_origin(events, e).is_some() => {
+            let line = sentence(d, e, vessels);
+            match line.strip_suffix('.') {
+                Some(body) => format!("{body}, to return a favor."),
+                None => line,
+            }
+        }
+        _ => sentence(d, e, vessels),
+    }
+}
+
+fn capital(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// Event details are written for the log. News drops the wear counter, empty
+/// tallies and doubled stops, and ends every line as a sentence.
+fn tidy(mut line: String) -> String {
+    if let Some(start) = line.find(" (")
+        && let Some(len) = line[start..].find(" wear left)")
+    {
+        line.replace_range(start..start + len + " wear left)".len(), "");
+    }
+    // A duty's roster name and length: "(Checking lines, 110 min)".
+    if line.trim_end_matches('.').ends_with(" min)")
+        && let Some(start) = line.rfind(" (")
+    {
+        line.truncate(start);
+    }
+    let mut line = line
+        .replace(" and 0 of trail are torn up", " are torn up")
+        .replace(" and unloaded 0 sacks of rye flour", " with no rye flour aboard")
+        .replace("..", ".");
+    let trimmed = line.trim_end().len();
+    line.truncate(trimmed);
+    if !line.ends_with(['.', '!', '?', '”', '"']) {
+        line.push('.');
+    }
+    line
+}
+
 pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
+    tidy(told(d, e, vessels))
+}
+
+fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     if e.system == "tourist" || matches!(e.payload, Payload::Weather { .. }) {
         return e.detail.clone();
     }
@@ -789,10 +1019,7 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             d.rooms.get(plan.to),
         )
     {
-        return format!(
-            "{a} chose to head to {} to look for {}.",
-            room.name, person.name
-        );
+        return format!("{a} set out for {} to find {}.", room.name, person.name);
     }
     // A haul made out on the water, as the kernel recorded it.
     if let Some(catch) = Catch::of(d, e) {
@@ -868,7 +1095,14 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
                 .unwrap_or_default();
             format!("{a} and {b} made peace {wait}.{help}")
         }
-        ("social", "friends", Some(b)) => format!("{a} and {b} became friends."),
+        ("social", "friends", Some(b)) => {
+            let home = |who: Option<usize>| who.and_then(|w| d.people.get(w)).map(|p| p.home);
+            if home(Some(e.actor)).is_some() && home(Some(e.actor)) == home(e.peer) {
+                format!("{a} and {b}, who share a home, have grown close.")
+            } else {
+                format!("{a} and {b} became friends.")
+            }
+        }
         ("social", "gift", _) => e.detail.clone(),
         ("social", _, Some(b)) if matches!(e.payload, Payload::Urged { .. }) => {
             let Payload::Urged { with, .. } = e.payload else {
@@ -886,8 +1120,25 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
         },
         ("social", "stranded", Some(b)) => format!("High winds turned {a} and {b} back."),
         ("health", "ill", _) => format!("{a} came down with a cold."),
-        ("vessel", "fault", _) => format!("{a} had boat trouble."),
-        ("social", "harbor account", _) | ("vessel", "mend", _) if !e.parents.is_empty() => {
+        ("vessel", "fault", _) => match e.detail.split_once(": ") {
+            Some((boat, fault)) => {
+                let fault = fault.split(" (").next().unwrap_or(fault);
+                format!("{a} found {fault} on {boat}.")
+            }
+            None => format!("{}, with {a} aboard.", e.detail),
+        },
+        ("vessel", "mend", _) if !e.parents.is_empty() => {
+            let detail = e.detail.split(" (").next().unwrap_or(&e.detail);
+            match detail.split_once(": ") {
+                Some((boat, "hull gone over")) => format!("{a} went over the hull of {boat}."),
+                Some((boat, work)) => match work.strip_suffix(" put right") {
+                    Some(fault) => format!("{a} put right {fault} on {boat}."),
+                    None => format!("{boat}: {work}."),
+                },
+                None => format!("{detail}."),
+            }
+        }
+        ("social", "harbor account", _) if !e.parents.is_empty() => {
             format!("{}.", e.detail)
         }
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
@@ -926,8 +1177,8 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             }
             Payload::Supply { part, to, .. } if e.kind == "deliver" => {
                 format!(
-                    "{a} delivered the {} to {} at {}.",
-                    d.items[part].name,
+                    "{a} delivered the {} to {} in {}.",
+                    d.items[part].name.to_lowercase(),
                     d.rooms[to].name,
                     d.settlements[d.district(to)].name
                 )
@@ -960,5 +1211,86 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
                 None => format!("The log mentions {a}."),
             },
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tidy_ends_every_line_as_a_sentence() {
+        assert_eq!(
+            tidy("Auklet: a cracked oarlock put right (7798 wear left)".into()),
+            "Auklet: a cracked oarlock put right."
+        );
+        assert_eq!(
+            tidy("Ada walked the deck with the signal lamp (Checking lines, 110 min).".into()),
+            "Ada walked the deck with the signal lamp."
+        );
+        assert_eq!(tidy("loading for the Market..".into()), "loading for the Market.");
+        assert_eq!(tidy("Gold wins!".into()), "Gold wins!");
+    }
+
+    /// Twelve days of the whole island: Top stories stay a short read, and
+    /// nothing the same sea or the same cold did to many people is told
+    /// person by person.
+    #[test]
+    #[ignore = "about a minute; run after changing what News selects"]
+    fn top_stories_stay_selective() {
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let mut cache = crate::bridge::FrameCache::default();
+        let mut most = 0;
+        for step in 1..=(3 * 24 * 4) {
+            sim.advance(step * 15);
+            let f = crate::bridge::Frame::read_cached(&sim, 0, &mut cache);
+            let d = &sim.state().data;
+            let top: Vec<_> = stories(&f.events)
+                .into_iter()
+                .filter(|(section, _)| *section == Section::Highlights)
+                .map(|(_, e)| headline(d, &f.events, e, &f.vessels))
+                .collect();
+            most = most.max(top.len());
+            for line in &top {
+                assert!(line.ends_with(['.', '!', '?']), "{line}");
+                assert!(!line.contains(" wear left"), "{line}");
+            }
+            let colds = top.iter().filter(|l| l.contains("came down with")).count();
+            assert!(colds <= 2, "{top:#?}");
+        }
+        assert!(most < 40, "{most} top stories at once");
+    }
+
+    /// Prints every News row of twelve island days as it first appears:
+    /// cargo test --offline -q -p sim_preview survey -- --ignored --nocapture
+    #[test]
+    #[ignore = "a reading aid, not a check"]
+    fn survey() {
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let mut seen = HashSet::new();
+        let mut cache = crate::bridge::FrameCache::default();
+        for step in 1..=(12 * 24 * 4) {
+            sim.advance(step * 15);
+            let f = crate::bridge::Frame::read_cached(&sim, 0, &mut cache);
+            let d = &sim.state().data;
+            let span = f.events.iter().take(384).map(|e| e.time).min().unwrap_or(0);
+            if step % 8 == 0 {
+                println!("SPAN t={} window={}min n={}", step * 15, step * 15 - span, f.events.len());
+            }
+            for (section, e) in stories(&f.events) {
+                if seen.insert(e.id) {
+                    println!(
+                        "NEWS {:?} d{} {:02}:{:02} [{}/{}] {}",
+                        section,
+                        e.time / 1440,
+                        e.time / 60 % 24,
+                        e.time % 60,
+                        e.system,
+                        e.kind,
+                        headline(d, &f.events, e, &f.vessels)
+                    );
+                }
+            }
+        }
     }
 }

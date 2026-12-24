@@ -20,7 +20,14 @@ const CAPACITY: u64 = 3;
 // essential loads. The lathe and welder need the full Workshop allocation.
 const LOW_FUEL_RESERVE: u64 = 2 * CAPACITY;
 const DELIVERY: Minute = 6 * 60;
+// A short load: what the fuel boat lands when the morning is too rough to
+// pump a full one. It runs dry in the evening.
 const TANK: u64 = 870 * CAPACITY;
+// An ordinary delivery carries the generator and the charging docks to the
+// next morning.
+const FULL_TANK: u64 = 1440 * (CAPACITY + 2);
+// A near gale at the Reach landing: about five mornings a month.
+const ROUGH_LANDING_KMH: u64 = 55;
 // The yard's delivery also carries a separate petrol allowance for road machines.
 fn road_fuel_delivery() -> u32 {
     8_000
@@ -295,8 +302,10 @@ impl Sim {
         let had_fuel = self.s.power.supply() > 0;
         let workshop_before = self.s.power.room_service(WORKSHOP);
         self.s.power.fuel -= (now - previous) * self.s.power.burn_rate() + dock_load;
+        let mut short_load = false;
         if now != previous && now % 1440 == DELIVERY {
-            self.s.power.fuel = TANK;
+            short_load = self.weather().wind_kmh >= ROUGH_LANDING_KMH;
+            self.s.power.fuel = if short_load { TANK } else { FULL_TANK };
             self.s.power.road_fuel_grams = road_fuel_delivery();
         }
         let was_isolated = self.s.power.workshop_isolated();
@@ -342,6 +351,29 @@ impl Sim {
                 let safe_minutes = CAFE_WARM_LIFE.saturating_sub(self.s.power.cafe_warm_age);
                 self.propose_outage_cookout(event, safe_minutes);
             }
+        }
+        if short_load
+            && let Some(site) = self.s.data.rooms.iter().position(|r| r.key == SITE)
+            && let Some(operator) = {
+                let mut residents = self.s.data.active_residents();
+                residents.find(|p| p.job == site).map(|p| p.id)
+            }
+        {
+            self.log(
+                operator,
+                "power",
+                "short delivery",
+                None,
+                format!(
+                    "The fuel boat landed only part of its load at Reach in a {} km/h wind. {NAME} has enough to run until evening.",
+                    self.weather().wind_kmh
+                ),
+                Payload::GridPower {
+                    site,
+                    serving: true,
+                },
+                vec![],
+            );
         }
         let workshop_after = self.s.power.room_service(WORKSHOP);
         if workshop_before != Service::Normal && workshop_after == Service::Normal {

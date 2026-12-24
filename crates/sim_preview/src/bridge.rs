@@ -635,6 +635,9 @@ impl Frame {
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, cache: &mut FrameCache) -> Self {
         const EVENT_LIMIT: usize = 384;
+        // Room for the day's lasting headlines beside the raw tail.
+        const HEADLINES: usize = 64;
+        const BUDGET: usize = EVENT_LIMIT + HEADLINES;
         let mut events: Vec<_> = s
             .state()
             .events
@@ -645,6 +648,21 @@ impl Frame {
             .collect();
         let tail_len = events.len();
         let recent = s.state().clock.now.saturating_sub(180);
+        // On a busy island the tail spans under an hour. Keep what News would
+        // still be talking about at the end of the day: a quarrel, a rescue,
+        // a birthday, the boats kept ashore.
+        let today = s.state().clock.now.saturating_sub(600);
+        events.extend(
+            s.state()
+                .events
+                .iter()
+                .rev()
+                .skip(EVENT_LIMIT)
+                .take_while(|e| e.time >= today)
+                .filter(|e| crate::observer::news::lasting(e))
+                .take(HEADLINES)
+                .cloned(),
+        );
         events.extend(
             s.state()
                 .events
@@ -919,13 +937,13 @@ impl Frame {
         }
         // Keep the story context within the same frame budget as the recent tail.
         // The oldest ordinary rows give up their slots first.
-        let excess = (events.len() + favor_records.len()).saturating_sub(EVENT_LIMIT);
+        let excess = (events.len() + favor_records.len()).saturating_sub(BUDGET);
         if excess > 0 {
             let from_tail = excess.min(tail_len);
             events.drain(tail_len - from_tail..tail_len);
         }
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
-        events.truncate(EVENT_LIMIT - favor_records.len());
+        events.truncate(BUDGET - favor_records.len());
         events.extend(favor_records);
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
         // Preserve the evidence for live pairs even if a busy minute fills the log tail.

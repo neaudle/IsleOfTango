@@ -411,7 +411,7 @@ impl Watch {
         if self.last_headline.as_ref().map(|(id, _)| *id) != Some(newest) {
             let headline = news::stories(&feed.view.events)
                 .first()
-                .map(|(_, event)| news::sentence(&feed.data, event, &feed.view.vessels))
+                .map(|(_, event)| news::headline(&feed.data, &feed.view.events, event, &feed.view.vessels))
                 .unwrap_or_else(|| "No headlines yet".into());
             self.last_headline = Some((newest, headline));
         }
@@ -1312,7 +1312,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             previous = Some(section);
         }
         let place = news::place(e);
-        let headline = news::sentence(d, e, &f.vessels);
+        let headline = news::headline(d, &f.events, e, &f.vessels);
         use crate::chronicle::Page;
         let account = f.tales.about_event(e);
         let destination = account.map_or(Page::Event(e.id), |story| Page::Story {

@@ -808,7 +808,7 @@ impl Director {
         }
         .unwrap_or("Island");
         Some((
-            news::sentence(&feed.data, &episode.event, &feed.view.vessels),
+            news::headline(&feed.data, &feed.view.events, &episode.event, &feed.view.vessels),
             subject.to_owned(),
         ))
     }
@@ -819,7 +819,7 @@ impl Director {
             let phase = if episode.cue.live { "LIVE" } else { "Earlier" };
             ui.strong(format!("{phase} · {}", self.frame_note));
             if captions {
-                ui.label(news::sentence(&feed.data, event, &feed.view.vessels));
+                ui.label(news::headline(&feed.data, &feed.view.events, event, &feed.view.vessels));
             }
             ui.weak(format!(
                 "Day {} · {} · {}",

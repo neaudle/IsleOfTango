@@ -77,7 +77,7 @@ fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
             Target::Resident(who) => {
                 format!("{} {}", d.people[who].name, news::doing(d, frame, who))
             }
-            Target::Place(_) => news::sentence(d, event, &frame.vessels),
+            Target::Place(_) => news::headline(d, &frame.events, event, &frame.vessels),
         };
         row(target, format!("Live · {caption}"), None);
     }
@@ -97,7 +97,7 @@ fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
     if let Some((_, event, target, room)) =
         recent_story.filter(|(_, _, _, room)| !rooms.contains(room))
     {
-        let caption = news::sentence(d, event, &frame.vessels);
+        let caption = news::headline(d, &frame.events, event, &frame.vessels);
         row(
             target,
             format!("Recent · {caption}"),

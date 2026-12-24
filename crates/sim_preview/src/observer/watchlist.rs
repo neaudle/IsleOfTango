@@ -207,7 +207,7 @@ fn story_since(d: &Content, f: &Frame, pin: Target, seen: &Seen) -> Option<Strin
             format!(
                 "News {}: {}",
                 clock(e.time),
-                news::sentence(d, e, &f.vessels)
+                news::headline(d, &f.events, e, &f.vessels)
             )
         })
 }
