@@ -622,6 +622,10 @@ pub fn catalog() -> Value {
     ])
 }
 
+fn routines_response() -> Value {
+    json!({"routines": catalog(), "commands": COMMANDS})
+}
+
 /// What kind of action a step is, for the record.
 pub fn origin(command: &Command) -> &'static str {
     match command {
@@ -1232,7 +1236,7 @@ fn run(
         }
         Command::Routines => {
             moved = false;
-            Ok(json!({"routines": catalog(), "commands": COMMANDS}))
+            Ok(routines_response())
         }
         Command::Find { query } => {
             moved = false;
@@ -1838,8 +1842,17 @@ mod tests {
             .rposition(|s| matches!(s, Command::StageFrame { .. }))
             .unwrap();
         assert!(steps[last_stage..].contains(&Command::OrdinaryCamera));
-        // Every routine in the catalog parses.
-        for routine in catalog().as_array().unwrap() {
+        let response = routines_response();
+        let commands: Vec<String> = serde_json::from_value(response["commands"].clone()).unwrap();
+        assert!(
+            commands
+                .iter()
+                .map(String::as_str)
+                .eq(COMMANDS.iter().copied())
+        );
+
+        // Every routine advertised in the response parses.
+        for routine in response["routines"].as_array().unwrap() {
             let body = format!(
                 r#""do":"routine","name":{},"target":"fishing""#,
                 routine["name"]
