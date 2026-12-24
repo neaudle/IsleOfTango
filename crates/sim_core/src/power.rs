@@ -108,6 +108,13 @@ impl Grid {
         std::mem::take(&mut self.home_chill)
     }
 
+    /// Minutes of insulation left without power, and minutes of continuous
+    /// power required to restore the full reserve.
+    pub fn cooling_times(&self, cafe: bool) -> (Minute, Minute) {
+        let warmth = if cafe { self.cafe_warmth } else { self.home_warmth };
+        (INSULATION.saturating_sub(warmth), warmth)
+    }
+
     pub fn cold_store(&self, cafe: bool) -> (&'static str, bool) {
         let (feeder, warmth) = if cafe {
             (CAFE, self.cafe_warmth)

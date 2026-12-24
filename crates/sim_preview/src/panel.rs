@@ -1,3 +1,4 @@
+mod cold_store;
 mod ecosystem;
 mod map_labels;
 pub(crate) mod observations;
@@ -1753,6 +1754,7 @@ pub fn panel(
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
+    cabinets: Option<Res<crate::power::Cabinets>>,
     mut styled: Local<bool>,
     mut reading: Local<reading::Dock>,
     mut flight: ResMut<crate::free_camera::Flight>,
@@ -1833,6 +1835,7 @@ pub fn panel(
             &feed,
         );
     }
+    cold_store::show(ctx, v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), project);
     finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
     let d = &feed.data;
@@ -2481,6 +2484,14 @@ pub fn panel(
         };
         map_labels.draw(&painter, at, &text, MINT);
     }
+    let cabinet = click.or_else(|| ctx.pointer_hover_pos())
+        .filter(|_| !v.pointer && !overview_click && v.span < 150.)
+        .and_then(|at| {
+            let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
+            Some((at, cabinets.as_ref()?.pick(ray)?))
+        });
+    // Check resident priority on hover as well as on click.
+    let probe = click.or_else(|| cabinet.map(|(at, _)| at));
     let mut nearest = 13.;
     let mut hit = None;
     let mut supply = None;
@@ -2740,7 +2751,7 @@ pub fn panel(
             label(&painter, at + egui::vec2(0., 12.), &story.headline, GOLD);
         }
         let visible_in_cutaway = crate::roof_cutaway::same_building(d, cutaway_room, a.room);
-        if let Some(at) = click.filter(|_| {
+        if let Some(at) = probe.filter(|_| {
             subject || diagnostics || (v.span < 180. && (visible || visible_in_cutaway))
         }) {
             let dist = dish
@@ -2835,6 +2846,21 @@ pub fn panel(
         }
         return Ok(());
     }
+    if hit.is_none() && let Some((at, room)) = cabinet {
+        if click.is_some() {
+            v.fridge = Some(room);
+            return Ok(());
+        }
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        let name = if d.rooms[room].key == sim_core::power::CAFE {
+            "cold store"
+        } else {
+            "fridge"
+        };
+        label(&painter, at - egui::vec2(0., 22.), &format!("Inspect {name}"), MINT);
+    }
+    // A hover probe must never initiate navigation.
+    let hit = hit.filter(|_| click.is_some());
     let generator_hit = click.filter(|_| v.span < 150.).and_then(|at| {
         let ray = cam
             .viewport_to_world(transform, Vec2::new(at.x, at.y))
@@ -3752,11 +3778,11 @@ if let Some(stock) = &f.cold_stores[j] {
     let cafe = r.key == sim_core::power::CAFE;
     let (supply, cold) = f.reach_power.cold_store(cafe);
     let temperature = if cold { "cold" } else { "warm" };
-    ui.label(format!("{} · {temperature} · {supply}", if cafe { "Cold store" } else { "Fridge" }));
-    if stock.is_empty() {
-        ui.label("No perishable stock");
+    let name = if cafe { "Cold store" } else { "Fridge" };
+    if ui.link(format!("{name} · {temperature} · {supply}")).on_hover_text("Inspect cooling and contents").clicked() {
+        v.fridge = Some(j);
     }
-    for line in stock {
+    for line in &stock.stock {
         ui.label(line);
     }
 }

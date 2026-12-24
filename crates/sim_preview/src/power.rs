@@ -94,6 +94,30 @@ fn at_ground(feed: &Feed, mut at: Vec3) -> Vec3 {
     at
 }
 
+const CABINET: Vec3 = Vec3::new(3., 3., 2.5);
+
+fn cabinet_center(foot: Vec3) -> Vec3 {
+    foot + Vec3::Y * (CABINET.y / 2.)
+}
+
+#[derive(Resource, Default)]
+pub struct Cabinets(Vec<(usize, Aabb3d)>);
+
+impl Cabinets {
+    fn add(&mut self, room: usize, center: Vec3) {
+        self.0.push((room, Aabb3d::new(center, CABINET / 2.)));
+    }
+
+    pub fn pick(&self, ray: Ray3d) -> Option<usize> {
+        let cast = RayCast3d::from_ray(ray, 300.);
+        self.0
+            .iter()
+            .filter_map(|(room, bounds)| Some((*room, cast.aabb_intersection_at(bounds)?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(room, _)| room)
+    }
+}
+
 pub fn fridge(feed: &Feed, room: usize) -> Vec3 {
     let place = &feed.data.rooms[room];
     let side = crate::scene::facing(&feed.data, room)
@@ -147,6 +171,7 @@ pub fn build(
             &steel,
         );
     }
+    let mut cabinets = Cabinets::default();
     let mut fridge_pilots = Vec::new();
     let white = materials.add(raw(0xb5cdd3));
     for (room, stock) in feed.view.cold_stores.iter().enumerate() {
@@ -158,13 +183,30 @@ pub fn build(
             foot + Vec3::Y * 3.12,
             feed.data.rooms[room].key == sim_core::power::CAFE,
         ));
-        block(foot + Vec3::Y * 1.5, Vec3::new(3., 3., 2.5), &white);
+        cabinets.add(room, cabinet_center(foot));
+        block(cabinet_center(foot), CABINET, &white);
+        // A dark seal under the freezer, a pair of pulls and a vented kickplate.
         block(
-            foot + Vec3::new(0., 2., 1.28),
-            Vec3::new(1.6, 0.25, 0.2),
+            foot + Vec3::new(0., 2.1, 0.),
+            Vec3::new(3.03, 0.065, 2.53),
             &steel,
         );
+        for (height, length) in [(1.47, 0.87), (2.53, 0.48)] {
+            block(
+                foot + Vec3::new(-1.14, height, 1.33),
+                Vec3::new(0.15, length, 0.21),
+                &steel,
+            );
+        }
+        for height in [0.14, 0.26, 0.38] {
+            block(
+                foot + Vec3::new(0., height, 1.26),
+                Vec3::new(2.55, 0.055, 0.045),
+                &steel,
+            );
+        }
     }
+    commands.insert_resource(cabinets);
     for (room, place) in feed.data.rooms.iter().enumerate() {
         if room_state(&feed, room, false).is_none()
             || feed.data.rooms[place.parent].building == place.building
@@ -208,4 +250,14 @@ pub fn build(
         Visibility::Hidden,
         NotShadowCaster,
     ));
+}
+
+#[test]
+fn pick_nearest_cabinet_and_miss_the_gap() {
+    let mut cabinets = Cabinets::default();
+    cabinets.add(1, Vec3::ZERO);
+    cabinets.add(2, Vec3::Z * 5.);
+    let ray = |x| Ray3d::new(Vec3::new(x, 0., 10.), Dir3::NEG_Z);
+    assert_eq!(cabinets.pick(ray(0.)), Some(2));
+    assert_eq!(cabinets.pick(ray(1.6)), None);
 }

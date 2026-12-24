@@ -58,7 +58,8 @@ impl Lot {
         now.saturating_sub(self.made) + self.warm_age
     }
 
-    pub(crate) fn age_at(self, now: Minute) -> Minute {
+    /// Effective storage age, including accelerated ageing during outages.
+    pub fn age_at(self, now: Minute) -> Minute {
         self.age(now)
     }
 }

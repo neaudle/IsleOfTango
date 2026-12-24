@@ -167,6 +167,48 @@ fn bay_crate_model(data: &Content, serial: u32, kind: Id, name: &str) -> BayCrat
     }
 }
 
+#[derive(Default)]
+pub struct ColdStore {
+    pub stock: Vec<String>,
+    /// Only batches whose counts agree with the live inventory.
+    pub lots: Vec<(sim_core::Lot, u64)>,
+}
+
+impl ColdStore {
+    pub(crate) fn read(s: &Sim, room: Id) -> Option<Self> {
+        if !s.has_cold_store(room) {
+            return None;
+        }
+        let state = s.state();
+        let mut store = Self::default();
+        if state.data.rooms[room].key == sim_core::power::CAFE {
+            let counter = state.data.objects.iter().position(|o| o.key == "reach-main")?;
+            store.stock.push(format!("{} café portions left", state.stock[counter]));
+            return Some(store);
+        }
+        let larder = s.larder(room)?;
+        for (item, good) in state.data.items.iter().enumerate() {
+            let Some(life) = s.shelf_life(item) else { continue };
+            let count = state.container_inventory[larder][item].count;
+            if count == 0 {
+                continue;
+            }
+            let spoiled = s.spoiled_in(larder, item);
+            let fresh = count - spoiled;
+            store.stock.push(format!("{} · {fresh} usable, {spoiled} spoiled", good.name));
+            // Stock can change between reconciliations. Don't credit an
+            // unidentified portion to a cook until the counts line up.
+            let lots = state.larder_lots.get(&larder).into_iter().flatten()
+                .filter(|lot| lot.item == item && lot.count > 0);
+            if lots.clone().map(|lot| lot.count).sum::<usize>() == count {
+                store.lots.extend(lots.map(|lot| (*lot, life.saturating_sub(lot.age_at(state.clock.now)))));
+            }
+        }
+        store.lots.sort_by_key(|(lot, left)| (*left == 0, *left, lot.made));
+        Some(store)
+    }
+}
+
 pub struct Frame {
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
     pub(crate) dispatch_feedback: Option<(u64, &'static str)>,
@@ -178,7 +220,7 @@ pub struct Frame {
     pub(crate) island_life: island_life::IslandLife,
     /// Each open-ground line's walkers so far, by `Content::crossings` index.
     pub(crate) crossing_choices: Vec<crossings::Choices>,
-    pub cold_stores: Vec<Option<Vec<String>>>,
+    pub cold_stores: Vec<Option<ColdStore>>,
     /// Rooms in Reach homes, whose lamps hang off the Workshop feeder.
     pub home_circuit: Vec<bool>,
     pub room_heat: Vec<Option<sim_core::thermal::RoomHeat>>,
@@ -1379,46 +1421,8 @@ impl Frame {
             crossing_choices: cache.crossings.read(s),
             meal_availability,
             ferry_availability,
-            cold_stores: s
-                .state()
-                .data
-                .rooms
-                .iter()
-                .enumerate()
-                .map(|(room, place)| {
-                    if !s.has_cold_store(room) {
-                        return None;
-                    }
-                    if place.key == sim_core::power::CAFE {
-                        let counter = s
-                            .state()
-                            .data
-                            .objects
-                            .iter()
-                            .position(|o| o.key == "reach-main")?;
-                        return Some(vec![format!(
-                            "{} café portions left",
-                            s.state().stock[counter]
-                        )]);
-                    }
-                    let larder = s.larder(room)?;
-                    Some(
-                        s.state()
-                            .data
-                            .items
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(item, good)| {
-                                s.shelf_life(item)?;
-                                let fresh = s.fresh_in(larder, item);
-                                let spoiled = s.spoiled_in(larder, item);
-                                (fresh + spoiled > 0).then(|| {
-                                    format!("{} · {fresh} usable, {spoiled} spoiled", good.name)
-                                })
-                            })
-                            .collect(),
-                    )
-                })
+            cold_stores: (0..s.state().data.rooms.len())
+                .map(|room| ColdStore::read(s, room))
                 .collect(),
             home_circuit: (0..s.state().data.rooms.len())
                 .map(|room| s.on_home_circuit(room))
