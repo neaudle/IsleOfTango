@@ -6,6 +6,8 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 **Find** (Ctrl/⌘+F), **Map**, **Join in** and **Inspect** share one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island. **Stories** has the live tour, island life, news, Chronicle and your watchlist. Turn on **Story strip** there for a running headline. **View** has camera controls, destinations, sound on Mac, diagnostics and feedback. Hover over the date for the weather.
 
+In **Chronicle**, click a story to read its surviving events in order. **Follow now** takes you to the resident’s current activity, even when you’re reading an older page. It closes the panel and slows speeds above 10× to 10×. **Back** returns to the page.
+
 Hover over a resident to see what they’re doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows family, plans, belongings and pastimes. **Details** has the longer report, including needs, relationships and recent events. Pin someone to your watchlist to find them again later.
 
 ### Watching a whisper

@@ -77,6 +77,30 @@ enum Go {
     Search(String),
 }
 
+// A held edition can be days behind the island. Only camera links use live data.
+pub(crate) struct Live<'a>(pub &'a Content, pub &'a crate::bridge::Frame);
+
+impl Live<'_> {
+    fn follow(&self, ui: &mut egui::Ui, who: Id, go: &mut Option<Go>) {
+        let Self(d, f) = *self;
+        let Some(p) = d.people.get(who).filter(|p| p.is_active()) else { return };
+        if f.poses.get(who).is_none() {
+            return;
+        }
+        ui.horizontal_top(|ui| {
+            let hint = if f.speed > 10 {
+                "Move the camera to this resident and slow to 10×"
+            } else {
+                "Move the camera to this resident on the island"
+            };
+            if ui.small_button("Follow now").on_hover_text(hint).clicked() {
+                *go = Some(Go::Resident(who));
+            }
+            ui.weak(format!("{} {}", p.name, super::news::doing(d, f, who)));
+        });
+    }
+}
+
 impl Chronicle {
     /// Open the window on one resident's moments.
     pub(crate) fn open_person(&mut self, who: Id) {
@@ -131,9 +155,9 @@ impl Chronicle {
         self.shown = Some(page);
     }
 
-    pub(crate) fn read(&mut self, ui: &mut egui::Ui, feed: &Feed, v: &mut View) {
+    pub(crate) fn read(&mut self, ui: &mut egui::Ui, feed: &Feed, v: &mut View, live: &Live) -> Option<Id> {
         if !self.open {
-            return;
+            return None;
         }
         let (d, f) = (&feed.data, &feed.view);
         let b: &Book = &f.chronicle;
@@ -159,17 +183,9 @@ impl Chronicle {
         {
             self.asked = Some(who);
         }
-        ui.weak(format!(
-            "{} moments remembered{} · now {}",
-            b.total,
-            if b.total > b.kept as u64 {
-                format!(", the latest {} kept in full", b.kept)
-            } else {
-                String::new()
-            },
-            book::clock(b.now),
-        ));
-        self.trail.bar(ui, title);
+        if self.trail.can_go_back() {
+            self.trail.bar(ui, title);
+        }
         self.arrive();
         let page = self.trail.current();
         let steps = b.neighbours(page);
@@ -186,14 +202,14 @@ impl Chronicle {
                     Page::Season(s) => season(ui, d, b, s),
                     Page::Week(w) => week(ui, d, b, w),
                     Page::Day(n) => day(ui, d, b, n),
-                    Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
+                    Page::Moment { day, event } => moment(ui, live, d, feed, b, day, event),
                     Page::People => self.people.show(ui, feed, people::View::Village),
                     Page::Relationships(who) => {
                         self.people.show(ui, feed, people::View::Resident(who))
                     }
                     Page::Pair(a, b) => self.people.show(ui, feed, people::View::Pair(a, b)),
                     Page::News(origin) => self.people.show(ui, feed, people::View::News(origin)),
-                    Page::Person(who) => person(ui, d, b, &f.tales, who),
+                    Page::Person(who) => person(ui, live, d, b, &f.tales, who),
                     Page::Places => places(ui, d, b),
                     Page::Place(room) => place(ui, d, b, room),
                     Page::Object(serial) => object(ui, feed, serial),
@@ -202,7 +218,7 @@ impl Chronicle {
                     Page::Search => search(ui, d, feed, &mut self.search),
                     Page::Logbook => self.logbook.show(ui, feed),
                     Page::LogbookStory(story) => logbook::related(ui, feed, story),
-                    Page::Event(id) => event(ui, d, feed, id, &self.search),
+                    Page::Event(id) => event(ui, live, d, feed, id, &self.search),
                     Page::Stories(who) => stories(ui, d, &f.tales, who),
                     Page::Story { category, opening } => {
                         let mut link = None;
@@ -211,13 +227,13 @@ impl Chronicle {
                             .published()
                             .find(|t| t.category == category && t.opening == opening)
                         {
-                            told(ui, d, story, &mut link);
+                            told(ui, feed, story, &mut link);
                         } else {
                             ui.weak("This story is no longer in the published collection.");
                         }
                         link
                     }
-                    Page::Life { who, day } => life(ui, d, feed, b, who, day),
+                    Page::Life { who, day } => life(ui, live, d, feed, b, who, day),
                     Page::LifeAt { who, time, event } => life_at(ui, d, &f.tales, who, time, event),
                 };
             });
@@ -234,7 +250,7 @@ impl Chronicle {
                 self.search.opened = None;
                 self.trail.open(Page::Search);
             }
-            Some(Go::Resident(who)) => super::go(v, feed, who),
+            Some(Go::Resident(who)) => return Some(who),
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
             Some(Go::LocateObject(serial)) => super::locate_object(v, feed, serial),
             Some(Go::Ferry(room)) => crate::panel::open_ferry_at(v, feed, room),
@@ -245,6 +261,7 @@ impl Chronicle {
             }
             None => {}
         }
+        None
     }
 }
 
@@ -322,20 +339,18 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
 
 fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
     let mut go = None;
-    if ui.link("Recent island episodes").clicked() {
-        go = Some(Go::Page(Page::Logbook));
-    }
-
-    if ui
-        .button("People")
-        .on_hover_text("Friendships, falling-outs and how news travels")
-        .clicked()
-    {
-        go = Some(Go::Page(Page::People));
-    }
-    if ui.button("Places").clicked() {
-        go = Some(Go::Page(Page::Places));
-    }
+    ui.horizontal_wrapped(|ui| {
+        for (label, target) in [
+            ("Episodes", Page::Logbook),
+            ("People", Page::People),
+            ("Places", Page::Places),
+            ("Search history", Page::Search),
+        ] {
+            if ui.button(label).clicked() {
+                go = Some(Go::Page(target));
+            }
+        }
+    });
     if !tales.island.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.strong("Stories");
@@ -348,7 +363,7 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
             }
         });
         for t in tales.island.iter().rev().take(2) {
-            told(ui, d, t, &mut go);
+            story_link(ui, t, &mut go);
         }
         ui.add_space(4.);
     }
@@ -359,15 +374,6 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
              here as they happen, by day, week and season.",
         );
         return go;
-    }
-    if ui
-        .button("Search the island's history")
-        .on_hover_text(
-            "Find an event by a resident, place, activity or phrase, then follow its causes",
-        )
-        .clicked()
-    {
-        go = Some(Go::Page(Page::Search));
     }
     let today = b.now / book::DAY;
     let (week, season) = (
@@ -604,7 +610,7 @@ fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
 
 fn moment(
     ui: &mut egui::Ui,
-    d: &Content,
+    live: &Live, d: &Content,
     feed: &Feed,
     b: &Book,
     day: u64,
@@ -650,13 +656,6 @@ fn moment(
                 book::Target::Resident(who) => {
                     if let Some(p) = d.people.get(who) {
                         if ui
-                            .button(format!("Follow {}", p.name))
-                            .on_hover_text("Follow them as they are now")
-                            .clicked()
-                        {
-                            go = Some(Go::Resident(who));
-                        }
-                        if ui
                             .small_button(format!("{}'s chronicle", p.name))
                             .clicked()
                         {
@@ -682,17 +681,6 @@ fn moment(
                     {
                         go = Some(Go::Page(Page::Event(id)));
                     }
-                    if feed.view.events.iter().any(|row| row.id == id) {
-                        if ui
-                            .button("Open the event")
-                            .on_hover_text("Its causes and effects in the event log")
-                            .clicked()
-                        {
-                            go = Some(Go::Event(id));
-                        }
-                    } else {
-                        ui.weak("The original event has left the recent log; this is what the island kept of it.");
-                    }
                 }
             }
         }
@@ -701,6 +689,10 @@ fn moment(
     object_links(ui, feed, event, &mut go);
     let rec = Record::new(b, &feed.view.events);
     kept_chain(ui, d, b, &rec, e.event, e.time, &mut go);
+    live.follow(ui, e.actor, &mut go);
+    if let Some(peer) = e.peer.filter(|&who| who != e.actor) {
+        live.follow(ui, peer, &mut go);
+    }
     let others: Vec<&Entry> = b
         .of_person(e.actor)
         .into_iter()
@@ -721,7 +713,7 @@ fn moment(
     go
 }
 
-fn person(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales, who: Id) -> Option<Go> {
+fn person(ui: &mut egui::Ui, live: &Live, d: &Content, b: &Book, tales: &Tales, who: Id) -> Option<Go> {
     let mut go = None;
     if ui.link("Relationships and news").clicked() {
         go = Some(Go::Page(Page::Relationships(who)));
@@ -730,10 +722,8 @@ fn person(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales, who: Id) -> O
         ui.weak("No such resident.");
         return None;
     };
+    live.follow(ui, who, &mut go);
     ui.horizontal_wrapped(|ui| {
-        if ui.button(format!("Follow {}", p.name)).clicked() {
-            go = Some(Go::Resident(who));
-        }
         if ui
             .button(format!("Search everything about {}", p.name))
             .on_hover_text("Every recorded event they were part of, not only the notable ones")
@@ -1247,7 +1237,7 @@ fn kept_chain(
 }
 
 /// One event with its recorded causes and what came of it.
-fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Option<Go> {
+fn event(ui: &mut egui::Ui, live: &Live, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Option<Go> {
     let mut go = None;
     let b: &Book = &feed.view.chronicle;
     let rec = Record::new(b, &feed.view.events);
@@ -1276,21 +1266,11 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     if let Some(spoken) = feed.view.events.iter().find(|row| row.id == id) {
         super::news::show_words(ui, d, &spoken.said);
     }
+    live.follow(ui, h.actor, &mut go);
+    if let Some(peer) = h.peer.filter(|&who| who != h.actor) {
+        live.follow(ui, peer, &mut go);
+    }
     ui.horizontal_wrapped(|ui| {
-        for who in [Some(h.actor), h.peer.filter(|p| *p != h.actor)]
-            .into_iter()
-            .flatten()
-        {
-            if let Some(p) = d.people.get(who) {
-                if ui
-                    .button(format!("Follow {}", p.name))
-                    .on_hover_text("Follow them as they are now")
-                    .clicked()
-                {
-                    go = Some(Go::Resident(who));
-                }
-            }
-        }
         if h.room < d.rooms.len()
             && ui
                 .button(room_name(d, h.room))
@@ -1519,7 +1499,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
         }
     });
     ui.horizontal_wrapped(|ui| {
-        ui.weak("Ferry crew:");
+        ui.weak("Follow crew now");
         for &who in &i.crew {
             if let Some(p) = d.people.get(who)
                 && ui
@@ -1542,7 +1522,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
             |ui| match &dispatch.offer {
                 Ok(offer) => {
                     let pilot = dispatch.pilot;
-                    if ui.link(format!("Follow {}", d.people[pilot].name)).clicked() {
+                    if ui.link(format!("Follow {} now", d.people[pilot].name)).clicked() {
                         go = Some(Go::Resident(pilot));
                     }
                     let start = feed.view.poses[pilot].room;
@@ -1593,7 +1573,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
             if let Some(p) = d.people.get(s.actor)
                 && ui.link(&p.name).clicked()
             {
-                go = Some(Go::Resident(s.actor));
+                go = Some(Go::Page(Page::Person(s.actor)));
             }
             ui.label(&s.detail);
             if feed.view.events.iter().any(|row| row.id == s.event) {
@@ -1677,9 +1657,20 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
     go
 }
 
+fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
+    ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
+    if ui.link(RichText::new(&t.story).color(GOLD))
+        .on_hover_text("Open the story and its recorded events").clicked()
+    {
+        *go = Some(Go::Page(Page::Story { category: t.category, opening: t.opening }));
+    }
+    ui.add_space(6.);
+}
+
 /// One story: its day and kind, the sentence, and links to the residents,
 /// places and recorded events it stands on.
-fn told(ui: &mut egui::Ui, d: &Content, t: &Told, go: &mut Option<Go>) {
+fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, go: &mut Option<Go>) {
+    let d = &feed.data;
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
     // sim_core tells its stories with days counted from 1, as the Chronicle does.
     ui.label(RichText::new(&t.story).color(GOLD));
@@ -1708,18 +1699,12 @@ fn told(ui: &mut egui::Ui, d: &Content, t: &Told, go: &mut Option<Go>) {
             }
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.weak("Recorded as");
-        for &id in &t.cited {
-            if ui
-                .small_button(format!("#{id}"))
-                .on_hover_text("This event: what led to it and what came of it")
-                .clicked()
-            {
-                *go = Some(Go::Page(Page::Event(id)));
-            }
+    let rec = Record::new(&feed.view.chronicle, &feed.view.events);
+    for hit in t.cited.iter().filter_map(|&id| rec.hit(id)) {
+        if ui.link(format!("{} · {}", book::clock(hit.time), hit.text)).clicked() {
+            *go = Some(Go::Page(Page::Event(hit.event)));
         }
-    });
+    }
     ui.add_space(6.);
 }
 
@@ -1729,10 +1714,6 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option
     let name = |i: Id| d.people.get(i).map_or("Someone", |p| p.name.as_str());
     match who {
         None => {
-            ui.weak(
-                "Longer stories told whole from what was recorded: the fullest of each \
-                 kind each week, and every storm.",
-            );
             let storied = t.storied();
             if !storied.is_empty() {
                 egui::ComboBox::from_id_salt("stories-narrow")
@@ -1756,7 +1737,7 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option
                 );
             }
             for x in t.island.iter().rev() {
-                told(ui, d, x, &mut go);
+                story_link(ui, x, &mut go);
             }
         }
         Some(w) => {
@@ -1773,7 +1754,7 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option
                 ui.label(format!("No story names {} yet.", name(w)));
             }
             for x in mine.iter().rev() {
-                told(ui, d, x, &mut go);
+                story_link(ui, x, &mut go);
             }
         }
     }
@@ -1918,7 +1899,7 @@ fn life_at(
 /// of the chosen day, its stretches, and the stories and moments of that day.
 fn life(
     ui: &mut egui::Ui,
-    d: &Content,
+    live: &Live, d: &Content,
     feed: &Feed,
     b: &Book,
     who: Id,
@@ -1930,14 +1911,8 @@ fn life(
         return None;
     };
     let t: &Tales = &feed.view.tales;
+    live.follow(ui, who, &mut go);
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button(format!("Follow {}", p.name))
-            .on_hover_text("Follow them as they are now")
-            .clicked()
-        {
-            go = Some(Go::Resident(who));
-        }
         let n = t.of_person(who).len();
         if ui
             .add_enabled(n > 0, egui::Button::new(format!("Stories ({n})")))
@@ -2028,7 +2003,7 @@ fn life(
         ui.add_space(6.);
         ui.strong("Stories that came to a head this day");
         for x in came {
-            told(ui, d, x, &mut go);
+            story_link(ui, x, &mut go);
         }
     }
     let moments: Vec<&Entry> = b

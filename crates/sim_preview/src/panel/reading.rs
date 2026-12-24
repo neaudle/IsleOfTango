@@ -175,6 +175,8 @@ impl Dock {
                 }
 
                 let hold = can_hold && feed.view.speed == u32::MAX && !self.live;
+                let current = (feed.data.clone(), feed.view.clone());
+                let mut follow = None;
                 if hold {
                     let refresh = self.editions.get(&tab).is_none_or(|edition| {
                         edition.subject != subject
@@ -222,7 +224,10 @@ impl Dock {
                     Tab::Find => finder::show(ui, v, feed, watch, falls),
                     Tab::Join => join::read(ui, v, feed, watch),
                     Tab::Life => observer::island_life::read(ui, feed, v, watch),
-                    Tab::Chronicle => watch.chronicle.read(ui, feed, v),
+                    Tab::Chronicle => {
+                        let live = observer::chronicle::Live(&current.0, &current.1);
+                        follow = watch.chronicle.read(ui, feed, v, &live);
+                    }
                     Tab::Inspector => inspect(ui, v, feed, watch),
                     Tab::News | Tab::Log | Tab::Watchlist => {
                         egui::ScrollArea::vertical().show(ui, |ui| match tab {
@@ -241,6 +246,21 @@ impl Dock {
                     std::mem::swap(&mut feed.data, &mut edition.content);
                     edition.page = (tab == Tab::Chronicle).then(|| watch.chronicle.page());
                 }
+                if let Some(who) = follow
+                    && feed.data.people.get(who).is_some_and(|p| p.is_active())
+                    && who < feed.view.poses.len()
+                {
+                    crate::navigation::jump(v, watch, |v, watch| {
+                        watch.chronicle.open = false;
+                        select_resident(v, feed, who);
+                        v.follow = true;
+                        v.inspect = false;
+                        v.zoom = 30.;
+                    });
+                    if feed.view.speed > 10 {
+                        let _ = feed.input.try_send(Cmd::Rate(10));
+                    }
+                }
             });
         overview_click
     }
@@ -250,6 +270,64 @@ impl Dock {
 mod tests {
     use super::*;
     use egui::{Event, PointerButton, Shape};
+
+    #[test]
+    fn follow_from_held_chronicle_returns_to_the_same_page() {
+        use crate::chronicle::Page;
+        let mut feed = Feed::at(42, 600);
+        let mut dock = Dock::default();
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        let ctx = egui::Context::default();
+        let who = 3;
+        watch.chronicle.open_person(who);
+        dock.editions.insert(Tab::Chronicle, Edition {
+            frame: feed.view.clone(),
+            content: feed.data.clone(),
+            subject: None,
+            page: Some(Page::Person(who)),
+        });
+        let wait = |feed: &mut Feed, rate| {
+            let start = std::time::Instant::now();
+            while feed.view.speed != rate || feed.view.minute <= 600 {
+                assert!(start.elapsed().as_secs() < 15);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                feed.refresh();
+            }
+        };
+        feed.input.send(Cmd::Rate(u32::MAX)).unwrap();
+        wait(&mut feed, u32::MAX);
+        let activity = format!("{} {}", feed.data.people[who].name,
+            observer::news::doing(&feed.data, &feed.view, who));
+        let mut draw = |events| {
+            ctx.run(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., 680.))),
+                events,
+                ..Default::default()
+            }, |ctx| {
+                dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+            }).shapes.into_iter().filter_map(|s| match s.shape {
+                Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        draw(vec![]);
+        let labels = draw(vec![]);
+        assert!(labels.iter().any(|(text, _)| text == &activity), "{labels:?}");
+        let pos = labels.iter().find(|(text, _)| text == "Follow now").unwrap().1;
+        for pressed in [true, false] {
+            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+            }]);
+        }
+        assert_eq!(dock.editions[&Tab::Chronicle].frame.minute, 600);
+        assert!(v.follow && !v.inspect && !watch.chronicle.open);
+        assert_eq!(v.selected, who);
+        wait(&mut feed, 10);
+        assert!(crate::navigation::back(&mut v, &feed, &mut watch));
+        assert!(watch.chronicle.open);
+        assert_eq!(watch.chronicle.page(), Page::Person(who));
+    }
 
     #[test]
     fn one_dock_from_search_to_resident_to_activity() {
