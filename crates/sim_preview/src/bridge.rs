@@ -17,20 +17,50 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Keep the displayed activity and resident fixed even if the camera moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivityGoal {
+    ChangeFrom(Act),
+    LeaveThenReturn(Act),
+    Start(Act),
+}
+
+impl ActivityGoal {
+    pub fn next(current: Act, target: Act) -> Self {
+        if current == target {
+            Self::LeaveThenReturn(target)
+        } else {
+            Self::Start(target)
+        }
+    }
+
+    fn observe(&mut self, current: Act) -> bool {
+        match *self {
+            Self::ChangeFrom(from) => current != from,
+            Self::Start(target) => current == target,
+            Self::LeaveThenReturn(target) => {
+                if current != target {
+                    *self = Self::Start(target);
+                }
+                false
+            }
+        }
+    }
+}
+
+/// Keep the resident fixed even if the camera moves.
 /// A completed watch stays on the paused frame until playback resumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityWatch {
     pub resident: Id,
-    pub from: Act,
+    pub goal: ActivityGoal,
     pub deadline: u64,
 }
 
 impl ActivityWatch {
-    fn finished(self, sim: &Sim) -> bool {
-        sim.state().clock.now >= self.deadline
-            || sim.state().data.people.get(self.resident).is_none_or(|p| !p.is_active())
-            || sim.get(self.resident).act != self.from
+    fn finished(&mut self, sim: &Sim) -> bool {
+        sim.state().data.people.get(self.resident).is_none_or(|p| !p.is_active())
+            || self.goal.observe(sim.get(self.resident).act)
+            || sim.state().clock.now >= self.deadline
     }
 }
 
@@ -2059,7 +2089,7 @@ impl Feed {
                 if speed == u32::MAX {
                     // The worker may already have left the displayed activity.
                     // Check before advancing, then after each simulated minute.
-                    if let Some(watch) = activity_watch {
+                    if let Some(watch) = &mut activity_watch {
                         steps = u64::from(!watch.finished(&sim));
                     } else {
                         steps += 60;
@@ -2084,7 +2114,7 @@ impl Feed {
                 }
                 if speed == u32::MAX
                     && (stop_at.is_some_and(|target| sim.state().clock.now >= target)
-                        || activity_watch.is_some_and(|watch| watch.finished(&sim)))
+                        || activity_watch.as_mut().is_some_and(|watch| watch.finished(&sim)))
                 {
                     speed = 0;
                     stop_at = None;
@@ -2224,7 +2254,7 @@ mod playback_tests {
         let mut reference = Sim::new(1, VILLAGE);
         reference.advance(1);
         let from = reference.get(0).act;
-        let watch = ActivityWatch { resident: 0, from, deadline: 1440 };
+        let watch = ActivityWatch { resident: 0, goal: ActivityGoal::ChangeFrom(from), deadline: 1440 };
         for minute in 2..=watch.deadline {
             reference.advance(minute);
             if reference.get(0).act != from {
@@ -2247,18 +2277,53 @@ mod playback_tests {
     }
 
     #[test]
+    fn next_occurrence_requires_leaving_the_current_activity() {
+        let mut goal = ActivityGoal::next(Act::Eat, Act::Eat);
+        assert!(!goal.observe(Act::Eat));
+        assert!(!goal.observe(Act::Travel));
+        assert!(!goal.observe(Act::Work));
+        assert!(goal.observe(Act::Eat));
+    }
+
+    #[test]
+    fn specific_watch_skips_intermediate_changes_and_stops_at_first_match() {
+        let mut reference = Sim::new(1, VILLAGE);
+        reference.advance(1);
+        let from = reference.get(0).act;
+        let mut intermediate = None;
+        let (minute, target) = (2..=1441).find_map(|minute| {
+            reference.advance(minute);
+            let act = reference.get(0).act;
+            if act != from && act != *intermediate.get_or_insert(act) {
+                Some((minute, act))
+            } else {
+                None
+            }
+        }).expect("three distinct activities in a day");
+        let feed = Feed::at(1, 1);
+        let watch = ActivityWatch {
+            resident: 0,
+            goal: ActivityGoal::next(from, target),
+            deadline: 1441,
+        };
+        feed.input.send(Cmd::WatchActivity(watch)).unwrap();
+        let paused = wait_for(&feed, |f| f.activity_watch == Some(watch) && f.speed == 0);
+        assert_eq!((paused.minute, paused.poses[0].act), (minute, target));
+    }
+
+    #[test]
     fn activity_watch_handles_stale_frames_and_deadlines() {
         let feed = Feed::at(1, 1);
         let from = feed.view.poses[0].act;
         let stale = ActivityWatch {
             resident: 0,
-            from: if from == Act::Eat { Act::Rest } else { Act::Eat },
+            goal: ActivityGoal::ChangeFrom(if from == Act::Eat { Act::Rest } else { Act::Eat }),
             deadline: 1440,
         };
         feed.input.send(Cmd::WatchActivity(stale)).unwrap();
         let paused = wait_for(&feed, |f| f.activity_watch == Some(stale));
         assert_eq!((paused.minute, paused.speed), (1, 0));
-        let short = ActivityWatch { from, deadline: 2, ..stale };
+        let short = ActivityWatch { goal: ActivityGoal::ChangeFrom(from), deadline: 2, ..stale };
         feed.input.send(Cmd::WatchActivity(short)).unwrap();
         let paused = wait_for(&feed, |f| f.activity_watch == Some(short));
         assert_eq!((paused.minute, paused.speed), (2, 0));

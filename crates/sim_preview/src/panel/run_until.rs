@@ -24,6 +24,30 @@ fn activity(act: sim_core::Act) -> &'static str {
     }
 }
 
+fn watch_status(goal: ActivityGoal, current: Act, remaining: Option<u64>) -> String {
+    let label = match goal {
+        ActivityGoal::ChangeFrom(from) => activity(from).to_owned(),
+        ActivityGoal::Start(target) | ActivityGoal::LeaveThenReturn(target) => {
+            format!("Next · {}", activity(target))
+        }
+    };
+    if let Some(minutes) = remaining {
+        return format!("{label} · up to {minutes} min left");
+    }
+    match goal {
+        ActivityGoal::ChangeFrom(from) if current != from => {
+            format!("{label} → {}", activity(current))
+        }
+        ActivityGoal::Start(target) if current == target => {
+            format!("Started · {}", activity(target))
+        }
+        ActivityGoal::ChangeFrom(_) => format!("{label} · one day reached"),
+        ActivityGoal::Start(target) | ActivityGoal::LeaveThenReturn(target) => {
+            format!("{} · no new start in one day", activity(target))
+        }
+    }
+}
+
 pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut observer::Watch) {
     let now = feed.view.minute;
     if let Some(target) = feed.view.stop_at {
@@ -37,20 +61,16 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
     if let Some(goal) = feed.view.activity_watch {
         let i = goal.resident;
         let person = &feed.data.people[i];
-        let from = activity(goal.from);
         let current = feed.view.poses[i].act;
         let running = feed.view.speed != 0;
-        let status = if running {
-            format!(
-                "{from} · up to {} min left",
-                goal.deadline.saturating_sub(now)
-            )
-        } else if !person.is_active() {
+        let status = if !person.is_active() {
             "No longer active".to_owned()
-        } else if current != goal.from {
-            format!("{from} → {}", activity(current))
         } else {
-            format!("{from} · one day reached")
+            watch_status(
+                goal.goal,
+                current,
+                running.then_some(goal.deadline.saturating_sub(now)),
+            )
         };
         if person.is_active() {
             if ui
@@ -79,13 +99,42 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
         let i = v.selected;
         if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
             let from = feed.view.poses[i].act;
-            let goal = ActivityWatch { resident: i, from, deadline: now + DAY };
+            let start_watch = |ui: &mut egui::Ui, goal| {
+                let watch = ActivityWatch { resident: i, goal, deadline: now + DAY };
+                if feed.input.try_send(Cmd::WatchActivity(watch)).is_ok() {
+                    ui.close();
+                }
+            };
             if ui.button(format!("{} · Next activity", person.name))
                 .on_hover_text(format!("{} now. Pause at the next change of activity category or after one day, even if you select someone else.", activity(from)))
-                .clicked() && feed.input.try_send(Cmd::WatchActivity(goal)).is_ok()
+                .clicked()
             {
-                ui.close();
+                start_watch(ui, ActivityGoal::ChangeFrom(from));
             }
+            ui.menu_button("Choose an activity", |ui| {
+                ui.strong(&person.name);
+                ui.weak("Pause when this starts or after one day.");
+                ui.separator();
+                for target in [
+                    Act::Eat, Act::Talk, Act::Work, Act::Sleep, Act::Rest, Act::Personal,
+                    Act::Travel, Act::Assist, Act::Fetch, Act::Supply, Act::MendBoat,
+                    Act::Wait, Act::Service,
+                ] {
+                    match target {
+                        Act::Service if person.machine.is_none() => continue,
+                        Act::Eat | Act::Sleep if person.machine.is_some() => continue,
+                        _ => {}
+                    }
+                    let label = if from == target {
+                        format!("{} (again)", activity(target))
+                    } else {
+                        activity(target).to_owned()
+                    };
+                    if ui.button(label).clicked() {
+                        start_watch(ui, ActivityGoal::next(from, target));
+                    }
+                }
+            });
             ui.separator();
         }
         let start = |ui: &mut egui::Ui, target| {
@@ -127,6 +176,20 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn continuing_an_activity_at_timeout_does_not_count_as_a_new_start() {
+        let goal = ActivityGoal::next(Act::Sleep, Act::Sleep);
+        assert_eq!(
+            watch_status(goal, Act::Sleep, None),
+            "Sleeping · no new start in one day"
+        );
+        assert_eq!(
+            watch_status(ActivityGoal::Start(Act::Sleep), Act::Sleep, None),
+            "Started · Sleeping"
+        );
+    }
+
     #[test]
     fn clock_targets_are_strictly_in_the_future() {
         assert_eq!(next_clock(DAY + 359, 360), DAY + 360);
