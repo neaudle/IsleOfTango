@@ -22,7 +22,6 @@ mod ferry;
 mod field_game;
 mod figure;
 mod finder;
-mod frame_bench;
 mod free_camera;
 mod freight;
 mod furniture;
@@ -231,9 +230,13 @@ impl View {
         self.peek_ferry = None;
         self.room = None;
     }
-    fn harbor(&mut self) {
+    /// Frame the Kettle Reach pier, from the shore to its head.
+    fn harbor(&mut self, feed: &Feed) {
+        let Some(pier) = feed.fleet.piers.origin(0.) else {
+            return;
+        };
         self.embodiment = None;
-        self.aim = Vec3::new(39., 0., 323.);
+        self.aim = pier.shore.midpoint(pier.head()).with_y(0.);
         self.focus = self.aim;
         self.zoom = 165.;
         self.span = self.zoom;
@@ -299,7 +302,6 @@ fn exact_capture(args: &[String], built: Option<&str>) -> Result<bool, &'static 
 }
 
 fn main() {
-    frame_bench::mark_launch();
     let mut given: Vec<String> = std::env::args().skip(1).collect();
     let isolated = playtest::mailbox::launch(
         &given,
@@ -361,10 +363,7 @@ fn main() {
     println!("Preview seed: {seed}, minute {minute}");
     let mut app = App::new();
     let capturing = capture_run();
-    let benching = frame_bench::requested(&given);
-    // A benchmark must not drop to the low-power redraw rate if the window
-    // loses focus, or its frame times would measure the throttle.
-    if !windowless && (capturing || benching || playtest.is_some()) {
+    if !windowless && (capturing || playtest.is_some()) {
         // A hidden or covered window gets no redraw requests on macOS, so keep
         // drawing whether or not the window is focused.
         app.insert_resource(bevy::winit::WinitSettings {
@@ -387,7 +386,6 @@ fn main() {
             title: format!("Isle of Tango - Seed {seed}"),
             resolution: resolution.into(),
             focused: mailbox.is_none(),
-            present_mode: frame_bench::present_mode(&given),
             ..default()
         }),
         // With no window at all, the default "exit when every window closed"
@@ -427,10 +425,7 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    // `--frame-bench-roster` compares populations on the same executable.
-    let roster = frame_bench::roster(&given).unwrap_or(sim_core::ISLAND);
-    let feed = Feed::from_sim(seed, sim_core::Sim::new(seed, roster), minute);
-    frame_bench::mark_feed_ready();
+    let feed = Feed::from_sim(seed, sim_core::Sim::new(seed, sim_core::ISLAND), minute);
     if capturing {
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
@@ -440,14 +435,6 @@ fn main() {
         quiet_ui: given.iter().any(|a| a == "--watch-mode"),
         ..default()
     };
-    if benching {
-        let bench = frame_bench::FrameBench::new(&given, feed.data.people.len());
-        start_capture_watchdog(bench.deadline_secs());
-        app.insert_resource(bench)
-            .add_systems(First, frame_bench::stamp_start)
-            .add_systems(Last, frame_bench::stamp_end)
-            .add_systems(Update, frame_bench::drive.before(control));
-    }
     if let Some(pose) = free_pose {
         app.insert_resource(pose);
     }
@@ -478,10 +465,9 @@ fn main() {
         app.insert_resource(playtest::Link::start(session, mailbox))
             .add_systems(Update, playtest::drive.after(control));
     }
-    let watch = observer::Watch::new(!capturing && !benching && !playtesting);
+    let watch = observer::Watch::new(!capturing && !playtesting);
     if free_camera::ordinary_launch(&given)
         && !capturing
-        && !benching
         && !playtesting
         && !windowless
     {
@@ -899,7 +885,7 @@ fn capture(
         "target/town.png"
     } else if args.iter().any(|s| s == "--capture-harbor") {
         if *frame == 1 {
-            v.harbor();
+            v.harbor(&feed);
         }
         "target/harbor.png"
     } else if let Some(i) = resident {
@@ -1172,7 +1158,7 @@ fn control(
         };
     }
     let alpha = 1. - (-12. * dt).exp();
-    watch.direct(real.elapsed_secs_f64(), alpha, &feed, &mut v);
+    watch.direct(real.elapsed_secs_f64(), &feed, &mut v);
     let anchor = v
         .embodiment
         .as_ref()
@@ -1322,16 +1308,9 @@ fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
     }
 }
 
-/// The overhead eye for this view. With the perspective overhead lens the
-/// eye stands back far enough that `v.span` metres fill the view's height at
-/// the focus, so the subject keeps the size every zoom and named framing gave
-/// it under the old orthographic lens.
-fn main_camera_transform(v: &View, proj: &mut Projection) -> Transform {
-    camera_at_tilt(v, v.tilt, proj)
-}
-
-/// `main_camera_transform` with the eye raised to `tilt`, which `control`
-/// lifts over a hill standing between the eye and the subject.
+/// The overhead eye for this view, raised to `tilt` (which `control` lifts
+/// over a hill standing between the eye and the subject). The eye stands back
+/// far enough that `v.span` metres fill the view's height at the focus.
 fn camera_at_tilt(v: &View, tilt: f32, proj: &mut Projection) -> Transform {
     let distance = match proj {
         Projection::Perspective(p) => {

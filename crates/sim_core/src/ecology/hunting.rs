@@ -53,31 +53,6 @@ impl MeadowHares {
 }
 
 impl Sim {
-    // Saves embed the item catalog. Append the new dish to older catalogs so
-    // every existing item reference keeps its index.
-    pub(crate) fn restore_hunt_item(state: &mut State, agents: &mut [Agent]) {
-        if state.data.item_id(MEAL).is_some() || !state.data.rooms.iter().any(|r| r.key == HABITAT)
-        {
-            return;
-        }
-        let len = state.data.items.len();
-        state.data.items.push(
-            toml::from_str(include_str!(
-                "../../../../content/items/meals/0177-meadow-hare-supper.toml"
-            ))
-            .expect("valid meadow hare meal"),
-        );
-        for inventory in state
-            .container_inventory
-            .iter_mut()
-            .chain(agents.iter_mut().map(|a| &mut a.inventory))
-        {
-            if inventory.len() == len {
-                inventory.push(ItemStack::default());
-            }
-        }
-    }
-
     pub fn meadow_hunt_status(&self) -> Option<(Id, u32, &'static str)> {
         let room = self.s.data.rooms.iter().position(|r| r.key == HABITAT)?;
         let hares = &self.s.ecology.meadow_hares;

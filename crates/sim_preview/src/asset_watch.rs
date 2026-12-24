@@ -572,3 +572,31 @@ impl Plugin for AssetWatchPlugin {
             .add_systems(bevy_egui::EguiPrimaryContextPass, notice);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// The loader rejects a whole file over one scene with no `nodes` key
+    /// (an exporter can write one for every empty scene in its project).
+    #[test]
+    fn every_scene_in_a_model_file_lists_its_nodes() {
+        fn walk(dir: &std::path::Path, bad: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, bad);
+                } else if path.extension().is_some_and(|e| e == "glb") {
+                    let bytes = std::fs::read(&path).unwrap();
+                    let len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+                    let json: serde_json::Value = serde_json::from_slice(&bytes[20..20 + len]).unwrap();
+                    let scenes = json["scenes"].as_array().cloned().unwrap_or_default();
+                    if scenes.iter().any(|s| !s["nodes"].is_array()) {
+                        bad.push(path.display().to_string());
+                    }
+                }
+            }
+        }
+        let mut bad = vec![];
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/models"), &mut bad);
+        assert!(bad.is_empty(), "unloadable model files: {bad:?}");
+    }
+}

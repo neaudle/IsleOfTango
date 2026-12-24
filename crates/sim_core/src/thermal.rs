@@ -103,26 +103,6 @@ impl Sim {
         }
     }
 
-    pub(crate) fn migrate_thermal(&mut self) {
-        let chill = self.s.power.take_legacy_home_chill();
-        if chill == 0 {
-            return;
-        }
-        let outside = self.weather().celsius;
-        for &(room, _) in &self.thermal.homes {
-            if self.on_home_circuit(room) {
-                let nominal = self.s.data.rooms[room].temperature;
-                let from = nominal * SCALE
-                    - (nominal - outside).max(0) * SCALE * chill.min(120) as i32 / 240;
-                self.s.thermal.entry(room).or_insert(Zone {
-                    start: self.s.clock.now,
-                    from,
-                    target: from,
-                });
-            }
-        }
-    }
-
     pub(super) fn refresh_thermal(&mut self) {
         let now = self.s.clock.now;
         let service = self.s.power.home_service();

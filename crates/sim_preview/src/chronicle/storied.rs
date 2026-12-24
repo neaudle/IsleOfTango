@@ -1,107 +1,37 @@
 //! Presentation of the simulation's place and individual-object memories.
 use std::collections::BTreeMap;
 
-use sim_core::{Content, Id, Minute, Place, Sim};
+use sim_core::{Content, Id, Place, Sim};
 
-use super::{Entry, Target, clock};
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PlaceAccount {
-    pub nickname: Option<String>,
-    pub named_at: Option<Minute>,
-    pub known_for: Option<&'static str>,
-    pub lately: Option<&'static str>,
-    pub naming_example: Option<Entry>,
-    pub latest: Vec<Entry>,
-}
-
-impl PlaceAccount {
-    pub fn summary(&self) -> Vec<String> {
-        let mut lines = Vec::new();
-        if let Some(name) = &self.nickname {
-            lines.push(match self.named_at {
-                Some(time) => format!("Called “{name}” since {}", clock(time)),
-                None => format!("Known as “{name}”"),
-            });
-        }
-        if let Some(known) = self.known_for {
-            lines.push(format!("Known for {known}"));
-        }
-        if let Some(lately) = self.lately {
-            lines.push(format!("Lately associated with {lately}"));
-        }
-        lines
-    }
-}
+use super::{Entry, Target};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Accounts {
-    pub rooms: BTreeMap<Id, PlaceAccount>,
+    /// The latest moments at each place, newest first.
+    pub rooms: BTreeMap<Id, Vec<Entry>>,
     pub objects: BTreeMap<u32, Vec<Entry>>,
-    feelings: BTreeMap<Id, BTreeMap<Id, i32>>,
 }
 
 impl Accounts {
     pub fn read(sim: &Sim) -> Self {
         let h = sim.history();
-        let rooms = h
-            .places
-            .iter()
-            .filter(|(_, p)| p.nickname.is_some() || !p.moments.is_empty() || !p.tally.is_empty())
-            .map(|(&room, p)| {
-                let naming_example = p.nickname.as_deref().and_then(|name| {
-                    p.moments.iter().rev().find(|m| {
-                        m.mark.epithet() == name && p.named_at.is_none_or(|time| m.time <= time)
-                    })
-                });
-                let latest = p
-                    .moments
-                    .iter()
-                    .rev()
-                    .filter(|m| naming_example.is_none_or(|example| example.event != m.event))
-                    .take(4)
-                    .map(|m| Entry::of(sim, m))
-                    .collect();
-                (
-                    room,
-                    PlaceAccount {
-                        nickname: p.nickname.clone(),
-                        named_at: p.named_at,
-                        known_for: p.known_for().map(|mark| mark.word()),
-                        lately: h.lately(room).map(|(word, _)| word),
-                        naming_example: naming_example.map(|m| Entry::of(sim, m)),
-                        latest,
-                    },
-                )
-            })
-            .collect();
-        let objects = h
-            .objects
-            .iter()
-            .filter(|(_, moments)| !moments.is_empty())
-            .map(|(&serial, moments)| {
-                (
-                    serial,
-                    moments.iter().rev().map(|m| Entry::of(sim, m)).collect(),
-                )
-            })
-            .collect();
-        Self {
-            rooms,
-            objects,
-            feelings: h.felt.clone(),
-        }
-    }
-
-    pub fn association(&self, data: &Content, who: Id, room: Id) -> Option<String> {
-        let person = &data.people.get(who)?.name;
-        let feeling = self.feelings.get(&who)?.get(&room)?;
-        let words = match feeling {
-            ..=-1 => "has bad memories of this place",
-            0 => "has no strong feelings about this place",
-            _ => "has fond memories of this place",
+        let newest_first = |moments: &std::collections::VecDeque<sim_core::Moment>| -> Vec<Entry> {
+            moments.iter().rev().map(|m| Entry::of(sim, m)).collect()
         };
-        Some(format!("{person} {words}."))
+        Self {
+            rooms: h
+                .places
+                .iter()
+                .filter(|(_, p)| !p.moments.is_empty())
+                .map(|(&room, p)| (room, newest_first(&p.moments)))
+                .collect(),
+            objects: h
+                .objects
+                .iter()
+                .filter(|(_, moments)| !moments.is_empty())
+                .map(|(&serial, moments)| (serial, newest_first(moments)))
+                .collect(),
+        }
     }
 }
 

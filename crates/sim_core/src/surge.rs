@@ -309,12 +309,6 @@ pub struct GangwayDispatchOffer {
 }
 
 impl Sim {
-    /// Lantern Bay surges kept told whole, oldest first.
-    pub fn surge_incidents(&self) -> impl DoubleEndedIterator<Item = &SurgeIncident> {
-        self.s.surge_incidents.iter()
-    }
-
-
     pub fn bay_apron_status(&self) -> ApronStatus {
         self.s
             .surge

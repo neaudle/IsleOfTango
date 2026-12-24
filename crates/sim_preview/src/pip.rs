@@ -51,9 +51,7 @@ pub fn follow(
     figures: Query<(&Figure, &GlobalTransform)>,
     mut cam: Single<(&mut Camera, &mut Transform, &mut Projection), With<PipCam>>,
 ) {
-    let broadcast = watch.broadcast_view();
-    cam.0.is_active =
-        !view.quiet_ui && (broadcast.is_some() || (watch.pip && !watch.broadcast_pip));
+    cam.0.is_active = !view.quiet_ui && watch.pip;
     if !cam.0.is_active {
         *riding = None;
         return;
@@ -80,25 +78,12 @@ pub fn follow(
     }
     cam.0.viewport = Some(Viewport {
         physical_position: UVec2::new(
-            if broadcast.is_some() {
-                scene_width.saturating_sub(size.x + 12)
-            } else {
-                12
-            },
+            12,
             h.saturating_sub(size.y + 12),
         ),
         physical_size: size,
         ..default()
     });
-    if let Some(broadcast) = broadcast {
-        *riding = None;
-        if !lens_is(&cam.2, crate::scene::OVERHEAD_FOV) {
-            *cam.2 = crate::scene::main_projection();
-        }
-        let transform = crate::main_camera_transform(broadcast, &mut cam.2);
-        *cam.1 = transform;
-        return;
-    }
     if !lens_is(&cam.2, RIDE_FOV) {
         *cam.2 = Projection::Perspective(PerspectiveProjection {
             fov: RIDE_FOV,

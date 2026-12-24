@@ -178,7 +178,7 @@ fn go_to_menu(
         {
             crate::navigation::remember(v);
             watch.auto = false;
-            v.harbor();
+            v.harbor(feed);
             ui.close();
         }
         if ui

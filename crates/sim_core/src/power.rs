@@ -65,9 +65,6 @@ pub struct Grid {
     cafe_warmth: Minute,
     #[serde(default)]
     home_warmth: Minute,
-    /// Old saves stored one cooling timer for all Reach homes.
-    #[serde(default, skip_serializing_if = "legacy_chill_empty")]
-    home_chill: Minute,
     #[serde(default)]
     pub(super) cafe_warm_age: Minute,
     #[serde(default)]
@@ -87,17 +84,12 @@ impl Default for Grid {
             road_fuel_grams: road_fuel_delivery(),
             cafe_warmth: 0,
             home_warmth: 0,
-            home_chill: 0,
             cafe_warm_age: 0,
             repair: Default::default(),
             fault_at: repair::ordinary_fault_minute(),
             range: Default::default(),
         }
     }
-}
-
-fn legacy_chill_empty(chill: &Minute) -> bool {
-    *chill == 0
 }
 
 impl Grid {
@@ -109,10 +101,6 @@ impl Grid {
         let dispensed = requested.min(self.road_fuel_grams);
         self.road_fuel_grams -= dispensed;
         dispensed
-    }
-
-    pub(crate) fn take_legacy_home_chill(&mut self) -> Minute {
-        std::mem::take(&mut self.home_chill)
     }
 
     /// Minutes of insulation left without power, and minutes of continuous

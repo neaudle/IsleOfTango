@@ -3,56 +3,8 @@
 use super::*;
 
 impl Sim {
-    pub fn restore(mut s: State, mut agents: Vec<Agent>) -> Result<Self, String> {
-        Self::restore_hunt_item(&mut s, &mut agents);
-        // Saved plans reference chore indices, so add the new errand at the end.
-        if !s.data.chores.iter().any(|chore| chore.key == "fetch-water") {
-            for chore in &mut s.data.chores {
-                if chore.water == 0 {
-                    chore.water = match chore.key.as_str() {
-                        "wash-up" => 2,
-                        "wash-linen" => 3,
-                        _ => 0,
-                    };
-                }
-            }
-            s.data.chores.push(
-                toml::from_str(include_str!(
-                    "../../../content/craft/chores/0029-fetch-water.toml"
-                ))
-                .map_err(|e| e.to_string())?,
-            );
-        }
+    pub fn restore(mut s: State, agents: Vec<Agent>) -> Result<Self, String> {
         s.data.resolve()?;
-        // Older saves carry their own item definitions. Restore missing
-        // measurements before migrating their bags to the new fit limits.
-        let needs_cut = |item: &Item| item.category == "outerwear" && item.garment.is_none();
-        let needs_size = |item: &Item| {
-            item.size.is_none() && matches!(item.key.as_str(), "stone-chisel" | "hand-sledge")
-        };
-        if s.data
-            .items
-            .iter()
-            .any(|item| needs_cut(item) || needs_size(item))
-        {
-            let fresh: Content =
-                toml::from_str(layout::village_toml()).map_err(|e| e.to_string())?;
-            for item in s
-                .data
-                .items
-                .iter_mut()
-                .filter(|item| needs_cut(item) || needs_size(item))
-            {
-                if let Some(current) = fresh.items.iter().find(|current| current.key == item.key) {
-                    if needs_cut(item) {
-                        item.garment = current.garment.clone();
-                    }
-                    if needs_size(item) {
-                        item.size = current.size;
-                    }
-                }
-            }
-        }
         if s.surfaces.is_empty() {
             s.surfaces
                 .resize(s.data.streets().len(), Surface::default());
@@ -175,7 +127,7 @@ impl Sim {
 
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         let mut bedrolls = BTreeSet::new();
-        for (id, a) in agents.iter_mut().enumerate() {
+        for (id, a) in agents.iter().enumerate() {
             if let Some(crate::plate::BerryRyeRecipe::Known { origin, teacher }) =
                 a.berry_rye_recipe
                 && (origin >= s.data.people.len()
@@ -212,18 +164,6 @@ impl Sim {
                 {
                     return Err(format!("invalid workshop task for resident {id}"));
                 }
-            }
-            if a.act == Eat
-                && a.room == s.data.people[id].home
-                && a.packed.is_none()
-                && a.seat.is_none()
-            {
-                // Old saves left the home meal implicit.
-                a.packed = a
-                    .inventory
-                    .iter()
-                    .enumerate()
-                    .position(|(k, x)| x.count > 0 && meal(k));
             }
             if a.packed.is_some_and(|k| {
                 a.act != Eat || a.seat.is_some() || !meal(k) || a.inventory[k].count == 0
@@ -379,7 +319,7 @@ impl Sim {
         let mut counter_queues = vec![0; s.data.objects.len()];
         let mut occupied = BTreeSet::new();
         s.clock.queue.clear();
-        for (i, a) in agents.iter_mut().enumerate() {
+        for (i, a) in agents.iter().enumerate() {
             // Keep the roster slot for old events, but don't restore an inactive
             // resident to the schedule, room occupancy, or trip reservations.
             if !d.people[i].is_active() {
@@ -431,7 +371,7 @@ impl Sim {
             }
         }
         let things = Sim::things_from(&s);
-        let mut sim = Self {
+        let sim = Self {
             thermal: thermal::Zones::new(&s.data, s.power.home_service()),
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
@@ -478,7 +418,6 @@ impl Sim {
             batches: Default::default(),
             open_ground_tally: Default::default(),
         };
-        sim.migrate_thermal();
         // A traveler on the mainland or stuck in the aircraft is held at the
         // strip with a Wait there, which never moves room occupancy. Anyone
         // restored elsewhere would be moved without leaving their old room.

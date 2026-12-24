@@ -5,23 +5,6 @@ use std::cmp::Reverse;
 
 impl Content {
     pub(super) fn resolve_family(&mut self) -> Result<(), String> {
-        // Saves written before body keys were retained used this catalog order.
-        const LEGACY_KEYS: [&str; 8] = [
-            "human",
-            "engineered-otter",
-            "engineered-wolf",
-            "engineered-fox",
-            "engineered-seal",
-            "engineered-bear",
-            "engineered-lynx",
-            "icon",
-        ];
-        for (body, key) in self.bodies.iter_mut().zip(LEGACY_KEYS) {
-            if body.key.is_empty() {
-                body.key = key.into();
-            }
-        }
-
         for (id, p) in self.people.iter().enumerate() {
             let parents = &p.family.parents;
             let caregivers = &p.family.caregivers;

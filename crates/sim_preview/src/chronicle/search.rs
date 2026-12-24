@@ -36,10 +36,6 @@ impl Query {
     pub fn reset(&mut self) {
         *self = Query::default();
     }
-    pub fn reset_time(&mut self) {
-        self.from_day = None;
-        self.to_day = None;
-    }
     pub(crate) fn in_time(&self, t: Minute) -> bool {
         let d = t / DAY;
         self.from_day.is_none_or(|f| d >= f) && self.to_day.is_none_or(|l| d <= l)

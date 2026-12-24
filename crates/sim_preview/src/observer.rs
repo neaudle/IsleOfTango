@@ -34,8 +34,6 @@ pub struct Watch {
     pub rooms: Vec<usize>,
     pub auto: bool,
     pub pip: bool,
-    pub(crate) broadcast_pip: bool,
-    pip_view: View,
     manual_until: f64,
     news_filter: Option<news::Section>,
     story_thread: Option<thread::StoryThread>,
@@ -93,7 +91,6 @@ impl Watch {
             w.news = false;
         });
         self.auto = true;
-        self.broadcast_pip = false;
         self.manual_until = 0.;
         self.director = director::Director::default();
         if feed.view.speed == 0 {
@@ -170,7 +167,7 @@ impl Watch {
         });
     }
 
-    pub fn direct(&mut self, now: f64, alpha: f32, feed: &Feed, view: &mut View) {
+    pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
         view.story_room = None;
         let blocked = (view.quiet_ui && !self.auto)
             || view.follow
@@ -181,18 +178,8 @@ impl Watch {
             || view.keyboard
             || (self.news && self.story_thread.is_some())
             || self.chronicle.open;
-        if (!self.auto && !self.broadcast_pip) || blocked || now < self.manual_until {
+        if !self.auto || blocked || now < self.manual_until {
             self.director = director::Director::default();
-        } else if self.broadcast_pip {
-            let first = !self.director.showing();
-            self.director.frame(now, feed, &mut self.pip_view);
-            if first {
-                self.pip_view.focus = self.pip_view.aim;
-                self.pip_view.span = self.pip_view.zoom;
-            } else {
-                self.pip_view.focus = self.pip_view.focus.lerp(self.pip_view.aim, alpha);
-                self.pip_view.span += (self.pip_view.zoom - self.pip_view.span) * alpha;
-            }
         } else {
             self.director.frame(now, feed, view);
             if view.quiet_ui
@@ -206,47 +193,14 @@ impl Watch {
         }
     }
 
-    pub(crate) fn frame_bench_news(
-        &mut self,
-        now: f64,
-        feed: &Feed,
-        view: &mut View,
-        main: bool,
-        pip: bool,
-    ) -> bool {
-        self.news = true;
-        self.director = director::Director::default();
-        self.director.frame(now, feed, view);
-        self.auto = main;
-        self.broadcast_pip = pip;
-        if pip {
-            self.pip_view.floor = view.floor;
-            self.pip_view.aim = view.aim;
-            self.pip_view.focus = view.aim;
-            self.pip_view.zoom = view.zoom;
-            self.pip_view.span = view.zoom;
-        }
-        self.director.status().is_some_and(|(_, live)| live)
-    }
-
-    pub(crate) fn broadcast_view(&self) -> Option<&View> {
-        (self.broadcast_pip && self.director.showing()).then_some(&self.pip_view)
-    }
-
     fn broadcast_caption(&self, ctx: &egui::Context, feed: &Feed, v: &View) {
         let Some(phase) = self.director.phase() else {
             return;
         };
-        let bottom = if self.broadcast_pip {
-            let height = ctx.content_rect().height();
-            (height / 3.).max(150. / ctx.pixels_per_point()) + 18.
-        } else {
-            14.
-        };
         egui::Area::new(egui::Id::new("island-broadcast-caption"))
             .anchor(
                 egui::Align2::RIGHT_BOTTOM,
-                [-12. - ctx.content_rect().width() * v.reading_width, -bottom],
+                [-12. - ctx.content_rect().width() * v.reading_width, -14.],
             )
             .interactable(false)
             .show(ctx, |ui| {

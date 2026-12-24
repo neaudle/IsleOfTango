@@ -35,7 +35,7 @@ use company::{
     VisitToMakeAmends,
 };
 use housework::Chores;
-use leanings::{Agenda, Commitment, Lore, Memory, Temperament, Urgency, carries_on, is_step};
+use leanings::{Agenda, Commitment, Memory, Temperament, Urgency, carries_on, is_step};
 use leisure::{
     Angle, Creel, DiceCups, ExerciseBreak, Festival, FieldFootball, Leisure, Sightseeing, Swim,
     TableGame, TargetRange,
@@ -229,7 +229,6 @@ pub(crate) static BIASES: &[&dyn Bias] = &[
     &Memory,
     &Commitment,
     &Agenda,
-    &Lore,
     &Foreboding,
     &SnowAtHome,
     &Restraint,

@@ -313,8 +313,7 @@ fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
     let mut held_up = std::collections::BTreeSet::new();
     let mut entries: Vec<&Entry> = Vec::new();
     for e in &page.entries {
-        if e.routine {
-        } else if matches!(e.what.as_str(), "resources/rough_seas" | "weather/heed") {
+        if e.what == "resources/rough_seas" {
             held_up.insert(e.actor);
         } else if told.insert(e.sentence.as_str()) {
             entries.push(e);
@@ -381,7 +380,7 @@ fn moment(
             b.accounts
                 .rooms
                 .values()
-                .flat_map(|account| account.naming_example.iter().chain(&account.latest))
+                .flatten()
                 .find(|e| e.event == event)
         })
     else {
@@ -518,37 +517,17 @@ fn person(ui: &mut egui::Ui, live: &Live, d: &Content, b: &Book, tales: &Tales, 
     go
 }
 
-fn naming(n: &book::NamingLine) -> String {
-    match (&n.was, &n.now) {
-        (None, Some(new)) => format!("Came to be called “{new}”"),
-        (Some(old), Some(new)) => format!("Went from “{old}” to “{new}”"),
-        (Some(old), None) => format!("Stopped being called “{old}”"),
-        (None, None) => String::new(),
-    }
-}
-
 fn place(ui: &mut egui::Ui, d: &Content, b: &Book, room: Id) -> Option<Go> {
     ui.heading(room_name(d, room));
     let mut go = ui.link("Find it now").clicked().then_some(Go::Place(room));
-    if let Some(account) = b.accounts.rooms.get(&room) {
-        for line in account.summary() {
-            ui.label(line);
-        }
-    }
-    for name in b.namings.iter().rev().filter(|n| n.room == room) {
-        ui.label(format!("{} · {}", book::clock(name.time), naming(name)));
-    }
     ui.separator();
     let mut moments = std::collections::BTreeMap::new();
     for e in b.entries().filter(|e| e.room == room) {
         moments.insert(e.event, e);
     }
-    if let Some(account) = b.accounts.rooms.get(&room) {
-        for e in account.naming_example.iter().chain(&account.latest) {
-            moments.insert(e.event, e);
-        }
+    for e in b.accounts.rooms.get(&room).into_iter().flatten() {
+        moments.insert(e.event, e);
     }
-    moments.retain(|_, e| !e.routine);
     if moments.is_empty() {
         ui.weak("No moments are kept for this place.");
     }
@@ -739,28 +718,6 @@ fn dates(ui: &mut egui::Ui, query: &mut Query, today: u64) {
             }
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        let day = |ui: &mut egui::Ui, label: &str, v: &mut Option<u64>, default: u64| {
-            let mut on = v.is_some();
-            if ui.checkbox(&mut on, label).changed() {
-                *v = on.then_some(default);
-            }
-            if let Some(n) = v {
-                let mut shown = book::day_number(*n);
-                ui.add(
-                    egui::DragValue::new(&mut shown)
-                        .range(1..=book::day_number(today))
-                        .prefix("day "),
-                );
-                *n = shown - 1;
-            }
-        };
-        day(ui, "From", &mut query.from_day, today.saturating_sub(2));
-        day(ui, "to", &mut query.to_day, today);
-        if query.timed() && ui.small_button("Any time").clicked() {
-            query.reset_time();
-        }
-    });
 }
 
 /// The history search: a phrase, an optional time range and the newest
@@ -806,8 +763,7 @@ fn search(ui: &mut egui::Ui, d: &Content, feed: &Feed, s: &mut Finder) -> Option
     if s.query.is_blank() {
         ui.weak(
             "Type a name, a place, something people do (fishing, a quarrel, a gift) or \
-             words from what happened. Pick a time range to narrow it, or list a day by \
-             itself.",
+             words from what happened. Pick a time range to narrow it.",
         );
         ui.weak(find::reach(found));
         return None;
@@ -1083,31 +1039,6 @@ fn event(ui: &mut egui::Ui, live: &Live, d: &Content, feed: &Feed, id: u64, s: &
     for e in &effects {
         linked(ui, d, e, &mut go);
     }
-    ui.add_space(4.);
-    egui::CollapsingHeader::new("Details")
-        .id_salt(("event-details", id))
-        .show(ui, |ui| {
-            ui.weak(format!(
-                "Event #{id} · {} · simulation minute {}",
-                h.what.as_deref().unwrap_or("chronicle moment"),
-                h.time
-            ));
-            if let Some(c) = rec.causes(id) {
-                let ids: Vec<String> = c
-                    .iter()
-                    .map(|l| match l {
-                        Link::Kept(p, c) => format!("#{} ({:?})", p.event, c.why),
-                        Link::Gone(c, _) => format!("#{} ({:?}, gone)", c.event, c.why),
-                    })
-                    .collect();
-                if !ids.is_empty() {
-                    ui.weak(format!("Recorded causes: {}", ids.join(", ")));
-                }
-            }
-            if !h.traced {
-                ui.weak(rec.status(id).explain(since));
-            }
-        });
     go
 }
 

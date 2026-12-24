@@ -5,9 +5,8 @@
 //! and shared with the UI behind an `Arc`, so a rendered frame never rebuilds
 //! it. [`BookCache`] rebuilds it only when the history has grown, and at most
 //! once per simulated hour while the island runs. Everything it holds is
-//! bounded by the kernel's own caps (moments, day ledger, namings).
+//! bounded by the kernel's own caps (moments, day ledger).
 use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
-// The preview has no weeks or seasons: the Chronicle is stories, then days.
 use std::sync::Arc;
 
 pub mod search;
@@ -34,25 +33,6 @@ pub struct Entry {
     pub sentence: String,
     /// The original event's wording.
     pub detail: String,
-    /// Everyday life the kernel remembers for its own bookkeeping (a pot
-    /// cooked, a chat accepted, a fact passed on). Kept for search and cause
-    /// tracing, left out of the pages of days, people and places.
-    pub routine: bool,
-}
-
-/// Whether a remembered moment is everyday life rather than something to tell.
-fn routine(what: &str, detail: &str) -> bool {
-    match what {
-        "chore/begin" | "chore/done" | "chore/resume" | "chore/broken" | "chore/failed"
-        | "errand/done" | "errand/thin" | "road/refueled" | "roads/worn" | "work/dark"
-        | "wash house/soak postponed" | "activity/failed" | "weather/check_on"
-        | "social/share" | "social/told" | "social/revisit" => true,
-        // A chat taken up or waved off is not news; help and apologies are.
-        "social/accepted" | "social/declined" => !["request help", "offer help", "make amends", "apologize"]
-            .iter()
-            .any(|kind| detail.starts_with(kind)),
-        _ => false,
-    }
 }
 
 /// The event's own wording as the moment's sentence, where it has one.
@@ -100,10 +80,10 @@ fn worded(what: &str, detail: &str, actor: &str, peer: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{routine, worded};
+    use super::worded;
 
     #[test]
-    fn moments_are_told_in_their_own_words_and_everyday_life_is_left_out() {
+    fn moments_are_told_in_their_own_words() {
         let w = |what, detail| worded(what, detail, "Sky Jain", "Yuri Li");
         assert_eq!(
             w("social/accepted", "request help about splice rope").as_deref(),
@@ -125,12 +105,6 @@ mod tests {
         // No sentence of its own: the chronicle's general wording stands.
         assert_eq!(w("vessel/voyage", "put out from the Harbor in Plover (32 min)"), None);
         assert_eq!(w("social/stranded", "turned back by 43 km/h wind with #11"), None);
-        assert!(routine("social/accepted", "greet about trim the wick gear"));
-        assert!(routine("social/share", "Cafe closed = false confidence 90"));
-        assert!(routine("chore/done", "Sky Jain simmered dried kelp into a pot of kelp pottage"));
-        assert!(!routine("social/accepted", "request help about splice rope"));
-        assert!(!routine("social/declined", "apologize"));
-        assert!(!routine("social/friends", "Sky Jain and Yuri Li became friends"));
     }
 }
 
@@ -144,7 +118,6 @@ impl Entry {
             event: m.event,
             mark: m.mark,
             sentence: worded(&m.what, &detail, actor, peer).unwrap_or_else(|| sim.sentence(m)),
-            routine: routine(&m.what, &detail),
             what: m.what.clone(),
             actor: m.actor,
             peer: m.peer,
@@ -153,7 +126,7 @@ impl Entry {
         }
     }
     pub fn good(&self) -> bool {
-        self.mark.weight() > 0
+        !self.mark.trouble()
     }
     /// Where its links lead: the people in it, the place, the event itself.
     pub fn page(&self) -> Page {
@@ -225,19 +198,10 @@ pub enum Page {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DayPage {
     pub index: u64,
-    /// The ledger's record, if the day is still in it: it keeps the chains
-    /// of cause and effect in words.
+    /// The day's kept chains of cause and effect, in words.
     pub record: Option<DayRecord>,
     /// The moments still kept, oldest first.
     pub entries: Vec<Entry>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct NamingLine {
-    pub time: Minute,
-    pub room: Id,
-    pub was: Option<String>,
-    pub now: Option<String>,
 }
 
 /// Everything the chronicle window shows, read once from the kernel.
@@ -247,7 +211,6 @@ pub struct Book {
     /// Every day the ledger kept or a kept moment fell on, oldest first.
     pub days: Vec<DayPage>,
     pub(crate) accounts: storied::Accounts,
-    pub namings: Vec<NamingLine>,
     /// The kernel's recent event ring, oldest first, without payloads: what
     /// search and cause tracing read. Bounded by the ring.
     pub log: Vec<search::Logged>,
@@ -283,16 +246,6 @@ impl Book {
             now,
             days: days.into_values().collect(),
             accounts: storied::Accounts::read(sim),
-            namings: h
-                .namings
-                .iter()
-                .map(|n| NamingLine {
-                    time: n.time,
-                    room: n.room,
-                    was: n.was.clone(),
-                    now: n.now.clone(),
-                })
-                .collect(),
             log: sim.state().events.iter().map(search::Logged::of).collect(),
         }
     }
@@ -323,10 +276,10 @@ impl Book {
     pub fn moment(&self, event: u64) -> Option<&Entry> {
         self.entries().find(|e| e.event == event)
     }
-    /// The moments worth telling that a resident was part of, oldest first.
+    /// The moments a resident was part of, oldest first.
     pub fn of_person(&self, who: Id) -> Vec<&Entry> {
         self.entries()
-            .filter(|e| !e.routine && e.involves(who))
+            .filter(|e| e.involves(who))
             .collect()
     }
     /// The page before and after this one in time, for Previous / Next.

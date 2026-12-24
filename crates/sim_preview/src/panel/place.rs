@@ -388,7 +388,7 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     }
     observations::power(ui, feed, j);
     feeder_record(ui, v, feed, watch, j);
-    place_account(ui, feed, j, v.selected);
+    place_account(ui, feed, j);
     if let Some(order) = f.cart_freight.as_ref().filter(|c|
         [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
         ui.label(&order.status);
@@ -870,30 +870,17 @@ fn feeder_record(
     }
 }
 
-fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize, selected: usize) {
+fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     use crate::chronicle::clock;
-    let accounts = &feed.view.chronicle.accounts;
-    if let Some(account) = accounts.rooms.get(&room) {
-        for line in account.summary() {
-            ui.label(line);
+    match feed.view.chronicle.accounts.rooms.get(&room) {
+        Some(moments) => {
+            for moment in moments.iter().take(4) {
+                ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
+            }
         }
-        if let Some(moment) = &account.naming_example {
-            ui.strong("Behind the name");
-            ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
+        None => {
+            ui.weak("Nothing out of the ordinary has happened here yet.");
         }
-        let latest: Vec<_> = account.latest.iter().filter(|m| !m.routine).collect();
-        if !latest.is_empty() {
-            ui.collapsing("Latest remembered moments", |ui| {
-                for moment in latest {
-                    ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
-                }
-            });
-        }
-    } else {
-        ui.weak("No place history recorded yet.");
-    }
-    if let Some(association) = accounts.association(&feed.data, selected, room) {
-        ui.weak(association);
     }
 }
 

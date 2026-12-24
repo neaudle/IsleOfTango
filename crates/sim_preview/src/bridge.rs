@@ -11,7 +11,6 @@ use std::{
     collections::BTreeSet,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
         mpsc::{self, SyncSender},
     },
     thread,
@@ -2117,38 +2116,6 @@ impl Frame {
 }
 type PublishedFrame = (Arc<Frame>, Arc<Content>);
 
-/// Timings the simulation thread records while `--frame-bench` asks for them.
-/// Kept apart from `Frame` so ordinary play pays one relaxed load per loop.
-#[derive(Default)]
-pub struct BridgeTimes {
-    /// Each `Sim::advance` call: wall milliseconds and whole minutes advanced.
-    pub advance: Vec<(f32, u32)>,
-    /// Building one snapshot (frame read, seat claims, chronicle, stories),
-    /// in milliseconds, whether or not it was then handed over.
-    pub build: Vec<f32>,
-    /// Snapshots built but not handed over because Preview held the lock.
-    pub missed: u32,
-    /// Milliseconds the thread spent sleeping between loops (zero at Max).
-    pub slept: f32,
-}
-
-#[derive(Default)]
-pub struct BridgeProbe {
-    pub on: AtomicBool,
-    pub times: Mutex<BridgeTimes>,
-}
-impl BridgeProbe {
-    /// Takes everything recorded since the last call.
-    pub fn take(&self) -> BridgeTimes {
-        std::mem::take(&mut *self.times.lock().unwrap_or_else(|e| e.into_inner()))
-    }
-    fn record(&self, f: impl FnOnce(&mut BridgeTimes)) {
-        if self.on.load(Ordering::Relaxed) {
-            f(&mut self.times.lock().unwrap_or_else(|e| e.into_inner()))
-        }
-    }
-}
-
 #[derive(Resource)]
 pub struct Feed {
     pub seed: u64,
@@ -2162,19 +2129,13 @@ pub struct Feed {
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
-    pub probe: Arc<BridgeProbe>,
-    /// Main-thread cost of the last `refresh`, and whether it took a new
-    /// snapshot. Dropping the replaced snapshot happens here too.
-    pub refresh_cost: (Duration, bool),
 }
 impl Feed {
     pub fn refresh(&mut self) {
-        let start = Instant::now();
-        let mut took = false;
         // Don't stop drawing if the simulation is publishing right now.
         // Keep the old frame and try again on the next draw.
         if let Ok(published) = self.latest.try_lock() {
-            took = !Arc::ptr_eq(&self.view, &published.0);
+            let took = !Arc::ptr_eq(&self.view, &published.0);
             let (view, data) = published.clone();
             drop(published);
             if took {
@@ -2187,7 +2148,6 @@ impl Feed {
         self.fleet.refresh(&self.data, &self.view);
         self.observations
             .observe(&self.data, &self.view);
-        self.refresh_cost = (start.elapsed(), took);
     }
     /// The curated village at `minute`: the fixture preview tests pin to.
     /// The app itself opens on the full `sim_core::ISLAND` roster.
@@ -2230,8 +2190,6 @@ impl Feed {
         let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
         let mut live_data = data.clone();
         let output = latest.clone();
-        let probe = Arc::new(BridgeProbe::default());
-        let recorder = probe.clone();
         let (input, rx) = mpsc::sync_channel(32);
         let initial_speed = view.resume_speed;
         thread::spawn(move || {
@@ -2696,9 +2654,7 @@ impl Feed {
                 if steps > 0 {
                     let start = Instant::now();
                     sim.advance(sim.state().clock.now + steps);
-                    let took = start.elapsed();
-                    cost = took.as_secs_f64() * 1e6 / steps as f64;
-                    recorder.record(|t| t.advance.push((took.as_secs_f32() * 1e3, steps as u32)));
+                    cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
                     tales.absorb(&sim);
                     if let Some(w) = story {
                         let pace = w.speed(&sim);
@@ -2809,7 +2765,6 @@ impl Feed {
                 }
                 if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
                 {
-                    let built = Instant::now();
                     let mut f = Frame::read_cached(&sim, selected, &mut cache);
                     claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
@@ -2835,8 +2790,6 @@ impl Feed {
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };
                     f.cost = cost;
-                    let built = built.elapsed().as_secs_f32() * 1e3;
-                    recorder.record(|t| t.build.push(built));
                     if let Ok(mut out) = output.try_lock() {
                         f.retain_lost_story(&out.0);
                         retry = false;
@@ -2858,15 +2811,12 @@ impl Feed {
                         published = Instant::now()
                     } else {
                         retry = true;
-                        recorder.record(|t| t.missed += 1);
                     }
                 }
                 // Max deliberately never sleeps: the worker runs flat out and
                 // publishes every 65 ms, so it keeps one core busy.
                 if speed != u32::MAX {
-                    let nap = Instant::now();
                     thread::sleep(Duration::from_millis(5));
-                    recorder.record(|t| t.slept += nap.elapsed().as_secs_f32() * 1e3);
                 }
             }
         });
@@ -2892,9 +2842,7 @@ impl Feed {
             view,
             input,
             latest,
-            probe,
             service_arrivals: Default::default(),
-            refresh_cost: (Duration::ZERO, false),
         }
     }
 }

@@ -70,29 +70,6 @@ impl Bias for Memory {
     }
 }
 
-/// The island's memory of a place: residents drift toward where good things
-/// happened and shy from where bad ones did. Necessities ignore it.
-pub(super) struct Lore;
-impl Bias for Lore {
-    fn name(&self) -> &'static str {
-        "history"
-    }
-    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
-        if cx.p.machine.is_some() || matches!(o.act, Eat | Sleep | Rest) {
-            return 0;
-        }
-        let standing = sim.s.history.standing(o.to, cx.now);
-        // What befell this resident here themselves weighs as much as the island's talk.
-        let own = sim.s.history.feeling(cx.i, o.to);
-        let pull = (standing / 4).clamp(-6, 6) + (own / 5).clamp(-5, 5);
-        // Duty goes where it must; only free time is swayed in full.
-        match need_of(o) {
-            Need::Company | Need::Play | Need::Ease => pull,
-            _ => pull / 3,
-        }
-    }
-}
-
 /// The small plan: the next step of the agenda is worth more than a fresh idea.
 pub(super) struct Agenda;
 impl Bias for Agenda {

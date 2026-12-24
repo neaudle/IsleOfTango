@@ -592,7 +592,6 @@ fn drew(name: &str) -> String {
         "family table" => "the household was sitting down together".into(),
         "snow falling outside" => "snow was falling outside".into(),
         "temperament" => "it suited their temperament".into(),
-        "history" => "the place held good memories".into(),
         "bond" => "they were fond of the company".into(),
         "standing" => "they thought well of the company".into(),
         "commitment" => "they had already set their mind on it".into(),
@@ -613,7 +612,6 @@ fn deterred(name: &str) -> String {
         "eating out" => "the cost of eating out".into(),
         "temperament" => "their temperament".into(),
         "memory" => "being turned back at the ferry the day before".into(),
-        "history" => "what had happened there before".into(),
         "bond" => "bad blood with the other".into(),
         "standing" => "a grudge".into(),
         "bulletin" => "the forecast".into(),
@@ -1578,12 +1576,12 @@ mod reason_tests {
         let r = reason(
             Need::Play,
             90,
-            &[("eating out", -12), ("appetite", 8), ("history", 6)],
+            &[("eating out", -12), ("appetite", 8), ("bond", 6)],
         );
         assert_eq!(
             r.tell(),
-            "They badly needed some fun, they had an appetite for it and the place held good \
-             memories, though the cost of eating out counted against it."
+            "They badly needed some fun, they had an appetite for it and they were fond of \
+             the company, though the cost of eating out counted against it."
         );
         let told = reason(Need::Order, 20, &[("walk", -2)]).tell();
         assert_eq!(told, "They felt like tidying up.");

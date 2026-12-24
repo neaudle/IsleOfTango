@@ -806,22 +806,6 @@ impl Stories {
             }
         }
         let last = last?;
-        // What the island's own history kept of it: the moments written
-        // against the spell's events.
-        let mut kept = sim
-            .history()
-            .chronicle
-            .iter()
-            .filter(|m| g.ids.contains(&m.event));
-        if let Some(first) = kept.next() {
-            write!(
-                s,
-                " The island remembers {} of it, the first: {}.",
-                count(1 + kept.count(), "moment", "moments"),
-                sim.sentence(first)
-            )
-            .unwrap();
-        }
         Some((last, s))
     }
 

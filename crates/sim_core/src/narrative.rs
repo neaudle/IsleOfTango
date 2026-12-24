@@ -1540,8 +1540,7 @@ impl Lives {
     }
 }
 
-/// What the island's memory holds about one resident: the moments they were
-/// part of, the places they have come to like or shun, and who they share a past with.
+/// The moments the island's memory holds about one resident.
 pub fn lore(sim: &Sim, who: Id) -> String {
     use std::fmt::Write;
     let h = sim.history();
@@ -1553,39 +1552,6 @@ pub fn lore(sim: &Sim, who: Id) -> String {
     let _ = writeln!(out, "\n## Remembered");
     for m in moments {
         let _ = writeln!(out, "- {}", sim.tell(m));
-    }
-    if let Some(felt) = h.felt.get(&who) {
-        let mut places: Vec<_> = felt.iter().filter(|(_, f)| f.abs() >= 4).collect();
-        places.sort_by_key(|(r, f)| (std::cmp::Reverse(f.abs()), **r));
-        for (room, f) in places.into_iter().take(4) {
-            let _ = writeln!(
-                out,
-                "- {} {}",
-                if *f > 0 {
-                    "is fond of"
-                } else {
-                    "steers clear of"
-                },
-                sim.storied_name(*room)
-            );
-        }
-    }
-    let people = &sim.state().data.people;
-    for other in 0..people.len() {
-        if let Some(past) = h.between(who, other).filter(|_| other != who) {
-            let n: u32 = past.values().sum();
-            if n >= 3 {
-                let (k, c) = past
-                    .iter()
-                    .max_by_key(|&(k, c)| (*c, std::cmp::Reverse(*k)))
-                    .unwrap();
-                let _ = writeln!(
-                    out,
-                    "- shares a past with {}: {n} moments, mostly {k:?} x{c}",
-                    people[other].name
-                );
-            }
-        }
     }
     out
 }
