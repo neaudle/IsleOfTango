@@ -11,6 +11,9 @@ pub struct Stories {
     disagreements: BTreeMap<(Id, Id), Event>,
     prior: BTreeMap<u64, Event>,
     reports: BTreeMap<u64, Event>,
+    /// Each shut counter as somebody read its sign: the counter's room and
+    /// the reason on the sign, by the event that wrote the reading.
+    signs: BTreeMap<u64, (Id, Option<String>)>,
     taught: BTreeMap<(Id, Id), u64>,
     /// Keepsakes brought home, by the errand that found them.
     finds: BTreeMap<u64, Event>,
@@ -85,6 +88,10 @@ struct Gust {
     broke: Option<Event>,
     sick: usize,
     shelter: Vec<(Id, Id)>,
+    /// The events that wrote each shelter and each clearing-up, in step with
+    /// `shelter` and `aid`, so the ones the story names can be cited.
+    shelter_ids: Vec<u64>,
+    aid_ids: Vec<u64>,
     /// The aftermath, written at the first dawn after the spell ended.
     passed: Option<Event>,
     aid: Vec<(Id, Id)>,
@@ -223,6 +230,16 @@ struct Load {
     at: Minute,
 }
 
+impl Gust {
+    /// Which two of `n` shelters or clearings-up the story names. The pair
+    /// turns with the spell, so the same two residents do not stand for
+    /// every storm of the year; only the named ones are cited.
+    fn named(&self, n: usize) -> impl Iterator<Item = usize> + use<> {
+        let from = (self.spell.starts / 7) as usize % n.max(1);
+        (0..n.min(2)).map(move |k| (from + k) % n)
+    }
+}
+
 impl Stories {
     pub fn observe(&mut self, history: &impl Lookup<Item = Event>, e: &Event) {
         if e.system == "social" {
@@ -303,6 +320,14 @@ impl Stories {
             g.ids.push(e.id);
         }
         let root = match &e.payload {
+            Payload::Service {
+                closed: true,
+                cause,
+                ..
+            } if e.kind == "read sign" => {
+                self.signs.insert(e.id, (e.room, cause.clone()));
+                return;
+            }
             Payload::Service { closed: true, .. } if e.kind == "share" => {
                 self.reports.insert(e.id, e.clone());
                 return;
@@ -539,6 +564,8 @@ impl Stories {
             broke: None,
             sick: 0,
             shelter: vec![],
+            shelter_ids: vec![],
+            aid_ids: vec![],
             passed: None,
             aid: vec![],
             ids: vec![],
@@ -558,10 +585,7 @@ impl Stories {
             }
             "shelter" if g.broke.is_some() => {
                 if let Some(guest) = e.peer {
-                    // Only the first two are named, so only they are cited.
-                    if g.shelter.len() < 2 {
-                        g.cited.push(e.id);
-                    }
+                    g.shelter_ids.push(e.id);
                     g.shelter.push((e.actor, guest));
                 }
             }
@@ -571,9 +595,7 @@ impl Stories {
             }
             "mutual_aid" if g.passed.as_ref().is_some_and(|p| e.parents.contains(&p.id)) => {
                 if let Some(helped) = e.peer {
-                    if g.aid.len() < 2 {
-                        g.cited.push(e.id);
-                    }
+                    g.aid_ids.push(e.id);
                     g.aid.push((e.actor, helped));
                 }
             }
@@ -727,6 +749,7 @@ impl Stories {
         let name = |i: Id| d.people[i].name.as_str();
         let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
         let what = g.spell.name();
+        let gale = g.spell.kind == crate::storms::SpellKind::Gale;
         let mut s = String::new();
         let mut last = None;
         if let Some(f) = &g.forecast {
@@ -746,9 +769,10 @@ impl Stories {
             }
             write!(
                 s,
-                "On day {} at {} the {what} broke over the island (force {})",
+                "On day {} at {} the {what} {} the island (force {})",
                 g.spell.starts / 1440 + 1,
                 clock(g.spell.starts),
+                if gale { "broke over" } else { "settled on" },
                 g.spell.severity
             )
             .unwrap();
@@ -762,7 +786,8 @@ impl Stories {
                 .unwrap();
             }
             s.push('.');
-            for &(host, guest) in g.shelter.iter().take(2) {
+            for i in g.named(g.shelter.len()) {
+                let (host, guest) = g.shelter[i];
                 write!(s, " {} took {} in.", name(host), name(guest)).unwrap();
             }
             if g.shelter.len() > 2 {
@@ -775,18 +800,21 @@ impl Stories {
                 Some(p) => {
                     write!(
                         s,
-                        " By day {} it had passed, having blown until {} on day {}.",
+                        " By day {} it had passed, having {} until {} on day {}.",
                         p.time / 1440 + 1,
+                        if gale { "blown" } else { "held" },
                         clock(g.spell.ends),
                         g.spell.ends / 1440 + 1
                     )
                     .unwrap();
-                    for &(helper, helped) in g.aid.iter().take(2) {
+                    for i in g.named(g.aid.len()) {
+                        let (helper, helped) = g.aid[i];
                         write!(
                             s,
-                            " {} helped {} clear up after it.",
+                            " {} helped {} {} after it.",
                             name(helper),
-                            name(helped)
+                            name(helped),
+                            if gale { "clear up" } else { "set things right" }
                         )
                         .unwrap();
                     }
@@ -989,7 +1017,19 @@ impl Stories {
                 item: Some(item), ..
             } = tool.payload
         {
-            write!(story, " The {} changed hands there.", d.items[item].name).unwrap();
+            // A handover is written by the one who takes the tool, naming
+            // the one who gave it.
+            match tool.peer {
+                Some(from) if tool.kind == "handover" => write!(
+                    story,
+                    " {} let {} have the {} for the job.",
+                    d.people[from].name,
+                    d.people[tool.actor].name,
+                    d.items[item].name
+                ),
+                _ => write!(story, " The {} changed hands there.", d.items[item].name),
+            }
+            .unwrap();
         }
         // The help that took the most off, and that the reader can follow
         // furthest, is the one told.
@@ -1026,6 +1066,9 @@ impl Stories {
         };
         let needle = follow.unwrap_or("").to_lowercase();
         let mut selected = BTreeMap::new();
+        // What each word-of-mouth story comes down to (which counter, why it
+        // was shut, where they ate instead), by the event it ends on.
+        let mut echoes: BTreeMap<u64, String> = BTreeMap::new();
         let walked = self.walked_revisits();
         for (&root, chain) in &self.threads {
             let first = &chain[0];
@@ -1151,11 +1194,46 @@ impl Stories {
                 Payload::Decision(p) if p.act != Act::Fetch => {
                     let source = name(first.actor);
                     let destination = &d.rooms[p.to].name;
+                    // The sign the report goes back to, through however many
+                    // mouths: which counter it was, and why it was shut.
+                    let mut seen = first;
+                    let mut sign = None;
+                    for _ in 0..8 {
+                        let Some(&back) = seen.parents.first() else {
+                            break;
+                        };
+                        if let Some(s) = self.signs.get(&back) {
+                            sign = Some(s);
+                            break;
+                        }
+                        match self.reports.get(&back) {
+                            Some(r) => seen = r,
+                            None => break,
+                        }
+                    }
+                    let counter = sign.map_or_else(
+                        || "the counter".to_owned(),
+                        |(room, _)| format!("the {}", d.rooms[*room].name),
+                    );
+                    let because = match sign.and_then(|(_, cause)| cause.as_deref()) {
+                        Some("no stock") => " for want of stock",
+                        Some("a storm is on") => " for the storm",
+                        Some("the baker is away") => " with nobody to serve",
+                        Some(c) if c.starts_with("the cook is ill") => " with the cook ill",
+                        Some("the counter staff are ill") => " with the staff ill",
+                        _ => "",
+                    };
+                    let secondhand = if std::ptr::eq(seen, first) {
+                        ""
+                    } else {
+                        ", as they had heard it,"
+                    };
+                    echoes.insert(e.id, format!("{counter}{because}>{destination}"));
                     (
                         "Word of mouth",
                         e.time - first.time,
                         format!(
-                            "At {}, {source} told {who} the cafe was closed. Later, {who} chose {destination} for a meal, taking that report into account.{}",
+                            "At {}, {source} told {who}{secondhand} that {counter} was shut{because}. Later, {who} chose {destination} for a meal, taking that report into account.{}",
                             place(first),
                             reckoning(p)
                         ),
@@ -1594,11 +1672,22 @@ impl Stories {
                     } else {
                         String::new()
                     };
+                    // The chain holds the find, the gift before this one and
+                    // this one. When the earlier giver is not the finder, the
+                    // gifts in between are owned up to, so it does not jump.
                     let previous = chain
                         .iter()
                         .rev()
                         .nth(1)
                         .and_then(|e| match e.payload {
+                            Payload::Gift {
+                                giver, receiver, ..
+                            } if found && giver != first.actor => Some(format!(
+                                "It had passed through other hands by the time {} gave it to {} on day {}. ",
+                                name(giver),
+                                name(receiver),
+                                e.time / 1440 + 1
+                            )),
                             Payload::Gift {
                                 giver, receiver, ..
                             } => Some(format!(
@@ -1731,7 +1820,25 @@ impl Stories {
             .filter_map(|((week, category, _), (_, id, row))| Some((id, week, category, row?)))
             .collect();
         rows.sort_by_key(|r| r.0);
-        let mut kept = rows.split_off(rows.len().saturating_sub(limit));
+        // The same shut counter sending people to the same other table is
+        // news once a season, not every week. Someone followed is still told
+        // all of theirs.
+        if follow.is_none() {
+            let mut heard: BTreeMap<&str, u64> = BTreeMap::new();
+            rows.retain(|r| {
+                let Some(echo) = echoes.get(&r.0) else {
+                    return true;
+                };
+                match heard.get(echo.as_str()) {
+                    Some(&week) if r.1 < week + 4 => false,
+                    _ => {
+                        heard.insert(echo, r.1);
+                        true
+                    }
+                }
+            });
+        }
+        let mut kept =rows.split_off(rows.len().saturating_sub(limit));
         // A feud outweighs a tale or a second thought in its week: one the
         // page limit dropped takes the place of the oldest such row kept.
         for feud in rows.into_iter().rev().filter(|r| r.2 == "Feuds") {
@@ -1769,6 +1876,13 @@ impl Stories {
             let mut told = Told::of(last.id, last.time / 1440, "Storms", story, &events, &pairs);
             told.opening = g.spell.starts;
             told.cited = g.cited.clone();
+            told.cited
+                .extend(g.named(g.shelter.len()).map(|i| g.shelter_ids[i]));
+            if g.passed.is_some() {
+                told.cited
+                    .extend(g.named(g.aid.len()).map(|i| g.aid_ids[i]));
+            }
+            told.cited.sort_unstable();
             rows.push(told);
         }
         rows.sort_by_key(|r| r.last);

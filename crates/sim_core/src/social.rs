@@ -190,7 +190,12 @@ impl Sim {
                 } else {
                     0
                 };
-            let new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
+            let mut new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
+            // A hand that took real strain off is not held against the one
+            // who lent it, whatever the mood of the one helped.
+            if helping && !stacking && x == recipient && self.get(x).strain > 0 {
+                new = new.max(old);
+            }
             (x, y, feeling, old, new)
         });
         self.account_for_interrupted_chat(j, now);
