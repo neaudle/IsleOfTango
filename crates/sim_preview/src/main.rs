@@ -679,10 +679,8 @@ fn main() {
             (
                 panel::panel,
                 observer::ui,
-                hydroponics::ui,
                 cookout::label,
                 storefront::labels,
-                construction::ui,
                 feedback::ui,
             )
                 .chain(),

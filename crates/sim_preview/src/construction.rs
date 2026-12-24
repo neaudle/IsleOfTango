@@ -1,7 +1,6 @@
 //! Geometry and site status read from the authoritative construction project.
 use crate::{View, bridge::Feed, scene, style::color};
 use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
 use sim_core::{Act, BuildStage, ConstructionView};
 
 /// Heading of the site's own frame: the yard's facing, turned half round when
@@ -231,66 +230,4 @@ pub fn show(feed: Res<Feed>, mut props: Query<(&SiteProp, &mut Visibility)>) {
             },
         );
     }
-}
-
-pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Result {
-    let Some(site) = feed.view.construction else {
-        return Ok(());
-    };
-    let center = center(&feed.data, site);
-    if view.room != Some(site.room) && (view.aim.distance(center) > 40. || view.zoom > 160.) {
-        return Ok(());
-    }
-    let crew = site.crew.map(|i| feed.data.people[i].name.as_str());
-    egui::Window::new("Hall yard shelter")
-        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-18., 78.))
-        .resizable(false)
-        .collapsible(false)
-        .show(contexts.ctx_mut()?, |ui| {
-            ui.label(format!("Reach building crew · {} and {}", crew[0], crew[1]));
-            if let Some(i) = site.requester {
-                ui.label(format!(
-                    "{} asked for cover after a wet visit.",
-                    feed.data.people[i].name
-                ));
-            }
-            if let Some(i) = site.unloading {
-                ui.strong(format!("{} is unloading", feed.data.people[i].name));
-            } else if site.missing_kg != [0; 2] {
-                ui.strong("Paused for materials");
-                for (kg, name) in site.missing_kg.into_iter().zip(["timber", "sailcloth"]) {
-                    if kg > 0 {
-                        ui.label(format!("Still needs {kg} kg of {name}"));
-                    }
-                }
-            } else {
-                ui.strong(site.stage.label());
-                if let Some(i) = site.worker {
-                    ui.label(format!("{} is working on site", feed.data.people[i].name));
-                } else if site.stage != BuildStage::Open {
-                    ui.label(format!("{} is assigned", feed.data.people[site.lead].name));
-                }
-            }
-            if site.staged_kg != [0; 2] {
-                ui.label(format!(
-                    "On site · {} kg timber, {} kg sailcloth",
-                    site.staged_kg[0], site.staged_kg[1],
-                ));
-            } else if site.stage == BuildStage::Open {
-                let visitors = feed
-                    .view
-                    .poses
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| visitor(&feed, *i).is_some())
-                    .map(|(i, _)| feed.data.people[i].name.as_str())
-                    .collect::<Vec<_>>();
-                if visitors.is_empty() {
-                    ui.label("The yard is covered for visitors.");
-                } else {
-                    ui.label(format!("Out of the rain · {}", visitors.join(", ")));
-                }
-            }
-        });
-    Ok(())
 }

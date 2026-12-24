@@ -263,6 +263,23 @@ mod tests {
     use super::*;
     use egui::{Event, PointerButton, Shape};
 
+    fn draw_labels(
+        ctx: &egui::Context,
+        height: f32,
+        events: Vec<Event>,
+        draw: impl FnMut(&egui::Context),
+    ) -> Vec<(String, Pos2)> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., height))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, draw).shapes.into_iter().filter_map(|s| match s.shape {
+            Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+            _ => None,
+        }).collect()
+    }
+
     #[test]
     fn follow_from_held_chronicle_returns_to_the_same_page() {
         use crate::chronicle::Page;
@@ -292,16 +309,9 @@ mod tests {
         let activity = format!("{} {}", feed.data.people[who].name,
             observer::news::doing(&feed.data, &feed.view, who));
         let mut draw = |events| {
-            ctx.run(egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., 680.))),
-                events,
-                ..Default::default()
-            }, |ctx| {
+            draw_labels(&ctx, 680., events, |ctx| {
                 dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
-            }).shapes.into_iter().filter_map(|s| match s.shape {
-                Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
-                _ => None,
-            }).collect::<Vec<_>>()
+            })
         };
         draw(vec![]);
         let labels = draw(vec![]);
@@ -322,6 +332,49 @@ mod tests {
     }
 
     #[test]
+    fn place_dock_keeps_supplies_with_their_room() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let room = |key: &str| sim.state().data.rooms.iter().position(|r| r.key == key).unwrap();
+        let greenhouse = room("reach-greenhouse");
+        let yard = room("reach-hall-yard");
+        let mut frame = Frame::read_cached(&sim, 0, &mut Default::default());
+        frame.construction = Some(sim_core::ConstructionView {
+            room: yard, requester: Some(0), crew: [1, 2], lead: 1, worker: None,
+            stage: sim_core::BuildStage::Stage, staged_kg: [0, 0], unloading: None,
+            missing_kg: [8, 0],
+        });
+        let mut feed = Feed::from_sim(42, sim, 0);
+        feed.view = Arc::new(frame);
+        let mut dock = Dock::default();
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        v.inspect = true;
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let mut draw = |room, events| {
+            v.room = Some(room);
+            draw_labels(&ctx, 1200., events, |ctx| {
+                dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+            })
+        };
+        draw(greenhouse, vec![]);
+        let beds = draw(greenhouse, vec![]);
+        assert_eq!(beds.iter().filter(|(t, _)| t.contains("basil bench")).count(), 2);
+        assert!(!beds.iter().any(|(t, _)| t.contains("nutrient doses")));
+        let pos = beds.iter().find(|(t, _)| t == "Upkeep and supply").unwrap().1;
+        for pressed in [true, false] {
+            draw(greenhouse, vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+            }]);
+        }
+        let supplies = draw(greenhouse, vec![]);
+        assert_eq!(supplies.iter().filter(|(t, _)| t.contains("nutrient doses")).count(), 1);
+        let shelter = draw(yard, vec![]);
+        assert!(shelter.iter().any(|(t, _)| t.contains("asked for cover")));
+        assert!(!shelter.iter().any(|(t, _)| t.contains("kg of timber")));
+    }
+
+    #[test]
     #[ignore]
     fn dump_pages() {
         let mut feed = Feed::at(42, 3 * 1440 + 740);
@@ -339,16 +392,9 @@ mod tests {
             feed.refresh();
         }
         let mut draw = |v: &mut View, watch: &mut observer::Watch, feed: &mut Feed, events| {
-            ctx.run(egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., 3000.))),
-                events,
-                ..Default::default()
-            }, |ctx| {
+            draw_labels(&ctx, 3000., events, |ctx| {
                 dock.show(ctx, v, feed, watch, None, None, |_| None);
-            }).shapes.into_iter().filter_map(|s| match s.shape {
-                Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
-                _ => None,
-            }).collect::<Vec<_>>()
+            })
         };
         let mut show = |title: &str, v: &mut View, watch: &mut observer::Watch, feed: &mut Feed, click: Option<&str>| {
             draw(v, watch, feed, vec![]);
@@ -370,6 +416,11 @@ mod tests {
         let room = feed.view.poses[who].room;
         v.room = Some(room);
         show("PLACE", &mut v, &mut watch, &mut feed, None);
+        for room in ["reach-greenhouse", "reach-hall-yard"] {
+            v.room = feed.data.rooms.iter().position(|r| r.key == room);
+            show(room, &mut v, &mut watch, &mut feed, None);
+            show("SUPPLIES", &mut v, &mut watch, &mut feed, Some("Upkeep and supply"));
+        }
         v.inspect = false;
         watch.chronicle.open = true;
         show("CHRONICLE", &mut v, &mut watch, &mut feed, None);
@@ -395,20 +446,12 @@ mod tests {
         let mut feedback = feedback::Feedback::default();
         let mut flight = crate::free_camera::Flight::default();
         let mut frame = |events: Vec<Event>| {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., 680.))),
-                events,
-                ..Default::default()
-            };
-            ctx.run(input, |ctx| {
+            draw_labels(&ctx, 680., events, |ctx| {
                 egui::TopBottomPanel::top("clock").show(ctx, |ui| {
                     toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
                 });
                 dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
-            }).shapes.into_iter().filter_map(|s| match s.shape {
-                Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
-                _ => None,
-            }).collect::<Vec<_>>()
+            })
         };
         frame(vec![]);
         let mut click = |title: &str| {

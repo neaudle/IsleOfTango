@@ -1,4 +1,4 @@
-//! News reads the same newest-first events as the Log. Keep the original event
+//! News reads events newest first. Keep the original event
 //! for navigation, even when the sentence starts with the person who replied.
 use sim_core::{Act, Catch, Content, Event, Payload};
 use std::collections::HashSet;
@@ -295,7 +295,18 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             Act::Assist => "is helping out",
             Act::Eat => "is eating",
             Act::Talk => "is talking",
-            Act::Personal => "is at a pastime",
+            Act::Personal => {
+                if let Some(chore) = pose.chore {
+                    return format!("is {} at {}", d.chores[chore].verb, room(pose.room));
+                }
+                if let Some(hobby) = pose.hobby {
+                    let hobby = d.hobby_list[hobby].name.to_lowercase();
+                    return format!("is enjoying {hobby} at {}", room(pose.room));
+                }
+                "is taking a break"
+            }
+            Act::Rest if pose.hall_warming => "is warming up indoors",
+            Act::Rest if pose.hall_chair.is_some() => "is taking a seated break",
             Act::Rest => "is resting",
             Act::Wait => "is waiting",
             Act::Service => match pose.icon_charge_caption {
@@ -313,7 +324,7 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
 }
 
 /// Collapse retries and alternate wordings of the same help within a scene.
-/// The newest event still carries its original ID and links in the Log.
+/// Keep the newest event ID for Chronicle links.
 pub(super) fn repeat(a: &Event, b: &Event) -> bool {
     if a.id == b.id {
         return true;
@@ -599,7 +610,7 @@ fn stories_for(
             ("potluck", _)
             | ("family", "birth" | "made plans")
             // A courtship is news when it starts and when the two first meet
-            // for an evening. Later evenings and refusals stay in the Log.
+            // for an evening.
             | ("romance", "mutual interest" | "first evening")
             | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered")
             | (
@@ -727,13 +738,9 @@ fn stories_for(
             // The asking is under Coming up; an ordinary meeting kept is routine.
             ("meetup", "made" | "met") => continue,
             ("meetup", _) => Local,
-            // Rod fishing: a fish worth telling about, landed or lost,
-            // leads. The catch reaching the kitchen is local colour, and
-            // every cast, small fish and winding in stays in the Log.
+            // Only a big fish makes the news, landed or lost.
             (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one") => Highlights,
             (sim_core::angling::SYSTEM, _) => continue,
-            // A big pot scraped clean says how many it fed. A pot from the
-            // stores going on, or a small one finished, is in the Log.
             ("kitchen", _) => continue,
             ("vessel", "mend")
                 if matches!(e.payload, Payload::Mend { .. }) && !e.parents.is_empty() =>
@@ -741,7 +748,6 @@ fn stories_for(
                 Highlights
             }
             ("resources", "rough_seas") => Highlights,
-            // Each load gathered, carried and set down is in the Log.
             ("resources", "harvest" | "haul" | "fetch" | "deliver") => continue,
             ("resources", _) | ("items", "crafted") | (_, "repair" | "Repair") => Local,
             _ => continue,

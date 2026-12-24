@@ -61,7 +61,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
                 if ui
                     .small_button(format!("{} {}", label(&step.kind), clock(step.time)))
                     .on_hover_text(format!(
-                        "{who}: {}\nOpen this step in the Log with what led to it and what came of it.",
+                        "{who}: {}\nOpen this step in the Chronicle with what led to it and what came of it.",
                         step.detail
                     ))
                     .clicked()
@@ -128,8 +128,8 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
                 show_news_story(v, feed, watch, event, angle);
             }
             if ui
-                .small_button("Trace the cause in the Log")
-                .on_hover_text("Open the latest step in the Log and follow its causes back to the outage.")
+                .small_button("Trace the cause")
+                .on_hover_text("Open the latest step in the Chronicle and follow its causes back to the outage.")
                 .clicked()
             {
                 navigation::go(

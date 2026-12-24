@@ -24,27 +24,12 @@ fn activity(act: sim_core::Act) -> &'static str {
     }
 }
 
-fn watch_status(goal: ActivityGoal, current: Act, remaining: Option<u64>) -> String {
-    let label = match goal {
-        ActivityGoal::ChangeFrom(from) => activity(from).to_owned(),
-        ActivityGoal::Start(target) | ActivityGoal::LeaveThenReturn(target) => {
-            format!("Next · {}", activity(target))
-        }
-    };
-    if let Some(minutes) = remaining {
-        return format!("{label} · up to {minutes} min left");
-    }
-    match goal {
-        ActivityGoal::ChangeFrom(from) if current != from => {
-            format!("{label} → {}", activity(current))
-        }
-        ActivityGoal::Start(target) if current == target => {
-            format!("Started · {}", activity(target))
-        }
-        ActivityGoal::ChangeFrom(_) => format!("{label} · one day reached"),
-        ActivityGoal::Start(target) | ActivityGoal::LeaveThenReturn(target) => {
-            format!("{} · no new start in one day", activity(target))
-        }
+fn watch_status(from: Act, current: Act, remaining: Option<u64>) -> String {
+    let label = activity(from);
+    match remaining {
+        Some(minutes) => format!("{label} · up to {minutes} min left"),
+        None if current != from => format!("{label} → {}", activity(current)),
+        None => format!("{label} · one day reached"),
     }
 }
 
@@ -67,7 +52,7 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
             "No longer active".to_owned()
         } else {
             watch_status(
-                goal.goal,
+                goal.from,
                 current,
                 running.then_some(goal.deadline.saturating_sub(now)),
             )
@@ -99,17 +84,14 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
         let i = v.selected;
         if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
             let from = feed.view.poses[i].act;
-            let start_watch = |ui: &mut egui::Ui, goal| {
-                let watch = ActivityWatch { resident: i, goal, deadline: now + DAY };
-                if feed.input.try_send(Cmd::WatchActivity(watch)).is_ok() {
-                    ui.close();
-                }
-            };
             if ui.button(format!("Until {} does something else", person.name))
                 .on_hover_text(format!("{} now. Gives up after one day.", activity(from)))
                 .clicked()
             {
-                start_watch(ui, ActivityGoal::ChangeFrom(from));
+                let watch = ActivityWatch { resident: i, from, deadline: now + DAY };
+                if feed.input.try_send(Cmd::WatchActivity(watch)).is_ok() {
+                    ui.close();
+                }
             }
             ui.separator();
         }
@@ -139,16 +121,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn continuing_an_activity_at_timeout_does_not_count_as_a_new_start() {
-        let goal = ActivityGoal::next(Act::Sleep, Act::Sleep);
-        assert_eq!(
-            watch_status(goal, Act::Sleep, None),
-            "Sleeping · no new start in one day"
-        );
-        assert_eq!(
-            watch_status(ActivityGoal::Start(Act::Sleep), Act::Sleep, None),
-            "Started · Sleeping"
-        );
+    fn a_timeout_is_distinct_from_a_change() {
+        assert_eq!(watch_status(Act::Sleep, Act::Sleep, None), "Sleeping · one day reached");
+        assert_eq!(watch_status(Act::Sleep, Act::Travel, None), "Sleeping → Travelling");
     }
 
     #[test]

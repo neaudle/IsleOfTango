@@ -16,7 +16,7 @@ Labels over the island mean something is out of the ordinary: an empty salt coun
 
 Hover over a resident to see what they're doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows their goal, plans, food, family and pastimes, links to their diary and stories, and keeps relationships, memories, needs and belongings folded until you open them. **Pin** someone to find them again later.
 
-Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. **Upkeep and supply** underneath unfolds heating, power, fuel, cold storage and deliveries for anyone who wants them.
+Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. Check the greenhouse or a grower’s home to see how the crops are doing. The hall yard shows who asked for shelter and who is using it in the rain. Open **Upkeep and supply** for materials, supplies, heating, power, fuel and deliveries. Click the fridge or cold store there to see inside.
 
 ### Watching a whisper
 

@@ -30,12 +30,9 @@ const PLAIN_DISH_WIDTH: f32 = 0.3;
 /// inflating props.
 pub(crate) const TABLEWARE_SCALE: f32 = 1.0;
 
-/// One shared dish shape and the meals it stands for. `size` is the model's
-/// real bounding box (width, height, depth) in metres, from
-/// reference/visual/blender-props/README.md.
+/// One shared dish shape and the meals it stands for.
 pub(crate) struct MealModel {
     pub(crate) path: &'static str,
-    pub(crate) size: Vec3,
     meals: &'static [&'static str],
 }
 
@@ -49,17 +46,14 @@ impl MealModel {
 pub(crate) const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_noodles.glb#Scene0",
-        size: Vec3::new(0.34, 0.13, 0.24),
         meals: &["kelp-noodles"],
     },
     MealModel {
         path: "models/tango/food/meal_pancakes.glb#Scene0",
-        size: Vec3::new(0.28, 0.1, 0.28),
         meals: &["sweet-kelp-pancakes"],
     },
     MealModel {
         path: "models/tango/food/meal_platter.glb#Scene0",
-        size: Vec3::new(0.42, 0.06, 0.26),
         meals: &[
             "surf-and-turf-platter",
             "steamed-shellfish",
@@ -68,7 +62,6 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_strips.glb#Scene0",
-        size: Vec3::new(0.24, 0.05, 0.24),
         meals: &[
             "berry-compote-toast",
             "crisped-kelp",
@@ -79,12 +72,10 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_bake.glb#Scene0",
-        size: Vec3::new(0.43, 0.08, 0.23),
         meals: &["berry-bake", "shellfish-kelp-bake"],
     },
     MealModel {
         path: "models/tango/food/meal_cakes.glb#Scene0",
-        size: Vec3::new(0.3, 0.08, 0.3),
         meals: &[
             "groundfish-cakes",
             "shellfish-fritters",
@@ -93,17 +84,14 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_greens.glb#Scene0",
-        size: Vec3::new(0.3, 0.09, 0.3),
         meals: &["wilted-beet-greens", "kelp-berry-salad", "green-salad"],
     },
     MealModel {
         path: "models/tango/food/meal_roll.glb#Scene0",
-        size: Vec3::new(0.36, 0.1, 0.16),
         meals: &["smoked-groundfish-roll", "urchin-kelp-roll"],
     },
     MealModel {
         path: "models/tango/food/meal_bowl.glb#Scene0",
-        size: Vec3::new(0.3, 0.12, 0.3),
         meals: &[
             "groundfish-chowder",
             "kelp-bowl",
@@ -122,17 +110,14 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_loaf.glb#Scene0",
-        size: Vec3::new(0.35, 0.18, 0.2),
         meals: &["pantry-bread", "berry-kelp-loaf"],
     },
     MealModel {
         path: "models/tango/food/meal_pie.glb#Scene0",
-        size: Vec3::new(0.35, 0.08, 0.35),
         meals: &["groundfish-beet-pie", "aurora-fish-pie"],
     },
     MealModel {
         path: "models/tango/food/meal_flatbread.glb#Scene0",
-        size: Vec3::new(0.45, 0.06, 0.3),
         meals: &[
             "berry-flatbread",
             "beet-flatbread",
@@ -142,7 +127,6 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_skillet.glb#Scene0",
-        size: Vec3::new(0.5, 0.1, 0.3),
         meals: &[
             "fisherman-skillet",
             "pan-fried-groundfish",
@@ -151,17 +135,14 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_frittata.glb#Scene0",
-        size: Vec3::new(0.41, 0.08, 0.22),
         meals: &["beet-green-frittata"],
     },
     MealModel {
         path: "models/tango/food/meal_pickles.glb#Scene0",
-        size: Vec3::new(0.31, 0.24, 0.19),
         meals: &["brine-pickled-roots"],
     },
     MealModel {
         path: "models/tango/food/meal_pilaf.glb#Scene0",
-        size: Vec3::new(0.28, 0.13, 0.28),
         meals: &["beet-shellfish-pilaf"],
     },
 ];

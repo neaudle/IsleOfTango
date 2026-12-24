@@ -1,31 +1,13 @@
 //! Draw the cohort in its keeper's room and read the real household stores.
 
 use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
-use sim_core::{
-    ChoreStage, Payload, Sim,
-    greenhouse::{Crop, CropStage},
-};
-
-use crate::{Feed, View, scene};
-
-
-fn household_chore(sim: &Sim, room: usize, key: &str) -> Option<usize> {
-    let data = &sim.state().data;
-    sim.active_residents().find_map(|person| {
-        let agent = sim.get(person.id);
-        (agent.room == room
-            && agent.act == sim_core::Act::Personal
-            && agent
-                .chore_run
-                .is_some_and(|chore| data.chores[chore].key == key))
-        .then_some(person.id)
-    })
-}
+use bevy_egui::egui;
+use sim_core::{Sim, greenhouse::{Crop, CropStage}};
+use crate::{Feed, scene};
 
 pub struct BedFrame {
     pub room: usize,
-    pub keeper: usize,
+    keeper: usize,
     name: String,
     crop: Crop,
     stage: CropStage,
@@ -39,9 +21,6 @@ pub struct BedFrame {
     coop: bool,
     offset: f32,
     packed: usize,
-    trail: Vec<(u64, String)>,
-    tending: Option<usize>,
-    tossing: Option<usize>,
 }
 
 impl BedFrame {
@@ -101,95 +80,13 @@ impl BedFrame {
                         .map_or(0, |item| sim.stores_of(home, item)),
                     low_oxygen: bed.conditions.oxygen < 25 || power_interrupted,
                     unfed: !coop && bed.sown && bed.fed_until <= state.clock.now,
-                    tending: (!coop)
-                        .then(|| household_chore(sim, bed.room, "tend-the-grow-bed"))
-                        .flatten(),
-                    tossing: (!coop)
-                        .then(|| household_chore(sim, home, "toss-a-green-salad"))
-                        .flatten(),
-                    trail: {
-                        let salad = state.data.item_id("green-salad");
-                        let mut trail = Vec::new();
-                        for event in &state.events {
-                            let at_bed = event.room == bed.room;
-                            let at_home = event.room == home
-                                && state
-                                    .data
-                                    .people
-                                    .get(event.actor)
-                                    .is_some_and(|p| p.home == home);
-                            let include = match event.payload {
-                                Payload::Chore { chore, stage, .. } => {
-                                    let key = state.data.chores[chore].key.as_str();
-                                    (at_bed
-                                        && key == "tend-the-grow-bed"
-                                        && matches!(stage, ChoreStage::Begun | ChoreStage::Resumed))
-                                        || (!coop
-                                            && at_home
-                                            && key == "toss-a-green-salad"
-                                            && matches!(
-                                                stage,
-                                                ChoreStage::Begun | ChoreStage::Done
-                                            ))
-                                }
-                                Payload::Item {
-                                    item,
-                                    container: Some(store),
-                                    used: false,
-                                    ..
-                                } if !coop
-                                    && at_home
-                                    && Some(item) == salad
-                                    && event.kind == "take"
-                                    && Some(store) == sim.larder(home) =>
-                                {
-                                    trail.push((
-                                        event.time,
-                                        format!(
-                                            "{} took green salad from the {}",
-                                            state.data.people[event.actor].name,
-                                            state.data.containers[store].name
-                                        ),
-                                    ));
-                                    false
-                                }
-                                Payload::Item {
-                                    item, used: true, ..
-                                } if !coop
-                                    && at_home
-                                    && Some(item) == salad
-                                    && event.kind == "use" =>
-                                {
-                                    trail.push((
-                                        event.time,
-                                        format!(
-                                            "{} ate a green salad at home",
-                                            state.data.people[event.actor].name
-                                        ),
-                                    ));
-                                    false
-                                }
-                                _ => {
-                                    let tended = at_bed
-                                        && event.system == "greenhouse"
-                                        && event.detail.contains(&bed.name);
-                                    tended
-                                }
-                            };
-                            if include {
-                                trail.push((event.time, event.detail.clone()));
-                            }
-                        }
-                        trail.drain(..trail.len().saturating_sub(8));
-                        trail
-                    },
                 }
             })
             .collect()
     }
 }
 
-pub fn position(feed: &Feed, bed: &BedFrame) -> Vec3 {
+fn position(feed: &Feed, bed: &BedFrame) -> Vec3 {
     let room = &feed.data.rooms[bed.room];
     scene::center(room)
         + scene::facing(&feed.data, bed.room)
@@ -425,153 +322,46 @@ pub fn show(
     }
 }
 
-pub fn ui(
-    mut contexts: EguiContexts,
-    feed: Res<Feed>,
-    view: Res<View>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
-) -> Result {
-    let Some(room) = view.room.filter(|_| view.inspect) else {
-        return Ok(());
-    };
-    let ctx = contexts.ctx_mut()?;
-    for (index, bed) in feed
-        .view
-        .beds
-        .iter()
-        .filter(|bed| bed.room == room)
-        .enumerate()
-    {
+
+pub(crate) fn crops(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    for bed in feed.view.beds.iter().filter(|bed| bed.room == room) {
         let keeper = &feed.data.people[bed.keeper].name;
-        let (cam, transform) = *camera;
-        let kitchen = table_position(&feed, room);
-        let mut open_trail = false;
-        for (label, point, visible) in [
-            (
-                if bed.coop {
-                    bed.name.as_str()
-                } else {
-                    "Grow bed"
-                },
-                position(&feed, bed) + Vec3::Y * 1.25,
-                true,
-            ),
-            (
-                "Propagation bench",
-                position(&feed, bed) + scene::facing(&feed.data, room) * Vec3::new(0., 1.1, 2.1),
-                bed.coop && bed.offset < 0.,
-            ),
-            (
-                "Harvest bench",
-                position(&feed, bed) + scene::facing(&feed.data, room) * Vec3::new(0., 1.1, 2.1),
-                bed.coop && bed.offset > 0.,
-            ),
-            (
-                "Salad greens",
-                kitchen - scene::facing(&feed.data, room) * Vec3::X * 0.65,
-                bed.crop == Crop::Lettuce && bed.yield_item > 0,
-            ),
-            (
-                "Green salad",
-                kitchen + scene::facing(&feed.data, room) * Vec3::X * 0.2,
-                bed.crop == Crop::Lettuce && bed.portions > 0,
-            ),
-        ] {
-            if !visible {
-                continue;
-            }
-            let Ok(point) = cam.world_to_viewport(transform, point) else {
-                continue;
-            };
-            let point = egui::pos2(point.x, point.y);
-            if ctx.content_rect().contains(point) {
-                open_trail |= egui::Area::new(egui::Id::new(("grow-bed-object", index, label)))
-                    .fixed_pos(point)
-                    .pivot(egui::Align2::CENTER_BOTTOM)
-                    .show(ctx, |ui| ui.button(label).clicked())
-                    .inner;
-            }
+        let title = if bed.coop {
+            bed.name.clone()
+        } else {
+            format!("{keeper}’s {} bed", bed.crop.name().to_lowercase())
+        };
+        ui.strong(format!("{title} · {}", bed.stage.label(bed.crop)));
+        if bed.power_interrupted {
+            ui.label("Power interrupted · growing by daylight.");
+        } else if bed.low_oxygen {
+            ui.label("Low oxygen at the roots.");
         }
-        egui::Window::new(format!("{keeper}’s {}", bed.name))
-            .id(egui::Id::new(("grow-bed", index)))
-            .anchor(
-                egui::Align2::RIGHT_TOP,
-                egui::vec2(-18., 78. + 155. * index as f32),
-            )
-            .resizable(false)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                ui.set_max_width(300.);
-                ui.strong(format!(
-                    "{} · {}",
-                    bed.crop.name(),
-                    bed.stage.label(bed.crop)
-                ));
-                if let Some(actor) = bed.tending {
-                    ui.label(format!(
-                        "{} is tending the bed",
-                        feed.data.people[actor].name
-                    ));
-                }
-                if let Some(actor) = bed.tossing {
-                    ui.label(format!(
-                        "{} is tossing a green salad",
-                        feed.data.people[actor].name
-                    ));
-                }
-                if bed.low_oxygen {
-                    ui.label("Low oxygen at the roots");
-                }
-                if bed.unfed {
-                    ui.label("The last nutrient dose has run out");
-                }
-                ui.label(format!(
-                    "{} seed lots in the tin · {} nutrient doses in store",
-                    bed.seeds, bed.nutrient
-                ));
-                let item = match bed.crop {
-                    Crop::Lettuce => "salad greens",
-                    Crop::Basil => "fresh basil",
-                    Crop::Tomato => "ripe tomatoes",
-                };
-                if bed.coop {
-                    ui.label(format!(
-                        "{} bunches packed · {} at the co-op shop",
-                        bed.packed, bed.yield_item
-                    ));
-                } else {
-                    ui.label(format!(
-                        "{} {item} in store · {} salad portions",
-                        bed.yield_item, bed.portions
-                    ));
-                }
-                egui::CollapsingHeader::new(if bed.coop {
-                    "Greenhouse shifts"
-                } else {
-                    "Bed and household meals"
-                })
-                .default_open(true)
-                .open(open_trail.then_some(true))
-                .show(ui, |ui| {
-                    for (minute, line) in &bed.trail {
-                        ui.label(format!(
-                            "Day {} · {:02}:{:02} · {line}",
-                            minute / 1440 + 1,
-                            minute / 60 % 24,
-                            minute % 60
-                        ));
-                    }
-                });
-            });
+        if bed.unfed {
+            ui.label("The last nutrient dose has run out.");
+        }
     }
-    Ok(())
 }
 
-/// The household goods already use this kitchen table to stage larder stock.
-pub fn table_position(feed: &Feed, room: usize) -> Vec3 {
-    let r = &feed.data.rooms[room];
-    let table = crate::furniture::home_table(Vec2::new(r.width as f32, r.depth as f32));
-    scene::center(r)
-        + scene::facing(&feed.data, room)
-            * Vec3::new(table.x, crate::interior::FLOOR + 1.15, table.y)
+pub(crate) fn supplies(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    let mut beds = feed.view.beds.iter().filter(|bed| bed.room == room).peekable();
+    if let Some(bed) = beds.peek().filter(|bed| bed.coop) {
+        // Both basil benches draw from the same locker and dispatch crate.
+        ui.label(format!("{} nutrient doses · {} bunches packed · {} at the co-op shop",
+            bed.nutrient, bed.packed, bed.yield_item));
+    }
+    for bed in beds {
+        ui.label(format!("{} · {} seed lots", bed.name, bed.seeds));
+        if !bed.coop {
+            let item = match bed.crop {
+                Crop::Lettuce => "salad greens",
+                Crop::Basil => "fresh basil",
+                Crop::Tomato => "ripe tomatoes",
+            };
+            ui.label(format!("{} nutrient doses · {} {item} in store", bed.nutrient, bed.yield_item));
+            if bed.crop == Crop::Lettuce {
+                ui.label(format!("{} salad portions", bed.portions));
+            }
+        }
+    }
 }

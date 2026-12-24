@@ -1,22 +1,10 @@
-//! Checks on the project's own GLB props under assets/models/tango/. Each
-//! batch of models adds a test that hands its table of files and documented
-//! sizes to `check`. Preview itself uses `parse` and `documented` to size
-//! the placeholder for a broken model (`asset_watch`), so the module is part
-//! of the normal build; the file-reading checks are test-only.
+//! Bounds for replacement props when a model fails to load.
 use serde_json::Value;
 
-/// What a model file says about itself, read without loading it into Bevy.
 pub struct Glb {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub triangles: usize,
     pub min: [f32; 3],
     pub max: [f32; 3],
-    /// `metallicFactor` of every material; glTF's default when unset is 1.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub metallic: Vec<f32>,
 }
-
-
 
 /// The JSON chunk of a GLB, or why the bytes are not one.
 fn json_chunk(bytes: &[u8]) -> Result<Value, String> {
@@ -73,29 +61,10 @@ pub fn parse(bytes: &[u8], only: Option<(usize, usize)>) -> Result<Glb, String> 
     if triangles == 0 || min[0] > max[0] {
         return Err("no drawable geometry".into());
     }
-    let metallic = json["materials"]
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .map(|m| {
-                    m["pbrMetallicRoughness"]["metallicFactor"]
-                        .as_f64()
-                        .unwrap_or(1.) as f32
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(Glb {
-        triangles,
-        min,
-        max,
-        metallic,
-    })
+    Ok(Glb { min, max })
 }
 
-/// The documented width x height x depth of a project model, by its path
-/// under `assets/models/tango/`, from the same tables the checks below hold
-/// every file to. Models sit on y = 0 centred on their origin.
+/// Width, height and depth in metres for models under assets/models/tango/.
 pub fn documented(path: &str) -> Option<[f32; 3]> {
     [
         HOME,
