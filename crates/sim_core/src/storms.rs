@@ -67,6 +67,48 @@ pub fn spell_in(seed: u64, window: u64) -> Option<Spell> {
     })
 }
 
+/// The earliest day a spell whose aftermath falls on `day` can have started:
+/// the longest spell blows for under three days and ends the day before.
+fn aftermath_from(day: u64) -> u64 {
+    day.saturating_sub(4)
+}
+
+/// The spells whose aftermath is counted at the dawn of `day`: those that
+/// ended during the day before. A long cold snap can overlap the next spell,
+/// so there can be two.
+pub fn spells_ended_before(seed: u64, day: u64) -> Vec<Spell> {
+    let dawn = day * 1440;
+    (aftermath_from(day) / WINDOW..=day / WINDOW)
+        .filter_map(|w| spell_in(seed, w))
+        .filter(|s| s.ends < dawn && s.ends >= dawn.saturating_sub(1440))
+        .collect()
+}
+
+#[cfg(test)]
+mod aftermath_tests {
+    use super::*;
+
+    /// Every spell is cleared up after exactly once, at the first dawn after
+    /// it ended, including cold snaps that end in a later window.
+    #[test]
+    fn every_spell_has_one_aftermath_after_it_ends() {
+        for seed in [1, 3, 7, 42, 99, 2024] {
+            let mut seen = 0;
+            for w in 0..200 {
+                let Some(sp) = spell_in(seed, w) else {
+                    continue;
+                };
+                let days: Vec<u64> = (0..w * WINDOW + 10)
+                    .filter(|&d| spells_ended_before(seed, d).contains(&sp))
+                    .collect();
+                assert_eq!(days, vec![sp.ends / 1440 + 1], "seed {seed} {sp:?}");
+                seen += 1;
+            }
+            assert!(seen > 0);
+        }
+    }
+}
+
 /// Severe coastal spells that can affect the current day's planning.
 pub(super) fn nearby_gales(seed: u64, now: Minute) -> impl Iterator<Item = Spell> {
     let w = now / 1440 / WINDOW;
@@ -152,7 +194,6 @@ impl Sim {
     /// spell breaking today does its damage and draws the village together.
     pub(crate) fn storm_day(&mut self, day: u64) {
         let seed = self.s.seed;
-        let dawn = day * 1440;
         let folk = self.weather_folk();
         if folk.is_empty() {
             return;
@@ -169,14 +210,11 @@ impl Sim {
         if let Some(sp) = spell_in(seed, day / WINDOW).filter(|s| s.starts / 1440 == day) {
             self.spell_breaks(day, sp, &folk);
         }
-        // The morning after: count the cost and set about mending.
-        if let Some(sp) = [day.saturating_sub(1) / WINDOW, day / WINDOW]
-            .into_iter()
-            .filter_map(|w| spell_in(seed, w))
-            .find(|s| {
-                s.ends >= dawn.saturating_sub(1440) && s.ends < dawn + 1440 && s.starts < dawn
-            })
-        {
+        // The morning after: count the cost and set about mending. Once, at
+        // the first dawn after the spell has ended. A cold snap can blow for
+        // up to 60 hours, so it may have started in an earlier window than
+        // the day it ends in.
+        for sp in spells_ended_before(seed, day) {
             self.spell_aftermath(day, sp, &folk);
         }
     }

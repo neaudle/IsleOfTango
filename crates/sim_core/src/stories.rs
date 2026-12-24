@@ -2,7 +2,7 @@
 //! and the rest. Sparse evidence for an observer. No report feeds back into
 //! planning. The CLI's `--stories` and the Preview's Chronicle both read it.
 use crate::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 #[derive(Default)]
@@ -85,13 +85,14 @@ struct Gust {
     broke: Option<Event>,
     sick: usize,
     shelter: Vec<(Id, Id)>,
-    /// The first aftermath written once the spell had actually ended; the
-    /// kernel can write one at a dawn while it is still blowing.
+    /// The aftermath, written at the first dawn after the spell ended.
     passed: Option<Event>,
     aid: Vec<(Id, Id)>,
     /// Every event of the spell, to find the history moments it left.
     ids: Vec<u64>,
-    /// The events the story cites.
+    /// The events the story names: the forecast, the onset, the first two
+    /// shelters, the aftermath and the first two helpers. The sick and the
+    /// rest of the sheltered are only counted.
     cited: Vec<u64>,
 }
 
@@ -300,7 +301,6 @@ impl Stories {
         {
             g.sick += 1;
             g.ids.push(e.id);
-            g.cited.push(e.id);
         }
         let root = match &e.payload {
             Payload::Service { closed: true, .. } if e.kind == "share" => {
@@ -558,8 +558,11 @@ impl Stories {
             }
             "shelter" if g.broke.is_some() => {
                 if let Some(guest) = e.peer {
+                    // Only the first two are named, so only they are cited.
+                    if g.shelter.len() < 2 {
+                        g.cited.push(e.id);
+                    }
                     g.shelter.push((e.actor, guest));
-                    g.cited.push(e.id);
                 }
             }
             "aftermath" if g.passed.is_none() && e.time >= spell.ends => {
@@ -568,8 +571,10 @@ impl Stories {
             }
             "mutual_aid" if g.passed.as_ref().is_some_and(|p| e.parents.contains(&p.id)) => {
                 if let Some(helped) = e.peer {
+                    if g.aid.len() < 2 {
+                        g.cited.push(e.id);
+                    }
                     g.aid.push((e.actor, helped));
-                    g.cited.push(e.id);
                 }
             }
             _ => {}
@@ -810,6 +815,53 @@ impl Stories {
         Some((last, s))
     }
 
+    /// The revisit a walk to repay a help led to: the first one the walker
+    /// made under that help, on the day they set out or the next. Returns the
+    /// revisit, whether the helper was there and whether the favor was repaid
+    /// at that very minute.
+    fn revisit_after(&self, help: u64, walk: &Event) -> Option<(&Event, bool, bool)> {
+        let chain = self.threads.get(&help)?;
+        let v = chain.iter().find(|v| {
+            v.actor == walk.actor
+                && v.time >= walk.time
+                && v.time - walk.time < 1440
+                && matches!(v.payload, Payload::Revisit { .. })
+        })?;
+        let Payload::Revisit { available, .. } = v.payload else {
+            unreachable!()
+        };
+        let repaid = chain.iter().any(|x| {
+            x.time == v.time
+                && matches!(&x.payload, Payload::Exchange { aid: Some(a), .. } if a.repayment)
+        });
+        Some((v, available, repaid))
+    }
+
+    /// How a walk to repay a help ended: whether the helper was there and
+    /// whether the favor was repaid.
+    fn walk_ended(&self, help: u64, walk: &Event) -> Option<(bool, bool)> {
+        self.revisit_after(help, walk)
+            .map(|(_, available, repaid)| (available, repaid))
+    }
+
+    /// The revisits already told at the end of a walk story, so they are not
+    /// told again on their own.
+    fn walked_revisits(&self) -> BTreeSet<u64> {
+        let mut told = BTreeSet::new();
+        for (&root, chain) in &self.threads {
+            let [help, walk] = chain.as_slice() else {
+                continue;
+            };
+            if walk.id != root || !self.favors.contains_key(&help.id) {
+                continue;
+            }
+            if let Some((v, _, _)) = self.revisit_after(help.id, walk) {
+                told.insert(v.id);
+            }
+        }
+        told
+    }
+
     /// The help this half hour at a bench was caused by, if the kernel wrote
     /// it so: the help event names its own id as this event's cause, with at
     /// most one event of the same resident's logged in between. Nothing here
@@ -974,6 +1026,7 @@ impl Stories {
         };
         let needle = follow.unwrap_or("").to_lowercase();
         let mut selected = BTreeMap::new();
+        let walked = self.walked_revisits();
         for (&root, chain) in &self.threads {
             let first = &chain[0];
             let e = chain.last().unwrap();
@@ -1015,18 +1068,25 @@ impl Stories {
                         Some(crate::Need::Ease) => "their rest",
                         _ => "what they were about",
                     };
-                    let sought = match w.need {
-                        crate::Need::Company => "went looking for company",
-                        crate::Need::Order => "turned to the house instead",
-                        crate::Need::Ease => "went to put their feet up",
+                    let stay = p.to == e.room;
+                    let sought = match (w.need, stay) {
+                        (crate::Need::Company, _) => "looked for company",
+                        (crate::Need::Order, true) => "saw to the chores there instead",
+                        (crate::Need::Order, false) => "went to see to the chores",
+                        (crate::Need::Ease, true) => "put their feet up there",
+                        (crate::Need::Ease, false) => "went to put their feet up",
                         _ => "took the hour for themselves",
+                    };
+                    let whither = if stay {
+                        String::new()
+                    } else {
+                        format!(" at {}", d.rooms[p.to].name)
                     };
                     (
                         "Second thoughts",
                         w.urgency.max(0) as u64,
                         format!(
-                            "At {at}, {who} left {dropped} and {sought} at {}.{}",
-                            d.rooms[p.to].name,
+                            "At {at}, {who} left {dropped} and {sought}{whither}.{}",
                             reckoning_kept(p)
                         ),
                     )
@@ -1065,11 +1125,24 @@ impl Stories {
                         format!("{giver} offered {taker} a hand")
                     };
                     let where_helped = place(first);
+                    // How the walk ended, when the kernel wrote the arrival:
+                    // the revisit this walk led to, told here rather than as
+                    // a second, separate story.
+                    let outcome = match self.walk_ended(first.id, e) {
+                        Some((true, true)) => {
+                            format!(" {giver} was there, and {taker} repaid the favor.")
+                        }
+                        Some((true, false)) => {
+                            format!(" {giver} was there, but the favor went unpaid.")
+                        }
+                        Some((false, _)) => format!(" {giver} was not there."),
+                        None => String::new(),
+                    };
                     (
                         "A favor that sent them walking",
                         (day - first.time / 1440).min(364),
                         format!(
-                            "On day {} at {where_helped}, {help}. Later, {taker} set out from {at} to look for {giver} in {venue}, where {giver} had helped them.{}",
+                            "On day {} at {where_helped}, {help}. Later, {taker} set out from {at} to look for {giver} in {venue}, where {giver} had helped them.{}{outcome}",
                             first.time / 1440 + 1,
                             reckoning(p)
                         ),
@@ -1253,6 +1326,9 @@ impl Stories {
                     }
                 }
                 Payload::Revisit { available, .. } => {
+                    if walked.contains(&e.id) {
+                        continue;
+                    }
                     let other = name(e.peer.unwrap());
                     let result = if *available {
                         "was available, but the favor went unpaid"
@@ -1470,15 +1546,29 @@ impl Stories {
                         ][*kind as usize]
                     ),
                 ),
-                Payload::Tale { item, .. } => (
-                    "Tales",
-                    2,
-                    format!(
-                        "{who} told {} about the {} they had brought home.",
-                        name(e.peer.unwrap()),
-                        d.items[*item].name
-                    ),
-                ),
+                Payload::Tale { item, .. } => {
+                    // The keepsake's source is the errand that found it, or
+                    // the gift that handed it on.
+                    let found = e
+                        .parents
+                        .first()
+                        .and_then(|errand| self.finds.get(errand))
+                        .is_some_and(|f| f.actor == e.actor);
+                    let how = if found {
+                        "they had brought home"
+                    } else {
+                        "they had been given"
+                    };
+                    (
+                        "Tales",
+                        2,
+                        format!(
+                            "{who} told {} about the {} {how}.",
+                            name(e.peer.unwrap()),
+                            common(&d.items[*item].name)
+                        ),
+                    )
+                }
                 Payload::Find { item, .. } => ("Finds", 1, {
                     format!(
                         "{who} came home from {} with {}.",
@@ -1685,27 +1775,6 @@ impl Stories {
         rows
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 /// An item's name as it reads mid-sentence. Content names its goods in
 /// sentence case ("Split stove wood"), so the capital is dropped unless the

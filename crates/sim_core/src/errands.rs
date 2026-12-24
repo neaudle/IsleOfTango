@@ -238,6 +238,7 @@ impl Sim {
             if self.get(i).inventory[pick].count < stack {
                 self.edit(i).inventory[pick].count += 1;
                 self.edit(i).keepsakes.insert(pick, id);
+                self.edit(i).keepsake_from.remove(&pick);
                 let note = format!("{who} came home with {}", with_article(&name));
                 let found = self.log(
                     i,
@@ -322,10 +323,15 @@ impl Sim {
                 Payload::Tale { item, teller },
                 vec![source],
             );
+            let how = if self.get(teller).keepsake_from.contains_key(&item) {
+                "was given"
+            } else {
+                "found"
+            };
             self.remember(
                 hearer,
                 tale,
-                format!("#{teller} found {}", with_article(&name)),
+                format!("#{teller} {how} {}", with_article(&name)),
             );
         }
     }
@@ -335,11 +341,14 @@ impl Sim {
     /// walk that first found it. Both bonds warm and both remember it.
     /// The keepsake `giver` would hand `receiver`: one they still hold and
     /// the receiver lacks. `give_keepsake` gives exactly this item, so a
-    /// caller can name it in a sentence before the gift is logged.
+    /// caller can name it in a sentence before the gift is logged. A
+    /// keepsake is never handed straight back to the one who gave it.
     pub(super) fn keepsake_to_give(&self, giver: Id, receiver: Id) -> Option<Id> {
-        self.get(giver).keepsakes.keys().copied().find(|&item| {
-            self.get(giver).inventory[item].count > 0
+        let a = self.get(giver);
+        a.keepsakes.keys().copied().find(|&item| {
+            a.inventory[item].count > 0
                 && self.get(receiver).inventory[item].count == 0
+                && a.keepsake_from.get(&item) != Some(&receiver)
         })
     }
 
@@ -351,6 +360,7 @@ impl Sim {
         self.edit(giver).inventory[item].count -= 1;
         if self.get(giver).inventory[item].count == 0 {
             self.edit(giver).keepsakes.remove(&item);
+            self.edit(giver).keepsake_from.remove(&item);
         }
         self.edit(receiver).inventory[item].count += 1;
         let (from, to) = (
@@ -377,6 +387,7 @@ impl Sim {
         );
         // Remember the handover itself so a later gift can trace the previous owner.
         self.edit(receiver).keepsakes.insert(item, gift);
+        self.edit(receiver).keepsake_from.insert(item, giver);
         for (x, y) in [(giver, receiver), (receiver, giver)] {
             let a = self.edit(x);
             if let Some(bond) = a.bonds.get_mut(&y) {
@@ -395,4 +406,38 @@ impl Sim {
 pub(super) fn with_article(name: &str) -> String {
     let an = name.starts_with(['a', 'e', 'i', 'o', 'u']);
     format!("{} {name}", if an { "an" } else { "a" })
+}
+
+#[cfg(test)]
+mod keepsake_tests {
+    use super::*;
+
+    /// A keepsake goes on to someone new, never straight back to whoever
+    /// just gave it.
+    #[test]
+    fn a_keepsake_is_not_handed_straight_back() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let item = sim
+            .s
+            .data
+            .errands
+            .iter()
+            .find_map(|e| e.find_items.first().copied())
+            .unwrap();
+        let (a, b, c) = (0, 1, 2);
+        for i in [a, b, c] {
+            sim.edit(i).inventory[item].count = 0;
+            sim.edit(i).keepsakes.clear();
+        }
+        sim.edit(a).inventory[item].count = 1;
+        sim.edit(a).keepsakes.insert(item, 0);
+        assert_eq!(sim.keepsake_to_give(a, b), Some(item));
+        assert!(sim.give_keepsake(a, b, 0));
+        assert_eq!(sim.get(b).keepsake_from.get(&item), Some(&a));
+        assert_eq!(sim.keepsake_to_give(b, a), None, "not back to the giver");
+        assert_eq!(sim.keepsake_to_give(b, c), Some(item), "on to someone new");
+        assert!(sim.give_keepsake(b, c, 0));
+        assert!(sim.get(b).keepsake_from.is_empty());
+        assert_eq!(sim.keepsake_to_give(c, a), Some(item));
+    }
 }

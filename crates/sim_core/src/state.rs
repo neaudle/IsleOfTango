@@ -491,22 +491,46 @@ impl Reason {
         /// Nudges smaller than this are not worth a reader's attention.
         const NOTABLE: i32 = 5;
         let (strong, plain, mild) = match self.need {
-            Need::Food => ("They were very hungry", "They were hungry", "They were a little peckish"),
-            Need::Sleep => ("They were exhausted", "They were tired", "They were a little tired"),
-            Need::Ease => ("They were worn out", "They needed a rest", "They could do with a rest"),
+            Need::Food => (
+                "They were very hungry",
+                "They were hungry",
+                "They were a little peckish",
+            ),
+            Need::Sleep => (
+                "They were exhausted",
+                "They were tired",
+                "They were a little tired",
+            ),
+            Need::Ease => (
+                "They were worn out",
+                "They needed a rest",
+                "They could do with a rest",
+            ),
             Need::Purpose => (
                 "They badly wanted to get some work done",
                 "They wanted to get some work done",
                 "They had work in mind",
             ),
-            Need::Company => ("They badly wanted company", "They wanted company", "They felt like some company"),
-            Need::Play => ("They badly needed some fun", "They wanted some fun", "They felt like something to enjoy"),
-            Need::Order => (
-                "The house badly needed seeing to",
-                "The house needed seeing to",
-                "The house could do with some tidying",
+            Need::Company => (
+                "They badly wanted company",
+                "They wanted company",
+                "They felt like some company",
             ),
-            Need::Upkeep => ("It was overdue for servicing", "It was due for servicing", "It could do with servicing"),
+            Need::Play => (
+                "They badly needed some fun",
+                "They wanted some fun",
+                "They felt like something to enjoy",
+            ),
+            Need::Order => (
+                "They could not bear the mess any longer",
+                "They wanted things put in order",
+                "They felt like tidying up",
+            ),
+            Need::Upkeep => (
+                "It was overdue for servicing",
+                "It was due for servicing",
+                "It could do with servicing",
+            ),
         };
         let mut s = match self.urgency {
             u if u >= 80 => strong,
@@ -526,7 +550,10 @@ impl Reason {
             .take(2)
             .map(|(name, _)| drew(name))
             .collect();
-        let against = notable.iter().find(|(_, d)| *d < 0).map(|(name, _)| deterred(name));
+        let against = notable
+            .iter()
+            .find(|(_, d)| *d < 0)
+            .map(|(name, _)| deterred(name));
         match pulls.as_slice() {
             [] => {}
             [one] => s.push_str(&format!(", and {one}")),
@@ -1137,6 +1164,10 @@ pub struct Agent {
     /// or gave it, so a gift can be traced back to the walk that found it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keepsakes: BTreeMap<Id, u64>,
+    /// Who handed over each keepsake that came as a gift, so it is not
+    /// handed straight back to them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keepsake_from: BTreeMap<Id, Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub postcard: Option<Postcard>,
 }
@@ -1503,14 +1534,18 @@ mod reason_tests {
             "They wanted company, and they owed a favor, though the weather counted against it. \
              It meant setting aside their own pastime."
         );
-        let r = reason(Need::Play, 90, &[("eating out", -12), ("appetite", 8), ("history", 6)]);
+        let r = reason(
+            Need::Play,
+            90,
+            &[("eating out", -12), ("appetite", 8), ("history", 6)],
+        );
         assert_eq!(
             r.tell(),
             "They badly needed some fun, they had an appetite for it and the place held good \
              memories, though the cost of eating out counted against it."
         );
         let told = reason(Need::Order, 20, &[("walk", -2)]).tell();
-        assert_eq!(told, "The house could do with some tidying.");
+        assert_eq!(told, "They felt like tidying up.");
         assert!(!told.chars().any(|c| c.is_ascii_digit()));
     }
 }
