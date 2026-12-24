@@ -3917,11 +3917,13 @@ mod tests {
         let defaults = View::default();
         let options = defaults.options.map(|enabled| !enabled);
         // Enter through navigation so the fixture has a real visit origin.
+        let feed = Feed::at(42, 0);
+        let mut watch = Watch::default();
         let mut visiting = View::default();
         assert!(navigation::embody(
             &mut visiting,
-            &Feed::at(42, 0),
-            &mut Watch::default(),
+            &feed,
+            &mut watch,
             spirit::Subject::Generator,
         ));
         // Every field is listed on purpose, so a new `View` field fails to
@@ -4008,6 +4010,12 @@ mod tests {
         assert!(view.quiet_ui);
         assert!(!view.conversation_cues);
         assert_eq!(view.sequence_resident, Some(4));
+
+        assert!(navigation::back(&mut view, &feed, &mut watch));
+        assert_eq!(
+            view.embodiment.as_ref().map(|visit| visit.subject),
+            Some(spirit::Subject::Generator)
+        );
     }
 
     #[test]
