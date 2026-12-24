@@ -115,6 +115,19 @@ pub struct Pot {
     /// it, to whom, and what they said to it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub given: Vec<(Id, Id, crate::last_bowl::Answer)>,
+    /// How the minding went (`stove.rs`): the seasoning, then the simmer,
+    /// 0 to 3 each. Empty for a pot nobody stood over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<u8>,
+    /// How it came out.
+    #[serde(default)]
+    pub taste: crate::stove::Taste,
+    /// Bowls lost to the bottom of the pot when it caught.
+    #[serde(default)]
+    pub lost: usize,
+    /// Someone at the table has said what they thought of it.
+    #[serde(default)]
+    pub remarked: bool,
 }
 
 /// The bowl a resident last had from a pot.
@@ -177,6 +190,9 @@ pub struct Kitchens {
     pub offers: VecDeque<crate::last_bowl::Offer>,
     #[serde(default)]
     pub(crate) next_offer: u32,
+    /// What each cook has made of the pots they stood over (`stove.rs`).
+    #[serde(default)]
+    pub(crate) cooks: BTreeMap<Id, crate::stove::CookLog>,
 }
 
 impl Kitchens {
@@ -388,6 +404,7 @@ impl Pot {
             },
             if self.from.is_empty() { ", from the stores" } else { "" },
         ));
+        lines.extend(self.minding(d));
         if now < self.ready {
             lines.push(format!("It will be ready at {}.", clock(self.ready)));
             return lines;
@@ -719,6 +736,10 @@ impl Sim {
             how,
             carried: vec![],
             given: vec![],
+            marks: vec![],
+            taste: crate::stove::Taste::Plain,
+            lost: 0,
+            remarked: false,
         };
         let d = &self.s.data;
         let detail = format!(
@@ -765,6 +786,99 @@ impl Sim {
             }
         }
         Some(serial)
+    }
+
+    /// The cook thinks better of it before anything is seasoned: the pot
+    /// becomes another dish off the same menu. The catch drawn for the first
+    /// goes back to the kitchen and the new dish draws its own.
+    pub(super) fn swap_dish(&mut self, serial: u32, dish: Id) -> Option<()> {
+        let at = self.s.kitchen.pots.iter().rposition(|p| p.serial == serial)?;
+        let old = self.s.kitchen.pots[at].clone();
+        if old.dish == dish || !self.s.data.objects[old.counter].resolved_meals.contains(&dish) {
+            return None;
+        }
+        for share in &old.from {
+            self.s.kitchen.landings.push_back(Landing {
+                counter: old.counter,
+                who: share.who,
+                resource: share.resource,
+                left: share.kg,
+                event: share.event,
+                at: share.at,
+            });
+        }
+        self.s.kitchen.landings.make_contiguous().sort_by_key(|l| l.at);
+        let ingredients = self.s.data.items[dish].resolved_ingredients.clone();
+        let mut from = vec![];
+        if !ingredients.is_empty() {
+            let each = old.bowls.div_ceil(ingredients.len());
+            for &r in &ingredients {
+                from.extend(self.draw_landings(old.counter, r, each));
+            }
+        }
+        let now = self.s.clock.now;
+        let mut pot = old.clone();
+        pot.dish = dish;
+        pot.from = from;
+        let d = &self.s.data;
+        let detail = format!(
+            "{} thought better of the {} and {} instead, {}.",
+            d.people[pot.cook].name,
+            dish_name(d, old.dish),
+            pot.made(d),
+            match pot.origin(d, now) {
+                Some(origin) => format!("made with {origin}"),
+                None => "from the stores".into(),
+            }
+        );
+        let mut parents: Vec<u64> = pot.from.iter().map(|s| s.event).collect();
+        parents.dedup();
+        let supplier = pot
+            .from
+            .iter()
+            .filter(|s| s.who != pot.cook)
+            .max_by_key(|s| s.kg)
+            .map(|s| s.who);
+        pot.event = self.log(
+            pot.cook,
+            "kitchen",
+            "pot on",
+            supplier,
+            detail,
+            Payload::Item {
+                item: dish,
+                container: None,
+                quantity: pot.bowls,
+                used: false,
+            },
+            parents,
+        );
+        self.s.kitchen.pots[at] = pot;
+        Some(())
+    }
+
+    /// What a dish off this counter's menu would be made with right now:
+    /// who brought in the catch that is waiting for it.
+    pub(crate) fn fresh_for(&self, counter: Id, dish: Id) -> Option<String> {
+        let d = &self.s.data;
+        let now = self.s.clock.now;
+        let best = self
+            .s
+            .kitchen
+            .landings
+            .iter()
+            .filter(|l| {
+                l.counter == counter
+                    && l.left > 0
+                    && d.items[dish].resolved_ingredients.contains(&l.resource)
+            })
+            .max_by_key(|l| l.left)?;
+        Some(format!(
+            "the {} {} brought in {}",
+            d.resources[best.resource].name,
+            d.people[best.who].name,
+            when(now, best.at)
+        ))
     }
 
     /// The dish a diner at this counter is served and the pot it came from.
@@ -999,6 +1113,7 @@ impl Sim {
                 p.thanked.push(i);
             }
         }
+        self.word_on_the_pot(i, &pot, ate);
         if pot.done == Some(now) && pot.left == 0 {
             let fed = pot.eaters.len();
             let place = self.s.data.rooms[room].name.clone();
@@ -1081,11 +1196,20 @@ impl Sim {
                 let status = if p.done.is_some() {
                     format!("finished; it fed {}", p.eaters.len())
                 } else if p.ready > now {
-                    format!("on the stove, ready at {}", clock(p.ready))
+                    format!(
+                        "on the stove, ready at {}{}",
+                        clock(p.ready),
+                        p.taste.aside().map_or(String::new(), |t| format!(" ({t})"))
+                    )
                 } else if let Some(short) = self.table_short_line(counter) {
                     short
                 } else {
-                    format!("{} left of {}", plural(p.left, unit), p.bowls)
+                    format!(
+                        "{} left of {}{}",
+                        plural(p.left, unit),
+                        p.bowls,
+                        p.taste.aside().map_or(String::new(), |t| format!(" ({t})"))
+                    )
                 };
                 Card {
                     cook: p.cook,

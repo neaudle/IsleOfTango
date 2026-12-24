@@ -649,6 +649,12 @@ impl Follow {
             ("kitchen", "took a bowl" | "carried a bowl", _) => detail.to_string(),
             // A bowl given up across the table (`last_bowl.rs`).
             ("kitchen", "gave up a bowl" | "offered a bowl" | "split a bowl", _) => detail.to_string(),
+            // How a pot came out, and what was said of it (`stove.rs`).
+            (
+                "kitchen",
+                "pot salty" | "pot caught" | "pot fine" | "praised the pot" | "remarked on the pot",
+                _,
+            ) => detail.to_string(),
             ("meetup", _, _) => detail.to_string(),
             (crate::angling::SYSTEM, _, _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
@@ -911,6 +917,11 @@ impl Follow {
             ("kitchen", "carried a bowl" | "gave up a bowl" | "offered a bowl" | "split a bowl", _) => {
                 e.detail.clone()
             }
+            (
+                "kitchen",
+                "pot salty" | "pot caught" | "pot fine" | "praised the pot" | "remarked on the pot",
+                _,
+            ) => e.detail.clone(),
             // The one who did not come, in their own diary.
             ("meetup", "stood up", _) => format!(
                 "left {them} waiting at {}. {}",

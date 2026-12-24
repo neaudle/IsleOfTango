@@ -40,7 +40,7 @@ impl Pursuit {
 
     /// The observer can take a hand in this one, not only watch it.
     pub fn playable(self) -> bool {
-        matches!(self, Pursuit::Fishing | Pursuit::Range)
+        matches!(self, Pursuit::Fishing | Pursuit::Range | Pursuit::Cooking)
     }
 
     /// What joining is, in a few words.
@@ -48,7 +48,7 @@ impl Pursuit {
         match self {
             Pursuit::Fishing => "Take the rod: strike when the float goes under, then reel.",
             Pursuit::Range => "Take the throws: three at the board each turn.",
-            Pursuit::Cooking => "Watch a pot go on for the next meal.",
+            Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
             Pursuit::BoardGame => "Watch two residents play it out.",
             Pursuit::FieldGame => "Watch the two sides play.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
@@ -72,7 +72,6 @@ impl Sim {
     /// Everyone at this pursuit right now. The first is the one to join:
     /// for a game with turns, whoever is about to play.
     pub fn pursuing(&self, p: Pursuit) -> Vec<Id> {
-        let now = self.s.clock.now;
         match p {
             Pursuit::Fishing => {
                 let mut v = self.anglers();
@@ -87,23 +86,7 @@ impl Sim {
                 }
                 v
             }
-            Pursuit::Cooking => {
-                let mut v: Vec<Id> = self
-                    .s
-                    .kitchen
-                    .pots
-                    .iter()
-                    .filter(|p| {
-                        p.done.is_none()
-                            && now < p.ready
-                            && p.how == crate::kitchen::How::Stove
-                            && self.get(p.cook).act == Work
-                    })
-                    .map(|p| p.cook)
-                    .collect();
-                v.dedup();
-                v
-            }
+            Pursuit::Cooking => self.stove_cooks(),
             Pursuit::BoardGame => self
                 .table_game()
                 .filter(|g| g.status.live())

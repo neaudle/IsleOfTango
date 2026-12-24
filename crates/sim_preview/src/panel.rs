@@ -4588,6 +4588,7 @@ if p.is_active() {
         portrait(ui, v, feed, watch, i);
         crate::rod::section(ui, feed, i);
         crate::throwing::section(ui, feed, i);
+        crate::cooking::section(ui, feed, i);
         whisper_section(ui, v, feed, i);
         plans_section(ui, v, feed);
         food_section(ui, v, feed);
