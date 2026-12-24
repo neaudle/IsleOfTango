@@ -16,7 +16,6 @@ use crate::{
     scene::world,
 };
 use bevy::{light::NotShadowCaster, prelude::*};
-use bevy_egui::{EguiContexts, egui};
 
 #[derive(Component)]
 pub struct SupperFire(usize);
@@ -300,13 +299,7 @@ pub fn aftermath(
     }
 }
 
-/// Names tonight's feast where the Reach keeps it, so a viewer can tell the
-/// fire-lit cookout from a feast moved into the café without opening News.
-pub fn label(
-    mut contexts: EguiContexts,
-    feed: Res<Feed>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
-) -> Result {
+pub fn caption(feed: &Feed) -> Option<(Vec3, String)> {
     let (text, room, height) = if let Some(feast) = feed.view.feast
         && feast.lantern_night
         && let Some(who) = feast.attendee
@@ -346,30 +339,7 @@ pub fn label(
         };
         (text, after.venue, 3.2)
     } else {
-        return Ok(());
+        return None;
     };
-    let at = world(feed.data.anchor(room)) + Vec3::Y * height;
-    let (cam, transform) = *camera;
-    let Ok(point) = cam.world_to_viewport(transform, at) else {
-        return Ok(());
-    };
-    let ctx = contexts.ctx_mut()?;
-    let point = egui::pos2(point.x, point.y);
-    if !ctx.content_rect().contains(point) {
-        return Ok(());
-    }
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Background,
-        egui::Id::new("feast-venue"),
-    ));
-    let color = egui::Color32::from_rgb(255, 196, 120);
-    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(15.), color);
-    let text_at = point - egui::vec2(galley.size().x / 2., galley.size().y);
-    painter.rect_filled(
-        egui::Rect::from_min_size(text_at, galley.size()).expand(5.),
-        4.,
-        egui::Color32::from_black_alpha(210),
-    );
-    painter.galley(text_at, galley, color);
-    Ok(())
+    Some((world(feed.data.anchor(room)) + Vec3::Y * height, text))
 }

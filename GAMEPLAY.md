@@ -16,7 +16,7 @@ Toggle **Free camera (C)** on the top bar. Fly with WASD, rise with Space, desce
 
 **View** has destinations, a second camera for following a resident, speech bubbles, sound on Mac, camera reset, controls and feedback.
 
-Labels over the island mean something is out of the ordinary: an empty salt counter, a stopped bench, a closed crossing, a full inn. Select a place to see its everyday status.
+Labels over the island mean something is out of the ordinary: an empty salt counter, a stopped bench, a closed crossing, a full inn. Hover over a shop or workshop to see its status. Select a place for details. Free flight keeps speech and activity labels within 80 metres of the camera. On the wide map, settlement outlines and names are clickable.
 
 Hover over a resident to see what they're doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows their goal, plans, food, family and pastimes, links to their diary and stories, and keeps relationships, memories, needs and belongings folded until you open them. Choose **Pin** on a resident or place. The **★** count on the top bar opens your pinned list. Click a name to inspect it, **Follow** to watch a resident or **Go** to visit a place.
 

@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Default)]
-pub(super) struct Labels(Vec<egui::Rect>);
+pub(super) struct Labels(pub(super) Vec<egui::Rect>);
 
 impl Labels {
     /// Keep short captions on one line. Long destinations wrap above the
@@ -109,7 +109,7 @@ pub(super) fn settlements(
                 }
                 painter.add(egui::Shape::convex_polygon(
                     corners,
-                    C::from_rgba_unmultiplied(89, 174, 158, 54),
+                    C::TRANSPARENT,
                     (1., MINT),
                 ));
             }

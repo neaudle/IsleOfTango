@@ -665,8 +665,6 @@ fn main() {
             (
                 panel::panel,
                 observer::ui,
-                cookout::label,
-                storefront::labels,
                 feedback::ui,
             )
                 .chain(),

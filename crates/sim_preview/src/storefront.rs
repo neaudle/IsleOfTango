@@ -1,14 +1,7 @@
-//! Open and shut from the street. A shop or workshop is open while one of its
-//! residents is at work inside the building (the kernel's `Work` or `Assist`
-//! pose). Open, its window shutters fold away, an "open" flag flies from a pole
-//! by the porch and its stall or sawhorses stand out front. Shut, the shutters
-//! cover every window, the flag comes down and the street front is bare.
-//! Staffed retail, Bay specialty shops and the Reach café use kernel service state.
-//! Staffed counters that run out keep their empty stall and partly open shutters.
+//! Shutters, flags and stalls reflect the same service state as the hover text.
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
 use bevy::scene::SceneInstanceReady;
 use bevy::{light::NotShadowCaster, prelude::*};
-use bevy_egui::{EguiContexts, egui};
 use sim_core::{Act, Content, ServiceReason};
 use sim_preview::storefront::Front;
 use std::collections::HashMap;
@@ -40,9 +33,6 @@ fn fix_mirrored_shutter_winding(
     }
 }
 
-#[derive(Component)]
-pub struct StorefrontLabel(usize);
-
 #[derive(Component, Clone, Copy)]
 pub enum Sign {
     Shutter {
@@ -70,13 +60,7 @@ pub enum Sign {
     },
 }
 
-/// One third of a cloth tied to a pole, out while the room is open: the
-/// "open" flag at the front, and at a workshop the canvas drop sheet hung
-/// to air on a post in its back yard. The three panels stream downwind in
-/// the kernel's wind (the way the smoke, sea and beach rye already show),
-/// flapping harder as it rises; in calm air, or with a building wall close
-/// upwind, the cloth hangs limp by the pole. Front and back of one building
-/// rarely get the same wind, so a workshop usually shows both at once.
+/// Three cloth panels stream downwind, sheltered by nearby walls.
 #[derive(Component)]
 pub struct Flag {
     room: usize,
@@ -272,10 +256,6 @@ pub fn build(
             foot.mul_transform(
                 Transform::from_xyz(0., POLE / 2., 0.).with_scale(Vec3::new(0.14, POLE, 0.14)),
             ),
-        ));
-        commands.spawn((
-            StorefrontLabel(j),
-            foot.mul_transform(Transform::from_xyz(0., POLE + 0.25, 0.)),
         ));
         let cloth = if role == Role::Shop {
             &shop_flag
@@ -584,7 +564,8 @@ pub fn show(
     }
 }
 
-fn label_text(data: &Content, frame: &Frame, room: usize, front: Front) -> String {
+pub fn status(data: &Content, frame: &Frame, room: usize) -> String {
+    let front = fronts(data, frame)[room];
     let building = &data.rooms[room].building;
     if front != Front::Shut {
         let worker = if frame.specialty_shops.iter().any(|&(id, _)| id == room) {
@@ -669,53 +650,4 @@ fn label_text(data: &Content, frame: &Frame, room: usize, front: Front) -> Strin
         || "Shut".into(),
         |minute| format!("Shut · Usually opens {:02}:{:02}", minute / 60, minute % 60),
     )
-}
-
-pub fn labels(
-    mut contexts: EguiContexts,
-    feed: Res<Feed>,
-    view: Res<crate::View>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
-    anchors: Query<(&StorefrontLabel, &GlobalTransform)>,
-) -> Result {
-    if view.span > 160. {
-        return Ok(());
-    }
-    let fronts = fronts(&feed.data, &feed.view);
-    let (camera, transform) = *camera;
-    let ctx = contexts.ctx_mut()?;
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Background,
-        egui::Id::new("storefront-labels"),
-    ));
-    let mut candidates: Vec<_> = anchors
-        .iter()
-        .filter_map(|(label, anchor)| {
-            let at = anchor.translation();
-            let point = camera.world_to_viewport(transform, at).ok()?;
-            Some((
-                label.0,
-                egui::pos2(point.x, point.y),
-                at.distance_squared(view.focus),
-            ))
-        })
-        .collect();
-    candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
-    let mut drawn: Vec<egui::Rect> = Vec::new();
-    for (room, point, _) in candidates {
-        let text = label_text(&feed.data, &feed.view, room, fronts[room]);
-        let galley =
-            painter.layout_no_wrap(text, egui::FontId::proportional(13.), egui::Color32::WHITE);
-        let origin = point - egui::vec2(galley.size().x / 2., galley.size().y);
-        let rect = egui::Rect::from_min_size(origin, galley.size()).expand(4.);
-        if !ctx.content_rect().contains_rect(rect)
-            || drawn.iter().any(|other| other.intersects(rect))
-        {
-            continue;
-        }
-        painter.rect_filled(rect, 4., egui::Color32::from_black_alpha(220));
-        painter.galley(origin, galley, egui::Color32::WHITE);
-        drawn.push(rect);
-    }
-    Ok(())
 }

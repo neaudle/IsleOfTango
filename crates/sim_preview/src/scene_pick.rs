@@ -42,12 +42,25 @@ pub fn room(
     show_upper: bool,
     roofs: bool,
     open: Option<usize>,
-) -> Option<usize> {
+) -> Option<(usize, f32)> {
+    intersections(d, ray, show_upper, roofs, open, false)
+        .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)))
+        .map(|(id, distance, _)| (id, distance))
+}
+
+fn intersections(
+    d: &Content,
+    ray: Ray3d,
+    show_upper: bool,
+    roofs: bool,
+    open: Option<usize>,
+    buildings_only: bool,
+) -> impl Iterator<Item = (usize, f32, f32)> {
     d.rooms
         .iter()
         .enumerate()
-        .filter_map(|(j, r)| {
-            if !show_upper && r.z > 0. {
+        .filter_map(move |(j, r)| {
+            if (!show_upper && r.z > 0.) || (buildings_only && r.outdoor) {
                 return None;
             }
             let ray = local(ray, center(r), facing(d, j));
@@ -59,6 +72,9 @@ pub fn room(
                 && r.building != "outside"
                 && !interior::open_station(d, j)
                 && !roof_cutaway::same_building(d, open, j);
+            if buildings_only && !enclosed {
+                return None;
+            }
             let h = if enclosed {
                 interior::wall_height(d, j)
             } else {
@@ -77,8 +93,41 @@ pub fn room(
             let distance = body.into_iter().chain(top).min_by(f32::total_cmp)?;
             Some((j, distance, w * depth))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)))
-        .map(|x| x.0)
+}
+
+pub const FLIGHT_RANGE: f32 = 80.;
+
+/// Free flight has no fixed focal distance. Test the segment to the subject,
+/// sharing the picker's rotated walls, roof slopes and cutaway exemptions.
+pub fn in_sight(
+    feed: &Feed,
+    view: &View,
+    open: Option<usize>,
+    eye: Vec3,
+    target: Vec3,
+) -> bool {
+    let delta = target - eye;
+    let Ok(direction) = Dir3::new(delta) else { return false };
+    let distance = delta.length();
+    if distance > FLIGHT_RANGE {
+        return false;
+    }
+    let ray = Ray3d::new(eye, direction);
+    if intersections(&feed.data, ray, view.show_upper, view.roofs, open, true)
+        .any(|(_, hit, _)| hit < distance - 0.1)
+    {
+        return false;
+    }
+    clear_ground(feed, eye, target)
+}
+
+pub fn clear_ground(feed: &Feed, eye: Vec3, target: Vec3) -> bool {
+    let delta = target - eye;
+    let steps = (delta.xz().length() / 2.).ceil() as usize;
+    (1..steps).all(|step| {
+        let p = eye.lerp(target, step as f32 / steps as f32);
+        p.y >= crate::terrain::surface(&feed.ground, p.x as f64, p.z as f64) as f32
+    })
 }
 
 // A narrow capsule follows the projected body from shoes to head. At
@@ -126,6 +175,21 @@ mod tests {
         }
         assert!(!open);
         assert_eq!(v.peek, Some(Target::Resident(1)));
+    }
+
+    #[test]
+    fn flight_labels_respect_range_terrain_and_cutaways() {
+        let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 0);
+        let view = View::default();
+        let cottage = feed.data.rooms.iter().position(|r| r.key == "light-cottage").unwrap();
+        let inside = center(&feed.data.rooms[cottage]) + Vec3::Y;
+        let eye = inside + Vec3::Y * 20.;
+        assert!(!in_sight(&feed, &view, None, eye, inside));
+        assert!(in_sight(&feed, &view, Some(cottage), eye, inside));
+        assert!(in_sight(&feed, &view, None, eye, eye + Vec3::Y * 79.));
+        assert!(!in_sight(&feed, &view, None, eye, eye + Vec3::Y * 81.));
+        let below = inside - Vec3::Y * 20.;
+        assert!(!clear_ground(&feed, eye, below + Vec3::X * 16.));
     }
 
     #[test]

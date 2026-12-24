@@ -103,7 +103,7 @@ fn supply_caption(
 
 /// The caption over a forager on their off-season trade: where the winter
 /// shift is, what it mends, and why they are not at their own work.
-fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(String, String)> {
+fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize, subject: bool) -> Option<(String, String)> {
     let frame = f
         .second_trades
         .iter()
@@ -124,8 +124,10 @@ fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(
         format!("Mending gear at the {host}")
     } else if a.act == Act::Travel && a.dest == t.host {
         format!("Walking to the {host} · the {home} is bare")
-    } else {
+    } else if subject {
         format!("Off season · the {home} is bare until spring")
+    } else {
+        return None;
     };
     Some((load, leg))
 }
@@ -392,6 +394,40 @@ fn inquiry_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option
         format!("Told their {} was left behind", r.what),
         format!("{by} saw it · not taken"),
     ))
+}
+
+fn resident_detail(feed: &Feed, v: &View, i: usize, subject: bool) -> Option<(String, String)> {
+    let (d, f) = (&feed.data, &feed.view);
+    let a = &f.poses[i];
+    if (subject || (!v.follow && v.span <= 120.
+        && (f.freight.iter().any(|truck| truck.driver == Some(i))
+            || f.services.iter().any(|vehicle| vehicle.driver == Some(i))
+            || a.order.is_some_and(|trip| trip.lifted != u64::MAX))))
+        && let Some(caption) = supply_caption(d, f, &feed.fleet, i)
+    {
+        return Some(caption);
+    }
+    if v.span < 80. && let Some(lesson) = a.chisel_lesson.filter(|lesson| !lesson.mentor) {
+        return Some((lesson.caption(d), d.rooms[a.room].name.clone()));
+    }
+    let browsing = !v.follow && !v.inspect;
+    if (subject || (browsing && (120. ..220.).contains(&v.span)))
+        && let Some(caption) = trade_caption(d, f, i, subject)
+    {
+        return Some(caption);
+    }
+    if v.span < 120. {
+        if let Some(child) = a.family_care {
+            return Some((format!("Caring for {}", d.people[child].name), d.rooms[a.room].name.clone()));
+        }
+        if let Some(caption) = harbor_help_caption(d, f, i).or_else(|| birthday_caption(d, f, i)) {
+            return Some(caption);
+        }
+    }
+    if subject || (browsing && v.span > 120.) {
+        return lost_caption(d, f, i).or_else(|| inquiry_caption(d, f, i));
+    }
+    None
 }
 
 fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
@@ -1169,6 +1205,7 @@ fn conversation_cues(
     figures: &Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
     project: impl Fn(Vec3) -> Option<Pos2>,
     click: Option<Pos2>,
+    placed: &mut Vec<egui::Rect>,
 ) -> Option<(usize, Option<u64>)> {
     if !view.conversation_cues || view.atlas || view.span > 160. {
         return None;
@@ -1200,7 +1237,6 @@ fn conversation_cues(
             positions[figure.0] = project(transform.translation() + Vec3::Y * 2.8);
         }
     }
-    let mut placed: Vec<egui::Rect> = Vec::new();
     let mut hit = None;
     for i in priority.into_iter().chain(0..positions.len()) {
         let Some((_, j)) = social_partner(frame, i) else {
@@ -1218,7 +1254,7 @@ fn conversation_cues(
         }
         let (topic, source) = conversation_topic(frame, i, j);
         if let Some(words) = live_words(frame, i) {
-            let (spoken, clicked) = speak(ctx, painter, frame, &positions, words, &mut placed, click);
+            let (spoken, clicked) = speak(ctx, painter, frame, &positions, words, placed, click);
             if clicked {
                 hit = Some((i, Some(words.0.id)));
             }
@@ -1320,7 +1356,7 @@ fn conversation_cues(
             if positions[i].is_some()
                 && social_partner(frame, i).is_none()
                 && let Some(words) = live_words(frame, i)
-                && speak(ctx, painter, frame, &positions, words, &mut placed, click).1
+                && speak(ctx, painter, frame, &positions, words, placed, click).1
             {
                 hit = Some((i, Some(words.0.id)));
             }
@@ -2161,8 +2197,20 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
-    let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click);
+    let cutaway_room = room_cutaway::framed_room(d, v, &f.poses);
+    let flying = flight.active();
+    let raw_project = project;
+    let project = |at: Vec3| {
+        let point = raw_project(at)?;
+        if flying && (!painter.clip_rect().contains(point)
+            || !scene_pick::in_sight(&feed, v, cutaway_room, transform.translation(), at))
+        {
+            return None;
+        }
+        Some(point)
+    };
     let mut map_labels = map_labels::Labels::default();
+    let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0);
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
         map_labels::settlements(&painter, &feed, &project, click, &mut map_labels)
@@ -2245,6 +2293,11 @@ pub fn panel(
             }
         }
     }
+    if let Some((point, text)) = crate::cookout::caption(&feed)
+        && let Some(at) = project(point)
+    {
+        map_labels.draw(&painter, at, &text, GOLD);
+    }
     let feeder_repair = crate::power::repair(f);
     let plant_normal = f.reach_power.supply() != 0
         && !f.reach_power.workshop_isolated()
@@ -2323,7 +2376,7 @@ pub fn panel(
     }
     if let Some(game) = f.cups.game.as_ref()
         && v.span < 90.
-        && crate::room_cutaway::framed_room(d, v, &f.poses) == Some(game.room)
+        && cutaway_room == Some(game.room)
         && let Some(at) = project(
             center(&d.rooms[game.room])
                 + crate::scene::facing(d, game.room)
@@ -2336,14 +2389,13 @@ pub fn panel(
     }
     if let Some(game) = f.table_game
         && v.span < 90.
-        && crate::room_cutaway::framed_room(d, v, &f.poses) == Some(game.room)
+        && cutaway_room == Some(game.room)
         && let Some(at) = project(crate::table_game::point(d, game.room, Vec3::Y * 3.1))
     {
         let (summary, detail) = crate::table_game::caption(d, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
         label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
     }
-    let cutaway_room = room_cutaway::framed_room(d, v, &f.poses);
     let home_cutaway = cutaway_room
         .filter(|_| v.span < 90.)
         .and_then(|room| room_cutaway::divided_home(d, room));
@@ -2379,7 +2431,11 @@ pub fn panel(
         .filter(|_| !v.pointer && !overview_click);
     let pointed_room = probe.filter(|_| v.span < 650.).and_then(|at| {
         let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
-        crate::scene_pick::room(d, ray, v.show_upper, v.roofs, cutaway_room)
+        let (room, distance) = scene_pick::room(d, ray, v.show_upper, v.roofs, cutaway_room)?;
+        if flying && (distance > scene_pick::FLIGHT_RANGE || !scene_pick::clear_ground(&feed, ray.origin, ray.get_point(distance))) {
+            return None;
+        }
+        Some(room)
     });
     let room_hit = pointed_room.filter(|_| click.is_some());
     for (j, r) in d.rooms.iter().enumerate() {
@@ -2387,23 +2443,18 @@ pub fn panel(
             continue;
         }
         let p = center(r);
-        if project(p).is_none() {
-            continue;
-        }
-        // Only a selected place shows its routine status; passing the pointer
-        // over the island must not raise labels.
         let asked = v.room == Some(j);
-        let corners = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
-            .into_iter()
-            .filter_map(|(x, z)| {
-                project(
-                    p + facing(d, j)
-                        * Vec3::new(x * r.width as f32 / 2., 0., z * r.depth as f32 / 2.),
-                )
-            })
-            .collect::<Vec<_>>();
-        if corners.len() == 4 && v.room == Some(j) {
-            painter.add(egui::Shape::convex_polygon(corners, C::TRANSPARENT, (1.5, GOLD)));
+        if asked {
+            let corners = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
+                .into_iter()
+                .filter_map(|(x, z)| {
+                    raw_project(p + facing(d, j)
+                        * Vec3::new(x * r.width as f32 / 2., 0., z * r.depth as f32 / 2.))
+                })
+                .collect::<Vec<_>>();
+            if corners.len() == 4 {
+                painter.add(egui::Shape::convex_polygon(corners, C::TRANSPARENT, (1.5, GOLD)));
+            }
         }
         if r.key == "kitt-ferry"
             && v.span <= 220.
@@ -2668,30 +2719,6 @@ pub fn panel(
         };
         let subject = selected && (v.follow || v.inspect);
         let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
-        let logistics = supply.is_none()
-            && (f.freight.iter().any(|truck| truck.driver == Some(i))
-                || (v.span <= 120. && f.services.iter().any(|vehicle| vehicle.driver == Some(i)))
-                || a.order.is_some_and(|trip| trip.lifted != u64::MAX));
-        let show_supply = painter.clip_rect().contains(c)
-            && ((selected && (v.follow || v.inspect))
-                || (!v.follow && logistics && v.span <= 120.));
-        let on_trade_shift = f.second_trades.iter().any(|frame| {
-            let t = &frame.trade;
-            t.worker == i
-                && t.ended.is_none()
-                && ((a.act == Act::Work && a.room == t.host)
-                    || (a.act == Act::Travel && a.dest == t.host))
-        });
-        let show_trade = painter.clip_rect().contains(c)
-            && ((selected && (v.follow || v.inspect))
-                || (!v.follow
-                    && !v.inspect
-                    && (120. ..220.).contains(&v.span)
-                    && supply.is_none()
-                    && on_trade_shift));
-        let show_lost = painter.clip_rect().contains(c)
-            && ((selected && (v.follow || v.inspect))
-                || (!v.follow && !v.inspect && v.span > 120. && supply.is_none()));
         let assist = a.voyage.and_then(|voyage| {
             f.boat_assists.iter().find_map(|call| {
                 let status = if matches!(call.latest.payload, sim_core::Payload::BoatAssist { occupant, .. } if occupant == i) {
@@ -2768,32 +2795,11 @@ pub fn panel(
         } else {
             false
         };
-        let caption = show_supply
-            .then(|| supply_caption(d, f, &feed.fleet, i))
-            .flatten()
-            .or_else(|| {
-                let lesson = a.chisel_lesson.filter(|lesson| !lesson.mentor)?;
-                (v.span < 80. && painter.clip_rect().contains(c))
-                    .then(|| (lesson.caption(d), d.rooms[a.room].name.clone()))
-            })
-            .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
-            .or_else(|| {
-                (v.span < 120. && painter.clip_rect().contains(c))
-                    .then(|| {
-                        a.family_care
-                            .map(|child| {
-                                (
-                                    format!("Caring for {}", d.people[child].name),
-                                    d.rooms[a.room].name.clone(),
-                                )
-                            })
-                            .or_else(|| harbor_help_caption(d, f, i))
-                            .or_else(|| birthday_caption(d, f, i))
-                    })
-                    .flatten()
-            })
-            .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten())
-            .or_else(|| show_lost.then(|| inquiry_caption(d, f, i)).flatten());
+        let caption = if painter.clip_rect().contains(c) && (subject || (!flying && supply.is_none())) {
+            resident_detail(&feed, v, i, subject)
+        } else {
+            None
+        };
         let marked = activity_badge || caption.is_some();
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
@@ -2980,7 +2986,23 @@ pub fn panel(
     {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         let name = &d.rooms[room].name;
-        label(&painter, at - egui::vec2(0., 22.), &format!("Look inside · {name}"), MINT);
+        let text = if sim_preview::storefront::trade(d, room).is_some() {
+            format!("{name} · {}", crate::storefront::status(d, f, room))
+        } else {
+            format!("Look inside · {name}")
+        };
+        let galley = painter.layout(text, FontId::proportional(13.), MINT, 260.);
+        let rect = egui::Rect::from_center_size(
+            at - egui::vec2(0., 16. + galley.size().y / 2.), galley.size(),
+        );
+        let bounds = painter.clip_rect().shrink(5.).shrink2(rect.size() / 2.);
+        let rect = if bounds.is_positive() {
+            egui::Rect::from_center_size(bounds.clamp(rect.center()), rect.size())
+        } else {
+            rect
+        };
+        painter.rect_filled(rect.expand(4.), 4., C::from_black_alpha(220));
+        painter.galley(rect.min, galley, MINT);
     }
     // A hover probe must never initiate navigation.
     let hit = hit.filter(|_| click.is_some());
