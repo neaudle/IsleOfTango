@@ -72,7 +72,7 @@ impl Accounts {
                         named_at: p.named_at,
                         reputation: p.reputation(now),
                         known_for: p.known_for().map(|mark| mark.word()),
-                        lately: p.lately().map(|(word, _)| word),
+                        lately: h.lately(room).map(|(word, _)| word),
                         naming_example: naming_example.map(|m| Entry::of(sim, m)),
                         latest,
                     },

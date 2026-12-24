@@ -4,6 +4,9 @@
 use super::*;
 
 const BEDTIME_SLEEP_SCORE: i32 = 350;
+/// The least hunger at which a supper before bed is worth sitting down to:
+/// about half of what a meal takes off.
+const SUPPER_ROOM: i32 = 120;
 
 /// The cost of eating at a counter at this hour: a meal near work is the
 /// habit of a workday midday, breakfast and supper are eaten at home.
@@ -153,7 +156,12 @@ impl Provider for Body {
                 overnight += sim.travel_minutes(cx.i, a.room, sleep_door)
                     + sim.travel_minutes(cx.i, sleep_door, meal_room);
             }
-            let due = i64::from(a.hunger) + overnight as i64 > 430;
+            // Far from their own bed the walk alone can outlast the night's
+            // margin. A supper is then due once, not again on a full stomach:
+            // without this floor a tired visitor ate round the clock for days
+            // and never set out for home.
+            let due = i64::from(a.hunger) + overnight as i64 > 430
+                && (!bedtime || a.hunger >= SUPPER_ROOM);
             let base = a.hunger / 2
                 + if due {
                     if bedtime { 270 } else { 250 }

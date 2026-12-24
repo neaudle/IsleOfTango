@@ -304,6 +304,7 @@ impl Sim {
             && self.wash_route_open(i, room)
         {
             self.edit(i).freshness = full_freshness();
+            self.wash_off(i);
             self.soil(self.s.data.household_room(room), 1, 0);
             self.note_hygiene(
                 i,
@@ -311,6 +312,22 @@ impl Sim {
                 "wash finished",
                 "finished washing and felt fresh again in",
             );
+            return;
+        }
+        // A home without a bathroom has a basin and a jug: getting up from a
+        // night in their own bed, they wash at it.
+        let d = &self.s.data;
+        let home = d.people[i].home;
+        if act == Sleep
+            && minutes >= 240
+            && d.household_room(room) == home
+            && !d
+                .home_annexes(home)
+                .into_iter()
+                .any(|r| d.room_use(r) == RoomUse::Bathroom)
+        {
+            self.edit(i).freshness = full_freshness();
+            self.wash_off(i);
             return;
         }
         let rate = match act {

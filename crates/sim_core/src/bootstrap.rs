@@ -72,6 +72,7 @@ impl Sim {
         Agent {
             freshness: crate::home_rooms::full_freshness(),
             retry_hygiene: 0,
+            woke: 0,
             storm_lodging: None,
             swim: None,
             last_swim_day: None,

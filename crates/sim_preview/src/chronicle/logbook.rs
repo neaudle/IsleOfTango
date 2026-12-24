@@ -459,6 +459,14 @@ impl Reader {
                 let change = plan.map_or_else(
                     || "changed plans".into(),
                     |plan| {
+                        if plan.act == *instead {
+                            // The same thing, on this side of the water.
+                            return format!(
+                                "gave up the crossing and took {} at {} instead",
+                                activity(plan.act),
+                                room(plan.to)
+                            );
+                        }
                         format!(
                             "chose {} at {} instead of {}",
                             activity(plan.act),

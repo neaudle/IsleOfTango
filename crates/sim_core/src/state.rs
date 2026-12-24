@@ -916,6 +916,11 @@ pub struct Agent {
     pub freshness: u16,
     #[serde(default)]
     pub(crate) retry_hygiene: Minute,
+    /// When they last got up from sleep. Breaks ease fatigue, so a long
+    /// evening of sitting in company can hide a whole day awake: bedtime
+    /// also goes by this.
+    #[serde(default)]
+    pub(crate) woke: Minute,
     /// Intake event for the fish and salt already withdrawn for this shift.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) smokehouse_intake: Option<u64>,

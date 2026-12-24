@@ -379,10 +379,18 @@ impl PlaceMemory {
     }
     /// The kind of thing that has lately happened most here, as a plain word
     /// (not a nickname) with its recent strength. Counted as in `character`.
+    /// Most places see more kindness than anything else; [`History::lately`]
+    /// says what sets one apart.
     pub fn lately(&self) -> Option<(&'static str, i32)> {
+        self.doings(0).into_iter().max_by_key(|t| t.1)
+    }
+    /// How strongly each kind of thing has lately happened here, by plain
+    /// word, as it stands `steps` fades after the place was last touched.
+    fn doings(&self, steps: u64) -> Vec<(&'static str, i32)> {
         let mut v: Vec<(&'static str, i32)> = Vec::new();
         for (m, n) in &self.recent {
-            let n = if m.humdrum() { *n / 5 } else { *n };
+            let n = faded(*n, steps);
+            let n = if m.humdrum() { n / 5 } else { n };
             if *m == Mark::First || n == 0 {
                 continue;
             }
@@ -391,7 +399,7 @@ impl PlaceMemory {
                 None => v.push((m.plain(), n)),
             }
         }
-        v.into_iter().max_by_key(|t| t.1)
+        v
     }
     /// What the place is known for: its commonest mark, ties to the earlier-declared.
     pub fn known_for(&self) -> Option<Mark> {
@@ -876,7 +884,18 @@ impl History {
         };
         let traits = place.character();
         let held = place.nickname.as_deref();
-        let top = traits.first().map_or(0, |t| t.1);
+        // Only a name this place could take is a rival: a stronger trait whose
+        // name another place already carries cannot unseat the one held here.
+        let top = traits
+            .iter()
+            .find(|(e, _)| {
+                held == Some(*e)
+                    || !self
+                        .places
+                        .values()
+                        .any(|p| p.nickname.as_deref() == Some(*e))
+            })
+            .map_or(0, |t| t.1);
         if let Some(name) = held {
             let own = traits.iter().find(|(e, _)| *e == name).map_or(0, |t| t.1);
             let tenured = place.named_at.is_some_and(|t| now < t + NAME_TENURE);
@@ -950,6 +969,39 @@ impl History {
             };
             self.eras.insert(season, name.to_string());
         }
+    }
+    /// What sets a place apart lately, if anything does: the kind of thing
+    /// that has happened here most against what is usual across the island,
+    /// as a plain word with its recent strength here. Kindness is common
+    /// everywhere, so a place is spoken of for it only when it sees plainly
+    /// more than the rest; a place with its share of kindness and many
+    /// quarrels is spoken of for the quarrels.
+    pub fn lately(&self, room: Id) -> Option<(&'static str, i32)> {
+        let now = self.places.values().map(|p| p.touched).max()?;
+        let at = |p: &PlaceMemory| p.doings(now.saturating_sub(p.touched) / STEP);
+        let mut usual: BTreeMap<&'static str, i64> = BTreeMap::new();
+        let mut lively = 0i64;
+        for p in self.places.values() {
+            let doings = at(p);
+            if doings.is_empty() {
+                continue;
+            }
+            lively += 1;
+            for (w, n) in doings {
+                *usual.entry(w).or_default() += n as i64;
+            }
+        }
+        // To be spoken of, a thing has to stand two days' worth above what
+        // is usual: most places, like most homes, are spoken of for nothing.
+        at(self.places.get(&room)?)
+            .into_iter()
+            .filter_map(|(w, n)| {
+                let mean = usual.get(w).copied().unwrap_or(0) / lively.max(1);
+                let over = n as i64 * 1000 / (mean + 2 * FRESH as i64);
+                (over >= 1000).then_some((over, w, n))
+            })
+            .max_by_key(|&(over, _, n)| (over, n))
+            .map(|(_, w, n)| (w, n))
     }
     /// How one resident feels about one place, from their own moments there.
     pub fn feeling(&self, who: Id, room: Id) -> i32 {
@@ -1219,8 +1271,8 @@ impl Sim {
             let known = p.known_for().map_or(String::new(), |k| {
                 format!(", known for {k:?} x{}", p.tally[&k])
             });
-            let lately = p
-                .lately()
+            let lately = h
+                .lately(room)
                 .map_or(String::new(), |(w, n)| format!(", lately {w} ({n})"));
             let _ = writeln!(
                 out,
@@ -1256,5 +1308,71 @@ impl Sim {
     /// The island's memory, for stories, the narrative layer and viewers.
     pub fn history(&self) -> &History {
         &self.s.history
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn place(recent: &[(Mark, i32)]) -> PlaceMemory {
+        PlaceMemory {
+            recent: recent.iter().copied().collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Kindness is the commonest thing everywhere, so by itself it sets no
+    /// place apart. A place is spoken of for what it has more of than the rest.
+    #[test]
+    fn a_place_is_spoken_of_for_what_sets_it_apart() {
+        let mut h = History::default();
+        for room in 0..8 {
+            h.places.insert(room, place(&[(Mark::Kindness, 450)]));
+        }
+        h.places.insert(
+            8,
+            place(&[(Mark::Kindness, 450), (Mark::Quarrel, 300)]),
+        );
+        h.places.insert(9, place(&[(Mark::Kindness, 900)]));
+        h.places.insert(10, place(&[(Mark::Tale, 100)]));
+        assert_eq!(h.lately(0), None);
+        assert_eq!(h.lately(8), Some(("quarrels", 300)));
+        assert_eq!(h.lately(9), Some(("kindness", 900)));
+        // One day's worth of anything is not yet a character.
+        assert_eq!(h.lately(10), None);
+        // The plain count still answers with the commonest thing.
+        assert_eq!(h.places[&8].lately(), Some(("kindness", 450)));
+    }
+
+    /// A nickname another place already carries is no rival: the stronger
+    /// trait cannot take the name here, so it does not strip the one held.
+    #[test]
+    fn a_held_nickname_outlasts_a_trait_named_elsewhere() {
+        let mut h = History::default();
+        let mut bakery = place(&[(Mark::Kindness, 900)]);
+        bakery.nickname = Some(Mark::Kindness.epithet().into());
+        bakery.named_at = Some(0);
+        h.places.insert(0, bakery);
+        let mut hall = place(&[(Mark::Kindness, 900), (Mark::Tale, 300)]);
+        hall.nickname = Some(Mark::Tale.epithet().into());
+        hall.named_at = Some(0);
+        h.places.insert(1, hall);
+        let late = 3 * NAME_TENURE;
+        h.rename(1, late);
+        assert_eq!(h.places[&1].nickname.as_deref(), Some(Mark::Tale.epithet()));
+        assert!(h.namings.is_empty());
+        // A free name with twice the weight still takes over once tenure is up.
+        h.places
+            .get_mut(&1)
+            .unwrap()
+            .recent
+            .insert(Mark::Gift, 700);
+        h.rename(1, late);
+        assert_eq!(h.places[&1].nickname.as_deref(), Some(Mark::Gift.epithet()));
+        // And a name whose own trait has faded away is dropped.
+        h.places.get_mut(&0).unwrap().recent.insert(Mark::Kindness, 50);
+        h.rename(0, late);
+        assert_eq!(h.places[&0].nickname, None);
     }
 }

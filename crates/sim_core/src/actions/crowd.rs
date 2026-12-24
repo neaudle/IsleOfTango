@@ -70,24 +70,27 @@ impl Sim {
         }
     }
 
-    /// Same-side departures take separate minutes. Opposing foot traffic
-    /// clears the door first. Ferry terminals have separate boarding sides.
+    /// Same-side departures take separate minutes, longest wait first. A
+    /// doorway is only as long as its threshold: whoever is leaving gives way
+    /// for the minute someone coming in is on it, and then goes. Stairs stay
+    /// single file until those coming the other way are off them. Ferry
+    /// terminals have separate boarding sides.
     pub(super) fn passage_clear_at(
         &self,
+        i: Id,
         here: Id,
         next: Id,
         ferry: bool,
         companion: Option<Id>,
     ) -> Option<Minute> {
         let d = &self.s.data;
-        let door = d.adjacent(here, next) && {
-            let child = if d.rooms[here].parent == next {
-                here
-            } else {
-                next
-            };
-            matches!(d.rooms[child].portal, Portal::Door | Portal::Stairs)
+        let child = if d.rooms[here].parent == next {
+            here
+        } else {
+            next
         };
+        let portal = &d.rooms[child].portal;
+        let door = d.adjacent(here, next) && matches!(portal, Portal::Door | Portal::Stairs);
         if !door && !ferry {
             return None;
         }
@@ -95,16 +98,46 @@ impl Sim {
         // Friends leaving on a shared walk use one departure slot at a door.
         let same_side = self
             .in_flight(here, next)
-            .any(|i| self.get(i).start == now && (ferry || companion != Some(i)));
-        let opposite = if door && !ferry {
+            .any(|j| self.get(j).start == now && (ferry || companion != Some(j)));
+        // Whoever has stood at this door longest goes first. Residents take
+        // their turns in a fixed order each minute, so without this the same
+        // few would be passed over at a busy door until they gave up.
+        let waited = self
+            .get(i)
+            .crowd_wait
+            .filter(|wait| wait.next == next)
+            .map(|wait| wait.until);
+        let ahead = !ferry
+            && self.present[here].iter().any(|&j| {
+                let a = self.get(j);
+                j != i
+                    && companion != Some(j)
+                    && a.act == Wait
+                    && a.end == now
+                    && a.plan.is_some()
+                    && a.crowd_wait.is_some_and(|wait| {
+                        wait.next == next
+                            && waited.is_none_or(|until| (wait.until, j) < (until, i))
+                    })
+            });
+        let opposite = if !door || ferry {
+            None
+        } else if matches!(portal, Portal::Stairs) {
             self.in_flight(next, here)
-                .map(|i| self.road_passage_end(i))
+                .map(|j| self.road_passage_end(j))
                 .filter(|&end| end > now)
                 .max()
         } else {
-            None
+            // Someone coming in reaches the threshold in the last minute of
+            // their leg. Having stood aside once, the one leaving goes next.
+            (child == here
+                && waited.is_none()
+                && self
+                    .in_flight(next, here)
+                    .any(|j| self.road_passage_end(j) == now + 1))
+            .then_some(now + 1)
         };
-        opposite.or_else(|| same_side.then_some(now + 1))
+        opposite.or_else(|| (same_side || ahead).then_some(now + 1))
     }
 
     /// A rider waits at the bay. Use the current legs at the two junctions

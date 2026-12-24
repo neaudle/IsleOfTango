@@ -44,6 +44,8 @@ use work::{Haulage, Mending, Shift};
 
 /// How many of the options weighed at a decision the resident keeps for the observer.
 const WEIGHED: usize = 4;
+/// Time awake after which the night is bedtime whatever the fatigue.
+const LONG_DAY: Minute = 19 * 60;
 /// An intention older than this is a habit of the morning, not a commitment.
 const INTENT_MINUTES: Minute = 360;
 /// A plan not taken up in this long is forgotten.
@@ -475,7 +477,14 @@ impl Sim {
             }),
             avoid,
             packed,
-            bedtime: a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650,
+            // Sitting in company eases fatigue, so tiredness alone let a
+            // sociable resident sit up in the hall night after night. A day
+            // this long ends in bed, however restful it was. (An earlier
+            // limit sends the restful to bed with everyone else, and the
+            // breakfast counters cannot take them all at once.)
+            bedtime: a.fatigue > 1030
+                || !(6..22).contains(&hour)
+                    && (a.fatigue > 650 || now >= a.woke + LONG_DAY),
             work,
             needs: self.needs(i),
         }

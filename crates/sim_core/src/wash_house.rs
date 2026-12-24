@@ -65,6 +65,9 @@ pub struct WashHouse {
     laundry_postponed: BTreeMap<Id, u64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     personal_odour: BTreeMap<Id, u8>,
+    /// The day each resident last had a quiet word about washing.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    word_had: BTreeMap<Id, u64>,
 }
 
 impl WashHouse {
@@ -78,6 +81,7 @@ impl WashHouse {
                 .iter()
                 .all(|(&i, load)| i < residents && load.owner == i && load.washed_at < load.dry_at)
             && self.personal_odour.keys().all(|&i| i < residents)
+            && self.word_had.keys().all(|&i| i < residents)
             && self.lit.is_none_or(|(_, i)| i < residents)
             && self
                 .bathed

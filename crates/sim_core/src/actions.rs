@@ -5,6 +5,8 @@ use super::*;
 
 mod crowd;
 #[cfg(test)]
+mod door_tests;
+#[cfg(test)]
 mod seat_tests;
 
 /// How long a resident waits when a plan no longer works, such as when the
@@ -367,8 +369,16 @@ impl Sim {
                 }
             }
         }
+        // Sitting up away from home in the small hours is company, not rest:
+        // it keeps a body up and does not take the day's tiredness off.
+        let small_hours = !(5..22).contains(&(start % 1440 / 60));
         let exertion = if self.construction_worker(i) {
             Work
+        } else if act == Rest
+            && small_hours
+            && self.s.data.household_room(to) != self.s.data.people[i].home
+        {
+            Personal
         } else {
             act
         };
@@ -410,7 +420,8 @@ impl Sim {
                     a.hunger = a.hunger.saturating_sub(hunger).max(0);
                 }
                 if matches!(act, Sleep | Service) {
-                    a.fatigue = 0
+                    a.fatigue = 0;
+                    a.woke = a.end;
                 }
                 if a.hunger > 430 {
                     a.hungry += 1
@@ -1036,7 +1047,7 @@ impl Sim {
             });
             if access.mode == Mode::Foot
                 && crossing.is_none()
-                && let Some(retry) = self.passage_clear_at(here, next, ferry.is_some(), companion)
+                && let Some(retry) = self.passage_clear_at(i, here, next, ferry.is_some(), companion)
             {
                 if self.yield_for_crowd(i, &plan, next, retry, "letting others through") {
                     return;

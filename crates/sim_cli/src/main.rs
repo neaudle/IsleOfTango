@@ -626,7 +626,12 @@ mod probe {
     fn probe() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/cli_probe_args.txt");
         let text = std::fs::read_to_string(path).unwrap_or_default();
-        let args: Vec<String> = text.split_whitespace().map(str::to_string).collect();
+        // An underscore stands for a space inside one argument, so a full
+        // name can be followed: `--follow Cato_Lin`.
+        let args: Vec<String> = text
+            .split_whitespace()
+            .map(|arg| arg.replace('_', " "))
+            .collect();
         super::cli(&args).unwrap();
     }
 }

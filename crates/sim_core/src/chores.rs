@@ -882,6 +882,9 @@ impl Sim {
             }
             _ => {}
         }
+        if chore.key == "wash-linen" {
+            self.launder_household(home);
+        }
         if chore.dirt != 0 || chore.dishes != 0 {
             let before = self.upkeep(home);
             self.soil(home, chore.dirt, chore.dishes);

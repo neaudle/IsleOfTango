@@ -6,6 +6,8 @@ pub(crate) const WASH: &str = "wash clothes";
 pub(crate) const COLLECT: &str = "collect dry clothes";
 const WASH_MINUTES: Minute = 20;
 const DIRTY: u8 = 24;
+/// Days before anyone says a second quiet word about washing to someone.
+const WORD_LASTS: u64 = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Soil {
@@ -81,6 +83,33 @@ impl Sim {
             soil.dirt = (u64::from(soil.dirt) + effort + mud * 2).min(100) as u8;
             soil.odour = (u64::from(soil.odour) + effort + mud).min(100) as u8;
         }
+    }
+
+    /// The household wash takes the coats along with the linen: whatever the
+    /// household is wearing or has hanging at home comes out clean. Without
+    /// this only the Kittiwake wash house ever cleaned a garment, and the
+    /// rest of the island wore the same smell for good.
+    pub(crate) fn launder_household(&mut self, home: Id) {
+        let serials: Vec<u32> = self
+            .household(home)
+            .into_iter()
+            .flat_map(|j| {
+                self.things
+                    .at(Place::Worn(j))
+                    .chain(self.wardrobe_at_home(j))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|&serial| !self.garment_in_laundry(serial))
+            .collect();
+        for serial in serials {
+            self.s.wash_house.soil.remove(&serial);
+        }
+    }
+
+    /// A wash at home, in the bathroom or at the basin, takes the day's work
+    /// off the skin as a soak does.
+    pub(crate) fn wash_off(&mut self, i: Id) {
+        self.s.wash_house.personal_odour.remove(&i);
     }
 
     pub(crate) fn washing_clothes(&self, i: Id) -> bool {
@@ -370,9 +399,19 @@ impl Sim {
     /// A familiar listener who smells the wearer's clothes says so quietly.
     /// The remark is logged as an exchange that moves neither side's trust.
     pub(crate) fn suggest_wash(&mut self, listener: Id, wearer: Id, room: Id) -> Option<u64> {
-        if !self.notices_laundry_odour(listener, wearer, room) {
+        // One quiet word is enough: nobody repeats it for a few days.
+        let day = self.s.clock.now / 1440;
+        if self
+            .s
+            .wash_house
+            .word_had
+            .get(&wearer)
+            .is_some_and(|&told| day < told + WORD_LASTS)
+            || !self.notices_laundry_odour(listener, wearer, room)
+        {
             return None;
         }
+        self.s.wash_house.word_had.insert(wearer, day);
         let detail = format!(
             "{} quietly suggested to {} that it might be time for a wash.",
             self.name(listener),

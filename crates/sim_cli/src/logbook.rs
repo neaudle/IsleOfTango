@@ -166,11 +166,23 @@ impl Logbook {
                 (
                     Section::Weather,
                     format!(
-                        "At {}, the bulletin warned of {wind_kmh} km/h wind against a {limit} km/h crossing limit. {who} changed plans from {} to {} at {}.",
+                        "At {}, the bulletin warned of {wind_kmh} km/h wind against a {limit} km/h crossing limit. {who} {}.",
                         place(event.room),
-                        activity(*instead),
-                        activity(plan.act),
-                        place(plan.to),
+                        if *instead == plan.act {
+                            // The same thing, on this side of the water.
+                            format!(
+                                "gave up the crossing and took {} at {} instead",
+                                activity(plan.act),
+                                place(plan.to)
+                            )
+                        } else {
+                            format!(
+                                "changed plans from {} to {} at {}",
+                                activity(*instead),
+                                activity(plan.act),
+                                place(plan.to)
+                            )
+                        },
                     ),
                 )
             }
@@ -204,11 +216,16 @@ impl Logbook {
             } => (
                 Section::Goods,
                 format!(
-                    "At {}, {} paid {} {price} in local currency for {quantity} ? {}.",
+                    "At {}, {} paid {} {price} in local currency for {}{}.",
                     place(event.room),
                     resident(*buyer),
                     resident(*seller),
-                    data.items[*item].name,
+                    if *quantity == 1 {
+                        String::new()
+                    } else {
+                        format!("{quantity} of ")
+                    },
+                    data.items[*item].name.to_lowercase(),
                 ),
             ),
             Payload::Barter {
