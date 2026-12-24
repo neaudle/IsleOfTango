@@ -618,7 +618,7 @@ impl Sim {
         // even while road crews can still draw basalt from the store.
         let repair = self.road_work(work).is_some() && !self.has_basalt_cart(i, work, id);
         // A pile reserved for the cutters' return cannot occupy a haul shift.
-        let haul = r.service.is_none() && self.haul_available(id) > 0;
+        let haul = r.service.is_none() && self.shift_haul_available(i, work, id) > 0;
         let full = r
             .storage_capacity
             .is_some_and(|c| stock.stored + stock.gathered >= c)
@@ -740,9 +740,20 @@ impl Sim {
         self.s.data.resources.iter().enumerate().any(|(id, r)| {
             r.work == work
                 && r.key == "basalt"
-                && self.haul_available(id) > 0
                 && self.has_basalt_cart(i, work, id)
+                && self.shift_haul_available(i, work, id) > 0
         })
+    }
+
+    fn shift_haul_available(&self, i: Id, work: Id, resource: Id) -> usize {
+        // A partial cart load can put basalt back into an empty store while
+        // the smaller cuts are still accumulating at the quarry.
+        if self.s.resources[resource].stored == 0 && self.has_basalt_cart(i, work, resource) {
+            return self
+                .unreserved_harvest(resource)
+                .min(self.resource_store_room(resource));
+        }
+        self.haul_available(resource)
     }
 
     fn haul_available(&self, resource: Id) -> usize {
@@ -879,7 +890,7 @@ impl Sim {
         else {
             return false;
         };
-        let available = self.haul_available(j);
+        let available = self.shift_haul_available(i, work, j);
         if available == 0 {
             return false;
         }
