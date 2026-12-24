@@ -1,4 +1,5 @@
 mod cold_store;
+pub(crate) mod join;
 mod ecosystem;
 mod map_labels;
 pub(crate) mod observations;
@@ -1519,14 +1520,17 @@ pub(crate) fn calendar(minute: u64) -> String {
 /// `control`, `capture` (main.rs) and `cc0::apply`. Typing in a text box
 /// turns the keyboard controls off.
 pub const SHORTCUTS: &[(&str, &str)] = &[
-    ("Space", "Pause or resume the island"),
+    ("T", "Pause or resume the island"),
+    (
+        "Escape",
+        "Let go of what is followed or inspected; otherwise pause and open the quick menu",
+    ),
     ("Right arrow", "Step one minute"),
     (
         "1 to 9",
         "Set the speed (1×, 5×, 10×, 50×, 100×, 200×, 500×, 1000×, max)",
     ),
     ("F", "Follow and inspect the selected resident"),
-    ("Escape", "Stop following and close the inspector"),
     ("M", "Open the island overview or Return"),
     ("Backspace", "Return to the previous view or panel"),
     ("Shift+Backspace", "Go forward after returning to a previous view"),
@@ -1543,11 +1547,11 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("F9", "Switch the ground to the photo texture and back"),
     (
         "C",
-        "Free camera: fly the view yourself; C or Escape returns",
+        "Free camera: fly the view yourself; C returns to the overhead map",
     ),
     (
         "In free camera",
-        "WASD move, E/Q rise and fall, right-drag or Up/Down to look, wheel sets speed, Shift is faster",
+        "WASD move, Space rises and Ctrl sinks (E/Q too), hold right mouse to look or press L to keep looking, wheel sets speed, Shift is faster, Escape opens the quick menu",
     ),
     (
         "P",
@@ -2097,8 +2101,13 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
                     });
                     ui.label(
                         RichText::new(
-                            "WASD move · E/Q rise and fall · hold right mouse or Up/Down to look · \
-                             wheel speed · Shift faster",
+                            if flight.locked() {
+                                "WASD move · Space up · Ctrl down · mouse looks (L frees the pointer) · \
+                                 wheel speed · Shift faster · Esc menu"
+                            } else {
+                                "WASD move · Space up · Ctrl down · hold right mouse to look (L keeps looking) · \
+                                 wheel speed · Shift faster · Esc menu"
+                            },
                         )
                         .small(),
                     );
@@ -2293,10 +2302,13 @@ pub fn panel(
     cold_store::show(ctx, v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), project);
     finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
+    join::show(ctx, v, &feed, &mut watch);
+    join::menu(ctx, v, &feed, &mut flight);
     let d = &feed.data;
     let f = &feed.view;
-    v.pointer = ctx.is_pointer_over_area();
-    v.keyboard = ctx.wants_keyboard_input();
+    // The quick menu takes the pointer and the keys while it is open.
+    v.pointer = ctx.is_pointer_over_area() || v.menu.is_some();
+    v.keyboard = ctx.wants_keyboard_input() || v.menu.is_some();
     let click = ctx.input(|i| {
         if !overview_click && !v.pointer && i.pointer.primary_clicked() {
             i.pointer.interact_pos()
@@ -2448,6 +2460,14 @@ pub fn panel(
         let (summary, detail) = crate::target_range::caption(d, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
         label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+        if let (Some(host), Some(guest)) = (game.players[0], game.players[1])
+            && let Some(last) = crate::throwing::last_turn(
+                [d.people[host].name.as_str(), d.people[guest].name.as_str()],
+                &game,
+            )
+        {
+            label(&painter, at + egui::vec2(0., 27.), &last, C::WHITE);
+        }
     }
     if let Some(game) = f.table_game
         && v.span < 90.
@@ -4567,6 +4587,7 @@ if p.is_active() {
     if f.focus.0 == i {
         portrait(ui, v, feed, watch, i);
         crate::rod::section(ui, feed, i);
+        crate::throwing::section(ui, feed, i);
         whisper_section(ui, v, feed, i);
         plans_section(ui, v, feed);
         food_section(ui, v, feed);

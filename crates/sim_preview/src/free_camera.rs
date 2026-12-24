@@ -15,7 +15,8 @@
 //! the ordinary camera where it is and flies a perspective eye from the same
 //! spot. P saves a photo of the world without the interface, with the pose
 //! written beside it as a `--capture-pose` command that redraws the same
-//! frame. C or Escape puts the ordinary camera back as it was.
+//! frame. C puts the ordinary camera back as it was. Space and Ctrl rise
+//! and sink, and Escape opens the quick menu without leaving the flight.
 
 use bevy::{
     prelude::*,
@@ -457,6 +458,9 @@ pub struct Flight {
     photo: Option<Photo>,
     /// The right mouse button is held for looking, started over the world.
     looking: bool,
+    /// L keeps the mouse looking without a button held, until L again,
+    /// the quick menu or a lost window gives the pointer back.
+    locked: bool,
     /// This flight locked and hid the pointer and must give it back.
     grabbed: bool,
     /// A toolbar or hint button asked to enter (true) or leave (false).
@@ -550,6 +554,19 @@ impl Flight {
 
     pub fn looking(&self) -> bool {
         self.looking
+    }
+
+    /// L: keep the mouse looking, or give the pointer back.
+    pub fn toggle_lock(&mut self) {
+        self.locked = !self.locked;
+    }
+
+    pub fn unlock(&mut self) {
+        self.locked = false;
+    }
+
+    pub fn locked(&self) -> bool {
+        self.locked
     }
 
     /// The interface is hidden for a photo this frame.
@@ -796,9 +813,11 @@ pub fn photos(mut commands: Commands, mut flight: ResMut<Flight>) {
     }
 }
 
-/// Looking with the mouse: hold the right button over the world. The
-/// pointer is locked and hidden only while it is held, and given back as
-/// soon as it is released, the window loses focus or the flight ends.
+/// Looking with the mouse: hold the right button over the world, or press
+/// L to keep looking without it. The pointer is locked and hidden only
+/// meanwhile, and given back as soon as the button is released, L is
+/// pressed again, the quick menu opens, the window loses focus or the
+/// flight ends.
 pub fn pointer(
     mut flight: ResMut<Flight>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -809,11 +828,12 @@ pub fn pointer(
         flight.looking = false;
         return;
     };
-    if !flight.active()
-        || view.embodiment.is_some()
-        || !window.focused
-        || !mouse.pressed(MouseButton::Right)
-    {
+    if !flight.active() || view.embodiment.is_some() || !window.focused || view.menu.is_some() {
+        flight.looking = false;
+        flight.locked = false;
+    } else if flight.locked {
+        flight.looking = true;
+    } else if !mouse.pressed(MouseButton::Right) {
         flight.looking = false;
     } else if mouse.just_pressed(MouseButton::Right) && !view.pointer {
         flight.looking = true;
@@ -847,7 +867,9 @@ pub fn keys(
     }
     Controls {
         right: held(KeyD) - held(KeyA),
-        up: held(KeyE) - held(KeyQ),
+        // Space and Ctrl as in a noclip camera; E and Q still work.
+        up: (held(Space) + held(KeyE)).min(1.)
+            - (held(ControlLeft) + held(ControlRight) + held(KeyQ)).min(1.),
         forward: held(KeyW) - held(KeyS),
         look,
         fast: keys.any_pressed([ShiftLeft, ShiftRight]),

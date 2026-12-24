@@ -70,6 +70,7 @@ mod surf;
 mod table_game;
 mod tango_models;
 mod target_range;
+mod throwing;
 mod terrain;
 mod water;
 mod why;
@@ -138,6 +139,14 @@ struct View {
     ambience: bool,
     #[cfg(target_os = "macos")]
     ambience_gain: f32,
+    /// The quick menu, while Escape has it open.
+    menu: Option<panel::join::QuickMenu>,
+    /// The "Join in" list is open.
+    join: bool,
+    /// The last search result the camera has already gone to.
+    found_seen: u64,
+    /// The quick menu's Quit was pressed.
+    quit: bool,
 }
 impl Default for View {
     fn default() -> Self {
@@ -192,6 +201,10 @@ impl Default for View {
             ambience: false,
             #[cfg(target_os = "macos")]
             ambience_gain: 1.,
+            menu: None,
+            join: false,
+            found_seen: 0,
+            quit: false,
         }
     }
 }
@@ -1302,7 +1315,7 @@ fn main() {
                 workbenches::build,
                 hydroponics::build,
                 power::build,
-                (table_game::build, field_game::build, target_range::build),
+                (table_game::build, field_game::build, target_range::build, throwing::build),
             ),
         )
         .add_systems(
@@ -1439,7 +1452,7 @@ fn main() {
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
-                (landmark::shine, hot_springs::steam, rod::update),
+                (landmark::shine, hot_springs::steam, rod::update, throwing::update, quit),
                 storefront::show,
                 show_activity,
                 scene::sway.after(animate),
@@ -3473,6 +3486,13 @@ fn capture(
     }
 }
 
+/// The quick menu's Quit.
+fn quit(view: Res<View>, mut exit: MessageWriter<AppExit>) {
+    if view.quit {
+        exit.write(AppExit::Success);
+    }
+}
+
 fn control(
     mut feed: ResMut<Feed>,
     mut v: ResMut<View>,
@@ -3491,6 +3511,15 @@ fn control(
     feed.refresh();
     let dt = real.delta_secs().min(0.1);
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
+    // Escape belongs to the quick menu while it is open, and is spent once
+    // something has answered it.
+    let mut escape = keys.just_pressed(KeyCode::Escape);
+    if v.menu.is_some() {
+        if escape {
+            panel::join::close_menu(&mut v, &feed);
+        }
+        escape = false;
+    }
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
     let (mut camera, mut proj) = cam.into_inner();
     if !v.keyboard && !v.finder.open {
@@ -3542,15 +3571,16 @@ fn control(
         ]);
         let shortcuts = !v.keyboard && !v.finder.open && plain;
         if active.subject.anchor(&feed).is_none()
-            || shortcuts && keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyC])
+            || shortcuts && (escape || keys.just_pressed(KeyCode::KeyC))
         {
+            escape = false;
             navigation::leave(&mut v, &feed, &mut watch);
         } else if shortcuts && keys.just_pressed(KeyCode::Backspace) {
             step_history(&mut v, &feed, &mut watch);
         }
     }
     // The player's free camera: C or the toolbar button switches to it and
-    // back, Escape also returns. Scripted frames (a capture pose or a
+    // back. Escape opens the quick menu and stays in the flight. Scripted frames (a capture pose or a
     // playtest's staged frame) take precedence and leave it alone.
     if v.embodiment.is_some() && flight.active() {
         *proj = scene::main_projection();
@@ -3563,8 +3593,13 @@ fn control(
         if !was_embodied && !typing && plain && keys.just_pressed(KeyC) {
             asked = Some(!flight.active());
         }
-        if !was_embodied && !typing && flight.active() && keys.just_pressed(Escape) {
-            asked = Some(false);
+        if !was_embodied && !typing && flight.active() && escape {
+            escape = false;
+            flight.unlock();
+            panel::join::open_menu(&mut v, &feed);
+        }
+        if !typing && flight.active() && keys.just_pressed(KeyL) {
+            flight.toggle_lock();
         }
         match asked {
             Some(true) if !flight.active() => {
@@ -3621,14 +3656,27 @@ fn control(
         if !was_embodied && keys.just_pressed(Backspace) {
             step_history(&mut v, &feed, &mut watch);
         }
-        if !was_embodied && keys.just_pressed(Escape) {
-            watch.stop_tour(&mut v);
-            v.release_follow();
-            v.inspect = false;
-            v.peek = None;
-            v.peek_ferry = None;
-            v.ferry = None;
-            v.room = None;
+        if !was_embodied && escape {
+            // Escape first lets go of whatever is being followed or
+            // inspected; with nothing to let go of, it opens the quick menu.
+            let busy = watch.auto
+                || v.follow
+                || v.inspect
+                || v.peek.is_some()
+                || v.peek_ferry.is_some()
+                || v.ferry.is_some()
+                || v.room.is_some();
+            if busy {
+                watch.stop_tour(&mut v);
+                v.release_follow();
+                v.inspect = false;
+                v.peek = None;
+                v.peek_ferry = None;
+                v.ferry = None;
+                v.room = None;
+            } else {
+                panel::join::open_menu(&mut v, &feed);
+            }
         }
         let drag = mouse.pressed(MouseButton::Middle) && !v.pointer;
         let orbit = drag && keys.any_pressed([ShiftLeft, ShiftRight]);
@@ -3788,10 +3836,11 @@ fn follow_jumps(focus: Vec3, aim: Vec3) -> bool {
 }
 
 /// Pause, speed and step: the simulation keys, which work the same in the
-/// ordinary camera and the free camera.
+/// ordinary camera and the free camera. Space is not one of them: it lifts
+/// the free camera, and must never stop the island by accident.
 fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
     use KeyCode::*;
-    if keys.just_pressed(Space) {
+    if keys.just_pressed(KeyT) {
         let _ = feed.input.try_send(feed.view.pause_or_resume());
     }
     if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {

@@ -47,6 +47,11 @@ impl ActivityGoal {
     }
 }
 
+/// A fish or a turn waits on the observer's hand.
+fn hand_waiting(sim: &Sim) -> bool {
+    sim.rod_waiting().is_some() || sim.range_waiting().is_some()
+}
+
 /// Keep the resident fixed even if the camera moves.
 /// A completed watch stays on the paused frame until playback resumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +80,12 @@ pub enum Cmd {
     Whisper(Id, sim_core::whisper::Nudge, Id),
     /// Something the observer does with a rod (`sim_core::angling`).
     Rod(RodCmd),
+    /// Something the observer does at the target range
+    /// (`sim_core::target_range`).
+    Range(RangeCmd),
+    /// Find someone at this pursuit: at once if anyone is at it, otherwise
+    /// by running the island flat out until someone starts.
+    Seek(sim_core::pursuits::Pursuit),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
@@ -93,6 +104,50 @@ pub enum RodCmd {
     /// Run the island flat out until the float goes under.
     Skip,
 }
+
+/// The observer's dealings with a round at the target range.
+#[derive(Clone, Copy, Debug)]
+pub enum RangeCmd {
+    /// Take this player's throws.
+    Take(Id),
+    /// Step back.
+    Drop,
+    /// Where the observer's three throws landed.
+    Play(Id, [sim_core::target_range::Mark; 3]),
+    /// Run the island flat out until it is their turn.
+    Skip,
+}
+
+/// The target range as the selected resident and the observer see it.
+#[derive(Default)]
+pub struct RangeView {
+    /// Whose throws the observer has taken.
+    pub(crate) hand: Option<Id>,
+    /// Their turn waits on the observer.
+    pub(crate) waiting: bool,
+    /// Who throws next.
+    pub(crate) turn: Option<Id>,
+    /// How widely the selected resident's throws scatter today, in cm.
+    pub(crate) spread: f32,
+    pub(crate) skill: u32,
+    pub(crate) log: sim_core::target_range::RangeLog,
+    pub(crate) wind_kmh: u64,
+    /// Why the last range command was refused, and for whom.
+    pub(crate) note: Option<(Id, String)>,
+    /// The island is running flat out to their turn.
+    pub(crate) skipping: bool,
+}
+
+/// The search for someone at a pursuit, while the island runs to find one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seek {
+    pub pursuit: sim_core::pursuits::Pursuit,
+    pub since: u64,
+    pub deadline: u64,
+}
+
+/// How long a search runs before it gives up.
+pub const SEEK_DAYS: u64 = 3;
 
 /// Rod fishing as the selected resident and the observer see it.
 #[derive(Default)]
@@ -348,6 +403,15 @@ pub struct KitchenView {
 pub struct Frame {
     pub(crate) whisper: WhisperView,
     pub(crate) fishing: FishingView,
+    pub(crate) range: RangeView,
+    /// Who is at each pursuit this minute.
+    pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
+    /// A search in progress.
+    pub seek: Option<Seek>,
+    /// The latest search that found someone: a serial, what, and who.
+    pub found: Option<(u64, sim_core::pursuits::Pursuit, Id)>,
+    /// The latest search gave up without finding anyone.
+    pub seek_failed: Option<sim_core::pursuits::Pursuit>,
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
@@ -1921,6 +1985,24 @@ impl Frame {
                     .chain(s.plans_ahead())
                     .collect(),
             },
+            range: RangeView {
+                hand: s.range_hand(),
+                waiting: s.range_waiting().is_some(),
+                turn: s.range_turn(),
+                spread: s.range_spread(selected),
+                skill: s.range_skill(selected),
+                log: s.throwing_log(selected),
+                wind_kmh: s.weather_at(s.state().clock.now).wind_kmh,
+                note: None,
+                skipping: false,
+            },
+            pursuits: sim_core::pursuits::Pursuit::ALL
+                .into_iter()
+                .map(|p| (p, s.pursuing(p)))
+                .collect(),
+            seek: None,
+            found: None,
+            seek_failed: None,
             fishing: {
                 let a = s.get(selected);
                 FishingView {
@@ -2196,6 +2278,10 @@ impl Feed {
             // is landed or lost, and whether a bite was already waiting.
             let mut rod_prev: Option<u32> = None;
             let mut rod_waiting = false;
+            let mut range_note: Option<(Id, String)> = None;
+            let mut seek: Option<Seek> = None;
+            let mut found: Option<(u64, sim_core::pursuits::Pursuit, Id)> = None;
+            let mut seek_failed = None;
             let mut speed = 0;
             let mut resume_speed = initial_speed;
             let mut stop_at = None;
@@ -2223,6 +2309,12 @@ impl Feed {
                             }
                             if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::Step) {
                                 activity_watch = None;
+                            }
+                            if matches!(
+                                c,
+                                Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::Step | Cmd::WatchActivity(_)
+                            ) {
+                                seek = None;
                             }
                             match c {
                                 Cmd::WatchActivity(watch) => {
@@ -2308,7 +2400,81 @@ impl Feed {
                                         }
                                     }
                                 }
+                                Cmd::Range(range) => {
+                                    range_note = None;
+                                    match range {
+                                        RangeCmd::Take(i) => {
+                                            range_note =
+                                                sim.take_throws(i).err().map(|why| (i, why));
+                                        }
+                                        RangeCmd::Drop => {
+                                            sim.drop_throws();
+                                            if let Some(v) = rod_prev.take() {
+                                                speed = v;
+                                            }
+                                        }
+                                        RangeCmd::Play(i, marks) => {
+                                            range_note =
+                                                sim.range_play(i, marks).err().map(|why| (i, why));
+                                            if !hand_waiting(&sim) {
+                                                rod_waiting = false;
+                                                speed = rod_prev
+                                                    .take()
+                                                    .filter(|&v| v != 0 && v != u32::MAX)
+                                                    .unwrap_or(if resume_speed == u32::MAX {
+                                                        1
+                                                    } else {
+                                                        resume_speed
+                                                    });
+                                                sample = Instant::now();
+                                                base = sim.state().clock.now as f64;
+                                                fraction = 0.;
+                                                last = sample;
+                                            }
+                                        }
+                                        RangeCmd::Skip => {
+                                            if sim.range_hand().is_some() {
+                                                rod_prev.get_or_insert(if speed == 0 {
+                                                    resume_speed
+                                                } else {
+                                                    speed
+                                                });
+                                                stop_at = None;
+                                                activity_watch = None;
+                                                seek = None;
+                                                speed = u32::MAX;
+                                            }
+                                        }
+                                    }
+                                }
+                                Cmd::Seek(pursuit) => {
+                                    let now = sim.state().clock.now;
+                                    seek_failed = None;
+                                    // One thing at a time: a search lets go
+                                    // of whatever the observer was holding.
+                                    sim.drop_throws();
+                                    if let Some(old) = sim.rod_hand() {
+                                        sim.drop_rod(old);
+                                    }
+                                    seek = Some(Seek {
+                                        pursuit,
+                                        since: now,
+                                        deadline: now + SEEK_DAYS * 1440,
+                                    });
+                                    stop_at = None;
+                                    activity_watch = None;
+                                    if sim.pursuing(pursuit).is_empty() {
+                                        rod_prev = None;
+                                        speed = u32::MAX;
+                                    }
+                                }
                                 Cmd::Select(i) => {
+                                    if sim.range_hand().is_some_and(|h| h != i) {
+                                        sim.drop_throws();
+                                        if let Some(v) = rod_prev.take() {
+                                            speed = v;
+                                        }
+                                    }
                                     selected = i;
                                     // Looking at someone else lets go of the
                                     // rod: its card, and the game on it, are
@@ -2333,10 +2499,13 @@ impl Feed {
                     // Check before advancing, then after each simulated minute.
                     if let Some(watch) = &mut activity_watch {
                         steps = u64::from(!watch.finished(&sim));
-                    } else if sim.rod_hand().is_some() {
-                        // A bite must not be run past while the observer
-                        // holds a rod.
-                        steps = u64::from(sim.rod_waiting().is_none());
+                    } else if seek.is_some() {
+                        // Someone may start and finish within a few minutes.
+                        steps = 2;
+                    } else if sim.rod_hand().is_some() || sim.range_hand().is_some() {
+                        // A bite or a turn must not be run past while the
+                        // observer holds the rod or the throws.
+                        steps = u64::from(!hand_waiting(&sim));
                     } else {
                         steps += 60;
                         if let Some(target) = stop_at {
@@ -2361,7 +2530,44 @@ impl Feed {
                 // A fish on the observer's rod stops the clock once, so the
                 // strike and the reeling are played in the observer's own
                 // time. Running on regardless hands the rod back.
-                let waiting = sim.rod_waiting().is_some();
+                // A search ends with the first resident found at it, who is
+                // selected, and whose rod or throws the observer takes.
+                if let Some(k) = seek {
+                    use sim_core::pursuits::Pursuit;
+                    let now = sim.state().clock.now;
+                    if let Some(&who) = sim.pursuing(k.pursuit).first() {
+                        seek = None;
+                        selected = who;
+                        sim.drop_throws();
+                        if let Some(old) = sim.rod_hand().filter(|&old| old != who) {
+                            sim.drop_rod(old);
+                        }
+                        match k.pursuit {
+                            Pursuit::Fishing => {
+                                let _ = sim.take_rod(who);
+                            }
+                            Pursuit::Range => {
+                                let _ = sim.take_throws(who);
+                            }
+                            _ => {}
+                        }
+                        found = Some((found.map_or(1, |f| f.0 + 1), k.pursuit, who));
+                        if speed == u32::MAX {
+                            speed = if resume_speed == u32::MAX { 1 } else { resume_speed.min(10) };
+                            sample = Instant::now();
+                            base = now as f64;
+                            fraction = 0.;
+                            last = sample;
+                        }
+                        dirty = true;
+                    } else if now >= k.deadline {
+                        seek = None;
+                        seek_failed = Some(k.pursuit);
+                        speed = 0;
+                        dirty = true;
+                    }
+                }
+                let waiting = hand_waiting(&sim);
                 if waiting && !rod_waiting {
                     if speed != 0 {
                         rod_prev.get_or_insert(speed);
@@ -2375,6 +2581,7 @@ impl Feed {
                 // The rod went back to its owner while the island was racing
                 // to a bite: back to the pace it had.
                 if sim.rod_hand().is_none()
+                    && sim.range_hand().is_none()
                     && let Some(v) = rod_prev.take()
                     && speed == u32::MAX
                 {
@@ -2406,6 +2613,11 @@ impl Feed {
                     f.whisper.note = whisper_note.clone();
                     f.fishing.note = rod_note.clone();
                     f.fishing.skipping = rod_prev.is_some() && speed == u32::MAX;
+                    f.range.note = range_note.clone();
+                    f.range.skipping = rod_prev.is_some() && speed == u32::MAX;
+                    f.seek = seek;
+                    f.found = found;
+                    f.seek_failed = seek_failed;
                     f.speed = speed;
                     f.resume_speed = resume_speed;
                     f.stop_at = stop_at;
@@ -2653,6 +2865,63 @@ mod playback_tests {
         feed.input.send(Cmd::Rod(RodCmd::Drop(who))).unwrap();
         let free = wait_for(&feed, |f| f.fishing.hand.is_none());
         assert!(free.poses[who].angling.is_some_and(|g| !g.held));
+    }
+
+    /// Asking for a round at the range finds the player about to throw and
+    /// takes their throws; skipping stops the clock at their turn, and the
+    /// three throws sent are the ones scored.
+    #[test]
+    fn a_search_joins_the_round_and_the_turn_waits() {
+        use sim_core::pursuits::Pursuit;
+        let mut sim = Sim::new(42, VILLAGE);
+        while sim.range_turn().is_none() {
+            sim.advance(sim.state().clock.now + 1);
+            assert!(sim.state().clock.now < 8 * 1440, "nobody played a round");
+        }
+        let who = sim.range_turn().unwrap();
+        let now = sim.state().clock.now;
+        let feed = Feed::from_sim(42, sim, now);
+        feed.input.send(Cmd::Rate(10)).unwrap();
+        feed.input.send(Cmd::Seek(Pursuit::Range)).unwrap();
+        let found = wait_for(&feed, |f| f.found.is_some());
+        assert_eq!(found.found, Some((1, Pursuit::Range, who)));
+        assert_eq!(found.range.hand, Some(who));
+        assert_eq!(found.seek, None);
+        feed.input.send(Cmd::Range(RangeCmd::Skip)).unwrap();
+        let turn = wait_for(&feed, |f| f.range.waiting && f.speed == 0);
+        let game = turn.range_visit.unwrap();
+        let slot = game.players.iter().position(|&p| p == Some(who)).unwrap();
+        feed.input
+            .send(Cmd::Range(RangeCmd::Play(who, [(0, 0), (30, 0), (100, 0)])))
+            .unwrap();
+        let thrown = wait_for(&feed, |f| !f.range.waiting && f.speed != 0);
+        let after = thrown.range_visit.unwrap();
+        assert_eq!(after.scores[slot], game.scores[slot] + 5);
+        assert_eq!(thrown.speed, 10);
+        assert_eq!(thrown.range.note, None);
+        feed.input.send(Cmd::Range(RangeCmd::Drop)).unwrap();
+        wait_for(&feed, |f| f.range.hand.is_none());
+    }
+
+    /// A search for something nobody is doing runs the island until someone
+    /// starts, then slows to watch them.
+    #[test]
+    fn a_search_runs_the_island_until_someone_starts() {
+        use sim_core::pursuits::Pursuit;
+        let feed = Feed::at(42, 0);
+        assert!(feed.view.pursuits.iter().all(|(_, who)| who.is_empty()));
+        feed.input.send(Cmd::Seek(Pursuit::Cooking)).unwrap();
+        let found = wait_for(&feed, |f| f.found.is_some());
+        let (_, pursuit, who) = found.found.unwrap();
+        assert_eq!(pursuit, Pursuit::Cooking);
+        assert!(found.minute > 0 && found.speed != u32::MAX && found.speed != 0);
+        assert!(found.pursuits.iter().any(|(p, v)| *p == Pursuit::Cooking && v.contains(&who)));
+        // Any speed command cancels a search.
+        feed.input.send(Cmd::Seek(Pursuit::FieldGame)).unwrap();
+        wait_for(&feed, |f| f.seek.is_some());
+        feed.input.send(Cmd::Rate(0)).unwrap();
+        let stopped = wait_for(&feed, |f| f.seek.is_none() && f.speed == 0);
+        assert_eq!(stopped.seek_failed, None);
     }
 
     #[test]

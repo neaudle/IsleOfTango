@@ -59,7 +59,9 @@ Seed (first argument):
   --FLAG ...    a first argument that is a flag keeps seed 42
 
 Controls:
-  Space         start or pause the island
+  T             start or pause the island
+  Escape        let go of what is followed or inspected; otherwise pause
+                  and open the quick menu
   Right arrow   step one minute while paused
   Backspace     return to the previous camera view
   Shift+Backspace  go forward after Back
@@ -72,11 +74,13 @@ Controls:
   R             reset the camera
   F9            switch the ground between generated and photo detail
   F12           save a screenshot to target/tango-FRAME.png
-  C             switch between free camera and overhead; Escape leaves free camera
-                  W A S D move, E / Q rise and fall, hold the right mouse
-                  button (or Up / Down) to look, wheel sets the speed,
-                  Shift is faster, P saves a photo without the interface to
-                  target/free-camera/ with its pose and a replay command
+  C             switch between free camera and overhead
+                  W A S D move, Space rises, Ctrl sinks (E / Q too), hold
+                  the right mouse button (or Up / Down) to look, L keeps the
+                  mouse looking, wheel sets the speed, Shift is faster,
+                  Escape opens the quick menu, P saves a photo without the
+                  interface to target/free-camera/ with its pose and a
+                  replay command
 
 General flags:
   -h, --help                 print this help and exit

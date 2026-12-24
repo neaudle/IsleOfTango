@@ -9,11 +9,19 @@ cargo build --locked -p sim_preview
 cargo run --locked -p sim_preview -- 42
 ```
 
-Use Space to pause/resume, WASD to pan, mouse wheel to zoom, C for free camera, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. For all controls and capture flags:
+Use T to pause/resume, WASD to move, mouse wheel to zoom, C to switch between the free camera and the overhead map, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. In the free camera Space rises and Ctrl sinks, holding the right mouse button looks around (L keeps the mouse looking without it), and Space never pauses. Escape lets go of whatever is followed or inspected; with nothing to let go of (and always in the free camera) it pauses and opens the quick menu, which also lists every control. For all controls and capture flags:
 
 ```sh
 cargo run --locked -p sim_preview -- --help
 ```
+
+### Join in
+
+"Join in" on the top bar (also in the quick menu) lists things residents do in their own time: fishing, a round at the target range, cooking for the table, a board game, a game on the field, a run. When someone is at one, a button goes straight to them, and for fishing and the range it puts their rod or their throws in your hands at once. When nobody is, "Skip ahead to the next one" runs the island flat out until a resident starts it of their own accord (up to three days), then goes to them. Any speed command cancels the search.
+
+### The target range
+
+Two residents of the Reach take turns at the boards on the hill path: three throws a turn, three turns each. The bull scores 3, the red square 2, the rest of the board 1. Each resident has an arm of their own that steadies with every throw they have ever made, and the wind across the range widens everyone's. Select a player to see the card on their panel: "Take the throws" stops the clock when their turn comes, and you throw by letting go when the wandering ring is over the bull. The score, the win or the loss and the practice are theirs. The last three throws show on the middle board in the world.
 
 ### Fishing
 

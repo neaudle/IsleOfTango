@@ -946,6 +946,7 @@ impl Follow {
         };
         let text = text
             .replace(&format!(" and {my_name} "), " and they ")
+            .replace(&format!(". {my_name} "), ". They ")
             .replace(&format!("{my_name}'s"), "their")
             .replace(my_name.as_str(), "them");
         counted(&without_uses(&without_purse(text.trim_end_matches('.'))))
@@ -957,6 +958,7 @@ impl Follow {
         let talk = match e.system.as_str() {
             "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
             "romance" | "spirit" | "kitchen" | crate::angling::SYSTEM => true,
+            crate::target_range::OFFER => true,
             "meetup" => e.kind != "made" && e.kind != "said sorry",
             _ => false,
         };
@@ -971,7 +973,7 @@ impl Follow {
                 format!("{}: \"{}\"", name.split(' ').next().unwrap_or(&name), line.text)
             })
             .collect();
-        format!("{text}. {}", lines.join(" "))
+        format!("{}. {}", text.trim_end_matches('.'), lines.join(" "))
     }
 
     fn note(&mut self, e: &Event, text: String, bad: bool, other: Option<Id>) {

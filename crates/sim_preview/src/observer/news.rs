@@ -618,7 +618,8 @@ fn stories_for(
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
-            (sim_core::target_range::OFFER, "finished") => Highlights,
+            (sim_core::target_range::OFFER, "finished" | "cleared the board") => Highlights,
+            (sim_core::target_range::OFFER, "missed the board") => Local,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             ("supply", "drive")
             | (sim_core::table_game::OFFER, "won" | "draw" | "unfinished" | "changed plans") => {
@@ -911,7 +912,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("clinic", "seen" | "rider call")
         | ("boat-assist", _)
         | ("flood" | "ford" | "inquiry" | "hunting", _)
-        | (sim_core::target_range::OFFER, "finished")
+        | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
         | (sim_core::table_game::OFFER, "won") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,

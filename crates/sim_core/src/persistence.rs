@@ -442,6 +442,7 @@ impl Sim {
             swim_venue: swimming::venue(s.seed, &s.data, Self::clinic_nurse(&s.data)),
             angle_venue: angling::venue(s.seed, &s.data),
             rod_hand: None,
+            range_hand: None,
             service_line: transport::Line::new(&s.data),
             surge_site: surge::SurgeSite::new(&s.data),
             field_venue: field_game::venue(&s.data),

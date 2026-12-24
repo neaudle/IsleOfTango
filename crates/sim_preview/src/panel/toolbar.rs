@@ -39,9 +39,9 @@ fn pause_button(ui: &mut egui::Ui, feed: &Feed) {
     if ui
         .button(if active { "Pause" } else { "Resume" })
         .on_hover_text(if active {
-            "Pause the island and cancel any automatic run (Space)".to_owned()
+            "Pause the island and cancel any automatic run (T)".to_owned()
         } else {
-            format!("Resume at {} (Space)", rate_text(feed.view.resume_speed))
+            format!("Resume at {} (T)", rate_text(feed.view.resume_speed))
         })
         .clicked()
     {
@@ -136,6 +136,7 @@ pub(super) fn watch_bar(
         finder::button(ui, v);
         chart_button(ui, v, feed, watch);
         group(ui, "WATCH");
+        join::button(ui, v);
         watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
         ui.toggle_value(&mut v.conversation_cues, "Speech");
@@ -173,8 +174,9 @@ fn free_camera_button(ui: &mut egui::Ui, flight: &mut crate::free_camera::Flight
             },
         )
         .on_hover_text(
-            "Fly the view yourself (C). WASD move, E/Q rise and fall, \
-             hold right mouse to look, P saves a photo. C or Esc returns.",
+            "Fly the view yourself (C). WASD move, Space rises, Ctrl sinks, \
+             hold right mouse to look (L keeps looking), P saves a photo. \
+             C returns, Esc opens the quick menu.",
         )
         .clicked()
     {
@@ -218,6 +220,7 @@ pub(super) fn inspect_bar(
         chart_button(ui, v, feed, watch);
 
         group(ui, "WATCH");
+        join::button(ui, v);
         watch_now_menu(ui, v, feed, watch);
         busiest_menu(ui, v, feed);
         watch.island_life_button(ui);

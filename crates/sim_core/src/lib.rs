@@ -87,6 +87,7 @@ pub use potluck::{SharedFavorite, YardAftermath};
 mod carving;
 pub mod power;
 mod production;
+pub mod pursuits;
 mod reservation;
 mod romance;
 mod room_move;
@@ -253,6 +254,8 @@ pub struct Sim {
     angle_venue: Option<(Id, Vec<angling::Spot>)>,
     /// Whose rod the observer holds (`angling.rs`). Never saved.
     rod_hand: Option<Id>,
+    /// Whose throws at the target range the observer has taken. Never saved.
+    range_hand: Option<Id>,
     service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
