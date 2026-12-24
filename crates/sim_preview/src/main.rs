@@ -11,6 +11,7 @@ mod cc0;
 mod chronicle;
 mod clouds;
 mod construction;
+mod cooking;
 mod cookout;
 mod crossings;
 mod exterior;

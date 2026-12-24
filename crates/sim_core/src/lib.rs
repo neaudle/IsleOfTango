@@ -70,6 +70,7 @@ mod inventory;
 pub mod carried;
 pub mod meetup;
 pub mod kitchen;
+pub mod stove;
 pub mod last_bowl;
 mod knowledge;
 mod layout;
@@ -256,6 +257,10 @@ pub struct Sim {
     rod_hand: Option<Id>,
     /// Whose throws at the target range the observer has taken. Never saved.
     range_hand: Option<Id>,
+    /// Whose spoon at a stove the observer has taken (`stove.rs`), and the
+    /// step of their pot that is waiting on the observer. Never saved.
+    stove_hand: Option<Id>,
+    stove_wait: Option<stove::Wait>,
     service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
@@ -402,7 +407,8 @@ impl Sim {
                 deadline
                     .min(self.table_deadline())
                     .min(self.field_deadline())
-                    .min(self.range_deadline()),
+                    .min(self.range_deadline())
+                    .min(self.stove_deadline()),
             );
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
@@ -426,6 +432,7 @@ impl Sim {
             self.update_table_game();
             self.update_field_game();
             self.update_range();
+            self.update_stove();
             self.expire_lost_thanks();
             self.inquiry_deadline();
             for day in previous_day..self.s.clock.now / 1440 {

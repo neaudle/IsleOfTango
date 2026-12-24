@@ -695,6 +695,11 @@ fn stories_for(
             // with them. An offer that was refused is local colour.
             ("kitchen", "gave up a bowl" | "split a bowl") => Highlights,
             ("kitchen", "offered a bowl") => Local,
+            // A pot that caught cost the table servings, and one that went
+            // exactly right is rare: both lead. Too much salt, and what a
+            // diner said about any of them, are local colour.
+            ("kitchen", "pot caught" | "pot fine") => Highlights,
+            ("kitchen", "pot salty" | "praised the pot" | "remarked on the pot") => Local,
             // A plan to meet: the asking and an ordinary meeting are local
             // colour. Someone left waiting, the apology after, and a second
             // try kept are what lead.
@@ -905,6 +910,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("thanks", "raised a cup")
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
+        | ("kitchen", "pot caught" | "pot fine" | "praised the pot")
         | ("meetup", "stood up" | "said sorry")
         | (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one")
         | ("welcome", "checked in")

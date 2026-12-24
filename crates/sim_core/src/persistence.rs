@@ -443,6 +443,8 @@ impl Sim {
             angle_venue: angling::venue(s.seed, &s.data),
             rod_hand: None,
             range_hand: None,
+            stove_hand: None,
+            stove_wait: None,
             service_line: transport::Line::new(&s.data),
             surge_site: surge::SurgeSite::new(&s.data),
             field_venue: field_game::venue(&s.data),

@@ -17,7 +17,11 @@ cargo run --locked -p sim_preview -- --help
 
 ### Join in
 
-"Join in" on the top bar (also in the quick menu) lists things residents do in their own time: fishing, a round at the target range, cooking for the table, a board game, a game on the field, a run. When someone is at one, a button goes straight to them, and for fishing and the range it puts their rod or their throws in your hands at once. When nobody is, "Skip ahead to the next one" runs the island flat out until a resident starts it of their own accord (up to three days), then goes to them. Any speed command cancels the search.
+"Join in" on the top bar (also in the quick menu) lists things residents do in their own time: fishing, a round at the target range, cooking for the table, a board game, a game on the field, a run. When someone is at one, a button goes straight to them, and for fishing, the range and cooking it puts their rod, their throws or their spoon in your hands at once. When nobody is, "Skip ahead to the next one" runs the island flat out until a resident starts it of their own accord (up to three days), then goes to them. Any speed command cancels the search.
+
+### Cooking for the table
+
+Every dish a kitchen hand cooks for a communal table is stood over twice: it is seasoned a few minutes after it goes on, and later the heat has to be minded (a pot held at a simmer, a tray in a steady oven, a pan hot without burning). Each cook has a hand of their own that grows surer with every dish they see through. A dish that catches loses servings the table was counting on and comes late, too much salt is tasted by everyone who eats it, and one that goes exactly right is praised at the table; the diner who notices says so to the cook. Select a cook with something on to see the card on their panel, or use "Join in". "Take the spoon" before anything is seasoned first asks what to make, from that kitchen's real menu, with what speaks for each dish (whose catch is waiting for it, whose favourite it is). Then the clock stops by itself at each step: hold to pour the salt and stop inside the green (what is in cannot be taken out), then hold and release to keep the heat in the green while the draught pushes it about. How it comes out is the cook's and the table's, for better or worse.
 
 ### The target range
 
