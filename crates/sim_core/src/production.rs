@@ -614,9 +614,9 @@ impl Sim {
             || self.s.data.recipes.iter().any(|recipe| {
                 recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
             });
-        let repair = self
-            .road_work(work)
-            .is_some_and(|(_, _, from_store)| from_store || !self.has_basalt_cart(i, work, id));
+        // A crew with a cart can keep cutting until it has a pooled load,
+        // even while road crews can still draw basalt from the store.
+        let repair = self.road_work(work).is_some() && !self.has_basalt_cart(i, work, id);
         // A pile reserved for the cutters' return cannot occupy a haul shift.
         let haul = r.service.is_none() && self.haul_available(id) > 0;
         let full = r

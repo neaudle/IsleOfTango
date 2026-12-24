@@ -1548,8 +1548,36 @@ fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
     );
     let (state, agents) = sim.snapshot();
     let mut sim = Sim::restore(state, agents).unwrap();
+    let basalt = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "basalt")
+        .unwrap();
     while !sim.s.cart_freight.as_ref().unwrap().used {
-        assert!(sim.s.clock.now < 7 * 1440, "cart never hauled basalt");
+        assert!(sim.s.clock.now < 7 * 1440, "{}", {
+            let commission = sim.s.cart_freight.as_ref().unwrap();
+            let cart_place = commission
+                .cart
+                .and_then(|serial| sim.thing(serial))
+                .map(|r| r.place);
+            let stock = &sim.s.resources[basalt];
+            let milestones: Vec<_> = sim
+                .cart_freight_events()
+                .iter()
+                .map(|e| (e.time, &e.kind, &e.detail))
+                .collect();
+            format!(
+                "cart never hauled basalt: cart {:?} at {cart_place:?}; {} kg cut, {} kg gathered ({} unreserved), {} kg stored; {} kg hauled across all resources; milestones {milestones:?}",
+                commission.cart,
+                sim.s.stats.harvested[basalt],
+                stock.gathered,
+                sim.unreserved_harvest(basalt),
+                stock.stored,
+                sim.s.stats.hauled,
+            )
+        });
         sim.advance(sim.s.clock.now + 5);
     }
     // The same cart carried the load and emptied it into a real store.
