@@ -37,6 +37,14 @@ $env:BEVY_ASSET_ROOT = "$PWD/crates/sim_preview"
 .\target\debug\sim_preview.exe 42 --minute 5060 --capture-harbor --windowless-capture $sha
 ```
 
+For a full-resolution still, add the viewport size before the final flag, e.g. 4K:
+
+```sh
+target/debug/sim_preview 42 --minute 5060 --capture-harbor --window-size 3840 2160 --windowless-capture "$sha"
+```
+
+The same flags work on the Windows executable. Window sizes from 640×480 through 4096×4096 are accepted; 1440×900 is faster for iteration. The mailbox playtest currently uses a fixed 1440×900 viewport.
+
 Open the resulting `target/harbor.png` and look at it. The program prints a `Windowless capture:` JSON line with the build, camera, minute, viewport and GPU adapter. For other stills, replace `--capture-harbor` with `--capture-town X Z SPAN` or `--capture-pose` (see `--help`). Keep the seed and minute the same when comparing changes. The full SHA must match the compiled checkout; rebuild after switching commits. For an uncommitted change, record that the tree was dirty.
 
 If Bevy says **Unable to find a GPU**, try the same command in a normal GPU-capable local session or use another available GPU host. A working Mac can render these without a window, even when a restricted agent process cannot access graphics. If assets appear as pink placeholders, check `BEVY_ASSET_ROOT`: it points at `crates/sim_preview`, **not** its `assets` subdirectory. Avoid treating an unsuccessful or placeholder-filled render as visual validation.
