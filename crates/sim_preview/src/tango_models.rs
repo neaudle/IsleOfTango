@@ -135,6 +135,7 @@ pub fn documented(path: &str) -> Option<[f32; 3]> {
         WEATHER,
         TIDE,
         RELAY_PUMP,
+        RELAY_GENERATOR,
         SHOP,
         NET_FRAME,
         WASH_HOUSE,
@@ -324,6 +325,13 @@ const RELAY_PUMP: Batch = &[(
     "transport/relay_yard_petrol_dispenser.glb",
     [0.79, 1.48, 0.62],
 )];
+
+/// The Relay Yard generator housing, scripts/blender-relay-yard-generator.py:
+/// plinth width x stack height x plinth depth, origin on the ground under the
+/// plinth centre, grille, doors and pilot lamp mount facing +Z, stack on -X.
+/// It matches the blocks `power.rs` draws, and leaves the live pilot lamp's
+/// volume at (-1.65, 3.35, 2.2) empty inside its mount.
+const RELAY_GENERATOR: Batch = &[("infrastructure/relay_yard_generator.glb", [10.0, 6.89, 6.0])];
 
 /// The empty slatted produce crate for a shop stall out front,
 /// scripts/blender-stall-crate.py: width x height x depth of the stall crate
@@ -577,6 +585,11 @@ fn tango_models_tide() {
 #[test]
 fn tango_models_relay_pump() {
     check_within(RELAY_PUMP, 3000);
+}
+
+#[test]
+fn tango_models_relay_generator() {
+    check_within(RELAY_GENERATOR, 4000);
 }
 
 /// The Crosswind berth fittings, scripts/blender-crosswind-berth-fittings.py.
