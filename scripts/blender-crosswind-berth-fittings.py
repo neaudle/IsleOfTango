@@ -5,7 +5,10 @@ Run from BlenderMCP with OUT set to the model root
 (`crates/sim_preview/assets/models/tango`), or use:
 blender -b --factory-startup -P scripts/blender-crosswind-berth-fittings.py -- OUTPUT_DIRECTORY
 
-It writes harbor/crosswind-berth-fittings.glb under OUTPUT_DIRECTORY. Built
+It writes harbor/crosswind-berth-fittings.glb under OUTPUT_DIRECTORY. Then run
+python scripts/glb-trim-scenes.py OUTPUT_DIRECTORY/harbor/crosswind-berth-fittings.glb --index 0
+so the fittings are the file's only scene (Preview loads `#Scene0`) and no
+scene lacks a `nodes` list, which Bevy's glTF loader rejects. Built
 from primitives here: no imported, generated, paid or textured parts.
 
 Frame (glTF/Bevy axes, metres, Y up), fitted to `src/scene.rs` and
@@ -354,6 +357,7 @@ def build(out):
             filepath=str(target),
             export_format="GLB",
             use_selection=True,
+            use_active_scene=True,
             export_yup=True,
             export_apply=True,
             export_materials="EXPORT",

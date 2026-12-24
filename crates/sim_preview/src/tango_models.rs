@@ -541,6 +541,20 @@ fn tango_models_relay_pump() {
 #[test]
 fn tango_models_crosswind_berth_fittings() {
     let path = "harbor/crosswind-berth-fittings.glb";
+    // `boat::crosswind::build` loads `#Scene0`. Stray empty scenes from the
+    // Blender session, written with no `nodes` list, make Bevy's glTF loader
+    // refuse the file and draw a placeholder; scripts/glb-trim-scenes.py
+    // strips them.
+    let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let json = json_chunk(&bytes).unwrap();
+    let scenes = json["scenes"].as_array().expect("scenes");
+    assert_eq!(scenes.len(), 1, "{path}: {} scenes", scenes.len());
+    assert_eq!(
+        scenes[0]["nodes"].as_array().map(Vec::len),
+        Some(4),
+        "{path}: scene 0 roots"
+    );
     let glb = read(path);
     assert!(
         glb.triangles > 0 && glb.triangles <= 2500,

@@ -3964,10 +3964,14 @@ mod tests {
             fps: 60.,
             reading_width: 320.,
             sequence_resident: Some(4),
+            // A spirit visit's origin is private to navigation; reset must
+            // still leave the view unembodied.
+            embodiment: None,
         };
 
         navigation::remember(&mut view);
         view.reset_camera();
+        assert!(view.embodiment.is_none());
         assert_eq!(view.navigation.len(), 1);
         assert_eq!(view.reading_width, 320.);
 

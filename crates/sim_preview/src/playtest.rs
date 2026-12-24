@@ -1232,7 +1232,7 @@ fn run(
         }
         Command::Routines => {
             moved = false;
-            Ok(json!({"routines": catalog(), "commands": COMMANDS}))
+            Ok(json!({"routines": catalog(), "commands": &COMMANDS[..]}))
         }
         Command::Find { query } => {
             moved = false;
