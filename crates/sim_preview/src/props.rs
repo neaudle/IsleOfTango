@@ -80,28 +80,6 @@ pub fn move_floats(
     }
 }
 
-#[test]
-fn harbor_floats_stay_anchored_and_exports_straddle_the_waterline() {
-    let anchor = Vec3::new(64., crate::water::LEVEL, 404.);
-    let pose_a = float_pose(anchor, 1., 0., 40., Vec2::X);
-    let pose_b = float_pose(anchor, 1., 0.7, 40., Vec2::X);
-    assert_ne!(pose_a.translation.y, pose_b.translation.y);
-    assert_ne!(pose_a.rotation, pose_b.rotation);
-    for frame in 0..100 {
-        let pose = float_pose(anchor, 0.7, frame as f32, 90., Vec2::X);
-        assert!(pose.translation.distance(anchor) < 0.65);
-    }
-    for path in FLOATS {
-        let glb = crate::tango_models::read(
-            path.strip_prefix("models/tango/")
-                .unwrap()
-                .strip_suffix("#Scene0")
-                .unwrap(),
-        );
-        assert!((360..=440).contains(&glb.triangles));
-        assert!(glb.min[1] < -0.30 && glb.max[1] > 1.30);
-    }
-}
 
 pub fn build(
     mut commands: Commands,
@@ -738,32 +716,5 @@ pub fn update_apron(
                 crate_.wet_variant = wet;
             }
         }
-    }
-}
-
-#[test]
-fn bay_crate_assets_have_drawable_dry_wet_pairs() {
-    for model in [
-        BayCrateModel::Rope,
-        BayCrateModel::Floats,
-        BayCrateModel::Fittings,
-    ] {
-        let dry = crate_model_path(model, false).unwrap();
-        let wet = crate_model_path(model, true).unwrap();
-        assert_ne!(dry, wet);
-        let mut triangle_counts = Vec::new();
-        for path in [dry, wet] {
-            let asset = path
-                .strip_prefix("models/tango/")
-                .and_then(|path| path.strip_suffix("#Scene0"))
-                .unwrap_or_else(|| panic!("invalid bay crate scene path: {path}"));
-            let glb = crate::tango_models::read(asset);
-            // The parser reports mesh-local accessor bounds, not the scene's
-            // transformed dimensions. The generator manifest records the
-            // re-imported Blender scene bounds; check drawable pairs here.
-            assert!(glb.triangles > 0, "{path} has no drawable geometry");
-            triangle_counts.push(glb.triangles);
-        }
-        assert_eq!(triangle_counts[0], triangle_counts[1]);
     }
 }

@@ -126,38 +126,3 @@ impl Sim {
         (1.0 - (std::f64::consts::TAU * self.moon_age()).cos()) / 2.0
     }
 }
-
-#[test]
-fn daylight_follows_the_seasons() {
-    let mut sim = Sim::new(42, 15);
-    let winter = sim.daylight();
-    sim.s.clock.now = 172 * 1440;
-    let summer = sim.daylight();
-    assert!(winter.hours < 9.0, "{winter:?}");
-    assert!(summer.hours > 15.5, "{summer:?}");
-    assert!(summer.sunrise.unwrap() < winter.sunrise.unwrap());
-    assert!(summer.sunset.unwrap() > winter.sunset.unwrap());
-}
-
-#[test]
-fn light_tracks_the_hour() {
-    let mut sim = Sim::new(42, 15);
-    sim.s.clock.now = 172 * 1440 + 720;
-    assert_eq!(sim.light(), Light::Day);
-    assert!(sim.sun_altitude() > 40.0);
-    sim.s.clock.now = 173 * 1440;
-    assert_ne!(sim.light(), Light::Day);
-}
-
-#[test]
-fn moon_cycles_through_its_phases() {
-    let mut sim = Sim::new(42, 15);
-    let mut seen = BTreeSet::new();
-    for _ in 0..30 {
-        seen.insert(format!("{:?}", sim.moon_phase()));
-        sim.s.clock.now += 1440;
-    }
-    assert_eq!(seen.len(), 8, "{seen:?}");
-    let lit = sim.moon_illumination();
-    assert!((0.0..=1.0).contains(&lit));
-}

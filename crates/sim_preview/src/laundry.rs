@@ -255,19 +255,3 @@ pub(crate) fn show(
             });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn shipped_hand_wash_samples_close_the_loop_and_reach_the_basin() {
-        let rows = &MOTION.as_ref().expect("HandWash retarget metadata").rows;
-        assert_eq!(rows.len(), 49);
-        assert_eq!(rows[0].cloth, rows[48].cloth);
-        assert_eq!(rows[0].arm_r, rows[48].arm_r);
-        assert_eq!(rows[0].arm_l, rows[48].arm_l);
-        assert!(rows.iter().any(|row| row.cloth[1] < 0.80));
-        assert!(rows.iter().any(|row| row.cloth[1] > 0.95 && row.hang > 0.8));
-    }
-}

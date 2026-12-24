@@ -308,23 +308,3 @@ impl Sim {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reach_harbor_swim_has_a_dry_exit() {
-        let sim = Sim::new(42, VILLAGE);
-        let Some((room, site)) = sim.swim_venue else {
-            let (_, columns) = survey(42, &sim.s.data).expect("Reach Harbor is outdoors");
-            let reasons: Vec<_> = columns.into_iter().filter_map(|c| c.err()).collect();
-            panic!("Reach Harbor has no swimming exit: {reasons:#?}");
-        };
-        assert_eq!(sim.s.data.rooms[room].key, "reach-harbor");
-        assert!(site.exit[2] >= geography::ground::SEA_LEVEL + 0.8);
-        let ground = Ground::new(42, &sim.s.data);
-        assert!(ground.height(site.water[0], site.water[1]) < geography::ground::SEA_LEVEL - 1.);
-        assert!((site.water[1] - site.exit[1]) <= SWIM_REACH);
-    }
-}

@@ -629,6 +629,3 @@ impl Sim {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

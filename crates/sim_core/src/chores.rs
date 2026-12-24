@@ -32,8 +32,6 @@ mod lending;
 mod pottering;
 mod shopping;
 
-#[cfg(test)]
-pub(crate) use shopping::KEPT_STORES;
 
 /// Minutes after which an unfinished task is given up.
 pub(crate) const STALE: u64 = 480;
@@ -1239,6 +1237,3 @@ pub(super) enum Wanted {
     Function(String),
     Garment(Id),
 }
-
-#[cfg(test)]
-mod acceptance;

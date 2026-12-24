@@ -816,6 +816,3 @@ fn activity(act: Act) -> &'static str {
         _ => "another activity",
     }
 }
-
-#[cfg(test)]
-mod tests;

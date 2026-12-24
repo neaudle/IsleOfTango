@@ -4090,7 +4090,6 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 name = "preview_story"
 version = "0.1.0"
 dependencies = [
- "serde_json",
  "sim_core",
 ]
 
@@ -4542,7 +4541,6 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "sim_cli"
 version = "0.1.0"
 dependencies = [
- "bevy_input",
  "rayon",
  "rusqlite",
  "serde_json",
@@ -4556,7 +4554,6 @@ dependencies = [
  "bevy_ecs",
  "rayon",
  "serde",
- "serde_json",
  "toml",
 ]
 
@@ -4585,7 +4582,6 @@ dependencies = [
  "bevy",
  "bevy_egui",
  "bevy_input",
- "gltf",
  "image",
  "preview_story",
  "rand",

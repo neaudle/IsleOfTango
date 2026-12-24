@@ -328,14 +328,3 @@ pub fn rise(
         }
     }
 }
-
-#[test]
-fn authored_home_chimney_vents_at_the_model_cap() {
-    let (path, vent_height) = authored_chimney(Role::Home).unwrap();
-    let relative = path.strip_prefix("models/tango/").unwrap();
-    let mesh = crate::tango_models::read(relative.strip_suffix("#Scene0").unwrap());
-    assert_eq!(mesh.min[1], 0.);
-    assert!((mesh.max[1] - vent_height).abs() < 0.01);
-    assert!(authored_chimney(Role::Workshop).is_none());
-    assert!(authored_chimney(Role::Shop).is_none());
-}

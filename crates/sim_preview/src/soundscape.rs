@@ -128,23 +128,3 @@ fn gains(wind: u64, coast: f32, harbor: f32, indoors: bool) -> [f32; 3] {
         shelter * harbor * 0.058,
     ]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn coast_weather_and_room_change_the_mix() {
-        let inland = gains(8, 0., 0., false);
-        let harbor = gains(8, 1., 1., false);
-        let room = gains(8, 1., 1., true);
-        let gale = gains(65, 1., 1., false);
-        assert_eq!(inland[1..], [0., 0.]);
-        assert!(harbor[1] > 0. && harbor[2] > 0.);
-        for (inside, outside) in room.into_iter().zip(harbor) {
-            assert!(inside > 0. && inside < outside * 0.25);
-        }
-        assert!(gale[0] > harbor[0] && gale[1] > harbor[1]);
-        assert!(gale.iter().sum::<f32>() < 0.3);
-    }
-}

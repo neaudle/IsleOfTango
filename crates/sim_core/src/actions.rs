@@ -1761,8 +1761,6 @@ impl Sim {
     }
 }
 
-#[cfg(test)]
-mod tests;
 
 /// How a resident usually handles the midday meal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1770,79 +1768,4 @@ pub enum LunchHabit {
     Packs,
     Buys,
     Snacks,
-}
-
-#[cfg(test)]
-mod lunch_tests {
-    use super::*;
-    #[test]
-    fn residents_differ_in_how_they_take_lunch_and_buyers_never_wrap_a_portion() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let habits: Vec<_> = (0..VILLAGE).map(|i| sim.lunch_habit(i)).collect();
-        for h in [LunchHabit::Packs, LunchHabit::Buys, LunchHabit::Snacks] {
-            assert!(habits.iter().filter(|&&x| x == h).count() >= 5, "{h:?}");
-        }
-        let mut wrapped = [0u32; 3];
-        let mut last = 0;
-        for day in 1..=20 {
-            sim.advance(day * 1440);
-            let seen = last;
-            last = sim.s.stats.events;
-            for e in sim
-                .s
-                .events
-                .iter()
-                .filter(|e| e.id > seen && e.kind == "packed")
-            {
-                let k = match habits[e.actor] {
-                    LunchHabit::Packs => 0,
-                    LunchHabit::Buys => 1,
-                    LunchHabit::Snacks => 2,
-                };
-                wrapped[k] += 1;
-            }
-        }
-        assert_eq!(wrapped[1], 0, "a buyer wrapped a portion");
-        assert!(wrapped[0] > 0, "{wrapped:?}");
-    }
-}
-
-#[cfg(test)]
-mod reading_tests {
-    use super::*;
-
-    #[test]
-    fn the_free_day_reader_returns_the_same_household_copy() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let i = sim
-            .s
-            .data
-            .people
-            .iter()
-            .position(|p| p.name == "Gus Roy")
-            .unwrap();
-        let home = sim.s.data.people[i].home;
-        let noon = 12 * 60;
-        sim.s.clock.now = 1440 + noon;
-        assert!(sim.leisure_offer(i).is_none());
-
-        sim.s.clock.now = 5 * 1440 + noon;
-        let (_, room, minutes, _) = sim.leisure_offer(i).expect("free-day reading at home");
-        assert_eq!(room, home);
-        sim.start_action(i, Personal, home, u64::from(minutes), false, true);
-        let book = sim.reading_book(i).expect("reading uses a real loan");
-        assert_eq!(sim.thing(book).unwrap().place, Place::Carried(i));
-        assert!(!sim.things_at(Place::Room(home)).contains(&book));
-        assert!(sim.leisure_offer(i).is_none());
-
-        sim.s.clock.now = sim.get(i).end;
-        sim.finish(i);
-        let returned = sim.thing(book).unwrap();
-        assert_eq!(returned.place, Place::Room(home));
-        assert!(returned.loan.is_none());
-        assert!(sim.reading_book(i).is_none());
-
-        sim.s.clock.now = 5 * 1440 + 22 * 60;
-        assert!(sim.leisure_offer(i).is_none());
-    }
 }

@@ -7,6 +7,3 @@ serde={version="1",features=["derive"]}
 toml="1"
 bevy_ecs={version="0.18.1",default-features=false,features=["std"]}
 rayon="1"
-
-[dev-dependencies]
-serde_json = { version = "1", features = ["float_roundtrip"] }

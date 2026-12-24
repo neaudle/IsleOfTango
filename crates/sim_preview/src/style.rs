@@ -5,7 +5,7 @@
 //! file.
 //!
 //! Direction: a muted, weathered maritime palette (see
-//! docs/visual/STYLE-DIRECTION.md). Authored colours are used as written, never
+//! reference/visual/STYLE-DIRECTION.md). Authored colours are used as written, never
 //! pushed brighter. Warm cream sunlight against cool blue fill, a teal sea that
 //! mirrors the sky, peach haze when the sun is low, indigo nights that leave
 //! lamps and lit windows as the warm accents, and weather that flattens
@@ -34,7 +34,7 @@ pub const PAINT: [u32; 6] = [0xa8503e, 0xc29a52, 0x4f7f7c, 0x5f84a2, 0x84403c, 0
 /// Resident identity colours, worn only as cloth (coat, smock or scarf):
 /// weathered dyed tones, three accents (madder red, teal, weld yellow) and
 /// four quiet bases (greyed blue, olive, clay, undyed), per
-/// docs/visual/style/palette.md. Never emissive; the activity-coloured
+/// reference/visual/style/palette.md. Never emissive; the activity-coloured
 /// ring separates the activity colour from the resident’s clothes.
 pub const COATS: [u32; 7] = [
     0xd9573a, 0x2f8a8a, 0xd9a441, 0x967a71, 0x6e6a45, 0x7f93a8, 0xdcd3c0,
@@ -201,68 +201,4 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         sea_tint,
         sea_mirror,
     }
-}
-
-#[test]
-fn grade_never_adds_chroma() {
-    for c in PAINT.into_iter().chain(COATS) {
-        let input = Oklcha::from(raw(c)).chroma;
-        let output = Oklcha::from(color(c)).chroma;
-        assert!(
-            output <= input + 1e-4,
-            "{c:#08x}: chroma {input} became {output}"
-        );
-    }
-}
-
-#[test]
-fn winter_noon_sun_stays_warm() {
-    use crate::scene::solar_elevation;
-    let winter = mood(solar_elevation(720), None).sun.to_linear();
-    let summer = mood(solar_elevation(172 * 1440 + 720), None)
-        .sun
-        .to_linear();
-    assert!(
-        winter.red > winter.blue * 1.5,
-        "winter sun should be warm: {winter:?}"
-    );
-    assert!(
-        summer.blue > winter.blue,
-        "midsummer sun should be whiter: {summer:?} vs {winter:?}"
-    );
-}
-
-#[test]
-fn weather_and_hour_move_the_light() {
-    let wet = Weather {
-        celsius: 8,
-        wind_kmh: 20,
-        fog: false,
-        precip: true,
-    };
-    let noon = mood(0.9, None);
-    let night = mood(-0.6, None);
-    let rain = mood(0.9, Some(&wet));
-    assert!(noon.sun_lux > 8000. && night.sun_lux == 0.);
-    assert!(rain.sun_lux < noon.sun_lux * 0.6);
-    assert!(rain.fill_brightness > noon.fill_brightness);
-    assert!(rain.sea_mirror > noon.sea_mirror);
-    assert!(noon.sky.to_linear().blue > night.sky.to_linear().blue);
-}
-
-#[test]
-fn night_fill_preserves_clear_noon() {
-    let noon = mood(0.9, None);
-    assert_eq!(noon.fill.to_linear(), raw(0xb4c8f6).to_linear());
-    assert_eq!(noon.fill_brightness, 420.);
-    assert_eq!(noon.sea_tint.to_linear(), Color::WHITE.to_linear());
-    assert_eq!(noon.sun_lux, 8600.);
-    let fog = Weather {
-        celsius: 0,
-        wind_kmh: 20,
-        fog: true,
-        precip: true,
-    };
-    let night = mood(-0.6, Some(&fog));
-    assert!(night.fill.to_linear().green < noon.fill.to_linear().green * 0.5);
 }

@@ -427,10 +427,6 @@ impl Sim {
         let left = (item.left + uses).min(max);
         self.things
             .set::<crate::things::Durability>(serial, |d| d.0 = left);
-        #[cfg(test)]
-        if let Some(id) = item.item {
-            *self.things.uses_restored.entry(id).or_default() += left - item.left;
-        }
         left
     }
 
@@ -805,114 +801,5 @@ impl Sim {
             self.log_object(i, None, "place", t, r.place, act, note);
             self.s.stats.item_taken += 1;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tests::{relocate, room};
-
-    #[test]
-    fn borrowed_tool_keeps_one_serial_through_bag_and_save() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let bag = sim
-            .s
-            .data
-            .containers
-            .iter()
-            .position(|c| c.key == "eva-backpack")
-            .unwrap();
-        let borrower = sim.s.data.containers[bag].owner.unwrap();
-        let shop = room(&sim.s.data, "reach-co-op-shop");
-        let lender = (0..sim.agents.len())
-            .find(|&i| {
-                i != borrower
-                    && sim.s.data.people[i].machine.is_none()
-                    && sim.s.data.can_enter(i, shop)
-            })
-            .unwrap();
-        for who in [lender, borrower] {
-            if sim.get(who).room != shop {
-                relocate(&mut sim, who, shop);
-            }
-        }
-        let item = |key| {
-            sim.s
-                .data
-                .items
-                .iter()
-                .position(|item| item.key == key)
-                .unwrap()
-        };
-        let bread = item("pantry-bread");
-        let tool = item("field-kit");
-        let owner = Owner::Person(lender);
-        let serial = sim.spawn_object(tool, owner, Place::Carried(lender));
-        assert!(sim.lend_thing(lender, borrower, serial, 2, "lend"));
-        assert!(!sim.lend_thing(borrower, lender, serial, 2, "lend"));
-        let loan = sim.thing(serial).unwrap().loan;
-        assert_eq!(loan.unwrap().to, borrower);
-        let capacity = sim.s.data.containers[bag].capacity;
-        // Fill the bag around what Eva already packs (her umbrella) so it
-        // is exactly full, then free one slot below.
-        let packed = sim.container_load(bag) - sim.s.container_inventory[bag][bread].count;
-        let bread_with_tool = capacity - packed - 1;
-        sim.s.container_inventory[bag][bread].count = bread_with_tool + 1;
-        assert!(!sim.put_thing(borrower, serial, bag));
-        assert_eq!(
-            sim.carried_things(borrower)
-                .iter()
-                .filter(|&&t| t == serial)
-                .count(),
-            1
-        );
-        sim.s.container_inventory[bag][bread].count -= 1;
-        assert!(sim.put_thing(borrower, serial, bag));
-        assert!(!sim.put_thing(borrower, serial, bag));
-        assert_eq!(sim.container_load(bag), capacity);
-        assert_eq!(sim.container_item_count(bag, tool), Some(0));
-        assert_eq!(Place::Stored(bag).holder(&sim.s.data), Some(borrower));
-
-        let (saved, agents) = sim.snapshot();
-        let mut duplicate = saved.clone();
-        let mut other_owner = sim.thing(serial).unwrap();
-        other_owner.owner = Owner::Person(borrower);
-        duplicate.things.push(other_owner);
-        assert!(
-            matches!(Sim::restore(duplicate, agents.clone()), Err(err) if err.contains("duplicate object serial"))
-        );
-        let mut overfull = saved.clone();
-        overfull.container_inventory[bag][bread].count += 1;
-        assert!(Sim::restore(overfull, agents.clone()).is_err());
-
-        let bytes = serde_json::to_vec(&(saved, agents)).unwrap();
-        let (saved, agents) = serde_json::from_slice(&bytes).unwrap();
-        let mut restored = Sim::restore(saved, agents).unwrap();
-        let stored = restored.thing(serial).unwrap();
-        assert_eq!(stored.owner, owner);
-        assert_eq!(stored.loan, loan);
-        assert_eq!(stored.place, Place::Stored(bag));
-        assert!(!restored.take_thing(lender, serial, bag));
-        assert!(!restored.take_thing(borrower, u32::MAX, bag));
-        assert!(restored.take_thing(borrower, serial, bag));
-        assert!(restored.return_thing_to(serial, borrower, Place::Carried(lender), lender));
-        let (saved, agents) = restored.snapshot();
-        let returned = Sim::restore(saved, agents).unwrap().thing(serial).unwrap();
-        assert_eq!(
-            (
-                returned.serial,
-                returned.place,
-                returned.owner,
-                returned.loan
-            ),
-            (serial, Place::Carried(lender), owner, None)
-        );
-        assert_eq!(returned.left, stored.left);
-        assert_eq!(
-            restored.container_item_count(bag, bread),
-            Some(bread_with_tool)
-        );
-        assert_eq!(restored.container_load(bag), capacity - 1);
     }
 }

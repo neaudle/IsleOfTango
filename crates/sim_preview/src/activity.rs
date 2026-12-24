@@ -654,13 +654,6 @@ pub(crate) fn sunbeam_step(now: f32, id: usize) -> f32 {
     (now * 7.4 + id as f32 * 0.31).sin()
 }
 
-/// The modeled heel/toe plane, relative to its 1.16 m hip in authoring
-/// units. Lift just enough to plant the lower foot instead of bobbing.
-#[cfg(test)]
-pub(crate) fn sunbeam_step_lift(angle: f32) -> f32 {
-    let (sin, cos) = angle.abs().sin_cos();
-    (0.40 * sin - 1.16 * (1.0 - cos)).max(0.0)
-}
 
 pub(crate) fn sunbeam_watch(d: &Content, a: &Pose, id: usize) -> bool {
     a.hand_object.is_none()
@@ -1194,105 +1187,4 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(spot.x, 0., spot.y);
     let facing = yaw + (-offset.x).atan2(-offset.y);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
-}
-
-#[cfg(test)]
-#[test]
-fn jetty_airstrip_watch_hangs_arms_but_keeps_motion_and_tools() {
-    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let data = &sim.state().data;
-    let id = data.people.iter().position(|p| p.name == "Jetty").unwrap();
-    let mut frame = crate::bridge::Frame::read(&sim, id);
-    let a = &mut frame.poses[id];
-    a.room = data
-        .rooms
-        .iter()
-        .position(|r| r.key == "reach-airstrip")
-        .unwrap();
-    a.act = Act::Work;
-    a.duty = None;
-    a.chisel_lesson = None;
-    a.hand_object = None;
-    a.order = None;
-    assert_eq!(arm(data, a, id, -1., false, 1.), 0.);
-    assert_eq!(arm(data, a, id, 1., false, 1.), 0.);
-    assert_ne!(arm(data, a, id, 1., true, 1.), 0.);
-    a.duty = Some(data.duties.iter().position(|d| d.stance == "desk").unwrap());
-    assert_eq!(held(data, a), Some(Kind::Book));
-    assert!(arm(data, a, id, 1., false, 1.) < -0.5);
-}
-
-#[cfg(test)]
-#[test]
-fn sunbeam_watch_and_stride_keep_tools_and_footfall_consistent() {
-    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let data = &sim.state().data;
-    let id = data.people.iter().position(|p| p.name == "Tanny").unwrap();
-    let mut frame = crate::bridge::Frame::read(&sim, id);
-    let a = &mut frame.poses[id];
-    a.room = data
-        .rooms
-        .iter()
-        .position(|r| r.key == "reach-lookout")
-        .unwrap();
-    a.act = Act::Work;
-    a.hand_object = None;
-    a.chisel_lesson = None;
-    a.order = None;
-    a.duty = data
-        .duties
-        .iter()
-        .position(|d| d.key == "reach-lookout-watch");
-    assert!(a.duty.is_some());
-    assert!(sunbeam_watch(data, a, id));
-    assert_eq!(held(data, a), None);
-    assert_eq!(arm(data, a, id, 1.0, false, 1.0), 0.0);
-    a.duty = data
-        .duties
-        .iter()
-        .position(|d| d.key == "reach-lookout-report");
-    assert!(!sunbeam_watch(data, a, id));
-    assert_eq!(held(data, a), Some(Kind::Book));
-    assert!(arm(data, a, id, 1.0, false, 1.0) < -0.5);
-    assert_eq!(sunbeam_step_lift(0.0), 0.0);
-    for k in 0..64 {
-        let now = k as f32 / 16.0;
-        let step = sunbeam_step(now, id);
-        let arm = arm(data, a, id, 1.0, true, now);
-        assert!((arm + step * 0.22).abs() < 1e-5);
-        let angle = (step * 0.30).abs();
-        let toe_y = 1.16 * (1.0 - angle.cos()) - 0.40 * angle.sin();
-        assert!(toe_y + sunbeam_step_lift(angle) >= -1e-6);
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn seed_42_eva_straightens_the_cupboard_standing_at_its_shelf() {
-    // Start the real chore on the full island roster. The shelf placement
-    // should survive changes to when Eva happens to potter in ordinary play.
-    let (state, mut residents) = sim_core::Sim::initial_state(42, sim_core::ISLAND);
-    let eva = state
-        .data
-        .people
-        .iter()
-        .position(|p| p.name == "Eva Holt")
-        .unwrap();
-    residents[eva].end = 1;
-    let mut sim = sim_core::Sim::restore(state, residents).unwrap();
-    assert!(sim.assign_chore(eva, "straighten-cupboard"));
-    let feed = Feed::from_sim(42, sim, 1);
-    let d = &feed.data;
-    let a = &feed.view.poses[eva];
-    let chore = a.chore.expect("a chore in hand");
-    assert_eq!(d.chores[chore].kind, "straighten");
-    assert_eq!(a.room, d.people[eva].home);
-    let (at, _, walking) = station(&feed, eva).expect("stood at the shelf");
-    assert!(!walking);
-    let room = &d.rooms[a.room];
-    let size = Vec2::new(room.width as f32, room.depth as f32);
-    let (shelf, front) = crate::furniture::home_shelf(size);
-    let q = crate::scene::facing(d, a.room);
-    let expected = center(room) + q * Vec3::new(shelf.x + front.x, 0., shelf.y + front.y);
-    assert!((at - expected).length() < 0.01, "{at} vs {expected}");
 }

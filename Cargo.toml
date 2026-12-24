@@ -4,13 +4,11 @@ members=["crates/*"]
 # `.claude` folder there, which would stop every cargo command in the worktree.
 exclude=["crates/.claude"]
 # Plain `cargo build/test/check` skips the graphical crates (bevy, egui). Name them with `-p`
-# or `--workspace`; see docs/BUILD.md and scripts/verify.ps1.
+# or `--workspace`.
 default-members=["crates/sim_core","crates/sim_cli","crates/sim_doctor","crates/preview_story"]
 resolver="3"
 [profile.dev]
 debug=0
-# Simulation tests step whole worlds; unoptimized they ran 6-8x slower (106 s vs 16 s for the
-# sim_core suite) while an incremental sim_core rebuild stayed under 2 s.
 opt-level=1
 [profile.release]
 opt-level=2

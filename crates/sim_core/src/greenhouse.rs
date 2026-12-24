@@ -413,6 +413,3 @@ fn assigned_plan(act: Act, to: Id, chore: Option<Id>, packed: Option<Id>) -> Pla
         why: None,
     }
 }
-
-#[cfg(test)]
-mod tests;

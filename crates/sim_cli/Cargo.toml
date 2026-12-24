@@ -7,6 +7,3 @@ sim_core={path="../sim_core"}
 serde_json={version="1",features=["float_roundtrip"]}
 rayon="1"
 rusqlite={version="0.38",features=["bundled"]}
-
-[dev-dependencies]
-bevy_input={version="0.18.1",default-features=false,features=["keyboard","std"]}

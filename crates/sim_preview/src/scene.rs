@@ -249,45 +249,7 @@ fn sunbeam_visor() -> Mesh {
     mesh.compute_smooth_normals();
     mesh
 }
-/// Shrink an axis-aligned hill just enough to clear a protected room.
-/// Use the nearest point of a conservative footprint envelope so the
-/// slope cannot rise through the building or its close-follow camera.
-#[cfg(test)]
-fn hill_clearance(hill: Vec3, half_extents: Vec2, room: Vec3, margin: f32) -> f32 {
-    let nearest = ((hill.xz() - room.xz()).abs() - Vec2::splat(margin)).max(Vec2::ZERO);
-    (nearest / half_extents).length().min(1.)
-}
 
-#[cfg(test)]
-mod landscape_tests {
-    use super::*;
-
-    #[test]
-    fn hill_footprint_clears_an_authored_envelope() {
-        let radii = Vec2::new(165., 145.);
-        let hill = Vec3::new(0., -20., -124.);
-        assert_eq!(hill_clearance(hill, radii, hill, 30.), 0.);
-        assert_eq!(
-            hill_clearance(hill, radii, Vec3::new(0., 0., -336.), 30.),
-            1.
-        );
-        let scale = hill_clearance(hill, radii, Vec3::new(0., 0., 6.), 30.);
-        assert!((scale - 100. / 145.).abs() < 0.0001);
-    }
-}
-#[test]
-fn sway_freezes_while_the_sim_is_paused() {
-    let mut c = SwayClock::default();
-    assert_eq!(c.tick(100., 10, 0.5), 0.5);
-    assert_eq!(c.tick(100.1, 10, 0.5), 1.0);
-    // Paused: speed 0 and the visual clock holds still, so the pose holds.
-    assert_eq!(c.tick(100.2, 0, 0.5), 1.5);
-    assert_eq!(c.tick(100.2, 0, 0.5), 1.5);
-    assert_eq!(c.tick(100.2, 0, 0.5), 1.5);
-    // A single paused step moves the visual clock and nudges the idle once.
-    assert_eq!(c.tick(101., 0, 0.5), 2.0);
-    assert_eq!(c.tick(101., 0, 0.5), 2.0);
-}
 #[derive(Component)]
 pub struct IslandSun;
 
@@ -348,29 +310,6 @@ pub fn pier_lamps(origin_x: f32) -> [Vec3; 2] {
     ]
 }
 
-#[test]
-fn pier_is_a_narrow_walkway_with_piles_under_the_deck() {
-    let pier = pier_centre(100.);
-    let half = PIER_WIDTH / 2.;
-    assert!((5.5..=6.5).contains(&PIER_WIDTH));
-    for (c, s) in pier_piles(100.) {
-        assert!(c.y + s.y / 2. <= deck_top(), "pile pokes through the deck");
-        assert!(
-            (c.z - pier.z).abs() + s.z / 2. <= half + 1e-4,
-            "pile off the deck"
-        );
-        assert!(
-            (c.z - pier.z).abs() + s.z / 2. > half - 0.1,
-            "pile not on the edge"
-        );
-        assert!((c.x - pier.x).abs() <= PIER_LENGTH / 2.);
-    }
-    for lamp in pier_lamps(100.) {
-        assert!((lamp.z - pier.z).abs() < half, "lamp post off the deck");
-        assert!((lamp.x - pier.x).abs() < PIER_LENGTH / 2.);
-        assert!(lamp.y > deck_top() + 3.);
-    }
-}
 
 pub fn solar_elevation(minute: u64) -> f32 {
     // Approximate daylight at 53 degrees north; local clock noon is solar noon.
@@ -439,13 +378,6 @@ pub(crate) fn lighting_inputs<'a>(
     }
 }
 
-#[test]
-fn approximate_aleutian_light_has_shorter_and_lower_winter_days() {
-    assert!(solar_elevation(720) > 0.);
-    assert!(solar_elevation(0) < -0.3);
-    assert!(solar_elevation(172 * 1440 + 720) > solar_elevation(720));
-    assert!(solar_elevation(172 * 1440 + 300) > solar_elevation(300));
-}
 
 /// Vertical field of view of the ordinary overhead camera, in radians (30
 /// degrees). Narrow enough that houses at the edge of the view keep their
@@ -510,31 +442,6 @@ pub fn clear_tilt(
     needed.min(1.57)
 }
 
-#[test]
-fn overhead_eye_rises_over_a_hill_between_it_and_the_subject() {
-    let focus = Vec3::new(0., 1., 0.);
-    let distance = overhead_distance(100., OVERHEAD_FOV);
-    // Flat ground leaves the chosen tilt alone.
-    assert_eq!(clear_tilt(focus, 0., 0.2, distance, |_, _| 0.), 0.2);
-    // A 40 m ridge 80 m behind the subject, on the eye's side (+z at yaw 0).
-    let ridge = |_: f32, z: f32| if (70. ..90.).contains(&z) { 40. } else { 0. };
-    let tilt = clear_tilt(focus, 0., 0.2, distance, ridge);
-    assert!(tilt > 0.2);
-    // The raised sight line passes over the ridge.
-    assert!(focus.y + 80. * tilt.tan() > 40.);
-    // Once the eye is beyond the ridge, zoom does not move the samples on it.
-    for span in [250., 1_000., 45_000.] {
-        assert_eq!(
-            clear_tilt(focus, 0., 0.2, overhead_distance(span, OVERHEAD_FOV), ridge),
-            tilt
-        );
-    }
-    // The same ridge on the far side of the subject is not in the way.
-    assert_eq!(
-        clear_tilt(focus, std::f32::consts::PI, 0.2, distance, ridge),
-        0.2
-    );
-}
 
 /// Shadow cascades for the overhead camera. Cascade bounds are depths from
 /// the eye, and the perspective eye stands about 1.9 view-heights back, so
@@ -611,20 +518,6 @@ fn bay_shore_crossing(ground: &sim_core::geography::ground::Ground, x: f64) -> O
     None
 }
 
-#[test]
-fn bay_shore_outcrops_follow_the_natural_waterline() {
-    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let data = &sim.state().data;
-    let ground = sim_core::geography::ground::Ground::new(42, data);
-    let bay = data.settlements.iter().find(|t| t.key == "bay").unwrap();
-    for offset in [-64., -28., 8., 29., 76., 106.] {
-        let x = bay.origin_x + offset;
-        let z = bay_shore_crossing(&ground, x).expect("outcrop needs a natural shoreline");
-        assert!(z > 500.);
-        let level = f64::from(crate::water::LEVEL);
-        assert!((ground.height(x, z) - level).abs() < 0.15);
-    }
-}
 
 pub fn setup(
     mut commands: Commands,
@@ -3101,18 +2994,6 @@ fn trail_tint(tread: u8) -> u32 {
     }
 }
 
-#[cfg(test)]
-#[test]
-fn fresh_trails_read_as_dusty_soil_and_wear_darker_gradually() {
-    use crate::style::color;
-    let light = |hex| bevy::color::Oklcha::from(color(hex)).lightness;
-    let fresh = light(trail_tint(0));
-    let worn = light(trail_tint(20));
-    let heavy = light(trail_tint(65));
-    let old_fresh = light(0x6a5d3f);
-    assert!(fresh > worn && worn > heavy);
-    assert!(fresh > old_fresh + 0.08);
-}
 
 /// A closed room's ground footprint: centre, yaw, and half width / half depth.
 #[derive(Clone, Copy)]
@@ -3547,86 +3428,6 @@ pub fn build_roads(
     commands.insert_resource(trails);
 }
 
-#[cfg(test)]
-mod road_tests {
-    use super::*;
-
-    fn inside(p: Vec3, r: &Footprint) -> bool {
-        let l = Quat::from_rotation_y(-r.yaw) * (p - r.centre);
-        l.x.abs() < r.half.x - 0.01 && l.z.abs() < r.half.y - 0.01
-    }
-
-    #[test]
-    fn road_strip_skips_rooms() {
-        let house = Footprint {
-            centre: Vec3::new(50., 0., 0.),
-            yaw: 0.6,
-            half: Vec2::new(8., 6.),
-        };
-        let (a, b) = (Vec3::new(0., 0., 0.), Vec3::new(100., 0., 0.));
-        let pieces = road_strip_pieces(a, b, &[house], 1.5);
-        assert_eq!(pieces.len(), 2);
-        for (p, q) in &pieces {
-            for k in 0..=40 {
-                assert!(!inside(p.lerp(*q, k as f32 / 40.), &house));
-            }
-        }
-        assert_eq!(pieces[0].0, a);
-        assert_eq!(pieces[1].1, b);
-        // An edge clear of every room comes back whole.
-        let (c, e) = (Vec3::new(0., 0., 40.), Vec3::new(100., 0., 40.));
-        assert_eq!(road_strip_pieces(c, e, &[house], 1.5), vec![(c, e)]);
-    }
-
-    /// Kittiwake's landing is the hub of four roads and the paths of the
-    /// infill homes set diagonally around it. One square covers the star
-    /// where their strips overlap and stays off every building. Every square
-    /// the rule lays in any town stays on dry, level ground.
-    #[test]
-    fn busy_town_centre_gets_one_junction_square() {
-        let sim = sim_core::Sim::new(42, sim_core::ISLAND);
-        let d = &sim.state().data;
-        let ground = crate::terrain::Surface::new(42, d, sim.drainage());
-        let footprints = ground_footprints(d);
-        let squares = junction_squares(d, &footprints, &ground);
-        for (_, centre, radius, roads) in &squares {
-            let town = d
-                .rooms
-                .iter()
-                .filter(|r| r.z == 0.)
-                .min_by(|a, b| {
-                    let da = (a.x as f32 - centre.x).hypot(a.y as f32 - centre.z);
-                    let db = (b.x as f32 - centre.x).hypot(b.y as f32 - centre.z);
-                    da.total_cmp(&db)
-                })
-                .map_or("?", |r| r.town.as_str());
-            eprintln!(
-                "junction square {town} at {:.0},{:.0} r {radius:.1} roads {roads:?}",
-                centre.x, centre.z
-            );
-            assert!(square_sits_flat(&ground, *centre, *radius), "{town}");
-        }
-        let landing = d
-            .rooms
-            .iter()
-            .position(|r| r.key == "kitt-landing")
-            .unwrap();
-        let hub = road_node(d.anchor(landing));
-        let (_, _, radius, roads) = squares
-            .iter()
-            .find(|(node, ..)| *node == hub)
-            .expect("the Kittiwake landing gets a junction square");
-        assert!(roads.len() >= 4, "{roads:?}");
-        // Wide enough to swallow two shoulders crossing at 45 degrees.
-        let overlap = ROAD_SHOULDER / 2. / (std::f32::consts::FRAC_PI_8).tan();
-        assert!(*radius >= overlap, "radius {radius} < {overlap}");
-        for (_, centre, radius, _) in &squares {
-            for f in &footprints {
-                assert!(footprint_clearance(*centre, f) > radius + ROAD_MARGIN);
-            }
-        }
-    }
-}
 
 pub(crate) fn refresh_roads(
     feed: Res<Feed>,

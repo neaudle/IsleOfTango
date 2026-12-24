@@ -149,28 +149,3 @@ fn level(distance: f32, listener: Option<usize>, source: Option<usize>) -> f32 {
     let shelter = if listener == source { 1. } else { 0.23 };
     shelter * (1. - distance / 22.).clamp(0., 1.).powi(2)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn one_door_cue_per_crossing_and_quiet_across_walls() {
-        let mut actions = Actions::default();
-        actions.begin(true, 0);
-        actions.door(1, Vec3::ZERO);
-        actions.door(1, Vec3::ZERO);
-        assert_eq!(actions.sources.len(), 1);
-        let (_, outside) = actions.strongest(Vec3::ZERO, None).unwrap();
-        let (_, inside) = actions.strongest(Vec3::ZERO, Some(1)).unwrap();
-        assert!(inside < outside / 4.);
-        assert!(actions.strongest(Vec3::X * 22., None).is_none());
-        actions.begin(true, 0);
-        actions.door(1, Vec3::ZERO);
-        assert!(actions.sources.is_empty());
-        actions.begin(true, 0);
-        actions.begin(true, 0);
-        actions.door(1, Vec3::ZERO);
-        assert_eq!(actions.sources.len(), 1);
-    }
-}

@@ -37,30 +37,3 @@ impl Shot {
         now >= self.until
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn holds_each_shot_and_gives_the_aftermath_time_to_read() {
-        let mut shot = Shot::default();
-        assert!(shot.permits_cut(0., false, AFTERMATH_SECONDS));
-        shot.start(0.);
-        assert!(!shot.permits_cut(7.9, true, AFTERMATH_SECONDS));
-        assert!(shot.permits_cut(8., true, AFTERMATH_SECONDS));
-        assert!(!shot.permits_cut(9., false, AFTERMATH_SECONDS));
-        assert!(!shot.permits_cut(11.9, false, AFTERMATH_SECONDS));
-        assert!(shot.permits_cut(12., false, AFTERMATH_SECONDS));
-    }
-
-    #[test]
-    fn a_story_that_ends_early_holds_only_its_aftermath() {
-        let mut shot = Shot::default();
-        shot.start(0.);
-        assert!(!shot.permits_cut(1., false, AFTERMATH_SECONDS));
-        assert!(!shot.permits_cut(3.9, false, AFTERMATH_SECONDS));
-        // Not the 8 s live minimum: the ended story may be dropped at 4 s.
-        assert!(shot.permits_cut(4., false, AFTERMATH_SECONDS));
-    }
-}

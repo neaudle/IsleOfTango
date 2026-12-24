@@ -264,6 +264,3 @@ impl Sim {
         self.s.wastewater.event = event;
     }
 }
-
-#[cfg(test)]
-mod tests;

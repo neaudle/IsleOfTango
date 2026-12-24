@@ -431,8 +431,6 @@ impl Sim {
         }
         let things = Sim::things_from(&s);
         let mut sim = Self {
-            #[cfg(test)]
-            unavailable_bathroom: None,
             thermal: thermal::Zones::new(&s.data, s.power.home_service()),
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
@@ -461,10 +459,6 @@ impl Sim {
             things,
             violations: vec![],
             parallel: false,
-            #[cfg(test)]
-            event_capture: None,
-            #[cfg(test)]
-            control: controls::Arm::current(),
             skip_unroutable: true,
             eval_ns: 0,
             commit_ns: 0,

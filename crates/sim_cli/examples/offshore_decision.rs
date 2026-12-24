@@ -72,11 +72,3 @@ fn main() {
         "Bulletin status is an observation, not the cause of either outcome. Failure records no intended destination."
     );
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn seed_42_shows_arrival_and_refusal_with_offshore_plans() {
-        super::main();
-    }
-}

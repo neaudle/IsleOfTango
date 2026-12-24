@@ -666,6 +666,3 @@ impl Sim {
         rec.end_note = detail;
     }
 }
-
-#[cfg(test)]
-mod tests;

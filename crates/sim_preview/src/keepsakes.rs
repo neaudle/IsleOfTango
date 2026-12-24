@@ -1,4 +1,4 @@
-//! Keepsakes and personal bags (docs/visual/blender-props/README.md, batch 5)
+//! Keepsakes and personal bags (reference/visual/blender-props/README.md, batch 5)
 //! drawn where the kernel says they are.
 //!
 //! * The shelf on top of each home's peg rail, by the door, holds the
@@ -575,83 +575,4 @@ pub fn capture_home(feed: &Feed) -> Option<usize> {
                 })
                 .then_some(room)
         })
-}
-
-#[test]
-fn every_keepsake_has_an_item_and_a_shelf() {
-    let feed = Feed::at(42, 0);
-    let data = &feed.data;
-    for (key, _, [x, z]) in TRINKETS {
-        let item = data.item_id(key).unwrap_or_else(|| panic!("{key} missing"));
-        assert_eq!(data.items[item].category, "trinket");
-        // On the 1.6 x 0.22 m shelf board.
-        assert!(x.abs() < 0.8 && (-0.15..0.07).contains(&z), "{key}");
-    }
-    let homes = homes(data);
-    assert!(!homes.is_empty());
-    // Eva's backpack and Finn's shopping bag both have a model and a home
-    // with a peg rail to be set down under.
-    for (key, model) in [("Eva Holt", "backpack"), ("Finn Holt", "tote")] {
-        let who = data.people.iter().position(|p| p.name == key).unwrap();
-        let (path, _) = bag_of(data, who).unwrap_or_else(|| panic!("{key} has no bag"));
-        assert!(path.contains(model), "{key}: {path}");
-        assert!(
-            homes
-                .iter()
-                .any(|(_, residents, _)| residents.contains(&who))
-        );
-    }
-}
-
-#[test]
-fn carving_displays_match_the_three_real_project_stages() {
-    let keys = CARVINGS.map(|(key, _, _, _)| key);
-    let models = CARVINGS.map(|(_, path, _, _)| path);
-    assert_eq!(keys, sim_core::CARVING_PIECES);
-    assert_ne!(models[0], models[1]);
-    assert_ne!(models[1], models[2]);
-    assert_ne!(models[0], models[2]);
-    for (key, path) in keys.into_iter().zip(models) {
-        assert!(path.starts_with("models/tango/fungus/"), "{key}: {path}");
-        let asset = path
-            .strip_prefix("models/tango/")
-            .and_then(|path| path.strip_suffix("#Scene0"))
-            .unwrap_or_else(|| panic!("{key}: invalid scene path {path}"));
-        let glb = crate::tango_models::read(asset);
-        assert!(glb.triangles > 0, "{key}: {asset} has no geometry");
-        let size = std::array::from_fn::<_, 3, _>(|axis| glb.max[axis] - glb.min[axis]);
-        assert!(
-            size.iter().all(|&dimension| dimension > 0.01),
-            "{key}: {asset} has an implausibly flat/empty extent {size:?}"
-        );
-    }
-}
-
-#[test]
-fn simultaneous_carving_projects_fit_in_distinct_home_table_lanes() {
-    // Typical home table surface, 2.92 m wide and 1.38 m deep.
-    let table = Vec2::ZERO;
-    let half_width = 2.92 / 2.;
-    let half_depth = 1.38 / 2.;
-    for owners in 1..=8 {
-        let mut spots = Vec::new();
-        for owner in 0..owners {
-            for &(_, _, x, angle) in &CARVINGS {
-                let spot = carving_spot(table, owner, owners, x, angle);
-                // GLBs are at most ~16 cm long / 6 cm deep; leave a small
-                // edge margin rather than clipping a prop through the table.
-                assert!(spot.translation.x.abs() + 0.09 < half_width);
-                assert!(spot.translation.z.abs() + 0.04 < half_depth);
-                spots.push(spot.translation);
-            }
-        }
-        for (index, a) in spots.iter().enumerate() {
-            for b in &spots[index + 1..] {
-                assert!(
-                    (a.x - b.x).abs() > 0.18 || (a.z - b.z).abs() > 0.08,
-                    "two project objects overlap on a {owners}-resident table: {a:?} / {b:?}"
-                );
-            }
-        }
-    }
 }

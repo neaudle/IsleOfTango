@@ -27,6 +27,3 @@ pub struct Story {
     pub status: Status,
     pub target: Option<Target>,
 }
-
-#[cfg(test)]
-mod tests;

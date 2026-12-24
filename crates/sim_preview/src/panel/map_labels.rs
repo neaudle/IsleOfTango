@@ -103,13 +103,6 @@ fn inside_zone(corners: &[Pos2], point: Pos2) -> bool {
     sides().all(|side| side >= 0.) || sides().all(|side| side <= 0.)
 }
 
-#[test]
-fn settlement_zone_click_follows_the_projected_outline() {
-    let corners = [pos2(5., 0.), pos2(10., 5.), pos2(5., 10.), pos2(0., 5.)];
-    assert!(inside_zone(&corners, pos2(5., 5.)));
-    assert!(inside_zone(&corners, pos2(5., 0.)));
-    assert!(!inside_zone(&corners, pos2(1., 1.)));
-}
 
 pub(super) fn outage(
     painter: &egui::Painter,

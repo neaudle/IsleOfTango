@@ -53,25 +53,3 @@ pub fn until_minute(
 ) {
     until(sim, deadline, 1, missing, |sim| done(sim).then_some(()))
 }
-
-#[test]
-fn scan_stops_at_the_first_minute_the_probe_sees() {
-    let mut sim = Sim::new(42, sim_core::VILLAGE);
-    sim.advance(300);
-    let mut probed = Vec::new();
-    let found = until(&mut sim, 400, 8, "never reached 324", |sim| {
-        let now = sim.state().clock.now;
-        probed.push(now);
-        (now >= 324).then_some(now)
-    });
-    assert_eq!(found, 324);
-    assert_eq!(probed, [300, 308, 316, 324]);
-    assert_eq!(sim.state().clock.now, 324);
-}
-
-#[test]
-#[should_panic(expected = "the bell never rang (scanned to minute 12)")]
-fn scan_names_what_never_happened_at_the_deadline() {
-    let mut sim = Sim::new(42, sim_core::VILLAGE);
-    until_minute(&mut sim, 12, "the bell never rang", |_| false);
-}

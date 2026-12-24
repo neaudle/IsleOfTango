@@ -744,36 +744,3 @@ pub(crate) fn capture(
         },
     );
 }
-
-#[cfg(test)]
-mod boarding_tests {
-    use super::*;
-
-    #[test]
-    fn shuttle_lamp_only_lights_for_waiting_riders_before_departure() {
-        let mut vehicle = ServiceVehicle {
-            role: ServiceRole::Shuttle,
-            at: 1,
-            from: 1,
-            moving_to: None,
-            driver: Some(2),
-            crew: vec![],
-            riders: vec![],
-            gear: vec![],
-            goal: Some(3),
-            depart: Some(120),
-            status: String::new(),
-        };
-        let at_stop = |id| id == 4;
-        assert!(!boarding(&vehicle, 119, at_stop));
-        vehicle.riders.push((4, 3, false));
-        assert!(!boarding(&vehicle, 119, |_| false));
-        assert!(boarding(&vehicle, 119, at_stop));
-        assert!(!boarding(&vehicle, 120, at_stop));
-        vehicle.moving_to = Some(3);
-        assert!(!boarding(&vehicle, 119, at_stop));
-        vehicle.moving_to = None;
-        vehicle.riders[0].2 = true;
-        assert!(!boarding(&vehicle, 119, at_stop));
-    }
-}

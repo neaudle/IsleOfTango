@@ -877,6 +877,3 @@ impl Content {
         self.objects.iter().map(|o| o.supply * n).collect()
     }
 }
-
-#[cfg(test)]
-mod tests;

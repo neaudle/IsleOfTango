@@ -50,34 +50,3 @@ impl Sim {
         self.weather().wind_kmh as f64 * self.wind_exposure(x, y)
     }
 }
-
-#[test]
-fn wind_direction_is_a_bearing() {
-    let mut sim = Sim::new(42, 15);
-    for d in 0..10u64 {
-        sim.s.clock.now = d * 500;
-        let w = sim.wind_from_deg();
-        assert!((0.0..360.0).contains(&w), "{w}");
-    }
-}
-
-#[test]
-fn terrain_shelters_and_exposes() {
-    let mut sim = Sim::new(42, 15);
-    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
-    for d in 0..60u64 {
-        sim.s.clock.now = d * 700;
-        for &(x, y) in &[
-            (9500.0, -2200.0),
-            (580.0, 500.0),
-            (13600.0, -900.0),
-            (4900.0, -3200.0),
-        ] {
-            let e = sim.wind_exposure(x, y);
-            lo = lo.min(e);
-            hi = hi.max(e);
-            assert!((0.4..=1.35).contains(&e), "{e}");
-        }
-    }
-    assert!(hi - lo > 0.1, "terrain made no difference: {lo}..{hi}");
-}

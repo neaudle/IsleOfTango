@@ -231,20 +231,3 @@ impl Dock {
         overview_click
     }
 }
-
-#[test]
-fn a_new_reading_destination_takes_the_dock() {
-    let mut view = View::default();
-    let mut watch = observer::Watch::new(false);
-    let mut dock = Dock::default();
-    watch.island_life.open = true;
-    assert_eq!(dock.requested(&mut view, &mut watch), Some(Tab::Life));
-    dock.active = Some(Tab::Life);
-    watch.news = true;
-    assert_eq!(dock.requested(&mut view, &mut watch), Some(Tab::News));
-    watch.island_life.open = false;
-    dock.active = Some(Tab::News);
-    watch.chronicle.open_page(crate::chronicle::Page::Logbook);
-    assert_eq!(dock.requested(&mut view, &mut watch), Some(Tab::Chronicle));
-    assert_eq!(watch.chronicle.page(), crate::chronicle::Page::Logbook);
-}

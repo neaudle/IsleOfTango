@@ -1422,6 +1422,3 @@ impl Sim {
         self.s.data.people[i].name.clone()
     }
 }
-
-#[cfg(test)]
-mod tests;

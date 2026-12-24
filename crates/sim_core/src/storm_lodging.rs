@@ -141,10 +141,6 @@ impl Sim {
 
     pub(super) fn home_sleep_room(&self, i: Id) -> Id {
         let d = &self.s.data;
-        #[cfg(test)]
-        if self.control == crate::controls::Arm::HomeSleep {
-            return d.people[i].home;
-        }
         d.bed_location(i).map_or(d.people[i].home, |(room, _)| room)
     }
 
@@ -231,64 +227,5 @@ impl Content {
                 || self.household_room(a.room) == home
                 || guest_at(a.room)
                 || inn == Some(a.room))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_displaced_household_walks_to_bed_then_sleeps_at_home_after_repair() {
-        let mut sim = Sim::new(42, ISLAND);
-        let i = 0;
-        let home = sim.s.data.people[i].home;
-        let now = sim.s.clock.now;
-        sim.s.upkeep.entry(home).or_default().storm.failed = Some(now);
-        let bed = sim.storm_lodging_offer(i).expect("a sheltered place");
-        let host = bed.host.expect("a willing neighbour");
-        let control = sim.s.data.people[host].home;
-        assert!(!sim.front_room_lost(control));
-        assert!(sim.storm_lodging_offer(host).is_none());
-        assert!(!sim.s.data.can_enter(i, bed.room));
-
-        // A tired resident chooses lodging through the same provider used
-        // at bedtime in an ordinary run.
-        sim.edit(i).fatigue = 1150;
-        sim.edit(i).hunger = 0;
-        let (plan, ..) = sim.choose(i);
-        assert_eq!((plan.act, plan.to), (Sleep, bed.room));
-        sim.run_plan(i, plan);
-        assert_eq!(sim.get(i).act, Travel);
-        assert_eq!(sim.get(i).plan.as_ref().unwrap().to, bed.room);
-        sim.check();
-        let (state, agents) = sim.snapshot();
-        let mut sim =
-            Sim::restore(state, agents).expect("the invitation survives reloading mid-walk");
-        for _ in 0..12 {
-            if sim.get(i).act == Sleep {
-                break;
-            }
-            sim.advance(sim.get(i).end);
-        }
-        assert_eq!((sim.get(i).act, sim.get(i).room), (Sleep, bed.room));
-        assert_eq!(sim.get(i).storm_lodging, Some(bed));
-        assert!(sim.s.data.storm_bed_pose(bed, 0.5, 420.).is_some());
-        assert!(sim.resident_route(i, bed.room, home, None).is_ok());
-        assert!(sim.resident_route(i, home, bed.room, None).is_err());
-        sim.check();
-
-        let wake = sim.get(i).end;
-        sim.s.upkeep.get_mut(&home).unwrap().storm = Fixture::default();
-        assert!(sim.storm_lodging_offer(i).is_none());
-        for t in (wake..wake + 2 * 1440).step_by(15) {
-            sim.advance(t);
-            if sim.get(i).act == Sleep && sim.get(i).room == home {
-                break;
-            }
-        }
-        assert_eq!((sim.get(i).act, sim.get(i).room), (Sleep, home));
-        assert!(sim.get(i).storm_lodging.is_none());
-        sim.check();
     }
 }

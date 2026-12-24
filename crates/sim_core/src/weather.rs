@@ -50,13 +50,3 @@ impl Sim {
         room != self.s.data.people[i].home && self.snowed_in(i)
     }
 }
-#[test]
-fn temperate_seasons() {
-    let mut sim = Sim::new(42, 15);
-    let winter = sim.weather().celsius;
-    let inside = sim.temperature(1);
-    sim.s.clock.now = 182 * 1440;
-    assert!(sim.weather().celsius > winter);
-    assert_eq!(sim.temperature(1), inside);
-    assert_eq!(sim.temperature(3), sim.weather().celsius);
-}

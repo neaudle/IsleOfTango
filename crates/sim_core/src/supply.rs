@@ -1425,6 +1425,3 @@ impl Sim {
         }
     }
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

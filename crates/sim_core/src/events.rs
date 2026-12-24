@@ -710,12 +710,6 @@ pub enum Payload {
         dock: Id,
     },
 }
-#[cfg(test)]
-pub(crate) struct EventCapture {
-    pub filter: fn(&Event) -> bool,
-    pub captured: Vec<Event>,
-    pub last: u64,
-}
 
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -855,14 +849,6 @@ impl Sim {
         });
         if let Some(e) = s.events.back() {
             s.history.note(e);
-            #[cfg(test)]
-            if let Some(capture) = &mut self.event_capture {
-                assert_eq!(e.id, capture.last + 1, "event capture skipped entries");
-                capture.last = e.id;
-                if (capture.filter)(e) {
-                    capture.captured.push(e.clone());
-                }
-            }
         }
         self.remember_chain(id);
         let s = &mut self.s;

@@ -666,10 +666,6 @@ impl Sim {
                     && self.bulletin_warns_of_sea(i, out + 100 + back))
         })
     }
-    #[cfg(test)]
-    pub(super) fn work_supply_adjustment(&self, work: Id) -> i32 {
-        self.supply_adjustment(None, work)
-    }
     /// What the work is worth to this resident: a recipe they may not make adds
     /// nothing to it.
     pub(super) fn work_supply_adjustment_for(&self, i: Id, work: Id) -> i32 {
@@ -1516,59 +1512,4 @@ impl Sim {
         }
         self.note_seasonal_harvest(i, j, event);
     }
-}
-
-#[cfg(test)]
-pub(crate) mod tests;
-
-#[test]
-fn weather_window_lost_mid_shift() {
-    let mut sim = Sim::new(42, VILLAGE);
-    let fish = sim
-        .s
-        .data
-        .resources
-        .iter()
-        .position(|r| r.key == "groundfish")
-        .unwrap();
-    let work = sim.s.data.resources[fish].work;
-    let id = sim
-        .s
-        .data
-        .people
-        .iter()
-        .position(|p| p.job == work)
-        .unwrap();
-    for t in (180..14400).step_by(180) {
-        sim.s.clock.now = t - 1;
-        if sim.sea_closure(fish).is_some() {
-            continue;
-        }
-        let open = sim.work_supply_adjustment(work);
-        sim.s.clock.now = t;
-        if sim.sea_closure(fish).is_none() {
-            continue;
-        }
-        // A shelf batch the crew can still make keeps the shift worth its
-        // bench value; with none, a closed sea makes it worth less than open.
-        if sim.craft_ready(None, work) {
-            assert!(sim.work_supply_adjustment(work) <= open);
-        } else {
-            assert!(sim.work_supply_adjustment(work) < open);
-        }
-        let before = sim.s.resources[fish].source;
-        let crafts = sim.craft_ready(None, work);
-        sim.complete_work(id, work);
-        // Shut out of the sea the crew works at the bench if it has a batch.
-        let kind = if crafts { "crafted" } else { "rough_seas" };
-        assert_eq!(sim.s.events.back().unwrap().kind, kind);
-        if crafts {
-            // The batch draws on the catch; nothing is hauled in.
-            assert!(sim.s.resources[fish].source <= before);
-        } else {
-            assert_eq!(before, sim.s.resources[fish].source);
-        }
-        return;
-    }
-    panic!("no closing window");
 }

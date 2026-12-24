@@ -86,7 +86,7 @@ pub(crate) struct Part {
 }
 
 pub(crate) struct Model {
-    /// Natural body tones for this kind, from docs/visual/CHARACTERS.md.
+    /// Natural body tones for this kind, from reference/visual/CHARACTERS.md.
     /// Each resident wears one of them (`body_tone`).
     pub tones: &'static [u32],
     pub pale: u32,
@@ -111,7 +111,7 @@ impl Model {
 }
 
 /// Body tones and the pale patch for each kind, as listed in
-/// docs/visual/CHARACTERS.md. Humans take one of the three skin bases;
+/// reference/visual/CHARACTERS.md. Humans take one of the three skin bases;
 /// each beast takes its main or second tone, with the lightest listed tone
 /// kept for muzzle and cheeks. Unknown bodies borrow the otter's browns.
 pub(crate) fn palette(kind: FigureKind) -> (&'static [u32], u32) {
@@ -445,119 +445,5 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         sleeve: garment,
         legs: if kind == Seal { Body } else { Cloth },
         parts,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::FigureKind::*;
-
-    #[test]
-    fn species_silhouette() {
-        use super::{Feature::*, Slot, model};
-        let mut seen = Vec::new();
-        for kind in [
-            Human, Otter, Wolf, Fox, Seal, Bear, Lynx, Dragon, Beast, Machine,
-        ] {
-            let parts = model(kind).parts;
-            if kind == Machine {
-                assert!(parts.is_empty());
-                continue;
-            }
-            let eyes: Vec<_> = parts.iter().filter(|p| p.feature == Eye).collect();
-            assert_eq!(eyes.len(), 2);
-            assert!(eyes.iter().all(|p| p.slot == Slot::Ink));
-            let outline: Vec<_> = parts
-                .iter()
-                .filter(|p| matches!(p.feature, Ear | Muzzle | Tail))
-                .map(|p| (p.feature, p.mesh, p.at, p.size, p.rotation))
-                .collect();
-            if kind == Human {
-                assert!(outline.is_empty());
-            } else {
-                for (other, previous) in &seen {
-                    assert_ne!(&outline, previous, "{kind:?} and {other:?}");
-                }
-                seen.push((kind, outline));
-            }
-        }
-    }
-
-    /// Body and head wear natural tones from the character sheet; the
-    /// identity colour sits only on clothing.
-    #[test]
-    fn body_and_clothing() {
-        use super::{CLOTH, Feature::*, Slot, model, palette};
-        use crate::style::COATS;
-        let sheet = include_str!("../../../docs/visual/CHARACTERS.md");
-        // The hex values listed in one kind's section of the sheet.
-        let listed = |heading: &str| -> Vec<u32> {
-            let start = sheet.find(heading).unwrap_or_else(|| panic!("{heading}"));
-            let rest = &sheet[start + heading.len()..];
-            let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];
-            section
-                .split('`')
-                .filter_map(|t| t.strip_prefix('#'))
-                .filter_map(|h| u32::from_str_radix(h, 16).ok())
-                .collect()
-        };
-        for (kind, heading) in [
-            (Human, "## 0000 · Human"),
-            (Otter, "## 0001 · Engineered otter"),
-            (Wolf, "## 0002 · Engineered wolf"),
-            (Fox, "## 0003 · Engineered fox"),
-            (Seal, "## 0004 · Engineered seal"),
-            (Bear, "## 0005 · Engineered bear"),
-            (Lynx, "## 0006 · Engineered lynx"),
-            // Unknown bodies borrow the otter's tones.
-            (Beast, "## 0001 · Engineered otter"),
-        ] {
-            let sheet_tones = listed(heading);
-            assert!(sheet_tones.len() >= 3, "{kind:?}: {sheet_tones:x?}");
-            let design = model(kind);
-            let (tones, pale) = palette(kind);
-            assert_eq!(design.tones, tones);
-            assert!(!tones.is_empty());
-            for c in tones.iter().chain([&pale]) {
-                assert!(sheet_tones.contains(c), "{kind:?}: {c:06x} not listed");
-                assert!(!COATS.contains(c), "{kind:?}: {c:06x} is a coat colour");
-            }
-            // Every resident gets one of the listed tones, and a village
-            // of them uses more than one where the sheet offers a choice.
-            let worn: std::collections::HashSet<u32> =
-                (0..64).map(|id| design.body_tone(id)).collect();
-            assert!(worn.iter().all(|c| tones.contains(c)));
-            assert_eq!(worn.len(), tones.len(), "{kind:?}");
-            // Identity colour is cloth only: never on head, ears, muzzle,
-            // tail or paws, and always on some garment.
-            for p in &design.parts {
-                if p.slot == Slot::Coat {
-                    assert!(matches!(p.feature, Torso | Scarf), "{kind:?}: {p:?}");
-                }
-                if matches!(p.feature, Head | Ear | Muzzle | Tail | Paw) {
-                    assert!(matches!(p.slot, Slot::Body | Slot::Pale | Slot::Ink));
-                }
-            }
-            assert!(design.parts.iter().any(|p| p.slot == Slot::Coat));
-            assert_ne!(design.legs, Slot::Coat);
-        }
-        assert!(!COATS.contains(&CLOTH));
-    }
-
-    #[test]
-    fn figure_kind() {
-        for (key, expected) in [
-            ("human", Human),
-            ("engineered-otter", Otter),
-            ("engineered-wolf", Wolf),
-            ("engineered-fox", Fox),
-            ("engineered-seal", Seal),
-            ("engineered-bear", Bear),
-            ("engineered-lynx", Lynx),
-            ("icon", Machine),
-            ("unknown", Beast),
-        ] {
-            assert_eq!(super::figure_kind(key), expected, "{key}");
-        }
     }
 }

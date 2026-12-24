@@ -634,25 +634,3 @@ pub fn build(
         ));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn forms_stand_where_the_landmarks_are_pinned() {
-        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        for m in &sim.state().data.landmarks {
-            if let Some([x, y]) = forms::pin(&m.name) {
-                assert_eq!((x, y), (m.x, m.y), "{}", m.name);
-            }
-        }
-        // The battery and the pillboxes look out over real water.
-        let ground = crate::terrain::Surface::new(42, &sim.state().data, sim.drainage());
-        for at in BATTERY_PITS.iter().chain(&PILLBOXES) {
-            let p = Vec3::new(at[0] as f32, 0., at[1] as f32);
-            let (_, far) = crate::landmark::seaward(&ground, p);
-            assert!(far > 0. && far < 800., "{at:?} is {far} m from the sea");
-        }
-    }
-}

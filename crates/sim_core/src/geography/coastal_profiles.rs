@@ -1,4 +1,4 @@
-//! Authored sections for the western coast. See docs/terrain-west-stack.md.
+//! Authored sections for the western coast. See reference/terrain-west-stack.md.
 use super::smooth;
 
 // Along the axis: (station, crest offset, half-width on each side, crest height).

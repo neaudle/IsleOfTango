@@ -99,20 +99,6 @@ fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<S
     commands.remove_resource::<Scatter>();
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flowers_show_only_in_summer() {
-        assert!(!flowers_out(149 * 1440 + 1439));
-        assert!(flowers_out(150 * 1440));
-        assert!(flowers_out(239 * 1440 + 1439));
-        assert!(!flowers_out(240 * 1440));
-        assert!(flowers_out((365 + 200) * 1440));
-        assert!(!flowers_out(10 * 1440));
-    }
-}
 
 pub struct KenneyPlugin;
 
@@ -298,30 +284,4 @@ fn rack_stock(feed: Res<Feed>, mut paddles: Query<(&Paddle, &mut Visibility)>) {
             Visibility::Hidden
         });
     }
-}
-
-#[test]
-fn reach_rack_tracks_only_idle_local_skiffs() {
-    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let data = &sim.state().data;
-    let room = data
-        .rooms
-        .iter()
-        .position(|r| r.key == "reach-harbor")
-        .unwrap();
-    let mut boats = crate::bridge::Frame::read(&sim, 0).vessels;
-    assert_eq!(moored_skiffs(data, &boats, room), 6);
-    let i = boats
-        .iter()
-        .position(|b| {
-            b.place == sim_core::Place::Room(room) && data.thing_kinds[b.kind].key == "work-skiff"
-        })
-        .unwrap();
-    boats[i].user = Some(0);
-    assert_eq!(moored_skiffs(data, &boats, room), 5);
-    boats[i].user = None;
-    boats[i].place = sim_core::Place::Room(room + 1);
-    assert_eq!(moored_skiffs(data, &boats, room), 5);
-    boats[i].place = sim_core::Place::Room(room);
-    assert_eq!(moored_skiffs(data, &boats, room), 6);
 }

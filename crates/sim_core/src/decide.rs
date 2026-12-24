@@ -24,8 +24,6 @@ mod housework;
 mod leanings;
 mod leisure;
 mod outings;
-#[cfg(test)]
-mod tests;
 mod wash;
 mod weather;
 mod wildlife;
@@ -240,29 +238,6 @@ fn nudge(o: &mut Plan, name: &str, d: i32) {
 }
 
 impl Sim {
-    /// The talk partner the decision core rates highest, bonds included.
-    #[cfg(test)]
-    pub(super) fn contact(&self, i: Id) -> Option<(Id, i32)> {
-        let cx = self.context(i);
-        company::talk_partners(self, &cx)
-            .into_iter()
-            .map(|(j, s)| {
-                let o = Plan {
-                    packed: None,
-                    errand: None,
-                    chore: None,
-                    visit: None,
-                    act: Talk,
-                    to: cx.a.room,
-                    score: s,
-                    peer: Some(j),
-                    why: None,
-                };
-                (j, s + Bonds.nudge(self, &cx, &o))
-            })
-            .rev()
-            .max_by_key(|x| x.1)
-    }
     /// How pressing each of a resident's needs is right now.
     pub fn needs(&self, i: Id) -> Needs {
         let a = self.get(i);

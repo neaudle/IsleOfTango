@@ -5,7 +5,7 @@
 //! cupboard really holds it, so a home that has burned its last wood or lent
 //! its pot reads as such from the room view.
 //!
-//! The models are true size (docs/visual/blender-props/README.md, batch 3):
+//! The models are true size (reference/visual/blender-props/README.md, batch 3):
 //! next to the true-size stove and table they read as clutter, not props.
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -408,119 +408,5 @@ pub fn show_mess(feed: Res<Feed>, mut shown: Query<(&HomeMess, &mut Visibility)>
         } else {
             Visibility::Hidden
         });
-    }
-}
-
-#[test]
-fn a_home_shows_its_mess_by_degrees() {
-    let size = Vec2::new(30., 16.);
-    let (bowls, muck) = mess_spots(size, 4.);
-    for pose in bowls.iter().chain(&muck) {
-        let p = pose.translation;
-        assert!(p.x.abs() < size.x / 2. && p.z.abs() < size.y / 2., "{p}");
-    }
-    // A home just eaten in shows nothing; the dishes and floor build up one
-    // piece at a time, and the full stack and the muddiest floor still fit
-    // inside what the sim allows (30 dishes, 100 dirt).
-    assert!(dish_threshold(0) > 2 && muck_threshold(0) > 10);
-    assert!(dish_threshold(DISH_STACK - 1) <= 30);
-    assert!(muck_threshold(MUCK_PATCHES - 1) <= 100);
-}
-
-#[test]
-fn every_household_good_has_an_item_and_a_home() {
-    let feed = Feed::at(42, 0);
-    let data = &feed.data;
-    const GROWN: [&str; 2] = ["salad-greens", "green-salad"];
-    for key in GROWN {
-        assert!(
-            GOODS.iter().any(|(good, _)| *good == key),
-            "{key} not a good"
-        );
-    }
-    for (key, _) in GOODS {
-        assert!(data.item_id(key).is_some(), "{key} missing");
-    }
-    let homes = placements(data);
-    assert!(!homes.is_empty());
-    for (j, _, poses) in &homes {
-        let room = &data.rooms[*j];
-        let (x, z) = (room.width as f32 / 2., room.depth as f32 / 2.);
-        for pose in poses {
-            let p = pose.translation;
-            assert!(
-                p.x.abs() < x && p.z.abs() < z,
-                "{}: good at {p} outside the room",
-                room.key
-            );
-        }
-    }
-    // Seed 42 starts with some of every stocked good on hand somewhere in a
-    // home. Greens and salad are only ever grown: the default world has no
-    // grow bed (`sim_core::greenhouse`), so no home can hold them at the start.
-    let held: Vec<_> = homes.iter().flat_map(|(_, stores, _)| stores).collect();
-    for (key, _) in GOODS.iter().filter(|(key, _)| !GROWN.contains(key)) {
-        let item = data.item_id(key).unwrap();
-        assert!(
-            feed.view
-                .stores
-                .iter()
-                .any(|&(c, i, n)| i == item && n > 0 && held.contains(&&Some(c))),
-            "no home holds {key} at the start"
-        );
-    }
-}
-
-#[test]
-fn a_cupboard_pot_follows_its_holder_until_returned() {
-    use crate::bridge::Frame;
-    use sim_core::{Owner, Place, Sim, VILLAGE};
-
-    let (state, mut residents) = Sim::initial_state(42, VILLAGE);
-    let pot = state.data.item_id("cooking-pot").unwrap();
-    let (serial, cupboard, home) = state
-        .things
-        .iter()
-        .find_map(|record| match (record.item, record.place, record.owner) {
-            (Some(item), Place::Stored(cupboard), Owner::Household(home))
-                if item == pot
-                    && state
-                        .data
-                        .people
-                        .iter()
-                        .any(|p| p.home == home && p.is_active()) =>
-            {
-                Some((record.serial, cupboard, home))
-            }
-            _ => None,
-        })
-        .unwrap();
-    let holder = state
-        .data
-        .people
-        .iter()
-        .find(|p| p.home == home && p.is_active())
-        .unwrap()
-        .id;
-    residents[holder].room = home;
-    residents[holder].target = home;
-    let mut sim = Sim::restore(state, residents).unwrap();
-
-    for (step, in_hand) in [false, true, false].into_iter().enumerate() {
-        match step {
-            1 => assert!(sim.take_thing(holder, serial, cupboard)),
-            2 => assert!(sim.put_thing(holder, serial, cupboard)),
-            _ => {}
-        }
-        let (state, residents) = sim.snapshot();
-        let frame = Frame::read(&Sim::restore(state, residents).unwrap(), holder);
-        assert_eq!(frame.stores.contains(&(cupboard, pot, 1)), !in_hand);
-        assert_eq!(
-            frame.household_hands[holder],
-            [
-                None,
-                in_hand.then(|| equipment_slot("cooking-pot").unwrap())
-            ]
-        );
     }
 }

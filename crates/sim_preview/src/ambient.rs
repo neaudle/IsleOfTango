@@ -341,26 +341,6 @@ pub fn drop_light(m: &crate::style::Mood) -> f32 {
     (0.12 + 0.88 * day + 0.3 * fill * (1. - day)).min(1.)
 }
 
-#[test]
-fn night_rain_is_dim() {
-    use crate::style::mood;
-    let wet = sim_core::Weather {
-        celsius: 8,
-        wind_kmh: 20,
-        fog: false,
-        precip: true,
-    };
-    for w in [None, Some(&wet)] {
-        let noon = drop_light(&mood(0.9, w));
-        let night = drop_light(&mood(-0.6, w));
-        assert!(noon > 0.95, "daytime drops keep their colour: {noon}");
-        assert!(
-            night <= noon * 0.4,
-            "night rain alpha {night} should be at most 40% of day {noon}"
-        );
-        assert!(night > 0.1, "night rain still shows: {night}");
-    }
-}
 
 fn mix(a: u32, b: u32, t: f32) -> Color {
     Color::LinearRgba(

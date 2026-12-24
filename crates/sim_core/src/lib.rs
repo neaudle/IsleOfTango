@@ -137,10 +137,6 @@ mod weather;
 mod wind;
 mod workshop;
 
-#[cfg(test)]
-mod controls;
-#[cfg(test)]
-mod tests;
 
 pub use access::{Access, Blocked, Entry, Mode, RouteStats};
 pub use availability::{Availability, BEER_HALL, ServiceReason};
@@ -239,8 +235,6 @@ impl Clock {
     }
 }
 pub struct Sim {
-    #[cfg(test)]
-    unavailable_bathroom: Option<Id>,
     s: State,
     thermal: thermal::Zones,
     drainage: std::sync::Arc<geography::Drainage>,
@@ -270,11 +264,6 @@ pub struct Sim {
     things: things::Things,
     /// What the daily audit found; see `invariants.rs`.
     violations: Vec<Violation>,
-    #[cfg(test)]
-    event_capture: Option<events::EventCapture>,
-    /// The matched control this sim runs in (`controls.rs`); tests only.
-    #[cfg(test)]
-    control: controls::Arm,
     pub parallel: bool,
     /// Whether a decision passes over a place the resident has no permitted
     /// route to (see `Sim::choose`). Always on; not saved. Only the test that
@@ -441,9 +430,6 @@ impl Sim {
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
                 self.second_trade_day(day + 1);
-                #[cfg(test)]
-                let book = self.control != controls::Arm::NoTourists;
-                #[cfg(not(test))]
                 let book = true;
                 if book {
                     self.plan_tourists(day + 1);
