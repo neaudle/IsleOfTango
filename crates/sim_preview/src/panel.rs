@@ -666,6 +666,10 @@ pub(crate) fn select_resident(v: &mut View, feed: &Feed, i: usize) {
     v.peek = None;
     v.peek_ferry = None;
     v.selected = i;
+    v.cut = true;
+    if let Some(p) = feed.view.poses.get(i) {
+        crate::navigation::open_interior(v, &feed.data, p.room);
+    }
     v.follow &= feed.data.people[i].is_active();
     v.inspect = true;
     let _ = feed.input.try_send(Cmd::Select(i));
@@ -1040,6 +1044,17 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
     }) {
         return Some((event, event.time, event.time + THOUGHT_MINUTES));
     }
+    // A call at the dice cups, and what is said over a turn at the range:
+    // the newest one, until the next round is under way.
+    if let Some(event) = frame.events.iter().rev().find(|e| {
+        e.actor == i
+            && (e.system == sim_core::cups::OFFER || e.system == sim_core::target_range::OFFER)
+            && !e.said.is_empty()
+            && frame.minute < e.time + GAME_WORDS_MINUTES
+            && frame.minute >= e.time
+    }) {
+        return Some((event, event.time, event.time + GAME_WORDS_MINUTES));
+    }
     if pose.act != Act::Wait || frame.minute >= pose.end {
         return None;
     }
@@ -1055,6 +1070,9 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
 
 /// How long a whispered thought stays over the head of the one who had it.
 const THOUGHT_MINUTES: u64 = 6;
+
+/// How long the words over a game's turn stay up.
+const GAME_WORDS_MINUTES: u64 = 3;
 
 /// Seconds a spoken line stays up when the island runs slowly enough to
 /// read along, and the quiet before the exchange is shown again.
@@ -1430,6 +1448,7 @@ pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
         return;
     }
     v.ferry = None;
+    crate::navigation::open_interior(v, &feed.data, room);
     v.room = Some(room);
     v.peek = None;
     v.peek_ferry = None;
@@ -1541,7 +1560,8 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Q/E", "Orbit the camera"),
     ("Up/Down arrows", "Tilt the camera"),
     ("Mouse wheel", "Zoom in and out"),
-    ("Left click", "Select a resident"),
+    ("Left click", "Inspect a resident or look inside a building"),
+    ("Right click", "Choose between overlapping people and places outside flight"),
     ("R", "Reset the camera"),
     ("F12", "Save a screenshot to target/"),
     ("F9", "Switch the ground to the photo texture and back"),
@@ -2221,6 +2241,7 @@ pub fn panel(
     cabinets: Option<Res<crate::power::Cabinets>>,
     mut styled: Local<bool>,
     mut reading: Local<reading::Dock>,
+    mut choices: Local<Option<crate::scene_pick::Choices>>,
     mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -2309,6 +2330,12 @@ pub fn panel(
     // The quick menu takes the pointer and the keys while it is open.
     v.pointer = ctx.is_pointer_over_area() || v.menu.is_some();
     v.keyboard = ctx.wants_keyboard_input() || v.menu.is_some();
+    if let Some(menu) = choices.as_ref() {
+        v.pointer = true;
+        if flight.active() || !menu.show(ctx, v, &feed, &mut watch) {
+            *choices = None;
+        }
+    }
     let click = ctx.input(|i| {
         if !overview_click && !v.pointer && i.pointer.primary_clicked() {
             i.pointer.interact_pos()
@@ -2469,6 +2496,19 @@ pub fn panel(
             label(&painter, at + egui::vec2(0., 27.), &last, C::WHITE);
         }
     }
+    if let Some(game) = f.cups.game.as_ref()
+        && v.span < 90.
+        && crate::room_cutaway::framed_room(d, v, &f.poses) == Some(game.room)
+        && let Some(at) = project(
+            center(&d.rooms[game.room])
+                + crate::scene::facing(d, game.room)
+                    * Vec3::new(crate::furniture::DICE_TABLE.x, 3.1, crate::furniture::DICE_TABLE.y),
+        )
+    {
+        let (summary, detail) = crate::dice::caption(d, game);
+        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
+        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+    }
     if let Some(game) = f.table_game
         && v.span < 90.
         && crate::room_cutaway::framed_room(d, v, &f.poses) == Some(game.room)
@@ -2596,8 +2636,13 @@ pub fn panel(
             }
         }
     }
-    let mut room_hit = None;
-    let mut hovered_room = None;
+    let probe = click.or_else(|| ctx.pointer_hover_pos())
+        .filter(|_| !v.pointer && !overview_click);
+    let pointed_room = probe.filter(|_| v.span < 650.).and_then(|at| {
+        let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
+        crate::scene_pick::room(d, ray, v.floor, v.roofs, cutaway_room)
+    });
+    let room_hit = pointed_room.filter(|_| click.is_some());
     for (j, r) in d.rooms.iter().enumerate() {
         if r.z > 0. && v.floor == 0 {
             continue;
@@ -2671,17 +2716,6 @@ pub fn panel(
             })
             .collect::<Vec<_>>();
         if corners.len() == 4 {
-            let bound = egui::Rect::from_points(&corners);
-            if !v.pointer
-                && v.span < 90.
-                && !r.outdoor
-                && ctx.pointer_hover_pos().is_some_and(|pt| bound.contains(pt))
-            {
-                hovered_room = Some((j, c));
-            }
-            if v.span < 650. && click.is_some_and(|at| bound.expand(4.).contains(at)) {
-                room_hit = Some(j)
-            }
             if overlays[1] || overlays[2] || v.room == Some(j) {
                 let fill = if overlays[1] && d.can_enter(v.selected, j) {
                     C::from_rgba_unmultiplied(66, 218, 177, 75)
@@ -2942,33 +2976,17 @@ pub fn panel(
             );
         }
     }
-    if let Some((room, at)) = hovered_room {
-        let occupants = f
-            .poses
-            .iter()
-            .enumerate()
-            .filter(|(id, pose)| {
-                d.people[*id].is_active() && pose.room == room && pose.act != Act::Travel
-            })
-            .count();
-        let name = &d.rooms[room].name;
-        let text = if occupants > 0 {
-            format!("{name} · {occupants} inside")
-        } else {
-            name.clone()
-        };
-        map_labels.draw(&painter, at, &text, MINT);
-    }
     let cabinet = click.or_else(|| ctx.pointer_hover_pos())
         .filter(|_| !v.pointer && !overview_click && v.span < 150.)
         .and_then(|at| {
             let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
             Some((at, cabinets.as_ref()?.pick(ray)?))
         });
-    // Check resident priority on hover as well as on click.
-    let probe = click.or_else(|| cabinet.map(|(at, _)| at));
-    let mut nearest = 13.;
+    let choosing = !flight.active() && ctx.input(|i| i.pointer.secondary_clicked());
+    let mut people = Vec::new();
+    let mut nearest = 1.;
     let mut hit = None;
+    let mut hover_anchor = None;
     let mut supply = None;
     for (i, a) in f.poses.iter().enumerate() {
         if !d.people[i].is_active() {
@@ -2999,12 +3017,6 @@ pub fn panel(
         let subject = selected && (v.follow || v.inspect);
         let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
         let diagnostics = overlays[8] || overlays[10];
-        let hovered = visible
-            && !v.pointer
-            && v.span < 90.
-            && ctx
-                .pointer_hover_pos()
-                .is_some_and(|pt| pt.distance(c) < 10.);
         let logistics = supply.is_none()
             && (f.freight.iter().any(|truck| truck.driver == Some(i))
                 || (v.span <= 120. && f.services.iter().any(|vehicle| vehicle.driver == Some(i)))
@@ -3232,12 +3244,23 @@ pub fn panel(
         if let Some(at) = probe.filter(|_| {
             subject || diagnostics || (v.span < 180. && (visible || visible_in_cutaway))
         }) {
-            let dist = dish
-                .map_or(f32::MAX, |dish| dish.distance(at))
-                .min(c.distance(at));
+            let height = if d.people[i].machine.is_some() { 9. }
+                else if d.people[i].born_at.is_some() { 0.9 }
+                else if a.act == Act::Sleep { 0.7 }
+                else { 1.85 };
+            let foot = project(pos).unwrap_or(c);
+            let head = project(pos + Vec3::Y * height).unwrap_or(c);
+            let radius = project(pos + transform.right().as_vec3() * (height * 0.21))
+                .map_or(10., |edge| edge.distance(foot));
+            let dist = crate::scene_pick::body(at, foot, head, radius)
+                .min(dish.map_or(f32::MAX, |dish| dish.distance(at) / 13.));
+            if choosing && dist < 1. {
+                people.push((dist, i));
+            }
             if dist < nearest {
                 nearest = dist;
-                hit = Some(i)
+                hit = Some(i);
+                hover_anchor = Some((head, subject || marked || diagnostics));
             }
         }
         if subject && !marked {
@@ -3262,8 +3285,8 @@ pub fn panel(
                 },
             );
         }
-        if !overlays[2] && !marked && (diagnostics || subject || hovered) {
-            let mut txt = if overlays[8] || subject || hovered {
+        if !overlays[2] && !marked && (diagnostics || subject) {
+            let mut txt = if overlays[8] || subject {
                 d.people[i].name.clone()
             } else {
                 String::new()
@@ -3309,6 +3332,17 @@ pub fn panel(
             .filter(|at| at.distance(center) < 15.)
             .map(|_| (order, truck))
     });
+    if choosing && let Some(at) = probe {
+        let generator = v.span < 150. && cam.viewport_to_world(transform, Vec2::new(at.x,at.y))
+            .is_ok_and(|ray| crate::power::hits_housing(&feed, ray));
+        if !people.is_empty() || pointed_room.is_some() || cabinet.is_some() || generator {
+            people.sort_by(|a, b| a.0.total_cmp(&b.0));
+            *choices = Some(crate::scene_pick::Choices {
+                at, people, room: pointed_room, cabinet: cabinet.map(|(_, j)| j), generator,
+            });
+            return Ok(());
+        }
+    }
     if let Some((resident, source)) = cue_hit {
         v.quiet_ui = false;
         navigation::go(
@@ -3324,7 +3358,12 @@ pub fn panel(
         }
         return Ok(());
     }
-    if hit.is_none() && let Some((at, room)) = cabinet {
+    if let (Some(i), Some((head, labelled))) = (hit, hover_anchor) {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        if !labelled && !overlays[2] {
+            label(&painter, head - egui::vec2(0., 17.), &d.people[i].name, GOLD);
+        }
+    } else if let Some((at, room)) = cabinet {
         if click.is_some() {
             navigation::change_camera(v, |v| v.fridge = Some(room));
             return Ok(());
@@ -3336,6 +3375,15 @@ pub fn panel(
             "fridge"
         };
         label(&painter, at - egui::vec2(0., 22.), &format!("Inspect {name}"), MINT);
+    } else if let Some(room) = pointed_room
+        && !d.rooms[room].outdoor
+        && v.span < 180.
+        && !crate::roof_cutaway::same_building(d, cutaway_room, room)
+        && let Some(at) = probe
+    {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        let name = &d.rooms[room].name;
+        label(&painter, at - egui::vec2(0., 22.), &format!("Look inside · {name}"), MINT);
     }
     // A hover probe must never initiate navigation.
     let hit = hit.filter(|_| click.is_some());
@@ -4589,6 +4637,7 @@ if p.is_active() {
         crate::rod::section(ui, feed, i);
         crate::throwing::section(ui, feed, i);
         crate::cooking::section(ui, feed, i);
+        crate::dice::section(ui, feed, i);
         whisper_section(ui, v, feed, i);
         plans_section(ui, v, feed);
         food_section(ui, v, feed);

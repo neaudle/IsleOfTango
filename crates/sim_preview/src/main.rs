@@ -12,6 +12,7 @@ mod chronicle;
 mod clouds;
 mod construction;
 mod cooking;
+mod dice;
 mod cookout;
 mod crossings;
 mod exterior;
@@ -56,6 +57,7 @@ mod room_cutaway;
 mod ruins;
 mod scenario;
 mod scene;
+mod scene_pick;
 mod services;
 mod smoke;
 #[cfg(target_os = "macos")]
@@ -4175,6 +4177,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some((at, heading)) = table_game::seat(feed, i) {
         return (at, Some(heading), false);
     }
+    if let Some((at, heading)) = dice::seat(feed, i) {
+        return (at, Some(heading), false);
+    }
     let t = progress(f, a);
     if let Some((point, heading, walking)) = a.seat.and_then(|slot| d.dining_pose(a.room, slot, t))
     {
@@ -4456,6 +4461,7 @@ fn animate(
         // A wash-house bather sits low in the tub, a waiter on the settle.
         let wash_seat = occupancy::wash_house_seat(d, a).filter(|_| !walking);
         let settle = table_game::seated(&feed, i)
+            .or_else(|| dice::seated(&feed, i))
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a))
             .or_else(|| wash_seat.map(|_| 1.));
@@ -4564,6 +4570,7 @@ fn animate(
                     road_rides::leg(phase, seated, l.1)
                 }),
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
+            Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),

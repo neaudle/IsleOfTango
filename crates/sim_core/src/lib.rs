@@ -115,6 +115,7 @@ pub mod field_game;
 mod gutter;
 pub mod inn;
 mod surge;
+pub mod cups;
 pub mod table_game;
 pub mod target_range;
 pub mod thanks;
@@ -257,6 +258,12 @@ pub struct Sim {
     rod_hand: Option<Id>,
     /// Whose throws at the target range the observer has taken. Never saved.
     range_hand: Option<Id>,
+    /// Whose dice cup the observer has taken (`cups.rs`). Never saved.
+    cup_hand: Option<Id>,
+    cups_venue: Option<Id>,
+    /// The observer lends every resident a steadier hand (`pursuits.rs`).
+    /// A choice of the one watching, never saved.
+    steady: bool,
     /// Whose spoon at a stove the observer has taken (`stove.rs`), and the
     /// step of their pot that is waiting on the observer. Never saved.
     stove_hand: Option<Id>,
@@ -408,6 +415,7 @@ impl Sim {
                     .min(self.table_deadline())
                     .min(self.field_deadline())
                     .min(self.range_deadline())
+                    .min(self.cups_deadline())
                     .min(self.stove_deadline()),
             );
             self.settle_laundry(previous);
@@ -432,6 +440,7 @@ impl Sim {
             self.update_table_game();
             self.update_field_game();
             self.update_range();
+            self.update_cups();
             self.update_stove();
             self.expire_lost_thanks();
             self.inquiry_deadline();

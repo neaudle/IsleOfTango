@@ -620,6 +620,12 @@ fn stories_for(
             | ("nature", "observed" | "missed sighting") => Highlights,
             (sim_core::target_range::OFFER, "finished" | "cleared the board") => Highlights,
             (sim_core::target_range::OFFER, "missed the board") => Local,
+            (sim_core::cups::OFFER, "won") => Highlights,
+            // A bid with nothing behind it, seen through, is worth a line.
+            (sim_core::cups::OFFER, "caught bluffing" | "level") => Local,
+            // The other calls of a game, chairs pulled up and cups put away
+            // are for whoever is watching the table.
+            (sim_core::cups::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             ("supply", "drive")
             | (sim_core::table_game::OFFER, "won" | "draw" | "unfinished" | "changed plans") => {
@@ -920,6 +926,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("flood" | "ford" | "inquiry" | "hunting", _)
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
+        | (sim_core::cups::OFFER, "won")
         | (sim_core::table_game::OFFER, "won") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
         _ => false,
@@ -1142,6 +1149,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         | ("wash house", _, _)
         | (
             sim_core::table_game::OFFER
+            | sim_core::cups::OFFER
             | sim_core::field_game::OFFER
             | sim_core::target_range::OFFER,
             _,

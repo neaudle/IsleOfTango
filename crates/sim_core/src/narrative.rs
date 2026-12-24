@@ -219,6 +219,9 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
             "errands" => format!("ran an errand by way of {place}"),
             crate::angling::OFFER => format!("went down to the shore at {place} with a rod"),
             crate::angling::CREEL => format!("carried the catch up to {place}"),
+            crate::cups::OFFER => format!("sat down to the dice cups at {place}"),
+            crate::table_game::OFFER => format!("sat down to noughts and crosses at {place}"),
+            crate::target_range::OFFER => format!("went up to throw at {place}"),
             _ => format!("took some time for themselves at {place}"),
         },
         Act::Talk if provider == crate::carried::CARRY => {
@@ -969,7 +972,7 @@ impl Follow {
         let talk = match e.system.as_str() {
             "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
             "romance" | "spirit" | "kitchen" | crate::angling::SYSTEM => true,
-            crate::target_range::OFFER => true,
+            crate::target_range::OFFER | crate::cups::OFFER => true,
             "meetup" => e.kind != "made" && e.kind != "said sorry",
             _ => false,
         };

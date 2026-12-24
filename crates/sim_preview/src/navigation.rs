@@ -257,7 +257,27 @@ pub(crate) fn go(
     }
 }
 
+pub(crate) fn open_interior(v: &mut View, data: &sim_core::Content, room: usize) {
+    let r = &data.rooms[room];
+    if !r.outdoor && r.building != "outside" {
+        v.cut = true;
+        if r.z > 0. {
+            v.floor = 1;
+        } else if data.rooms.iter().any(|other| other.z > 0.
+            && other.town == r.town && other.building == r.building) {
+            v.floor = 0;
+        }
+    }
+}
+
 pub(crate) fn inspect_target(v: &mut View, feed: &Feed, target: Target) {
+    let room = match target {
+        Target::Place(j) => Some(j),
+        Target::Resident(i) => feed.view.poses.get(i).map(|p| p.room),
+    };
+    if let Some(j) = room {
+        open_interior(v, &feed.data, j);
+    }
     v.peek = Some(target);
     v.peek_ferry = None;
     v.inspect = true;
@@ -430,6 +450,28 @@ mod tests {
         let sim = sim_core::Sim::reach_power_scene(1, false);
         let feed = Feed::from_sim(1, sim, sim_core::power::SCENE_MINUTE);
         (View::default(), feed, Watch::default())
+    }
+
+    #[test]
+    fn clicking_a_house_opens_it_and_back_replaces_the_roof() {
+        use bevy::prelude::{Dir3, Ray3d, Vec3};
+        let (mut v, feed, mut watch) = scene();
+        let d = &feed.data;
+        let j = d.rooms.iter().position(|r| r.key == "light-cottage").unwrap();
+        let ray = Ray3d::new(crate::scene::center(&d.rooms[j]) + Vec3::Y * 50., Dir3::NEG_Y);
+        assert_eq!(crate::scene_pick::room(d, ray, v.floor, true, None), Some(j));
+        go(&mut v, &feed, &mut watch, Destination::Inspect(Target::Place(j)), Source::Scene);
+        let open = crate::room_cutaway::framed_room(d, &v, &feed.view.poses);
+        assert_eq!(open, Some(j));
+        for annex in d.home_annexes(j) {
+            assert!(crate::roof_cutaway::same_building(d, open, annex));
+            let at = crate::scene::center(&d.rooms[annex]) + Vec3::Y * 50.;
+            assert_eq!(crate::scene_pick::room(d, Ray3d::new(at, Dir3::NEG_Y), v.floor, true, open), Some(annex));
+        }
+        assert!(back(&mut v, &feed, &mut watch));
+        assert!(!v.cut);
+        assert!(forward(&mut v, &feed, &mut watch));
+        assert!(v.cut);
     }
 
     #[test]

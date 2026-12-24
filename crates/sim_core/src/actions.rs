@@ -1194,6 +1194,13 @@ impl Sim {
         {
             return self.take_table_seat(i, plan);
         }
+        if plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == cups::OFFER)
+        {
+            return self.take_cup_seat(i, plan);
+        }
         if hunt {
             return self.begin_hunt(i, plan);
         }

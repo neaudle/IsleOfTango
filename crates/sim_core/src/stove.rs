@@ -236,6 +236,19 @@ impl Pot {
     }
 }
 
+/// The mark a hand of this skill earns on a roll of 0 to 99.
+pub(crate) fn mark_by(skill: u64, roll: u64) -> u8 {
+    let slip = 10u64.saturating_sub(skill / 8).max(2);
+    let rough = slip + 34u64.saturating_sub(skill / 3);
+    let exact = 100u64.saturating_sub(skill / 2 + 4);
+    match roll {
+        r if r < slip => 0,
+        r if r < rough => 1,
+        r if r < exact => 2,
+        _ => 3,
+    }
+}
+
 impl Sim {
     pub fn cook_log(&self, i: Id) -> CookLog {
         self.s.kitchen.cooks.get(&i).copied().unwrap_or_default()
@@ -266,16 +279,7 @@ impl Sim {
                 _ => u8::from(roll >= 45),
             };
         }
-        let skill = u64::from(self.cook_skill(pot.cook));
-        let slip = 10u64.saturating_sub(skill / 8).max(2);
-        let rough = slip + 34u64.saturating_sub(skill / 3);
-        let exact = 100u64.saturating_sub(skill / 2 + 4);
-        match roll {
-            r if r < slip => 0,
-            r if r < rough => 1,
-            r if r < exact => 2,
-            _ => 3,
-        }
+        mark_by(u64::from(self.cook_skill(pot.cook) + self.steady_bonus()), roll)
     }
 
     /// The pot this resident is standing over, while a step is still to come.

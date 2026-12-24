@@ -236,6 +236,25 @@ impl Provider for TableGame {
     }
 }
 
+pub(super) struct DiceCups;
+impl Provider for DiceCups {
+    fn name(&self) -> &'static str {
+        cups::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, appeal)) = sim.cups_offer(cx.i) {
+            out.add(
+                Need::Play,
+                Personal,
+                room,
+                45 + cx.noise + cx.a.mood + appeal,
+                None,
+            );
+        }
+    }
+}
+
 pub(super) struct TargetRange;
 impl Provider for TargetRange {
     fn name(&self) -> &'static str {

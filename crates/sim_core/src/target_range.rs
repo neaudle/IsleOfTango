@@ -216,6 +216,12 @@ impl Sim {
             .map_or(vec![], |g| g.players.into_iter().flatten().collect())
     }
 
+    /// At the boards in a round that is on or waiting for company.
+    pub(super) fn at_range(&self, i: Id) -> bool {
+        self.range_visit()
+            .is_some_and(|g| g.result.is_none() && g.players.contains(&Some(i)))
+    }
+
     /// Whose three throws are next, once two are playing.
     pub fn range_turn(&self) -> Option<Id> {
         let g = self.range_visit().filter(|g| g.result.is_none())?;
@@ -238,7 +244,8 @@ impl Sim {
     /// the arm, and the wind across the range.
     pub fn range_spread(&self, i: Id) -> f32 {
         let wind = self.weather_at(self.s.clock.now).wind_kmh as f32;
-        (42. - 0.3 * self.range_skill(i) as f32) * (1. + wind / 140.)
+        let skill = (self.range_skill(i) + self.steady_bonus()) as f32;
+        (42. - 0.3 * skill) * (1. + wind / 140.)
     }
 
     /// Three throws by the resident's own arm.

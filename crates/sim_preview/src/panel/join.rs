@@ -7,7 +7,7 @@
 //!
 //! Escape opens the quick menu, which pauses the island while it is open.
 use super::*;
-use crate::bridge::{RangeCmd, RodCmd, StoveCmd};
+use crate::bridge::{CupsCmd, RangeCmd, RodCmd, StoveCmd};
 use sim_core::pursuits::Pursuit;
 
 /// The quick menu while it is open.
@@ -42,7 +42,7 @@ pub(super) fn button(ui: &mut egui::Ui, v: &mut View) {
     ui.toggle_value(&mut v.join, RichText::new("Join in").color(GOLD).strong())
         .on_hover_text(
             "Things residents are doing that you can drop in on: fish with someone's rod, \
-             throw at the range, season and mind a pot, or just watch",
+             throw at the range, season and mind a pot, bluff at the dice cups, or just watch",
         );
 }
 
@@ -68,6 +68,9 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         Pursuit::Cooking => {
             let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Take(who)));
         }
+        Pursuit::Cups => {
+            let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Take(who)));
+        }
         _ => {}
     }
 }
@@ -92,6 +95,9 @@ fn status(feed: &Feed) -> Option<String> {
     }
     if let Some(i) = f.stove.hand {
         return Some(format!("You have {}'s spoon at the stove.", first(i)));
+    }
+    if let Some(i) = f.cups.hand {
+        return Some(format!("You have {}'s dice cup at the Beer Hall.", first(i)));
     }
     None
 }
@@ -154,6 +160,23 @@ pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut o
             } else if let Some(line) = status(feed) {
                 ui.separator();
                 ui.colored_label(GOLD, line);
+            }
+            ui.separator();
+            let mut steady = f.steady;
+            if ui
+                .checkbox(&mut steady, "Lend everyone a steady hand")
+                .on_hover_text(
+                    "Help without taking over. While this is on, residents season and mind \
+                     their pots, strike, reel and throw with a surer hand of their own. \
+                     Nothing is guaranteed, and what happens is still theirs. Off, the \
+                     island is left entirely to itself",
+                )
+                .changed()
+            {
+                let _ = feed.input.try_send(Cmd::Steady(steady));
+            }
+            if f.steady {
+                ui.weak("Residents' own hands are surer at the stove, the rod and the range.");
             }
             for (pursuit, people) in &f.pursuits {
                 ui.separator();

@@ -125,6 +125,7 @@ pub fn sway(
             let pose = &feed.view.poses[s.id];
             let walking = walk.0.get(s.id).copied().unwrap_or(false);
             let seated = crate::table_game::seated(&feed, s.id)
+                .or_else(|| crate::dice::seated(&feed, s.id))
                 .map(|_| 1.)
                 .or_else(|| crate::dining_settle(&feed, pose))
                 .unwrap_or_else(|| {

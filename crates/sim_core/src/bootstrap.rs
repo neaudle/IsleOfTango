@@ -713,6 +713,7 @@ impl Sim {
                 trends: Default::default(),
                 ferry_launch,
                 table_games: Default::default(),
+                cups: Default::default(),
                 target_range: Default::default(),
                 field_games: Default::default(),
                 clinic: Default::default(),

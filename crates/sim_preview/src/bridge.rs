@@ -49,7 +49,10 @@ impl ActivityGoal {
 
 /// A fish or a turn waits on the observer's hand.
 fn hand_waiting(sim: &Sim) -> bool {
-    sim.rod_waiting().is_some() || sim.range_waiting().is_some() || sim.stove_waiting().is_some()
+    sim.rod_waiting().is_some()
+        || sim.range_waiting().is_some()
+        || sim.stove_waiting().is_some()
+        || sim.cups_waiting().is_some()
 }
 
 /// Keep the resident fixed even if the camera moves.
@@ -85,6 +88,11 @@ pub enum Cmd {
     Range(RangeCmd),
     /// Something the observer does at a stove (`sim_core::stove`).
     Stove(StoveCmd),
+    /// Something the observer does at the dice cups (`sim_core::cups`).
+    Cups(CupsCmd),
+    /// Lend every resident a steadier hand, or stop
+    /// (`Sim::set_steady_hand`).
+    Steady(bool),
     /// Find someone at this pursuit: at once if anyone is at it, otherwise
     /// by running the island flat out until someone starts.
     Seek(sim_core::pursuits::Pursuit),
@@ -118,6 +126,38 @@ pub enum RangeCmd {
     Play(Id, [sim_core::target_range::Mark; 3]),
     /// Run the island flat out until it is their turn.
     Skip,
+}
+
+/// The observer's dealings with a game of dice cups.
+#[derive(Clone, Copy, Debug)]
+pub enum CupsCmd {
+    /// Take this player's cup.
+    Take(Id),
+    /// Step back.
+    Drop,
+    /// The observer's bid or call.
+    Play(Id, sim_core::cups::Move),
+    /// Run the island flat out until it is their turn.
+    Skip,
+}
+
+/// The dice cups as the selected resident and the observer see them.
+#[derive(Default)]
+pub struct CupsView {
+    /// Whose cup the observer has taken.
+    pub(crate) hand: Option<Id>,
+    /// Their turn waits on the observer.
+    pub(crate) waiting: bool,
+    /// The game on the table, if there is one.
+    pub(crate) game: Option<sim_core::cups::CupsGame>,
+    /// What the selected resident makes of the bid in front of them.
+    pub(crate) read: Option<sim_core::cups::Read>,
+    pub(crate) nerve: u32,
+    pub(crate) log: sim_core::cups::CupsLog,
+    /// Why the last command was refused, and for whom.
+    pub(crate) note: Option<(Id, String)>,
+    /// The island is running flat out to their turn.
+    pub(crate) skipping: bool,
 }
 
 /// The observer's dealings with a pot on a stove.
@@ -455,6 +495,7 @@ pub struct Frame {
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
     pub(crate) stove: StoveView,
+    pub(crate) cups: CupsView,
     /// Who is at each pursuit this minute.
     pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
     /// A search in progress.
@@ -463,6 +504,8 @@ pub struct Frame {
     pub found: Option<(u64, sim_core::pursuits::Pursuit, Id)>,
     /// The latest search gave up without finding anyone.
     pub seek_failed: Option<sim_core::pursuits::Pursuit>,
+    /// The observer is lending every resident a steadier hand.
+    pub steady: bool,
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
@@ -2076,11 +2119,22 @@ impl Frame {
                     skipping: false,
                 }
             },
+            cups: CupsView {
+                hand: s.cup_hand(),
+                waiting: s.cups_waiting().is_some(),
+                game: s.cups_game().cloned(),
+                read: s.cups_read(selected),
+                nerve: s.cups_nerve(selected),
+                log: s.cups_log(selected),
+                note: None,
+                skipping: false,
+            },
             pursuits: sim_core::pursuits::Pursuit::ALL
                 .into_iter()
                 .map(|p| (p, s.pursuing(p)))
                 .collect(),
             seek: None,
+            steady: s.steady_hand(),
             found: None,
             seek_failed: None,
             fishing: {
@@ -2360,6 +2414,7 @@ impl Feed {
             let mut rod_waiting = false;
             let mut range_note: Option<(Id, String)> = None;
             let mut stove_note: Option<(Id, String)> = None;
+            let mut cups_note: Option<(Id, String)> = None;
             let mut seek: Option<Seek> = None;
             let mut found: Option<(u64, sim_core::pursuits::Pursuit, Id)> = None;
             let mut seek_failed = None;
@@ -2594,10 +2649,58 @@ impl Feed {
                                         }
                                     }
                                 }
+                                Cmd::Steady(on) => sim.set_steady_hand(on),
+                                Cmd::Cups(cups) => {
+                                    cups_note = None;
+                                    match cups {
+                                        CupsCmd::Take(i) => {
+                                            cups_note = sim.take_cup(i).err().map(|why| (i, why));
+                                        }
+                                        CupsCmd::Drop => {
+                                            sim.drop_cup();
+                                            if let Some(v) = rod_prev.take() {
+                                                speed = v;
+                                            }
+                                        }
+                                        CupsCmd::Play(i, mv) => {
+                                            cups_note =
+                                                sim.cups_play(i, mv).err().map(|why| (i, why));
+                                            if !hand_waiting(&sim) {
+                                                rod_waiting = false;
+                                                speed = rod_prev
+                                                    .take()
+                                                    .filter(|&v| v != 0 && v != u32::MAX)
+                                                    .unwrap_or(if resume_speed == u32::MAX {
+                                                        1
+                                                    } else {
+                                                        resume_speed
+                                                    });
+                                                sample = Instant::now();
+                                                base = sim.state().clock.now as f64;
+                                                fraction = 0.;
+                                                last = sample;
+                                            }
+                                        }
+                                        CupsCmd::Skip => {
+                                            if sim.cup_hand().is_some() {
+                                                rod_prev.get_or_insert(if speed == 0 {
+                                                    resume_speed
+                                                } else {
+                                                    speed
+                                                });
+                                                stop_at = None;
+                                                activity_watch = None;
+                                                seek = None;
+                                                speed = u32::MAX;
+                                            }
+                                        }
+                                    }
+                                }
                                 Cmd::Seek(pursuit) => {
                                     let now = sim.state().clock.now;
                                     seek_failed = None;
                                     sim.drop_spoon();
+                                    sim.drop_cup();
                                     // One thing at a time: a search lets go
                                     // of whatever the observer was holding.
                                     sim.drop_throws();
@@ -2617,6 +2720,12 @@ impl Feed {
                                     }
                                 }
                                 Cmd::Select(i) => {
+                                    if sim.cup_hand().is_some_and(|h| h != i) {
+                                        sim.drop_cup();
+                                        if let Some(v) = rod_prev.take() {
+                                            speed = v;
+                                        }
+                                    }
                                     if sim.range_hand().is_some_and(|h| h != i) {
                                         sim.drop_throws();
                                         if let Some(v) = rod_prev.take() {
@@ -2659,6 +2768,7 @@ impl Feed {
                     } else if sim.rod_hand().is_some()
                         || sim.range_hand().is_some()
                         || sim.stove_hand().is_some()
+                        || sim.cup_hand().is_some()
                     {
                         // A bite or a turn must not be run past while the
                         // observer holds the rod or the throws.
@@ -2697,6 +2807,7 @@ impl Feed {
                         selected = who;
                         sim.drop_throws();
                         sim.drop_spoon();
+                        sim.drop_cup();
                         if let Some(old) = sim.rod_hand().filter(|&old| old != who) {
                             sim.drop_rod(old);
                         }
@@ -2709,6 +2820,9 @@ impl Feed {
                             }
                             Pursuit::Cooking => {
                                 let _ = sim.take_spoon(who);
+                            }
+                            Pursuit::Cups => {
+                                let _ = sim.take_cup(who);
                             }
                             _ => {}
                         }
@@ -2744,6 +2858,7 @@ impl Feed {
                 if sim.rod_hand().is_none()
                     && sim.range_hand().is_none()
                     && sim.stove_hand().is_none()
+                    && sim.cup_hand().is_none()
                     && let Some(v) = rod_prev.take()
                     && speed == u32::MAX
                 {
@@ -2778,6 +2893,8 @@ impl Feed {
                     f.range.note = range_note.clone();
                     f.range.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.stove.note = stove_note.clone();
+                    f.cups.note = cups_note.clone();
+                    f.cups.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.stove.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.seek = seek;
                     f.found = found;
@@ -3065,6 +3182,45 @@ mod playback_tests {
         assert_eq!(thrown.range.note, None);
         feed.input.send(Cmd::Range(RangeCmd::Drop)).unwrap();
         wait_for(&feed, |f| f.range.hand.is_none());
+    }
+
+    #[test]
+    fn a_steady_hand_is_switched_from_the_window() {
+        let feed = Feed::at(42, 0);
+        assert!(!feed.view.steady);
+        feed.input.send(Cmd::Steady(true)).unwrap();
+        wait_for(&feed, |f| f.steady);
+        feed.input.send(Cmd::Steady(false)).unwrap();
+        wait_for(&feed, |f| !f.steady);
+    }
+
+    /// A search for the dice cups sits the observer at a real game: the
+    /// table waits at that player's turn, and the bid sent is the one made.
+    #[test]
+    fn a_search_takes_a_cup_and_the_table_waits() {
+        use sim_core::cups::Move;
+        use sim_core::pursuits::Pursuit;
+        let feed = Feed::at(42, 0);
+        feed.input.send(Cmd::Seek(Pursuit::Cups)).unwrap();
+        let found = wait_for(&feed, |f| f.found.is_some());
+        let (_, pursuit, who) = found.found.unwrap();
+        assert_eq!(pursuit, Pursuit::Cups);
+        assert_eq!(found.cups.hand, Some(who));
+        feed.input.send(Cmd::Cups(CupsCmd::Skip)).unwrap();
+        let turn = wait_for(&feed, |f| f.cups.waiting && f.speed == 0);
+        let game = turn.cups.game.clone().unwrap();
+        assert_eq!(game.seats[game.turn].who, who);
+        let mine = &game.seats[game.turn].dice;
+        let mv = match game.bid() {
+            Some(b) => Move::Bid(b.count + 1, mine[0]),
+            None => Move::Bid(1, mine[0]),
+        };
+        feed.input.send(Cmd::Cups(CupsCmd::Play(who, mv))).unwrap();
+        let after = wait_for(&feed, |f| !f.cups.waiting && f.speed != 0);
+        assert_eq!(after.cups.note, None);
+        assert!(after.speed != u32::MAX);
+        feed.input.send(Cmd::Cups(CupsCmd::Drop)).unwrap();
+        wait_for(&feed, |f| f.cups.hand.is_none());
     }
 
     /// A search for something nobody is doing runs the island until someone

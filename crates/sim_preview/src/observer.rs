@@ -132,6 +132,7 @@ impl Watch {
     pub(crate) fn play_stories(&mut self, view: &mut View, feed: &Feed) {
         navigation::jump(view, self, |v, w| {
             v.embodiment = None;
+            v.cut = false;
             v.quiet_ui = true;
             v.ferry = None;
             v.room = None;

@@ -706,7 +706,7 @@ impl Sim {
                 }
                 let fish = g.fish.expect("a bite has a fish");
                 let roll = (draw(self.s.seed, i, now + 70927) % 100) as u32;
-                let skill = self.rod_skill(i);
+                let skill = self.rod_skill(i) + self.steady_bonus();
                 if roll < skill.saturating_sub(u32::from(fish.fight) / 6) {
                     self.hook(i, g);
                 } else {
@@ -725,7 +725,7 @@ impl Sim {
                 }
                 let fish = g.fish.expect("a fish on the line");
                 let roll = (draw(self.s.seed, i, now + 70937) % 100) as u32;
-                let skill = self.rod_skill(i);
+                let skill = self.rod_skill(i) + self.steady_bonus();
                 if roll < (skill + 36).saturating_sub(u32::from(fish.fight) * 2 / 3) {
                     self.land(i, g, false);
                 } else {

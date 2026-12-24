@@ -12,16 +12,18 @@ pub enum Pursuit {
     Fishing,
     Range,
     Cooking,
+    Cups,
     BoardGame,
     FieldGame,
     Exercise,
 }
 
 impl Pursuit {
-    pub const ALL: [Pursuit; 6] = [
+    pub const ALL: [Pursuit; 7] = [
         Pursuit::Fishing,
         Pursuit::Range,
         Pursuit::Cooking,
+        Pursuit::Cups,
         Pursuit::BoardGame,
         Pursuit::FieldGame,
         Pursuit::Exercise,
@@ -32,6 +34,7 @@ impl Pursuit {
             Pursuit::Fishing => "Fishing from the shore",
             Pursuit::Range => "A round at the target range",
             Pursuit::Cooking => "Cooking for the table",
+            Pursuit::Cups => "Dice cups at the Beer Hall",
             Pursuit::BoardGame => "A board game at the café",
             Pursuit::FieldGame => "A game on the field",
             Pursuit::Exercise => "A run or a workout",
@@ -40,7 +43,10 @@ impl Pursuit {
 
     /// The observer can take a hand in this one, not only watch it.
     pub fn playable(self) -> bool {
-        matches!(self, Pursuit::Fishing | Pursuit::Range | Pursuit::Cooking)
+        matches!(
+            self,
+            Pursuit::Fishing | Pursuit::Range | Pursuit::Cooking | Pursuit::Cups
+        )
     }
 
     /// What joining is, in a few words.
@@ -49,6 +55,7 @@ impl Pursuit {
             Pursuit::Fishing => "Take the rod: strike when the float goes under, then reel.",
             Pursuit::Range => "Take the throws: three at the board each turn.",
             Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
+            Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
             Pursuit::BoardGame => "Watch two residents play it out.",
             Pursuit::FieldGame => "Watch the two sides play.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
@@ -61,6 +68,7 @@ impl Pursuit {
             Pursuit::Fishing => "is fishing",
             Pursuit::Range => "is at the target range",
             Pursuit::Cooking => "is cooking",
+            Pursuit::Cups => "is at the dice cups",
             Pursuit::BoardGame => "is at the game table",
             Pursuit::FieldGame => "is on the field",
             Pursuit::Exercise => "is out exercising",
@@ -68,7 +76,28 @@ impl Pursuit {
     }
 }
 
+/// How much surer a resident's own hand is while the observer lends a
+/// steady one, in the points their skills are counted in.
+pub const STEADY: u32 = 25;
+
 impl Sim {
+    /// Whether the observer is lending every resident a steadier hand.
+    pub fn steady_hand(&self) -> bool {
+        self.steady
+    }
+
+    /// The observer's choice to help without taking anything over: while it
+    /// is on, a resident seasoning a pot, striking at a bite, reeling or
+    /// throwing at the range does so with a surer hand. Nothing is
+    /// guaranteed, and what comes of it is as real as ever.
+    pub fn set_steady_hand(&mut self, on: bool) {
+        self.steady = on;
+    }
+
+    pub(crate) fn steady_bonus(&self) -> u32 {
+        if self.steady { STEADY } else { 0 }
+    }
+
     /// Everyone at this pursuit right now. The first is the one to join:
     /// for a game with turns, whoever is about to play.
     pub fn pursuing(&self, p: Pursuit) -> Vec<Id> {
@@ -87,6 +116,7 @@ impl Sim {
                 v
             }
             Pursuit::Cooking => self.stove_cooks(),
+            Pursuit::Cups => self.cups_players(),
             Pursuit::BoardGame => self
                 .table_game()
                 .filter(|g| g.status.live())
@@ -106,14 +136,33 @@ impl Sim {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_steady_hand_is_the_observers_choice() {
+        let mut sim = Sim::new(42, crate::VILLAGE);
+        assert!(!sim.steady_hand());
+        assert_eq!(sim.steady_bonus(), 0);
+        let loose = sim.range_spread(0);
+        sim.set_steady_hand(true);
+        assert_eq!(sim.steady_bonus(), STEADY);
+        assert!(sim.range_spread(0) < loose);
+        for roll in 0..100 {
+            for skill in [15, 40, 65] {
+                assert!(
+                    crate::stove::mark_by(skill + u64::from(STEADY), roll)
+                        >= crate::stove::mark_by(skill, roll)
+                );
+            }
+        }
+    }
+
     /// Every pursuit is found on the island within a week, so the list
     /// never offers something that cannot happen.
     #[test]
     #[ignore = "reading aid, 60 s: when each pursuit is first found and how often"]
     fn found() {
         let mut sim = Sim::new(42, crate::ISLAND);
-        let mut first = [None; 6];
-        let mut minutes = [0u32; 6];
+        let mut first = [None; 7];
+        let mut minutes = [0u32; 7];
         for m in 1..=7 * 1440 {
             sim.advance(m);
             for (k, p) in Pursuit::ALL.into_iter().enumerate() {

@@ -2,9 +2,27 @@
 
 This is the living guide to implemented player-facing gameplay. When adding or changing a feature, update the relevant section here in plain English. Keep README.md focused on the project overview, building, running and testing the game; do not append individual gameplay items to README. Document only what actually exists in this build, not the private wishlist or development plans.
 
+### Looking inside
+
+Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Hover over a resident to see their name, then click to inspect them. Back restores the previous view. The View menu lets you switch floors or close the cutaway.
+
+When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
+
 ### Join in
 
-"Join in" on the top bar (also in the quick menu) lists things residents do in their own time: fishing, a round at the target range, cooking for the table, a board game, a game on the field, a run. When someone is at one, a button goes straight to them, and for fishing and the range it puts their rod or their throws in your hands at once. When nobody is, "Skip ahead to the next one" runs the island flat out until a resident starts it of their own accord (up to three days), then goes to them. Any speed command cancels the search.
+Open "Join in" on the top bar or in the quick menu. Pick someone fishing, cooking, playing dice or practising at the range to take a turn. You can also watch a board game, a field game or a run. If nobody is doing the activity, "Skip ahead to the next one" runs the island until someone starts, for up to three days. Any speed command cancels the search.
+
+Turn on "Lend everyone a steady hand" to give residents a better chance when they fish, cook or practise at the range on their own.
+
+### Dice cups at the Beer Hall
+
+Take a player's cup to see their dice. A bid of "three fours" means there are at least three fours across everyone's cups. Raise the number of dice, keep the count and raise the face, or call the last bidder a liar. A call lifts every cup. If the bid holds, the caller loses a die. Otherwise the bidder loses one. The last player with dice wins.
+
+Use "Skip to" to reach your turn. Give the cup back at any time to let the resident play on.
+
+### Cooking for the table
+
+Take the cook's spoon. If several dishes are available and the pot hasn't been seasoned yet, you can change the menu. Hold to pour salt and release in the marked band. Then hold to raise the heat and release to let it fall. The pot takes time to respond. A burnt dish costs servings, and diners can tell the cook what they thought.
 
 ### The target range
 

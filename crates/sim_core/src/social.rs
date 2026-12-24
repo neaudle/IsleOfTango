@@ -25,6 +25,8 @@ impl Sim {
         !self.washing_clothes(j)
             && !self.on_field(j)
             && exercise::active(a).is_none()
+            && !self.at_cups(j)
+            && !self.at_range(j)
             && !self
                 .table_game()
                 .is_some_and(|g| g.status.live() && g.players.contains(&Some(j)))
