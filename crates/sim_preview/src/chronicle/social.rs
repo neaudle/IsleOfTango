@@ -1,5 +1,5 @@
 //! Read-only index of the typed events used by the social ledger.
-use sim_core::{Event, Id, Minute, Payload, Rift, Sim, Tale, Tiding};
+use sim_core::{Event, Id, Payload, Rift, Sim, Tale};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -11,14 +11,12 @@ pub(crate) fn pair(a: Id, b: Id) -> (Id, Id) {
 pub(crate) struct Record {
     pub events: BTreeMap<u64, Arc<Event>>,
     pairs: BTreeMap<(Id, Id), Vec<u64>>,
-    pub tellings: BTreeMap<u64, Vec<u64>>,
     pub reconciliations: BTreeMap<u64, Vec<u64>>,
 }
 
 impl Record {
     pub fn observe(record: &mut Arc<Self>, e: &Event) {
         let people = match &e.payload {
-            Payload::Tell { .. } => None,
             Payload::Decision(plan) if plan.is_amends_visit() => {
                 e.peer.map(|peer| pair(e.actor, peer))
             }
@@ -49,16 +47,12 @@ impl Record {
             _ => return,
         };
         let record = Arc::make_mut(record);
-        match e.payload {
-            Payload::Tell { origin, .. } => record.tellings.entry(origin).or_default().push(e.id),
-            Payload::Urged { quarrel, .. } | Payload::Amends { quarrel, .. } => {
-                record
-                    .reconciliations
-                    .entry(quarrel)
-                    .or_default()
-                    .push(e.id);
-            }
-            _ => {}
+        if let Payload::Urged { quarrel, .. } | Payload::Amends { quarrel, .. } = e.payload {
+            record
+                .reconciliations
+                .entry(quarrel)
+                .or_default()
+                .push(e.id);
         }
         if let Some(people) = people {
             record.pairs.entry(people).or_default().push(e.id);
@@ -76,32 +70,14 @@ impl Record {
             .map(move |id| self.events[id].as_ref())
     }
 
-    pub fn peers(&self, who: Id) -> impl Iterator<Item = Id> + '_ {
-        self.pairs.keys().filter_map(move |&(a, b)| {
-            if a == who {
-                Some(b)
-            } else if b == who {
-                Some(a)
-            } else {
-                None
-            }
-        })
-    }
-
     pub fn exchange(&self, quarrel: &Event) -> Option<&Event> {
         let e = self.events.get(quarrel.parents.first()?)?;
         matches!(e.payload, Payload::Exchange { .. }).then_some(e.as_ref())
-    }
-
-    pub fn heard(&self, origin: u64, who: Id) -> bool {
-        self.resolve(self.tellings.get(&origin))
-            .any(|e| e.peer == Some(who))
     }
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Tie {
-    pub trust: i32,
     pub friends: bool,
     pub rift: Option<Rift>,
     pub feud: bool,
@@ -109,19 +85,14 @@ pub(crate) struct Tie {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct People {
-    pub now: Minute,
     pub bonds: Vec<BTreeMap<Id, Tie>>,
-    pub circles: Vec<Vec<Id>>,
-    pub tidings: Vec<Vec<Tiding>>,
 }
 
 impl People {
     pub fn read(sim: &Sim) -> Self {
         let ids = 0..sim.state().data.people.len();
         Self {
-            now: sim.state().clock.now,
             bonds: ids
-                .clone()
                 .map(|i| {
                     sim.get(i)
                         .bonds
@@ -130,7 +101,6 @@ impl People {
                             (
                                 j,
                                 Tie {
-                                    trust: b.trust,
                                     friends: b.friends.is_some(),
                                     rift: b.rift,
                                     feud: b.feud.is_some(),
@@ -140,8 +110,6 @@ impl People {
                         .collect()
                 })
                 .collect(),
-            circles: sim.circles(),
-            tidings: ids.map(|i| sim.get(i).tidings.clone()).collect(),
         }
     }
 
@@ -158,16 +126,8 @@ impl People {
         } else if ties.iter().any(Option::is_some) {
             "Acquaintances"
         } else {
-            "No current bond recorded"
+            "Not yet acquainted"
         }
-    }
-
-    pub fn accounts(&self, who: Id, origin: u64) -> impl Iterator<Item = &Tiding> {
-        self.tidings
-            .get(who)
-            .into_iter()
-            .flatten()
-            .filter(move |t| t.origin == origin)
     }
 }
 

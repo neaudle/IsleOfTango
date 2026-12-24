@@ -1,5 +1,5 @@
 //! The island chronicle as the observer browses it: the kernel's remembered
-//! moments, named eras and day ledger grouped into seasons, weeks and days.
+//! moments and day ledger, day by day.
 //!
 //! The [`Book`] is read on the simulation thread from `sim_core::History`
 //! and shared with the UI behind an `Arc`, so a rendered frame never rebuilds
@@ -7,6 +7,7 @@
 //! once per simulated hour while the island runs. Everything it holds is
 //! bounded by the kernel's own caps (moments, day ledger, namings).
 use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
+// The preview has no weeks or seasons: the Chronicle is stories, then days.
 use std::sync::Arc;
 
 pub mod search;
@@ -15,46 +16,6 @@ pub(crate) mod storied;
 pub mod stories;
 
 pub const DAY: Minute = 1440;
-pub const WEEK_DAYS: u64 = sim_core::history::WEEK / DAY;
-pub const SEASON_WEEKS: u64 = sim_core::history::SEASON / sim_core::history::WEEK;
-/// Notable moments the overview and each week show.
-pub const NOTABLE: usize = 5;
-
-/// How much of a period the record covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Coverage {
-    /// Recorded from start to end.
-    Whole,
-    /// Still under way: the period includes today.
-    Ongoing,
-    /// The record began part way through, at this minute (a resumed save).
-    BeganMidway(Minute),
-    /// Only some of its days are still in the ledger (or were ever recorded).
-    Partial { recorded: u64, of: u64 },
-    /// No daily summary was kept: only remembered moments, if any.
-    Unrecorded,
-}
-impl Coverage {
-    /// A short plain note for an incomplete period; `None` when whole.
-    pub fn note(self) -> Option<String> {
-        match self {
-            Coverage::Whole => None,
-            Coverage::Ongoing => {
-                Some("This period is still in progress. Totals are provisional.".into())
-            }
-            Coverage::BeganMidway(t) => Some(format!(
-                "Recorded only from {}: the earlier hours were not kept.",
-                clock(t)
-            )),
-            Coverage::Partial { recorded, of } => Some(format!(
-                "Only {recorded} of {of} days are in the record; the totals cover those."
-            )),
-            Coverage::Unrecorded => Some(
-                "Daily totals are unavailable. Any surviving moments are listed separately.".into(),
-            ),
-        }
-    }
-}
 
 /// One remembered moment, with the ids its links lead to.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,23 +29,127 @@ pub struct Entry {
     pub actor: Id,
     pub peer: Option<Id>,
     pub room: Id,
-    /// The chronicle's own sentence, with names.
+    /// What happened, in one sentence with names: the event's own wording
+    /// when it reads as a sentence, the chronicle's general one otherwise.
     pub sentence: String,
     /// The original event's wording.
     pub detail: String,
+    /// Everyday life the kernel remembers for its own bookkeeping (a pot
+    /// cooked, a chat accepted, a fact passed on). Kept for search and cause
+    /// tracing, left out of the pages of days, people and places.
+    pub routine: bool,
 }
+
+/// Whether a remembered moment is everyday life rather than something to tell.
+fn routine(what: &str, detail: &str) -> bool {
+    match what {
+        "chore/begin" | "chore/done" | "chore/resume" | "chore/broken" | "chore/failed"
+        | "errand/done" | "errand/thin" | "road/refueled" | "roads/worn" | "work/dark"
+        | "wash house/soak postponed" | "activity/failed" | "weather/check_on"
+        | "social/share" | "social/told" | "social/revisit" => true,
+        // A chat taken up or waved off is not news; help and apologies are.
+        "social/accepted" | "social/declined" => !["request help", "offer help", "make amends", "apologize"]
+            .iter()
+            .any(|kind| detail.starts_with(kind)),
+        _ => false,
+    }
+}
+
+/// The event's own wording as the moment's sentence, where it has one.
+fn worded(what: &str, detail: &str, actor: &str, peer: &str) -> Option<String> {
+    // A long account is cut to its first sentence.
+    let first = |s: &str| {
+        let s = if s.len() > 140 { s.split(". ").next().unwrap_or(s) } else { s };
+        s.trim_end_matches('.').to_string()
+    };
+    // "Puffin: leaking seams (8826 wear left)", "Eider: a cracked oarlock put right (...)".
+    if let "vessel/fault" | "vessel/mend" = what {
+        let (vessel, rest) = detail.split_once(": ")?;
+        let fault = rest.split(" (").next()?.trim_end_matches(" put right");
+        return Some(if what == "vessel/fault" {
+            format!("{actor} found {fault} on {vessel}")
+        } else {
+            format!("{actor} put right {fault} on {vessel}")
+        });
+    }
+    // "Alma Roy called off the sea salt haul: N wind 55 km/h over 2500 m of open water."
+    if what == "resources/rough_seas" && detail.starts_with(actor) {
+        return Some(first(detail.split(": ").next().unwrap_or(detail)));
+    }
+    // "request help about splice rope": the actor is the one who spoke first.
+    if let "social/accepted" | "social/declined" = what {
+        let (intent, about) = detail.split_once(" about ").unwrap_or((detail, ""));
+        let task = if about.is_empty() { "out".to_string() } else { about.to_string() };
+        return Some(match (what, intent) {
+            ("social/accepted", "request help") => format!("{peer} helped {actor} {task}"),
+            ("social/accepted", "offer help") => format!("{actor} helped {peer} {task}"),
+            (_, "request help") => format!("{peer} would not help {actor}"),
+            (_, "offer help") => format!("{peer} turned down {actor}'s offer of help"),
+            (_, "make amends" | "apologize") => format!("{peer} would not hear {actor}'s apology"),
+            _ => return None,
+        });
+    }
+    if what.starts_with("social/") && !detail.starts_with(actor) {
+        return None;
+    }
+    // A sentence of its own: it names the resident, or tells of the island.
+    let sentence = detail.split_whitespace().count() >= 4
+        && detail.chars().next().is_some_and(|c| !c.is_lowercase());
+    sentence.then(|| first(detail))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{routine, worded};
+
+    #[test]
+    fn moments_are_told_in_their_own_words_and_everyday_life_is_left_out() {
+        let w = |what, detail| worded(what, detail, "Sky Jain", "Yuri Li");
+        assert_eq!(
+            w("social/accepted", "request help about splice rope").as_deref(),
+            Some("Yuri Li helped Sky Jain splice rope")
+        );
+        assert_eq!(
+            w("social/declined", "offer help").as_deref(),
+            Some("Yuri Li turned down Sky Jain's offer of help")
+        );
+        assert_eq!(
+            w("vessel/fault", "Puffin: leaking seams (8826 wear left)").as_deref(),
+            Some("Sky Jain found leaking seams on Puffin")
+        );
+        assert_eq!(
+            w("resources/rough_seas", "Sky Jain called off the kelp haul: W wind 48 km/h.").as_deref(),
+            Some("Sky Jain called off the kelp haul")
+        );
+        assert_eq!(w("health/ill", "Sky Jain is ill").as_deref(), Some("Sky Jain is ill"));
+        // No sentence of its own: the chronicle's general wording stands.
+        assert_eq!(w("vessel/voyage", "put out from the Harbor in Plover (32 min)"), None);
+        assert_eq!(w("social/stranded", "turned back by 43 km/h wind with #11"), None);
+        assert!(routine("social/accepted", "greet about trim the wick gear"));
+        assert!(routine("social/share", "Cafe closed = false confidence 90"));
+        assert!(routine("chore/done", "Sky Jain simmered dried kelp into a pot of kelp pottage"));
+        assert!(!routine("social/accepted", "request help about splice rope"));
+        assert!(!routine("social/declined", "apologize"));
+        assert!(!routine("social/friends", "Sky Jain and Yuri Li became friends"));
+    }
+}
+
 impl Entry {
     fn of(sim: &Sim, m: &Moment) -> Self {
+        let detail = m.detail.split('|').next().unwrap_or("").trim().to_string();
+        let name = |who: Id| sim.state().data.people.get(who).map_or("someone", |p| p.name.as_str());
+        let (actor, peer) = (name(m.actor), m.peer.map_or("a neighbour", name));
         Self {
             time: m.time,
             event: m.event,
             mark: m.mark,
+            sentence: worded(&m.what, &detail, actor, peer).unwrap_or_else(|| sim.sentence(m)),
+            routine: routine(&m.what, &detail),
             what: m.what.clone(),
             actor: m.actor,
             peer: m.peer,
             room: m.room,
-            sentence: sim.sentence(m),
-            detail: m.detail.split('|').next().unwrap_or("").trim().to_string(),
+            detail,
         }
     }
     pub fn good(&self) -> bool {
@@ -129,12 +194,8 @@ pub enum Page {
     },
     /// Everything remembered about one resident.
     Person(Id),
-    People,
-    Relationships(Id),
+    /// What two residents have been through together.
     Pair(Id, Id),
-    News(u64),
-    /// Places and their names.
-    Places,
     Place(Id),
     Object(u32),
     /// Search the island's history by resident, place, activity or phrase.
@@ -164,40 +225,11 @@ pub enum Page {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DayPage {
     pub index: u64,
-    pub coverage: Coverage,
-    /// The ledger's counts, if the day is still in it.
+    /// The ledger's record, if the day is still in it: it keeps the chains
+    /// of cause and effect in words.
     pub record: Option<DayRecord>,
     /// The moments still kept, oldest first.
     pub entries: Vec<Entry>,
-}
-impl DayPage {
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct WeekPage {
-    pub index: u64,
-    pub coverage: Coverage,
-    pub totals: DayRecord,
-    pub notable: Vec<Entry>,
-    pub days: Vec<DayPage>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct SeasonPage {
-    pub index: u64,
-    /// The name the season earned when it ended; `None` while it runs.
-    pub era: Option<String>,
-    pub coverage: Coverage,
-    pub totals: DayRecord,
-    pub weeks: Vec<WeekPage>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlaceLine {
-    pub room: Id,
-    pub nickname: Option<String>,
-    pub reputation: &'static str,
-    pub known_for: Option<(Mark, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -212,64 +244,25 @@ pub struct NamingLine {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Book {
     pub now: Minute,
-    /// Moments ever remembered, and how many the chronicle still keeps.
-    pub total: u64,
-    pub kept: usize,
-    pub seasons: Vec<SeasonPage>,
-    pub places: Vec<PlaceLine>,
+    /// Every day the ledger kept or a kept moment fell on, oldest first.
+    pub days: Vec<DayPage>,
     pub(crate) accounts: storied::Accounts,
     pub namings: Vec<NamingLine>,
-    /// Incidents told whole, oldest first; kept by the kernel past the log.
-    pub incidents: Vec<sim_core::SurgeIncident>,
     /// The kernel's recent event ring, oldest first, without payloads: what
     /// search and cause tracing read. Bounded by the ring.
     pub log: Vec<search::Logged>,
-}
-
-fn fold<'a>(records: impl Iterator<Item = &'a DayRecord>) -> DayRecord {
-    let mut t = DayRecord::default();
-    for r in records {
-        t.fold(r);
-    }
-    t
-}
-
-fn coverage_of(parts: &[Coverage], of: u64, ongoing: bool) -> Coverage {
-    if ongoing {
-        return Coverage::Ongoing;
-    }
-    let recorded = parts
-        .iter()
-        .filter(|c| !matches!(c, Coverage::Unrecorded))
-        .count() as u64;
-    if recorded == of && parts.iter().all(|c| *c == Coverage::Whole) {
-        Coverage::Whole
-    } else if recorded == 0 {
-        Coverage::Unrecorded
-    } else {
-        Coverage::Partial { recorded, of }
-    }
 }
 
 impl Book {
     pub fn read(sim: &Sim) -> Self {
         let h = sim.history();
         let now = sim.state().clock.now;
-        let today = now / DAY;
-        // Every day the ledger kept or a kept moment fell on, in order.
         let mut days: std::collections::BTreeMap<u64, DayPage> = Default::default();
         for r in &h.days {
             days.insert(
                 r.day,
                 DayPage {
                     index: r.day,
-                    coverage: if r.day >= today {
-                        Coverage::Ongoing
-                    } else if !r.whole {
-                        Coverage::BeganMidway(r.first)
-                    } else {
-                        Coverage::Whole
-                    },
                     record: Some(r.clone()),
                     entries: vec![],
                 },
@@ -280,80 +273,15 @@ impl Book {
             days.entry(d)
                 .or_insert_with(|| DayPage {
                     index: d,
-                    coverage: if d >= today {
-                        Coverage::Ongoing
-                    } else {
-                        Coverage::Unrecorded
-                    },
                     record: None,
                     entries: vec![],
                 })
                 .entries
                 .push(Entry::of(sim, m));
         }
-        let mut seasons: Vec<SeasonPage> = Vec::new();
-        for (_, page) in days {
-            let week = page.index / WEEK_DAYS;
-            let season = week / SEASON_WEEKS;
-            if seasons.last().is_none_or(|s| s.index != season) {
-                seasons.push(SeasonPage {
-                    index: season,
-                    era: h.era(season).map(str::to_string),
-                    coverage: Coverage::Whole,
-                    totals: DayRecord::default(),
-                    weeks: vec![],
-                });
-            }
-            let s = seasons.last_mut().expect("pushed above");
-            if s.weeks.last().is_none_or(|w| w.index != week) {
-                s.weeks.push(WeekPage {
-                    index: week,
-                    coverage: Coverage::Whole,
-                    totals: DayRecord::default(),
-                    notable: h
-                        .notable(week, NOTABLE)
-                        .into_iter()
-                        .map(|m| Entry::of(sim, m))
-                        .collect(),
-                    days: vec![],
-                });
-            }
-            s.weeks.last_mut().expect("pushed above").days.push(page);
-        }
-        for s in &mut seasons {
-            for w in &mut s.weeks {
-                w.totals = fold(w.days.iter().filter_map(|d| d.record.as_ref()));
-                let parts: Vec<Coverage> = w.days.iter().map(|d| d.coverage).collect();
-                w.coverage = coverage_of(&parts, WEEK_DAYS, (w.index + 1) * WEEK_DAYS > today);
-            }
-            s.totals = fold(s.weeks.iter().map(|w| &w.totals));
-            let parts: Vec<Coverage> = s
-                .weeks
-                .iter()
-                .flat_map(|w| w.days.iter().map(|d| d.coverage))
-                .collect();
-            s.coverage = coverage_of(
-                &parts,
-                WEEK_DAYS * SEASON_WEEKS,
-                (s.index + 1) * WEEK_DAYS * SEASON_WEEKS > today,
-            );
-        }
         Book {
             now,
-            total: h.total,
-            kept: h.chronicle.len(),
-            seasons,
-            places: h
-                .storied_places(now)
-                .into_iter()
-                .filter(|(room, _)| *room < sim.state().data.rooms.len())
-                .map(|(room, p)| PlaceLine {
-                    room,
-                    nickname: p.nickname.clone(),
-                    reputation: p.reputation(now),
-                    known_for: p.known_for().map(|k| (k, p.tally[&k])),
-                })
-                .collect(),
+            days: days.into_values().collect(),
             accounts: storied::Accounts::read(sim),
             namings: h
                 .namings
@@ -365,22 +293,8 @@ impl Book {
                     now: n.now.clone(),
                 })
                 .collect(),
-            incidents: sim.surge_incidents().cloned().collect(),
             log: sim.state().events.iter().map(search::Logged::of).collect(),
         }
-    }
-    pub(crate) fn places_by_settlement(
-        &self,
-        data: &sim_core::Content,
-    ) -> std::collections::BTreeMap<Id, Vec<&PlaceLine>> {
-        let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
-        for place in &self.places {
-            groups
-                .entry(data.district(place.room))
-                .or_default()
-                .push(place);
-        }
-        groups
     }
 
     /// A recorded event from the ring, by id.
@@ -390,25 +304,15 @@ impl Book {
             .ok()
             .map(|i| &self.log[i])
     }
-    pub fn season(&self, s: u64) -> Option<&SeasonPage> {
-        self.seasons.iter().find(|p| p.index == s)
-    }
-    pub fn week(&self, w: u64) -> Option<&WeekPage> {
-        self.season(w / SEASON_WEEKS)?
-            .weeks
-            .iter()
-            .find(|p| p.index == w)
-    }
     pub fn day(&self, d: u64) -> Option<&DayPage> {
-        self.week(d / WEEK_DAYS)?.days.iter().find(|p| p.index == d)
+        self.days
+            .binary_search_by_key(&d, |p| p.index)
+            .ok()
+            .map(|i| &self.days[i])
     }
     /// Every kept moment, oldest first.
     pub fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.seasons
-            .iter()
-            .flat_map(|s| &s.weeks)
-            .flat_map(|w| &w.days)
-            .flat_map(|d| &d.entries)
+        self.days.iter().flat_map(|d| &d.entries)
     }
     /// What led to a moment and what came of it, as the day ledger kept it
     /// when the events were still in the ring.
@@ -419,40 +323,34 @@ impl Book {
     pub fn moment(&self, event: u64) -> Option<&Entry> {
         self.entries().find(|e| e.event == event)
     }
-    /// The kept moments a resident was part of, oldest first.
+    /// The moments worth telling that a resident was part of, oldest first.
     pub fn of_person(&self, who: Id) -> Vec<&Entry> {
-        self.entries().filter(|e| e.involves(who)).collect()
+        self.entries()
+            .filter(|e| !e.routine && e.involves(who))
+            .collect()
     }
     /// The page before and after this one in time, for Previous / Next.
     pub fn neighbours(&self, page: Page) -> (Option<Page>, Option<Page>) {
-        let list: Vec<Page> = match page {
-            Page::Day(_) => self
-                .seasons
-                .iter()
-                .flat_map(|s| &s.weeks)
-                .flat_map(|w| &w.days)
-                .map(|d| Page::Day(d.index))
-                .collect(),
-            _ => return (None, None),
+        let Page::Day(d) = page else {
+            return (None, None);
         };
-        match list.iter().position(|p| *p == page) {
-            Some(i) => (i.checked_sub(1).map(|j| list[j]), list.get(i + 1).copied()),
-            None => (None, None),
+        let at = |i: usize| self.days.get(i).map(|p| Page::Day(p.index));
+        match self.days.binary_search_by_key(&d, |p| p.index) {
+            Ok(i) => (i.checked_sub(1).and_then(at), at(i + 1)),
+            Err(_) => (None, None),
         }
     }
     /// The page that holds this one, for the trail's crumbs.
     pub fn parent(page: Page) -> Option<Page> {
         match page {
             Page::Overview => None,
-            Page::Places
-            | Page::Person(_)
+            Page::Person(_)
             | Page::Search
             | Page::Stories(None)
-            | Page::People
             | Page::Day(_)
+            | Page::Place(_)
             | Page::Object(_) => Some(Page::Overview),
-            Page::Place(_) => Some(Page::Places),
-            Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
+            Page::Pair(a, _) => Some(Page::Person(a)),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
             Page::Story { .. } => Some(Page::Stories(None)),
             Page::LifeAt { who, time, .. } => Some(Page::Life {
@@ -490,11 +388,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             None => "Moment".into(),
         },
         Page::Person(p) => name(p),
-        Page::People => "People".into(),
-        Page::Relationships(p) => format!("{}’s relationships", name(p)),
         Page::Pair(a, b) => format!("{} and {}", name(a), name(b)),
-        Page::News(_) => "News trail".into(),
-        Page::Places => "Places".into(),
         Page::Place(_) => "Place history".into(),
         Page::Object(_) => "Object history".into(),
         Page::Search => "Search".into(),
@@ -522,7 +416,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
 /// wall time; a paused island always gets the latest.
 #[derive(Default)]
 pub(crate) struct BookCache {
-    key: Option<(u64, u64, u64, Option<u64>)>,
+    key: Option<(u64, u64, Option<u64>)>,
     at: Option<std::time::Instant>,
     book: Arc<Book>,
     pub(crate) built: usize,
@@ -530,15 +424,9 @@ pub(crate) struct BookCache {
 impl BookCache {
     pub(crate) const PACE: std::time::Duration = std::time::Duration::from_millis(500);
     pub(crate) fn get(&mut self, s: &Sim, running: bool) -> Arc<Book> {
-        let last_incident_event = s
-            .surge_incidents()
-            .next_back()
-            .and_then(|incident| incident.steps.last())
-            .map_or(0, |step| step.event);
         let key = (
             s.state().clock.now / 60,
             s.history().total,
-            last_incident_event,
             s.state().events.back().map(|event| event.id),
         );
         let due = !running || self.at.is_none_or(|t| t.elapsed() >= Self::PACE);

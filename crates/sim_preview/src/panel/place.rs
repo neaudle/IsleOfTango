@@ -881,19 +881,11 @@ fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize, selected: usize) {
             ui.strong("Behind the name");
             ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
         }
-        if !account.latest.is_empty() {
+        let latest: Vec<_> = account.latest.iter().filter(|m| !m.routine).collect();
+        if !latest.is_empty() {
             ui.collapsing("Latest remembered moments", |ui| {
-                for moment in &account.latest {
-                    let text = if moment.mark == sim_core::Mark::First && !moment.detail.is_empty()
-                    {
-                        format!(
-                            "{} · {}",
-                            feed.data.people[moment.actor].name, moment.detail
-                        )
-                    } else {
-                        moment.sentence.clone()
-                    };
-                    ui.label(format!("{} · {text}", clock(moment.time)));
+                for moment in latest {
+                    ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
                 }
             });
         }

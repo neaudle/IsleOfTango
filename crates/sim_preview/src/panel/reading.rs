@@ -374,6 +374,9 @@ mod tests {
         assert!(!shelter.iter().any(|(t, _)| t.contains("kg of timber")));
     }
 
+    /// A reading aid: prints the text of the dock's pages. The test tool only
+    /// shows output of a failing test, so to read it there, drop the ignore
+    /// and end with a panic for one run.
     #[test]
     #[ignore]
     fn dump_pages() {
@@ -426,7 +429,8 @@ mod tests {
         show("CHRONICLE", &mut v, &mut watch, &mut feed, None);
         if std::env::var("DUMP_OLD").is_ok() {
             use crate::chronicle::Page;
-            for page in [Page::Day(2), Page::People, Page::Places] {
+            let yard = feed.data.rooms.iter().position(|r| r.key == "reach-hall-yard").unwrap();
+            for page in [Page::Day(2), Page::Day(3), Page::Place(yard), Page::Person(who)] {
                 watch.chronicle.open_page(page);
                 show(&format!("{page:?}"), &mut v, &mut watch, &mut feed, None);
             }

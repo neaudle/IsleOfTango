@@ -9,7 +9,6 @@ use super::{Entry, Target, clock};
 pub(crate) struct PlaceAccount {
     pub nickname: Option<String>,
     pub named_at: Option<Minute>,
-    pub reputation: &'static str,
     pub known_for: Option<&'static str>,
     pub lately: Option<&'static str>,
     pub naming_example: Option<Entry>,
@@ -25,7 +24,6 @@ impl PlaceAccount {
                 None => format!("Known as “{name}”"),
             });
         }
-        lines.push(format!("Island reputation · {}", self.reputation));
         if let Some(known) = self.known_for {
             lines.push(format!("Known for {known}"));
         }
@@ -46,7 +44,6 @@ pub(crate) struct Accounts {
 impl Accounts {
     pub fn read(sim: &Sim) -> Self {
         let h = sim.history();
-        let now = sim.state().clock.now;
         let rooms = h
             .places
             .iter()
@@ -70,7 +67,6 @@ impl Accounts {
                     PlaceAccount {
                         nickname: p.nickname.clone(),
                         named_at: p.named_at,
-                        reputation: p.reputation(now),
                         known_for: p.known_for().map(|mark| mark.word()),
                         lately: h.lately(room).map(|(word, _)| word),
                         naming_example: naming_example.map(|m| Entry::of(sim, m)),

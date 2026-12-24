@@ -6,7 +6,7 @@ mod people;
 use super::browse::{Pages, Trail};
 use crate::chronicle::search::{self as find, Found, Link, Query, Record};
 use crate::chronicle::stories::Tales;
-use crate::chronicle::{self as book, Book, Coverage, Entry, Page};
+use crate::chronicle::{self as book, Book, Entry, Page};
 use crate::{
     View,
     bridge::{Cmd, Feed},
@@ -35,7 +35,6 @@ pub(crate) struct Chronicle {
     pub(super) trail: Trail<Page>,
     /// The history search, kept while the observer follows causes.
     pub(super) search: Finder,
-    people: people::Browser,
     /// The page drawn last frame, to notice a return to the search.
     shown: Option<Page>,
     /// The resident whose days were last asked of the simulation.
@@ -186,16 +185,10 @@ impl Chronicle {
             .show(ui, |ui| {
                 go = match page {
                     Page::Overview => overview(ui, b, &f.tales),
-                    Page::Day(n) => day(ui, b, n),
+                    Page::Day(n) => day(ui, d, b, n),
                     Page::Moment { day, event } => moment(ui, live, d, feed, b, day, event),
-                    Page::People => self.people.show(ui, feed, people::View::Village),
-                    Page::Relationships(who) => {
-                        self.people.show(ui, feed, people::View::Resident(who))
-                    }
-                    Page::Pair(a, b) => self.people.show(ui, feed, people::View::Pair(a, b)),
-                    Page::News(origin) => self.people.show(ui, feed, people::View::News(origin)),
+                    Page::Pair(a, b) => people::pair_page(ui, feed, a, b),
                     Page::Person(who) => person(ui, live, d, b, &f.tales, who),
-                    Page::Places => places(ui, d, b),
                     Page::Place(room) => place(ui, d, b, room),
                     Page::Object(serial) => object(ui, feed, serial),
                     Page::Search => search(ui, d, feed, &mut self.search),
@@ -246,13 +239,6 @@ fn room_name(d: &Content, r: Id) -> &str {
         .map_or("an unrecorded place", |r| r.name.as_str())
 }
 
-fn coverage(ui: &mut egui::Ui, c: Coverage) {
-    if let Some(note) = c.note() {
-        ui.label(RichText::new(note).italics().color(Color32::LIGHT_GRAY));
-    }
-}
-
-
 /// One moment as a row: when, and the sentence as a link to its page.
 fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
     ui.horizontal_wrapped(|ui| {
@@ -284,14 +270,12 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
         {
             go = Some(Go::Page(Page::Day(today)));
         }
-        for (label, target) in [
-            ("People", Page::People),
-            ("Places", Page::Places),
-            ("Search", Page::Search),
-        ] {
-            if ui.button(label).clicked() {
-                go = Some(Go::Page(target));
-            }
+        if ui
+            .button("Search")
+            .on_hover_text("Find a resident, a place or something that happened")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Search));
         }
     });
     ui.add_space(4.);
@@ -316,56 +300,63 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
     go
 }
 
-fn place_line(ui: &mut egui::Ui, d: &Content, p: &book::PlaceLine, go: &mut Option<Go>) {
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .link(room_name(d, p.room))
-            .on_hover_text("Open its chronicle")
-            .clicked()
-        {
-            *go = Some(Go::Page(Page::Place(p.room)));
-        }
-        if let Some(n) = &p.nickname {
-            ui.label(RichText::new(format!("\"{n}\"")).color(GOLD));
-        }
-        let known = p.known_for.map_or(String::new(), |(m, n)| {
-            format!(" · known for {n} {}", m.word())
-        });
-        ui.weak(format!("{}{known}", p.reputation));
-    });
-}
-
-
-fn day(ui: &mut egui::Ui, b: &Book, n: u64) -> Option<Go> {
+/// A day's moments, latest first. Everyone the weather kept from the sea is
+/// one line for the whole day, and everyday life is left out.
+fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
     let mut go = None;
     let Some(page) = b.day(n) else {
         ui.weak("This day is no longer in the record.");
         return None;
     };
-    coverage(ui, page.coverage);
-    if page.entries.is_empty() {
-        ui.weak("No notable moments.");
-    }
     // The same thing happening to the same resident again is told once.
     let mut told = std::collections::HashSet::new();
-    let entries: Vec<&Entry> = page
-        .entries
-        .iter()
-        .filter(|e| told.insert(e.sentence.as_str()))
-        .collect();
+    let mut held_up = std::collections::BTreeSet::new();
+    let mut entries: Vec<&Entry> = Vec::new();
+    for e in &page.entries {
+        if e.routine {
+        } else if matches!(e.what.as_str(), "resources/rough_seas" | "weather/heed") {
+            held_up.insert(e.actor);
+        } else if told.insert(e.sentence.as_str()) {
+            entries.push(e);
+        }
+    }
+    if entries.is_empty() && held_up.is_empty() {
+        ui.weak("A quiet day: nothing out of the ordinary was remembered.");
+    }
+    if !held_up.is_empty() {
+        let names: Vec<&str> = held_up
+            .iter()
+            .filter_map(|&who| d.people.get(who))
+            .map(|p| p.name.as_str())
+            .collect();
+        ui.label(RichText::new(weather_line(&names)).color(TROUBLE));
+        ui.add_space(4.);
+    }
+    entries.reverse();
     const VISIBLE_MOMENTS: usize = 12;
     let (first, more) = entries.split_at(entries.len().min(VISIBLE_MOMENTS));
     for e in first {
         entry(ui, e, false, &mut go);
     }
     if !more.is_empty() {
-        ui.collapsing(format!("Show {} more moments", more.len()), |ui| {
+        ui.collapsing("Earlier that day", |ui| {
             for e in more {
                 entry(ui, e, false, &mut go);
             }
         });
     }
     go
+}
+
+/// "The weather held up Bo Vale, Pia Vale and 6 others."
+fn weather_line(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [a] => format!("The weather held up {a}."),
+        [a, b] => format!("The weather held up {a} and {b}."),
+        [a, b, c] => format!("The weather held up {a}, {b} and {c}."),
+        [a, b, rest @ ..] => format!("The weather held up {a}, {b} and {} others.", rest.len()),
+    }
 }
 
 fn moment(
@@ -475,9 +466,6 @@ fn moment(
 
 fn person(ui: &mut egui::Ui, live: &Live, d: &Content, b: &Book, tales: &Tales, who: Id) -> Option<Go> {
     let mut go = None;
-    if ui.link("Relationships and news").clicked() {
-        go = Some(Go::Page(Page::Relationships(who)));
-    }
     let Some(p) = d.people.get(who) else {
         ui.weak("No such resident.");
         return None;
@@ -530,34 +518,6 @@ fn person(ui: &mut egui::Ui, live: &Live, d: &Content, b: &Book, tales: &Tales, 
     go
 }
 
-fn places(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
-    let mut go = None;
-    if b.places.is_empty() {
-        ui.weak("No place has earned a name or a strong standing yet.");
-    }
-    for (settlement, places) in b.places_by_settlement(d) {
-        ui.separator();
-        ui.heading(&d.settlements[settlement].name);
-        for p in places {
-            place_line(ui, d, p, &mut go);
-        }
-    }
-    if !b.namings.is_empty() {
-        ui.add_space(6.);
-        ui.strong("Names given and lost");
-        for n in b.namings.iter().rev() {
-            ui.horizontal_wrapped(|ui| {
-                ui.weak(book::clock(n.time));
-                if ui.link(room_name(d, n.room)).clicked() {
-                    go = Some(Go::Page(Page::Place(n.room)));
-                }
-                ui.label(naming(n));
-            });
-        }
-    }
-    go
-}
-
 fn naming(n: &book::NamingLine) -> String {
     match (&n.was, &n.now) {
         (None, Some(new)) => format!("Came to be called “{new}”"),
@@ -575,17 +535,10 @@ fn place(ui: &mut egui::Ui, d: &Content, b: &Book, room: Id) -> Option<Go> {
             ui.label(line);
         }
     }
-    ui.separator();
-    ui.strong("Naming history");
-    let mut names = b.namings.iter().rev().filter(|n| n.room == room).peekable();
-    if names.peek().is_none() {
-        ui.weak("No name changes are recorded.");
-    }
-    for name in names {
+    for name in b.namings.iter().rev().filter(|n| n.room == room) {
         ui.label(format!("{} · {}", book::clock(name.time), naming(name)));
     }
     ui.separator();
-    ui.strong("Kept moments");
     let mut moments = std::collections::BTreeMap::new();
     for e in b.entries().filter(|e| e.room == room) {
         moments.insert(e.event, e);
@@ -595,6 +548,7 @@ fn place(ui: &mut egui::Ui, d: &Content, b: &Book, room: Id) -> Option<Go> {
             moments.insert(e.event, e);
         }
     }
+    moments.retain(|_, e| !e.routine);
     if moments.is_empty() {
         ui.weak("No moments are kept for this place.");
     }
