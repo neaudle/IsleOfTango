@@ -1871,7 +1871,9 @@ impl Frame {
                     .take(3)
                     .cloned()
                     .collect(),
-                soon: s.plans_ahead(),
+                // A table with fewer bowls than people waiting is happening
+                // now, so it leads the plans still to come.
+                soon: s.bowls_short().into_iter().chain(s.plans_ahead()).collect(),
             },
             whisper: WhisperView {
                 choices: s.whisper_choices(selected),

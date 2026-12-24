@@ -1629,6 +1629,7 @@ fn whisper_aim(d: &sim_core::Content, t: &sim_core::whisper::Told) -> String {
         Nudge::Help => format!("to lend {peer} a hand"),
         Nudge::Amends => format!("to make it up with {peer}"),
         Nudge::Feed => format!("to take {peer} something to eat"),
+        Nudge::Yield => format!("to let {peer} have their bowl"),
     }
 }
 

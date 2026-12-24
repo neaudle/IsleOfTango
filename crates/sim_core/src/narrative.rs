@@ -645,6 +645,8 @@ impl Follow {
             }
             // A bowl taken for someone and carried over (`carried.rs`).
             ("kitchen", "took a bowl" | "carried a bowl", _) => detail.to_string(),
+            // A bowl given up across the table (`last_bowl.rs`).
+            ("kitchen", "gave up a bowl" | "offered a bowl" | "split a bowl", _) => detail.to_string(),
             ("meetup", _, _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = detail
@@ -903,7 +905,9 @@ impl Follow {
                     Self::room(sim, e.room)
                 );
             }
-            ("kitchen", "carried a bowl", _) => e.detail.clone(),
+            ("kitchen", "carried a bowl" | "gave up a bowl" | "offered a bowl" | "split a bowl", _) => {
+                e.detail.clone()
+            }
             // The one who did not come, in their own diary.
             ("meetup", "stood up", _) => format!(
                 "left {them} waiting at {}. {}",

@@ -1444,7 +1444,7 @@ impl Sim {
             if let Some(nudge) = t.nudged {
                 use crate::whisper::Nudge;
                 let opener = match nudge {
-                    Nudge::Visit | Nudge::Feed => c.say(
+                    Nudge::Visit | Nudge::Feed | Nudge::Yield => c.say(
                         90,
                         &[
                             "You came into my head just now, {you}. So I walked over.",

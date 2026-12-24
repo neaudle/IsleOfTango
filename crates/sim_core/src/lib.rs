@@ -69,6 +69,7 @@ mod inventory;
 pub mod carried;
 pub mod meetup;
 pub mod kitchen;
+pub mod last_bowl;
 mod knowledge;
 mod layout;
 mod lost_found;

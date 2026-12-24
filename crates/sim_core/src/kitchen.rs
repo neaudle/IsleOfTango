@@ -111,6 +111,10 @@ pub struct Pot {
     /// Bowls carried away from the table to someone: who took it, and for whom.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub carried: Vec<(Id, Id)>,
+    /// The last bowl offered across the table (`last_bowl.rs`): who offered
+    /// it, to whom, and what they said to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<(Id, Id, crate::last_bowl::Answer)>,
 }
 
 /// The bowl a resident last had from a pot.
@@ -168,6 +172,11 @@ pub struct Kitchens {
     pub runs: VecDeque<crate::carried::Run>,
     #[serde(default)]
     pub(crate) next_run: u32,
+    /// Last bowls offered to someone else at the table, oldest first.
+    #[serde(default)]
+    pub offers: VecDeque<crate::last_bowl::Offer>,
+    #[serde(default)]
+    pub(crate) next_offer: u32,
 }
 
 impl Kitchens {
@@ -408,6 +417,20 @@ impl Pot {
                 }
             )),
             _ => {}
+        }
+        for &(giver, to, answer) in self.given.iter().take(2) {
+            let (giver, to) = (&d.people[giver].name, &d.people[to].name);
+            lines.push(match answer {
+                crate::last_bowl::Answer::Took => {
+                    format!("{giver} gave up a {unit} of it so that {to} could have one.")
+                }
+                crate::last_bowl::Answer::Declined => {
+                    format!("{giver} offered {to} their {unit}. {} would not take it.", first(to))
+                }
+                crate::last_bowl::Answer::Halved => {
+                    format!("{giver} and {to} split a {unit} between them.")
+                }
+            });
         }
         for &(carrier, to) in self.carried.iter().take(3) {
             lines.push(format!(
@@ -695,6 +718,7 @@ impl Sim {
             cleared: 0,
             how,
             carried: vec![],
+            given: vec![],
         };
         let d = &self.s.data;
         let detail = format!(
@@ -747,8 +771,12 @@ impl Sim {
     /// A favourite is taken when it is on the table; otherwise the oldest pot.
     pub(super) fn ladle(&mut self, i: Id, counter: Id) -> Option<(Id, Option<u64>)> {
         let now = self.s.clock.now;
+        // A bowl someone gave up for this diner comes first.
+        if let Some(served) = self.claim_last_bowl(i, counter) {
+            return Some(served);
+        }
         let favorite = self.favorite_meal(i);
-        let ready = |p: &&Pot| p.ready <= now && p.left > 0;
+        let ready = |p: &&Pot| p.ready <= now && self.bowl_free_for(p, i);
         let serial = self
             .s
             .kitchen
@@ -759,10 +787,15 @@ impl Sim {
             .map(|p| p.serial);
         let serial = serial.or_else(|| self.cook_to_order(i, counter));
         let Some(serial) = serial else {
+            self.nothing_to_yield(i);
             let dish = self.counter_dish(i, counter)?;
             self.s.kitchen.tally_mut(counter).shelf[0] += 1;
             return Some((dish, None));
         };
+        // The diner may look at who is still waiting and give this one up.
+        if let Some(instead) = self.offer_last_bowl(i, counter, serial) {
+            return Some(instead);
+        }
         self.s.kitchen.tally_mut(counter).bowls[0] += 1;
         let pot = self.take_bowl(i, serial)?;
         self.edit(i).bowl = Some(Bowl {
@@ -786,7 +819,7 @@ impl Sim {
         }
     }
 
-    fn take_bowl(&mut self, i: Id, serial: u32) -> Option<Pot> {
+    pub(super) fn take_bowl(&mut self, i: Id, serial: u32) -> Option<Pot> {
         let now = self.s.clock.now;
         let pot = self
             .s
@@ -1049,6 +1082,8 @@ impl Sim {
                     format!("finished; it fed {}", p.eaters.len())
                 } else if p.ready > now {
                     format!("on the stove, ready at {}", clock(p.ready))
+                } else if let Some(short) = self.table_short_line(counter) {
+                    short
                 } else {
                     format!("{} left of {}", plural(p.left, unit), p.bowls)
                 };
@@ -1073,6 +1108,10 @@ impl Sim {
         let d = &self.s.data;
         let recent = |at: Minute| now.saturating_sub(at) < 1440;
         let mut lines = vec![];
+        // A bowl given up across the table, or one given up for them.
+        for (text, other, _) in self.last_bowl_lines(who) {
+            lines.push((text, Some(other)));
+        }
         // A bowl on its way to someone, or one that was brought.
         if let Some(c) = self.get(who).carrying {
             let to = &d.people[c.to].name;

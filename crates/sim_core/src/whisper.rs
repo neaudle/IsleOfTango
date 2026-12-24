@@ -40,6 +40,8 @@ pub enum Nudge {
     Amends,
     /// Take them the spare meal in hand.
     Feed,
+    /// Let them have the bowl this one is in line for (`last_bowl.rs`).
+    Yield,
 }
 
 /// The thought a resident is carrying.
@@ -230,6 +232,27 @@ impl Sim {
                 });
             }
         };
+        // At a table with fewer bowls left than people waiting, and in line
+        // for one of them: the bowl could go to someone who would miss out.
+        if let Some((dish, unit)) = self.bowl_in_line(i) {
+            let place = self.s.data.rooms[a.room].name.clone();
+            for (j, left, waiting) in self.could_yield_to(i).into_iter().take(2) {
+                let you = self.name(j);
+                let bowls = match left {
+                    1 => format!("One {unit} of {dish} is left"),
+                    n => format!("{n} {unit}s of {dish} are left"),
+                };
+                out.push(Choice {
+                    nudge: Nudge::Yield,
+                    peer: j,
+                    label: format!("Let {you} have your {unit}"),
+                    hint: format!(
+                        "{bowls} at {place} and {waiting} are waiting. {me} will get one. {} will not.",
+                        first(&you)
+                    ),
+                });
+            }
+        }
         // A quarrel not yet put down.
         for &j in &known {
             if let Some(rift) = a.bonds.get(&j).and_then(|b| b.rift) {
@@ -513,6 +536,11 @@ impl Sim {
                     format!("I miss {you}, if I'm honest. One of us has to go first."),
                 ][pick(1, 2)]
                 .clone(),
+                Nudge::Yield => [
+                    format!("There isn't enough in that pot for all of us. {you} can have mine."),
+                    format!("{you} is going to miss out. Not if I can help it."),
+                ][pick(1, 2)]
+                .clone(),
                 Nudge::Feed if self.spare_meal(i).is_none() => {
                     let place = self.pot_within_reach(i).map_or("the table".to_string(), |(_, room, _)| {
                         self.s.data.rooms[room].name.clone()
@@ -536,6 +564,8 @@ impl Sim {
             }
         } else {
             match against {
+                Some("ill") if nudge == Nudge::Yield => "Not with this cold. I need something hot in me.".to_string(),
+                Some("tired") if nudge == Nudge::Yield => "Not today. I've earned this one.".to_string(),
                 Some("ill") => "Not with this cold. I'm staying where I am.".to_string(),
                 Some("hungry") => "Not on an empty stomach.".to_string(),
                 Some("tired") => "Tomorrow, maybe. I'm dead on my feet.".to_string(),
@@ -550,6 +580,7 @@ impl Sim {
             }
         };
         let reason = match against {
+            Some("ill") if nudge == Nudge::Yield => "too ill to go without",
             Some("ill") => "too ill to go anywhere",
             Some("hungry") => "too hungry to think of anything but food",
             Some("tired") => "too tired",
@@ -635,6 +666,10 @@ impl Sim {
     pub(crate) fn whisper_goal(&self, i: Id) -> Option<(Id, Minute)> {
         let a = self.get(i);
         let w = a.whisper?;
+        // Nothing to walk to: the thought is acted on when they are served.
+        if w.nudge == Nudge::Yield {
+            return None;
+        }
         if a.carrying.is_some() {
             return self.carry_goal(i);
         }

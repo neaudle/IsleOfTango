@@ -676,6 +676,10 @@ fn stories_for(
             // A bowl carried across to someone who went without is a choice
             // somebody made; taking it from the table is the step before.
             ("kitchen", "carried a bowl") => Highlights,
+            // So is a bowl given up to someone else at the table, or split
+            // with them. An offer that was refused is local colour.
+            ("kitchen", "gave up a bowl" | "split a bowl") => Highlights,
+            ("kitchen", "offered a bowl") => Local,
             // A plan to meet: the asking and an ordinary meeting are local
             // colour. Someone left waiting, the apology after, and a second
             // try kept are what lead.
@@ -879,7 +883,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("trend", "started")
         | ("thanks", "raised a cup")
         | ("spirit", "meal")
-        | ("kitchen", "thanked the cook" | "carried a bowl")
+        | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
         | ("meetup", "stood up" | "said sorry")
         | ("welcome", "checked in")
         | ("nature", "observed")
