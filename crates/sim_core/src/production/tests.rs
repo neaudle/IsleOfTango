@@ -475,13 +475,13 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
         .unwrap();
     let work = sim.s.data.resources[j].work;
     let worker = sim.s.data.people.iter().find(|p| p.job == work).unwrap().id;
-    // Too little lying at the source to be worth a shift.
+    remove_tools(&mut sim);
+    // Without a cart, this pile is too small to justify a haul shift.
     sim.s.resources[j].gathered = 1;
     assert!(!sim.haul(worker, work));
     // By hand a trip is HAND_KG; the shift allows as many trips as the walk lets it.
     sim.s.resources[j].gathered = 5000;
     sim.s.resources[j].stored = 0;
-    remove_tools(&mut sim);
     assert!(sim.haul(worker, work));
     let by_hand = sim.s.resources[j].stored;
     assert!(by_hand >= HAND_KG && by_hand % HAND_KG == 0);
@@ -515,6 +515,23 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Haul { vehicle: Some(v), .. } if *v == cart
+    ));
+
+    // A small pile waits while the store still has basalt.
+    sim.s.resources[j].gathered = 1;
+    assert!(!sim.basalt_cart_ready(worker, work));
+    assert!(!sim.haul(worker, work));
+    assert_eq!(sim.s.resources[j].gathered, 1);
+
+    // The same pile is worth collecting when the store runs dry.
+    sim.s.resources[j].stored = 0;
+    assert!(sim.basalt_cart_ready(worker, work));
+    assert!(sim.haul(worker, work));
+    assert_eq!(sim.s.resources[j].stored, 1);
+    assert_eq!(sim.s.resources[j].gathered, 0);
+    assert!(matches!(
+        &sim.s.events.back().unwrap().payload,
+        Payload::Haul { vehicle: Some(v), kg: 1, .. } if *v == cart
     ));
 }
 
