@@ -993,7 +993,7 @@ fn chute(reach: &Reach, step: &Step, ground: &dyn Fn(f64, f64) -> f64) -> Geo {
 }
 
 /// Picture of a falls site for the capture flag and the report.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site {
     pub kind: Kind,
     pub pool: Vec3,

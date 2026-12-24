@@ -196,7 +196,8 @@ pub struct Frame {
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_game: Option<sim_core::table_game::TableGame>,
     pub clinic: Option<sim_core::ClinicStatus>,
-    pub service_availability: Vec<(Id, sim_core::Availability)>,
+    pub meal_availability: Vec<(Id, sim_core::Availability)>,
+    pub ferry_availability: Vec<(Id, sim_core::Availability)>,
     pub drainage: Arc<sim_core::geography::Drainage>,
     /// The corridor's crossings as the sim fitted them, and the fords
     /// (by street section) running too high to wade today.
@@ -1300,17 +1301,18 @@ impl Frame {
                 household_hands[resident][1] = Some(crate::household_goods::WATER_PAIL);
             }
         }
-        let mut service_availability = Vec::new();
+        let meal_availability = s
+            .state()
+            .data
+            .objects
+            .iter()
+            .map(|counter| (counter.room, s.meal_counter_availability(counter.room)))
+            .collect();
+        let mut ferry_availability = Vec::new();
         for (id, room) in s.state().data.rooms.iter().enumerate() {
-            if matches!(
-                room.key.as_str(),
-                "bay-bakery" | "reach-cafe" | "reach-co-op-shop" | sim_core::table_game::VENUE
-            ) {
-                service_availability.push((id, s.meal_counter_availability(id)));
-            }
             if matches!(room.portal, sim_core::Portal::Ferry) {
                 let answer = s.ferry_availability(room.parent, id);
-                service_availability.extend([(id, answer), (room.parent, answer)]);
+                ferry_availability.extend([(id, answer), (room.parent, answer)]);
             }
         }
         let mut potluck_dishes = [None; 6];
@@ -1375,7 +1377,8 @@ impl Frame {
             beds: crate::hydroponics::BedFrame::read(s),
             island_life,
             crossing_choices: cache.crossings.read(s),
-            service_availability,
+            meal_availability,
+            ferry_availability,
             cold_stores: s
                 .state()
                 .data

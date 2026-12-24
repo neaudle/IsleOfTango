@@ -3200,10 +3200,14 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
             );
         }
     }
-    let bakery = d.rooms[room].key == "bay-bakery";
-    for &(_, answer) in f.service_availability.iter().filter(|(id, _)| *id == room) {
+    let meals = f.meal_availability.iter().map(|entry| (true, entry));
+    let ferries = f.ferry_availability.iter().map(|entry| (false, entry));
+    for (meal, &(id, answer)) in meals.chain(ferries) {
+        if id != room {
+            continue;
+        }
         let (ink, line) = match answer {
-            Availability::Available if bakery => (MINT, "Serving meals".into()),
+            Availability::Available if meal => (MINT, "Serving meals".into()),
             Availability::Available => (MINT, "Ferry crossing available".into()),
             Availability::Queueable { retry } => (
                 GOLD,
@@ -3216,7 +3220,7 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
             Availability::Unknown => (GOLD, "Service status unknown".into()),
         };
         ui.colored_label(ink, line);
-        if bakery
+        if meal
             && let Availability::Unavailable(ServiceReason::NoStaff | ServiceReason::NoStock) =
                 answer
             && let Some((actor, destination)) = f.events.iter().find_map(|event| {

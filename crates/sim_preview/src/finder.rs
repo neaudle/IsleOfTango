@@ -23,7 +23,34 @@ pub(crate) struct Finder {
     pub(crate) open: bool,
     focus: bool,
     pub(crate) query: String,
-    row: usize,
+    filter: Filter,
+    selected: Option<ResultTarget>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Filter {
+    #[default]
+    All,
+    People,
+    Places,
+    Services,
+    Objects,
+}
+
+impl Filter {
+    const TABS: [(Self, &'static str); 5] = [
+        (Self::All, "All"),
+        (Self::People, "People"),
+        (Self::Places, "Places"),
+        (Self::Services, "Services"),
+        (Self::Objects, "Objects"),
+    ];
+
+    fn includes(self, row: &Match<'_>) -> bool {
+        self == Self::All
+            || self == row.category
+            || (self == Self::Places && row.category == Self::Services)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -33,12 +60,16 @@ pub(crate) enum Action {
     Follow,
 }
 
-fn rank(name: &str, detail: &str, words: &[&str]) -> Option<u8> {
+fn rank(name: &str, detail: &str, aliases: &str, words: &[&str]) -> Option<u8> {
+    if words.is_empty() {
+        return Some(1);
+    }
     let name = name.to_lowercase();
     let detail = detail.to_lowercase();
+    let aliases = aliases.to_lowercase();
     words
         .iter()
-        .all(|word| name.contains(word) || detail.contains(word))
+        .all(|word| name.contains(word) || detail.contains(word) || aliases.contains(word))
         .then(|| {
             if name == words.join(" ") {
                 0
@@ -50,7 +81,7 @@ fn rank(name: &str, detail: &str, words: &[&str]) -> Option<u8> {
         })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum ResultTarget {
     Live(Target),
     Object(u32),
@@ -66,13 +97,36 @@ fn object_target(feed: &Feed, thing: &sim_core::ThingRecord) -> Option<Target> {
     }
 }
 
-const MAX_RESULTS: usize = 64;
+const PAGE_SIZE: usize = 32;
 
 struct Match<'a> {
+    category: Filter,
     target: ResultTarget,
     name: Cow<'a, str>,
     detail: String,
     rank: u8,
+}
+
+impl Finder {
+    // The simulation can reorder the list between selecting a row and pressing Enter.
+    fn selection(&self, rows: &[Match<'_>]) -> usize {
+        rows.iter()
+            .position(|row| Some(row.target) == self.selected)
+            .unwrap_or(0)
+    }
+}
+
+fn service_status(feed: &Feed, availability: sim_core::Availability) -> String {
+    use sim_core::Availability;
+    match availability {
+        Availability::Available => "Available here".into(),
+        Availability::Queueable { retry } => format!(
+            "Full · next boarding chance at {}",
+            crate::chronicle::clock(retry)
+        ),
+        Availability::Unavailable(reason) => reason.describe(&feed.data),
+        Availability::Unknown => "Availability unknown".into(),
+    }
 }
 
 fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec<Match<'a>> {
@@ -82,8 +136,13 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
         .into_iter()
         .flat_map(falls::Sites::landmarks)
         .filter_map(|(name, site)| {
-            let rank = rank(&name, "Landmark", &words)?;
+            let rank = if words.is_empty() {
+                0
+            } else {
+                rank(&name, "Landmark", "", &words)?
+            };
             Some(Match {
+                category: Filter::Places,
                 target: ResultTarget::Waterfall(*site),
                 name: Cow::Owned(name),
                 detail: "Landmark".into(),
@@ -91,13 +150,12 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
             })
         })
         .collect();
-    if words.is_empty() {
-        return results;
-    }
+
     let d = &feed.data;
-    let mut add = |target, name: &'a str, detail: String, aliases: &str| {
-        if let Some(rank) = rank(name, &format!("{detail} {aliases}"), &words) {
+    let mut add = |category, target, name: &'a str, detail: String, aliases: &str| {
+        if let Some(rank) = rank(name, &detail, aliases, &words) {
             results.push(Match {
+                category,
                 target,
                 name: Cow::Borrowed(name),
                 detail,
@@ -143,6 +201,7 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
             )
         };
         add(
+            Filter::People,
             ResultTarget::Live(Target::Resident(i)),
             &p.name,
             format!("Happening now · {action} · {} · {town}", place.name),
@@ -156,52 +215,58 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
             .specialty_shops
             .iter()
             .find(|&&(room, _)| room == id);
-        let (label, aliases) = match shop {
-            Some((_, true)) => ("Available here · Shop open", "store shopping"),
-            Some((_, false)) => ("Shop closed", "store shopping"),
-            None => ("Place", ""),
+        let mut labels = Vec::new();
+        let mut aliases = Vec::new();
+        if let Some((_, open)) = shop {
+            labels.push(
+                if *open {
+                    "Available here · Shop open"
+                } else {
+                    "Shop closed"
+                }
+                .to_owned(),
+            );
+            aliases.push("store shopping");
+        }
+        if let Some(&(_, status)) = feed
+            .view
+            .meal_availability
+            .iter()
+            .find(|&&(room, _)| room == id)
+        {
+            labels.push(format!("Meal counter · {}", service_status(feed, status)));
+            aliases.push("food lunch dinner supper");
+            if room.key == "reach-cafe" {
+                aliases.push("café cafe");
+            }
+        }
+        for &(_, status) in feed
+            .view
+            .ferry_availability
+            .iter()
+            .filter(|&&(room, _)| room == id)
+        {
+            labels.push(format!("Ferry · {}", service_status(feed, status)));
+            aliases.push("boat crossing transport");
+        }
+        let category = if labels.is_empty() {
+            Filter::Places
+        } else {
+            Filter::Services
         };
+        if fishing_grounds.clone().any(|ground| ground == id) {
+            labels.push("Usual location · Fishing grounds".to_owned());
+            aliases.push("fish angling");
+        }
+        if labels.is_empty() {
+            labels.push("Place".to_owned());
+        }
         add(
+            category,
             ResultTarget::Live(Target::Place(id)),
             &room.name,
-            format!("{label} · {town}"),
-            aliases,
-        );
-    }
-    for room in fishing_grounds {
-        add(
-            ResultTarget::Live(Target::Place(room)),
-            &d.rooms[room].name,
-            "Usual location · Fishing grounds".into(),
-            "fish angling",
-        );
-    }
-    use sim_core::Availability;
-    for &(id, availability) in &feed.view.service_availability {
-        let (service, aliases) = if d.rooms[id].key == "bay-bakery" {
-            ("Meal counter", "bakery food lunch café cafe")
-        } else {
-            ("Ferry", "boat crossing transport")
-        };
-        let status = match availability {
-            Availability::Available => "Available here".into(),
-            Availability::Queueable { retry } => {
-                format!(
-                    "Full · next boarding chance at {}",
-                    crate::chronicle::clock(retry)
-                )
-            }
-            Availability::Unavailable(reason) => reason.describe(d),
-            Availability::Unknown => "Availability unknown".into(),
-        };
-        add(
-            ResultTarget::Live(Target::Place(id)),
-            &d.rooms[id].name,
-            format!(
-                "{status} · {service} · {}",
-                d.settlements[d.district(id)].name
-            ),
-            aliases,
+            format!("{} · {town}", labels.join(" · ")),
+            &aliases.join(" "),
         );
     }
     for thing in feed.view.storied_objects.iter().chain(&feed.view.vessels) {
@@ -221,6 +286,7 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
         let class = &d.thing_kinds[thing.kind].class;
         let item = thing.item.map_or("", |id| d.items[id].name.as_str());
         add(
+            Filter::Objects,
             ResultTarget::Object(thing.serial),
             &thing.name,
             format!("Object #{} · {location}", thing.serial),
@@ -236,11 +302,14 @@ fn matches<'a>(feed: &'a Feed, query: &str, falls: Option<&falls::Sites>) -> Vec
             })
             .then_with(|| a.name.cmp(&b.name))
     });
-    results.truncate(MAX_RESULTS);
+
     results
 }
 
 pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
+    if query.trim().is_empty() {
+        return None;
+    }
     match matches(feed, query, None).first()?.target {
         ResultTarget::Live(target) => Some(target),
         ResultTarget::Object(_) | ResultTarget::Waterfall(_) => None,
@@ -251,6 +320,9 @@ pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
 /// same rows and order the Find window lists. Stored objects are left out
 /// because they have no live target of their own.
 pub(crate) fn search(feed: &Feed, query: &str, limit: usize) -> Vec<(Target, String, String)> {
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
     matches(feed, query, None)
         .into_iter()
         .filter_map(|row| match row.target {
@@ -306,6 +378,8 @@ pub(crate) fn show(
                     key(ui, Key::ArrowUp),
                     key(ui, Key::Enter),
                 );
+                let next = key(ui, Key::PageDown);
+                let previous = key(ui, Key::PageUp);
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut state.query)
                         .hint_text("e.g. waterfall, fishing, or open shop")
@@ -314,48 +388,92 @@ pub(crate) fn show(
                 if std::mem::take(&mut state.focus) {
                     edit.request_focus();
                 }
-                if edit.changed() {
-                    state.row = 0;
-                }
-                let results = matches(feed, &state.query, falls);
-                state.row = state.row.min(results.len().saturating_sub(1));
+                let mut results = matches(feed, &state.query, falls);
+                let mut reset = edit.changed();
+                ui.horizontal_wrapped(|ui| {
+                    for (filter, label) in Filter::TABS {
+                        let count = results.iter().filter(|row| filter.includes(row)).count();
+                        if ui
+                            .selectable_value(&mut state.filter, filter, format!("{label} {count}"))
+                            .changed()
+                        {
+                            reset = true;
+                            edit.request_focus();
+                        }
+                    }
+                });
+                results.retain(|row| state.filter.includes(row));
+                let mut index = if reset { 0 } else { state.selection(&results) };
+                let last = results.len().saturating_sub(1);
                 if down {
-                    state.row = (state.row + 1).min(results.len().saturating_sub(1));
+                    index = (index + 1).min(last);
                 }
                 if up {
-                    state.row = state.row.saturating_sub(1);
+                    index = index.saturating_sub(1);
                 }
                 if !state.query.trim().is_empty() {
                     history = ui.button("Search past events").clicked();
                 }
                 if results.is_empty() {
-                    ui.weak(if state.query.trim().is_empty() {
-                        "Search names, activities, services or objects."
-                    } else {
+                    state.selected = None;
+                    ui.weak(if state.filter == Filter::All {
                         "No live matches."
+                    } else {
+                        "No matches in this category. Try All."
                     });
                     return;
                 }
+                if results.len() > PAGE_SIZE {
+                    ui.horizontal(|ui| {
+                        let start = index / PAGE_SIZE * PAGE_SIZE;
+                        if ui
+                            .add_enabled(start > 0, egui::Button::new("Previous"))
+                            .on_hover_text("Page Up")
+                            .clicked()
+                            || (previous && start > 0)
+                        {
+                            index = start - PAGE_SIZE;
+                            reset = true;
+                        }
+                        ui.label(format!(
+                            "{}–{} of {}",
+                            start + 1,
+                            (start + PAGE_SIZE).min(results.len()),
+                            results.len()
+                        ));
+                        if ui
+                            .add_enabled(start + PAGE_SIZE <= last, egui::Button::new("Next"))
+                            .on_hover_text("Page Down")
+                            .clicked()
+                            || (next && start + PAGE_SIZE <= last)
+                        {
+                            index = start + PAGE_SIZE;
+                            reset = true;
+                        }
+                    });
+                }
+                let start = index / PAGE_SIZE * PAGE_SIZE;
                 egui::ScrollArea::vertical()
                     .max_height(255.)
                     .show(ui, |ui| {
-                        for (i, row) in results.iter().enumerate() {
+                        for (i, row) in results.iter().enumerate().skip(start).take(PAGE_SIZE) {
                             let response = ui.selectable_label(
-                                i == state.row,
+                                i == index,
                                 format!("{}\n{}", row.name, row.detail),
                             );
                             if response.clicked() {
-                                state.row = i;
+                                index = i;
                             }
                             if response.double_clicked() {
                                 chosen = Some((row.target, Action::Inspect));
                             }
-                            if i == state.row && (down || up || edit.changed()) {
+                            if i == index && (down || up || reset) {
                                 response.scroll_to_me(Some(egui::Align::Center));
                             }
                         }
                     });
-                let target = results[state.row].target;
+                state.selected = Some(results[index].target);
+                let target = results[index].target;
                 ui.horizontal_wrapped(|ui| {
                     let inspect = match target {
                         ResultTarget::Live(_) => Some("Inspect"),
@@ -437,4 +555,110 @@ pub(crate) fn apply(v: &mut View, feed: &Feed, watch: &mut Watch, target: Target
         destination(target, action),
         crate::navigation::Source::Scene,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browse_and_search_the_whole_island() {
+        let feed = Feed::at(1, 0);
+        let mut rows = matches(&feed, "", None);
+        assert!(rows.len() > 64);
+        assert_eq!(
+            rows.iter()
+                .filter(|row| Filter::People.includes(row))
+                .count(),
+            feed.data.active_residents().count()
+        );
+        assert_eq!(
+            rows.iter()
+                .filter(|row| Filter::Places.includes(row))
+                .count(),
+            feed.data.rooms.len()
+        );
+        assert_eq!(
+            rows.iter()
+                .filter(|row| Filter::Objects.includes(row))
+                .count(),
+            feed.view.storied_objects.len() + feed.view.vessels.len()
+        );
+        let finder = Finder {
+            selected: Some(rows[64].target),
+            ..Default::default()
+        };
+        assert_eq!(finder.selection(&rows), 64);
+        rows.remove(0);
+        assert_eq!(finder.selection(&rows), 63);
+        rows.remove(63);
+        assert_eq!(finder.selection(&rows), 0);
+        let meals = matches(&feed, "meal counter", None);
+        for counter in &feed.data.objects {
+            let target = ResultTarget::Live(Target::Place(counter.room));
+            let row = meals
+                .iter()
+                .find(|row| row.target == target)
+                .expect("missing meal counter");
+            assert!(Filter::Services.includes(row));
+            assert!(!row.detail.contains("Ferry"), "{}", row.name);
+        }
+        assert!(!feed.view.ferry_availability.is_empty());
+        for &(room, _) in &feed.view.ferry_availability {
+            assert!(rows.iter().any(
+                |row| matches!(row.target, ResultTarget::Live(Target::Place(id)) if id == room)
+                    && row.detail.contains("Ferry")
+            ));
+        }
+        assert!(matches!(
+            first_match(&feed, "paz mo"),
+            Some(Target::Resident(_))
+        ));
+        assert!(matches!(
+            first_match(&feed, "co-op shop"),
+            Some(Target::Place(_))
+        ));
+        assert!(first_match(&feed, " ").is_none());
+    }
+
+    #[test]
+    fn keyboard_pages_past_the_old_cutoff_and_inspects_the_highlight() {
+        let feed = Feed::from_sim(1, sim_core::Sim::new(1, sim_core::ISLAND), 0);
+        let ctx = Context::default();
+        let mut view = View::default();
+        let mut watch = Watch::default();
+        open(&mut view);
+        view.finder.filter = Filter::Places;
+        let places: Vec<_> = matches(&feed, "", None)
+            .into_iter()
+            .filter(|row| Filter::Places.includes(row))
+            .collect();
+        let mut frame = |view: &mut View, key: Option<Key>| {
+            let mut input = egui::RawInput::default();
+            if let Some(key) = key {
+                input.events.push(egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            let _ = ctx.run(input, |ctx| show(ctx, view, &feed, &mut watch, None));
+        };
+        frame(&mut view, None);
+        for (key, index) in [
+            (Key::PageDown, 32),
+            (Key::PageDown, 64),
+            (Key::ArrowUp, 63),
+            (Key::ArrowDown, 64),
+            (Key::PageUp, 32),
+        ] {
+            frame(&mut view, Some(key));
+            assert_eq!(view.finder.selected, Some(places[index].target));
+        }
+        frame(&mut view, Some(Key::Enter));
+        assert!(!view.finder.open);
+        assert_eq!(view.peek.map(ResultTarget::Live), Some(places[32].target));
+    }
 }

@@ -176,7 +176,7 @@ fn fronts(d: &Content, frame: &Frame) -> Vec<Front> {
         d,
         frame.poses.iter().map(|a| (a.room, a.act)),
         &frame.specialty_shops,
-        &frame.service_availability,
+        &frame.meal_availability,
     )
 }
 
