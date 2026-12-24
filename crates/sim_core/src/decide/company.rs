@@ -346,6 +346,63 @@ impl Provider for Carrying {
     }
 }
 
+/// A time and place agreed in conversation (`meetup.rs`): near the hour, go
+/// there, and wait there for the other.
+pub(super) struct Keeping;
+impl Provider for Keeping {
+    fn name(&self) -> &'static str {
+        crate::meetup::MEETUP
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let Some(m) = cx.a.meetup else {
+            return;
+        };
+        if cx.a.carrying.is_some() {
+            return;
+        }
+        let Some((room, walk)) = sim.meetup_goal(cx.i) else {
+            return;
+        };
+        out.add_walked(
+            Need::Company,
+            Talk,
+            room,
+            if m.arrived.is_some() { 300 } else { 215 + cx.p.duty / 5 },
+            Some(m.with),
+            if walk == 0 { "wait for them" } else { "walk to meet them" },
+            (walk / 4) as i32,
+        );
+    }
+}
+
+/// Someone left waiting at a meeting place (`meetup.rs`) is owed a word:
+/// the one who did not come goes to find them, by day, and says so.
+pub(super) struct Owning;
+impl Provider for Owning {
+    fn name(&self) -> &'static str {
+        crate::meetup::SORRY
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.bedtime || !(8..21).contains(&cx.hour) || cx.a.hunger >= 230 || cx.a.meetup.is_some() {
+            return;
+        }
+        let Some((peer, room, walk)) = sim.apology_goal(cx.i) else {
+            return;
+        };
+        out.add_walked(
+            Need::Company,
+            Talk,
+            room,
+            120 + cx.p.community / 2 + cx.p.duty / 4,
+            Some(peer),
+            "walk to say sorry",
+            (walk / 4) as i32,
+        );
+    }
+}
+
 /// Rank the shortlist with the same relationship biases as the final decision.
 pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
     let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);

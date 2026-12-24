@@ -411,5 +411,16 @@ impl Sim {
                 nudged: nudged.map(|w| w.nudge),
             },
         );
+        // A whisper to look in on someone can end in a plan to meet again.
+        if !helping && nudged.is_none_or(|w| w.nudge == crate::whisper::Nudge::Visit) {
+            self.talk_of_meeting(
+                i,
+                j,
+                event,
+                intent,
+                [reactions[0].2, reactions[1].2],
+                nudged.map(|w| w.serial),
+            );
+        }
     }
 }

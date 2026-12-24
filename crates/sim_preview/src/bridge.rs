@@ -112,6 +112,9 @@ pub struct Pose {
     /// Who this resident is taking a bowl to (`sim_core::carried`), and
     /// whether the bowl is in their hands yet or still to be fetched.
     pub carrying_for: Option<(Id, bool)>,
+    /// Whom this resident has agreed to meet (`sim_core::meetup`) and is
+    /// now waiting for at the place (true) or walking to (false).
+    pub meeting: Option<(Id, bool)>,
     /// The boat outing, read once from the kernel. Hull, labels and News
     /// all take "afloat" from here.
     pub voyage: Option<sim_core::Voyage>,
@@ -276,6 +279,19 @@ pub struct WhisperView {
     pub(crate) note: Option<(Id, String)>,
 }
 
+/// Plans residents have made to meet (`sim_core::meetup`).
+#[derive(Default)]
+pub struct PlansView {
+    /// Where the selected resident's own plan stands, in one sentence, and
+    /// who it is with.
+    pub(crate) ahead: Option<(String, Id)>,
+    /// The selected resident's latest plans, newest first.
+    pub(crate) mine: Vec<sim_core::meetup::Met>,
+    /// Every plan on the island still to be kept, soonest first: the hour,
+    /// the place, the two and a sentence.
+    pub(crate) soon: Vec<(u64, Id, Id, Id, String)>,
+}
+
 /// The pots on the communal tables (`sim_core::kitchen`), and what food has
 /// to do with the selected resident.
 #[derive(Default)]
@@ -293,6 +309,7 @@ pub struct KitchenView {
 pub struct Frame {
     pub(crate) whisper: WhisperView,
     pub(crate) kitchen: KitchenView,
+    pub(crate) plans: PlansView,
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
     pub(crate) dispatch_feedback: Option<(u64, &'static str)>,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
@@ -1146,6 +1163,7 @@ impl Frame {
                         .and_then(|plan| plan.peer),
                     favor_basket: s.favor_basket(p.id),
                     carrying_for: a.carrying.map(|c| (c.to, c.took.is_some())),
+                    meeting: s.meeting_whom(p.id),
                     voyage: s.voyage(p.id),
                     target: a.target,
                     dest,
@@ -1840,6 +1858,20 @@ impl Frame {
                     .take(2)
                     .cloned()
                     .collect(),
+            },
+            plans: PlansView {
+                ahead: s
+                    .meetup_ahead(selected)
+                    .zip(s.meetup_with(selected)),
+                mine: s
+                    .meetups()
+                    .iter()
+                    .rev()
+                    .filter(|m| m.who == selected || m.with == selected)
+                    .take(3)
+                    .cloned()
+                    .collect(),
+                soon: s.plans_ahead(),
             },
             whisper: WhisperView {
                 choices: s.whisper_choices(selected),

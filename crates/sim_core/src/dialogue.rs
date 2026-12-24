@@ -1561,7 +1561,9 @@ mod tests {
         let (_, talks) = talks(42, 2);
         assert!(talks.len() > 500, "{}", talks.len());
         for e in &talks {
-            assert!((2..=4).contains(&e.said.len()), "{e:?}");
+            // Two to four lines of talk, and up to four more when it ends in
+            // a plan to meet or an apology for one missed (`meetup.rs`).
+            assert!((2..=8).contains(&e.said.len()), "{e:?}");
             assert_ne!(e.said[0].who, e.said[1].who, "{e:?}");
             assert_eq!(e.said[0].who, e.actor);
             assert_eq!(Some(e.said[1].who), e.peer);

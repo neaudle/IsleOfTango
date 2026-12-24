@@ -67,6 +67,7 @@ pub mod inquiry;
 mod invariants;
 mod inventory;
 pub mod carried;
+pub mod meetup;
 pub mod kitchen;
 mod knowledge;
 mod layout;
@@ -485,6 +486,7 @@ impl Sim {
             self.update_welcomes();
             self.update_whispers();
             self.update_carries();
+            self.update_meetups();
             self.update_trends();
             self.update_potluck();
             self.update_birthday();

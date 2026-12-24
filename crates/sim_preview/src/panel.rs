@@ -1010,7 +1010,7 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
             e.time == pose.start
                 && e.room == pose.room
                 && !e.said.is_empty()
-                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together")
+                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together" | "met")
                 && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
@@ -1030,7 +1030,7 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
     // over the two for a few minutes.
     if let Some(event) = frame.events.iter().find(|e| {
         e.actor == i
-            && e.system == "kitchen"
+            && (e.system == "kitchen" || (e.system == "meetup" && e.kind == "stood up"))
             && !e.said.is_empty()
             && frame.minute < e.time + THOUGHT_MINUTES
             && frame.minute >= e.time
@@ -1266,20 +1266,27 @@ fn conversation_cues(
             break;
         }
     }
-    // Someone walking a bowl over to another says so above their head.
+    // Someone walking a bowl over to another, or keeping a plan to meet
+    // someone, says so above their head.
     if !fast {
         for (i, pose) in frame.poses.iter().enumerate() {
-            let (Some((to, held)), Some(head)) = (pose.carrying_for, positions[i]) else {
+            let errand = match (pose.carrying_for, pose.meeting) {
+                (Some((to, held)), _) => Some((to, if held { 0 } else { 1 })),
+                (None, Some((with, waiting))) => Some((with, if waiting { 2 } else { 3 })),
+                _ => None,
+            };
+            let (Some((to, what)), Some(head)) = (errand, positions[i]) else {
                 continue;
             };
             let Some(person) = feed.data.people.get(to) else {
                 continue;
             };
             let first = person.name.split(' ').next().unwrap_or(&person.name);
-            let text = if held {
-                format!("Taking {first} something to eat")
-            } else {
-                format!("Fetching {first} something to eat")
+            let text = match what {
+                0 => format!("Taking {first} something to eat"),
+                1 => format!("Fetching {first} something to eat"),
+                2 => format!("Waiting for {first}"),
+                _ => format!("Off to meet {first}"),
             };
             let ink = C::from_rgb(255, 214, 150);
             let galley = painter.layout_no_wrap(text, FontId::proportional(12.5), ink);
@@ -1691,6 +1698,61 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
             if ui.small_button("See what came of it").clicked() {
                 select(v, feed, t.who);
             }
+        });
+    }
+    ui.separator();
+}
+
+/// The plans this resident has made to meet someone: the one ahead in a
+/// sentence, and the last few with what came of them on demand.
+fn plans_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
+    use sim_core::meetup::End;
+    let (d, f) = (&feed.data, &feed.view);
+    if f.plans.ahead.is_none() && f.plans.mine.is_empty() {
+        return;
+    }
+    let name = |who: usize| {
+        d.people
+            .get(who)
+            .map_or("someone", |p| p.name.split(' ').next().unwrap_or(&p.name))
+    };
+    ui.strong("Plans");
+    if let Some((line, with)) = &f.plans.ahead {
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(GOLD, line);
+            if ui.small_button(format!("Go to {}", name(*with))).clicked() {
+                select(v, feed, *with);
+            }
+        });
+    }
+    for m in &f.plans.mine {
+        let other = if m.who == f.focus.0 { m.with } else { m.who };
+        let place = d.rooms.get(m.room).map_or("", |r| r.name.as_str());
+        let how = match m.end {
+            None => "still to come".to_string(),
+            Some((_, End::Kept)) => "they met".to_string(),
+            Some((_, End::StoodUp)) => match m.absent {
+                Some((x, _)) if x == f.focus.0 => format!("{} did not go", name(x)),
+                Some((x, _)) => format!("{} did not come", name(x)),
+                None => "one did not come".to_string(),
+            },
+            Some((_, End::Neither)) => "neither went".to_string(),
+            Some((_, End::Off)) => "called off".to_string(),
+        };
+        egui::CollapsingHeader::new(format!(
+            "{} with {} at {place}: {how}",
+            time_of_day(m.at),
+            name(other)
+        ))
+        .id_salt(("plan to meet", m.serial))
+        .show(ui, |ui| {
+            for (at, step) in &m.steps {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(time_of_day(*at));
+                    ui.label(step);
+                });
+            }
+            observer::news::show_words(ui, d, &m.said);
         });
     }
     ui.separator();
@@ -4499,6 +4561,7 @@ if p.is_active() {
     if f.focus.0 == i {
         portrait(ui, v, feed, watch, i);
         whisper_section(ui, v, feed, i);
+        plans_section(ui, v, feed);
         food_section(ui, v, feed);
     }
 }

@@ -1096,6 +1096,9 @@ pub struct Agent {
     /// A bowl being fetched or carried to someone who went without (`carried.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carrying: Option<crate::carried::Carry>,
+    /// A time and place agreed with someone, still to be kept (`meetup.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meetup: Option<crate::meetup::Meetup>,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,
@@ -1339,6 +1342,9 @@ pub struct State {
     /// The pots on the communal tables (`kitchen.rs`).
     #[serde(default)]
     pub kitchen: crate::kitchen::Kitchens,
+    /// Plans to meet made in conversation, and what came of them (`meetup.rs`).
+    #[serde(default)]
+    pub meetups: crate::meetup::Meetups,
     /// Island fashions: who wears one, who it came from, who passed on it
     /// and who folded theirs away (`trends.rs`).
     #[serde(default)]

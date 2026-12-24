@@ -222,6 +222,12 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
         Act::Talk if provider == crate::carried::CARRY => {
             format!("headed to {place}, taking {with} something to eat")
         }
+        Act::Talk if provider == crate::meetup::SORRY => {
+            format!("went to find {with} at {place}, with an apology to make")
+        }
+        Act::Talk if provider == crate::meetup::MEETUP => {
+            format!("went to {place} to meet {with}, as they had agreed")
+        }
         Act::Talk => format!("sought out {with} at {place}"),
         Act::Assist => format!("went to help {with} at {place}"),
         Act::Wait => format!("waited at {place}"),
@@ -639,6 +645,7 @@ impl Follow {
             }
             // A bowl taken for someone and carried over (`carried.rs`).
             ("kitchen", "took a bowl" | "carried a bowl", _) => detail.to_string(),
+            ("meetup", _, _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = detail
                     .split(" for the ")
@@ -897,6 +904,13 @@ impl Follow {
                 );
             }
             ("kitchen", "carried a bowl", _) => e.detail.clone(),
+            // The one who did not come, in their own diary.
+            ("meetup", "stood up", _) => format!(
+                "left {them} waiting at {}. {}",
+                sim.meeting_place(e.room),
+                e.detail.split_once(". ").map_or("", |(_, why)| why).trim_end_matches('.')
+            ),
+            ("meetup", _, _) => e.detail.clone(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = e
                     .detail
@@ -935,6 +949,7 @@ impl Follow {
         let talk = match e.system.as_str() {
             "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
             "romance" | "spirit" | "kitchen" => true,
+            "meetup" => e.kind != "made" && e.kind != "said sorry",
             _ => false,
         };
         if e.said.is_empty() || !talk {

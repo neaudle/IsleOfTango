@@ -1,0 +1,1281 @@
+//! A time and a place agreed in conversation, and what comes of it.
+//!
+//! Most talk ends where it began. This is the talk that leads somewhere: when
+//! a conversation has gone well, the one who started it may ask the other to
+//! meet later at a named place, at an hour they are free themselves. The
+//! other answers from their own day: yes; or the shift they are written into
+//! then, with an hour that suits them better; or the cold they are in bed
+//! with; or the name of whoever they have already promised that evening.
+//!
+//! Then it is a promise both carry (`Agent::meetup`). Near the hour each
+//! puts down what they are at and walks there (the `Keeping` provider).
+//! Whoever is first waits. If both come they spend the better part of an
+//! hour together. If one does not, the other waits half an hour, goes home
+//! thinking less of them, and the reason is the true one: still at work,
+//! asleep, laid up, kept in by the wind, or simply forgot. The next time the
+//! two talk, the one who did not come says so and offers another day.
+//!
+//! Every plan is kept as a [`Met`] in `State::meetups`, with what happened in
+//! plain sentences and the words that were said.
+use super::*;
+use crate::dialogue::Line;
+use crate::kitchen::clock;
+
+/// The provider name a walk to a meeting has on its reason.
+pub const MEETUP: &str = "a plan to meet";
+/// The provider name of the walk to say sorry for a plan missed.
+pub const SORRY: &str = "an apology owed";
+/// How long the first to arrive waits for the other.
+const WAIT: Minute = 30;
+/// How much longer they wait for someone who is on the way.
+const GRACE: Minute = 20;
+/// How long the two stay together.
+const TOGETHER: Minute = 40;
+/// How many plans the island remembers.
+const KEPT: usize = 60;
+/// The longest walk from home to a meeting place.
+const NEAR: Minute = 25;
+/// The hours of the day people meet at, as minutes after midnight. They
+/// stay clear of the three meals.
+const SLOTS: [Minute; 9] = [600, 630, 900, 930, 960, 990, 1020, 1170, 1200];
+/// How soon a plan can be for.
+const NOTICE: Minute = 90;
+
+/// How a plan ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum End {
+    /// Both came.
+    Kept,
+    /// One waited and the other did not come.
+    StoodUp,
+    /// Neither went.
+    Neither,
+    /// One of them left the island before the day.
+    Off,
+}
+
+/// Why the one who did not come did not come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Excuse {
+    Ill,
+    Asleep,
+    Work,
+    Meal,
+    Errand,
+    Wind,
+    Forgot,
+}
+
+/// The promise one of the two is carrying.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meetup {
+    pub serial: u32,
+    pub with: Id,
+    pub room: Id,
+    pub at: Minute,
+    /// The event in which it was agreed.
+    #[serde(default)]
+    pub event: u64,
+    /// When they got to the place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrived: Option<Minute>,
+    /// Whether the hour has been remembered: they put down what they were at.
+    #[serde(default)]
+    pub stirred: bool,
+    /// The hour went by unnoticed.
+    #[serde(default)]
+    pub forgot: bool,
+    /// They missed the last one and promised this one.
+    #[serde(default)]
+    pub owed: bool,
+}
+
+/// One plan and what came of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Met {
+    pub serial: u32,
+    pub made: Minute,
+    /// Who asked.
+    pub who: Id,
+    pub with: Id,
+    pub room: Id,
+    pub at: Minute,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<(Minute, End)>,
+    /// Who did not come and why, when one waited in vain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absent: Option<(Id, Excuse)>,
+    /// Whether the one who did not come has since said sorry.
+    #[serde(default)]
+    pub mended: bool,
+    /// The earlier plan this one makes up for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u32>,
+    /// The event that tells it best so far.
+    #[serde(default)]
+    pub event: u64,
+    /// What happened, in order, in plain sentences.
+    #[serde(default)]
+    pub steps: Vec<(Minute, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<Line>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meetups {
+    #[serde(default)]
+    pub made: VecDeque<Met>,
+    #[serde(default)]
+    serial: u32,
+}
+
+/// What a meeting place is like, for the words said there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    View,
+    Shore,
+    Sit,
+    Hall,
+}
+
+/// A place worth meeting at: its room key, how one asks, what it is called
+/// in a sentence, and what it is like.
+const VENUES: &[(&str, &str, &str, Kind)] = &[
+    ("reach-lookout", "Come up to the Lookout with me", "the Lookout", Kind::View),
+    ("reach-north-point", "Walk out to North point with me", "North point", Kind::Shore),
+    ("reach-harbor", "Come down to the Harbor with me", "the Harbor", Kind::Shore),
+    ("reach-beer-hall", "Come for a glass at the Beer Hall with me", "the Beer Hall", Kind::Hall),
+    ("reach-market-walk", "Take a turn along Market walk with me", "Market walk", Kind::Sit),
+    ("bay-strand", "Walk along Lantern strand with me", "Lantern strand", Kind::Shore),
+    ("bay-pavilion", "Sit with me at the Pavilion", "the Pavilion", Kind::Sit),
+    ("bay-ridge", "Climb the Ridge with me", "the Ridge", Kind::View),
+    ("bay-pier-walk", "Take a turn along Pier walk with me", "Pier walk", Kind::Shore),
+    ("light-rocks", "Come out on Cape rocks with me", "Cape rocks", Kind::Shore),
+    ("light-yard", "Sit out in the Lighthouse yard with me", "the Lighthouse yard", Kind::View),
+    ("kitt-strand", "Walk along Kittiwake strand with me", "Kittiwake strand", Kind::Shore),
+    ("kitt-rise", "Climb the rise with me", "the rise", Kind::View),
+    ("alder-road-yard", "Sit out in the Road yard with me", "the Road yard", Kind::Sit),
+    ("drift-strand", "Walk along Driftbank strand with me", "Driftbank strand", Kind::Shore),
+    ("switch-yard", "Sit out in the Switchback yard with me", "the Switchback yard", Kind::Sit),
+];
+
+fn first(name: &str) -> &str {
+    name.split(' ').next().unwrap_or(name)
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// "ten", "half past seven", "a quarter to six".
+pub(crate) fn hour_words(at: Minute) -> String {
+    const NAMES: [&str; 12] = [
+        "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven",
+    ];
+    let (h, m) = ((at % 1440 / 60) as usize, at % 60);
+    match m {
+        0 => NAMES[h % 12].to_string(),
+        15 => format!("a quarter past {}", NAMES[h % 12]),
+        30 => format!("half past {}", NAMES[h % 12]),
+        45 => format!("a quarter to {}", NAMES[(h + 1) % 12]),
+        _ => clock(at),
+    }
+}
+
+/// "this evening", "tomorrow afternoon".
+pub(crate) fn day_words(now: Minute, at: Minute) -> String {
+    let part = match at % 1440 / 60 {
+        0..=11 => "morning",
+        12..=17 => "afternoon",
+        _ => "evening",
+    };
+    match (at / 1440).saturating_sub(now / 1440) {
+        0 => format!("this {part}"),
+        1 => format!("tomorrow {part}"),
+        _ => format!("the {part} after next"),
+    }
+}
+
+/// "at half past seven this evening".
+fn when_words(now: Minute, at: Minute) -> String {
+    format!("at {} {}", hour_words(at), day_words(now, at))
+}
+
+/// "12 minutes", "half an hour".
+fn minutes_words(n: Minute) -> String {
+    match n {
+        0..=1 => "a minute".into(),
+        28..=33 => "half an hour".into(),
+        43..=48 => "three quarters of an hour".into(),
+        56..=65 => "an hour".into(),
+        _ => format!("{n} minutes"),
+    }
+}
+
+impl Plan {
+    pub fn is_meetup(&self) -> bool {
+        self.act == Act::Talk && self.why.as_ref().is_some_and(|why| why.provider == MEETUP)
+    }
+}
+
+impl Sim {
+    /// Every plan to meet the island remembers, oldest first.
+    pub fn meetups(&self) -> &VecDeque<Met> {
+        &self.s.meetups.made
+    }
+
+    fn met_mut(&mut self, serial: u32) -> Option<&mut Met> {
+        self.s.meetups.made.iter_mut().rev().find(|m| m.serial == serial)
+    }
+
+    /// What each of two people is called beside the other: first names,
+    /// unless they share one.
+    fn called(&self, a: Id, b: Id) -> (String, String) {
+        let (na, nb) = (self.name(a), self.name(b));
+        if first(&na) == first(&nb) {
+            (na, nb)
+        } else {
+            (first(&na).to_string(), first(&nb).to_string())
+        }
+    }
+
+    fn met_step(&mut self, serial: u32, text: String) {
+        let now = self.s.clock.now;
+        if let Some(m) = self.met_mut(serial) {
+            m.steps.push((now, text));
+        }
+    }
+
+    fn venue(&self, room: Id) -> Option<&'static (&'static str, &'static str, &'static str, Kind)> {
+        let key = self.s.data.rooms[room].key.as_str();
+        VENUES.iter().find(|v| v.0 == key)
+    }
+
+    /// What the meeting place is called in a sentence: "the Lookout".
+    pub fn meeting_place(&self, room: Id) -> String {
+        self.venue(room)
+            .map_or_else(|| self.s.data.rooms[room].name.clone(), |v| v.2.to_string())
+    }
+
+    /// Whether the resident's written hours leave them free at `t`.
+    fn free_at(&self, i: Id, t: Minute) -> bool {
+        if t / 1440 % 7 >= 5 {
+            return true;
+        }
+        let (open, minutes) = self.s.data.work_schedule(i, false);
+        let clear = |t: Minute| (t % 1440 + 1440 - open % 1440) % 1440 >= minutes;
+        minutes == 0 || (clear(t) && clear(t - 30))
+    }
+
+    /// The hours from `now + NOTICE` to the end of tomorrow that people meet at.
+    fn slots(now: Minute) -> impl Iterator<Item = Minute> {
+        let day = now / 1440;
+        (0..2u64)
+            .flat_map(move |d| SLOTS.iter().map(move |s| (day + d) * 1440 + s))
+            .filter(move |&t| t >= now + NOTICE)
+    }
+
+    fn may_meet(&self, i: Id) -> bool {
+        self.active_resident(i).is_some_and(|p| {
+            p.machine.is_none() && p.born_at.is_none() && !p.is_tourist() && p.age >= 16
+        })
+    }
+
+    /// A place both live within a short walk of, in the settlement both live in.
+    fn meeting_room(&self, i: Id, j: Id, at: Minute) -> Option<Id> {
+        let d = &self.s.data;
+        let (hi, hj) = (d.people[i].home, d.people[j].home);
+        let local = d.district(hi);
+        if d.district(hj) != local {
+            return None;
+        }
+        let wet = self.weather().precip;
+        let dusk = at % 1440 >= 1140;
+        let now = self.s.clock.now;
+        let mut found: Vec<(Id, u64)> = Vec::new();
+        for (n, v) in VENUES.iter().enumerate() {
+            let Some(room) = d.rooms.iter().position(|r| r.key == v.0) else {
+                continue;
+            };
+            let r = &d.rooms[room];
+            if d.district(room) != local || r.private || r.rule() != Entry::Public || (wet && r.outdoor) {
+                continue;
+            }
+            if v.3 == Kind::Hall && at % 1440 < 960 {
+                continue;
+            }
+            let near = |x: Id, home: Id| {
+                home == room || self.walk_estimate(x, home, room).is_some_and(|w| w <= NEAR)
+            };
+            if !near(i, hi) || !near(j, hj) {
+                continue;
+            }
+            // A view is for the last of the light.
+            let weight = if dusk && v.3 == Kind::View { 0 } else { 1 };
+            found.push((room, weight * 1000 + draw(self.s.seed, i * 311 + j, now + n as u64 * 13) % 1000));
+        }
+        found.into_iter().min_by_key(|&(_, w)| w).map(|(room, _)| room)
+    }
+
+    /// The plan this resident let the other down over and has not yet
+    /// answered for.
+    fn let_down(&self, absent: Id, waited: Id) -> Option<u32> {
+        self.s
+            .meetups
+            .made
+            .iter()
+            .rev()
+            .find(|m| {
+                !m.mended
+                    && m.end.is_some_and(|(_, e)| e == End::StoodUp)
+                    && m.absent.is_some_and(|(x, _)| x == absent)
+                    && (m.who == waited || m.with == waited)
+            })
+            .map(|m| m.serial)
+    }
+
+    /// Writes the promise onto both and into the island's record.
+    #[allow(clippy::too_many_arguments)]
+    fn agree(&mut self, i: Id, j: Id, room: Id, at: Minute, event: u64, owed: Option<(Id, u32)>, step: String) -> u32 {
+        let now = self.s.clock.now;
+        self.s.meetups.serial += 1;
+        let serial = self.s.meetups.serial;
+        for (x, y) in [(i, j), (j, i)] {
+            let promised = owed.is_some_and(|(who, _)| who == x);
+            // The hour slips by the careless; never one who has promised twice.
+            let duty = self.s.data.people[x].duty;
+            let forgot = !promised
+                && draw(self.s.seed, x, at + 77) % 100 < (14 - duty / 6).clamp(3, 14) as u64;
+            self.edit(x).meetup = Some(Meetup {
+                serial,
+                with: y,
+                room,
+                at,
+                event,
+                arrived: None,
+                stirred: false,
+                forgot,
+                owed: promised,
+            });
+        }
+        self.s.meetups.made.push_back(Met {
+            serial,
+            made: now,
+            who: i,
+            with: j,
+            room,
+            at,
+            end: None,
+            absent: None,
+            mended: false,
+            after: owed.map(|(_, s)| s),
+            event,
+            steps: vec![(now, step)],
+            said: Vec::new(),
+        });
+        while self.s.meetups.made.len() > KEPT {
+            self.s.meetups.made.pop_front();
+        }
+        serial
+    }
+
+    fn add_said(&mut self, event: u64, lines: &[Line]) {
+        if let Some(e) = self.s.event_mut(event) {
+            e.said.extend(lines.iter().cloned());
+        }
+    }
+
+    /// The end of a conversation that went well between `i`, who began it,
+    /// and `j`: an apology owed for a plan missed, or a new plan.
+    /// `urged` is the whisper that sent `i` here, if one did: someone who
+    /// crossed town on a thought of the other asks without needing the luck.
+    pub(super) fn talk_of_meeting(
+        &mut self,
+        i: Id,
+        j: Id,
+        talk: u64,
+        intent: &str,
+        feelings: [i32; 2],
+        urged: Option<u32>,
+    ) {
+        if !self.may_meet(i) || !self.may_meet(j) {
+            return;
+        }
+        // An apology owed comes first, whatever else the talk was about.
+        for (absent, waited) in [(i, j), (j, i)] {
+            if let Some(serial) = self.let_down(absent, waited) {
+                return self.say_sorry(absent, waited, serial, talk);
+            }
+        }
+        if !matches!(intent, "greet" | "chat" | "question" | "appreciate") {
+            return;
+        }
+        if urged.is_none() && (feelings[0] <= 0 || feelings[1] <= 0) {
+            return;
+        }
+        if urged.is_some() && feelings[1] < 0 {
+            return;
+        }
+        self.propose_meeting(i, j, talk, urged);
+    }
+
+    fn propose_meeting(&mut self, i: Id, j: Id, talk: u64, urged: Option<u32>) {
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        if a.meetup.is_some() || a.ill_until > now || (a.whisper.is_some() && urged.is_none()) {
+            return;
+        }
+        let bond = a.bonds.get(&j);
+        if bond.is_some_and(|b| b.rift.is_some() || b.feud.is_some()) {
+            return;
+        }
+        let trust = bond.map_or(0, |b| b.trust);
+        // Housemates see each other anyway; a plan is for someone you have
+        // to cross the settlement to see.
+        let kin = self.s.data.people[i].home == self.s.data.people[j].home;
+        let chance = match (kin, bond.is_some_and(|b| b.friends.is_some())) {
+            _ if urged.is_some() => 100,
+            (true, true) => 8,
+            (true, false) => return,
+            (false, true) => 60,
+            (false, false) if trust >= 4 => 30,
+            _ => return,
+        };
+        if draw(self.s.seed, i * 311 + j, now + 911) % 100 >= chance {
+            return;
+        }
+        // One plan a day is company; more is a calendar.
+        let recent = |x: Id| {
+            self.s
+                .meetups
+                .made
+                .iter()
+                .rev()
+                .take_while(|m| m.made + 1200 > now)
+                .any(|m| m.who == x || m.with == x)
+        };
+        if recent(i) && urged.is_none() {
+            return;
+        }
+        // The asker names an hour that suits their own day.
+        let mine: Vec<Minute> = Self::slots(now).filter(|&t| self.free_at(i, t)).take(3).collect();
+        if mine.is_empty() {
+            return;
+        }
+        let asked = mine[(draw(self.s.seed, i * 311 + j, now + 913) % mine.len() as u64) as usize];
+        let Some(room) = self.meeting_room(i, j, asked) else {
+            return;
+        };
+        let v = *self.venue(room).unwrap();
+        let (name, other) = (self.name(i), self.name(j));
+        let (me, you) = self.called(i, j);
+        let roll = |salt: u64, n: usize| (draw(self.s.seed, i * 311 + j, now + 920 + salt) % n as u64) as usize;
+        let ask = [
+            format!("{} {}, {you}. Say {}?", v.1, day_words(now, asked), hour_words(asked)),
+            format!("What are you doing {}, {you}? {}. {}.", day_words(now, asked), v.1, capital(&hour_words(asked))),
+            format!("We never get past hello, {you}. {} {}, at {}.", v.1, day_words(now, asked), hour_words(asked)),
+        ][roll(1, 3)]
+        .clone();
+        let mut lines = vec![Line { who: i, text: ask }];
+        let b = self.get(j);
+        // The answer comes out of the other's own day.
+        let refusal = if b.ill_until > now {
+            Some(format!("Not with this cold, {me}. Ask me when I'm on my feet."))
+        } else if let Some(m) = b.meetup {
+            let third = self.name(m.with);
+            Some(format!(
+                "I've promised {} {}. Ask me again, {me}.",
+                first(&third),
+                day_words(now, m.at)
+            ))
+        } else if recent(j) {
+            Some(format!("I've been out enough this week, {me}. Another day."))
+        } else {
+            None
+        };
+        if let Some(text) = refusal {
+            lines.push(Line { who: j, text });
+            return self.add_said(talk, &lines);
+        }
+        let today = asked / 1440 == now / 1440;
+        let worn = today && (b.fatigue >= 620 || b.strain >= 150);
+        // Nobody is asked to the Beer Hall before the afternoon is half gone.
+        let fits = |t: Minute| v.3 != Kind::Hall || t % 1440 >= 960;
+        let rested = Self::slots(now)
+            .find(|&t| t / 1440 > now / 1440 && fits(t) && self.free_at(i, t) && self.free_at(j, t));
+        let at = if self.free_at(j, asked) && !(worn && rested.is_some()) {
+            lines.push(Line {
+                who: j,
+                text: [
+                    format!("I'd like that. {}, {}.", capital(&hour_words(asked)), v.2),
+                    format!("I'll be there, {me}."),
+                    format!("{}. I'll hold you to it, {me}.", capital(&hour_words(asked))),
+                    "Yes. I've been wanting an excuse to get out.".to_string(),
+                    format!("{}? Yes. It's been too long, {me}.", capital(v.2)),
+                    "You know, I will.".to_string(),
+                ][roll(2, 6)]
+                .clone(),
+            });
+            asked
+        } else if self.free_at(j, asked) {
+            // Free, but done in: tomorrow instead.
+            let other_hour = rested.unwrap();
+            lines.push(Line {
+                who: j,
+                text: [
+                    format!("I'm dead on my feet today, {me}. {} at {}?", capital(&day_words(now, other_hour)), hour_words(other_hour)),
+                    format!("Not today. I've nothing left in me. {} at {}?", capital(&day_words(now, other_hour)), hour_words(other_hour)),
+                ][roll(2, 2)]
+                .clone(),
+            });
+            lines.push(Line {
+                who: i,
+                text: [
+                    format!("{}, then. Get some rest.", capital(&day_words(now, other_hour))),
+                    format!("{} it is. At {}.", capital(&hour_words(other_hour)), v.2),
+                ][roll(3, 2)]
+                .clone(),
+            });
+            other_hour
+        } else {
+            let job = self.s.data.people[j].job;
+            let work = self.s.data.rooms[job].name.clone();
+            let work = if work.starts_with("The ") { work } else { format!("the {work}") };
+            let (open, minutes) = self.s.data.work_schedule(j, false);
+            let until = hour_words(open + minutes);
+            let Some(other_hour) = Self::slots(now)
+                .find(|&t| t > asked && fits(t) && self.free_at(i, t) && self.free_at(j, t))
+            else {
+                lines.push(Line {
+                    who: j,
+                    text: format!("I'm at {work} every hour you're free, {me}. Another week."),
+                });
+                return self.add_said(talk, &lines);
+            };
+            let same_day = other_hour / 1440 == asked / 1440;
+            lines.push(Line {
+                who: j,
+                text: if same_day {
+                    format!("I'm at {work} till {until}. Make it {}?", hour_words(other_hour))
+                } else {
+                    format!(
+                        "I'm at {work} till {until}. {} at {}?",
+                        capital(&day_words(now, other_hour)),
+                        hour_words(other_hour)
+                    )
+                },
+            });
+            lines.push(Line {
+                who: i,
+                text: [
+                    format!("{}, then. At {}.", capital(&hour_words(other_hour)), v.2),
+                    format!("{} it is. I'll be at {}.", capital(&hour_words(other_hour)), v.2),
+                ][roll(3, 2)]
+                .clone(),
+            });
+            other_hour
+        };
+        let place = v.2;
+        let moved = if at == asked {
+            String::new()
+        } else if self.free_at(j, asked) {
+            format!(" {me} had asked for {}, but {you} was worn out.", day_words(now, asked))
+        } else {
+            format!(" {you} was working at the hour {me} first named.")
+        };
+        let detail = format!("{name} and {other} agreed to meet at {place} {}.{moved}", when_words(now, at));
+        let event = self.log(i, "meetup", "made", Some(j), detail, Payload::Meetup, vec![talk]);
+        self.add_said(talk, &lines);
+        self.add_said(event, &lines);
+        let step = format!("{me} asked {you} to meet at {place} {}.{moved}", when_words(now, at));
+        if let Some(w) = urged {
+            self.told_step(w, step.clone());
+        }
+        let serial = self.agree(i, j, room, at, event, None, step);
+        if let Some(m) = self.met_mut(serial) {
+            m.said = lines;
+        }
+        self.remember(i, event, format!("{other} and I are to meet at {place} {}.", when_words(now, at)));
+        self.remember(j, event, format!("{name} and I are to meet at {place} {}.", when_words(now, at)));
+    }
+
+    /// The one who did not come says so, and offers another day.
+    fn say_sorry(&mut self, absent: Id, waited: Id, serial: u32, talk: u64) {
+        let now = self.s.clock.now;
+        let Some(old) = self.s.meetups.made.iter().find(|m| m.serial == serial).cloned() else {
+            return;
+        };
+        let excuse = old.absent.map_or(Excuse::Forgot, |(_, e)| e);
+        let (name, other) = (self.name(absent), self.name(waited));
+        let (me, you) = self.called(absent, waited);
+        let place = self.meeting_place(old.room);
+        let roll = |salt: u64, n: usize| (draw(self.s.seed, absent * 311 + waited, now + 940 + salt) % n as u64) as usize;
+        let reason = match excuse {
+            Excuse::Ill => "I was in bed with that cold and couldn't send word.",
+            Excuse::Asleep => "I sat down for a minute and slept straight through it.",
+            Excuse::Work => "The work ran on and I couldn't get away.",
+            Excuse::Meal => "I sat down to eat and the time got away from me.",
+            Excuse::Errand => "Something came up that wouldn't wait. I should have sent word.",
+            Excuse::Wind => "I wasn't going out in that wind. I thought you'd know.",
+            Excuse::Forgot => "I forgot. There's no better excuse than that.",
+        };
+        let mut lines = vec![Line {
+            who: absent,
+            text: [
+                format!("I owe you an apology, {you}. {reason}"),
+                format!("About {place}, {you}. {reason} I'm sorry."),
+            ][roll(1, 2)]
+            .clone(),
+        }];
+        let warm = self.get(waited).bonds.get(&absent).is_some_and(|b| b.trust >= 0);
+        lines.push(Line {
+            who: waited,
+            text: if warm {
+                [
+                    "I waited a good while. But I'd rather know than wonder.".to_string(),
+                    format!("I thought something had happened to you, {me}. Send word next time."),
+                    "I stood there like a gatepost. Well. It's said now.".to_string(),
+                ][roll(2, 3)]
+                .clone()
+            } else {
+                [
+                    "I stood there a long time.".to_string(),
+                    format!("I'll believe it when I see you there, {me}."),
+                ][roll(2, 2)]
+                .clone()
+            },
+        });
+        // Another day, if both have one and neither is already promised.
+        let free = |x: Id| self.get(x).meetup.is_none() && self.get(x).ill_until <= now;
+        let again = (free(absent) && free(waited))
+            .then(|| Self::slots(now).find(|&t| self.free_at(absent, t) && self.free_at(waited, t)))
+            .flatten()
+            .filter(|_| {
+                let r = &self.s.data.rooms[old.room];
+                !(self.weather().precip && r.outdoor)
+            });
+        if let Some(at) = again {
+            lines.push(Line {
+                who: absent,
+                text: [
+                    format!("Let me make it up. {} at {}, {place}. I'll be there first.", capital(&day_words(now, at)), hour_words(at)),
+                    format!("Give me another chance. {} at {}, same place.", capital(&day_words(now, at)), hour_words(at)),
+                ][roll(3, 2)]
+                .clone(),
+            });
+            lines.push(Line {
+                who: waited,
+                text: ["Then I'll see you there.", "All right. Once more.", "First, you say. I'll hold you to that."][roll(4, 3)]
+                    .to_string(),
+            });
+        }
+        let tail = match again {
+            Some(at) => format!(", and they agreed to try again {}", when_words(now, at)),
+            None => String::new(),
+        };
+        let detail = format!("{name} said sorry to {other} for not coming to {place}{tail}.");
+        let event = self.log(absent, "meetup", "said sorry", Some(waited), detail, Payload::Meetup, vec![old.event, talk]);
+        self.add_said(talk, &lines);
+        self.add_said(event, &lines);
+        if let Some(m) = self.met_mut(serial) {
+            m.mended = true;
+            m.steps.push((now, format!("{me} said sorry to {you} for it.")));
+        }
+        let bond = self.edit(waited).bonds.entry(absent).or_default();
+        bond.trust = (bond.trust + 3).min(40);
+        bond.cause = event;
+        self.s.stats.changes += 1;
+        self.remember(waited, event, format!("{name} said sorry for not coming to {place}."));
+        self.remember(absent, event, format!("I said sorry to {other} for not coming to {place}."));
+        if let Some(at) = again {
+            let step = format!("{me} had not come the last time, and promised {you} {place} {}.", when_words(now, at));
+            let new = self.agree(absent, waited, old.room, at, event, Some((absent, serial)), step);
+            if let Some(m) = self.met_mut(new) {
+                m.said = lines;
+            }
+        }
+    }
+
+    /// Someone this resident left waiting within the last two days and has
+    /// not yet faced: who, where they are now, and the walk. Not the same
+    /// day, and not while the other is asleep, away or on the road.
+    pub(crate) fn apology_goal(&self, i: Id) -> Option<(Id, Id, Minute)> {
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        if a.ill_until > now || now < a.last_chat + 115 {
+            return None;
+        }
+        let m = self.s.meetups.made.iter().rev().find(|m| {
+            !m.mended
+                && m.absent.is_some_and(|(x, _)| x == i)
+                && m.end.is_some_and(|(t, e)| e == End::StoodUp && now >= t + 120 && now < t + 2 * 1440)
+        })?;
+        let waited = if m.who == i { m.with } else { m.who };
+        if !self.within_reach(i, waited) || !self.available(waited) {
+            return None;
+        }
+        let room = self.get(waited).room;
+        let r = &self.s.data.rooms[room];
+        if r.private && room != self.s.data.people[i].home {
+            return None;
+        }
+        if room == a.room {
+            return Some((waited, room, 0));
+        }
+        let walk = self.walk_estimate(i, a.room, room)?;
+        (walk <= 30).then_some((waited, room, walk))
+    }
+
+    /// Where the promise takes the resident now, and the walk: nowhere until
+    /// it is nearly time, then the place, and there until the other comes or
+    /// the wait runs out.
+    pub(crate) fn meetup_goal(&self, i: Id) -> Option<(Id, Minute)> {
+        let a = self.get(i);
+        let m = a.meetup?;
+        let now = self.s.clock.now;
+        if m.forgot || a.ill_until > now || now > m.at + WAIT + GRACE {
+            return None;
+        }
+        if a.room == m.room {
+            return (now + 20 >= m.at).then_some((m.room, 0));
+        }
+        if m.arrived.is_some() {
+            return None;
+        }
+        let walk = self.walk_estimate(i, a.room, m.room)?;
+        let early = if m.owed { 26 } else { 18 };
+        (now + walk + early >= m.at && now <= m.at + WAIT).then_some((m.room, walk))
+    }
+
+    /// A sentence on where the resident's plan stands, for whoever is watching.
+    pub fn meetup_ahead(&self, i: Id) -> Option<String> {
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        let m = a.meetup?;
+        let other = self.name(m.with);
+        let place = self.meeting_place(m.room);
+        Some(if let Some(since) = m.arrived.filter(|_| a.room == m.room) {
+            format!(
+                "Waiting at {place} for {other} since {}. They agreed on {}.",
+                clock(since),
+                clock(m.at)
+            )
+        } else if a.plan.as_ref().is_some_and(Plan::is_meetup) && a.act == Travel {
+            format!("On the way to {place} to meet {other} at {}.", clock(m.at))
+        } else if now > m.at {
+            format!("Was to meet {other} at {place} at {}, and has not gone.", clock(m.at))
+        } else {
+            format!(
+                "Is to meet {other} at {place} {}{}.",
+                when_words(now, m.at),
+                if m.owed { ", and has promised to be there first" } else { "" }
+            )
+        })
+    }
+
+    /// Whom the resident has a plan with.
+    pub fn meetup_with(&self, i: Id) -> Option<Id> {
+        self.get(i).meetup.map(|m| m.with)
+    }
+
+    /// The plans still to be kept, soonest first: the hour, the place, the
+    /// two, and one sentence on where it stands.
+    pub fn plans_ahead(&self) -> Vec<(Minute, Id, Id, Id, String)> {
+        let now = self.s.clock.now;
+        let mut ahead: Vec<_> = self
+            .s
+            .meetups
+            .made
+            .iter()
+            .filter(|m| m.end.is_none())
+            .map(|m| {
+                let (a, b) = (self.name(m.who), self.name(m.with));
+                let place = self.meeting_place(m.room);
+                let here = |x: Id| self.meeting_whom(x).is_some_and(|(_, waiting)| waiting);
+                let text = match (here(m.who), here(m.with)) {
+                    (true, false) => format!("{a} is waiting at {place} for {b}."),
+                    (false, true) => format!("{b} is waiting at {place} for {a}."),
+                    _ if now > m.at => format!("{a} and {b} were to meet at {place}. Neither is there yet."),
+                    _ if m.after.is_some() => {
+                        format!("{a} missed the last time and has promised {b} to be at {place} first.")
+                    }
+                    _ => format!("{a} and {b} are to meet at {place}."),
+                };
+                (m.at, m.room, m.who, m.with, text)
+            })
+            .collect();
+        ahead.sort_by_key(|x| x.0);
+        ahead
+    }
+
+    /// Whom the resident is waiting for at a meeting place, or walking to meet.
+    pub fn meeting_whom(&self, i: Id) -> Option<(Id, bool)> {
+        let a = self.get(i);
+        let m = a.meetup?;
+        if m.arrived.is_some() && a.room == m.room {
+            Some((m.with, true))
+        } else if a.plan.as_ref().is_some_and(Plan::is_meetup) && a.act == Travel {
+            Some((m.with, false))
+        } else {
+            None
+        }
+    }
+
+    fn close_meetup(&mut self, serial: u32, end: End, step: Option<String>) {
+        let now = self.s.clock.now;
+        let Some(m) = self.met_mut(serial) else {
+            return;
+        };
+        m.end = Some((now, end));
+        if let Some(step) = step {
+            m.steps.push((now, step));
+        }
+        let (a, b) = (m.who, m.with);
+        for x in [a, b] {
+            if self.get(x).meetup.is_some_and(|m| m.serial == serial) {
+                self.edit(x).meetup = None;
+            }
+        }
+    }
+
+    /// Why `x` is not where they said they would be.
+    fn excuse(&self, x: Id, room: Id) -> (Excuse, String) {
+        let now = self.s.clock.now;
+        let a = self.get(x);
+        let d = &self.s.data;
+        let at = d.rooms[a.room].name.clone();
+        let w = self.weather();
+        if a.ill_until > now {
+            (Excuse::Ill, "was laid up with a cold".into())
+        } else if a.act == Sleep {
+            (Excuse::Asleep, "had fallen asleep".into())
+        } else if a.act == Work {
+            (Excuse::Work, format!("was still at work at {at}"))
+        } else if a.act == Eat {
+            (Excuse::Meal, format!("was still at the table at {at}"))
+        } else if a.whisper.is_some() || a.carrying.is_some() || a.act == Assist {
+            (Excuse::Errand, "was seeing to something for someone else".into())
+        } else if w.wind_kmh >= 45 && d.rooms[room].outdoor {
+            (Excuse::Wind, "would not go out in the wind".into())
+        } else {
+            (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
+        }
+    }
+
+    /// Near the hour, those with a plan put down what they are at. Plans
+    /// nobody went to are closed.
+    pub(super) fn update_meetups(&mut self) {
+        let now = self.s.clock.now;
+        let open: Vec<(u32, Id, Id, Id, Minute)> = self
+            .s
+            .meetups
+            .made
+            .iter()
+            .filter(|m| m.end.is_none() && now + 60 >= m.at)
+            .map(|m| (m.serial, m.who, m.with, m.room, m.at))
+            .collect();
+        for (serial, who, with, room, at) in open {
+            if self.active_resident(who).is_none() || self.active_resident(with).is_none() {
+                self.close_meetup(serial, End::Off, None);
+                continue;
+            }
+            for x in [who, with] {
+                let a = self.get(x);
+                let Some(m) = a.meetup.filter(|m| m.serial == serial && !m.stirred) else {
+                    continue;
+                };
+                if a.room == room {
+                    continue;
+                }
+                let Some(walk) = self.walk_estimate(x, a.room, room) else {
+                    continue;
+                };
+                let early = if m.owed { 16 } else { 8 };
+                if m.forgot || now + walk + early < at || now > at + WAIT {
+                    continue;
+                }
+                // They look up, see the hour and put down what they are at:
+                // an idle hour, or work that has run on past their shift.
+                let a = self.get(x);
+                let idle = matches!(a.act, Personal | Rest) || (a.act == Work && !self.on_shift(x));
+                if idle && a.end > now + 2 && a.ill_until <= now && self.can_interrupt_routine(x) {
+                    let last = a.last_chat;
+                    self.account_for_interrupted_chat(x, now);
+                    self.edit(x).last_chat = last;
+                    self.start(x, Wait, self.get(x).room, 1);
+                    if let Some(mine) = &mut self.edit(x).meetup {
+                        mine.stirred = true;
+                    }
+                }
+            }
+            if now <= at + WAIT + GRACE + 10 {
+                continue;
+            }
+            // Past any waiting: whoever is still holding it did not meet.
+            let came = |x: Id| self.get(x).meetup.is_some_and(|m| m.serial == serial && m.arrived.is_some());
+            let on_the_way = |x: Id| {
+                let a = self.get(x);
+                a.plan.as_ref().is_some_and(Plan::is_meetup) && a.end > now
+            };
+            if on_the_way(who) || on_the_way(with) {
+                continue;
+            }
+            let (a, b) = self.called(who, with);
+            let step = match (came(who), came(with)) {
+                (false, false) => {
+                    let (ea, wa) = self.excuse(who, room);
+                    let (eb, wb) = self.excuse(with, room);
+                    if ea == Excuse::Wind && eb == Excuse::Wind {
+                        "The wind kept them both in.".to_string()
+                    } else {
+                        format!("Neither went. {a} {wa}; {b} {wb}.")
+                    }
+                }
+                _ => format!("{a} and {b} missed each other."),
+            };
+            self.close_meetup(serial, End::Neither, Some(step));
+        }
+    }
+
+    /// The end of the walk: at the place, looking for the other.
+    pub(super) fn keep_meetup(&mut self, i: Id, peer: Id) {
+        let now = self.s.clock.now;
+        let here = self.get(i).room;
+        let Some(m) = self.get(i).meetup.filter(|m| m.with == peer) else {
+            return self.fail(i, "no plan to keep");
+        };
+        if here != m.room {
+            return self.fail(i, "could not get to the meeting place");
+        }
+        let (me, you) = self.called(i, peer);
+        let place = self.meeting_place(here);
+        if m.arrived.is_none() {
+            if let Some(mine) = &mut self.edit(i).meetup {
+                mine.arrived = Some(now);
+            }
+            let how = if now + 3 < m.at {
+                format!(", {} early", minutes_words(m.at - now))
+            } else if now > m.at + 5 {
+                format!(", {} late", minutes_words(now - m.at))
+            } else {
+                String::new()
+            };
+            self.met_step(m.serial, format!("{me} got to {place} at {}{how}.", clock(now)));
+        }
+        let b = self.get(peer);
+        let theirs = b.meetup.filter(|o| o.serial == m.serial);
+        let there = b.room == here && theirs.is_some() && !matches!(b.act, Travel | Sleep);
+        if there && (theirs.is_some_and(|o| o.arrived.is_some()) || b.act == Wait || self.can_interrupt_routine(peer)) {
+            return self.meet(i, peer, m);
+        }
+        let coming = b.end > now
+            && (b.plan.as_ref().is_some_and(Plan::is_meetup) || (b.act == Travel && theirs.is_some() && b.target == m.room));
+        // Someone late themselves still gives the other twenty minutes.
+        let since = self.get(i).meetup.and_then(|x| x.arrived).unwrap_or(now);
+        let limit = (m.at + WAIT).max(since + 20) + if coming { GRACE } else { 0 };
+        if now >= limit && !there {
+            return self.stood_up(i, peer, m);
+        }
+        if now >= m.at + WAIT + GRACE + 5 {
+            // Here, but never free to turn round: the plan is let go.
+            self.close_meetup(m.serial, End::Neither, Some(format!("{me} and {you} were both at {place} and never found the moment.")));
+            return self.fail(i, "the plan came to nothing");
+        }
+        self.start(i, Wait, here, 5);
+    }
+
+    /// Both are here.
+    fn meet(&mut self, i: Id, peer: Id, m: Meetup) {
+        let now = self.s.clock.now;
+        let here = self.get(i).room;
+        let theirs = self.get(peer).meetup;
+        // The one who was here first, and the one who has just come.
+        let peer_first = theirs.and_then(|o| o.arrived).is_some_and(|t| t < now);
+        let (a, b) = if peer_first { (peer, i) } else { (i, peer) };
+        if let Some(mine) = &mut self.edit(peer).meetup
+            && mine.arrived.is_none()
+        {
+            mine.arrived = Some(now);
+        }
+        let (na, nb) = (self.name(a), self.name(b));
+        let (fa, fb) = self.called(a, b);
+        let place = self.meeting_place(here);
+        let kind = self.venue(here).map_or(Kind::Sit, |v| v.3);
+        let late = now.saturating_sub(m.at);
+        let debtor = [i, peer]
+            .into_iter()
+            .find(|&x| self.get(x).meetup.is_some_and(|o| o.owed));
+        let roll = |salt: u64, n: usize| (draw(self.s.seed, a * 311 + b, now + 960 + salt) % n as u64) as usize;
+        let mut lines = Vec::new();
+        let mut say = |who: Id, text: String| lines.push(Line { who, text });
+        if debtor == Some(a) {
+            say(a, ["First, as promised.", "I've been here a quarter of an hour. I wasn't risking it."][roll(1, 2)].to_string());
+            say(b, [format!("So you are. That's something, {fa}."), "I half expected to stand here alone again.".to_string()][roll(2, 2)].clone());
+        } else if debtor == Some(b) {
+            say(a, [format!("You came, {fb}."), "I wasn't sure I'd see you.".to_string()][roll(1, 2)].clone());
+            say(b, ["I said I would. I wasn't going to miss it twice.", "I'm here. I ran the last of it."][roll(2, 2)].to_string());
+        } else if late > 10 {
+            say(a, [format!("I'd begun to think you'd forgotten, {fb}."), format!("There you are. I'd given you five more minutes, {fb}.")][roll(1, 2)].clone());
+            say(b, [format!("I lost track of the time. I'm here now, {fa}."), format!("Sorry, {fa}. The day ran on."), "I ran most of the way.".to_string()][roll(2, 3)].clone());
+        } else {
+            say(a, [format!("You came, {fb}."), format!("There you are, {fb}."), format!("Right on the hour, {fb}."), format!("{fb}. I kept you a place."), "I half thought I'd dreamt asking you.".to_string()][roll(1, 5)].clone());
+            say(b, ["Said I would.", "I've looked forward to it all day.", "I wasn't going to miss it.", "I nearly came an hour ago.", "You asked. Here I am."][roll(2, 5)].to_string());
+        }
+        let w = self.weather();
+        let outdoor = self.s.data.rooms[here].outdoor;
+        let dusk = now % 1440 >= 1140;
+        let (remark, answer): (&str, &str) = if outdoor && w.precip {
+            [
+                ("We'll get wet.", "We're wet already. Come on."),
+                ("Of all the days to pick.", "I'd have come in worse."),
+                ("Under my coat, quick.", "There's not room for two. Try anyway."),
+            ][roll(3, 3)]
+        } else if outdoor && w.fog {
+            [
+                ("Can't see a thing in this fog.", "Then nobody can see us idling."),
+                ("I heard you before I saw you.", "I walked into the fence twice."),
+                ("So much for the view.", "I didn't come for the view."),
+            ][roll(3, 3)]
+        } else if outdoor && w.wind_kmh >= 35 {
+            [
+                ("Hold on to your hat.", "It went an hour ago."),
+                ("We'll have to shout.", "Then shout. I came to hear you."),
+            ][roll(3, 2)]
+        } else {
+            match (kind, dusk) {
+                (Kind::View, true) => [
+                    ("Look at that light on the water.", "Worth the climb."),
+                    ("You can count the lamps coming on from here.", "I forget to look, most days."),
+                    ("That's the ferry light, there. And the mainland behind it.", "It looks nearer than it is."),
+                    ("I come up here when the day's been too loud.", "Then I'm glad you asked me along."),
+                ][roll(3, 4)],
+                (Kind::View, false) => [
+                    ("You can see clear across from up here.", "I forget to look, most days."),
+                    ("Listen. No engines, no radio.", "I could stand a lot of this."),
+                    ("There's weather out past the point. See it?", "It'll miss us. It usually does."),
+                    ("I can see my own roof from here.", "And mine. It wants mending."),
+                ][roll(3, 4)],
+                (Kind::Shore, true) => [
+                    ("The last boats are in. Walk as far as the light lasts?", "Lead on."),
+                    ("It's quiet down here after supper.", "That's why I like it."),
+                    ("Mind the weed. It's slick in this light.", "Give me your arm, then."),
+                    ("You can hear the whole bay from here.", "And nobody in it wants anything from us."),
+                ][roll(3, 4)],
+                (Kind::Shore, false) => [
+                    ("The tide's on its way out. We can go along the water.", "Lead on."),
+                    ("Smell that. Kelp and tar.", "Better than the inside of a shed."),
+                    ("I used to skip stones here. I was good, too.", "Show me. I don't believe a word."),
+                    ("As far as the rocks and back?", "Further, if the talk's good."),
+                ][roll(3, 4)],
+                (Kind::Hall, _) => [
+                    ("The first one's mine.", "Then the second's mine."),
+                    ("Find us the corner by the stove.", "If nobody's in it already."),
+                    ("To the end of the day.", "And to whoever does the washing up."),
+                    ("I've been thinking of this glass since noon.", "You could have said so sooner."),
+                ][roll(3, 4)],
+                (Kind::Sit, _) => [
+                    ("Sit. Nobody needs us for an hour.", "That's the best thing I've heard today."),
+                    ("I've not sat still since morning.", "Then sit. The work will keep."),
+                    ("Watch them all hurrying. And us with nowhere to be.", "Don't say it too loud."),
+                    ("I saved us the bench out of the wind.", "You think of everything."),
+                ][roll(3, 4)],
+            }
+        };
+        say(a, remark.to_string());
+        say(b, answer.to_string());
+        // Something of their own to talk about.
+        let (pa, pb) = (&self.s.data.people[a], &self.s.data.people[b]);
+        if pa.likes == pb.likes {
+            say(b, format!("Bring the {} next time. We could make an afternoon of it.", pa.likes));
+            say(a, "I'd like that.".to_string());
+        } else {
+            say(b, [format!("Still at the {}, {fa}?", pa.likes), format!("And the {}? You were full of it last time.", pa.likes), format!("Tell me about the {}. I never ask.", pa.likes)][roll(4, 3)].clone());
+            say(a, ["When I get the hour. You'd take to it.".to_string(), "Every hour I can steal. Come and see for yourself.".to_string(), format!("Not as much as I'd like. And your {}?", pb.likes), "I'll bore you with it all the way home.".to_string()][roll(5, 4)].clone());
+        }
+        let how = if debtor.is_some() {
+            let d = debtor.unwrap();
+            format!(", as {} had promised after missing the last time", first(&self.name(d)))
+        } else if late > 10 {
+            format!(" as they had agreed, {fb} {} late", minutes_words(late))
+        } else {
+            " as they had agreed".to_string()
+        };
+        let detail = format!("{na} and {nb} met at {place}{how}.");
+        let event = self.log(a, "meetup", "met", Some(b), detail, Payload::Meetup, vec![m.event]);
+        self.add_said(event, &lines);
+        let waited = theirs.and_then(|o| o.arrived).map_or(0, |t| now.saturating_sub(t));
+        let step = if waited > 3 {
+            format!("{fb} came at {}. {fa} had waited {}. They stayed {}.", clock(now), minutes_words(waited), minutes_words(TOGETHER))
+        } else {
+            format!("They met at {} and stayed {}.", clock(now), minutes_words(TOGETHER))
+        };
+        if let Some(r) = self.met_mut(m.serial) {
+            r.said.extend(lines);
+            r.event = event;
+        }
+        self.close_meetup(m.serial, End::Kept, Some(step));
+        // The one already here puts down the waiting; both stay.
+        self.account_for_interrupted_chat(peer, now);
+        self.s.stats.social += 1;
+        for (x, y) in [(i, peer), (peer, i)] {
+            self.start(x, Talk, here, TOGETHER);
+            let ag = self.edit(x);
+            ag.last_chat = now;
+            ag.partner = Some(y);
+            ag.started_talk = false;
+            ag.cause = event;
+            let bond = ag.bonds.entry(y).or_default();
+            bond.trust = (bond.trust + 3).min(40);
+            bond.familiar += 1;
+            bond.cause = event;
+            ag.emotion = (ag.emotion + 12).min(1000);
+            self.s.stats.changes += 1;
+            let other = self.name(y);
+            self.remember(x, event, format!("{other} and I met at {place}, as we had said we would."));
+        }
+    }
+
+    /// The wait is over and nobody came.
+    fn stood_up(&mut self, i: Id, peer: Id, m: Meetup) {
+        let now = self.s.clock.now;
+        let here = self.get(i).room;
+        let (name, other) = (self.name(i), self.name(peer));
+        let (me, you) = self.called(i, peer);
+        let place = self.meeting_place(here);
+        let (excuse, why) = if self.get(peer).meetup.is_some_and(|o| o.serial == m.serial && o.forgot) {
+            let at = self.s.data.rooms[self.get(peer).room].name.clone();
+            (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
+        } else {
+            self.excuse(peer, here)
+        };
+        let waited = now.saturating_sub(m.arrived.unwrap_or(now)).max(5);
+        let roll = |n: usize| (draw(self.s.seed, i * 311 + peer, now + 980) % n as u64) as usize;
+        let lines = vec![Line {
+            who: i,
+            text: [
+                format!("{you} isn't coming."),
+                format!("{}. That's long enough.", capital(&minutes_words(waited))),
+                format!("Well, {you}. I was here."),
+                "I'll not stand here till dark.".to_string(),
+            ][roll(4)]
+            .clone(),
+        }];
+        let detail = format!(
+            "{name} waited {} at {place} for {other}, who did not come. {you} {why}.",
+            minutes_words(waited)
+        );
+        let event = self.log(i, "meetup", "stood up", Some(peer), detail, Payload::Meetup, vec![m.event]);
+        self.add_said(event, &lines);
+        if let Some(r) = self.met_mut(m.serial) {
+            r.absent = Some((peer, excuse));
+            r.event = event;
+            r.said.extend(lines);
+        }
+        self.close_meetup(
+            m.serial,
+            End::StoodUp,
+            Some(format!("{me} waited until {} and went. {you} {why}.", clock(now))),
+        );
+        let ag = self.edit(i);
+        let bond = ag.bonds.entry(peer).or_default();
+        bond.trust = (bond.trust - 4).max(-40);
+        bond.cause = event;
+        ag.emotion = (ag.emotion - 10).max(-1000);
+        self.s.stats.changes += 1;
+        self.remember(i, event, format!("I waited at {place} for {other}, who did not come."));
+        self.remember(peer, event, format!("I was to meet {name} at {place} and did not go."));
+        self.start(i, Wait, here, 3);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tell(sim: &Sim, m: &Met) {
+        let d = &sim.s.data;
+        println!(
+            "PLAN d{} {} {} + {} at {} for d{} {} [{:?}]{}",
+            m.made / 1440,
+            clock(m.made),
+            d.people[m.who].name,
+            d.people[m.with].name,
+            sim.meeting_place(m.room),
+            m.at / 1440,
+            clock(m.at),
+            m.end.map(|(_, end)| end),
+            if m.after.is_some() { " (second try)" } else { "" }
+        );
+        for (at, step) in &m.steps {
+            println!("   d{} {} {step}", at / 1440, clock(*at));
+        }
+        for line in &m.said {
+            println!("   SAID {}: {}", first(&d.people[line.who].name), line.text);
+        }
+    }
+
+    /// Every plan made in some days, with what came of it. A reading aid:
+    /// cargo test -p sim_core --lib meetup::tests -- --include-ignored --nocapture
+    #[test]
+    #[ignore]
+    fn plans() {
+        for seed in [42u64, 7, 3, 5, 11] {
+            let mut sim = Sim::new(seed, ISLAND);
+            let days = if seed == 42 { 8 } else { 4 };
+            sim.advance(days * 1440);
+            let all = sim.meetups();
+            let count = |end: End| all.iter().filter(|m| m.end.is_some_and(|(_, e)| e == end)).count();
+            println!(
+                "SEED {seed}: {} plans in {days} days: kept {} stood up {} neither {} off {} open {} sorry {} audit {:?}",
+                all.len(),
+                count(End::Kept),
+                count(End::StoodUp),
+                count(End::Neither),
+                count(End::Off),
+                all.iter().filter(|m| m.end.is_none()).count(),
+                all.iter().filter(|m| m.mended).count(),
+                sim.audit()
+            );
+            if seed == 42 {
+                for m in all {
+                    tell(&sim, m);
+                }
+                for e in sim.s.events.iter().filter(|e| e.system == "meetup") {
+                    println!("EVENT d{} {} [{}] {}", e.time / 1440, clock(e.time), e.kind, e.detail);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_plan_made_in_talk_is_kept_or_answered_for() {
+        let mut sim = Sim::new(42, ISLAND);
+        sim.advance(3 * 1440);
+        let all = sim.meetups();
+        assert!(!all.is_empty(), "nobody made a plan in three days");
+        assert!(all.iter().any(|m| m.end.is_some_and(|(_, e)| e == End::Kept)));
+        for m in all {
+            assert!(m.at >= m.made + NOTICE);
+            assert!(!m.said.is_empty());
+            // A closed plan is no longer on either of them.
+            if m.end.is_some() {
+                for x in [m.who, m.with] {
+                    assert!(sim.get(x).meetup.is_none_or(|mine| mine.serial != m.serial));
+                }
+            }
+        }
+        assert!(sim.audit().is_empty());
+    }
+
+    #[test]
+    fn hours_are_said_the_way_people_say_them() {
+        assert_eq!(hour_words(1170), "half past seven");
+        assert_eq!(hour_words(600), "ten");
+        assert_eq!(hour_words(1005), "a quarter to five");
+        assert_eq!(day_words(100, 1200), "this evening");
+        assert_eq!(day_words(1300, 1440 + 600), "tomorrow morning");
+    }
+}

@@ -676,6 +676,12 @@ fn stories_for(
             // A bowl carried across to someone who went without is a choice
             // somebody made; taking it from the table is the step before.
             ("kitchen", "carried a bowl") => Highlights,
+            // A plan to meet: the asking and an ordinary meeting are local
+            // colour. Someone left waiting, the apology after, and a second
+            // try kept are what lead.
+            ("meetup", "stood up" | "said sorry") => Highlights,
+            ("meetup", "met") if e.detail.contains("had promised") => Highlights,
+            ("meetup", _) => Local,
             // A big pot scraped clean says how many it fed. A pot from the
             // stores going on, or a small one finished, is in the Log.
             ("kitchen", "pot empty")
@@ -874,6 +880,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("thanks", "raised a cup")
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl")
+        | ("meetup", "stood up" | "said sorry")
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
@@ -1041,6 +1048,10 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
 
 fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     if e.system == "tourist" || matches!(e.payload, Payload::Weather { .. }) {
+        return e.detail.clone();
+    }
+    // A plan to meet is written as a whole sentence where it happens.
+    if e.system == "meetup" {
         return e.detail.clone();
     }
     // A pot's own sentence already names the cook, the dish and the catch.

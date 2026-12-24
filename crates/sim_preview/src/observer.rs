@@ -1256,6 +1256,40 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
         ui.separator();
     }
+    // What residents have said they will do: something to go and watch.
+    if !watch.capture_visit
+        && matches!(watch.news_filter, None | Some(Section::Highlights))
+        && !f.plans.soon.is_empty()
+    {
+        ui.label(
+            egui::RichText::new("Coming up")
+                .strong()
+                .color(egui::Color32::from_rgb(255, 208, 114)),
+        );
+        let mut go = None;
+        for (at, room, who, _, text) in f.plans.soon.iter().take(4) {
+            let day = match (at / 1440).saturating_sub(f.minute / 1440) {
+                0 => "",
+                1 => "tomorrow ",
+                _ => "later ",
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(format!("{day}{}", clock(*at)));
+                ui.label(text);
+                let first = d.people[*who].name.split(' ').next().unwrap_or("them");
+                if ui.link(format!("Follow {first}")).clicked() {
+                    go = Some(Destination::Follow(*who, None));
+                }
+                if ui.link(format!("Go to {}", d.rooms[*room].name)).clicked() {
+                    go = Some(Destination::Room(*room, 40.));
+                }
+            });
+        }
+        if let Some(destination) = go {
+            navigation::go(v, feed, watch, destination, Source::Scene);
+        }
+        ui.separator();
+    }
     let mut incident_shown = false;
     if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
         incident_shown |= road_story::show(ui, feed, v, watch);
