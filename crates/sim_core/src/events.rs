@@ -596,6 +596,8 @@ pub enum Payload {
         moved: Vec<(Id, i32)>,
     },
     Failure,
+    /// A thought the observer whispered, or a kindness that came of one (`whisper.rs`).
+    Whisper,
     /// One packed serving two residents ate off one pair of hands at the place
     /// they both came out to for the same coast outing: `item` is the serving
     /// spent, `peer` the hands it was shared with, `errand` the outing, and

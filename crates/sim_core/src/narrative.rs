@@ -875,7 +875,7 @@ impl Follow {
     fn quoted(sim: &Sim, e: &Event, text: String) -> String {
         let talk = match e.system.as_str() {
             "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
-            "romance" => true,
+            "romance" | "spirit" => true,
             _ => false,
         };
         if e.said.is_empty() || !talk {
@@ -987,7 +987,9 @@ impl Follow {
             // Someone else's event that names the followed resident.
             // Someone setting out toward them is told by what came of it.
             let approach = matches!(&e.payload, Payload::Decision(plan) if plan.act != Act::Assist);
-            if !approach {
+            // A thought someone had of them is that someone's own business.
+            let private = e.system == "spirit" && e.kind != "meal";
+            if !approach && !private {
                 let text = Self::quoted(sim, e, Self::brought(sim, me, e));
                 self.note(e, text, false, Some(e.actor));
             }

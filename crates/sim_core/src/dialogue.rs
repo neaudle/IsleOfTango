@@ -51,6 +51,8 @@ pub(super) struct Talked<'a> {
     /// Helper, recipient, and whether the help returns an earlier favor.
     pub aid: Option<(Id, Id, bool)>,
     pub stacking: bool,
+    /// The observer's whisper that sent the speaker here (`whisper.rs`).
+    pub nudged: Option<crate::whisper::Nudge>,
 }
 
 const HUNGRY: i32 = 250;
@@ -1385,6 +1387,36 @@ impl Sim {
         ];
         if t.accepted {
             c.aside(event, &mut lines);
+            // Someone sent across town by a thought from nowhere says so.
+            if let Some(nudge) = t.nudged {
+                use crate::whisper::Nudge;
+                let opener = match nudge {
+                    Nudge::Visit | Nudge::Feed => c.say(
+                        90,
+                        &[
+                            "You came into my head just now, {you}. So I walked over.",
+                            "I don't know why, {you}, but I thought of you and couldn't leave it.",
+                            "Something told me to come and find you, {you}.",
+                            "I was in the middle of something and there you were, in my head.",
+                        ],
+                    ),
+                    Nudge::Help => c.say(
+                        90,
+                        &[
+                            "Something told me you could use a second pair of hands, {you}.",
+                            "I had a feeling you were run off your feet, {you}.",
+                        ],
+                    ),
+                    Nudge::Amends => c.say(
+                        90,
+                        &[
+                            "I couldn't settle, {you}. This thing between us has gone on long enough.",
+                            "I've been turning it over all day, {you}. I had to come.",
+                        ],
+                    ),
+                };
+                lines.insert(0, Line { who: i, text: opener });
+            }
         }
         lines
     }

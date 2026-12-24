@@ -392,6 +392,15 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
     {
         return Some(format!("Going to make peace with {}.", d.people[peer].name));
     }
+    if a.act == Act::Travel
+        && let Some(plan) = a.plan.as_ref().filter(|plan| plan.is_whisper())
+        && let Some(peer) = plan.peer
+    {
+        return Some(format!(
+            "Going to find {}, on the thought you whispered.",
+            d.people[peer].name
+        ));
+    }
     let reason = if a.act == Act::Travel {
         a.plan.as_ref()?.why.as_ref()?
     } else {

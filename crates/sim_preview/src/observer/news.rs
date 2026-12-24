@@ -540,6 +540,9 @@ fn stories_for(
             ("trend", "took up") if e.detail.contains(" is the first from ") => Highlights,
             ("trend", "took up" | "folded") => Local,
             ("trend", _) => continue,
+            // What the observer set going is the observer's own news.
+            ("spirit", "whisper" | "meal") => Highlights,
+            ("spirit", _) => Local,
             ("social", "accepted") if welcome_supper(events, e).is_some() => Highlights,
             ("tourist", "stopped for ferry story" | "heard visitor again") => Local,
             ("social", _) if turning_point(e) => Highlights,
@@ -853,6 +856,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("vessel", "fault")
         | ("trend", "started")
         | ("thanks", "raised a cup")
+        | ("spirit", "meal")
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
@@ -1073,6 +1077,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             _,
             _,
         ) => e.detail.clone(),
+        ("spirit", _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("romance", "mutual interest", Some(b)) => format!(
             "{a} asked {b} to be more than friends at {}, and {b} said yes.",
@@ -1248,6 +1253,46 @@ mod tests {
         assert_eq!(line_now(2, 100, 108, 100, 116, 0.), Some(1));
         assert_eq!(line_now(2, 100, 116, 100, 116, 0.), Some(1));
         assert_eq!(line_now(0, 1, 100, 100, 116, 0.), None);
+    }
+
+    /// A whisper reaches the player: the selected resident's frame offers
+    /// thoughts to whisper, keeps what came of one, and News tells it.
+    #[test]
+    fn a_whisper_reaches_the_frame_and_the_news() {
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        sim.advance(1440 + 14 * 60);
+        let mut cache = crate::bridge::FrameCache::default();
+        let people = sim.state().data.people.len();
+        let who = (0..people)
+            .find(|&i| {
+                let Some(c) = sim.whisper_choices(i).first().cloned() else {
+                    return false;
+                };
+                let offered = crate::bridge::Frame::read_cached(&sim, i, &mut cache);
+                assert_eq!(offered.whisper.choices.first(), Some(&c));
+                assert!(offered.whisper.block.is_none());
+                sim.whisper(i, c.nudge, c.peer) == Ok(true)
+            })
+            .expect("somebody heeds a whisper");
+        let f = crate::bridge::Frame::read_cached(&sim, who, &mut cache);
+        assert!(f.whisper.choices.is_empty());
+        assert!(f.whisper.block.as_ref().is_some_and(|b| b.contains("already carrying")));
+        let told = f.whisper.told.iter().find(|t| t.who == who && t.heeded).unwrap();
+        assert!(told.open && told.steps.len() == 1);
+        let d = &sim.state().data;
+        let row = stories(&f.events)
+            .into_iter()
+            .find(|(_, e)| e.system == "spirit" && e.actor == who)
+            .expect("the whisper is in the News");
+        assert_eq!(row.0, Section::Highlights);
+        let line = headline(d, &f.events, row.1, &f.vessels);
+        assert!(line.contains("thought of"), "{line}");
+        assert_eq!(row.1.said.len(), 1);
+        sim.advance(1440 + 21 * 60);
+        let f = crate::bridge::Frame::read_cached(&sim, who, &mut cache);
+        let told = f.whisper.told.iter().find(|t| t.who == who && t.heeded).unwrap();
+        assert!(!told.open, "{told:?}");
+        assert!(told.steps.len() >= 2, "{told:?}");
     }
 
     /// A live frame carries the words of the talks going on in it.

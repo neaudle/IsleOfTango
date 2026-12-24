@@ -120,6 +120,7 @@ mod transport;
 pub mod trends;
 mod visits;
 pub mod welcome;
+pub mod whisper;
 pub use air_service::{AirDisruption, AirService, AirTrip, TripStage};
 mod road_rides;
 mod voyage;
@@ -480,6 +481,7 @@ impl Sim {
             }
             self.update_visits();
             self.update_welcomes();
+            self.update_whispers();
             self.update_trends();
             self.update_potluck();
             self.update_birthday();

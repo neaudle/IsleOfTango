@@ -1557,6 +1557,9 @@ impl Sim {
                 {
                     return self.start_romance(i, peer);
                 }
+                if plan.is_whisper() {
+                    return self.keep_whisper(i, peer);
+                }
                 if plan.is_amends_visit() {
                     if !self.ready(i, peer) {
                         return self.fail(i, "no apology due now");

@@ -1015,6 +1015,17 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
     }
+    // A thought the observer whispered is muttered aloud for a few minutes.
+    if let Some(event) = frame.events.iter().find(|e| {
+        e.actor == i
+            && e.system == "spirit"
+            && e.kind != "meal"
+            && !e.said.is_empty()
+            && frame.minute < e.time + THOUGHT_MINUTES
+            && frame.minute >= e.time
+    }) {
+        return Some((event, event.time, event.time + THOUGHT_MINUTES));
+    }
     if pose.act != Act::Wait || frame.minute >= pose.end {
         return None;
     }
@@ -1027,6 +1038,9 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
     })?;
     Some((event, pose.start, pose.end))
 }
+
+/// How long a whispered thought stays over the head of the one who had it.
+const THOUGHT_MINUTES: u64 = 6;
 
 /// Seconds a spoken line stays up when the island runs slowly enough to
 /// read along, and the quiet before the exchange is shown again.
@@ -1247,8 +1261,8 @@ fn conversation_cues(
             if placed.len() >= 8 {
                 break;
             }
-            if frame.poses[i].act == Act::Wait
-                && positions[i].is_some()
+            if positions[i].is_some()
+                && social_partner(frame, i).is_none()
                 && let Some(words) = live_words(frame, i)
                 && speak(ctx, painter, frame, &positions, words, &mut placed, click).1
             {
@@ -1554,6 +1568,89 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
 
 /// Read the focused resident's own side of each relationship. The other
 /// person may disagree, so a click takes the reader to their own account.
+/// What a whisper asked for, as the end of "you whispered ...".
+fn whisper_aim(d: &sim_core::Content, t: &sim_core::whisper::Told) -> String {
+    use sim_core::whisper::Nudge;
+    let peer = d.people[t.peer].name.as_str();
+    match t.nudge {
+        Nudge::Visit => format!("a thought of {peer}"),
+        Nudge::Help => format!("to lend {peer} a hand"),
+        Nudge::Amends => format!("to make it up with {peer}"),
+        Nudge::Feed => format!("to take {peer} something to eat"),
+    }
+}
+
+/// The observer's one way to touch the island: put a thought of someone in
+/// this resident's head (`sim_core::whisper`), then read what came of it.
+fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
+    let (d, f) = (&feed.data, &feed.view);
+    let w = &f.whisper;
+    let name = d.people[i].name.as_str();
+    let first = name.split(' ').next().unwrap_or(name);
+    ui.strong(format!("Whisper to {first}"));
+    if let Some(block) = &w.block {
+        ui.weak(block);
+    } else if w.choices.is_empty() {
+        ui.weak(format!(
+            "Nobody {first} knows is near enough just now for a thought of them to be any use."
+        ));
+    } else {
+        ui.weak(format!(
+            "Put a thought of someone in {first}'s head. {first} may act on it, or let it go."
+        ));
+        for c in &w.choices {
+            if ui.button(&c.label).on_hover_text(&c.hint).clicked() {
+                let _ = feed.input.try_send(Cmd::Whisper(i, c.nudge, c.peer));
+            }
+            ui.weak(&c.hint);
+        }
+    }
+    if let Some((who, note)) = &w.note
+        && *who == i
+    {
+        ui.colored_label(GOLD, note);
+    }
+    for t in w.told.iter().rev().filter(|t| t.who == i).take(3) {
+        ui.add_space(6.);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "{} · you whispered {}",
+                event_time(t.at, f.minute),
+                whisper_aim(d, t)
+            ));
+            if ui.small_button("Go to them").clicked() {
+                select(v, feed, t.peer);
+            }
+        });
+        for (at, step) in &t.steps {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(time_of_day(*at));
+                ui.label(step);
+            });
+        }
+        observer::news::show_words(ui, d, &t.said);
+        if t.open {
+            ui.weak(format!("{first} is still carrying the thought."));
+        }
+    }
+    // Someone who came looking for this resident because of a whisper.
+    for t in w.told.iter().rev().filter(|t| t.peer == i && t.heeded).take(2) {
+        ui.add_space(6.);
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(format!(
+                "{} · you whispered to {} {}.",
+                event_time(t.at, f.minute),
+                d.people[t.who].name,
+                whisper_aim(d, t).replace(name, "them")
+            ));
+            if ui.small_button("See what came of it").clicked() {
+                select(v, feed, t.who);
+            }
+        });
+    }
+    ui.separator();
+}
+
 fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize) {
     let (d, f) = (&feed.data, &feed.view);
     let a = &f.focus.1;
@@ -4278,7 +4375,10 @@ if v.embodiment.as_ref().is_some_and(|active| active.subject == resident)
 }
 if p.is_active() {
     ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
-    if f.focus.0 == i { portrait(ui, v, feed, watch, i); }
+    if f.focus.0 == i {
+        portrait(ui, v, feed, watch, i);
+        whisper_section(ui, v, feed, i);
+    }
 }
 resident_family(ui, v, watch, feed, i);
 if !p.is_active() {

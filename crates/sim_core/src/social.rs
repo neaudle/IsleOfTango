@@ -49,7 +49,10 @@ impl Sim {
     pub(super) fn talk(&mut self, i: Id, j: Id) {
         let now = self.s.clock.now;
         let room = self.get(i).room;
-        if !self.available(j) || room != self.get(j).room {
+        // Someone who crossed town on a whispered thought is heard out even
+        // by a listener who has only just finished another conversation.
+        let sought = self.get(i).whisper.is_some_and(|w| w.peer == j) && self.can_interrupt_routine(j);
+        if !(self.available(j) || sought) || room != self.get(j).room {
             return self.fail(i, "partner busy");
         }
         let before = self.s.stats.events;
@@ -65,7 +68,12 @@ impl Sim {
             self.get(i).bonds.get(&j).and_then(|x| x.rift),
             b.bonds.get(&i).and_then(|x| x.rift),
         ];
-        let amending = rifts[0].is_some() && self.ready(i, j);
+        // A thought the observer whispered shapes what the speaker came to
+        // do, never how the listener takes it.
+        let nudged = self.get(i).whisper.filter(|w| w.peer == j);
+        let urged = |n| nudged.is_some_and(|w| w.nudge == n);
+        let amending =
+            rifts[0].is_some() && (self.ready(i, j) || urged(crate::whisper::Nudge::Amends));
         let cold = rifts.iter().any(Option::is_some) && !amending;
         let accepts = if amending {
             // A willing speaker can try early, but an apology can close the
@@ -85,10 +93,16 @@ impl Sim {
         } else {
             !amending
                 && !cold
-                && (returning || offers_help(self.s.seed, i, now, self.friends(i, j)))
+                && (returning
+                    || urged(crate::whisper::Nudge::Help)
+                    || offers_help(self.s.seed, i, now, self.friends(i, j)))
         };
         // A strained initiator may ask; approaching a visible stack is an offer.
-        let requesting = helping && !stacking && !returning && self.get(i).strain >= 120;
+        let requesting = helping
+            && !stacking
+            && !returning
+            && !urged(crate::whisper::Nudge::Help)
+            && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
         let repaying = helping && owes(helper, recipient);
         let intent = if amending {
@@ -103,6 +117,9 @@ impl Sim {
             }
         } else if trust < -8 {
             "apologize"
+        } else if nudged.is_some() {
+            // Nobody crosses town on a kind thought to grumble.
+            ["greet", "chat", "question", "appreciate"][(roll % 4) as usize]
         } else {
             [
                 "greet",
@@ -165,6 +182,7 @@ impl Sim {
                     cold,
                     aid: helping.then_some((helper, recipient, repaying)),
                     stacking,
+                    nudged: nudged.map(|w| w.nudge),
                 },
             );
             self.edit(i).emotion = -3;
@@ -246,6 +264,10 @@ impl Sim {
                 .and_then(|bond| bond.amends_before_help)
         });
         let mut parents = vec![prior];
+        if let Some(w) = nudged {
+            parents.push(w.event);
+            self.s.whispers.talked += 1;
+        }
         if let Some(amends) = amends.filter(|id| *id != prior) {
             parents.push(amends);
         }
@@ -386,6 +408,7 @@ impl Sim {
                 cold,
                 aid: helping.then_some((helper, recipient, repaying)),
                 stacking,
+                nudged: nudged.map(|w| w.nudge),
             },
         );
     }

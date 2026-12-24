@@ -1087,6 +1087,9 @@ pub struct Agent {
     /// The guest named on the resident's most recent lantern-night invitation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) lantern_guest: Option<Id>,
+    /// A thought of someone the observer whispered, still to be acted on (`whisper.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whisper: Option<crate::whisper::Whisper>,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,
@@ -1324,6 +1327,9 @@ pub struct State {
     /// the guest came back to look in on them.
     #[serde(default)]
     pub welcomes: welcome::Kitchens,
+    /// What the observer has whispered, and what came of it.
+    #[serde(default)]
+    pub whispers: crate::whisper::Whispers,
     /// Island fashions: who wears one, who it came from, who passed on it
     /// and who folded theirs away (`trends.rs`).
     #[serde(default)]

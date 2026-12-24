@@ -307,7 +307,7 @@ impl Sim {
         None
     }
 
-    fn transfer_spare_meal(&mut self, giver: Id, recipient: Id) -> Option<Id> {
+    pub(super) fn transfer_spare_meal(&mut self, giver: Id, recipient: Id) -> Option<Id> {
         let item = self.carried_meal(giver)?;
         // Leave the portion the giver has set aside for their own meal.
         let count = self.get(giver).inventory[item].count;

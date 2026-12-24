@@ -71,6 +71,8 @@ pub enum Cmd {
     WatchActivity(ActivityWatch),
     Step,
     DispatchGangway(u64),
+    /// Whisper to a resident a thought of another (`sim_core::whisper`).
+    Whisper(Id, sim_core::whisper::Nudge, Id),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
@@ -259,7 +261,20 @@ impl ColdStore {
     }
 }
 
+/// What the observer may whisper to the selected resident, and what came
+/// of every whisper the island still remembers.
+#[derive(Default)]
+pub struct WhisperView {
+    pub(crate) choices: Vec<sim_core::whisper::Choice>,
+    /// Why the selected resident cannot be whispered to just now.
+    pub(crate) block: Option<String>,
+    pub(crate) told: Vec<sim_core::whisper::Told>,
+    /// Why the last whisper could not be made, and to whom.
+    pub(crate) note: Option<(Id, String)>,
+}
+
 pub struct Frame {
+    pub(crate) whisper: WhisperView,
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
     pub(crate) dispatch_feedback: Option<(u64, &'static str)>,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
@@ -1789,6 +1804,12 @@ impl Frame {
             bay_gangway_survey: s.bay_gangway_survey(),
             gangway_dispatch: s.gangway_dispatch(),
             dispatch_feedback: None,
+            whisper: WhisperView {
+                choices: s.whisper_choices(selected),
+                block: s.whisper_block(selected),
+                told: s.whispers().iter().cloned().collect(),
+                note: None,
+            },
             bay_gangway_lift: s.bay_gangway_lift(),
             bay_gangway_on_blocks: s.bay_gangway_on_blocks(),
             bay_gangway_jacking: s.bay_gangway_jacking(),
@@ -2038,6 +2059,7 @@ impl Feed {
         thread::spawn(move || {
             let mut selected = 0;
             let mut dispatch_feedback = None;
+            let mut whisper_note: Option<(Id, String)> = None;
             let mut speed = 0;
             let mut resume_speed = initial_speed;
             let mut stop_at = None;
@@ -2094,6 +2116,10 @@ impl Feed {
                                         .dispatch_gangway_survey(incident)
                                         .err()
                                         .map(|reason| (incident, reason));
+                                }
+                                Cmd::Whisper(who, nudge, peer) => {
+                                    whisper_note =
+                                        sim.whisper(who, nudge, peer).err().map(|why| (who, why));
                                 }
                                 Cmd::Select(i) => selected = i,
                                 Cmd::Life(i) => tales.life_of = Some(i),
@@ -2152,6 +2178,7 @@ impl Feed {
                     f.chronicle = books.get(&sim, speed != 0);
                     f.tales = tales.get(&sim, speed != 0);
                     f.dispatch_feedback = dispatch_feedback;
+                    f.whisper.note = whisper_note.clone();
                     f.speed = speed;
                     f.resume_speed = resume_speed;
                     f.stop_at = stop_at;

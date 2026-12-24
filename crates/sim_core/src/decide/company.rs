@@ -283,6 +283,37 @@ impl Provider for VisitToMakeAmends {
     }
 }
 
+/// A thought the observer whispered (`whisper.rs`): go and find the one
+/// it was about. It outweighs an ordinary hour, not a body that must eat or
+/// sleep, and it waits while the other is away, asleep or just spoken to.
+pub(super) struct Heeding;
+impl Provider for Heeding {
+    fn name(&self) -> &'static str {
+        crate::whisper::WHISPER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let Some(w) = cx.a.whisper else {
+            return;
+        };
+        if cx.a.ill_until > cx.now {
+            return;
+        }
+        let Some((room, walk)) = sim.whisper_goal(cx.i) else {
+            return;
+        };
+        out.add_walked(
+            Need::Company,
+            Talk,
+            room,
+            240,
+            Some(w.peer),
+            "walk to find them",
+            (walk / 4) as i32,
+        );
+    }
+}
+
 /// Rank the shortlist with the same relationship biases as the final decision.
 pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
     let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
