@@ -1,22 +1,4 @@
-//! The free camera: a fixed pose for screenshots, and the player's own
-//! flying camera in ordinary Preview.
-//!
-//! `--capture-pose EX EY EZ at TX TY TZ FOV` or
-//! `--capture-pose EX EY EZ angles YAW PITCH FOV` puts the main camera at the
-//! world point (EX, EY, EZ), height included, looking at (TX, TY, TZ) or along
-//! YAW and PITCH in degrees, with a perspective lens of FOV degrees (vertical).
-//! The overhead camera and the player's controls are untouched: the pose is
-//! only read when the flag is given, and the capture exits after saving
-//! `target/pose.png`. The resolved pose is printed as one line starting with
-//! [`REPORT_PREFIX`] so the capture script can store it beside the image.
-//! `--game-only` hides the interface in that capture.
-//!
-//! [`Flight`] is the player's version: C (or the Free camera button) leaves
-//! the ordinary camera where it is and flies a perspective eye from the same
-//! spot. P saves a photo of the world without the interface, with the pose
-//! written beside it as a `--capture-pose` command that redraws the same
-//! frame. C puts the ordinary camera back as it was. Space and Ctrl rise
-//! and sink, and Escape opens the quick menu without leaving the flight.
+//! Shared perspective poses for player flight, saved photos and --capture-pose.
 
 use bevy::{
     prelude::*,
@@ -234,8 +216,7 @@ const LOOK_PER_PIXEL: f32 = 0.12;
 const KEY_LOOK: f32 = 70.;
 /// Shift multiplies the speed by this much.
 const FAST: f32 = 4.;
-/// Each mouse-wheel notch multiplies or divides the speed by this much.
-const SPEED_STEP: f32 = 1.25;
+const NOTCHES_PER_DOUBLING: f32 = 2.;
 /// Where photos and their pose records are written.
 pub const PHOTO_DIR: &str = "target/free-camera";
 /// Prefix of the stdout line holding a photo's record as JSON.
@@ -328,7 +309,7 @@ impl Fly {
     /// the sea, nor off the map.
     pub fn step(&mut self, input: Controls, dt: f32, floor: impl Fn(f32, f32) -> f32) {
         self.speed =
-            (self.speed * SPEED_STEP.powf(input.speed_notches)).clamp(SPEED_RANGE.0, SPEED_RANGE.1);
+            (self.speed * (input.speed_notches / NOTCHES_PER_DOUBLING).exp2()).clamp(SPEED_RANGE.0, SPEED_RANGE.1);
         self.yaw = wrap(self.yaw + input.look.x);
         self.pitch = (self.pitch - input.look.y).clamp(-FLY_PITCH, FLY_PITCH);
         let mut flat = Vec3::new(input.right, 0., input.forward);
@@ -336,8 +317,11 @@ impl Fly {
             flat = flat.normalize();
         }
         let local = flat + Vec3::Y * input.up.clamp(-1., 1.);
-        let pace = self.speed * if input.fast { FAST } else { 1. };
-        self.travel(local * pace * dt, &floor);
+        self.travel(local * self.pace(input.fast) * dt, &floor);
+    }
+
+    pub fn pace(&self, boosted: bool) -> f32 {
+        if boosted { self.speed * FAST } else { self.speed }
     }
 
     /// Moves by `local` metres: x to the right, y up, z along the flat
@@ -463,7 +447,8 @@ pub struct Flight {
     locked: bool,
     /// This flight locked and hid the pointer and must give it back.
     grabbed: bool,
-    /// A toolbar or hint button asked to enter (true) or leave (false).
+    pub boosted: bool,
+    pub speed_hint_left: f32,
     pub request: Option<bool>,
     /// The toolbar asked for a photo.
     pub photo_request: bool,
@@ -623,6 +608,8 @@ impl Flight {
         v.follow = false;
         *lens = fly.pose(floor(feed)).projection();
         self.fly = Some(fly);
+        self.boosted = false;
+        self.speed_hint_left = 0.;
         self.written = None;
         self.write(v, feed);
     }
@@ -702,6 +689,12 @@ impl Flight {
         if !self.photo_pending()
             && let Some(fly) = self.fly.as_mut()
         {
+            self.speed_hint_left = if input.speed_notches != 0. || self.boosted != input.fast {
+                1.2
+            } else {
+                (self.speed_hint_left - dt).max(0.)
+            };
+            self.boosted = input.fast;
             fly.step(input, dt, floor(feed));
         }
         self.write(v, feed);
@@ -813,11 +806,7 @@ pub fn photos(mut commands: Commands, mut flight: ResMut<Flight>) {
     }
 }
 
-/// Looking with the mouse: hold the right button over the world, or press
-/// L to keep looking without it. The pointer is locked and hidden only
-/// meanwhile, and given back as soon as the button is released, L is
-/// pressed again, the quick menu opens, the window loses focus or the
-/// flight ends.
+/// Only a drag started over the world may grab the pointer.
 pub fn pointer(
     mut flight: ResMut<Flight>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -874,5 +863,19 @@ pub fn keys(
         look,
         fast: keys.any_pressed([ShiftLeft, ShiftRight]),
         speed_notches: wheel.clamp(-6., 6.),
+    }
+}
+
+#[test]
+fn wheel_sets_cruising_speed_and_shift_only_boosts_while_held() {
+    let mut fly = Fly { eye: Vec3::Y * 10., yaw: 0., pitch: 0., speed: 4., fov_deg: FLY_FOV };
+    for (speed_notches, fast, expected) in [
+        (2., false, 8.), (0., true, 32.), (0., false, 8.), (-2., false, 4.),
+        (-50., false, SPEED_RANGE.0), (50., false, SPEED_RANGE.1),
+    ] {
+        let before = fly.eye;
+        fly.step(Controls { forward: 1., speed_notches, fast, ..default() }, 1., |_, _| 0.);
+        assert_eq!(fly.pace(fast), expected);
+        assert_eq!(before.z - fly.eye.z, expected);
     }
 }

@@ -276,7 +276,7 @@ pub fn rise(
         let roof = &feed.data.rooms[chimney.roof_room];
         if crate::roof_cutaway::roof_hidden(
             roof.z > 0.,
-            view.floor == 0,
+            !view.show_upper,
             true,
             view.roofs,
             crate::roof_cutaway::same_building(&feed.data, framed, chimney.roof_room),

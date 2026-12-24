@@ -240,7 +240,7 @@ pub fn show(
             continue;
         };
         let inspecting = crate::roof_cutaway::same_building(d, framed, room);
-        if roof_hidden(r.z > 0., view.floor == 0, roof, view.roofs, inspecting) {
+        if roof_hidden(r.z > 0., !view.show_upper, roof, view.roofs, inspecting) {
             vis.set_if_neq(Visibility::Hidden);
             continue;
         }

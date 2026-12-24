@@ -109,7 +109,7 @@ struct View {
     inspect: bool,
     quiet_ui: bool,
     conversation_cues: bool,
-    floor: usize,
+    show_upper: bool,
     roofs: bool,
     cut: bool,
     finder: finder::Finder,
@@ -161,7 +161,7 @@ impl Default for View {
             inspect: false,
             quiet_ui: false,
             conversation_cues: true,
-            floor: 1,
+            show_upper: true,
             roofs: true,
             cut: false,
             finder: Default::default(),
@@ -908,7 +908,7 @@ fn capture(
             v.span = v.zoom;
             v.tilt = 0.55;
             v.yaw = feed.data.yaw(j) as f32 + 0.5;
-            v.floor = 0;
+            v.show_upper = false;
         }
         "target/room.png"
     } else {
@@ -1800,7 +1800,7 @@ fn animate(
         let inspecting = roof_cutaway::same_building(d, framed_room, part.room);
         let hide_roof = roof_cutaway::roof_hidden(
             (r.z as f32) > 0.,
-            v.floor == 0,
+            !v.show_upper,
             part.roof,
             v.roofs,
             inspecting,
@@ -1866,7 +1866,7 @@ fn animate(
             || !surveying
                 && !a.springs_soak
                 && p.y > 3.9
-                && v.floor == 0
+                && !v.show_upper
                 && !landmark::tending_lamp(d, a, i)
         {
             Visibility::Hidden

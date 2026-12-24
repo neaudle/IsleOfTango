@@ -232,9 +232,7 @@ mod tests {
         assert!(!shelter.iter().any(|(t, _)| t.contains("kg of timber")));
     }
 
-    /// A reading aid: prints the text of the dock's pages. The test tool only
-    /// shows output of a failing test, so to read it there, drop the ignore
-    /// and end with a panic for one run.
+    /// Run with --ignored --nocapture to inspect the dock text.
     #[test]
     #[ignore]
     fn dump_pages() {
@@ -297,10 +295,23 @@ mod tests {
         show("NEWS", &mut v, &mut watch, &mut feed, None);
     }
 
+    fn clicks(mut frame: impl FnMut(Vec<Event>) -> Vec<(String, Pos2)>) -> impl FnMut(&str) -> Vec<String> {
+        move |title| {
+            let labels = frame(vec![]);
+            let pos = labels.iter().rev().find(|(s, _)| s == title)
+                .unwrap_or_else(|| panic!("Missing {title} in {labels:?}")).1;
+            for pressed in [true, false] {
+                frame(vec![Event::PointerMoved(pos), Event::PointerButton {
+                    pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+                }]);
+            }
+            frame(vec![Event::PointerGone]).into_iter().map(|(s, _)| s).collect::<Vec<_>>()
+        }
+    }
+
     #[test]
-    fn one_dock_from_search_to_resident_to_activity() {
-        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
-        let mut dock = Dock::default();
+    fn camera_controls_share_one_row_and_work_without_a_menu() {
+        let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
         let mut watch = observer::Watch::default();
         let mut v = View::default();
         let ctx = egui::Context::default();
@@ -311,21 +322,39 @@ mod tests {
                 egui::TopBottomPanel::top("clock").show(ctx, |ui| {
                     toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
                 });
+            })
+        };
+        let labels = frame(vec![]);
+        let y = |name: &str| labels.iter().find(|(s, _)| s == name).unwrap().1.y;
+        assert!((y("Back") - y("View")).abs() < 10., "{labels:?}");
+        let mut click = clicks(frame);
+        click("Cutaway");
+        click("Roofs");
+        click("Upper floor");
+        click("Free camera (C)");
+        drop(click);
+        assert!(!v.roofs && !v.show_upper && v.cut);
+        assert_eq!(flight.request, Some(true));
+    }
+
+    #[test]
+    fn one_dock_from_search_to_resident_to_activity() {
+        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
+        let mut dock = Dock::default();
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        let ctx = egui::Context::default();
+        let mut feedback = feedback::Feedback::default();
+        let mut flight = crate::free_camera::Flight::default();
+        let frame = |events: Vec<Event>| {
+            draw_labels(&ctx, 680., events, |ctx| {
+                egui::TopBottomPanel::top("clock").show(ctx, |ui| {
+                    toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
+                });
                 dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
             })
         };
-        frame(vec![]);
-        let mut click = |title: &str| {
-            let labels = frame(vec![]);
-            let pos = labels.iter().rev().find(|(s, _)| s == title)
-                .unwrap_or_else(|| panic!("Missing {title} in {labels:?}")).1;
-            for pressed in [true, false] {
-                frame(vec![Event::PointerMoved(pos), Event::PointerButton {
-                    pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
-                }]);
-            }
-            frame(vec![Event::PointerGone]).into_iter().map(|(s, _)| s).collect::<Vec<_>>()
-        };
+        let mut click = clicks(frame);
         let find = click("Find");
         assert!(find.contains(&"Find on the island".to_string()));
         let now = click("Inspect");
@@ -337,6 +366,7 @@ mod tests {
         assert!(join.contains(&"Fishing from the shore".to_string()));
         assert!(!join.contains(&"Inspector".to_string()));
         click("Close");
+        drop(click);
         assert_eq!(dock.active, None);
         assert_eq!(v.reading_width, 0.);
     }

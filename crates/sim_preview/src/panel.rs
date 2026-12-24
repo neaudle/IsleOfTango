@@ -1957,68 +1957,46 @@ fn frame_settlement(
     }
 }
 
-/// The free camera's controls, its speed and height, and buttons to save a
-/// photo or return, at the bottom of the window while flying.
 fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_camera::Flight) {
-    let Some(fly) = flight.fly().copied() else {
-        return;
-    };
-    let ground = crate::free_camera::floor(feed);
-    let height = fly.eye.y - ground(fly.eye.x, fly.eye.z);
-    egui::Area::new(egui::Id::new("free camera hint"))
+    let Some(fly) = flight.fly().copied() else { return };
+    let height = fly.eye.y - crate::free_camera::floor(feed)(fly.eye.x, fly.eye.z);
+    let pace = fly.pace(flight.boosted);
+    let speed = if pace < 10. { format!("{pace:.1}") } else { format!("{pace:.0}") };
+    let speed = format!("{} {speed} m/s", if flight.boosted { "Boost" } else { "Fly" });
+    if flight.speed_hint_left > 0. {
+        // Painting directly keeps the hint out of pointer and scroll hit testing.
+        let bounds = ctx.content_rect();
+        let cursor = ctx.pointer_hover_pos().filter(|_| !flight.looking()).unwrap_or(bounds.center());
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, "flight speed".into()));
+        let text = painter.layout_no_wrap(speed.clone(), FontId::proportional(16.), MINT);
+        let rect = egui::Rect::from_min_size(cursor + egui::vec2(16., 20.), text.size());
+        let limit = bounds.max - text.size() - egui::vec2(8., 8.);
+        let rect = rect.translate(rect.min.min(limit) - rect.min);
+        painter.rect_filled(rect.expand(6.), 5., C::from_rgb(18, 35, 43));
+        painter.galley(rect.min, text, MINT);
+    }
+    egui::Area::new("free camera hint".into())
         .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0., -14.))
         .show(ctx, |ui| {
-            egui::Frame::new()
-                .fill(C::from_rgba_unmultiplied(18, 35, 43, 225))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(9)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("FREE CAMERA").color(MINT).strong());
-                        ui.label(format!(
-                            "{:.0} m/s · eye {:.1} m above ground · facing {:.0}°, {:+.0}°",
-                            fly.speed,
-                            height,
-                            fly.yaw.rem_euclid(360.),
-                            fly.pitch
-                        ));
-                    });
-                    ui.label(
-                        RichText::new(
-                            if flight.locked() {
-                                "WASD move · Space up · Ctrl down · mouse looks (L frees the pointer) · \
-                                 wheel speed · Shift faster · Esc menu"
-                            } else {
-                                "WASD move · Space up · Ctrl down · hold right mouse to look (L keeps looking) · \
-                                 wheel speed · Shift faster · Esc menu"
-                            },
-                        )
-                        .small(),
-                    );
-                    ui.horizontal(|ui| {
-                        if ui
-                            .button("Save photo (P)")
-                            .on_hover_text(
-                                "Save this view without the interface, with its pose for replay",
-                            )
-                            .clicked()
-                        {
-                            flight.photo_request = true;
-                        }
-                        if ui
-                            .button("Overhead map (C)")
-                            .on_hover_text(
-                                "Return to the overhead view or the camera you entered from",
-                            )
-                            .clicked()
-                        {
-                            flight.request = Some(false);
-                        }
-                        if let Some(path) = &flight.last_photo {
-                            ui.label(RichText::new(format!("Saved {path}")).small().color(GOLD));
-                        }
-                    });
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(speed).color(MINT).strong())
+                        .on_hover_text("Scroll to change flight speed. Hold Shift to boost.");
+                    ui.label(format!("{height:.1} m above ground"))
+                        .on_hover_text(format!("Facing {:.0}°, pitch {:+.0}°", fly.yaw.rem_euclid(360.), fly.pitch));
+                    ui.small(if flight.locked() {
+                        "L releases pointer"
+                    } else {
+                        "Wheel speed · Shift boost · L mouse look"
+                    }).on_hover_text("WASD move · Space up · Ctrl down · hold right mouse to look · Esc menu");
+                    if ui.button("Photo (P)").on_hover_text("Save this view without the interface").clicked() {
+                        flight.photo_request = true;
+                    }
+                    if let Some(path) = &flight.last_photo {
+                        ui.label(RichText::new("Saved").color(GOLD)).on_hover_text(path);
+                    }
                 });
+            });
         });
 }
 
@@ -2042,18 +2020,12 @@ fn watch_strip(
                 ui.add(egui::Label::new(RichText::new(subject).strong()).truncate())
                     .on_hover_text(subject);
             });
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(if watch.auto || v.follow {
-                        "NOW"
-                    } else {
-                        "NEWS"
-                    })
-                    .color(GOLD)
-                    .strong(),
-                );
-                ui.label(RichText::new(headline).size(16.));
-            });
+            if !headline.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("NOW").color(GOLD).strong());
+                    ui.label(RichText::new(headline).size(16.));
+                });
+            }
             if let Some(who) = watch
                 .story_person()
                 .or_else(|| v.follow.then_some(v.selected))
@@ -2148,7 +2120,7 @@ pub fn panel(
     if flight.active() && v.embodiment.is_none() {
         free_camera_hint(ctx, &feed, &mut flight);
     }
-    if v.quiet_ui {
+    if v.quiet_ui && (watch.auto || v.follow) && !flight.active() {
         let (headline, story_subject) = watch.compact_story(&feed, v);
         watch_strip(
             ctx,
@@ -2407,11 +2379,11 @@ pub fn panel(
         .filter(|_| !v.pointer && !overview_click);
     let pointed_room = probe.filter(|_| v.span < 650.).and_then(|at| {
         let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
-        crate::scene_pick::room(d, ray, v.floor, v.roofs, cutaway_room)
+        crate::scene_pick::room(d, ray, v.show_upper, v.roofs, cutaway_room)
     });
     let room_hit = pointed_room.filter(|_| click.is_some());
     for (j, r) in d.rooms.iter().enumerate() {
-        if r.z > 0. && v.floor == 0 {
+        if r.z > 0. && !v.show_upper {
             continue;
         }
         let p = center(r);
@@ -2674,7 +2646,7 @@ pub fn panel(
         }
         let pos = location(&feed, i);
         let tending_lamp = crate::landmark::tending_lamp(d, a, i);
-        if pos.y > 3.9 && v.floor == 0 && !tending_lamp {
+        if pos.y > 3.9 && !v.show_upper && !tending_lamp {
             continue;
         }
         let Some(c) = project(

@@ -13,34 +13,28 @@ pub(crate) fn framed_room(
     view: &View,
     poses: &[crate::bridge::Pose],
 ) -> Option<usize> {
-    let selected = || {
+    if !view.cut {
+        return None;
+    }
+    if let Some(active) = &view.embodiment {
+        return match active.subject {
+            crate::spirit::Subject::Resident(id) => poses.get(id).map(|pose| pose.room),
+            _ => None,
+        };
+    }
+    let Some(room) = view.story_room else {
         if view.peek_ferry.is_some() {
             return None;
         }
-        match view.peek {
+        return match view.peek {
             Some(crate::finder::Target::Place(room)) => Some(room),
             Some(crate::finder::Target::Resident(id)) => poses.get(id).map(|p| p.room),
-            None => view
-                .room
-                .or_else(|| poses.get(view.selected).map(|p| p.room)),
-        }
-    };
-    let framed = if let Some(active) = &view.embodiment {
-        match active.subject {
-            crate::spirit::Subject::Resident(id) if view.cut => poses.get(id).map(|pose| pose.room),
-            _ => None,
-        }
-    } else if view.cut {
-        selected()
-    } else {
-        view.story_room
+            None => view.room.or_else(|| poses.get(view.selected).map(|p| p.room)),
+        };
     };
     // A travel action's room can be either side of the doorway for the whole
     // leg. Keep the tour's shop cutaway aligned with the covered entrance.
-    if !view.cut
-        && view.story_room.is_some()
-        && let Some(shop) = d.rooms.iter().position(|r| r.key == COVERED_SHOP)
-    {
+    if let Some(shop) = d.rooms.iter().position(|r| r.key == COVERED_SHOP) {
         let r = &d.rooms[shop];
         let local = facing(d, shop).inverse() * (view.aim - center(r));
         let (width, depth) = Role::of(d, shop).porch(r);
@@ -55,9 +49,9 @@ pub(crate) fn framed_room(
         {
             return Some(shop);
         }
-        return framed.filter(|&j| j != shop);
+        return (room != shop).then_some(room);
     }
-    framed
+    Some(room)
 }
 
 /// Only homes that have separate rooms need their internal doors annotated.

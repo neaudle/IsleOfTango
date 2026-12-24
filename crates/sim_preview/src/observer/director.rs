@@ -707,10 +707,6 @@ impl Director {
         view.zoom = span;
     }
 
-    /// Frames the room around a home routine at play zoom. Setting the story
-    /// room opens the cutaway: the roof and the walls
-    /// toward the camera drop, so the table or bed is visible without opening
-    /// the inspector. Once the action ends the last view is held, unmoved.
     fn frame_routine(&mut self, feed: &Feed, view: &mut View, routine: Routine, live: bool) {
         view.story_room = Some(routine.room);
         if !live {

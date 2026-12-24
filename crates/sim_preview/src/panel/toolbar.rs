@@ -16,8 +16,6 @@ fn pause_button(ui: &mut egui::Ui, feed: &Feed) {
     }
 }
 
-/// One control that shows the current speed and opens every choice, plus the
-/// single-minute step that used to sit beside them.
 fn speed_menu(ui: &mut egui::Ui, feed: &Feed) {
     let speed = feed.view.speed;
     ui.menu_button(format!("Speed · {}", rate_text(speed)), |ui| {
@@ -74,27 +72,26 @@ fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
     }
 }
 
-/// Switches to the free camera and back, as C does.
-fn free_camera_button(ui: &mut egui::Ui, flight: &mut crate::free_camera::Flight) {
-    let flying = flight.active();
-    if ui
-        .selectable_label(
-            flying,
-            if flying {
-                "Overhead (C)"
+fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_camera::Flight) {
+    if v.embodiment.is_none() {
+        let flying = flight.active();
+        if ui.selectable_label(flying, "Free camera (C)")
+            .on_hover_text(if flying {
+                "Return to the previous view (C)"
             } else {
-                "Free camera (C)"
-            },
-        )
-        .on_hover_text(
-            "Fly the view yourself (C). WASD move, Space rises, Ctrl sinks, \
-             hold right mouse to look (L keeps looking), P saves a photo. \
-             C returns, Esc opens the quick menu.",
-        )
-        .clicked()
-    {
-        flight.request = Some(!flying);
+                "Fly with WASD, Space and Ctrl. Hold right mouse to look."
+            })
+            .clicked()
+        {
+            flight.request = Some(!flying);
+        }
     }
+    ui.toggle_value(&mut v.roofs, "Roofs")
+        .on_hover_text("Show roofs except on the open building");
+    ui.toggle_value(&mut v.cut, "Cutaway")
+        .on_hover_text("Hide the roof and near walls of the selected building");
+    ui.toggle_value(&mut v.show_upper, "Upper floor")
+        .on_hover_text("Turn off to see only the ground floor");
 }
 
 pub(super) fn bar(
@@ -136,11 +133,11 @@ pub(super) fn bar(
             }
         });
         if watch.auto && ui.button("Stop tour").clicked() { watch.stop_tour(v); }
-        view_menu(ui, v, feed, watch, arrivals, flight, feedback);
+        ui.separator();
+        camera_controls(ui, v, flight);
+        view_menu(ui, v, feed, watch, arrivals, feedback);
         if v.embodiment.is_some() {
             crate::spirit::toolbar(ui, v, feed, watch);
-        } else if flight.active() {
-            free_camera_button(ui, flight);
         }
     });
 }
@@ -198,25 +195,13 @@ fn go_to_menu(
 
 /// Low-use camera and scene switches.
 fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
-    arrivals: Option<&crate::landmark::Arrivals>, flight: &mut crate::free_camera::Flight, feedback: &mut feedback::Feedback) {
+    arrivals: Option<&crate::landmark::Arrivals>, feedback: &mut feedback::Feedback) {
     ui.menu_button("View", |ui| {
         go_to_menu(ui, v, feed, watch, arrivals);
-        if v.embodiment.is_none() { free_camera_button(ui, flight); }
         ui.checkbox(&mut watch.pip, "Follow view").on_hover_text("Keep a second camera on the selected resident");
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.label("Floor");
-            ui.selectable_value(&mut v.floor, 0, "Ground")
-                .on_hover_text("Hide upper storeys and their roofs");
-            ui.selectable_value(&mut v.floor, 1, "Upper");
-        });
         ambience_toggle(ui, v);
         ui.checkbox(&mut v.conversation_cues, "Speech");
-        ui.checkbox(&mut v.roofs, "Roofs");
-        ui.checkbox(&mut v.cut, "Cutaway").on_hover_text(
-            "Open the inspected building. Story tours can open the building they are showing.",
-        );
-        // Through the navigation history, so Back undoes it.
         if ui.button("Reset camera angle").clicked() {
             crate::navigation::jump(v, watch, |v, watch| {
                 watch.stop_tour(v);
@@ -231,5 +216,5 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
         feedback_button(ui, feedback);
     })
     .response
-    .on_hover_text("Places to fly to, the free camera, floors, roofs and sound");
+    .on_hover_text("Destinations, display settings, controls and feedback");
 }

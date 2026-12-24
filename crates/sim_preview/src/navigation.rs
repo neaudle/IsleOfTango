@@ -30,7 +30,7 @@ pub(crate) struct Stop {
     follow: bool,
     inspect: bool,
     atlas: bool,
-    floor: usize,
+    show_upper: bool,
     roofs: bool,
     cut: bool,
     quiet_ui: bool,
@@ -57,7 +57,7 @@ impl Stop {
             follow: v.follow,
             inspect: v.inspect,
             atlas: v.atlas,
-            floor: v.floor,
+            show_upper: v.show_upper,
             roofs: v.roofs,
             cut: v.cut,
             quiet_ui: v.quiet_ui,
@@ -90,7 +90,8 @@ impl Stop {
         v.span = self.span;
         v.yaw = self.yaw;
         v.tilt = self.tilt;
-        v.floor = self.floor;
+        v.story_room = None;
+        v.show_upper = self.show_upper;
         v.roofs = self.roofs;
         v.cut = self.cut;
         v.quiet_ui = self.quiet_ui;
@@ -132,7 +133,7 @@ pub(crate) fn embody(
     v.atlas = false;
     v.finder.open = false;
     v.quiet_ui = false;
-    v.floor = 1;
+    v.show_upper = true;
     v.cut = true;
     v.aim = at;
     v.focus = at;
@@ -254,10 +255,10 @@ pub(crate) fn open_interior(v: &mut View, data: &sim_core::Content, room: usize)
     if !r.outdoor && r.building != "outside" {
         v.cut = true;
         if r.z > 0. {
-            v.floor = 1;
+            v.show_upper = true;
         } else if data.rooms.iter().any(|other| other.z > 0.
             && other.town == r.town && other.building == r.building) {
-            v.floor = 0;
+            v.show_upper = false;
         }
     }
 }
@@ -445,20 +446,40 @@ mod tests {
     }
 
     #[test]
+    fn tour_opens_the_filmed_room_and_back_restores_the_inspection() {
+        let (mut v, feed, mut watch) = scene();
+        let d = &feed.data;
+        let house = d.rooms.iter().position(|r| r.key == "light-cottage").unwrap();
+        let selected = feed.view.poses.iter().position(|p| p.room != house).unwrap();
+        v.selected = selected;
+        v.cut = true;
+        let framed = |v: &View| crate::room_cutaway::framed_room(d, v, &feed.view.poses);
+        let before = framed(&v);
+        watch.play_stories(&mut v, &feed);
+        v.story_room = Some(house);
+        v.aim = crate::scene::center(&d.rooms[house]);
+        assert_eq!(framed(&v), Some(house));
+        v.cut = false;
+        assert_eq!(framed(&v), None);
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(framed(&v), before);
+    }
+
+    #[test]
     fn clicking_a_house_opens_it_and_back_replaces_the_roof() {
         use bevy::prelude::{Dir3, Ray3d, Vec3};
         let (mut v, feed, mut watch) = scene();
         let d = &feed.data;
         let j = d.rooms.iter().position(|r| r.key == "light-cottage").unwrap();
         let ray = Ray3d::new(crate::scene::center(&d.rooms[j]) + Vec3::Y * 50., Dir3::NEG_Y);
-        assert_eq!(crate::scene_pick::room(d, ray, v.floor, true, None), Some(j));
+        assert_eq!(crate::scene_pick::room(d, ray, v.show_upper, true, None), Some(j));
         go(&mut v, &feed, &mut watch, Destination::Inspect(Target::Place(j)), Source::Scene);
         let open = crate::room_cutaway::framed_room(d, &v, &feed.view.poses);
         assert_eq!(open, Some(j));
         for annex in d.home_annexes(j) {
             assert!(crate::roof_cutaway::same_building(d, open, annex));
             let at = crate::scene::center(&d.rooms[annex]) + Vec3::Y * 50.;
-            assert_eq!(crate::scene_pick::room(d, Ray3d::new(at, Dir3::NEG_Y), v.floor, true, open), Some(annex));
+            assert_eq!(crate::scene_pick::room(d, Ray3d::new(at, Dir3::NEG_Y), v.show_upper, true, open), Some(annex));
         }
         assert!(back(&mut v, &feed, &mut watch));
         assert!(!v.cut);

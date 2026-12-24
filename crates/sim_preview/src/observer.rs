@@ -33,7 +33,6 @@ pub struct Watch {
     pub pip: bool,
     manual_until: f64,
     director: director::Director,
-    last_headline: Option<(u64, String)>,
     /// The headline the viewer last chose to see, and from which side, so the
     /// panel can say whether the camera shows then or now.
     shown: Option<std::sync::Arc<Shown>>,
@@ -62,15 +61,15 @@ impl Watch {
         if self.auto {
             view.hold_camera();
             view.story_room = None;
+            view.cut = false;
             self.auto = false;
         }
     }
 
-    /// The tour uses the same live subjects and navigation as the player's Watch menu.
     pub(crate) fn play_stories(&mut self, view: &mut View, feed: &Feed) {
         navigation::jump(view, self, |v, w| {
             v.embodiment = None;
-            v.cut = false;
+            v.cut = true;
             v.quiet_ui = true;
             v.ferry = None;
             v.room = None;
@@ -161,11 +160,10 @@ impl Watch {
     }
 
     pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
-        view.story_room = None;
-        let blocked = (view.quiet_ui && !self.auto)
-            || view.follow
+        let previous = view.story_room.take();
+        let blocked = view.follow
             || view.embodiment.is_some()
-            || (self.auto && view.room.is_some())
+            || view.room.is_some()
             || view.atlas
             || view.finder.open
             || view.keyboard
@@ -174,13 +172,18 @@ impl Watch {
             self.director = director::Director::default();
         } else {
             self.director.frame(now, feed, view);
+            if view.story_room != previous && view.cut && let Some(room) = view.story_room {
+                navigation::open_interior(view, &feed.data, room);
+            }
             if view.quiet_ui
                 && let Some(who) = self.story_person()
                 && who != view.selected
                 && view.peek.is_none()
                 && view.peek_ferry.is_none()
             {
-                crate::panel::select_resident(view, feed, who);
+                // Keep Follow on the filmed resident without opening an inspector.
+                view.selected = who;
+                let _ = feed.input.try_send(Cmd::Select(who));
             }
         }
     }
@@ -208,7 +211,7 @@ impl Watch {
     }
 
 
-    pub(crate) fn compact_story(&mut self, feed: &Feed, view: &View) -> (String, Option<String>) {
+    pub(crate) fn compact_story(&self, feed: &Feed, view: &View) -> (String, Option<String>) {
         if self.auto && view.quiet_ui {
             return self
                 .director
@@ -237,22 +240,8 @@ impl Watch {
                 None,
             );
         }
-        if let Some((headline, subject)) = self.director.compact(feed) {
-            return (headline, Some(subject));
-        }
-        let Some(newest) = feed.view.events.first().map(|e| e.id) else {
-            return ("No headlines yet".into(), None);
-        };
-        if self.last_headline.as_ref().map(|(id, _)| *id) != Some(newest) {
-            let headline = news::stories(&feed.view.events)
-                .first()
-                .map(|(_, event)| news::headline(&feed.data, &feed.view.events, event, &feed.view.vessels))
-                .unwrap_or_else(|| "No headlines yet".into());
-            self.last_headline = Some((newest, headline));
-        }
-        (self.last_headline.as_ref().unwrap().1.clone(), None)
+        (String::new(), None)
     }
-
 
     /// A watch that keeps its bookmarks in `BOOKMARKS_FILE` when `persist`.
     pub fn new(persist: bool) -> Self {

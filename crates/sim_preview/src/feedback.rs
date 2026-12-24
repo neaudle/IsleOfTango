@@ -193,7 +193,7 @@ fn view_context(feed: &Feed, view: &View, camera: &Transform, watch: &observer::
         "camera": camera_state, "resident": view.selected, "room": view.room,
         "resident_room": resident.map(|r| r.room),
         "resident_activity": resident.map(|r| format!("{:?}", r.act)),
-        "floor": view.floor, "roofs": view.roofs, "cutaway": view.cut, "world_light": view.atmosphere,
+        "floor": usize::from(view.show_upper), "roofs": view.roofs, "cutaway": view.cut, "world_light": view.atmosphere,
         "inspector": view.inspect, "chart": view.atlas,
     });
     if let Some(rev) = option_env!("ISLE_BUILD_COMMIT").filter(|rev| rev.len() == 40 && is_hex(rev))

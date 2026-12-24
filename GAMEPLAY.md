@@ -8,9 +8,11 @@ The top bar has the clock, **Pause**, **Speed**, **Skip ahead**, **Back**, **Fin
 
 **Skip ahead** runs the island flat out for an hour, to the morning or evening, for a day, or until the selected resident does something else. Then it pauses. Hover over the date for the weather.
 
-**Stories** has three things. **Play stories** hands the camera to a live tour of events and everyday life. **News** lists what is happening now and leaves out the hum of the day (shop talk, washing, deliveries, routine landings, repairs and ordinary meetings); what residents have agreed to do next is under Coming up. Under a story, **Go to** shows the place as it is now and **Follow** goes to a resident in it; click the headline to read what led to it. **Chronicle** opens on the finished stories, newest first; click one to read its surviving events in order. **Today** and **Search** sit above the list. A day's page tells only what was out of the ordinary, latest first, in the words of what happened; what was out of the ordinary at a place is on that place's own page under **Remembered here**, and what two residents have been through together is under **Relationships** on a resident's Life page. **Follow now** in a story takes you to the resident's current activity, closes the panel and slows speeds above 10× to 10×. **Back** returns to the page. **Pinned** lists the residents and places you pinned, with what each is doing now.
+Under **Stories**, **Play stories** hands the camera to a live tour of events and everyday life. **News** lists what is happening now and leaves out the hum of the day (shop talk, washing, deliveries, routine landings, repairs and ordinary meetings); what residents have agreed to do next is under Coming up. Under a story, **Go to** shows the place as it is now and **Follow** goes to a resident in it; click the headline to read what led to it. **Chronicle** opens on the finished stories, newest first; click one to read its surviving events in order. **Today** and **Search** sit above the list. A day's page tells only what was out of the ordinary, latest first, in the words of what happened; what was out of the ordinary at a place is on that place's own page under **Remembered here**, and what two residents have been through together is under **Relationships** on a resident's Life page. **Follow now** in a story takes you to the resident's current activity, closes the panel and slows speeds above 10× to 10×. **Back** returns to the page. **Pinned** lists the residents and places you pinned, with what each is doing now.
 
-**View** has places to fly to, the free camera, floors, roofs, the cutaway, speech bubbles, sound on Mac, the controls list and feedback.
+Toggle **Free camera (C)** on the top bar. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Two wheel steps double or halve flight speed. Hold Shift for a temporary 4× boost. The speed beside the pointer is in metres per second and leaves island time alone. P saves a photo.
+
+**View** has destinations, a second camera for following a resident, speech bubbles, sound on Mac, camera reset, controls and feedback.
 
 Labels over the island mean something is out of the ordinary: an empty salt counter, a stopped bench, a closed crossing, a full inn. Select a place to see its everyday status.
 
@@ -26,7 +28,7 @@ Step through the conversation over the speakers’ heads with **Next line** and 
 
 ### Looking inside
 
-Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. The View menu lets you switch floors or close the cutaway.
+Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. On the top bar, **Cutaway** opens or closes the selected building. During a story tour it follows the filmed room. Turn off **Upper floor** to see the ground floor alone, or **Roofs** to look into all buildings.
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 

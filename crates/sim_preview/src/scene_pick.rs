@@ -39,7 +39,7 @@ fn roof(ray: Ray3d, w: f32, depth: f32, h: f32, pitch: f32) -> Option<f32> {
 pub fn room(
     d: &Content,
     ray: Ray3d,
-    floor: usize,
+    show_upper: bool,
     roofs: bool,
     open: Option<usize>,
 ) -> Option<usize> {
@@ -47,7 +47,7 @@ pub fn room(
         .iter()
         .enumerate()
         .filter_map(|(j, r)| {
-            if floor == 0 && r.z > 0. {
+            if !show_upper && r.z > 0. {
                 return None;
             }
             let ray = local(ray, center(r), facing(d, j));
