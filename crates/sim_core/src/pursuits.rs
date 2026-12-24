@@ -35,7 +35,7 @@ impl Pursuit {
             Pursuit::Range => "A round at the target range",
             Pursuit::Cooking => "Cooking for the table",
             Pursuit::Cups => "Dice cups at the Beer Hall",
-            Pursuit::BoardGame => "A board game at the café",
+            Pursuit::BoardGame => "Tic-tac-toe at the café",
             Pursuit::FieldGame => "A game on the field",
             Pursuit::Exercise => "A run or a workout",
         }
@@ -45,7 +45,7 @@ impl Pursuit {
     pub fn playable(self) -> bool {
         matches!(
             self,
-            Pursuit::Fishing | Pursuit::Range | Pursuit::Cooking | Pursuit::Cups
+            Pursuit::Fishing | Pursuit::Range | Pursuit::Cooking | Pursuit::Cups | Pursuit::BoardGame
         )
     }
 
@@ -56,7 +56,7 @@ impl Pursuit {
             Pursuit::Range => "Take the throws: three at the board each turn.",
             Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
             Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
-            Pursuit::BoardGame => "Watch two residents play it out.",
+            Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
             Pursuit::FieldGame => "Watch the two sides play.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
         }
@@ -119,8 +119,11 @@ impl Sim {
             Pursuit::Cups => self.cups_players(),
             Pursuit::BoardGame => self
                 .table_game()
-                .filter(|g| g.status.live())
-                .map_or(vec![], |g| g.players.into_iter().flatten().collect()),
+                .filter(|g| g.status == table_game::TableStatus::Playing)
+                .map_or(vec![], |g| {
+                    [g.players[g.turn], g.players[1 - g.turn]]
+                        .into_iter().flatten().collect()
+                }),
             Pursuit::FieldGame => self
                 .field_game()
                 .filter(|g| g.phase.live())

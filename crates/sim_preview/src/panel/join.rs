@@ -40,10 +40,7 @@ pub fn close_menu(v: &mut View, feed: &Feed) {
 
 pub(super) fn button(ui: &mut egui::Ui, v: &mut View) {
     ui.toggle_value(&mut v.join, RichText::new("Join in").color(GOLD).strong())
-        .on_hover_text(
-            "Things residents are doing that you can drop in on: fish with someone's rod, \
-             throw at the range, season and mind a pot, bluff at the dice cups, or just watch",
-        );
+        .on_hover_text("Play along with residents or watch them");
 }
 
 /// Goes to a resident at a pursuit and, where there is a hand to take,
@@ -57,7 +54,8 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         crate::navigation::Source::WatchActivity,
     );
     v.quiet_ui = false;
-    v.inspect = true;
+    v.join = pursuit.playable() && pursuit != Pursuit::BoardGame;
+    v.inspect = !v.join && pursuit != Pursuit::BoardGame;
     match pursuit {
         Pursuit::Fishing => {
             let _ = feed.input.try_send(Cmd::Rod(RodCmd::Take(who)));
@@ -83,137 +81,111 @@ fn elapsed(minutes: u64) -> String {
     }
 }
 
-/// What the observer holds or has just been taken to, in one line.
-fn status(feed: &Feed) -> Option<String> {
-    let (d, f) = (&feed.data, &feed.view);
-    let first = |i: usize| d.people[i].name.split(' ').next().unwrap_or("").to_string();
-    if let Some(i) = f.fishing.hand {
-        return Some(format!("You have {}'s rod.", first(i)));
-    }
-    if let Some(i) = f.range.hand {
-        return Some(format!("You have {}'s throws at the range.", first(i)));
-    }
-    if let Some(i) = f.stove.hand {
-        return Some(format!("You have {}'s spoon at the stove.", first(i)));
-    }
-    if let Some(i) = f.cups.hand {
-        return Some(format!("You have {}'s dice cup at the Beer Hall.", first(i)));
-    }
-    None
-}
-
-/// The "Join in" window, and the camera's move to whoever a search found.
-pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    let (d, f) = (&feed.data, &feed.view);
-    if let Some((serial, _, who)) = f.found
+/// A search follows the player even if the activity list was closed.
+pub(super) fn found(v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    if let Some((serial, pursuit, who)) = feed.view.found
         && serial != v.found_seen
     {
         v.found_seen = serial;
         crate::navigation::go(
-            v,
-            feed,
-            watch,
+            v, feed, watch,
             crate::navigation::Destination::Follow(who, None),
             crate::navigation::Source::WatchActivity,
         );
         v.quiet_ui = false;
-        v.inspect = true;
+        v.join = pursuit.playable();
+        v.inspect = !v.join;
     }
-    if !v.join {
+}
+
+pub(super) fn leave(feed: &Feed) {
+    let f = &feed.view;
+    let cmd = if f.seek.is_some() {
+        Cmd::Rate(0)
+    } else if f.table_hand.is_some() {
+        Cmd::LeaveTable
+    } else if let Some(i) = f.fishing.hand {
+        Cmd::Rod(RodCmd::Drop(i))
+    } else if f.range.hand.is_some() {
+        Cmd::Range(RangeCmd::Drop)
+    } else if f.stove.hand.is_some() {
+        Cmd::Stove(StoveCmd::Drop)
+    } else if f.cups.hand.is_some() {
+        Cmd::Cups(CupsCmd::Drop)
+    } else {
         return;
-    }
-    let mut open = true;
-    egui::Window::new("Join in")
-        .open(&mut open)
-        .default_width(360.)
-        .resizable(false)
-        .collapsible(false)
-        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12., 86.))
-        .show(ctx, |ui| {
-            ui.weak(
-                "Residents do these in their own time. Drop in on one, take a hand where you \
-                 can, and leave whenever you like: they carry on by themselves.",
-            );
-            if let Some(seek) = f.seek {
-                ui.separator();
-                ui.colored_label(
-                    GOLD,
-                    format!(
-                        "Running the island until someone starts: {}. {} gone by.",
-                        seek.pursuit.name().to_lowercase(),
-                        elapsed(f.minute.saturating_sub(seek.since))
-                    ),
-                );
-                if ui.button("Stop looking").clicked() {
-                    let _ = feed.input.try_send(Cmd::Rate(0));
-                }
-            } else if let Some(pursuit) = f.seek_failed {
-                ui.separator();
-                ui.colored_label(
-                    GOLD,
-                    format!(
-                        "Nobody got around to {} in {} days. The island is paused.",
-                        pursuit.name().to_lowercase(),
-                        crate::bridge::SEEK_DAYS
-                    ),
-                );
-            } else if let Some(line) = status(feed) {
-                ui.separator();
-                ui.colored_label(GOLD, line);
+    };
+    let _ = feed.input.try_send(cmd);
+}
+
+pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    let f = &feed.view;
+    let active = f.table_hand.or(f.fishing.hand).or(f.range.hand).or(f.stove.hand).or(f.cups.hand);
+    egui::ScrollArea::vertical().id_salt(active).show(ui, |ui| {
+        if let Some(i) = active {
+            if f.table_hand.is_some() {
+                board(ui, v, feed, i);
+            } else if f.fishing.hand.is_some() {
+                crate::rod::section(ui, feed, i);
+            } else if f.range.hand.is_some() {
+                crate::throwing::section(ui, feed, i);
+            } else if f.stove.hand.is_some() {
+                crate::cooking::section(ui, feed, i);
+            } else {
+                crate::dice::section(ui, feed, i);
             }
-            ui.separator();
-            let mut steady = f.steady;
-            if ui
-                .checkbox(&mut steady, "Lend everyone a steady hand")
-                .on_hover_text(
-                    "Help without taking over. While this is on, residents season and mind \
-                     their pots, strike, reel and throw with a surer hand of their own. \
-                     Nothing is guaranteed, and what happens is still theirs. Off, the \
-                     island is left entirely to itself",
-                )
-                .changed()
-            {
-                let _ = feed.input.try_send(Cmd::Steady(steady));
+            return;
+        }
+        if let Some(seek) = f.seek {
+            ui.heading(seek.pursuit.name());
+            ui.label(format!("Looking for the next turn · {} elapsed",
+                elapsed(f.minute.saturating_sub(seek.since))));
+            if ui.button("Stop and pause here").clicked() {
+                let _ = feed.input.try_send(Cmd::Rate(0));
             }
-            if f.steady {
-                ui.weak("Residents' own hands are surer at the stove, the rod and the range.");
-            }
-            for (pursuit, people) in &f.pursuits {
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.strong(pursuit.name());
-                    if pursuit.playable() {
-                        ui.label(RichText::new("you can play").small().color(MINT));
+            return;
+        }
+        if let Some(p) = f.seek_failed {
+            ui.colored_label(GOLD, format!("No luck after {} days · {}. Island paused.",
+                crate::bridge::SEEK_DAYS, p.name()));
+        }
+        for (pursuit, people) in &f.pursuits {
+            ui.strong(pursuit.name()).on_hover_text(pursuit.blurb());
+            if people.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    let label = if pursuit.playable() { "Skip to play" } else { "Skip to watch" };
+                    if ui.button(label).on_hover_text("Run the island until someone starts, up to three days").clicked() {
+                        let _ = feed.input.try_send(Cmd::Seek(*pursuit));
+                    }
+                    if *pursuit == Pursuit::BoardGame
+                        && let Some(g) = f.table_game
+                        && g.status == sim_core::table_game::TableStatus::Waiting
+                    {
+                        ui.weak(crate::table_game::caption(&feed.data, g).1);
+                    } else {
+                        ui.weak("Nobody here yet");
                     }
                 });
-                ui.weak(pursuit.blurb());
-                if people.is_empty() {
-                    ui.horizontal(|ui| {
-                        ui.weak("Nobody just now.");
-                        if f.seek.is_none()
-                            && ui
-                                .button("Skip ahead to the next one")
-                                .on_hover_text(
-                                    "Run the island flat out until a resident starts this of \
-                                     their own accord, then go to them",
-                                )
-                                .clicked()
-                        {
-                            let _ = feed.input.try_send(Cmd::Seek(*pursuit));
+            } else if *pursuit == Pursuit::BoardGame {
+                if let Some(g) = f.table_game {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(RichText::new("Join game").color(MINT)).clicked() {
+                            let _ = feed.input.try_send(Cmd::JoinTable(g.started));
                         }
+                        if ui.button("Watch").on_hover_text("Follow the match at 60× · four seconds per turn").clicked() {
+                            join(v, feed, watch, *pursuit, people[0]);
+                            let _ = feed.input.try_send(Cmd::Rate(60));
+                        }
+                        ui.label(format!("{} vs {}", feed.data.people[people[0]].name,
+                            feed.data.people[people[1]].name));
                     });
-                    continue;
                 }
+            } else {
                 ui.horizontal_wrapped(|ui| {
                     for &who in people.iter().take(4) {
-                        let Some(person) = d.people.get(who) else {
-                            continue;
-                        };
                         let verb = if pursuit.playable() { "Join" } else { "Watch" };
-                        if ui
-                            .button(format!("{verb} {}", person.name))
-                            .on_hover_text(format!("{} {}", person.name, pursuit.doing()))
-                            .clicked()
+                        if ui.button(format!("{verb} {}", feed.data.people[who].name))
+                            .on_hover_text(pursuit.blurb()).clicked()
                         {
                             join(v, feed, watch, *pursuit, who);
                         }
@@ -223,8 +195,80 @@ pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut o
                     }
                 });
             }
-        });
-    v.join &= open;
+            ui.separator();
+        }
+        let mut steady = f.steady;
+        if ui.checkbox(&mut steady, "Lend everyone a steady hand")
+            .on_hover_text("Help residents fish, cook and aim when they play by themselves").changed()
+        {
+            let _ = feed.input.try_send(Cmd::Steady(steady));
+        }
+    });
+}
+
+fn board(ui: &mut egui::Ui, v: &mut View, feed: &Feed, who: usize) {
+    use sim_core::table_game::TableStatus;
+    let Some(g) = feed.view.table_game else { return };
+    let side = usize::from(g.players[1] == Some(who));
+    let marks = ["X", "O"];
+    let colors = [MINT, GOLD];
+    let playing = g.status == TableStatus::Playing;
+    ui.heading("Café · Tic-tac-toe");
+    for (seat, id) in g.players.into_iter().enumerate() {
+        if let Some(i) = id {
+            let you = if i == who { "  (you)" } else { "" };
+            ui.colored_label(colors[seat], format!("{}   {}{you}", marks[seat], feed.data.people[i].name));
+        }
+    }
+    ui.add_space(8.);
+    if playing {
+        ui.strong(format!("Your turn · Click an empty square to place {}", marks[side]));
+        ui.weak("Three in a row wins. The island pauses for your move.");
+    } else {
+        let (title, detail) = crate::table_game::caption(&feed.data, g);
+        ui.strong(title);
+        ui.weak(detail);
+    }
+    ui.add_space(8.);
+    let size = ((ui.available_width() - 20.) / 3.).clamp(32., 90.);
+    egui::Grid::new("café board").spacing([5., 5.]).show(ui, |ui| {
+        for (cell, owner) in g.board.into_iter().enumerate() {
+            let win = matches!(g.status, TableStatus::Won { line, .. } if line.contains(&cell));
+            let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size),
+                if playing && owner.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+            let preview = playing && owner.is_none() && response.hovered();
+            let fill = if win { C::from_rgb(63, 98, 74) }
+                else if preview { C::from_rgb(54, 78, 90) }
+                else { C::from_rgb(29, 45, 55) };
+            ui.painter().rect_filled(rect, 6., fill);
+            if let Some(mark) = owner.or(preview.then_some(side)) {
+                let color = colors[mark].gamma_multiply(if preview { 0.45 } else { 1. });
+                let stroke = egui::Stroke::new(size * 0.06, color);
+                let r = rect.shrink(size * 0.25);
+                if mark == 0 {
+                    ui.painter().line_segment([r.left_top(), r.right_bottom()], stroke);
+                    ui.painter().line_segment([r.right_top(), r.left_bottom()], stroke);
+                } else {
+                    ui.painter().circle_stroke(rect.center(), r.width() / 2., stroke);
+                }
+                if g.last_move == Some(cell) {
+                    ui.painter().circle_filled(rect.right_top() + egui::vec2(-9., 9.), 3., color);
+                }
+            }
+            if response.clicked() {
+                let _ = feed.input.try_send(Cmd::Square(g, cell));
+            }
+            if cell % 3 == 2 { ui.end_row(); }
+        }
+    });
+    ui.add_space(10.);
+    if ui.button(if playing { "Hand back and watch" } else { "Continue" }).clicked() {
+        v.join = false;
+        leave(feed);
+        if playing {
+            let _ = feed.input.try_send(Cmd::Rate(60));
+        }
+    }
 }
 
 /// The quick menu: Escape opens it and pauses, Escape again goes back.
@@ -315,5 +359,80 @@ pub(super) fn menu(
     }
     if close {
         close_menu(v, feed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, PointerButton, Shape};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn cafe_click_from_dock_to_first_move() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        for m in 1..=4320 {
+            sim.advance(m);
+            if let Some(g) = sim.table_game() {
+                if g.status == sim_core::table_game::TableStatus::Waiting {
+                    assert!(sim.pursuing(Pursuit::BoardGame).is_empty());
+                } else if g.status == sim_core::table_game::TableStatus::Playing {
+                    break;
+                }
+            }
+        }
+        let minute = sim.state().clock.now;
+        let mut feed = Feed::from_sim(42, sim, minute);
+        let ctx = egui::Context::default();
+        let mut v = View::default();
+        v.join = true;
+        let mut watch = observer::Watch::default();
+        let mut dock = reading::Dock::default();
+        let mut render = |feed: &mut Feed, events: Vec<Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1024., 768.))),
+                events,
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| {
+                found(&mut v, feed, &mut watch);
+                dock.show(ctx, &mut v, feed, &mut watch, None, |_| None);
+            }).shapes
+        };
+        let click = |pos| [true, false].map(|pressed| vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+            },
+        ]);
+        let wait = |feed: &mut Feed, ready: fn(&crate::bridge::Frame) -> bool| {
+            let start = Instant::now();
+            while !ready(&feed.view) {
+                assert!(start.elapsed() < Duration::from_secs(3));
+                std::thread::sleep(Duration::from_millis(5));
+                feed.refresh();
+            }
+        };
+        render(&mut feed, vec![]);
+        let join = render(&mut feed, vec![]).into_iter().find_map(|s| match s.shape {
+            Shape::Text(t) if t.galley.text() == "Join game" => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        }).expect("live café invitation");
+        for events in click(join) {
+            render(&mut feed, events);
+        }
+        wait(&mut feed, |f| f.table_hand.is_some());
+        assert_eq!(feed.view.minute, minute);
+        render(&mut feed, vec![Event::PointerGone]);
+        let cells: Vec<_> = render(&mut feed, vec![]).into_iter().filter_map(|s| match s.shape {
+            Shape::Rect(r) if r.fill == C::from_rgb(29, 45, 55) => Some(r.rect.center()),
+            _ => None,
+        }).collect();
+        assert_eq!(cells.len(), 9);
+        for events in click(cells[4]) {
+            render(&mut feed, events);
+        }
+        wait(&mut feed, |f| f.table_game.unwrap().board[4] == Some(0));
+        assert_eq!(feed.view.table_game.unwrap().board.iter().flatten().count(), 2);
     }
 }

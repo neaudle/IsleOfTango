@@ -2321,9 +2321,9 @@ pub fn panel(
         );
     }
     cold_store::show(ctx, v, &feed, &mut watch);
+    join::found(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), project);
     finder::show(ctx, v, &feed, &mut watch, falls.as_deref());
-    join::show(ctx, v, &feed, &mut watch);
     join::menu(ctx, v, &feed, &mut flight);
     let d = &feed.data;
     let f = &feed.view;

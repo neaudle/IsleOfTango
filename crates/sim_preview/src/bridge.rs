@@ -90,6 +90,9 @@ pub enum Cmd {
     Stove(StoveCmd),
     /// Something the observer does at the dice cups (`sim_core::cups`).
     Cups(CupsCmd),
+    JoinTable([u64; 2]),
+    Square(sim_core::table_game::TableGame, usize),
+    LeaveTable,
     /// Lend every resident a steadier hand, or stop
     /// (`Sim::set_steady_hand`).
     Steady(bool),
@@ -534,6 +537,7 @@ pub struct Frame {
     pub wastewater: sim_core::wastewater::Branch,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
+    pub table_hand: Option<Id>,
     pub table_game: Option<sim_core::table_game::TableGame>,
     pub clinic: Option<sim_core::ClinicStatus>,
     pub meal_availability: Vec<(Id, sim_core::Availability)>,
@@ -1763,6 +1767,7 @@ impl Frame {
             reach_power: s.state().power.clone(),
             wastewater: s.state().wastewater.clone(),
             field_game: s.field_game(),
+            table_hand: None,
             table_game: s.table_game(),
             range_visit: s.range_visit(),
             clinic: s.clinic_status(),
@@ -2414,6 +2419,7 @@ impl Feed {
             let mut rod_waiting = false;
             let mut range_note: Option<(Id, String)> = None;
             let mut stove_note: Option<(Id, String)> = None;
+            let mut table_hand = None;
             let mut cups_note: Option<(Id, String)> = None;
             let mut seek: Option<Seek> = None;
             let mut found: Option<(u64, sim_core::pursuits::Pursuit, Id)> = None;
@@ -2452,7 +2458,30 @@ impl Feed {
                             ) {
                                 seek = None;
                             }
+                            // A café turn holds the clock, including the final board.
+                            // Leaving returns both seats to ordinary island time.
+                            if table_hand.is_some() && matches!(c,
+                                Cmd::LeaveTable | Cmd::Seek(_) | Cmd::Rate(1..) | Cmd::Step
+                                | Cmd::WatchActivity(_) | Cmd::RunUntil(_))
+                                || table_hand.is_some_and(|i| matches!(c, Cmd::Select(j) if j != i))
+                            {
+                                table_hand = None;
+                                speed = resume_speed.min(60);
+                            }
                             match c {
+                                Cmd::LeaveTable => {}
+                                Cmd::Square(shown, cell) => {
+                                    if let Some(i) = table_hand
+                                        && sim.table_play(shown, i, cell)
+                                    {
+                                        tales.absorb(&sim);
+                                        // Advance the whole island through one real reply.
+                                        if let Some(g) = sim.table_game().filter(|g| g.status.live()) {
+                                            sim.advance(g.deadline);
+                                            tales.absorb(&sim);
+                                        }
+                                    }
+                                }
                                 Cmd::WatchActivity(watch) => {
                                     activity_watch = Some(watch);
                                     stop_at = None;
@@ -2696,7 +2725,20 @@ impl Feed {
                                         }
                                     }
                                 }
-                                Cmd::Seek(pursuit) => {
+                                Cmd::JoinTable(_) | Cmd::Seek(_) => {
+                                    let pursuit = match c {
+                                        Cmd::Seek(p) => p,
+                                        Cmd::JoinTable(started) => {
+                                            // A live invitation never authorizes a time skip.
+                                            if !sim.table_game().is_some_and(|g| g.started == started
+                                                && g.status == sim_core::table_game::TableStatus::Playing)
+                                            {
+                                                continue;
+                                            }
+                                            sim_core::pursuits::Pursuit::BoardGame
+                                        }
+                                        _ => unreachable!(),
+                                    };
                                     let now = sim.state().clock.now;
                                     seek_failed = None;
                                     sim.drop_spoon();
@@ -2714,6 +2756,11 @@ impl Feed {
                                     });
                                     stop_at = None;
                                     activity_watch = None;
+                                    if pursuit == sim_core::pursuits::Pursuit::BoardGame {
+                                        rod_prev = None;
+                                        speed = 0;
+                                        steps = 0;
+                                    }
                                     if sim.pursuing(pursuit).is_empty() {
                                         rod_prev = None;
                                         speed = u32::MAX;
@@ -2821,6 +2868,11 @@ impl Feed {
                             Pursuit::Cooking => {
                                 let _ = sim.take_spoon(who);
                             }
+                            Pursuit::BoardGame => {
+                                table_hand = Some(who);
+                                speed = 0;
+                                fraction = 0.;
+                            }
                             Pursuit::Cups => {
                                 let _ = sim.take_cup(who);
                             }
@@ -2896,6 +2948,7 @@ impl Feed {
                     f.cups.note = cups_note.clone();
                     f.cups.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.stove.skipping = rod_prev.is_some() && speed == u32::MAX;
+                    f.table_hand = table_hand;
                     f.seek = seek;
                     f.found = found;
                     f.seek_failed = seek_failed;
@@ -3192,6 +3245,43 @@ mod playback_tests {
         wait_for(&feed, |f| f.steady);
         feed.input.send(Cmd::Steady(false)).unwrap();
         wait_for(&feed, |f| !f.steady);
+    }
+
+    #[test]
+    fn cafe_search_plays_through_replies_and_hands_back() {
+        use sim_core::{pursuits::Pursuit, table_game::TableStatus};
+        let feed = Feed::at(42, 0);
+        feed.input.send(Cmd::Seek(Pursuit::BoardGame)).unwrap();
+        let mut frame = wait_for(&feed, |f| f.table_hand.is_some() || f.seek_failed.is_some());
+        let mut game = frame.table_game.unwrap();
+        assert_eq!(game.status, TableStatus::Playing);
+        assert!(game.players.iter().all(Option::is_some));
+        let who = frame.table_hand.unwrap();
+        assert_eq!(game.players[game.turn], Some(who));
+        assert_eq!(frame.speed, 0);
+        feed.input.send(Cmd::LeaveTable).unwrap();
+        wait_for(&feed, |f| f.table_hand.is_none() && f.speed != 0);
+        feed.input.send(Cmd::JoinTable(game.started)).unwrap();
+        frame = wait_for(&feed, |f| f.table_hand == Some(who));
+        while game.status == TableStatus::Playing {
+            assert_eq!(frame.speed, 0);
+            assert_eq!(game.players[game.turn], Some(who));
+            let cell = game.board.iter().position(Option::is_none).unwrap();
+            let before = game.board.iter().flatten().count();
+            feed.input.send(Cmd::Square(game, cell)).unwrap();
+            frame = wait_for(&feed, |f| f.table_game != Some(game));
+            let after = frame.table_game.unwrap();
+            assert_eq!(after.board[cell], Some(game.turn));
+            if after.status == TableStatus::Playing {
+                assert_eq!(after.board.iter().flatten().count(), before + 2);
+                assert_ne!(after.last_move, Some(cell));
+            }
+            game = after;
+        }
+        assert!(matches!(game.status, TableStatus::Won { .. } | TableStatus::Draw));
+        assert_eq!(frame.speed, 0);
+        feed.input.send(Cmd::LeaveTable).unwrap();
+        wait_for(&feed, |f| f.table_hand.is_none() && f.speed != 0);
     }
 
     /// A search for the dice cups sits the observer at a real game: the

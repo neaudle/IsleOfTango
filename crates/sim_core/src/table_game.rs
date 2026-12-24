@@ -80,6 +80,11 @@ impl TableGame {
             }
         }
         let (_, cell) = best.expect("a live board has an open square");
+        self.place(cell);
+    }
+
+    fn place(&mut self, cell: usize) {
+        let side = self.turn;
         self.board[cell] = Some(side);
         self.last_move = Some(cell);
         if let Some(line) = self.line(side) {
@@ -155,6 +160,31 @@ impl TableGames {
 impl Sim {
     pub fn table_game(&self) -> Option<TableGame> {
         self.s.table_games.game
+    }
+
+    /// Play immediately for the resident whose turn was shown. A delayed
+    /// click must never land on a later board, even for the same players.
+    pub fn table_play(&mut self, shown: TableGame, who: Id, cell: usize) -> bool {
+        if self.table_game() != Some(shown)
+            || shown.status != TableStatus::Playing
+            || shown.players[shown.turn] != Some(who)
+            || shown.board.get(cell) != Some(&None)
+        {
+            return false;
+        }
+        let mut game = shown;
+        game.place(cell);
+        self.after_table_move(game);
+        true
+    }
+
+    fn after_table_move(&mut self, mut game: TableGame) {
+        if game.status.live() {
+            game.deadline = self.s.clock.now + TURN;
+            self.s.table_games.game = Some(game);
+        } else {
+            self.finish_table_game(game);
+        }
     }
 
     pub(super) fn table_deadline(&self) -> u64 {
@@ -332,12 +362,7 @@ impl Sim {
             TableStatus::Waiting => self.leave_unfinished(game, game.players[0].unwrap(), false),
             TableStatus::Playing => {
                 game.move_piece(self.s.seed);
-                game.deadline = now + TURN;
-                if !game.status.live() {
-                    self.finish_table_game(game);
-                } else {
-                    self.s.table_games.game = Some(game);
-                }
+                self.after_table_move(game);
             }
             _ => self.s.table_games.game = None,
         }

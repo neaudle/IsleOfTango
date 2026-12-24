@@ -10,9 +10,17 @@ When people overlap, right-click to choose a name or follow someone. The list ho
 
 ### Join in
 
-Open "Join in" on the top bar or in the quick menu. Pick someone fishing, cooking, playing dice or practising at the range to take a turn. You can also watch a board game, a field game or a run. If nobody is doing the activity, "Skip ahead to the next one" runs the island until someone starts, for up to three days. Any speed command cancels the search.
+Open **Join in** from the top bar, side panel or quick menu. Pick someone fishing, cooking, playing dice or practising at the range to take a turn right in the side panel. You can also play or watch tic-tac-toe, watch a field game or follow a run. Closing the panel or changing tabs hands control back.
+
+If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 
 Turn on "Lend everyone a steady hand" to give residents a better chance when they fish, cook or practise at the range on their own.
+
+### Tic-tac-toe at the café
+
+**Join game** puts you in the seat of the resident whose turn comes next. **Skip to play** waits for both players to sit down. Click an empty square to place your X or O. The island runs through the other resident's reply and pauses for you. A dot marks the last move. Get three in a row to win.
+
+Choose **Watch** or **Hand back and watch** to let the residents play at 60×, about four seconds per move. You can join again mid-match. Wins, losses and draws affect the residents just as they do when they play on their own.
 
 ### Dice cups at the Beer Hall
 

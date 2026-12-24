@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
+    Join,
     Life,
     News,
     Chronicle,
@@ -14,7 +15,7 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 7] = [
+    const ALL: [(Self, &'static str); 8] = [
         (Self::Life, "Island life"),
         (Self::News, "News"),
         (Self::Chronicle, "Chronicle"),
@@ -22,10 +23,12 @@ impl Tab {
         (Self::Overview, "Island overview"),
         (Self::Watchlist, "Watchlist"),
         (Self::Log, "Event log"),
+        (Self::Join, "Join in"),
     ];
 
     fn flag<'a>(self, v: &'a mut View, watch: &'a mut observer::Watch) -> &'a mut bool {
         match self {
+            Self::Join => &mut v.join,
             Self::Life => &mut watch.island_life.open,
             Self::News => &mut watch.news,
             Self::Chronicle => &mut watch.chronicle.open,
@@ -63,7 +66,7 @@ impl Dock {
             .filter(|((tab, _), open)| {
                 *open
                     && (!v.quiet_ui
-                        || matches!(tab, Tab::Life | Tab::Overview)
+                        || matches!(tab, Tab::Life | Tab::Overview | Tab::Join)
                         || (*tab == Tab::Inspector && (v.peek.is_some() || v.peek_ferry.is_some())))
             })
             .map(|((tab, _), _)| tab)
@@ -81,6 +84,9 @@ impl Dock {
     ) -> bool {
         let active = self.requested(v, watch);
         let entering = active != self.active;
+        if entering && self.active == Some(Tab::Join) {
+            join::leave(feed);
+        }
         self.active = active;
         v.reading_width = 0.;
         let Some(tab) = active else { return false };
@@ -207,6 +213,7 @@ impl Dock {
 
                 ui.separator();
                 ui.push_id(tab, |ui| match tab {
+                    Tab::Join => join::read(ui, v, feed, watch),
                     Tab::Life => observer::island_life::read(ui, feed, v, watch),
                     Tab::Chronicle => watch.chronicle.read(ui, feed, v),
                     Tab::Inspector => inspect(ui, v, feed, watch),
