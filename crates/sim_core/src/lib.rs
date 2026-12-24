@@ -349,9 +349,6 @@ impl Sim {
         &self.reserved
     }
 
-    pub fn occupied_seats(&self) -> &[usize] {
-        &self.seats
-    }
 
     pub fn roads(&self) -> &std::sync::Arc<geography::network::RoadNetwork> {
         &self.network

@@ -46,44 +46,6 @@ pub fn frame(view: &mut View, feed: &Feed, site: ConstructionView) {
     view.yaw = yaw(&feed.data, site.room) + std::f32::consts::PI - 0.35;
 }
 
-/// Observe existing decisions in a fresh island. The capture stops only
-/// once the requested activity is in progress.
-pub fn observe(seed: u64, moment: &str) -> Feed {
-    assert!(
-        matches!(
-            moment,
-            "requested" | "unloading" | "frame" | "open" | "rain"
-        ),
-        "unknown construction moment: {moment}"
-    );
-    let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
-    for minute in (sim_core::CONSTRUCTION_START..21 * 1440).step_by(5) {
-        sim.advance(minute);
-        let Some(site) = sim.construction_view() else {
-            continue;
-        };
-        let observed = match moment {
-            "requested" => site.requester.is_some() && site.stage == BuildStage::Inspect,
-            "unloading" => site.unloading.is_some(),
-            "frame" => site.stage == BuildStage::Frame && site.worker.is_some(),
-            "open" => site.stage == BuildStage::Open,
-            "rain" => {
-                site.stage == BuildStage::Open
-                    && sim.weather().precip
-                    && sim.state().data.active_residents().any(|person| {
-                        let a = sim.get(person.id);
-                        a.room == site.room && a.act == Act::Personal && a.chore_run.is_none()
-                    })
-            }
-            _ => unreachable!(),
-        };
-        if observed {
-            println!("Hall yard {moment} in default island, seed {seed}, minute {minute}");
-            return Feed::from_sim(seed, sim, minute);
-        }
-    }
-    panic!("Hall yard {moment} did not occur by day 21 on default island seed {seed}");
-}
 
 #[derive(Component)]
 pub(crate) enum SiteProp {

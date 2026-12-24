@@ -762,33 +762,4 @@ impl Sim {
         true
     }
 
-    /// A calm morning with two arrivals. The control takes the nurse off shift.
-    pub fn clinic_scene(seed: u64, delayed: bool) -> Self {
-        let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
-        state.clock.now = OPEN - 1;
-        for a in &mut agents {
-            a.start += OPEN - 1;
-            a.end += OPEN - 1;
-        }
-        let residents = ["Uma Bell", "Lio Park", "Bo Vale", "Ari Fox"].map(|name| {
-            state
-                .data
-                .active_residents()
-                .find(|p| p.name == name)
-                .map(|p| p.id)
-                .expect("clinic scene cast")
-        });
-        for (offset, i) in residents.into_iter().enumerate() {
-            agents[i].end = OPEN + offset as Minute;
-            agents[i].hunger = 35;
-        }
-        if delayed {
-            agents[residents[0]].ill_until = DAY + 6 * 60;
-        }
-        let mut sim = Self::restore(state, agents).expect("clinic scene");
-        for patient in [residents[1], residents[3]] {
-            sim.open_clinic_case(patient, OPEN);
-        }
-        sim
-    }
 }

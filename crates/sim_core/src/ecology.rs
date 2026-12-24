@@ -332,90 +332,6 @@ impl Sim {
         )
     }
 
-    /// A short preview fixture for a season's habitat. Stage a local resident
-    /// who has free time at the lookout approach and let the ordinary chooser
-    /// and movement schedule run the outing from there.
-    pub fn wildlife_scene(seed: u64, fauna: Fauna, in_season: bool) -> Self {
-        let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
-        let sites = habitats(seed, &state.data);
-        let site = sites.iter().find(|site| site.fauna == fauna).copied();
-        let day = if in_season {
-            [153, 300, 209][fauna as usize]
-        } else {
-            75
-        };
-        let start = day * 1440 + 10 * 60;
-        state.clock.now = start;
-        for agent in &mut agents {
-            agent.start += start;
-            agent.end += start;
-        }
-        let mut candidates = Vec::new();
-        if in_season
-            && fauna == Fauna::Seals
-            && let Some(site) = site
-        {
-            let data = &state.data;
-            let approach = data.rooms[site.room].parent;
-            for person in data.active_residents() {
-                if person.machine.is_some()
-                    || !(18..65).contains(&person.age)
-                    || data.district(person.home) != data.district(site.room)
-                    || data.route_for(person.id, approach, site.room).is_none()
-                {
-                    continue;
-                }
-                let agent = &mut agents[person.id];
-                agent.room = approach;
-                agent.target = approach;
-                agent.mood = -100;
-                agent.hunger = 0;
-                agent.fatigue = 0;
-                candidates.push(person.id);
-            }
-        }
-        let mut sim = Self::restore(state, agents).expect("valid wildlife scene");
-        sim.wildlife_habitats
-            .set(sites)
-            .expect("new wildlife scene");
-        sim.ecology_day(day);
-        sim.s.ecology.notable = in_season.then_some((fauna as u8, day));
-        // Capture only chooses a start time with a clear view and calm weather
-        // when this seed has such a period. Weather remains the kernel's own.
-        if let Some(site) = site {
-            for minute in (start..start + 5 * 60).step_by(15) {
-                sim.s.clock.now = minute;
-                if !in_season
-                    || (storms::spell_at(seed, minute).is_none()
-                        && matches!(sim.wildlife_visibility(site), Visibility::Visible(_)))
-                {
-                    break;
-                }
-            }
-        }
-        let delta = sim.s.clock.now - start;
-        sim.s.clock.queue.clear();
-        for i in 0..sim.agents.len() {
-            let a = sim.edit(i);
-            a.start += delta;
-            a.end += delta;
-            let end = a.end;
-            sim.s.clock.schedule(end, i);
-        }
-        if let Some(i) = candidates.into_iter().find(|&i| {
-            sim.choose(i)
-                .0
-                .why
-                .is_some_and(|why| why.provider == WILDWATCH)
-        }) {
-            let end = sim.get(i).end;
-            sim.s.clock.queue.remove(&(end, i));
-            let ready = sim.s.clock.now + 1;
-            sim.edit(i).end = ready;
-            sim.s.clock.schedule(ready, i);
-        }
-        sim
-    }
 
     pub(crate) fn observe_wildlife(&mut self, i: Id, plan: Plan) {
         let visible = self
@@ -509,13 +425,6 @@ impl Ecology {
         }
         let cap = (capacity(2, doy) + capacity(3, doy)).max(1);
         ((self.counts[2] + self.counts[3]) * 100 / cap).clamp(40, 120)
-    }
-    /// A harvest of `kg` as the living stock allows it.
-    pub fn yield_of(&self, kg: usize, doy: u64) -> usize {
-        if kg == 0 {
-            return 0;
-        }
-        (kg * self.abundance(doy) as usize / 100).max(1)
     }
     /// One stock's abundance in percent of what the season carries on `doy`
     /// (day of the year, `day % 365`), clamped to 40..=120.

@@ -103,9 +103,6 @@ impl RangeMount {
         self.phase != Phase::Sound
     }
 
-    pub(super) fn last(&self) -> Option<RangeRepair> {
-        self.last
-    }
 
     pub(super) fn activity(&self, i: Id) -> Option<&'static str> {
         if let Some(b) = self.brace
@@ -616,53 +613,4 @@ impl Sim {
 pub const RANGE_SCENE_MINUTE: Minute = 10 * 60;
 
 impl Sim {
-    /// The same loose range with Tanny on watch or laid up. Lio Park is one
-    /// minute from the end of the range shift that works it loose; Bo Vale is
-    /// due a fresh choice at the Workshop and Kit Snow is at the bench.
-    pub fn reach_range_scene(seed: u64, sunbeam_free: bool) -> Self {
-        let now = RANGE_SCENE_MINUTE;
-        let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
-        let find = |name: &str| state.data.people.iter().position(|p| p.name == name);
-        let cook = find("Lio Park").expect("Lio Park");
-        let bo = find("Bo Vale").expect("Bo Vale");
-        let kit = find("Kit Snow").expect("Kit Snow");
-        let tanny = state
-            .data
-            .people
-            .iter()
-            .position(|p| {
-                p.machine
-                    .as_ref()
-                    .is_some_and(|m| m.platform.contains("Sunbeam"))
-            })
-            .expect("Tanny");
-        state.clock.now = now;
-        state.power.range.wear = RANGE_WEAR - 1;
-        for a in &mut agents {
-            a.start += now;
-            a.end += now;
-        }
-        for (k, due) in [(cook, 1), (bo, 2), (kit, 400), (tanny, 400)] {
-            let job = state.data.people[k].job;
-            let a = &mut agents[k];
-            a.room = job;
-            a.target = job;
-            a.act = Wait;
-            a.end = now + due;
-            a.last_chat = now;
-        }
-        if !sunbeam_free {
-            agents[tanny].ill_until = now + 1440;
-        }
-        let mut sim = Self::restore(state, agents).expect("valid Reach range scene");
-        let range = sim.s.data.duties.iter().position(|d| d.key == RANGE);
-        for (k, minutes, duty) in [(cook, 1, range), (kit, 300, None), (tanny, 300, None)] {
-            let end = sim.get(k).end;
-            sim.s.clock.queue.remove(&(end, k));
-            let room = sim.get(k).room;
-            sim.edit(k).duty = duty;
-            sim.start(k, Work, room, minutes);
-        }
-        sim
-    }
 }

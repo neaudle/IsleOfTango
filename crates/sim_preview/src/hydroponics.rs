@@ -4,87 +4,11 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::{
     ChoreStage, Payload, Sim,
-    greenhouse::{COMPARE_AFTER_SOWING, Crop, CropStage},
+    greenhouse::{Crop, CropStage},
 };
 
 use crate::{Feed, View, scene};
 
-pub fn feed(seed: u64, shot: &str) -> Option<Feed> {
-    let sim = preset(seed, shot)?;
-    let state = sim.state();
-    let bed = &state.beds[0];
-    let keeper = &state.data.people[bed.keeper];
-    let home = &state.data.rooms[keeper.home];
-    let minute = state.clock.now;
-    let stock = BedFrame::read(&sim);
-    println!(
-        "Hydroponics {shot}, seed {seed}, minute {minute}: {} at {} ({}), {} greens, {} salad portions",
-        keeper.name, home.name, home.key, stock[0].yield_item, stock[0].portions
-    );
-    for (at, event) in &stock[0].trail {
-        println!("  minute {at}: {event}");
-    }
-    Some(Feed::from_sim(seed, sim, minute))
-}
-
-fn preset(seed: u64, shot: &str) -> Option<Sim> {
-    if matches!(
-        shot,
-        "household"
-            | "household-sown"
-            | "household-ripe"
-            | "household-cut"
-            | "household-kitchen"
-            | "household-dinner"
-    ) {
-        let mut sim = Sim::hydroponic_home(seed)?;
-        let home = sim.state().beds[0].room;
-        let salad = sim.state().data.item_id("green-salad")?;
-        let reached = |sim: &Sim| {
-            match shot {
-            "household" => true,
-            "household-sown" => sim.state().beds[0].stage() == CropStage::Germinating,
-            "household-ripe" => sim.state().beds[0].stage() == CropStage::Harvestable,
-            "household-cut" => sim.state().beds[0].harvests > 0,
-            "household-kitchen" => household_chore(sim, home, "toss-a-green-salad").is_some(),
-            "household-dinner" => sim.state().events.iter().rev().any(|event| {
-                event.room == home
-                    && event.kind == "use"
-                    && matches!(event.payload, Payload::Item { item, used: true, .. } if item == salad)
-            }),
-            _ => false,
-        }
-        };
-        let days = if matches!(shot, "household-kitchen" | "household-dinner") {
-            18
-        } else {
-            4
-        };
-        while !reached(&sim) && sim.state().clock.now < days * 1440 {
-            sim.advance(sim.state().clock.now + 5);
-        }
-        return reached(&sim).then_some(sim);
-    }
-    let mut sim = Sim::hydroponic_scene(seed, shot == "low-oxygen")?;
-    let after = match shot {
-        "sown" => 30,
-        "seedlings" => 180,
-        "leafing" => 450,
-        "mature" => 660,
-        "ready" | "low-oxygen" | "tending" | "cut" | "salad" | "dinner" => COMPARE_AFTER_SOWING,
-        _ => return None,
-    };
-    let sown_at = sim.state().beds.first()?.since;
-    sim.advance(sown_at + after);
-    let reached = match shot {
-        "tending" => sim.hydroponic_demo_tending(),
-        "cut" => sim.hydroponic_demo_harvest(false),
-        "salad" => sim.hydroponic_demo_harvest(true),
-        "dinner" => sim.hydroponic_demo_dinner(),
-        _ => true,
-    };
-    reached.then_some(sim)
-}
 
 fn household_chore(sim: &Sim, room: usize, key: &str) -> Option<usize> {
     let data = &sim.state().data;

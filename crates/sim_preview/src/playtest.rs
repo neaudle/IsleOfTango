@@ -906,7 +906,7 @@ fn state(
         "room": v.room.map(|r| json!({"id": format!("place:{r}"), "name": feed.data.rooms[r].name})),
         "panels": {
             "news": watch.news, 
-            "chronicle": watch.chronicle.open, "chart": v.atlas, "log": v.history,
+            "chronicle": watch.chronicle.open, "chart": v.atlas,
             "inspector": v.inspect, "finder": v.finder.open,
         },
         "auto_camera": watch.auto,
@@ -1486,7 +1486,7 @@ fn run(
                 _ => navigation::jump(v, watch, |v, watch| match name {
                     PanelName::News => watch.news = open,
                     PanelName::Chronicle => watch.chronicle.open = open,
-                    PanelName::Log => v.history = open,
+                    PanelName::Log => {}
                     PanelName::Inspector => v.inspect = open,
                     PanelName::Finder => v.finder.open = false,
                     PanelName::Chart => {}

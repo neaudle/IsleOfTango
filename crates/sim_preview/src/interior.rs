@@ -262,15 +262,6 @@ fn floor(room: &mut Blocks, size: Vec2, loft: bool, home: bool) {
     }
 }
 
-/// World position of the authored vise on room `j`'s repair bench, if it has one.
-pub fn repair_vise_point(d: &Content, j: usize) -> Option<Vec3> {
-    let r = &d.rooms[j];
-    let size = Vec2::new(r.width as f32, r.depth as f32);
-    furniture::layout(furniture::kind(d, j), size)
-        .into_iter()
-        .find_map(|piece| piece.repair_vise_scene())
-        .map(|(_, local)| center(r) + facing(d, j) * (local.translation + FLOOR * Vec3::Y))
-}
 
 pub fn build(
     mut commands: Commands,

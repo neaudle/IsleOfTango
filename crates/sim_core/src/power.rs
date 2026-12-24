@@ -188,9 +188,6 @@ impl Grid {
         self.range.out_of_use()
     }
 
-    pub fn last_range_repair(&self) -> Option<RangeRepair> {
-        self.range.last()
-    }
 
     // Auxiliary dock circuits shed before either building loses its base allocation.
     pub fn dock_powered(&self, feeder: &str) -> bool {
@@ -441,9 +438,6 @@ impl Sim {
         Self::reach_evening_shifts(seed, SCENE_START - 1, reserve_fuel, None)
     }
 
-    pub fn reach_repair_scene(seed: u64, has_part: bool) -> Self {
-        Self::reach_evening_shifts(seed, repair::FAULT_MINUTE - 1, true, Some(has_part))
-    }
 
     fn reach_evening_shifts(
         seed: u64,

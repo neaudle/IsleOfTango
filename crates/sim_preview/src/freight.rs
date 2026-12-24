@@ -1002,49 +1002,4 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
     Some((task, place))
 }
 
-pub(crate) fn capture_stage(truck: FreightTruck, scene: &str) -> bool {
-    match (scene, truck.stage) {
-        ("loaded", Some(FreightStage::Outbound))
-        | ("loading", Some(FreightStage::Loading))
-        | ("return", Some(FreightStage::Returning)) => true,
-        ("stalled", Some(FreightStage::Stalled)) => truck.recovery.is_some_and(|r| !r.arrived),
-        ("roadside-help", Some(FreightStage::Stalled)) => truck.recovery.is_some_and(|r| r.arrived),
-        ("delivered", Some(FreightStage::AtPier)) => truck.units == 0,
-        _ => false,
-    }
-}
 
-/// The vehicle to follow for a two-road view. `both-routes`: a vehicle is on
-/// the road while both shops have orders, so one road is served and the other
-/// is served too or still waiting. `detour`: a vehicle driving back by the
-/// depot with the other shop's bags still aboard. `shed-road`: the truck
-/// taking its second load to the shed after the market has been served.
-pub(crate) fn capture_fleet(
-    fleet: &[FreightTruck],
-    routes: &[FreightRoute],
-    scene: &str,
-) -> Option<FreightTruck> {
-    let on_road = |truck: &&FreightTruck| truck.stage == Some(FreightStage::Outbound);
-    match scene {
-        "both-routes" => (routes.len() >= 2 && routes.iter().all(|r| r.order.is_some()))
-            .then(|| fleet.iter().find(on_road))
-            .flatten()
-            .copied(),
-        "detour" => fleet
-            .iter()
-            .find(|t| t.stage == Some(FreightStage::Returning) && t.then.is_some())
-            .copied(),
-        "shed-road" => fleet
-            .iter()
-            .filter(on_road)
-            .find(|t| {
-                t.vehicle == Vehicle::Truck
-                    && t.pier == t.market
-                    && routes
-                        .iter()
-                        .any(|route| route.shop != t.market && route.order.is_none())
-            })
-            .copied(),
-        _ => None,
-    }
-}

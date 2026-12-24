@@ -172,39 +172,6 @@ impl Sim {
         );
         true
     }
-    pub fn place_item(&mut self, i: Id, item: Id, container: Id) -> bool {
-        if i >= self.agents.len() || item >= self.s.data.items.len() {
-            return false;
-        }
-        if !self.can_stow_in(i, container)
-            || self.get(i).inventory[item].count == 0
-            || self.get(i).packed == Some(item)
-            || self.container_room_for(container, Some(item)) == 0
-        {
-            return false;
-        }
-        let container_name = self.s.data.containers[container].name.clone();
-        let item_name = self.s.data.items[item].name.clone();
-        self.agents[i].inventory[item].count -= 1;
-        self.sync_lots(container, self.s.clock.now);
-        self.s.container_inventory[container][item].count += 1;
-        self.s.stats.item_taken += 1;
-        self.log(
-            i,
-            "items",
-            "place",
-            None,
-            format!("{container_name}: placed {item_name}"),
-            Payload::Item {
-                item,
-                container: Some(container),
-                quantity: 1,
-                used: false,
-            },
-            vec![],
-        );
-        true
-    }
     pub(super) fn appreciate_meal(&mut self, i: Id, item: Id) {
         let dish = &self.s.data.items[item];
         let hunger = self.get(i).hunger;
@@ -228,14 +195,6 @@ impl Sim {
         }
     }
 
-    pub fn use_item(&mut self, i: Id, item: Id) -> bool {
-        let Some(relief) = self.consume_meal(i, item) else {
-            return false;
-        };
-        let a = self.edit(i);
-        a.hunger = (a.hunger - relief).max(0);
-        true
-    }
     pub(super) fn consume_meal(&mut self, i: Id, item: Id) -> Option<i32> {
         let definition = self.s.data.items.get(item)?;
         if definition.category != "meal"

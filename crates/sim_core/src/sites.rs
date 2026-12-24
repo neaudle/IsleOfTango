@@ -84,12 +84,6 @@ impl Content {
         &self.sites()[..self.settlements.len()]
     }
 
-    pub fn nearest_site(&self, x: f64, y: f64) -> Option<(&Site, f64)> {
-        self.sites()
-            .iter()
-            .map(|s| (s, s.distance(x, y)))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-    }
 
     pub(super) fn road_name(&self, site: &Site) -> String {
         match site.id {
@@ -145,25 +139,4 @@ impl Sim {
         Some(regional_minutes(metres, climb))
     }
 
-    /// The walkable path from a settlement's centre to a landmark along the
-    /// built regional roads: the same route `foot_minutes` times, as a leg that
-    /// can be sampled anywhere along its length. `None` where no road reaches.
-    pub fn regional_leg(&self, settlement: Id, landmark: Id) -> Option<Leg> {
-        let d = &self.s.data;
-        let town = d.town_sites().get(settlement)?;
-        let site = d.landmark_sites().get(landmark)?;
-        let destination = match site.part_of {
-            Some(k) if k == settlement => return None,
-            Some(k) => &d.town_sites()[k],
-            None => site,
-        };
-        let (_, _, road) = self.network.path(&town.name, &d.road_name(destination))?;
-        let mut points = vec![d.anchor(d.center(settlement))];
-        points.extend(road);
-        let end = *points.last().unwrap();
-        if destination.at != [end[0], end[1]] {
-            points.push([destination.at[0], destination.at[1], end[2]]);
-        }
-        Some(Leg::new(points))
-    }
 }

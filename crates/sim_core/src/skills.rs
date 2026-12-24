@@ -227,27 +227,9 @@ impl Sim {
     pub fn practice_minutes(&self, i: Id, domain: Domain) -> u32 {
         self.get(i).practice[domain.index()] as u32
     }
-    /// The leisure activity the resident was written with, if the island has
-    /// one to offer them.
-    /// The pastime the resident is taking up right now, if the day has reached
-    /// the hours it is kept in. A body with nowhere in particular to go is not
-    /// at its pastime: the island's own leisure hours are the island's, and a
-    /// morning spent mending a net at home belongs to the net, not to the
-    /// drumming the resident takes up in the evening.
-    pub fn leisure_of(&self, i: Id) -> Option<Id> {
-        self.leisure_offer(i).map(|(hobby, ..)| hobby)
-    }
     /// Whether the resident holds the specialty.
     pub fn has_specialty(&self, i: Id, specialty: Id) -> bool {
         self.get(i).known.contains(&specialty)
-    }
-    /// Names of the specialties the resident holds.
-    pub fn specialty_names(&self, i: Id) -> Vec<&str> {
-        self.get(i)
-            .known
-            .iter()
-            .map(|&s| self.s.data.specialties[s].name.as_str())
-            .collect()
     }
     /// Whether the resident may make this recipe.
     pub(crate) fn may_make(&self, i: Id, recipe: &Recipe) -> bool {
@@ -604,11 +586,6 @@ impl Sim {
         let (open, minutes) = self.workday(i);
         (1380 - (sleep + open as i64 + minutes as i64)).clamp(45, 240) as u32
     }
-    /// The activity of a resident with nothing particular to do.
-    pub fn leisure_plan(&self, i: Id) -> Option<(Id, Id, u32)> {
-        self.leisure_offer(i)
-            .map(|(k, room, minutes, _)| (k, room, minutes))
-    }
     /// The room the resident's leisure is done in: the venue the activity needs
     /// in this settlement, or the room the resident is standing in when the
     /// activity is one that can be done anywhere, or when the settlement keeps
@@ -811,11 +788,5 @@ impl Sim {
     pub(crate) fn neglect(&mut self, i: Id, domain: usize, minutes: u64) {
         let a = self.edit(i);
         a.interest[domain] = (a.interest[domain] as i64 - minutes as i64 / 12).max(0) as u16;
-    }
-    /// Interest in a skill family is not a wish: the more of it the resident
-    /// carries, the more they want of the thing, and the harder it is to sit
-    /// the evening out at home.
-    pub fn interest_of(&self, i: Id, domain: Domain) -> u32 {
-        self.get(i).interest[domain.index()] as u32
     }
 }

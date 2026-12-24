@@ -744,21 +744,6 @@ impl Director {
         self.episode.is_some() || self.routine.is_some() || self.activity.is_some()
     }
 
-    /// The home routine on screen, for captures: resident, household, kind,
-    /// start minute and whether it is still under way.
-    pub(super) fn routine(&self, feed: &Feed) -> Option<serde_json::Value> {
-        let (routine, live) = self.routine?;
-        let d = &feed.data;
-        Some(serde_json::json!({
-            "resident": d.people[routine.who].name,
-            "household": d.rooms[routine.home].name,
-            "room": d.rooms[routine.room].name,
-            "kind": routine.label(),
-            "start": routine.start,
-            "live": live,
-            "caption": routine.caption(d, live),
-        }))
-    }
 
     pub fn status(&self) -> Option<(u64, bool)> {
         self.episode

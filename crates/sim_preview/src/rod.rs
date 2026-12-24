@@ -380,7 +380,7 @@ pub fn bank(
             p.add(egui::Shape::ellipse_stroke(
                 at,
                 egui::vec2(radius, radius * 0.48),
-                egui::Stroke::new(1.7, color.linear_multiply(1. - k)),
+                egui::Stroke::new(1.7_f32, color.linear_multiply(1. - k)),
             ));
         }
         let center = at - egui::vec2(0., 34.);

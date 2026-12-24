@@ -2,7 +2,7 @@
 //! and which of their needs pushed it. The active plan or activity provides
 //! the story, and the retained options provide the diagnostics.
 
-use sim_core::{Act, Agent, Content, CounterFallback, GaveWay, Need, Plan};
+use sim_core::{Act, Agent, Content, CounterFallback, Need, Plan};
 
 /// What one weighed option amounts to, as a short phrase: "eat at Bay Cafe".
 pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
@@ -108,16 +108,6 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
     }
 }
 
-/// The need that weighs most on this kind of choice, as it stands now.
-pub fn pressure(a: &Agent, act: Act) -> Option<String> {
-    Some(match act {
-        Act::Eat => format!("hunger {}", a.hunger),
-        Act::Sleep | Act::Service => format!("fatigue {}", a.fatigue),
-        Act::Rest => format!("strain {}  fatigue {}", a.strain, a.fatigue),
-        Act::Personal | Act::Talk => format!("mood {}", a.mood),
-        _ => return None,
-    })
-}
 
 /// The portion in their hands, not the dish from an earlier plan that might have run out.
 pub fn active_meal_caption(d: &Content, who: usize, a: &Agent) -> Option<String> {
@@ -171,66 +161,6 @@ pub fn caption(d: &Content, who: usize, a: &Agent) -> Option<String> {
     })
 }
 
-/// What the bulletin talked the resident out of at the last decision.
-pub fn changed(d: &Content, who: usize, a: &Agent) -> Option<String> {
-    let GaveWay {
-        act,
-        to,
-        wind_kmh,
-        limit,
-    } = a.gave_way?;
-    let put_off = Plan {
-        why: None,
-        act,
-        to,
-        peer: None,
-        score: 0,
-        packed: None,
-        errand: None,
-        chore: None,
-        visit: None,
-    };
-    Some(format!(
-        "Changed plans: the bulletin gives {wind_kmh} km/h, over the ferry's {limit}, so they did not {}",
-        phrase(d, who, &put_off)
-    ))
-}
-
-/// The decision as lines: the choice first, then each option it beat with
-/// the margin it beat it by.
-pub fn account(d: &Content, who: usize, a: &Agent) -> Vec<(String, i32)> {
-    a.weighed
-        .iter()
-        .map(|o| (phrase(d, who, o), o.score))
-        .collect()
-}
-
-/// Whether the wind bulletin is what ruled this option out.
-pub fn vetoed(a: &Agent, o: &Plan) -> bool {
-    a.gave_way.is_some_and(|g| g.act == o.act && g.to == o.to)
-}
-
-/// A runner-up as one line: "beat: rest at home (by 3)", or, when the wind
-/// bulletin ruled it out, "ruled out by the wind bulletin" with no margin.
-pub fn runner_up_line(text: &str, margin: i32, vetoed: bool) -> String {
-    if vetoed {
-        format!("{text}: ruled out by the wind bulletin")
-    } else {
-        format!("beat: {text} (by {margin})")
-    }
-}
-
-/// Every option after the choice, as a ready-to-print line.
-pub fn runner_up_lines(d: &Content, who: usize, a: &Agent) -> Vec<String> {
-    let Some(best) = a.weighed.first() else {
-        return vec![];
-    };
-    a.weighed
-        .iter()
-        .skip(1)
-        .map(|o| runner_up_line(&phrase(d, who, o), best.score - o.score, vetoed(a, o)))
-        .collect()
-}
 
 /// A word for what someone is doing, as a gerund: "Resting".
 pub fn act_word(act: Act) -> &'static str {
@@ -251,69 +181,6 @@ pub fn act_word(act: Act) -> &'static str {
     }
 }
 
-/// Name the activity actually in progress, not the resident's next plan.
-fn live_activity(d: &Content, a: &Agent) -> String {
-    if let Some(exercise) = sim_core::exercise::active(a) {
-        return exercise.caption().into();
-    }
-    if a.act == Act::Personal {
-        if let Some(chore) = a.chore_run.and_then(|k| d.chores.get(k)) {
-            // A keepsake is shown to someone: say who.
-            if chore.kind == "keepsake"
-                && let Some(j) = a.task.as_ref().and_then(|t| t.with)
-                && let Some(q) = d.people.get(j)
-            {
-                return format!("Showing {} a keepsake", q.name);
-            }
-            let mut verb = chore.verb.chars();
-            return verb
-                .next()
-                .map(|c| c.to_uppercase().chain(verb).collect())
-                .unwrap_or_default();
-        }
-        if let Some(errand) = a.errand.and_then(|k| d.errands.get(k)) {
-            return errand.name.clone();
-        }
-        if let Some(hobby) = a.session.and_then(|k| d.hobby_list.get(k)) {
-            return hobby.name.clone();
-        }
-    }
-    if a.act == Act::Rest && d.room_use(a.room) == sim_core::RoomUse::Bathroom {
-        return "Washing up".into();
-    }
-    act_word(a.act).into()
-}
-
-/// The progress bar times this leg or activity, not the whole outing. A
-/// boat leg is the kernel's voyage, never guessed from the resident alone.
-pub fn progress_label(d: &Content, a: &Agent, voyage_caption: Option<String>, left: u64) -> String {
-    let here = &d.rooms[a.room].name;
-    if let Some(caption) = voyage_caption {
-        format!("{caption} · {left} min left")
-    } else if a.act == Act::Travel && a.target != a.room {
-        let there = &d.rooms[a.target].name;
-        if d.ferry_between(a.room, a.target).is_some() {
-            let district = &d.settlements[d.district(a.target)].name;
-            format!("Ferry to {district} · {left} min left")
-        } else {
-            format!("Heading to {there} · {left} min left")
-        }
-    } else if a.counter_wait.is_some() {
-        format!("Waiting for a seat at the {here} counter")
-    } else if let Some(wait) = a.crowd_wait {
-        if d.ferry_between(a.room, wait.next).is_some() {
-            format!("Waiting to board the ferry · checks again in {left} min")
-        } else {
-            let next = &d.rooms[wait.next].name;
-            format!("Waiting for space to enter {next} · checks again in {left} min")
-        }
-    } else if let Some(exercise) = sim_core::exercise::active(a) {
-        format!("{} · {left} min left", exercise.caption())
-    } else {
-        let activity = live_activity(d, a);
-        format!("{activity} at {here} · {left} min left")
-    }
-}
 
 /// The plan names the destination of the outing. The target is only this leg.
 pub(crate) fn favor_origin<'a>(
@@ -358,30 +225,6 @@ pub(crate) fn live_favor_choice(pose: &crate::bridge::Pose, choice: &sim_core::E
         && matches!(&choice.payload, sim_core::Payload::Decision(plan) if plan.to == pose.dest)
 }
 
-pub fn trip_destination(d: &Content, who: usize, a: &Agent) -> String {
-    let Some(plan) = &a.plan else {
-        return "Destination unrecorded".into();
-    };
-    let purpose = match plan.act {
-        Act::Eat => " to eat",
-        Act::Work => " to work",
-        Act::Sleep => " to sleep",
-        Act::Service => " to recharge",
-        Act::Rest if d.room_use(plan.to) == sim_core::RoomUse::Bathroom => " to wash",
-        Act::Rest => " to rest",
-        Act::Talk => {
-            return format!(
-                "Going to {} to {}",
-                d.rooms[plan.to].name,
-                phrase(d, who, plan)
-            );
-        }
-        Act::MendBoat => " to mend a skiff",
-        Act::Fetch => " to fetch a material",
-        _ => "",
-    };
-    format!("Going to {}{purpose}", d.rooms[plan.to].name)
-}
 
 /// Only reasons attached to the active plan or already-started action belong
 /// here. Last decision scores can outlive the activity they were recorded for.
@@ -477,28 +320,6 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
     )
 }
 
-/// Failures describe a failed attempt rather than the reason to start it.
-pub fn blocked_action(detail: &str) -> &'static str {
-    match detail {
-        "could not catch them at work to make amends" => {
-            "They couldn't catch the other resident at work."
-        }
-        "no apology due now" => "They no longer had an apology to make.",
-        "no permitted route" => "There was no permitted route.",
-        "the working apron is closed" => "The working apron was closed.",
-        "the Lantern Bay ferry gangway is broken" => "The ferry gangway was broken.",
-        "full room" => "There was no room at the next stop.",
-        "ferry suspended by wind" => "Wind suspended the ferry.",
-        "ferry at capacity" => "The ferry was full.",
-        "no boat ready" => "No boat was ready.",
-        "too rough to put out" => "The water was too rough to set out.",
-        "no seat or meal" => "A seat or a meal was unavailable.",
-        "counter line full" => "The line at the counter was full.",
-        "gave up waiting for a counter seat" => "They left the line after waiting for a seat.",
-        detail if detail.starts_with("counter closed:") => "The meal counter was closed.",
-        _ => "The attempt was blocked. See Diagnostics for details.",
-    }
-}
 
 /// The wind for the header: "12 km/h", plus "bulletin 50 km/h" when one is in force.
 pub fn wind_label(now: u64, bulletin: Option<u64>) -> String {

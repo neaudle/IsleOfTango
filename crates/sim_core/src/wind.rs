@@ -10,21 +10,11 @@ use super::*;
 const REACH_M: f64 = 1500.0;
 
 impl Sim {
-    /// Direction the wind blows FROM, degrees clockwise from north, 0..360.
-    /// Veers slowly through the day and swings with the weather systems.
-    pub fn wind_from_deg(&self) -> f64 {
-        self.wind_from_deg_at(self.s.clock.now)
-    }
     /// The same bearing at any minute; pure in the seed and the clock.
     pub fn wind_from_deg_at(&self, t: Minute) -> f64 {
         let base = (draw(self.s.seed, 8820, t / 1440) % 360) as f64;
         let veer = (draw(self.s.seed, 8821, t / 360) % 61) as f64 - 30.0;
         (base + veer).rem_euclid(360.0)
-    }
-    /// Multiplier on regional wind at a map position: below 1 in the lee of
-    /// high ground, above 1 on a summit that stands clear of its surroundings.
-    pub fn wind_exposure(&self, x: f64, y: f64) -> f64 {
-        self.wind_exposure_from(x, y, self.wind_from_deg())
     }
     /// Exposure to a wind blowing from this bearing, whatever blows now.
     pub fn wind_exposure_from(&self, x: f64, y: f64, from_deg: f64) -> f64 {
@@ -44,9 +34,5 @@ impl Sim {
         let shelter = (worst * 6.0).clamp(0.0, 0.6);
         let summit = (best * 2.0).clamp(0.0, 0.35);
         1.0 - shelter + summit
-    }
-    /// Local wind speed in km/h at a map position.
-    pub fn wind_at(&self, x: f64, y: f64) -> f64 {
-        self.weather().wind_kmh as f64 * self.wind_exposure(x, y)
     }
 }

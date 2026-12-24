@@ -139,34 +139,6 @@ impl Sim {
         self.s.beds.len() - 1
     }
 
-    /// Hand a resident a chore by key, to take up at their next decision in
-    /// place of their own choice. A `bed` chore goes to the bed their
-    /// household keeps, any other to their home.
-    pub fn assign_chore(&mut self, i: Id, key: &str) -> bool {
-        let Some(k) = self.s.data.chores.iter().position(|c| c.key == key) else {
-            return false;
-        };
-        let room = if self.s.data.chores[k].venue == "bed" {
-            match (0..self.s.beds.len()).find(|&b| self.bed_tender(i, b)) {
-                Some(b) => self.s.beds[b].room,
-                None => return false,
-            }
-        } else {
-            self.s.data.people[i].home
-        };
-        self.s
-            .assigned
-            .insert(i, assigned_plan(Personal, room, Some(k), None));
-        true
-    }
-
-    /// Hand a resident a portion from their own larder to eat at home.
-    pub fn assign_home_meal(&mut self, i: Id, item: Id) {
-        let home = self.s.data.people[i].home;
-        self.s
-            .assigned
-            .insert(i, assigned_plan(Eat, home, None, Some(item)));
-    }
 
     pub(super) fn take_assignment(&mut self, i: Id) -> Option<Plan> {
         if self.s.assigned.is_empty() {
@@ -400,16 +372,3 @@ impl Sim {
     }
 }
 
-fn assigned_plan(act: Act, to: Id, chore: Option<Id>, packed: Option<Id>) -> Plan {
-    Plan {
-        visit: None,
-        packed,
-        act,
-        to,
-        peer: None,
-        score: 0,
-        errand: None,
-        chore,
-        why: None,
-    }
-}

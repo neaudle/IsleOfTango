@@ -1287,12 +1287,6 @@ impl Sim {
         Ok(())
     }
 
-    /// What a resident's creel holds, in words: "two rock greenling and a
-    /// 2.3 kg cod".
-    pub fn creel_words(&self, i: Id) -> Option<String> {
-        let creel = &self.get(i).creel;
-        (!creel.is_empty()).then(|| tally(creel))
-    }
 }
 
 fn count(n: usize) -> String {

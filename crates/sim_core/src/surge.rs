@@ -82,11 +82,6 @@ impl SurgeIncident {
     pub fn reopened(&self) -> Option<&SurgeStep> {
         self.of_kind("apron_reopened").next()
     }
-    pub fn gangway_steps(&self) -> impl DoubleEndedIterator<Item = &SurgeStep> {
-        self.steps
-            .iter()
-            .filter(|step| step.kind.starts_with("gangway_"))
-    }
     /// Everyone who did something in it, in order of first part played.
     pub fn hands(&self) -> Vec<Id> {
         let mut hands = Vec::new();
@@ -319,9 +314,6 @@ impl Sim {
         self.s.surge_incidents.iter()
     }
 
-    pub fn surge_incident(&self, id: u64) -> Option<&SurgeIncident> {
-        self.s.surge_incidents.iter().find(|i| i.id == id)
-    }
 
     pub fn bay_apron_status(&self) -> ApronStatus {
         self.s
@@ -1035,63 +1027,6 @@ impl Sim {
     }
 
 
-    /// Paired preview fixture. A real surge breaks the gangway, the crew
-    /// requests a pin, and Jetty is due at the airstrip when the call comes in.
-    pub fn gangway_survey_scene(available: bool) -> Self {
-        Self::gangway_icons_scene(available, false)
-    }
-
-    pub fn gangway_icons_scene(pilot_available: bool, salvage_available: bool) -> Self {
-        let (state, mut agents) = Self::initial_state(988, VILLAGE);
-        let site = SurgeSite::new(&state.data).expect("Lantern Bay ferry");
-        for i in site.crew {
-            agents[i].ill_until = 2080;
-        }
-        let pilot = site.survey_pilot.expect("Jetty");
-        let runway = state.data.people[pilot].job;
-        let a = &mut agents[pilot];
-        a.room = runway;
-        a.target = runway;
-        a.act = Wait;
-        a.end = 3600;
-        let salvage = site.salvage_worker.expect("Spindle");
-        let a = &mut agents[salvage];
-        let staging = if salvage_available {
-            state.data.people[salvage].job
-        } else {
-            state.data.people[salvage].home
-        };
-        a.room = staging;
-        a.target = staging;
-        a.act = Wait;
-        a.end = 3600;
-        let mut sim = Self::restore(state, agents).expect("survey scene");
-        // The seeded gale ebbs at 3159. Stop before the next weather interval.
-        for minute in 3159..3420 {
-            sim.advance(minute);
-            if sim
-                .s
-                .surge
-                .as_ref()
-                .and_then(|s| s.gangway_damage.as_ref())
-                .is_some_and(|d| d.request.is_some())
-            {
-                let parked_until = sim.get(pilot).end;
-                sim.s.clock.queue.remove(&(parked_until, pilot));
-                if !pilot_available {
-                    sim.edit(pilot).ill_until = 3600;
-                }
-                sim.start(pilot, Wait, runway, 1);
-                if salvage_available {
-                    sim.s.clock.queue.remove(&(3600, salvage));
-                    sim.start(salvage, Wait, staging, 1);
-                }
-                return sim;
-            }
-        }
-        panic!("the ferry crew did not request the spare pin");
-    }
-
     fn consider_gangway_lift(&mut self, i: Id) -> bool {
         let damage = self.gangway_damage();
         let Some(request) = &damage.request else {
@@ -1129,24 +1064,6 @@ impl Sim {
         true
     }
 
-    pub fn gangway_dispatch(&self) -> Option<GangwayDispatch> {
-        let pilot = self.surge_site.as_ref()?.survey_pilot?;
-        let damage = self.s.surge.as_ref()?.gangway_damage.as_ref()?;
-        let incident = self
-            .surge_incidents()
-            .rev()
-            .find(|i| i.starts == damage.spell.starts && i.ends == damage.spell.ends)?
-            .id;
-        Some(GangwayDispatch {
-            incident,
-            pilot,
-            offer: if damage.rush.is_some() {
-                Err("Rush survey assigned")
-            } else {
-                self.gangway_dispatch_offer(pilot, false)
-            },
-        })
-    }
 
     fn gangway_dispatch_offer(
         &self,
@@ -1245,27 +1162,6 @@ impl Sim {
             .ok_or("No permitted ground route")
     }
 
-    pub fn dispatch_gangway_survey(&mut self, incident: u64) -> Result<u64, &'static str> {
-        let dispatch = self
-            .gangway_dispatch()
-            .filter(|d| d.incident == incident)
-            .ok_or("This gangway incident is no longer open")?;
-        let offer = dispatch.offer?;
-        let i = dispatch.pilot;
-        let damage = self.gangway_damage();
-        let (spell, order) = (damage.spell, damage.request.as_ref().unwrap().event);
-        let detail = offer.routine.map_or_else(
-            || "Observer sends Jetty to survey the broken gangway.".into(),
-            |task| format!("Observer sends Jetty to survey the broken gangway, pausing {task}."),
-        );
-        let event = self.surge_log(i, "gangway_rush_dispatch", None, spell, detail, vec![order]);
-        self.gangway_damage_mut().rush = Some(event);
-        if self.get(i).end > self.s.clock.now {
-            self.account_for_interrupted_chat(i, self.s.clock.now);
-        }
-        self.continue_gangway_dispatch(i);
-        Ok(event)
-    }
 
     pub(super) fn continue_gangway_dispatch(&mut self, i: Id) -> bool {
         let Some(site) = &self.surge_site else {

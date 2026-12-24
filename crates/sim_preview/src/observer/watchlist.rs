@@ -377,34 +377,7 @@ impl Watch {
             .collect()
     }
 
-    /// Capture aid: pin two awake residents in
-    /// different places and the busiest room neither of them is in.
-    pub fn pin_sample(&mut self, feed: &Feed) -> bool {
-        let (d, f) = (&feed.data, &feed.view);
-        let awake: Vec<usize> = (0..f.poses.len().min(d.people.len()))
-            .filter(|&i| !matches!(f.poses[i].act, Act::Sleep | Act::Travel))
-            .collect();
-        let Some(&a) = awake.first() else {
-            return false;
-        };
-        let Some(&b) = awake.iter().find(|&&i| f.poses[i].room != f.poses[a].room) else {
-            return false;
-        };
-        let busiest = (0..d.rooms.len())
-            .filter(|&j| j != f.poses[a].room && j != f.poses[b].room)
-            .max_by_key(|&j| (occupants(d, f, j).len(), std::cmp::Reverse(j)));
-        self.marks = vec![a, b];
-        self.rooms = busiest.into_iter().collect();
-        !self.rooms.is_empty()
-    }
 
-    /// Capture log: the lines as drawn.
-    pub fn describe(&self, feed: &Feed, v: &View) -> Vec<String> {
-        self.rows(&feed.data, &feed.view, v)
-            .into_iter()
-            .map(|r| format!("{} {} | {}", r.name, r.now, r.change))
-            .collect()
-    }
 }
 
 /// What the subject the viewer is inspecting now would be pinned as.

@@ -9,7 +9,6 @@
 use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
 use std::sync::Arc;
 
-pub(crate) mod logbook;
 pub mod search;
 pub(crate) mod social;
 pub(crate) mod storied;
@@ -122,8 +121,6 @@ pub enum Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
     Overview,
-    Season(u64),
-    Week(u64),
     Day(u64),
     /// One moment, by the day it fell on and its event id.
     Moment {
@@ -140,14 +137,8 @@ pub enum Page {
     Places,
     Place(Id),
     Object(u32),
-    /// Incidents told whole (Lantern Bay surges), with a search.
-    Incidents,
-    /// One incident, by its first event's id.
-    Incident(u64),
     /// Search the island's history by resident, place, activity or phrase.
     Search,
-    Logbook,
-    LogbookStory(logbook::Story),
     /// One recorded event with its causes and consequences, by id.
     Event(u64),
     /// The island's longer stories (gifts, favours, feuds, storms...), or
@@ -180,12 +171,6 @@ pub struct DayPage {
     pub entries: Vec<Entry>,
 }
 impl DayPage {
-    /// Moments the ledger counted that the capped chronicle no longer keeps.
-    pub fn lost(&self) -> u32 {
-        self.record
-            .as_ref()
-            .map_or(0, |r| r.moments().saturating_sub(self.entries.len() as u32))
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -398,18 +383,12 @@ impl Book {
         groups
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.seasons.is_empty() && self.total == 0 && self.incidents.is_empty()
-    }
     /// A recorded event from the ring, by id.
     pub fn logged(&self, id: u64) -> Option<&search::Logged> {
         self.log
             .binary_search_by_key(&id, |l| l.id)
             .ok()
             .map(|i| &self.log[i])
-    }
-    pub fn incident(&self, id: u64) -> Option<&sim_core::SurgeIncident> {
-        self.incidents.iter().find(|i| i.id == id)
     }
     pub fn season(&self, s: u64) -> Option<&SeasonPage> {
         self.seasons.iter().find(|p| p.index == s)
@@ -447,24 +426,12 @@ impl Book {
     /// The page before and after this one in time, for Previous / Next.
     pub fn neighbours(&self, page: Page) -> (Option<Page>, Option<Page>) {
         let list: Vec<Page> = match page {
-            Page::Season(_) => self.seasons.iter().map(|s| Page::Season(s.index)).collect(),
-            Page::Week(_) => self
-                .seasons
-                .iter()
-                .flat_map(|s| &s.weeks)
-                .map(|w| Page::Week(w.index))
-                .collect(),
             Page::Day(_) => self
                 .seasons
                 .iter()
                 .flat_map(|s| &s.weeks)
                 .flat_map(|w| &w.days)
                 .map(|d| Page::Day(d.index))
-                .collect(),
-            Page::Incident(_) => self
-                .incidents
-                .iter()
-                .map(|i| Page::Incident(i.id))
                 .collect(),
             _ => return (None, None),
         };
@@ -477,15 +444,14 @@ impl Book {
     pub fn parent(page: Page) -> Option<Page> {
         match page {
             Page::Overview => None,
-            Page::Season(_) | Page::Places | Page::Person(_) | Page::Incidents => {
-                Some(Page::Overview)
-            }
-            Page::Incident(_) => Some(Page::Incidents),
-            Page::Search | Page::Stories(None) | Page::People | Page::Logbook => {
-                Some(Page::Overview)
-            }
+            Page::Places
+            | Page::Person(_)
+            | Page::Search
+            | Page::Stories(None)
+            | Page::People
+            | Page::Day(_)
+            | Page::Object(_) => Some(Page::Overview),
             Page::Place(_) => Some(Page::Places),
-            Page::LogbookStory(_) | Page::Object(_) => Some(Page::Logbook),
             Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
             Page::Story { .. } => Some(Page::Stories(None)),
@@ -494,8 +460,6 @@ impl Book {
                 day: Some(time / DAY),
             }),
             Page::Event(_) => Some(Page::Search),
-            Page::Week(w) => Some(Page::Season(w / SEASON_WEEKS)),
-            Page::Day(d) => Some(Page::Week(d / WEEK_DAYS)),
             Page::Moment { day, .. } => Some(Page::Day(day)),
         }
     }
@@ -520,14 +484,6 @@ pub fn short(t: Minute) -> String {
 pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
     match page {
         Page::Overview => "Chronicle".into(),
-        Page::Season(s) => match book.season(s).and_then(|p| p.era.as_deref()) {
-            Some(era) => format!("Season {} · {}", s + 1, capital(era)),
-            None => format!("Season {}", s + 1),
-        },
-        Page::Week(w) => {
-            let first = day_number(w * WEEK_DAYS);
-            format!("Week {} · days {first}–{}", w + 1, first + WEEK_DAYS - 1)
-        }
         Page::Day(d) => format!("Day {}", day_number(d)),
         Page::Moment { event, .. } => match book.moment(event) {
             Some(e) => format!("Moment at {}", short(e.time)),
@@ -541,14 +497,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Places => "Places".into(),
         Page::Place(_) => "Place history".into(),
         Page::Object(_) => "Object history".into(),
-        Page::Incidents => "Incidents".into(),
-        Page::Incident(id) => match book.incident(id) {
-            Some(i) => format!("Lantern Bay surge · day {}", day_number(i.starts / DAY)),
-            None => "Incident".into(),
-        },
         Page::Search => "Search".into(),
-        Page::Logbook => "Recent island episodes".into(),
-        Page::LogbookStory(_) => "Related stages".into(),
         Page::Stories(None) => "Stories".into(),
         Page::Story { category, .. } => category.into(),
         Page::LifeAt { who, time, .. } => format!("{} · {}", name(who), clock(time)),
@@ -566,69 +515,6 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
     }
 }
 
-fn capital(s: &str) -> String {
-    let mut c = s.chars();
-    c.next()
-        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
-}
-
-fn act_word(act: &str) -> Option<&'static str> {
-    Some(match act {
-        "Eat" => "meals",
-        "Work" => "work shifts",
-        "Assist" => "helping hands",
-        "Talk" => "conversations",
-        "Personal" => "pastimes",
-        "Rest" => "rests",
-        "Travel" => "journeys",
-        "Fetch" => "fetches",
-        "Supply" => "supply runs",
-        "MendBoat" => "boat repairs",
-        "Service" => "errands",
-        _ => return None,
-    })
-}
-
-/// The plain facts of a day, week or season ledger, each a short line.
-/// Only recorded counts; nothing is estimated.
-pub fn facts(r: &DayRecord) -> Vec<String> {
-    let mut out = vec![format!(
-        "{} things recorded · {} notable moment{} · {} setback{}",
-        r.events,
-        r.moments(),
-        if r.moments() == 1 { "" } else { "s" },
-        r.setbacks,
-        if r.setbacks == 1 { "" } else { "s" }
-    )];
-    let mut acts: Vec<(&'static str, u32)> = r
-        .acts
-        .iter()
-        .filter_map(|(k, n)| act_word(k).map(|w| (w, *n)))
-        .collect();
-    acts.sort_by_key(|&(w, n)| (std::cmp::Reverse(n), w));
-    if !acts.is_empty() {
-        let list: Vec<String> = acts
-            .iter()
-            .take(5)
-            .map(|(w, n)| format!("{n} {w}"))
-            .collect();
-        out.push(format!("Done: {}", list.join(", ")));
-    }
-    if r.kg > 0 {
-        out.push(format!("Gathered {} kg from the land and sea", r.kg));
-    }
-    let mut marks: Vec<(Mark, u32)> = r.marks.iter().map(|(m, n)| (*m, *n)).collect();
-    marks.sort_by_key(|&(m, n)| (std::cmp::Reverse(n), m));
-    if !marks.is_empty() {
-        let list: Vec<String> = marks
-            .iter()
-            .take(5)
-            .map(|(m, n)| format!("{n} {}", m.word()))
-            .collect();
-        out.push(format!("Moments: {}", list.join(", ")));
-    }
-    out
-}
 
 /// Rebuilds the shared [`Book`] only when the history has changed: a new
 /// moment or a new simulated hour (so the open day's figures move on). While

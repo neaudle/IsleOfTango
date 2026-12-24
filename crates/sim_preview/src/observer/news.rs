@@ -489,7 +489,6 @@ fn stories_for(
     let mut storm_stages = HashSet::new();
     let mut groups = HashSet::new();
     let mut repaid = HashSet::new();
-    let mut errands = 0;
     for e in events {
         if hidden(e) || folded.contains(&e.id) {
             continue;
@@ -542,15 +541,9 @@ fn stories_for(
             continue;
         }
         let section = match (e.system.as_str(), e.kind.as_str()) {
-            // Most days hold twenty of these walks. The two newest lead;
-            // the rest wait for the favor itself.
-            ("utility", "choose") if favor_origin(events, e).is_some() => {
-                errands += 1;
-                if errands > 2 {
-                    continue;
-                }
-                Highlights
-            }
+            // Most days hold twenty walks to return a favor and few end in
+            // it. The favor repaid is the story.
+            ("utility", "choose") => continue,
             // A rescue's helper thanked at a bonfire, a thanks that never
             // found its guest, and the favor the host later returned.
             ("thanks", "raised a cup" | "missed") => Highlights,
@@ -611,18 +604,22 @@ fn stories_for(
             | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered")
             | (
                 "visit",
-                "meeting planned" | "departed" | "ferry" | "welcomed" | "rescheduled" | "invited"
-                | "lapsed",
+                "meeting planned" | "welcomed" | "rescheduled" | "invited" | "lapsed",
             ) => Highlights,
+            // Setting out and the crossing are steps on the way to the welcome.
+            ("visit", "departed" | "ferry") => Local,
             ("visit", "arrived") => Arrivals,
             ("construction", "requested" | "stage" | "frame" | "open") => Highlights,
             ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back" | "went around") => Highlights,
             // A store hand starting a stack alone is local; a neighbour
             // joining it and the two finishing it are the story.
-            ("freight", "stacking" | "shop shortage") => Local,
-            // The truck being loaded and driven home empty are steps of a
-            // delivery News already tells.
-            ("freight", "loading" | "returning") => continue,
+            ("freight", "stacking") => Local,
+            // The truck being loaded, unloaded and driven home empty are steps
+            // of a delivery News already tells. Each resident who changed
+            // shift or plans around a closure is told once, by the closure.
+            ("freight", "loading" | "returning" | "unloading" | "shop shortage")
+            | ("power", "changed shift")
+            | ("wastewater", "changed plans") => continue,
             // Routine landings, a full curing shelf and a patched road
             // are the day's work.
             ("resources", "landed catch") | ("production", "curing delayed")
@@ -648,7 +645,7 @@ fn stories_for(
             (sim_core::cups::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             ("supply", "drive")
-            | (sim_core::table_game::OFFER, "won" | "draw" | "unfinished" | "changed plans") => {
+            | (sim_core::table_game::OFFER, "won" | "unfinished") => {
                 Highlights
             }
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
@@ -670,7 +667,8 @@ fn stories_for(
             // progress, not island-wide headlines. Keep them in Around town;
             // actual delays, turn-backs, incidents and people needing help
             // remain Highlights. A normal arrival stays findable with arrivals.
-            ("air service", "booked" | "set off" | "boarded") => Local,
+            ("air service", "booked" | "set off" | "boarded" | "waiting" | "held") => continue,
+            ("air service", "delayed" | "diverted") => Local,
             ("air service", "arrived") => Arrivals,
             ("air service", _) => Highlights,
             // The daily wind notice, a soak, a wash and who had which tool
@@ -698,24 +696,17 @@ fn stories_for(
                 | "delayed",
             ) => Highlights,
             ("lost" | "harbor-help" | "boat-assist", _)
-            | ("production", "preserved catch" | "cured kelp" | "curing delayed" | "smoked fish")
-            | ("resources", "landed catch" | "could not launch") => Highlights,
-            ("social", "quarrel" | "feud" | "care" | "stranded")
+            | ("resources", "could not launch") => Highlights,
+            ("social", "quarrel" | "feud" | "care")
             | ("skills", "demonstrated" | "practiced" | "learned")
             | ("health", "ill")
             | ("vessel", "fault")
             | ("work", "dark")
             | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
-            | ("postcard" | "supply", "deliver") => Highlights,
-            ("parcel", "round") if matches!(e.payload, Payload::Freight { .. }) => Highlights,
+            | ("postcard", "deliver") => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
             ("social", "shared supper") => continue,
-            // A word to the cook is a small turn between two people. A pot
-            // made from a named catch leads; one from the stores is local.
-            ("kitchen", "thanked the cook") if e.detail.contains("own catch") => Highlights,
-            ("kitchen", "thanked the cook") => continue,
-            ("kitchen", "pot on") if !e.detail.ends_with("from the stores.") => Highlights,
             // A bowl carried across to someone who went without is a choice
             // somebody made; taking it from the table is the step before.
             ("kitchen", "carried a bowl") => Highlights,
@@ -727,18 +718,19 @@ fn stories_for(
             // exactly right is rare: both lead. Too much salt, and what a
             // diner said about any of them, are local colour.
             ("kitchen", "pot caught" | "pot fine") => Highlights,
-            ("kitchen", "pot salty" | "praised the pot" | "remarked on the pot") => Local,
+            ("kitchen", "praised the pot" | "remarked on the pot") => Local,
             // A plan to meet: the asking and an ordinary meeting are local
             // colour. Someone left waiting, the apology after, and a second
             // try kept are what lead.
             ("meetup", "stood up" | "said sorry") => Highlights,
             ("meetup", "met") if e.detail.contains("had promised") => Highlights,
+            // The asking is under Coming up; an ordinary meeting kept is routine.
+            ("meetup", "made" | "met") => continue,
             ("meetup", _) => Local,
             // Rod fishing: a fish worth telling about, landed or lost,
             // leads. The catch reaching the kitchen is local colour, and
             // every cast, small fish and winding in stays in the Log.
             (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one") => Highlights,
-            (sim_core::angling::SYSTEM, "brought in") => Local,
             (sim_core::angling::SYSTEM, _) => continue,
             // A big pot scraped clean says how many it fed. A pot from the
             // stores going on, or a small one finished, is in the Log.

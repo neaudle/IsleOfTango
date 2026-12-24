@@ -247,22 +247,6 @@ impl Sim {
         }
     }
 
-    /// Extra radiant warmth only at points near an occupied stove. Position
-    /// is in room-local metres, the same coordinates as the kitchen furniture.
-    pub fn temperature_near_stove(&self, room: Id, at: [f64; 2]) -> i32 {
-        let place = &self.s.data.rooms[room];
-        let [x, y] = Room::stove_anchor(place.width, place.depth);
-        let distance = (at[0] - x).hypot(at[1] - y);
-        let extra = if distance < STOVE_REACH
-            && self.thermal.hall(room) == Some(room)
-            && self.stove_cook(room).is_some()
-        {
-            stove_radiance(distance)
-        } else {
-            0
-        };
-        self.temperature(room) + extra
-    }
 
     pub(super) fn comfort_rest(&self, i: Id, room: Id) -> Option<(Id, &'static str)> {
         let d = &self.s.data;

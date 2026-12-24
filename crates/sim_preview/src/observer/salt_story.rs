@@ -120,13 +120,5 @@ fn step(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut Watch, even
             show_incident_target(view, feed, watch, Target::Resident(event.actor), 30.);
         }
         ui.label(&event.detail);
-        if ui
-            .small_button("Log")
-            .on_hover_text("See this event’s causes and effects")
-            .clicked()
-        {
-            view.history = true;
-            view.visit_event(event.id);
-        }
     });
 }

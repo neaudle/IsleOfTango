@@ -135,38 +135,12 @@ impl Welcome {
 }
 
 impl Sim {
-    /// The suppers a resident was fed by someone else, newest first: the
-    /// other side of `welcome_circle`.
-    pub fn welcomed_by(&self, guest: Id) -> Vec<&Welcome> {
-        let mut fed: Vec<&Welcome> = self
-            .s
-            .welcomes
-            .welcomes
-            .iter()
-            .filter(|w| w.guest == guest && w.supper().is_some())
-            .collect();
-        fed.reverse();
-        fed
-    }
 
     /// Every invitation kept, oldest first.
     pub fn welcomes(&self) -> &[Welcome] {
         &self.s.welcomes.welcomes
     }
 
-    /// The small circle around one host: suppers they shared, newest first,
-    /// with whether the guest came back.
-    pub fn welcome_circle(&self, host: Id) -> Vec<&Welcome> {
-        let mut circle: Vec<&Welcome> = self
-            .s
-            .welcomes
-            .welcomes
-            .iter()
-            .filter(|w| w.host == host && w.supper().is_some())
-            .collect();
-        circle.reverse();
-        circle
-    }
 
     /// Whether this resident is the kind who asks people round: older,
     /// warm, and not an Icon.
@@ -209,10 +183,6 @@ impl Sim {
         self.household(home).len() <= 1 || !self.get(j).bonds.values().any(|b| b.friends.is_some())
     }
 
-    /// The neighbour this host would ask round now, if any.
-    fn welcome_guest(&self, host: Id) -> Option<(Id, Id)> {
-        self.welcome_guests(host).first().copied()
-    }
 
     /// Every neighbour this host might ask round now, with the door of their
     /// home, the one they trust most first.

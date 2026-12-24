@@ -196,64 +196,6 @@ impl Sim {
         }
     }
 
-    /// Add an active resident to opening scenario records before calling
-    /// [Self::restore]. The caller supplies a profile with an existing home
-    /// and workplace. Their ID is allocated here and never recycled.
-    pub fn append_opening_resident(
-        state: &mut State,
-        agents: &mut Vec<Agent>,
-        mut person: Person,
-    ) -> Result<Id, String> {
-        let id = state.data.people.len();
-        if state.clock.now != 0 || id != agents.len() || !person.is_active() {
-            return Err(
-                "arrivals require matching opening scenario records and an active profile".into(),
-            );
-        }
-        person.id = id;
-        let inventory = vec![ItemStack::default(); state.data.items.len()];
-        let agent = Self::opening_agent(state.seed, &state.data, &person, inventory);
-        state.data.people.push(person);
-        agents.push(agent);
-        Ok(id)
-    }
-
-    /// Keep a resident's opening record available to history without putting
-    /// them into the active cast. Live departures need their own handoff rules.
-    pub fn archive_opening_resident(
-        state: &mut State,
-        agents: &[Agent],
-        id: Id,
-    ) -> Result<(), String> {
-        let person = state.data.people.get_mut(id).ok_or("unknown resident")?;
-        if state.clock.now != 0
-            || !agents
-                .get(id)
-                .is_some_and(|a| a.act == Wake && a.start == 0)
-        {
-            return Err("archiving requires an opening resident before their first turn".into());
-        }
-        person.inactive = true;
-        Ok(())
-    }
-
-    /// Deterministic Preview fixture for following Lio after an opening roster edit.
-    pub fn edit_roster_scene(state: &mut State, agents: &mut Vec<Agent>) {
-        let mut newcomer = state
-            .data
-            .people
-            .iter()
-            .find(|p| p.name == "Kit Snow")
-            .expect("Kit's opening profile")
-            .clone();
-        Self::archive_opening_resident(state, agents, newcomer.id).expect("archive Kit");
-        newcomer.name = "Mina Fen".into();
-        newcomer.age = 34;
-        newcomer.family = Family::default();
-        newcomer.history = "Moved to Reach to work in the workshop".into();
-        newcomer.memory.clear();
-        Self::append_opening_resident(state, agents, newcomer).expect("add Mina");
-    }
 
     /// Scenario authors edit these records before restore builds runtime indices.
     pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {

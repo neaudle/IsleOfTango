@@ -25,24 +25,6 @@ mod travel_story;
 pub(crate) mod watch_now;
 pub(crate) mod watchlist;
 
-/// Open the same News action used by the Harbor story button.
-pub(crate) fn open_mended_harbor_news(v: &mut View, f: &Frame) -> Option<u64> {
-    use crate::harbor_story::{Step, find};
-    let report = news::stories(&f.events)
-        .into_iter()
-        .find_map(|(section, e)| {
-            (section == news::Section::Highlights
-                && e.kind == "harbor account"
-                && Step::ALL
-                    .iter()
-                    .all(|&step| find(&f.events, e.id, step).is_some()))
-            .then_some(e.id)
-        })?;
-    crate::panel::open_harbor_story(v, f, report);
-    find(&v.story_events, report, Step::Fault).map(|e| e.id)
-}
-
-
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,
@@ -56,7 +38,6 @@ pub struct Watch {
     pip_view: View,
     manual_until: f64,
     news_filter: Option<news::Section>,
-    pub(crate) capture_visit: bool,
     story_thread: Option<thread::StoryThread>,
     show_thread_top: bool,
     thread_seen: u64,
@@ -80,37 +61,7 @@ pub struct Watch {
     saved_seen: LastSeen,
 }
 
-pub(crate) fn pia_return_welcome(d: &sim_core::Content, e: &sim_core::Event) -> bool {
-    e.system == "visit"
-        && e.kind == "welcomed"
-        && e.detail.contains("returning the welcome")
-        && d.people[e.actor].name == "Pia Vale"
-        && e.peer.is_some_and(|peer| d.people[peer].name == "Ana Li")
-}
-
 impl Watch {
-    pub(crate) fn show_return_visit(&mut self, feed: &Feed, view: &mut View) -> bool {
-        let events = &feed.view.events;
-        let Some((welcome, invite)) = events.iter().find_map(|welcome| {
-            if !pia_return_welcome(&feed.data, welcome) {
-                return None;
-            }
-            let (invite, _) = news::visit_links(events, welcome);
-            Some((welcome, invite?))
-        }) else {
-            return false;
-        };
-        let (_, answer) = news::visit_links(events, invite);
-        let room = news::place(welcome);
-        if answer.map(|event| event.id) != Some(welcome.id)
-            || feed.view.poses[welcome.actor].room != room
-            || feed.view.poses[welcome.peer.unwrap()].room != room
-        {
-            return false;
-        }
-        show_news_story(view, feed, self, welcome, Angle::Then(room));
-        true
-    }
 
     pub(crate) fn defer_broadcast(&mut self, now: f64) {
         self.manual_until = now + 4.;
@@ -228,7 +179,6 @@ impl Watch {
             || view.atlas
             || view.finder.open
             || view.keyboard
-            || (!view.quiet_ui && view.history && view.event.is_some())
             || (self.news && self.story_thread.is_some())
             || self.chronicle.open;
         if (!self.auto && !self.broadcast_pip) || blocked || now < self.manual_until {
@@ -311,18 +261,6 @@ impl Watch {
             });
     }
 
-    /// The home routine the broadcast is showing, for `--home-routines`.
-    pub(crate) fn capture_routine(&self, feed: &Feed) -> Option<serde_json::Value> {
-        self.director.routine(feed)
-    }
-
-    pub(crate) fn capture_story(&self, feed: &Feed) -> (Option<u64>, &'static str, Option<String>) {
-        let Some((event, live)) = self.director.status() else {
-            return (None, "waiting", None);
-        };
-        let subject = self.director.compact(feed).map(|(_, subject)| subject);
-        (Some(event), if live { "live" } else { "earlier" }, subject)
-    }
 
     pub(crate) fn compact_story(&mut self, feed: &Feed, view: &View) -> (String, Option<String>) {
         if self.auto && view.quiet_ui {
@@ -353,15 +291,6 @@ impl Watch {
                 None,
             );
         }
-        if let Some(id) = view.event
-            && let Some(event) = view
-                .story_events
-                .iter()
-                .chain(feed.view.events.iter())
-                .find(|e| e.id == id)
-        {
-            return (news::sentence(&feed.data, event, &feed.view.vessels), None);
-        }
         if let Some((headline, subject)) = self.director.compact(feed) {
             return (headline, Some(subject));
         }
@@ -378,42 +307,6 @@ impl Watch {
         (self.last_headline.as_ref().unwrap().1.clone(), None)
     }
 
-    /// Capture aid: choose the newest top story about shared help (or else the
-    /// newest top story) and show it from its recorded place or its resident
-    /// now, as the News buttons do. Returns whether there was a story to show.
-    pub fn show_story(&mut self, feed: &Feed, view: &mut View, now: bool) -> bool {
-        let (d, f) = (&feed.data, &feed.view);
-        let tops: Vec<_> = news::stories(&f.events)
-            .into_iter()
-            .filter(|(section, _)| *section == news::Section::Highlights)
-            .map(|(_, e)| e)
-            .collect();
-        let Some(e) = tops
-            .iter()
-            .find(|e| matches!(e.payload, sim_core::Payload::Exchange { aid: Some(_), .. }))
-            .or(tops.first())
-        else {
-            return false;
-        };
-        let a = news::angles(d, f, e);
-        let Some(angle) = (if now {
-            a.now.map(Angle::Now)
-        } else {
-            a.then.map(Angle::Then)
-        }) else {
-            return false;
-        };
-        println!(
-            "News shows event {} from minute {} as {angle:?} at minute {}",
-            e.id, e.time, f.minute
-        );
-        show_news_story(view, feed, self, e, angle);
-        true
-    }
-
-    pub fn show_local_news(&mut self) {
-        self.news_filter = Some(news::Section::Local);
-    }
 
     /// A watch that keeps its bookmarks in `BOOKMARKS_FILE` when `persist`.
     pub fn new(persist: bool) -> Self {
@@ -1049,54 +942,8 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
         ui.separator();
     }
-    let workshop_moments = || f.workshop_followup.iter().chain(f.workshop_news.iter());
-    let show_workshop =
-        !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights));
-    for moment in workshop_moments().filter(|moment| {
-        show_workshop
-            && (moment.what == "tool-checkout/return"
-                || !f.events.iter().any(|e| e.id == moment.event))
-    }) {
-        ui.label(format!(
-            "{}   ·   {}",
-            story_time(moment.time, f.minute),
-            d.rooms[moment.room].name
-        ));
-        ui.label(
-            egui::RichText::new(&moment.detail)
-                .size(15.)
-                .color(egui::Color32::from_rgb(255, 208, 114)),
-        );
-        // Keep the workshop story navigable after the log rolls over.
-        let older = sim_core::Event {
-            actor: moment.actor,
-            peer: moment.peer,
-            room: moment.room,
-            time: moment.time,
-            id: moment.event,
-            parents: vec![],
-            links: Vec::new(),
-            said: Vec::new(),
-            system: String::new(),
-            kind: String::new(),
-            outcome: sim_core::Outcome::Fine,
-            detail: String::new(),
-            payload: sim_core::Payload::Failure,
-        };
-        let event = f
-            .events
-            .iter()
-            .find(|e| e.id == moment.event)
-            .unwrap_or(&older);
-        if let Some(angle) = angle_buttons(ui, d, f, event) {
-            show_news_story(v, feed, watch, event, angle);
-        }
-        ui.separator();
-    }
     // What residents have said they will do: something to go and watch.
-    if !watch.capture_visit
-        && matches!(watch.news_filter, None | Some(Section::Highlights))
-        && !f.plans.soon.is_empty()
+    if matches!(watch.news_filter, None | Some(Section::Highlights)) && !f.plans.soon.is_empty()
     {
         ui.label(
             egui::RichText::new("Coming up")
@@ -1128,7 +975,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         ui.separator();
     }
     let mut incident_shown = false;
-    if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
+    if matches!(watch.news_filter, None | Some(Section::Highlights)) {
         incident_shown |= road_story::show(ui, feed, v, watch);
         incident_shown |= power_story::show(ui, feed, v, watch);
         if let Some(miss) = &f.missed_freight {
@@ -1144,31 +991,13 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
     let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
         preview_story::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
             || power.as_ref().is_some_and(|p| p.owns(event))
-            || (incident_shown && !watch.capture_visit && f.road_beats.owns(event))
-            || (show_workshop
-                && workshop_moments().any(|moment| {
-                    moment.what == "tool-checkout/return" && moment.event == event.id
-                }))
+            || (incident_shown && f.road_beats.owns(event))
     })
     .collect();
     stories.sort_by_cached_key(|(section, event)| {
         let (cue, _) = director::story_subject(feed, event);
         (*section, std::cmp::Reverse(director::rank(cue)))
     });
-    if watch.capture_visit
-        && let Some(welcome) = f.events.iter().find(|e| pia_return_welcome(d, e))
-    {
-        let (invite, _) = news::visit_links(&f.events, welcome);
-        stories.sort_by_key(|(_, event)| {
-            if event.id == welcome.id {
-                0
-            } else if invite.is_some_and(|invite| event.id == invite.id) {
-                1
-            } else {
-                2
-            }
-        });
-    }
     for (section, e) in stories.into_iter().take(40) {
         if previous != Some(section) {
             if previous.is_some() {
@@ -1286,56 +1115,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             if let Some((linked, angle)) = story_link_buttons(ui, d, f, e) {
                 show_news_story(v, feed, watch, linked, angle);
             }
-            if let Some(report) = crate::harbor_story::report_of(e, &f.events)
-                                && ui
-                                    .small_button("Harbor story · fault to repair")
-                                    .on_hover_text(
-                                        "Open the Log on this report: the fault that was seen, who was told, and the repair it led to.",
-                                    )
-                                    .clicked()
-                            {
-                                crate::panel::open_harbor_story(v, f, report);
-                            }
-        }
-        if let sim_core::Payload::Surge { starts, ends, .. } = e.payload
-            && let Some(incident) = f
-                .chronicle
-                .incidents
-                .iter()
-                .rev()
-                .find(|i| (i.starts, i.ends) == (starts, ends))
-            && ui.small_button("Whole incident").clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Incident(incident.id)),
-                Source::Scene,
-            );
-        }
-        use crate::chronicle::logbook::Category;
-        let episode_category = match &e.payload {
-            sim_core::Payload::Potluck { .. } => Some(Category::Gatherings),
-            sim_core::Payload::FerryService { .. } => Some(Category::Disruptions),
-            _ => None,
-        };
-        if let Some(category) = episode_category
-            && let Some(story) = f
-                .logbook()
-                .entries(category)
-                .rev()
-                .find(|row| row.event == e.id)
-                .and_then(|row| row.story)
-            && ui.small_button("Read episode").clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::LogbookStory(story)),
-                Source::Scene,
-            );
         }
         if e.system == "potluck"
             && matches!(
@@ -1346,7 +1125,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                     | "asked to co-host"
                     | "counter short"
             )
-            && ui.small_button("Trace the supper in the Log").clicked()
+            && ui.small_button("How the supper came about").clicked()
         {
             navigation::go(
                 v,

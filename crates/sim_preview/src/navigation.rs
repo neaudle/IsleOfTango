@@ -29,7 +29,6 @@ pub(crate) struct Stop {
     ferry: Option<Crossing>,
     follow: bool,
     inspect: bool,
-    history: bool,
     atlas: bool,
     floor: usize,
     roofs: bool,
@@ -57,7 +56,6 @@ impl Stop {
             ferry: v.ferry,
             follow: v.follow,
             inspect: v.inspect,
-            history: v.history,
             atlas: v.atlas,
             floor: v.floor,
             roofs: v.roofs,
@@ -86,7 +84,6 @@ impl Stop {
         v.inspect = self.inspect
             && (v.room.is_some() || (self.room.is_none() && (has_resident || v.ferry.is_some())));
         v.atlas = self.atlas;
-        v.history = self.history;
         v.aim = self.aim;
         v.focus = self.focus;
         v.zoom = self.zoom;

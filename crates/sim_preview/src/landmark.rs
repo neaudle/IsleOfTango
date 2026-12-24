@@ -333,11 +333,6 @@ fn yaw_facing(toward: Vec2, turn: f32) -> f32 {
     (-toward.x).atan2(-toward.y) + turn
 }
 
-/// Reverse the Cape reveal for an approach over open water.
-pub fn cape_from_sea(mut shot: Shot) -> Shot {
-    shot.yaw += PI;
-    shot
-}
 
 /// The arrival shot for settlement `town`, close or wide; `None` for towns
 /// that keep the plain framing.

@@ -777,40 +777,6 @@ impl Sim {
         self.close_lost(FindEnd::Collected);
     }
 
-    /// Someone in the finder's company asks to have the thing. The finder
-    /// hands it over only to the person someone who saw it named; anyone else
-    /// is told no, and the thing stays where it is. Returns whether it changed
-    /// hands.
-    pub fn claim_find(&mut self, claimant: Id) -> bool {
-        let Some(f) = self.s.lost.open.clone() else {
-            return false;
-        };
-        let Some(finder) = f.finder.filter(|_| f.stage == FindStage::Found) else {
-            return false;
-        };
-        if claimant == finder || self.get(claimant).room != self.get(finder).room {
-            return false;
-        }
-        if f.named_by.is_some() && claimant == f.owner {
-            return self.hand_back(finder);
-        }
-        let what = self.things.name(f.thing);
-        let why = match f.named_by {
-            Some(w) => format!(
-                "{} had seen {} set the {what} down",
-                self.who(w),
-                self.who(f.owner)
-            ),
-            None => "nobody who saw had said whose they were".into(),
-        };
-        let note = format!(
-            "{} asked for the {what}; {} kept hold of them, because {why}",
-            self.who(claimant),
-            self.who(finder)
-        );
-        self.log_lost(finder, Some(claimant), FindMoment::Refused, note, None);
-        false
-    }
 
     fn hand_back(&mut self, finder: Id) -> bool {
         let f = self.s.lost.open.clone().unwrap();

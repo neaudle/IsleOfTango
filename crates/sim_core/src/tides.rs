@@ -66,19 +66,4 @@ impl Sim {
     pub fn flats_exposed(&self) -> bool {
         self.tide_m() < -0.5 * HALF_RANGE_M
     }
-    /// Significant wave height in metres from the current wind.
-    pub fn wave_height_m(&self) -> f64 {
-        let v = self.weather().wind_kmh as f64 / 3.6;
-        // Fully developed sea scaling, softened for a short fetch.
-        (0.0213 * v * v * 0.5).min(8.0)
-    }
-    pub fn sea_state(&self) -> SeaState {
-        match self.wave_height_m() {
-            h if h < 0.1 => SeaState::Calm,
-            h if h < 0.5 => SeaState::Slight,
-            h if h < 1.25 => SeaState::Moderate,
-            h if h < 2.5 => SeaState::Rough,
-            _ => SeaState::VeryRough,
-        }
-    }
 }

@@ -257,9 +257,6 @@ pub struct IslandSun;
 #[derive(Component)]
 pub struct PierLight;
 
-/// Nominal length of the dock kit. Each port rotates it to project straight
-/// across the natural shoreline, with Reach's pier shorter than Bay's.
-pub const PIER_LENGTH: f32 = 158.;
 /// A walkway for hand carts and row boats, not a ship berth.
 pub const PIER_WIDTH: f32 = 6.;
 const PIER_THICKNESS: f32 = 0.8;

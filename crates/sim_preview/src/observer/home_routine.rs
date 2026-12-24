@@ -91,12 +91,6 @@ impl Routine {
         }
     }
 
-    pub(super) fn label(&self) -> &'static str {
-        match self.kind {
-            Kind::Meal(_) => "meal",
-            Kind::Bed => "bed",
-        }
-    }
 }
 
 /// Every home routine that has just started, so a shot can show it from the

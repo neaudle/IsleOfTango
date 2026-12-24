@@ -18,7 +18,7 @@
 //! in plain sentences and the words that were said.
 use super::*;
 use crate::dialogue::Line;
-use crate::kitchen::{Bowl, Pot, clock, dish_name, serving};
+use crate::kitchen::{Bowl, Pot, dish_name, serving};
 
 /// The provider name a carrying plan has on its reason.
 pub const CARRY: &str = "a bowl carried";
@@ -1055,6 +1055,7 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kitchen::clock;
 
     fn tell(sim: &Sim, run: &Run) {
         let d = &sim.s.data;

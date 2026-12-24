@@ -1,8 +1,6 @@
-//! The Chronicle window: the island's history as the observer browses it,
-//! from an overview of eras and recent notable moments down through seasons,
-//! weeks and days to one moment and the people and place in it. It reads the
-//! shared [`Book`] from the frame and formats only the page on screen.
-mod logbook;
+//! The Chronicle window: the island's finished stories first, then its
+//! people, places and days, down to one moment. It reads the shared [`Book`]
+//! from the frame and formats only the page on screen.
 mod people;
 
 use super::browse::{Pages, Trail};
@@ -16,7 +14,7 @@ use crate::{
 use bevy_egui::egui::{self, Color32, RichText};
 use sim_core::narrative::{Beat, hm};
 use sim_core::stories::Told;
-use sim_core::{Content, DayRecord, Id};
+use sim_core::{Content, Id};
 
 const GOLD: Color32 = Color32::from_rgb(255, 208, 114);
 const TROUBLE: Color32 = Color32::from_rgb(232, 150, 132);
@@ -35,12 +33,9 @@ impl Pages for Page {
 pub(crate) struct Chronicle {
     pub(crate) open: bool,
     pub(super) trail: Trail<Page>,
-    /// What the incident search is looking for.
-    query: String,
     /// The history search, kept while the observer follows causes.
     pub(super) search: Finder,
     people: people::Browser,
-    logbook: logbook::Browser,
     /// The page drawn last frame, to notice a return to the search.
     shown: Option<Page>,
     /// The resident whose days were last asked of the simulation.
@@ -66,9 +61,6 @@ enum Go {
     Resident(Id),
     Place(Id),
     LocateObject(u32),
-    Ferry(Id),
-    /// Open this event in the Log at the bottom of the screen.
-    Event(u64),
     /// Open a search result on its own page, remembering the row.
     Result(u64),
     /// Back to the search the observer came from.
@@ -193,10 +185,8 @@ impl Chronicle {
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 go = match page {
-                    Page::Overview => overview(ui, d, b, &f.tales),
-                    Page::Season(s) => season(ui, d, b, s),
-                    Page::Week(w) => week(ui, d, b, w),
-                    Page::Day(n) => day(ui, d, b, n),
+                    Page::Overview => overview(ui, b, &f.tales),
+                    Page::Day(n) => day(ui, b, n),
                     Page::Moment { day, event } => moment(ui, live, d, feed, b, day, event),
                     Page::People => self.people.show(ui, feed, people::View::Village),
                     Page::Relationships(who) => {
@@ -208,11 +198,7 @@ impl Chronicle {
                     Page::Places => places(ui, d, b),
                     Page::Place(room) => place(ui, d, b, room),
                     Page::Object(serial) => object(ui, feed, serial),
-                    Page::Incidents => incidents(ui, d, b, &mut self.query),
-                    Page::Incident(id) => incident(ui, d, feed, b, id),
                     Page::Search => search(ui, d, feed, &mut self.search),
-                    Page::Logbook => self.logbook.show(ui, feed),
-                    Page::LogbookStory(story) => logbook::related(ui, feed, story),
                     Page::Event(id) => event(ui, live, d, feed, id, &self.search),
                     Page::Stories(who) => stories(ui, d, &f.tales, who),
                     Page::Story { category, opening } => {
@@ -248,12 +234,6 @@ impl Chronicle {
             Some(Go::Resident(who)) => return Some(who),
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
             Some(Go::LocateObject(serial)) => super::locate_object(v, feed, serial),
-            Some(Go::Ferry(room)) => crate::panel::open_ferry_at(v, feed, room),
-            Some(Go::Event(id)) => {
-                v.history = true;
-                v.event_back.clear();
-                v.event = Some(id);
-            }
             None => {}
         }
         None
@@ -272,46 +252,6 @@ fn coverage(ui: &mut egui::Ui, c: Coverage) {
     }
 }
 
-fn facts(ui: &mut egui::Ui, r: &DayRecord) {
-    for line in book::facts(r) {
-        ui.label(line);
-    }
-}
-
-/// The busiest residents and places of a period, as links.
-fn busiest(ui: &mut egui::Ui, d: &Content, r: &DayRecord, go: &mut Option<Go>) {
-    let people = DayRecord::top(&r.people, 3);
-    let places = DayRecord::top(&r.places, 3);
-    if !people.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak("Busiest:");
-            for (who, n) in people {
-                if let Some(p) = d.people.get(who)
-                    && ui
-                        .link(&p.name)
-                        .on_hover_text(format!("{n} recorded events · open their chronicle"))
-                        .clicked()
-                {
-                    *go = Some(Go::Page(Page::Person(who)));
-                }
-            }
-        });
-    }
-    if !places.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak("Most remembered places:");
-            for (room, n) in places {
-                if ui
-                    .link(room_name(d, room))
-                    .on_hover_text(format!("{n} moments here · open its chronicle"))
-                    .clicked()
-                {
-                    *go = Some(Go::Page(Page::Place(room)));
-                }
-            }
-        });
-    }
-}
 
 /// One moment as a row: when, and the sentence as a link to its page.
 fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
@@ -332,7 +272,7 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
     });
 }
 
-fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
+fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
     const SHOWN: usize = 8;
     let mut go = None;
     let today = b.now / book::DAY;
@@ -373,53 +313,6 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
     {
         go = Some(Go::Page(Page::Stories(None)));
     }
-    if b.is_empty() {
-        return go;
-    }
-    ui.add_space(6.);
-    ui.collapsing("Older records", |ui| {
-        if ui
-            .link("Episodes")
-            .on_hover_text("Voyages, repairs, shipments and gatherings, each followed from start to end")
-            .clicked()
-        {
-            go = Some(Go::Page(Page::Logbook));
-        }
-        if !b.incidents.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                ui.strong("Incidents");
-                if ui.small_button("Search incidents").clicked() {
-                    go = Some(Go::Page(Page::Incidents));
-                }
-            });
-            for i in b.incidents.iter().rev().take(3) {
-                incident_line(ui, i, &mut go);
-            }
-        }
-        for s in b.seasons.iter().rev() {
-            let name = s
-                .era
-                .as_deref()
-                .map_or("still unfolding".into(), |e| e.to_string());
-            if ui
-                .link(RichText::new(format!("Season {} · {name}", s.index + 1)).color(GOLD))
-                .clicked()
-            {
-                go = Some(Go::Page(Page::Season(s.index)));
-            }
-            ui.horizontal_wrapped(|ui| {
-                for w in &s.weeks {
-                    if ui.small_button(format!("Week {}", w.index + 1)).clicked() {
-                        go = Some(Go::Page(Page::Week(w.index)));
-                    }
-                }
-            });
-            coverage(ui, s.coverage);
-        }
-        for p in b.places.iter().take(3) {
-            place_line(ui, d, p, &mut go);
-        }
-    });
     go
 }
 
@@ -442,127 +335,26 @@ fn place_line(ui: &mut egui::Ui, d: &Content, p: &book::PlaceLine, go: &mut Opti
     });
 }
 
-fn season(ui: &mut egui::Ui, d: &Content, b: &Book, s: u64) -> Option<Go> {
-    let mut go = None;
-    let Some(page) = b.season(s) else {
-        ui.weak("This season is no longer in the record.");
-        return None;
-    };
-    match &page.era {
-        Some(era) => {
-            ui.label(
-                RichText::new(format!("Remembered as {era}"))
-                    .size(15.)
-                    .color(GOLD),
-            );
-        }
-        None => {
-            ui.weak("Still unfolding: a season is named when it ends, for what filled it.");
-        }
-    }
-    coverage(ui, page.coverage);
-    facts(ui, &page.totals);
-    busiest(ui, d, &page.totals, &mut go);
-    for w in &page.weeks {
-        ui.separator();
-        if ui
-            .link(RichText::new(book::title(b, Page::Week(w.index), |_| String::new())).strong())
-            .clicked()
-        {
-            go = Some(Go::Page(Page::Week(w.index)));
-        }
-        ui.weak(format!(
-            "{} moments · {} things recorded",
-            w.totals.moments(),
-            w.totals.events
-        ));
-        coverage(ui, w.coverage);
-        for e in w.notable.iter().take(2) {
-            entry(ui, e, true, &mut go);
-        }
-    }
-    go
-}
 
-fn week(ui: &mut egui::Ui, d: &Content, b: &Book, w: u64) -> Option<Go> {
-    let mut go = None;
-    let Some(page) = b.week(w) else {
-        ui.weak("This week is no longer in the record.");
-        return None;
-    };
-    coverage(ui, page.coverage);
-    ui.strong("Weekly summary");
-    facts(ui, &page.totals);
-    busiest(ui, d, &page.totals, &mut go);
-    ui.add_space(4.);
-    ui.strong("Notable moments");
-    if page.notable.is_empty() {
-        ui.weak("Nothing notable is still kept from this week.");
-    }
-    for e in &page.notable {
-        entry(ui, e, true, &mut go);
-    }
-    ui.add_space(4.);
-    ui.strong("Days");
-    for day in &page.days {
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .link(format!("Day {}", book::day_number(day.index)))
-                .clicked()
-            {
-                go = Some(Go::Page(Page::Day(day.index)));
-            }
-            ui.weak(match &day.record {
-                Some(r) => format!("{} moments · {} things recorded", r.moments(), r.events),
-                None => format!("{} moments kept · no daily summary", day.entries.len()),
-            });
-            if day.coverage == Coverage::Ongoing {
-                ui.weak("(so far)");
-            }
-        });
-    }
-    go
-}
-
-fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
+fn day(ui: &mut egui::Ui, b: &Book, n: u64) -> Option<Go> {
     let mut go = None;
     let Some(page) = b.day(n) else {
         ui.weak("This day is no longer in the record.");
         return None;
     };
     coverage(ui, page.coverage);
-    ui.strong("Daily summary");
-    match &page.record {
-        Some(r) => {
-            facts(ui, r);
-            busiest(ui, d, r, &mut go);
-        }
-        None if page.coverage != Coverage::Unrecorded => {
-            ui.weak("Daily totals are unavailable.");
-        }
-        None => {}
-    }
-    ui.add_space(4.);
-    ui.strong("Moments");
-    if page.lost() > 0 {
-        ui.label(
-            RichText::new(format!(
-                "{} earlier moment{} from this day are no longer kept in full; the \
-                 summary above still counts them.",
-                page.lost(),
-                if page.lost() == 1 { "" } else { "s" }
-            ))
-            .italics()
-            .color(Color32::LIGHT_GRAY),
-        );
-    }
     if page.entries.is_empty() {
         ui.weak("No notable moments.");
     }
-    const VISIBLE_MOMENTS: usize = 12;
-    let (first, more) = page
+    // The same thing happening to the same resident again is told once.
+    let mut told = std::collections::HashSet::new();
+    let entries: Vec<&Entry> = page
         .entries
-        .split_at(page.entries.len().min(VISIBLE_MOMENTS));
+        .iter()
+        .filter(|e| told.insert(e.sentence.as_str()))
+        .collect();
+    const VISIBLE_MOMENTS: usize = 12;
+    let (first, more) = entries.split_at(entries.len().min(VISIBLE_MOMENTS));
     for e in first {
         entry(ui, e, false, &mut go);
     }
@@ -918,7 +710,6 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
     } else {
         ui.heading(format!("Object #{serial}"));
     }
-    // Prefer the logbook's fuller account when both records contain a moment.
     let accounts = &f.chronicle.accounts;
     let mut moments = std::collections::BTreeMap::new();
     if let Some(entries) = accounts.objects.get(&serial) {
@@ -929,11 +720,6 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
                 entry.detail.clone()
             };
             moments.insert(entry.event, (entry.time, entry.actor, entry.room, text));
-        }
-    }
-    for row in f.logbook().object_entries(serial) {
-        if let Some(&room) = row.rooms.first() {
-            moments.insert(row.event, (row.time, row.actor, room, row.text.clone()));
         }
     }
     for (id, (time, actor, room, text)) in moments.into_iter().rev() {
@@ -1259,14 +1045,6 @@ fn event(ui: &mut egui::Ui, live: &Live, d: &Content, feed: &Feed, id: u64, s: &
                 event: id,
             }));
         }
-        if feed.view.events.iter().any(|row| row.id == id)
-            && ui
-                .small_button("Open in the event log")
-                .on_hover_text("Show it in the Log at the bottom of the screen")
-                .clicked()
-        {
-            go = Some(Go::Event(id));
-        }
     });
     ui.add_space(4.);
     if rec.causes(id).is_none() && kept_chain(ui, d, b, &rec, id, h.time, &mut go) {
@@ -1379,251 +1157,6 @@ fn event(ui: &mut egui::Ui, live: &Live, d: &Content, feed: &Feed, id: u64, s: &
     go
 }
 
-fn incident_line(ui: &mut egui::Ui, i: &sim_core::SurgeIncident, go: &mut Option<Go>) {
-    let colour = if i.reopened().is_some() {
-        GOLD
-    } else {
-        TROUBLE
-    };
-    if ui
-        .link(RichText::new(i.headline()).color(colour))
-        .on_hover_text("Who moved which crates, what got wet and who reopened the apron")
-        .clicked()
-    {
-        *go = Some(Go::Page(Page::Incident(i.id)));
-    }
-}
-
-/// Every kept incident, newest first, narrowed by a search over its places,
-/// people, crates and wording.
-fn incidents(ui: &mut egui::Ui, d: &Content, b: &Book, query: &mut String) -> Option<Go> {
-    let mut go = None;
-    ui.horizontal(|ui| {
-        ui.label("Search");
-        ui.add(
-            egui::TextEdit::singleline(query)
-                .hint_text("a resident, crate or place")
-                .desired_width(220.),
-        );
-        if !query.is_empty() && ui.small_button("Clear").clicked() {
-            query.clear();
-        }
-    });
-    let found: Vec<_> = b
-        .incidents
-        .iter()
-        .rev()
-        .filter(|i| i.matches(d, query.as_str()))
-        .collect();
-    if b.incidents.is_empty() {
-        ui.weak("No incidents yet. A Lantern Bay surge is kept here whole once it is warned.");
-    } else if found.is_empty() {
-        ui.weak("No incident mentions that.");
-    }
-    for i in found {
-        incident_line(ui, i, &mut go);
-        let hands: Vec<_> = i
-            .hands()
-            .into_iter()
-            .filter_map(|who| d.people.get(who).map(|p| p.name.as_str()))
-            .collect();
-        if !hands.is_empty() {
-            ui.weak(format!("{}: {}", book::clock(i.starts), hands.join(", ")));
-        }
-    }
-    go
-}
-
-/// One incident told in order: the warning, the crates the crew moved, the
-/// flood and what it caught, the inspection and the reopening, each linked to
-/// the people and places in it.
-fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> Option<Go> {
-    let mut go = None;
-    let Some(i) = b.incident(id) else {
-        ui.weak("This incident is no longer kept.");
-        return go;
-    };
-    let colour = if i.reopened().is_some() {
-        GOLD
-    } else {
-        TROUBLE
-    };
-    ui.label(RichText::new(i.headline()).size(16.).color(colour));
-    ui.weak(format!(
-        "Gale from {} to {}",
-        book::clock(i.starts),
-        book::clock(i.ends)
-    ));
-    ui.horizontal_wrapped(|ui| {
-        for (label, room) in [("Apron", i.apron), ("Dry yard", i.yard)] {
-            if room < d.rooms.len()
-                && ui
-                    .button(format!("{label}: {}", room_name(d, room)))
-                    .on_hover_text("Visit this place now")
-                    .clicked()
-            {
-                go = Some(Go::Place(room));
-            }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.weak("Follow crew now");
-        for &who in &i.crew {
-            if let Some(p) = d.people.get(who)
-                && ui
-                    .link(&p.name)
-                    .on_hover_text("Follow them as they are now")
-                    .clicked()
-            {
-                go = Some(Go::Resident(who));
-            }
-        }
-    });
-    if let Some(dispatch) = feed
-        .view
-        .gangway_dispatch
-        .as_ref()
-        .filter(|offer| offer.incident == id)
-    {
-        ui.collapsing(
-            format!("Rush survey with {}", d.people[dispatch.pilot].name),
-            |ui| match &dispatch.offer {
-                Ok(offer) => {
-                    let pilot = dispatch.pilot;
-                    if ui.link(format!("Follow {} now", d.people[pilot].name)).clicked() {
-                        go = Some(Go::Resident(pilot));
-                    }
-                    let start = feed.view.poses[pilot].room;
-                    let route = std::iter::once(start)
-                        .chain(offer.route.iter().copied())
-                        .map(|room| room_name(d, room))
-                        .collect::<Vec<_>>()
-                        .join(" → ");
-                    ui.label(format!("{route} → flight over the gangway → airstrip"));
-                    ui.label(format!(
-                        "Arrives around {} · survey ready around {} · {} charge units above return reserve",
-                        book::clock(offer.arrival),
-                        book::clock(offer.survey_ready),
-                        offer.margin
-                    ));
-                    if let Some(routine) = &offer.routine {
-                        ui.label(format!("Pauses {routine}"));
-                    }
-                    let error_id = ui.id();
-                    if ui.button("Confirm rush survey").clicked() {
-                        let failed = feed
-                            .input
-                            .try_send(crate::bridge::Cmd::DispatchGangway(id))
-                            .is_err();
-                        ui.memory_mut(|m| m.data.insert_temp(error_id, failed));
-                    }
-                    if ui
-                        .memory(|m| m.data.get_temp::<bool>(error_id))
-                        .unwrap_or(false)
-                    {
-                        ui.weak("The request could not be sent. Try confirming again.");
-                    }
-                }
-                Err(reason) => {
-                    ui.label(*reason);
-                }
-            },
-        );
-    }
-    if let Some((incident, reason)) = feed.view.dispatch_feedback
-        && incident == id
-    {
-        ui.weak(reason);
-    }
-    let mut step = |ui: &mut egui::Ui, s: &sim_core::SurgeStep| {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak(book::clock(s.time));
-            if let Some(p) = d.people.get(s.actor)
-                && ui.link(&p.name).clicked()
-            {
-                go = Some(Go::Page(Page::Person(s.actor)));
-            }
-            ui.label(&s.detail);
-            if feed.view.events.iter().any(|row| row.id == s.event) {
-                if ui
-                    .small_button("Event")
-                    .on_hover_text("Its causes and effects in the event log")
-                    .clicked()
-                {
-                    go = Some(Go::Event(s.event));
-                }
-            }
-        });
-    };
-    let sections: [(&str, Vec<&sim_core::SurgeStep>, &str); 8] = [
-        (
-            "Warning",
-            i.warning().into_iter().collect(),
-            "No warning kept.",
-        ),
-        (
-            "Moved to the dry yard",
-            i.secured().collect(),
-            if i.flooded().is_some() {
-                "Nobody moved a crate before the water came."
-            } else {
-                "No crates moved yet."
-            },
-        ),
-        (
-            "Flooding",
-            i.flooded().into_iter().chain(i.wet()).collect(),
-            "The water has not reached the apron yet.",
-        ),
-        (
-            "Inspection",
-            i.inspection().into_iter().chain(i.recovered()).collect(),
-            "Nobody has inspected the apron yet.",
-        ),
-        (
-            "Back in service",
-            i.reopened().into_iter().collect(),
-            if i.flooded().is_some() {
-                "The apron is still closed."
-            } else {
-                "The crew is preparing for the surge."
-            },
-        ),
-        (
-            "Ferry gangway",
-            i.gangway_steps()
-                .filter(|s| !s.kind.starts_with("gangway_rush_"))
-                .collect(),
-            "",
-        ),
-        (
-            "Observer intervention",
-            i.gangway_steps()
-                .filter(|s| s.kind.starts_with("gangway_rush_"))
-                .collect(),
-            "",
-        ),
-        (
-            "Crates set back",
-            i.returned().collect(),
-            "No crate has gone back to the apron yet.",
-        ),
-    ];
-    for (title, steps, none) in sections {
-        if steps.is_empty() && none.is_empty() {
-            continue;
-        }
-        ui.add_space(4.);
-        ui.strong(title);
-        if steps.is_empty() {
-            ui.weak(none);
-        }
-        for s in steps {
-            step(ui, s);
-        }
-    }
-    go
-}
 
 fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));

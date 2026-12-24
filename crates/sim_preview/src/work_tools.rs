@@ -564,61 +564,6 @@ fn held_pose(hold: Hold, now: f32, working: bool) -> Transform {
     }
 }
 
-#[derive(Resource)]
-pub(crate) struct HallYardShot {
-    pub workers: Vec<(usize, usize)>,
-}
-
-/// Find the first overlapping yard duties, then follow the fork worker until
-/// that same resident works with the barrow. Both presets replay the same seed.
-pub(crate) fn hall_yard_capture(seed: u64, stage: &str) -> Option<(sim_core::Sim, HallYardShot)> {
-    use sim_core::{Act, Owner, Place, Sim};
-
-    let mut sim = Sim::new(seed, sim_core::ISLAND);
-    let data = &sim.state().data;
-    let yard = data.rooms.iter().position(|r| r.key == "reach-hall-yard")?;
-    let fork = data.item_id("garden-fork")?;
-    let barrow = data.item_id("wheel-barrow")?;
-    let mut fork_worker = None;
-    for minute in 1..=14 * 1440 {
-        sim.advance(minute);
-        let worker = |item| {
-            sim.things().iter().find_map(|tool| {
-                let Place::Carried(i) = tool.place else {
-                    return None;
-                };
-                let person = sim.get(i);
-                (tool.item == Some(item)
-                    && tool.owner == Owner::Workplace(yard)
-                    && person.room == yard
-                    && person.act == Act::Work
-                    && person.start < minute
-                    && person.duty.and_then(|d| sim.state().data.duties[d].tool) == Some(item))
-                .then_some(i)
-            })
-        };
-        let workers = match (stage, fork_worker) {
-            ("pair" | "later", None) => {
-                let (Some(a), Some(b)) = (worker(fork), worker(barrow)) else {
-                    continue;
-                };
-                if a == b {
-                    continue;
-                }
-                if stage == "later" {
-                    fork_worker = Some(a);
-                    continue;
-                }
-                vec![(a, fork), (b, barrow)]
-            }
-            ("later", Some(a)) if worker(barrow) == Some(a) => vec![(a, barrow)],
-            ("later", Some(_)) => continue,
-            _ => return None,
-        };
-        return Some((sim, HallYardShot { workers }));
-    }
-    None
-}
 
 /// A drawn tool in a resident's hands, a child of their figure.
 #[derive(Component)]

@@ -12,17 +12,15 @@ enum Tab {
     Inspector,
     Overview,
     Watchlist,
-    Log,
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 8] = [
+    const ALL: [(Self, &'static str); 7] = [
         (Self::News, "News"),
         (Self::Chronicle, "Chronicle"),
         (Self::Inspector, "Looking at"),
         (Self::Overview, "Island overview"),
         (Self::Watchlist, "Pinned"),
-        (Self::Log, "Event log"),
         (Self::Join, "Join in"),
         (Self::Find, "Find on the island"),
     ];
@@ -37,7 +35,6 @@ impl Tab {
             Self::Inspector => &mut v.inspect,
             Self::Overview => &mut v.atlas,
             Self::Watchlist => &mut watch.list_open,
-            Self::Log => &mut v.history,
         }
     }
 }
@@ -144,7 +141,7 @@ impl Dock {
                 }
 
                 let can_hold =
-                    matches!(tab, Tab::Chronicle | Tab::News | Tab::Inspector | Tab::Log)
+                    matches!(tab, Tab::Chronicle | Tab::News | Tab::Inspector)
                         && !(tab == Tab::Inspector
                             && (v.ferry.is_some() || v.peek_ferry.is_some()));
                 let subject = (tab == Tab::Inspector).then(|| {
@@ -225,10 +222,9 @@ impl Dock {
                         follow = watch.chronicle.read(ui, feed, v, &live);
                     }
                     Tab::Inspector => inspect(ui, v, feed, watch),
-                    Tab::News | Tab::Log | Tab::Watchlist => {
+                    Tab::News | Tab::Watchlist => {
                         egui::ScrollArea::vertical().show(ui, |ui| match tab {
                             Tab::News => observer::read_news(ui, feed, v, watch),
-                            Tab::Log => events(ui, v, feed, watch),
                             Tab::Watchlist => observer::watchlist::read(ui, feed, v, watch),
                             _ => unreachable!(),
                         });
@@ -323,6 +319,70 @@ mod tests {
         assert!(crate::navigation::back(&mut v, &feed, &mut watch));
         assert!(watch.chronicle.open);
         assert_eq!(watch.chronicle.page(), Page::Person(who));
+    }
+
+    #[test]
+    #[ignore]
+    fn dump_pages() {
+        let mut feed = Feed::at(42, 3 * 1440 + 740);
+        let mut dock = Dock::default();
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        let ctx = egui::Context::default();
+        let who: usize = std::env::var("DUMP_WHO").ok().and_then(|s| s.parse().ok()).unwrap_or(3);
+        select_resident(&mut v, &feed, who);
+        v.inspect = true;
+        let start = std::time::Instant::now();
+        while feed.view.focus.0 != who {
+            assert!(start.elapsed().as_secs() < 15);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            feed.refresh();
+        }
+        let mut draw = |v: &mut View, watch: &mut observer::Watch, feed: &mut Feed, events| {
+            ctx.run(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100., 3000.))),
+                events,
+                ..Default::default()
+            }, |ctx| {
+                dock.show(ctx, v, feed, watch, None, None, |_| None);
+            }).shapes.into_iter().filter_map(|s| match s.shape {
+                Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        let mut show = |title: &str, v: &mut View, watch: &mut observer::Watch, feed: &mut Feed, click: Option<&str>| {
+            draw(v, watch, feed, vec![]);
+            if let Some(c) = click {
+                let labels = draw(v, watch, feed, vec![]);
+                let pos = labels.iter().find(|(s, _)| s == c).unwrap_or_else(|| panic!("no {c}")).1;
+                for pressed in [true, false] {
+                    draw(v, watch, feed, vec![Event::PointerMoved(pos), Event::PointerButton {
+                        pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+                    }]);
+                }
+                draw(v, watch, feed, vec![Event::PointerGone]);
+            }
+            println!("===== {title}");
+            for (s, _) in draw(v, watch, feed, vec![]) { println!("{s}"); }
+        };
+        show("NOW", &mut v, &mut watch, &mut feed, None);
+        show("LIFE", &mut v, &mut watch, &mut feed, Some("Life"));
+        let room = feed.view.poses[who].room;
+        v.room = Some(room);
+        show("PLACE", &mut v, &mut watch, &mut feed, None);
+        v.inspect = false;
+        watch.chronicle.open = true;
+        show("CHRONICLE", &mut v, &mut watch, &mut feed, None);
+        if std::env::var("DUMP_OLD").is_ok() {
+            use crate::chronicle::Page;
+            for page in [Page::Day(2), Page::People, Page::Places] {
+                watch.chronicle.open_page(page);
+                show(&format!("{page:?}"), &mut v, &mut watch, &mut feed, None);
+            }
+        }
+        watch.chronicle.open = false;
+        watch.news = true;
+        show("NEWS", &mut v, &mut watch, &mut feed, None);
     }
 
     #[test]

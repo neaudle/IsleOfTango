@@ -169,10 +169,6 @@ impl Access {
         self.next().map(|h| h.to)
     }
 
-    /// Why safe-looking open ground was passed up for the route, if it was.
-    pub fn kept_to_route(&self) -> Option<&'static str> {
-        self.open.and_then(|o| o.unwise)
-    }
 }
 
 impl Sim {

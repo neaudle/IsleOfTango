@@ -500,32 +500,4 @@ impl Sim {
         meeting.present = present;
     }
 
-    /// Paired preview and test scene. A real gale breaks the Lantern Bay
-    /// gangway (the ferry crew is ill while the warning is out, so nobody
-    /// lashes it) and the ridge line comes down with it. With the spare pin
-    /// in Pier Walk stores the meeting keeps the toolbox for the gangway; the
-    /// control has no pin, so the meeting sends it to the line.
-    pub fn repair_meeting_scene(spare_pin: bool) -> Self {
-        let (mut state, mut agents) = Self::initial_state(988, VILLAGE);
-        if !spare_pin {
-            let kinds = &state.data.thing_kinds;
-            state
-                .things
-                .retain(|part| kinds[part.kind].key != "gangway-spare");
-        }
-        for (person, agent) in state.data.people.iter().zip(&mut agents) {
-            if state.data.rooms[person.job].key == "bay-ferry" {
-                agent.ill_until = 2080;
-            }
-        }
-        let mut sim = Self::restore(state, agents).expect("repair meeting scene");
-        // The seeded gale ebbs at 3159, before the crew's 06:00 start.
-        sim.advance(3160);
-        assert!(
-            sim.bay_gangway_closed(),
-            "the gale did not break the gangway"
-        );
-        sim.bring_ridge_line_down();
-        sim
-    }
 }

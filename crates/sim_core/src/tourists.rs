@@ -252,30 +252,12 @@ impl Sim {
         Some((ferry, self.s.data.rooms[ferry].parent))
     }
 
-    /// This visitor's stay, while they are on the island.
-    pub fn tourist_trip(&self, i: Id) -> Option<&Trip> {
-        self.s.tourists.trips.get(&i)
-    }
 
     /// Visitors on the island now, in ID order.
     pub fn tourists(&self) -> impl Iterator<Item = (Id, &Trip)> {
         self.s.tourists.trips.iter().map(|(&i, trip)| (i, trip))
     }
 
-    /// The party booked onto today's boat, if any.
-    pub fn tourist_arrival(&self) -> Option<Arrival> {
-        self.s.tourists.due
-    }
-
-    /// The last party that did not come, and why.
-    pub fn tourist_refusal(&self) -> Option<(Minute, Refusal)> {
-        self.s.tourists.refused
-    }
-
-    /// Visitors who have come and gone home.
-    pub fn tourists_departed(&self) -> usize {
-        self.s.tourists.departed
-    }
 
     /// At midnight: whether a party is booked onto today's boat and when it
     /// lands. A storm forecast or a bulletin wind over the ferry's limit

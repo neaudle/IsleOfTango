@@ -40,18 +40,6 @@ impl Sim {
         .then_some(p.home)
     }
 
-    /// Recent pressure at the resident's current home, confirmed by sleep on
-    /// consecutive nights. A move or an available bed invalidates it immediately.
-    pub fn sustained_bed_shortage(&self, i: Id) -> Option<Id> {
-        let home = self.missing_home_bed(i)?;
-        self.s
-            .bed_shortages
-            .get(&i)
-            .filter(|s| {
-                s.home == home && s.persistent && night(self.s.clock.now) - s.last_night <= 1
-            })
-            .map(|_| home)
-    }
 
     pub(super) fn note_bed_shortage(&mut self, i: Id) {
         let Some(home) = self.missing_home_bed(i) else {

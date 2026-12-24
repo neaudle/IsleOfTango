@@ -184,30 +184,6 @@ impl Sim {
         );
     }
 
-    pub fn construction_scene(seed: u64, missing_canvas: bool) -> Self {
-        let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
-        let project = Project::hall_yard(&state.data).expect("Hall yard construction commission");
-        for (n, resource) in project.resources.into_iter().enumerate() {
-            state.resources[resource].stored = if n == 1 && missing_canvas {
-                0
-            } else {
-                2 * MATERIALS[n].1
-            };
-        }
-        if missing_canvas {
-            let canvas = project.resources[1];
-            state.resources[canvas].source = 0;
-        }
-        for (i, end) in project.crew.into_iter().zip([CONSTRUCTION_START, 530]) {
-            let a = &mut agents[i];
-            a.room = project.room;
-            a.target = project.room;
-            a.act = Wake;
-            a.end = end;
-        }
-        state.construction = Some(project);
-        Self::restore(state, agents).expect("valid construction commission")
-    }
 
     fn construction_available(&self, resource: Id) -> usize {
         self.s.resources[resource]

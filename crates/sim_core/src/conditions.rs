@@ -147,18 +147,6 @@ impl Sim {
         }
         depth
     }
-    /// Ground is frozen when the last three days averaged below freezing.
-    pub fn ground_frozen(&self, elevation_m: f64) -> bool {
-        let now = self.s.clock.now;
-        let (mut sum, mut n) = (0.0, 0);
-        let mut t = now.saturating_sub(3 * 1440);
-        while t <= now {
-            sum += self.celsius_at(t, elevation_m);
-            n += 1;
-            t += 240;
-        }
-        sum / (n as f64) < 0.0
-    }
     /// Relative humidity in percent: saturated in fog and rain, drier by day.
     pub fn humidity_pct(&self) -> u32 {
         self.air_at(0.).humidity_pct as u32

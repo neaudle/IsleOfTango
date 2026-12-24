@@ -103,7 +103,6 @@ pub enum Cmd {
     RunUntil(u64),
     WatchActivity(ActivityWatch),
     Step,
-    DispatchGangway(u64),
     /// Whisper to a resident a thought of another (`sim_core::whisper`).
     Whisper(Id, sim_core::whisper::Nudge, Id, bool),
     /// Only run past steps the player has actually seen.
@@ -370,7 +369,6 @@ pub struct Pose {
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
     pub meals: usize,
-    pub clothing: usize,
     pub umbrella_open: bool,
     /// Trinkets the resident holds (item ids with a count above zero), and
     /// how many postcards sent to them they keep.
@@ -541,8 +539,6 @@ pub struct Frame {
     pub steady: bool,
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
-    pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
-    pub(crate) dispatch_feedback: Option<(u64, &'static str)>,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
     /// One line per visitor on the island, for the inspector.
     pub(crate) tourists: std::collections::BTreeMap<Id, String>,
@@ -617,7 +613,6 @@ pub struct Frame {
     /// starts now and what it would add with the light dark, in minutes:
     /// `(room, applied, unlit)`, read from the sim's own crossing rule.
     pub ferry_fog: Vec<(Id, u64, u64)>,
-    pub temp: Vec<i32>,
     pub minute: u64,
     pub fraction: f64,
     pub created: Instant,
@@ -627,7 +622,6 @@ pub struct Frame {
     pub activity_watch: Option<ActivityWatch>,
     pub achieved: f64,
     pub cost: f64,
-    pub decisions: u64,
     pub total: u64,
     pub poses: Vec<Pose>,
     pub potluck_fire: Option<Id>,
@@ -656,15 +650,9 @@ pub struct Frame {
     pub events: Vec<Event>,
     pub lost_story_events: Vec<Event>,
     lost_story_id: Option<u64>,
-    pub exercise_history: Vec<Event>,
     pub boat_assists: Vec<sim_core::BoatAssist>,
-    pub workshop_news: Option<sim_core::Moment>,
-    pub workshop_followup: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
-    pub focus_gutter_waiting_for_thaw: bool,
-    pub why: Option<String>,
     pub needs: [(&'static str, i32); 7],
-    pub storm: Option<String>,
     /// The wind the current bulletin gives for now, in km/h.
     pub bulletin_kmh: Option<u64>,
     /// The wind outlook Marit has posted for the current ferry forecast window.
@@ -684,9 +672,6 @@ pub struct Frame {
     /// The island's stories and the asked-for resident's days, folded from
     /// every event as it is written (see `TaleCache`).
     pub tales: Arc<crate::chronicle::stories::Tales>,
-    pub place: String,
-    pub circle: Vec<Id>,
-    pub reserved: Vec<usize>,
     pub stock: Vec<usize>,
     pub specialty_shops: Vec<(Id, bool)>,
     pub staffed_retail: Vec<(Id, Id)>,
@@ -728,7 +713,6 @@ pub struct Frame {
 }
 pub struct TradeFrame {
     pub trade: sim_core::SecondTrade,
-    pub mended_tools: Vec<String>,
     /// The host tool worn past half now (name, uses left, uses new).
     pub gear: Option<(String, i32, i32)>,
 }
@@ -779,9 +763,6 @@ fn feast_evening(s: &sim_core::Sim) -> Option<FeastEvening> {
 /// Slow-changing values reused across published frames.
 #[derive(Default)]
 pub(crate) struct FrameCache {
-    key: Option<(u64, Id)>,
-    circle: Vec<Id>,
-    pub(crate) computed: usize,
     snow_slot: Option<u64>,
     snow: [f32; SNOW_LEVELS],
 }
@@ -794,20 +775,6 @@ impl FrameCache {
             self.snow_slot = Some(slot);
         }
         self.snow
-    }
-
-    pub(crate) fn get(&mut self, s: &Sim, selected: Id) -> Vec<Id> {
-        let key = (s.state().clock.now / 1440, selected);
-        if self.key != Some(key) {
-            self.circle = s
-                .circles()
-                .into_iter()
-                .find(|c| c.contains(&selected))
-                .unwrap_or_default();
-            self.key = Some(key);
-            self.computed += 1;
-        }
-        self.circle.clone()
     }
 }
 impl Pose {
@@ -872,10 +839,6 @@ impl Frame {
         })
     }
 
-    pub(crate) fn logbook(&self) -> &crate::chronicle::logbook::Logbook {
-        &self.tales.logbook
-    }
-
     pub(crate) fn story_object(&self, serial: u32) -> Option<&sim_core::ThingRecord> {
         self.vessels
             .iter()
@@ -900,15 +863,6 @@ impl Frame {
             .find(|boat| boat.serial == voyage.boat)
             .map(|boat| boat.name.as_str());
         voyage.caption(d, name)
-    }
-    pub(crate) fn read(s: &Sim, selected: Id) -> Self {
-        let mut f = Self::read_cached(s, selected, &mut FrameCache::default());
-        crate::occupancy::Claims::default().assign(&s.state().data, &mut f.poses);
-        f.chronicle = Arc::new(crate::chronicle::Book::read(s));
-        let mut tales = crate::chronicle::stories::TaleCache::new(s);
-        tales.life_of = Some(selected);
-        f.tales = tales.get(s, false);
-        f
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, cache: &mut FrameCache) -> Self {
         const EVENT_LIMIT: usize = 384;
@@ -1086,7 +1040,6 @@ impl Frame {
                 break;
             }
         }
-        crate::harbor_story::keep_recent_mend(&mut events, &s.state().events);
         // An invitation and the first welcome behind it are usually days
         // older than the return visit, beyond the whole event log; the sim
         // pins them while the exchange is open or recent.
@@ -1442,7 +1395,6 @@ impl Frame {
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,
                     umbrella_open: s.open_umbrella(p.id).is_some(),
-                    clothing: held(&s.state().data, &a.inventory, "clothing"),
                     trinkets: a
                         .inventory
                         .iter()
@@ -1712,44 +1664,6 @@ impl Frame {
             &s.state().events,
             s.state().roadside_outcome.as_ref(),
         );
-        // Keep a completed refit in Highlights through the delivery window,
-        // even if the sledge has since come back from another shift.
-        let sledge_item = d.item_id("hand-sledge");
-        let mut workshop_delivery = None;
-        let mut latest_workshop_update = None;
-        let delivery_is_recent = |moment: &sim_core::Moment| {
-            moment.what == "sledge-refit/deliver" && s.state().clock.now < moment.time + 3 * 1440
-        };
-        for (&serial, moments) in &s.state().history.objects {
-            for moment in moments {
-                let workshop_update = match moment.what.as_str() {
-                    "sledge-refit/deliver"
-                    | "sledge-refit/handoff"
-                    | "sledge-refit/resume"
-                    | "sledge-refit/fit" => true,
-                    "tool-checkout/return" => {
-                        sledge_item.is_some()
-                            && s.thing(serial)
-                                .is_some_and(|thing| thing.item == sledge_item)
-                    }
-                    _ => false,
-                };
-                if workshop_update
-                    && latest_workshop_update
-                        .is_none_or(|previous: &sim_core::Moment| moment.event > previous.event)
-                {
-                    latest_workshop_update = Some(moment);
-                }
-                if delivery_is_recent(moment)
-                    && workshop_delivery
-                        .is_none_or(|previous: &sim_core::Moment| moment.event > previous.event)
-                {
-                    workshop_delivery = Some(moment);
-                }
-            }
-        }
-        let latest_workshop_update = latest_workshop_update
-            .filter(|moment| moment.what != "sledge-refit/deliver" || delivery_is_recent(moment));
         Self {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
@@ -1852,9 +1766,6 @@ impl Frame {
                 .iter()
                 .map(|&site| (site, s.wildlife_visibility(site)))
                 .collect(),
-            temp: (0..s.state().data.rooms.len())
-                .map(|j| s.temperature(j))
-                .collect(),
             minute: s.state().clock.now,
             fraction: 0.,
             created: Instant::now(),
@@ -1864,7 +1775,6 @@ impl Frame {
             activity_watch: None,
             achieved: 0.,
             cost: 0.,
-            decisions: s.state().stats.decisions,
             total: s.state().stats.events,
             poses,
             potluck_fire: s.potluck_fire(),
@@ -1931,33 +1841,7 @@ impl Frame {
                 beats.truncate(24);
                 beats
             }),
-            workshop_news: workshop_delivery.or(latest_workshop_update).cloned(),
-            workshop_followup: latest_workshop_update
-                .filter(|update| {
-                    workshop_delivery.is_some_and(|delivery| update.event > delivery.event)
-                })
-                .cloned(),
-            exercise_history: {
-                let events = || {
-                    s.state().events.iter().rev().filter(|e| {
-                        e.system == sim_core::exercise::OFFER
-                            && (e.actor == selected || e.peer == Some(selected))
-                    })
-                };
-                let mut recent: Vec<_> = events().take(4).cloned().collect();
-                for kind in ["buddy skipped", "standing plan", "finished"] {
-                    if let Some(event) = events().find(|e| e.kind == kind)
-                        && !recent.iter().any(|e| e.id == event.id)
-                    {
-                        recent.push(event.clone());
-                    }
-                }
-                recent.sort_unstable_by_key(|e| std::cmp::Reverse(e.id));
-                recent
-            },
             focus: (selected, s.get(selected).clone()),
-            focus_gutter_waiting_for_thaw: s.gutter_waiting_for_thaw(selected),
-            why: s.why(selected),
             needs: {
                 let n = s.needs(selected);
                 [
@@ -2008,41 +1892,9 @@ impl Frame {
                 })
                 .collect(),
             wash_house: s.wash_house_view(),
-            storm: {
-                let now = s.state().clock.now;
-                s.spell()
-                    .map(|x| {
-                        format!(
-                            "{:?} (severity {}) - {} h left",
-                            x.kind,
-                            x.severity,
-                            x.ends.saturating_sub(now) / 60
-                        )
-                    })
-                    .or_else(|| {
-                        s.spell_forecast().map(|x| {
-                            format!(
-                                "{:?} forecast (severity {}) in {} h",
-                                x.kind,
-                                x.severity,
-                                x.starts.saturating_sub(now) / 60
-                            )
-                        })
-                    })
-            },
             feuds: s.feuds(selected),
             chronicle: Default::default(),
             tales: Default::default(),
-            place: {
-                let room = s.get(selected).room;
-                let name = s.storied_name(room);
-                match s.history().places.get(&room) {
-                    Some(m) => format!("{name} - {}", m.reputation(s.state().clock.now)),
-                    None => name,
-                }
-            },
-            circle: cache.get(s, selected),
-            reserved: s.inbound().to_vec(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
                 .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
@@ -2057,8 +1909,6 @@ impl Frame {
             bay_gangway_worker: s.bay_gangway_worker(),
             bay_gangway_measuring: s.bay_gangway_measuring(),
             bay_gangway_survey: s.bay_gangway_survey(),
-            gangway_dispatch: s.gangway_dispatch(),
-            dispatch_feedback: None,
             kitchen: KitchenView {
                 tables: d
                     .objects
@@ -2252,17 +2102,6 @@ impl Frame {
             second_trades: s
                 .second_trades()
                 .map(|t| TradeFrame {
-                    mended_tools: t
-                        .mended
-                        .iter()
-                        .map(|serial| {
-                            t.mended_names
-                                .get(serial)
-                                .cloned()
-                                .or_else(|| s.thing(*serial).map(|tool| tool.name))
-                                .unwrap_or_else(|| "Unnamed tool".into())
-                        })
-                        .collect(),
                     trade: t.clone(),
                     gear: s
                         .worn_gear(t.host)
@@ -2424,7 +2263,6 @@ impl Feed {
         let initial_speed = view.resume_speed;
         thread::spawn(move || {
             let mut selected = 0;
-            let mut dispatch_feedback = None;
             let mut whisper_note: Option<(Id, String)> = None;
             let mut rod_note: Option<(Id, String)> = None;
             // The speed to go back to once a fish the observer is playing
@@ -2475,7 +2313,7 @@ impl Feed {
                             }
                             if story.is_some() && !matches!(c, Cmd::NextWhisper(..)
                                 | Cmd::EndWhisper(_) | Cmd::SkipWalk(_)
-                                | Cmd::Life(_) | Cmd::Steady(_) | Cmd::DispatchGangway(_))
+                                | Cmd::Life(_) | Cmd::Steady(_))
                                 && !matches!(c, Cmd::Select(i) if i == selected)
                             {
                                 story = None;
@@ -2526,12 +2364,6 @@ impl Feed {
                                     speed = 0;
                                     steps += 1;
                                     fraction = 0.
-                                }
-                                Cmd::DispatchGangway(incident) => {
-                                    dispatch_feedback = sim
-                                        .dispatch_gangway_survey(incident)
-                                        .err()
-                                        .map(|reason| (incident, reason));
                                 }
                                 Cmd::SkipWalk(id) => {
                                     if let Some(w) = &mut story
@@ -3009,7 +2841,6 @@ impl Feed {
                     claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
                     f.tales = tales.get(&sim, speed != 0);
-                    f.dispatch_feedback = dispatch_feedback;
                     f.whisper.note = whisper_note.clone();
                     f.fishing.note = rod_note.clone();
                     f.fishing.skipping = rod_prev.is_some() && speed == u32::MAX;

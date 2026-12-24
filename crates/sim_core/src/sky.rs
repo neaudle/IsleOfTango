@@ -108,19 +108,6 @@ impl Sim {
     pub fn moon_age(&self) -> f64 {
         ((self.s.clock.now as f64 + MOON_EPOCH_MIN) % SYNODIC_MIN) / SYNODIC_MIN
     }
-    pub fn moon_phase(&self) -> MoonPhase {
-        use MoonPhase::*;
-        [
-            New,
-            WaxingCrescent,
-            FirstQuarter,
-            WaxingGibbous,
-            Full,
-            WaningGibbous,
-            LastQuarter,
-            WaningCrescent,
-        ][((self.moon_age() * 8.0 + 0.5) as usize) % 8]
-    }
     /// Illuminated fraction of the lunar disc, 0.0 to 1.0.
     pub fn moon_illumination(&self) -> f64 {
         (1.0 - (std::f64::consts::TAU * self.moon_age()).cos()) / 2.0

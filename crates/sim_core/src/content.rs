@@ -770,11 +770,6 @@ impl Recipe {
     fn single() -> usize {
         1
     }
-    /// A batch of household goods for a shop's shelf rather than a tool for
-    /// the maker's own bench.
-    pub fn for_shelf(&self, items: &[Item]) -> bool {
-        !matches!(items[self.output_item].category.as_str(), "tool")
-    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

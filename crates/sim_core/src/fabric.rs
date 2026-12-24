@@ -300,25 +300,6 @@ impl Sim {
         groups.into_values().filter(|g| g.len() > 1).collect()
     }
 
-    /// How the village at large holds `y`: the mean regard of everyone who
-    /// knows them, and how far the best and worst opinions lie apart. A wide
-    /// spread is a divisive figure; no one holds this number themselves.
-    pub fn renown(&self, y: Id) -> (i32, i32) {
-        let views: Vec<i32> = self
-            .active_residents()
-            .map(|p| p.id)
-            .filter(|&x| x != y && self.agents[x].bonds.contains_key(&y))
-            .map(|x| self.regard(x, y))
-            .collect();
-        if views.is_empty() {
-            return (0, 0);
-        }
-        let mean = views.iter().sum::<i32>() / views.len() as i32;
-        (
-            mean,
-            views.iter().max().unwrap() - views.iter().min().unwrap(),
-        )
-    }
 
     /// Everyone `x` is feuding with, on `x`'s own account.
     pub fn feuds(&self, x: Id) -> Vec<Id> {

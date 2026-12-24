@@ -499,35 +499,6 @@ impl Sim {
         self.edit(0).cause = cause;
     }
 
-    /// Per town: how many trail sections are well-trodden and how many
-    /// established ones are fading. Read-only and deterministic (by town id).
-    pub fn trail_summary(&self) -> Vec<TrailSummary> {
-        let mut out: Vec<TrailSummary> = vec![];
-        for (street, s) in self.s.data.streets().iter().zip(&self.s.surfaces) {
-            if street.road {
-                continue;
-            }
-            let well = s.tread >= TREAD_MAX;
-            let fading = s.trodden && !well;
-            if !well && !fading {
-                continue;
-            }
-            let at = match out.iter().position(|t| t.town == street.town) {
-                Some(k) => k,
-                None => {
-                    out.push(TrailSummary {
-                        town: street.town,
-                        ..Default::default()
-                    });
-                    out.len() - 1
-                }
-            };
-            out[at].well_trodden += well as usize;
-            out[at].fading += fading as usize;
-        }
-        out.sort_by_key(|t| t.town);
-        out
-    }
 
     pub(crate) fn weather_streets(&mut self, day: u64) {
         let rain = geography::rain_mm(self.s.seed, day);

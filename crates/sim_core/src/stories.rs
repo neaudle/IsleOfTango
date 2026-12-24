@@ -2,7 +2,7 @@
 //! and the rest. Sparse evidence for an observer. No report feeds back into
 //! planning. The CLI's `--stories` and the Preview's Chronicle both read it.
 use crate::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 #[derive(Default)]
@@ -10,10 +10,6 @@ pub struct Stories {
     packed: BTreeMap<(Id, Id), Event>,
     disagreements: BTreeMap<(Id, Id), Event>,
     prior: BTreeMap<u64, Event>,
-    reports: BTreeMap<u64, Event>,
-    /// Each shut counter as somebody read its sign: the counter's room and
-    /// the reason on the sign, by the event that wrote the reading.
-    signs: BTreeMap<u64, (Id, Option<String>)>,
     taught: BTreeMap<(Id, Id), u64>,
     /// Keepsakes brought home, by the errand that found them.
     finds: BTreeMap<u64, Event>,
@@ -320,31 +316,17 @@ impl Stories {
             g.ids.push(e.id);
         }
         let root = match &e.payload {
-            Payload::Service {
-                closed: true,
-                cause,
-                ..
-            } if e.kind == "read sign" => {
-                self.signs.insert(e.id, (e.room, cause.clone()));
+            // A shut counter's sign read or passed on, and the meal chosen
+            // on that report, are an ordinary day.
+            Payload::Service { closed: true, .. }
+                if matches!(e.kind.as_str(), "read sign" | "share") =>
+            {
                 return;
             }
-            Payload::Service { closed: true, .. } if e.kind == "share" => {
-                self.reports.insert(e.id, e.clone());
-                return;
-            }
-            // A lone parent can just be the previous action. Require explicit
-            // evidence in addition to the resident's ordinary timeline.
             Payload::Decision(p)
                 if p.act == Act::Eat && p.packed.is_none() && e.parents.len() > 1 =>
             {
-                let Some(report) = self.reports.get(&e.parents[0]) else {
-                    return;
-                };
-                if report.peer != Some(e.actor) {
-                    return;
-                }
-                self.threads.insert(e.id, vec![report.clone()]);
-                e.id
+                return;
             }
             Payload::Pastime { trial, .. } => trial.root,
             Payload::Exchange { aid: Some(a), .. } => a.origin.unwrap_or(e.id),
@@ -872,23 +854,6 @@ impl Stories {
             .map(|(_, available, repaid)| (available, repaid))
     }
 
-    /// The revisits already told at the end of a walk story, so they are not
-    /// told again on their own.
-    fn walked_revisits(&self) -> BTreeSet<u64> {
-        let mut told = BTreeSet::new();
-        for (&root, chain) in &self.threads {
-            let [help, walk] = chain.as_slice() else {
-                continue;
-            };
-            if walk.id != root || !self.favors.contains_key(&help.id) {
-                continue;
-            }
-            if let Some((v, _, _)) = self.revisit_after(help.id, walk) {
-                told.insert(v.id);
-            }
-        }
-        told
-    }
 
     /// The help this half hour at a bench was caused by, if the kernel wrote
     /// it so: the help event names its own id as this event's cause, with at
@@ -1068,8 +1033,6 @@ impl Stories {
         let mut selected = BTreeMap::new();
         // What each word-of-mouth story comes down to (which counter, why it
         // was shut, where they ate instead), by the event it ends on.
-        let mut echoes: BTreeMap<u64, String> = BTreeMap::new();
-        let walked = self.walked_revisits();
         for (&root, chain) in &self.threads {
             let first = &chain[0];
             let e = chain.last().unwrap();
@@ -1175,11 +1138,9 @@ impl Stories {
                         Some((true, true)) => {
                             format!(" {giver} was there, and {taker} repaid the favor.")
                         }
-                        Some((true, false)) => {
-                            format!(" {giver} was there, but the favor went unpaid.")
-                        }
-                        Some((false, _)) => format!(" {giver} was not there."),
-                        None => String::new(),
+                        // A walk that found nobody, or left the favor unpaid,
+                        // is a walk and not a story.
+                        _ => continue,
                     };
                     (
                         "A favor that sent them walking",
@@ -1191,54 +1152,9 @@ impl Stories {
                         ),
                     )
                 }
-                Payload::Decision(p) if p.act != Act::Fetch => {
-                    let source = name(first.actor);
-                    let destination = &d.rooms[p.to].name;
-                    // The sign the report goes back to, through however many
-                    // mouths: which counter it was, and why it was shut.
-                    let mut seen = first;
-                    let mut sign = None;
-                    for _ in 0..8 {
-                        let Some(&back) = seen.parents.first() else {
-                            break;
-                        };
-                        if let Some(s) = self.signs.get(&back) {
-                            sign = Some(s);
-                            break;
-                        }
-                        match self.reports.get(&back) {
-                            Some(r) => seen = r,
-                            None => break,
-                        }
-                    }
-                    let counter = sign.map_or_else(
-                        || "the counter".to_owned(),
-                        |(room, _)| format!("the {}", d.rooms[*room].name),
-                    );
-                    let because = match sign.and_then(|(_, cause)| cause.as_deref()) {
-                        Some("no stock") => " for want of stock",
-                        Some("a storm is on") => " for the storm",
-                        Some("the baker is away") => " with nobody to serve",
-                        Some(c) if c.starts_with("the cook is ill") => " with the cook ill",
-                        Some("the counter staff are ill") => " with the staff ill",
-                        _ => "",
-                    };
-                    let secondhand = if std::ptr::eq(seen, first) {
-                        ""
-                    } else {
-                        ", as they had heard it,"
-                    };
-                    echoes.insert(e.id, format!("{counter}{because}>{destination}"));
-                    (
-                        "Word of mouth",
-                        e.time - first.time,
-                        format!(
-                            "At {}, {source} told {who}{secondhand} that {counter} was shut{because}. Later, {who} chose {destination} for a meal, taking that report into account.{}",
-                            place(first),
-                            reckoning(p)
-                        ),
-                    )
-                }
+                // A meal chosen on a neighbour's report of a shut counter is
+                // an ordinary day's choice.
+                Payload::Decision(p) if p.act != Act::Fetch => continue,
                 Payload::Pastime {
                     trial: t, hobby, ..
                 } => {
@@ -1407,29 +1323,7 @@ impl Stories {
                         continue;
                     }
                 }
-                Payload::Revisit { available, .. } => {
-                    if walked.contains(&e.id) {
-                        continue;
-                    }
-                    let other = name(e.peer.unwrap());
-                    let result = if *available {
-                        "was available, but the favor went unpaid"
-                    } else {
-                        "was unavailable"
-                    };
-                    let context = if first.id != e.id {
-                        format!("On day {}, {other} helped {who}. ", first.time / 1440 + 1)
-                    } else {
-                        String::new()
-                    };
-                    (
-                        "Unfinished business",
-                        day - first.time / 1440,
-                        format!(
-                            "{context}{who} went back to {at} to repay {other}. {other} {result}."
-                        ),
-                    )
-                }
+                Payload::Revisit { .. } => continue,
                 Payload::Learned { specialty } if first.id != e.id => {
                     let teacher = name(first.actor);
                     (
@@ -1453,52 +1347,8 @@ impl Stories {
                         name(e.peer.unwrap())
                     ),
                 ),
-                // Why a resident walked out of their own work: the load in
-                // their hands, the job that could not be worked without it,
-                // and a later job using the same material from the store.
-                Payload::Craft {
-                    recipe,
-                    inputs,
-                    item,
-                    container,
-                    ..
-                } if first.id != e.id => {
-                    let Payload::Deliver {
-                        resource,
-                        kg,
-                        from,
-                        to,
-                        recipe: job,
-                        ..
-                    } = &first.payload
-                    else {
-                        continue;
-                    };
-                    // The room the load arrived in is read out of the load, and
-                    // the room it was lifted from out of the lift. The room an
-                    // arrival is recorded in is the room the carrier left, not
-                    // the room they reached: the kernel puts the load in the
-                    // store before it writes the carrier into their new room.
-                    let carrier = name(first.actor);
-                    let material = &d.resources[*resource].name;
-                    let source = &d.rooms[*from].name;
-                    let bench = &d.rooms[*to].name;
-                    let wanted = common(&d.items[d.recipes[*job].output_item].name);
-                    let made = common(&d.items[*item].name);
-                    let shelf = &d.containers[*container].name;
-                    let spent = inputs
-                        .iter()
-                        .find(|(j, _)| *j == *resource)
-                        .map_or(0, |(_, kg)| *kg);
-                    let clock = format!("{:02}:{:02}", e.time / 60 % 24, e.time % 60);
-                    (
-                        "On errand",
-                        (e.time - first.time) / 60,
-                        format!(
-                            "{carrier} brought {kg} kg of {material} from {source} to {bench} for the {wanted}. At {clock}, {who} drew {spent} kg of {material} from the store there, and the {made} they made went to the {shelf}."
-                        ),
-                    )
-                }
+                // A load carried to a bench and worked there is the day's work.
+                Payload::Craft { .. } if first.id != e.id => continue,
                 // A meal packed in one place and eaten in another is a
                 // lunch, not a story.
                 Payload::Item { .. } if e.kind == "use" => continue,
@@ -1797,24 +1647,6 @@ impl Stories {
             .filter_map(|((week, category, _), (_, id, row))| Some((id, week, category, row?)))
             .collect();
         rows.sort_by_key(|r| r.0);
-        // The same shut counter sending people to the same other table is
-        // news once a season, not every week. Someone followed is still told
-        // all of theirs.
-        if follow.is_none() {
-            let mut heard: BTreeMap<&str, u64> = BTreeMap::new();
-            rows.retain(|r| {
-                let Some(echo) = echoes.get(&r.0) else {
-                    return true;
-                };
-                match heard.get(echo.as_str()) {
-                    Some(&week) if r.1 < week + 4 => false,
-                    _ => {
-                        heard.insert(echo, r.1);
-                        true
-                    }
-                }
-            });
-        }
         let mut kept =rows.split_off(rows.len().saturating_sub(limit));
         // A feud outweighs a tale or a second thought in its week: one the
         // page limit dropped takes the place of the oldest such row kept.

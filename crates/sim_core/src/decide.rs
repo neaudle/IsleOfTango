@@ -501,12 +501,6 @@ impl Sim {
         }
     }
 
-    /// The plan taken, the score trace, the few options that came closest,
-    /// best first, and what the bulletin talked the resident out of, if it
-    /// changed the pick: the observer's account of why.
-    pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
-        self.choose_with_bulletin_comparison(i, &mut None)
-    }
 
     pub(super) fn choose_with_bulletin_comparison(
         &self,

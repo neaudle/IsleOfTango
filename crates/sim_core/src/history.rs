@@ -870,10 +870,6 @@ impl History {
             .get_mut(day.checked_sub(first)? as usize)
             .filter(|d| d.day == day)
     }
-    /// The kept cause chain of a moment, from its day's record.
-    pub fn chain_of(&self, event: u64, time: Minute) -> Option<&Chain> {
-        self.day(time / 1440)?.chain(event)
-    }
     /// Hold a place's nickname up against its current character. A name stands
     /// while its own trait is still alive here and is not outweighed two to one
     /// by another; otherwise the place takes the name of its strongest

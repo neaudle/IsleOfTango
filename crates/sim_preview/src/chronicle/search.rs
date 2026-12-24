@@ -165,10 +165,6 @@ impl<'a> Record<'a> {
         self.book.log.iter().chain(&self.extra)
     }
 
-    /// The oldest event id whose causes are still kept.
-    pub fn oldest_traced(&self) -> Option<u64> {
-        Lookup::oldest(self)
-    }
 
     pub fn hit(&self, id: u64) -> Option<Hit> {
         let moment = self.moments.get(&id);

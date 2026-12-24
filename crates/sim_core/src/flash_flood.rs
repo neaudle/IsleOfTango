@@ -229,10 +229,6 @@ impl Sim {
             .filter(|f| f.reopened == 0)
     }
 
-    /// Control arm for a matched run. A flood already begun still runs its course.
-    pub fn suppress_flash_floods(&mut self) {
-        self.s.flash_floods.disabled = true;
-    }
 
     /// The gale due to flood a crossing: one with heavy rain on the day it breaks.
     fn flooding_gales(&self, now: Minute) -> impl Iterator<Item = Spell> + '_ {

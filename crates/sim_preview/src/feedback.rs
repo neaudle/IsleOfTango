@@ -190,11 +190,11 @@ fn view_context(feed: &Feed, view: &View, camera: &Transform, watch: &observer::
     let mut context = json!({
         "seed": feed.seed, "minute": feed.view.minute, "speed": feed.view.speed,
         "watch_layout": view.quiet_ui, "on_air": watch.on_air(feed),
-        "camera": camera_state, "resident": view.selected, "room": view.room, "event": view.event,
+        "camera": camera_state, "resident": view.selected, "room": view.room,
         "resident_room": resident.map(|r| r.room),
         "resident_activity": resident.map(|r| format!("{:?}", r.act)),
         "floor": view.floor, "roofs": view.roofs, "cutaway": view.cut, "world_light": view.atmosphere,
-        "inspector": view.inspect, "chart": view.atlas, "event_log": view.history,
+        "inspector": view.inspect, "chart": view.atlas,
     });
     if let Some(rev) = option_env!("ISLE_BUILD_COMMIT").filter(|rev| rev.len() == 40 && is_hex(rev))
     {
