@@ -7,7 +7,7 @@
 //!
 //! Escape opens the quick menu, which pauses the island while it is open.
 use super::*;
-use crate::bridge::{RangeCmd, RodCmd};
+use crate::bridge::{RangeCmd, RodCmd, StoveCmd};
 use sim_core::pursuits::Pursuit;
 
 /// The quick menu while it is open.
@@ -42,7 +42,7 @@ pub(super) fn button(ui: &mut egui::Ui, v: &mut View) {
     ui.toggle_value(&mut v.join, RichText::new("Join in").color(GOLD).strong())
         .on_hover_text(
             "Things residents are doing that you can drop in on: fish with someone's rod, \
-             throw at the range, or just watch",
+             throw at the range, season and mind a pot, or just watch",
         );
 }
 
@@ -65,6 +65,9 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         Pursuit::Range => {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Take(who)));
         }
+        Pursuit::Cooking => {
+            let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Take(who)));
+        }
         _ => {}
     }
 }
@@ -86,6 +89,9 @@ fn status(feed: &Feed) -> Option<String> {
     }
     if let Some(i) = f.range.hand {
         return Some(format!("You have {}'s throws at the range.", first(i)));
+    }
+    if let Some(i) = f.stove.hand {
+        return Some(format!("You have {}'s spoon at the stove.", first(i)));
     }
     None
 }
