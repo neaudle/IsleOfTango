@@ -1,6 +1,6 @@
 //! Recent readings from published Preview frames, shared across panels.
 use super::*;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 const WINDOW: u64 = 1440;
 const INTERVAL: u64 = 15;
@@ -9,7 +9,6 @@ struct Sample {
     minute: u64,
     traveling: Vec<Option<bool>>,
     service: [sim_core::power::Service; sim_core::power::FEEDERS.len()],
-    riders: HashMap<usize, usize>,
 }
 
 #[derive(Default)]
@@ -20,7 +19,6 @@ impl History {
         &mut self,
         d: &sim_core::Content,
         frame: &bridge::Frame,
-        fleet: &ferry::Fleet,
     ) {
         let minute = frame.minute;
         if self.0.back().is_some_and(|last| minute < last.minute) {
@@ -34,10 +32,6 @@ impl History {
             return;
         }
         self.0.retain(|sample| minute - sample.minute <= WINDOW);
-        let mut riders = HashMap::new();
-        for sailing in fleet.live.values() {
-            *riders.entry(sailing.id.service).or_default() += sailing.riders.len();
-        }
         self.0.push_back(Sample {
             minute,
             traveling: d
@@ -47,7 +41,6 @@ impl History {
                 .map(|(person, pose)| person.is_active().then_some(pose.act == Act::Travel))
                 .collect(),
             service: sim_core::power::FEEDERS.map(|(key, _)| frame.reach_power.room_service(key)),
-            riders,
         });
     }
 }
@@ -151,21 +144,3 @@ pub(crate) fn power(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     });
 }
 
-pub(super) fn ferry(ui: &mut egui::Ui, feed: &Feed, service: usize, aboard: usize) {
-    ui.push_id(service, |ui| {
-        ui.collapsing("Route passenger history", |ui| {
-            chart(
-                ui,
-                feed.view.minute,
-                &format!("Now · {aboard} passengers crossing"),
-                "passengers crossing",
-                feed.observations.0.iter().map(|sample| {
-                    (
-                        sample.minute,
-                        sample.riders.get(&service).copied().unwrap_or(0),
-                    )
-                }),
-            );
-        });
-    });
-}

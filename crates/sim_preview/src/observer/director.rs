@@ -812,30 +812,4 @@ impl Director {
             subject.to_owned(),
         ))
     }
-
-    pub fn news(&self, ui: &mut bevy_egui::egui::Ui, feed: &Feed, captions: bool) {
-        if let Some(episode) = &self.episode {
-            let event = &episode.event;
-            let phase = if episode.cue.live { "LIVE" } else { "Earlier" };
-            ui.strong(format!("{phase} · {}", self.frame_note));
-            if captions {
-                ui.label(news::headline(&feed.data, &feed.view.events, event, &feed.view.vessels));
-            }
-            ui.weak(format!(
-                "Day {} · {} · {}",
-                event.time / 1440 + 1,
-                super::clock(event.time),
-                episode.reason
-            ));
-            ui.weak(&feed.data.rooms[episode.last_room].name);
-        } else if let Some((routine, live)) = self.routine {
-            ui.strong(&self.frame_note);
-            if captions {
-                ui.label(routine.caption(&feed.data, live));
-            }
-            ui.weak("No live story · ordinary life at home.");
-        } else {
-            ui.weak("Quiet on the island. Holding the current view.");
-        }
-    }
 }

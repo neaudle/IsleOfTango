@@ -7,7 +7,6 @@ enum Tab {
     Fridge,
     Find,
     Join,
-    Life,
     News,
     Chronicle,
     Inspector,
@@ -17,13 +16,12 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 9] = [
-        (Self::Life, "Island life"),
+    const ALL: [(Self, &'static str); 8] = [
         (Self::News, "News"),
         (Self::Chronicle, "Chronicle"),
-        (Self::Inspector, "Inspector"),
+        (Self::Inspector, "Looking at"),
         (Self::Overview, "Island overview"),
-        (Self::Watchlist, "Watchlist"),
+        (Self::Watchlist, "Pinned"),
         (Self::Log, "Event log"),
         (Self::Join, "Join in"),
         (Self::Find, "Find on the island"),
@@ -34,7 +32,6 @@ impl Tab {
             Self::Fridge => unreachable!("cold storage tracks its room directly"),
             Self::Find => &mut v.finder.open,
             Self::Join => &mut v.join,
-            Self::Life => &mut watch.island_life.open,
             Self::News => &mut watch.news,
             Self::Chronicle => &mut watch.chronicle.open,
             Self::Inspector => &mut v.inspect,
@@ -74,7 +71,7 @@ impl Dock {
             .filter(|((tab, _), open)| {
                 *open
                     && (!v.quiet_ui
-                        || matches!(tab, Tab::Life | Tab::Overview | Tab::Join | Tab::Find)
+                        || matches!(tab, Tab::Overview | Tab::Join | Tab::Find)
                         || (*tab == Tab::Inspector && (v.peek.is_some() || v.peek_ferry.is_some())))
             })
             .map(|((tab, _), _)| tab)
@@ -223,7 +220,6 @@ impl Dock {
                     Tab::Fridge => cold_store::show(ui, v, feed, watch),
                     Tab::Find => finder::show(ui, v, feed, watch, falls),
                     Tab::Join => join::read(ui, v, feed, watch),
-                    Tab::Life => observer::island_life::read(ui, feed, v, watch),
                     Tab::Chronicle => {
                         let live = observer::chronicle::Live(&current.0, &current.1);
                         follow = watch.chronicle.read(ui, feed, v, &live);
@@ -280,7 +276,7 @@ mod tests {
         let mut v = View::default();
         let ctx = egui::Context::default();
         let who = 3;
-        watch.chronicle.open_person(who);
+        watch.chronicle.open_page(Page::Person(who));
         dock.editions.insert(Tab::Chronicle, Edition {
             frame: feed.view.clone(),
             content: feed.data.clone(),

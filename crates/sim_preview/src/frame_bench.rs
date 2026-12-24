@@ -128,10 +128,8 @@ impl Shot {
             Shot::FollowNews => {
                 watch.news = true;
                 watch.auto = true;
-                v.options[8] = false;
             }
             Shot::NewsLog | Shot::NewsMain | Shot::NewsPip => {
-                v.options[8] = false;
                 ready = watch.frame_bench_news(
                     now,
                     feed,

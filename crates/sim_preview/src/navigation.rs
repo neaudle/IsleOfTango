@@ -179,7 +179,6 @@ pub(crate) enum Source {
     Scene,
     Find,
     News(Shown),
-    IslandLife,
     WatchActivity,
     Chart,
 }
@@ -235,11 +234,7 @@ pub(crate) fn go(
                 v.quiet_ui = false;
             }
             Source::News(story) => headline = Some(story),
-            Source::IslandLife => {
-                watch.island_life.open = false;
-                v.quiet_ui = false;
-            }
-            Source::WatchActivity => watch.island_life.open = false,
+            Source::WatchActivity => {}
             Source::Chart => v.atlas = false,
         }
         show(v, feed, watch, target);

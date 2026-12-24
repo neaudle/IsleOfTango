@@ -202,7 +202,6 @@ pub enum Rate {
 #[serde(rename_all = "kebab-case")]
 pub enum PanelName {
     News,
-    IslandLife,
     Chronicle,
     Chart,
     Log,
@@ -906,7 +905,7 @@ fn state(
         "selected": resident_brief(feed, v.selected),
         "room": v.room.map(|r| json!({"id": format!("place:{r}"), "name": feed.data.rooms[r].name})),
         "panels": {
-            "news": watch.news, "island_life": watch.island_life.open,
+            "news": watch.news, 
             "chronicle": watch.chronicle.open, "chart": v.atlas, "log": v.history,
             "inspector": v.inspect, "finder": v.finder.open,
         },
@@ -1486,7 +1485,6 @@ fn run(
                 PanelName::Finder if open => crate::finder::open(v),
                 _ => navigation::jump(v, watch, |v, watch| match name {
                     PanelName::News => watch.news = open,
-                    PanelName::IslandLife => watch.island_life.open = open,
                     PanelName::Chronicle => watch.chronicle.open = open,
                     PanelName::Log => v.history = open,
                     PanelName::Inspector => v.inspect = open,

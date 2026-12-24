@@ -115,7 +115,6 @@ struct View {
     floor: usize,
     roofs: bool,
     cut: bool,
-    options: [bool; 12],
     event: Option<u64>,
     event_back: Vec<u64>,
     finder: finder::Finder,
@@ -137,7 +136,6 @@ struct View {
     pointer: bool,
     keyboard: bool,
     fps: f32,
-    roads: bool,
     atlas: bool,
     atmosphere: bool,
     #[cfg(target_os = "macos")]
@@ -180,9 +178,6 @@ impl Default for View {
             floor: 1,
             roofs: true,
             cut: false,
-            options: [
-                false, false, false, false, false, false, false, false, false, false, false, false,
-            ],
             event: None,
             event_back: Vec::new(),
             finder: Default::default(),
@@ -203,7 +198,6 @@ impl Default for View {
             pointer: false,
             keyboard: false,
             fps: 0.,
-            roads: false,
             atlas: false,
             atmosphere: true,
             #[cfg(target_os = "macos")]
@@ -275,8 +269,6 @@ impl View {
         self.peek_ferry = None;
         self.room = None;
         self.atlas = false;
-        self.options[8] = false;
-        self.options[10] = false;
     }
 }
 const WINDOWLESS_CAPTURE: &str = "--windowless-capture";
@@ -1953,8 +1945,6 @@ fn capture(
             v.focus = pose.target;
             v.span = free_camera::scenery_span(&pose);
             v.zoom = v.span;
-            v.options[8] = false;
-            v.options[10] = false;
         }
         if *frame == 35 {
             commands
@@ -1991,8 +1981,6 @@ fn capture(
             v.tilt = 0.52;
             v.zoom = 30.;
             v.span = 30.;
-            v.options[8] = false;
-            v.options[10] = false;
         }
         if *frame == 38 || *frame == 67 {
             let path = if *frame == 38 {
@@ -2027,8 +2015,6 @@ fn capture(
             v.tilt = 0.38;
             let drift = smoke::drift(&feed);
             v.yaw = (-drift.y).atan2(drift.x);
-            v.options[8] = false;
-            v.options[10] = false;
         }
         if *frame == 36 || *frame == 56 {
             let path = if *frame == 36 {
@@ -2250,8 +2236,6 @@ fn capture(
                 6.
             };
             v.span = v.zoom;
-            v.options[8] = false;
-            v.options[10] = false;
         }
         if *frame == 54 {
             v.yaw = face + 1.50;
@@ -2682,7 +2666,6 @@ fn capture(
                 exit.write(AppExit::error());
                 return;
             }
-            v.options[8] = false;
         }
         if *frame == 30
             && arg_after(&args, "--capture-return-visit") == Some("venue")
@@ -2734,36 +2717,6 @@ fn capture(
                 exit.write(AppExit::Success);
             }
         }
-    }
-    if let Some(section) = arg_after(&args, "--capture-island-life") {
-        if *frame == 1 {
-            use observer::island_life::IslandSection::*;
-            let section = match section {
-                "supplies" => Supplies,
-                "harvests" => Harvests,
-                "work" => Work,
-                "households" => Households,
-                "weather" => Weather,
-                _ => {
-                    eprintln!("Unknown Island life section: {section}");
-                    exit.write(AppExit::error());
-                    return;
-                }
-            };
-            watch.island_life.open(section);
-            if args.iter().any(|s| s == "--island-life-max") {
-                let _ = feed.input.try_send(Cmd::Rate(u32::MAX));
-            }
-        }
-        if *frame == 60 {
-            commands
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk("target/island-life.png"));
-        }
-        if *frame == 90 {
-            exit.write(AppExit::Success);
-        }
-        return;
     }
     // `--capture-chronicle` opens the island chronicle and shoots it, on its
     // overview, current week, latest incident or latest whole day, paused or
@@ -3034,7 +2987,6 @@ fn capture(
             v.focus = v.aim;
             v.span = v.zoom;
             v.tilt = 0.68;
-            v.options[0] = false;
         }
         if *frame == 35 {
             commands
@@ -3191,8 +3143,6 @@ fn capture(
     if let [x, z, span, ..] = town[..] {
         if *frame == 1 {
             v.atmosphere = !gangway;
-            v.options[8] = false;
-            v.options[10] = false;
             v.aim = Vec3::new(x, 0., z);
             v.focus = v.aim;
             v.span = span;
@@ -3287,7 +3237,6 @@ fn capture(
             v.tilt = if vise.is_some() { 0.45 } else { 0.55 };
             v.yaw = feed.data.yaw(j) as f32 + 0.5;
             v.floor = 0;
-            v.options[0] = false;
         }
         if hydro_room.is_none() || hydro_capture {
             if *frame == 35 {
@@ -3306,10 +3255,7 @@ fn capture(
             v.harbor();
         }
         if roads && *frame == 1 {
-            v.roads = true;
             v.atmosphere = false;
-            v.options[8] = false;
-            v.options[10] = false;
             v.aim = Vec3::new(440., 0., 370.);
             v.focus = v.aim;
             v.span = 925.;
@@ -3337,8 +3283,6 @@ fn capture(
             // `--plain`: survey lighting, no name labels, no rain streaks.
             if args.iter().any(|a| a == "--plain") {
                 v.atmosphere = false;
-                v.options[8] = false;
-                v.options[10] = false;
             }
             if args.iter().any(|a| a == "--close") {
                 v.zoom = 7.;
@@ -3425,7 +3369,6 @@ fn capture(
                 v.inspect = true;
                 v.follow = true;
                 v.zoom = 38.;
-                v.options[0] = true;
                 let _ = feed.input.try_send(Cmd::Rate(100));
             }
             122 => {
@@ -3447,7 +3390,6 @@ fn capture(
                     .room;
                 v.room = Some(cafe);
                 v.aim = center(&feed.data.rooms[cafe]);
-                v.options[0] = false;
                 v.zoom = 37.;
                 v.floor = 0;
                 v.cut = true;
@@ -3460,7 +3402,6 @@ fn capture(
                 v.cut = false;
                 v.aim = Vec3::new(20420., 0., 350.);
                 v.focus = v.aim;
-                v.options[2] = true;
             }
             310 => {
                 v.selected = 50;
@@ -3471,9 +3412,6 @@ fn capture(
                 v.focus = location(&feed, 50);
                 v.yaw = (50.0 * 1.71) + 0.98;
                 v.tilt = 0.28;
-                v.options[2] = false;
-                v.options[8] = false;
-                v.options[10] = false;
                 let _ = feed.input.try_send(Cmd::Select(50));
                 let _ = feed.input.try_send(Cmd::Rate(0));
             }

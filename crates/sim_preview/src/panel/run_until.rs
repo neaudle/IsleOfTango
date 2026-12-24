@@ -118,23 +118,12 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
                 ui.close();
             }
         };
-        for (label, minutes) in [
-            ("+15 min", 15),
-            ("+1 hour", 60),
-            ("+6 hours", 360),
-            ("+1 day", DAY),
+        for (label, target) in [
+            ("An hour", now + 60),
+            ("Morning", next_clock(now, 6 * 60)),
+            ("Evening", next_clock(now, 18 * 60)),
+            ("A day", now + DAY),
         ] {
-            let target = now + minutes;
-            if ui
-                .button(format!("{label}   ·   {}", when(now, target)))
-                .clicked()
-            {
-                start(ui, target);
-            }
-        }
-        ui.separator();
-        for (label, clock) in [("Morning", 6 * 60), ("Noon", 12 * 60), ("Evening", 18 * 60)] {
-            let target = next_clock(now, clock);
             if ui
                 .button(format!("{label}   ·   {}", when(now, target)))
                 .clicked()

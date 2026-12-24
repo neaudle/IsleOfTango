@@ -102,11 +102,6 @@ impl Live<'_> {
 }
 
 impl Chronicle {
-    /// Open the window on one resident's moments.
-    pub(crate) fn open_person(&mut self, who: Id) {
-        self.open = true;
-        self.trail.open(Page::Person(who));
-    }
     /// Open the window on one resident's own days, latest first.
     pub(crate) fn open_life(&mut self, who: Id) {
         self.open = true;
@@ -338,120 +333,93 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
 }
 
 fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
+    const SHOWN: usize = 8;
     let mut go = None;
+    let today = b.now / book::DAY;
     ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(b.day(today).is_some(), egui::Button::new("Today"))
+            .on_hover_text("What the island has remembered of today")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Day(today)));
+        }
         for (label, target) in [
-            ("Episodes", Page::Logbook),
             ("People", Page::People),
             ("Places", Page::Places),
-            ("Search history", Page::Search),
+            ("Search", Page::Search),
         ] {
             if ui.button(label).clicked() {
                 go = Some(Go::Page(target));
             }
         }
     });
-    if !tales.island.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Stories");
-            if ui
-                .small_button("All stories")
-                .on_hover_text("Gifts, favours, feuds, storms and more, told whole")
-                .clicked()
-            {
-                go = Some(Go::Page(Page::Stories(None)));
-            }
-        });
-        for t in tales.island.iter().rev().take(2) {
-            story_link(ui, t, &mut go);
-        }
-        ui.add_space(4.);
+    ui.add_space(4.);
+    // The finished stories are what the Chronicle is for; they come first.
+    if tales.island.is_empty() {
+        ui.label("No story has come to an end yet.");
+        ui.weak(
+            "Gifts and their return, feuds and their mending, storms and new pastimes \
+             are told here once they have played out.",
+        );
+    }
+    for t in tales.island.iter().rev().take(SHOWN) {
+        story_link(ui, t, &mut go);
+    }
+    if tales.island.len() > SHOWN
+        && ui
+            .button(format!("All {} stories", tales.island.len()))
+            .clicked()
+    {
+        go = Some(Go::Page(Page::Stories(None)));
     }
     if b.is_empty() {
-        ui.label("Nothing has been remembered yet.");
-        ui.weak(
-            "Quarrels, new friendships, gifts, festivals, voyages and finds are written \
-             here as they happen, by day, week and season.",
-        );
         return go;
     }
-    let today = b.now / book::DAY;
-    let (week, season) = (
-        today / book::WEEK_DAYS,
-        today / book::WEEK_DAYS / book::SEASON_WEEKS,
-    );
-    ui.horizontal_wrapped(|ui| {
-        ui.strong("Now:");
-        for (label, page, kept) in [
-            (
-                format!("Season {}", season + 1),
-                Page::Season(season),
-                b.season(season).is_some(),
-            ),
-            (
-                format!("Week {}", week + 1),
-                Page::Week(week),
-                b.week(week).is_some(),
-            ),
-            (
-                format!("Today, day {}", book::day_number(today)),
-                Page::Day(today),
-                b.day(today).is_some(),
-            ),
-        ] {
-            if ui.add_enabled(kept, egui::Button::new(label)).clicked() {
-                go = Some(Go::Page(page));
-            }
-        }
-    });
-    if !b.incidents.is_empty() {
-        ui.add_space(6.);
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Incidents");
-            if ui.small_button("Search incidents").clicked() {
-                go = Some(Go::Page(Page::Incidents));
-            }
-        });
-        for i in b.incidents.iter().rev().take(3) {
-            incident_line(ui, i, &mut go);
-        }
-    }
     ui.add_space(6.);
-    ui.strong("Seasons and eras");
-    for s in b.seasons.iter().rev() {
-        let name = s
-            .era
-            .as_deref()
-            .map_or("still unfolding".into(), |e| e.to_string());
-        let link = ui.link(
-            RichText::new(format!("Season {} · {name}", s.index + 1))
-                .size(15.)
-                .color(GOLD),
-        );
-        if link.clicked() {
-            go = Some(Go::Page(Page::Season(s.index)));
+    ui.collapsing("Older records", |ui| {
+        if ui
+            .link("Episodes")
+            .on_hover_text("Voyages, repairs, shipments and gatherings, each followed from start to end")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Logbook));
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.weak(format!(
-                "{} moments · {} things recorded",
-                s.totals.moments(),
-                s.totals.events
-            ));
-            for w in &s.weeks {
-                if ui.small_button(format!("Week {}", w.index + 1)).clicked() {
-                    go = Some(Go::Page(Page::Week(w.index)));
+        if !b.incidents.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Incidents");
+                if ui.small_button("Search incidents").clicked() {
+                    go = Some(Go::Page(Page::Incidents));
                 }
+            });
+            for i in b.incidents.iter().rev().take(3) {
+                incident_line(ui, i, &mut go);
             }
-        });
-        coverage(ui, s.coverage);
-    }
-    if !b.places.is_empty() || !b.namings.is_empty() {
-        ui.add_space(6.);
-        ui.strong("Places the island talks about");
+        }
+        for s in b.seasons.iter().rev() {
+            let name = s
+                .era
+                .as_deref()
+                .map_or("still unfolding".into(), |e| e.to_string());
+            if ui
+                .link(RichText::new(format!("Season {} · {name}", s.index + 1)).color(GOLD))
+                .clicked()
+            {
+                go = Some(Go::Page(Page::Season(s.index)));
+            }
+            ui.horizontal_wrapped(|ui| {
+                for w in &s.weeks {
+                    if ui.small_button(format!("Week {}", w.index + 1)).clicked() {
+                        go = Some(Go::Page(Page::Week(w.index)));
+                    }
+                }
+            });
+            coverage(ui, s.coverage);
+        }
         for p in b.places.iter().take(3) {
             place_line(ui, d, p, &mut go);
         }
-    }
+    });
     go
 }
 

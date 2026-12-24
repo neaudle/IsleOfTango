@@ -15,7 +15,6 @@ pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
 mod home_routine;
-pub(crate) mod island_life;
 pub(crate) mod news;
 pub(crate) mod power_story;
 mod road_story;
@@ -47,7 +46,6 @@ pub(crate) fn open_mended_harbor_news(v: &mut View, f: &Frame) -> Option<u64> {
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,
-    pub(crate) island_life: island_life::Overview,
     /// The island chronicle window, including its physical logbook.
     pub(crate) chronicle: chronicle::Chronicle,
     pub marks: Vec<usize>,
@@ -55,8 +53,6 @@ pub struct Watch {
     pub auto: bool,
     pub pip: bool,
     pub(crate) broadcast_pip: bool,
-    hide_log: bool,
-    hide_captions: bool,
     pip_view: View,
     manual_until: f64,
     news_filter: Option<news::Section>,
@@ -144,7 +140,6 @@ impl Watch {
             v.finder.open = false;
             w.chronicle.open = false;
             w.news = false;
-            w.island_life.open = false;
         });
         self.auto = true;
         self.broadcast_pip = false;
@@ -288,41 +283,6 @@ impl Watch {
         (self.broadcast_pip && self.director.showing()).then_some(&self.pip_view)
     }
 
-    fn broadcast_controls(&mut self, ui: &mut egui::Ui, view: &mut View) {
-        let mode = if self.broadcast_pip {
-            2
-        } else {
-            u8::from(self.auto)
-        };
-        let mut next = mode;
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut next, 0, "Broadcast off");
-            ui.selectable_value(&mut next, 1, "Main camera");
-            ui.selectable_value(&mut next, 2, "Picture-in-picture");
-        });
-        if next != mode {
-            if next == 1 {
-                navigation::remember(view);
-            }
-            self.stop_tour(view);
-            if next == 1 {
-                view.release_follow();
-                view.room = None;
-            }
-            self.auto = next == 1;
-            self.broadcast_pip = next == 2;
-            self.director = director::Director::default();
-        }
-        ui.horizontal(|ui| {
-            let mut log = !self.hide_log;
-            ui.checkbox(&mut log, "Incident log");
-            self.hide_log = !log;
-            let mut captions = !self.hide_captions;
-            ui.checkbox(&mut captions, "Captions");
-            self.hide_captions = !captions;
-        });
-    }
-
     fn broadcast_caption(&self, ctx: &egui::Context, feed: &Feed, v: &View) {
         let Some(phase) = self.director.phase() else {
             return;
@@ -343,8 +303,7 @@ impl Watch {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_max_width(280.);
                     ui.strong(phase);
-                    if !self.hide_captions
-                        && let Some((headline, _)) = self.director.compact(feed)
+                    if let Some((headline, _)) = self.director.compact(feed)
                     {
                         ui.label(headline);
                     }
@@ -605,7 +564,6 @@ pub(crate) struct PanelContext {
     list_open: bool,
     news_filter: Option<news::Section>,
     shown: Option<std::sync::Arc<Shown>>,
-    island_life: island_life::Overview,
     chronicle_open: bool,
     chronicle_trail: browse::Trail<crate::chronicle::Page>,
     chronicle_query: crate::chronicle::search::Query,
@@ -619,7 +577,6 @@ impl Watch {
             list_open: self.list_open,
             news_filter: self.news_filter,
             shown: self.shown.clone(),
-            island_life: self.island_life,
             chronicle_open: self.chronicle.open,
             chronicle_trail: self.chronicle.trail.clone(),
             chronicle_query: self.chronicle.query(),
@@ -632,7 +589,6 @@ impl Watch {
         self.list_open = context.list_open;
         self.news_filter = context.news_filter;
         self.shown = context.shown;
-        self.island_life = context.island_life;
         self.chronicle.open = context.chronicle_open;
         self.chronicle.trail = context.chronicle_trail;
         self.chronicle.search.query = context.chronicle_query;
@@ -943,17 +899,6 @@ fn locate_object(v: &mut View, feed: &Feed, serial: u32) {
     }
 }
 
-fn go(v: &mut View, feed: &Feed, who: usize) {
-    if !feed.data.people[who].is_active() {
-        crate::panel::select(v, feed, who);
-        return;
-    }
-    crate::navigation::remember(v);
-    crate::panel::select_resident(v, feed, who);
-    v.follow = true;
-    v.zoom = 30.;
-}
-
 pub fn ui(
     mut contexts: EguiContexts,
     feed: Res<Feed>,
@@ -1015,63 +960,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
     }
 
-    ui.collapsing("Holiday calendar", |ui| {
-        let today = f.minute / 1440;
-        let mut dates = sim_core::community::FESTIVALS
-            .map(|(day, name)| (today + (day + 365 - today % 365) % 365, name));
-        dates.sort_unstable();
-        for (day, name) in dates {
-            let plan =
-                if name == sim_core::community::FESTIVALS[sim_core::community::LANTERN_NIGHT].1 {
-                    "15:00–19:00 · keepsakes at the Lantern Beer Hall"
-                } else {
-                    "17:00–22:00 · supper at the town gathering place"
-                };
-            ui.label(format!("Day {} · {name} · {plan}", day + 1));
-        }
-    });
-    watch.broadcast_controls(ui, v);
-    ui.horizontal_wrapped(|ui| {
-        if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected) {
-            watch.marks.push(v.selected);
-        }
-        if let Some(j) = v.room
-            && ui.button("★ Bookmark room").clicked()
-            && !watch.rooms.contains(&j)
-        {
-            watch.rooms.push(j);
-        }
-    });
-    if v.follow {
-        if v.ferry.is_some() {
-            ui.strong("Camera locked to the ferry");
-        } else {
-            ui.strong(format!("Camera locked to {}", d.people[v.selected].name));
-        }
-        if ui.small_button("Release camera lock").clicked() {
-            v.release_follow();
-        }
-    } else if let Some(room) = v.room.filter(|_| !watch.broadcast_pip) {
-        ui.strong(format!("Camera at {}", d.rooms[room].name));
-        if (watch.auto || watch.broadcast_pip) && ui.small_button("Release place lock").clicked() {
-            v.room = None;
-        }
-    } else if watch.auto || watch.broadcast_pip {
-        watch.director.news(ui, feed, !watch.hide_captions);
-        if let Some((id, _)) = watch.director.status()
-            && ui.small_button("Read this incident").clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(id)),
-                Source::Scene,
-            );
-        }
-    } else {
-        ui.weak("Free camera");
-    }
     // Forget the choice once the viewer moves the camera elsewhere.
     if watch.shown.as_ref().is_some_and(|shown| !shown.holds(v)) {
         watch.shown = None;
@@ -1087,51 +975,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         {
             show_news_story(v, feed, watch, event, angle);
         }
-    }
-    let mut drop_person = None;
-    let mut drop_room = None;
-    ui.horizontal_wrapped(|ui| {
-        for &i in &watch.marks {
-            let name = d.people.get(i).map_or("Unknown resident", |p| &p.name);
-            if ui.button(format!("★ {name}")).clicked() && i < d.people.len() {
-                go(v, feed, i);
-            }
-            if ui
-                .small_button("x")
-                .on_hover_text("Remove bookmark")
-                .clicked()
-            {
-                drop_person = Some(i);
-            }
-        }
-        for &j in &watch.rooms {
-            let name = d.rooms.get(j).map_or("Unknown place", |r| &r.name);
-            if ui.button(format!("★ {name}")).clicked() {
-                crate::panel::open_room(v, feed, j, Some(40.));
-            }
-            if ui.small_button("x").clicked() {
-                drop_room = Some(j);
-            }
-        }
-    });
-    if let Some(i) = drop_person {
-        watch.marks.retain(|&m| m != i);
-    }
-    if let Some(j) = drop_room {
-        watch.rooms.retain(|&m| m != j);
-    }
-    ui.separator();
-    if watch.hide_log {
-        return;
-    }
-    if ui.small_button("Browse past incidents").clicked() {
-        navigation::go(
-            v,
-            feed,
-            watch,
-            Destination::Chronicle(crate::chronicle::Page::Logbook),
-            Source::Scene,
-        );
     }
     use news::Section;
     let views = [
@@ -1161,13 +1004,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             Destination::Chronicle(crate::chronicle::Page::Event(event.id)),
             Source::Scene,
         );
-    }
-    if let Some(last) = f.lost_story_events.first()
-        && ui.small_button("Read latest lost & found story").clicked()
-    {
-        let mut story = thread::StoryThread::new(last);
-        story.update(f.events.iter().chain(&f.lost_story_events));
-        watch.story_thread = Some(story);
     }
     if let Some(story) = &watch.story_thread {
         let mut destination = None;

@@ -201,8 +201,6 @@ Capture flags (save a PNG under target/ and exit):
                              auto-camera picks at an ordinary speed (target/home-routine-*.png)
     --watchlist              pin two residents and a room and open the watchlist
     --news-show then|now     show the top help story from where it happened or its resident now
-  --capture-island-life TAB  supplies, harvests, work, households or weather (target/island-life.png)
-    --island-life-max        show the tab at maximum simulation speed
   --capture-chronicle        the island chronicle overview (target/chronicle.png)
     --chronicle-logbook      show the island logbook
     --chronicle-people VIEW  show the social ledger (village, pair, or news)

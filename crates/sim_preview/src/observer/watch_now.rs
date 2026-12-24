@@ -1,29 +1,9 @@
 //! A short, read-only list drawn from the same frame as the island.
 use super::{director, news};
 use crate::{activity, bridge::Feed, finder::Target};
-use bevy_egui::egui;
 use sim_core::{Act, Event, Payload};
 
 type StoryLink<'a> = ((bool, u8, u64), &'a Event, Target, usize);
-
-pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
-    let mut next = None;
-    let mut empty = true;
-    visit(feed, |target, caption, hover| {
-        empty = false;
-        let mut link = ui.link(caption);
-        if let Some(hover) = hover {
-            link = link.on_hover_text(hover);
-        }
-        if link.clicked() {
-            next = Some(target);
-        }
-    });
-    if empty {
-        ui.weak("Nothing to watch here right now.");
-    }
-    next
-}
 
 pub(crate) fn first(feed: &Feed) -> Option<Target> {
     let mut first = None;

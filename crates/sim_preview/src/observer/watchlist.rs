@@ -421,14 +421,15 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
     watch.refresh_seen(d, f, v);
     let rows = watch.rows(d, f, v);
     if rows.is_empty() {
-        ui.weak("No bookmarks yet. Bookmark a resident or place from News or Inspector.");
+        ui.weak("Nothing pinned yet. Click a resident or a place and choose Pin.");
     }
     let fresh = rows.iter().filter(|r| r.fresh).count();
     let mut chosen = None;
     let mut drop = None;
     let mut add = None;
-    ui.strong(format!("{} bookmarks · {fresh} changed", rows.len()));
-    ui.weak("Click a name to inspect. The camera stays put.");
+    if fresh > 0 {
+        ui.weak(format!("{fresh} changed since you last looked"));
+    }
     for r in &rows {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
@@ -476,8 +477,7 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
                 }
             }
             if ui
-                .small_button("Remove")
-                .on_hover_text("Remove bookmark")
+                .small_button("Unpin")
                 .clicked()
             {
                 drop = Some(r.pin);
@@ -491,7 +491,7 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
         };
         if let Some(name) = name {
             ui.separator();
-            if ui.small_button(format!("★ Watch {name}")).clicked() {
+            if ui.small_button(format!("Pin {name}")).clicked() {
                 add = Some(pin);
             }
         }

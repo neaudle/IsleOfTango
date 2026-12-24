@@ -4,15 +4,19 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 ### Getting around
 
-**Find** (Ctrl/⌘+F), **Map**, **Join in** and **Inspect** share one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island. **Stories** has the live tour, island life, news, Chronicle and your watchlist. Turn on **Story strip** there for a running headline. **View** has camera controls, destinations, sound on Mac, diagnostics and feedback. Hover over the date for the weather. **Skip ahead** runs the island flat out to a later time, or until the selected resident does something else, then pauses.
+The top bar has the clock, **Pause**, **Speed**, **Skip ahead**, **Back**, **Find** (Ctrl/⌘+F), **Map**, **Join in**, **Stories** and **View**. Everything you open shares one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island.
+
+**Skip ahead** runs the island flat out for an hour, to the morning or evening, for a day, or until the selected resident does something else. Then it pauses. Hover over the date for the weather.
+
+**Stories** has three things. **Play stories** hands the camera to a live tour of events and everyday life. **News** lists what is happening now and leaves out the hum of the day (shop talk, washing, routine landings and repairs). **Chronicle** opens on the finished stories, newest first; click one to read its surviving events in order. Today's page, people, places and search sit above the list, and the older records (seasons, weeks, incidents, episodes) are folded underneath. **Follow now** in a story takes you to the resident's current activity, closes the panel and slows speeds above 10× to 10×. **Back** returns to the page. **Pinned** lists the residents and places you pinned, with what each is doing now.
+
+**View** has places to fly to, the free camera, floors, roofs, the cutaway, speech bubbles, sound on Mac, the controls list and feedback.
 
 Labels over the island mean something is out of the ordinary: an empty salt counter, a stopped bench, a closed crossing, a full inn. Hover over or select a place to see its everyday status.
 
-**News** leaves out the hum of the day (shop talk, washing, routine landings and repairs). The Chronicle tells finished stories and skips lunches and tallies.
+Hover over a resident to see what they're doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows family, plans, belongings and pastimes. **Details** has the longer report, including needs, relationships, recent events and links to their diary and stories. **Pin** someone to find them again later.
 
-In **Chronicle**, click a story to read its surviving events in order. **Follow now** takes you to the resident’s current activity, even when you’re reading an older page. It closes the panel and slows speeds above 10× to 10×. **Back** returns to the page.
-
-Hover over a resident to see what they’re doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows family, plans, belongings and pastimes. **Details** has the longer report, including needs, relationships and recent events. Pin someone to your watchlist to find them again later.
+Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. **Upkeep and supply** underneath unfolds heating, power, fuel, cold storage and deliveries for anyone who wants them.
 
 ### Watching a whisper
 

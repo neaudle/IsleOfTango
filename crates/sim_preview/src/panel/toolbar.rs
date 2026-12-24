@@ -63,21 +63,6 @@ fn feedback_button(ui: &mut egui::Ui, feedback: &mut feedback::Feedback) {
     }
 }
 
-fn watch_now_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    ui.menu_button("Watch now", |ui| {
-        if let Some(target) = observer::watch_now::links(ui, feed) {
-            crate::navigation::go(
-                v,
-                feed,
-                watch,
-                finder::destination(target, finder::Action::Follow),
-                crate::navigation::Source::WatchActivity,
-            );
-            ui.close();
-        }
-    });
-}
-
 fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
     #[cfg(target_os = "macos")]
     {
@@ -136,30 +121,18 @@ pub(super) fn bar(
         chart_button(ui, v, feed, watch);
         ui.separator();
         join::button(ui, v);
-        if ui.selectable_label(v.inspect, "Inspect").on_hover_text("Open the selected resident or place").clicked() {
-            v.quiet_ui = false;
-            v.inspect = !v.inspect;
-        }
         ui.menu_button("Stories", |ui| {
             play_stories(ui, v, feed, watch);
-            watch_now_menu(ui, v, feed, watch);
-            ui.separator();
-            let was_open = watch.island_life.open;
-            watch.island_life_button(ui);
-            if watch.island_life.open != was_open { ui.close(); }
             for (flag, title, hint) in [
-                (&mut watch.news, "News", "Recent events across the island"),
-                (&mut watch.chronicle.open, "Chronicle", "Stories, diaries and island history"),
-                (&mut watch.list_open, "Watchlist", "People and places you saved"),
+                (&mut watch.news, "News", "What is happening on the island now"),
+                (&mut watch.chronicle.open, "Chronicle", "Finished stories, diaries and island history"),
+                (&mut watch.list_open, "Pinned", "People and places you pinned"),
             ] {
                 if ui.selectable_label(*flag, title).on_hover_text(hint).clicked() {
                     *flag = !*flag;
                     v.quiet_ui = false;
                     ui.close();
                 }
-            }
-            if ui.checkbox(&mut v.quiet_ui, "Story strip").on_hover_text("Show a headline and hide diagnostic overlays").changed() {
-                ui.close();
             }
         });
         if watch.auto && ui.button("Stop tour").clicked() { watch.stop_tour(v); }
@@ -223,10 +196,9 @@ fn go_to_menu(
     .on_hover_text("Fly to a settlement, the harbor or the whole island");
 }
 
-/// Low-use camera, lighting and debug switches.
+/// Low-use camera and scene switches.
 fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
     arrivals: Option<&crate::landmark::Arrivals>, flight: &mut crate::free_camera::Flight, feedback: &mut feedback::Feedback) {
-    let f = &feed.view;
     ui.menu_button("View", |ui| {
         go_to_menu(ui, v, feed, watch, arrivals);
         if v.embodiment.is_none() { free_camera_button(ui, flight); }
@@ -244,67 +216,20 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
         ui.checkbox(&mut v.cut, "Cutaway").on_hover_text(
             "Open the inspected building. Story tours can open the building they are showing.",
         );
-        ui.toggle_value(&mut v.atmosphere, "World light")
-            .on_hover_text("Use simulated daylight and fog; turn off for constant survey lighting");
-        ui.horizontal(|ui| {
-            ui.label("Camera");
-            // These go through the navigation history so Back undoes them.
-            if ui.button("Top").clicked() {
-                crate::navigation::jump(v, watch, |v, watch| {
-                    watch.stop_tour(v);
-                    v.release_follow();
-                    v.tilt = 1.57;
-                    v.yaw = 0.;
-                });
-            }
-            if ui.button("Iso").clicked() {
-                crate::navigation::jump(v, watch, |v, watch| {
-                    watch.stop_tour(v);
-                    v.release_follow();
-                    v.tilt = 0.72;
-                    v.yaw = -0.785;
-                });
-            }
-        });
-        ui.separator();
-        ui.menu_button("Diagnostics", |ui| {
-            ui.weak(format!(
-                "{:.0} fps   {:.1}x achieved   {:.1} us per simulated minute",
-                v.fps, f.achieved, f.cost
-            ));
-            let log = ui.toggle_value(&mut v.history, "Event log").clicked();
-            let roads = ui.toggle_value(&mut v.roads, "Roads").clicked();
-            if log || roads {
-                v.quiet_ui = false;
-                ui.close();
-            }
-            ui.separator();
-            ui.label("Overlays");
-            for (j, name) in [
-                "Navigation",
-                "Walkable floors",
-                "Room bounds + IDs",
-                "Portals",
-                "Destinations",
-                "Planned paths",
-                "Conversations",
-                "Reservations",
-                "Names",
-                "Relationships",
-                "Activity",
-                "Room temperatures",
-            ]
-            .iter()
-            .enumerate()
-            {
-                if ui.checkbox(&mut v.options[j], *name).changed() { v.quiet_ui = false; }
-            }
-            ui.weak("Collision, sensory ranges and spatial partitions are not modeled.");
-        });
+        // Through the navigation history, so Back undoes it.
+        if ui.button("Reset camera angle").clicked() {
+            crate::navigation::jump(v, watch, |v, watch| {
+                watch.stop_tour(v);
+                v.release_follow();
+                v.tilt = 0.72;
+                v.yaw = -0.785;
+            });
+            ui.close();
+        }
         ui.separator();
         ui.menu_button("Controls", |ui| { ui.label(RichText::new(shortcut_help()).monospace()); });
         feedback_button(ui, feedback);
     })
     .response
-    .on_hover_text("Floors, roofs, lighting, camera angle and diagnostics");
+    .on_hover_text("Places to fly to, the free camera, floors, roofs and sound");
 }

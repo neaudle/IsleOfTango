@@ -2,7 +2,6 @@
 //! snapshots; it never changes resident decisions or reserves seats itself.
 
 pub(crate) mod crossings;
-pub(crate) mod island_life;
 
 use bevy::prelude::Resource;
 use sim_core::{Act, Agent, Content, Event, Id, Sim, VILLAGE};
@@ -549,9 +548,6 @@ pub struct Frame {
     pub(crate) tourists: std::collections::BTreeMap<Id, String>,
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
-    pub(crate) island_life: island_life::IslandLife,
-    /// Each open-ground line's walkers so far, by `Content::crossings` index.
-    pub(crate) crossing_choices: Vec<crossings::Choices>,
     pub cold_stores: Vec<Option<ColdStore>>,
     /// Rooms in Reach homes, whose lamps hang off the Workshop feeder.
     pub home_circuit: Vec<bool>,
@@ -691,7 +687,6 @@ pub struct Frame {
     pub place: String,
     pub circle: Vec<Id>,
     pub reserved: Vec<usize>,
-    pub seats: Vec<usize>,
     pub stock: Vec<usize>,
     pub specialty_shops: Vec<(Id, bool)>,
     pub staffed_retail: Vec<(Id, Id)>,
@@ -789,7 +784,6 @@ pub(crate) struct FrameCache {
     pub(crate) computed: usize,
     snow_slot: Option<u64>,
     snow: [f32; SNOW_LEVELS],
-    crossings: crossings::Tally,
 }
 impl FrameCache {
     fn snow(&mut self, s: &Sim) -> [f32; SNOW_LEVELS] {
@@ -1174,14 +1168,6 @@ impl Frame {
         }
         for event in s.state().ferry_launch.service_news() {
             if !events.iter().any(|shown| shown.id == event.id) {
-                events.push(event.clone());
-            }
-        }
-        let island_life = island_life::IslandLife::read(s);
-        for id in island_life.accounts().collect::<BTreeSet<_>>() {
-            if !events.iter().any(|event| event.id == id)
-                && let Some(event) = s.state().event(id)
-            {
                 events.push(event.clone());
             }
         }
@@ -1774,8 +1760,6 @@ impl Frame {
                 .collect(),
             construction: s.construction_view(),
             beds: crate::hydroponics::BedFrame::read(s),
-            island_life,
-            crossing_choices: cache.crossings.read(s),
             meal_availability,
             ferry_availability,
             cold_stores: (0..s.state().data.rooms.len())
@@ -2059,7 +2043,6 @@ impl Frame {
             },
             circle: cache.get(s, selected),
             reserved: s.inbound().to_vec(),
-            seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
                 .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
@@ -2392,7 +2375,7 @@ impl Feed {
         }
         self.fleet.refresh(&self.data, &self.view);
         self.observations
-            .observe(&self.data, &self.view, &self.fleet);
+            .observe(&self.data, &self.view);
         self.refresh_cost = (start.elapsed(), took);
     }
     /// The curated village at `minute`: the fixture preview tests pin to.
@@ -3094,7 +3077,7 @@ impl Feed {
         let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
         fleet.refresh(&data, &view);
         let mut observations = crate::panel::observations::History::default();
-        observations.observe(&data, &view, &fleet);
+        observations.observe(&data, &view);
         Self {
             observations,
             fleet,

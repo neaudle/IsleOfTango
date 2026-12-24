@@ -2329,7 +2329,6 @@ pub fn panel(
             None
         }
     });
-    let overlays = if v.quiet_ui { [false; 12] } else { v.options };
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
@@ -2515,92 +2514,6 @@ pub fn panel(
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
         label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
     }
-    if !v.quiet_ui && v.roads {
-        let mut hover = None;
-        let mut closest = 12.;
-        let mut busy = 0;
-        let mut repairs = 0;
-        let mut worn = 0;
-        let mut trails = 0;
-        let mut longest = 0;
-        for (id, edge) in d.streets().iter().enumerate() {
-            let s = f.surfaces[id];
-            repairs += s.repairs;
-            if edge.road && s.wear >= 55 {
-                worn += 1;
-            }
-            if !edge.road && s.tread >= 20 {
-                trails += 1;
-            }
-            if s.passes > longest {
-                longest = s.passes;
-                busy = id;
-            }
-            let (Some(a), Some(b)) = (project(world(edge.a)), project(world(edge.b))) else {
-                continue;
-            };
-            let tint = if edge.road {
-                if s.wear >= 55 {
-                    C::from_rgb(244, 115, 74)
-                } else {
-                    C::from_rgb(201, 207, 200)
-                }
-            } else if s.tread >= 20 {
-                GOLD
-            } else {
-                C::from_rgb(99, 127, 95)
-            };
-            painter.line_segment(
-                [a, b],
-                (
-                    if edge.road {
-                        3.
-                    } else {
-                        1. + s.tread as f32 / 80.
-                    },
-                    tint,
-                ),
-            );
-            if let Some(pt) = ctx.pointer_hover_pos() {
-                let line = b - a;
-                let dist = pt.distance(
-                    a + line * ((pt - a).dot(line) / line.length_sq().max(0.01)).clamp(0., 1.),
-                );
-                if dist < closest {
-                    closest = dist;
-                    hover = Some(id);
-                }
-            }
-        }
-        if !d.streets().is_empty() {
-            let id = hover.unwrap_or(busy);
-            let edge = &d.streets()[id];
-            let s = f.surfaces[id];
-            if let (Some(a), Some(b)) = (project(world(edge.a)), project(world(edge.b))) {
-                painter.line_segment([a, b], (4., MINT));
-            }
-            egui::Window::new("Roads and trails")
-                .resizable(false)
-                .default_pos(pos2(16., 96.))
-                .show(ctx, |ui| {
-                    ui.label(format!("Both villages   /   {trails} worn trail sections"));
-                    ui.label(format!("{worn} awaiting repair   /   {repairs} patched"));
-                    ui.colored_label(GOLD, "Gold trail   /   rust damaged road");
-                    ui.separator();
-                    ui.colored_label(
-                        MINT,
-                        format!("{}   /   #{}", d.settlements[edge.town].name, id + 1),
-                    );
-                    ui.label(format!("{} passages   /   {} today", s.passes, s.today));
-                    ui.label(if edge.road {
-                        format!("Road wear {}%   /   {} repairs", s.wear, s.repairs)
-                    } else {
-                        format!("Trail compaction {}%", s.tread)
-                    });
-                    ui.weak("Hover a section to inspect it");
-                });
-        }
-    }
     let cutaway_room = room_cutaway::framed_room(d, v, &f.poses);
     let home_cutaway = cutaway_room
         .filter(|_| v.span < 90.)
@@ -2645,11 +2558,13 @@ pub fn panel(
             continue;
         }
         let p = center(r);
-        let Some(c) = project(p) else { continue };
+        if project(p).is_none() {
+            continue;
+        }
         // Selected, or under the pointer: the player asked about this place.
         let asked = v.room == Some(j) || pointed_room == Some(j);
         if v.span < 180.
-            && (v.room == Some(j) || overlays[2])
+            && v.room == Some(j)
             && f.cold_stores[j].is_some()
             && let Some(at) = project(crate::power::fridge(&feed, j) + Vec3::Y * 4.)
         {
@@ -2673,7 +2588,7 @@ pub fn panel(
             }
         }
         if v.span < 300.
-            && (v.room == Some(j) || overlays[2])
+            && v.room == Some(j)
             && let Some(state) = crate::power::room_state(&feed, j, feeder_repair.is_some())
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
@@ -2698,13 +2613,6 @@ pub fn panel(
                 );
             }
         }
-        if overlays[0] && d.district(r.parent) == d.district(j) && j != r.parent {
-            for pair in d.leg(j, r.parent).points().windows(2) {
-                if let (Some(a), Some(b)) = (project(world(pair[0])), project(world(pair[1]))) {
-                    painter.line_segment([a, b], (1.3, BLUE));
-                }
-            }
-        }
         let corners = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
             .into_iter()
             .filter_map(|(x, z)| {
@@ -2715,17 +2623,8 @@ pub fn panel(
             })
             .collect::<Vec<_>>();
         if corners.len() == 4 {
-            if overlays[1] || overlays[2] || v.room == Some(j) {
-                let fill = if overlays[1] && d.can_enter(v.selected, j) {
-                    C::from_rgba_unmultiplied(66, 218, 177, 75)
-                } else {
-                    C::TRANSPARENT
-                };
-                painter.add(egui::Shape::convex_polygon(
-                    corners,
-                    fill,
-                    (1.5, if v.room == Some(j) { GOLD } else { MINT }),
-                ));
+            if v.room == Some(j) {
+                painter.add(egui::Shape::convex_polygon(corners, C::TRANSPARENT, (1.5, GOLD)));
             }
         }
         if r.key == "kitt-ferry"
@@ -2927,35 +2826,6 @@ pub fn panel(
             let ink = if counter.bags == 0 { GOLD } else { MINT };
             label(&painter, at, &salt_status(d, f, counter), ink);
         }
-        if overlays[11]
-            && let Some(heat) = f.room_heat[j]
-        {
-            let ink = if heat.celsius < 17 { BLUE } else { GOLD };
-            label(
-                &painter,
-                c,
-                &format!("{} · {}°C", r.name, heat.celsius),
-                ink,
-            );
-        }
-        if overlays[3]
-            && let Some(door) = d.door(j).and_then(|xyz| project(world(xyz)))
-        {
-            painter.circle_filled(door, 4., GOLD);
-        }
-        if overlays[2] && !(v.floor > 0 && d.rooms.iter().any(|x| x.parent == j && x.z > r.z)) {
-            label(&painter, c, &format!("{}  {}", j, r.name), C::WHITE)
-        }
-        if overlays[7] {
-            for (k, o) in d.objects.iter().enumerate().filter(|(_, o)| o.room == j) {
-                label(
-                    &painter,
-                    c,
-                    &format!("{}  {}/{}", o.name, f.seats[k], o.slots),
-                    MINT,
-                )
-            }
-        }
     }
     // Project the hull centreline so the bow and stern are clickable too.
     let mut boat_hit = None;
@@ -3023,13 +2893,11 @@ pub fn panel(
         };
         let subject = selected && (v.follow || v.inspect);
         let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
-        let diagnostics = overlays[8] || overlays[10];
         let logistics = supply.is_none()
             && (f.freight.iter().any(|truck| truck.driver == Some(i))
                 || (v.span <= 120. && f.services.iter().any(|vehicle| vehicle.driver == Some(i)))
                 || a.order.is_some_and(|trip| trip.lifted != u64::MAX));
-        let show_supply = !overlays[2]
-            && painter.clip_rect().contains(c)
+        let show_supply = painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow && logistics && v.span <= 120.));
         let on_trade_shift = f.second_trades.iter().any(|frame| {
@@ -3039,16 +2907,14 @@ pub fn panel(
                 && ((a.act == Act::Work && a.room == t.host)
                     || (a.act == Act::Travel && a.dest == t.host))
         });
-        let show_trade = !overlays[2]
-            && painter.clip_rect().contains(c)
+        let show_trade = painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow
                     && !v.inspect
                     && (120. ..220.).contains(&v.span)
                     && supply.is_none()
                     && on_trade_shift));
-        let show_lost = !overlays[2]
-            && painter.clip_rect().contains(c)
+        let show_lost = painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow && !v.inspect && v.span > 120. && supply.is_none()));
         let assist = a.voyage.and_then(|voyage| {
@@ -3106,7 +2972,6 @@ pub fn panel(
             .or(water_caption)
             .or(lamp_caption)
             .or(story_caption)
-            && !overlays[2]
             && (assist.is_some()
                 || subject
                 || v.span < 120.
@@ -3133,12 +2998,12 @@ pub fn panel(
             .flatten()
             .or_else(|| {
                 let lesson = a.chisel_lesson.filter(|lesson| !lesson.mentor)?;
-                (!overlays[2] && v.span < 80. && painter.clip_rect().contains(c))
+                (v.span < 80. && painter.clip_rect().contains(c))
                     .then(|| (lesson.caption(d), d.rooms[a.room].name.clone()))
             })
             .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
             .or_else(|| {
-                (!overlays[2] && v.span < 120. && painter.clip_rect().contains(c))
+                (v.span < 120. && painter.clip_rect().contains(c))
                     .then(|| {
                         a.family_care
                             .map(|child| {
@@ -3158,14 +3023,6 @@ pub fn panel(
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
         }
-        let line = |p, col| {
-            if let Some(b) = project(p) {
-                painter.line_segment([c, b], (1.3, col));
-            }
-        };
-        if overlays[4] && a.room != a.dest {
-            line(center(&d.rooms[a.dest]), GOLD)
-        }
         let local_walk = home_cutaway.as_ref().is_some_and(|(hall, annexes)| {
             let indoors = |room| room == *hall || annexes.contains(&room);
             let yard = d.rooms[*hall].parent;
@@ -3175,7 +3032,7 @@ pub fn panel(
                     || indoors(a.target)
                     || (!d.can_enter(i, *hall) && (a.room == yard || a.target == yard)))
         });
-        if local_walk && !overlays[5] {
+        if local_walk {
             let leg = d.travel_leg(a.room, a.target, a.crossing);
             let mut from = project(pos + Vec3::Y * 0.35);
             for &point in leg.remaining(progress(f, a)) {
@@ -3187,7 +3044,7 @@ pub fn panel(
             }
             label(&painter, c - egui::vec2(0., 18.), &d.people[i].name, MINT);
         }
-        if overlays[5] || (selected && d.people[i].needs_step_free_path && a.act == Act::Travel) {
+        if selected && d.people[i].needs_step_free_path && a.act == Act::Travel {
             if let Some(slot) = a.seat
                 && let Some(path) = d.seat_path(a.room, slot)
             {
@@ -3216,19 +3073,6 @@ pub fn panel(
                 room = j;
             }
         }
-        if overlays[6]
-            && let Some(j) = a.partner
-        {
-            line(location(&feed, j), C::LIGHT_GREEN)
-        }
-        if selected && overlays[9] {
-            for (&j, b) in &f.focus.1.bonds {
-                line(
-                    location(&feed, j),
-                    if b.trust < 0 { C::LIGHT_RED } else { MINT },
-                )
-            }
-        }
         // The dish in front of a resident eating at home is clickable: it
         // opens the eater's inspector, where the plate is told first.
         let dish = (v.span < 120.)
@@ -3241,7 +3085,6 @@ pub fn panel(
                 .pointer_hover_pos()
                 .is_some_and(|cursor| cursor.distance(at) < 22.)
             && v.span < 60.
-            && !overlays[2]
             && let Some(plate) = a.plate
         {
             let story = sim_core::plate::plate_story(d, i, &plate);
@@ -3249,7 +3092,7 @@ pub fn panel(
         }
         let visible_in_cutaway = crate::roof_cutaway::same_building(d, cutaway_room, a.room);
         if let Some(at) = probe.filter(|_| {
-            subject || diagnostics || (v.span < 180. && (visible || visible_in_cutaway))
+            subject || (v.span < 180. && (visible || visible_in_cutaway))
         }) {
             let height = if d.people[i].machine.is_some() { 9. }
                 else if d.people[i].born_at.is_some() { 0.9 }
@@ -3267,13 +3110,13 @@ pub fn panel(
             if dist < nearest {
                 nearest = dist;
                 hit = Some(i);
-                hover_anchor = Some((head, subject || marked || diagnostics));
+                hover_anchor = Some((head, subject || marked));
             }
         }
         if subject && !marked {
             painter.circle_stroke(c, 10., (2., GOLD));
         }
-        if v.span > 120. && (diagnostics || subject || assist.is_some()) {
+        if v.span > 120. && (subject || assist.is_some()) {
             painter.circle_filled(
                 c,
                 3.4,
@@ -3286,34 +3129,14 @@ pub fn panel(
                 },
             );
         }
-        if !overlays[2] && !marked && (diagnostics || subject) {
-            let mut txt = if overlays[8] || subject {
-                d.people[i].name.clone()
-            } else {
-                String::new()
-            };
-            if overlays[10] {
-                if !txt.is_empty() {
-                    txt.push_str(" · ");
-                }
-                let activity = transit_activity(&feed, i)
-                    .or_else(|| crate::activity::pastime(d, a).map(|h| h.name.as_str()))
-                    .unwrap_or_else(|| why::act_word(a.act));
-                txt.push_str(activity)
-            }
+        if !marked && subject {
             if v.span < 80.
                 && crate::dining_settle(&feed, a).is_some_and(|settle| settle > 0.)
                 && let Some(chair) = project(pos + Vec3::Y * crate::furniture::CHAIR_CUSHION)
             {
                 painter.line_segment([c - egui::vec2(0., 8.), chair], (1., GOLD));
             }
-            let ink = if subject { GOLD } else { C::WHITE };
-            let at = c - egui::vec2(0., 17.);
-            if subject && !diagnostics {
-                map_labels.resident(&painter, at, &feed, i);
-            } else {
-                map_labels.draw(&painter, at, &txt, ink);
-            }
+            map_labels.resident(&painter, c - egui::vec2(0., 17.), &feed, i);
         }
     }
     if let Some((at, text)) = supply {
@@ -3363,7 +3186,7 @@ pub fn panel(
     }
     if let (Some(i), Some((head, labelled))) = (hit, hover_anchor) {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-        if !labelled && !overlays[2] {
+        if !labelled {
             map_labels.resident(&painter, head - egui::vec2(0., 17.), &feed, i);
         }
     } else if let Some((at, room)) = cabinet {
@@ -4150,7 +3973,7 @@ fn watch_toggle(ui: &mut egui::Ui, watch: &mut observer::Watch, pin: finder::Tar
     };
     let on = list.contains(&id);
     if ui
-        .small_button(if on { "Unpin" } else { "Pin to watchlist" })
+        .small_button(if on { "Unpin" } else { "Pin" })
         .clicked()
     {
         if on {
@@ -4217,7 +4040,6 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
     }
     egui::ScrollArea::vertical().id_salt((subject, page)).show(ui,|ui|{
 if let Some(s) = inspected_sailing.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
-if v.peek.is_some() && v.embodiment.is_none() { ui.weak("Inspecting without moving the camera"); }
 let room = match v.peek {
     Some(finder::Target::Place(id)) => Some(id),
     Some(finder::Target::Resident(_)) => None,
@@ -4232,6 +4054,123 @@ if r.key == sim_core::power::SITE {
         crate::spirit::generator(ui, v, feed, watch);
         feeder_record(ui, v, feed, watch, j);
         return;
+    }
+}
+if let Some((hall, annexes)) = room_cutaway::divided_home(d, j) {
+    ui.horizontal_wrapped(|ui| {
+        for room in std::iter::once(hall).chain(annexes) {
+            let name = if room == hall { "Hall" } else { d.inner_room_name(room) };
+            if ui.add_enabled(room != j, egui::Button::new(name)).clicked() {
+                open_room(v, feed, room, Some(45.));
+            }
+        }
+    });
+}
+
+let moments = live_room_moments(d, f, j);
+ui.strong("Here now");
+if moments.is_empty() {
+    ui.weak("Nobody is here right now.");
+}
+for (i, verb, peer) in moments {
+    ui.horizontal_wrapped(|ui| {
+        if ui.link(&d.people[i].name).clicked() { select(v, feed, i); }
+        if let Some(other) = peer {
+            ui.label("and");
+            if ui.link(&d.people[other].name).clicked() { select(v, feed, other); }
+        }
+        let pose = &f.poses[i];
+        if let Some(role) = pose.clinic {
+            ui.label(role.caption());
+        } else if let Some(duty) = pose.duty.and_then(|duty| d.duties.get(duty)) {
+            ui.label("is working:");
+            ui.label(&duty.name);
+        } else if let Some(exercise) = pose.exercise {
+            ui.label(exercise.caption());
+        } else if pose.act == Act::Personal
+            && let Some(hobby) = pose.hobby.and_then(|hobby| d.hobby_list.get(hobby))
+        {
+            ui.label("is at leisure:");
+            ui.label(&hobby.name);
+        } else {
+            ui.label(verb);
+        }
+    });
+}
+for p in d.active_residents().filter(|p| p.home == j) {
+    if p.is_tourist() {
+        ui.weak(format!("Inn guest: {}, visiting from the mainland", p.name));
+    } else {
+        ui.weak(format!("Home of {}", p.name));
+        // A host's door leads to the neighbours they have fed.
+        let guests = f.welcomes.iter().filter(|w| w.host == p.id && !w.supper_note.is_empty()).count();
+        if guests > 0 && ui.link(format!("Who {} has had to supper", p.name)).clicked() {
+            select(v, feed, p.id);
+        }
+    }
+}
+ui.separator();
+place_service(ui, feed, j);
+place_kitchen(ui, feed, j);
+weather_station(ui, feed, j);
+ferry_service(ui, feed, j);
+if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
+    match clinic.available {
+        Ok(()) => ui.colored_label(MINT, "Open for drop-ins"),
+        Err(reason) => ui.colored_label(GOLD, format!("No new visits · {reason}")),
+    };
+    ui.label("Morning shift · 08:00–12:00");
+    if clinic.staffed {
+        ui.label(format!("{} is on duty", d.people[clinic.nurse].name));
+    }
+    ui.label(format!(
+        "{} of {} waiting places in use · {} fresh linens",
+        clinic.waiting.len(), sim_core::CLINIC_WAITING_PLACES, clinic.linens,
+    ));
+    if let Some(latest) = &clinic.latest {
+        ui.label(latest);
+    }
+}
+if let Some(owner) = d.specialty_proprietor(j)
+    && let Some((_, open)) = f.specialty_shops.iter().find(|&&(room, _)| room == j)
+{
+    ui.label(format!("Run by {}", d.people[owner].name));
+    ui.strong(if *open { "Open" } else { "Closed" });
+    match r.key.as_str() {
+        "bay-bakery" => {
+            if let Some((counter, service)) = d.objects.iter().enumerate().find(|(_, o)| o.room == j) {
+                ui.label(format!("{} portions ready", f.stock[counter]));
+                for &item in &service.resolved_meals {
+                    ui.label(&d.items[item].name);
+                }
+            }
+        }
+        "bay-market" => {
+            ui.label("Self-service till · 7 am to 7 pm");
+        }
+        "bay-forge" => {
+            ui.label("Sharpens worn kelp knives while the forge is staffed.");
+            if let Some(resource) = d.resources.iter().position(|r| r.key == "reclaimed-steel") {
+                let available = f.resources[resource].stored.saturating_sub(d.resources[resource].daily_use);
+                ui.label(format!("{available} kg of steel available for repairs"));
+            }
+        }
+        _ => {}
+    }
+}
+if let Some((room, count, status)) = f.meadow_hunt
+    && room == j
+{
+    ui.label(format!("{count} meadow hares · {status}"));
+}
+for &(site, visibility) in &f.wildlife {
+    if site.room == j {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("{} · {}", site.fauna.display_name(), visibility.caption()));
+            if ui.link("View habitat").clicked() {
+                focus(v, crate::wildlife::center(site), 32.);
+            }
+        });
     }
 }
 if r.key == crate::furniture::SMOKEHOUSE {
@@ -4254,27 +4193,89 @@ if r.key == crate::furniture::SMOKEHOUSE {
     }
 }
 
-if let Some((hall, annexes)) = room_cutaway::divided_home(d, j) {
-    let resident = &d.people[v.selected];
-    let entry = if d.can_enter(v.selected, hall) { "can enter" } else { "cannot enter" };
-    ui.label(format!("Household doors · {} {entry}", resident.name));
-    ui.horizontal_wrapped(|ui| {
-        for room in std::iter::once(hall).chain(annexes) {
-            let name = if room == hall { "Hall" } else { d.inner_room_name(room) };
-            if ui.add_enabled(room != j, egui::Button::new(name)).clicked() {
-                open_room(v, feed, room, Some(45.));
-            }
-        }
-    });
-    if let Some(event) = f.events.iter().find(|event| {
-        matches!(&event.payload, sim_core::Payload::Access {
-            blocked: sim_core::Blocked::NoEntry { room }, ..
-        } if d.household_room(*room) == hall)
-    }) && let sim_core::Payload::Access { to, blocked, .. } = &event.payload {
-        ui.label(format!("{} · {} · {}", crate::chronicle::clock(event.time), d.people[event.actor].name, blocked.describe(d, *to)));
+if matches!(r.key.as_str(), "kitt-boatshed" | "bay-needle-cove-shed") {
+    if r.key == "kitt-boatshed" {
+        ui.strong("Roller bay");
+        ui.label("Cradle empty");
+    }
+    ui.strong("Net frame");
+    if let Some(worker) = f.poses.iter().position(|pose| {
+        pose.room == j && pose.bench == Some(crate::workbenches::Trade::ShedNet)
+    }) {
+        ui.label(format!("{} is mending a net", d.people[worker].name));
+    } else {
+        ui.label("Frame idle");
     }
 }
-
+if let Some(bench) = f.workbenches.iter().find(|bench| bench.room == j) {
+    let (title, status) = crate::workbenches::caption(d, bench);
+    ui.strong(title);
+    ui.colored_label(if status.starts_with("Frame stopped") || status.starts_with("Stand stopped") {
+        GOLD
+    } else {
+        C::WHITE
+    }, status);
+}
+if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
+    let ink = if counter.bags == 0 { GOLD } else { MINT };
+    ui.colored_label(ink, salt_status(d, f, counter));
+    if let Some(miss) = &f.missed_freight {
+        if miss.delivery.is_none() {
+            ui.label(format!("{} {}", d.people[miss.delay.actor].name, miss.delay.detail));
+        }
+        if ui.link(format!("Inspect missed salt load #{}", miss.order)).clicked() {
+            v.history = true;
+            v.visit_event(miss.delay.id);
+        }
+        if let Some(shift) = &miss.shift {
+            if ui.link(format!("{} {}", d.people[shift.actor].name, shift.detail)).clicked() {
+                v.history = true;
+                v.visit_event(shift.id);
+            }
+        }
+        for event in [&miss.pickup, &miss.delivery, &miss.serving].into_iter().flatten() {
+            if ui.link(format!("{} · {}", d.people[event.actor].name, event.detail)).clicked() {
+                v.history = true;
+                v.visit_event(event.id);
+            }
+        }
+    }
+}
+let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Place::Room(j) && boat.user.is_none()).collect();
+if !moored.is_empty() {
+    ui.strong("Moored vessels");
+    for boat in moored {
+        object_history_link(ui, v, feed, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
+    }
+}
+if ui.link("Place history").clicked() {
+    crate::navigation::go(
+        v, feed, watch,
+        crate::navigation::Destination::Chronicle(crate::chronicle::Page::Place(j)),
+        crate::navigation::Source::Scene,
+    );
+}
+let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
+if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
+    finder::apply(v, feed, watch, finder::Target::Place(j), finder::Action::Locate);
+}
+if trail {
+    let approach = &d.rooms[r.parent];
+    let distance = d.leg(r.parent, j).points().windows(2)
+        .map(|pts| world(pts[0]).distance(world(pts[1])))
+        .sum::<f32>();
+    ui.label(format!("Sheltered bench · {distance:.0} m from {}", approach.name));
+    if ui.link(format!("Go to {}", approach.name)).clicked() {
+        open_room(v, feed, r.parent, Some(52.));
+    }
+    for (i, patch) in d.resources.iter().enumerate().filter(|(_, patch)| patch.work == j) {
+        if let Some(stock) = f.resources.get(i) {
+            ui.label(format!("{}: {} kg available", patch.name, stock.source));
+        }
+    }
+}
+// Upkeep is there for whoever asks; what is wrong shows over the place itself.
+ui.collapsing("Upkeep and supply", |ui| {
 if let Some(heat) = f.room_heat[j] {
     let direction = match heat.celsius.cmp(&heat.target) {
         std::cmp::Ordering::Less => " · warming",
@@ -4288,8 +4289,6 @@ if let Some(heat) = f.room_heat[j] {
         ui.label("Wood stove · idle");
     }
 }
-place_service(ui, feed, j);
-place_kitchen(ui, feed, j);
 if r.key == sim_core::power::SITE {
     let grams = f.reach_power.road_fuel_grams();
     ui.label(if grams == 0 {
@@ -4332,8 +4331,6 @@ for ride in f.road_rides.iter().filter(|ride| ride.parked == j && ride.rider.is_
     let owner = ride.owner.map_or("Shared", |owner| d.people[owner].name.as_str());
     ui.label(format!("{} · {owner} · {:.2} kg of petrol", ride.kind.name(), ride.fuel_grams as f64 / 1_000.));
 }
-weather_station(ui, feed, j);
-ferry_service(ui, feed, j);
 if let Some(stock) = &f.cold_stores[j] {
     let cafe = r.key == sim_core::power::CAFE;
     let (supply, cold) = f.reach_power.cold_store(cafe);
@@ -4406,15 +4403,7 @@ if let Some(state) = crate::power::room_state(feed, j, repair.is_some()) {
 }
 observations::power(ui, feed, j);
 feeder_record(ui, v, feed, watch, j);
-if ui.link("Place history").clicked() {
-    crate::navigation::go(
-        v, feed, watch,
-        crate::navigation::Destination::Chronicle(crate::chronicle::Page::Place(j)),
-        crate::navigation::Source::Scene,
-    );
-}
 place_account(ui, feed, j, v.selected);
-observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
 if let Some(order) = f.cart_freight.as_ref().filter(|c|
     [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
     cart_order_link(ui, v, f, order);
@@ -4425,48 +4414,6 @@ if f.cart_freight.is_none() && r.key == "reach-repair-room" && let Some(shortage
 if matches!(r.key.as_str(), "reach-workshop" | "reach-repair-room" | "reach-prep-room")
     && let Some(method) = f.events.iter().find(|event| event.system == "cart-method") {
     ui.label(&method.detail);
-}
-if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
-    match clinic.available {
-        Ok(()) => ui.colored_label(MINT, "Open for drop-ins"),
-        Err(reason) => ui.colored_label(GOLD, format!("No new visits · {reason}")),
-    };
-    ui.label("Morning shift · 08:00–12:00");
-    if clinic.staffed {
-        ui.label(format!("{} is on duty", d.people[clinic.nurse].name));
-    }
-    ui.label(format!(
-        "{} of {} waiting places in use · {} fresh linens",
-        clinic.waiting.len(), sim_core::CLINIC_WAITING_PLACES, clinic.linens,
-    ));
-    if let Some(latest) = &clinic.latest {
-        ui.label(latest);
-    }
-}
-if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
-    let ink = if counter.bags == 0 { GOLD } else { MINT };
-    ui.colored_label(ink, salt_status(d, f, counter));
-    if let Some(miss) = &f.missed_freight {
-        if miss.delivery.is_none() {
-            ui.label(format!("{} {}", d.people[miss.delay.actor].name, miss.delay.detail));
-        }
-        if ui.link(format!("Inspect missed salt load #{}", miss.order)).clicked() {
-            v.history = true;
-            v.visit_event(miss.delay.id);
-        }
-        if let Some(shift) = &miss.shift {
-            if ui.link(format!("{} {}", d.people[shift.actor].name, shift.detail)).clicked() {
-                v.history = true;
-                v.visit_event(shift.id);
-            }
-        }
-        for event in [&miss.pickup, &miss.delivery, &miss.serving].into_iter().flatten() {
-            if ui.link(format!("{} · {}", d.people[event.actor].name, event.detail)).clicked() {
-                v.history = true;
-                v.visit_event(event.id);
-            }
-        }
-    }
 }
 for (_, line, _) in f.stripped.iter().filter(|(room, ..)| *room == j) {
     ui.colored_label(GOLD, line);
@@ -4479,29 +4426,6 @@ if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
         ui.colored_label(if *fault { GOLD } else { MINT }, line);
     }
 }
-if matches!(r.key.as_str(), "kitt-boatshed" | "bay-needle-cove-shed") {
-    if r.key == "kitt-boatshed" {
-        ui.strong("Roller bay");
-        ui.label("Cradle empty");
-    }
-    ui.strong("Net frame");
-    if let Some(worker) = f.poses.iter().position(|pose| {
-        pose.room == j && pose.bench == Some(crate::workbenches::Trade::ShedNet)
-    }) {
-        ui.label(format!("{} is mending a net", d.people[worker].name));
-    } else {
-        ui.label("Frame idle");
-    }
-}
-if let Some(bench) = f.workbenches.iter().find(|bench| bench.room == j) {
-    let (title, status) = crate::workbenches::caption(d, bench);
-    ui.strong(title);
-    ui.colored_label(if status.starts_with("Frame stopped") || status.starts_with("Stand stopped") {
-        GOLD
-    } else {
-        C::WHITE
-    }, status);
-}
 for line in services::room_lines(d, f, j) {
     ui.label(line);
 }
@@ -4511,105 +4435,6 @@ for note in services::notes_for(f, None).filter(|n| n.destination == j).take(3) 
 for route in f.freight_routes.iter().filter(|route| route.shop == j && !f.cart_freight.as_ref().is_some_and(|c| c.workshop == j)) {
     let line = freight::route_status(d, f, route);
     ui.colored_label(if route.waiting() { GOLD } else { MINT }, line);
-}
-let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
-if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
-    finder::apply(v, feed, watch, finder::Target::Place(j), finder::Action::Locate);
-}
-if trail {
-    let approach = &d.rooms[r.parent];
-    let distance = d.leg(r.parent, j).points().windows(2)
-        .map(|pts| world(pts[0]).distance(world(pts[1])))
-        .sum::<f32>();
-    ui.label(format!("Sheltered bench · {distance:.0} m from {}", approach.name));
-    if ui.link(format!("Go to {}", approach.name)).clicked() {
-        open_room(v, feed, r.parent, Some(52.));
-    }
-    for (i, patch) in d.resources.iter().enumerate().filter(|(_, patch)| patch.work == j) {
-        if let Some(stock) = f.resources.get(i) {
-            ui.label(format!("{}: {} kg available", patch.name, stock.source));
-        }
-    }
-}
-if let Some(owner) = d.specialty_proprietor(j)
-    && let Some((_, open)) = f.specialty_shops.iter().find(|&&(room, _)| room == j)
-{
-    ui.label(format!("Run by {}", d.people[owner].name));
-    ui.strong(if *open { "Open" } else { "Closed" });
-    match r.key.as_str() {
-        "bay-bakery" => {
-            if let Some((counter, service)) = d.objects.iter().enumerate().find(|(_, o)| o.room == j) {
-                ui.label(format!("{} portions ready", f.stock[counter]));
-                for &item in &service.resolved_meals {
-                    ui.label(&d.items[item].name);
-                }
-            }
-        }
-        "bay-market" => {
-            ui.label("Self-service till · 7 am to 7 pm");
-        }
-        "bay-forge" => {
-            ui.label("Sharpens worn kelp knives while the forge is staffed.");
-            if let Some(resource) = d.resources.iter().position(|r| r.key == "reclaimed-steel") {
-                let available = f.resources[resource].stored.saturating_sub(d.resources[resource].daily_use);
-                ui.label(format!("{available} kg of steel available for repairs"));
-            }
-        }
-        _ => {}
-    }
-}
-if let Some((room, count, status)) = f.meadow_hunt
-    && room == j
-{
-    ui.label(format!("{count} meadow hares · {status}"));
-}
-for &(site, visibility) in &f.wildlife {
-    if site.room == j {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{} · {}", site.fauna.display_name(), visibility.caption()));
-            if ui.link("View habitat").clicked() {
-                focus(v, crate::wildlife::center(site), 32.);
-            }
-        });
-    }
-}
-let moments = live_room_moments(d, f, j);
-ui.strong("Here now");
-if moments.is_empty() {
-    ui.weak("Nobody is settled here right now.");
-}
-for (i, verb, peer) in moments {
-    ui.horizontal_wrapped(|ui| {
-        if ui.link(&d.people[i].name).clicked() { select(v, feed, i); }
-        if let Some(other) = peer {
-            ui.label("and");
-            if ui.link(&d.people[other].name).clicked() { select(v, feed, other); }
-        }
-        let pose = &f.poses[i];
-        if let Some(role) = pose.clinic {
-            ui.label(role.caption());
-        } else if let Some(duty) = pose.duty.and_then(|duty| d.duties.get(duty)) {
-            ui.label("is working:");
-            ui.label(&duty.name);
-        } else if let Some(exercise) = pose.exercise {
-            ui.label(exercise.caption());
-        } else if pose.act == Act::Personal
-            && let Some(hobby) = pose.hobby.and_then(|hobby| d.hobby_list.get(hobby))
-        {
-            ui.label("is at leisure:");
-            ui.label(&hobby.name);
-        } else {
-            ui.label(verb);
-        }
-    });
-}
-ui.separator();
-let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Place::Room(j) && boat.user.is_none()).collect();
-if !moored.is_empty() {
-    ui.strong("Moored vessels");
-    for boat in moored {
-        object_history_link(ui, v, feed, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
-    }
 }
 coat_rail(ui, v, watch, feed, j);
 let objects = f.storied_objects.iter().filter(|thing| match thing.place {
@@ -4629,18 +4454,7 @@ if objects.peek().is_some() {
         }
     });
 }
-for p in d.active_residents().filter(|p| p.home == j) {
-    if p.is_tourist() {
-        ui.weak(format!("Inn guest: {}, visiting from the mainland", p.name));
-    } else {
-        ui.weak(format!("Home of {}", p.name));
-        // A host's door leads to the neighbours they have fed.
-        let guests = f.welcomes.iter().filter(|w| w.host == p.id && !w.supper_note.is_empty()).count();
-        if guests > 0 && ui.link(format!("Who {} has had to supper", p.name)).clicked() {
-            select(v, feed, p.id);
-        }
-    }
-}
+});
 return}
 let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
@@ -4713,7 +4527,6 @@ if ui.link(format!("Visit {}", d.rooms[f.poses[i].room].name)).clicked() {
 if let Some(line) = f.tourists.get(&i) {
     ui.colored_label(GOLD, line);
 }
-observer::island_life::inspector(ui, watch, feed, v, finder::Target::Resident(i));
 if let Some(outing) = crate::wildlife::outing(d, f, i) {
     ui.label(outing);
     if f.poses[i].hunt.is_some()
@@ -5053,22 +4866,9 @@ ui.collapsing("Needs", |ui| {
 if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.iter().filter(|&&k|k!=i).take(6).filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 {
-    // The island's history lives in the Chronicle window; link to this resident's part of it.
-    let moments = f.chronicle.of_person(i).len();
-    let label = match moments {
-        0 => format!("Chronicle: nothing about {} yet", p.name),
-        1 => format!("Chronicle: 1 moment with {}", p.name),
-        n => format!("Chronicle: {n} moments with {}", p.name),
-    };
-    if ui.link(label).on_hover_text("Open the island chronicle at this resident").clicked() {
-        watch.chronicle.open_person(i);
-    }
-    if ui.link("Search their history").clicked() {
-        watch.chronicle.open_search(&p.name);
-    }
     // Their own days, stretch by stretch, and the longer stories they are in.
     if ui
-        .link(format!("{}'s days, told", p.name))
+        .link(format!("{}'s diary", p.name))
         .on_hover_text("Where they went, what they chose and why, whom they met and what went wrong, day by day")
         .clicked()
     {
@@ -5077,7 +4877,7 @@ if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.
     let stories = f.tales.of_person(i).len();
     if stories > 0
         && ui
-            .link(format!("Stories: {stories} with {}", p.name))
+            .link(format!("Stories with {} ({stories})", p.name))
             .on_hover_text("Gifts, favours, feuds and the rest, told whole from the record")
             .clicked()
     {
@@ -5085,9 +4885,6 @@ if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.
     }
 }
 ui.collapsing("Memories",|ui|{for (_,note) in a.memories.iter().rev(){ui.label(note);}});
-if ui.link("People · Relationships and news").clicked() {
-    watch.chronicle.open_page(crate::chronicle::Page::Relationships(i));
-}
 ui.collapsing("Relationships", |ui| {
     for (&j, b) in &a.bonds {
         ui.horizontal_wrapped(|ui| {
