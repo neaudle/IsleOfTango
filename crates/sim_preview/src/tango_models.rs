@@ -408,6 +408,18 @@ fn tango_models_stone_chisel() {
 fn tango_models_open_comic() {
     let glb = read("props/open_comic.glb");
     assert_preview_loads("props/open_comic.glb");
+    // `activity.rs` loads `#Scene0`: the file must hold just the comic's own
+    // scene, with the spread as its single root, as the default.
+    let file = format!(
+        "{}/assets/models/tango/props/open_comic.glb",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let json = json_chunk(&std::fs::read(&file).unwrap()).unwrap();
+    let scenes = json["scenes"].as_array().expect("scenes");
+    assert_eq!(scenes.len(), 1, "{} scenes", scenes.len());
+    assert_eq!(scenes[0]["name"].as_str(), Some("open_comic"));
+    assert_eq!(scenes[0]["nodes"].as_array().map(Vec::len), Some(1));
+    assert_eq!(json["scene"].as_u64(), Some(0));
     assert!(
         glb.triangles > 0 && glb.triangles <= 400,
         "{} triangles",
