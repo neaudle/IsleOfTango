@@ -23,6 +23,7 @@ pub(crate) struct Stop {
     tilt: f32,
     selected: usize,
     room: Option<usize>,
+    fridge: Option<usize>,
     peek: Option<crate::finder::Target>,
     peek_ferry: Option<Crossing>,
     ferry: Option<Crossing>,
@@ -50,6 +51,7 @@ impl Stop {
             tilt: v.tilt,
             selected: v.selected,
             room: v.room,
+            fridge: v.fridge,
             peek: v.peek,
             peek_ferry: v.peek_ferry,
             ferry: v.ferry,
@@ -70,6 +72,7 @@ impl Stop {
     fn restore(self, v: &mut View, people: usize, rooms: usize, live: impl Fn(Crossing) -> bool) {
         let has_resident = self.selected < people;
         v.selected = if has_resident { self.selected } else { 0 };
+        v.fridge = self.fridge.filter(|&id| id < rooms);
         v.room = self.room.filter(|&id| id < rooms);
         v.peek = self.peek.filter(|target| match *target {
             crate::finder::Target::Resident(id) => id < people,
@@ -118,9 +121,10 @@ pub(crate) fn embody(
     let Some(at) = subject.anchor(feed) else {
         return false;
     };
-    let mut origin = Stop::read(v);
-    origin.panels = Some(watch.panel_context());
+    v.forward.clear();
+    let origin = snapshot(v, watch);
     watch.stop_tour(v);
+    v.fridge = None;
     v.embodiment = Some(Embodiment {
         subject,
         origin: Arc::new(origin),
@@ -145,6 +149,7 @@ pub(crate) fn leave(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
     let Some(embodiment) = v.embodiment.take() else {
         return false;
     };
+    v.forward.clear();
     v.navigation.retain(|stop| {
         stop.embodiment
             .as_ref()
@@ -220,6 +225,7 @@ pub(crate) fn go(
     );
     let auto = watch.auto;
     jump(v, watch, |v, watch| {
+        v.fridge = None;
         let watching = matches!(source, Source::WatchActivity);
         let mut headline = None;
         match source {
@@ -304,13 +310,11 @@ fn show(v: &mut View, feed: &Feed, watch: &mut Watch, target: Destination) {
 }
 
 pub(crate) fn jump(v: &mut View, watch: &mut Watch, apply: impl FnOnce(&mut View, &mut Watch)) {
-    let mut before = Stop::read(v);
-    before.panels = Some(watch.panel_context());
+    let before = snapshot(v, watch);
     apply(v, watch);
     relinquish_if_reframed(v, &before);
-    let mut after = Stop::read(v);
-    after.panels = Some(watch.panel_context());
-    if before != after {
+    if before != snapshot(v, watch) {
+        v.forward.clear();
         push(&mut v.navigation, before);
         watch.auto = false;
     }
@@ -321,11 +325,13 @@ pub(crate) fn change_camera(v: &mut View, apply: impl FnOnce(&mut View)) {
     apply(v);
     relinquish_if_reframed(v, &before);
     if before != Stop::read(v) {
+        v.forward.clear();
         push(&mut v.navigation, before);
     }
 }
 
 pub(crate) fn remember(v: &mut View) {
+    v.forward.clear();
     let stop = Stop::read(v);
     push(&mut v.navigation, stop);
 }
@@ -348,13 +354,46 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
             .and_then(|stop| stop.embodiment.as_ref())
             .is_some_and(|prior| Arc::ptr_eq(&prior.origin, &active.origin))
     {
-        return leave(v, feed, watch);
+        // Entry has a dedicated origin outside the bounded history. At
+        // this boundary there are no more stops within the visit to undo.
+        let origin = (*active.origin).clone();
+        let current = snapshot(v, watch);
+        push(&mut v.forward, current);
+        restore(origin, v, feed, watch);
+        return true;
     }
     let Some(stop) = v.navigation.pop_back() else {
         return false;
     };
+    let current = snapshot(v, watch);
+    push(&mut v.forward, current);
     restore(stop, v, feed, watch);
     true
+}
+
+fn snapshot(v: &View, watch: &Watch) -> Stop {
+    let mut stop = Stop::read(v);
+    stop.panels = Some(watch.panel_context());
+    stop
+}
+
+pub(crate) fn forward(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
+    while let Some(stop) = v.forward.pop_back() {
+        if let Some(active) = &stop.embodiment
+            && active.subject.anchor(feed).is_none()
+        {
+            continue;
+        }
+        // Re-entering a visit already carries its origin. Pushing it
+        // again would leave a duplicate stop after exiting the visit.
+        if stop.embodiment.is_none() || v.embodiment.is_some() {
+            let current = snapshot(v, watch);
+            push(&mut v.navigation, current);
+        }
+        restore(stop, v, feed, watch);
+        return true;
+    }
+    false
 }
 
 fn restore(mut stop: Stop, v: &mut View, feed: &Feed, watch: &mut Watch) {
@@ -380,5 +419,97 @@ fn restore(mut stop: Stop, v: &mut View, feed: &Feed, watch: &mut Watch) {
             .and_then(crate::finder::Target::resident)
             .unwrap_or(v.selected);
         let _ = feed.input.try_send(Cmd::Select(id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene() -> (View, Feed, Watch) {
+        let sim = sim_core::Sim::reach_power_scene(1, false);
+        let feed = Feed::from_sim(1, sim, sim_core::power::SCENE_MINUTE);
+        (View::default(), feed, Watch::default())
+    }
+
+    #[test]
+    fn retrace_shelves_inspector_and_chronicle() {
+        let (mut v, feed, mut watch) = scene();
+        let room = feed
+            .view
+            .cold_stores
+            .iter()
+            .position(Option::is_some)
+            .unwrap();
+        change_camera(&mut v, |v| v.fridge = Some(room));
+        let shelves = snapshot(&v, &watch);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Inspect(Target::Resident(0)),
+            Source::Scene,
+        );
+        assert_eq!(v.fridge, None);
+        let inspector = snapshot(&v, &watch);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::ChronicleSearch("fish".into()),
+            Source::Scene,
+        );
+        let search = snapshot(&v, &watch);
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), inspector);
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), shelves);
+        assert!(forward(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), inspector);
+        assert!(forward(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), search);
+        assert!(!forward(&mut v, &feed, &mut watch));
+    }
+
+    #[test]
+    fn only_a_new_jump_discards_the_return_route() {
+        let (mut v, feed, mut watch) = scene();
+        for _ in 0..LIMIT + 3 {
+            change_camera(&mut v, |v| v.yaw += 0.1);
+        }
+        assert_eq!(v.navigation.len(), LIMIT);
+        assert!(back(&mut v, &feed, &mut watch));
+        jump(&mut v, &mut watch, |_, _| {});
+        assert!(forward(&mut v, &feed, &mut watch));
+        assert!(back(&mut v, &feed, &mut watch));
+        jump(&mut v, &mut watch, |v, _| v.atlas = !v.atlas);
+        assert!(!forward(&mut v, &feed, &mut watch));
+        assert!(back(&mut v, &feed, &mut watch));
+        change_camera(&mut v, |v| v.zoom += 1.);
+        assert!(!forward(&mut v, &feed, &mut watch));
+    }
+
+    #[test]
+    fn revisiting_a_spirit_keeps_one_origin() {
+        let (mut v, feed, mut watch) = scene();
+        let origin = snapshot(&v, &watch);
+        assert!(embody(
+            &mut v,
+            &feed,
+            &mut watch,
+            crate::spirit::Subject::Generator
+        ));
+        let visit = snapshot(&v, &watch);
+        change_camera(&mut v, |v| v.inspect = false);
+        assert!(back(&mut v, &feed, &mut watch));
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), origin);
+        assert!(forward(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), visit);
+        assert!(forward(&mut v, &feed, &mut watch));
+        assert!(!v.inspect);
+        assert!(leave(&mut v, &feed, &mut watch));
+        assert_eq!(snapshot(&v, &watch), origin);
+        assert!(!back(&mut v, &feed, &mut watch));
     }
 }

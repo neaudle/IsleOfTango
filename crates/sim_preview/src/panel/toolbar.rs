@@ -1,6 +1,6 @@
 //! The top bar, grouped by what the observer wants to do.
 //!
-//! The first row always carries the layout switch, Back and the clock with
+//! The first row always carries the layout switch, Back, Forward and the clock with
 //! pause and speed, so they stay on screen however narrow the window is: the
 //! row wraps, it never hides them. The second row groups the rest by intent:
 //! Find (get somewhere), Watch (live and recent activity) and Inspect (a
@@ -119,7 +119,7 @@ pub(super) fn watch_bar(
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
         layout_switch(ui, v);
-        back_view_button(ui, v, feed, watch);
+        view_history_buttons(ui, v, feed, watch);
         ui.separator();
         ui.strong(calendar(f.minute));
         play_stories(ui, v, feed, watch);
@@ -190,7 +190,7 @@ pub(super) fn inspect_bar(
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
         layout_switch(ui, v);
-        back_view_button(ui, v, feed, watch);
+        view_history_buttons(ui, v, feed, watch);
         ui.separator();
         ui.strong(calendar(f.minute));
         ui.label(format!(

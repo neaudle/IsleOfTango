@@ -92,6 +92,7 @@ pub const COMMANDS: &[&str] = &[
     "follow",
     "unfollow",
     "back",
+    "forward",
     "camera",
     "free-camera",
     "stage-frame",
@@ -262,6 +263,7 @@ pub enum Command {
     },
     Unfollow,
     Back,
+    Forward,
     Camera {
         #[serde(default)]
         aim: Option<[f32; 2]>,
@@ -658,6 +660,7 @@ fn name(command: &Command) -> &'static str {
         Command::Follow { .. } => "follow",
         Command::Unfollow => "unfollow",
         Command::Back => "back",
+        Command::Forward => "forward",
         Command::Camera { .. } => "camera",
         Command::FreeCamera { .. } => "free-camera",
         Command::StageFrame { .. } => "stage-frame",
@@ -1302,6 +1305,12 @@ fn run(
             v.ferry = None;
             v.room = None;
             v.follow = false;
+            Ok(Value::Null)
+        }
+        Command::Forward => {
+            if !navigation::forward(v, feed, watch) {
+                return Err("there is no later view".into());
+            }
             Ok(Value::Null)
         }
         Command::Back => {

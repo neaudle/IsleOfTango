@@ -62,6 +62,7 @@ Controls:
   Space         start or pause the island
   Right arrow   step one minute while paused
   Backspace     return to the previous camera view
+  Shift+Backspace  go forward after Back
   Ctrl/⌘+F      find a resident or place
   W A S D       pan the camera; middle mouse drag also pans
   Q / E         turn the camera

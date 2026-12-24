@@ -116,6 +116,7 @@ struct View {
     peek_ferry: Option<ferry::Crossing>,
     embodiment: Option<navigation::Embodiment>,
     navigation: std::collections::VecDeque<navigation::Stop>,
+    forward: std::collections::VecDeque<navigation::Stop>,
     story_room: Option<usize>,
     story_order: Option<u64>,
     /// The harbor account whose story the Log is following, by report event ID.
@@ -170,6 +171,7 @@ impl Default for View {
             peek_ferry: None,
             embodiment: None,
             navigation: Default::default(),
+            forward: Default::default(),
             story_room: None,
             story_order: None,
             story_report: None,
@@ -3524,6 +3526,11 @@ fn control(
         watch.auto = false;
         v.story_room = None;
     }
+    let step_history = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        navigation::forward
+    } else {
+        navigation::back
+    };
     let was_embodied = v.embodiment.is_some();
     if let Some(active) = &v.embodiment {
         let plain = !keys.any_pressed([
@@ -3538,7 +3545,7 @@ fn control(
         {
             navigation::leave(&mut v, &feed, &mut watch);
         } else if shortcuts && keys.just_pressed(KeyCode::Backspace) {
-            navigation::back(&mut v, &feed, &mut watch);
+            step_history(&mut v, &feed, &mut watch);
         }
     }
     // The player's free camera: C or the toolbar button switches to it and
@@ -3611,7 +3618,7 @@ fn control(
             panel::toggle_overview(&mut v, &feed, &mut watch);
         }
         if !was_embodied && keys.just_pressed(Backspace) {
-            navigation::back(&mut v, &feed, &mut watch);
+            step_history(&mut v, &feed, &mut watch);
         }
         if !was_embodied && keys.just_pressed(Escape) {
             watch.stop_tour(&mut v);

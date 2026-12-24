@@ -113,7 +113,7 @@ pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut o
                 }
             }
         });
-    if !open || jump.is_some() {
+    if !open {
         v.fridge = None;
     }
     if let Some(target) = jump {

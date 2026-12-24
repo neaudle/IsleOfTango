@@ -61,6 +61,7 @@ enum Action {
     WatchNow,
     Inspect,
     Back,
+    Forward,
     FreeCamera,
     Move {
         direction: Direction,
@@ -142,6 +143,7 @@ impl Action {
                 settle(0.2),
                 still(),
             ],
+            Self::Forward => vec![Command::Forward, settle(0.2), still()],
             Self::Back => vec![Command::Back, settle(0.2), still()],
             Self::FreeCamera => vec![Command::PlayerCamera { on: !flying }, settle(0.2), still()],
             Self::Move { direction } => {

@@ -1296,6 +1296,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Escape", "Stop following and close the inspector"),
     ("M", "Open the island overview or Return"),
     ("Backspace", "Return to the previous view or panel"),
+    ("Shift+Backspace", "Go forward after returning to a previous view"),
     ("Ctrl/⌘+F", "Find a resident or place"),
     ("WASD", "Pan the camera"),
     ("Middle-drag", "Pan the camera with the mouse"),
@@ -1542,7 +1543,7 @@ fn rate_text(n: u32) -> String {
     }
 }
 
-fn back_view_button(
+fn view_history_buttons(
     ui: &mut egui::Ui,
     v: &mut View,
     feed: &Feed,
@@ -1551,12 +1552,19 @@ fn back_view_button(
     if ui
         .add_enabled(
             v.embodiment.is_some() || !v.navigation.is_empty(),
-            egui::Button::new("Back view"),
+            egui::Button::new("Back"),
         )
         .on_hover_text("Previous view or panel (Backspace)")
         .clicked()
     {
         crate::navigation::back(v, feed, watch);
+    }
+    if ui
+        .add_enabled(!v.forward.is_empty(), egui::Button::new("Forward"))
+        .on_hover_text("Next view or panel (Shift+Backspace)")
+        .clicked()
+    {
+        crate::navigation::forward(v, feed, watch);
     }
 }
 
@@ -2848,7 +2856,7 @@ pub fn panel(
     }
     if hit.is_none() && let Some((at, room)) = cabinet {
         if click.is_some() {
-            v.fridge = Some(room);
+            navigation::change_camera(v, |v| v.fridge = Some(room));
             return Ok(());
         }
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -3780,7 +3788,7 @@ if let Some(stock) = &f.cold_stores[j] {
     let temperature = if cold { "cold" } else { "warm" };
     let name = if cafe { "Cold store" } else { "Fridge" };
     if ui.link(format!("{name} · {temperature} · {supply}")).on_hover_text("Inspect cooling and contents").clicked() {
-        v.fridge = Some(j);
+        navigation::change_camera(v, |v| v.fridge = Some(j));
     }
     for line in &stock.stock {
         ui.label(line);
