@@ -2,7 +2,6 @@ mod cold_store;
 pub(crate) mod join;
 mod ecosystem;
 mod map_labels;
-pub(crate) mod observations;
 mod place;
 mod reading;
 mod run_until;
@@ -453,10 +452,8 @@ fn plate_section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
     ui.separator();
 }
 
-/// The small circle around a resident who asks neighbours round: the last
-/// few suppers they shared and whether the guest came back to her door, and
-/// from the guest's side, who fed them. Every line is the island's own record
-/// of that supper or visit; nobody with no supper on record gets a section.
+/// The last suppers a resident hosted and whether each guest came back, and
+/// from the guest's side, who fed them.
 fn kitchen_circle(
     ui: &mut egui::Ui,
     v: &mut View,
@@ -537,11 +534,8 @@ fn kitchen_circle(
     }
 }
 
-/// A resident's own history with the sailcloth neckerchief: what is true
-/// now, the wearer they first saw it on, why they passed on it or folded it
-/// away, who took it up after seeing it on them, and where on the island it
-/// is still worn. Every line is the island's record; someone who never met a
-/// wearer and never wore one gets no section.
+/// A resident's history with the sailcloth neckerchief: where they saw it,
+/// whether they wear it, and who took it up after them.
 fn trend_section(
     ui: &mut egui::Ui,
     v: &mut View,
@@ -1426,11 +1420,9 @@ pub(crate) fn calendar(minute: u64) -> String {
         }
     }
 }
-/// Every keyboard and mouse control in the preview, as (key, meaning) pairs.
-/// The "?" tooltip in the top bar is built from this, and the README's
-/// "Take the island for a spin" section lists the same rows. Keys are read in
-/// `control`, `capture` (main.rs) and `cc0::apply`. Typing in a text box
-/// turns the keyboard controls off.
+/// Every keyboard and mouse control, as (key, meaning) pairs: View > Controls
+/// shows them and the README lists the same rows. Keys are read in `control`,
+/// `capture` (main.rs) and `cc0::apply`.
 pub const SHORTCUTS: &[(&str, &str)] = &[
     ("T", "Pause or resume the island"),
     (
@@ -2426,58 +2418,9 @@ pub fn panel(
         if project(p).is_none() {
             continue;
         }
-        // Selected, or under the pointer: the player asked about this place.
-        let asked = v.room == Some(j) || pointed_room == Some(j);
-        if v.span < 180.
-            && v.room == Some(j)
-            && f.cold_stores[j].is_some()
-            && let Some(at) = project(crate::power::fridge(&feed, j) + Vec3::Y * 4.)
-        {
-            let cafe = r.key == sim_core::power::CAFE;
-            let (supply, cold) = f.reach_power.cold_store(cafe);
-            if cafe || supply == "unpowered" {
-                let status = match (supply, cold) {
-                    ("unpowered", true) => "holding cold",
-                    ("unpowered", false) => "warm",
-                    ("priority generator circuit", true) => "on backup",
-                    (_, true) => "cold",
-                    (_, false) => "cooling",
-                };
-                let appliance = if cafe { "Cold store" } else { "Fridge" };
-                label(
-                    &painter,
-                    at,
-                    &format!("{appliance} · {status}"),
-                    if supply == "unpowered" { GOLD } else { MINT },
-                );
-            }
-        }
-        if v.span < 300.
-            && v.room == Some(j)
-            && let Some(state) = crate::power::room_state(&feed, j, feeder_repair.is_some())
-            && let Some(at) = project(p + Vec3::Y * 12.)
-        {
-            let status = crate::power::room_label(&feed, j, state);
-            label(
-                &painter,
-                at,
-                &format!("{} · {status}", r.name),
-                if state.interrupted() { GOLD } else { MINT },
-            );
-            if let Some((i, duty)) = f.poses.iter().enumerate().find_map(|(i, a)| {
-                (a.room == j && a.act == sim_core::Act::Work)
-                    .then_some(a.duty)
-                    .flatten()
-                    .map(|k| (i, &d.duties[k]))
-            }) {
-                label(
-                    &painter,
-                    at + egui::vec2(0., 17.),
-                    &format!("{} · {}", d.people[i].name, duty.name),
-                    C::WHITE,
-                );
-            }
-        }
+        // Only a selected place shows its routine status; passing the pointer
+        // over the island must not raise labels.
+        let asked = v.room == Some(j);
         let corners = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
             .into_iter()
             .filter_map(|(x, z)| {
@@ -2487,10 +2430,8 @@ pub fn panel(
                 )
             })
             .collect::<Vec<_>>();
-        if corners.len() == 4 {
-            if v.room == Some(j) {
-                painter.add(egui::Shape::convex_polygon(corners, C::TRANSPARENT, (1.5, GOLD)));
-            }
+        if corners.len() == 4 && v.room == Some(j) {
+            painter.add(egui::Shape::convex_polygon(corners, C::TRANSPARENT, (1.5, GOLD)));
         }
         if r.key == "kitt-ferry"
             && v.span <= 220.
@@ -2552,10 +2493,7 @@ pub fn panel(
         }
         if let Some(wash) = f.wash_house.filter(|w| w.room == j)
             && (v.span <= 220. || (wash.outflow_closed && v.span <= 420.))
-            && (asked
-                || wash.outflow_closed
-                || wash.stoking.is_some()
-                || wash.water.is_some_and(|w| w.needs_water || w.carrying || w.fetching))
+            && (asked || wash.outflow_closed || wash.water.is_some_and(|w| w.needs_water))
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
             let name = |id: usize| d.people[id].name.as_str();
@@ -3348,9 +3286,6 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
                 } else if ui.button("Follow").clicked() {
                     finder::apply(v, feed, watch, subject.0, finder::Action::Follow);
                 }
-                if ui.button("Locate").clicked() {
-                    finder::apply(v, feed, watch, subject.0, finder::Action::Locate);
-                }
                 watch_toggle(ui, watch, subject.0);
                 if let Some((s, _)) = feed.fleet.passenger(i) && ui.button("Inspect ferry").clicked() {
                     follow_ferry(v, feed, s);
@@ -3389,7 +3324,7 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
             return;
         }
         let a = &f.focus.1;
-        if let Some(reason) = why::decision_reason(d, i, a).or_else(|| why::caption(d, i, a)) {
+        if let Some(reason) = why::decision_reason(d, i, a) {
             ui.label(reason);
         }
         if a.end > a.start && a.end > f.minute {
@@ -3438,7 +3373,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
         return;
     }
-    observations::resident(ui, feed, i);
     plate_section(ui, feed, i);
     kitchen_circle(ui, v, feed, watch, i);
     trend_section(ui, v, feed, watch, i);
@@ -3530,10 +3464,8 @@ fn event_time(minute: u64, now: u64) -> String {
     )
 }
 
-/// An open ferry's status in words. In clear weather, or with no authored fog
-/// delay, it is plain "open": the light changes nothing then. In fog it names
-/// what a crossing starting now loses and whether Storm Cape Light's stocked
-/// lamp is halving it, from the sim's own crossing rule.
+/// An open ferry's status in words: plain "open", or in fog what a crossing
+/// starting now loses and whether Storm Cape Light's lamp is halving it.
 fn ferry_fog_status(d: &sim_core::Content, f: &bridge::Frame, ferry: usize) -> String {
     let Some(&(_, applied, unlit)) = f.ferry_fog.iter().find(|row| row.0 == ferry) else {
         return "open".to_owned();

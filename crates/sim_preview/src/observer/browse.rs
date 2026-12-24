@@ -1,8 +1,5 @@
-//! A small browsing pattern for observer windows that page through bounded
-//! data: a trail of pages with Back, Home, crumbs to each ancestor and
-//! Previous / Next between siblings. The page type is the window's own, so a
-//! later window (a resident's life, a place's history, a story) can reuse it
-//! by naming its pages and saying how they nest.
+//! Paging for the Chronicle: a trail of pages with Back, crumbs to each
+//! ancestor and Previous / Next between siblings.
 use bevy_egui::egui;
 
 /// How a window's pages fit together.

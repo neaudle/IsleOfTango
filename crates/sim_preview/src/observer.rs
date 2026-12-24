@@ -1,7 +1,5 @@
-//! Observer aids that read the kernel's published frame and never write to it:
-//! a village news feed of notable events, a census of what everyone is doing
-//! now, bookmarks for residents and rooms, and an auto-camera that goes to
-//! whatever is most worth watching. Only the camera and selection change.
+//! Observer aids that read the published frame and never write to it: the
+//! News feed, pinned residents and places, and the story tour's auto-camera.
 use crate::{
     View,
     bridge::*,
@@ -20,7 +18,6 @@ pub(crate) mod power_story;
 mod road_story;
 mod salt_story;
 mod shot;
-mod thread;
 mod travel_story;
 pub(crate) mod watch_now;
 pub(crate) mod watchlist;
@@ -35,10 +32,6 @@ pub struct Watch {
     pub auto: bool,
     pub pip: bool,
     manual_until: f64,
-    news_filter: Option<news::Section>,
-    story_thread: Option<thread::StoryThread>,
-    show_thread_top: bool,
-    thread_seen: u64,
     director: director::Director,
     last_headline: Option<(u64, String)>,
     /// The headline the viewer last chose to see, and from which side, so the
@@ -176,7 +169,6 @@ impl Watch {
             || view.atlas
             || view.finder.open
             || view.keyboard
-            || (self.news && self.story_thread.is_some())
             || self.chronicle.open;
         if !self.auto || blocked || now < self.manual_until {
             self.director = director::Director::default();
@@ -409,7 +401,6 @@ impl PartialEq for Shown {
 pub(crate) struct PanelContext {
     news: bool,
     list_open: bool,
-    news_filter: Option<news::Section>,
     shown: Option<std::sync::Arc<Shown>>,
     chronicle_open: bool,
     chronicle_trail: browse::Trail<crate::chronicle::Page>,
@@ -422,7 +413,6 @@ impl Watch {
         PanelContext {
             news: self.news,
             list_open: self.list_open,
-            news_filter: self.news_filter,
             shown: self.shown.clone(),
             chronicle_open: self.chronicle.open,
             chronicle_trail: self.chronicle.trail.clone(),
@@ -434,7 +424,6 @@ impl Watch {
     pub(crate) fn restore_panels(&mut self, context: PanelContext) {
         self.news = context.news;
         self.list_open = context.list_open;
-        self.news_filter = context.news_filter;
         self.shown = context.shown;
         self.chronicle.open = context.chronicle_open;
         self.chronicle.trail = context.chronicle_trail;
@@ -643,35 +632,21 @@ fn angle_buttons(
     ui.horizontal_wrapped(|ui| {
         match a.then {
             Some(room) => {
-                let destination = matches!(e.payload, Payload::Decision(_));
-                let label = if destination { "Destination" } else { "Then" };
-                let button = ui.add(egui::Button::new(format!("{label} · {}", d.rooms[room].name)).small().wrap());
-                let button = if destination {
-                    button.on_hover_text("Go to the destination of this trip.")
-                } else {
-                    button.on_hover_text(format!(
-                        "Go to where this was recorded ({}). The place is shown as it is now; nothing is replayed.",
-                        story_time(e.time, frame.minute)
-                    ))
-                };
-                if button.clicked() {
+                if ui
+                    .add(egui::Button::new(format!("Go to {}", d.rooms[room].name)).small().wrap())
+                    .on_hover_text("The place as it is now; nothing is replayed.")
+                    .clicked()
+                {
                     picked = Some(Angle::Then(room));
                 }
             }
-            None => {
-                ui.add_enabled(false, egui::Button::new("Place not recorded").small());
-            }
+            None => {}
         }
         match a.now {
             Some(who) => {
                 let name = &d.people[who].name;
-                let label = if a.live {
-                    format!("Live · follow {name}")
-                } else {
-                    format!("Now · follow {name}")
-                };
                 if ui
-                    .add(egui::Button::new(label).small().wrap())
+                    .add(egui::Button::new(format!("Follow {name}")).small().wrap())
                     .on_hover_text(format!("{name} {}", news::doing(d, frame, who)))
                     .clicked()
                 {
@@ -679,7 +654,7 @@ fn angle_buttons(
                 }
                 if let Some(other) = a.other
                     && ui
-                        .add(egui::Button::new(format!("or {}", d.people[other].name)).small().wrap())
+                        .add(egui::Button::new(format!("Follow {}", d.people[other].name)).small().wrap())
                         .on_hover_text(format!(
                             "{} {}",
                             d.people[other].name,
@@ -690,9 +665,7 @@ fn angle_buttons(
                     picked = Some(Angle::Now(other));
                 }
             }
-            None => {
-                ui.add_enabled(false, egui::Button::new("No one from this story to follow").small());
-            }
+            None => {}
         }
     });
     picked
@@ -800,13 +773,6 @@ pub fn ui(
 
 pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Watch) {
     let (d, f) = (&feed.data, &feed.view);
-    if watch.thread_seen != f.total {
-        watch.thread_seen = f.total;
-        if let Some(story) = &mut watch.story_thread {
-            story.update(f.events.iter().chain(&f.lost_story_events));
-        }
-    }
-
     // Forget the choice once the viewer moves the camera elsewhere.
     if watch.shown.as_ref().is_some_and(|shown| !shown.holds(v)) {
         watch.shown = None;
@@ -824,20 +790,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
     }
     use news::Section;
-    let views = [
-        (None, "All"),
-        (Some(Section::Highlights), "Top stories"),
-        (Some(Section::Arrivals), "Arrivals"),
-        (Some(Section::Local), "Around town"),
-    ];
-    ui.horizontal_wrapped(|ui| {
-        for (filter, name) in views {
-            ui.selectable_value(&mut watch.news_filter, filter, name);
-        }
-    });
-    if std::mem::take(&mut watch.show_thread_top) {
-        ui.scroll_to_cursor(Some(egui::Align::TOP));
-    }
     if let Some(event) = f
         .lost_story_events
         .iter()
@@ -852,53 +804,8 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             Source::Scene,
         );
     }
-    if let Some(story) = &watch.story_thread {
-        let mut destination = None;
-        let close = ui
-            .horizontal(|ui| {
-                ui.strong("Story thread");
-                ui.small_button("Close thread").clicked()
-            })
-            .inner;
-        ui.weak("Recorded events only. Follow a person or revisit where it happened.");
-        for e in story.steps() {
-            let j = news::place(e);
-            ui.label(format!(
-                "Day {} · {} · {}",
-                e.time / 1440 + 1,
-                clock(e.time),
-                thread::phase(e)
-            ));
-            ui.label(thread::sentence(d, e, &f.vessels));
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .link(format!("Follow {}", d.people[e.actor].name))
-                    .clicked()
-                {
-                    destination = Some(Destination::Follow(e.actor, None));
-                }
-                if let Some(peer) = e.peer.filter(|&p| p != e.actor)
-                    && ui.link(format!("Follow {}", d.people[peer].name)).clicked()
-                {
-                    destination = Some(Destination::Follow(peer, None));
-                }
-                if ui.link(format!("Go to {}", d.rooms[j].name)).clicked() {
-                    destination = Some(Destination::Room(j, 40.));
-                }
-            });
-            ui.add_space(4.);
-        }
-        if let Some(destination) = destination {
-            navigation::go(v, feed, watch, destination, Source::Scene);
-        }
-        if close {
-            watch.story_thread = None;
-        }
-        ui.separator();
-    }
     // What residents have said they will do: something to go and watch.
-    if matches!(watch.news_filter, None | Some(Section::Highlights)) && !f.plans.soon.is_empty()
-    {
+    if !f.plans.soon.is_empty() {
         ui.label(
             egui::RichText::new("Coming up")
                 .strong()
@@ -928,21 +835,17 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         }
         ui.separator();
     }
-    let mut incident_shown = false;
-    if matches!(watch.news_filter, None | Some(Section::Highlights)) {
-        incident_shown |= road_story::show(ui, feed, v, watch);
-        incident_shown |= power_story::show(ui, feed, v, watch);
-        if let Some(miss) = &f.missed_freight {
-            salt_story::show(ui, feed, v, watch, miss);
-            ui.separator();
-            incident_shown = true;
-        }
+    let mut incident_shown = road_story::show(ui, feed, v, watch);
+    incident_shown |= power_story::show(ui, feed, v, watch);
+    if let Some(miss) = &f.missed_freight {
+        salt_story::show(ui, feed, v, watch, miss);
+        ui.separator();
+        incident_shown = true;
     }
     let mut previous = None;
     // Rows the outage card already tells, under its own steps.
-    let power = power_story::read(feed)
-        .filter(|_| matches!(watch.news_filter, None | Some(Section::Highlights)));
-    let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
+    let power = power_story::read(feed);
+    let mut stories: Vec<_> = news::filter_stories(&f.events, None, |event| {
         preview_story::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
             || power.as_ref().is_some_and(|p| p.owns(event))
             || (incident_shown && f.road_beats.owns(event))
@@ -957,13 +860,11 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             if previous.is_some() {
                 ui.separator();
             }
-            if watch.news_filter.is_none() {
-                ui.strong(match section {
-                    Section::Highlights => "Top stories",
-                    Section::Arrivals => "Recent arrivals",
-                    Section::Local => "Around town",
-                });
-            }
+            ui.strong(match section {
+                Section::Highlights => "Top stories",
+                Section::Arrivals => "Recent arrivals",
+                Section::Local => "Around town",
+            });
             previous = Some(section);
         }
         let place = news::place(e);
@@ -974,25 +875,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             category: story.category,
             opening: story.opening,
         });
-        let mut residents = d
-            .people
-            .iter()
-            .enumerate()
-            .filter(|(_, person)| {
-                headline
-                    .match_indices(person.name.as_str())
-                    .any(|(start, name)| {
-                        !headline[..start]
-                            .chars()
-                            .next_back()
-                            .is_some_and(char::is_alphanumeric)
-                            && !headline[start + name.len()..]
-                                .chars()
-                                .next()
-                                .is_some_and(char::is_alphanumeric)
-                    })
-            })
-            .peekable();
         let mut text = if section == Section::Arrivals {
             egui::RichText::new(format!("{}   {headline}", story_time(e.time, f.minute)))
         } else {
@@ -1017,32 +899,6 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                 Destination::Chronicle(destination),
                 Source::Scene,
             );
-        }
-        if residents.peek().is_some() {
-            ui.horizontal_wrapped(|ui| {
-                for (who, person) in residents {
-                    if ui
-                        .link(&person.name)
-                        .on_hover_text(format!(
-                            "Read their day at {}",
-                            crate::chronicle::clock(e.time)
-                        ))
-                        .clicked()
-                    {
-                        navigation::go(
-                            v,
-                            feed,
-                            watch,
-                            Destination::Chronicle(Page::LifeAt {
-                                who,
-                                time: e.time,
-                                event: e.id,
-                            }),
-                            Source::Scene,
-                        );
-                    }
-                }
-            });
         }
         if section == Section::Highlights {
             news::show_words(ui, d, &e.said);
@@ -1070,117 +926,9 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
                 show_news_story(v, feed, watch, linked, angle);
             }
         }
-        if e.system == "potluck"
-            && matches!(
-                e.kind.as_str(),
-                "returned favor"
-                    | "cleared yard"
-                    | "called on"
-                    | "asked to co-host"
-                    | "counter short"
-            )
-            && ui.small_button("How the supper came about").clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
-                Source::Scene,
-            );
-        }
-        if let Some(rescue) = news::thanked_rescue(&f.events, e)
-            && ui
-                .small_button("The rescue")
-                .on_hover_text(rescue.detail.as_str())
-                .clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(rescue.id)),
-                Source::Scene,
-            );
-        }
-        if let Some(cup) = news::thanks_returned(&f.events, e)
-            && ui
-                .small_button("The bonfire that thanked them")
-                .on_hover_text(cup.detail.as_str())
-                .clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(cup.id)),
-                Source::Scene,
-            );
-        }
-        if let Some(origin) = news::trend_origin(&f.events, e)
-            && ui
-                .small_button(if e.kind == "folded" {
-                    "When they took it up"
-                } else {
-                    "Where they saw it"
-                })
-                .on_hover_text(origin.detail.as_str())
-                .clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(origin.id)),
-                Source::Scene,
-            );
-        }
-        if let Some(supper) = news::welcome_supper(&f.events, e)
-            && ui
-                .small_button("The supper they shared")
-                .on_hover_text(supper.detail.as_str())
-                .clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(supper.id)),
-                Source::Scene,
-            );
-        }
-        if let Some(plate) = news::shared_plate(&f.events, e)
-            && ui
-                .small_button("The favourite they shared")
-                .on_hover_text(plate.detail.as_str())
-                .clicked()
-        {
-            navigation::go(
-                v,
-                feed,
-                watch,
-                Destination::Chronicle(crate::chronicle::Page::Event(plate.id)),
-                Source::Scene,
-            );
-        }
-        if thread::can_open(e)
-            && ui
-                .small_button("Read the thread")
-                .on_hover_text("Pin the events behind this story")
-                .clicked()
-        {
-            let mut story = thread::StoryThread::new(e);
-            story.update(f.events.iter().chain(&f.lost_story_events));
-            watch.story_thread = Some(story);
-            watch.show_thread_top = true;
-        }
         ui.add_space(3.);
     }
     if previous.is_none() && !incident_shown {
-        ui.weak(if watch.news_filter.is_some() {
-            "No recent stories here."
-        } else {
-            "All quiet for now."
-        });
+        ui.weak("All quiet for now.");
     }
 }

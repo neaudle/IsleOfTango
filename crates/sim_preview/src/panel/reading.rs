@@ -1,6 +1,4 @@
 use super::*;
-use crate::bridge::Frame;
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
@@ -39,18 +37,9 @@ impl Tab {
     }
 }
 
-struct Edition {
-    frame: Arc<Frame>,
-    content: Arc<sim_core::Content>,
-    subject: Option<finder::Target>,
-    page: Option<crate::chronicle::Page>,
-}
-
 #[derive(Default)]
 pub(crate) struct Dock {
     active: Option<Tab>,
-    editions: std::collections::HashMap<Tab, Edition>,
-    live: bool,
 }
 
 impl Dock {
@@ -140,87 +129,13 @@ impl Dock {
                     return;
                 }
 
-                let can_hold =
-                    matches!(tab, Tab::Chronicle | Tab::News | Tab::Inspector)
-                        && !(tab == Tab::Inspector
-                            && (v.ferry.is_some() || v.peek_ferry.is_some()));
-                let subject = (tab == Tab::Inspector).then(|| {
-                    v.peek
-                        .or_else(|| v.room.map(finder::Target::Place))
-                        .unwrap_or(finder::Target::Resident(v.selected))
-                });
-                let waiting_for_life = |edition: &Edition| {
-                    tab == Tab::Chronicle
-                        && matches!(watch.chronicle.page(), crate::chronicle::Page::Life { who, .. } | crate::chronicle::Page::LifeAt { who, .. }
-                            if edition.frame.tales.life.as_ref().map(|life| life.who) != Some(who)
-                                && feed.view.tales.life.as_ref().map(|life| life.who) == Some(who))
-                };
-                if can_hold && (feed.view.speed == u32::MAX || self.live) {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.weak(format!(
-                            "Island now · {}",
-                            crate::chronicle::clock(feed.view.minute)
-                        ));
-                        if feed.view.speed != 1 && ui.small_button("Watch at 1×").clicked() {
-                            let _ = feed.input.try_send(Cmd::Rate(1));
-                        }
-                        ui.checkbox(&mut self.live, "Live reading");
-                    });
-                }
-
-                let hold = can_hold && feed.view.speed == u32::MAX && !self.live;
-                let current = (feed.data.clone(), feed.view.clone());
                 let mut follow = None;
-                if hold {
-                    let refresh = self.editions.get(&tab).is_none_or(|edition| {
-                        edition.subject != subject
-                            || edition.content.people.len() != feed.data.people.len()
-                            || edition.content.rooms.len() != feed.data.rooms.len()
-                            || (entering
-                                && tab == Tab::Chronicle
-                                && edition.page != Some(watch.chronicle.page()))
-                            || edition.frame.minute > feed.view.minute
-                            || waiting_for_life(edition)
-                    });
-                    if refresh {
-                        self.editions.insert(
-                            tab,
-                            Edition {
-                                frame: feed.view.clone(),
-                                content: feed.data.clone(),
-                                subject,
-                                page: (tab == Tab::Chronicle).then(|| watch.chronicle.page()),
-                            },
-                        );
-                    }
-                    let edition = self.editions.get_mut(&tab).unwrap();
-                    let unread = feed.view.total.saturating_sub(edition.frame.total);
-                    ui.weak(format!(
-                        "Reading · {}",
-                        crate::chronicle::clock(edition.frame.minute)
-                    ));
-                    if ui
-                        .small_button(format!("Show latest · {unread} new events"))
-                        .clicked()
-                    {
-                        edition.frame = feed.view.clone();
-                        edition.content = feed.data.clone();
-                    }
-                    std::mem::swap(&mut feed.view, &mut edition.frame);
-                    std::mem::swap(&mut feed.data, &mut edition.content);
-                } else {
-                    self.editions.remove(&tab);
-                }
-
                 ui.separator();
                 ui.push_id(tab, |ui| match tab {
                     Tab::Fridge => cold_store::show(ui, v, feed, watch),
                     Tab::Find => finder::show(ui, v, feed, watch, falls),
                     Tab::Join => join::read(ui, v, feed, watch),
-                    Tab::Chronicle => {
-                        let live = observer::chronicle::Live(&current.0, &current.1);
-                        follow = watch.chronicle.read(ui, feed, v, &live);
-                    }
+                    Tab::Chronicle => follow = watch.chronicle.read(ui, feed, v),
                     Tab::Inspector => inspect(ui, v, feed, watch),
                     Tab::News | Tab::Watchlist => {
                         egui::ScrollArea::vertical().show(ui, |ui| match tab {
@@ -232,12 +147,6 @@ impl Dock {
                     Tab::Overview => unreachable!(),
                 });
 
-                if hold {
-                    let edition = self.editions.get_mut(&tab).unwrap();
-                    std::mem::swap(&mut feed.view, &mut edition.frame);
-                    std::mem::swap(&mut feed.data, &mut edition.content);
-                    edition.page = (tab == Tab::Chronicle).then(|| watch.chronicle.page());
-                }
                 if let Some(who) = follow
                     && feed.data.people.get(who).is_some_and(|p| p.is_active())
                     && who < feed.view.poses.len()
@@ -281,70 +190,19 @@ mod tests {
     }
 
     #[test]
-    fn follow_from_held_chronicle_returns_to_the_same_page() {
-        use crate::chronicle::Page;
-        let mut feed = Feed::at(42, 600);
-        let mut dock = Dock::default();
-        let mut watch = observer::Watch::default();
-        let mut v = View::default();
-        let ctx = egui::Context::default();
-        let who = 3;
-        watch.chronicle.open_page(Page::Person(who));
-        dock.editions.insert(Tab::Chronicle, Edition {
-            frame: feed.view.clone(),
-            content: feed.data.clone(),
-            subject: None,
-            page: Some(Page::Person(who)),
-        });
-        let wait = |feed: &mut Feed, rate| {
-            let start = std::time::Instant::now();
-            while feed.view.speed != rate || feed.view.minute <= 600 {
-                assert!(start.elapsed().as_secs() < 15);
-                std::thread::sleep(std::time::Duration::from_millis(10));
-                feed.refresh();
-            }
-        };
-        feed.input.send(Cmd::Rate(u32::MAX)).unwrap();
-        wait(&mut feed, u32::MAX);
-        let activity = format!("{} {}", feed.data.people[who].name,
-            observer::news::doing(&feed.data, &feed.view, who));
-        let mut draw = |events| {
-            draw_labels(&ctx, 680., events, |ctx| {
-                dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
-            })
-        };
-        draw(vec![]);
-        let labels = draw(vec![]);
-        assert!(labels.iter().any(|(text, _)| text == &activity), "{labels:?}");
-        let pos = labels.iter().find(|(text, _)| text == "Follow now").unwrap().1;
-        for pressed in [true, false] {
-            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
-                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
-            }]);
-        }
-        assert_eq!(dock.editions[&Tab::Chronicle].frame.minute, 600);
-        assert!(v.follow && !v.inspect && !watch.chronicle.open);
-        assert_eq!(v.selected, who);
-        wait(&mut feed, 10);
-        assert!(crate::navigation::back(&mut v, &feed, &mut watch));
-        assert!(watch.chronicle.open);
-        assert_eq!(watch.chronicle.page(), Page::Person(who));
-    }
-
-    #[test]
     fn place_dock_keeps_supplies_with_their_room() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         let room = |key: &str| sim.state().data.rooms.iter().position(|r| r.key == key).unwrap();
         let greenhouse = room("reach-greenhouse");
         let yard = room("reach-hall-yard");
-        let mut frame = Frame::read_cached(&sim, 0, &mut Default::default());
+        let mut frame = crate::bridge::Frame::read_cached(&sim, 0, &mut Default::default());
         frame.construction = Some(sim_core::ConstructionView {
             room: yard, requester: Some(0), crew: [1, 2], lead: 1, worker: None,
             stage: sim_core::BuildStage::Stage, staged_kg: [0, 0], unloading: None,
             missing_kg: [8, 0],
         });
         let mut feed = Feed::from_sim(42, sim, 0);
-        feed.view = Arc::new(frame);
+        feed.view = std::sync::Arc::new(frame);
         let mut dock = Dock::default();
         let mut watch = observer::Watch::default();
         let mut v = View::default();
@@ -429,8 +287,7 @@ mod tests {
         show("CHRONICLE", &mut v, &mut watch, &mut feed, None);
         if std::env::var("DUMP_OLD").is_ok() {
             use crate::chronicle::Page;
-            let yard = feed.data.rooms.iter().position(|r| r.key == "reach-hall-yard").unwrap();
-            for page in [Page::Day(2), Page::Day(3), Page::Place(yard), Page::Person(who)] {
+            for page in [Page::Day(2), Page::Day(3), Page::Life { who, day: None }] {
                 watch.chronicle.open_page(page);
                 show(&format!("{page:?}"), &mut v, &mut watch, &mut feed, None);
             }

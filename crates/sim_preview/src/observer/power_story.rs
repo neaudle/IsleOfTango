@@ -99,7 +99,6 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
                 ),
             );
         }
-        crate::panel::observations::power(ui, feed, story.workshop);
         ui.horizontal_wrapped(|ui| {
             let mut picked = None;
             if ui

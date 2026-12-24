@@ -2,10 +2,8 @@
 //! moments and day ledger, day by day.
 //!
 //! The [`Book`] is read on the simulation thread from `sim_core::History`
-//! and shared with the UI behind an `Arc`, so a rendered frame never rebuilds
-//! it. [`BookCache`] rebuilds it only when the history has grown, and at most
-//! once per simulated hour while the island runs. Everything it holds is
-//! bounded by the kernel's own caps (moments, day ledger).
+//! and shared with the UI behind an `Arc`; [`BookCache`] rebuilds it only
+//! when the history has grown.
 use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
 use std::sync::Arc;
 
@@ -165,11 +163,8 @@ pub enum Page {
         day: u64,
         event: u64,
     },
-    /// Everything remembered about one resident.
-    Person(Id),
     /// What two residents have been through together.
     Pair(Id, Id),
-    Place(Id),
     Object(u32),
     /// Search the island's history by resident, place, activity or phrase.
     Search,
@@ -181,11 +176,6 @@ pub enum Page {
     Story {
         category: &'static str,
         opening: u64,
-    },
-    LifeAt {
-        who: Id,
-        time: Minute,
-        event: u64,
     },
     /// One resident's own days, stretch by stretch: a chosen day, or the
     /// latest kept.
@@ -297,19 +287,13 @@ impl Book {
     pub fn parent(page: Page) -> Option<Page> {
         match page {
             Page::Overview => None,
-            Page::Person(_)
-            | Page::Search
+            Page::Search
             | Page::Stories(None)
             | Page::Day(_)
-            | Page::Place(_)
+            | Page::Life { .. }
             | Page::Object(_) => Some(Page::Overview),
-            Page::Pair(a, _) => Some(Page::Person(a)),
-            Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
+            Page::Pair(who, _) | Page::Stories(Some(who)) => Some(Page::Life { who, day: None }),
             Page::Story { .. } => Some(Page::Stories(None)),
-            Page::LifeAt { who, time, .. } => Some(Page::Life {
-                who,
-                day: Some(time / DAY),
-            }),
             Page::Event(_) => Some(Page::Search),
             Page::Moment { day, .. } => Some(Page::Day(day)),
         }
@@ -340,14 +324,11 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             Some(e) => format!("Moment at {}", short(e.time)),
             None => "Moment".into(),
         },
-        Page::Person(p) => name(p),
         Page::Pair(a, b) => format!("{} and {}", name(a), name(b)),
-        Page::Place(_) => "Place history".into(),
         Page::Object(_) => "Object history".into(),
         Page::Search => "Search".into(),
         Page::Stories(None) => "Stories".into(),
         Page::Story { category, .. } => category.into(),
-        Page::LifeAt { who, time, .. } => format!("{} · {}", name(who), clock(time)),
         Page::Stories(Some(who)) => format!("Stories with {}", name(who)),
         Page::Life { who, day: None } => format!("{}'s days", name(who)),
         Page::Life { who, day: Some(d) } => format!("{} · day {}", name(who), day_number(d)),

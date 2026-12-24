@@ -219,13 +219,7 @@ fn offerings(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
             object_history_link(ui, v, feed, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
         }
     }
-    if ui.link("Place history").clicked() {
-        crate::navigation::go(
-            v, feed, watch,
-            crate::navigation::Destination::Chronicle(crate::chronicle::Page::Place(j)),
-            crate::navigation::Source::Scene,
-        );
-    }
+    remembered(ui, v, feed, watch, j);
     let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
     if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
         finder::apply(v, feed, watch, finder::Target::Place(j), finder::Action::Locate);
@@ -386,9 +380,7 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     {
         ui.label(format!("{} · {activity}", d.people[worker].name));
     }
-    observations::power(ui, feed, j);
     feeder_record(ui, v, feed, watch, j);
-    place_account(ui, feed, j);
     if let Some(order) = f.cart_freight.as_ref().filter(|c|
         [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
         ui.label(&order.status);
@@ -716,10 +708,8 @@ fn tide_reading(ui: &mut egui::Ui, feed: &Feed, pose: &crate::bridge::Pose) {
     ));
 }
 
-/// The Kittiwake weather hut as an observation station: which part of the
-/// hut is which, what the observer is doing in it now, what the gauges read
-/// and the reading the observer last posted for the ferry. Every value comes
-/// from the frame the simulation wrote; nothing here works out weather.
+/// The Kittiwake weather hut: what the observer is doing, what the gauges
+/// read and the reading last posted for the ferry.
 fn weather_station(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     use crate::furniture::WEATHER_HUT;
     let (d, f) = (&feed.data, &feed.view);
@@ -870,17 +860,21 @@ fn feeder_record(
     }
 }
 
-fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize) {
-    use crate::chronicle::clock;
-    match feed.view.chronicle.accounts.rooms.get(&room) {
-        Some(moments) => {
-            for moment in moments.iter().take(4) {
-                ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
+/// The latest out-of-the-ordinary moments here, each opening its own page.
+fn remembered(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, room: usize) {
+    let Some(moments) = feed.view.chronicle.accounts.rooms.get(&room) else { return };
+    ui.strong("Remembered here");
+    for moment in moments.iter().take(4) {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(crate::chronicle::clock(moment.time));
+            if ui.link(&moment.sentence).clicked() {
+                crate::navigation::go(
+                    v, feed, watch,
+                    crate::navigation::Destination::Chronicle(moment.page()),
+                    crate::navigation::Source::Scene,
+                );
             }
-        }
-        None => {
-            ui.weak("Nothing out of the ordinary has happened here yet.");
-        }
+        });
     }
 }
 

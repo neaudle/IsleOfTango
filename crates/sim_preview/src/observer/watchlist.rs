@@ -1,8 +1,6 @@
-//! The watchlist: the saved bookmarks, each with what it is doing now and one
-//! change since the viewer last looked at it. Everything is read from the
-//! published frame and the same event log News uses; nothing is simulated or
-//! summarised here. Clicking a name inspects without moving the camera; Follow
-//! and Go are separate, explicit buttons.
+//! Pinned residents and places, each with what it is doing now and one
+//! change since the viewer last looked. Clicking a name inspects without
+//! moving the camera; Follow and Go are separate buttons.
 use super::{Watch, clock, news};
 use crate::{
     View,

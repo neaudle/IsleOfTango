@@ -2125,7 +2125,6 @@ pub struct Feed {
     pub ground: crate::terrain::Surface,
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
-    pub observations: crate::panel::observations::History,
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
@@ -2146,8 +2145,6 @@ impl Feed {
             (self.view, self.data) = (view, data);
         }
         self.fleet.refresh(&self.data, &self.view);
-        self.observations
-            .observe(&self.data, &self.view);
     }
     /// The curated village at `minute`: the fixture preview tests pin to.
     /// The app itself opens on the full `sim_core::ISLAND` roster.
@@ -2830,10 +2827,7 @@ impl Feed {
         }
         let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
         fleet.refresh(&data, &view);
-        let mut observations = crate::panel::observations::History::default();
-        observations.observe(&data, &view);
         Self {
-            observations,
             fleet,
             seed,
             data,

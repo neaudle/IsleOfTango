@@ -45,7 +45,7 @@ impl Ledger<'_> {
         ui.heading(format!("{} and {}", self.name(a), self.name(b)));
         ui.horizontal_wrapped(|ui| {
             for who in [a, b] {
-                self.link(ui, self.name(who).to_owned(), Page::Person(who));
+                self.link(ui, self.name(who).to_owned(), Page::Life { who, day: None });
             }
         });
         ui.strong(self.people.status(a, b));
