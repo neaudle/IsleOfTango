@@ -611,6 +611,37 @@ impl Follow {
             // The chore that did the shopping says what was bought and from whom.
             ("items", "bought", _) | ("economy", "sale", _) => return None,
             ("items", "take", _) if detail.contains(" larder: taken ") => return None,
+            // A bowl from a pot has a cook, and sometimes a catch behind it.
+            ("items", "ate", _)
+                if e
+                    .parents
+                    .first()
+                    .is_some_and(|&p| sim.kitchens().pot_of(p).is_some()) =>
+            {
+                let pot = sim.kitchens().pot_of(e.parents[0]).unwrap();
+                let dish = crate::kitchen::dish_name(data, pot.dish);
+                let place = Self::room(sim, e.room);
+                let whose = if pot.cook == me {
+                    "their own".to_string()
+                } else {
+                    format!("{}'s", Self::name(sim, pot.cook))
+                };
+                let origin = if let Some(share) = pot.from.iter().find(|s| s.who == me) {
+                    format!(", made with the {} they had brought in themselves", stuff(share.resource))
+                } else {
+                    pot.origin(data, e.time)
+                        .map_or(String::new(), |o| format!(", made with {o}"))
+                };
+                return Some(format!("ate {whose} {dish} at {place}{origin}"));
+            }
+            ("kitchen", "thanked the cook", _) => {
+                let dish = detail
+                    .split(" for the ")
+                    .nth(1)
+                    .and_then(|rest| rest.split(':').next())
+                    .unwrap_or("meal");
+                format!("thanked {them} for the {dish}")
+            }
             ("social", "feud", _) => {
                 format!("fell into a feud with {them} and will not sit with them")
             }
@@ -847,6 +878,28 @@ impl Follow {
                 format!("was {wind}, alongside {them}")
             }
             ("social", "revisit", _) => format!("{them} came looking to repay a favor"),
+            ("kitchen", "pot on", Payload::Item { item, .. }) => {
+                let data = &sim.state().data;
+                let stuff = sim
+                    .kitchens()
+                    .pot_of(e.id)
+                    .and_then(|pot| pot.from.iter().find(|s| s.who == me))
+                    .map_or("catch", |s| data.resources[s.resource].name.as_str());
+                return format!(
+                    "{them} cooked {} at {} with the {stuff} they had brought in",
+                    crate::kitchen::dish_name(data, *item),
+                    Self::room(sim, e.room)
+                );
+            }
+            ("kitchen", "thanked the cook", _) => {
+                let dish = e
+                    .detail
+                    .split(" for the ")
+                    .nth(1)
+                    .and_then(|rest| rest.split(':').next())
+                    .unwrap_or("meal");
+                format!("{them} thanked them for the {dish}")
+            }
             ("weather", "heard", _) => format!("passed the forecast on to {them}"),
             ("weather", "check_on", _) => format!("{them} looked in ahead of the storm"),
             ("weather", "shelter", _) => format!("{them} took them in for the storm"),
@@ -875,7 +928,7 @@ impl Follow {
     fn quoted(sim: &Sim, e: &Event, text: String) -> String {
         let talk = match e.system.as_str() {
             "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
-            "romance" | "spirit" => true,
+            "romance" | "spirit" | "kitchen" => true,
             _ => false,
         };
         if e.said.is_empty() || !talk {
@@ -980,7 +1033,9 @@ impl Follow {
         }
         let other = if mine { e.peer } else { Some(e.actor) }.filter(|p| *p != me);
         let day = self.days.entry(e.time / 1440).or_default();
-        if let Some(o) = other {
+        // A cook using someone's catch has not met them over it.
+        let apart = e.system == "kitchen" && e.kind == "pot on";
+        if let Some(o) = other.filter(|_| !apart) {
             day.met.insert(o);
         }
         if !mine {

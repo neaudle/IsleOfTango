@@ -66,6 +66,7 @@ pub mod icon_power;
 pub mod inquiry;
 mod invariants;
 mod inventory;
+pub mod kitchen;
 mod knowledge;
 mod layout;
 mod lost_found;

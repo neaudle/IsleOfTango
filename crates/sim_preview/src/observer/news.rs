@@ -668,6 +668,19 @@ fn stories_for(
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
             ("social", "shared supper") => Local,
+            // A word to the cook is a small turn between two people. A pot
+            // made from a named catch leads; one from the stores is local.
+            ("kitchen", "thanked the cook") if e.detail.contains("own catch") => Highlights,
+            ("kitchen", "thanked the cook") => Local,
+            ("kitchen", "pot on") if !e.detail.ends_with("from the stores.") => Highlights,
+            // A big pot scraped clean says how many it fed. A pot from the
+            // stores going on, or a small one finished, is in the Log.
+            ("kitchen", "pot empty")
+                if matches!(e.payload, Payload::Item { quantity, .. } if quantity >= 12) =>
+            {
+                Local
+            }
+            ("kitchen", _) => continue,
             ("vessel", "mend")
                 if matches!(e.payload, Payload::Mend { .. }) && !e.parents.is_empty() =>
             {
@@ -857,6 +870,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("trend", "started")
         | ("thanks", "raised a cup")
         | ("spirit", "meal")
+        | ("kitchen", "thanked the cook")
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
@@ -887,6 +901,9 @@ fn group_key(e: &Event) -> Option<(u8, u64, usize)> {
         ("visit", "departed" | "ferry") => (6, day, e.actor),
         ("freight", "shop shortage") => (7, day, e.room),
         ("roads", "repair") => (8, day, 0),
+        // One row per kitchen: the newest pot, and the newest one finished.
+        ("kitchen", "pot on") => (9, day, e.room),
+        ("kitchen", "pot empty") => (10, day, e.room),
         _ => return None,
     })
 }
@@ -1022,6 +1039,13 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
 fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     if e.system == "tourist" || matches!(e.payload, Payload::Weather { .. }) {
         return e.detail.clone();
+    }
+    // A pot's own sentence already names the cook, the dish and the catch.
+    if e.system == "kitchen" {
+        return match e.detail.split_once(": ") {
+            Some((thanks, _)) if e.kind == "thanked the cook" => format!("{thanks}."),
+            _ => e.detail.clone(),
+        };
     }
     // An inquiry step says what kind of knowledge it is - a claim, a
     // witness, a sighting or a conclusion - so a weak lead never reads as proof.

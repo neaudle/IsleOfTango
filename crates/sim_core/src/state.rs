@@ -1090,6 +1090,9 @@ pub struct Agent {
     /// A thought of someone the observer whispered, still to be acted on (`whisper.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<crate::whisper::Whisper>,
+    /// The last bowl taken from a pot on a communal table (`kitchen.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bowl: Option<crate::kitchen::Bowl>,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,
@@ -1330,6 +1333,9 @@ pub struct State {
     /// What the observer has whispered, and what came of it.
     #[serde(default)]
     pub whispers: crate::whisper::Whispers,
+    /// The pots on the communal tables (`kitchen.rs`).
+    #[serde(default)]
+    pub kitchen: crate::kitchen::Kitchens,
     /// Island fashions: who wears one, who it came from, who passed on it
     /// and who folded theirs away (`trends.rs`).
     #[serde(default)]

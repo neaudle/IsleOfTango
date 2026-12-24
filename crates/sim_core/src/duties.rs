@@ -99,6 +99,7 @@ impl Sim {
 
     pub(super) fn prepare_duty(&mut self, i: Id, room: Id) -> Minute {
         let duty = self.begin_duty(i, room);
+        let duty = self.kitchen_duty(i, room, duty);
         self.edit(i).duty = duty;
         if let Some(duty) = duty {
             self.note_workshop_restart(i, duty);

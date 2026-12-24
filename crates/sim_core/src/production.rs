@@ -37,6 +37,8 @@ impl Sim {
             let batch = 6.min(self.s.data.objects[k].slots.saturating_sub(self.s.stock[k]));
             if batch > 0 {
                 self.s.stock[k] += batch;
+                let now = self.s.clock.now;
+                self.put_pot_on(i, k, batch, now, crate::kitchen::How::Stove);
                 self.log(
                     i,
                     "items",
@@ -217,6 +219,7 @@ impl Sim {
                 self.s.stock[k] = object.supply * self.agents.len();
             }
         }
+        self.turn_kitchens();
         for (j, r) in self.s.data.resources.iter().enumerate() {
             let supply = self
                 .drainage
@@ -1341,6 +1344,7 @@ impl Sim {
                 },
                 vec![load.event],
             );
+            self.note_landing(i, load.resource, counter_kg, landing);
             if let Some((recipe, _)) = preservation {
                 self.finish_recipe(i, recipe, Some(landing), None);
             }
@@ -1503,6 +1507,9 @@ impl Sim {
             },
             vec![],
         );
+        if offshore.is_none() {
+            self.note_landing(i, j, kg, event);
+        }
         if offshore.is_some() {
             self.edit(i).boat_catch.push(crate::voyage::BoatCatch {
                 resource: j,

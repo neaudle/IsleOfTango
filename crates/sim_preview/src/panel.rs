@@ -1651,6 +1651,56 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
     ui.separator();
 }
 
+/// What food has to do with this resident lately: whose cooking they ate,
+/// what they cooked, and where their catch ended up.
+fn food_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
+    let (d, f) = (&feed.data, &feed.view);
+    if f.kitchen.mine.is_empty() {
+        return;
+    }
+    ui.strong("Food");
+    for (line, who) in &f.kitchen.mine {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(line);
+            if let Some(who) = *who
+                && let Some(p) = d.people.get(who)
+            {
+                let first = p.name.split(' ').next().unwrap_or(&p.name);
+                if ui.small_button(format!("Go to {first}")).clicked() {
+                    select(v, feed, who);
+                }
+            }
+        });
+    }
+    ui.separator();
+}
+
+/// The pots on this room's table: one line each, the whole story on demand.
+fn place_kitchen(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    let f = &feed.view;
+    let Some((_, cards)) = f.kitchen.tables.iter().find(|(r, _)| *r == room) else {
+        return;
+    };
+    ui.strong("On the table");
+    for card in cards {
+        let ink = if card.live { MINT } else { GOLD };
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(ink, &card.title);
+            ui.label(format!("· {}", card.status));
+        });
+        if let Some(origin) = &card.origin {
+            ui.weak(format!("Made with {origin}."));
+        }
+        egui::CollapsingHeader::new("How it got here")
+            .id_salt(("pot", card.event))
+            .show(ui, |ui| {
+                for line in &card.story {
+                    ui.label(line);
+                }
+            });
+    }
+}
+
 fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize) {
     let (d, f) = (&feed.data, &feed.view);
     let a = &f.focus.1;
@@ -4000,6 +4050,7 @@ if let Some(heat) = f.room_heat[j] {
     }
 }
 place_service(ui, feed, j);
+place_kitchen(ui, feed, j);
 if r.key == sim_core::power::SITE {
     let grams = f.reach_power.road_fuel_grams();
     ui.label(if grams == 0 {
@@ -4378,6 +4429,7 @@ if p.is_active() {
     if f.focus.0 == i {
         portrait(ui, v, feed, watch, i);
         whisper_section(ui, v, feed, i);
+        food_section(ui, v, feed);
     }
 }
 resident_family(ui, v, watch, feed, i);

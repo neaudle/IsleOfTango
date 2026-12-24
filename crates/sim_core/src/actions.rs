@@ -165,6 +165,7 @@ impl Sim {
         a.counter_wait = None;
         if act == Work && self.get(i).room == target {
             self.begin_smokehouse_batch(i);
+            self.begin_pot(i);
         }
     }
     /// How long an hour of their own in a room runs: the pastime's minutes
@@ -313,10 +314,11 @@ impl Sim {
         if act == Eat {
             if let Some(k) = service {
                 relief = Some(i32::MAX);
-                if let Some(item) = self.counter_dish(i, k) {
+                let hunger_before = self.get(i).hunger;
+                if let Some((item, pot)) = self.ladle(i, k) {
                     let food = &self.s.data.items[item];
                     let note = format!("Ate {} at {}", food.name, self.s.data.rooms[old].name);
-                    self.log(
+                    let ate = self.log(
                         i,
                         "items",
                         "ate",
@@ -328,8 +330,11 @@ impl Sim {
                             quantity: 1,
                             used: true,
                         },
-                        vec![],
+                        pot.into_iter().collect(),
                     );
+                    if pot.is_some() {
+                        self.after_bowl(i, ate, hunger_before);
+                    }
                     self.appreciate_meal(i, item);
                     let food = &self.s.data.items[item];
                     relief = Some(food.hunger);
@@ -353,6 +358,9 @@ impl Sim {
                         let note =
                             format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
                         self.take_serving(k);
+                        if pot.is_some() {
+                            self.pack_from_pot(i);
+                        }
                         self.edit(i).inventory[item].count += 1;
                         self.s.stats.item_taken += 1;
                         self.log(

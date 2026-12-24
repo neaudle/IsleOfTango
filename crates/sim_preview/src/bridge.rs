@@ -273,8 +273,20 @@ pub struct WhisperView {
     pub(crate) note: Option<(Id, String)>,
 }
 
+/// The pots on the communal tables (`sim_core::kitchen`), and what food has
+/// to do with the selected resident.
+#[derive(Default)]
+pub struct KitchenView {
+    /// By room: what is cooking or being eaten there, and the last pot
+    /// finished today.
+    pub(crate) tables: Vec<(Id, Vec<sim_core::kitchen::Card>)>,
+    /// A sentence and the person it leads to.
+    pub(crate) mine: Vec<(String, Option<Id>)>,
+}
+
 pub struct Frame {
     pub(crate) whisper: WhisperView,
+    pub(crate) kitchen: KitchenView,
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
     pub(crate) dispatch_feedback: Option<(u64, &'static str)>,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
@@ -1804,6 +1816,16 @@ impl Frame {
             bay_gangway_survey: s.bay_gangway_survey(),
             gangway_dispatch: s.gangway_dispatch(),
             dispatch_feedback: None,
+            kitchen: KitchenView {
+                tables: d
+                    .objects
+                    .iter()
+                    .enumerate()
+                    .map(|(k, o)| (o.room, s.table_cards(k)))
+                    .filter(|(_, cards)| !cards.is_empty())
+                    .collect(),
+                mine: s.food_lines(selected),
+            },
             whisper: WhisperView {
                 choices: s.whisper_choices(selected),
                 block: s.whisper_block(selected),

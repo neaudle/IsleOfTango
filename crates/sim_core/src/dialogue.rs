@@ -1211,7 +1211,8 @@ impl Sim {
     /// Put words to the conversation `event` between speaker `i` and
     /// listener `j`, and keep them on the event.
     pub(super) fn voice(&mut self, event: u64, i: Id, j: Id, t: &Talked) {
-        let lines = self.spoken(event, i, j, t);
+        let mut lines = self.spoken(event, i, j, t);
+        self.voice_bowl(i, j, t, &mut lines);
         // What came of the talk is told with the words that brought it about.
         let turns: Vec<u64> = self
             .s
@@ -1229,6 +1230,58 @@ impl Sim {
             if let Some(e) = self.s.event_mut(id) {
                 e.said = lines.clone();
             }
+        }
+    }
+
+    /// Someone who ate from the other's pot today says so, once
+    /// (`kitchen.rs`).
+    fn voice_bowl(&mut self, i: Id, j: Id, t: &Talked, lines: &mut Vec<Line>) {
+        let now = self.s.clock.now;
+        let friendly = matches!(t.intent, "greet" | "chat" | "question" | "appreciate");
+        if !t.accepted || !friendly || t.nudged.is_some() || lines.len() != 2 {
+            return;
+        }
+        for (eater, cook) in [(i, j), (j, i)] {
+            let Some(bowl) = self.get(eater).bowl else {
+                continue;
+            };
+            if bowl.cook != cook || bowl.told || now.saturating_sub(bowl.at) > 8 * 60 {
+                continue;
+            }
+            let dish = crate::kitchen::dish_name(&self.s.data, bowl.dish);
+            let (me, you) = (
+                first(&self.name(eater)).to_string(),
+                first(&self.name(cook)).to_string(),
+            );
+            let roll = |salt: u64, n: u64| (draw(self.s.seed, eater * 311 + cook, now + 500 + salt) % n) as usize;
+            let favorite = self.favorite_meal(eater) == Some(bowl.dish);
+            let said = if favorite {
+                [
+                    format!("And {you}, that {dish} today. You know how to get round me."),
+                    format!("I had your {dish} earlier. Nobody makes it like you do."),
+                ][roll(1, 2)]
+                .clone()
+            } else {
+                [
+                    format!("I had your {dish} earlier, {you}. It was good."),
+                    format!("That {dish} of yours set me up for the day."),
+                    format!("Was that your {dish} on the table? I'd have had a second helping."),
+                ][roll(1, 3)]
+                .clone()
+            };
+            let answer = [
+                format!("There's more where that came from, {me}."),
+                "Glad somebody noticed.".to_string(),
+                "It was what came in, that's all. But thank you.".to_string(),
+            ][roll(2, 3)]
+            .clone();
+            lines.push(Line { who: eater, text: said });
+            lines.push(Line { who: cook, text: answer });
+            if let Some(b) = self.edit(eater).bowl.as_mut() {
+                b.told = true;
+            }
+            self.edit(cook).emotion += 4;
+            return;
         }
     }
 
