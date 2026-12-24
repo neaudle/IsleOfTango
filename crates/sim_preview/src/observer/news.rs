@@ -589,7 +589,10 @@ fn stories_for(
                 // A greeting, a chat about nothing and a talk that never
                 // started are not worth a line.
                 "greet" | "complain" => continue,
-                "chat" if !e.detail.starts_with("chat about ") => continue,
+                // Shop talk between two people at work, a question about
+                // the job and a bare thank-you are the hum of the day. What
+                // they lead to (a quarrel, a favor, a friendship) is told.
+                "chat" | "question" | "appreciate" | "disagree" => continue,
                 _ if e.kind == "declined" => continue,
                 action => {
                     let p = e.peer.unwrap_or(e.actor);
@@ -620,12 +623,15 @@ fn stories_for(
             // The truck being loaded and driven home empty are steps of a
             // delivery News already tells.
             ("freight", "loading" | "returning") => continue,
-            // Routine landings and a full curing shelf are the day's work.
-            ("resources", "landed catch") | ("production", "curing delayed") => Local,
+            // Routine landings, a full curing shelf and a patched road
+            // are the day's work.
+            ("resources", "landed catch") | ("production", "curing delayed")
+            | ("roads", "repair") => continue,
             // Told once by the crews who could not launch.
             ("social", "stranded") => continue,
             // A win is news. A drawn board and the quiet hour after are not.
-            (sim_core::table_game::OFFER, "draw" | "changed plans") => Local,
+            (sim_core::table_game::OFFER, "draw") => Local,
+            (sim_core::table_game::OFFER, "changed plans") => continue,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater" | "flood" | "ford",
@@ -667,9 +673,11 @@ fn stories_for(
             ("air service", "booked" | "set off" | "boarded") => Local,
             ("air service", "arrived") => Arrivals,
             ("air service", _) => Highlights,
-            ("weather", "ferry outlook") => Local,
-            ("wash house", _) | ("work", "tool duty") => Local,
-            ("home", "room taken" | "wash deferred" | "wash started" | "wash finished") => Local,
+            // The daily wind notice, a soak, a wash and who had which tool
+            // are routine.
+            ("weather", "ferry outlook") | ("wash house", _) | ("work", "tool duty")
+            | ("home", "wash started" | "wash finished") => continue,
+            ("home", "room taken" | "wash deferred") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
             // A lone report is local; a case's steps and a weak lead are news.
@@ -702,11 +710,11 @@ fn stories_for(
             ("parcel", "round") if matches!(e.payload, Payload::Freight { .. }) => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
-            ("social", "shared supper") => Local,
+            ("social", "shared supper") => continue,
             // A word to the cook is a small turn between two people. A pot
             // made from a named catch leads; one from the stores is local.
             ("kitchen", "thanked the cook") if e.detail.contains("own catch") => Highlights,
-            ("kitchen", "thanked the cook") => Local,
+            ("kitchen", "thanked the cook") => continue,
             ("kitchen", "pot on") if !e.detail.ends_with("from the stores.") => Highlights,
             // A bowl carried across to someone who went without is a choice
             // somebody made; taking it from the table is the step before.
@@ -734,11 +742,6 @@ fn stories_for(
             (sim_core::angling::SYSTEM, _) => continue,
             // A big pot scraped clean says how many it fed. A pot from the
             // stores going on, or a small one finished, is in the Log.
-            ("kitchen", "pot empty")
-                if matches!(e.payload, Payload::Item { quantity, .. } if quantity >= 12) =>
-            {
-                Local
-            }
             ("kitchen", _) => continue,
             ("vessel", "mend")
                 if matches!(e.payload, Payload::Mend { .. }) && !e.parents.is_empty() =>

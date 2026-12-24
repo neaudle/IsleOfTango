@@ -53,7 +53,7 @@ impl Pursuit {
     pub fn blurb(self) -> &'static str {
         match self {
             Pursuit::Fishing => "Take the rod: strike when the float goes under, then reel.",
-            Pursuit::Range => "Take the throws: three at the board each turn.",
+            Pursuit::Range => "Take the bow: three arrows at the target each turn.",
             Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
             Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
             Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
@@ -109,10 +109,10 @@ impl Sim {
                 v
             }
             Pursuit::Range => {
+                // One archer waiting for company is not a round to join yet.
+                let Some(next) = self.range_turn() else { return vec![] };
                 let mut v = self.range_players();
-                if let Some(next) = self.range_turn() {
-                    v.sort_by_key(|&i| i != next);
-                }
+                v.sort_by_key(|&i| i != next);
                 v
             }
             Pursuit::Cooking => self.stove_cooks(),

@@ -253,7 +253,6 @@ pub struct RangeView {
     pub(crate) turn: Option<Id>,
     /// How widely the selected resident's throws scatter today, in cm.
     pub(crate) spread: f32,
-    pub(crate) skill: u32,
     pub(crate) log: sim_core::target_range::RangeLog,
     pub(crate) wind_kmh: u64,
     /// Why the last range command was refused, and for whom.
@@ -2121,7 +2120,6 @@ impl Frame {
                 waiting: s.range_waiting().is_some(),
                 turn: s.range_turn(),
                 spread: s.range_spread(selected),
-                skill: s.range_skill(selected),
                 log: s.throwing_log(selected),
                 wind_kmh: s.weather_at(s.state().clock.now).wind_kmh,
                 note: None,
@@ -2968,8 +2966,10 @@ impl Feed {
                             fraction = 0.;
                             last = sample;
                         }
-                        if k.pursuit == Pursuit::Fishing && sim.rod_hand() == Some(who)
-                            && sim.rod_waiting().is_none()
+                        if (k.pursuit == Pursuit::Fishing && sim.rod_hand() == Some(who)
+                            && sim.rod_waiting().is_none())
+                            || (k.pursuit == Pursuit::Range && sim.range_hand() == Some(who)
+                                && sim.range_waiting().is_none())
                         {
                             rod_prev.get_or_insert(if speed == 0 { resume_speed } else { speed });
                             speed = u32::MAX;

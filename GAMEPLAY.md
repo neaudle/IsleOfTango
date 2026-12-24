@@ -4,7 +4,11 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 ### Getting around
 
-**Find** (Ctrl/⌘+F), **Map**, **Join in** and **Inspect** share one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island. **Stories** has the live tour, island life, news, Chronicle and your watchlist. Turn on **Story strip** there for a running headline. **View** has camera controls, destinations, sound on Mac, diagnostics and feedback. Hover over the date for the weather.
+**Find** (Ctrl/⌘+F), **Map**, **Join in** and **Inspect** share one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island. **Stories** has the live tour, island life, news, Chronicle and your watchlist. Turn on **Story strip** there for a running headline. **View** has camera controls, destinations, sound on Mac, diagnostics and feedback. Hover over the date for the weather. **Skip ahead** runs the island flat out to a later time, or until the selected resident does something else, then pauses.
+
+Labels over the island mean something is out of the ordinary: an empty salt counter, a stopped bench, a closed crossing, a full inn. Hover over or select a place to see its everyday status.
+
+**News** leaves out the hum of the day (shop talk, washing, routine landings and repairs). The Chronicle tells finished stories and skips lunches and tallies.
 
 In **Chronicle**, click a story to read its surviving events in order. **Follow now** takes you to the resident’s current activity, even when you’re reading an older page. It closes the panel and slows speeds above 10× to 10×. **Back** returns to the page.
 
@@ -48,7 +52,9 @@ Take the cook's spoon. If several dishes are available and the pot hasn't been s
 
 ### The target range
 
-Two residents of the Reach take turns at the boards on the hill path: three throws a turn, three turns each. The bull scores 3, the red square 2, the rest of the board 1. Each resident has an arm of their own that steadies with every throw they have ever made, and the wind across the range widens everyone's. Select a player to see the card on their panel: "Take the throws" stops the clock when their turn comes, and you throw by letting go when the wandering ring is over the bull. The score, the win or the loss and the practice are theirs. The last three throws show on the middle board in the world.
+Two residents of the Reach shoot at the targets on the hill path: three arrows a turn, three turns each. The bull scores 3, the red 2, the outer 1. Each archer's aim steadies with practice, and wind across the range widens everyone's.
+
+Join a round from **Join in** once two archers are shooting. The island runs straight to your archer's turn and stops. A ring wanders over the target: click the target or press **J** to loose an arrow when the ring crosses the centre. Hold too long and the arrow goes by itself. The score, the result and the practice belong to the resident. **Give the bow back** whenever you like.
 
 ### Fishing
 

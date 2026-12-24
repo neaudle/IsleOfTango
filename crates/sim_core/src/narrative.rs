@@ -221,7 +221,7 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
             crate::angling::CREEL => format!("carried the catch up to {place}"),
             crate::cups::OFFER => format!("sat down to the dice cups at {place}"),
             crate::table_game::OFFER => format!("sat down to noughts and crosses at {place}"),
-            crate::target_range::OFFER => format!("went up to throw at {place}"),
+            crate::target_range::OFFER => format!("went up to shoot at {place}"),
             _ => format!("took some time for themselves at {place}"),
         },
         Act::Talk if provider == crate::carried::CARRY => {

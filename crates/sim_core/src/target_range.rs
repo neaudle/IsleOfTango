@@ -53,7 +53,7 @@ pub fn ring_word(score: u8) -> &'static str {
     match score {
         3 => "the bull",
         2 => "the red",
-        1 => "the board",
+        1 => "the outer",
         _ => "wide",
     }
 }
@@ -79,8 +79,8 @@ pub struct RangeLog {
 
 const CLEARED: [&str; 5] = [
     "Three in the bull. Did you see that?",
-    "That's the board cleared!",
-    "I'm not throwing again today. It can't get better than that.",
+    "Three arrows, one bull. Count them!",
+    "I'm not shooting again today. It can't get better than that.",
     "All three! Somebody write that down.",
     "I don't know how I did that, and I'm not going to ask.",
 ];
@@ -94,14 +94,14 @@ const CLEARED_REPLY: [&str; 5] = [
 const WIDE: [&str; 5] = [
     "Where did that one even go?",
     "The wind took it. All three of them.",
-    "I was aiming at the board, I promise.",
+    "I was aiming at the target, I promise.",
     "Nobody saw that. Agreed?",
-    "My arm's cold. That's all that was.",
+    "My fingers are cold. That's all that was.",
 ];
 const WIDE_REPLY: [&str; 5] = [
     "The fence felt that one.",
     "I'll fetch them. You've suffered enough.",
-    "It's a big board, you know.",
+    "It's a big target, you know.",
     "I saw nothing. Nothing at all.",
     "Keep that up and I might even win.",
 ];
@@ -116,7 +116,7 @@ const LOST: [&str; 5] = [
     "Rematch. I want a rematch.",
     "Next time the wind's on my side.",
     "You got lucky. Again.",
-    "Fine. Well thrown. I mean it, mostly.",
+    "Fine. Well shot. I mean it, mostly.",
     "I had you until the last turn.",
 ];
 const TIED: [&str; 3] = [
@@ -279,7 +279,7 @@ impl Sim {
     /// The observer takes this player's throws for the rest of the round.
     pub fn take_throws(&mut self, i: Id) -> Result<(), String> {
         if !self.range_players().contains(&i) {
-            return Err("They are not up at the boards just now.".into());
+            return Err("They are not shooting a round just now.".into());
         }
         self.range_hand = Some(i);
         Ok(())
@@ -297,10 +297,10 @@ impl Sim {
     /// The observer's three throws for the turn that is waiting.
     pub fn range_play(&mut self, i: Id, marks: [Mark; THROWS]) -> Result<(), String> {
         let Some(mut g) = self.range_visit().filter(|g| g.waiting && g.result.is_none()) else {
-            return Err("It is not their turn to throw.".into());
+            return Err("It is not their turn to shoot.".into());
         };
         if self.range_hand != Some(i) || self.range_turn() != Some(i) {
-            return Err("It is not their turn to throw.".into());
+            return Err("It is not their turn to shoot.".into());
         }
         g.waiting = false;
         g.waited = 0;
@@ -571,7 +571,7 @@ impl Sim {
                 "cleared the board",
                 Some(other),
                 format!(
-                    "{me} put all three throws in the bull at the target range, with {them} waiting to throw.{witness}"
+                    "{me} put all three arrows in the bull at the target range, with {them} waiting to shoot.{witness}"
                 ),
                 vec![g.event],
             );
@@ -589,7 +589,7 @@ impl Sim {
                 player,
                 "missed the board",
                 Some(other),
-                format!("{me} sent all three throws wide of the board at the target range."),
+                format!("{me} sent all three arrows wide at the target range."),
                 vec![g.event],
             );
             let said = vec![
@@ -621,7 +621,7 @@ impl Sim {
                 };
                 (
                     if turned {
-                        format!("{w} won it with the last three throws, and {l} wants a rematch")
+                        format!("{w} won it with the last three arrows, and {l} wants a rematch")
                     } else {
                         format!("{w} won it, and {l} wants a rematch")
                     },

@@ -143,7 +143,6 @@ pub(super) fn bar(
         ui.menu_button("Stories", |ui| {
             play_stories(ui, v, feed, watch);
             watch_now_menu(ui, v, feed, watch);
-            busiest_menu(ui, v, feed);
             ui.separator();
             let was_open = watch.island_life.open;
             watch.island_life_button(ui);
@@ -222,45 +221,6 @@ fn go_to_menu(
     })
     .response
     .on_hover_text("Fly to a settlement, the harbor or the whole island");
-}
-
-/// Jump to what is happening now: the room with the most people doing each
-/// thing, read from the kernel's current poses.
-fn busiest_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
-    let (d, f) = (&feed.data, &feed.view);
-    ui.menu_button("Busiest now", |ui| {
-        ui.weak(format!("{} residents on the island", f.poses.len()));
-        for (label, acts) in [
-            ("Gathering", &[Act::Personal, Act::Talk][..]),
-            ("Working", &[Act::Work, Act::Assist][..]),
-            ("Eating", &[Act::Eat][..]),
-        ] {
-            let mut count = vec![0usize; d.rooms.len()];
-            for a in &f.poses {
-                if acts.contains(&a.act) {
-                    count[a.room] += 1;
-                }
-            }
-            let best = (0..count.len())
-                .max_by_key(|&j| count[j])
-                .filter(|&j| count[j] > 0);
-            let text = match best {
-                Some(j) => format!("{label} · {} at {}", count[j], d.rooms[j].name),
-                None => format!("{label} · nobody now"),
-            };
-            if ui
-                .add_enabled(best.is_some(), egui::Button::new(text))
-                .on_hover_text("Frame the room where most residents are doing this now")
-                .clicked()
-                && let Some(j) = best
-            {
-                open_room(v, feed, j, Some(40.));
-                ui.close();
-            }
-        }
-    })
-    .response
-    .on_hover_text("Frame the busiest place for gathering, work or meals");
 }
 
 /// Low-use camera, lighting and debug switches.

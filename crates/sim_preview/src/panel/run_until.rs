@@ -94,8 +94,8 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
             return;
         }
     }
-    ui.menu_button("Run until", |ui| {
-        ui.label("Run at Max and pause automatically");
+    ui.menu_button("Skip ahead", |ui| {
+        ui.weak("The island runs flat out, then pauses.");
         let i = v.selected;
         if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
             let from = feed.view.poses[i].act;
@@ -105,36 +105,12 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
                     ui.close();
                 }
             };
-            if ui.button(format!("{} · Next activity", person.name))
-                .on_hover_text(format!("{} now. Pause at the next change of activity category or after one day, even if you select someone else.", activity(from)))
+            if ui.button(format!("Until {} does something else", person.name))
+                .on_hover_text(format!("{} now. Gives up after one day.", activity(from)))
                 .clicked()
             {
                 start_watch(ui, ActivityGoal::ChangeFrom(from));
             }
-            ui.menu_button("Choose an activity", |ui| {
-                ui.strong(&person.name);
-                ui.weak("Pause when this starts or after one day.");
-                ui.separator();
-                for target in [
-                    Act::Eat, Act::Talk, Act::Work, Act::Sleep, Act::Rest, Act::Personal,
-                    Act::Travel, Act::Assist, Act::Fetch, Act::Supply, Act::MendBoat,
-                    Act::Wait, Act::Service,
-                ] {
-                    match target {
-                        Act::Service if person.machine.is_none() => continue,
-                        Act::Eat | Act::Sleep if person.machine.is_some() => continue,
-                        _ => {}
-                    }
-                    let label = if from == target {
-                        format!("{} (again)", activity(target))
-                    } else {
-                        activity(target).to_owned()
-                    };
-                    if ui.button(label).clicked() {
-                        start_watch(ui, ActivityGoal::next(from, target));
-                    }
-                }
-            });
             ui.separator();
         }
         let start = |ui: &mut egui::Ui, target| {
@@ -157,18 +133,14 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
             }
         }
         ui.separator();
-        ui.label("Next occurrence on the island clock");
-        let key = egui::Id::new("run_until_clock");
-        let (mut hour, mut minute) = ui.data(|d| d.get_temp::<(u64, u64)>(key)).unwrap_or((6, 0));
-        ui.add(egui::Slider::new(&mut hour, 0..=23).text("Hour"));
-        ui.add(egui::Slider::new(&mut minute, 0..=59).text("Minute"));
-        ui.data_mut(|d| d.insert_temp(key, (hour, minute)));
-        let target = next_clock(now, hour * 60 + minute);
-        if ui
-            .button(RichText::new(format!("Run until {}", when(now, target))).color(MINT))
-            .clicked()
-        {
-            start(ui, target);
+        for (label, clock) in [("Morning", 6 * 60), ("Noon", 12 * 60), ("Evening", 18 * 60)] {
+            let target = next_clock(now, clock);
+            if ui
+                .button(format!("{label}   ·   {}", when(now, target)))
+                .clicked()
+            {
+                start(ui, target);
+            }
         }
     });
 }

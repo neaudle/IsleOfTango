@@ -1291,6 +1291,10 @@ impl Stories {
                         ),
                     };
                     let open = matches!(e.kind.as_str(), "suggested" | "practised");
+                    // A pastime still being tried is told once it is decided.
+                    if open {
+                        continue;
+                    }
                     (
                         if open { "Open plans" } else { "After hours" },
                         if e.kind == "adopted" && day / 7 % 3 == 0 {
@@ -1495,29 +1499,9 @@ impl Stories {
                         ),
                     )
                 }
-                Payload::Item { item, .. } if e.kind == "use" => {
-                    let crossed = d.district(first.room) != d.district(e.room);
-                    if follow.is_none() && !crossed {
-                        continue;
-                    }
-                    let meal = &d.items[*item].name;
-                    let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
-                    let when = if day != first.time / 1440 {
-                        format!(" on day {}", first.time / 1440 + 1)
-                    } else {
-                        String::new()
-                    };
-                    (
-                        "Packed lunch",
-                        u64::from(crossed),
-                        format!(
-                            "At {}{when}, {who} packed {meal} at {}. At {}, {who} ate it at {at}.",
-                            clock(first.time),
-                            place(first),
-                            clock(e.time)
-                        ),
-                    )
-                }
+                // A meal packed in one place and eaten in another is a
+                // lunch, not a story.
+                Payload::Item { .. } if e.kind == "use" => continue,
                 // Each step in its own words, claims and conclusions as the
                 // kernel labelled them, so a weak case reads as one.
                 Payload::Inquiry { .. } => {
@@ -1542,19 +1526,12 @@ impl Stories {
                 }
                 Payload::FamilyBirth { .. } => ("New residents", 10, e.detail.clone()),
                 Payload::BirthdayParty { .. } => ("Birthday suppers", 7, e.detail.clone()),
-                Payload::Birthday { friends } => (
-                    "Birthdays",
-                    if *friends > 0 { 3 } else { 1 },
-                    match friends {
-                        0 => format!("No close friend was glad of {who}'s birthday."),
-                        1 => format!("One close friend was glad of {who}'s birthday."),
-                        n => format!("{n} close friends were glad of {who}'s birthday."),
-                    },
-                ),
+                // How many were glad of a birthday is a number. The supper
+                // is the story, and it has its own.
+                Payload::Birthday { .. } => continue,
                 Payload::Visit {
                     moment:
                         crate::VisitMoment::Welcomed { .. }
-                        | crate::VisitMoment::Rescheduled { .. }
                         | crate::VisitMoment::Invited { .. }
                         | crate::VisitMoment::Lapsed { .. },
                     ..

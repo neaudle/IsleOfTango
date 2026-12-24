@@ -2284,16 +2284,6 @@ pub fn panel(
         )
         .show(ctx, |ui| {
             toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
-            if let Some((name, distance)) = falls.as_deref().and_then(|sites| {
-                let at = v.aim.xz();
-                sites
-                    .landmarks()
-                    .map(|(name, site)| (name, site.pool.xz().distance(at)))
-                    .filter(|(_, distance)| *distance < v.span && !v.quiet_ui)
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
-            }) {
-                ui.label(format!("Nearest waterfall · {name} · {distance:.0} m"));
-            }
         });
     if flight.active() && v.embodiment.is_none() {
         free_camera_hint(ctx, &feed, &mut flight);
@@ -2380,13 +2370,19 @@ pub fn panel(
             }
         }
     }
+    // A place's routine status shows when the place is selected. Unasked,
+    // a label over the island means something is out of the ordinary.
+    let inn_asked = v.room.is_some_and(|room| {
+        d.rooms[room].key == sim_core::inn::DESK || sim_core::inn::rooms(d).any(|r| r == room)
+    });
     if v.span < 650. {
         let capacity: usize = sim_core::inn::rooms(d).map(|r| d.rooms[r].beds.len()).sum();
+        let taken = f.inn_beds.iter().flatten().count();
         if capacity > 0
+            && (inn_asked || taken >= capacity)
             && let Some(desk) = d.rooms.iter().find(|r| r.key == sim_core::inn::DESK)
             && let Some(at) = project(center(desk) + Vec3::Y * 9.)
         {
-            let taken = f.inn_beds.iter().flatten().count();
             let full = taken >= capacity;
             let status = if full {
                 "Bakery Inn · Full".to_string()
@@ -2395,7 +2391,7 @@ pub fn panel(
             };
             label(&painter, at, &status, if full { GOLD } else { MINT });
         }
-        for room in sim_core::inn::rooms(d).filter(|_| v.span < 160.) {
+        for room in sim_core::inn::rooms(d).filter(|_| inn_asked && v.span < 160.) {
             for slot in 0..d.rooms[room].beds.len() {
                 if let Some(point) = d.guest_bed_pose(room, slot)
                     && let Some(at) = project(crate::world(point) + Vec3::Y * 2.)
@@ -2422,7 +2418,12 @@ pub fn panel(
         }
     }
     let feeder_repair = crate::power::repair(f);
+    let plant_normal = f.reach_power.supply() != 0
+        && !f.reach_power.workshop_isolated()
+        && f.reach_power.serving()
+        && feeder_repair.is_none();
     if v.span < 300.
+        && !plant_normal
         && let Some(at) = crate::power::plant(&feed).and_then(|p| project(p + Vec3::Y * 10.))
     {
         let (status, color) = if f.reach_power.supply() == 0 {
@@ -2645,6 +2646,8 @@ pub fn panel(
         }
         let p = center(r);
         let Some(c) = project(p) else { continue };
+        // Selected, or under the pointer: the player asked about this place.
+        let asked = v.room == Some(j) || pointed_room == Some(j);
         if v.span < 180.
             && (v.room == Some(j) || overlays[2])
             && f.cold_stores[j].is_some()
@@ -2727,6 +2730,7 @@ pub fn panel(
         }
         if r.key == "kitt-ferry"
             && v.span <= 220.
+            && (asked || !matches!(f.kittiwake_crossing, sim_core::Availability::Available))
             && let Some(at) = project(p + Vec3::Y * 7.)
         {
             use sim_core::Availability;
@@ -2754,6 +2758,7 @@ pub fn panel(
         }
         if r.key == "kitt-weather-hut"
             && v.span <= 220.
+            && asked
             && let Some(at) = project(p + Vec3::Y * 15.)
         {
             let observer = d.people.iter().find(|person| person.job == j);
@@ -2783,6 +2788,10 @@ pub fn panel(
         }
         if let Some(wash) = f.wash_house.filter(|w| w.room == j)
             && (v.span <= 220. || (wash.outflow_closed && v.span <= 420.))
+            && (asked
+                || wash.outflow_closed
+                || wash.stoking.is_some()
+                || wash.water.is_some_and(|w| w.needs_water || w.carrying || w.fetching))
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
             let name = |id: usize| d.people[id].name.as_str();
@@ -2835,6 +2844,7 @@ pub fn panel(
             label(&painter, at, &heading, MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, ink);
             if v.span <= 220.
+                && asked
                 && let Some(load) = f.laundry.first()
             {
                 let stage = if f.minute < load.washed_at {
@@ -2886,6 +2896,7 @@ pub fn panel(
             .and_then(|wash| wash.water)
             .filter(|w| w.source == j)
             && v.span <= 220.
+            && asked
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
             let status = if water.reserve_available {
@@ -2901,16 +2912,16 @@ pub fn panel(
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
             let (title, status) = crate::workbenches::caption(d, bench);
-            let tint = if status.contains("stopped") {
-                GOLD
-            } else {
-                C::WHITE
-            };
-            label(&painter, at, &title, MINT);
-            label(&painter, at + egui::vec2(0., 19.), &status, tint);
+            let stopped = status.contains("stopped");
+            if asked || stopped {
+                label(&painter, at, &title, MINT);
+                let tint = if stopped { GOLD } else { C::WHITE };
+                label(&painter, at + egui::vec2(0., 19.), &status, tint);
+            }
         }
         if v.span <= 150.
             && let Some(counter) = f.salt_counter.filter(|counter| counter.room == j)
+            && (asked || counter.bags == 0)
             && let Some(at) = project(p + Vec3::Y * 3.)
         {
             let ink = if counter.bags == 0 { GOLD } else { MINT };
@@ -3513,15 +3524,6 @@ fn live_room_moments(
 }
 
 
-fn follow_command(seed: u64, minute: u64, name: &str) -> String {
-    // Keep the name literal inside shell double quotes.
-    let name = name
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('$', "\\$")
-        .replace('`', "\\`");
-    format!(r#"cargo run -p sim_cli -- --seed {seed} --until {minute} --follow "{name}""#)
-}
 
 
 pub(crate) fn follow_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
@@ -4167,7 +4169,6 @@ enum ResidentPage {
 }
 
 fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    let ctx = ui.ctx().clone();
     let d = &feed.data;
     let f = &feed.view;
     let inspected_sailing = v
@@ -4573,7 +4574,6 @@ for &(site, visibility) in &f.wildlife {
     }
 }
 let moments = live_room_moments(d, f, j);
-let n = moments.iter().map(|(_, _, peer)| 1 + usize::from(peer.is_some())).sum::<usize>();
 ui.strong("Here now");
 if moments.is_empty() {
     ui.weak("Nobody is settled here right now.");
@@ -4604,13 +4604,6 @@ for (i, verb, peer) in moments {
     });
 }
 ui.separator();
-ui.label(format!("{}\n{} C\n{}: {}\nOccupants {n}/{}",r.building,f.temp[j],d.people[v.selected].name,if d.can_enter(v.selected,j){"admitted"}else{"no access"},r.capacity));
-ui.collapsing("Diagnostics",|ui|{ui.label(format!("#{}   {:?}\n{} x {} m   elevation {} m\n{:?} access   inbound {}",j,r.portal,r.width,r.depth,r.z,r.rule(),f.reserved[j]));for (i, pose) in f.poses.iter().enumerate().filter(|(_, pose)| pose.room == j) {
-    if let Some(slot) = pose.seat {
-        ui.label(format!("{}: seat {}", d.people[i].name, slot + 1));
-    }
-}
-});
 let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Place::Room(j) && boat.user.is_none()).collect();
 if !moored.is_empty() {
     ui.strong("Moored vessels");
@@ -4636,7 +4629,6 @@ if objects.peek().is_some() {
         }
     });
 }
-for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
 for p in d.active_residents().filter(|p| p.home == j) {
     if p.is_tourist() {
         ui.weak(format!("Inn guest: {}, visiting from the mainland", p.name));
@@ -4762,7 +4754,6 @@ if p.machine.is_some() && let Some(feeder) = sim_core::icon_power::feeder(&d.roo
         ui.colored_label(MINT, status);
     }
 }
-let pos = location(feed, i);
 let left = a.end.saturating_sub(f.minute);
 let failure = if a.act == Act::Wait {
     f.events.iter().find(|event| {
@@ -4940,37 +4931,13 @@ if let Some(sim_core::plate::BerryRyeRecipe::Known { origin, teacher }) = a.berr
 if let Some(meal) = why::active_meal_caption(d, i, a) {
     ui.colored_label(MINT, meal);
 }
-ui.collapsing("Diagnostics",|ui|{
-    if ui.small_button("Copy CLI follow").clicked() {
-        ctx.copy_text(follow_command(feed.seed, f.minute, &p.name));
-    }
-    if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
-    if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot%6+1));}
-    ui.label(format!("#{} · {} years\n{} / home {}", i, p.age, p.role, d.rooms[p.home].name));
-    if let Some(m) = &p.machine { ui.label(&m.platform); }
-    ui.label(format!("Task: {}", p.task));
-    ui.label(format!("Place: {}", f.place));
-    ui.label(format!("Room {} · leg target {} · plan {:?}", a.room, a.target, a.plan));
-    if let Some(event) = failure { ui.label(&event.detail); }
-    if let Some((chose, score)) = why::account(d, i, a).first() {
-        ui.weak(format!("Decided {} ({} min ago)", time_of_day(a.decided), f.minute.saturating_sub(a.decided)));
-        ui.label(format!("Chose to {chose} ({score})"));
-        if let Some(top) = a.weighed.first() && let Some(need) = why::pressure(a, top.act) { ui.weak(format!("now: {need}")); }
+if let Some((chose, _)) = why::account(d, i, a).first() {
+    ui.collapsing("Why this choice", |ui| {
+        ui.label(format!("Chose to {chose} at {}", time_of_day(a.decided)));
         if let Some(note) = why::changed(d, i, a) { ui.colored_label(GOLD, note); }
         for line in why::runner_up_lines(d, i, a) { ui.label(line); }
-    }
-    if let Some(w) = &f.why { ui.label(w); }
-    for (&counter, &until) in &a.retry_meal {
-        if until > f.minute && let Some(service) = d.objects.get(counter) {
-            ui.label(format!("{} was unavailable. Recheck in {} min.", d.rooms[service.room].name, until - f.minute));
-        }
-    }
-    ui.label(format!("[{:.1}, {:.1}, {:.1}] m (display)",pos.x,pos.z,pos.y));
-    ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
-    ui.label(format!("Act {:?}",a.act));
-    ui.label("Raw scores");ui.label(&a.scores);
-    ui.label("Beliefs");ui.label(format!("{:?}",a.belief));
-});
+    });
+}
 if crate::activity::grip_pose(d, &f.poses[i], false).is_some()
     && let Some(piece) = f
         .workshop_drills
@@ -5117,7 +5084,7 @@ if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.
         watch.chronicle.open_page(crate::chronicle::Page::Stories(Some(i)));
     }
 }
-ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
+ui.collapsing("Memories",|ui|{for (_,note) in a.memories.iter().rev(){ui.label(note);}});
 if ui.link("People · Relationships and news").clicked() {
     watch.chronicle.open_page(crate::chronicle::Page::Relationships(i));
 }

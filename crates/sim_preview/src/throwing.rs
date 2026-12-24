@@ -245,13 +245,14 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &RangeVisit) {
         egui::RichText::new("Away...")
     } else {
         egui::RichText::new(format!(
-            "Throw when the ring is over the bull. {} to go.",
+            "Click the target or press J when the ring crosses the centre. {} to shoot.",
             match left {
-                3 => "Three",
-                2 => "Two",
-                _ => "One",
+                3 => "Three arrows",
+                2 => "Two arrows",
+                _ => "One arrow",
             }
         ))
+        .strong()
     });
     if aiming {
         let held = game.aim.held();
@@ -261,11 +262,12 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &RangeVisit) {
         let mut fill = bar;
         fill.set_width(bar.width() * held);
         p.rect_filled(fill, 2., if held < 0.3 { WARN } else { GOOD });
-        ui.weak("The arm tires: hold it up too long and it lets go by itself.");
+        ui.weak("A drawn bow tires the arm: hold too long and the arrow goes by itself.");
     }
-    let button = egui::Button::new(egui::RichText::new("Throw").size(18.))
+    let button = egui::Button::new(egui::RichText::new("Loose (J)").size(18.))
         .min_size(egui::vec2(160., 34.));
-    if (ui.add_enabled(aiming, button).clicked() || clicked) && aiming {
+    let key = ui.input(|input| input.key_pressed(egui::Key::J));
+    if (ui.add_enabled(aiming, button).clicked() || clicked || key) && aiming {
         game.aim.throw();
     }
     if let Some(marks) = game.aim.marks() {
@@ -290,13 +292,13 @@ fn capital(s: &str) -> String {
 /// "steady", by how widely the throws scatter.
 fn arm_words(spread: f32) -> &'static str {
     if spread < 24. {
-        "a steady arm"
+        "a steady aim"
     } else if spread < 31. {
-        "a fair arm"
+        "a fair aim"
     } else if spread < 38. {
-        "an unpractised arm"
+        "an unpractised aim"
     } else {
-        "a wild arm"
+        "a wild aim"
     }
 }
 
@@ -329,7 +331,7 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         .range_visit
         .filter(|g| g.result.is_none() && g.players.contains(&Some(i)));
     let Some(g) = game else {
-        // Not at the boards: a line for those who have been.
+        // Not at the targets: a line for those who have been.
         if let Some(line) = log_line(n, &v.log) {
             ui.strong("Target range");
             ui.weak(line);
@@ -348,7 +350,7 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         Some(o) => {
             let on = first(d.people[o].name.as_str());
             ui.label(format!(
-                "{n} {} – {} {on}, {} of 6 turns thrown.",
+                "{n} {} – {} {on}, {} of 6 turns shot.",
                 g.scores[slot],
                 g.scores[1 - slot],
                 g.turns
@@ -357,7 +359,7 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
     }
     let waiting = held && v.waiting && v.turn == Some(i);
     if waiting {
-        ui.colored_label(WARN, format!("You have {n}'s throws, and it is {n}'s turn."));
+        ui.colored_label(WARN, format!("You have {n}'s bow, and it is {n}'s turn."));
         play(ui, feed, i, &g);
     } else {
         if let Some((marks, by)) = g.marks {
@@ -372,14 +374,14 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
             });
         }
         if held {
-            ui.colored_label(WARN, format!("You have {n}'s throws."));
+            ui.colored_label(WARN, format!("You have {n}'s bow."));
             match (other, v.turn) {
                 (None, _) => {
                     ui.label("Nobody has come to play yet.");
                 }
                 (Some(_), Some(t)) if t != i => {
                     ui.label(format!(
-                        "{} is throwing. The clock stops by itself when it is {n}'s turn.",
+                        "{} is shooting. The clock stops by itself when it is {n}'s turn.",
                         first(d.people[t].name.as_str())
                     ));
                 }
@@ -395,21 +397,20 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         }
     }
     if held {
-        if ui.button(format!("Give the throws back to {n}")).clicked() {
+        if ui.button(format!("Give the bow back to {n}")).clicked() {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Drop));
         }
     } else {
-        if ui.button(format!("Take {n}'s throws")).clicked() {
+        if ui.button(format!("Take {n}'s bow")).clicked() {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Take(i)));
         }
         ui.weak(format!(
-            "You throw three at the board each turn; the score, the win or the loss and the practice are {n}'s. Give the throws back whenever you like."
+            "You shoot three arrows each turn. The score and the practice are {n}'s."
         ));
     }
     ui.weak(format!(
-        "{n} has {} ({} of 90){}. The bull scores 3, the red 2, the board 1.",
+        "{n} has {}{}. The bull scores 3, the red 2, the outer 1.",
         arm_words(v.spread),
-        v.skill,
         if v.wind_kmh >= 25 {
             format!(", and the wind is {} km/h across the range", v.wind_kmh)
         } else {

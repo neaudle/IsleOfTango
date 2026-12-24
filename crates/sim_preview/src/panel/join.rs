@@ -63,6 +63,7 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         }
         Pursuit::Range => {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Take(who)));
+            let _ = feed.input.try_send(Cmd::Range(RangeCmd::Skip));
         }
         Pursuit::Cooking => {
             let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Take(who)));
@@ -87,7 +88,7 @@ pub(super) fn resident(
     let Some(pursuit) = available(feed, i) else { return };
     let title = match pursuit {
         Pursuit::BoardGame => "Play tic-tac-toe",
-        Pursuit::Range => "Take the next throw",
+        Pursuit::Range => "Take the bow",
         Pursuit::Cooking => "Take the spoon",
         Pursuit::Cups => "Play dice cups",
         Pursuit::Fishing => "Fish together",

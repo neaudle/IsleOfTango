@@ -383,6 +383,14 @@ impl Sim {
         if !(ok(self, i, j) && ok(self, j, i)) {
             return;
         }
+        // People who share a home grow close as a matter of course: it
+        // counts between them, but it is not news and nobody retells it.
+        if self.s.data.people[i].home == self.s.data.people[j].home {
+            for (x, y) in [(i, j), (j, i)] {
+                self.edit(x).bonds.get_mut(&y).unwrap().friends = Some(0);
+            }
+            return;
+        }
         let trust = [self.get(i).bonds[&j].trust, self.get(j).bonds[&i].trust];
         let made = self.log(
             i,
