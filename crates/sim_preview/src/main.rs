@@ -3916,6 +3916,14 @@ mod tests {
     fn reset_camera_restores_defaults_and_keeps_ui_state() {
         let defaults = View::default();
         let options = defaults.options.map(|enabled| !enabled);
+        // Enter through navigation so the fixture has a real visit origin.
+        let mut visiting = View::default();
+        assert!(navigation::embody(
+            &mut visiting,
+            &Feed::at(42, 0),
+            &mut Watch::default(),
+            spirit::Subject::Generator,
+        ));
         // Every field is listed on purpose, so a new `View` field fails to
         // compile here until its author sets a non-default value and asserts
         // below whether a camera reset keeps it.
@@ -3964,9 +3972,7 @@ mod tests {
             fps: 60.,
             reading_width: 320.,
             sequence_resident: Some(4),
-            // A spirit visit's origin is private to navigation; reset must
-            // still leave the view unembodied.
-            embodiment: None,
+            embodiment: visiting.embodiment,
         };
 
         navigation::remember(&mut view);
