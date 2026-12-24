@@ -100,6 +100,7 @@ struct View {
     span: f32,
     yaw: f32,
     tilt: f32,
+    clearance: CameraClearance,
     selected: usize,
     fridge: Option<usize>,
     room: Option<usize>,
@@ -152,6 +153,7 @@ impl Default for View {
             span: 316.,
             yaw: -0.57,
             tilt: 0.67,
+            clearance: default(),
             selected: 0,
             fridge: None,
             room: None,
@@ -191,6 +193,8 @@ impl Default for View {
 }
 impl View {
     fn hold_camera(&mut self) {
+        self.tilt = self.camera_tilt();
+        self.clearance.tilt = 0.;
         self.aim = self.focus;
         self.zoom = self.span;
     }
@@ -212,6 +216,7 @@ impl View {
         self.span = defaults.span;
         self.yaw = defaults.yaw;
         self.tilt = defaults.tilt;
+        self.clearance = default();
         self.follow = false;
     }
 
@@ -223,6 +228,7 @@ impl View {
         self.span = self.zoom;
         self.yaw = 0.;
         self.tilt = 0.9;
+        self.clearance = default();
         self.follow = false;
         self.ferry = None;
         self.inspect = false;
@@ -711,7 +717,7 @@ fn report_windowless_capture(
         "minute": feed.view.minute,
         "viewport": camera.physical_target_size().map(|size| size.to_array()),
         "camera": {
-            "target": pose.as_ref().map_or(view.focus, |pose| pose.target).to_array(),
+            "target": pose.as_ref().map_or(view.camera_focus(), |pose| pose.target).to_array(),
             "span": view.span,
             "eye": transform.translation.to_array(),
             "forward": transform.forward().as_vec3().to_array(),
@@ -944,7 +950,6 @@ fn control(
     free_pose: Option<Res<free_camera::Pose>>,
     staged: Option<Res<playtest::Staged>>,
     mut flight: ResMut<free_camera::Flight>,
-    mut clearance: Local<CameraClearance>,
 ) {
     feed.refresh();
     let dt = real.delta_secs().min(0.1);
@@ -1017,9 +1022,6 @@ fn control(
             step_history(&mut v, &feed, &mut watch);
         }
     }
-    // The player's free camera: C or the toolbar button switches to it and
-    // back. Escape opens the quick menu and stays in the flight. Scripted frames (a capture pose or a
-    // playtest's staged frame) take precedence and leave it alone.
     if v.embodiment.is_some() && flight.active() {
         *proj = scene::main_projection();
     }
@@ -1047,10 +1049,8 @@ fn control(
             }
             Some(false) if flight.active() => {
                 flight.save_preference(false);
-                // Return this frame, so the Escape that left the flight
-                // does not also unfollow or close the Inspector.
                 flight.leave(&mut v, &feed, &mut proj);
-                *camera = camera_at_tilt(&v, (v.tilt + clearance.lift).min(1.57), &mut proj);
+                *camera = v.place_overhead(&mut proj, false, 0., free_camera::floor(&feed));
                 return;
             }
             _ => {}
@@ -1128,11 +1128,7 @@ fn control(
         v.tilt = (v.tilt + tilt).clamp(0.2, 1.57);
         let mut pan = Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)) * dt;
         if drag && !orbit {
-            pan -= Vec3::new(
-                motion.delta.x,
-                0.,
-                motion.delta.y / (v.tilt + clearance.lift).sin(),
-            ) / 800.;
+            pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / v.camera_tilt().sin()) / 800.;
         }
         if v.embodiment.is_some() {
             pan = Vec3::ZERO;
@@ -1148,7 +1144,6 @@ fn control(
     if wheel != 0. {
         watch.stop_tour(&mut v);
         watch.defer_broadcast(real.elapsed_secs_f64());
-        // The centre of the world camera stays on the same point during a zoom.
         v.zoom = if v.embodiment.is_some() {
             (v.zoom * wheel_factor(wheel)).clamp(2.5, 16.)
         } else {
@@ -1203,9 +1198,7 @@ fn control(
         span = span.max(v.aim.distance(animal) * 1.4 + 18.);
         v.aim = v.aim.lerp(animal, 0.5);
     }
-    // A camera easing toward a moving ferry can lag by several boat lengths.
-    // A followed subject across the island is jumped to, not glided toward:
-    // easing over kilometres leaves them off screen for the first seconds.
+    // Easing can leave a ferry or a distant new subject offscreen.
     let jump = v.follow && follow_jumps(v.focus, v.aim);
     if let Some(i) = v.sequence_resident {
         v.aim = location(&feed, i);
@@ -1217,6 +1210,9 @@ fn control(
         v.focus = v.aim;
     } else {
         v.focus = v.focus.lerp(v.aim, alpha);
+    }
+    if jump {
+        v.clearance = default();
     }
     if jump || (span - v.span).abs() < span * 0.0001 {
         v.span = span;
@@ -1242,39 +1238,62 @@ fn control(
         *camera = pose.transform();
         return;
     }
-    // At a low tilt the overhead eye can stand behind a hill that hides the
-    // subject. Raise it just enough to see over, quickly so the slope barely
-    // shows, and settle back slowly once the ground falls away again.
-    let mut wanted = 0.;
-    if let Projection::Perspective(p) = &*proj
-        && p.fov == scene::OVERHEAD_FOV
-    {
-        let distance = scene::overhead_distance(v.span, p.fov);
-        let ground = free_camera::floor(&feed);
-        wanted = scene::clear_tilt(v.focus, v.yaw, v.tilt, distance, ground) - v.tilt;
-    }
-    let pose = (v.focus, v.yaw, v.tilt);
-    // Zooming in can move the eye in front of a ridge. Keep the established
-    // angle until the player pans or orbits, but still lift for new terrain.
-    if clearance.pose != Some(pose) {
-        clearance.minimum = 0.;
-        clearance.pose = Some(pose);
-    } else if clearance.span != v.span {
-        clearance.minimum = clearance.minimum.max(clearance.lift);
-    }
-    clearance.span = v.span;
-    wanted = wanted.max(clearance.minimum);
-    let rate = if wanted > clearance.lift { 20. } else { 3. };
-    clearance.lift += (wanted - clearance.lift) * (1. - (-rate * dt).exp());
-    *camera = camera_at_tilt(&v, (v.tilt + clearance.lift).min(1.57), &mut proj);
+    let tracking = v.follow || watch.auto || anchor.is_some() || v.sequence_resident.is_some();
+    *camera = v.place_overhead(&mut proj, tracking, dt, free_camera::floor(&feed));
 }
 
 #[derive(Default)]
 struct CameraClearance {
-    pose: Option<(Vec3, f32, f32)>,
-    span: f32,
-    lift: f32,
-    minimum: f32,
+    tilt: f32,
+    height: f32,
+}
+
+impl View {
+    fn camera_tilt(&self) -> f32 {
+        (self.tilt + self.clearance.tilt).min(1.57)
+    }
+
+    fn camera_focus(&self) -> Vec3 {
+        self.focus + Vec3::Y * self.clearance.height
+    }
+
+    fn place_overhead(
+        &mut self,
+        proj: &mut Projection,
+        tracking: bool,
+        dt: f32,
+        ground: impl Fn(f32, f32) -> f32,
+    ) -> Transform {
+        let Projection::Perspective(p) = proj else {
+            unreachable!("overhead camera requires a perspective lens");
+        };
+        let distance = scene::overhead_distance(self.span, p.fov);
+        p.near = (distance * 0.01).clamp(0.05, 50.);
+        p.far = distance * 4. + 5000.;
+
+        // Only a tracked subject needs a clear sightline. A pan's focus
+        // can be deep inside a mountain while the eye is kilometres above it.
+        let lift = if tracking {
+            scene::clear_tilt(self.focus, self.yaw, self.tilt, distance, &ground) - self.tilt
+        } else {
+            0.
+        };
+        let rate = if lift > self.clearance.tilt { 20. } else { 3. };
+        self.clearance.tilt += (lift - self.clearance.tilt) * (1. - (-rate * dt).exp());
+
+        let tilt = self.camera_tilt();
+        let back = Quat::from_rotation_y(self.yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
+        let eye = self.focus + back * distance;
+        // Ease through a small buffer, with a hard floor for sudden jumps.
+        let floor = ground(eye.x, eye.z) + p.near - eye.y;
+        let wanted = (floor + 2.).max(0.);
+        let height = &mut self.clearance.height;
+        let rate = if wanted > *height { 12. } else { 4. };
+        *height += (wanted - *height) * (1. - (-rate * dt).exp());
+        *height = height.max(floor + free_camera::MIN_CLEARANCE);
+
+        Transform::from_translation(eye + Vec3::Y * *height).looking_to(-back, Vec3::Y)
+    }
 }
 
 fn wheel_span(span: f32, scroll: f32) -> f32 {
@@ -1306,32 +1325,6 @@ fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
     }
 }
 
-/// The overhead eye for this view, raised to `tilt` (which `control` lifts
-/// over a hill standing between the eye and the subject). The eye stands back
-/// far enough that `v.span` metres fill the view's height at the focus.
-fn camera_at_tilt(v: &View, tilt: f32, proj: &mut Projection) -> Transform {
-    let distance = match proj {
-        Projection::Perspective(p) => {
-            let distance = scene::overhead_distance(v.span, p.fov);
-            // Bevy's perspective depth is infinite reverse-Z, so the near
-            // plane sets precision and `far` only culls. Nothing stands
-            // within a hundredth of the eye's distance from it.
-            p.near = (distance * 0.01).clamp(0.05, 50.);
-            p.far = distance * 4. + 5000.;
-            distance
-        }
-        Projection::Orthographic(p) => {
-            p.far = v.span * 3. + 5000.;
-            p.scaling_mode = bevy::camera::ScalingMode::FixedVertical {
-                viewport_height: v.span,
-            };
-            v.span * 0.95 + 20.
-        }
-        _ => v.span * 0.95 + 20.,
-    };
-    let dir = Quat::from_rotation_y(v.yaw) * Vec3::new(0., tilt.sin(), tilt.cos());
-    Transform::from_translation(v.focus + dir * distance).looking_at(v.focus, Vec3::Y)
-}
 fn progress(f: &Frame, a: &Pose) -> f64 {
     ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.)
 }
@@ -2028,4 +2021,105 @@ fn animate(
         tr.translation.y = 0.7 - 0.35 * angle.cos();
         tr.translation.z = -0.35 * angle.sin();
     }
+}
+
+#[test]
+fn overhead_pan_holds_height_across_island_relief() {
+    let mut app = App::new();
+    app.insert_resource(Feed::at(42, 0))
+        .init_resource::<observer::Watch>()
+        .init_resource::<free_camera::Flight>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<AccumulatedMouseScroll>()
+        .init_resource::<Time<Real>>()
+        .add_systems(Update, control);
+    let start = Vec3::new(-2000., 0., 435.);
+    app.insert_resource(View {
+        focus: start,
+        aim: start,
+        yaw: 0.,
+        span: 2000.,
+        zoom: 2000.,
+        ..default()
+    });
+    let world = app.world_mut();
+    let cam = world
+        .spawn((pip::MainCam, Transform::default(), scene::main_projection()))
+        .id();
+    world
+        .resource_mut::<Time<Real>>()
+        .advance_by(std::time::Duration::from_secs_f32(1. / 60.));
+    world
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyD);
+    let baseline =
+        scene::overhead_distance(2000., scene::OVERHEAD_FOV) * View::default().tilt.sin();
+    let mut peak = 0_f32;
+    let mut drift = 0_f32;
+    let mut lowest = f32::MAX;
+    for _ in 0..360 {
+        app.update();
+        let world = app.world();
+        let v = world.resource::<View>();
+        let ground = free_camera::floor(world.resource::<Feed>());
+        let eye = world.get::<Transform>(cam).unwrap().translation;
+        peak = peak.max(ground(v.focus.x, v.focus.z));
+        lowest = lowest.min(eye.y - ground(eye.x, eye.z));
+        assert_eq!(v.span, 2000.);
+        assert_eq!(v.focus.y, 0.);
+        drift = drift.max((eye.y - baseline).abs());
+    }
+    assert!(app.world().resource::<View>().focus.x > 9000.);
+    assert!(peak > 500. && lowest > 100.);
+    assert!(drift < 0.01, "vertical drift of {drift} m");
+}
+
+#[test]
+fn overhead_clears_the_eye_and_eases_back_to_the_pan_plane() {
+    let mut v = View::default();
+    let mut lens = scene::main_projection();
+    let mut frame = |ground| {
+        v.place_overhead(&mut lens, false, 1. / 60., |_, _| ground)
+            .translation
+            .y
+    };
+    let base = frame(0.);
+    let raised = frame(base + 10.);
+    assert!(raised > base + 10.);
+    let next = frame(0.);
+    assert!(next < raised && next > base);
+    for _ in 0..180 {
+        frame(0.);
+    }
+    assert!((frame(0.) - base).abs() < 0.001);
+}
+
+#[test]
+fn follow_tilts_over_a_ridge_and_releasing_holds_the_angle() {
+    let mut v = View {
+        follow: true,
+        ..default()
+    };
+    let mut lens = scene::main_projection();
+    let focus = v.focus;
+    let ridge = |x: f32, z: f32| {
+        if (x - focus.x).hypot(z - focus.z) < 40. {
+            12.
+        } else {
+            0.
+        }
+    };
+    let followed = v.place_overhead(&mut lens, true, 0.1, ridge);
+    assert!(v.camera_tilt() > v.tilt);
+    assert!(
+        followed
+            .forward()
+            .dot((v.focus - followed.translation).normalize())
+            > 0.9999
+    );
+    v.release_follow();
+    let released = v.place_overhead(&mut lens, false, 0.1, ridge);
+    assert_eq!(followed, released);
 }

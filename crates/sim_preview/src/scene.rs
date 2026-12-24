@@ -377,13 +377,8 @@ pub(crate) fn lighting_inputs<'a>(
 }
 
 
-/// Vertical field of view of the ordinary overhead camera, in radians (30
-/// degrees). Narrow enough that houses at the edge of the view keep their
-/// shape, wide enough that near roofs stand visibly above far streets.
 pub const OVERHEAD_FOV: f32 = std::f32::consts::FRAC_PI_6;
 
-/// The ordinary overhead lens. `main_camera_transform` sets its near and far
-/// planes each frame from the zoom.
 pub fn main_projection() -> Projection {
     Projection::Perspective(PerspectiveProjection {
         fov: OVERHEAD_FOV,
@@ -393,20 +388,12 @@ pub fn main_projection() -> Projection {
     })
 }
 
-/// How far the overhead eye stands from its focus so that `span` metres fill
-/// the view's height at the focus, as the old orthographic lens showed. The
-/// zoom and every named framing keep their size at the subject.
+/// Eye distance for a vertical span in metres at the focus.
 pub fn overhead_distance(span: f32, fov: f32) -> f32 {
     span / (2. * (fov / 2.).tan())
 }
 
-/// The lowest tilt at which the overhead eye, `distance` back from `focus`
-/// along `yaw`, sees the focus over the ground between them. The
-/// perspective eye stands nearly twice as far back as the old orthographic
-/// one, so at a low tilt beside a hill the slope rose between eye and subject
-/// and hid the resident or cut through the near plane. Raising the tilt
-/// keeps the eye's distance, so the subject keeps its size and stays centred.
-/// `floor` gives the ground or sea height at x, z.
+/// Clear intervening terrain without changing the tracked subject’s apparent size.
 pub fn clear_tilt(
     focus: Vec3,
     yaw: f32,
@@ -482,7 +469,7 @@ pub fn overhead_shadows(
 ) {
     let (eye, lens) = *camera;
     let overhead = matches!(lens, Projection::Perspective(p) if p.fov == OVERHEAD_FOV);
-    let distance = overhead.then(|| eye.translation.distance(view.focus));
+    let distance = overhead.then(|| eye.translation.distance(view.camera_focus()));
     // Refit only when the eye has moved noticeably nearer or farther, so a
     // steady view keeps steady shadow texels.
     let same = match (*fitted, distance) {

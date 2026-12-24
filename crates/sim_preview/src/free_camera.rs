@@ -588,10 +588,7 @@ impl Flight {
             return;
         }
         let fly = opening.unwrap_or_else(|| {
-            // Match the overhead sight line, including its clearance over hills.
-            let overhead = crate::scene::overhead_distance(v.span, crate::scene::OVERHEAD_FOV);
-            let tilt = crate::scene::clear_tilt(v.focus, v.yaw, v.tilt, overhead, floor(feed));
-            Fly::from_ordinary(v.focus, v.yaw, tilt, v.span, floor(feed))
+            Fly::from_ordinary(v.camera_focus(), v.yaw, v.camera_tilt(), v.span, floor(feed))
         });
         self.prior = Some(Prior {
             aim: v.aim,
