@@ -190,6 +190,20 @@ pub fn resident(sim: &Sim, needle: &str) -> Option<Id> {
         .map(|p| p.id)
 }
 
+/// What an islander calls a meal chosen at this minute of the day. Three
+/// meals about six hours apart is the ordinary day; the odd hours get their
+/// own names so a watcher can tell a shifted day from a usual one.
+pub fn meal_name(minute: Minute) -> &'static str {
+    match minute / 30 {
+        8..=20 => "breakfast",
+        21..=29 => "lunch",
+        30..=33 => "late lunch",
+        34..=42 => "supper",
+        43..=47 => "late supper",
+        _ => "night meal",
+    }
+}
+
 /// The choice in a few words. `place` already reads "home" for the
 /// resident's own house; `provider` is who offered the option (`Reason`).
 fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
@@ -977,6 +991,17 @@ impl Follow {
                     {
                         format!("went shopping at {place}")
                     }
+                    None if plan.act == Act::Eat => {
+                        let meal = meal_name(e.time % 1440);
+                        let a = if meal.contains(' ') { "a " } else { "" };
+                        if place == "home" {
+                            format!("had {a}{meal} at home")
+                        } else if plan.packed.is_some() {
+                            format!("ate a packed {meal} at {place}")
+                        } else {
+                            format!("went for {a}{meal} at {place}")
+                        }
+                    }
                     None => deed(plan.act, &place, peer.as_deref(), provider),
                 };
                 if let Some(r) = &plan.why {
@@ -1445,6 +1470,22 @@ mod tests {
             factors: factors.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
             ..Reason::default()
         }
+    }
+
+    #[test]
+    fn a_day_asks_for_three_meals_and_names_them() {
+        // Sixteen hours awake and eight asleep work up about three plates.
+        let day = crate::actions::appetite(0, 960, false) + crate::actions::appetite(960, 1440, true);
+        assert!((600..=660).contains(&day), "{day}");
+        // Minute by minute adds up to the same as one long stretch.
+        let stepped: i32 = (0..960).map(|m| crate::actions::appetite(m, m + 1, false)).sum();
+        assert_eq!(stepped, crate::actions::appetite(0, 960, false));
+        assert_eq!(meal_name(7 * 60), "breakfast");
+        assert_eq!(meal_name(12 * 60 + 30), "lunch");
+        assert_eq!(meal_name(16 * 60), "late lunch");
+        assert_eq!(meal_name(18 * 60), "supper");
+        assert_eq!(meal_name(22 * 60), "late supper");
+        assert_eq!(meal_name(2 * 60), "night meal");
     }
 
     #[test]

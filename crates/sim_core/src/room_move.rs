@@ -477,7 +477,7 @@ impl Sim {
         let end = friend.end;
         assert!(self.s.clock.queue.remove(&(end, j)));
         let friend = self.edit(j);
-        friend.hunger += elapsed;
+        friend.hunger += crate::actions::appetite(friend.start, now, friend.act == Act::Sleep);
         friend.fatigue = Self::fatigue_after(friend.fatigue, friend.act, elapsed);
         if friend.act == Work {
             friend.strain += elapsed;

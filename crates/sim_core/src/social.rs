@@ -37,7 +37,7 @@ impl Sim {
         let a = self.edit(i);
         let elapsed = (now - a.start) as i32;
         if organic {
-            a.hunger += elapsed;
+            a.hunger += crate::actions::appetite(a.start, now, a.act == Act::Sleep);
         }
         a.fatigue = Self::fatigue_after(a.fatigue, a.act, elapsed);
         if a.act == Work {

@@ -14,6 +14,17 @@ mod seat_tests;
 /// check notices that the plan can't go ahead.
 const FAIL_PAUSE: u64 = 8;
 
+/// Hunger a body works up between two minutes of the island clock. A plate
+/// takes off about 205, so at four parts in seven of a minute's worth awake
+/// (and a third of that asleep) a day asks for three meals about six hours
+/// apart. At one for one it asked for five or six, and the island looked as
+/// if it did little but eat. Counted from the clock itself, so short actions
+/// lose nothing to rounding.
+pub(crate) fn appetite(start: Minute, end: Minute, asleep: bool) -> i32 {
+    let per = if asleep { 21 } else { 7 };
+    (end * 4 / per - start * 4 / per) as i32
+}
+
 impl Sim {
     pub(super) fn fatigue_after(fatigue: i32, act: Act, d: i32) -> i32 {
         if act == Rest {
@@ -398,7 +409,7 @@ impl Sim {
             *a.counts.entry(act).or_default() += 1;
             if act != Wake {
                 if !machine {
-                    a.hunger += if act == Sleep { d / 3 } else { d };
+                    a.hunger += appetite(start, start + d as u64, act == Sleep);
                 }
                 // A break eases fatigue without replacing a night of sleep.
                 a.fatigue = Self::fatigue_after(a.fatigue, exertion, d);

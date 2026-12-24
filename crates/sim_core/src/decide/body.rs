@@ -7,6 +7,33 @@ const BEDTIME_SLEEP_SCORE: i32 = 350;
 /// The least hunger at which a supper before bed is worth sitting down to:
 /// about half of what a meal takes off.
 const SUPPER_ROOM: i32 = 120;
+/// The least hunger at which a meal that is not yet due is worth sitting
+/// down to at all: about a plate's worth. Below it an idle body used to eat
+/// again an hour or two after the last meal and waste most of the plate.
+const ROOM_FOR_A_PLATE: i32 = 200;
+
+/// The least hunger at which the island's mealtimes call a body to table:
+/// about four hours since a full plate.
+const MEALTIME_ROOM: i32 = 140;
+
+/// Breakfast, the midday meal and supper: the hours the island keeps. Each
+/// resident has their own habit of up to an hour and a quarter after the
+/// hour opens (over a month on seed 42 a 45-minute spread left 8,009 failed
+/// actions from the rush at the counters, this spread 6,830), so a town does not reach the counter in the same minute.
+/// Outside these hours hunger alone still sends a body to eat.
+fn mealtime(sim: &Sim, cx: &Ctx) -> bool {
+    let minute = cx.now % 1440;
+    let habit = draw(sim.s.seed, cx.i, 5077) % 76;
+    [(360, 570), (675, 840), (1035, 1200)]
+        .iter()
+        .any(|&(open, close)| (open + habit..close).contains(&minute))
+        && cx.a.hunger >= MEALTIME_ROOM
+}
+
+/// Hunger worked up over a night's sleep and the minutes awake around it.
+fn overnight(sleep: u64, awake: u64) -> u64 {
+    (crate::actions::appetite(0, sleep, true) + crate::actions::appetite(0, awake, false)) as u64
+}
 
 /// The cost of eating at a counter at this hour: a meal near work is the
 /// habit of a workday midday, breakfast and supper are eaten at home.
@@ -58,8 +85,14 @@ impl Provider for Body {
             // Prefer a full portion, but don't buy a second meal just
             // because the one in hand is a little larger than needed.
             let due_before_sleep =
-                bedtime && a.hunger + sim.s.data.bodies[p.body].sleep as i32 / 3 + 25 > 430;
-            let due = a.hunger >= sim.s.data.items[item].hunger || due_before_sleep;
+                bedtime && a.hunger + overnight(sim.s.data.bodies[p.body].sleep, 25) as i32 > 430;
+            let due = a.hunger >= sim.s.data.items[item].hunger
+                || due_before_sleep
+                || (!bedtime && mealtime(sim, cx));
+            // A meal in hand keeps until there is room for it.
+            if !due && a.hunger < ROOM_FOR_A_PLATE {
+                return;
+            }
             let score = a.hunger / 2 + if due { 270 } else { 0 };
             out.add(
                 Need::Food,
@@ -148,20 +181,32 @@ impl Provider for Body {
             } else {
                 (counter.room, counter.minutes)
             };
-            let mut overnight = body.sleep / 3 + meal_minutes;
-            if bedtime {
+            // By day a meal falls due with a wide margin, which is what
+            // spaces the day's three meals. At bedtime the margin is the
+            // night's real appetite, so a fair supper is not eaten twice.
+            let overnight = if bedtime {
                 let sleep_door = bed
                     .filter(|bed| bed.host.is_some())
                     .map_or(sleep_room, |bed| sim.s.data.rooms[bed.room].parent);
-                overnight += sim.travel_minutes(cx.i, a.room, sleep_door)
-                    + sim.travel_minutes(cx.i, sleep_door, meal_room);
-            }
+                overnight(
+                    body.sleep,
+                    meal_minutes
+                        + sim.travel_minutes(cx.i, a.room, sleep_door)
+                        + sim.travel_minutes(cx.i, sleep_door, meal_room),
+                )
+            } else {
+                body.sleep / 3 + meal_minutes
+            };
             // Far from their own bed the walk alone can outlast the night's
             // margin. A supper is then due once, not again on a full stomach:
             // without this floor a tired visitor ate round the clock for days
             // and never set out for home.
-            let due = i64::from(a.hunger) + overnight as i64 > 430
-                && (!bedtime || a.hunger >= SUPPER_ROOM);
+            let due = (i64::from(a.hunger) + overnight as i64 > 430
+                && (!bedtime || a.hunger >= SUPPER_ROOM))
+                || (!bedtime && mealtime(sim, cx));
+            if !due && a.hunger < ROOM_FOR_A_PLATE {
+                return;
+            }
             let base = a.hunger / 2
                 + if due {
                     if bedtime { 270 } else { 250 }
