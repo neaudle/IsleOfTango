@@ -78,6 +78,7 @@ impl Sim {
             payload,
             parents,
         );
+        self.voice_favor(event, asker, giver, about, repayment);
         self.s.stats.help_outcomes += 1;
         if repayment {
             let b = self.edit(giver).bonds.entry(asker).or_default();

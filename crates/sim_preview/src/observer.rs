@@ -1239,6 +1239,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             id: moment.event,
             parents: vec![],
             links: Vec::new(),
+            said: Vec::new(),
             system: String::new(),
             kind: String::new(),
             outcome: sim_core::Outcome::Fine,
@@ -1390,6 +1391,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             });
         }
         if section == Section::Highlights {
+            news::show_words(ui, d, &e.said);
             if let Some(old) = news::lead_in(&f.events, e) {
                 ui.weak(format!("Earlier · {}", news::sentence(d, old, &f.vessels)));
             }

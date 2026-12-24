@@ -771,6 +771,9 @@ pub struct Event {
     /// have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Cause>,
+    /// The words spoken, when the event is a conversation (`dialogue.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<crate::dialogue::Line>,
 }
 impl Sim {
     pub(super) fn log(
@@ -846,6 +849,7 @@ impl Sim {
             detail,
             parents,
             links,
+            said: vec![],
         });
         if let Some(e) = s.events.back() {
             s.history.note(e);

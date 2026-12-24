@@ -197,6 +197,10 @@ impl Sim {
             vec![parent],
         );
         self.record_romance(i, j, romance, event, &detail);
+        let gift = token.map(|(giver, _, item)| {
+            (giver, crate::errands::with_article(&self.s.data.items[item].name))
+        });
+        self.voice_romance(event, i, j, kind, gift);
         if let Some((giver, receiver, _)) = token {
             // The gift links back to this evening and to the outing it came from.
             self.give_keepsake(giver, receiver, event);

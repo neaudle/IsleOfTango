@@ -821,6 +821,22 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
 /// Headlines that stay in the feed for the rest of the day, after the busy
 /// tail of ordinary events has moved on. Only what needs no other event to
 /// be understood, and only kinds that stay rare.
+/// What was said, line by line, under a conversation or what came of it.
+pub(crate) fn show_words(ui: &mut bevy_egui::egui::Ui, d: &Content, said: &[sim_core::Line]) {
+    for line in said {
+        let name = d.people.get(line.who).map_or("Someone", |p| p.name.as_str());
+        ui.label(
+            bevy_egui::egui::RichText::new(format!(
+                "{}: “{}”",
+                name.split(' ').next().unwrap_or(name),
+                line.text
+            ))
+            .italics()
+            .color(bevy_egui::egui::Color32::from_rgb(226, 220, 204)),
+        );
+    }
+}
+
 pub(crate) fn lasting(e: &Event) -> bool {
     if turning_point(e) {
         return true;
@@ -1217,6 +1233,50 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spoken_lines_keep_pace_with_the_clock() {
+        use crate::panel::line_now;
+        // At reading speed each line holds for a few seconds, then a rest.
+        assert_eq!(line_now(3, 1, 100, 100, 116, 0.), Some(0));
+        assert_eq!(line_now(3, 1, 100, 100, 116, 5.), Some(1));
+        assert_eq!(line_now(3, 1, 100, 100, 116, 13.), Some(2));
+        assert_eq!(line_now(3, 1, 100, 100, 116, 20.), None);
+        assert_eq!(line_now(3, 1, 100, 100, 116, 28.), Some(0));
+        // Run fast, the lines are spread over the talk itself.
+        assert_eq!(line_now(2, 100, 100, 100, 116, 0.), Some(0));
+        assert_eq!(line_now(2, 100, 108, 100, 116, 0.), Some(1));
+        assert_eq!(line_now(2, 100, 116, 100, 116, 0.), Some(1));
+        assert_eq!(line_now(0, 1, 100, 100, 116, 0.), None);
+    }
+
+    /// A live frame carries the words of the talks going on in it.
+    #[test]
+    fn a_frame_carries_what_is_being_said() {
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let mut cache = crate::bridge::FrameCache::default();
+        let (mut heard, mut pairs) = (0, 0);
+        for step in 1..=40 {
+            sim.advance(8 * 60 + step * 7);
+            let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut cache);
+            for (i, pose) in frame.poses.iter().enumerate() {
+                if matches!(pose.act, sim_core::Act::Talk) && pose.partner.is_some_and(|j| i < j) {
+                    let j = pose.partner.unwrap();
+                    let spoken = frame.events.iter().any(|e| {
+                        e.time == pose.start
+                            && !e.said.is_empty()
+                            && ((e.actor == i && e.peer == Some(j))
+                                || (e.actor == j && e.peer == Some(i)))
+                    });
+                    // Advice on a room, a visit's welcome and a barter have
+                    // no words yet; those pairs keep the plain talk cue.
+                    heard += usize::from(spoken);
+                    pairs += 1;
+                }
+            }
+        }
+        assert!(heard > 10 && heard * 10 >= pairs * 8, "{heard} of {pairs}");
+    }
 
     #[test]
     fn tidy_ends_every_line_as_a_sentence() {

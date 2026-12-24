@@ -52,6 +52,8 @@ impl Sim {
         if !self.available(j) || room != self.get(j).room {
             return self.fail(i, "partner busy");
         }
+        let before = self.s.stats.events;
+        let was = [self.bearing(i, j), self.bearing(j, i)];
         let b = self.get(j);
         let q = &self.s.data.people[j];
         let trust = b.bonds.get(&i).map_or(0, |x| x.trust);
@@ -136,7 +138,7 @@ impl Sim {
             if helping {
                 self.s.stats.help_declined += 1;
             }
-            self.log(
+            let refusal = self.log(
                 i,
                 "social",
                 "declined",
@@ -149,6 +151,21 @@ impl Sim {
                 std::iter::once(prior)
                     .chain(rifts.into_iter().flatten().map(|rift| rift.event).take(1))
                     .collect(),
+            );
+            self.voice(
+                refusal,
+                i,
+                j,
+                &crate::dialogue::Talked {
+                    intent,
+                    accepted: false,
+                    before,
+                    was,
+                    feelings: [-3, 0],
+                    cold,
+                    aid: helping.then_some((helper, recipient, repaying)),
+                    stacking,
+                },
             );
             self.edit(i).emotion = -3;
             self.snub(i, j);
@@ -355,6 +372,21 @@ impl Sim {
             helping.then_some((helper, recipient, repaying)),
             [reactions[0].2, reactions[1].2],
             rifts,
+        );
+        self.voice(
+            event,
+            i,
+            j,
+            &crate::dialogue::Talked {
+                intent,
+                accepted: true,
+                before,
+                was,
+                feelings: [reactions[0].2, reactions[1].2],
+                cold,
+                aid: helping.then_some((helper, recipient, repaying)),
+                stacking,
+            },
         );
     }
 }

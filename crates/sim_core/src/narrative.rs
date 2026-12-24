@@ -634,7 +634,9 @@ impl Follow {
             ("social", "accepted", Payload::Exchange { intent, .. })
                 if detail.starts_with(intent.as_str()) =>
             {
+                // Once the words are on record they say what it was about.
                 let (_, topic) = talk(detail);
+                let topic = topic.filter(|_| e.said.is_empty());
                 opened(intent, topic, &them, true).unwrap_or_else(|| detail.to_string())
             }
             ("social", "declined", _) => {
@@ -822,6 +824,7 @@ impl Follow {
                 if e.detail.starts_with(intent.as_str()) =>
             {
                 let (_, topic) = talk(&e.detail);
+                let topic = topic.filter(|_| e.said.is_empty());
                 received(intent, topic, &them, true)
                     .unwrap_or_else(|| format!("{them} stopped for a word"))
             }
@@ -865,6 +868,28 @@ impl Follow {
             .replace(&format!("{my_name}'s"), "their")
             .replace(my_name.as_str(), "them");
         counted(&without_uses(&without_purse(text.trim_end_matches('.'))))
+    }
+
+    /// A conversation's note with what was said: `Chatted with Bea Orr.
+    /// Min: "Still keen on rowing, Bea?" Bea: "Whenever there's a free hour."`
+    fn quoted(sim: &Sim, e: &Event, text: String) -> String {
+        let talk = match e.system.as_str() {
+            "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
+            "romance" => true,
+            _ => false,
+        };
+        if e.said.is_empty() || !talk {
+            return text;
+        }
+        let lines: Vec<String> = e
+            .said
+            .iter()
+            .map(|line| {
+                let name = Self::name(sim, line.who);
+                format!("{}: \"{}\"", name.split(' ').next().unwrap_or(&name), line.text)
+            })
+            .collect();
+        format!("{text}. {}", lines.join(" "))
     }
 
     fn note(&mut self, e: &Event, text: String, bad: bool, other: Option<Id>) {
@@ -963,7 +988,7 @@ impl Follow {
             // Someone setting out toward them is told by what came of it.
             let approach = matches!(&e.payload, Payload::Decision(plan) if plan.act != Act::Assist);
             if !approach {
-                let text = Self::brought(sim, me, e);
+                let text = Self::quoted(sim, e, Self::brought(sim, me, e));
                 self.note(e, text, false, Some(e.actor));
             }
             return;
@@ -1065,6 +1090,7 @@ impl Follow {
             ("perception", _, _) if e.detail.ends_with("= false") => {}
             _ => {
                 if let Some(text) = Self::told(sim, me, e, other) {
+                    let text = Self::quoted(sim, e, text);
                     // Once a thing is finished, that it was begun goes without saying.
                     let opening = match (e.system.as_str(), e.kind.as_str()) {
                         ("chore", "done") => "chore/begin",

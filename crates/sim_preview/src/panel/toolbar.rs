@@ -138,7 +138,7 @@ pub(super) fn watch_bar(
         group(ui, "WATCH");
         watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
-        ui.toggle_value(&mut v.conversation_cues, "Talk cues");
+        ui.toggle_value(&mut v.conversation_cues, "Speech");
         feedback_button(ui, feedback);
         ambience_toggle(ui, v);
         if v.embodiment.is_some() {
@@ -347,7 +347,7 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
             ui.selectable_value(&mut v.floor, 1, "Upper");
         });
         ambience_toggle(ui, v);
-        ui.checkbox(&mut v.conversation_cues, "Talk cues");
+        ui.checkbox(&mut v.conversation_cues, "Speech");
         ui.checkbox(&mut v.roofs, "Roofs");
         ui.checkbox(&mut v.cut, "Cutaway").on_hover_text(
             "Open the inspected building. Story tours can open the building they are showing.",

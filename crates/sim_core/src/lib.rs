@@ -34,6 +34,8 @@ pub mod community;
 mod conditions;
 mod content;
 mod decide;
+pub mod dialogue;
+pub use dialogue::Line;
 mod duties;
 pub mod ecology;
 mod economy;

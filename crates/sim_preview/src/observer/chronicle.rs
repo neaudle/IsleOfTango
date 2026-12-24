@@ -1273,6 +1273,9 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
             .size(16.)
             .color(if h.moment { GOLD } else { Color32::WHITE }),
     );
+    if let Some(spoken) = feed.view.events.iter().find(|row| row.id == id) {
+        super::news::show_words(ui, d, &spoken.said);
+    }
     ui.horizontal_wrapped(|ui| {
         for who in [Some(h.actor), h.peer.filter(|p| *p != h.actor)]
             .into_iter()

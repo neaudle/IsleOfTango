@@ -1000,6 +1000,143 @@ fn conversation_topic(
         .unwrap_or((conversation_evidence(root).unwrap_or(Talk), Some(root.id)))
 }
 
+/// The spoken conversation `i` is in right now and its span on the clock:
+/// the talk or favor shared with a partner, or the few minutes a resident
+/// stands where they were just turned away.
+fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64, u64)> {
+    let pose = frame.poses.get(i)?;
+    if let Some((_, j)) = social_partner(frame, i) {
+        let event = frame.events.iter().find(|e| {
+            e.time == pose.start
+                && e.room == pose.room
+                && !e.said.is_empty()
+                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together")
+                && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
+        })?;
+        return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
+    }
+    if pose.act != Act::Wait || frame.minute >= pose.end {
+        return None;
+    }
+    let event = frame.events.iter().find(|e| {
+        e.actor == i
+            && e.time == pose.start
+            && e.system == "social"
+            && e.kind == "declined"
+            && !e.said.is_empty()
+    })?;
+    Some((event, pose.start, pose.end))
+}
+
+/// Seconds a spoken line stays up when the island runs slowly enough to
+/// read along, and the quiet before the exchange is shown again.
+const LINE_SECONDS: f64 = 4.5;
+const QUIET_SECONDS: f64 = 14.;
+
+/// Which of a conversation's `lines` is being said. At reading speeds the
+/// lines play in real time from when the conversation first came into view
+/// (`heard_for` seconds ago), then rest and repeat for as long as the two
+/// stand together. At faster speeds they are spread over the talk itself.
+pub(crate) fn line_now(
+    lines: usize,
+    speed: u32,
+    minute: u64,
+    start: u64,
+    end: u64,
+    heard_for: f64,
+) -> Option<usize> {
+    if lines == 0 {
+        return None;
+    }
+    if speed > 40 {
+        let span = end.saturating_sub(start).max(1);
+        let at = minute.saturating_sub(start).min(span - 1);
+        return Some((at * lines as u64 / span) as usize);
+    }
+    let cycle = lines as f64 * LINE_SECONDS + QUIET_SECONDS;
+    let at = (heard_for.max(0.) % cycle / LINE_SECONDS) as usize;
+    (at < lines).then_some(at)
+}
+
+/// A line of speech over a resident's head. Returns nothing, and draws
+/// nothing, when it would leave the view or cover another bubble.
+fn speech_bubble(
+    painter: &egui::Painter,
+    head: Pos2,
+    text: &str,
+    opacity: f32,
+    placed: &mut Vec<egui::Rect>,
+) -> Option<egui::Rect> {
+    let ink = C::from_rgb(30, 38, 42).gamma_multiply(opacity);
+    let paper = C::from_rgb(247, 241, 226).gamma_multiply(opacity);
+    let galley = painter.layout(text.to_owned(), FontId::proportional(13.5), ink, 220.);
+    let size = galley.size() + egui::vec2(18., 12.);
+    let rect = egui::Rect::from_center_size(head - egui::vec2(0., 12. + size.y / 2.), size);
+    if !painter.clip_rect().contains_rect(rect)
+        || placed.iter().any(|other| other.expand(3.).intersects(rect))
+    {
+        return None;
+    }
+    painter.rect_filled(rect, 8., paper);
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            pos2(head.x - 6., rect.bottom() - 1.),
+            pos2(head.x + 6., rect.bottom() - 1.),
+            pos2(head.x, rect.bottom() + 8.),
+        ],
+        paper,
+        egui::Stroke::NONE,
+    ));
+    painter.galley(rect.min + egui::vec2(9., 6.), galley, ink);
+    placed.push(rect);
+    Some(rect)
+}
+
+/// Draw what the pair around `event` is saying. True once a bubble is up.
+#[allow(clippy::too_many_arguments)]
+fn speak(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    frame: &bridge::Frame,
+    positions: &[Option<Pos2>],
+    (event, start, end): (&sim_core::Event, u64, u64),
+    placed: &mut Vec<egui::Rect>,
+    click: Option<Pos2>,
+) -> (bool, bool) {
+    let now = ctx.input(|input| input.time);
+    let first_heard = ctx.data_mut(|data| {
+        *data.get_temp_mut_or_insert_with(egui::Id::new(("spoken", event.id)), || now)
+    });
+    let Some(at) = line_now(
+        event.said.len(),
+        frame.speed,
+        frame.minute,
+        start,
+        end,
+        now - first_heard,
+    ) else {
+        return (false, false);
+    };
+    let line = &event.said[at];
+    let Some(head) = positions.get(line.who).copied().flatten() else {
+        return (false, false);
+    };
+    let Some(rect) = speech_bubble(painter, head, &line.text, 1., placed) else {
+        return (false, false);
+    };
+    let mut hit = click.is_some_and(|p| rect.contains(p));
+    // The line it answers stays up, faded, over the one who said it.
+    if at > 0
+        && let previous = &event.said[at - 1]
+        && previous.who != line.who
+        && let Some(head) = positions.get(previous.who).copied().flatten()
+        && let Some(rect) = speech_bubble(painter, head, &previous.text, 0.5, placed)
+    {
+        hit |= click.is_some_and(|p| rect.contains(p));
+    }
+    (true, hit)
+}
+
 fn conversation_cues(
     ctx: &egui::Context,
     painter: &egui::Painter,
@@ -1050,6 +1187,19 @@ fn conversation_cues(
         if a.distance(b) > 110. {
             continue;
         }
+        let (topic, source) = conversation_topic(frame, i, j);
+        if let Some(words) = live_words(frame, i) {
+            let (spoken, clicked) = speak(ctx, painter, frame, &positions, words, &mut placed, click);
+            if clicked {
+                hit = Some((i, Some(words.0.id)));
+            }
+            if spoken {
+                if placed.len() >= if fast { 2 } else { 8 } {
+                    break;
+                }
+                continue;
+            }
+        }
         let at = a.lerp(b, 0.5) - egui::vec2(0., 12.);
         let rect = egui::Rect::from_center_size(at, egui::vec2(22., 18.));
         if !painter.clip_rect().contains_rect(rect)
@@ -1062,7 +1212,6 @@ fn conversation_cues(
         let elapsed = frame.minute - pose.start.max(other.start);
         let left = pose.end.min(other.end) - frame.minute;
         let opacity = ((elapsed + 1).min(left) as f32 / 3.).min(1.);
-        let (topic, source) = conversation_topic(frame, i, j);
         painter.rect_filled(rect, 6., C::from_rgb(24, 46, 53).gamma_multiply(opacity));
         topic.draw(painter, at, MINT.gamma_multiply(opacity));
         placed.push(rect);
@@ -1088,8 +1237,23 @@ fn conversation_cues(
         if click.is_some_and(|p| rect.contains(p)) {
             hit = Some((i, source));
         }
-        if placed.len() == if fast { 1 } else { 3 } {
+        if placed.len() >= if fast { 1 } else { 8 } {
             break;
+        }
+    }
+    // Someone just turned away still has the refusal hanging over them.
+    if !fast {
+        for i in 0..positions.len() {
+            if placed.len() >= 8 {
+                break;
+            }
+            if frame.poses[i].act == Act::Wait
+                && positions[i].is_some()
+                && let Some(words) = live_words(frame, i)
+                && speak(ctx, painter, frame, &positions, words, &mut placed, click).1
+            {
+                hit = Some((i, Some(words.0.id)));
+            }
         }
     }
     hit
