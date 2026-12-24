@@ -19,6 +19,8 @@ use std::{
 
 pub enum Cmd {
     Rate(u32),
+    /// Run at Max up to an absolute island minute, then pause.
+    RunUntil(u64),
     Step,
     DispatchGangway(u64),
     Select(Id),
@@ -293,6 +295,8 @@ pub struct Frame {
     pub fraction: f64,
     pub created: Instant,
     pub speed: u32,
+    pub resume_speed: u32,
+    pub stop_at: Option<u64>,
     pub achieved: f64,
     pub cost: f64,
     pub decisions: u64,
@@ -1517,6 +1521,8 @@ impl Frame {
             fraction: 0.,
             created: Instant::now(),
             speed: 0,
+            resume_speed: 10,
+            stop_at: None,
             achieved: 0.,
             cost: 0.,
             decisions: s.state().stats.decisions,
@@ -1830,6 +1836,10 @@ impl Frame {
         self.lost_story_events.truncate(24);
     }
 
+    pub fn pause_or_resume(&self) -> Cmd {
+        Cmd::Rate(if self.speed == 0 { self.resume_speed } else { 0 })
+    }
+
     pub fn visual_time(&self) -> f64 {
         let dt = if self.speed == u32::MAX {
             0.
@@ -1956,10 +1966,13 @@ impl Feed {
         let probe = Arc::new(BridgeProbe::default());
         let recorder = probe.clone();
         let (input, rx) = mpsc::sync_channel(32);
+        let initial_speed = view.resume_speed;
         thread::spawn(move || {
             let mut selected = 0;
             let mut dispatch_feedback = None;
             let mut speed = 0;
+            let mut resume_speed = initial_speed;
+            let mut stop_at = None;
             let mut fraction = 0.;
             let mut last = Instant::now();
             let mut published = last;
@@ -1975,15 +1988,26 @@ impl Feed {
                     match rx.try_recv() {
                         Ok(c) => {
                             dirty = true;
+                            if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_)) {
+                                sample = Instant::now();
+                                base = sim.state().clock.now as f64 + fraction;
+                                achieved = 0.;
+                                last = sample;
+                            }
                             match c {
+                                Cmd::RunUntil(target) => {
+                                    stop_at = Some(target);
+                                    speed = u32::MAX;
+                                }
                                 Cmd::Rate(v) => {
+                                    stop_at = None;
                                     speed = v;
-                                    sample = Instant::now();
-                                    base = sim.state().clock.now as f64 + fraction;
-                                    achieved = 0.;
-                                    last = Instant::now()
+                                    if v != 0 {
+                                        resume_speed = v;
+                                    }
                                 }
                                 Cmd::Step => {
+                                    stop_at = None;
                                     speed = 0;
                                     steps += 1;
                                     fraction = 0.
@@ -2005,6 +2029,17 @@ impl Feed {
                 let now = Instant::now();
                 if speed == u32::MAX {
                     steps += 60;
+                    // The displayed frame can lag the worker. A target already
+                    // passed means stop now, never wrap to the following day.
+                    if let Some(target) = stop_at {
+                        let left = target.saturating_sub(sim.state().clock.now);
+                        if left <= steps {
+                            steps = left;
+                            speed = 0;
+                            stop_at = None;
+                            dirty = true;
+                        }
+                    }
                     fraction = 0.
                 } else {
                     fraction += (now - last).as_secs_f64() * speed as f64 / 60.;
@@ -2035,6 +2070,8 @@ impl Feed {
                     f.tales = tales.get(&sim, speed != 0);
                     f.dispatch_feedback = dispatch_feedback;
                     f.speed = speed;
+                    f.resume_speed = resume_speed;
+                    f.stop_at = stop_at;
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };
                     f.cost = cost;
@@ -2127,4 +2164,42 @@ fn tourist_line(d: &Content, trip: &sim_core::tourists::Trip) -> String {
         line += &format!(" · has seen {}", seen.join(", "));
     }
     line
+}
+
+#[cfg(test)]
+mod playback_tests {
+    use super::*;
+
+    fn wait_for(feed: &Feed, ready: impl Fn(&Frame) -> bool) -> Arc<Frame> {
+        let start = Instant::now();
+        loop {
+            let frame = feed.latest.lock().unwrap().0.clone();
+            if ready(&frame) {
+                return frame;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10),
+                "stuck at minute {} at speed {}", frame.minute, frame.speed);
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn timed_run_publishes_exact_stop_and_preserves_resume_rate() {
+        let feed = Feed::at(1, 0);
+        assert!(matches!(feed.view.pause_or_resume(), Cmd::Rate(10)));
+        feed.input.send(Cmd::Rate(5)).unwrap();
+        feed.input.send(Cmd::RunUntil(77)).unwrap();
+        let stopped = wait_for(&feed, |f| f.minute >= 77);
+        assert_eq!(stopped.visual_time(), 77.);
+        assert_eq!(stopped.stop_at, None);
+        assert_eq!(stopped.speed, 0);
+        feed.input.send(stopped.pause_or_resume()).unwrap();
+        let resumed = wait_for(&feed, |f| f.speed == 5);
+        // A stale request must stop immediately without reversing the island.
+        feed.input.send(Cmd::RunUntil(60)).unwrap();
+        let paused = wait_for(&feed, |f| f.speed == 0);
+        assert_eq!(paused.minute, resumed.minute);
+        assert_eq!(paused.stop_at, None);
+        assert_eq!(paused.resume_speed, 5);
+    }
 }

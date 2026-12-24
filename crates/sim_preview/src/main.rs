@@ -3791,9 +3791,7 @@ fn follow_jumps(focus: Vec3, aim: Vec3) -> bool {
 fn sim_keys(feed: &Feed, keys: &ButtonInput<KeyCode>) {
     use KeyCode::*;
     if keys.just_pressed(Space) {
-        let _ = feed
-            .input
-            .try_send(Cmd::Rate(if feed.view.speed == 0 { 10 } else { 0 }));
+        let _ = feed.input.try_send(feed.view.pause_or_resume());
     }
     if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {
         let _ = feed.input.try_send(Cmd::Rate(speed));
