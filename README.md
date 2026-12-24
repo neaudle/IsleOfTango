@@ -15,6 +15,10 @@ Use Space to pause/resume, WASD to pan, mouse wheel to zoom, C for free camera, 
 cargo run --locked -p sim_preview -- --help
 ```
 
+### Fishing
+
+Residents of the Reach fish from the shore beside the harbor with a rod, mostly in the evening by lantern and on days off. News lists who is on the bank under "Coming up". Select an angler to see the Fishing card on their panel: "Take the rod" puts the strike and the reeling in your hands (the clock stops by itself when the float goes under; "Skip to the bite" runs on to that moment), and "Give the rod back" returns it. Whatever is landed goes into that resident's creel and up to the Cafe kitchen like any catch. Selecting a Reach resident who is free also offers "Put the thought of fishing in their head".
+
 ## Headless visual capture
 
 "Windowless" means no desktop window, not no GPU. The renderer still needs a working Metal, Vulkan or other compatible graphics adapter. Build the checked-out commit and pass its full SHA. No capture script is needed.

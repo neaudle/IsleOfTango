@@ -932,6 +932,17 @@ pub struct Agent {
     pub swim: Option<crate::swimming::Swim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last_swim_day: Option<Minute>,
+    /// An outing with a rod in progress (`angling.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angling: Option<crate::angling::Angling>,
+    /// Fish caught on a rod and not yet carried up to a kitchen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub creel: Vec<crate::angling::Fish>,
+    #[serde(default)]
+    pub(crate) creel_at: Minute,
+    /// Their life with a rod: outings, fish, the best and the one that got away.
+    #[serde(default, skip_serializing_if = "crate::angling::RodLog::is_empty")]
+    pub rod: crate::angling::RodLog,
     /// The umbrella opened for the current walk, if it is still in hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) open_umbrella: Option<u32>,

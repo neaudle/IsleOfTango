@@ -22,6 +22,7 @@ mod bootstrap;
 mod cart_assembly;
 mod construction;
 pub mod swimming;
+pub mod angling;
 pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
 pub use cart_assembly::{COMMISSION_NAME, CartFreight};
@@ -249,6 +250,9 @@ pub struct Sim {
     network: std::sync::Arc<geography::network::RoadNetwork>,
     clinic_nurse: Option<Id>,
     swim_venue: Option<(Id, swimming::SwimSpot)>,
+    angle_venue: Option<(Id, Vec<angling::Spot>)>,
+    /// Whose rod the observer holds (`angling.rs`). Never saved.
+    rod_hand: Option<Id>,
     service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
@@ -473,6 +477,7 @@ impl Sim {
             self.settle_power(previous, dock_load);
             self.settle_wastewater();
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
+            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_angling(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
             // A traveler away on the mainland is held here before any other
             // system can hand them work or company on the island.
@@ -487,6 +492,7 @@ impl Sim {
             self.update_welcomes();
             self.update_whispers();
             self.update_carries();
+            self.update_creels();
             self.update_meetups();
             self.update_trends();
             self.update_potluck();

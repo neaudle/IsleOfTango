@@ -1030,7 +1030,9 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
     // over the two for a few minutes.
     if let Some(event) = frame.events.iter().find(|e| {
         e.actor == i
-            && (e.system == "kitchen" || (e.system == "meetup" && e.kind == "stood up"))
+            && (e.system == "kitchen"
+                || e.system == sim_core::angling::SYSTEM
+                || (e.system == "meetup" && e.kind == "stood up"))
             && !e.said.is_empty()
             && frame.minute < e.time + THOUGHT_MINUTES
             && frame.minute >= e.time
@@ -3026,7 +3028,10 @@ pub fn panel(
                 })
             })
         });
-        let swim_caption = a.swim.map(|swim| swim.phase.caption());
+        let swim_caption = a
+            .swim
+            .map(|swim| swim.phase.caption())
+            .or(a.angling.map(|g| g.phase.caption()));
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let air_caption = a.air_trip.and_then(sim_core::TripStage::caption);
         let water_caption = f.wash_house.and_then(|wash| {
@@ -4561,6 +4566,7 @@ if p.is_active() {
     ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
     if f.focus.0 == i {
         portrait(ui, v, feed, watch, i);
+        crate::rod::section(ui, feed, i);
         whisper_section(ui, v, feed, i);
         plans_section(ui, v, feed);
         food_section(ui, v, feed);

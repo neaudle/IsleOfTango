@@ -1290,6 +1290,16 @@ impl Sim {
         {
             return self.start_swim(i, here);
         }
+        if plan.act == Personal
+            && let Some(why) = plan.why.as_ref()
+        {
+            if why.provider == angling::OFFER {
+                return self.start_angling(i, here);
+            }
+            if why.provider == angling::CREEL {
+                return self.land_creel(i, here);
+            }
+        }
         if self.finish_lost_thanks(i, &plan)
             || self.finish_neighbourly_call(i, &plan)
             || self.finish_welcome(i, &plan)

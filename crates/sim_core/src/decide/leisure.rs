@@ -165,6 +165,36 @@ impl Provider for Swim {
     }
 }
 
+/// An hour with a rod on the shore (`angling.rs`).
+pub(super) struct Angle;
+
+impl Provider for Angle {
+    fn name(&self) -> &'static str {
+        angling::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, appeal)) = sim.angle_offer(cx.i) {
+            out.add(Need::Play, Personal, room, 100 + cx.noise + cx.a.mood + appeal, None);
+        }
+    }
+}
+
+/// Fish in the creel go up to the kitchen before they go off.
+pub(super) struct Creel;
+
+impl Provider for Creel {
+    fn name(&self) -> &'static str {
+        angling::CREEL
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some(room) = sim.creel_goal(cx.i) {
+            out.add(Need::Purpose, Personal, room, 235, None);
+        }
+    }
+}
+
 pub(super) struct ExerciseBreak;
 impl Provider for ExerciseBreak {
     fn name(&self) -> &'static str {

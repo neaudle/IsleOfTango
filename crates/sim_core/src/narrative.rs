@@ -217,6 +217,8 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
         Act::Personal => match provider {
             "chores" => format!("saw to chores at {place}"),
             "errands" => format!("ran an errand by way of {place}"),
+            crate::angling::OFFER => format!("went down to the shore at {place} with a rod"),
+            crate::angling::CREEL => format!("carried the catch up to {place}"),
             _ => format!("took some time for themselves at {place}"),
         },
         Act::Talk if provider == crate::carried::CARRY => {
@@ -648,6 +650,7 @@ impl Follow {
             // A bowl given up across the table (`last_bowl.rs`).
             ("kitchen", "gave up a bowl" | "offered a bowl" | "split a bowl", _) => detail.to_string(),
             ("meetup", _, _) => detail.to_string(),
+            (crate::angling::SYSTEM, _, _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = detail
                     .split(" for the ")
@@ -915,6 +918,7 @@ impl Follow {
                 e.detail.split_once(". ").map_or("", |(_, why)| why).trim_end_matches('.')
             ),
             ("meetup", _, _) => e.detail.clone(),
+            (crate::angling::SYSTEM, _, _) => e.detail.clone(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = e
                     .detail
@@ -952,7 +956,7 @@ impl Follow {
     fn quoted(sim: &Sim, e: &Event, text: String) -> String {
         let talk = match e.system.as_str() {
             "social" => matches!(e.kind.as_str(), "accepted" | "declined"),
-            "romance" | "spirit" | "kitchen" => true,
+            "romance" | "spirit" | "kitchen" | crate::angling::SYSTEM => true,
             "meetup" => e.kind != "made" && e.kind != "said sorry",
             _ => false,
         };
@@ -998,7 +1002,9 @@ impl Follow {
                 && key.ends_with(kind)
                 && key.as_bytes()[sys.len()] == b'/'
         };
-        if let Some(n) = beat.notes.iter_mut().find(|n| same(&n.key)) {
+        // Every fish is its own fish.
+        let each = sys == crate::angling::SYSTEM;
+        if let Some(n) = beat.notes.iter_mut().find(|n| !each && same(&n.key)) {
             n.count += 1;
             n.text = text;
             n.event = e.id;

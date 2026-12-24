@@ -144,6 +144,20 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
+    if let Some(g) = &pose.angling {
+        use sim_core::angling::Phase;
+        return match g.phase {
+            Phase::Cast => "is casting out from the shore",
+            Phase::Wait => "is fishing from the shore, watching the float",
+            Phase::Bite => "has a bite",
+            Phase::Reel => "is reeling in a fish",
+            Phase::Landed => "has just landed a fish",
+            Phase::Lost => "has just lost a fish",
+            Phase::Rig => "is tying on a new hook",
+            Phase::Pack => "is winding in after fishing",
+        }
+        .into();
+    }
     if let Some((visitor, room, slot)) = pose.visitor_story {
         let place = &d.rooms[room].name;
         return if slot == 0 {
@@ -686,6 +700,12 @@ fn stories_for(
             ("meetup", "stood up" | "said sorry") => Highlights,
             ("meetup", "met") if e.detail.contains("had promised") => Highlights,
             ("meetup", _) => Local,
+            // Rod fishing: a fish worth telling about, landed or lost,
+            // leads. The catch reaching the kitchen is local colour, and
+            // every cast, small fish and winding in stays in the Log.
+            (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one") => Highlights,
+            (sim_core::angling::SYSTEM, "brought in") => Local,
+            (sim_core::angling::SYSTEM, _) => continue,
             // A big pot scraped clean says how many it fed. A pot from the
             // stores going on, or a small one finished, is in the Log.
             ("kitchen", "pot empty")
@@ -885,6 +905,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
         | ("meetup", "stood up" | "said sorry")
+        | (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one")
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
@@ -1055,7 +1076,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         return e.detail.clone();
     }
     // A plan to meet is written as a whole sentence where it happens.
-    if e.system == "meetup" {
+    if e.system == "meetup" || e.system == sim_core::angling::SYSTEM {
         return e.detail.clone();
     }
     // A pot's own sentence already names the cook, the dish and the catch.

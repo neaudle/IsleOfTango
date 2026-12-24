@@ -84,6 +84,8 @@ pub enum Payload {
         step: crate::inquiry::Step,
     },
     ShoreSwim,
+    /// A step of an outing with a rod (`angling.rs`).
+    Fishing,
     GridPower {
         site: Id,
         serving: bool,

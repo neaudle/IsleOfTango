@@ -49,6 +49,7 @@ mod ports;
 mod power;
 mod props;
 mod road_rides;
+mod rod;
 mod roof_cutaway;
 mod room_cutaway;
 mod ruins;
@@ -1334,7 +1335,7 @@ fn main() {
                     terrain::build,
                     infra::build,
                     landmark::build,
-                    hot_springs::build,
+                    (hot_springs::build, rod::build),
                     ruins::build,
                     props::build,
                     props::build_apron,
@@ -1438,7 +1439,7 @@ fn main() {
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
-                (landmark::shine, hot_springs::steam),
+                (landmark::shine, hot_springs::steam, rod::update),
                 storefront::show,
                 show_activity,
                 scene::sway.after(animate),
@@ -3889,6 +3890,12 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     if a.springs_soak {
         return hot_springs::pose(feed, i, progress(f, a) as f32);
+    }
+    if let Some(g) = &a.angling {
+        // On the bank, facing the float.
+        let at = rod::stand_point(feed, g);
+        let out = world(g.spot.float) - world(g.spot.stand);
+        return (at, Some(f64::from(out.z.atan2(out.x))), false);
     }
     if let Some(swim) = a.swim {
         use sim_core::swimming::SwimPhase;

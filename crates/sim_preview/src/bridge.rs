@@ -73,11 +73,50 @@ pub enum Cmd {
     DispatchGangway(u64),
     /// Whisper to a resident a thought of another (`sim_core::whisper`).
     Whisper(Id, sim_core::whisper::Nudge, Id),
+    /// Something the observer does with a rod (`sim_core::angling`).
+    Rod(RodCmd),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
 }
+/// The observer's dealings with someone's fishing rod.
+#[derive(Clone, Copy, Debug)]
+pub enum RodCmd {
+    /// Put the thought of fishing in a resident's head.
+    Suggest(Id),
+    /// Take the rod of a resident who is fishing.
+    Take(Id),
+    /// Hand it back.
+    Drop(Id),
+    /// What the observer's hand did at a bite or with a fish on.
+    Play(Id, sim_core::angling::Play),
+    /// Run the island flat out until the float goes under.
+    Skip,
+}
+
+/// Rod fishing as the selected resident and the observer see it.
+#[derive(Default)]
+pub struct FishingView {
+    /// How long a float usually sits, and why.
+    pub(crate) water: sim_core::angling::Water,
+    /// Whose rod the observer holds.
+    pub(crate) hand: Option<Id>,
+    /// Why the selected resident could not go fishing now.
+    pub(crate) bar: Option<String>,
+    /// The thought of fishing is in the selected resident's head.
+    pub(crate) urged: bool,
+    pub(crate) log: sim_core::angling::RodLog,
+    pub(crate) creel: Vec<sim_core::angling::Fish>,
+    /// Why the last rod command was refused, and for whom.
+    pub(crate) note: Option<(Id, String)>,
+    /// Dark enough that the bank fishes by lantern.
+    pub(crate) lantern: bool,
+    /// The island is running flat out to the next bite.
+    pub(crate) skipping: bool,
+}
+
 pub struct Pose {
+    pub angling: Option<sim_core::angling::Angling>,
     pub icon_charge_caption: Option<&'static str>,
     pub swim: Option<sim_core::swimming::Swim>,
     pub road_patch: Option<sim_core::RoadPatchView>,
@@ -308,6 +347,7 @@ pub struct KitchenView {
 
 pub struct Frame {
     pub(crate) whisper: WhisperView,
+    pub(crate) fishing: FishingView,
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
     pub(crate) gangway_dispatch: Option<sim_core::GangwayDispatch>,
@@ -1089,6 +1129,7 @@ impl Frame {
                         None
                     },
                     swim: a.swim,
+                    angling: a.angling,
                     road_patch,
                     clinic: s.clinic_role(p.id),
                     air_trip: s.air_trip(p.id).map(|trip| trip.stage),
@@ -1873,7 +1914,26 @@ impl Frame {
                     .collect(),
                 // A table with fewer bowls than people waiting is happening
                 // now, so it leads the plans still to come.
-                soon: s.bowls_short().into_iter().chain(s.plans_ahead()).collect(),
+                soon: s
+                    .bowls_short()
+                    .into_iter()
+                    .chain(s.fishing_now())
+                    .chain(s.plans_ahead())
+                    .collect(),
+            },
+            fishing: {
+                let a = s.get(selected);
+                FishingView {
+                    water: s.fishing_water(),
+                    hand: s.rod_hand(),
+                    bar: s.angle_bar(selected),
+                    urged: s.fishing_urged(selected),
+                    log: a.rod,
+                    creel: a.creel.clone(),
+                    note: None,
+                    lantern: s.lantern_hour(),
+                    skipping: false,
+                }
             },
             whisper: WhisperView {
                 choices: s.whisper_choices(selected),
@@ -2131,6 +2191,11 @@ impl Feed {
             let mut selected = 0;
             let mut dispatch_feedback = None;
             let mut whisper_note: Option<(Id, String)> = None;
+            let mut rod_note: Option<(Id, String)> = None;
+            // The speed to go back to once a fish the observer is playing
+            // is landed or lost, and whether a bite was already waiting.
+            let mut rod_prev: Option<u32> = None;
+            let mut rod_waiting = false;
             let mut speed = 0;
             let mut resume_speed = initial_speed;
             let mut stop_at = None;
@@ -2192,7 +2257,69 @@ impl Feed {
                                     whisper_note =
                                         sim.whisper(who, nudge, peer).err().map(|why| (who, why));
                                 }
-                                Cmd::Select(i) => selected = i,
+                                Cmd::Rod(rod) => {
+                                    rod_note = None;
+                                    match rod {
+                                        RodCmd::Suggest(i) => {
+                                            rod_note =
+                                                sim.suggest_fishing(i).err().map(|why| (i, why));
+                                        }
+                                        RodCmd::Take(i) => {
+                                            rod_note = sim.take_rod(i).err().map(|why| (i, why));
+                                        }
+                                        RodCmd::Drop(i) => {
+                                            sim.drop_rod(i);
+                                            if let Some(v) = rod_prev.take() {
+                                                speed = v;
+                                            }
+                                        }
+                                        RodCmd::Play(i, play) => {
+                                            rod_note =
+                                                sim.rod_play(i, play).err().map(|why| (i, why));
+                                            // Landed, lost or handed back: the island
+                                            // moves again at the pace it had.
+                                            if sim.rod_waiting().is_none() {
+                                                rod_waiting = false;
+                                                speed = rod_prev
+                                                    .take()
+                                                    .filter(|&v| v != 0 && v != u32::MAX)
+                                                    .unwrap_or(if resume_speed == u32::MAX {
+                                                        1
+                                                    } else {
+                                                        resume_speed
+                                                    });
+                                                sample = Instant::now();
+                                                base = sim.state().clock.now as f64;
+                                                fraction = 0.;
+                                                last = sample;
+                                            }
+                                        }
+                                        RodCmd::Skip => {
+                                            if sim.rod_hand().is_some() {
+                                                rod_prev.get_or_insert(if speed == 0 {
+                                                    resume_speed
+                                                } else {
+                                                    speed
+                                                });
+                                                stop_at = None;
+                                                activity_watch = None;
+                                                speed = u32::MAX;
+                                            }
+                                        }
+                                    }
+                                }
+                                Cmd::Select(i) => {
+                                    selected = i;
+                                    // Looking at someone else lets go of the
+                                    // rod: its card, and the game on it, are
+                                    // no longer on screen.
+                                    if let Some(held) = sim.rod_hand().filter(|&h| h != i) {
+                                        sim.drop_rod(held);
+                                        if let Some(v) = rod_prev.take() {
+                                            speed = v;
+                                        }
+                                    }
+                                }
                                 Cmd::Life(i) => tales.life_of = Some(i),
                             }
                         }
@@ -2206,6 +2333,10 @@ impl Feed {
                     // Check before advancing, then after each simulated minute.
                     if let Some(watch) = &mut activity_watch {
                         steps = u64::from(!watch.finished(&sim));
+                    } else if sim.rod_hand().is_some() {
+                        // A bite must not be run past while the observer
+                        // holds a rod.
+                        steps = u64::from(sim.rod_waiting().is_none());
                     } else {
                         steps += 60;
                         if let Some(target) = stop_at {
@@ -2226,6 +2357,29 @@ impl Feed {
                     cost = took.as_secs_f64() * 1e6 / steps as f64;
                     recorder.record(|t| t.advance.push((took.as_secs_f32() * 1e3, steps as u32)));
                     tales.absorb(&sim);
+                }
+                // A fish on the observer's rod stops the clock once, so the
+                // strike and the reeling are played in the observer's own
+                // time. Running on regardless hands the rod back.
+                let waiting = sim.rod_waiting().is_some();
+                if waiting && !rod_waiting {
+                    if speed != 0 {
+                        rod_prev.get_or_insert(speed);
+                    }
+                    speed = 0;
+                    stop_at = None;
+                    activity_watch = None;
+                    dirty = true;
+                }
+                rod_waiting = waiting;
+                // The rod went back to its owner while the island was racing
+                // to a bite: back to the pace it had.
+                if sim.rod_hand().is_none()
+                    && let Some(v) = rod_prev.take()
+                    && speed == u32::MAX
+                {
+                    speed = v;
+                    dirty = true;
                 }
                 if speed == u32::MAX
                     && (stop_at.is_some_and(|target| sim.state().clock.now >= target)
@@ -2250,6 +2404,8 @@ impl Feed {
                     f.tales = tales.get(&sim, speed != 0);
                     f.dispatch_feedback = dispatch_feedback;
                     f.whisper.note = whisper_note.clone();
+                    f.fishing.note = rod_note.clone();
+                    f.fishing.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.speed = speed;
                     f.resume_speed = resume_speed;
                     f.stop_at = stop_at;
@@ -2444,6 +2600,59 @@ mod playback_tests {
         let paused = wait_for(&feed, |f| f.activity_watch == Some(short));
         assert_eq!((paused.minute, paused.speed), (2, 0));
         assert_eq!(paused.poses[0].act, from);
+    }
+
+    /// Taking a rod and skipping to the bite stops the clock at the bite;
+    /// the strike and the landing are answered in the observer's own time,
+    /// the fish goes into the resident's creel, and the island moves on at
+    /// the pace it had.
+    #[test]
+    fn a_bite_on_the_observers_rod_stops_the_clock() {
+        use sim_core::angling::{Phase, Play};
+        let mut sim = Sim::new(42, VILLAGE);
+        let who = loop {
+            sim.advance(sim.state().clock.now + 1);
+            let now = sim.state().clock.now;
+            assert!(now < 8 * 1440, "nobody went fishing");
+            if let Some(&i) = sim.anglers().first()
+                && sim
+                    .get(i)
+                    .angling
+                    .is_some_and(|g| g.phase == Phase::Wait && g.landed == 0 && now + 45 < g.until)
+            {
+                break i;
+            }
+        };
+        let now = sim.state().clock.now;
+        let feed = Feed::from_sim(42, sim, now);
+        feed.input.send(Cmd::Select(who)).unwrap();
+        feed.input.send(Cmd::Rate(10)).unwrap();
+        feed.input.send(Cmd::Rod(RodCmd::Take(who))).unwrap();
+        feed.input.send(Cmd::Rod(RodCmd::Skip)).unwrap();
+        let bite = wait_for(&feed, |f| {
+            f.speed == 0
+                && f.poses[who]
+                    .angling
+                    .is_some_and(|g| g.phase == Phase::Bite && g.held)
+        });
+        assert_eq!(bite.fishing.hand, Some(who));
+        assert!(bite.fishing.creel.is_empty());
+        feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Hooked))).unwrap();
+        let on = wait_for(&feed, |f| {
+            f.poses[who].angling.is_some_and(|g| g.phase == Phase::Reel)
+        });
+        assert_eq!((on.speed, on.minute), (0, bite.minute));
+        feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Landed))).unwrap();
+        let landed = wait_for(&feed, |f| {
+            f.poses[who].angling.is_some_and(|g| g.phase == Phase::Landed) && f.speed != 0
+        });
+        assert_eq!(landed.speed, 10);
+        assert_eq!(landed.fishing.creel.len(), 1);
+        assert_eq!(landed.fishing.note, None);
+        // Handing the rod back leaves the resident fishing on their own.
+        feed.input.send(Cmd::Rod(RodCmd::Drop(who))).unwrap();
+        let free = wait_for(&feed, |f| f.fishing.hand.is_none());
+        assert!(free.poses[who].angling.is_some_and(|g| !g.held));
     }
 
     #[test]
