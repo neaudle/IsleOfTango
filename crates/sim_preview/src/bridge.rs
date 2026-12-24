@@ -8,7 +8,7 @@ use sim_core::{Act, Agent, Content, Event, Id, Sim};
 #[cfg(test)]
 use sim_core::VILLAGE;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Mutex,
         mpsc::{self, SyncSender},
@@ -478,13 +478,38 @@ pub struct PlansView {
     pub(crate) soon: Vec<(u64, Id, Id, Id, String)>,
 }
 
-/// The pots on the communal tables (`sim_core::kitchen`), and what food has
-/// to do with the selected resident.
+#[derive(Default)]
+pub(crate) struct Table {
+    pub pots: Vec<sim_core::kitchen::Pot>,
+    pub shortage: Option<String>,
+}
+
+fn tables(sim: &Sim) -> BTreeMap<Id, Table> {
+    let mut tables = BTreeMap::<Id, Table>::new();
+    let now = sim.state().clock.now;
+    let mut finished = BTreeMap::new();
+    for pot in &sim.kitchens().pots {
+        if let Some(at) = pot.done {
+            if at / 1440 == now / 1440 {
+                finished.insert(pot.counter, pot);
+            }
+        } else {
+            tables.entry(pot.counter).or_default().pots.push(pot.clone());
+        }
+    }
+    for (&counter, table) in &mut tables {
+        table.shortage = sim.table_short_line(counter);
+    }
+    // Keep the most recent finished dish available for inspection after the live ones.
+    for (counter, pot) in finished {
+        tables.entry(counter).or_default().pots.push(pot.clone());
+    }
+    tables
+}
+
 #[derive(Default)]
 pub struct KitchenView {
-    /// By room: what is cooking or being eaten there, and the last pot
-    /// finished today.
-    pub(crate) tables: Vec<(Id, Vec<sim_core::kitchen::Card>)>,
+    pub(crate) tables: BTreeMap<Id, Table>,
     /// A sentence and the person it leads to.
     pub(crate) mine: Vec<(String, Option<Id>)>,
     /// Bowls the selected resident carried to someone, or was brought,
@@ -512,7 +537,7 @@ pub struct Frame {
     pub(crate) plans: PlansView,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
     /// One line per visitor on the island, for the inspector.
-    pub(crate) tourists: std::collections::BTreeMap<Id, String>,
+    pub(crate) tourists: BTreeMap<Id, String>,
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub cold_stores: Vec<Option<ColdStore>>,
@@ -634,7 +659,7 @@ pub struct Frame {
     pub kittiwake_crossing: sim_core::Availability,
     /// Kittiwake's wash house: the copper, the tubs and the bench.
     pub laundry: Vec<sim_core::wash_house::Laundry>,
-    pub garment_soil: std::collections::BTreeMap<u32, sim_core::wash_house::Soil>,
+    pub garment_soil: BTreeMap<u32, sim_core::wash_house::Soil>,
     pub wash_house: Option<sim_core::wash_house::WashHouseView>,
     pub feuds: Vec<Id>,
     /// The island chronicle, grouped by season, week and day. Shared, and
@@ -1881,13 +1906,7 @@ impl Frame {
             bay_gangway_measuring: s.bay_gangway_measuring(),
             bay_gangway_survey: s.bay_gangway_survey(),
             kitchen: KitchenView {
-                tables: d
-                    .objects
-                    .iter()
-                    .enumerate()
-                    .map(|(k, o)| (o.room, s.table_cards(k)))
-                    .filter(|(_, cards)| !cards.is_empty())
-                    .collect(),
+                tables: tables(s),
                 mine: s.food_lines(selected),
                 runs: s
                     .bowl_runs()

@@ -123,7 +123,6 @@ pub(super) fn bar(
             for (flag, title, hint) in [
                 (&mut watch.news, "News", "What is happening on the island now"),
                 (&mut watch.chronicle.open, "Chronicle", "Finished stories, diaries and island history"),
-                (&mut watch.list_open, "Pinned", "People and places you pinned"),
             ] {
                 if ui.selectable_label(*flag, title).on_hover_text(hint).clicked() {
                     *flag = !*flag;
@@ -132,6 +131,13 @@ pub(super) fn bar(
                 }
             }
         });
+        let count = watch.marks.len() + watch.rooms.len();
+        if count > 0 && ui.selectable_label(watch.list_open, format!("★ {count}"))
+            .on_hover_text("Pinned people and places").clicked()
+        {
+            watch.list_open = !watch.list_open;
+            v.quiet_ui = false;
+        }
         if watch.auto && ui.button("Stop tour").clicked() { watch.stop_tour(v); }
         ui.separator();
         camera_controls(ui, v, flight);

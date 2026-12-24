@@ -3206,25 +3206,6 @@ fn object_history_link(
     }
 }
 
-/// Pins or unpins the inspected subject without opening News.
-fn watch_toggle(ui: &mut egui::Ui, watch: &mut observer::Watch, pin: finder::Target) {
-    let (list, id) = match pin {
-        finder::Target::Resident(i) => (&mut watch.marks, i),
-        finder::Target::Place(j) => (&mut watch.rooms, j),
-    };
-    let on = list.contains(&id);
-    if ui
-        .small_button(if on { "Unpin" } else { "Pin" })
-        .clicked()
-    {
-        if on {
-            list.retain(|&m| m != id)
-        } else {
-            list.push(id)
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum ResidentPage {
     Now,
@@ -3258,7 +3239,7 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
                 } else if ui.button("Follow").clicked() {
                     finder::apply(v, feed, watch, subject.0, finder::Action::Follow);
                 }
-                watch_toggle(ui, watch, subject.0);
+                observer::watchlist::pin_button(ui, watch, subject.0);
                 if let Some((s, _)) = feed.fleet.passenger(i) && ui.button("Inspect ferry").clicked() {
                     follow_ferry(v, feed, s);
                 }

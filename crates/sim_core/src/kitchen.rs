@@ -1,17 +1,5 @@
-//! The pot on a communal table.
-//!
-//! A counter's stock is a count of servings. This module gives those servings
-//! a maker and an origin. A hand whose shift is spent on the kitchen's cooking
-//! duty puts a [`Pot`] on: one dish, a number of bowls, and the catch it was
-//! made from when that catch was really landed for this counter (a kilogram
-//! landed is one serving, as the stock already counts it). A diner who eats at
-//! the counter takes a bowl from a pot that is ready, so the meal in front of
-//! them has a cook, an hour and, where it is true, the hands that brought the
-//! fish in. When no pot is ready the diner eats from the shelf as before, and
-//! nobody is credited.
-//!
-//! The counter's own arithmetic (stock, seats, reserve) is untouched: a pot is
-//! the story of servings the counter already had.
+//! Pots trace servings already counted in counter stock to the cook and catch.
+//! A diner who eats off the shelf when no pot is ready credits nobody.
 
 use super::*;
 use std::collections::VecDeque;
@@ -143,19 +131,6 @@ pub struct Bowl {
     /// Who carried it to them, when it was not eaten at the table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<Id>,
-}
-
-/// One pot as an inspector shows it: a line, and the whole story on demand.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Card {
-    pub cook: Id,
-    /// The event that recorded the pot going on.
-    pub event: u64,
-    pub title: String,
-    pub status: String,
-    pub origin: Option<String>,
-    pub story: Vec<String>,
-    pub live: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1154,8 +1129,7 @@ impl Sim {
             tally.shelf = [0, tally.shelf[0]];
         }
         k.landings.retain(|l| now.saturating_sub(l.at) < 1440 + 720);
-        // A pot that has sat through a whole day is cleared away, and so is
-        // whatever the counter itself no longer has servings for.
+        // Allocate remaining stock to the freshest pots first.
         let mut room: Vec<usize> = self.s.stock.clone();
         for pot in k.pots.iter_mut().rev() {
             if pot.done.is_some() {
@@ -1175,53 +1149,6 @@ impl Sim {
                 }
             }
         }
-    }
-
-    /// A counter's pots for an inspector: what is cooking or still being
-    /// eaten, then the last one finished today.
-    pub fn table_cards(&self, counter: Id) -> Vec<Card> {
-        let now = self.s.clock.now;
-        let d = &self.s.data;
-        let k = &self.s.kitchen;
-        let finished = k
-            .pots
-            .iter()
-            .rev()
-            .find(|p| p.counter == counter && p.done.is_some_and(|at| at / 1440 == now / 1440));
-        k.table(counter)
-            .chain(finished)
-            .map(|p| {
-                let item = &d.items[p.dish];
-                let unit = serving(&item.key);
-                let status = if p.done.is_some() {
-                    format!("finished; it fed {}", p.eaters.len())
-                } else if p.ready > now {
-                    format!(
-                        "on the stove, ready at {}{}",
-                        clock(p.ready),
-                        p.taste.aside().map_or(String::new(), |t| format!(" ({t})"))
-                    )
-                } else if let Some(short) = self.table_short_line(counter) {
-                    short
-                } else {
-                    format!(
-                        "{} left of {}{}",
-                        plural(p.left, unit),
-                        p.bowls,
-                        p.taste.aside().map_or(String::new(), |t| format!(" ({t})"))
-                    )
-                };
-                Card {
-                    cook: p.cook,
-                    event: p.event,
-                    title: p.title(d),
-                    status,
-                    origin: p.origin(d, now),
-                    story: p.story(d, now),
-                    live: p.done.is_none(),
-                }
-            })
-            .collect()
     }
 
     /// What food has to do with one resident lately, in plain sentences, each
@@ -1399,41 +1326,6 @@ impl Sim {
         }
         lines
     }
-
-    /// What is on a counter's table, said plainly, for inspectors: one line
-    /// per pot, the one being eaten first.
-    pub fn table_lines(&self, counter: Id) -> Vec<String> {
-        let now = self.s.clock.now;
-        let d = &self.s.data;
-        self.s
-            .kitchen
-            .table(counter)
-            .map(|p| {
-                let item = &d.items[p.dish];
-                let unit = serving(&item.key);
-                let origin = p
-                    .origin(d, now)
-                    .map_or(String::new(), |o| format!(" Made with {o}."));
-                if p.ready > now {
-                    format!(
-                        "{} has {} {} on; ready at {}.{origin}",
-                        d.people[p.cook].name,
-                        vessel(&item.key),
-                        dish_name(d, p.dish),
-                        clock(p.ready)
-                    )
-                } else {
-                    format!(
-                        "{}, cooked {}: {} left of {}.{origin}",
-                        p.title(d),
-                        when(now, p.on),
-                        plural(p.left, unit),
-                        p.bowls
-                    )
-                }
-            })
-            .collect()
-    }
 }
 
 #[cfg(test)]
@@ -1534,8 +1426,8 @@ mod tests {
                         t.bowls[0],
                         t.shelf[0]
                     );
-                    for line in sim.table_lines(k) {
-                        println!("  TABLE {line}");
+                    for pot in sim.kitchens().table(k) {
+                        println!("  TABLE {} · {} left", pot.title(&d), pot.left);
                     }
                 }
             }

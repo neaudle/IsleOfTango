@@ -310,6 +310,56 @@ mod tests {
     }
 
     #[test]
+    fn dish_history_opens_under_its_servings() {
+        let feed = Feed::at(42, 840);
+        let pot = feed.view.kitchen.tables.values().flat_map(|t| &t.pots)
+            .find(|p| p.done.is_none() && p.ready <= feed.view.minute).unwrap();
+        let room = feed.data.objects[pot.counter].room;
+        let dish = sim_core::kitchen::dish_name(&feed.data, pot.dish);
+        let row = format!("{dish} · {} left", pot.left);
+        let story = pot.story(&feed.data, feed.view.minute);
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let frame = |events| draw_labels(&ctx, 1200., events, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                place::place_kitchen(ui, &feed, room);
+            });
+        });
+        let closed = frame(vec![]);
+        assert!(!closed.iter().any(|(s, _)| story.contains(s)));
+        let mut click = clicks(frame);
+        let open = click(&row);
+        assert!(story.iter().all(|line| open.contains(line)), "{open:?}");
+        assert!(!click(&row).iter().any(|s| story.contains(s)));
+    }
+
+    #[test]
+    fn pin_survives_closing_inspector_and_links_back() {
+        let mut feed = Feed::at(42, 0);
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        v.inspect = true;
+        let name = feed.data.people[v.selected].name.clone();
+        let mut dock = Dock::default();
+        let mut feedback = feedback::Feedback::default();
+        let mut flight = crate::free_camera::Flight::default();
+        let ctx = egui::Context::default();
+        let mut click = clicks(|events| draw_labels(&ctx, 850., events, |ctx| {
+            egui::TopBottomPanel::top("clock").show(ctx, |ui| {
+                toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
+            });
+            dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+        }));
+        assert!(click("Pin").contains(&"★ Unpin".into()));
+        assert!(click("Close").contains(&"★ 1".into()));
+        assert!(click("★ 1").contains(&name));
+        assert!(click(&name).contains(&"★ Unpin".into()));
+        assert!(!click("★ Unpin").contains(&"★ 1".into()));
+        drop(click);
+        assert!(v.inspect && watch.marks.is_empty());
+    }
+
+    #[test]
     fn find_clicks_frame_the_result_and_back_restores_search() {
         let mut feed = Feed::at(1, 0);
         let mut watch = observer::Watch::default();

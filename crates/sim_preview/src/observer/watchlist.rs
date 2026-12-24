@@ -378,13 +378,21 @@ impl Watch {
 
 }
 
-/// What the subject the viewer is inspecting now would be pinned as.
-fn subject(v: &View) -> Option<Target> {
-    v.peek.or(match (v.room, v.inspect) {
-        (Some(j), _) => Some(Target::Place(j)),
-        (None, true) if v.ferry.is_none() => Some(Target::Resident(v.selected)),
-        _ => None,
-    })
+pub(crate) fn pin_button(ui: &mut egui::Ui, watch: &mut Watch, target: Target) {
+    let (list, id) = match target {
+        Target::Resident(i) => (&mut watch.marks, i),
+        Target::Place(j) => (&mut watch.rooms, j),
+    };
+    let pinned = list.contains(&id);
+    let label = if pinned { "★ Unpin" } else { "Pin" };
+    if ui.add(egui::Button::new(label).selected(pinned)).clicked() {
+        if pinned {
+            list.retain(|&i| i != id);
+            watch.seen.remove(&target);
+        } else {
+            list.push(id);
+        }
+    }
 }
 
 pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Watch) {
@@ -396,8 +404,6 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
     }
     let fresh = rows.iter().filter(|r| r.fresh).count();
     let mut chosen = None;
-    let mut drop = None;
-    let mut add = None;
     if fresh > 0 {
         ui.weak(format!("{fresh} changed since you last looked"));
     }
@@ -447,35 +453,8 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
                     chosen = Some((r.pin, action));
                 }
             }
-            if ui
-                .small_button("Unpin")
-                .clicked()
-            {
-                drop = Some(r.pin);
-            }
+            pin_button(ui, watch, r.pin);
         });
-    }
-    if let Some(pin) = subject(v).filter(|p| !watch.pins().contains(p)) {
-        let name = match pin {
-            Target::Resident(i) => d.people.get(i).map(|p| p.name.as_str()),
-            Target::Place(j) => d.rooms.get(j).map(|r| r.name.as_str()),
-        };
-        if let Some(name) = name {
-            ui.separator();
-            if ui.small_button(format!("Pin {name}")).clicked() {
-                add = Some(pin);
-            }
-        }
-    }
-    match drop {
-        Some(Target::Resident(i)) => watch.marks.retain(|&m| m != i),
-        Some(Target::Place(j)) => watch.rooms.retain(|&m| m != j),
-        None => {}
-    }
-    match add {
-        Some(Target::Resident(i)) => watch.marks.push(i),
-        Some(Target::Place(j)) => watch.rooms.push(j),
-        None => {}
     }
     if let Some((pin, action)) = chosen {
         finder::apply(v, feed, watch, pin, action);

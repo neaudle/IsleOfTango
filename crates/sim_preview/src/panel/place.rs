@@ -5,7 +5,7 @@ pub(super) fn show(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
     let d = &feed.data;
     let r = &d.rooms[j];
     ui.heading(&r.name);
-    watch_toggle(ui, watch, finder::Target::Place(j));
+    observer::watchlist::pin_button(ui, watch, finder::Target::Place(j));
     if r.key == sim_core::power::SITE {
         crate::spirit::entry(ui, v, feed, watch, crate::spirit::Subject::Generator);
         if v.embodiment.as_ref().is_some_and(|active| active.subject == crate::spirit::Subject::Generator) {
@@ -458,29 +458,36 @@ fn shelter(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     }
 }
 
-/// The pots on this room's table: one line each, the whole story on demand.
-fn place_kitchen(ui: &mut egui::Ui, feed: &Feed, room: usize) {
-    let f = &feed.view;
-    let Some((_, cards)) = f.kitchen.tables.iter().find(|(r, _)| *r == room) else {
+pub(super) fn place_kitchen(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    let (d, f) = (&feed.data, &feed.view);
+    let mut tables = f.kitchen.tables.iter()
+        .filter(|(counter, _)| d.objects[**counter].room == room)
+        .peekable();
+    if tables.peek().is_none() {
         return;
-    };
+    }
     ui.strong("On the table");
-    for card in cards {
-        let ink = if card.live { MINT } else { GOLD };
-        ui.horizontal_wrapped(|ui| {
-            ui.colored_label(ink, &card.title);
-            ui.label(format!("· {}", card.status));
-        });
-        if let Some(origin) = &card.origin {
-            ui.weak(format!("Made with {origin}."));
+    for (_, table) in tables {
+        if let Some(shortage) = &table.shortage {
+            ui.colored_label(GOLD, shortage);
         }
-        egui::CollapsingHeader::new("How it got here")
-            .id_salt(("pot", card.event))
-            .show(ui, |ui| {
-                for line in &card.story {
-                    ui.label(line);
-                }
-            });
+        for pot in &table.pots {
+            let dish = sim_core::kitchen::dish_name(d, pot.dish);
+            let status = if pot.done.is_some() {
+                "finished".into()
+            } else if pot.ready > f.minute {
+                format!("ready at {}", crate::chronicle::short(pot.ready))
+            } else {
+                format!("{} left", pot.left)
+            };
+            egui::CollapsingHeader::new(format!("{dish} · {status}"))
+                .id_salt(("pot", pot.serial))
+                .show(ui, |ui| {
+                    for line in pot.story(d, f.minute) {
+                        ui.label(line);
+                    }
+                });
+        }
     }
 }
 
