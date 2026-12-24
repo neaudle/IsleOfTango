@@ -3832,6 +3832,7 @@ fn camera_at_tilt(v: &View, tilt: f32, proj: &mut Projection) -> Transform {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::observer::Watch;
     use std::time::Duration;
 
     #[test]

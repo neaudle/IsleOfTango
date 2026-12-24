@@ -24,6 +24,23 @@ pub fn read(path: &str) -> Glb {
     parse(&bytes, None).unwrap_or_else(|why| panic!("{path}: {why}"))
 }
 
+/// Bevy's glTF loader (gltf-json 1.4) rejects a scene with no `nodes` list,
+/// so the whole file loads as a pink placeholder. Blender writes stray empty
+/// scenes that way unless `use_active_scene` is set, and
+/// scripts/glb-trim-scenes.py fixes files already exported. This checks the
+/// file the way Preview reads it: gltf 1.4.1 parses it and every scene lists
+/// its nodes.
+#[cfg(test)]
+fn assert_preview_loads(path: &str) {
+    let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    gltf::Gltf::from_slice(&bytes).unwrap_or_else(|e| panic!("{path}: gltf 1.4.1: {e}"));
+    let json = json_chunk(&bytes).unwrap();
+    for (i, s) in json["scenes"].as_array().into_iter().flatten().enumerate() {
+        assert!(s["nodes"].is_array(), "{path}: scene {i} has no nodes list");
+    }
+}
+
 /// The JSON chunk of a GLB, or why the bytes are not one.
 fn json_chunk(bytes: &[u8]) -> Result<Value, String> {
     if bytes.len() < 20 || &bytes[..4] != b"glTF" {
@@ -390,6 +407,7 @@ fn tango_models_stone_chisel() {
 #[test]
 fn tango_models_open_comic() {
     let glb = read("props/open_comic.glb");
+    assert_preview_loads("props/open_comic.glb");
     assert!(
         glb.triangles > 0 && glb.triangles <= 400,
         "{} triangles",
@@ -416,6 +434,7 @@ fn tango_models_sailcloth_neckerchief() {
     // `scene.rs` loads `#Scene0`. Stray empty scenes from the Blender
     // session, written with no `nodes` list, make Bevy's glTF loader refuse
     // the file and draw a placeholder; scripts/glb-trim-scenes.py strips them.
+    assert_preview_loads(path);
     let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
     let json = json_chunk(&bytes).unwrap();
@@ -559,6 +578,7 @@ fn tango_models_crosswind_berth_fittings() {
     // Blender session, written with no `nodes` list, make Bevy's glTF loader
     // refuse the file and draw a placeholder; scripts/glb-trim-scenes.py
     // strips them.
+    assert_preview_loads(path);
     let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
     let json = json_chunk(&bytes).unwrap();
@@ -607,17 +627,7 @@ fn tango_models_hot_springs_pools() {
             Some(roots),
             "{asset}: Preview scene {scene}"
         );
-        // Bevy's glTF loader (gltf-json 1.4) rejects a scene with no `nodes`
-        // list, so the whole file loads as a pink placeholder. Blender writes
-        // stray empty scenes that way; scripts/glb-trim-scenes.py fixes them.
-        if asset == path {
-            for (i, s) in json["scenes"].as_array().into_iter().flatten().enumerate() {
-                assert!(
-                    s["nodes"].is_array(),
-                    "{asset}: scene {i} has no nodes list"
-                );
-            }
-        }
+        assert_preview_loads(asset);
     }
     let glb = read(path);
     assert!(
@@ -646,6 +656,7 @@ fn tango_models_hot_springs_pools() {
 #[test]
 fn tango_models_hot_springs_soak_clips() {
     let path = "hot_springs/soak_clips.glb";
+    assert_preview_loads(path);
     let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
     let glb = parse(&bytes, None).unwrap_or_else(|why| panic!("{path}: {why}"));

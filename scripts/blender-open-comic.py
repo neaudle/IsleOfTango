@@ -327,6 +327,7 @@ def build(out, keep=False):
             filepath=str(target),
             export_format="GLB",
             use_selection=True,
+            use_active_scene=True,
             export_yup=True,
             export_apply=True,
             export_materials="EXPORT",

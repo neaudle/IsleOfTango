@@ -1181,8 +1181,8 @@ if GLB:
         c["rig"].select_set(True)
         c["body"].select_set(True)
     bpy.ops.export_scene.gltf(
-        filepath=GLB, export_format="GLB", use_selection=True, export_yup=True,
-        export_apply=False, export_skins=True, export_def_bones=True,
+        filepath=GLB, export_format="GLB", use_selection=True, use_active_scene=True,
+        export_yup=True, export_apply=False, export_skins=True, export_def_bones=True,
         export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
         export_frame_range=False, export_extras=True,
         export_cameras=False, export_lights=False, export_texcoords=False,
