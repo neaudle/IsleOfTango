@@ -211,13 +211,14 @@ impl Rover {
     pub(super) fn wall(&mut self, feed: &Feed, step: Vec3) {
         let hit = self.speed.abs();
         let way = step.normalize_or_zero();
-        if hit > SPILL {
+        let h = self.handling(feed);
+        if hit > SPILL * h.spill {
             self.drop_load(feed, -way);
         }
         if hit > DENT {
             self.shake(-way, hit);
             self.speed *= -0.25;
-            if hit > WALL_DENT {
+            if hit > WALL_DENT * h.dent {
                 self.dent(feed, self.pos + way);
             }
         } else {
@@ -262,6 +263,7 @@ impl Rover {
 
     fn vehicles(&mut self, feed: &Feed, dt: f32) {
         let boxes = cars(feed);
+        let h = self.handling(feed);
         let last = std::mem::take(&mut self.bumps.cars);
         for (i, f) in boxes.iter().enumerate() {
             if f.centre.distance_squared(self.pos) > 100. || (f.centre.y - self.pos.y).abs() > 2. {
@@ -278,10 +280,10 @@ impl Rover {
                 self.bumps.spin += self.heading().cross(n).y * closing * 0.6;
                 self.set_velocity(relative + n * closing * bounce + car);
                 self.shake(n, closing);
-                if closing > SPILL {
+                if closing > SPILL * h.spill {
                     self.drop_load(feed, n);
                 }
-                if closing > DENT {
+                if closing > DENT * h.dent {
                     self.dent(feed, self.pos - n * BOT);
                 }
             }
@@ -292,6 +294,7 @@ impl Rover {
 
     fn people(&mut self, feed: &Feed, dt: f32) {
         let d = &feed.data;
+        let h = self.handling(feed);
         let seen = std::mem::take(&mut self.bumps.seen);
         let mut now = Vec::new();
         for (i, person) in d.people.iter().enumerate() {
@@ -330,11 +333,11 @@ impl Rover {
                 self.set_velocity(v + n * closing * if icon { 1.5 } else { 1.35 });
                 self.shake(n, closing);
                 self.bumps.spin += self.heading().cross(n).y * closing * 0.4;
-                if closing > SPILL {
+                if closing > SPILL * h.spill {
                     self.drop_load(feed, n);
                 }
                 if !recent {
-                    let hard = closing > HARD;
+                    let hard = closing > HARD * h.hard;
                     let _ = feed.input.try_send(Cmd::RoverKnock(i, hard));
                     #[cfg(test)]
                     self.bumps.knocks.push((i, hard));
@@ -383,7 +386,7 @@ impl Rover {
             self.pull = None;
             self.overview = false;
         }
-        f.rover_grounded.is_some() || f.rover_bench.is_some()
+        f.rover_grounded.is_some() || f.rover_bench.is_some() || f.rover_kit.fitting.is_some()
     }
 
     pub(super) fn can_mend(&self, feed: &Feed) -> bool {

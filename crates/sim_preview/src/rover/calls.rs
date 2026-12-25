@@ -201,6 +201,11 @@ impl Calls {
         self.next[call.stop] = call.minute + 180;
     }
 
+    /// Who asked for the run to this stop, if the driver said yes.
+    pub fn asked_by(&self, stop: usize) -> Option<usize> {
+        self.job.filter(|job| job.stop == stop).map(|job| job.who)
+    }
+
     /// Nothing being asked, answered or run for.
     pub fn idle(&self) -> bool {
         self.offer.is_none() && self.job.is_none() && self.line.is_none()
@@ -232,7 +237,7 @@ impl Calls {
         if let Some(job) = self.job {
             let person = &feed.data.people[job.who].name;
             let place = &feed.data.rooms[feed.view.salt_stops[job.stop].station].name;
-            let select = if stop == job.stop { "" } else { "   Tab to return" };
+            let select = if stop == job.stop { "" } else { "   pick it on the board to return" };
             let left = (job.minute + 180).saturating_sub(feed.view.minute);
             ui.colored_label(
                 crate::theme::LAMP,

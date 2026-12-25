@@ -46,8 +46,13 @@ impl Rover {
         if f.rover_dents > 0 {
             keys.push(("G", "Mend at the depot".into(), self.can_mend(feed)));
         }
+        if self.at_bay() {
+            let kit = &f.rover_kit;
+            keys.push(("C", if kit.plugged { "Unplug" } else { "Charge" }.into(), kit.plugged || kit.charge < kit.cell()));
+            keys.push(("P", "Parts".into(), true));
+        }
         keys.extend([
-            ("Tab", "Next errand".to_string(), false),
+            ("1–9", "Pick a job".to_string(), false),
             ("M", "Map".into(), false),
             ("V", if self.cockpit { "See the bot" } else { "Bot’s eye" }.into(), false),
             ("Esc", "Park and watch".into(), false),

@@ -1319,6 +1319,9 @@ pub struct State {
     pub rover_bench: Option<crate::Bench>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rover_grounded: Option<crate::Grounded>,
+    /// Tips, fitted parts, charge and tyre wear (`bot_kit.rs`).
+    #[serde(default)]
+    pub rover_kit: crate::Kit,
     /// When each batch of perishable food in a home larder came in, keyed by
     /// larder container (`freshness.rs`). The counts stay in
     /// `container_inventory`; older saves start every batch fresh.

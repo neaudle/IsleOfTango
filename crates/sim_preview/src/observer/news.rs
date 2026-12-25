@@ -779,7 +779,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
         | ("kitchen", "bot brought a bowl")
-        | ("street", "belled the bot" | "sent the bot home" | "bell came off" | "mended the bot")
+        | ("street", "belled the bot" | "sent the bot home" | "bell came off" | "mended the bot" | "fitted the bot")
         | ("kitchen", "pot caught" | "pot fine" | "praised the pot")
         | ("meetup", "stood up" | "said sorry" | "birthday plans" | "birthday outing")
         | (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one")
