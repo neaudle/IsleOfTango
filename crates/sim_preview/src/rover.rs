@@ -12,6 +12,7 @@ mod arm;
 mod calls;
 mod chart;
 mod guide;
+mod knock;
 mod plate;
 mod traction;
 use arm::Arm;
@@ -74,6 +75,7 @@ pub struct Rover {
     shift: Vec3,
     drift: Vec3,
     cinema: bool,
+    bumps: knock::Bumps,
 }
 
 struct Lift {
@@ -111,11 +113,17 @@ impl Rover {
                 .filter(|p| p.distance_squared(depot) < 100.)
                 .collect();
             let side = dir.cross(Vec3::Y);
+            let parked = knock::cars(feed);
             let mut best = -1.;
-            for offset in (0..=9).flat_map(|i| [i as f32 * 0.5, i as f32 * -0.5]) {
+            for offset in (0..=16).flat_map(|i| [i as f32 * 0.5, i as f32 * -0.5]) {
                 let pad = ground(feed, depot + side * offset);
                 let bot = ground(feed, pad - dir * BAY_LENGTH);
-                if !self.clear(bot) || !self.clear(pad) || (bot.y - pad.y).abs() > 0.25 {
+                if !self.clear(bot)
+                    || !self.clear(pad)
+                    || (bot.y - pad.y).abs() > 0.25
+                    || !knock::off_cars(&parked, bot, 0.8)
+                    || !knock::off_cars(&parked, pad, 0.7)
+                {
                     continue;
                 }
                 let space = bay_clearance(bot, dir, &people);
@@ -132,6 +140,7 @@ impl Rover {
                 self.depot_pad = depot;
                 self.pos = ground(feed, depot - dir * 1.4);
             }
+            self.bumps.home = Some((self.pos, self.yaw));
             self.initialized = true;
         }
         if let Some(index) = self.requested_stop.take() {
@@ -168,7 +177,10 @@ impl Rover {
         let old_velocity = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
         self.yaw += turn * dt * 2.0 / (1. + self.speed.abs() * 0.12);
         let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
-        let top = if laden { 6. } else { 8. };
+        // Every dent costs speed and drags the steering to one side.
+        let dents = feed.view.rover_dents.min(sim_core::BENT);
+        let top = if laden { 6. } else { 8. } * [1., 0.85, 0.7, 0.3][dents as usize];
+        self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {
             20.
@@ -193,24 +205,19 @@ impl Rover {
         if self.slipping && !self.blocked {
             self.wheel -= throttle * dt * 14.;
             self.speed = 0.;
+            self.contact(feed, dt);
             return;
         }
         if self.blocked {
-            if self.speed.abs() > 4. && feed.view.rover_loaded && self.spill.is_none() {
-                // The bag goes over the lip. Keep it on the reachable side
-                // of the impact even at a shoreline or a building corner.
-                let side = Quat::from_rotation_y(self.yaw) * Vec3::X;
-                let back = self.pos - step.normalize_or_zero() * 0.95;
-                self.spill = [back + side * 0.85, back - side * 0.85, back, self.pos]
-                    .into_iter()
-                    .map(|p| ground(feed, p))
-                    .find(|p| self.clear(*p) && p.distance(self.pos) < REACH);
-            }
-            self.speed = 0.;
+            // The load goes over the lip and the bot comes back off the
+            // wall. Keep the bag on the reachable side of the impact even
+            // at a shoreline or a building corner.
+            self.wall(feed, step);
         } else {
             self.wheel -= self.speed * dt / 0.19;
             self.pos = next;
         }
+        self.contact(feed, dt);
         // A shallow tray and elastic straps. Integrate relative to the
         // cooler so braking sends the load forward and turning banks it.
         if laden && self.spill.is_none() {
@@ -292,7 +299,9 @@ impl Rover {
         let held = |k| u8::from(keys.pressed(k)) as f32;
         let motion = Quat::from_rotation_y(self.yaw)
             * Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)).normalize_or_zero();
-        if self.pull.is_some() {
+        if self.held(feed) {
+            self.speed = 0.;
+        } else if self.pull.is_some() {
             if keys.just_pressed(KeyF) {
                 self.pull = None;
             } else {
@@ -332,7 +341,10 @@ impl Rover {
             let serving = feed.view.rover_meal.is_some() && self.spill.is_none();
             let unload = (feed.view.rover_loaded || serving) && self.spill.is_none();
             let at = self.target(feed);
-            if keys.just_pressed(KeyF)
+            if keys.just_pressed(KeyG) && self.can_mend(feed) {
+                self.speed = 0.;
+                let _ = feed.input.try_send(Cmd::RoverMend);
+            } else if keys.just_pressed(KeyF)
                 && self.speed.abs() < 0.5
                 && (self.spill.is_none() || self.pos.distance(at) > REACH)
             {
@@ -483,7 +495,8 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
         });
         r.calls.reminder(ui, feed, r.stop);
         r.plate_rows(ui, feed);
-        ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   Tab destination   V camera   Esc park & watch");
+        r.knock_rows(ui, feed);
+        ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   G mend at depot   Tab destination   V camera   Esc park & watch");
     });
     r.guide(ctx, feed, project);
 }
@@ -507,6 +520,12 @@ pub enum Part {
     Dish(f32),
     /// The bowl charm earned by the first plate brought to someone.
     Charm(Vec3),
+    /// The bell someone tied on after one knock too many.
+    Bell(Vec3),
+    /// A dent, shown once the bot has that many.
+    Dent(Vec3, u8),
+    /// A riveted patch, one for each of the first repairs.
+    Patch(Vec3, u32),
 }
 
 pub fn build(
@@ -651,6 +670,23 @@ pub fn build(
         &orange,
         Vec3::new(0.085, 0.022, 0.02),
     );
+    let brass = paint([232, 186, 70]);
+    let rust = paint([168, 92, 58]);
+    let soot = paint([16, 62, 72]);
+    spawn(Bell(Vec3::new(-0.3, 0.70, -0.42)), &cube, &rubber, Vec3::new(0.02, 0.18, 0.02));
+    spawn(Bell(Vec3::new(-0.3, 0.82, -0.42)), &ball, &brass, Vec3::new(0.13, 0.14, 0.13));
+    spawn(Bell(Vec3::new(-0.3, 0.76, -0.42)), &ball, &rubber, Vec3::splat(0.035));
+    for (n, x) in [(1, 0.2), (2, -0.17), (3, 0.02)] {
+        spawn(
+            Dent(Vec3::new(x, 0.3 + 0.045 * f32::from(n), -0.475), n),
+            &ball,
+            &soot,
+            Vec3::new(0.2, 0.15, 0.05),
+        );
+    }
+    spawn(Patch(Vec3::new(-0.347, 0.38, 0.12), 1), &cube, &rust, Vec3::new(0.012, 0.17, 0.24));
+    spawn(Patch(Vec3::new(0.347, 0.33, -0.2), 2), &cube, &cream, Vec3::new(0.012, 0.14, 0.2));
+    spawn(Patch(Vec3::new(0.12, 0.637, -0.2), 3), &cube, &rust, Vec3::new(0.22, 0.012, 0.18));
     spawn(Pad, &cube, &orange, Vec3::new(0.8, 0.12, 0.8));
     for x in [-0.32, 0.32] {
         for z in [-0.34, 0.34] {
@@ -760,6 +796,18 @@ pub fn draw(
             }
             Charm(p) => {
                 show = !feed.view.rover_meals.is_empty();
+                local(p)
+            }
+            Bell(p) => {
+                show = feed.view.rover_bell.is_some();
+                local(p)
+            }
+            Dent(p, n) => {
+                show = feed.view.rover_dents >= n;
+                local(p)
+            }
+            Patch(p, n) => {
+                show = feed.view.rover_mends >= n;
                 local(p)
             }
             Pad | Flag => {
@@ -1033,6 +1081,7 @@ fn depot_sightline() {
         .map(|(i, _)| crate::location(&feed, i))
         .collect();
     assert!(bay_clearance(r.pos, dir, &people) >= 1.25);
+    assert!(knock::off_cars(&knock::cars(&feed), r.pos, 0.8));
     assert!(r.clear(r.pos) && r.clear(r.depot_pad));
     assert!(r.pos.distance(r.depot_pad) < REACH);
     let local = camera.rotation.inverse() * (bag - eye);

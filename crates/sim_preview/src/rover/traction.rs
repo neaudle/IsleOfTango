@@ -52,7 +52,12 @@ impl Rover {
         let lb = height(-0.41, 0.33);
         let rb = height(0.41, 0.33);
         let normal = Vec3::new((lf + lb - rf - rb) / 1.64, 1., (lf + rf - lb - rb) / 1.32);
-        self.body = yaw * Quat::from_rotation_arc(Vec3::Y, normal.normalize());
+        // A hit rocks the body on its springs. A dented one never runs true.
+        let wobble = self.wheel.sin() * 0.022 * f32::from(feed.view.rover_dents);
+        self.body = yaw
+            * Quat::from_rotation_arc(Vec3::Y, normal.normalize())
+            * Quat::from_rotation_x(self.bumps.jolt.x)
+            * Quat::from_rotation_z(self.bumps.jolt.y + wobble);
     }
 
     pub(super) fn aim(&self, feed: &Feed, offset: Vec3) -> Pull {

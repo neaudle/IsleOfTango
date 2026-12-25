@@ -74,6 +74,14 @@ pub enum Cmd {
     RoverPlate(u32),
     /// The bot holds its plate out to this resident.
     RoverServe(Id),
+    /// The bot drove into this resident, hard or not (`sim_core::bot_knocks`).
+    RoverKnock(Id, bool),
+    /// The bot hit something solid hard enough to dent.
+    RoverCrash,
+    /// A crash tipped the plate out of the tray.
+    RoverSpill,
+    /// The bot asks the depot to beat its dents out.
+    RoverMend,
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
     RunUntil(u64),
@@ -609,6 +617,11 @@ pub struct Frame {
     pub rover_meal: Option<sim_core::RoverMeal>,
     pub rover_meals: Vec<sim_core::MealFavor>,
     pub rover_word: sim_core::RoverWord,
+    pub rover_dents: u8,
+    pub rover_mends: u32,
+    pub rover_bell: Option<sim_core::Bell>,
+    pub rover_bench: Option<sim_core::Bench>,
+    pub rover_grounded: Option<sim_core::Grounded>,
     pub(crate) whisper: WhisperView,
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
@@ -1740,6 +1753,11 @@ impl Frame {
             rover_meal: s.state().rover_meal,
             rover_meals: s.state().rover_meals.clone(),
             rover_word: s.state().rover_word.clone(),
+            rover_dents: s.state().rover_dents,
+            rover_mends: s.state().rover_mends,
+            rover_bell: s.state().rover_bell,
+            rover_bench: s.state().rover_bench,
+            rover_grounded: s.state().rover_grounded,
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
                 .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
@@ -2399,6 +2417,18 @@ impl Feed {
                                 }
                                 Cmd::RoverServe(who) => {
                                     sim.rover_meal_give(who);
+                                }
+                                Cmd::RoverKnock(who, hard) => {
+                                    sim.rover_knock(who, hard);
+                                }
+                                Cmd::RoverCrash => {
+                                    sim.rover_crash();
+                                }
+                                Cmd::RoverSpill => {
+                                    sim.rover_spill();
+                                }
+                                Cmd::RoverMend => {
+                                    sim.rover_mend();
                                 }
                                 Cmd::AdviseTrip(id, advice) => {
                                     if journey == Some(id) {
