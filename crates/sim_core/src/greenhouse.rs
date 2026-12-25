@@ -221,6 +221,12 @@ impl Sim {
             .find_map(|b| self.bed_act(b, home).map(|a| (b, a)))
     }
 
+    /// Whether this room holds a grow bed the resident's household keeps:
+    /// the one place their leisure gardening is done.
+    pub fn garden_at(&self, i: Id, room: Id) -> bool {
+        (0..self.s.beds.len()).any(|b| self.s.beds[b].room == room && self.bed_tender(i, b))
+    }
+
     /// Whether a tend chore at this room would find anything to do.
     pub(super) fn tend_possible(&self, i: Id) -> bool {
         self.bed_work_at(i, self.get(i).room).is_some()
@@ -369,6 +375,43 @@ impl Sim {
             vec![],
         );
         told
+    }
+}
+
+#[cfg(test)]
+mod garden_tests {
+    use super::*;
+
+    /// Leisure gardening happens at a grow tray the household keeps, never
+    /// on bare ground in the street.
+    #[test]
+    fn gardeners_garden_at_their_own_tray() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let gardening = sim.s.data.leisure("gardening").unwrap();
+        let gardeners: Vec<Id> = sim
+            .active_residents()
+            .filter(|p| p.machine.is_none() && p.likes == "gardening")
+            .map(|p| p.id)
+            .collect();
+        let housed = gardeners
+            .iter()
+            .filter(|&&i| sim.garden_at(i, sim.s.data.people[i].home))
+            .count();
+        println!("{} gardeners, {housed} with a tray at home", gardeners.len());
+        assert!(housed * 10 >= gardeners.len() * 9, "{housed} of {}", gardeners.len());
+        let mut sessions = 0;
+        for step in 1..=7 * 96 {
+            sim.advance(step * 15);
+            for &i in &gardeners {
+                let a = sim.get(i);
+                if a.session == Some(gardening) {
+                    sessions += 1;
+                    assert!(sim.garden_at(i, a.room), "gardening with nothing to tend");
+                }
+            }
+        }
+        println!("{sessions} quarter hours of gardening in a week");
+        assert!(sessions > 0);
     }
 }
 

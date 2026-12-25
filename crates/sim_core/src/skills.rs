@@ -553,6 +553,11 @@ impl Sim {
                 hobby.rest + hobby.social * self.present[room].len().min(6) as u32 / 4,
             )
         };
+        // Gardening is done where something grows: at the household's own
+        // grow tray. A home without one leaves the gardener nothing to tend.
+        if self.s.data.hobby(hobby_id).key == "gardening" && !self.garden_at(i, room) {
+            return None;
+        }
         if self.s.data.hobby(hobby_id).key == "comics" {
             let light = self.daylight();
             let sunset = u64::from(light.sunset?);

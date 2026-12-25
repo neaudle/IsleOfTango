@@ -93,6 +93,50 @@ fn position(feed: &Feed, bed: &BedFrame) -> Vec3 {
             * Vec3::new(bed.offset, 0.18, -(room.depth as f32 * 0.5 - 1.15).max(0.))
 }
 
+/// Whether the resident is at a grow bed with their hands in it: the leisure
+/// gardener at the household tray, or anyone on the tend chore.
+fn gardening(feed: &Feed, i: usize) -> Option<&BedFrame> {
+    let a = &feed.view.poses[i];
+    if a.act != sim_core::Act::Personal {
+        return None;
+    }
+    let d = &feed.data;
+    let tending = a.chore.is_some_and(|k| d.chores[k].kind == "tend")
+        || (a.chore.is_none() && a.hobby.is_some_and(|h| d.hobby(h).key == "gardening"));
+    if !tending {
+        return None;
+    }
+    let beds = || feed.view.beds.iter().filter(|bed| bed.room == a.room);
+    beds().find(|bed| bed.keeper == i).or_else(|| beds().next())
+}
+
+/// Where a gardener stands at the bed and the way they face (kernel
+/// convention): at its front edge, turned to the crop. Two of a household
+/// at one tray stand side by side.
+pub fn tending(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let bed = gardening(feed, i)?;
+    let a = &feed.view.poses[i];
+    let rank = (0..i)
+        .filter(|&j| feed.view.poses[j].room == a.room && gardening(feed, j).is_some())
+        .count();
+    let side = match rank {
+        0 => 0.,
+        n if n % 2 == 1 => 0.8,
+        _ => -0.8,
+    };
+    let room = &feed.data.rooms[bed.room];
+    let yaw = feed.data.yaw(bed.room);
+    let at = scene::center(room)
+        + scene::facing(&feed.data, bed.room)
+            * Vec3::new(
+                bed.offset + side,
+                0.,
+                -(room.depth as f32 * 0.5 - 1.15).max(0.) + 0.95,
+            );
+    // Facing the bed is facing the room's own -z.
+    Some((at, std::f64::consts::FRAC_PI_2 - (yaw + std::f64::consts::PI)))
+}
+
 #[derive(Component)]
 pub struct Foliage {
     bed: usize,

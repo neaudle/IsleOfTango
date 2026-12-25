@@ -1536,6 +1536,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (at, Some(std::f64::consts::FRAC_PI_2 - d.yaw(a.room)), false);
     }
+    if let Some((at, h)) = hydroponics::tending(feed, i) {
+        return (at, Some(h), false);
+    }
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
     }
@@ -1803,6 +1806,10 @@ fn animate(
             }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
+            // Bent over the grow bed, shifting as the hands move along it.
+            _ if !walking && hydroponics::tending(&feed, i).is_some() => {
+                (0.30 + (now * 0.9 + i as f32).sin() * 0.07, 0.)
+            }
             _ if walk.1[i].running => (0.26, walk.1[i].flight()),
             _ if a.exercise.is_some() => {
                 let bend = activity::squat(now, a.start);

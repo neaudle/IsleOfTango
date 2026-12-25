@@ -215,7 +215,10 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
         Act::Personal if reading(d, a) => Some(Kind::OpenComic),
         Act::Personal => match pastime(d, a)? {
             h if matches!(h.key.as_str(), "painting" | "sketching") => Some(Kind::Book),
-            h if h.domain == "sea" => Some(Kind::Rod),
+            // Only fishing is done with a rod: a birder, a swimmer or a
+            // rower at the shore does not stand there holding one.
+            h if h.key == "fishing" => Some(Kind::Rod),
+            h if h.domain == "sea" => None,
             h if h.domain == "mind" => Some(Kind::Book),
             h if h.domain == "craft" => Some(Kind::Hammer),
             _ => None,
@@ -896,6 +899,10 @@ pub fn swing(
             -0.3 + 0.15 * (now * 4.).sin()
         } else if !w && chore == Some("wash") {
             -0.85 + 0.16 * (now * 5. + *side).sin()
+        } else if !w && crate::hydroponics::tending(&feed, *i).is_some() {
+            // Both hands down among the leaves, one reaching as the other
+            // draws back.
+            -0.95 + 0.24 * (now * 1.7 + *side * 1.4 + *i as f32).sin()
         } else if let Some(trade) = a.bench.filter(|_| !w) {
             crate::workbenches::arm(trade, *side, now)
         } else if a.load.is_some() && a.hand_object.is_none() {
