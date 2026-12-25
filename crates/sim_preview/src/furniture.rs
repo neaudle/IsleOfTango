@@ -184,6 +184,8 @@ enum Item {
     Copper,
     Tub,
     Settle,
+    /// The wash-house settle drawn in to a width for two, for a home.
+    HomeSettle,
     Smoker,
     IntakeRack,
     /// A store bay: the same frame as `Shelf` but bare, because what stands
@@ -321,6 +323,10 @@ pub const SETTLE_MODEL: &str = "models/tango/wash_house/waiting_settle.glb#Scene
 pub const TUB_SEAT: f32 = 0.36;
 /// Top of the settle's seat planks above the interior floor.
 pub const SETTLE_SEAT: f32 = 0.46;
+/// Length of the wash-house settle, and of the one in a home: room for two
+/// islanders side by side with an arm's width to spare.
+const SETTLE_LENGTH: f32 = 3.4;
+pub const HOME_SETTLE_LENGTH: f32 = 2.3;
 /// A bed's width, and how far its foot end lies from the bed spot the
 /// simulation walks to (the headboard is 1.75 m the other way).
 pub const BED_WIDTH: f32 = 1.5;
@@ -583,7 +589,7 @@ fn wall_spots(size: Vec2, off: f32, half: f32) -> Vec<(Vec2, Vec2)> {
 /// Each needs open floor in front, so a small home stays as it was.
 fn sitting_corner(fit: &mut Fit, size: Vec2) {
     for (item, off, half, reach) in [
-        (Item::Settle, 0.75, 1.75, 2.1),
+        (Item::HomeSettle, 0.75, HOME_SETTLE_LENGTH / 2. + 0.05, 2.1),
         (Item::Dresser, 0.66, 0.9, 1.2),
     ] {
         for (at, front) in wall_spots(size, off, half) {
@@ -602,7 +608,7 @@ fn sitting_corner(fit: &mut Fit, size: Vec2) {
             }
             fit.taken.push(room);
             fit.pieces.push(piece);
-            if item == Item::Settle {
+            if item == Item::HomeSettle {
                 fit.pieces.push(Piece {
                     item: Item::Rug,
                     at: at + front * 1.3,
@@ -639,7 +645,7 @@ pub fn home_settle(d: &Content, room: usize) -> Option<(Vec2, Vec2)> {
             };
             layout(Kind::Home(beds), Vec2::new(r.width as f32, r.depth as f32))
                 .into_iter()
-                .find(|p| p.item == Item::Settle)
+                .find(|p| p.item == Item::HomeSettle)
                 .map(|p| (p.at, p.front))
         })
     })
@@ -1048,15 +1054,17 @@ impl Piece {
     /// stand-in's footprint, fronts toward the piece's front
     /// (wash_house/README.md). `blocks` keeps the stand-in for footprints.
     pub fn wash_house_scene(self) -> Option<(&'static str, Transform)> {
-        let path = match self.item {
-            Item::Tub => TUB_MODEL,
-            Item::Settle => SETTLE_MODEL,
+        let (path, length) = match self.item {
+            Item::Tub => (TUB_MODEL, 1.),
+            Item::Settle => (SETTLE_MODEL, 1.),
+            Item::HomeSettle => (SETTLE_MODEL, HOME_SETTLE_LENGTH / SETTLE_LENGTH),
             _ => return None,
         };
         Some((
             path,
             Transform::from_xyz(self.at.x, 0., self.at.y)
-                .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
+                .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y)))
+                .with_scale(Vec3::new(length, 1., 1.)),
         ))
     }
 
@@ -1257,13 +1265,18 @@ impl Piece {
                 }
                 block(0x8fb7b4, 0., 0.78, 0., 2.36, 0.04, 1.46);
             }
-            Settle => {
-                block(oak, 0., 0.45, 0., 3.4, 0.12, 0.8);
+            Settle | HomeSettle => {
+                let k = if self.item == HomeSettle {
+                    HOME_SETTLE_LENGTH / SETTLE_LENGTH
+                } else {
+                    1.
+                };
+                block(oak, 0., 0.45, 0., SETTLE_LENGTH * k, 0.12, 0.8);
                 for s in [-1., 1.] {
-                    block(oak, s * 1.55, 0.22, 0., 0.14, 0.44, 0.7);
+                    block(oak, s * 1.55 * k, 0.22, 0., 0.14, 0.44, 0.7);
                 }
-                block(oak, 0., 0.95, -0.36, 3.4, 0.9, 0.1);
-                block(CREAM, -1.0, 0.56, 0.05, 0.7, 0.1, 0.5);
+                block(oak, 0., 0.95, -0.36, SETTLE_LENGTH * k, 0.9, 0.1);
+                block(CREAM, -1.0 * k, 0.56, 0.05, 0.7 * k, 0.1, 0.5);
             }
             IntakeRack => {}
             Smoker => {
