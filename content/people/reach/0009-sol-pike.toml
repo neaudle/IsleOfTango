@@ -8,7 +8,7 @@ role = "Tutor"
 
 [place]
 home = "reach-west"
-job = "reach-hall-yard"
+job = "reach-schoolhouse"
 
 [personality]
 social = 74

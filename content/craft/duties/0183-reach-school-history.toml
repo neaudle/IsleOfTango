@@ -1,0 +1,10 @@
+key = "reach-school-history"
+room = "reach-schoolhouse"
+name = "Island history"
+line = "listened to the lesson on how the island was settled"
+stance = "desk"
+minutes = 50
+effort = 35
+roles = ["pupil"]
+from = 765
+until = 870

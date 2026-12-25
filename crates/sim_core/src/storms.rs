@@ -213,7 +213,7 @@ impl Sim {
             vec![],
         );
         for &i in folk {
-            if i == herald {
+            if i == herald || self.is_child(i) {
                 continue;
             }
             let d = draw(seed, 8903 + i, day);

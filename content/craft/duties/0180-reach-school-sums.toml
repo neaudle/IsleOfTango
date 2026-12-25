@@ -1,0 +1,10 @@
+key = "reach-school-sums"
+room = "reach-schoolhouse"
+name = "Doing sums"
+line = "worked through sums on a slate"
+stance = "desk"
+minutes = 50
+effort = 45
+roles = ["pupil"]
+from = 540
+until = 720

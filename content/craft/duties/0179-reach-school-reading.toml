@@ -1,0 +1,10 @@
+key = "reach-school-reading"
+room = "reach-schoolhouse"
+name = "Reading aloud"
+line = "read aloud from the island reader, a page each round the room"
+stance = "desk"
+minutes = 50
+effort = 40
+roles = ["pupil"]
+from = 540
+until = 660

@@ -421,3 +421,16 @@ impl Provider for Festival {
         );
     }
 }
+
+/// The school yard at the noon break and after the last lesson (`school.rs`).
+pub(super) struct SchoolYard;
+impl Provider for SchoolYard {
+    fn name(&self) -> &'static str {
+        crate::school::OFFER
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((yard, score)) = sim.school_yard_offer(cx.i) {
+            out.add(Need::Play, Personal, yard, score, None);
+        }
+    }
+}

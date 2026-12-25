@@ -43,6 +43,7 @@ mod family;
 pub mod ferry_parts;
 mod forecast;
 pub mod freighter;
+pub mod school;
 mod freshness;
 pub use freshness::{LarderFreshness, Lot};
 pub mod plate;
@@ -174,6 +175,10 @@ pub const VILLAGE: usize = layout::AUTHORED_RESIDENT_COUNT;
 /// The default playable roster: the curated village plus two seeded civilians
 /// per curated resident. The CLI, doctor, inspector and preview app start here.
 pub const ISLAND: usize = VILLAGE * 3;
+/// The island as it is played: every grown-up of [`ISLAND`] and the children
+/// who go to the schoolhouse (`school.rs`). The app, the CLI and the doctor
+/// start here; fixtures written for the grown-up roster keep [`ISLAND`].
+pub const EVERYONE: usize = ISLAND + school::PUPILS;
 /// Smallest batch of due residents whose scoring `Sim::advance` fans out to
 /// rayon when `Sim::parallel` is set; smaller batches are scored on the
 /// calling thread, because tiny batches often cost more to dispatch than to
@@ -385,6 +390,7 @@ impl Sim {
             self.update_field_game();
             self.update_range();
             self.update_cups();
+            self.update_school();
             self.update_stove();
             self.expire_lost_thanks();
             self.tell_health_news();

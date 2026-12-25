@@ -123,7 +123,7 @@ impl Content {
             .find(|&[x, y]| {
                 !self.rooms.iter().any(|r| {
                     r.town == hub.town
-                        && !r.outdoor
+                        && (!r.outdoor || r.key == crate::school::SCHOOL_YARD)
                         && r.z == hub.z
                         && (r.x - x).hypot(r.y - y) < r.width.hypot(r.depth) / 2. + lot_radius + 6.
                 }) && !self

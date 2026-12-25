@@ -1,0 +1,10 @@
+key = "reach-school-teach"
+room = "reach-schoolhouse"
+name = "Teaching the class"
+line = "taught the class from the board"
+stance = "rounds"
+minutes = 100
+effort = 90
+roles = ["teacher", "tutor"]
+from = 540
+until = 870

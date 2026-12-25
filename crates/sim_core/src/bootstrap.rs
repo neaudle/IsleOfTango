@@ -208,6 +208,9 @@ impl Sim {
         assert!(n >= 15);
         if n > VILLAGE {
             data.add_civilian_households(seed, &ground);
+            if n == EVERYONE {
+                data.add_pupils(seed);
+            }
             // Resolve the complete playable roster before truncating test
             // scenarios; names and friend IDs stay stable across roster sizes.
             data.add_households();
@@ -252,7 +255,8 @@ impl Sim {
                 data.objects[i].slots = data.settlements[town].full_slots;
             }
         }
-        for id in ISLAND..n {
+        let synthetic = if n == EVERYONE { ISLAND..ISLAND } else { ISLAND..n };
+        for id in synthetic {
             let mut p = data.people[id % 15].clone();
             p.id = id;
             p.family = Family::default();
@@ -260,7 +264,7 @@ impl Sim {
             p.friend = id - 15;
             data.people.push(p)
         }
-        if n > ISLAND {
+        if n > ISLAND && n != EVERYONE {
             for r in &mut data.rooms {
                 r.capacity = n
             }
@@ -641,6 +645,7 @@ impl Sim {
                 roadside_outcome: None,
                 missed_freight: None,
                 freighter: Default::default(),
+                school: Default::default(),
                 store_stack: None,
                 freight_truck_unavailable: false,
                 history: History::default(),

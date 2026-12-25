@@ -1318,7 +1318,9 @@ impl Sim {
                 self.share_packed_serving(i);
                 self.s.data.errands[k].minutes
             }
-            Personal => self.idle_hour_minutes(i, to),
+            Personal => self
+                .school_yard_minutes(i, to)
+                .unwrap_or_else(|| self.idle_hour_minutes(i, to)),
             Eat => {
                 if plan.packed.is_some() || self.s.data.index.counters[here].is_none() {
                     // Legacy v3 plans for home meals have no item ID.

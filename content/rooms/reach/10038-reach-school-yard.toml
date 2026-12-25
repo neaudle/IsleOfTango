@@ -1,0 +1,16 @@
+key = "reach-school-yard"
+name = "School yard"
+town = "reach"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 20.0
+depth = 16.0
+face = [224.0, 230.0]
+portal = "path"
+private = false
+x = 224.0
+y = 189.0
+z = 0.0
+capacity = 40
+temperature = 11

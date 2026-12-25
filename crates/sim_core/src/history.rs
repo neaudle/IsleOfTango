@@ -96,6 +96,9 @@ impl Mark {
             ("family", "birth") => Mark::Birth,
             ("family", "ready for floor play" | "first game") => Mark::First,
             ("family", "shared supper") => Mark::Kindness,
+            // What a child brought home from school, and a note about lateness.
+            (crate::school::SYSTEM, crate::school::SHOWN) => Mark::Kindness,
+            (crate::school::SYSTEM, crate::school::NOTE_HOME) => Mark::Mishap,
             (_, "stranded") => Mark::Stranded,
             ("resources", "rough_seas") => Mark::Storm,
             ("vessel", "fault") | ("power", "outage") => Mark::Breakdown,

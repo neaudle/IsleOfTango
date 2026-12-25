@@ -213,6 +213,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Stormwatch,
     &Wildwatch,
     &Mending,
+    &leisure::SchoolYard,
 ];
 
 /// Every bias, applied in order.
@@ -511,7 +512,8 @@ impl Sim {
             });
             (plan, String::new(), vec![], None)
         };
-        if let Some(plan) = self.workshop_plan(i) {
+        let child = self.is_child(i);
+        if !child && let Some(plan) = self.workshop_plan(i) {
             return standing("workshop", plan);
         }
         // Older saves can carry a room-advice walk whose meeting was
@@ -524,10 +526,10 @@ impl Sim {
         {
             return standing("queued", plan);
         }
-        if let Some(plan) = self.checkout_plan(i) {
+        if !child && let Some(plan) = self.checkout_plan(i) {
             return standing(crate::tool_checkout::CHECKOUT, plan);
         }
-        if let Some(plan) = self.weather_exchange_plan(i) {
+        if !child && let Some(plan) = self.weather_exchange_plan(i) {
             return standing("weather exchange", plan);
         }
         if let Some(plan) = self.morning_wash_plan(i) {
@@ -541,12 +543,18 @@ impl Sim {
             options: vec![],
         };
         for provider in PROVIDERS {
+            // A child is offered a child's day (`school.rs`).
+            if child && !crate::school::CHILD_PROVIDERS.contains(&provider.name()) {
+                continue;
+            }
             out.provider = provider.name();
             provider.offer(self, &cx, &mut out);
         }
-        out.provider = "friend visit";
-        self.offer_visit(&cx, &mut out);
-        if let Some((peer, room, walk)) = self.harbor_story_partner(i) {
+        if !child {
+            out.provider = "friend visit";
+            self.offer_visit(&cx, &mut out);
+        }
+        if !child && let Some((peer, room, walk)) = self.harbor_story_partner(i) {
             out.provider = "harbor account";
             // A friend may leave before the sailor gets another chance to tell them.
             out.add_walked(
@@ -559,7 +567,7 @@ impl Sim {
                 (walk / 4) as i32,
             );
         }
-        if let Some((room, finder)) = self.lost_thanks_offer(i) {
+        if !child && let Some((room, finder)) = self.lost_thanks_offer(i) {
             out.provider = crate::lost_found::THANK_FINDER;
             out.add(
                 Need::Company,
@@ -569,11 +577,11 @@ impl Sim {
                 Some(finder),
             );
         }
-        if let Some((act, to, score, peer)) = self.lost_find_offer(i) {
+        if !child && let Some((act, to, score, peer)) = self.lost_find_offer(i) {
             out.provider = "lost and found";
             out.add(Need::Purpose, act, to, score, peer);
         }
-        if let Some(account) = self.harbor_repair_offer(i) {
+        if !child && let Some(account) = self.harbor_repair_offer(i) {
             out.provider = "harbor account";
             out.add(
                 Need::Purpose,

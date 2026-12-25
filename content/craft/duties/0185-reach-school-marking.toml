@@ -1,0 +1,8 @@
+key = "reach-school-marking"
+room = "reach-schoolhouse"
+name = "Marking slates"
+line = "marked the day's slates and set tomorrow's lesson"
+stance = "counter"
+minutes = 80
+effort = 60
+roles = ["teacher", "tutor"]
