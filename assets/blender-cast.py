@@ -263,7 +263,15 @@ def figure(key, d):
     feline = key.startswith("lynx")
     fox = key.startswith("fox")
     canine = fox or key.startswith("wolf")
-    if canine:
+    if feline:
+        # A pair of rounded whisker pads above a tucked chin. Keep a
+        # continuous surface under both lobes of the animated smile.
+        lumps[1] = hull((at(0, -0.42, 0.48), (0.57*r, 0.42*r, 0.42*r)),
+                        (at(0, -0.58, 0.58 + mz), (0.32*r, 0.21*r, 0.21*r)))
+        for side in (-1, 1):
+            lumps.append(hull((at(side*0.28, -0.34, 0.64), (0.36*r, 0.29*r, 0.32*r)),
+                              (at(side*0.15, -0.36, 0.69 + mz), (0.21*mw*r, 0.195*r, 0.21*r))))
+    elif canine:
         # Bridge, rounded whisker pads and a shorter, recessed lower jaw.
         lumps[1] = hull((at(0, -0.29, 0.63), (0.49 * r * mw, 0.44 * r, 0.42 * r)),
                         (at(0, -0.31, 0.65 + mz), (0.29 * r * mw, 0.24 * r, 0.23 * r)))
@@ -273,10 +281,15 @@ def figure(key, d):
     flaps = []
     for s in () if human else (-1, 1):
         if feline:
-            tips = ((1.23, -0.42, -0.08), (1.16, -0.76, 0.06), (0.99, -1.02, 0.23))
-            if ruff < 1:
-                tips = ((1.58, -0.33, 0.08), (1.39, -0.63, 0.20))
-            lumps.append(hull((at(s * 0.70, -0.27, 0.17), (0.39 * r, 0.48 * r, 0.46 * r))))
+            # A lynx's hanging sideburns, a shorthair's unbroken
+            # cheek, or a fan of long fur swept back into the mane.
+            tips = {
+                "lynx": ((1.19, -0.28, -0.19), (1.14, -0.82, -0.12), (0.93, -1.03, 0.18)),
+                "lynx-b": (),
+                "lynx-c": ((1.32, -0.19, -0.16), (1.48, -0.54, -0.24),
+                           (1.30, -0.88, -0.03), (1.02, -1.04, 0.21)),
+            }[key]
+            lumps.append(hull((at(s * 0.63, -0.27, 0.20), (0.39*r, 0.46*r, 0.51*r))))
         elif fox:
             # Sweep the cheek fur back from the jaw, leaving the muzzle narrow.
             lumps.append(hull((at(s * 0.69, -0.32, 0.14), (0.37 * r, 0.43 * r, 0.47 * r))))
@@ -316,6 +329,10 @@ def figure(key, d):
 
     def cheek_line(x):
         # A shallow V under the eyes, climbing onto the cheek ruff.
+        if feline:
+            # Pale bridge tapering down between the eyes.
+            u = min(abs(x), 1.0)
+            return -0.34 + 0.29*u*u + (0.48 if key == "lynx-b" else 0.13) * max(0, 1 - 3*u)**2
         if fox:
             return -0.24 + 0.31 * min(abs(x), 1.0) ** 3
         return -0.22 - 0.31 * abs(x) + 0.52 * min(x * x, 1.0)
@@ -324,22 +341,12 @@ def figure(key, d):
         if human:
             return None
         x, y, z = (p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r
-        if canine:
-            if y < cheek_line(x) and z > -0.33:
-                return "slot:pale"
-            return None
-        if feline and y < -0.41 + 0.38 * abs(x) and z > -0.31:
-            return "slot:pale"
-        if z > 0.5 and y < -0.3 - 0.1 * abs(x):
-            return "slot:pale"
-        if abs(x) > 0.92 and y < 0.05:
-            return "slot:pale"
-        if y < -0.62 and z > -0.3:
+        if y < cheek_line(x) and z > -0.33:
             return "slot:pale"
         return None
 
-    skin = melt(lumps, 0.006, 2800) if human else melt(lumps, 0.011, 2500 if canine else 1900)
-    if canine:
+    skin = melt(lumps, 0.006, 2800) if human else melt(lumps, 0.011, 2500)
+    if not human:
         # Cut a clean colour boundary through the decimated triangles.
         # Flatten the curved seam for the plane cut, then restore it.
         bm = bmesh.new()
@@ -350,6 +357,10 @@ def figure(key, d):
                                plane_co=(0, 0, c[1]), plane_no=(0, 0, 1), dist=0.0001)
         for v in bm.verts:
             v.co.z += r * cheek_line(v.co.x / r)
+        if feline:
+            # Return the pale patch cleanly around the back of the jaw.
+            bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                                   plane_co=(0, -c[2] + 0.33*r, 0), plane_no=(0, 1, 0), dist=0.0001)
         skin = finish(bm)
     head.put(skin, fur, face)
     tree = BVHTree.FromPolygons([v.co for v in skin.vertices], [tuple(q.vertices) for q in skin.polygons])
@@ -371,7 +382,8 @@ def figure(key, d):
         head.put(hull((at(0, -0.18, 0.84 + mz), (0.19 * r * mw, 0.10 * r, 0.13 * r)),
                       (at(0, -0.29, 0.88 + mz), (0.08 * r, 0.055 * r, 0.08 * r))), "slot:ink")
     else:
-        head.put(hull((at(0, -0.26, 0.86 + mz), (0.085 * r * 1.7, 0.07 * r * 1.5, 0.06 * r * 1.6))), "slot:ink")
+        head.put(hull((at(0, -0.205, 0.86 + mz), (0.15*r, 0.066*r, 0.10*r)),
+                      (at(0, -0.30, 0.90 + mz), (0.045*r, 0.044*r, 0.05*r))), "slot:ink")
     # Eyes lie on the skull, turned with its surface, under a heavy lid.
     for s in (-1, 1):
         ex, ey = s * d.get("eye_x", 0.44) * r, d.get("eye_y", 0.02) * r
@@ -382,6 +394,8 @@ def figure(key, d):
         k = 0.55 if human else 1.0
         e = to_b(add(c, (ex, ey, ez))) - n * 0.012 * k
         w, h = d.get("eye", 0.34) * r, d.get("eye", 0.34) * r * 1.1
+        if feline:
+            h = w * d["eye_height"]
         if human:
             h = w * d["eye_height"]
             e = to_b(onface(ex / r, ey / r)) - n * 0.008
@@ -395,11 +409,14 @@ def figure(key, d):
         inset = d.get("lens", 0.002 if human else 0.010)
         look += n * inset
         head.put(shell(e + look, n, (w * (0.78 if human else 0.7), 0.036 * k, h * (0.88 if human else 0.74))), "hex:%06x" % d["iris"])
-        head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
+        head.put(shell(e + look + n * inset * 0.4, n, (w * (0.26 if feline else 0.36), 0.041 * k, h * 0.46)), "slot:ink")
         if human:
             # Keep the catchlight shallow even when viewed edge-on.
             glint = e + look + turn @ Vector((-0.13 * w, -0.021, 0.31 * h))
             head.put(shell(glint, n, (0.145 * w, 0.0025, 0.145 * w)), "hex:fff7e4")
+        elif feline:
+            glint = e + look + turn @ Vector((s * 0.012, -0.040, 0.019))
+            head.put(shell(glint, n, (w * 0.15, 0.006, w * 0.15)), "hex:fff7e4")
         else:
             head.put(shell(e + look + n * inset * 0.7 + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
         lid = d.get("lid", 0.45)
@@ -426,6 +443,10 @@ def figure(key, d):
                     for x, y in ((-0.8, tilt), (0.1, 0.07), (1.0 if human else 0.78, -tilt - 0.1))]
             if human:
                 ends = [onface(x/r, (y-c[1])/r, 0.003) for x, y, _ in ends]
+            elif feline:
+                # Wrap the outer end of the brow back over the temple.
+                x, y, z = ends[-1]
+                ends[-1] = (x, y, z - 0.025)
             thick = (0.0075, 0.0085, 0.005) if human else (0.011, 0.012, 0.007)
             for i in (0, 1):
                 head.put(hull((ends[i], thick[i], 1), (ends[i + 1], thick[i + 1], 1)),
@@ -682,9 +703,9 @@ DESIGNS = {
     # A broad-cheeked cat: short blunt snout, tufted ears, bobbed tail.
     "lynx": dict(
         hip=0.78, hip_x=0.115, thigh=0.12, shoulder=1.25, shoulder_x=0.23, neck=1.37, skull=0.2, arm=0.56,
-        muzzle=0.22, muzzle_w=1.25, ear=1.05, ear_w=1.0, ear_lean=0.3, ear_tuft=True, ruff=1.35, ear_in=0xf2ece0,
-        iris=0x8fb04a, hair=0x8a6a45, lid=0.4, eye=0.36, eye_x=0.47, bulk=1.14, foot=1.12,
-        locks=[(-0.2, -0.3, 0.42, 0.98), (0.25, 0.4, 0.4, 0.98)],
+        muzzle=0.22, muzzle_w=1.25, ear=1.01, ear_w=1.25, ear_lean=0.41, ear_tuft=True, ruff=1.15, ear_in=0xf2ece0,
+        iris=0x8fb04a, hair=0x8a6a45, lid=0.46, eye=0.38, eye_x=0.47, eye_y=0.06, eye_height=0.86, bulk=1.14, foot=1.12,
+        locks=[(-0.42, -0.86, 0.36, 0.74), (0.20, -0.18, 0.36, 1.02), (0.48, 0.17, 0.61, 0.87)],
         tail=([0.11, 0.02], [0.30, -0.06], [0.32, -0.06]), tail_r=(0.062, 0.09, 0.15), tail_tip=0.14, tail_end="slot:ink",
         vest=0x4a4038, brow=(-0.06, 0.0), brow_tint="hex:6e5335",
         tints=dict(TINTS, body=0xc7a26c, coat=0x8a5f93),
@@ -737,9 +758,9 @@ DESIGNS = {
     # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.
     "lynx-b": dict(
         hip=0.74, hip_x=0.095, thigh=0.1, shoulder=1.14, shoulder_x=0.18, neck=1.25, skull=0.195, arm=0.52,
-        muzzle=0.18, muzzle_w=1.0, ear=1.0, ear_w=1.3, ear_lean=0.68, ruff=0.4, ear_in=0xd9a0a0, iris=0xe6c23c,
-        hair=0x26252b, lid=0.5, eye=0.41, eye_x=0.46, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
-        locks=[(-0.05, -0.1, 0.5, 0.95)],
+        muzzle=0.18, muzzle_w=1.0, ear=0.86, ear_w=1.39, ear_lean=0.79, ear_in=0xd9a0a0, iris=0xe6c23c,
+        hair=0x26252b, lid=0.65, eye=0.38, eye_x=0.46, eye_y=0.055, eye_height=1.03, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
+        locks=[(-0.12, 0.43, 0.47, 0.93)],
         tail=([0.3, -0.1], [0.6, -0.7], [0.95, -0.2]), tail_r=(0.045, 0.05, 0.045), tail_tip=0.16,
         bands=(0x2b2e36, 3), brow=(0.16, 0.03), brow_tint="hex:55545c",
         tints=dict(TINTS, body=0x2e2d33, pale=0xe9e4da, coat=0xc75b7a),
@@ -747,10 +768,10 @@ DESIGNS = {
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
     "lynx-c": dict(
         hip=0.84, hip_x=0.118, thigh=0.122, shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
-        muzzle=0.25, muzzle_w=1.2, ear=0.8, ear_w=1.1, ear_lean=0.46, ear_tuft=True, ruff=1.25, ear_in=0xe7b9a5,
-        iris=0x4f9fd0, hair=0xe9dcc2, lid=0.52, eye=0.35, eye_x=0.46, bulk=1.2, foot=1.15,
-        locks=[(-0.4, -0.75, 0.25, 0.92), (0.0, -0.1, 0.38, 1.0), (0.4, 0.75, 0.25, 0.92)],
-        mane=[(1.2, -0.8, -0.2), (1.0, -1.2, -0.4)],
+        muzzle=0.25, muzzle_w=1.2, ear=0.64, ear_w=1.46, ear_lean=0.75, ruff=1.06, ear_in=0xe7b9a5,
+        iris=0x4f9fd0, hair=0xe9dcc2, lid=0.32, eye=0.39, eye_x=0.46, eye_y=0.04, eye_height=0.91, mop=1.45, bulk=1.2, foot=1.15,
+        locks=[(-0.46, -0.99, -0.11, 0.67), (-0.3, 0.08, 0.29, 1.04), (-0.03, 0.76, 0.37, 0.98), (0.52, 0.98, 0.04, 0.7)],
+        mane=[(1.12, -1.01, -0.36), (0.76, -1.34, -0.56), (0.40, -1.42, -0.84)],
         tail=([0.3, 0.1], [0.8, 0.3], [0.9, 0.9]), tail_r=(0.08, 0.2, 0.26), tail_tip=0.3,
         vest=0x6a4a3a, brow=(0.05, 0.0), brow_tint="hex:b9a48a",
         tints=dict(TINTS, body=0xd8c7a8, pale=0xf5eee0, coat=0x4f7a5c),

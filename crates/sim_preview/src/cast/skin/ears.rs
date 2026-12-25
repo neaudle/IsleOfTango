@@ -22,7 +22,9 @@ pub(super) fn ears(key: &str) -> Option<Ears> {
         "fox" | "wolf-c" | "lynx" => 0.2,
         _ => return None,
     };
-    Some(Ears::Pricked([-1., 1.].map(|s| Vec3::new(s * 0.6 * radius, 1.68 * radius, 0.015 - 0.08 * radius))))
+    // The longhair's shorter ears fan out from lower on the skull.
+    let (x, y) = if key == "lynx-c" { (0.72, 1.58) } else { (0.6, 1.68) };
+    Some(Ears::Pricked([-1., 1.].map(|s| Vec3::new(s * x * radius, y * radius, 0.015 - 0.08 * radius))))
 }
 
 impl Ears {
