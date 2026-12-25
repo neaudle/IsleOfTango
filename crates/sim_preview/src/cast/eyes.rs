@@ -239,15 +239,42 @@ pub(crate) fn shape(
 const BLINK: f32 = 0.13;
 
 /// Whether resident `id` has their eyes shut at real time `seconds`. A
-/// drowsy blink is slow.
-fn shut(act: Act, drowsy: bool, seconds: f32, id: usize) -> bool {
+/// drowsy blink is slow. `cue` is what the lines on screen say of them
+/// (see mouth::cue): someone listening holds the gaze and blinks less often.
+fn shut(act: Act, drowsy: bool, seconds: f32, id: usize, cue: Option<bool>) -> bool {
     if act == Act::Sleep {
         return true;
     }
     // Everyone blinks at their own pace, and not in step.
     let every = 2.9 + 0.47 * (id % 7) as f32;
+    let every = if cue == Some(false) { every * LISTEN_HOLD } else { every };
     let long = if drowsy { 2.4 * BLINK } else { BLINK };
     (seconds + id as f32 * 1.37).rem_euclid(every) < long
+}
+
+/// How much longer a listener goes between blinks.
+const LISTEN_HOLD: f32 = 1.7;
+
+/// How long the blink lasts that someone starts their own line with.
+const TURN_BLINK: f32 = 0.17;
+
+/// When each resident last began a line of their own: whether they are
+/// speaking now, and the real time the line began.
+#[derive(Default)]
+pub(crate) struct Turns(HashMap<usize, (bool, f32)>);
+
+impl Turns {
+    /// Notes the cue of resident `id` at `now` and says whether they are in
+    /// the blink that opens a line: people blink as they take their turn.
+    fn opening(&mut self, id: usize, cue: Option<bool>, now: f32) -> bool {
+        let speaking = cue == Some(true);
+        let entry = self.0.entry(id).or_insert((false, f32::MIN));
+        if speaking && !entry.0 {
+            entry.1 = now;
+        }
+        entry.0 = speaking;
+        speaking && now - entry.1 < TURN_BLINK
+    }
 }
 
 /// How long eyes stay shut in a smile, in real seconds.
@@ -275,14 +302,20 @@ fn shows(part: Part, closed: bool, drowsy: bool, smile: bool) -> bool {
 pub(crate) fn blink(
     feed: Res<Feed>,
     time: Res<Time<Real>>,
+    mut contexts: bevy_egui::EguiContexts,
+    mut turns: Local<Turns>,
     mut lids: Query<(&Lid, &mut Visibility)>,
 ) {
     let now = time.elapsed_secs();
+    let ctx = contexts.ctx_mut().ok();
     for (&Lid(id, part), mut visibility) in &mut lids {
         let Some(pose) = feed.view.poses.get(id) else {
             continue;
         };
-        let closed = shut(pose.act, pose.drowsy, now, id);
+        let cue = (pose.act == Act::Talk)
+            .then(|| ctx.as_deref().and_then(|ctx| super::mouth::cue(ctx, id, pose.partner)))
+            .flatten();
+        let closed = shut(pose.act, pose.drowsy, now, id, cue) || turns.opening(id, cue, now);
         let smile = pose.pleased && pose.act != Act::Sleep && smiling(now, id);
         let want = if shows(part, closed, pose.drowsy, smile) {
             Visibility::Inherited
@@ -380,7 +413,7 @@ mod tests {
         assert!(bounds(&line, 2).0 > bounds(&heavy, 2).1);
         // A drowsy blink lasts longer.
         let count =
-            |drowsy| (0..20_000).filter(|s| shut(Act::Wait, drowsy, *s as f32 * 0.01, 5)).count();
+            |drowsy| (0..20_000).filter(|s| shut(Act::Wait, drowsy, *s as f32 * 0.01, 5, None)).count();
         assert!(count(true) > 2 * count(false));
     }
 
@@ -459,16 +492,37 @@ mod tests {
         for id in 0..40 {
             let samples = 20_000;
             let closed = (0..samples)
-                .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, id))
+                .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, id, None))
                 .count() as f32
                 / samples as f32;
             assert!((0.015..0.06).contains(&closed), "{id}: {closed}");
-            assert!((0..100).all(|s| shut(Act::Sleep, false, s as f32, id)));
+            assert!((0..100).all(|s| shut(Act::Sleep, false, s as f32, id, None)));
         }
         // Two neighbours do not blink together all the time.
         let together = (0..20_000)
-            .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, 3) && shut(Act::Wait, false, *s as f32 * 0.01, 4))
+            .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, 3, None) && shut(Act::Wait, false, *s as f32 * 0.01, 4, None))
             .count();
         assert!(together < 200);
+    }
+
+    #[test]
+    fn a_listener_holds_the_gaze_and_a_speaker_blinks_into_the_line() {
+        let share = |cue| {
+            (0..40_000).filter(|s| shut(Act::Talk, false, *s as f32 * 0.01, 5, cue)).count()
+        };
+        // Listening, the eyes are shut clearly less of the time.
+        assert!(share(Some(false)) * 3 < share(Some(true)) * 2);
+        assert_eq!(share(Some(true)), share(None));
+        // A line of one's own opens with one short blink, and only once.
+        let mut turns = Turns::default();
+        assert!(!turns.opening(5, Some(false), 10.));
+        assert!(turns.opening(5, Some(true), 10.2));
+        assert!(turns.opening(5, Some(true), 10.3));
+        assert!(!turns.opening(5, Some(true), 10.5));
+        assert!(!turns.opening(5, Some(false), 12.));
+        assert!(!turns.opening(5, None, 12.1));
+        assert!(turns.opening(5, Some(true), 14.));
+        // The partner, who only listens, does not blink with them.
+        assert!(!turns.opening(6, Some(false), 14.));
     }
 }
