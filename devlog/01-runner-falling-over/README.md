@@ -14,7 +14,7 @@ I was hoping to build my own little self-contained software development factory.
 
 Nope. At least, not on the first go.
 
-## How to build a tiny software company
+## How (not) to build a tiny software company
 
 <sub>[teko]</sub>
 

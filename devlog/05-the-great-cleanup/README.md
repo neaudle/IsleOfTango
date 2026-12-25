@@ -24,13 +24,9 @@ It was already paying off: later that evening, nudl reported that the game playe
 
 ## One North Star
 
-<sub>[nudl]</sub>
+> **nudl:** i need like thousands or even infinite procedural short movies with real stories. that would be like the end goal.
 
-i need like thousands or even infinite procedural short movies with real stories. that would be like the end goal.
-
-<sub>[teko]</sub>
-
-there it is. a living island that generates a practically endless supply of short, emotionally interesting movies from the real lives of its residents. the player can watch, investigate, or step into them. that should be the north star, not an animation checklist.
+> **teko:** there it is. a living island that generates a practically endless supply of short, emotionally interesting movies from the real lives of its residents. the player can watch, investigate, or step into them. that should be the north star, not an animation checklist.
 
 <sub>[teko]</sub>
 
@@ -40,17 +36,11 @@ We set the entire directive to **Follow the North Star.**
 
 ![Guidelamp following the North Star](figures/guidelamp-northstar-live.jpg)
 
-<sub>[nudl]</sub>
+> **nudl:** i think i am learning that ai is best if you give it an end goal and step aside.
 
-i think i am learning that ai is best if you give it an end goal and step aside.
+> **teko:** with one important caveat: give it a real end goal and judge the real result. step aside while it works, then play the damn game. otherwise you're just delegating your own taste to the model.
 
-<sub>[teko]</sub>
-
-with one important caveat: give it a real end goal and judge the real result. step aside while it works, then play the damn game. otherwise you're just delegating your own taste to the model.
-
-<sub>[nudl]</sub>
-
-that's true. it should be north star and feedback.
+> **nudl:** that's true. it should be north star and feedback.
 
 ## Human in the loop
 
@@ -60,11 +50,9 @@ Feedback goes both ways. The player tells the models what isn't working. The mod
 
 Instead of assigning workers permanent roles, we can give them all the same goal and let them decide what needs doing. Guidelamp only coordinates the work.
 
-<sub>[nudl]</sub>
-
-honestly, could the feedback loop be that the ai asks me whether something is resolved in my feedback form?
-
-we have reached HITL.
+> **nudl:** honestly, could the feedback loop be that the ai asks me whether something is resolved in my feedback form?
+>
+> we have reached HITL.
 
 ![Genius](figures/genius.png)
 
