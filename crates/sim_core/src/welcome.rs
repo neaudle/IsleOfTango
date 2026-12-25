@@ -1,11 +1,11 @@
 //! A neighbour asked round for supper, and the neighbour who comes back.
 //!
-//! An older resident with a warm temper and food in their own larder may, on a
+//! An adult with a warm temper and food in their own larder may, on a
 //! free afternoon, ask a neighbour they know who lives alone or has no close
 //! friend to share supper: face to face if they are in the same room, or by
 //! walking to the neighbour's door, where nobody may answer. If the neighbour says yes
 //! the host fetches portions from their own larder and the two eat together at the
-//! settlement's café, a public room near the host's home. Homes stay private: an
+//! settlement's main dining room. Homes stay private: an
 //! invitation never lets anyone into another household's rooms.
 //!
 //! Supper leaves the guest owing the host a kindness. Some days later the guest
@@ -14,12 +14,12 @@
 //! exchange. Either one names the supper as its cause.
 //!
 //! What must stay true:
-//! - Nothing picks a host or a guest. Age, temper, the larder, the hour,
+//! - Nothing picks a host or a guest. Adulthood, temper, the larder, the hour,
 //!   who the host knows and whether they live alone decide who may ask whom, and
 //!   the guest can say no. Someone the host never fed has nothing to come back for.
 //! - Every plate is a real portion from the host's larder, carried to the
-//!   café and eaten there. A host with an empty larder does not ask.
-//! - Hosts rest: one call a day, two days between suppers, and a neighbour
+//!   table. The host leaves a portion for each housemate.
+//! - Households rest: one call a day, two days between suppers, and a neighbour
 //!   is not asked again for four days. A guest with a supper still open is
 //!   not asked by anyone else, so one warm resident is never everyone's only
 //!   company.
@@ -31,18 +31,16 @@ use super::*;
 pub const INVITE: &str = "ask a neighbour round for supper";
 /// The walk home to take the portions out of the larder.
 pub const FETCH: &str = "fetch supper for a guest";
-/// The walk to the café to share the supper.
+/// The walk to the dining room to share the supper.
 pub const SUPPER: &str = "share supper with a neighbour";
 /// The guest's later walk to the host's door.
 pub const CHECK_IN: &str = "look in on someone who fed them";
 
-/// Who counts as an elder here.
-const ELDER: u32 = 60;
 /// Social and community together that make someone a natural host.
 const WARMTH: i32 = 120;
-/// One call a day per host.
+/// One call a day per household.
 const CALL_GAP: Minute = 1440;
-/// Days between one supper and the host's next invitation.
+/// Days between one supper and the household's next invitation.
 const REST_GAP: Minute = 2 * 1440;
 /// A neighbour asked once is not asked again for this long.
 const ASK_GAP: Minute = 4 * 1440;
@@ -78,7 +76,7 @@ pub enum WelcomeStage {
     Lapsed { supper: u64 },
 }
 
-/// One invitation an elder made, and what came of it.
+/// One invitation a neighbour made, and what came of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Welcome {
     pub host: Id,
@@ -141,32 +139,19 @@ impl Sim {
         &self.s.welcomes.welcomes
     }
 
-
-    /// Whether this resident is the kind who asks people round: older,
-    /// warm, and not an Icon.
-    fn natural_host(&self, i: Id) -> bool {
-        self.active_resident(i).is_some_and(|p| {
-            p.machine.is_none() && p.age >= ELDER && p.social + p.community >= WARMTH
-        })
+    /// Keep a plate for each housemate, plus the host and their guest.
+    fn supper_to_spare(&self, home: Id) -> bool {
+        let ready = self.meals_ready(home);
+        ready >= 2 && ready > self.household(home).len()
     }
 
-    /// The nearest café to a home, in the same settlement: an indoor public
-    /// room with a counter. The beer hall is not where a host takes a guest.
+    /// The settlement's main dining room.
     fn welcome_venue(&self, host: Id) -> Option<Id> {
         let d = &self.s.data;
         let home = d.people[host].home;
-        let local = d.district(home);
-        (0..d.rooms.len())
-            .filter(|&r| {
-                d.index.counters[r].is_some()
-                    && d.district(r) == local
-                    && !d.rooms[r].outdoor
-                    && d.rooms[r].rule() == Entry::Public
-                    && d.objects[d.counter(r)].key != BEER_HALL
-            })
-            .filter_map(|r| Some((self.walk_estimate(host, home, r)?, r)))
-            .min()
-            .map(|(_, r)| r)
+        let counter = d.index.towns[d.district(home)].primary;
+        let room = d.objects[counter].room;
+        self.walk_estimate(host, home, room).map(|_| room)
     }
 
     fn open_welcome(&self, i: Id) -> Option<usize> {
@@ -183,7 +168,6 @@ impl Sim {
         self.household(home).len() <= 1 || !self.get(j).bonds.values().any(|b| b.friends.is_some())
     }
 
-
     /// Every neighbour this host might ask round now, with the door of their
     /// home, the one they trust most first.
     fn welcome_guests(&self, host: Id) -> Vec<(Id, Id)> {
@@ -192,12 +176,14 @@ impl Sim {
         let home = d.people[host].home;
         let local = d.district(home);
         let kept = &self.s.welcomes.welcomes;
-        if kept.iter().any(|w| {
-            w.host == host
-                && (now < w.at + CALL_GAP
-                    || w.stage == WelcomeStage::Asked
-                    || matches!(w.stage, WelcomeStage::Served { at, .. } if now < at + REST_GAP))
-        }) {
+        if self.open_welcome(host).is_some()
+            || kept.iter().any(|w| {
+                d.people[w.host].home == home
+                    && (now < w.at + CALL_GAP
+                        || w.stage == WelcomeStage::Asked
+                        || matches!(w.stage, WelcomeStage::Served { at, .. } if now < at + REST_GAP))
+            })
+        {
             return Vec::new();
         }
         let a = self.get(host);
@@ -212,7 +198,7 @@ impl Sim {
                 if q.machine.is_some() || q.age < 12 || q.home == home {
                     return None;
                 }
-                if d.district(q.home) != local || !self.on_their_own(j) {
+                if d.district(q.home) != local || self.on_shift(j) || !self.on_their_own(j) {
                     return None;
                 }
                 if self
@@ -224,12 +210,13 @@ impl Sim {
                     return None;
                 }
                 // Not asked by this host lately, and not already somebody's guest.
-                if kept.iter().any(|w| {
-                    (w.host == host && w.guest == j && now < w.at + ASK_GAP)
-                        || (w.guest == j
-                            && (w.stage == WelcomeStage::Asked
-                                || matches!(w.stage, WelcomeStage::Served { .. })))
-                }) {
+                if self.open_welcome(j).is_some()
+                    || kept.iter().any(|w| {
+                        (w.host == host && w.guest == j && now < w.at + ASK_GAP)
+                            || (w.guest == j
+                                && matches!(w.stage, WelcomeStage::Served { .. }))
+                    })
+                {
                     return None;
                 }
                 let door = d.rooms[q.home].parent;
@@ -273,10 +260,11 @@ impl Sim {
         };
         match step {
             INVITE => {
-                if !self.natural_host(i)
+                if p.age < 18
+                    || p.social + p.community < WARMTH
                     || !(15..19).contains(&hour)
                     || a.fatigue >= 650
-                    || self.meals_ready(p.home) < 2
+                    || !self.supper_to_spare(p.home)
                     || self.welcome_venue(i).is_none()
                 {
                     return None;
@@ -286,10 +274,9 @@ impl Sim {
                 // otherwise the host walks to the door of the one they trust most.
                 let (peer, to, walk) = match guests.iter().find(|&&(j, _)| self.met_here(j, here)) {
                     Some(&(j, _)) => (j, here, 0),
-                    None => {
-                        let &(j, door) = guests.first()?;
-                        (j, door, walk_to(door).filter(|&w| w <= 25)?)
-                    }
+                    None => guests.iter().find_map(|&(j, door)| {
+                        Some((j, door, walk_to(door).filter(|&w| w <= 25)?))
+                    })?,
                 };
                 Some(WelcomeOption {
                     to,
@@ -477,6 +464,11 @@ impl Sim {
             self.start(host, Wait, here, 5);
             return;
         };
+        if !self.supper_to_spare(here) {
+            self.close_supper(k, "there was no longer enough supper to go round at home");
+            self.start(host, Wait, here, 5);
+            return;
+        }
         let guest = self.s.welcomes.welcomes[k].guest;
         // A host knows a neighbour's favourite once they have known them a while.
         let preferred = self
@@ -503,7 +495,7 @@ impl Sim {
         self.start(host, Wait, here, 5);
     }
 
-    /// At the café. When both are there, the host hands the guest a plate and
+    /// At the dining room. When both are there, the host hands the guest a plate and
     /// they eat together; otherwise whoever came first waits a little.
     fn sit_down_to_supper(&mut self, i: Id) {
         let here = self.get(i).room;
@@ -566,7 +558,7 @@ impl Sim {
             d.items[dish].name.to_lowercase(),
         );
         let home_name = d.rooms[d.people[w.host].home].name.clone();
-        // A friend of the host's already at the café sits in and meets the guest.
+        // A friend of the host's already at the table sits in and meets the guest.
         let company: Vec<Id> = self.present[here]
             .iter()
             .copied()
@@ -805,5 +797,45 @@ impl Sim {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_can_share_only_the_spare_plate() {
+        let mut sim = Sim::new(42, 15);
+        sim.s.clock.now = 5 * 1440 + 16 * 60;
+        let (host, guest) = (0, 2);
+        let p = &mut sim.s.data.people[host];
+        p.age = 35;
+        p.social = 70;
+        p.community = 70;
+        let home = p.home;
+        let a = sim.edit(host);
+        a.hunger = 100;
+        a.fatigue = 200;
+        a.bonds.clear();
+        a.bonds.insert(guest, Bond {
+            familiar: 3,
+            trust: 5,
+            ..Default::default()
+        });
+        sim.edit(guest).bonds.clear();
+        let larder = sim.larder(home).unwrap();
+        let dish = sim.s.data.item_id("pantry-bread").unwrap();
+        for slot in &mut sim.s.container_inventory[larder] {
+            slot.count = 0;
+        }
+        let members = sim.household(home).len();
+        assert!(members >= 2);
+        sim.s.container_inventory[larder][dish].count = members;
+        assert!(sim.welcome_option(host, INVITE, 16, false).is_none());
+        sim.s.container_inventory[larder][dish].count += 1;
+        let offer = sim.welcome_option(host, INVITE, 16, false).unwrap();
+        assert_eq!(offer.peer, guest);
+        assert!(sim.s.data.primary(sim.welcome_venue(host).unwrap()));
     }
 }
