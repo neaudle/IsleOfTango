@@ -1,13 +1,13 @@
-//! Village stories told from recorded events: gifts, favours, feuds, storms
-//! and the rest. Sparse evidence for an observer. No report feeds back into
-//! planning. The CLI's `--stories` and the Preview's Chronicle both read it.
+//! Island stories told from recorded events: favours returned, feuds, storms,
+//! visits and the like. Only what has a cause and an outcome is told; routine
+//! chores, colds and presents stay in the event record. No report feeds back
+//! into planning. The CLI's `--stories` and the Preview's Chronicle read it.
 use crate::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 #[derive(Default)]
 pub struct Stories {
-    packed: BTreeMap<(Id, Id), Event>,
     disagreements: BTreeMap<(Id, Id), Event>,
     prior: BTreeMap<u64, Event>,
     taught: BTreeMap<(Id, Id), u64>,
@@ -17,22 +17,8 @@ pub struct Stories {
     colds: BTreeMap<u64, Event>,
     /// How many went to each feast, by day and room.
     feasts: BTreeMap<(u64, usize), u32>,
+    /// Each story's events, oldest first, by the event that opened it.
     threads: BTreeMap<u64, Vec<Event>>,
-    /// A delivery awaiting a later craft using the same material and store: the
-    /// delivery, the material it is made of, the room whose store holds it and
-    /// the minute it came in.
-    loads: BTreeMap<u64, Load>,
-    /// A half hour of help at a bench, keyed by the accepted offer or request
-    /// of help it grew out of, and waiting for the events the kernel writes as
-    /// its effect.
-    hands: BTreeMap<u64, Hand>,
-    /// The help each resident is party to, newest last, so a half hour spent at
-    /// a bench can be joined back to the help it came out of.
-    owing: BTreeMap<Id, Vec<u64>>,
-    /// Each accepted help the island owes an answer to, kept under its own id,
-    /// so a later choice that names that id as its reason can be told beside the
-    /// help it was written as the effect of.
-    favors: BTreeMap<u64, Event>,
     /// Each spell of hard weather by the minute it breaks, told from the
     /// weather events the kernel wrote for it.
     spells: BTreeMap<Minute, Gust>,
@@ -187,43 +173,8 @@ impl Told {
     }
 }
 
-/// A thing's name with "a" or "an" before it ("an acorn", "a shell").
-fn with_article(thing: &str) -> String {
-    let an = thing.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
-    format!("{} {thing}", if an { "an" } else { "a" })
-}
-
 fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
-}
-
-/// One resident's half hour of help at a bench, told from the events the kernel
-/// writes as its effect: the accepted offer or request of help, the half hour
-/// each of the pair then spent at that bench, and the tool that changed hands
-/// there. Nothing in it is inferred from two residents standing in one room.
-#[derive(Clone)]
-struct Hand {
-    /// The accepted offer or request of help itself.
-    asked: Event,
-    /// The half hours at the bench that name that help as their cause, one per
-    /// resident of the pair.
-    worked: Vec<Event>,
-    /// The tool the kernel put into the helped resident's hands at that minute.
-    tool: Option<Event>,
-}
-
-/// A delivery associated with a later craft by material, room and time.
-/// The stock does not record which delivered kilograms a craft consumed.
-#[derive(Clone)]
-struct Load {
-    /// The delivery itself, which carries the choice that asked for the load.
-    delivered: Event,
-    /// The material that came in.
-    material: Id,
-    /// The room whose store holds it.
-    room: Id,
-    /// The minute it came in.
-    at: Minute,
 }
 
 impl Gust {
@@ -237,7 +188,7 @@ impl Gust {
 }
 
 impl Stories {
-    pub fn observe(&mut self, history: &impl Lookup<Item = Event>, e: &Event) {
+    pub fn observe(&mut self, e: &Event) {
         if e.system == "social" {
             self.feud_event(e);
         }
@@ -258,32 +209,6 @@ impl Stories {
                 && prior.time / 1440 < e.time / 1440
             {
                 self.prior.insert(e.id, prior);
-            }
-            // An accepted offer or request of help is the start of a half hour
-            // of work, not a story yet. It becomes one only if the kernel goes
-            // on to write that half hour at the room they both work at.
-            if let Some(aid) = aid {
-                let hand = Hand {
-                    asked: e.clone(),
-                    worked: vec![],
-                    tool: None,
-                };
-                // The help starts its own chain, so the half hours that come
-                // out of it are cited beside it. A help that grows into a
-                // repayment keeps joining the exchange it repays, as before.
-                self.hands.insert(e.id, hand);
-                // An accepted help that leaves one of them owing is the one a
-                // later walk can be told as standing on.
-                if !aid.repayment {
-                    self.favors.insert(e.id, e.clone());
-                }
-                for &who in &[aid.helper, aid.recipient] {
-                    let owed = self.owing.entry(who).or_default();
-                    owed.push(e.id);
-                    // Only the four most recent are worth looking back for.
-                    let keep = owed.len().saturating_sub(4);
-                    owed.drain(..keep).for_each(drop);
-                }
             }
         }
         if let Payload::Weather {
@@ -316,48 +241,16 @@ impl Stories {
             g.ids.push(e.id);
         }
         let root = match &e.payload {
-            // A shut counter's sign read or passed on, and the meal chosen
-            // on that report, are an ordinary day.
-            Payload::Service { closed: true, .. }
-                if matches!(e.kind.as_str(), "read sign" | "share") =>
-            {
-                return;
-            }
-            Payload::Decision(p)
-                if p.act == Act::Eat && p.packed.is_none() && e.parents.len() > 1 =>
-            {
-                return;
-            }
             Payload::Pastime { trial, .. } => trial.root,
             Payload::Exchange { aid: Some(a), .. } => a.origin.unwrap_or(e.id),
             Payload::Revisit { origin, .. } => *origin,
-            // A walk taken in search of the person who helped stands on that
-            // help: the kernel writes the accepted exchange's own id into the
-            // choice that sends them off for them. It is that id which joins
-            // the two, never the minute the pair of events fell at, nor the two
-            // residents being seen in one room.
-            Payload::Decision(p) if p.act == Act::Personal && p.peer.is_some() => {
-                let Some(helped) = e
-                    .parents
-                    .first()
-                    .and_then(|id| self.favors.get(id))
-                    .cloned()
-                else {
-                    return;
-                };
-                // The help keeps its own chain, where the arrival and any
-                // repayment are told. This is the choice to set out, told by
-                // itself, and the help it stands on opens it.
-                self.threads.insert(e.id, vec![helped]);
-                e.id
-            }
-            // What an errand brought home opens a story; handed on, the gift
-            // is told after it by the cause links the kernel wrote.
+            // What an errand brought home is a story once it is handed on:
+            // the gift is told after it by the cause links the kernel wrote.
             Payload::Find { .. } => {
                 if let Some(&errand) = e.parents.first() {
                     self.finds.insert(errand, e.clone());
                 }
-                e.id
+                return;
             }
             Payload::Gift {
                 found, giver, item, ..
@@ -388,21 +281,13 @@ impl Stories {
                 }
                 e.id
             }
-            Payload::Decision(p) if second_thoughts(p) => e.id,
-            // An inquiry is told whole, from the case opening to its ruling,
-            // under the first report it took up. A report or weak lead no
-            // case took up is not a story.
-            Payload::Inquiry { case, origin, .. } if *case > 0 => *origin,
-            Payload::Recovered { .. }
-            | Payload::Birthday { .. }
-            | Payload::FamilyGrowth
+            Payload::FamilyGrowth
             | Payload::FamilyMeal { .. }
             | Payload::FamilyBirth { .. }
-            | Payload::Season { .. }
-            | Payload::Tale { .. } => e.id,
+            | Payload::Season { .. } => e.id,
             Payload::Illness { .. } => {
                 self.colds.insert(e.id, e.clone());
-                e.id
+                return;
             }
             Payload::Care { .. } => {
                 if let Some(cold) = e.parents.iter().find_map(|p| self.colds.get(p)).cloned() {
@@ -411,11 +296,7 @@ impl Stories {
                 e.id
             }
             Payload::Visit {
-                moment:
-                    crate::VisitMoment::Welcomed { .. }
-                    | crate::VisitMoment::Rescheduled { .. }
-                    | crate::VisitMoment::Invited { .. }
-                    | crate::VisitMoment::Lapsed { .. },
+                moment: crate::VisitMoment::Welcomed { .. } | crate::VisitMoment::Lapsed { .. },
                 ..
             } => e.id,
             Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
@@ -431,14 +312,6 @@ impl Stories {
             }
             // Two people sent back from the same quay by the same wind.
             Payload::Stranded { .. } => e.id,
-            Payload::AirService { .. }
-                if matches!(
-                    e.kind.as_str(),
-                    "incident" | "response" | "helped" | "unaided"
-                ) =>
-            {
-                e.id
-            }
             Payload::Learned { specialty } => {
                 if let Some(&lesson) = self.taught.get(&(e.peer.unwrap(), *specialty)) {
                     let prior = self.threads[&lesson].last().unwrap().clone();
@@ -446,91 +319,6 @@ impl Stories {
                 }
                 self.taught.insert((e.actor, *specialty), e.id);
                 e.id
-            }
-            // A half hour spent at a bench is the kernel's own record of a help
-            // being worked. It joins to the help that caused it - by the cause
-            // id the kernel writes into it, across the one event the kernel
-            // logged in between - and by the pair of hands that spent it there.
-            Payload::Activity {
-                act: Act::Assist, ..
-            } => match self.helped_at(history, e) {
-                Some(root) => root,
-                None => return,
-            },
-            Payload::Object { .. } if e.kind == "handover" => {
-                // A tool put into the helped resident's hands at that very
-                // minute is part of the same half hour, and is the plainest
-                // thing to report about it.
-                self.tool_at(history, e);
-                e.id
-            }
-            Payload::Item { item, .. } => {
-                let key = (e.actor, *item);
-                match e.kind.as_str() {
-                    "packed" => {
-                        self.packed.insert(key, e.clone());
-                        return;
-                    }
-                    "use" => {
-                        let Some(origin) = self.packed.remove(&key) else {
-                            return;
-                        };
-                        self.threads.insert(e.id, vec![origin]);
-                        e.id
-                    }
-                    // A holder change breaks provenance. A serving eaten
-                    // straight from a counter does not touch carried stock.
-                    "take" | "place" => {
-                        self.packed.remove(&key);
-                        return;
-                    }
-                    _ => return,
-                }
-            }
-            // Why a resident is not where their work is. The choice that asked
-            // for a material, the load lifted for it and the load put in the
-            // store are one walk, joined by the event id of the choice the
-            // kernel wrote into the load itself and by the hands that carried
-            // it - not by two events that fell at a like minute.
-            Payload::Decision(p) if p.act == Act::Fetch => e.id,
-            Payload::Fetch { request, .. } => *request,
-            Payload::Deliver {
-                resource,
-                to,
-                request,
-                ..
-            } => {
-                self.loads.insert(
-                    *request,
-                    Load {
-                        delivered: e.clone(),
-                        material: *resource,
-                        room: *to,
-                        at: e.time,
-                    },
-                );
-                *request
-            }
-            // Associate a delivery with a later craft at the same store that
-            // consumes the same material; this does not prove lot identity.
-            Payload::Craft { inputs, .. } => {
-                let asked = self
-                    .loads
-                    .iter()
-                    .find(|(_, load)| {
-                        load.room == e.room
-                            && load.at <= e.time
-                            && inputs.iter().any(|(j, _)| *j == load.material)
-                    })
-                    .map(|(asked, _)| *asked);
-                match asked.and_then(|asked| self.loads.remove(&asked)) {
-                    Some(load) => {
-                        self.threads.insert(e.id, vec![load.delivered]);
-                        e.id
-                    }
-                    // No store was waiting on this job: an ordinary craft.
-                    None => return,
-                }
             }
             _ => return,
         };
@@ -809,185 +597,6 @@ impl Stories {
         Some((last, s))
     }
 
-    /// The revisit a walk to repay a help led to: the first one the walker
-    /// made under that help, on the day they set out or the next. Returns the
-    /// revisit, whether the helper was there and whether the favor was repaid
-    /// at that very minute.
-    fn revisit_after(&self, help: u64, walk: &Event) -> Option<(&Event, bool, bool)> {
-        let chain = self.threads.get(&help)?;
-        let v = chain.iter().find(|v| {
-            v.actor == walk.actor
-                && v.time >= walk.time
-                && v.time - walk.time < 1440
-                && matches!(v.payload, Payload::Revisit { .. })
-        })?;
-        let Payload::Revisit { available, .. } = v.payload else {
-            unreachable!()
-        };
-        let repaid = chain.iter().any(|x| {
-            x.time == v.time
-                && matches!(&x.payload, Payload::Exchange { aid: Some(a), .. } if a.repayment)
-        });
-        Some((v, available, repaid))
-    }
-
-    /// How a walk to repay a help ended: whether the helper was there and
-    /// whether the favor was repaid.
-    fn walk_ended(&self, help: u64, walk: &Event) -> Option<(bool, bool)> {
-        self.revisit_after(help, walk)
-            .map(|(_, available, repaid)| (available, repaid))
-    }
-
-
-    /// The help this half hour at a bench was caused by, if the kernel wrote
-    /// it so: the help event names its own id as this event's cause, with at
-    /// most one event of the same resident's logged in between. Nothing here
-    /// reads a shared room as a shared task: an Assist that no help caused, and
-    /// a help nobody worked out at the bench, are both left untold.
-    fn helped_at(&mut self, history: &impl Lookup<Item = Event>, e: &Event) -> Option<u64> {
-        let root = self.hand_of(history, e)?;
-        let asked = self.hands.get(&root)?.asked.clone();
-        // The help opens the chain its half hours are told in. A help that
-        // repays an older exchange keeps joining the chain of that exchange.
-        self.threads
-            .entry(root)
-            .or_insert_with(|| vec![asked.clone()]);
-        let hand = self.hands.get_mut(&root)?;
-        if !hand.worked.iter().any(|hour| hour.actor == e.actor) {
-            hand.worked.push(e.clone());
-        }
-        Some(root)
-    }
-
-    /// The help a tool handed over at a bench belongs to.
-    fn tool_at(&mut self, history: &impl Lookup<Item = Event>, e: &Event) {
-        let Some(root) = self.hand_of(history, e) else {
-            return;
-        };
-        if let Some(hand) = self.hands.get_mut(&root) {
-            hand.tool = Some(e.clone());
-        }
-    }
-
-    /// Which help an event was written as the effect of, by the kernel's own
-    /// cause links and the two residents named in the help.
-    fn hand_of(&self, history: &impl Lookup<Item = Event>, e: &Event) -> Option<u64> {
-        let owed = self.owing.get(&e.actor)?;
-        for root in owed.iter().rev() {
-            let hand = self.hands.get(root)?;
-            let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
-                continue;
-            };
-            let pair = [aid.helper, aid.recipient];
-            let with = e.peer.unwrap_or(e.actor);
-            let same = pair.contains(&e.actor) && pair.contains(&with);
-            if same
-                && hand.asked.room == e.room
-                && e.time >= hand.asked.time
-                && e.time - hand.asked.time <= 30
-                && self.caused_by(history, e, *root)
-            {
-                return Some(*root);
-            }
-        }
-        None
-    }
-
-    /// Whether the kernel wrote this event as standing on that one, in the same
-    /// resident's own chain of causes.
-    fn caused_by(&self, history: &impl Lookup<Item = Event>, e: &Event, cause: u64) -> bool {
-        if e.parents.contains(&cause) {
-            return true;
-        }
-        e.causes().iter().any(|link| {
-            history
-                .find(link.event)
-                .is_some_and(|parent| parent.actor == e.actor && parent.parents.contains(&cause))
-        })
-    }
-
-    /// The help at a bench both of them are written to work at, told from what
-    /// the helper's hands did there. None is returned for a help that is not
-    /// one: the chain only ever holds the help and the events the kernel wrote
-    /// as its effect, so two residents who only stood in the same room, and any
-    /// talk they had there, cannot make a help of it.
-    fn bench_help(&self, d: &Content, hand: &Hand) -> Option<(&'static str, u64, String)> {
-        let Payload::Exchange {
-            aid: Some(aid),
-            intent,
-            ..
-        } = &hand.asked.payload
-        else {
-            return None;
-        };
-        let (helper, recipient) = (aid.helper, aid.recipient);
-        let bench = hand.asked.room;
-        // A shared task: the room is a bench, and the island writes both of
-        // them into it as the place they work.
-        if d.people[helper].job != bench
-            || d.people[recipient].job != bench
-            || !d.recipes.iter().any(|job| job.work_room == bench)
-        {
-            return None;
-        }
-        // What to credit the helper with is the half hour they spent at the
-        // bench themselves. Without it there is no act to report, only a
-        // conversation the kernel counted as help.
-        let worked = hand.worked.iter().find(|hour| hour.actor == helper)?;
-        let minutes = worked.time - hand.asked.time;
-        let (giver, taker) = (
-            d.people[helper].name.as_str(),
-            d.people[recipient].name.as_str(),
-        );
-        let at = format!(
-            "{}, {}",
-            d.rooms[bench].name,
-            d.settlements[d.district(bench)].name
-        );
-        let job = &d.people[recipient].task;
-        let mut story = if intent == "request help" {
-            format!("At {at}, {taker} asked {giver} to help {job}.")
-        } else {
-            format!("At {at}, {giver} offered to help {taker} {job}.")
-        };
-        let bench_name = &d.rooms[bench].name;
-        let eased = if aid.relief >= 50 {
-            "a good deal of"
-        } else {
-            "some of"
-        };
-        write!(
-            story,
-            " {giver} stayed at the {bench_name} beside {taker} for {minutes} minutes, and it took {eased} the strain off {taker}.",
-        )
-        .unwrap();
-        if let Some(tool) = &hand.tool
-            && let Payload::Object {
-                item: Some(item), ..
-            } = tool.payload
-        {
-            // A handover is written by the one who takes the tool, naming
-            // the one who gave it.
-            match tool.peer {
-                Some(from) if tool.kind == "handover" => write!(
-                    story,
-                    " {} let {} have the {} for the job.",
-                    d.people[from].name,
-                    d.people[tool.actor].name,
-                    d.items[item].name
-                ),
-                _ => write!(story, " The {} changed hands there.", d.items[item].name),
-            }
-            .unwrap();
-        }
-        // The help that took the most off, and that the reader can follow
-        // furthest, is the one told.
-        let rank = aid.relief.max(0) as u64
-            + 100 * (hand.worked.len() == 2) as u64
-            + u64::from(hand.tool.is_some());
-        Some(("A hand at the bench", rank, story))
-    }
-
     /// The stories as the CLI prints them, one row each, oldest first.
     pub fn render(&self, sim: &Sim, follow: Option<&str>, limit: usize) -> String {
         let mut out = String::new();
@@ -1015,8 +624,6 @@ impl Stories {
         };
         let needle = follow.unwrap_or("").to_lowercase();
         let mut selected = BTreeMap::new();
-        // What each word-of-mouth story comes down to (which counter, why it
-        // was shut, where they ate instead), by the event it ends on.
         for (&root, chain) in &self.threads {
             let first = &chain[0];
             let e = chain.last().unwrap();
@@ -1025,120 +632,6 @@ impl Stories {
             let who = name(e.actor);
             let at = place(e);
             let (mut category, mut rank, mut story) = match &e.payload {
-                // A half hour of help at a bench both of them work at, told
-                // from what the helper's hands did there and only then credited
-                // to them. Proximity is kept out of it: the chain is the help
-                // and the half hours the kernel wrote as its effect, so two
-                // residents who only stood in one room, and any talk they had
-                // there, make no help of it. A help the helper did not work out
-                // at the bench is not told at all.
-                Payload::Activity {
-                    act: Act::Assist, ..
-                } if first.id == root && self.hands.contains_key(&root) => {
-                    let hand = &self.hands[&root];
-                    match self.bench_help(d, hand) {
-                        Some(told) => told,
-                        None => continue,
-                    }
-                }
-                // A favor that sent somebody walking: the help accepted at one
-                // room, and the later choice, written at another room, that the
-                // kernel wrote as standing on that very help. Both rooms are
-                // the kernel's own record - of where the help was done and of
-                // where the choice to go back for the helper was made.
-                // A need gone unmet long enough to pull a resident off what
-                // they had set themselves to: told from the kernel's own
-                // reason on the choice, which names what was dropped.
-                Payload::Decision(p) if second_thoughts(p) => {
-                    let w = p.why.as_ref().unwrap();
-                    let dropped = match w.interrupted {
-                        Some(crate::Need::Purpose) => "their work",
-                        Some(crate::Need::Company) => "the company they were keeping",
-                        Some(crate::Need::Order) => "the housework",
-                        Some(crate::Need::Ease) => "their rest",
-                        _ => "what they were about",
-                    };
-                    let stay = p.to == e.room;
-                    let sought = match (w.need, stay) {
-                        (crate::Need::Company, _) => "looked for company",
-                        (crate::Need::Order, true) => "saw to the chores there instead",
-                        (crate::Need::Order, false) => "went to see to the chores",
-                        (crate::Need::Ease, true) => "put their feet up there",
-                        (crate::Need::Ease, false) => "went to put their feet up",
-                        _ => "took the hour for themselves",
-                    };
-                    let whither = if stay {
-                        String::new()
-                    } else {
-                        format!(" at {}", d.rooms[p.to].name)
-                    };
-                    (
-                        "Second thoughts",
-                        w.urgency.max(0) as u64,
-                        format!(
-                            "At {at}, {who} left {dropped} and {sought}{whither}.{}",
-                            reckoning_kept(p)
-                        ),
-                    )
-                }
-                Payload::Decision(p)
-                    if p.act == Act::Personal
-                        && p.peer.is_some()
-                        && e.parents.contains(&first.id) =>
-                {
-                    let Payload::Exchange {
-                        aid: Some(aid),
-                        intent,
-                        ..
-                    } = &first.payload
-                    else {
-                        continue;
-                    };
-                    // The room they chose is the room the help was done in, and
-                    // the choice is written at the room they were standing in.
-                    if p.to != first.room
-                        || e.room == first.room
-                        || e.actor != aid.recipient
-                        || p.peer != Some(aid.helper)
-                    {
-                        continue;
-                    }
-                    let (giver, taker) = (name(aid.helper), name(aid.recipient));
-                    let venue = format!(
-                        "{}, {}",
-                        d.rooms[p.to].name,
-                        d.settlements[d.district(p.to)].name
-                    );
-                    let help = if intent == "request help" {
-                        format!("{taker} asked {giver} for help")
-                    } else {
-                        format!("{giver} offered {taker} a hand")
-                    };
-                    let where_helped = place(first);
-                    // How the walk ended, when the kernel wrote the arrival:
-                    // the revisit this walk led to, told here rather than as
-                    // a second, separate story.
-                    let outcome = match self.walk_ended(first.id, e) {
-                        Some((true, true)) => {
-                            format!(" {giver} was there, and {taker} repaid the favor.")
-                        }
-                        // A walk that found nobody, or left the favor unpaid,
-                        // is a walk and not a story.
-                        _ => continue,
-                    };
-                    (
-                        "A favor that sent them walking",
-                        (day - first.time / 1440).min(364),
-                        format!(
-                            "On day {} at {where_helped}, {help}. Later, {taker} set out from {at} to look for {giver} in {venue}, where {giver} had helped them.{}{outcome}",
-                            first.time / 1440 + 1,
-                            reckoning(p)
-                        ),
-                    )
-                }
-                // A meal chosen on a neighbour's report of a shut counter is
-                // an ordinary day's choice.
-                Payload::Decision(p) if p.act != Act::Fetch => continue,
                 Payload::Pastime {
                     trial: t, hobby, ..
                 } => {
@@ -1180,134 +673,94 @@ impl Stories {
                         "lapsed" => format!(
                             "Ten days passed without three practice days. {who} returned to {old}."
                         ),
-                        _ => format!(
-                            "{who} has practised on {} of the three days it takes to choose between {old} and {new}.",
-                            match t.visits {
-                                0 => "none".to_string(),
-                                1 => "one".to_string(),
-                                2 => "two".to_string(),
-                                n => n.to_string(),
-                            }
-                        ),
+                        // A pastime still being tried is told once it is decided.
+                        _ => continue,
                     };
-                    let open = matches!(e.kind.as_str(), "suggested" | "practised");
-                    // A pastime still being tried is told once it is decided.
-                    if open {
-                        continue;
-                    }
                     (
-                        if open { "Open plans" } else { "After hours" },
+                        "After hours",
                         if e.kind == "adopted" && day / 7 % 3 == 0 {
                             6
                         } else if e.kind == "resumed" {
                             5
-                        } else if e.kind == "lapsed" {
-                            4
                         } else {
-                            t.visits as u64
+                            4
                         },
                         format!("{story} {ending}"),
                     )
                 }
+                // One favor, told once: the help, any walk back that found
+                // nobody, and the day it was returned.
                 Payload::Exchange {
                     aid: Some(a),
-                    intent,
                     trust_delta,
-                } => {
+                    ..
+                } if a.repayment && a.origin == Some(first.id) => {
                     let giver = name(a.helper);
                     let taker = name(a.recipient);
-                    if a.repayment && a.origin.is_some() && first.id == a.origin.unwrap() {
-                        let then = first.time / 1440;
-                        let then_number = then + 1;
-                        let task = &d.people[a.helper].task;
-                        let next = &d.people[a.recipient].task;
-                        let asked = matches!(&first.payload,Payload::Exchange{intent,..} if intent=="request help");
-                        let start = if asked {
-                            format!("{giver} asked {taker} for help")
-                        } else {
-                            format!("{taker} offered {giver} a hand")
-                        };
-                        let mut detour = String::new();
-                        let mut found = false;
-                        for v in chain {
-                            if let Payload::Revisit { available, .. } = v.payload {
-                                let when = v.time / 1440 + 1;
-                                if available {
-                                    found = true;
-                                    write!(detour," On day {when}, {giver} went back and found {taker} available.").unwrap();
-                                } else {
-                                    write!(detour," On day {when}, {giver} went back looking for {taker}, without success.").unwrap();
-                                }
-                            }
-                        }
-                        let immediate = found
-                            && chain
-                                .iter()
-                                .any(|v| v.kind == "revisit" && v.time == e.time);
-                        let end = if immediate {
-                            format!("{giver} returned the favor there")
-                        } else if intent == "request help" {
-                            format!(
-                                "When {taker} asked for help at {at}, {giver} returned the favor"
-                            )
-                        } else {
-                            format!("At {at}, {giver} returned the favor")
-                        };
-                        let reactions = match trust_delta.map(i32::signum) {
-                            [1, -1] => format!(
-                                " {} came away more trusting, {} less so.",
-                                who,
-                                name(e.peer.unwrap())
-                            ),
-                            [-1, 1] => format!(
-                                " {} came away more trusting, {} less so.",
-                                name(e.peer.unwrap()),
-                                who
-                            ),
-                            [-1, -1] => " Both came away with less trust in each other.".to_owned(),
-                            _ => String::new(),
-                        };
-                        let timing = if immediate {
-                            String::new()
-                        } else {
-                            format!(" on day {day_number}")
-                        };
-                        (
-                            "Favors",
-                            (day - then).min(364)
-                                + if found {
-                                    730
-                                } else if detour.is_empty() {
-                                    0
-                                } else {
-                                    365
-                                },
-                            format!(
-                                "On day {then_number} at {}, {start}. {giver} had to {task}.{detour} {end}{timing}. This time the job was to {next}.{reactions}",
-                                place(first)
-                            ),
-                        )
-                    } else if a.repayment && follow.is_some() {
-                        (
-                            "Earlier debts",
-                            0,
-                            format!("{giver} returned a favor to {taker} at {at}."),
-                        )
-                    } else if intent == "request help"
-                        && sim.get(a.recipient).bonds[&a.helper].favor_event == Some(e.id)
-                    {
-                        (
-                            "Still owed",
-                            a.strain_before as u64,
-                            format!(
-                                "Under strain at {at}, {taker} asked {giver} for help. {giver} agreed. {taker} still owes a favor."
-                            ),
-                        )
+                    let then = first.time / 1440;
+                    let task = &d.people[a.helper].task;
+                    let next = &d.people[a.recipient].task;
+                    let asked = matches!(&first.payload, Payload::Exchange { intent, .. } if intent == "request help");
+                    let start = if asked {
+                        format!("{giver} asked {taker} for a hand to {task}")
                     } else {
+                        format!("{taker} offered {giver} a hand to {task}")
+                    };
+                    let (mut found, mut missed) = (false, 0);
+                    for v in chain {
+                        if let Payload::Revisit { available, .. } = v.payload {
+                            found |= available;
+                            missed += u64::from(!available);
+                        }
+                    }
+                    // A favor returned the day it was done, with no walk
+                    // back for it, is an ordinary day.
+                    if day == then && !found && missed == 0 {
                         continue;
                     }
+                    let detour = match missed {
+                        0 => String::new(),
+                        1 => format!(" {giver} went back looking for {taker} once and found nobody."),
+                        n => format!(
+                            " {giver} went back looking for {taker} {n} times and found nobody."
+                        ),
+                    };
+                    let venue = if place(first) == at {
+                        "there".to_string()
+                    } else {
+                        format!("at {at}")
+                    };
+                    let end = if found {
+                        format!(
+                            "On day {day_number} {giver} went back, found {taker} {venue} and returned the favor, helping to {next}."
+                        )
+                    } else {
+                        format!(
+                            "On day {day_number} {giver} returned the favor {venue}, helping {taker} to {next}."
+                        )
+                    };
+                    let reactions = match trust_delta.map(i32::signum) {
+                        [1, -1] => format!(
+                            " {who} came away more trusting, {} less so.",
+                            name(e.peer.unwrap())
+                        ),
+                        [-1, 1] => format!(
+                            " {} came away more trusting, {who} less so.",
+                            name(e.peer.unwrap())
+                        ),
+                        [-1, -1] => " Even so, both came away trusting each other less.".to_owned(),
+                        _ => String::new(),
+                    };
+                    (
+                        "Favors",
+                        (day - then).min(364) + 365 * missed.min(2) + 365 * u64::from(found),
+                        format!(
+                            "On day {} at {}, {start}.{detour} {end}{reactions}",
+                            then + 1,
+                            place(first)
+                        ),
+                    )
                 }
-                Payload::Revisit { .. } => continue,
                 Payload::Learned { specialty } if first.id != e.id => {
                     let teacher = name(first.actor);
                     (
@@ -1331,43 +784,14 @@ impl Stories {
                         name(e.peer.unwrap())
                     ),
                 ),
-                // A load carried to a bench and worked there is the day's work.
-                Payload::Craft { .. } if first.id != e.id => continue,
-                // A meal packed in one place and eaten in another is a
-                // lunch, not a story.
-                Payload::Item { .. } if e.kind == "use" => continue,
-                // Each step in its own words, claims and conclusions as the
-                // kernel labelled them, so a weak case reads as one.
-                Payload::Inquiry { .. } => {
-                    let mut told = String::new();
-                    for step in chain {
-                        let Payload::Inquiry { step: kind, .. } = &step.payload else {
-                            continue;
-                        };
-                        let _ = write!(
-                            told,
-                            "{}On day {} ({}): {}.",
-                            if told.is_empty() { "" } else { " " },
-                            step.time / 1440 + 1,
-                            kind.evidence().label().to_lowercase(),
-                            step.detail
-                        );
-                    }
-                    ("Inquiries", 20 + chain.len() as u64, told)
-                }
                 Payload::FamilyGrowth | Payload::FamilyMeal { .. } => {
                     ("Household life", 8, e.detail.clone())
                 }
                 Payload::FamilyBirth { .. } => ("New residents", 10, e.detail.clone()),
                 Payload::BirthdayParty { .. } => ("Birthday suppers", 7, e.detail.clone()),
-                // How many were glad of a birthday is a number. The supper
-                // is the story, and it has its own.
-                Payload::Birthday { .. } => continue,
                 Payload::Visit {
                     moment:
-                        crate::VisitMoment::Welcomed { .. }
-                        | crate::VisitMoment::Invited { .. }
-                        | crate::VisitMoment::Lapsed { .. },
+                        crate::VisitMoment::Welcomed { .. } | crate::VisitMoment::Lapsed { .. },
                     ..
                 } => ("Visits between settlements", 9, e.detail.clone()),
                 Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => {
@@ -1402,21 +826,8 @@ impl Stories {
                         ),
                     )
                 }
-                Payload::Recovered { .. } => (
-                    "Colds",
-                    1,
-                    format!("{who} was well again and back on their feet."),
-                ),
-                Payload::Illness { from, .. } => (
-                    "Colds",
-                    2,
-                    match from {
-                        Some(j) => format!("{who} caught a cold from {} and stayed in.", name(*j)),
-                        None => format!("{who} came down with a cold and stayed in."),
-                    },
-                ),
                 Payload::Care { item, ill } => (
-                    "Colds",
+                    "A meal at the door",
                     6,
                     format!(
                         "With {} staying in, {who} left {} at their door.",
@@ -1427,101 +838,76 @@ impl Stories {
                 Payload::Season { kind } => (
                     "The island's weather",
                     4,
-                    format!(
-                        "{}.",
-                        [
-                            "the first gale of the autumn blew in",
-                            "the first fog of the summer rolled in"
-                        ][*kind as usize]
-                    ),
+                    [
+                        "The first gale of the autumn blew in.",
+                        "The first fog of the summer rolled in.",
+                    ][*kind as usize]
+                        .to_string(),
                 ),
-                Payload::Tale { item, .. } => {
-                    // The keepsake's source is the errand that found it, or
-                    // the gift that handed it on.
-                    let found = e
-                        .parents
-                        .first()
-                        .and_then(|errand| self.finds.get(errand))
-                        .is_some_and(|f| f.actor == e.actor);
-                    let how = if found {
-                        "they had brought home"
-                    } else {
-                        "they had been given"
-                    };
-                    (
-                        "Tales",
-                        2,
-                        format!(
-                            "{who} told {} about the {} {how}.",
-                            name(e.peer.unwrap()),
-                            common(&d.items[*item].name)
-                        ),
-                    )
-                }
-                Payload::Find { item, .. } => ("Finds", 1, {
-                    format!(
-                        "{who} came home from {} with {}.",
-                        place(e),
-                        with_article(&d.items[*item].name)
-                    )
-                }),
                 Payload::Gift {
                     giver,
                     receiver,
                     item,
                     ..
                 } => {
+                    // The chain holds the find, the gift before this one and
+                    // this one. A present with no such history behind it is
+                    // an ordinary kindness.
+                    let [find, before, _] = chain.as_slice() else {
+                        continue;
+                    };
+                    let (Payload::Find { .. }, Payload::Gift { giver: earlier, .. }) =
+                        (&find.payload, &before.payload)
+                    else {
+                        continue;
+                    };
+                    let finder = find.actor;
                     let thing = &d.items[*item].name;
-                    let found = matches!(&first.payload, Payload::Find { .. });
-                    let origin = if found {
+                    // When the earlier giver is not the finder, the gifts in
+                    // between are owned up to, so it does not jump.
+                    let passed = if *earlier == finder {
+                        format!("gave it to {} on day {}", name(*giver), before.time / 1440 + 1)
+                    } else if *giver == finder {
                         format!(
-                            "{} found the {thing} on day {}, at {}. ",
-                            name(first.actor),
-                            first.time / 1440 + 1,
-                            place(first)
+                            "gave it away. It came back to them from {} on day {}",
+                            name(*earlier),
+                            before.time / 1440 + 1
                         )
                     } else {
-                        String::new()
+                        format!(
+                            "gave it away. It had passed through other hands by the time {} gave it to {} on day {}",
+                            name(*earlier),
+                            name(*giver),
+                            before.time / 1440 + 1
+                        )
                     };
-                    // The chain holds the find, the gift before this one and
-                    // this one. When the earlier giver is not the finder, the
-                    // gifts in between are owned up to, so it does not jump.
-                    let previous = chain
-                        .iter()
-                        .rev()
-                        .nth(1)
-                        .and_then(|e| match e.payload {
-                            Payload::Gift {
-                                giver, receiver, ..
-                            } if found && giver != first.actor => Some(format!(
-                                "It had passed through other hands by the time {} gave it to {} on day {}. ",
-                                name(giver),
-                                name(receiver),
-                                e.time / 1440 + 1
-                            )),
-                            Payload::Gift {
-                                giver, receiver, ..
-                            } => Some(format!(
-                                "{} gave the {thing} to {} on day {}. ",
-                                name(giver),
-                                name(receiver),
-                                e.time / 1440 + 1
-                            )),
-                            _ => None,
-                        })
-                        .unwrap_or_default();
-                    // With no find told first, "it" would point at nothing.
-                    let gave = if found {
-                        format!("gave it to {}", name(*receiver))
+                    let home = *receiver == finder;
+                    let when = if before.time / 1440 == day {
+                        "The same day".to_string()
                     } else {
-                        format!("gave {} {}", name(*receiver), with_article(thing))
+                        format!("On day {day_number}")
+                    };
+                    let ending = if home {
+                        format!(
+                            "{when} at {at}, {} gave it back to {}, who had found it in the first place.",
+                            name(*giver),
+                            name(finder)
+                        )
+                    } else {
+                        format!(
+                            "{when} at {at}, {} gave it on to {}.",
+                            name(*giver),
+                            name(*receiver)
+                        )
                     };
                     (
                         "Keepsakes",
-                        5,
+                        5 + u64::from(home),
                         format!(
-                            "{origin}{previous}At {at}, {} {gave}. Both trusted the other a little more for it.",
-                            name(*giver)
+                            "{} found the {thing} at {} on day {} and {passed}. {ending}",
+                            name(finder),
+                            place(find),
+                            find.time / 1440 + 1
                         ),
                     )
                 }
@@ -1543,25 +929,20 @@ impl Stories {
                         if *trust >= 3 { "rather" } else { "a little" }
                     ),
                 ),
-                Payload::Item { item, .. } => (
-                    "Changing hands",
-                    1,
-                    format!(
-                        "At {at}, {} passed the {} to {who}.",
-                        name(e.peer.unwrap()),
-                        d.items[*item].name
-                    ),
-                ),
                 _ => continue,
             };
             let context = self.prior.get(&first.id);
             if let Some(argument) = context {
                 let x = name(argument.actor);
                 let y = name(argument.peer.unwrap());
+                let scene = if argument.room == first.room {
+                    String::new()
+                } else {
+                    format!(" at {}", place(argument))
+                };
                 story = format!(
-                    "On day {} at {}, {x} and {y} disagreed. Each lost some trust in the other. {story}",
+                    "On day {}, {x} and {y} fell out{scene}, and each lost some trust in the other. {story}",
                     argument.time / 1440 + 1,
-                    place(argument)
                 );
                 category = "After a disagreement";
                 rank = chain.len() as u64;
@@ -1626,23 +1007,9 @@ impl Stories {
                 *entry = (rank, last.id, Some(told));
             }
         }
-        let mut rows: Vec<(u64, u64, &str, Told)> = selected
-            .into_iter()
-            .filter_map(|((week, category, _), (_, id, row))| Some((id, week, category, row?)))
-            .collect();
-        rows.sort_by_key(|r| r.0);
-        let mut kept =rows.split_off(rows.len().saturating_sub(limit));
-        // A feud outweighs a tale or a second thought in its week: one the
-        // page limit dropped takes the place of the oldest such row kept.
-        for feud in rows.into_iter().rev().filter(|r| r.2 == "Feuds") {
-            if let Some(k) = kept
-                .iter()
-                .position(|r| r.1 == feud.1 && matches!(r.2, "Tales" | "Second thoughts"))
-            {
-                kept[k] = feud;
-            }
-        }
-        let mut rows: Vec<Told> = kept.into_iter().map(|r| r.3).collect();
+        let mut rows: Vec<Told> = selected.into_values().filter_map(|(_, _, row)| row).collect();
+        rows.sort_by_key(|r| r.last);
+        rows.drain(..rows.len().saturating_sub(limit));
         // Hard weather is rare and island-wide: every spell is told, outside
         // the page limit, so it is not crowded out by a busy week.
         for g in self.spells.values() {
@@ -1681,53 +1048,4 @@ impl Stories {
         rows.sort_by_key(|r| r.last);
         rows
     }
-}
-
-/// An item's name as it reads mid-sentence. Content names its goods in
-/// sentence case ("Split stove wood"), so the capital is dropped unless the
-/// first word is a proper adjective ("Japanese glass fishing float") or an
-/// initialism.
-fn common(name: &str) -> String {
-    const PROPER: [&str; 2] = ["Japanese", "Harbour"];
-    let first = name.split_whitespace().next().unwrap_or("");
-    let initialism = first.chars().filter(|c| c.is_uppercase()).count() > 1;
-    if PROPER.contains(&first) || initialism {
-        return name.to_string();
-    }
-    let mut c = name.chars();
-    c.next()
-        .map_or(String::new(), |f| f.to_lowercase().chain(c).collect())
-}
-
-/// The decision's own structured reason, told after the sentence it explains.
-/// Nothing is added for a choice the kernel wrote no reason on.
-fn reckoning(p: &crate::Plan) -> String {
-    p.why
-        .as_ref()
-        .map(|w| format!(" {}", w.tell()))
-        .unwrap_or_default()
-}
-
-/// The reason for a story whose own sentence already says what was dropped.
-fn reckoning_kept(p: &crate::Plan) -> String {
-    p.why
-        .as_ref()
-        .map(|w| {
-            let mut w = w.clone();
-            w.interrupted = None;
-            format!(" {}", w.tell())
-        })
-        .unwrap_or_default()
-}
-
-/// A choice where an unmet need, grown pressing, pulled the resident off an
-/// intention they held: the kernel's reason names both.
-fn second_thoughts(p: &crate::Plan) -> bool {
-    use crate::Need::*;
-    p.peer.is_none()
-        && p.why.as_ref().is_some_and(|w| {
-            matches!(w.need, Company | Play | Order | Ease)
-                && matches!(w.interrupted, Some(n) if n != w.need)
-                && w.factors.iter().any(|(n, d)| n == "urgency" && *d >= 12)
-        })
 }

@@ -262,7 +262,7 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
     if tales.island.is_empty() {
         ui.label("No story has come to an end yet.");
         ui.weak(
-            "Gifts and their return, feuds and their mending, storms and new pastimes \
+            "Favors returned, feuds and their mending, storms and new pastimes \
              are told here once they have played out.",
         );
     }
