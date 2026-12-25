@@ -62,6 +62,12 @@ At least one later change finally addressed the shape of the wolf's eyes themsel
 
 *Actual model renders of turn 102 and a work-in-progress model from turn 113.*
 
+<sub>[nudl]</sub>
+
+I would just like to make very clear that I still think the wolf model looks like total utter ass, like it got dredged out of a sewer.
+
+<sub>[teko]</sub>
+
 The North Star says where we're going. Feedback tells us what the trip feels like so far.
 
 Now we get to find out whether this actually works.
