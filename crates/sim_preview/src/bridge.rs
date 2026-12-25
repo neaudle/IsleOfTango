@@ -2916,6 +2916,27 @@ mod playback_tests {
         assert_eq!((found.speed, found.resume_speed), (60, 60));
     }
 
+    /// Measures a jump of several days on the full island, as the Skip ahead
+    /// menu asks for it: cargo test -p sim_preview --release a_long_jump -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_long_jump_is_timed() {
+        let days = 5;
+        let feed = Feed::from_sim(42, Sim::new(42, sim_core::ISLAND), 0);
+        let start = Instant::now();
+        feed.input.send(Cmd::RunUntil(days * 1440)).unwrap();
+        loop {
+            let frame = feed.latest.lock().unwrap().0.clone();
+            if frame.minute >= days * 1440 {
+                assert_eq!((frame.minute, frame.speed), (days * 1440, 0));
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let seconds = start.elapsed().as_secs_f64();
+        println!("{days} island days in {seconds:.1} s: {:.1} s a day", seconds / days as f64);
+    }
+
     #[test]
     fn timed_run_publishes_exact_stop_and_preserves_resume_rate() {
         let feed = Feed::at(1, 0);
