@@ -241,6 +241,12 @@ pub const HOME_SHELF_WIDTH: f32 = 2.5;
 /// Top of the home shelf's highest board, which stays empty for
 /// `household_goods`.
 pub const HOME_SHELF_TOP: f32 = 1.9;
+/// The home stove is the authored `stove.glb` (2.18 x 1.86 m, hotplates at
+/// 1.47 m) drawn at this scale, so its plates stand at a cook's waist: about
+/// 1.53 x 1.3 m with the plates at 1.03 m. The canteen range keeps full size.
+pub const HOME_STOVE_SCALE: f32 = 0.7;
+/// Top of the authored stove's flue, where it meets the ceiling.
+const STOVE_FLUE_TOP: f32 = 3.48;
 
 pub struct HomeFixture {
     pub model: &'static str,
@@ -1006,9 +1012,29 @@ impl Piece {
             _ => return None,
         };
         let rotation = Quat::from_rotation_y(self.front.x.atan2(self.front.y));
+        let scale = if self.item == Item::Stove { HOME_STOVE_SCALE } else { 1. };
         Some((
             path,
-            Transform::from_xyz(self.at.x, 0., self.at.y).with_rotation(rotation),
+            Transform::from_xyz(self.at.x, 0., self.at.y)
+                .with_rotation(rotation)
+                .with_scale(Vec3::splat(scale)),
+        ))
+    }
+
+    /// The length of pipe that carries the scaled-down home stove's flue on
+    /// up to the ceiling: colour, centre and size in room coordinates.
+    pub fn flue_rise(self) -> Option<(u32, Vec3, Vec3)> {
+        if self.item != Item::Stove {
+            return None;
+        }
+        let s = HOME_STOVE_SCALE;
+        let right = Vec2::new(self.front.y, -self.front.x);
+        let at = self.at + right * (-1.8 * 0.32 * s) + self.front * (-0.43 * s);
+        let from = STOVE_FLUE_TOP * s - 0.05;
+        Some((
+            0x394146,
+            Vec3::new(at.x, (from + STOVE_FLUE_TOP) / 2., at.y),
+            Vec3::new(0.32 * s, STOVE_FLUE_TOP - from, 0.32 * s),
         ))
     }
 
@@ -1127,6 +1153,11 @@ impl Piece {
             }
             Stove | Range => {
                 let w = if self.item == Stove { 1.8 } else { 3.8 };
+                // The home stove is drawn smaller than the canteen range.
+                let s = if self.item == Stove { HOME_STOVE_SCALE } else { 1. };
+                let mut block = |c, x: f32, y: f32, z: f32, w: f32, h: f32, l: f32| {
+                    block(c, x * s, y * s, z * s, w * s, h * s, l * s)
+                };
                 block(SLATE, 0., 0.07, 0., w + 0.38, 0.14, 1.86);
                 block(iron, 0., 0.72, 0., w, 1.18, 1.36);
                 block(0x657076, 0., 1.35, 0., w + 0.16, 0.12, 1.5);

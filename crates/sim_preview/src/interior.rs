@@ -414,6 +414,9 @@ pub fn build(
                     .or_else(|| piece.wash_house_scene())
             {
                 models.push((server.load(path), local));
+                if let Some((c, at, size)) = piece.flue_rise() {
+                    room.add(c, at.x, at.y + FLOOR, at.z, size.x, size.y, size.z);
+                }
                 continue;
             }
             if let Some(server) = &assets
