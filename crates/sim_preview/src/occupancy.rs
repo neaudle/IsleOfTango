@@ -165,7 +165,7 @@ fn clear_fixtures(d: &Content, room: Id, p: Vec2) -> bool {
     if d.is_home(room) {
         let table = crate::furniture::home_table(Vec2::new(r.width as f32, r.depth as f32));
         let delta = (p - table).abs();
-        if delta.x < 3. && delta.y < 2.4 {
+        if delta.x < 2.7 && delta.y < 2.4 {
             return false;
         }
     }

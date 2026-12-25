@@ -358,16 +358,16 @@ impl Sim {
                     Place::Stored(cabinet),
                     things.len(),
                 );
-                // The Reach crew starts the year with a landing net due for mending.
-                if tool.key == "landing-net" && data.rooms[work].key == "reach-cooperative" {
-                    record.left = record.left / 2 - 1;
-                }
                 if tool.key == "kelp-knife" && data.rooms[work].key == "bay-kelp-shed" {
                     record.left = (record.left / 2 - 1).max(1);
                 }
-                // The island crew inherits a net whose mesh needs stitching.
-                if tool.key == crate::workshop::ISLAND_NET && has_net_mender {
-                    record.left = 20;
+                // Both crews inherit a torn net. The landing net stays usable
+                // while the Reach crew arranges a patch for the groundfish net.
+                if ((tool.key == crate::workshop::ISLAND_NET && has_net_mender)
+                    || (tool.key == "groundfish-net" && data.rooms[work].key == "reach-cooperative"))
+                    && let Some(at) = crate::workshop::torn_at(tool)
+                {
+                    record.left = at;
                 }
                 things.push(record);
             }

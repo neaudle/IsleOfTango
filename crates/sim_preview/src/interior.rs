@@ -245,9 +245,9 @@ fn floor(room: &mut Blocks, size: Vec2, loft: bool, home: bool) {
     if home {
         // A woven mat under the chairs, clear of the door swing.
         let t = furniture::home_table(size);
-        room.add(0x65797a, t.x, FLOOR + 0.012, t.y, 6.2, 0.024, 4.6);
+        room.add(0x65797a, t.x, FLOOR + 0.012, t.y, 5.6, 0.024, 4.6);
         for sign in [-1., 1.] {
-            for offset in [2.63, 2.85] {
+            for offset in [2.33, 2.55] {
                 room.add(
                     0xceb78c,
                     t.x + sign * offset,

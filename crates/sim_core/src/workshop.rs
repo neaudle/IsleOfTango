@@ -27,6 +27,16 @@ const REPAIR_LAPSE: Minute = 7 * 1440;
 pub(super) const NET_SHED: &str = "bay-needle-cove-shed";
 pub(super) const ISLAND_NET: &str = "kitt-groundfish-net";
 
+/// First point in a net's working life where the mesh loses its bonus.
+pub(super) fn torn_at(item: &Item) -> Option<i32> {
+    item.components
+        .iter()
+        .filter(|c| c.name == "netting")
+        .flat_map(|c| &c.faults)
+        .map(|f| f.at_uses as i32)
+        .max()
+}
+
 impl Sim {
     fn workshop_room(&self, key: &str) -> Option<Id> {
         self.s.data.rooms.iter().position(|r| r.key == key)
@@ -62,9 +72,7 @@ impl Sim {
         };
         self.item_of(thing).is_some_and(|item| {
             matches!(item.key.as_str(), "groundfish-net" | ISLAND_NET)
-                && item.components.iter().any(|c| {
-                    c.name == "netting" && c.faults.iter().any(|f| r.left <= f.at_uses as i32)
-                })
+                && torn_at(item).is_some_and(|at| r.left <= at)
         })
     }
 
@@ -676,8 +684,14 @@ impl Sim {
     }
 
     pub(super) fn begin_workshop_repair(&mut self, i: Id, work: Id) {
-        if self.s.data.rooms[work].key == "bay-kelp-shed" && self.s.data.people[i].job == work {
-            let knife = self
+        if self.s.data.people[i].job != work {
+            return;
+        }
+        // Inspect the crew's kit when taking up a shift. A damaged tool
+        // can sit unused for days while a better one is available.
+        let room = self.s.data.rooms[work].key.as_str();
+        if matches!(room, "bay-kelp-shed" | "reach-cooperative") {
+            let damaged = self
                 .carried_things(i)
                 .into_iter()
                 .chain(
@@ -685,15 +699,20 @@ impl Sim {
                         .into_iter()
                         .flat_map(|c| self.things_at(Place::Stored(c))),
                 )
-                .find(|&t| self.dull_kelp_knife(t) && !self.spoken_for(t));
-            if let Some(knife) = knife {
-                self.seek_workplace_repair(i, knife);
+                .chain(self.things_at(Place::Room(work)))
+                .find(|&t| {
+                    self.thing(t).is_some_and(|r| {
+                        r.owner == Owner::Workplace(work) && r.loan.is_none()
+                    }) && !self.spoken_for(t)
+                        && (self.dull_kelp_knife(t) || self.torn_net(t))
+                });
+            if let Some(tool) = damaged {
+                self.seek_workplace_repair(i, tool);
             }
             return;
         }
         if self.get(i).workshop_task.is_some()
             || self.workshop_room("reach-workshop") != Some(work)
-            || self.s.data.people[i].job != work
             || self.workshop_room("reach-prep-room").is_none()
             || self.workshop_room("reach-repair-room").is_none()
         {
@@ -906,18 +925,20 @@ impl Sim {
                     .map_or(0, |item| (item.uses as i32 * 4 / 10).max(1));
                 let left = self.mend_thing(task.thing, gain);
                 self.s.stats.mended += 1;
+                let job = self.get(i).repair_job.filter(|j| j.thing == task.thing);
+                let peer = job.map(|j| j.asker);
                 self.log(
                     i,
                     "workshop",
                     "mended",
-                    None,
+                    peer,
                     format!("{action}: {left} uses left"),
                     Payload::Workshop {
                         thing: task.thing,
                         stage: WorkshopStage::Repairing,
-                        peer: None,
+                        peer,
                     },
-                    vec![],
+                    job.into_iter().map(|j| j.request).collect(),
                 );
                 WorkshopStage::ToStore
             }
@@ -925,4 +946,34 @@ impl Sim {
         };
         self.edit(i).workshop_task.as_mut().unwrap().stage = stage;
     }
+}
+
+#[test]
+fn reach_crew_sets_aside_only_the_torn_net() {
+    let mut sim = Sim::new(42, crate::ISLAND);
+    let work = sim.workshop_room("reach-cooperative").unwrap();
+    let crew = sim
+        .active_residents()
+        .find(|p| p.job == work && p.machine.is_none())
+        .unwrap()
+        .id;
+    sim.edit(crew).room = work;
+    sim.begin_workshop_repair(crew, work);
+
+    let ask = sim.get(crew).repair_ask.as_ref().unwrap();
+    let net = ask.thing;
+    assert_eq!(sim.item_of(net).unwrap().key, "groundfish-net");
+    assert!(sim.torn_net(net));
+    assert_eq!(sim.thing(net).unwrap().place, Place::Carried(crew));
+    assert_eq!(
+        sim.s.data.people[ask.repairer].job,
+        sim.workshop_room("reach-workshop").unwrap()
+    );
+    let spare = sim.best_tool(crew, work, ItemAbilityKind::Harvest).unwrap();
+    assert_ne!(spare, net);
+    assert!(!sim.torn_net(spare));
+
+    // Leaving the shift doesn't hang the damaged gear back up for a colleague.
+    sim.return_tools(crew, work);
+    assert_eq!(sim.thing(net).unwrap().place, Place::Carried(crew));
 }

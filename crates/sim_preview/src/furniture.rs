@@ -218,6 +218,10 @@ pub struct Piece {
     front: Vec2,
 }
 
+/// Length of the household table, for four islanders on 0.8 m chairs.
+/// `activity::STOOLS` and `goods::HOME_PLATES` are set out around it.
+pub const HOME_TABLE: f32 = 2.6;
+
 pub fn home_table(size: Vec2) -> Vec2 {
     Vec2::new(-size.x * 0.12, size.y / 2. - 5.)
 }
@@ -674,7 +678,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             let (shelf, front) = home_shelf(size);
             put(Shelf, shelf, front);
             let table = home_table(size);
-            put(Table(3.2), table, Vec2::Y);
+            put(Table(HOME_TABLE), table, Vec2::Y);
             for (dx, dz) in STOOLS {
                 let offset = Vec2::new(dx, dz);
                 put(Chair, table + offset, offset.normalize());
