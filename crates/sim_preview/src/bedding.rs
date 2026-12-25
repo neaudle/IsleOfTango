@@ -53,9 +53,9 @@ pub fn turn(i: usize) -> f32 {
     ((i as f32 * 2.399).sin()) * 0.14
 }
 
-/// The seat a resident resting at home takes on the foot of their own bed:
-/// the world position of the hips and the heading (facing the room).
-pub fn perch(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+/// Resting at home in the room of their own bed, and free to sit down: the
+/// room and the bed's slot.
+fn resting(feed: &Feed, i: usize) -> Option<(usize, usize)> {
     let (d, a) = (&feed.data, &feed.view.poses[i]);
     let p = &d.people[i];
     if a.act != Act::Rest
@@ -70,20 +70,57 @@ pub fn perch(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     {
         return None;
     }
-    let (room, slot) = d.bed_location(i).filter(|&(room, _)| room == a.room)?;
-    let &[x, y] = d.rooms[room].beds.get(slot)?;
+    d.bed_location(i).filter(|&(room, _)| room == a.room)
+}
+
+/// The place on the home's settle this resting resident takes, in the room's
+/// frame, with the way the settle faces: the first two of the household to
+/// rest sit there side by side, and the others keep to their beds.
+fn settle_place(feed: &Feed, i: usize) -> Option<(Vec2, Vec2)> {
+    let (room, _) = resting(feed, i)?;
+    let (at, front) = furniture::home_settle(&feed.data, room)?;
+    let rank = (0..i)
+        .filter(|&j| resting(feed, j).is_some_and(|(r, _)| r == room))
+        .count();
+    let side = *SETTLE_PLACES.get(rank)?;
+    Some((at + Vec2::new(front.y, -front.x) * side + front * 0.2, front))
+}
+
+/// The two places on a settle, measured along it from its middle.
+const SETTLE_PLACES: [f32; 2] = [-0.55, 0.55];
+
+/// Whether the resident rests on the home's settle rather than on a bed.
+pub fn on_settle(feed: &Feed, i: usize) -> bool {
+    settle_place(feed, i).is_some()
+}
+
+/// The seat a resident resting at home takes: a place on the settle when the
+/// home has one free, otherwise the foot of their own bed. Gives the world
+/// position of the hips and the heading (facing the room).
+pub fn perch(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let d = &feed.data;
+    let (room, slot) = resting(feed, i)?;
+    let r = &d.rooms[room];
     let yaw = d.yaw(room);
     let (s, c) = yaw.sin_cos();
-    let r = &d.rooms[room];
+    let world = |x: f64, y: f64| {
+        Vec3::new(
+            (r.x + x * c + y * s) as f32,
+            r.z as f32,
+            (r.y - x * s + y * c) as f32,
+        )
+    };
+    if let Some((at, front)) = settle_place(feed, i) {
+        let turn = f64::from(front.x.atan2(front.y));
+        return Some((
+            world(at.x.into(), at.y.into()),
+            std::f64::consts::FRAC_PI_2 - yaw - turn,
+        ));
+    }
+    let &[x, y] = r.beds.get(slot)?;
     // 0.3 m in from the foot edge, so the thighs lie on the quilt and the
     // shins hang over the end.
-    let y = y + 1.45;
-    let at = Vec3::new(
-        (r.x + x * c + y * s) as f32,
-        r.z as f32,
-        (r.y - x * s + y * c) as f32,
-    );
-    Some((at, std::f64::consts::FRAC_PI_2 - yaw))
+    Some((world(x, y + 1.45), std::f64::consts::FRAC_PI_2 - yaw))
 }
 
 /// A sleeper's own blanket, drawn only while they lie in bed.
@@ -210,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_resting_resident_sits_on_their_own_bed_and_a_sleeper_lies_in_it() {
-        let (mut sat, mut lay) = (0, 0);
+        let (mut sat, mut lay, mut settled) = (0, 0, 0);
         for minute in [1140, 1200, 1260, 1320, 1380, 1620] {
             let feed = Feed::at(42, minute);
             for i in 0..feed.view.poses.len() {
@@ -220,7 +257,13 @@ mod tests {
                     let r = &feed.data.rooms[room];
                     let [x, y] = r.beds[slot];
                     let away = Vec2::new(at.x - r.x as f32, at.z - r.y as f32).length();
-                    let want = Vec2::new(x as f32, y as f32 + 1.45).length();
+                    let want = match settle_place(&feed, i) {
+                        Some((place, _)) => {
+                            settled += 1;
+                            place.length()
+                        }
+                        None => Vec2::new(x as f32, y as f32 + 1.45).length(),
+                    };
                     assert!((away - want).abs() < 0.01, "{away} against {want}");
                     assert!(!lying(&feed, i, false));
                 }
@@ -229,5 +272,7 @@ mod tests {
         }
         assert!(sat > 0, "nobody rested on a bed all evening");
         assert!(lay > 0, "nobody lay in bed at night");
+        assert!(settled > 0, "nobody rested on a settle all evening");
+        assert!(sat > settled, "nobody was left sitting on a bed");
     }
 }
