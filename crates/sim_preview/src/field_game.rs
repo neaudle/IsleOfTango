@@ -7,7 +7,16 @@ use sim_core::{
 
 pub const HALF_LENGTH: f32 = 14.;
 pub const HALF_WIDTH: f32 = 9.;
-const GOAL_HALF: f32 = 3.;
+// A small-sided goal: five metres by two, with a net hung from a back frame.
+const GOAL_HALF: f32 = 2.5;
+const GOAL_HEIGHT: f32 = 2.;
+const GOAL_SHELF: f32 = 0.7;
+const GOAL_DEPTH: f32 = 1.7;
+const POST: f32 = 0.13;
+const TUBE: f32 = 0.06;
+const NET_SQUARE: f32 = 0.16;
+const AREA: f32 = 4.;
+const AREA_HALF: f32 = 4.5;
 
 pub fn pitch(data: &Content, room: Id) -> Vec3 {
     // The Hill path anchor is a road junction. Keep both goals clear of traffic.
@@ -269,20 +278,79 @@ pub fn build(
             chalk.clone(),
         );
     }
-    for (side, material) in colors.iter().enumerate() {
-        let x = -direction(side) * HALF_LENGTH;
-        for z in [-GOAL_HALF, GOAL_HALF] {
+    // Goal areas and the centre spot.
+    for side in [-1., 1.] {
+        let x = side * (HALF_LENGTH - AREA);
+        marking(
+            Vec3::new(x, 0.06, 0.),
+            Vec3::new(0.2, 0.05, 2. * AREA_HALF),
+            chalk.clone(),
+        );
+        for z in [-AREA_HALF, AREA_HALF] {
             marking(
-                Vec3::new(x, 1.3, z),
-                Vec3::new(0.28, 2.6, 0.28),
-                material.clone(),
+                Vec3::new(side * (HALF_LENGTH - AREA / 2.), 0.06, z),
+                Vec3::new(AREA, 0.05, 0.2),
+                chalk.clone(),
             );
         }
-        marking(
-            Vec3::new(x, 2.6, 0.),
-            Vec3::new(0.28, 0.28, 2. * GOAL_HALF),
-            material.clone(),
+    }
+    marking(Vec3::Y * 0.06, Vec3::new(0.5, 0.05, 0.5), chalk.clone());
+
+    // Each goal: a painted frame, a steel back frame and a net hung over it.
+    let paint = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.93, 0.92, 0.86),
+        perceptual_roughness: 0.6,
+        ..default()
+    });
+    let steel = materials.add(Color::srgb(0.42, 0.44, 0.45));
+    let net = materials.add(StandardMaterial {
+        base_color_texture: Some(images.add(netting())),
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        double_sided: true,
+        perceptual_roughness: 1.,
+        ..default()
+    });
+    let net_mesh = meshes.add(net_mesh());
+    let slope = Vec2::new(GOAL_DEPTH - GOAL_SHELF, GOAL_HEIGHT);
+    for (side, color) in colors.iter().enumerate() {
+        // `out` points from the goal line away from the pitch.
+        let out = -direction(side);
+        let turn = Quat::from_rotation_y(if out > 0. { 0. } else { std::f32::consts::PI });
+        let mut bar = |local: Vec3, size: Vec3, tilt: f32, material: &Handle<StandardMaterial>| {
+            commands.spawn((
+                Mesh3d(meshes.add(Cuboid::from_size(size))),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(at + Vec3::X * out * HALF_LENGTH + turn * local)
+                    .with_rotation(turn * Quat::from_rotation_z(tilt)),
+            ));
+        };
+        for z in [-GOAL_HALF, GOAL_HALF] {
+            bar(Vec3::new(0., GOAL_HEIGHT / 2., z), Vec3::new(POST, GOAL_HEIGHT, POST), 0., &paint);
+            // A band in the colour of the side defending this goal.
+            bar(Vec3::new(0., 0.35, z), Vec3::new(POST + 0.02, 0.3, POST + 0.02), 0., color);
+            bar(Vec3::new(GOAL_SHELF / 2., GOAL_HEIGHT, z), Vec3::new(GOAL_SHELF, TUBE, TUBE), 0., &steel);
+            bar(
+                Vec3::new((GOAL_SHELF + GOAL_DEPTH) / 2., GOAL_HEIGHT / 2., z),
+                Vec3::new(TUBE, slope.length(), TUBE),
+                slope.x.atan2(slope.y),
+                &steel,
+            );
+            bar(Vec3::new(GOAL_DEPTH / 2., TUBE / 2., z), Vec3::new(GOAL_DEPTH, TUBE, TUBE), 0., &steel);
+        }
+        bar(
+            Vec3::new(0., GOAL_HEIGHT, 0.),
+            Vec3::new(POST, POST, 2. * GOAL_HALF + POST),
+            0.,
+            &paint,
         );
+        bar(Vec3::new(GOAL_SHELF, GOAL_HEIGHT, 0.), Vec3::new(TUBE, TUBE, 2. * GOAL_HALF), 0., &steel);
+        bar(Vec3::new(GOAL_DEPTH, TUBE / 2., 0.), Vec3::new(TUBE, TUBE, 2. * GOAL_HALF), 0., &steel);
+        commands.spawn((
+            Mesh3d(net_mesh.clone()),
+            MeshMaterial3d(net.clone()),
+            Transform::from_translation(at + Vec3::X * out * HALF_LENGTH).with_rotation(turn),
+        ));
     }
 
     commands.spawn((
@@ -319,6 +387,86 @@ pub fn build(
             Visibility::Hidden,
         ));
     }
+}
+
+/// The net of one goal standing at the origin with its mouth facing -X:
+/// a roof shelf, a sloping back and two sides, with texture coordinates in
+/// net squares so the knotted mesh keeps one size on every panel.
+fn net_mesh() -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let (h, w, shelf, depth) = (GOAL_HEIGHT, GOAL_HALF, GOAL_SHELF, GOAL_DEPTH);
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    let mut nor: Vec<[f32; 3]> = Vec::new();
+    let mut uv: Vec<[f32; 2]> = Vec::new();
+    let mut idx: Vec<u32> = Vec::new();
+    // Corners in order around the panel, with each corner's place on the cloth in metres.
+    let mut panel = |corners: [(Vec3, Vec2); 4]| {
+        let base = pos.len() as u32;
+        let n = (corners[1].0 - corners[0].0)
+            .cross(corners[2].0 - corners[0].0)
+            .normalize();
+        for (p, t) in corners {
+            pos.push(p.to_array());
+            nor.push(n.to_array());
+            uv.push((t / NET_SQUARE).to_array());
+        }
+        idx.extend([0, 1, 2, 0, 2, 3].map(|i| base + i));
+    };
+    let fall = Vec2::new(depth - shelf, h).length();
+    panel([
+        (Vec3::new(0., h, -w), Vec2::new(0., 0.)),
+        (Vec3::new(0., h, w), Vec2::new(2. * w, 0.)),
+        (Vec3::new(shelf, h, w), Vec2::new(2. * w, shelf)),
+        (Vec3::new(shelf, h, -w), Vec2::new(0., shelf)),
+    ]);
+    panel([
+        (Vec3::new(shelf, h, -w), Vec2::new(0., 0.)),
+        (Vec3::new(shelf, h, w), Vec2::new(2. * w, 0.)),
+        (Vec3::new(depth, 0., w), Vec2::new(2. * w, fall)),
+        (Vec3::new(depth, 0., -w), Vec2::new(0., fall)),
+    ]);
+    for z in [-w, w] {
+        panel([
+            (Vec3::new(0., 0., z), Vec2::new(0., 0.)),
+            (Vec3::new(0., h, z), Vec2::new(0., h)),
+            (Vec3::new(shelf, h, z), Vec2::new(shelf, h)),
+            (Vec3::new(depth, 0., z), Vec2::new(depth, 0.)),
+        ]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx))
+}
+
+/// One square of knotted cord: pale strands round a nearly clear opening.
+/// The opening keeps a faint veil so the net still reads from across the pitch.
+fn netting() -> Image {
+    use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    const N: u32 = 32;
+    let mut data = Vec::with_capacity((N * N * 4) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let cord = x < 4 || y < 4;
+            data.extend([236, 234, 222, if cord { 235 } else { 34 }]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        default(),
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..ImageSamplerDescriptor::linear()
+    });
+    image
 }
 
 /// Pale leather with twelve dark patches, so a rolling ball visibly turns.

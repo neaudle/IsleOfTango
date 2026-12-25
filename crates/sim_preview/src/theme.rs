@@ -1,60 +1,60 @@
-//! The look of everything that is not the island itself: bar, dock, popups.
+//! The look of everything that is not the island itself: rail, dock, popups.
 //!
-//! Direction: the interface is the island after dark. Surfaces are the indigo
-//! of its night sea, writing is the pale parchment of gut-skin rain gear,
-//! headings glow like lamp light, and whatever is switched on is painted
-//! madder red, the way a seam or a hat band is picked out. Surfaces part by
-//! colour alone; there are no decorative borders.
+//! Direction: the interface is the island after dark, seen calmly. Surfaces
+//! are a slate night with only a breath of sea blue, writing is a soft bone
+//! white, headlines are warm lamp light kept well short of yellow, and
+//! whatever is switched on is painted madder red. One humanist sans (Noto
+//! Sans) at a regular weight carries all writing; rank is shown by size and
+//! colour, not by a second typeface. Surfaces part by colour alone.
 //! Change the palette here, not in the panels.
 use bevy_egui::egui::{
     self, Color32 as C, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText,
     Stroke, TextStyle, vec2,
 };
 
-/// Night sea: the top bar, badges on the map and the deepest wells.
-pub(crate) const NIGHT: C = C::from_rgb(14, 23, 38);
+/// Night: the rail, badges on the map and the deepest wells.
+pub(crate) const NIGHT: C = C::from_rgb(18, 23, 31);
 /// The dock, windows, menus and hover cards.
-pub(crate) const PANEL: C = C::from_rgb(22, 33, 52);
+pub(crate) const PANEL: C = C::from_rgb(27, 33, 43);
 /// A control at rest, under the pointer and held down.
-pub(crate) const RAISED: C = C::from_rgb(37, 52, 77);
-pub(crate) const HOVER: C = C::from_rgb(52, 72, 104);
-pub(crate) const PRESSED: C = C::from_rgb(66, 90, 126);
+pub(crate) const RAISED: C = C::from_rgb(45, 54, 68);
+pub(crate) const HOVER: C = C::from_rgb(60, 72, 91);
+pub(crate) const PRESSED: C = C::from_rgb(68, 81, 102);
 /// Hairlines: separators and the rim of a window.
-pub(crate) const EDGE: C = C::from_rgb(62, 78, 104);
+pub(crate) const EDGE: C = C::from_rgb(64, 73, 88);
 /// Writing, and writing that matters less.
-pub(crate) const PARCHMENT: C = C::from_rgb(234, 224, 200);
-pub(crate) const FADED: C = C::from_rgb(170, 168, 156);
-pub(crate) const BRIGHT: C = C::from_rgb(252, 246, 230);
+pub(crate) const PARCHMENT: C = C::from_rgb(224, 221, 211);
+pub(crate) const FADED: C = C::from_rgb(160, 163, 160);
+pub(crate) const BRIGHT: C = C::from_rgb(244, 241, 233);
 /// Lamp light: headlines and the things to notice.
-pub(crate) const LAMP: C = C::from_rgb(255, 204, 110);
+pub(crate) const LAMP: C = C::from_rgb(233, 198, 132);
 /// Sea glass: quiet labels, live play, good news.
-pub(crate) const GLASS: C = C::from_rgb(134, 214, 196);
+pub(crate) const GLASS: C = C::from_rgb(142, 200, 186);
 /// Harbour blue: plans and routes.
-pub(crate) const HARBOUR: C = C::from_rgb(138, 186, 224);
+pub(crate) const HARBOUR: C = C::from_rgb(146, 184, 214);
 /// Madder red: whatever is switched on or chosen.
-pub(crate) const MADDER: C = C::from_rgb(150, 54, 38);
+pub(crate) const MADDER: C = C::from_rgb(140, 60, 46);
 /// Trouble, as text on a dark surface.
-pub(crate) const TROUBLE: C = C::from_rgb(238, 150, 128);
+pub(crate) const TROUBLE: C = C::from_rgb(230, 152, 132);
 
-const SERIF: &str = "island-serif";
+const SANS: &str = "island-sans";
 
-/// Fonts and colours for a context. The fonts only exist from the next
-/// frame on, so draw nothing with this context in the frame that calls it.
+/// Fonts and colours for a context; the typeface shows from the next frame.
 pub(crate) fn apply(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     fonts.font_data.insert(
-        SERIF.into(),
-        std::sync::Arc::new(FontData::from_static(include_bytes!("../assets/fonts/DejaVuSerif-Bold.ttf"))),
+        SANS.into(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!("../assets/fonts/NotoSans-Regular.ttf"))),
     );
-    let mut serif = vec![SERIF.to_owned()];
-    serif.extend(fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
-    fonts.families.insert(FontFamily::Name(SERIF.into()), serif);
+    // In front of egui's thin default face, which stays behind for symbols.
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, SANS.to_owned());
     ctx.set_fonts(fonts);
 
     ctx.style_mut(|st| {
         st.text_styles.insert(TextStyle::Body, FontId::proportional(14.));
         st.text_styles.insert(TextStyle::Button, FontId::proportional(14.));
-        st.text_styles.insert(TextStyle::Small, FontId::proportional(11.5));
+        st.text_styles.insert(TextStyle::Small, FontId::proportional(12.));
+        st.text_styles.insert(TextStyle::Heading, FontId::proportional(20.));
         // Generous targets: a button is easy to hit and to tell from a label.
         st.spacing.button_padding = vec2(11., 6.);
         st.spacing.item_spacing = vec2(7., 6.);
@@ -97,16 +97,9 @@ pub(crate) fn apply(ctx: &egui::Context) {
     });
 }
 
-/// Second half of `apply`, for the frame after it: headings take the serif.
-pub(crate) fn settle(ctx: &egui::Context) {
-    ctx.style_mut(|st| {
-        st.text_styles.insert(TextStyle::Heading, FontId::new(18., FontFamily::Name(SERIF.into())));
-    });
-}
-
-/// A story's headline: lamp-lit serif, a little smaller than a page title.
+/// A story's headline: lamp-lit and a size above the writing under it.
 pub(crate) fn headline(text: impl Into<String>) -> RichText {
-    RichText::new(text).heading().size(15.5).color(LAMP)
+    RichText::new(text).size(16.5).color(LAMP)
 }
 
 
@@ -142,11 +135,10 @@ mod tests {
     }
 
     #[test]
-    fn the_theme_and_its_serif_load() {
+    fn the_theme_and_its_typeface_load() {
         let ctx = egui::Context::default();
         apply(&ctx);
         let _ = ctx.run(Default::default(), |_| {});
-        settle(&ctx);
         let _ = ctx.run(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Isle of Tango");
