@@ -30,7 +30,7 @@ Labels over the island mean something is out of the ordinary: an empty salt coun
 
 In the rain, watch a resident walking with an umbrella. They tuck one elbow in and keep the canopy upright as they walk.
 
-Watch the hound’s floppy ears. They swing with each stride and lift forward when the other resident speaks.
+When wolves, foxes and cats feel low, their ears droop out to the sides. Watch the hound’s floppy ears. They swing with each stride and lift forward when the other resident speaks.
 
 You can tell the three cats apart from a distance. The lynx has tall black ear tufts and a bobtail. The shorthair has round cheeks and a thin tail, and the longhair has a wide mane and a high, plumed tail.
 

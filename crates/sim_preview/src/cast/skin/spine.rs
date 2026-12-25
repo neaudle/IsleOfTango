@@ -178,9 +178,14 @@ pub(crate) fn pose(
                 super::ears::Ears::Lop => super::ears::lop_rotation,
                 super::ears::Ears::Pricked(_) => super::ears::rotation,
             };
+            let face = super::ears::Expression {
+                tired: a.drowsy,
+                pleased: a.pleased,
+                spirits: a.spirits,
+            };
             for (id, side) in ears.into_iter().zip([-1., 1.]) {
                 if let Ok(mut ear) = joints.get_mut(id) {
-                    let target = rotate(side, phase, step, a.act, a.drowsy, a.pleased, cue);
+                    let target = rotate(side, phase, step, a.act, face, cue);
                     let blend = 1. - (-15. * time.delta_secs()).exp();
                     ear.rotation = ear.rotation.slerp(target, blend);
                 }

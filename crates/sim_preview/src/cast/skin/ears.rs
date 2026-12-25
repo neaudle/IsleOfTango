@@ -57,6 +57,13 @@ impl Ears {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Expression {
+    pub tired: bool,
+    pub pleased: bool,
+    pub spirits: f32,
+}
+
 // A hanging ear swings out on landing and trails behind in flight.
 // Positive roll lifts the tip away from the cheek on either side.
 pub(super) fn lop_rotation(
@@ -64,8 +71,7 @@ pub(super) fn lop_rotation(
     phase: f32,
     step: Option<Frame>,
     act: Act,
-    tired: bool,
-    pleased: bool,
+    face: Expression,
     cue: Option<bool>,
 ) -> Quat {
     let (lift, trail) = if matches!(act, Act::Sleep | Act::Wake) {
@@ -77,15 +83,19 @@ pub(super) fn lop_rotation(
         } else {
             (0.09 + 0.065 * beat.sin(), 0.08 + 0.08 * beat.cos())
         }
-    } else if tired {
+    } else if face.tired {
         (0., 0.)
     } else {
         let flick = (phase * (0.74 + 0.09 * side) + side * 2.).cos().max(0.).powi(22);
-        match cue.filter(|_| act == Act::Talk) {
+        let worry = (-face.spirits).max(0.);
+        let (lift, trail) = match cue.filter(|_| act == Act::Talk) {
             Some(false) => (0.23 + 0.04 * flick, -0.16),
             Some(true) => (0.09 + 0.04 * (phase * 5.3 + side * 0.4).sin(), 0.04),
-            None => (if pleased { 0.16 } else { 0.025 } + 0.13 * flick, 0.08 * flick),
-        }
+            None => (if face.pleased { 0.16 } else { 0.025 } + 0.13 * flick, 0.08 * flick),
+        };
+        // A lop ear already hangs down. Let it fall close to the cheek
+        // and trail back, still lifting a little for the other voice.
+        (lift * (1. - 0.65 * worry), trail + 0.16 * worry)
     };
     Quat::from_rotation_z(side * lift) * Quat::from_rotation_x(trail)
 }
@@ -111,8 +121,7 @@ pub(super) fn rotation(
     phase: f32,
     step: Option<Frame>,
     act: Act,
-    tired: bool,
-    pleased: bool,
+    face: Expression,
     cue: Option<bool>,
 ) -> Quat {
     let (spread, pitch) = if matches!(act, Act::Sleep | Act::Wake) {
@@ -125,20 +134,20 @@ pub(super) fn rotation(
         } else {
             (0.055 + 0.035 * bounce, -0.04 + 0.06 * bounce)
         }
-    } else if tired {
+    } else if face.tired {
         (0.57, -0.38)
     } else {
         // A brief independent swivel, then listen forward again.
         let flick = (phase * (0.74 + 0.09 * side) + side * 2.).cos().max(0.).powi(22);
         let talking = act == Act::Talk || act == Act::Assist;
-        let (rest, tilt): (f32, f32) = if pleased {
+        let (rest, tilt): (f32, f32) = if face.pleased {
             (0.25, 0.15)
         } else if talking {
             (-0.11, 0.19)
         } else {
             (0.045, 0.)
         };
-        match cue.filter(|_| act == Act::Talk) {
+        let (spread, pitch) = match cue.filter(|_| act == Act::Talk) {
             // Listening to the line being read: both ears turned hard
             // toward the speaker and held there, with only a trace of the
             // idle swivel.
@@ -149,7 +158,11 @@ pub(super) fn rotation(
                 (rest + SPEAK_OUT + 0.025 * beat, tilt - SPEAK_BACK + 0.03 * beat)
             }
             None => (rest + 0.33 * flick, tilt - 0.26 * flick),
-        }
+        };
+        // Fold out and back in sympathy with the brows. A worried
+        // listener still turns forward, and the idle flick has less room.
+        let worry = (-face.spirits).max(0.);
+        (spread + worry * (0.43 - 0.2 * spread), pitch - worry * (0.32 + 0.2 * pitch))
     };
     Quat::from_rotation_z(-side * spread) * Quat::from_rotation_x(pitch)
 }
@@ -217,12 +230,12 @@ mod tests {
     fn lop_tips_lift_to_listen_and_trail_on_the_run() {
         for side in [-1., 1.] {
             let tip = Vec3::new(side * 0.061, -0.28, 0.024);
-            let talk = |cue| lop_rotation(side, 0., None, Act::Talk, false, false, Some(cue)) * tip;
+            let talk = |cue| lop_rotation(side, 0., None, Act::Talk, Expression::default(), Some(cue)) * tip;
             assert!(talk(false).z > talk(true).z + 0.04);
             assert!(talk(false).y > talk(true).y);
             let run = |phase| {
                 let step = Frame { phase, running: true, hip: 0.82 };
-                lop_rotation(side, 0., Some(step), Act::Travel, false, false, None) * tip
+                lop_rotation(side, 0., Some(step), Act::Travel, Expression::default(), None) * tip
             };
             for n in 0..100 {
                 let phase = n as f32 / 100.;
@@ -237,14 +250,38 @@ mod tests {
     #[test]
     fn ears_listen_forward_and_fold_outward_at_rest() {
         for side in [-1., 1.] {
-            let axis = |act, tired| rotation(side, 0., None, act, tired, false, None) * Vec3::Y;
+            let axis = |act, tired| rotation(side, 0., None, act, Expression { tired, ..default() }, None) * Vec3::Y;
             let alert = axis(Act::Talk, false);
             let tired = axis(Act::Talk, true);
             let asleep = axis(Act::Sleep, true);
             assert!(alert.z > 0.15 && alert.x * side < 0.);
             assert!(tired.z < 0. && tired.x * side > 0.4);
             assert!(asleep.y < tired.y && asleep.z < tired.z);
-            assert_eq!(asleep, rotation(side, 5., None, Act::Sleep, false, false, None) * Vec3::Y);
+            assert_eq!(asleep, rotation(side, 5., None, Act::Sleep, Expression::default(), None) * Vec3::Y);
+        }
+    }
+
+    #[test]
+    fn worry_lowers_both_ears_but_keeps_the_change_of_speaker_visible() {
+        for side in [-1., 1.] {
+            for (rotate, tip) in [
+                (rotation as fn(_, _, _, _, _, _) -> Quat, Vec3::new(side * 0.1, 0.2, 0.)),
+                (lop_rotation, Vec3::new(side * 0.061, -0.28, 0.024)),
+            ] {
+                for n in 0..100 {
+                    let pose = |spirits, cue| {
+                        let face = Expression { spirits, ..default() };
+                        rotate(side, n as f32 * 0.1, None, Act::Talk, face, Some(cue)) * tip
+                    };
+                    for cue in [false, true] {
+                        let low = pose(-1., cue);
+                        let neutral = pose(0., cue);
+                        assert!(low.y < neutral.y && low.z < neutral.z, "{tip:?} {cue} {low:?} {neutral:?}");
+                        assert!(pose(-0.5, cue).z > low.z);
+                    }
+                    assert!(pose(-1., false).z > pose(-1., true).z + 0.02);
+                }
+            }
         }
     }
 
@@ -253,11 +290,11 @@ mod tests {
         let mut apart = false;
         for n in 0..100 {
             let phase = n as f32 / 100.;
-            let idle = |side| rotation(side, phase * 10., None, Act::Wait, false, false, None) * Vec3::Y;
+            let idle = |side| rotation(side, phase * 10., None, Act::Wait, Expression::default(), None) * Vec3::Y;
             apart |= (idle(-1.).z - idle(1.).z).abs() > 0.2;
             let run = |phase| {
                 let step = Frame { phase, running: true, hip: 0.8 };
-                rotation(1., 0., Some(step), Act::Travel, false, false, None) * Vec3::Y
+                rotation(1., 0., Some(step), Act::Travel, Expression::default(), None) * Vec3::Y
             };
             assert!(run(phase).distance(run(phase + 0.5)) < 1e-5);
             assert!(run(phase).z < -0.3);
@@ -270,15 +307,15 @@ mod tests {
         for side in [-1., 1.] {
             for n in 0..200 {
                 let phase = n as f32 * 0.1;
-                let axis = |act, cue| rotation(side, phase, None, act, false, false, cue) * Vec3::Y;
+                let axis = |act, cue| rotation(side, phase, None, act, Expression::default(), cue) * Vec3::Y;
                 let (hear, say) = (axis(Act::Talk, Some(false)), axis(Act::Talk, Some(true)));
                 assert!(hear.z > say.z + 0.1 && hear.x * side < say.x * side);
                 assert!(hear.z > 0.25 && say.z > 0.);
                 // Outside a talk the cue means nothing.
                 assert_eq!(axis(Act::Wait, Some(false)), axis(Act::Wait, None));
             }
-            let held = |phase| rotation(side, phase, None, Act::Talk, false, false, Some(false)) * Vec3::Y;
-            let free = |phase| rotation(side, phase, None, Act::Talk, false, false, None) * Vec3::Y;
+            let held = |phase| rotation(side, phase, None, Act::Talk, Expression::default(), Some(false)) * Vec3::Y;
+            let free = |phase| rotation(side, phase, None, Act::Talk, Expression::default(), None) * Vec3::Y;
             let swing = |f: &dyn Fn(f32) -> Vec3| {
                 let z: Vec<f32> = (0..400).map(|n| f(n as f32 * 0.05).z).collect();
                 z.iter().cloned().fold(f32::MIN, f32::max) - z.iter().cloned().fold(f32::MAX, f32::min)
