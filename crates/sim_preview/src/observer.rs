@@ -768,7 +768,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
     }
     if let Some(shown) = watch.shown.clone() {
         let (title, lines) = shown.lines(d, f);
-        ui.colored_label(egui::Color32::from_rgb(255, 208, 114), title);
+        ui.colored_label(crate::theme::LAMP, title);
         for line in lines {
             ui.weak(line);
         }
@@ -798,7 +798,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
         ui.label(
             egui::RichText::new("Coming up")
                 .strong()
-                .color(egui::Color32::from_rgb(255, 208, 114)),
+                .color(crate::theme::LAMP),
         );
         let mut go = None;
         for (at, room, who, _, text) in f.plans.soon.iter().take(4) {
@@ -878,7 +878,7 @@ pub(crate) fn read_news(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mu
             egui::RichText::new(headline.as_str())
         };
         if section == Section::Highlights {
-            text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
+            text = text.size(15.).color(crate::theme::LAMP);
         }
         if ui.link(text).clicked() {
             navigation::go(

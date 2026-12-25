@@ -44,11 +44,10 @@ fn play_stories(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observ
         if ui.button("Stop tour").on_hover_text("Keep this view and let the island run").clicked() {
             watch.stop_tour(v);
         }
-    } else if icons::tinted(ui, Icon::Play, "Play stories", MINT)
-        .on_hover_text("Follow live events and everyday life. Starts time at 10× if paused. Back returns to your view.")
+    } else if icons::button(ui, Icon::Lamp, "Play stories")
+        .on_hover_text("The camera follows live events and everyday life. Starts time at 10× if paused. Back returns to your view.")
         .clicked() {
         watch.play_stories(v, feed);
-        ui.close();
     }
 }
 
@@ -76,11 +75,11 @@ fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
 fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_camera::Flight) {
     if v.embodiment.is_none() {
         let flying = flight.active();
-        if icons::selectable(ui, flying, Icon::Gull, "Free camera")
+        if icons::only(ui, Icon::Gull, flying, "Free camera")
             .on_hover_text(if flying {
-                "Return to the previous view (C)"
+                "Free camera: return to the previous view (C)"
             } else {
-                "Fly with WASD, Space and Ctrl. Hold right mouse to look. (C)"
+                "Free camera: fly with WASD, Space and Ctrl. Hold right mouse to look. (C)"
             })
             .clicked()
         {
@@ -103,8 +102,19 @@ pub(super) fn bar(
 ) {
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
-        ui.strong(calendar(f.minute)).on_hover_text(format!(
-            "{} °C · {}{}", f.weather.celsius, why::wind_label(f.weather.wind_kmh, f.bulletin_kmh),
+        // The bar counts days the way the Chronicle does; the date, season
+        // and weather are on hover.
+        let date = calendar(f.minute);
+        let clock = format!(
+            "Day {} · {}",
+            crate::chronicle::day_number(f.minute / crate::chronicle::DAY),
+            time_of_day(f.minute),
+        );
+        ui.label(RichText::new(clock).color(theme::BRIGHT)).on_hover_text(format!(
+            "{} · {}\n{} °C · {}{}",
+            date.split(' ').next().unwrap_or_default(),
+            date.rsplit(" · ").next().unwrap_or_default(),
+            f.weather.celsius, why::wind_label(f.weather.wind_kmh, f.bulletin_kmh),
             if f.weather.fog { " · fog" } else { "" }
         ));
         pause_button(ui, feed);
@@ -116,21 +126,17 @@ pub(super) fn bar(
         chart_button(ui, v, feed, watch);
         ui.separator();
         join::button(ui, v);
-        let stories = ui.menu_button(icons::pad("Stories"), |ui| {
-            play_stories(ui, v, feed, watch);
-            for (flag, icon, title, hint) in [
-                (&mut watch.news, Icon::News, "News", "What is happening on the island now"),
-                (&mut watch.chronicle.open, Icon::Book, "Chronicle", "Finished stories, diaries and island history"),
-            ] {
-                if icons::selectable(ui, *flag, icon, title).on_hover_text(hint).clicked() {
-                    *flag = !*flag;
-                    v.quiet_ui = false;
-                    ui.close();
-                }
+        // The two things to read are one click away, never inside a menu.
+        for (flag, icon, title, hint) in [
+            (&mut watch.chronicle.open, Icon::Book, "Chronicle", "Finished stories, diaries and island history"),
+            (&mut watch.news, Icon::News, "News", "What is happening on the island now"),
+        ] {
+            if icons::toggle(ui, *flag, icon, title).on_hover_text(hint).clicked() {
+                *flag = !*flag;
+                v.quiet_ui = false;
             }
-        })
-        .response;
-        icons::mark(ui, &stories, Icon::Lamp, false, None);
+        }
+        play_stories(ui, v, feed, watch);
         let count = watch.marks.len() + watch.rooms.len();
         if count > 0 && ui.selectable_label(watch.list_open, format!("★ {count}"))
             .on_hover_text("Pinned people and places").clicked()
@@ -138,7 +144,6 @@ pub(super) fn bar(
             watch.list_open = !watch.list_open;
             v.quiet_ui = false;
         }
-        if watch.auto && ui.button("Stop tour").clicked() { watch.stop_tour(v); }
         ui.separator();
         camera_controls(ui, v, flight);
         view_menu(ui, v, feed, watch, arrivals, feedback);

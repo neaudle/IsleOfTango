@@ -69,6 +69,7 @@ mod tango_models;
 mod target_range;
 mod throwing;
 mod terrain;
+mod theme;
 mod water;
 mod why;
 mod wild;

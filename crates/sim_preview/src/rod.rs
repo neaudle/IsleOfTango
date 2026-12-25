@@ -313,7 +313,7 @@ pub fn bank(
         .movable(false)
         .show(ctx, |ui| {
             egui::Frame::new()
-                .fill(egui::Color32::from_rgba_unmultiplied(13, 35, 43, 235))
+                .fill(crate::theme::NIGHT.gamma_multiply(0.92))
                 .corner_radius(10)
                 .inner_margin(10)
                 .show(ui, |ui| {
