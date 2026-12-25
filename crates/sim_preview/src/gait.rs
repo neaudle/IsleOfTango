@@ -65,7 +65,9 @@ impl Frame {
         2. * reach * self.hip / self.stance()
     }
 
-    fn foot(self, side: f32) -> (f32, f32) {
+    /// Thigh angle, vertical offset of the leg mount and ground clearance
+    /// for an articulated paw (independent of the rigid boot's roll).
+    pub(crate) fn foot(self, side: f32) -> (f32, f32, f32) {
         let p = (self.phase + if side < 0. { 0.5 } else { 0. }).fract();
         let stance = self.stance();
         let (offset, swing) = if p < stance {
@@ -82,7 +84,7 @@ impl Frame {
         let clearance = if self.running { 0.19 } else { 0.10 };
         // Allow for the toe of a rigid boot as it rolls onto the ground.
         let height = angle.cos() - 1. + reach.abs() * 0.12 + swing * clearance;
-        (angle, self.hip * height)
+        (angle, self.hip * height, self.hip * swing * clearance)
     }
 
     /// How far the knee folds through the stride, the shin swinging back:
@@ -131,7 +133,7 @@ impl Frame {
     }
 
     pub fn place_leg(self, tr: &mut Transform, side: f32, crawler: bool) {
-        let (angle, lift) = self.foot(side);
+        let (angle, lift, _) = self.foot(side);
         let (pitch, rise) = if crawler { (0., 0.) } else { (self.pitch(), self.rise()) };
         // The cast mount aligns every hip with the block figure's pivot.
         // Express vertical clearance in the leaning body's local axes.

@@ -391,27 +391,9 @@ pub(crate) fn spawn(
                                     Visibility::default(),
                                 ))
                                 .with_children(|limb| {
-                                    // The knee, halfway down to the sole.
-                                    let drop = Vec3::Y * pivot.y * skin::MID;
-                                    let rig = skinned.then(|| skin::Rig {
-                                        chain: skin::Chain::Leg,
-                                        root: pivot,
-                                        upper: pivot - Vec3::Y * LIMB_REACH,
-                                        mid: pivot - drop,
-                                        length: pivot.y,
-                                        joints: [
-                                            figure,
-                                            limb.target_entity(),
-                                            limb.spawn((
-                                                skin::Knee(id, diagonal),
-                                                Transform::from_translation(
-                                                    Vec3::Y * LIMB_REACH - drop,
-                                                ),
-                                                Visibility::default(),
-                                            ))
-                                            .id(),
-                                        ],
-                                    });
+                                    let rig = skinned.then(|| skin::Rig::leg(
+                                        limb, figure, design.key, pivot, skin::Knee(id, diagonal),
+                                    ));
                                     limb_meshes(limb, Vec3::Y * LIMB_REACH, rig);
                                 });
                         });
@@ -452,6 +434,7 @@ pub(crate) fn spawn(
                                     mid: pivot + reach,
                                     length: design.hand[1].abs().max(0.1),
                                     joints: [figure, arm.target_entity(), elbow],
+                                    paw: None,
                                 }
                             });
                             limb_meshes(arm, Vec3::ZERO, rig);

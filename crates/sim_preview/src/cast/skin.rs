@@ -3,10 +3,13 @@
 //! A design's arm or leg is one rigid part in its GLB. Once that part has
 //! loaded it is rebuilt here as a skinned mesh in the figure's own space:
 //! its top follows the body, the upper half the swinging `Limb` or `Arm`,
-//! and the lower half a knee or elbow joint that `bend` folds. The cloth
+//! and the lower half a knee or elbow joint that `bend` folds. Canines
+//! and cats also have a hock and a pad joint below the knee. The cloth
 //! stretches across the hip and shoulder instead of turning as a block, and
 //! a seated or striding leg folds where a leg does. The Icons and the relay
 //! crawler are machines and keep their rigid parts.
+mod paw;
+use paw::Paw;
 use crate::activity::{Arm, Walking};
 use crate::scene::Limb;
 use bevy::asset::RenderAssetUsages;
@@ -42,6 +45,7 @@ pub(crate) struct Rig {
     pub length: f32,
     /// Body, upper joint, lower joint.
     pub joints: [Entity; 3],
+    pub paw: Option<Paw>,
 }
 
 /// A limb part still drawn rigid, waiting for its GLB to load.
@@ -52,6 +56,61 @@ pub(crate) struct Pending {
 }
 
 impl Rig {
+    pub(crate) fn leg(
+        limb: &mut ChildSpawnerCommands,
+        figure: Entity,
+        key: &str,
+        root: Vec3,
+        knee: Knee,
+    ) -> Self {
+        let length = root.y;
+        let upper = root - Vec3::Y * super::LIMB_REACH;
+        let [at, heel, pad] = Paw::joints(length);
+        let digitigrade = Paw::applies(key);
+        let mid = if digitigrade {
+            root + at - Vec3::Y * length
+        } else {
+            root - Vec3::Y * length * MID
+        };
+        let thigh = limb.target_entity();
+        let mut joint = limb.spawn((
+            knee,
+            Transform::from_translation(mid - upper),
+            Visibility::default(),
+        ));
+        let mut paw = None;
+        if digitigrade {
+            joint.with_children(|shin| {
+                let mut hock = shin.spawn((
+                    PawJoint,
+                    Transform::from_translation(heel - at),
+                    Visibility::default(),
+                ));
+                let id = hock.id();
+                hock.with_children(|foot| {
+                    paw = Some(Paw {
+                        hock: id,
+                        pad: foot.spawn((
+                            PawJoint,
+                            Transform::from_translation(pad - heel),
+                            Visibility::default(),
+                        )).id(),
+                    });
+                });
+            });
+            joint.insert(paw.unwrap());
+        }
+        Self {
+            chain: Chain::Leg,
+            root,
+            upper,
+            mid,
+            length,
+            joints: [figure, thigh, joint.id()],
+            paw,
+        }
+    }
+
     pub(crate) fn pending(&self, design: &'static str, mesh: usize, primitive: usize) -> Pending {
         Pending {
             key: (design, mesh, primitive),
@@ -59,6 +118,9 @@ impl Rig {
         }
     }
 }
+
+#[derive(Component)]
+pub(crate) struct PawJoint;
 
 /// Resident and side, as for `Limb`.
 #[derive(Component)]
@@ -123,14 +185,19 @@ type Corner = (Vec3, Vec3);
 /// Cuts triangles until no edge inside a shared band is longer than
 /// `MAX_EDGE`. The choice depends on the edge alone, so both triangles on an
 /// edge cut it at the same point and the surface stays closed.
-fn refine(triangles: Vec<[Corner; 3]>, along: impl Fn(Vec3) -> f32, chain: Chain) -> Vec<[Corner; 3]> {
+fn refine(
+    triangles: Vec<[Corner; 3]>,
+    along: impl Fn(Vec3) -> f32,
+    chain: Chain,
+    paw: bool,
+) -> Vec<[Corner; 3]> {
     let cut = |a: Vec3, b: Vec3| {
         let length = a.distance(b);
         let (low, high) = (along(a).min(along(b)), along(a).max(along(b)));
         (length > MAX_EDGE
-            && bands(chain)
+            && (paw || bands(chain)
                 .iter()
-                .any(|band| high > band.0 - 0.02 && low < band.1 + 0.02))
+                .any(|band| high > band.0 - 0.02 && low < band.1 + 0.02)))
         .then_some(length)
     };
     let mut out = Vec::with_capacity(triangles.len() * 2);
@@ -181,15 +248,19 @@ fn skinned(source: &Mesh, rig: &Rig) -> Option<Mesh> {
         .map(|t| Some([corner(t[0])?, corner(t[1])?, corner(t[2])?]))
         .collect::<Option<Vec<_>>>()?;
     let along = |at: Vec3| (rig.root.y - at.y) / rig.length;
-    let triangles = refine(triangles, along, rig.chain);
-    let corners = triangles.iter().flatten();
-    let weights: Vec<[f32; 4]> = corners
-        .clone()
-        .map(|(at, _)| {
-            let [body, upper, lower] = shares(rig.chain, along(*at));
-            [body, upper, lower, 0.]
-        })
-        .collect();
+    let triangles = refine(triangles, along, rig.chain, rig.paw.is_some());
+    let corners = triangles.iter().flatten().copied().map(|corner| {
+        if rig.paw.is_some() { Paw::shape(rig.length, corner) } else { corner }
+    });
+    let (indices, weights): (Vec<_>, Vec<_>) = triangles.iter().flatten().map(|(at, _)| {
+        let s = along(*at);
+        if rig.paw.is_some() {
+            Paw::weights(rig.length, s)
+        } else {
+            let [body, upper, lower] = shares(rig.chain, s);
+            ([0, 1, 2, 0], [body, upper, lower, 0.])
+        }
+    }).unzip();
     Some(
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(
@@ -202,7 +273,7 @@ fn skinned(source: &Mesh, rig: &Rig) -> Option<Mesh> {
             )
             .with_inserted_attribute(
                 Mesh::ATTRIBUTE_JOINT_INDEX,
-                VertexAttributeValues::Uint16x4(vec![[0, 1, 2, 0]; weights.len()]),
+                VertexAttributeValues::Uint16x4(indices),
             )
             .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights),
     )
@@ -245,11 +316,17 @@ pub(crate) fn bind(
             .binds
             .entry((wait.key.0, wait.key.1))
             .or_insert_with(|| {
-                binds.add(SkinnedMeshInverseBindposes::from(vec![
+                let mut inverse = vec![
                     Mat4::IDENTITY,
                     Mat4::from_translation(-rig.upper),
                     Mat4::from_translation(-rig.mid),
-                ]))
+                ];
+                if rig.paw.is_some() {
+                    let [_, heel, pad] = Paw::joints(rig.length);
+                    let base = rig.root - Vec3::Y * rig.length;
+                    inverse.extend([heel, pad].map(|p| Mat4::from_translation(-base - p)));
+                }
+                binds.add(SkinnedMeshInverseBindposes::from(inverse))
             })
             .clone();
         commands
@@ -260,7 +337,9 @@ pub(crate) fn bind(
                 NoAutoAabb,
                 SkinnedMesh {
                     inverse_bindposes: inverse,
-                    joints: rig.joints.to_vec(),
+                    joints: rig.joints.into_iter()
+                        .chain(rig.paw.into_iter().flat_map(|p| [p.hock, p.pad]))
+                        .collect(),
                 },
             ))
             .remove::<Pending>();
@@ -302,16 +381,19 @@ pub(crate) fn bend(
     limbs: Query<&Transform, (With<Limb>, Without<Knee>, Without<Elbow>)>,
     arms: Query<&Transform, (With<Arm>, Without<Knee>, Without<Elbow>)>,
     scales: Option<Res<super::Scales>>,
-    mut knees: Query<(&Knee, &ChildOf, &mut Transform), Without<Elbow>>,
+    mut knees: Query<(&Knee, &ChildOf, Option<&Paw>, &mut Transform), Without<Elbow>>,
+    mut feet: Query<
+        &mut Transform,
+        (With<PawJoint>, Without<Limb>, Without<Arm>, Without<Knee>, Without<Elbow>),
+    >,
     mut elbows: Query<(&ChildOf, &mut Transform), (With<Elbow>, Without<Knee>)>,
 ) {
-    for (Knee(id, side), parent, mut knee) in &mut knees {
+    for (Knee(id, side), parent, paw, mut knee) in &mut knees {
         let Ok(limb) = limbs.get(parent.parent()) else {
             continue;
         };
-        let fold = if walking.0.get(*id).copied().unwrap_or(false)
-            && let Some(step) = walking.1.get(*id)
-        {
+        let walking_step = walking.1.get(*id).filter(|_| walking.0.get(*id).copied().unwrap_or(false));
+        let fold = if let Some(step) = walking_step {
             step.knee(*side)
         } else {
             // A sitter is lowered 0.35 m at most; keep the feet over that floor.
@@ -324,7 +406,20 @@ pub(crate) fn bend(
             let knee_height = hip_height - 0.35 - hip_height * MID * angle.cos();
             seated_knee(angle, knee_height / shin)
         };
-        knee.rotation = Quat::from_rotation_x(fold);
+        let mut bend = fold;
+        if let Some(paw) = paw {
+            let [lower, hock, pad] = if let Some(step) = walking_step {
+                paw::stride(*step, *side)
+            } else {
+                [fold, 0., 0.]
+            };
+            bend = lower;
+            if let Ok([mut heel, mut toes]) = feet.get_many_mut([paw.hock, paw.pad]) {
+                heel.rotation = Quat::from_rotation_x(hock);
+                toes.rotation = Quat::from_rotation_x(pad);
+            }
+        }
+        knee.rotation = Quat::from_rotation_x(bend);
     }
     for (parent, mut joint) in &mut elbows {
         if let Ok(arm) = arms.get(parent.parent()) {
@@ -363,7 +458,7 @@ mod tests {
             [p(0., 1.), p(0.1, 0.), p(0.1, 1.)],
         ];
         let along = |at: Vec3| 1. - at.y;
-        let cut = refine(strip, along, Chain::Leg);
+        let cut = refine(strip, along, Chain::Leg, false);
         let area: f32 = cut
             .iter()
             .map(|t| (t[1].0 - t[0].0).cross(t[2].0 - t[0].0).length() * 0.5)
