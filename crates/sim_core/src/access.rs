@@ -56,6 +56,43 @@ impl Room {
             self.entry.unwrap_or(Entry::Public)
         }
     }
+
+    /// The name as it reads in a sentence: "the Cafe", "the Co-op shop",
+    /// but a home ("West 2") or a proper name ("Tern Lane") as it stands.
+    pub fn spoken(&self) -> String {
+        let name = self.name.as_str();
+        if let Some(rest) = name.strip_prefix("The ") {
+            return format!("the {rest}");
+        }
+        let last = name.rsplit(' ').next().unwrap_or(name);
+        let common = !name.contains(' ') || last.starts_with(|c: char| c.is_lowercase());
+        if self.private || !self.beds.is_empty() || !common {
+            name.to_string()
+        } else {
+            format!("the {name}")
+        }
+    }
+}
+
+#[cfg(test)]
+mod spoken_tests {
+    use crate::*;
+
+    #[test]
+    fn a_shop_takes_an_article_and_a_home_does_not() {
+        let sim = Sim::new(42, VILLAGE);
+        let said = |name: &str| {
+            let room = sim.s.data.rooms.iter().find(|r| r.name == name);
+            room.map(|r| r.spoken())
+        };
+        assert_eq!(said("Cafe").as_deref(), Some("the Cafe"));
+        assert_eq!(said("Co-op shop").as_deref(), Some("the Co-op shop"));
+        for r in &sim.s.data.rooms {
+            if r.private || !r.beds.is_empty() {
+                assert_eq!(r.spoken(), r.name);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

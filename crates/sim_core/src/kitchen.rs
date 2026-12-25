@@ -1091,7 +1091,7 @@ impl Sim {
         self.word_on_the_pot(i, &pot, ate);
         if pot.done == Some(now) && pot.left == 0 {
             let fed = pot.eaters.len();
-            let place = self.s.data.rooms[room].name.clone();
+            let place = self.s.data.rooms[room].spoken();
             self.log(
                 i,
                 "kitchen",

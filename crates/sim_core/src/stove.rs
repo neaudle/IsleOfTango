@@ -577,7 +577,7 @@ impl Sim {
         let pot = self.s.kitchen.pots[at].clone();
         let cook = pot.cook;
         let room = self.s.data.objects[pot.counter].room;
-        let place = self.s.data.rooms[room].name.clone();
+        let place = self.s.data.rooms[room].spoken();
         let name = self.name(cook);
         let dish = dish_name(&self.s.data, pot.dish);
         let payload = Payload::Item {
