@@ -9,6 +9,7 @@ use sim_core::Act;
 
 #[derive(Component)]
 pub(crate) struct Spine {
+    pub(super) ears: Option<[Entity; 2]>,
     chest: Entity,
     head: Entity,
     waist: Vec3,
@@ -29,7 +30,15 @@ pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
         Transform::from_translation(neck),
         Visibility::default(),
     )).id();
+    let ears = super::ears::roots(design.key).map(|roots| {
+        roots.map(|root| c.commands().spawn((
+            ChildOf(head),
+            Transform::from_translation(root),
+            Visibility::default(),
+        )).id())
+    });
     c.commands().entity(figure).insert(Spine {
+        ears,
         chest,
         head,
         neck,
@@ -118,6 +127,15 @@ pub(crate) fn pose(
             trunk.rotation = turn * trunk.rotation;
             trunk.translation = turn * trunk.translation;
             look = look * turn.inverse();
+        }
+        if let Some(ears) = spine.ears {
+            for (id, side) in ears.into_iter().zip([-1., 1.]) {
+                if let Ok(mut ear) = joints.get_mut(id) {
+                    let target = super::ears::rotation(side, phase, step, a.act, a.drowsy, a.pleased);
+                    let blend = 1. - (-15. * time.delta_secs()).exp();
+                    ear.rotation = ear.rotation.slerp(target, blend);
+                }
+            }
         }
         if let Ok([mut chest, mut head]) = joints.get_many_mut([spine.chest, spine.head]) {
             *chest = trunk;

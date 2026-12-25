@@ -12,6 +12,7 @@
 //! crawler are machines and keep their rigid parts.
 pub(crate) mod spine;
 mod paw;
+mod ears;
 use paw::Paw;
 use crate::activity::{Arm, Walking};
 use crate::scene::Limb;
@@ -229,7 +230,7 @@ fn refine(
 
 /// The rigid part `source`, whose origin is the joint `rig.root`, as a
 /// skinned mesh in the figure's space.
-fn skinned(source: &Mesh, rig: &Rig) -> Option<Mesh> {
+fn skinned(source: &Mesh, rig: &Rig, ears: Option<[Vec3; 2]>) -> Option<Mesh> {
     if source.primitive_topology() != PrimitiveTopology::TriangleList {
         return None;
     }
@@ -265,6 +266,11 @@ fn skinned(source: &Mesh, rig: &Rig) -> Option<Mesh> {
         let s = along(*at);
         if rig.paw.is_some() {
             Paw::weights(rig.length, s)
+        } else if let Some(roots) = ears {
+            let mut weights = shares(rig.chain, s);
+            let (joint, share) = ears::weight(*at - rig.mid, roots);
+            weights[2] -= share;
+            ([0, 1, 2, joint], [weights[0], weights[1], weights[2], share])
         } else {
             let [body, upper, lower] = shares(rig.chain, s);
             ([0, 1, 2, 0], [body, upper, lower, 0.])
@@ -296,16 +302,24 @@ pub(crate) fn bind(
     mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut skins: ResMut<Skins>,
     pending: Query<(Entity, &Pending, &Mesh3d)>,
+    spines: Query<&spine::Spine>,
 ) {
     for (entity, wait, mesh) in &pending {
         let rig = &wait.rig;
+        // Only the head mesh needs the two extra joints.
+        let ears = if rig.chain == Chain::Spine && rig.root == rig.mid {
+            spines.get(rig.joints[0]).ok().and_then(|s| s.ears)
+        } else {
+            None
+        };
+        let roots = ears.and_then(|_| ears::roots(wait.key.0));
         let built = match skins.meshes.get(&wait.key) {
             Some(built) => built.clone(),
             None => {
                 let Some(source) = meshes.get(&mesh.0) else {
                     continue;
                 };
-                let Some(skin) = skinned(source, rig) else {
+                let Some(skin) = skinned(source, rig, roots) else {
                     commands.entity(entity).remove::<Pending>();
                     continue;
                 };
@@ -335,6 +349,9 @@ pub(crate) fn bind(
                     let base = rig.root - Vec3::Y * rig.length;
                     inverse.extend([heel, pad].map(|p| Mat4::from_translation(-base - p)));
                 }
+                if let Some(roots) = roots {
+                    inverse.extend(roots.map(|p| Mat4::from_translation(-rig.mid - p)));
+                }
                 binds.add(SkinnedMeshInverseBindposes::from(inverse))
             })
             .clone();
@@ -347,6 +364,7 @@ pub(crate) fn bind(
                 SkinnedMesh {
                     inverse_bindposes: inverse,
                     joints: rig.joints.into_iter()
+                        .chain(ears.into_iter().flatten())
                         .chain(rig.paw.into_iter().flat_map(|p| [p.hock, p.pad]))
                         .collect(),
                 },
