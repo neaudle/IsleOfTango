@@ -37,7 +37,7 @@ const GOODS: [(&str, &str); 11] = [
 
 /// Top of the home shelf's highest board, which `furniture::Piece::blocks`
 /// leaves empty, and of the stove's burner plates and the home table.
-const SHELF_TOP: f32 = 2.65;
+const SHELF_TOP: f32 = furniture::HOME_SHELF_TOP;
 const BURNER_TOP: f32 = 1.47;
 const TABLE_TOP: f32 = 0.95;
 
@@ -85,12 +85,12 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
         // A tin basin on the floor between the wash stand and linen line.
         at(left_wall, 0., 0., FRAC_PI_2),
         at(table.x + 0.62, TABLE_TOP, table.y + 0.27, 0.),
-        at(shelf.x, SHELF_TOP, shelf.y - 0.9, -FRAC_PI_2),
+        at(shelf.x, SHELF_TOP, shelf.y - 0.75, -FRAC_PI_2),
         at(wood.x, 0., wood.y, 0.),
         // On the wash stand's free left end, beside its jug and basin.
         wash_stand * at(-0.4, 1.0, 0., FRAC_PI_2),
         at(shelf.x, SHELF_TOP, shelf.y, -FRAC_PI_2),
-        at(shelf.x, SHELF_TOP, shelf.y + 0.9, -FRAC_PI_2),
+        at(shelf.x, SHELF_TOP, shelf.y + 0.75, -FRAC_PI_2),
         // Salad bowls at true size (`goods::TABLEWARE_SCALE`), matching the
         // plates set in front of each stool.
         at(table.x - 0.65, TABLE_TOP, table.y, 0.)
