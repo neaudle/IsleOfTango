@@ -28,11 +28,20 @@ pub(crate) struct Rig {
     laugh: f32,
     fatigue: f32,
     reach: f32,
+    gesture: f32,
     swept: bool,
     joints: Vec<(Entity, Joint, Option<Transform>)>,
 }
 
 impl Rig {
+    fn gesture_weight(&self, dt: f32, speaking: Option<bool>, free: bool) -> f32 {
+        if !free {
+            return 0.;
+        }
+        let target = if speaking == Some(true) { self.still } else { 0. };
+        self.gesture + (target - self.gesture) * (1. - (-7. * dt).exp())
+    }
+
     pub(crate) fn pose(
         &mut self,
         players: &mut Query<&mut AnimationPlayer>,
@@ -322,6 +331,17 @@ impl Reach {
             across: -0.28 * sip,
             elbow: extend * sip,
         }, sip)
+    }
+
+    fn speak(phase: f32, seat: f32, weight: f32) -> Self {
+        // The seated clip already has a folded elbow and the hand above
+        // the table. Lift from the shoulder and let the elbow open a bit.
+        let beat = -crate::activity::talk_arm(true, true, phase) * weight;
+        Self {
+            shoulder: -0.55 * beat,
+            elbow: (-0.95 + 1.27 * seat) * beat,
+            across: crate::activity::talk_sweep(true, true, phase) * weight,
+        }
     }
 
     fn tool(pitch: f32) -> Self {
@@ -647,6 +667,18 @@ pub(crate) fn act(
             0.
         };
         rig.reach += (pitch - rig.reach).clamp(-step, step);
+        let free = !moving
+            && held.is_none()
+            && !pose.umbrella_open
+            && pose.hand_object.is_none()
+            && pose.work_tool.is_none()
+            && pose.load.is_none()
+            && pose.bench.is_none()
+            && feed.view.household_hands[i][0].is_none()
+            && crate::table_game::seated(&feed, i).is_none();
+        // Follow the same handoff as the face. Ease back to the clip
+        // between lines, but give a newly occupied hand up immediately.
+        rig.gesture = rig.gesture_weight(time.delta_secs(), speaking, free);
         let reach = if held == Some(Kind::Cup) && !moving {
             let (reach, sip) = Reach::drink(t, rig.sit, rig.swept);
             let dip = 0.16;
@@ -655,6 +687,8 @@ pub(crate) fn act(
             expression.tilt *= 1. - sip;
             expression.jaw *= 1. - sip;
             reach
+        } else if rig.gesture > 0.001 {
+            Reach::speak(t, rig.sit, rig.gesture)
         } else {
             Reach::tool(rig.reach)
         };
@@ -794,4 +828,28 @@ fn mirrored_ears_lead_the_nod_and_brows_follow_mood() {
     attention.convey(1., Act::Sleep, 1., &mut sleeping);
     assert!(sleeping.ears < worried.ears);
     assert_eq!(sleeping.slope, 0.);
+}
+
+#[test]
+fn dragon_speech_gives_the_hand_back_to_the_clip_or_tool() {
+    for fps in [30, 60, 120] {
+        let mut rig = Rig { still: 1., ..default() };
+        let dt = 1. / fps as f32;
+        for frame in 0..fps {
+            rig.gesture = rig.gesture_weight(dt, Some(true), true);
+            let t = frame as f32 * dt;
+            let standing = Reach::speak(t, 0., rig.gesture);
+            let seated = Reach::speak(t, 1., rig.gesture);
+            assert!(standing.elbow < 0. && seated.elbow > 0.);
+            assert!(seated.shoulder + seated.elbow < 0.);
+        }
+        assert!(rig.gesture > 0.99);
+        assert_eq!(rig.gesture_weight(dt, Some(true), false), 0.);
+        for _ in 0..fps {
+            let next = rig.gesture_weight(dt, Some(false), true);
+            assert!(next < rig.gesture && rig.gesture - next < 0.22);
+            rig.gesture = next;
+        }
+        assert!(rig.gesture < 0.001);
+    }
 }
