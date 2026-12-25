@@ -33,7 +33,7 @@ pub enum Mark {
     Refusal,
     Find,
     Tale,
-    /// Care given, help asked for and given, something shared.
+    /// Care given, a visit, something shared.
     Kindness,
 }
 impl Mark {
@@ -66,13 +66,14 @@ impl Mark {
             | ("weather", "check_on")
             | ("social", "share")
             | ("vessel", "voyage") => return None,
-            // A chat taken up or waved off is not a moment; help asked for and
-            // an apology are, and so is any help turned away.
-            ("social", "accepted") => match intent {
-                "request help" => Mark::Kindness,
-                "apologize" | "make amends" => Mark::Mended,
-                _ => return None,
-            },
+            // Favors live in the pair's history and stories. Making amends
+            // has its own event naming the quarrel. Only a simple apology
+            // needs the exchange itself to appear on the day page.
+            ("social", "accepted") if intent == "apologize" => Mark::Mended,
+            ("social", "accepted") => return None,
+            // A repair favor is recorded when promised. Wait for the owner
+            // to actually get the tool back before celebrating it.
+            ("workshop", "collected") => Mark::Kindness,
             ("social", "declined") => match intent {
                 "request help" | "offer help" | "apologize" | "make amends" => Mark::Refusal,
                 _ => return None,
@@ -102,7 +103,7 @@ impl Mark {
             ("transport", "turned_back" | "care_waiting" | "care_given_up") => Mark::Stranded,
             ("transport", "line_restored") => Mark::Mended,
             ("transport", "pole_delivered" | "care_seen") => Mark::Kindness,
-            (_, "find") => Mark::Find,
+            ("lost", "returned" | "collected") | (_, "find") => Mark::Find,
             (_, "tale") => Mark::Tale,
             ("social", "care") => Mark::Kindness,
             ("welcome", "supper" | "checked in") => Mark::Kindness,
@@ -506,6 +507,30 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_favor_does_not_crowd_out_an_apology_at_the_same_place() {
+        let mut sim = Sim::new(4, VILLAGE);
+        let favor = sim.owe_favour(0, 1, "repairing a knife", 0);
+        let apology = sim.log(
+            0,
+            "social",
+            "accepted",
+            Some(1),
+            "apologize".into(),
+            Payload::Exchange {
+                intent: "apologize".into(),
+                trust_delta: [1, 1],
+                aid: None,
+            },
+            vec![],
+        );
+        assert!(sim.state().event(favor).is_some());
+        let history = sim.history();
+        assert!(!history.chronicle.iter().any(|m| m.event == favor));
+        let last = history.chronicle.back().unwrap();
+        assert_eq!((last.event, last.mark), (apology, Mark::Mended));
+    }
 
     #[test]
     #[ignore = "reading aid, 50 s: what a week of seed 42 logs and what of it is remembered"]

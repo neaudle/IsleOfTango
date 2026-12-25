@@ -59,6 +59,9 @@ fn worded(what: &str, detail: &str, actor: &str, peer: &str) -> Option<String> {
         let (intent, about) = detail.split_once(" about ").unwrap_or((detail, ""));
         let task = if about.is_empty() { "out".to_string() } else { about.to_string() };
         return Some(match (what, intent) {
+            ("social/accepted", "make amends" | "apologize") => {
+                format!("{peer} accepted {actor}'s apology")
+            }
             ("social/accepted", "request help") => format!("{peer} helped {actor} {task}"),
             ("social/accepted", "offer help") => format!("{actor} helped {peer} {task}"),
             (_, "request help") => format!("{peer} would not help {actor}"),
@@ -83,6 +86,14 @@ mod tests {
     #[test]
     fn moments_are_told_in_their_own_words() {
         let w = |what, detail| worded(what, detail, "Sky Jain", "Yuri Li");
+        assert_eq!(
+            w("social/accepted", "apologize about splice rope").as_deref(),
+            Some("Yuri Li accepted Sky Jain's apology")
+        );
+        assert_eq!(
+            w("social/declined", "apologize").as_deref(),
+            Some("Yuri Li would not hear Sky Jain's apology")
+        );
         assert_eq!(
             w("social/accepted", "request help about splice rope").as_deref(),
             Some("Yuri Li helped Sky Jain splice rope")

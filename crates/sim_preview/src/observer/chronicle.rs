@@ -314,17 +314,31 @@ fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
         ui.add_space(4.);
     }
     entries.reverse();
+    // Keep the island-wide damage reports together, so a single storm
+    // doesn't displace the people caught in it. Keep every moment link.
+    let storm = entries.iter().any(|e| e.what == "weather/damage");
+    let (damage, entries): (Vec<_>, Vec<_>) = entries.into_iter().partition(|e| {
+        storm && matches!(
+            e.what.as_str(),
+            "weather/damage" | "weather/battered" | "weather/spoiled" | "nature/scarce"
+        )
+    });
     const VISIBLE_MOMENTS: usize = 12;
     let (first, more) = entries.split_at(entries.len().min(VISIBLE_MOMENTS));
     for e in first {
         entry(ui, e, false, &mut go);
     }
-    if !more.is_empty() {
-        ui.collapsing("Earlier that day", |ui| {
-            for e in more {
-                entry(ui, e, false, &mut go);
-            }
-        });
+    for (label, group) in [
+        ("Earlier that day", more),
+        ("Damage around the island", damage.as_slice()),
+    ] {
+        if !group.is_empty() {
+            ui.collapsing(label, |ui| {
+                for e in group {
+                    entry(ui, e, false, &mut go);
+                }
+            });
+        }
     }
     go
 }
