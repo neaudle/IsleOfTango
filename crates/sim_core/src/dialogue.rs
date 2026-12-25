@@ -12,7 +12,7 @@
 //! the events the conversation itself logged (gossip passed on, a bulletin
 //! retold, a pastime suggested, a quarrel). Nothing here changes the
 //! simulation; the choice of wording uses `draw`, a pure function of the
-//! seed, the pair and the minute.
+//! seed, the pair and the minute, with recent exchanges breaking ties.
 use super::*;
 
 /// One thing said aloud, by whom.
@@ -33,6 +33,7 @@ pub(super) struct Bearing {
     pub familiar: u32,
     /// Whether they already owed the other a favor.
     pub owes: bool,
+    rift: Option<u64>,
     pub missed_at: Option<Id>,
     pub favor_room: Option<Id>,
 }
@@ -130,8 +131,9 @@ struct Cx<'a> {
     i: Id,
     j: Id,
     now: Minute,
-    weather: Weather,
+    weather: &'a Weather,
     outdoor: bool,
+    variant: u64,
 }
 
 impl Cx<'_> {
@@ -142,7 +144,7 @@ impl Cx<'_> {
         first(&self.p(self.j).name)
     }
     fn roll(&self, salt: u64, n: usize) -> usize {
-        (draw(self.sim.s.seed, self.i * 311 + self.j, self.now + 400 + salt) % n.max(1) as u64)
+        (draw(self.sim.s.seed, self.i * 311 + self.j, self.now + 400 + salt + self.variant * 101) % n.max(1) as u64)
             as usize
     }
     /// One of `xs`, with the pair's names and trades filled in.
@@ -211,7 +213,7 @@ impl Cx<'_> {
     }
     /// The weather worth a remark, if any.
     fn sky(&self) -> Option<&'static str> {
-        let w = &self.weather;
+        let w = self.weather;
         Some(if w.wind_kmh >= 45 {
             "wind"
         } else if w.precip && w.celsius <= 0 {
@@ -308,6 +310,57 @@ impl Cx<'_> {
             self.say(19, &["We had a word only lately. Same old NAME.", "Often enough. NAME doesn't change."])
         };
         (open, reply.replace("NAME", &name))
+    }
+
+    /// Story cuts can put the same words in two people's mouths seconds
+    /// apart. Try alternate *pairs*, keeping the outcome and the presence
+    /// of a follow-up question fixed. Leave special exchanges alone.
+    fn opening(&self) -> Option<(String, String)> {
+        let choose = |c: &Self| {
+            if !c.t.accepted {
+                return Some(c.refused());
+            }
+            Some(match c.t.intent {
+                "offer help" | "request help" => c.help(),
+                "make amends" | "apologize" => c.amends(),
+                "greet" => c.greet(),
+                "chat" => c.chat(),
+                "question" => c.question(),
+                "complain" => c.complain(),
+                "appreciate" => c.appreciate(),
+                "disagree" => c.disagree(),
+                _ => return None,
+            })
+        };
+        let mut best = choose(self)?;
+        let repeated = |pair: &(String, String)| {
+            let mut seen = [false; 2];
+            for e in self.sim.s.events.iter().rev().take(1536)
+                .take_while(|e| self.now.saturating_sub(e.time) < 60)
+            {
+                for line in &e.said {
+                    seen[0] |= line.text == pair.0;
+                    seen[1] |= line.text == pair.1;
+                }
+            }
+            u8::from(seen[0]) + u8::from(seen[1])
+        };
+        let mut score = repeated(&best);
+        for variant in 1..=4 {
+            if score == 0 {
+                break;
+            }
+            let next = choose(&Self { variant, ..*self })?;
+            if next == best || next.1.ends_with(" You?") != best.1.ends_with(" You?") {
+                continue;
+            }
+            let cost = repeated(&next);
+            if cost < score {
+                best = next;
+                score = cost;
+            }
+        }
+        Some(best)
     }
 
     fn greet(&self) -> (String, String) {
@@ -1059,6 +1112,151 @@ self.say(
         lines
     }
 
+    /// The falling-out is the exchange itself. A routine answer followed by
+    /// an unrelated outburst can make the listener look like the aggressor.
+    fn quarrel(&self, over: Over) -> Vec<Line> {
+        let (open, reply, retort, end) = if over == Over::Unpaid {
+            let open = if let Some(room) = self.t.was[1].favor_room {
+                format!("I helped you at {}. How long do I have to wait for my turn?",
+                    self.sim.s.data.rooms[room].spoken())
+            } else {
+                self.say(86, &[
+                    "It's been a week at least, {you}. You still owe me a hand.",
+                    "When you needed help I dropped everything. Where's my half hour?",
+                ])
+            };
+            if self.t.was[1].strain >= SORE || self.t.was[1].act == Work {
+                (open, "Look at me. When am I supposed to fit you in?",
+                 "That's what I should have said to you.", "Next time, do.")
+            } else {
+                (open, "I thought you did it because you wanted to.",
+                 "I did. I thought you'd want to, too.", "Well, you can stop waiting.")
+            }
+        } else {
+            let (open, reply) = self.sharp_word();
+            let (retort, end) = if self.p(self.j).social < 45 {
+                ("Oh, come on. Can't you take a joke?", "I can. I just don't want to hear another one from you.")
+            } else if self.roll(87, 2) == 0 {
+                ("What? I'm only saying what everyone thinks.", "Everyone? Go and talk to them, then.")
+            } else {
+                ("You should hear what I kept to myself.", "Keep the rest. I'm done.")
+            };
+            return self.four(open, reply, retort, end);
+        };
+        self.four(open, reply.into(), retort, end)
+    }
+
+    fn four(&self, open: String, reply: String, answer: &str, close: &str) -> Vec<Line> {
+        vec![
+            Line { who: self.i, text: open },
+            Line { who: self.j, text: reply },
+            Line { who: self.i, text: answer.into() },
+            Line { who: self.j, text: close.into() },
+        ]
+    }
+
+    fn revisit_quarrel(&self, speaker: Id, line: &RiftLine) -> Vec<Line> {
+        let started = speaker == self.i;
+        let over = line.over;
+        let words = &line.words;
+        if let Some(last) = line.refused_by {
+            let came_back = last == self.i;
+            if !self.t.accepted {
+                // Once the listener has already heard the apology, let
+                // them stop a second attempt before it gets going.
+                let (open, reply) = if self.t.aid.is_some() {
+                    let replies = [
+                        "Please don't. I need the time to myself.",
+                        "I know you're trying, {me}. Let me do this alone.",
+                        "I can't work beside you yet.",
+                    ];
+                    (self.peace_offer(), self.fill(replies[line.refusals as usize % replies.len()]))
+                } else if came_back {
+                    self.exchange(90, &[
+                        ("I'm sorry I sent you away, {you}. Can we talk now?", "Now it's me who needs a little time."),
+                        ("I should have heard you out.", "You had your chance, {me}."),
+                    ])
+                } else {
+                    let pairs = [
+                        ("Any chance we could start again?", "Please stop asking, {me}."),
+                        ("Is it still too soon, {you}?", "It is. Thank you for asking."),
+                        ("I won't stay. I just wanted to see how you were.", "Better. Still not up to talking."),
+                    ];
+                    let (a, b) = pairs[line.refusals as usize % pairs.len()];
+                    (self.fill(a), self.fill(b))
+                };
+                return vec![Line { who: self.i, text: open }, Line { who: self.j, text: reply }];
+            }
+            let (open, reply) = if came_back {
+                self.exchange(90, &[
+                    ("I sent you away. I wish I'd asked you to stay.", "Well, I'm here now."),
+                    ("I'd like to take you up on that talk, {you}.", "I was hoping you would."),
+                ])
+            } else {
+                self.exchange(90, &[
+                    ("Is now any better, {you}?", "Yes. I'm sorry I kept you waiting."),
+                    ("Would you mind if I stayed a minute?", "I think we could both use that."),
+                ])
+            };
+            let answer = if self.t.aid.is_some() {
+                self.peace_offer()
+            } else if over == Over::Unpaid {
+                "Can we sort out that favor and still be on speaking terms?".into()
+            } else if started {
+                "No more cheap shots. I'm sorry I hurt you.".into()
+            } else {
+                "I want us to be able to laugh together again.".into()
+            };
+            let end = if self.t.aid.is_some() {
+                "Yes, please. It'll be good to work together again."
+            } else if over == Over::Unpaid {
+                "Of course. Let's start with the speaking part."
+            } else if started {
+                "Thank you. I've missed this."
+            } else {
+                "Me too. Just give me a minute to remember a decent joke."
+            };
+            return self.four(open, reply, &answer, end);
+        }
+        let (open, reply) = if started {
+            let open = if over == Over::Unpaid {
+                self.say(88, &["I had a right to ask for that favor back. I hate how I asked.",
+                    "I'm sorry, {you}. I turned a favor into a fight."])
+            } else {
+                self.say(88, &["I keep wishing I could take back what I said, {you}.",
+                    "I've been trying to think of a decent excuse. There isn't one. I'm sorry."])
+            };
+            (open, format!("You said, “{words}” I can still hear you."))
+        } else {
+            let open = format!("You said, “{words}” Remember?");
+            let reply = if over == Over::Unpaid {
+                "I do. I was tired of waiting."
+            } else {
+                "Yes. I wish I hadn't."
+            };
+            (open, reply.into())
+        };
+        let answer = if self.t.aid.is_some() {
+            self.peace_offer()
+        } else {
+            match (over, started) {
+                (Over::Words, true) => "It was cruel. I'm sorry I said it.",
+                (Over::Words, false) => "I didn't come to have it out again. I miss talking to you.",
+                (Over::Unpaid, true) => "I don't want us to fall out over half an hour.",
+                (Over::Unpaid, false) => "I still owe you. I'm sorry I made you chase me for it.",
+            }.into()
+        };
+        let close = if !self.t.accepted {
+            self.say(89, &["I can't do this yet. Please give me some time.", "I heard you. That's all I can manage today."])
+        } else if self.t.aid.is_some() {
+            self.say(89, &["Yes. Come on, I'll show you where I got to.", "I'd like that. Stay a bit after, too?"])
+        } else {
+            self.say(89, &["I've missed you too much to stay angry. Come here.", "Can we start over? Hello, {me}.",
+                "I'm glad you came. We're all right."])
+        };
+        self.four(open, reply, &answer, &close)
+    }
+
     fn peace_offer(&self) -> String {
         if self.t.aid.is_some_and(|(_, _, repaid)| repaid) {
             self.say(61, &[
@@ -1405,10 +1603,7 @@ self.say(
             }
         };
         let mut add = |who: Id, text: String| lines.push(Line { who, text });
-        if find("social", "quarrel").is_some() {
-            add(self.j, self.say(91, &["That's enough, {me}. I'll not be spoken to like that.", "You always do this. I'm done listening."]));
-            add(self.i, self.say(92, &["Then we've nothing more to say.", "Fine. Have it your way."]));
-        } else if let Some(Payload::LostFound {
+        if let Some(Payload::LostFound {
             thing, owner, venue, moment, finder: Some(finder), witness, ..
         }) = said.iter().find(|e| e.system == "lost").map(|e| &e.payload) {
             // Read newest first. Recognition and hand-back can happen in
@@ -1720,6 +1915,7 @@ impl Sim {
                     b.last_revisitable_favor.as_deref().filter(|e| e.id == id)
                 }).map(|e| e.room)
             }),
+            rift: bond.and_then(|b| b.rift).map(|r| r.event),
             missed_at: bond.and_then(|b| {
                 b.missed_favor_at?;
                 Some(b.last_revisitable_favor.as_ref()?.room)
@@ -1736,6 +1932,27 @@ impl Sim {
             && self.get(i).bonds[&j].sharp_at == Some(self.s.clock.now)
             && draw(self.s.seed, i, self.s.clock.now + 74) % 3 == 0;
         let mut lines = self.spoken(event, i, j, t, pointed);
+        if let Some((id, over)) = self.new_quarrel(i, j, t.before) {
+            // An apology that went wrong turned on the third line.
+            let at = if t.regret.is_some() { 2 } else { 0 };
+            self.edit(i).bonds.get_mut(&j).unwrap().rift_line = Some(Box::new(RiftLine {
+                event: id,
+                over,
+                words: lines[at].text.clone(),
+                refused_by: None,
+                refusals: 0,
+            }));
+        } else if t.intent == "make amends" {
+            for (x, y) in [(i, j), (j, i)] {
+                let bond = self.edit(x).bonds.get_mut(&y).unwrap();
+                if t.accepted {
+                    bond.rift_line = None;
+                } else if let Some(line) = &mut bond.rift_line {
+                    line.refused_by = Some(j);
+                    line.refusals += 1;
+                }
+            }
+        }
         if pointed {
             self.edit(i).bonds.get_mut(&j).unwrap().sharp_remark =
                 Some(Box::new((event, lines[0].text.clone())));
@@ -1937,6 +2154,14 @@ impl Sim {
         }
     }
 
+    fn new_quarrel(&self, i: Id, j: Id, before: u64) -> Option<(u64, Over)> {
+        let id = self.get(i).bonds.get(&j)?.rift?.event;
+        if id > before && let Payload::Quarrel { over, .. } = self.s.event(id)?.payload {
+            return Some((id, over));
+        }
+        None
+    }
+
     fn spoken(&self, event: u64, i: Id, j: Id, t: &Talked, pointed: bool) -> Vec<Line> {
         let now = self.s.clock.now;
         let room = &self.s.data.rooms[self.get(i).room];
@@ -1946,9 +2171,23 @@ impl Sim {
             i,
             j,
             now,
-            weather: self.weather(),
+            weather: &self.weather(),
             outdoor: room.outdoor,
+            variant: 0,
         };
+        // Acceptance clears the rift before the apology is voiced.
+        if t.intent == "make amends" && let Some(old) = t.was[0].rift {
+            for (x, y) in [(i, j), (j, i)] {
+                if let Some(line) = self.get(x).bonds.get(&y).and_then(|b| b.rift_line.as_deref())
+                    && line.event == old
+                {
+                    return c.revisit_quarrel(x, line);
+                }
+            }
+        }
+        if t.regret.is_none() && let Some((_, over)) = self.new_quarrel(i, j, t.before) {
+            return c.quarrel(over);
+        }
         if let Some(words) = t.regret {
             let mut lines = c.take_back(words);
             // A separate, unpaid debt can still derail a sincere apology.
@@ -2005,24 +2244,11 @@ impl Sim {
                 Line { who: j, text: close.into() },
             ];
         }
-        let (open, reply) = if !t.accepted {
-            c.refused()
-        } else if pointed {
+        if pointed {
             let (remark, reply) = c.sharp_word();
             return vec![Line { who: i, text: remark }, Line { who: j, text: reply }];
-        } else {
-            match t.intent {
-                "offer help" | "request help" => c.help(),
-                "make amends" | "apologize" => c.amends(),
-                "greet" => c.greet(),
-                "chat" => c.chat(),
-                "question" => c.question(),
-                "complain" => c.complain(),
-                "appreciate" => c.appreciate(),
-                "disagree" => c.disagree(),
-                _ => return vec![],
-            }
-        };
+        }
+        let Some((open, reply)) = c.opening() else { return vec![] };
         let mut lines = vec![
             Line { who: i, text: open },
             Line {
@@ -2210,6 +2436,73 @@ mod tests {
         assert_eq!(sim.get(i).bonds[&j].owed, 0);
         assert!(talk.said[0].text.contains("the Cafe"), "{:?}", talk.said);
         assert_eq!(talk.said.iter().map(|l| l.who).collect::<Vec<_>>(), [i, j, i, j]);
+    }
+
+    #[test]
+    fn a_quarrel_outlives_the_event_and_a_refused_apology() {
+        for over in [Over::Words, Over::Unpaid] {
+            let mut sim = Sim::new(42, VILLAGE);
+            let (i, j) = (0, 1);
+            let room = sim.get(j).room;
+            sim.edit(i).room = room;
+            sim.edit(i).bonds.insert(j, Bond::default());
+            sim.edit(j).bonds.insert(i, Bond::default());
+            let day = 1440;
+            let now = (9 * day..12 * day).find(|&t| {
+                draw(sim.s.seed, i, t + 41) % 100 == 0
+                    && draw(sim.s.seed, j, t + 2) % 6 == 5
+                    && !crate::social::offers_help(sim.s.seed, i, t, false)
+            }).unwrap();
+            if over == Over::Unpaid {
+                sim.owe_favour(j, i, "the washing", 0);
+            } else {
+                sim.edit(i).bonds.get_mut(&j).unwrap().sharp_at = Some(now - 120);
+            }
+            sim.s.clock.now = now - 15;
+            sim.start(j, Personal, room, 90);
+            sim.s.clock.now = now;
+            sim.edit(j).mood = 100;
+            sim.talk(i, j);
+            let bond = &sim.get(i).bonds[&j];
+            let line = bond.rift_line.as_ref().unwrap();
+            let event = line.event;
+            let words = line.words.clone();
+            assert_eq!(line.over, over);
+            let fight = sim.s.event(event).unwrap();
+            assert_eq!(fight.said[0].text, words);
+            assert_eq!(fight.said.iter().map(|l| l.who).collect::<Vec<_>>(), [i, j, i, j]);
+            assert_eq!(sim.s.event(fight.parents[0]).unwrap().said, fight.said);
+
+            // The initial speaker tries first. The other eventually comes back.
+            sim.s.events.clear();
+            for (attempt, (x, y, accepted)) in [(i, j, false), (i, j, false), (j, i, true)]
+                .into_iter().enumerate()
+            {
+                let p = &sim.s.data.people[y];
+                let threshold = 30 + p.community / 2 + p.duty / 4;
+                let start = sim.s.clock.now + 12 * day;
+                let at = (start..start + day).find(|&t| {
+                    (((draw(sim.s.seed, y, t + 2) % 100) as i32) < threshold) == accepted
+                }).unwrap();
+                sim.s.clock.now = at - 15;
+                sim.start(y, Personal, room, 90);
+                sim.s.clock.now = at;
+                sim.talk(x, y);
+                let e = sim.s.events.iter().rev().find(|e| e.system == "social"
+                    && matches!(e.kind.as_str(), "declined" | "accepted")).unwrap();
+                assert_eq!(e.kind == "accepted", accepted);
+                if attempt == 0 {
+                    assert_eq!(e.said[1].who, j);
+                    assert!(e.said[1].text.contains(&words));
+                } else {
+                    assert!(e.said.iter().all(|l| !l.text.contains(&words)));
+                    assert_eq!(e.said.len(), if accepted { 4 } else { 2 });
+                }
+                let bond = &sim.get(i).bonds[&j];
+                assert_eq!(bond.rift_line.is_none(), accepted);
+                assert_eq!(bond.rift.is_none(), accepted);
+            }
+        }
     }
 
     /// Every conversation of the island's first `days`, oldest first.

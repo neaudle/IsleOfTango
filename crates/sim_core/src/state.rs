@@ -613,6 +613,16 @@ pub struct Rift {
     pub mediator: Option<Id>,
 }
 
+/// What the pair can quote after the original event leaves the log.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RiftLine {
+    pub event: u64,
+    pub over: Over,
+    pub words: String,
+    pub refused_by: Option<Id>,
+    pub refusals: u32,
+}
+
 /// The kinds of news that travel by word of mouth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Tale {
@@ -692,6 +702,9 @@ pub struct Bond {
     /// The speaker keeps the actual words even after the event ring rolls over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharp_remark: Option<Box<(u64, String)>>,
+    /// The words that started the quarrel, on the speaker's side only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rift_line: Option<Box<RiftLine>>,
     pub familiar: u32,
     pub cause: u64,
     pub owed: i32,
