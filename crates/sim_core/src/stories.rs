@@ -376,8 +376,8 @@ impl Stories {
                 moment: crate::VisitMoment::Welcomed { .. } | crate::VisitMoment::Lapsed { .. },
                 ..
             } => e.id,
-            Payload::BirthdayParty { .. } if e.kind == "held" => e.id,
-            Payload::BirthdayParty { .. } if e.kind == "remembered" => {
+            Payload::BirthdayParty { .. } if matches!(e.kind.as_str(), "held" | "called off") => e.id,
+            Payload::BirthdayParty { .. } if matches!(e.kind.as_str(), "remembered" | "belated") => {
                 let Some(&supper) = e.parents.first().filter(|id| self.threads.contains_key(id)) else {
                     return;
                 };
@@ -1663,6 +1663,10 @@ impl Stories {
                 ),
                 Payload::BirthdayParty { celebrant, .. } => {
                     let guest = name(*celebrant);
+                    let late = chain.iter().find(|e| e.kind == "belated");
+                    if first.kind == "called off" && late.is_none() {
+                        continue;
+                    }
                     // A supper is a story for what happened at it: a present,
                     // a friend's doing, an empty chair. Otherwise it is a meal.
                     if chain.len() == 1
@@ -1674,7 +1678,7 @@ impl Stories {
                     let mut story = first.detail.clone();
                     // The friend who asked the others, when it was not the
                     // celebrant's own doing.
-                    if first.actor != *celebrant {
+                    if first.kind == "held" && first.actor != *celebrant {
                         write!(story, " It was {} who had asked everyone.", name(first.actor))
                             .unwrap();
                     }
@@ -1682,7 +1686,7 @@ impl Stories {
                         chain.get(1).map(|event| &event.payload)
                     {
                         let thing = d.items[*item].name.to_lowercase();
-                        if let Some(housemate) = e.peer.filter(|_| e.kind == "remembered") {
+                        if let Some(housemate) = chain.iter().find(|e| e.kind == "remembered").and_then(|e| e.peer) {
                             write!(
                                 story,
                                 " Back home, {guest} showed {} the {thing} that {} had brought to the table.",
@@ -1700,7 +1704,18 @@ impl Stories {
                     } else {
                         format!("{guest}'s birthday supper")
                     };
-                    ("Birthday suppers", chain.len() as u64, headline, story)
+                    if let Some(late) = late {
+                        write!(story, " {}", late.detail).unwrap();
+                        let friend = name(late.actor);
+                        let title = if first.kind == "called off" {
+                            format!("{friend} gave {guest} a second birthday")
+                        } else {
+                            format!("{friend} missed the party but remembered {guest}")
+                        };
+                        ("Birthday suppers", 5, title, story)
+                    } else {
+                        ("Birthday suppers", chain.len() as u64, headline, story)
+                    }
                 }
                 Payload::Visit { moment, .. } => {
                     let (host, guest) = (name(first.actor), name(first.peer.unwrap()));

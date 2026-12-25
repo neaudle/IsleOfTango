@@ -343,6 +343,21 @@ impl Sim {
                 );
             }
         }
+        // Either friend can make the first move after a missed birthday.
+        for &j in &known {
+            if self.belated_index(i, j).is_some()
+                && a.bonds.get(&j).is_some_and(|b| b.rift.is_none() && b.owed == 0)
+            {
+                let you = self.name(j);
+                add(
+                    &mut out,
+                    Nudge::Visit,
+                    j,
+                    format!("Have a belated birthday with {you}"),
+                    format!("{me} and {} missed each other at the birthday supper.", first(&you)),
+                );
+            }
+        }
         // Someone worn down by their work.
         let mut worn: Vec<Id> = known
             .iter()
@@ -506,6 +521,10 @@ impl Sim {
                 Nudge::Visit if bond.is_some_and(|b| b.owed > 0) => say(
                     "I still owe {you}. Best go see what I can do.",
                     "{you} did me a good turn. Time I paid it back.",
+                ),
+                Nudge::Visit if self.belated_index(i, peer).is_some() => say(
+                    "I still want that moment with {you}.",
+                    "Who says we can't have that birthday today?",
                 ),
                 Nudge::Visit if self.get(peer).ill_until > now => say(
                     "I'll check on {you}. Just a quick word at the door.",
@@ -848,6 +867,9 @@ impl Sim {
                         "{me} found {you} at {place} and took a share of the work for half an hour. {you} owes {me} a favor now."
                     ),
                     Some(_) => format!("{me} found {you} at {place}, and it was {you} who ended up helping {me}."),
+                    None if intent == "belated birthday" => {
+                        format!("{me} and {you} had a birthday celebration of their own at {place}.")
+                    }
                     None if intent == "make amends" => {
                         format!("{me} found {you} at {place} and said sorry. {you} took it well.")
                     }

@@ -1090,6 +1090,7 @@ self.say(
             "chat" => self.say(81, &["Have you a minute, {you}?", "{you}. Got time for a word?"]),
             "question" => self.say(81, &["Can I ask you something, {you}?"]),
             "complain" => self.say(81, &["You won't believe the day I've had.", "{you}, I have to tell someone."]),
+            "belated birthday" => self.say(81, &["Can we talk about the birthday supper?"]),
             "appreciate" => self.say(81, &["I wanted to say something, {you}."]),
             "disagree" => self.say(81, &["I've a bone to pick with you, {you}."]),
             "offer help" if self.t.stacking => self.say(81, &["Split those bags with you?"]),

@@ -241,11 +241,14 @@ impl Sim {
             }
             let t = self.tiding(Tale::Amends, i, j, made);
             self.witnessed([i, j], room, t, [None, None]);
-        } else if let Some(over) = self.falling_out(i, j, intent, feelings, helping.is_some()) {
+        } else if intent != "belated birthday"
+            && let Some(over) = self.falling_out(i, j, intent, feelings, helping.is_some())
+        {
             self.quarrel(i, j, event, over);
         }
         // Resolve the argument before a gift can turn the pair into friends.
-        if helping.is_none()
+        // The friend brings their own present in the birthday exchange.
+        if helping.is_none() && intent != "belated birthday"
             && self.get(i).bonds[&j].rift.is_none()
             && (occasion != event || feelings.iter().any(|&f| f > 0))
         {

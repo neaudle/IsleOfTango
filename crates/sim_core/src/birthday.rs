@@ -18,8 +18,28 @@
 //! 4. **Afterwards**: the gift is the keepsake the celebrant most wants to
 //!    show a housemate over the next few days (`chores/pottering.rs`), and
 //!    showing it is told in News as the supper remembered.
+//! 5. **A second birthday**: the organizer of a cancelled supper or a
+//!    friend who missed it may still get a private celebration. They can
+//!    seek the other out themselves or act on a whispered suggestion.
 
 use super::*;
+use crate::dialogue::Line;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Belated {
+    day: Minute,
+    friend: Id,
+    celebrant: Id,
+    supper: u64,
+    missed: Absence,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum Absence {
+    Guest,
+    Celebrant,
+    Everybody,
+}
 
 /// When the organizer asks round.
 const INVITE: Minute = 10 * 60;
@@ -43,6 +63,8 @@ pub(super) struct Birthdays {
     /// Keepsakes handed over at a birthday table and not yet shown at home.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     gifts: Vec<TableGift>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    belated: Vec<Belated>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -97,7 +119,7 @@ pub struct BirthdayTable {
 
 impl Birthdays {
     pub(super) fn is_empty(&self) -> bool {
-        self.party.is_none() && self.gifts.is_empty()
+        self.party.is_none() && self.gifts.is_empty() && self.belated.is_empty()
     }
 
     pub(super) fn validate(&self, data: &Content, now: Minute) -> Result<(), String> {
@@ -115,6 +137,14 @@ impl Birthdays {
                 }))
         {
             return Err("invalid birthday supper".into());
+        }
+        if self.belated.iter().any(|b| {
+            !person(b.friend)
+                || !person(b.celebrant)
+                || b.friend == b.celebrant
+                || b.day > now / 1440
+        }) {
+            return Err("invalid belated birthday".into());
         }
         if self.gifts.iter().any(|g| {
             !person(g.receiver)
@@ -138,7 +168,11 @@ impl Sim {
             && !self.s.birthdays.party.as_ref().is_some_and(|p| {
                 p.day == day && p.guests.iter().any(|g| [i, j].contains(&g.resident))
             })
-            && !self.meetups().iter().rev().take_while(|m| m.made / 1440 == day)
+            && !self
+                .meetups()
+                .iter()
+                .rev()
+                .take_while(|m| m.made / 1440 == day)
                 .any(|m| m.birthday && m.with == i)
     }
 
@@ -276,6 +310,10 @@ impl Sim {
     pub(super) fn update_birthday(&mut self) {
         let now = self.s.clock.now;
         let (day, time) = (now / 1440, now % 1440);
+        self.s
+            .birthdays
+            .belated
+            .retain(|b| b.day + FRESH_DAYS > day);
         self.s.birthdays.gifts.retain(|g| g.day + FRESH_DAYS > day);
         let Some(p) = &self.s.birthdays.party else {
             return;
@@ -314,11 +352,22 @@ impl Sim {
                 self.close_birthday(organizer, &detail);
             }
             None if time >= SUPPER => self.hold_birthday(),
-            Some((_, start)) => {
+            Some((supper, start)) => {
                 if time >= LAST_ARRIVAL {
                     self.miss_stragglers();
                 }
                 if now >= start + SITTING {
+                    let p = self.s.birthdays.party.as_ref().unwrap();
+                    // Only the closest friend who missed it seeks a second celebration.
+                    if let Some(g) = p.guests.iter().skip(1).find(|g| g.missed.is_some()) {
+                        self.s.birthdays.belated.push(Belated {
+                            day,
+                            friend: g.resident,
+                            celebrant: p.celebrant,
+                            supper,
+                            missed: Absence::Guest,
+                        });
+                    }
                     self.s.birthdays.party.as_mut().unwrap().closed = true;
                 }
             }
@@ -411,7 +460,7 @@ impl Sim {
             return false;
         }
         let reason = if time >= LAST_ARRIVAL {
-            Some("was caught up elsewhere and never reached the table".to_string())
+            Some("were caught up elsewhere and never reached the table".to_string())
         } else {
             self.birthday_excuse(i, walk)
         };
@@ -472,25 +521,25 @@ impl Sim {
         let a = self.get(i);
         let data = &self.s.data;
         if a.ill_until > self.s.clock.now {
-            return Some("was ill in bed".into());
+            return Some("were ill in bed".into());
         }
         if self.on_shift(i) {
             let job = data.people[i].job;
             return Some(format!(
-                "was still on shift at {}",
+                "were still on shift at {}",
                 data.rooms[job].spoken()
             ));
         }
         if self.kept_by_work(i) {
-            return Some("was still busy with work".into());
+            return Some("were still busy with work".into());
         }
         if a.fatigue >= 900 || a.act == Sleep {
-            return Some("was too worn out to go out".into());
+            return Some("were too worn out to go out".into());
         }
         match walk {
             None => Some("could not find a way there".into()),
             Some(w) if self.s.clock.now % 1440 + w > LAST_ARRIVAL => Some(format!(
-                "was over in {}, too far to get back in time",
+                "were over in {}, too far to get back in time",
                 data.settlements[data.district(a.room)].name
             )),
             Some(_) => None,
@@ -593,6 +642,46 @@ impl Sim {
             detail,
         );
         self.s.birthdays.party.as_mut().unwrap().held = Some((supper, now));
+        let friend = present[1].0;
+        let words = if friend != organizer {
+            [
+                "Should we wait a little longer?",
+                "I think we should start.",
+                "Well, then. Happy birthday.",
+                "I'm glad you came.",
+            ]
+        } else if self.s.data.people[celebrant].social < 45 {
+            [
+                "A toast, if I may.",
+                "Please don't make me stand up.",
+                "To another year of sitting next to you.",
+                "That one I'll stand up for.",
+            ]
+        } else if present.len() == 2 {
+            [
+                "I thought we'd have a bigger crowd.",
+                "You know what this means?",
+                "What?",
+                "I get you all to myself.",
+            ]
+        } else {
+            [
+                "We've decided against singing.",
+                "Who voted against it?",
+                "Everybody who's ever heard me sing.",
+                "Well, I demand a recount.",
+            ]
+        };
+        if let Some(e) = self.s.event_mut(supper) {
+            e.said = [friend, celebrant, friend, celebrant]
+                .into_iter()
+                .zip(words)
+                .map(|(who, text)| Line {
+                    who,
+                    text: text.into(),
+                })
+                .collect();
+        }
         for &(j, _) in &present {
             let a = self.edit(j);
             a.emotion = (a.emotion + if j == celebrant { 30 } else { 15 }).min(1000);
@@ -667,13 +756,168 @@ impl Sim {
         p.closed = true;
         let (venue, celebrant) = (p.venue, p.celebrant);
         let parents: Vec<u64> = p.invitation.into_iter().chain([p.birthday]).collect();
-        self.birthday_event(
+        let missed = if p.invitation.is_none() || p.guests[0].missed.is_some() {
+            Absence::Celebrant
+        } else {
+            Absence::Everybody
+        };
+        let day = p.day;
+        let supper = self.birthday_event(
             actor,
             "called off",
             Some(celebrant).filter(|&c| c != actor),
             venue,
             parents,
             detail.to_string(),
+        );
+        self.s.birthdays.belated.push(Belated {
+            day,
+            friend: actor,
+            celebrant,
+            supper,
+            missed,
+        });
+    }
+
+    /// Give them a few days to find each other. A missed table is not
+    /// permission to enter a stranger's home or interrupt a busy friend.
+    pub(super) fn birthday_call(&self, i: Id) -> Option<(Id, Id, Minute)> {
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        if a.ill_until > now || now < a.last_chat + 115 || a.meetup.is_some() {
+            return None;
+        }
+        let b = self
+            .s
+            .birthdays
+            .belated
+            .iter()
+            .find(|b| b.friend == i && now / 1440 > b.day)?;
+        let j = b.celebrant;
+        if !self.within_reach(i, j)
+            || !self.available(j)
+            || self.get(j).ill_until > now
+            || a.bonds.get(&j).is_some_and(|bond| bond.rift.is_some())
+        {
+            return None;
+        }
+        let room = self.get(j).room;
+        if self.s.data.rooms[room].private && room != self.s.data.people[i].home {
+            return None;
+        }
+        let walk = if room == a.room {
+            0
+        } else {
+            self.walk_estimate(i, a.room, room)?
+        };
+        (walk <= 30).then_some((j, room, walk))
+    }
+
+    pub(super) fn belated_index(&self, i: Id, j: Id) -> Option<usize> {
+        self.s.birthdays.belated.iter().position(|b| {
+            self.s.clock.now / 1440 > b.day
+                && ((b.friend, b.celebrant) == (i, j) || (b.friend, b.celebrant) == (j, i))
+        })
+    }
+
+    /// Only a conversation accepted in person spends the second chance.
+    pub(super) fn belated_birthday(&mut self, index: usize, talk: u64) {
+        let b = self.s.birthdays.belated.remove(index);
+        let (f, c) = (b.friend, b.celebrant);
+        let (friend, guest) = (self.name(f), self.name(c));
+        let (first, words) = match b.missed {
+            Absence::Guest => (
+                f,
+                [
+                    "I'm sorry I missed your birthday supper.",
+                    "I kept looking up every time the door opened.",
+                    "Oh. I thought with everyone there you wouldn't notice.",
+                    "Of course I noticed.",
+                ],
+            ),
+            Absence::Celebrant => (
+                c,
+                [
+                    "You went to all that trouble and I missed my own birthday.",
+                    "I did have a very good toast ready.",
+                    "Go on, then.",
+                    "To you. I like this island so much better with you on it.",
+                ],
+            ),
+            Absence::Everybody => (
+                f,
+                [
+                    "I asked everyone to supper and even I didn't make it.",
+                    "I felt a bit silly sitting there.",
+                    "Can we start your birthday over?",
+                    "All right. This time you're in charge of inviting just you.",
+                ],
+            ),
+        };
+        let mut lines: Vec<_> = words
+            .into_iter()
+            .enumerate()
+            .map(|(n, text)| Line {
+                who: if n % 2 == 0 {
+                    first
+                } else if first == f {
+                    c
+                } else {
+                    f
+                },
+                text: text.into(),
+            })
+            .collect();
+        let mut detail = format!(
+            "{friend} caught up with {guest} for a belated birthday at {}.",
+            self.s.data.rooms[self.get(f).room].spoken()
+        );
+        match b.missed {
+            Absence::Guest => detail.push_str(&format!(
+                " {guest} said, “{}” {friend} answered, “{}” “{}”",
+                words[1], words[2], words[3]
+            )),
+            Absence::Celebrant => detail.push_str(&format!(
+                " {friend} finally got to give the toast. “{}”",
+                words[3]
+            )),
+            Absence::Everybody => detail.push_str(&format!(
+                " {friend} asked, “{}” {guest} answered, “{}”",
+                words[2], words[3]
+            )),
+        }
+        if let Some(item) = self.keepsake_to_give(f, c)
+            && self.give_keepsake(f, c, talk)
+        {
+            let gift = self.s.data.items[item].name.to_lowercase();
+            lines.push(Line {
+                who: f,
+                text: format!("This {gift} is for you. Happy birthday."),
+            });
+            lines.push(Line {
+                who: c,
+                text: "Wait, let me get a good look at it.".into(),
+            });
+            detail.push_str(&format!(
+                " {friend} gave {guest} {}.",
+                crate::errands::with_article(&gift)
+            ));
+        }
+        if let Some(e) = self.s.event_mut(talk) {
+            e.said = lines;
+        }
+        let venue = self.get(f).room;
+        self.log(
+            f,
+            "birthday",
+            "belated",
+            Some(c),
+            detail,
+            Payload::BirthdayParty {
+                celebrant: c,
+                venue,
+            },
+            vec![b.supper, talk],
         );
     }
 
@@ -766,4 +1010,87 @@ fn and_list<'a>(names: impl Iterator<Item = &'a str>) -> String {
         Some((last, [])) => last.to_string(),
         Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
     }
+}
+
+#[test]
+fn cancelled_supper_survives_a_save_until_the_friends_meet() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let (friend, celebrant) = (0, 1);
+    let venue = sim.s.data.objects[sim.s.data.index.towns[0].primary].room;
+    let root = sim.log(
+        friend,
+        "birthday",
+        "called off",
+        Some(celebrant),
+        "The party was called off.".into(),
+        Payload::BirthdayParty { celebrant, venue },
+        vec![],
+    );
+    sim.s.birthdays.belated.push(Belated {
+        day: 0,
+        friend,
+        celebrant,
+        supper: root,
+        missed: Absence::Celebrant,
+    });
+    assert!(sim.belated_index(friend, celebrant).is_none());
+    let (state, agents) = sim.snapshot();
+    let mut sim = Sim::restore(state, agents).unwrap();
+    let mut stories = stories::Stories::default();
+    stories.observe(sim.s.event(root).unwrap());
+    assert!(stories.told(&sim, None, 10).is_empty());
+    sim.advance(1440);
+    let index = sim.belated_index(celebrant, friend).unwrap();
+    let bond = sim.edit(friend).bonds.entry(celebrant).or_default();
+    bond.owed = 0;
+    bond.rift = None;
+    assert!(
+        sim.whisper_choices(friend)
+            .iter()
+            .any(|choice| choice.peer == celebrant && choice.label.contains("belated birthday"))
+    );
+    let item = sim
+        .s
+        .data
+        .errands
+        .iter()
+        .find_map(|e| e.find_items.first().copied())
+        .unwrap();
+    sim.edit(friend).keepsakes.clear();
+    sim.edit(friend).inventory[item].count = 1;
+    sim.edit(friend).keepsakes.insert(item, root);
+    sim.edit(celebrant).inventory[item].count = 0;
+    let talk = sim.log(
+        celebrant,
+        "social",
+        "accepted",
+        Some(friend),
+        String::new(),
+        Payload::Exchange {
+            intent: "belated birthday".into(),
+            aid: None,
+            trust_delta: [1, 1],
+        },
+        vec![],
+    );
+    sim.belated_birthday(index, talk);
+    assert!(sim.belated_index(friend, celebrant).is_none());
+    let lines = &sim.s.event(talk).unwrap().said;
+    assert_eq!(lines[0].who, celebrant);
+    assert_eq!(lines[3].who, friend);
+    assert_eq!(sim.get(friend).inventory[item].count, 0);
+    assert_eq!(sim.get(celebrant).keepsake_from[&item], friend);
+    let last = sim.s.events.back().unwrap();
+    let gift = sim.get(celebrant).keepsakes[&item];
+    assert_eq!(last.parents, [root, talk, gift]);
+    assert!(
+        !sim.whisper_choices(friend)
+            .iter()
+            .any(|choice| choice.label.contains("belated birthday"))
+    );
+    stories.observe(last);
+    let rows = stories.told(&sim, None, 10);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cited, [root, last.id]);
+    assert!(rows[0].story.contains(&lines[3].text));
 }

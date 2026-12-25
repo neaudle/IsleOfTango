@@ -14,6 +14,12 @@ impl Provider for Company {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+        if !cx.bedtime && (8..21).contains(&cx.hour) && a.hunger < 230 && a.fatigue < 900
+            && let Some((peer, room, walk)) = sim.birthday_call(i)
+        {
+            out.add_walked(Need::Company, Talk, room, 120 + p.community / 2 + p.duty / 4,
+                Some(peer), "a belated birthday", (walk / 4) as i32);
+        }
         // Return close to when the favor happened, using only the debtor's own
         // memory of the time and place. The creditor may be elsewhere.
         if a.hunger < 230

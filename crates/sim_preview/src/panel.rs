@@ -759,6 +759,21 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
     }
+    // A toast belongs to the table, even while both speakers are eating.
+    // Draw it once, through the celebrant, and only while both are there.
+    if let Some(table) = frame.birthday.as_ref()
+        && table.held && table.celebrant == i
+        && let Some(event) = frame.events.iter().rev().find(|e| {
+            e.system == "birthday" && e.kind == "held" && !e.said.is_empty()
+                && (e.time..e.time + 15).contains(&frame.minute)
+                && e.said.iter().all(|line| {
+                    let p = &frame.poses[line.who];
+                    p.room == table.venue && matches!(p.act, Act::Wait | Act::Eat)
+                })
+        })
+    {
+        return Some((event, event.time, event.time + 15));
+    }
     // A thought the observer whispered is muttered aloud for a few minutes.
     if let Some(event) = frame.events.iter().find(|e| {
         e.actor == i

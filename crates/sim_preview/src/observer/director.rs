@@ -208,8 +208,23 @@ impl Episode {
                     .is_some_and(|peer| stint(event.actor, event.room) && stint(peer, event.room));
                 (2, together.then_some(Subject::Resident(event.actor)))
             }
+            Payload::BirthdayParty { celebrant, .. } if event.kind == "belated" => {
+                let together = pose(event.actor).is_some_and(|p| {
+                    p.act == Act::Talk && p.partner == Some(*celebrant) && p.start == event.time
+                });
+                (3, together.then_some(Subject::Resident(*celebrant)))
+            }
             Payload::BirthdayParty { celebrant, venue } if event.kind == "held" => {
-                let supper = stint(event.actor, *venue) && stint(*celebrant, *venue);
+                // Taking a seat changes the stint from waiting to eating.
+                // Keep following the toast across that change.
+                let supper = if event.said.is_empty() {
+                    stint(event.actor, *venue) && stint(*celebrant, *venue)
+                } else {
+                    frame.birthday.as_ref().is_some_and(|t| t.held && t.celebrant == *celebrant)
+                        && event.said.iter().all(|line| pose(line.who).is_some_and(|p| {
+                            p.room == *venue && matches!(p.act, Act::Wait | Act::Eat)
+                        }))
+                };
                 (2, supper.then_some(Subject::Resident(*celebrant)))
             }
             Payload::Visit { venue, .. } if event.kind == "welcomed" => {

@@ -457,7 +457,7 @@ fn stories_for(
                 // Shop talk between two people at work, a question about
                 // the job and a bare thank-you are the hum of the day. What
                 // they lead to (a quarrel, a favor, a friendship) is told.
-                "chat" | "question" | "appreciate" | "disagree" => continue,
+                "chat" | "question" | "appreciate" | "disagree" | "belated birthday" => continue,
                 _ if e.kind == "declined" => continue,
                 action => {
                     let p = e.peer.unwrap_or(e.actor);
@@ -472,7 +472,7 @@ fn stories_for(
             // A courtship is news when it starts and when the two first meet
             // for an evening.
             | ("romance", "mutual interest" | "first evening")
-            | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered")
+            | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered" | "belated")
             | (
                 "visit",
                 "meeting planned" | "welcomed" | "rescheduled" | "invited" | "lapsed",
@@ -762,7 +762,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("social", "quarrel" | "amends" | "care" | "feud")
         | ("romance", "mutual interest" | "first evening")
         | ("family", "birth" | "made plans" | "first game")
-        | ("birthday", "held" | "missed" | "called off")
+        | ("birthday", "held" | "missed" | "called off" | "belated")
         | ("visit", "welcomed")
         | ("power", "outage" | "restored")
         | ("vessel", "fault")

@@ -120,7 +120,16 @@ impl Sim {
             && self.get(i).fatigue < 900
             && self.get(i).hunger < 300
             && (returning || self.get(i).strain < strain);
-        let helping = if peace_offering {
+        let birthday = if !amending && !cold && !stacking && !returning
+            && nudged.is_none_or(|w| w.nudge == crate::whisper::Nudge::Visit)
+        {
+            self.belated_index(i, j)
+        } else {
+            None
+        };
+        let helping = if birthday.is_some() {
+            false
+        } else if peace_offering {
             true
         } else if stacking {
             self.can_offer_stacking(i, j)
@@ -147,13 +156,15 @@ impl Sim {
             let p = &self.s.data.people[i];
             let willing = ((draw(self.s.seed, i, now + 73) % 100) as i32)
                 < (p.duty + p.community) / 2;
-            (!helping && !cold && !amending && nudged.is_none()
+            (!helping && !cold && !amending && nudged.is_none() && birthday.is_none()
                 && (60..=crate::affairs::SHARP_WINDOW).contains(&age)
                 && (willing || trust < -8))
                 .then_some(bond.sharp_remark.as_deref()?).cloned()
         });
         let origin = regret.as_ref().map(|(id, _)| *id).filter(|id| *id != prior);
-        let intent = if amending {
+        let intent = if birthday.is_some() {
+            "belated birthday"
+        } else if amending {
             "make amends"
         } else if cold {
             "keep away"
@@ -277,7 +288,7 @@ impl Sim {
                 };
             // Hearing an apology out takes the sting out of the remark.
             // Both sides give the other credit for making the effort.
-            if regret.is_some() {
+            if regret.is_some() || birthday.is_some() {
                 feeling = feeling.max(1);
             }
             let mut new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
@@ -340,7 +351,9 @@ impl Sim {
         }
         // An ordinary favor is not work on the resident's authored job.
         // Concrete help (e.g. a workshop repair) comes from its own event.
-        let detail = if let Some(offer) = stack_detail {
+        let detail = if birthday.is_some() {
+            "celebrate a belated birthday".to_owned()
+        } else if let Some(offer) = stack_detail {
             format!("{offer} {} accepted.", self.name(j))
         } else if regret.is_some() {
             "apologize about a cutting remark".to_owned()
@@ -407,7 +420,9 @@ impl Sim {
                 bond.cause = event;
                 self.s.stats.changes += 1
             }
-            let memory = if let Some((_, words)) = &regret {
+            let memory = if birthday.is_some() {
+                format!("{} and I had our own little birthday celebration", self.name(y))
+            } else if let Some((_, words)) = &regret {
                 if x == i {
                     format!("I apologized to {} for saying “{words}”", self.name(y))
                 } else {
@@ -463,6 +478,9 @@ impl Sim {
             [reactions[0].2, reactions[1].2],
             rifts,
         );
+        if let Some(index) = birthday {
+            return self.belated_birthday(index, event);
+        }
         self.voice(
             event,
             i,
