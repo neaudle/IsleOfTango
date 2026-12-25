@@ -556,6 +556,60 @@ fn bedside_rug(fit: &mut Fit, beds: &[[f64; 2]]) {
     }
 }
 
+/// Spots against the back wall and the back half of the side walls, the
+/// middle of each wall first, for a piece standing `off` from the wall.
+fn wall_spots(size: Vec2, off: f32, half: f32) -> Vec<(Vec2, Vec2)> {
+    let (x, z) = (size.x / 2., size.y / 2.);
+    let mut spots = Vec::new();
+    let steps = |span: f32| (0..=(span.max(0.) / 0.8) as i32).map(|k| k as f32 * 0.8);
+    for d in steps(x - half - 0.4) {
+        for s in [1., -1.] {
+            spots.push((Vec2::new(s * d, -z + off), Vec2::Y));
+        }
+    }
+    for d in steps(z - half - 0.6) {
+        spots.push((Vec2::new(x - off, -z + half + 0.4 + d), Vec2::NEG_X));
+        spots.push((Vec2::new(-x + off, -z + half + 0.4 + d), Vec2::X));
+    }
+    spots
+}
+
+/// What a home has beyond beds, stove and table when the floor allows it:
+/// a chest of drawers against a wall, and a settle with a rug before it.
+/// Each needs open floor in front, so a small home stays as it was.
+fn sitting_corner(fit: &mut Fit, size: Vec2) {
+    for (item, off, half, reach) in [
+        (Item::Settle, 0.75, 1.75, 2.1),
+        (Item::Dresser, 0.66, 0.9, 1.2),
+    ] {
+        for (at, front) in wall_spots(size, off, half) {
+            let piece = Piece { item, at, front };
+            let foot = piece.footprint();
+            let across = Vec2::new(front.y, -front.x).abs();
+            // The piece itself, a little air either side, and floor to
+            // stand or sit at in front of it.
+            let room = Rect::from_center_size(
+                at + front * reach / 2.,
+                across * (half * 2. + 0.5) + front.abs() * reach,
+            )
+            .union(foot);
+            if !fit.clear(room) {
+                continue;
+            }
+            fit.taken.push(room);
+            fit.pieces.push(piece);
+            if item == Item::Settle {
+                fit.pieces.push(Piece {
+                    item: Item::Rug,
+                    at: at + front * 1.3,
+                    front: Vec2::new(front.y, -front.x),
+                });
+            }
+            break;
+        }
+    }
+}
+
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
     use Item::*;
     let mut pieces = Vec::new();
@@ -595,6 +649,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 ));
             }
             nightstands(&mut fit, beds);
+            sitting_corner(&mut fit, size);
             bedside_rug(&mut fit, beds);
             pieces.extend(fit.pieces);
         }
