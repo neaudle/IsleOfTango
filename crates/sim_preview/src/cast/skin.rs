@@ -563,6 +563,7 @@ pub(crate) fn bend(
         (With<PawJoint>, Without<Limb>, Without<Arm>, Without<Knee>, Without<Elbow>),
     >,
     mut elbows: Query<(&ChildOf, &mut Transform), (With<Elbow>, Without<Knee>)>,
+    folds: Res<super::acting::Folds>,
 ) {
     for (Knee(id, side), parent, paw, mut knee) in &mut knees {
         let Ok(limb) = limbs.get(parent.parent()) else {
@@ -604,7 +605,9 @@ pub(crate) fn bend(
             let fold = if *side > 0. && feed.view.poses[*id].umbrella_open {
                 crate::activity::UMBRELLA_ELBOW
             } else {
-                elbow(pitch(arm.rotation))
+                // A line being acted sets its own fold: a hand to the
+                // heart, a fist on the hip.
+                folds.blend(*id, *side, elbow(pitch(arm.rotation)))
             };
             joint.rotation = Quat::from_rotation_x(fold);
         }

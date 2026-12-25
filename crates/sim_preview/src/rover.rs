@@ -9,18 +9,17 @@ use bevy::prelude::*;
 use bevy_egui::egui;
 
 mod gestures;
-mod arm;
 mod board;
 mod calls;
 mod camera;
 mod chart;
 mod guide;
+mod hand;
 mod keys;
 mod kit;
 mod knock;
 mod plate;
 mod traction;
-use arm::Arm;
 pub use camera::sight;
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
@@ -74,11 +73,13 @@ pub struct Rover {
     stop: usize,
     walls: Vec<scene::Footprint>,
     lift: Option<Lift>,
-    arm: Option<Arm>,
+    hand: hand::Hand,
+    pointer: hand::Pointer,
+    /// A sign to make this frame, for whoever drives without a mouse.
+    cue: Option<gestures::Sign>,
     blocked: bool,
     slipping: bool,
     body: Quat,
-    pull: Option<traction::Pull>,
     spill: Option<Vec3>,
     shift: Vec3,
     drift: Vec3,
@@ -307,11 +308,12 @@ impl Rover {
 
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
-        self.signals_step(feed, keys, dt);
-        self.street(feed, keys, dt);
-        self.plate_street(feed, keys, dt);
+        let sign = self.hand_step(feed, keys, dt).or(self.cue.take());
+        let sign = self.signals_step(feed, sign, dt);
+        self.street(feed, sign, dt);
+        self.plate_street(feed, sign, dt);
         self.gear_step(feed, keys, dt);
-        if keys.just_pressed(KeyM) && self.arm.is_none() && self.pull.is_none() {
+        if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
         }
         if keys.just_pressed(KeyV) {
@@ -319,29 +321,10 @@ impl Rover {
             self.chase_reset();
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
-        let motion = Quat::from_rotation_y(self.yaw)
-            * Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)).normalize_or_zero();
         if self.held(feed) {
             self.speed = 0.;
-        } else if self.pull.is_some() {
-            if keys.just_pressed(KeyF) {
-                self.pull = None;
-            } else {
-                self.pull_step(feed, motion, keys.just_pressed(KeyE), dt);
-            }
-        } else if (self.arm.is_some() || self.lift.is_some())
-            && !self.ready(feed)
-        {
-            self.arm = None;
+        } else if self.lift.is_some() && !self.ready(feed) {
             self.lift = None;
-        } else if let Some(arm) = &mut self.arm {
-            if keys.just_pressed(KeyR) {
-                self.arm = None;
-            } else if arm.step(motion, keys.just_pressed(KeyE), dt) {
-                let unload = arm.unload;
-                self.arm = None;
-                self.finish(feed, unload);
-            }
         } else if let Some(lift) = &mut self.lift {
             lift.elapsed += dt;
             if lift.elapsed >= 1.2 {
@@ -366,47 +349,27 @@ impl Rover {
             if keys.just_pressed(KeyG) && self.can_mend(feed) {
                 self.speed = 0.;
                 let _ = feed.input.try_send(Cmd::RoverMend);
-            } else if keys.just_pressed(KeyF)
-                && self.speed.abs() < 0.5
-                && (self.spill.is_none() || self.pos.distance(at) > REACH)
-            {
-                self.speed = 0.;
-                self.pull =
-                    Some(self.aim(feed, Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * 1.65));
-            } else if (keys.just_pressed(KeyE) || keys.just_pressed(KeyR))
+            } else if keys.just_pressed(KeyE)
                 && self.pos.distance(at) <= REACH
                 && self.speed.abs() < 0.5
+                && self.hand.idle()
                 && self.ready(feed)
             {
+                // The bot's own slow, sure lift, for when the claw is a bother.
                 self.speed = 0.;
-                // A plate is handed over, never set down at someone's feet.
-                if keys.just_pressed(KeyR) && !serving {
-                    let mut arm = Arm::new(self.pos, self.tray(), self.pad_bag(feed), unload);
-                    arm.plate = self.plating(feed);
-                    self.arm = Some(arm);
-                } else {
-                    self.lift = Some(Lift {
-                        unload,
-                        elapsed: 0.,
-                    });
-                }
+                self.lift = Some(Lift {
+                    unload,
+                    elapsed: 0.,
+                });
             }
         }
         self.settle(feed);
-        let ahead = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
-        if self.pull.is_some() {
-            let center = self.pos + Vec3::Y * 0.4;
-            Transform::from_translation(center + Vec3::Y * 5.2 - ahead * 1.25)
-                .looking_at(center, Vec3::Y)
-        } else if self.arm.is_some() {
-            let center = self.pos.with_y(self.tray().y).lerp(self.pad_bag(feed), 0.2);
-            Transform::from_translation(center + Vec3::Y * 4.6 - ahead * 1.25)
-                .looking_at(center - ahead * 0.32, Vec3::Y)
-        } else if !self.cockpit || self.lift.is_some() {
+        if !self.cockpit || self.lift.is_some() {
             self.chase_view(feed, dt)
         } else {
+            let turn = self.body * Quat::from_rotation_y(self.cam.look.x);
             Transform::from_translation(self.pos + self.body * Vec3::new(0., 1.02, -0.36))
-                .looking_to(self.body * Vec3::NEG_Z - Vec3::Y * 0.18, Vec3::Y)
+                .looking_to(turn * Vec3::NEG_Z - Vec3::Y * (0.18 + self.cam.look.y * 0.5), Vec3::Y)
         }
     }
 }
@@ -450,8 +413,7 @@ pub fn drive(
         v.rover.overview = false;
         v.rover.speed = 0.;
         v.rover.lift = None;
-        v.rover.arm = None;
-        v.rover.pull = None;
+        v.rover.let_go(feed);
         *lens = scene::main_projection();
         watch.play_stories(v, feed);
         watch.cinema = v.rover.cinema;
@@ -470,26 +432,6 @@ pub fn drive(
 pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -> Option<egui::Pos2>) {
     let f = &feed.view;
     let s = f.salt_stops[r.stop];
-    if let Some(pull) = &r.pull {
-        egui::TopBottomPanel::bottom("rover_pull").show(ctx, |ui| {
-            ui.colored_label(crate::theme::LAMP, pull.prompt());
-            ui.label("WASD aim claw   F stop   Esc park");
-        });
-        return;
-    }
-    if let Some(arm) = &r.arm {
-        egui::TopBottomPanel::bottom("rover_arm")
-            .frame(
-                egui::Frame::new()
-                    .fill(crate::theme::NIGHT)
-                    .inner_margin(10),
-            )
-            .show(ctx, |ui| {
-                ui.colored_label(crate::theme::LAMP, arm.prompt(r.yaw));
-                ui.label("WASD move claw   E lower   R cancel   Esc park");
-            });
-        return;
-    }
     let frame = egui::Frame::new()
         .fill(crate::theme::NIGHT)
         .inner_margin(10);
@@ -815,15 +757,11 @@ pub fn draw(
     } else {
         r.pad_bag(&feed)
     };
-    let mut grip = local(Vec3::new(0., 0.87, -0.31) + r.signal_offset());
-    if let Some(arm) = &r.arm {
-        grip = arm.grip + Vec3::Y * 0.17;
-        if arm.carrying {
-            sack = arm.grip;
-        }
-    } else if let Some(pull) = &r.pull {
-        grip = pull.grip();
-    } else if let Some(lift) = &r.lift {
+    let mut grip = r.claw();
+    if let Some(at) = r.cargo_shown() {
+        sack = at;
+    }
+    if let Some(lift) = &r.lift {
         let t = (lift.elapsed / 1.2).clamp(0., 1.);
         let x = ((t - 0.2) / 0.6).clamp(0., 1.);
         let progress = if lift.unload { 1. - x } else { x };
@@ -831,7 +769,12 @@ pub fn draw(
             + Vec3::Y * (x * std::f32::consts::PI).sin() * 0.55;
         grip = grip.lerp(sack + Vec3::Y * 0.17, (t.min(1. - t) * 5.).min(1.));
     }
-    let shoulder = local(Vec3::new(0., 0.64, -0.34));
+    // Where the claw is over the ground, and whether shutting or opening
+    // it here would do something.
+    let under = ground(&feed, grip) + Vec3::Y * 0.05;
+    let apt = r.drop_spot(&feed).is_some()
+        || r.cargo_free(&feed).is_some_and(|(at, _)| at.distance(grip) < hand::GRAB);
+    let shoulder = local(hand::SHOULDER);
     let elbow = shoulder.lerp(grip, 0.5) + Vec3::Y * 0.46;
     let mut fish_pin = false;
     let mut kelp_pin = false;
@@ -868,20 +811,12 @@ pub fn draw(
                 local(p)
             }
             Corner(offset) => {
-                if let Some(pull) = &r.pull {
-                    t.scale = Vec3::splat(if pull.safe { 0.18 } else { 0.07 });
-                    ground(&feed, pull.tip + Quat::from_rotation_y(r.yaw) * offset) + Vec3::Y * 0.08
-                } else {
-                    show = r.arm.is_some();
-                    t.scale = Vec3::splat(if r.arm.as_ref().is_some_and(Arm::aligned) {
-                        0.19
-                    } else {
-                        0.11
-                    });
-                    r.arm
-                        .as_ref()
-                        .map_or(r.pos, |arm| arm.goal() + rotation * offset)
-                }
+                show = r.active && r.lift.is_none() && !r.hand.planted();
+                t.scale = Vec3::splat(if apt { 0.16 } else { 0.08 });
+                t.rotation = Quat::from_rotation_y(r.yaw);
+                // The marks close in as the claw comes down to the ground.
+                let spread = 0.35 + ((grip.y - under.y) * 0.5).clamp(0., 0.65);
+                under + Quat::from_rotation_y(r.yaw) * offset * spread
             }
             Dish(height) => {
                 show = serving || r.active && plating && r.plate_ready(&feed);
@@ -922,9 +857,7 @@ pub fn draw(
             Pad | Flag => {
                 show = r.active
                     && !serving
-                    && r.pull.is_none()
-                    && r.spill.is_none()
-                    && !(r.arm.is_some() && matches!(part, Flag));
+                    && r.spill.is_none();
                 pad + if matches!(part, Flag) {
                     Vec3::new(0.38, 0.825, 0.38)
                 } else {
@@ -938,7 +871,7 @@ pub fn draw(
                 if !feed.view.rover_loaded
                     || r.spill.is_some()
                     || r.lift.is_some()
-                    || r.arm.is_some()
+                    || !r.hand.idle()
                 {
                     t.rotation = Quat::from_rotation_y(r.yaw);
                 }
@@ -955,10 +888,12 @@ pub fn draw(
                 grip + rotation
                     * Vec3::X
                     * side
-                    * if r.arm.as_ref().is_some_and(|a| !a.carrying) {
-                        0.31
-                    } else {
+                    * if r.hand.planted() {
+                        0.12
+                    } else if r.hand.shut || r.lift.is_some() {
                         0.215
+                    } else {
+                        0.31
                     }
             }
         };
@@ -1017,32 +952,32 @@ fn drive_route(manual: bool) {
     };
     let transfer = |r: &mut Rover, f: &mut Feed, loaded: bool| {
         if manual {
+            // By hand: the pointer on the load, shut the jaws, carry it
+            // across, open them.
             let parked = r.pos;
-            drive(r, f, Some(KeyR));
-            drive(r, f, Some(KeyR));
-            assert!(r.arm.is_none());
-            drive(r, f, Some(KeyR));
-            for carrying in [false, true] {
-                let arm = r.arm.as_ref().unwrap();
-                assert_eq!(arm.carrying, carrying);
-                let delta = Quat::from_rotation_y(-r.yaw) * (arm.goal() - arm.grip);
-                for (distance, positive, negative) in [(delta.x, KeyD, KeyA), (delta.z, KeyS, KeyW)]
-                {
-                    let key = if distance > 0. { positive } else { negative };
-                    for _ in 0..(distance.abs() / (1.45 * 0.05)).round() as usize {
-                        drive(r, f, Some(key));
-                    }
-                }
-                for _ in 0..24 {
-                    drive(r, f, None);
-                }
-                assert!(r.arm.as_ref().unwrap().prompt(r.yaw).contains("aligned"));
-                drive(r, f, Some(KeyE));
-                for _ in 0..24 {
-                    drive(r, f, None);
-                }
+            for _ in 0..30 {
+                drive(r, f, Some(KeyR));
             }
-            assert!(r.arm.is_none());
+            let (from, _) = r.cargo_free(f).expect("something to grip");
+            let to = if loaded { r.tray() } else { r.target(f) + Vec3::Y * 0.4 };
+            for _ in 0..30 {
+                r.point_at(from, false, false);
+                drive(r, f, None);
+            }
+            r.point_at(from, true, false);
+            drive(r, f, None);
+            assert!(r.hand.carrying());
+            for _ in 0..50 {
+                let to = if loaded { r.tray() } else { to };
+                r.point_at(to, false, false);
+                drive(r, f, None);
+                f.refresh();
+            }
+            assert!(r.drop_spot(f).is_some(), "claw {:?} bot {:?}", r.claw(), r.pos);
+            r.point_at(to, false, true);
+            for _ in 0..24 {
+                drive(r, f, None);
+            }
             assert_eq!(r.pos, parked);
         } else {
             drive(r, f, Some(KeyE));
@@ -1071,16 +1006,20 @@ fn drive_route(manual: bool) {
     let mut pass = Rover::default();
     pass.start(&feed);
     drive(&mut pass, &feed, None);
-    drive(&mut pass, &feed, Some(KeyN));
+    pass.cue = Some(gestures::Sign::Side);
+    drive(&mut pass, &feed, None);
     assert!(pass.caption(&feed).unwrap().1.contains("No worries"));
     pass.frame(&feed, &ButtonInput::default(), 8.);
     assert!(pass.caption(&feed).is_none());
-    drive(&mut rover, &feed, Some(KeyY));
+    assert!(rover.caption(&feed).unwrap().1.contains("dip the arm"));
+    rover.cue = Some(gestures::Sign::Nod);
+    drive(&mut rover, &feed, None);
     assert!(rover.caption(&feed).is_none());
     let mut late = Rover::default();
     late.start(&feed);
     drive(&mut late, &feed, None);
-    drive(&mut late, &feed, Some(KeyY));
+    late.cue = Some(gestures::Sign::Nod);
+    drive(&mut late, &feed, None);
     transfer(&mut rover, &mut feed, true);
     assert_eq!(
         feed.view.salt_stops[rover.stop].available + 1,
@@ -1095,19 +1034,6 @@ fn drive_route(manual: bool) {
         drive(&mut rover, &feed, Some(Tab));
         guide::check_hud(&rover, &feed, "Deliver salt to");
     }
-    // A loaded pull is movement, never a second transfer.
-    let start = rover.pos;
-    drive(&mut rover, &feed, Some(KeyF));
-    drive(&mut rover, &feed, Some(KeyA));
-    drive(&mut rover, &feed, Some(KeyF));
-    assert_eq!(rover.pos, start);
-    drive(&mut rover, &feed, Some(KeyF));
-    drive(&mut rover, &feed, Some(KeyE));
-    for _ in 0..45 {
-        drive(&mut rover, &feed, None);
-    }
-    assert!(rover.pull.is_none() && rover.pos.distance(start) > 0.8);
-    assert!(feed.view.rover_loaded);
     // Hit a wall at speed, recover the very same bag, then finish the run.
     let mut crash = Rover::default();
     crash.start(&feed);
@@ -1185,7 +1111,7 @@ fn drive_route(manual: bool) {
     drive(&mut returning, &feed, None);
     let (familiar, greeting) = returning.caption(&feed).expect("a greeting with stocked shelves");
     assert_eq!(familiar, who);
-    assert!(greeting.contains(if shed { "salt dry" } else { "little fish" }) && !greeting.contains("Y yes"));
+    assert!(greeting.contains(if shed { "salt dry" } else { "little fish" }) && !greeting.contains("dip the arm"));
     returning.frame(&feed, &ButtonInput::default(), 8.);
     assert!(returning.caption(&feed).is_none());
     assert_eq!(rover.caption(&feed).unwrap().0, who);

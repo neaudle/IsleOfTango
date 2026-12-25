@@ -15,6 +15,9 @@ impl Rover {
         if let Some(text) = self.knock_instruction(feed) {
             return text;
         }
+        if let Some(text) = self.hand_instruction(feed) {
+            return text;
+        }
         if plating {
             if self.lift.is_some() {
                 return if f.rover_meal.is_some() { "Offering the plate…" } else { "Lifting the plate…" }.into();
@@ -24,9 +27,9 @@ impl Rover {
             }
             if distance <= REACH && self.speed.abs() < 0.5 {
                 return if f.rover_meal.is_some() {
-                    "E offer the plate"
+                    "E offer the plate   ·   or hold it out to them"
                 } else {
-                    "E lift plate   ·   R use claw"
+                    "E lift plate   ·   or grip it with the claw"
                 }
                 .into();
             }
@@ -50,16 +53,16 @@ impl Rover {
             return if speed >= 0.5 {
                 "Hold Space to stop"
             } else if dropped {
-                "E recover bag   ·   R use claw"
+                "E recover bag   ·   or grip it with the claw"
             } else if f.rover_loaded {
-                "E unload salt   ·   R use claw"
+                "E unload salt   ·   or set it down with the claw"
             } else {
-                "E load salt   ·   R use claw"
+                "E load salt   ·   or grip it with the claw"
             }
             .into();
         }
         if self.slipping {
-            return "Wheels slipping · reverse or F to pull".into();
+            return "Wheels slipping · reverse, or shut the claw on the ground ahead and hold F".into();
         }
         if self.blocked {
             return "Blocked · reverse or turn".into();

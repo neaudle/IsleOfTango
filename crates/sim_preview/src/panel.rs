@@ -913,6 +913,15 @@ struct Delivery {
     start: f64,
     last: f64,
     duration: f64,
+    tone: crate::cast::acting::Tone,
+    to: Option<usize>,
+}
+
+/// Who is saying a line to this resident, and when it was last drawn.
+#[derive(Clone, Copy)]
+struct Heard {
+    from: usize,
+    last: f64,
 }
 
 fn mark_line(ctx: &egui::Context, event: u64, at: usize, line: &sim_core::Line, partner: Option<usize>) {
@@ -929,9 +938,41 @@ fn mark_line(ctx: &egui::Context, event: u64, at: usize, line: &sim_core::Line, 
             cue.line = (event, at);
             cue.start = now;
             cue.duration = (line.text.chars().count() as f64 * 0.065).clamp(0.55, LINE_SECONDS - 0.25);
+            cue.tone = crate::cast::acting::tone(&line.text);
         }
         cue.last = now;
+        cue.to = partner.filter(|&id| id != line.who);
+        if let Some(other) = cue.to {
+            data.insert_temp(egui::Id::new(("heard", other)), Heard { from: line.who, last: now });
+        }
     });
+}
+
+/// The place of `who` in the line on screen: saying it, having said it, or
+/// hearing it from `partner` or from whoever is speaking to them.
+pub(crate) fn line_act(
+    ctx: &egui::Context,
+    who: usize,
+    partner: Option<usize>,
+) -> Option<crate::cast::acting::Cue> {
+    use crate::cast::acting::{Cue, Part};
+    let now = ctx.input(|input| input.time);
+    let live = |id: usize| {
+        ctx.data(|data| data.get_temp::<Delivery>(egui::Id::new(("delivery", id))))
+            .filter(|cue| cue.duration > 0. && (0. ..0.25).contains(&(now - cue.last)))
+    };
+    if let Some(cue) = live(who) {
+        let age = now - cue.start;
+        let part = if age < cue.duration { Part::Speaking } else { Part::Spoke };
+        return Some(Cue { part, tone: cue.tone, age: age as f32, with: cue.to.or(partner) });
+    }
+    let from = ctx
+        .data(|data| data.get_temp::<Heard>(egui::Id::new(("heard", who))))
+        .filter(|heard| (0. ..0.25).contains(&(now - heard.last)))
+        .map(|heard| heard.from)
+        .or(partner)?;
+    let cue = live(from)?;
+    Some(Cue { part: Part::Hearing, tone: cue.tone, age: (now - cue.start) as f32, with: Some(from) })
 }
 
 /// Whether a line of `who` is up on screen, and if so whether they are
@@ -956,8 +997,42 @@ fn delivery_stops_on_a_lingering_line_and_switches_speakers() {
             mark_line(ctx, 7, at, &line, Some(3 - who));
             assert_eq!(line_cue(ctx, 3 - who), None);
             assert_eq!(line_cue(ctx, who), Some(expected));
+            // The body knows more than the mouth: who listens, and to what.
+            use crate::cast::acting::{Part, Tone};
+            let said = line_act(ctx, who, None).unwrap();
+            assert_eq!(said.part == Part::Speaking, expected);
+            assert_eq!((said.tone, said.with), (Tone::Plain, Some(3 - who)));
+            let heard = line_act(ctx, 3 - who, None).unwrap();
+            assert_eq!((heard.part, heard.with), (Part::Hearing, Some(who)));
         });
     }
+}
+
+#[test]
+fn a_line_on_screen_gives_both_bodies_its_feeling() {
+    use crate::cast::acting::{Part, Tone, pose};
+    let ctx = egui::Context::default();
+    let line = sim_core::Line { who: 4, text: "I was out of line, Hana. I'm sorry.".into() };
+    for now in [0., 0.2, 0.4, 0.6, 0.8] {
+        let _ = ctx.run(egui::RawInput { time: Some(now), ..Default::default() }, |ctx| {
+            // Nobody is paired by the simulation: the line itself says who hears it.
+            mark_line(ctx, 9, 0, &line, Some(7));
+        });
+    }
+    let _ = ctx.run(egui::RawInput { time: Some(0.9), ..Default::default() }, |ctx| {
+        let said = line_act(ctx, 4, None).unwrap();
+        assert_eq!((said.part, said.tone, said.with), (Part::Speaking, Tone::Sorry, Some(7)));
+        let heard = line_act(ctx, 7, None).unwrap();
+        assert_eq!((heard.part, heard.tone, heard.with), (Part::Hearing, Tone::Sorry, Some(4)));
+        // The speaker's head is bowed well below the listener's.
+        assert!(pose(said, 4, 0.).nod > pose(heard, 7, 0.).nod + 0.2);
+        assert_eq!(line_act(ctx, 5, None), None);
+    });
+    // Once the words are gone nobody is left holding the pose.
+    let _ = ctx.run(egui::RawInput { time: Some(2.), ..Default::default() }, |ctx| {
+        assert_eq!(line_act(ctx, 4, Some(7)), None);
+        assert_eq!(line_act(ctx, 7, Some(4)), None);
+    });
 }
 
 /// Draw what the pair around `event` is saying. True once a bubble is up.
@@ -992,7 +1067,10 @@ fn speak(
     let Some(rect) = speech_bubble(painter, head, &line.text, 1., placed) else {
         return (false, false);
     };
-    mark_line(ctx, event.id, at, line, frame.poses[line.who].partner);
+    // The words are for the other person in the event even when the
+    // simulation has not paired them, as with someone called to in passing.
+    let other = if line.who == event.actor { event.peer } else { Some(event.actor) };
+    mark_line(ctx, event.id, at, line, frame.poses[line.who].partner.or(other));
     let mut hit = click.is_some_and(|p| rect.contains(p));
     // The line it answers stays up, faded, over the one who said it.
     if at > 0
@@ -2187,6 +2265,16 @@ pub fn panel(
     };
     if v.rover.active {
         crate::rover::hud(ctx, &feed, &v.rover, project);
+        // The mouse works the bot's arm wherever it is over the world.
+        let over = ctx.is_pointer_over_area() || v.menu.is_some();
+        let ray = ctx
+            .pointer_hover_pos()
+            .filter(|_| !over)
+            .and_then(|at| cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok());
+        let (close, open, look, moved) = ctx.input(|i| {
+            (i.pointer.primary_pressed(), i.pointer.secondary_pressed(), i.modifiers.alt, i.pointer.delta())
+        });
+        v.rover.point(ray, close && !over, open && !over, look, Vec2::new(moved.x, moved.y));
         if let Some((who, text)) = v.rover.caption(&feed) {
             // Out of the picture, say where the voice is coming from.
             let at = head(who).filter(|p| ctx.content_rect().shrink(24.).contains(*p));

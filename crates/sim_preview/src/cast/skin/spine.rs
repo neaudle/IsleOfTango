@@ -70,6 +70,7 @@ fn motion(
     act: Act,
     gaze: Quat,
     cue: Option<bool>,
+    acted: Option<crate::cast::acting::Pose>,
 ) -> (Transform, Quat) {
     let breath = phase.sin();
     let mut lift = 0.007 * breath;
@@ -86,6 +87,18 @@ fn motion(
     } else if matches!(act, Act::Sleep | Act::Wake) {
         lift = 0.;
         (Quat::IDENTITY, Quat::IDENTITY)
+    } else if let Some(figure) = acted {
+        // The line has a feeling: chest and head take its shape, and the
+        // eyes stay on whoever it is said to.
+        lift = 0.004 * breath + figure.lift;
+        (
+            Quat::from_rotation_y(figure.twist)
+                * Quat::from_rotation_x(figure.lean + 0.02 * breath)
+                * Quat::from_rotation_z(figure.roll),
+            gaze * Quat::from_rotation_y(figure.turn)
+                * Quat::from_rotation_x(figure.nod)
+                * Quat::from_rotation_z(figure.tilt),
+        )
     } else if act == Act::Talk {
         // With the lines on screen the head follows them: whoever is
         // speaking keeps the chin up and marks the words with small beats,
@@ -143,6 +156,7 @@ pub(crate) fn pose(
     mut contexts: bevy_egui::EguiContexts,
     mut clock: Local<SwayClock>,
     walk: Res<crate::activity::Walking>,
+    stage: Res<crate::cast::acting::Stage>,
     figures: Query<(&Figure, &Spine, &Transform)>,
     mut dragons: Query<(&Figure, &mut crate::cast::dragon::Rig, &Transform)>,
     mut joints: Query<&mut Transform, Without<Figure>>,
@@ -160,6 +174,12 @@ pub(crate) fn pose(
     }
     let partner = |i: usize| {
         let a = &feed.view.poses[i];
+        // Whoever the line on screen is between comes first.
+        if let Some(j) = stage.cue(i).and_then(|cue| cue.with).filter(|&j| j != i)
+            && feed.view.poses.get(j).is_some_and(|b| b.room == a.room)
+        {
+            return Some((*eyes.get(j)?)? - eyes[i]?);
+        }
         let j = a.partner?;
         let b = feed.view.poses.get(j)?;
         if b.partner != Some(i) || b.act != a.act {
@@ -176,12 +196,19 @@ pub(crate) fn pose(
         let step = walk.0[i].then(|| walk.1[i]);
         let phase = now * (1.55 + 0.07 * (i % 5) as f32) + i as f32 * 1.37;
         let cue = ctx.as_deref().and_then(|ctx| crate::cast::mouth::cue(ctx, i, a.partner));
-        let gaze = if a.act == Act::Talk && step.is_none() {
+        // A line can be said by someone the simulation has waiting or
+        // resting; they act it all the same, unless they are asleep.
+        let lined = stage.cue(i).filter(|_| step.is_none() && !matches!(a.act, Act::Sleep | Act::Wake));
+        let talking = step.is_none() && (a.act == Act::Talk || lined.is_some());
+        let gaze = if talking {
             partner(i).map_or(Quat::IDENTITY, |delta| face_partner(root.rotation, delta))
         } else {
             Quat::IDENTITY
         };
-        let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze, cue);
+        let acted = lined
+            .filter(|cue| cue.tone != crate::cast::acting::Tone::Plain)
+            .map(|cue| crate::cast::acting::pose(cue, i, phase));
+        let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze, cue, acted);
         if let Some(kick) = crate::field_game::kick(&feed, i) {
             // Turn the opposite shoulder through the strike while keeping
             // the eyes on the ball and the pelvis over the planted foot.
@@ -209,13 +236,18 @@ pub(crate) fn pose(
             }
         }
         if let Ok([mut chest, mut head]) = joints.get_many_mut([spine.chest, spine.head]) {
-            *chest = trunk;
-            // A talker's head eases between speaking and listening.
-            head.rotation = if a.act == Act::Talk && step.is_none() {
-                head.rotation.slerp(look, 1. - (-10. * time.delta_secs()).exp())
+            // A talker's chest and head ease between speaking, listening
+            // and one feeling and the next.
+            if talking {
+                let turn = chest.rotation.slerp(trunk.rotation, 1. - (-6. * time.delta_secs()).exp());
+                let rise = trunk.translation.y - (spine.waist - trunk.rotation * spine.waist).y;
+                chest.rotation = turn;
+                chest.translation = spine.waist - turn * spine.waist + Vec3::Y * rise;
+                head.rotation = head.rotation.slerp(look, 1. - (-10. * time.delta_secs()).exp());
             } else {
-                look
-            };
+                *chest = trunk;
+                head.rotation = look;
+            }
         }
     }
 }
@@ -247,7 +279,7 @@ mod tests {
         for running in [false, true] {
             for i in 0..1000 {
                 let step = Frame { phase: i as f32 / 1000., hip: 0.82, running };
-                let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, Quat::IDENTITY, None);
+                let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, Quat::IDENTITY, None, None);
                 assert!(trunk.transform_point(waist).distance(waist) < 1e-6);
                 let forward = Quat::from_rotation_x(step.pitch()) * trunk.rotation * head * Vec3::Z;
                 assert!(forward.dot(Vec3::Z) > 0.998);
@@ -263,7 +295,7 @@ mod tests {
         let range = |cue| {
             (0..4000)
                 .map(|i| {
-                    let (trunk, head) = motion(Vec3::Y, i as f32 * 0.01, None, Act::Talk, Quat::IDENTITY, cue);
+                    let (trunk, head) = motion(Vec3::Y, i as f32 * 0.01, None, Act::Talk, Quat::IDENTITY, cue, None);
                     -(trunk.rotation * head * Vec3::Z).y.asin()
                 })
                 .fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)))
@@ -286,7 +318,7 @@ mod tests {
             let delta = bench * Vec3::new(side * 1.1, side * 0.23, 0.);
             let gaze = face_partner(root, delta);
             for cue in [None, Some(true), Some(false)] {
-                let (chest, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, cue);
+                let (chest, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, cue, None);
                 let forward = root * chest.rotation * head * Vec3::Z;
                 assert!(forward.dot(delta.normalize()) > 0.999);
             }
@@ -307,7 +339,7 @@ mod tests {
     fn short_and_tall_partners_look_toward_each_other() {
         for dy in [-0.6, 0.6] {
             let gaze = face_partner(Quat::IDENTITY, Vec3::new(0., dy, 0.75));
-            let (trunk, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, None);
+            let (trunk, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, None, None);
             let forward = trunk.rotation * head * Vec3::Z;
             assert!(forward.y * dy > 0.2);
             assert!(forward.z > 0.9);

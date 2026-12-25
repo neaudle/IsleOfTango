@@ -509,6 +509,8 @@ fn main() {
         .init_resource::<activity::Walking>()
         .init_resource::<cast::skin::Skins>()
         .init_resource::<cast::eyes::Lids>()
+        .init_resource::<cast::acting::Stage>()
+        .init_resource::<cast::acting::Folds>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
@@ -631,7 +633,7 @@ fn main() {
                     services::update,
                 )
                     .chain(),
-                (activity::swing, hand_objects::update)
+                (cast::acting::read, activity::swing, hand_objects::update)
                     .chain()
                     .after(spawn_residents),
                 (activity::carry, props::update_apron).chain(),
@@ -1772,6 +1774,7 @@ fn animate(
     mut walk: ResMut<activity::Walking>,
     mut cursors: Local<Vec<gait::Cursor>>,
     v: Res<View>,
+    stage: Res<cast::acting::Stage>,
     cast: Option<Res<cast::Scales>>,
     #[cfg(target_os = "macos")] mut sounds: Option<ResMut<soundscape::Actions>>,
     time: Res<Time>,
@@ -1894,6 +1897,14 @@ fn animate(
             let dir = wildlife::center(site) - p;
             dir.x.atan2(dir.z)
         } else if let Some(j) = a.partner {
+            let dir = poses[j].0 - p;
+            dir.x.atan2(dir.z)
+        } else if let Some(j) = stage
+            .cue(i)
+            .and_then(|cue| cue.with)
+            .filter(|&j| j != i && feed.view.poses[j].room == a.room && poses[j].0.distance(p) > 0.2)
+        {
+            // A line on screen is said to someone: turn to them, not the camera.
             let dir = poses[j].0 - p;
             dir.x.atan2(dir.z)
         } else {
