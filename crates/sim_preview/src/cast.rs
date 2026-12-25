@@ -9,6 +9,7 @@
 pub(crate) mod dragon;
 pub(crate) mod eyes;
 pub(crate) mod mouth;
+pub(crate) mod muzzle;
 pub(crate) mod net_stitch;
 pub(crate) mod skin;
 pub(crate) mod tail;
@@ -433,6 +434,7 @@ pub(crate) fn spawn(
                         rig.root = pivot;
                         c.commands().entity(rig.joints[2]).with_children(|head| {
                             meshes(head, Vec3::ZERO, Some(rig));
+                            muzzle::spawn(head, id, design.key, piece, prims, &dress.ink);
                         });
                     }
                     Role::Head | Role::Tail => {

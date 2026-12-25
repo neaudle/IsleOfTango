@@ -134,7 +134,7 @@ use bevy::camera::primitives::Aabb;
 use crate::scene::{Base, Figure, Part};
 
 // Two-sided Möller–Trumbore. Cutaways can be viewed from either side.
-fn triangle(ray: Ray3d, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+pub(crate) fn triangle(ray: Ray3d, [a, b, c]: [Vec3; 3]) -> Option<f32> {
     let ab = b - a;
     let ac = c - a;
     let p = ray.direction.cross(ac);
