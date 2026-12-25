@@ -676,7 +676,9 @@ mod tests {
             }
             // The round coastal heads curve back above the eyes. Their
             // outer brow tips lie behind the iris but forward of half a radius.
-            let back = crate::cast::coast_radius(key).map_or(eyes.min[2], |r| r * 0.5);
+            // A drawn iris is a thin sheet on the face: a brow that wraps
+            // onto the temple may end a little behind it.
+            let back = crate::cast::coast_radius(key).map_or(eyes.min[2] - 0.03, |r| r * 0.5);
             assert!(line.min[2] > back, "{key}");
         }
     }

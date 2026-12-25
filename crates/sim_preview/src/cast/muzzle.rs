@@ -268,7 +268,7 @@ fn speech_fits_the_shipped_faces() {
         let model = glb.meshes().nth(head.mesh).unwrap();
         let mut meshes = Assets::default();
         let detail = mouth::lips(key).map(Paint::Hex).unwrap_or(Paint::Slot(Slot::Pale));
-        let parts = [Paint::Slot(Slot::Body), detail].map(|paint| {
+        let parts: [Handle<Mesh>; 2] = [Paint::Slot(Slot::Body), detail].map(|paint| {
             let index = head.paint.iter().position(|p| *p == paint).unwrap();
             let primitive = model.primitives().nth(index).unwrap();
             let reader = primitive.reader(|_| Some(data));
@@ -278,6 +278,10 @@ fn speech_fits_the_shipped_faces() {
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
                 .with_inserted_indices(Indices::U32(indices)))
         });
+        let reach = parts.iter()
+            .flat_map(|part| meshes.get(part).unwrap().attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap())
+            .map(|p| p[2])
+            .fold(0., f32::max);
         let muzzle = Muzzle { key, parts, id: 0 };
         let middle = ACROSS / 2 * (DOWN + 1);
         let mut previous = [f32::NEG_INFINITY; STEPS + 1];
@@ -287,6 +291,9 @@ fn speech_fits_the_shipped_faces() {
                 let shape = fit(&muzzle, &mut meshes, look, step).unwrap();
                 let mesh = meshes.get(&shape).unwrap();
                 let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+                // Lips lie on the face: none may stand out in front of the snout.
+                let far = points.iter().fold([0f32; 3], |m, p| if p[2] > m[2] { *p } else { m });
+                assert!(far[2] < reach + 0.004, "{key} {look:?} {step}: {far:?} past {reach}");
                 if is_human(key) {
                     // Both corners stay on the front of the chin. A ray
                     // hitting the back of the skull would leave a large seam.
