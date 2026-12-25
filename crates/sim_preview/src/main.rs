@@ -516,6 +516,7 @@ fn main() {
                 (
                     cast::dragon::act,
                     activity::cups,
+                    scene::steady_umbrellas,
                     keepsakes::hang,
                     household_goods::show_equipment,
                 )

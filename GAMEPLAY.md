@@ -28,6 +28,8 @@ Labels over the island mean something is out of the ordinary: an empty salt coun
 
 **Weather** never hides what you are watching. From below, cloud is a ceiling that drifts with the wind and sits on the hills. Once the camera rises to the cloud or over it, the cloud thins to a veil on the ground and sea beneath, so the island stays readable from any height; only far ground toward the horizon sinks into it. Rain is drawn under the cloud, not above it. Clouds drift at a calm pace even when time runs fast.
 
+In the rain, watch a resident walking with an umbrella. They tuck one elbow in and keep the canopy upright as they walk.
+
 Watch the hound’s floppy ears. They swing with each stride and lift forward when the other resident speaks.
 
 Watch the dragons up close. They glance around and blink, close their eyes to sleep, and prick their ears before nodding to a speaker. Low spirits pull their ears down and lift the inner ends of their brows. When a line appears on a speech bubble or the shared conversation card, the dragon speaking it moves their jaw.

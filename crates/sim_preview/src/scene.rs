@@ -1921,7 +1921,7 @@ pub fn setup(
         body: meshes.add(Capsule3d::new(0.29, 0.53)),
         visor: meshes.add(sunbeam_visor()),
         marker: meshes.add(Annulus::new(0.49, 0.62)),
-        canopy: meshes.add(Cone::new(0.88, 0.32).mesh().resolution(10)),
+        canopy: meshes.add(umbrella_canopy()),
     });
     commands.insert_resource(crate::cast::Scales::default());
 }
@@ -2116,7 +2116,14 @@ pub fn spawn_residents(
                 .id();
             commands.entity(arm).add_child(grip);
             commands.entity(grip).with_children(|hand| {
-                hand.spawn(umbrella(p.id, 1.55, &cube, &shaft, &canopy, &canopy_cloth));
+                hand.spawn(umbrella(
+                    p.id,
+                    umbrella_height(design),
+                    &cube,
+                    &shaft,
+                    &canopy,
+                    &canopy_cloth,
+                ));
                 hand.spawn(folded_umbrella(p.id, &server));
                 hand.spawn(crate::activity::open_comic(&server, p.id));
             });
@@ -3675,6 +3682,72 @@ fn parka(
     )
 }
 
+// The shaft runs from the fist to the crown. Allow for the bent
+// arm's drop below the shoulder, the slope of the cloth and head bob.
+fn umbrella_height(design: &crate::cast::Design) -> f32 {
+    design.top - design.shoulder()[1] + 0.68
+}
+
+#[derive(Component)]
+pub(crate) struct OpenUmbrella;
+
+/// After animation, cancel wrist roll and pitch around the grip. The
+/// hand still carries the weight up and down with the resident's gait.
+pub fn steady_umbrellas(
+    chain: Query<(&Transform, Option<&ChildOf>, Has<Figure>), Without<OpenUmbrella>>,
+    mut umbrellas: Query<(&ChildOf, &Visibility, &mut Transform), With<OpenUmbrella>>,
+) {
+    for (parent, visible, mut pole) in &mut umbrellas {
+        if *visible != Visibility::Hidden {
+            pole.rotation = crate::activity::level_grip(&chain, parent.parent());
+        }
+    }
+}
+
+/// Eight bowed panels, with the cloth drawn in between rib tips.
+/// Wind the underside separately so it shades from below as well.
+fn umbrella_canopy() -> Mesh {
+    let mut points = Vec::new();
+    let mut indices = Vec::new();
+    for underside in [false, true] {
+        for panel in 0..8 {
+            let rib = |i: i32| {
+                let angle = i as f32 * std::f32::consts::FRAC_PI_4;
+                Vec3::new(angle.sin(), 0., angle.cos())
+            };
+            let start = points.len() as u32;
+            points.push(Vec3::ZERO.to_array());
+            for row in 1..=5 {
+                let r = row as f32 / 5.;
+                for col in 0..=4 {
+                    let t = col as f32 / 4.;
+                    let arch = 4. * t * (1. - t);
+                    let edge = rib(panel).lerp(rib(panel + 1), t);
+                    let drop = r * r * (0.34 - 0.06 * arch);
+                    let p = edge * (0.84 * r) - Vec3::Y * drop;
+                    let i = points.len() as u32;
+                    points.push(p.to_array());
+                    if col > 0 {
+                        let mut triangle = |a, b, c| {
+                            indices.extend(if underside { [a, c, b] } else { [a, b, c] });
+                        };
+                        if row == 1 {
+                            triangle(start, i - 1, i);
+                        } else {
+                            triangle(i - 6, i - 1, i);
+                            triangle(i - 6, i, i - 5);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_indices(Indices::U32(indices))
+        .with_computed_smooth_normals()
+}
+
 fn umbrella(
     id: usize,
     height: f32,
@@ -3685,14 +3758,15 @@ fn umbrella(
 ) -> impl Bundle {
     (
         RainGear(sim_core::Place::Carried(id), sim_core::UMBRELLA),
+        OpenUmbrella,
         Transform::IDENTITY,
         Visibility::Hidden,
         children![
             (
                 Mesh3d(pole.clone()),
                 MeshMaterial3d(metal.clone()),
-                Transform::from_xyz(0., height / 2., 0.)
-                    .with_scale(Vec3::new(0.045, height, 0.045)),
+                Transform::from_xyz(0., height / 2. - 0.04, 0.)
+                    .with_scale(Vec3::new(0.025, height + 0.14, 0.025)),
             ),
             (
                 Mesh3d(canopy.clone()),
@@ -3762,5 +3836,56 @@ pub fn show_rain_gear(
                 .is_some_and(|soil| soil.dirt >= 24),
         });
         visibility.set_if_neq(visibility_for(shown));
+    }
+}
+
+#[test]
+fn umbrella_stays_above_the_grip_through_a_stride() {
+    let mut app = App::new();
+    app.add_systems(Update, steady_umbrellas);
+    let lean = Quat::from_euler(EulerRot::YXZ, 0.6, 0.15, 0.);
+    let root = app.world_mut().spawn((Figure(0), Transform::from_rotation(lean))).id();
+    let arm = app.world_mut().spawn((Transform::IDENTITY, ChildOf(root))).id();
+    let wrist = Quat::from_rotation_x(crate::activity::UMBRELLA_ELBOW);
+    let hand = app.world_mut().spawn((Transform::from_rotation(wrist), ChildOf(arm))).id();
+    let pole = app.world_mut().spawn((
+        OpenUmbrella,
+        Transform::IDENTITY,
+        Visibility::Inherited,
+        ChildOf(hand),
+    )).id();
+    for frame in 0..60 {
+        let t = std::f32::consts::TAU * frame as f32 / 60.;
+        let shoulder = Quat::from_rotation_z(0.18 * t.cos())
+            * Quat::from_rotation_x(crate::activity::UMBRELLA_SHOULDER + 0.2 * t.sin());
+        app.world_mut().get_mut::<Transform>(arm).unwrap().rotation = shoulder;
+        app.update();
+        let tr = app.world().get::<Transform>(pole).unwrap();
+        assert_eq!(tr.translation, Vec3::ZERO);
+        assert!((lean * shoulder * wrist * tr.rotation * Vec3::Y).abs_diff_eq(Vec3::Y, 1e-5));
+    }
+}
+
+#[test]
+fn umbrella_clears_the_ears_of_each_skinned_walker() {
+    use crate::activity::{UMBRELLA_ELBOW, UMBRELLA_SHOULDER};
+    let canopy = umbrella_canopy();
+    let points = canopy.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+    for design in crate::cast::DESIGNS {
+        if !crate::cast::skin::applies(design.key) {
+            continue;
+        }
+        let half = Vec3::from_array(design.hand) * crate::cast::skin::MID;
+        let hand = Vec3::from_array(design.shoulder())
+            + Quat::from_rotation_x(UMBRELLA_SHOULDER)
+                * (half + Quat::from_rotation_x(UMBRELLA_ELBOW) * half);
+        assert!(hand.z > 0.34 && hand.xz().length() < 0.55, "{}", design.key);
+        let crown = hand.y + umbrella_height(design);
+        // Allow for a head turn and the far ear reaching the sloping panel.
+        for &[x, y, z] in points {
+            if (Vec2::new(x, z) + hand.xz()).length() < 0.29 {
+                assert!(crown + y > design.top + 0.05, "{}", design.key);
+            }
+        }
     }
 }

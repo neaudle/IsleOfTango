@@ -632,10 +632,14 @@ pub(crate) fn sunbeam_watch(d: &Content, a: &Pose, id: usize) -> bool {
         })
 }
 
+// Keep the elbow near the ribs and the hand ahead of the muzzle.
+pub const UMBRELLA_SHOULDER: f32 = -0.36;
+pub const UMBRELLA_ELBOW: f32 = -1.34;
+
 /// Shoulder angle for one arm. Negative raises the hand forward.
 pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) -> f32 {
     if side > 0. && a.umbrella_open {
-        return 0.;
+        return UMBRELLA_SHOULDER;
     }
     if side > 0.
         && let Some(grip) = grip_pose(d, a, walking)
@@ -902,19 +906,27 @@ pub fn cups(
                 }
             });
         }
-        let mut joint = parent.parent();
-        let mut wrist = Quat::IDENTITY;
-        while let Ok((local, parent, figure)) = parents.get(joint) {
-            if figure {
-                let yaw = local.rotation.to_euler(EulerRot::YXZ).0;
-                tr.rotation = (local.rotation * wrist).inverse() * Quat::from_rotation_y(yaw);
-                break;
-            }
-            wrist = local.rotation * wrist;
-            let Some(parent) = parent else { break };
-            joint = parent.parent();
-        }
+        tr.rotation = level_grip(&parents, parent.parent());
     }
+}
+
+/// Keep a held object upright through the figure's forward lean as well
+/// as the wrist rotation. Only the resident's heading is inherited.
+pub(crate) fn level_grip<T: Component>(
+    parents: &Query<(&Transform, Option<&ChildOf>, Has<crate::scene::Figure>), Without<T>>,
+    mut joint: Entity,
+) -> Quat {
+    let mut wrist = Quat::IDENTITY;
+    while let Ok((local, parent, figure)) = parents.get(joint) {
+        if figure {
+            let yaw = local.rotation.to_euler(EulerRot::YXZ).0;
+            return (local.rotation * wrist).inverse() * Quat::from_rotation_y(yaw);
+        }
+        wrist = local.rotation * wrist;
+        let Some(parent) = parent else { break };
+        joint = parent.parent();
+    }
+    Quat::IDENTITY
 }
 
 /// How fast an arm follows a change of speaker, per second.
@@ -990,7 +1002,9 @@ pub fn swing(
         let chore = a.chore.map(|k| d.chores[k].kind.as_str());
         let mut eased = false;
         let mut turn = 0.;
-        let angle = if relay {
+        let angle = if *side > 0. && a.umbrella_open {
+            UMBRELLA_SHOULDER
+        } else if relay {
             if w {
                 0.0
             } else if matches!(a.act, Act::Work | Act::Assist) || held(d, a).is_some() {

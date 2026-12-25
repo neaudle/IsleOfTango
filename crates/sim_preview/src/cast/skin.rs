@@ -406,7 +406,7 @@ pub(crate) fn bend(
     feed: Res<crate::Feed>,
     walking: Res<Walking>,
     limbs: Query<&Transform, (With<Limb>, Without<Knee>, Without<Elbow>)>,
-    arms: Query<&Transform, (With<Arm>, Without<Knee>, Without<Elbow>)>,
+    arms: Query<(&Arm, &Transform), (With<Arm>, Without<Knee>, Without<Elbow>)>,
     scales: Option<Res<super::Scales>>,
     mut knees: Query<(&Knee, &ChildOf, Option<&Paw>, &mut Transform), Without<Elbow>>,
     mut feet: Query<
@@ -451,8 +451,13 @@ pub(crate) fn bend(
         knee.rotation = Quat::from_rotation_x(bend);
     }
     for (parent, mut joint) in &mut elbows {
-        if let Ok(arm) = arms.get(parent.parent()) {
-            joint.rotation = Quat::from_rotation_x(elbow(pitch(arm.rotation)));
+        if let Ok((Arm(id, side), arm)) = arms.get(parent.parent()) {
+            let fold = if *side > 0. && feed.view.poses[*id].umbrella_open {
+                crate::activity::UMBRELLA_ELBOW
+            } else {
+                elbow(pitch(arm.rotation))
+            };
+            joint.rotation = Quat::from_rotation_x(fold);
         }
     }
 }

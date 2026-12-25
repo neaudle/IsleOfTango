@@ -29,6 +29,7 @@ pub(crate) struct Rig {
     fatigue: f32,
     reach: f32,
     gesture: f32,
+    rest_arm: [Quat; 2],
     swept: bool,
     joints: Vec<(Entity, Joint, Option<Transform>)>,
 }
@@ -186,6 +187,11 @@ pub(super) fn spawn(
                     if let Some(part) = name.and_then(|n| Joint::named(n.as_str()))
                         && let Ok(mut rig) = rigs.get_mut(root)
                     {
+                        if let Some(index) = part.arm_index()
+                            && let Ok((local, _)) = joints.get(entity)
+                        {
+                            rig.rest_arm[index] = local.rotation;
+                        }
                         rig.joints.push((entity, part, None));
                         if matches!(part, Joint::Jaw) {
                             let inside = commands.spawn((
@@ -275,6 +281,14 @@ enum Joint {
 }
 
 impl Joint {
+    fn arm_index(self) -> Option<usize> {
+        match self {
+            Self::UpperArm => Some(0),
+            Self::Forearm => Some(1),
+            _ => None,
+        }
+    }
+
     fn named(name: &str) -> Option<Self> {
         Some(match name {
             "upper_arm.R" => Self::UpperArm,
@@ -679,7 +693,10 @@ pub(crate) fn act(
         // Follow the same handoff as the face. Ease back to the clip
         // between lines, but give a newly occupied hand up immediately.
         rig.gesture = rig.gesture_weight(time.delta_secs(), speaking, free);
-        let reach = if held == Some(Kind::Cup) && !moving {
+        // The bind pose already bends the dragon's elbow forward.
+        let reach = if pose.umbrella_open {
+            Reach { shoulder: -0.4, elbow: -0.78, across: 0.26 }
+        } else if held == Some(Kind::Cup) && !moving {
             let (reach, sip) = Reach::drink(t, rig.sit, rig.swept);
             let dip = 0.16;
             expression.nod += (dip - expression.nod) * sip;
@@ -696,9 +713,16 @@ pub(crate) fn act(
         let upper = rig.joints.iter().find(|(_, part, _)| matches!(part, Joint::UpperArm))
             .and_then(|(e, _, _)| bones.get(*e).ok()).map(|tr| tr.rotation);
 
+        // Keep the carrying arm out of the walk cycle, but preserve the
+        // sampled transforms for restore() when the umbrella folds.
+        let rest = rig.rest_arm;
+        let upper = if pose.umbrella_open { Some(rest[0]) } else { upper };
         for (entity, part, saved) in &mut rig.joints {
             if let Ok(mut tr) = bones.get_mut(*entity) {
                 *saved = Some(*tr);
+                if pose.umbrella_open && let Some(index) = part.arm_index() {
+                    tr.rotation = rest[index];
+                }
                 expression.apply(*part, &mut tr);
                 if let Some(rotation) = upper {
                     reach.apply(*part, rotation, &mut tr);
