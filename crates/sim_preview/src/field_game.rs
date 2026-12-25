@@ -56,6 +56,8 @@ const SET: f32 = 0.82;
 const PUSH_OFF: f32 = 0.09;
 const STRIKE: f32 = 0.55;
 const RESTART: f32 = 0.2;
+const CLEAR: f32 = 0.39;
+const SWING: f32 = 0.15;
 const STRIKER_RESTART: f32 = 0.37;
 
 fn interval(u: f32, start: f32, end: f32) -> f32 {
@@ -77,11 +79,28 @@ fn kick_side(p: u8) -> f32 {
 fn contact_point(p: u8, shot: bool) -> Vec3 {
     let root = if shot { on_pitch(p, 9., 3.) } else { formation(p, usize::from(p % 2)) };
     let forward = aim(p, shot);
+    boot_point(p, root, forward)
+}
+
+fn boot_point(p: u8, root: Vec3, forward: Vec3) -> Vec3 {
     root + forward * 0.74 + Vec3::Y.cross(forward) * (0.10 * kick_side(p))
 }
 
 fn kickoff(possession: u8) -> Vec3 {
     contact_point(possession, false)
+}
+
+// After conceding, step across the mouth of the goal to meet the rebound.
+fn missed_save(p: u8) -> Vec3 {
+    on_pitch(p, 13.5, 0.6)
+}
+
+fn clearance_stance(p: u8) -> Vec3 {
+    on_pitch(p, 13.5, -1.45)
+}
+
+fn upfield(p: u8) -> Vec3 {
+    (kickoff(p + 1) - clearance_stance(p)).normalize()
 }
 
 fn receiver(p: u8) -> Vec3 {
@@ -198,7 +217,10 @@ fn ball(game: FieldGame, u: f32) -> Vec3 {
 fn trajectory(game: FieldGame, u: f32, reach: Reach) -> Vec3 {
     let p = game.possession;
     let receive = first_touch(p);
-    let net = on_pitch(p, HALF_LENGTH + 0.8, -2.);
+    // At turf level the centre must be one radius off the sloping mesh.
+    let slope = (GOAL_DEPTH - GOAL_SHELF) / GOAL_HEIGHT;
+    let depth = GOAL_DEPTH - BALL * (slope + slope.hypot(1.));
+    let net = on_pitch(p, HALF_LENGTH + depth, -2.);
     match game.phase {
         FieldPhase::Gathering => kickoff(p),
         FieldPhase::Practice => practice_point(0, u) + Vec3::X * 1.25,
@@ -214,15 +236,24 @@ fn trajectory(game: FieldGame, u: f32, reach: Reach) -> Vec3 {
             let t = interval(u, STRIKE, if goal { 1. } else { CATCH });
             let target = if goal { net } else { reach.caught(game, u.max(CATCH)) };
             let bend = if goal { on_pitch(p, 0., -4.) } else { Vec3::ZERO };
-            let s = struck(t);
+            // Keep enough speed to rebound off the net at the end of the arc.
+            let s = if goal { 0.4 * struck(t) + 0.6 * t } else { struck(t) };
             // A saved shot is driven low; a goal curls in under the bar.
             let rise = if goal { 4.4 } else { 1.6 };
             touch.lerp(target, s) + bend * (s * (1. - s)) + Vec3::Y * (rise * t * (1. - t))
         }
         FieldPhase::Restart { goal } => {
-            // Thrown or booted back upfield to the centre, where it bounces and settles.
-            let t = interval(u, RESTART, 0.84);
-            let from = if goal { net } else { reach.caught(game, u.min(RESTART)) };
+            let (from, t) = if goal {
+                let drop = boot_point(p, clearance_stance(p), upfield(p));
+                if u < CLEAR {
+                    // A low bounce out of the net, dying at the keeper's boot.
+                    let t = interval(u, 0., CLEAR * 0.5);
+                    return net.lerp(drop, struck(t)) + Vec3::Y * hop(t, 0.36);
+                }
+                (drop, interval(u, CLEAR, 0.94))
+            } else {
+                (reach.caught(game, u.min(RESTART)), interval(u, RESTART, 0.84))
+            };
             from.lerp(kickoff(p + 1), struck(t)).with_y(from.y * (1. - t).powi(3)) + Vec3::Y * hop(t, 2.8)
         }
         FieldPhase::Finished { goal } => if goal { net } else { reach.caught(game, u) },
@@ -271,9 +302,10 @@ impl Kick {
         let (contact, power) = match game.phase {
             FieldPhase::Pass if slot == game.attack() => (PASS, 0.68),
             FieldPhase::Shot { .. } if slot == game.attack() + 2 => (STRIKE, 1.),
+            FieldPhase::Restart { goal: true } if slot == 1 - game.attack() => (CLEAR, 0.8),
             _ => return None,
         };
-        let t = (u - contact) / 0.15;
+        let t = (u - contact) / SWING;
         if t.abs() >= 1. {
             return None;
         }
@@ -362,7 +394,7 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
     let finish = |goal| match role {
         0 => at(3., -4.),
         1 if !goal => keeper_feet(p),
-        1 => at(12.7, 0.6),
+        1 => missed_save(p),
         2 => at(9., 3.),
         _ => at(8.1, 0.9),
     };
@@ -382,6 +414,14 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
             _ => run(receive, finish(goal), 0., 0.8),
         },
         FieldPhase::Restart { goal } => {
+            if goal && role == 1 {
+                let plant = clearance_stance(p);
+                return if u < CLEAR {
+                    run(finish(goal), plant, 0., CLEAR - SWING)
+                } else {
+                    run(plant, formation(p + 1, slot), CLEAR + SWING, 1.)
+                };
+            }
             // Let the marker clear the striker's path before they change ends.
             let begin = match role {
                 2 => STRIKER_RESTART,
@@ -417,6 +457,11 @@ fn facing(game: FieldGame, slot: usize, u: f32, point: Vec3, walking: bool) -> V
     match (game.phase, slot ^ game.attack()) {
         (FieldPhase::Shot { goal: false }, 1) => {
             look.lerp(save_direction(game.possession, game.phase, u), ease(u, STRIKE, CATCH))
+        }
+        (FieldPhase::Restart { goal: true }, 1) if u < CLEAR + SWING => {
+            let p = game.possession;
+            let approach = (clearance_stance(p) - missed_save(p)).normalize();
+            approach.lerp(upfield(p), ease(u, 0.08, CLEAR - SWING))
         }
         (FieldPhase::Restart { goal: false }, 1) if u <= 0.36 => {
             save_direction(game.possession, game.phase, u).lerp(look, ease(u, RESTART, 0.36))
@@ -814,6 +859,9 @@ fn football_from_first_arrival_to_final_shot() {
                 check_first_touch(game);
                 if matches!(game.phase, FieldPhase::Shot { .. }) {
                     check_save(game);
+                    if game.possession < 3 {
+                        check_clearance(game);
+                    }
                 }
             }
             let frames = (game.deadline - minute) * 60;
@@ -896,13 +944,42 @@ fn check_first_touch(game: FieldGame) {
 }
 
 #[cfg(test)]
+fn check_clearance(mut game: FieldGame) {
+    game.phase = FieldPhase::Shot { goal: true };
+    let impact = ball(game, 1.);
+    let slope = (GOAL_DEPTH - GOAL_SHELF) / GOAL_HEIGHT;
+    for frame in 0..=100 {
+        let point = ball(game, STRIKE + (1. - STRIKE) * frame as f32 / 100.);
+        let gap = (HALF_LENGTH + GOAL_DEPTH - point.x.abs() - slope * (point.y + BALL))
+            / slope.hypot(1.);
+        assert!(gap >= BALL - 1e-5);
+        if frame == 100 {
+            assert!((gap - BALL).abs() < 1e-5);
+        }
+    }
+    game.phase = FieldPhase::Restart { goal: true };
+    assert!(impact.distance(ball(game, 0.)) < 1e-5);
+    let keeper = 1 - game.attack();
+    for frame in 0..=390 {
+        let u = frame as f32 / 1000.;
+        let root = position(game, keeper, u).0;
+        assert!(root.distance(ball(game, u).with_y(0.)) > 0.55);
+    }
+    check_kick(game);
+    assert!(ball(game, 1.).distance(kickoff(game.possession + 1)) < 1e-5);
+}
+
+#[cfg(test)]
 fn check_kick(game: FieldGame) {
-    let shot = matches!(game.phase, FieldPhase::Shot { .. });
-    let slot = game.attack() + if shot { 2 } else { 0 };
-    let contact = if shot { STRIKE } else { PASS };
-    let forward = aim(game.possession, shot);
-    let right = Vec3::Y.cross(forward);
+    let (slot, contact) = match game.phase {
+        FieldPhase::Pass => (game.attack(), PASS),
+        FieldPhase::Shot { .. } => (game.attack() + 2, STRIKE),
+        FieldPhase::Restart { goal: true } => (1 - game.attack(), CLEAR),
+        _ => unreachable!(),
+    };
     let plant = position(game, slot, contact).0;
+    let forward = facing(game, slot, contact, plant, false).normalize();
+    let right = Vec3::Y.cross(forward);
     for frame in -149..150 {
         let u = contact + frame as f32 / 1000.;
         let k = Kick::sample(game, slot, u).unwrap();
