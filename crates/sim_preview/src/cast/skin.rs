@@ -71,7 +71,17 @@ pub(crate) struct Elbow;
 pub(crate) fn applies(design: &str) -> bool {
     matches!(
         design,
-        "human" | "wolf" | "fox" | "lynx" | "bear" | "otter" | "seal"
+        "human"
+            | "wolf"
+            | "wolf-b"
+            | "wolf-c"
+            | "fox"
+            | "fox-b"
+            | "lynx"
+            | "lynx-b"
+            | "lynx-c"
+            | "otter"
+            | "seal"
     )
 }
 

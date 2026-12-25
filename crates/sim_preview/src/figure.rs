@@ -5,7 +5,6 @@ pub(crate) enum FigureKind {
     Wolf,
     Fox,
     Seal,
-    Bear,
     Lynx,
     Dragon,
     Machine,
@@ -19,7 +18,6 @@ pub(crate) fn figure_kind(body_key: &str) -> FigureKind {
         "engineered-wolf" => FigureKind::Wolf,
         "engineered-fox" => FigureKind::Fox,
         "engineered-seal" => FigureKind::Seal,
-        "engineered-bear" => FigureKind::Bear,
         "engineered-lynx" => FigureKind::Lynx,
         "engineered-dragon" => FigureKind::Dragon,
         "icon" => FigureKind::Machine,
@@ -122,7 +120,6 @@ pub(crate) fn palette(kind: FigureKind) -> (&'static [u32], u32) {
         Wolf => (&[0x535556, 0x89877f], 0xcdc5b5),
         Fox => (&[0xb65d32], 0xe9d7b7),
         Seal => (&[0x464d50, 0x80898a], 0xbbc1bd),
-        Bear => (&[0x493329, 0x75503a], 0xaf8863),
         Lynx => (&[0xab8059], 0xd6be99),
         Dragon => (&[0x426d66, 0x80616e], 0xe1cbaa),
         Machine => (&[], 0),
@@ -144,7 +141,6 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         Wolf => ([290, 280, 300, 480], [115, 170, 105]),
         Fox => ([320, 280, 270, 360], [78, 140, 72]),
         Seal => ([310, 280, 300, 530], [148, 230, 50]),
-        Bear => ([390, 340, 360, 640], [178, 210, 145]),
         Lynx => ([340, 280, 290, 430], [145, 180, 105]),
         Dragon => ([315, 280, 295, 420], [115, 175, 90]),
         Beast => ([300, 280, 280, 440], [110, 160, 90]),
@@ -185,7 +181,6 @@ pub(crate) fn model(kind: FigureKind) -> Model {
     let waist = match kind {
         Seal => 560,
         Wolf => 340,
-        Bear => 610,
         _ => chest - 30,
     };
     add(
@@ -243,7 +238,6 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         Wolf => (160, [86, 53, 45]),
         Fox => (110, [44, 40, 38]),
         Seal => (60, [65, 30, 30]),
-        Bear => (100, [104, 55, 48]),
         Lynx => (50, [54, 38, 32]),
         _ => (80, [58, 40, 36]),
     };
@@ -262,18 +256,17 @@ pub(crate) fn model(kind: FigureKind) -> Model {
         );
     }
     for s in [-1, 1] {
-        let x = if kind == Bear { 65 } else { w / 4 };
+        let x = w / 4;
         add(
             Eye,
             Oval,
             Ink,
-            [s * x, y + 22, z * if kind == Bear { 91 } else { 84 } / 100],
+            [s * x, y + 22, z * 84 / 100],
             [30, 36, 32],
             flat,
         );
         match kind {
             Otter => add(Ear, Oval, Body, [s * 145, y + 24, -48], [60, 60, 46], flat),
-            Bear => add(Ear, Oval, Body, [s * 143, y + 119, 0], [100, 100, 55], flat),
             Wolf => add(
                 Ear,
                 Point,
@@ -355,7 +348,7 @@ pub(crate) fn model(kind: FigureKind) -> Model {
             [168, 150, 124],
             [std::f32::consts::FRAC_PI_2, 0., 0.],
         ),
-        Bear | Beast => add(
+        Beast => add(
             Muzzle,
             Oval,
             Pale,
@@ -426,7 +419,6 @@ pub(crate) fn model(kind: FigureKind) -> Model {
                 [0.46, -1.12, 0.],
             );
         }
-        Bear => add(Tail, Oval, Body, [0, 925, -244], [100, 100, 110], flat),
         Lynx => add(
             Tail,
             Oval,
