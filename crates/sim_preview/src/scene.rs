@@ -25,13 +25,31 @@ pub fn show_activity(
     mut materials: ResMut<Assets<StandardMaterial>>,
     walking: Res<activity::Walking>,
     dragons: Query<(), With<cast::dragon::Rig>>,
-    mut bases: Query<(&Base, &ChildOf, &mut Transform, &mut MeshMaterial3d<StandardMaterial>)>,
+    figures: Query<&GlobalTransform, With<Figure>>,
+    mut bases: Query<(
+        &Base,
+        &ChildOf,
+        &mut Transform,
+        &mut MeshMaterial3d<StandardMaterial>,
+        &mut Visibility,
+    )>,
     mut inks: Local<HashMap<u32, Handle<StandardMaterial>>>,
 ) {
-    for (Base(i), parent, mut marker, mut m) in &mut bases {
+    for (Base(i), parent, mut marker, mut m, mut seen) in &mut bases {
         let Some(p) = feed.view.poses.get(*i) else {
             continue;
         };
+        // A ring belongs on the floor under someone standing or seated. On a
+        // figure laid down (asleep in bed, floating in a pool) it would stand
+        // on edge at their feet, so it is not drawn.
+        let upright = figures
+            .get(parent.parent())
+            .map_or(true, |at| ring_lies_flat(at.up().y));
+        seen.set_if_neq(if upright {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         // Undo the runner's lean and vertical bounce in figure space.
         // Dragons take their stride from a separate animation clip.
         let mut at = activity_marker_transform();
@@ -62,6 +80,23 @@ pub fn show_activity(
         if m.0 != h {
             m.0 = h;
         }
+    }
+}
+/// Whether a figure whose own up axis has this world height is upright enough
+/// for the ring at its feet to lie on the floor (within about 35 degrees).
+fn ring_lies_flat(up_y: f32) -> bool {
+    up_y > 0.82
+}
+#[cfg(test)]
+mod ring_tests {
+    #[test]
+    fn a_ring_is_drawn_under_the_upright_and_not_beside_a_sleeper() {
+        assert!(super::ring_lies_flat(1.));
+        // A runner leans well forward and keeps the ring.
+        assert!(super::ring_lies_flat(25f32.to_radians().cos()));
+        // Lying on a bed, on either side or on the back.
+        assert!(!super::ring_lies_flat(0.));
+        assert!(!super::ring_lies_flat(70f32.to_radians().cos()));
     }
 }
 /// The planar mesh faces up and sits a little off the floor to avoid flicker.
