@@ -9,7 +9,6 @@ mod cast_data;
 mod cc0;
 mod chronicle;
 mod clouds;
-mod construction;
 mod cooking;
 mod dice;
 mod crossings;
@@ -531,7 +530,6 @@ fn main() {
             (
                 (
                     setup,
-                    construction::build,
                     interior::build,
                     storage_scenes::build,
                     boat::build,
@@ -640,7 +638,6 @@ fn main() {
             Update,
             (
                 feedback::capture.after(capture),
-                construction::show.after(control),
                 scene::overhead_shadows.after(control),
                 (table_game::show, field_game::show).after(control),
             ),
@@ -1614,9 +1611,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     };
     if let Some((point, h, walking)) = bed {
         return (world(point), Some(h), walking);
-    }
-    if let Some(at) = construction::visitor(feed, i) {
-        return (at, None, false);
     }
     // Everyone else in the room stands at the spot they hold in the Preview's
     // occupancy table (`occupancy.rs`): one owner per spot, kept until they

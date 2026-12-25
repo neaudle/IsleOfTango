@@ -76,50 +76,12 @@ impl Sim {
             return Err("invalid grow beds or assignments".into());
         }
         s.transport.validate(agents.len())?;
-        if s.yard_shelter_demand
-            .is_some_and(|(i, day)| i >= agents.len() || day > s.clock.now / 1440)
-        {
-            return Err("invalid yard shelter demand".into());
-        }
-        if s.construction
-            .as_ref()
-            .is_some_and(|project| !project.valid(d, &agents, s.clock.now))
-        {
-            return Err("invalid construction project".into());
-        }
         s.validate_freight(&agents)?;
         s.validate_parcels(&agents)?;
         s.birthdays.validate(&s.data, s.clock.now)?;
         s.validate_families(&agents)?;
         s.validate_visits(&agents)?;
         s.validate_inn(agents.len())?;
-        for (&owner, call) in &s.boat_assists {
-            let valid_boat = s.things.iter().any(|boat| {
-                boat.serial == call.boat
-                    && boat.user == Some(owner)
-                    && boat.place == Place::Room(call.water)
-                    && s.data.thing_kinds.get(boat.kind).is_some_and(|kind| {
-                        kind.class == "vessel" && call.fault < kind.faults.len()
-                    })
-                    && (call.repaired || boat.defects.contains(&(call.fault, call.stopped)))
-            });
-            if !agents
-                .get(owner)
-                .is_some_and(|a| a.boat == Some(call.boat) && a.room == call.water)
-                || !s
-                    .data
-                    .rooms
-                    .get(call.water)
-                    .is_some_and(|r| matches!(r.portal, Portal::Sea))
-                || call.stopped > s.clock.now
-                || !valid_boat
-                || call.responder.is_some_and(|(helper, craft)| {
-                    helper == owner || craft == call.boat || helper >= agents.len()
-                })
-            {
-                return Err(format!("invalid offshore assistance for resident {owner}"));
-            }
-        }
 
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         let mut bedrolls = BTreeSet::new();
@@ -340,7 +302,6 @@ impl Sim {
             table_venue: s.data.rooms.iter().position(|r| {
                 r.key == table_game::VENUE && !r.private && r.rule() == Entry::Public
             }),
-            trade_sites: second_trade::TradeSite::all(&s.data),
             s,
             agents,
             present,

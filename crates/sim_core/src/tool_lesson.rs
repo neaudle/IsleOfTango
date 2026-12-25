@@ -78,7 +78,6 @@ impl Sim {
             a.act == Act::Work
                 && a.target == room
                 && a.end >= until
-                && self.second_shift_host(teacher) != Some(room)
         })
     }
 
@@ -96,7 +95,6 @@ impl Sim {
         a.tool_lesson.practiced.is_none()
             && self.s.data.people[pupil].machine.is_none()
             && !self.has_specialty(pupil, specialty)
-            && self.second_shift_host(pupil) != Some(room)
             && (a.tool_lesson.blank
                 || self.s.resources[resource].stored
                     >= SAMPLE_KG + self.s.data.resources[resource].daily_use)
@@ -116,7 +114,6 @@ impl Sim {
             || lesson.practiced.is_some()
             || self.has_specialty(pupil, specialty)
             || self.s.data.people[pupil].machine.is_some()
-            || self.second_shift_host(pupil) == Some(room)
         {
             return None;
         }

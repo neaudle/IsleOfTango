@@ -339,7 +339,7 @@ impl Sim {
         let work = Step {
             need: Need::Purpose,
             act: Work,
-            to: self.workplace(i),
+            to: p.job,
         };
         let home = Step {
             need: Need::Ease,
@@ -450,14 +450,7 @@ impl Sim {
         } else {
             -30
         };
-        // An open second-trade shift is a batch ready to make, as at a
-        // resident's own bench.
-        let work = shift
-            + if self.second_shift_open(i).is_some() {
-                45
-            } else {
-                self.work_supply_adjustment_for(i, p.job)
-            };
+        let work = shift + self.work_supply_adjustment_for(i, p.job);
         Ctx {
             i,
             a,
@@ -535,9 +528,6 @@ impl Sim {
             && (plan.act != MendBoat || self.harbor_repair_offer(i).is_some())
         {
             return standing("queued", plan);
-        }
-        if let Some(plan) = self.construction_plan(i) {
-            return standing(crate::construction::BUILD, plan);
         }
         if let Some(plan) = self.checkout_plan(i) {
             return standing(crate::tool_checkout::CHECKOUT, plan);

@@ -317,7 +317,7 @@ impl Event {
             | Payload::Fault { thing, .. }
             | Payload::Mend { thing, .. }
             | Payload::RepairAsk { thing, .. } => Some(*thing),
-            Payload::BoatAssist { boat, .. } | Payload::HarborAccount { boat, .. } => Some(*boat),
+            Payload::HarborAccount { boat, .. } => Some(*boat),
             Payload::LostFound { thing, moment, .. }
                 if matches!(
                     moment,

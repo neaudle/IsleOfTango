@@ -194,13 +194,7 @@ mod tests {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         let room = |key: &str| sim.state().data.rooms.iter().position(|r| r.key == key).unwrap();
         let greenhouse = room("reach-greenhouse");
-        let yard = room("reach-hall-yard");
-        let mut frame = crate::bridge::Frame::read_cached(&sim, 0, &mut Default::default());
-        frame.construction = Some(sim_core::ConstructionView {
-            room: yard, requester: Some(0), crew: [1, 2], lead: 1, worker: None,
-            stage: sim_core::BuildStage::Stage, staged_kg: [0, 0], unloading: None,
-            missing_kg: [8, 0],
-        });
+        let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut Default::default());
         let mut feed = Feed::from_sim(42, sim, 0);
         feed.view = std::sync::Arc::new(frame);
         let mut dock = Dock::default();
@@ -227,9 +221,6 @@ mod tests {
         }
         let supplies = draw(greenhouse, vec![]);
         assert_eq!(supplies.iter().filter(|(t, _)| t.contains("nutrient doses")).count(), 1);
-        let shelter = draw(yard, vec![]);
-        assert!(shelter.iter().any(|(t, _)| t.contains("asked for cover")));
-        assert!(!shelter.iter().any(|(t, _)| t.contains("kg of timber")));
     }
 
     /// Run with --ignored --nocapture to inspect the dock text.

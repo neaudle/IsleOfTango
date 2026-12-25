@@ -94,7 +94,6 @@ fn offerings(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
     let (d, f) = (&feed.data, &feed.view);
     let r = &d.rooms[j];
     crate::hydroponics::crops(ui, feed, j);
-    shelter(ui, feed, j);
     place_service(ui, feed, j);
     place_kitchen(ui, feed, j);
     weather_station(ui, feed, j);
@@ -236,18 +235,6 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     let (d, f) = (&feed.data, &feed.view);
     let r = &d.rooms[j];
     crate::hydroponics::supplies(ui, feed, j);
-    if let Some(site) = f.construction.filter(|site| site.room == j) {
-        let [a, b] = site.crew.map(|i| d.people[i].name.as_str());
-        ui.label(format!("Shelter crew · {a} and {b}"));
-        if site.staged_kg != [0; 2] {
-            ui.label(format!("On site · {} kg timber, {} kg sailcloth", site.staged_kg[0], site.staged_kg[1]));
-        }
-        for (kg, name) in site.missing_kg.into_iter().zip(["timber","sailcloth"]) {
-            if kg > 0 {
-                ui.label(format!("Still needs {kg} kg of {name}"));
-            }
-        }
-    }
     if let Some(heat) = f.room_heat[j] {
         let direction = match heat.celsius.cmp(&heat.target) {
             std::cmp::Ordering::Less => " · warming",
@@ -405,31 +392,6 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
                 object_history_link(ui, v, feed, watch, thing.serial, label);
             }
         });
-    }
-}
-
-fn shelter(ui: &mut egui::Ui, feed: &Feed, room: usize) {
-    let Some(site) = feed.view.construction.filter(|site| site.room == room) else { return };
-    let name = |i: usize| feed.data.people[i].name.as_str();
-    if site.stage == sim_core::BuildStage::Open {
-        ui.strong("Yard shelter open");
-    } else {
-        ui.strong(format!("Yard shelter · {}", site.stage.label()));
-    }
-    if let Some(i) = site.requester {
-        ui.label(format!("{} asked for cover after a wet visit.", name(i)));
-    }
-    if let Some(i) = site.unloading {
-        ui.label(format!("{} is unloading materials.", name(i)));
-    } else if let Some(i) = site.worker {
-        ui.label(format!("{} is working on the shelter.", name(i)));
-    } else if site.missing_kg != [0; 2] {
-        ui.colored_label(GOLD, "Waiting for materials");
-    } else if site.stage == sim_core::BuildStage::Open && feed.view.weather.precip {
-        let visitors = (0..feed.view.poses.len()).filter(|&i| crate::construction::visitor(feed, i).is_some()).map(name).collect::<Vec<_>>();
-        if !visitors.is_empty() {
-            ui.label(format!("Out of the rain · {}", visitors.join(", ")));
-        }
     }
 }
 

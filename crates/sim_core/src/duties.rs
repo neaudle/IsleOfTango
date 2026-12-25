@@ -104,9 +104,7 @@ impl Sim {
         if let Some(duty) = duty {
             self.note_workshop_restart(i, duty);
         }
-        if self.second_shift_host(i) != Some(room) {
-            self.take_duty_tool(i, room);
-        }
+        self.take_duty_tool(i, room);
         duty.map_or(100, |k| self.s.data.duties[k].minutes)
     }
 

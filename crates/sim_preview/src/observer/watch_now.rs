@@ -1,7 +1,7 @@
 //! A short, read-only list drawn from the same frame as the island.
 use super::{director, news};
 use crate::{activity, bridge::Feed, finder::Target};
-use sim_core::{Act, Event, Payload};
+use sim_core::{Act, Event};
 
 type StoryLink<'a> = ((bool, u8, u64), &'a Event, Target, usize);
 
@@ -20,8 +20,7 @@ fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
     let mut recent_story: Option<StoryLink<'_>> = None;
     for event in director::story_candidates(frame) {
         let (cue, subject) = director::story_subject(feed, event);
-        let live = cue.live
-            && !(event.kind == "home" && matches!(event.payload, Payload::BoatAssist { .. }));
+        let live = cue.live;
         let target = match (live, subject) {
             (true, director::Subject::Resident(who)) => Target::Resident(who),
             (true, director::Subject::Site(room)) => Target::Place(room),

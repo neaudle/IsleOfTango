@@ -548,7 +548,7 @@ impl Sim {
             "They are not well enough."
         } else if a.boat.is_some() {
             "They are out on the water already."
-        } else if self.on_shift(i) || self.second_shift_open(i).is_some() {
+        } else if self.on_shift(i) {
             "They are at work."
         } else if !free {
             "They have no free hour just now."
