@@ -228,6 +228,103 @@ def cupped_ear(head, at, side, height, width, lean, lining):
     head.put(mesh, "slot:body", inset="hex:%06x" % lining)
 
 
+def almond_eye(head, tree, d, r, s, centre, fur):
+    """An eye drawn on the face at `centre` (Blender space) on side `s`: an
+    almond opening that slants up to its outer corner, an iris the upper lid
+    cuts across, a thick lash and a soft lid over it. Everything is laid on
+    the skin itself, so nothing bulges out of the head. Returns the eye's
+    centre, the way it faces and its half width and height."""
+    front = Vector((0, -1, 0))
+    hits = [tree.ray_cast(centre + Vector((dx, -0.3, dz)), Vector((0, 1, 0)))
+            for dx in (-0.02, 0, 0.02) for dz in (-0.015, 0, 0.015)]
+    n = sum((h[1] for h in hits if h[0]), Vector()).normalized()
+    n = (n + front * 0.7).normalized()
+    ux = (Vector((1, 0, 0)) - n * n.x).normalized()
+    uz = n.cross(ux)
+    if uz.z < 0:
+        uz = -uz
+    W = d.get("eye", 0.34) * r
+    # `lid` is how far the eye is open: 0.3 heavy-lidded, 0.65 wide awake.
+    slant, lower = d.get("eye_slant", 0.25), d.get("eye_lower", 0.37)
+    upper = d.get("eye_upper", 0.14 + 0.3 * d.get("lid", 0.45))
+    iris_r, iris_y = d.get("iris_r", 0.55), d.get("iris_y", 0.03)
+
+    def top(a):
+        return slant * a + upper * max(0.0, 1 - a * a) ** 0.7 + 0.05 * (1 - a) * max(0.0, 1 - a * a)
+
+    def bottom(a):
+        return slant * a - lower * max(0.0, 1 - a * a) ** 0.85
+
+    def on(a, y, out):
+        # The point of the skin under (a, y), in eye widths, lifted off it.
+        p = centre + ux * (s * a * W) + uz * (y * W)
+        hit = tree.ray_cast(p + n * 0.1, -n)[0]
+        return (hit if hit else p) + n * out
+
+    def sheet(rows, paint):
+        bm = bmesh.new()
+        grid = [[bm.verts.new(p) for p in row] for row in rows]
+        for a, b in zip(grid, grid[1:]):
+            for i in range(len(a) - 1):
+                bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+        bm.normal_update()
+        if sum((f.normal * f.calc_area() for f in bm.faces), Vector()).dot(n) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        me = bpy.data.meshes.new("frag")
+        bm.to_mesh(me)
+        bm.free()
+        head.put(me, paint)
+
+    cols = [-1 + 2 * i / 16 for i in range(17)]
+    # The white of the eye.
+    sheet([[on(a, bottom(a) + (top(a) - bottom(a)) * t, 0.0022) for a in cols]
+           for t in (0, 0.25, 0.5, 0.75, 1)], "hex:fff7e4")
+
+    def disc(radius, tall, y0, x0, base, dome, paint, rings=4, spokes=16):
+        # A round patch that stops at the lids.
+        rows = []
+        for i in range(rings + 1):
+            rho, row = i / rings, []
+            for j in range(spokes + 1):
+                t = math.tau * j / spokes
+                a = x0 + radius * rho * math.cos(t)
+                y = y0 + radius * tall * rho * math.sin(t)
+                a = max(-0.97, min(0.97, a))
+                y = max(bottom(a) + 0.01, min(top(a) - 0.01, y))
+                row.append(on(a, y, base + dome * (1 - rho * rho)))
+            rows.append(row)
+        sheet(rows, paint)
+
+    # The game makes its closed lids from the iris, 1.7 times as proud of the
+    # face: the pupil and the glint have to stay under that.
+    pupil = iris_r * d.get("pupil", 0.38)
+    over = lambda rho: 0.003 + 0.005 * (1 - rho * rho)
+    disc(iris_r, 1.0, iris_y, -0.04, 0.003, 0.005, "hex:%06x" % d["iris"])
+    disc(pupil, d.get("pupil_tall", 1.3), iris_y - 0.03, -0.04, over(pupil / iris_r) + 0.0004, 0.0003, "slot:ink", rings=2)
+    glint = iris_r * 0.2
+    disc(glint, 1.0, iris_y + iris_r * 0.12, -0.04 - s * iris_r * 0.36, over(0.4) + 0.0008, 0.0002, "hex:fff7e4", rings=2, spokes=10)
+
+    def stroke(points, paint):
+        for (a, ra), (b, rb) in zip(points, points[1:]):
+            head.put(hull((tuple(to_fig(a)), ra, 1), (tuple(to_fig(b)), rb, 1)), paint)
+
+    # The upper lash: thick over the middle, drawn out past the outer corner.
+    lash = []
+    for a in (-1.04, -0.8, -0.5, -0.2, 0.1, 0.4, 0.7, 0.95, 1.14, 1.3):
+        y = top(min(a, 1.0)) + max(0.0, a - 1.0) * 0.75
+        thick = 0.062 * W * (0.35 + 0.65 * max(0.0, 1 - ((a - 0.25) / 1.15) ** 2))
+        lash.append((on(a, y + 0.03, 0.004), max(0.0012, thick)))
+    stroke(lash, "slot:ink")
+    # The lower lid: a fine line from corner to corner.
+    stroke([(on(a, bottom(a) - 0.01, 0.0026), 0.0016 if abs(a) < 0.9 else 0.0011)
+            for a in (-1.02, -0.7, -0.35, 0, 0.35, 0.7, 1.0)], "slot:ink")
+    # The lid: a soft roll of the face's own colour resting on the lash.
+    roll = d.get("lid_roll", 0.085) * W
+    stroke([(on(a, top(a) + 0.03 + 1.25 * roll / W, 0.001), roll * (0.55 + 0.45 * max(0.0, 1 - a * a)))
+            for a in (-0.95, -0.6, -0.25, 0.1, 0.45, 0.8, 1.05)], fur)
+    return on(0, slant * 0, 0.0), n, W, W * (upper + 0.36)
+
+
 def figure(key, d):
     hip, hx, sy, sx, ny, r = d["hip"], d["hip_x"], d["shoulder"], d["shoulder_x"], d["neck"], d["skull"]
     bulk, fur, hair = d.get("bulk", 1.0), "slot:body", "hex:%06x" % d["hair"]
@@ -276,12 +373,21 @@ def figure(key, d):
         for side in (-1, 1):
             lumps.append(hull((at(side*0.28, -0.34, 0.64), (0.36*r, 0.29*r, 0.32*r)),
                               (at(side*0.15, -0.36, 0.69 + mz), (0.21*mw*r, 0.195*r, 0.21*r))))
-    elif canine:
-        # Bridge, rounded whisker pads and a shorter, recessed lower jaw.
-        lumps[1] = hull((at(0, -0.29, 0.63), (0.49 * r * mw, 0.44 * r, 0.42 * r)),
-                        (at(0, -0.31, 0.65 + mz), (0.29 * r * mw, 0.24 * r, 0.23 * r)))
-        lumps.append(hull((at(0, -0.52, 0.45), (0.54 * r * mw, 0.36 * r, 0.45 * r)),
-                          (at(0, -0.53, 0.55 + mz), (0.25 * r * mw, 0.16 * r, 0.24 * r))))
+    # Beastfolk have almond eyes drawn on the face; humans keep lens eyes.
+    almond = not human
+    if canine:
+        # One long wedge from the forehead to the nose: a shallow stop, a
+        # broad base under the eyes, a ridge over each eye and a slim jaw.
+        lumps[0] = hull((c, (0.98 * r, 0.88 * r, 0.95 * r)))
+        lumps[1] = hull((at(0, -0.26, 0.50), (0.56 * r * mw, 0.40 * r, 0.42 * r)),
+                        (at(0, -0.33, 0.62 + 0.5 * mz), (0.37 * r * mw, 0.27 * r, 0.26 * r)),
+                        (at(0, -0.37, 0.66 + mz), (0.22 * r * mw, 0.17 * r, 0.15 * r)))
+        lumps.append(hull((at(0, -0.53, 0.40), (0.47 * r * mw, 0.30 * r, 0.42 * r)),
+                        (at(0, -0.56, 0.52 + 0.9 * mz), (0.17 * r * mw, 0.11 * r, 0.17 * r))))
+        lumps.append(hull((at(0, 0.20, 0.76), 0.24 * r), (at(0, -0.24, 0.72 + mz), 0.13 * r)))
+        for s in (-1, 1):
+            lumps.append(hull((at(s * 0.20, 0.33, 0.80), 0.15 * r), (at(s * 0.74, 0.44, 0.44), 0.17 * r)))
+            lumps.append(hull((at(s * 0.50, -0.30, 0.58), 0.27 * r)))
     ruff = d.get("ruff", 1.0)
     flaps = []
     for s in () if human else (-1, 1):
@@ -350,7 +456,7 @@ def figure(key, d):
             return "slot:pale"
         return None
 
-    skin = melt(lumps, 0.006, 2800, smoothing=20) if human else melt(lumps, 0.011, 2500)
+    skin = melt(lumps, 0.006, 2800, smoothing=20) if human else melt(lumps, 0.009, 3600)
     if not human:
         # Cut a clean colour boundary through the decimated triangles.
         # Flatten the curved seam for the plane cut, then restore it.
@@ -384,49 +490,39 @@ def figure(key, d):
         for (a, b), (ra, rb) in zip(zip(line, line[1:]), ((0.004, 0.0065), (0.0065, 0.0075), (0.0075, 0.0065), (0.0065, 0.004))):
             head.put(hull((a, ra, 1), (b, rb, 1)), "hex:%06x" % d.get("lips", 0x7a3f3a))
     elif canine:
-        head.put(hull((at(0, -0.18, 0.84 + mz), (0.19 * r * mw, 0.10 * r, 0.13 * r)),
-                      (at(0, -0.29, 0.88 + mz), (0.08 * r, 0.055 * r, 0.08 * r))), "slot:ink")
+        # A broad wedge of a nose pad, wrapped over the tip of the snout.
+        head.put(hull((at(0, -0.24, 0.72 + mz), (0.20 * r * mw, 0.105 * r, 0.11 * r)),
+                      (at(0, -0.37, 0.77 + mz), (0.09 * r, 0.07 * r, 0.07 * r))), "slot:ink")
     else:
         head.put(hull((at(0, -0.205, 0.86 + mz), (0.15*r, 0.066*r, 0.10*r)),
                       (at(0, -0.30, 0.90 + mz), (0.045*r, 0.044*r, 0.05*r))), "slot:ink")
-    # Eyes lie on the skull, turned with its surface, under a heavy lid.
+    # Eyes: drawn on the face of beastfolk, a lens on the skull of humans.
     for s in (-1, 1):
         ex, ey = s * d.get("eye_x", 0.44) * r, d.get("eye_y", 0.02) * r
-        ez = 0.96 * r * math.sqrt(max(0.0, 1 - (ex / r) ** 2 - (ey / (0.9 * r)) ** 2))
-        n = to_b((ex / r ** 2, ey / (0.9 * r) ** 2, ez / (0.96 * r) ** 2)).normalized()
-        if not human:
-            n = (n + Vector((0, -0.9, 0))).normalized()
-        k = 0.55 if human else 1.0
-        e = to_b(add(c, (ex, ey, ez))) - n * 0.012 * k
-        w, h = d.get("eye", 0.34) * r, d.get("eye", 0.34) * r * 1.1
-        if feline:
-            h = w * d["eye_height"]
-        if human:
+        if almond:
+            e, n, w, h = almond_eye(head, tree, d, r, s, to_b(onface(ex / r, ey / r)), fur)
+            turn = Vector((0, -1, 0)).rotation_difference(n)
+        else:
+            ez = 0.96 * r * math.sqrt(max(0.0, 1 - (ex / r) ** 2 - (ey / (0.9 * r)) ** 2))
+            n = to_b((ex / r ** 2, ey / (0.9 * r) ** 2, ez / (0.96 * r) ** 2)).normalized()
+            k = 0.55
+            w = d.get("eye", 0.34) * r
             h = w * d["eye_height"]
             e = to_b(onface(ex / r, ey / r)) - n * 0.005
-        head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
-        look = Vector((-s * 0.012, 0, -0.006)) * k
-        turn = Vector((0, -1, 0)).rotation_difference(n)
-        if human:
+            turn = Vector((0, -1, 0)).rotation_difference(n)
+            head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
             # Offset along the tangent so looking inward doesn't bury the iris.
             look = turn @ Vector((-s * 0.005, 0, 0.001))
-        # Separate the coloured lenses from the whites on large eyes.
-        inset = d.get("lens", 0.002 if human else 0.010)
-        look += n * inset
-        head.put(shell(e + look, n, (w * (0.78 if human else 0.7), 0.036 * k, h * (0.88 if human else 0.74))), "hex:%06x" % d["iris"])
-        head.put(shell(e + look + n * inset * 0.4, n, (w * (0.26 if feline else 0.36), 0.041 * k, h * 0.46)), "slot:ink")
-        if human:
+            # Separate the coloured lenses from the whites on large eyes.
+            inset = d.get("lens", 0.002)
+            look += n * inset
+            head.put(shell(e + look, n, (w * 0.78, 0.036 * k, h * 0.88)), "hex:%06x" % d["iris"])
+            head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
             # Keep the catchlight shallow even when viewed edge-on.
             glint = e + look + turn @ Vector((-0.13 * w, -0.021, 0.31 * h))
             head.put(shell(glint, n, (0.145 * w, 0.0025, 0.145 * w)), "hex:fff7e4")
-        elif feline:
-            glint = e + look + turn @ Vector((s * 0.012, -0.040, 0.019))
-            head.put(shell(glint, n, (w * 0.15, 0.006, w * 0.15)), "hex:fff7e4")
-        else:
-            head.put(shell(e + look + n * inset * 0.7 + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
-        lid = d.get("lid", 0.45)
-        if human:
             # An arched lash with tapered ends follows the top of the eye.
+            lid = d.get("lid", 0.45)
             arc = []
             for x in (-0.98, -0.66, -0.34, 0, 0.34, 0.66, 1.06):
                 y = (0.25 + lid) * math.sqrt(max(0, 1 - x*x)) + 0.07 * x
@@ -435,9 +531,6 @@ def figure(key, d):
             widths = (0.001, 0.003, 0.004, 0.004, 0.004, 0.003, 0.001)
             for a, b, ra, rb in zip(arc, arc[1:], widths, widths[1:]):
                 head.put(hull((a, ra, 1), (b, rb, 1)), "slot:ink")
-        else:
-            head.put(shell(e, n, (w * 1.1, 0.05 * k, h * 1.1), cut=lid), fur)
-            head.put(shell(e, n, (w * 1.14, 0.048 * k, h * 1.12), cut=lid - 0.045), "slot:ink")
         ux, uz = turn @ Vector((1, 0, 0)), turn @ Vector((0, 0, 1))
         if human or "brow" in d:
             # Keep brows in their own primitive, separate even from matching hair and ears.
@@ -742,6 +835,7 @@ DESIGNS = {
         mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
         tail=([0.32, -0.05], [0.43, -0.86], [1.02, -0.68]), tail_r=(0.085, 0.19, 0.25),
         scarf=0xb0453a, scarf_end=0.36, brow=(0.1, 0.0), brow_tint="hex:8f989d",
+        eye_x=0.47, eye_y=0.06,
         tints=TINTS,
     ),
     # A short fox with a wide face, enormous ears and a big ruff.
@@ -761,7 +855,7 @@ DESIGNS = {
         iris=0x8fb04a, hair=0x8a6a45, lid=0.46, eye=0.38, eye_x=0.47, eye_y=0.06, eye_height=0.86, bulk=1.14, foot=1.12,
         locks=[(-0.42, -0.86, 0.36, 0.74), (0.20, -0.18, 0.36, 1.02), (0.48, 0.17, 0.61, 0.87)],
         tail=([0.11, 0.02], [0.30, -0.06], [0.32, -0.06]), tail_r=(0.062, 0.09, 0.15), tail_tip=0.14, tail_end="slot:ink",
-        vest=0x4a4038, brow=(-0.06, 0.0), brow_tint="hex:6e5335",
+        vest=0x4a4038, brow=(-0.06, 0.0), brow_tint="hex:6e5335", pupil=0.2, pupil_tall=2.3, eye_lower=0.42,
         tints=dict(TINTS, body=0xc7a26c, coat=0x8a5f93),
     ),
     # A stocky hound: lop ears, a broad blunt snout, heavy brow, short sleeves.
@@ -801,7 +895,7 @@ DESIGNS = {
     "fox-c": dict(
         hip=0.72, hip_x=0.122, thigh=0.125, shoulder=1.17, shoulder_x=0.235, neck=1.305, skull=0.21, arm=0.555,
         muzzle=0.55, muzzle_w=1.09, ear=0.98, ear_w=1.47, ear_lean=0.85, ruff=1.08, ear_in=0x785356, iris=0x30877c,
-        hair=0x727d91, lid=0.42, eye=0.355, bulk=1.18, foot=1.07, eye_y=0.07, eye_x=0.47, lens=0.011,
+        hair=0x727d91, lid=0.42, eye=0.355, bulk=1.18, foot=1.07, eye_y=0.07, eye_x=0.47,
         locks=[(-0.44, -0.80, 0.53, 0.76), (-0.32, 0.24, 0.28, 1.02), (0.02, 0.63, 0.58, 0.90),
                (0.38, 0.87, 0.58, 0.66)],
         mane=[(0.96, -0.63, -0.53), (0.62, -1.14, -0.76)],
@@ -816,7 +910,7 @@ DESIGNS = {
         hair=0x26252b, lid=0.65, eye=0.38, eye_x=0.46, eye_y=0.055, eye_height=1.03, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
         locks=[(-0.12, 0.43, 0.47, 0.93)],
         tail=([0.3, -0.1], [0.6, -0.7], [0.95, -0.2]), tail_r=(0.045, 0.05, 0.045), tail_tip=0.16,
-        bands=(0x2b2e36, 3), brow=(0.16, 0.03), brow_tint="hex:55545c",
+        bands=(0x2b2e36, 3), brow=(0.16, 0.03), brow_tint="hex:55545c", pupil=0.2, pupil_tall=2.3, eye_lower=0.42,
         tints=dict(TINTS, body=0x2e2d33, pale=0xe9e4da, coat=0xc75b7a),
     ),
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
@@ -827,7 +921,7 @@ DESIGNS = {
         locks=[(-0.46, -0.99, -0.11, 0.67), (-0.3, -0.15, 0.39, 0.98), (-0.03, 0.83, 0.44, 0.76), (0.52, 0.98, 0.04, 0.7)],
         mane=[(1.12, -1.01, -0.36), (0.76, -1.34, -0.56), (0.40, -1.42, -0.84)],
         tail=([0.3, 0.1], [0.8, 0.3], [0.9, 0.9]), tail_r=(0.08, 0.2, 0.26), tail_tip=0.3,
-        scarf=0x923f31, scarf_end=0.41, brow=(0.05, 0.0), brow_tint="hex:b9a48a",
+        scarf=0x923f31, scarf_end=0.41, brow=(0.05, 0.0), brow_tint="hex:b9a48a", pupil=0.2, pupil_tall=2.3, eye_lower=0.42,
         tints=dict(TINTS, body=0xd8c7a8, pale=0xf5eee0, coat=0x4f7a5c),
     ),
     # Humans are the smallest islanders: no fur, snout or tail; hair is the

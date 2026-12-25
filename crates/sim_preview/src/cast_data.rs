@@ -63,7 +63,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf",
-        triangles: 9448,
+        triangles: 11818,
         top: 2.082,
         hand: [0.000, -0.600, 0.030],
         parts: &[
@@ -78,7 +78,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "fox",
-        triangles: 10426,
+        triangles: 12836,
         top: 1.785,
         hand: [0.000, -0.500, 0.030],
         parts: &[
@@ -93,7 +93,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx",
-        triangles: 9974,
+        triangles: 12394,
         top: 2.008,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -108,7 +108,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-b",
-        triangles: 10192,
+        triangles: 12568,
         top: 1.795,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -123,7 +123,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-c",
-        triangles: 10388,
+        triangles: 12778,
         top: 1.970,
         hand: [0.000, -0.580, 0.030],
         parts: &[
@@ -138,7 +138,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "fox-b",
-        triangles: 9270,
+        triangles: 11670,
         top: 1.969,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -153,7 +153,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "fox-c",
-        triangles: 10324,
+        triangles: 12738,
         top: 1.835,
         hand: [0.000, -0.555, 0.030],
         parts: &[
@@ -168,7 +168,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-b",
-        triangles: 10286,
+        triangles: 12748,
         top: 1.721,
         hand: [0.000, -0.520, 0.030],
         parts: &[
@@ -183,7 +183,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-c",
-        triangles: 9200,
+        triangles: 11656,
         top: 1.978,
         hand: [0.000, -0.580, 0.030],
         parts: &[
