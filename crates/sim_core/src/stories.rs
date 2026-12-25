@@ -512,6 +512,32 @@ impl Stories {
                 }
                 return;
             }
+            ("exercise", "waited in vain") => {
+                self.scenes.insert(e.id, vec![e.clone()]);
+                return;
+            }
+            ("exercise", "new partners") => {
+                // Each missed date can still have its own Sunday reunion.
+                if let [left, right, ..] = e.parents.as_slice()
+                    && let Some(a) = self.scenes.get(left)
+                    && let Some(b) = self.scenes.get(right)
+                    && a[0].kind == "waited in vain" && b[0].kind == "waited in vain"
+                {
+                    self.scenes.insert(e.id, vec![a[0].clone(), b[0].clone(), e.clone()]);
+                }
+                return;
+            }
+            ("exercise", "buddy reunion") => {
+                // Only a reunion that cites the actual missed run belongs
+                // here. Ordinary training stays out of the Chronicle.
+                if let Some(chain) = e.parents.first().and_then(|id| self.scenes.get_mut(id))
+                    && chain[0].kind == "waited in vain" && chain.len() == 1
+                    && e.time / 1440 == chain[0].time / 1440 + 1
+                {
+                    chain.push(e.clone());
+                }
+                return;
+            }
             ("meetup", "birthday plans") => (Scene::Waiting, true, false),
             ("meetup", "birthday outing") => (Scene::Waiting, false, true),
             ("meetup", "stood up") => (Scene::Waiting, true, true),
@@ -672,6 +698,22 @@ impl Stories {
         };
         let has = |kind: &str| chain.iter().any(|e| e.kind == kind);
         Some(match (first.system.as_str(), first.kind.as_str()) {
+            ("exercise", "waited in vain") => {
+                if let [_, other, met] = chain {
+                    let c = name(other.actor);
+                    let headline = format!("{a} and {c} both got stood up at Hill path");
+                    let story = format!(
+                        "{a} came to run with {b}. {c} was waiting for {}. Neither partner came.{} {}",
+                        name(other.peer?), quote(met, 3), met.detail
+                    );
+                    ("Ridge partners", 3, 2, headline, story)
+                } else {
+                    let met = chain.get(1)?;
+                    let headline = format!("After a lonely Saturday, {a} and {b} ran together");
+                    let story = format!("{} {}{}", first.detail, met.detail, quote(met, 2));
+                    ("Ridge partners", 3, 1, headline, story)
+                }
+            }
             ("social", "quarrel") => {
                 let end = chain.last()?;
                 let Payload::Amends { days, .. } = end.payload else { return None };

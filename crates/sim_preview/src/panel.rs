@@ -568,6 +568,7 @@ fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static st
     let label = match pose.act {
         Act::Talk => "Talking with",
         Act::Assist => "Sharing a favor with",
+        Act::Personal if pose.exercise == Some(sim_core::exercise::Exercise::Run) => "Running with",
         _ => return None,
     };
     let partner = pose.partner.filter(|&other| other != resident)?;
@@ -753,7 +754,7 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
             e.time == pose.start
                 && e.room == pose.room
                 && !e.said.is_empty()
-                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together" | "met" | "birthday outing")
+                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together" | "met" | "birthday outing" | "buddy met" | "buddy reunion" | "new partners")
                 && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
