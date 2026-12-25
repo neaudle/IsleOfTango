@@ -255,7 +255,7 @@ const SMILE: f32 = 1.5;
 
 /// Whether a pleased resident `id` is smiling with their eyes at real time
 /// `seconds`: a spell now and then, each at their own pace.
-fn smiling(seconds: f32, id: usize) -> bool {
+pub(crate) fn smiling(seconds: f32, id: usize) -> bool {
     let every = 6.1 + 0.83 * (id % 5) as f32;
     (seconds + id as f32 * 2.71).rem_euclid(every) < SMILE
 }

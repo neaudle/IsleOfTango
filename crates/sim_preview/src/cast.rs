@@ -8,6 +8,7 @@
 //! design, keeps the block figure from `figure.rs`.
 pub(crate) mod dragon;
 pub(crate) mod eyes;
+pub(crate) mod mouth;
 pub(crate) mod net_stitch;
 pub(crate) mod skin;
 pub(crate) mod tail;
@@ -413,6 +414,14 @@ pub(crate) fn spawn(
                             {
                                 entity.with_children(|eye| {
                                     eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink);
+                                });
+                            }
+                            if piece.role == Role::Head
+                                && skinned
+                                && mouth::lips(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
+                            {
+                                entity.with_children(|lip| {
+                                    mouth::spawn(lip, id, design.key, mesh, &dress.ink);
                                 });
                             }
                         }
