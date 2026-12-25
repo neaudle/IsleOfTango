@@ -130,6 +130,18 @@ impl Birthdays {
 }
 
 impl Sim {
+    /// A quiet birthday can turn into a day out. Leave supper guests free
+    /// to get to their table, even before the invitations go out.
+    pub(super) fn quiet_birthday(&self, i: Id, j: Id) -> bool {
+        let day = self.s.clock.now / 1440;
+        self.birthday_of(i) == day % 365
+            && !self.s.birthdays.party.as_ref().is_some_and(|p| {
+                p.day == day && p.guests.iter().any(|g| [i, j].contains(&g.resident))
+            })
+            && !self.meetups().iter().rev().take_while(|m| m.made / 1440 == day)
+                .any(|m| m.birthday && m.with == i)
+    }
+
     /// Today's birthday supper, from the invitation until they leave the table.
     pub fn birthday_table(&self) -> Option<BirthdayTable> {
         let p = self.s.birthdays.party.as_ref()?;
@@ -597,11 +609,7 @@ impl Sim {
         // One real gift: the first friend at the table who holds a keepsake
         // the celebrant lacks hands it over. Nobody absent can.
         for &(giver, _) in &present[1..] {
-            let item = self.get(giver).keepsakes.keys().copied().find(|&item| {
-                self.get(giver).inventory[item].count > 0
-                    && self.get(celebrant).inventory[item].count == 0
-            });
-            if let Some(item) = item
+            if let Some(item) = self.keepsake_to_give(giver, celebrant)
                 && self.give_keepsake(giver, celebrant, supper)
             {
                 self.s.birthdays.gifts.push(TableGift {

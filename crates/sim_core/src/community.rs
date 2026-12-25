@@ -65,7 +65,7 @@ impl Sim {
     }
 
     /// The day of the year a resident's birthday falls on.
-    fn birthday_of(&self, i: Id) -> u64 {
+    pub(super) fn birthday_of(&self, i: Id) -> u64 {
         self.s.data.people[i]
             .born_at
             .map_or_else(|| draw(self.s.seed, i, 8841) % 365, |at| at / 1440 % 365)

@@ -468,6 +468,8 @@ impl Stories {
                 }
                 return;
             }
+            ("meetup", "birthday plans") => (Scene::Waiting, true, false),
+            ("meetup", "birthday outing") => (Scene::Waiting, false, true),
             ("meetup", "stood up") => (Scene::Waiting, true, true),
             ("meetup", "said sorry" | "met") => (Scene::Waiting, false, true),
             ("romance", "invited") => (Scene::Courting, true, false),
@@ -487,13 +489,17 @@ impl Stories {
         let at = (scene, e.actor.min(peer), e.actor.max(peer));
         let live = self.open.get(&at).copied().filter(|root| {
             let first = &self.scenes[root][0];
+            // A birthday invitation that lapsed with neither present must
+            // not absorb a later, unrelated meeting of the same pair.
+            let pending = first.kind == "birthday plans" && self.scenes[root].len() == 1;
             joins && e.time < first.time + SCENE_OPEN
+                && (!pending || e.parents.contains(&first.id))
         });
         match live {
             Some(root) => {
                 self.scenes.get_mut(&root).unwrap().push(e.clone());
                 let closes = match (at.0, e.kind.as_str()) {
-                    (Scene::Waiting, kind) => kind == "met",
+                    (Scene::Waiting, kind) => matches!(kind, "met" | "birthday outing"),
                     (Scene::Courting, kind) => kind != "mutual interest",
                 };
                 if closes {
@@ -622,6 +628,28 @@ impl Stories {
         };
         let has = |kind: &str| chain.iter().any(|e| e.kind == kind);
         Some(match (first.system.as_str(), first.kind.as_str()) {
+            ("meetup", "birthday plans") => {
+                // A plan alone isn't a story. The birthday guest is the
+                // invitee even when they were the first to start talking.
+                let outcome = chain.get(1)?;
+                let (rank, headline) = if outcome.kind == "birthday outing" {
+                    (2, format!("{a} made time for {b}'s birthday"))
+                } else if has("met") {
+                    (5, format!("A second chance after {b}'s missed birthday outing"))
+                } else if Some(outcome.actor) == first.peer {
+                    (4, format!("{b} spent a birthday outing waiting for {a}"))
+                } else {
+                    (4, format!("{a} went alone to celebrate {b}'s birthday"))
+                };
+                let mut story = quote(first, first.said.len()).trim_start().to_owned();
+                if story.is_empty() {
+                    story = first.detail.clone();
+                }
+                for (before, e) in chain.iter().zip(&chain[1..]) {
+                    write!(story, " {}{}{}", after(before, e), e.detail, quote(e, 8)).unwrap();
+                }
+                ("Birthday outings", rank, rank, headline, story)
+            }
             ("meetup", _) => {
                 // The one who waited wrote the first event; the other stayed away.
                 let twice = chain.iter().filter(|e| e.kind == "stood up").count() > 1;
@@ -1996,6 +2024,33 @@ mod tests {
             links: vec![],
             said: vec![],
         }
+    }
+
+    #[test]
+    fn a_birthday_story_needs_the_actual_outcome_of_that_invitation() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let mut plan = event(1, "birthday plans", Payload::Meetup);
+        plan.system = "meetup".into();
+        stories.observe(&plan);
+        let mut later = event(2, "met", Payload::Meetup);
+        later.system = "meetup".into();
+        stories.observe(&later);
+        assert!(stories.told(&sim, None, 10).is_empty());
+        let mut wait = event(3, "stood up", Payload::Meetup);
+        wait.system = "meetup".into();
+        wait.parents.push(plan.id);
+        (wait.actor, wait.peer) = (1, Some(0));
+        stories.observe(&wait);
+        let missed = stories.told(&sim, None, 10);
+        assert!(missed[0].headline.contains("spent a birthday outing waiting"));
+        let mut second = event(4, "met", Payload::Meetup);
+        second.system = "meetup".into();
+        stories.observe(&second);
+        let told = stories.told(&sim, None, 10);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].cited, [1, 3, 4]);
+        assert!(told[0].headline.contains("second chance"));
     }
 
     #[test]

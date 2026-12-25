@@ -95,6 +95,9 @@ pub struct Meetup {
 pub struct Met {
     pub serial: u32,
     pub made: Minute,
+    /// The guest (with) mentioned a birthday and the asker offered company.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub birthday: bool,
     /// Who asked.
     pub who: Id,
     pub with: Id,
@@ -364,6 +367,7 @@ impl Sim {
         self.s.meetups.made.push_back(Met {
             serial,
             made: now,
+            birthday: false,
             who: i,
             with: j,
             room,
@@ -413,16 +417,73 @@ impl Sim {
         if !matches!(intent, "greet" | "chat" | "question" | "appreciate") {
             return;
         }
+        // A new acquaintance can make time for someone too. A whisper
+        // still belongs to the person the player sent.
+        if urged.is_none() && feelings.iter().all(|&f| f >= 0) {
+            for (guest, host) in [(i, j), (j, i)] {
+                if self.quiet_birthday(guest, host)
+                    && [guest, host].into_iter().all(|x| {
+                        let a = self.get(x);
+                        a.meetup.is_none() && a.whisper.is_none() && a.ill_until <= self.s.clock.now
+                    })
+                    && self.get(host).bonds.get(&guest).is_some_and(|b| b.trust >= 0 && b.feud.is_none())
+                {
+                    return self.propose_meeting(host, guest, talk, None, true);
+                }
+            }
+        }
         if urged.is_none() && (feelings[0] <= 0 || feelings[1] <= 0) {
             return;
         }
         if urged.is_some() && feelings[1] < 0 {
             return;
         }
-        self.propose_meeting(i, j, talk, urged);
+        self.propose_meeting(i, j, talk, urged, false);
     }
 
-    fn propose_meeting(&mut self, i: Id, j: Id, talk: u64, urged: Option<u32>) {
+    // The same pair and invitation minute pick both halves, even after
+    // a save or a change in the weather. The guest opens both exchanges.
+    fn birthday_exchange(&self, host: Id, guest: Id, made: Minute)
+        -> (&'static str, &'static str, [&'static str; 4])
+    {
+        let quiet = self.s.data.people[guest].social < 50;
+        match (quiet, draw(self.s.seed, host * 311 + guest, made + 955) % 4) {
+            (true, 0) => (
+                "It's my birthday. You won't tell everyone, will you?", "Just us two, then.",
+                ["You didn't bring a crowd.", "I nearly brought a choir.", "Don't you dare.", "Can I hum?"],
+            ),
+            (true, 1) => (
+                "I want one thing for my birthday. Half an hour of peace.", "I can be very quiet.",
+                ["How long can you go without talking?", "Longer than you, apparently.", "Right. Starting now.", "Now."],
+            ),
+            (true, 2) => (
+                "It's my birthday and I'm hiding from anyone who might sing.", "I'm safe. Can't carry a tune.",
+                ["You really can't sing?", "I can do a fair imitation of a gull.", "Go on.", "You'll have every gull on the island here."],
+            ),
+            (true, _) => (
+                "I wasn't going to say it, but it's my birthday.", "I'm glad you did.",
+                ["I nearly stayed home.", "What changed your mind?", "I thought of you coming all this way.", "Funny. That's what got me out the door too."],
+            ),
+            (false, 0) => (
+                "It's my birthday. I've been dying to tell somebody.", "Tell me what you're wishing for.",
+                ["I've made my wish.", "Well?", "I wanted company.", "That was quick."],
+            ),
+            (false, 1) => (
+                "I'm taking nominations for the best birthday spot on the island.", "I've got one.",
+                ["So this is your favourite place?", "Depends who I'm here with.", "And today?", "Top of the list."],
+            ),
+            (false, 2) => (
+                "It's my birthday. I've decided I get two this year.", "I'll come to one.",
+                ["I think I'll have a third birthday.", "At this rate you'll be a hundred by winter.", "Will you come to that one?", "Try keeping me away."],
+            ),
+            (false, _) => (
+                "It's my birthday. I could use someone to make a toast.", "Give me a little time to think.",
+                ["Well? Let's hear the speech.", "To you.", "That's it?", "I had a longer one. I got nervous."],
+            ),
+        }
+    }
+
+    fn propose_meeting(&mut self, i: Id, j: Id, talk: u64, urged: Option<u32>, birthday: bool) {
         let now = self.s.clock.now;
         let a = self.get(i);
         if a.meetup.is_some() || a.ill_until > now || (a.whisper.is_some() && urged.is_none()) {
@@ -437,7 +498,7 @@ impl Sim {
         // to cross the settlement to see.
         let kin = self.s.data.people[i].home == self.s.data.people[j].home;
         let chance = match (kin, bond.is_some_and(|b| b.friends.is_some())) {
-            _ if urged.is_some() => 100,
+            _ if urged.is_some() || birthday => 100,
             (true, true) => 8,
             (true, false) => return,
             (false, true) => 60,
@@ -465,7 +526,11 @@ impl Sim {
         if mine.is_empty() {
             return;
         }
-        let asked = mine[(draw(self.s.seed, i * 311 + j, now + 913) % mine.len() as u64) as usize];
+        let asked = if birthday {
+            mine[0]
+        } else {
+            mine[(draw(self.s.seed, i * 311 + j, now + 913) % mine.len() as u64) as usize]
+        };
         let Some(room) = self.meeting_room(i, j, asked) else {
             return;
         };
@@ -473,13 +538,21 @@ impl Sim {
         let (name, other) = (self.name(i), self.name(j));
         let (me, you) = self.called(i, j);
         let roll = |salt: u64, n: usize| (draw(self.s.seed, i * 311 + j, now + 920 + salt) % n as u64) as usize;
-        let ask = [
-            format!("{} {}, {you}. Say {}?", v.1, day_words(now, asked), hour_words(asked)),
-            format!("What are you doing {}, {you}? {}. {}.", day_words(now, asked), v.1, capital(&hour_words(asked))),
-            format!("We never get past hello, {you}. {} {}, at {}.", v.1, day_words(now, asked), hour_words(asked)),
-        ][roll(1, 3)]
-        .clone();
-        let mut lines = vec![Line { who: i, text: ask }];
+        let mut lines = if birthday {
+            let (opening, reply, _) = self.birthday_exchange(i, j, now);
+            vec![
+                Line { who: j, text: opening.into() },
+                Line { who: i, text: format!("{reply} {} {}?", v.1, when_words(now, asked)) },
+            ]
+        } else {
+            let ask = [
+                format!("{} {}, {you}. Say {}?", v.1, day_words(now, asked), hour_words(asked)),
+                format!("What are you doing {}, {you}? {}. {}.", day_words(now, asked), v.1, capital(&hour_words(asked))),
+                format!("We never get past hello, {you}. {} {}, at {}.", v.1, day_words(now, asked), hour_words(asked)),
+            ][roll(1, 3)]
+            .clone();
+            vec![Line { who: i, text: ask }]
+        };
         let b = self.get(j);
         // The answer comes out of the other's own day.
         let refusal = if b.ill_until > now {
@@ -585,16 +658,19 @@ impl Sim {
         } else {
             format!(" {you} was working at the hour {me} first named.")
         };
-        let detail = format!("{name} and {other} agreed to meet at {place} {}.{moved}", when_words(now, at));
-        let event = self.log(i, "meetup", "made", Some(j), detail, Payload::Meetup, vec![talk]);
+        let occasion = if birthday { format!(" for {you}'s birthday") } else { String::new() };
+        let detail = format!("{name} and {other} agreed to meet at {place} {}{occasion}.{moved}", when_words(now, at));
+        let kind = if birthday { "birthday plans" } else { "made" };
+        let event = self.log(i, "meetup", kind, Some(j), detail, Payload::Meetup, vec![talk]);
         self.add_said(talk, &lines);
         self.add_said(event, &lines);
-        let step = format!("{me} asked {you} to meet at {place} {}.{moved}", when_words(now, at));
+        let step = format!("{me} asked {you} to meet at {place} {}{occasion}.{moved}", when_words(now, at));
         if let Some(w) = urged {
             self.told_step(w, step.clone());
         }
         let serial = self.agree(i, j, room, at, event, None, step);
         if let Some(m) = self.met_mut(serial) {
+            m.birthday = birthday;
             m.said = lines;
         }
         self.remember(i, event, format!("{other} and I are to meet at {place} {}.", when_words(now, at)));
@@ -971,74 +1047,11 @@ impl Sim {
         }
     }
 
-    /// The end of the walk: at the place, looking for the other.
-    pub(super) fn keep_meetup(&mut self, i: Id, peer: Id) {
+    fn meeting_lines(&self, a: Id, b: Id, late: Minute, debtor: Option<Id>) -> Vec<Line> {
         let now = self.s.clock.now;
-        let here = self.get(i).room;
-        let Some(m) = self.get(i).meetup.filter(|m| m.with == peer) else {
-            return self.fail(i, "no plan to keep");
-        };
-        if here != m.room {
-            return self.fail(i, "could not get to the meeting place");
-        }
-        let (me, you) = self.called(i, peer);
-        let place = self.meeting_place(here);
-        if m.arrived.is_none() {
-            if let Some(mine) = &mut self.edit(i).meetup {
-                mine.arrived = Some(now);
-            }
-            let how = if now + 3 < m.at {
-                format!(", {} early", minutes_words(m.at - now))
-            } else if now > m.at + 5 {
-                format!(", {} late", minutes_words(now - m.at))
-            } else {
-                String::new()
-            };
-            self.met_step(m.serial, format!("{me} got to {place} at {}{how}.", clock(now)));
-        }
-        let b = self.get(peer);
-        let theirs = b.meetup.filter(|o| o.serial == m.serial);
-        let there = b.room == here && theirs.is_some() && !matches!(b.act, Travel | Sleep);
-        if there && (theirs.is_some_and(|o| o.arrived.is_some()) || b.act == Wait || self.can_interrupt_routine(peer)) {
-            return self.meet(i, peer, m);
-        }
-        let coming = b.end > now
-            && (b.plan.as_ref().is_some_and(Plan::is_meetup) || (b.act == Travel && theirs.is_some() && b.target == m.room));
-        // Someone late themselves still gives the other twenty minutes.
-        let since = self.get(i).meetup.and_then(|x| x.arrived).unwrap_or(now);
-        let limit = (m.at + WAIT).max(since + 20) + if coming { GRACE } else { 0 };
-        if now >= limit && !there {
-            return self.stood_up(i, peer, m);
-        }
-        if now >= m.at + WAIT + GRACE + 5 {
-            // Here, but never free to turn round: the plan is let go.
-            self.close_meetup(m.serial, End::Neither, Some(format!("{me} and {you} were both at {place} and never found the moment.")));
-            return self.fail(i, "the plan came to nothing");
-        }
-        self.start(i, Wait, here, 5);
-    }
-
-    /// Both are here.
-    fn meet(&mut self, i: Id, peer: Id, m: Meetup) {
-        let now = self.s.clock.now;
-        let here = self.get(i).room;
-        let theirs = self.get(peer).meetup;
-        // The one who was here first, and the one who has just come.
-        let peer_first = theirs.and_then(|o| o.arrived).is_some_and(|t| t < now);
-        let (a, b) = if peer_first { (peer, i) } else { (i, peer) };
-        if let Some(mine) = &mut self.edit(peer).meetup
-            && mine.arrived.is_none()
-        {
-            mine.arrived = Some(now);
-        }
-        let (na, nb) = (self.name(a), self.name(b));
+        let here = self.get(a).room;
         let (fa, fb) = self.called(a, b);
-        let place = self.meeting_place(here);
         let kind = self.venue(here).map_or(Kind::Sit, |v| v.3);
-        let late = now.saturating_sub(m.at);
-        let debtor = [i, peer]
-            .into_iter()
-            .find(|&x| self.get(x).meetup.is_some_and(|o| o.owed));
         let roll = |salt: u64, n: usize| (draw(self.s.seed, a * 311 + b, now + 960 + salt) % n as u64) as usize;
         let mut lines = Vec::new();
         let mut say = |who: Id, text: String| lines.push(Line { who, text });
@@ -1126,16 +1139,112 @@ impl Sim {
             say(b, [format!("Still at the {}, {fa}?", pa.likes), format!("And the {}? You were full of it last time.", pa.likes), format!("Tell me about the {}. I never ask.", pa.likes)][roll(4, 3)].clone());
             say(a, ["When I get the hour. You'd take to it.".to_string(), "Every hour I can steal. Come and see for yourself.".to_string(), format!("Not as much as I'd like. And your {}?", pb.likes), "I'll bore you with it all the way home.".to_string()][roll(5, 4)].clone());
         }
-        let how = if debtor.is_some() {
-            let d = debtor.unwrap();
-            format!(", as {} had promised after missing the last time", first(&self.name(d)))
-        } else if late > 10 {
-            format!(" as they had agreed, {fb} {} late", minutes_words(late))
-        } else {
-            " as they had agreed".to_string()
+        lines
+    }
+
+    /// The end of the walk: at the place, looking for the other.
+    pub(super) fn keep_meetup(&mut self, i: Id, peer: Id) {
+        let now = self.s.clock.now;
+        let here = self.get(i).room;
+        let Some(m) = self.get(i).meetup.filter(|m| m.with == peer) else {
+            return self.fail(i, "no plan to keep");
         };
-        let detail = format!("{na} and {nb} met at {place}{how}.");
-        let event = self.log(a, "meetup", "met", Some(b), detail, Payload::Meetup, vec![m.event]);
+        if here != m.room {
+            return self.fail(i, "could not get to the meeting place");
+        }
+        let (me, you) = self.called(i, peer);
+        let place = self.meeting_place(here);
+        if m.arrived.is_none() {
+            if let Some(mine) = &mut self.edit(i).meetup {
+                mine.arrived = Some(now);
+            }
+            let how = if now + 3 < m.at {
+                format!(", {} early", minutes_words(m.at - now))
+            } else if now > m.at + 5 {
+                format!(", {} late", minutes_words(now - m.at))
+            } else {
+                String::new()
+            };
+            self.met_step(m.serial, format!("{me} got to {place} at {}{how}.", clock(now)));
+        }
+        let b = self.get(peer);
+        let theirs = b.meetup.filter(|o| o.serial == m.serial);
+        let there = b.room == here && theirs.is_some() && !matches!(b.act, Travel | Sleep);
+        if there && (theirs.is_some_and(|o| o.arrived.is_some()) || b.act == Wait || self.can_interrupt_routine(peer)) {
+            return self.meet(i, peer, m);
+        }
+        let coming = b.end > now
+            && (b.plan.as_ref().is_some_and(Plan::is_meetup) || (b.act == Travel && theirs.is_some() && b.target == m.room));
+        // Someone late themselves still gives the other twenty minutes.
+        let since = self.get(i).meetup.and_then(|x| x.arrived).unwrap_or(now);
+        let limit = (m.at + WAIT).max(since + 20) + if coming { GRACE } else { 0 };
+        if now >= limit && !there {
+            return self.stood_up(i, peer, m);
+        }
+        if now >= m.at + WAIT + GRACE + 5 {
+            // Here, but never free to turn round: the plan is let go.
+            self.close_meetup(m.serial, End::Neither, Some(format!("{me} and {you} were both at {place} and never found the moment.")));
+            return self.fail(i, "the plan came to nothing");
+        }
+        self.start(i, Wait, here, 5);
+    }
+
+    /// Both are here.
+    fn meet(&mut self, i: Id, peer: Id, m: Meetup) {
+        let now = self.s.clock.now;
+        let here = self.get(i).room;
+        let theirs = self.get(peer).meetup;
+        // The one who was here first, and the one who has just come.
+        let peer_first = theirs.and_then(|o| o.arrived).is_some_and(|t| t < now);
+        let (a, b) = if peer_first { (peer, i) } else { (i, peer) };
+        if let Some(mine) = &mut self.edit(peer).meetup
+            && mine.arrived.is_none()
+        {
+            mine.arrived = Some(now);
+        }
+        let (na, nb) = (self.name(a), self.name(b));
+        let (fa, fb) = self.called(a, b);
+        let place = self.meeting_place(here);
+        let late = now.saturating_sub(m.at);
+        let debtor = [i, peer]
+            .into_iter()
+            .find(|&x| self.get(x).meetup.is_some_and(|o| o.owed));
+        let birthday = self.meetups().iter().find(|r| r.serial == m.serial && r.birthday)
+            .map(|r| (r.who, r.with, r.made));
+        let mut present = None;
+        let (kind, detail, lines) = if let Some((host, guest, made)) = birthday {
+            let mut lines = Vec::new();
+            let mut say = |who, text: String| lines.push(Line { who, text });
+            if late > 10 && peer_first {
+                say(a, "I was just about to go.".into());
+                say(b, "I'm sorry. Can you stay a little longer?".into());
+            }
+            let (_, _, exchange) = self.birthday_exchange(host, guest, made);
+            for (who, words) in [guest, host, guest, host].into_iter().zip(exchange) {
+                say(who, words.into());
+            }
+            // The host may have parted with the keepsake on the way.
+            if let Some(item) = self.keepsake_to_give(host, guest) {
+                present = Some((host, guest));
+                let gift = self.s.data.items[item].name.to_lowercase();
+                say(host, format!("Here. I want you to have this {gift}. Happy birthday."));
+                say(guest, "For keeps? Wait till I show them at home.".into());
+            }
+            let detail = format!("{} met {} at {place} for {}'s birthday.",
+                self.name(host), self.name(guest), first(&self.name(guest)));
+            ("birthday outing", detail, lines)
+        } else {
+            let how = if let Some(d) = debtor {
+                format!(", as {} had promised after missing the last time", first(&self.name(d)))
+            } else if late > 10 {
+                format!(" as they had agreed, {fb} {} late", minutes_words(late))
+            } else {
+                " as they had agreed".to_string()
+            };
+            let detail = format!("{na} and {nb} met at {place}{how}.");
+            ("met", detail, self.meeting_lines(a, b, late, debtor))
+        };
+        let event = self.log(a, "meetup", kind, Some(b), detail, Payload::Meetup, vec![m.event]);
         self.add_said(event, &lines);
         let waited = theirs.and_then(|o| o.arrived).map_or(0, |t| now.saturating_sub(t));
         let step = if waited > 3 {
@@ -1148,6 +1257,9 @@ impl Sim {
             r.event = event;
         }
         self.close_meetup(m.serial, End::Kept, Some(step));
+        if let Some((host, guest)) = present {
+            self.give_keepsake(host, guest, event);
+        }
         // The one already here puts down the waiting; both stay.
         self.account_for_interrupted_chat(peer, now);
         self.s.stats.social += 1;
@@ -1165,7 +1277,12 @@ impl Sim {
             ag.emotion = (ag.emotion + 12).min(1000);
             self.s.stats.changes += 1;
             let other = self.name(y);
-            self.remember(x, event, format!("{other} and I met at {place}, as we had said we would."));
+            let note = match birthday {
+                Some((_, guest, _)) if x == guest => format!("{other} made time for me on my birthday outing to {place}."),
+                Some(_) => format!("I took {other} to {place} for their birthday."),
+                None => format!("{other} and I met at {place}, as we had said we would."),
+            };
+            self.remember(x, event, note);
         }
     }
 
@@ -1189,11 +1306,17 @@ impl Sim {
         };
         let waited = now.saturating_sub(m.arrived.unwrap_or(now)).max(5);
         // Left waiting a second time, after the apology and the promise.
-        let second = self.met_mut(m.serial).is_some_and(|r| r.after.is_some());
+        let plan = self.meetups().iter().find(|r| r.serial == m.serial);
+        let second = plan.is_some_and(|r| r.after.is_some());
+        let birthday = plan.filter(|r| r.birthday).map(|r| r.with);
         let roll = |n: usize| (draw(self.s.seed, i * 311 + peer, now + 980) % n as u64) as usize;
         let lines = vec![Line {
             who: i,
-            text: if second {
+            text: if birthday == Some(i) {
+                "I wish I'd kept my birthday to myself.".into()
+            } else if birthday == Some(peer) {
+                format!("Happy birthday, {you}. Wherever you are.")
+            } else if second {
                 [
                     format!("Twice, {you}. I'll not be asked a third time."),
                     format!("Not again, {you}. You promised."),
@@ -1315,6 +1438,26 @@ mod tests {
             }
         }
         assert!(sim.audit().is_empty());
+    }
+
+    #[test]
+    fn a_birthday_invitation_survives_until_both_arrive() {
+        let mut sim = Sim::new(42, ISLAND);
+        sim.advance(2200);
+        let plan = sim.meetups().iter().find(|r| r.birthday).unwrap().clone();
+        assert!(plan.end.is_none());
+        assert_eq!(plan.made / 1440, sim.birthday_of(plan.with));
+        assert!(!sim.quiet_birthday(plan.with, plan.who));
+        let (state, agents) = sim.snapshot();
+        let mut restored = Sim::restore(state, agents).unwrap();
+        restored.advance(plan.at + WAIT + GRACE);
+        let kept = restored.meetups().iter().find(|r| r.serial == plan.serial).unwrap();
+        assert_eq!(kept.end.unwrap().1, End::Kept);
+        assert!(kept.said.starts_with(&plan.said));
+        let (opening, _, reply) = restored.birthday_exchange(plan.who, plan.with, plan.made);
+        assert_eq!(kept.said[0].text, opening);
+        assert!(kept.said.iter().any(|l| l.who == plan.who && l.text == reply[3]));
+        assert!(restored.audit().is_empty());
     }
 
     #[test]

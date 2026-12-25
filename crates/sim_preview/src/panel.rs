@@ -748,7 +748,7 @@ fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64,
             e.time == pose.start
                 && e.room == pose.room
                 && !e.said.is_empty()
-                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together" | "met")
+                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together" | "met" | "birthday outing")
                 && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));

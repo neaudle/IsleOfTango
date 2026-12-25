@@ -348,6 +348,9 @@ pub(crate) fn cooked_with_favor(e: &Event) -> bool {
 }
 
 pub(crate) fn turning_point(e: &Event) -> bool {
+    if e.system == "meetup" && matches!(e.kind.as_str(), "birthday plans" | "birthday outing") {
+        return true;
+    }
     matches!(
         e.payload,
         Payload::Amends { .. }
@@ -565,7 +568,7 @@ fn stories_for(
             // A plan to meet: the asking and an ordinary meeting are local
             // colour. Someone left waiting, the apology after, and a second
             // try kept are what lead.
-            ("meetup", "stood up" | "said sorry") => Highlights,
+            ("meetup", "stood up" | "said sorry" | "birthday plans" | "birthday outing") => Highlights,
             ("meetup", "met") if e.detail.contains("had promised") => Highlights,
             // The asking is under Coming up; an ordinary meeting kept is routine.
             ("meetup", "made" | "met") => continue,
@@ -761,7 +764,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
         | ("kitchen", "pot caught" | "pot fine" | "praised the pot")
-        | ("meetup", "stood up" | "said sorry")
+        | ("meetup", "stood up" | "said sorry" | "birthday plans" | "birthday outing")
         | (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one")
         | ("welcome", "checked in")
         | ("nature", "observed")
