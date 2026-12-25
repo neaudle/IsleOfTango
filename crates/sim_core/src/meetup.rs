@@ -875,7 +875,7 @@ impl Sim {
         let now = self.s.clock.now;
         let a = self.get(x);
         let d = &self.s.data;
-        let at = d.rooms[a.room].name.clone();
+        let at = d.rooms[a.room].spoken();
         let w = self.weather();
         if a.ill_until > now {
             (Excuse::Ill, "was laid up with a cold".into())
@@ -1179,7 +1179,7 @@ impl Sim {
         let place = self.meeting_place(here);
         let (excuse, why) = if self.get(peer).meetup.is_some_and(|o| o.serial == m.serial && o.forgot) {
             let room = self.get(peer).room;
-            let at = self.s.data.rooms[room].name.clone();
+            let at = self.s.data.rooms[room].spoken();
             if room == here {
                 (Excuse::Forgot, "was not far off all the while and had lost track of the hour".to_string())
             } else {

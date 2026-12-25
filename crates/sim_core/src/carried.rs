@@ -353,7 +353,7 @@ impl Sim {
             Why::Ill => "is laid up with a cold".into(),
             Why::AtWork => format!(
                 "was still at work at {} and had not stopped for {}",
-                d.rooms[self.get(to).room].name,
+                d.rooms[self.get(to).room].spoken(),
                 meal_at(self.s.clock.now)
             ),
             Why::OwnCatch => {
@@ -470,7 +470,7 @@ impl Sim {
         let d = &self.s.data;
         let dish = dish_name(d, pot.dish);
         let unit = unit_of(d, pot.dish);
-        let place = d.rooms[d.objects[pot.counter].room].name.clone();
+        let place = d.rooms[d.objects[pot.counter].room].spoken();
         let whose = self.whose(i, pot.cook);
         let reason = self.carry_reason(carry.why, to, pot);
         let detail = format!(
@@ -698,7 +698,7 @@ impl Sim {
         };
         let (name, other) = (self.name(i), self.name(peer));
         let (me, you) = (first(&name).to_string(), first(&other).to_string());
-        let place = self.s.data.rooms[here].name.clone();
+        let place = self.s.data.rooms[here].spoken();
         if c.took.is_none() {
             // The table: whatever is ready, the one they like best first.
             let favorite = self.favorite_meal(peer);
@@ -772,8 +772,8 @@ impl Sim {
         let d = &self.s.data;
         let dish = dish_name(d, c.dish);
         let unit = unit_of(d, c.dish);
-        let place = d.rooms[here].name.clone();
-        let from = d.rooms[d.objects[c.counter].room].name.clone();
+        let place = d.rooms[here].spoken();
+        let from = d.rooms[d.objects[c.counter].room].spoken();
         let cook_name = self.name(c.cook);
         // Two people with one first name: the cook gets the whole of theirs.
         let cook = if first(&cook_name) == you && c.cook != peer {
