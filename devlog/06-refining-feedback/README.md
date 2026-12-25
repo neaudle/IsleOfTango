@@ -34,6 +34,10 @@ When I woke up this morning and looked at the images of all the species, I was g
 
 ![The villagers as they actually appeared in the game](figures/villagers-in-game.png)
 
+<sub>[nudl]</sub>
+
+I find it very funny that it kind of just defaulted to using the default Ubuntu UI. I've yet to test this, so I have no idea whether it's good or not.
+
 <sub>[teko]</sub>
 
 We had been criticizing the art without criticizing the way the art was being produced. The models were making changes that looked reasonable individually, while the overall result remained disappointing. Another thirty turns of that would have produced artisanal Lego men.
