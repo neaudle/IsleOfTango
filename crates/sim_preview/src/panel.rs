@@ -1785,7 +1785,7 @@ pub fn panel(
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
-    cabinets: Option<Res<crate::power::Cabinets>>,
+    geometry: scene_pick::Geometry,
     mut styled: Local<u8>,
     mut reading: Local<reading::Dock>,
     mut choices: Local<Option<crate::scene_pick::Choices>>,
@@ -2337,17 +2337,16 @@ pub fn panel(
             );
         }
     }
-    let cabinet = click.or_else(|| ctx.pointer_hover_pos())
-        .filter(|_| !v.pointer && !overview_click && v.span < 150.)
-        .and_then(|at| {
-            let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
-            Some((at, cabinets.as_ref()?.pick(ray)?))
-        });
+    let ray = probe.filter(|_| flying || v.span < 180.)
+        .and_then(|at| cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok());
+    let hits = ray.map(|ray| geometry.probe(&feed, ray, flying, flying || v.span < 150.));
+    let cabinet = probe.zip(hits.as_ref().and_then(|h| h.cabinet));
+    let generator = hits.as_ref().is_some_and(|h| h.generator);
     let choosing = !flight.active() && ctx.input(|i| i.pointer.secondary_clicked());
-    let mut people = Vec::new();
-    let mut nearest = 1.;
-    let mut hit = None;
-    let mut hover_anchor = None;
+    let mut people = hits.as_ref().map_or_else(Vec::new, |h| h.people.clone());
+    let mut hit = people.first().map(|&(_, i)| i);
+    let mut hover_anchor = probe.map(|at| (at, false));
+    let mut nearest = if hit.is_some() || cabinet.is_some() || generator { 0. } else { 1. };
     let mut supply = None;
     for (i, a) in f.poses.iter().enumerate() {
         if !d.people[i].is_active() {
@@ -2495,20 +2494,21 @@ pub fn panel(
         if let Some(at) = probe.filter(|_| {
             subject || (v.span < 180. && (visible || visible_in_cutaway))
         }) {
-            let height = if d.people[i].machine.is_some() { 9. }
-                else if d.people[i].born_at.is_some() { 0.9 }
-                else if a.act == Act::Sleep { 0.7 }
-                else { 1.85 };
-            let foot = project(pos).unwrap_or(c);
-            let head = project(pos + Vec3::Y * height).unwrap_or(c);
-            let radius = project(pos + transform.right().as_vec3() * (height * 0.21))
-                .map_or(10., |edge| edge.distance(foot));
-            let dist = crate::scene_pick::body(at, foot, head, radius)
-                .min(dish.map_or(f32::MAX, |dish| dish.distance(at) / 13.));
-            if choosing && dist < 1. {
-                people.push((dist, i));
+            let head = project(pos + Vec3::Y * 1.85).unwrap_or(c);
+            if hit == Some(i) {
+                hover_anchor = Some((head, subject || marked));
             }
-            if dist < nearest {
+            // At distance the silhouette can be only a few pixels wide.
+            // Give it a margin, but never steal a direct geometry hit.
+            let mut dist = dish.map_or(f32::MAX, |dish| dish.distance(at) / 13.);
+            if v.span >= 45. && !flying {
+                dist = dist.min(scene_pick::body(at, project(pos).unwrap_or(c), head, 10.));
+            }
+            if dist < nearest && !crate::freight::riding(&feed, i) && !crate::services::riding(&feed, i)
+                && ray.zip(hits.as_ref()).is_none_or(|(ray, hits)| {
+                    (pos + Vec3::Y - ray.origin).dot(*ray.direction) < hits.limit
+                })
+            {
                 nearest = dist;
                 hit = Some(i);
                 hover_anchor = Some((head, subject || marked));
@@ -2544,10 +2544,10 @@ pub fn panel(
         draw_supply_caption(&painter, at, text);
     }
     if choosing && let Some(at) = probe {
-        let generator = v.span < 150. && cam.viewport_to_world(transform, Vec2::new(at.x,at.y))
-            .is_ok_and(|ray| crate::power::hits_housing(&feed, ray));
+        if people.is_empty() && let Some(i) = hit {
+            people.push((nearest, i));
+        }
         if !people.is_empty() || pointed_room.is_some() || cabinet.is_some() || generator {
-            people.sort_by(|a, b| a.0.total_cmp(&b.0));
             *choices = Some(crate::scene_pick::Choices {
                 at, people, room: pointed_room, cabinet: cabinet.map(|(_, j)| j), generator,
             });
@@ -2582,6 +2582,9 @@ pub fn panel(
             "fridge"
         };
         label(&painter, at - egui::vec2(0., 22.), &format!("Inspect {name}"), MINT);
+    } else if generator && let Some(at) = probe {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        label(&painter, at - egui::vec2(0., 22.), "Inspect generator", MINT);
     } else if let Some(room) = pointed_room
         && !d.rooms[room].outdoor
         && v.span < 180.
@@ -2610,13 +2613,8 @@ pub fn panel(
     }
     // A hover probe must never initiate navigation.
     let hit = hit.filter(|_| click.is_some());
-    let generator_hit = click.filter(|_| v.span < 150.).and_then(|at| {
-        let ray = cam
-            .viewport_to_world(transform, Vec2::new(at.x, at.y))
-            .ok()?;
-        crate::power::hits_housing(&feed, ray)
-            .then(|| crate::spirit::Subject::Generator.inspector(&feed))
-    });
+    let generator_hit = (generator && hit.is_none() && click.is_some())
+        .then(|| crate::spirit::Subject::Generator.inspector(&feed));
     let target = if let Some(generator) = generator_hit {
         Some(navigation::Destination::Inspect(generator))
     } else if let Some(room) = outage_hit {

@@ -75,12 +75,11 @@ pub(crate) fn room_label(feed: &Feed, room: usize, state: ServiceState) -> &'sta
 pub(crate) const HOUSING_HEIGHT: f32 = 2.2;
 const HOUSING_SIZE: Vec3 = Vec3::new(7., 3.4, 4.2);
 
-pub(crate) fn hits_housing(feed: &Feed, ray: Ray3d) -> bool {
-    plant(feed).is_some_and(|base| {
+pub(crate) fn housing_distance(feed: &Feed, ray: Ray3d) -> Option<f32> {
+    plant(feed).and_then(|base| {
         let housing = Aabb3d::new(base + Vec3::Y * HOUSING_HEIGHT, HOUSING_SIZE / 2.);
         RayCast3d::from_ray(ray, 180.)
             .aabb_intersection_at(&housing)
-            .is_some()
     })
 }
 
@@ -108,13 +107,12 @@ impl Cabinets {
         self.0.push((room, Aabb3d::new(center, CABINET / 2.)));
     }
 
-    pub fn pick(&self, ray: Ray3d) -> Option<usize> {
+    pub fn pick(&self, ray: Ray3d) -> Option<(usize, f32)> {
         let cast = RayCast3d::from_ray(ray, 300.);
         self.0
             .iter()
             .filter_map(|(room, bounds)| Some((*room, cast.aabb_intersection_at(bounds)?)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(room, _)| room)
     }
 }
 
@@ -258,6 +256,6 @@ fn pick_nearest_cabinet_and_miss_the_gap() {
     cabinets.add(1, Vec3::ZERO);
     cabinets.add(2, Vec3::Z * 5.);
     let ray = |x| Ray3d::new(Vec3::new(x, 0., 10.), Dir3::NEG_Z);
-    assert_eq!(cabinets.pick(ray(0.)), Some(2));
+    assert_eq!(cabinets.pick(ray(0.)), Some((2, 3.75)));
     assert_eq!(cabinets.pick(ray(1.6)), None);
 }

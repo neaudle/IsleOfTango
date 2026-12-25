@@ -130,6 +130,144 @@ pub fn clear_ground(feed: &Feed, eye: Vec3, target: Vec3) -> bool {
     })
 }
 
+use bevy::camera::primitives::Aabb;
+use crate::scene::{Base, Figure, Part};
+
+// Two-sided Möller–Trumbore. Cutaways can be viewed from either side.
+fn triangle(ray: Ray3d, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+    let ab = b - a;
+    let ac = c - a;
+    let p = ray.direction.cross(ac);
+    let det = ab.dot(p);
+    if det.abs() < 1e-9 {
+        return None;
+    }
+    let from_a = ray.origin - a;
+    let u = from_a.dot(p) / det;
+    if !(0. ..=1.).contains(&u) {
+        return None;
+    }
+    let q = from_a.cross(ab);
+    let v = ray.direction.dot(q) / det;
+    let t = ac.dot(q) / det;
+    (v >= 0. && u + v <= 1. && t >= 0.).then_some(t)
+}
+
+/// Measure in world metres even for non-uniformly scaled limbs and rotated walls.
+fn mesh_distance(ray: Ray3d, pose: &GlobalTransform, bounds: &Aabb, mesh: Option<&Mesh>) -> Option<f32> {
+    let inverse = pose.affine().inverse();
+    let origin = inverse.transform_point3(ray.origin);
+    let direction = inverse.transform_vector3(*ray.direction);
+    let (unit, scale) = Dir3::new_and_length(direction).ok()?;
+    let relative = Ray3d::new(origin - Vec3::from(bounds.center), unit);
+    let entry = slab(relative, bounds.half_extents.into())?;
+    // A batched wall includes both jambs. Its bounds alone would fill the doorway.
+    let Some(faces) = mesh.and_then(|m| m.triangles().ok()) else {
+        return Some(entry / scale);
+    };
+    let local_ray = Ray3d::new(origin, unit);
+    faces.filter_map(|face| triangle(local_ray, face.vertices))
+        .min_by(f32::total_cmp).map(|t| t / scale)
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Geometry<'w, 's> {
+    roots: Query<'w, 's, (Entity, &'static Figure, &'static GlobalTransform, &'static InheritedVisibility)>,
+    children: Query<'w, 's, &'static Children>,
+    assets: Option<Res<'w, Assets<Mesh>>>,
+    meshes: Query<'w, 's, (
+        &'static GlobalTransform,
+        &'static Aabb,
+        &'static InheritedVisibility,
+        &'static Mesh3d,
+        Has<bevy::mesh::skinning::SkinnedMesh>,
+    ), Without<Base>>,
+    shell: Query<'w, 's, Entity, (With<Part>, With<Mesh3d>)>,
+    fixtures: Query<'w, 's, (Entity, &'static GlobalTransform), (With<Part>, With<SceneRoot>)>,
+    cabinets: Option<Res<'w, crate::power::Cabinets>>,
+}
+
+#[derive(Default)]
+pub struct Hits {
+    pub people: Vec<(f32, usize)>,
+    pub cabinet: Option<usize>,
+    pub generator: bool,
+    pub limit: f32,
+}
+
+impl Geometry<'_, '_> {
+    pub fn probe(&self, feed: &Feed, ray: Ray3d, flying: bool, equipment: bool) -> Hits {
+        let distance = |entity| {
+            let (pose, bounds, visible, handle, skinned) = self.meshes.get(entity).ok()?;
+            if !visible.get() {
+                return None;
+            }
+            // Reject distant pieces before inverting their transforms or
+            // looking up their triangle data. Include off-centre mesh origins.
+            let affine = pose.affine();
+            let center = affine.transform_point3a(bounds.center);
+            let extent = affine.matrix3.abs() * bounds.half_extents;
+            let delta = Vec3::from(center) - ray.origin;
+            if delta.cross(*ray.direction).length_squared() > extent.length_squared() {
+                return None;
+            }
+            // Skinned vertex data is in the bind pose. Use the animated bounds.
+            let mesh = if skinned { None } else { self.assets.as_ref().and_then(|a| a.get(handle)) };
+            mesh_distance(ray, pose, bounds, mesh)
+        };
+        // Use only room meshes still drawn after the cutaway. A
+        // building's solid selection volume would swallow its own occupants.
+        let mut limit = if flying { FLIGHT_RANGE } else { f32::INFINITY };
+        for entity in &self.shell {
+            if let Some(t) = distance(entity) {
+                limit = limit.min(t);
+            }
+        }
+        // Imported doors and furniture carry Part on the scene root.
+        for (root, pose) in &self.fixtures {
+            if (pose.translation() - ray.origin).cross(*ray.direction).length_squared() < 30. * 30. {
+                for t in self.children.iter_descendants(root).filter_map(distance) {
+                    limit = limit.min(t);
+                }
+            }
+        }
+        let clear = |t: f32| !flying || clear_ground(feed, ray.origin, ray.get_point(t));
+        let mut hits = Hits::default();
+        if equipment {
+            if let Some((room, t)) = self.cabinets.as_ref().and_then(|c| c.pick(ray))
+                && t < limit && clear(t)
+            {
+                hits.cabinet = Some(room);
+                limit = t;
+            }
+            if let Some(t) = crate::power::housing_distance(feed, ray)
+                && t < limit && clear(t)
+            {
+                hits.generator = true;
+                hits.cabinet = None;
+                limit = t;
+            }
+        }
+        hits.limit = limit;
+        for (root, figure, pose, visible) in &self.roots {
+            // Skip distant hierarchies before visiting individual fingers,
+            // clothing and props. Leave room for the largest Icon's wings.
+            let offset = pose.translation() - ray.origin;
+            if !visible.get() || offset.cross(*ray.direction).length_squared() > 30. * 30. {
+                continue;
+            }
+            if let Some(t) = self.children.iter_descendants(root)
+                .filter_map(distance).min_by(f32::total_cmp)
+                && t < limit && clear(t)
+            {
+                hits.people.push((t, figure.0));
+            }
+        }
+        hits.people.sort_by(|a, b| a.0.total_cmp(&b.0));
+        hits
+    }
+}
+
 // A narrow capsule follows the projected body from shoes to head. At
 // map scale keep a small click allowance around the entire silhouette.
 pub fn body(at: Pos2, foot: Pos2, head: Pos2, radius: f32) -> f32 {
@@ -141,6 +279,55 @@ pub fn body(at: Pos2, foot: Pos2, head: Pos2, radius: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wall_bounds_do_not_close_a_doorway() {
+        let mut wall = crate::infra::Soup::default();
+        for x in [-2., 2.] {
+            wall.boxed(Vec3::X * x, Vec3::new(1., 2., 0.1), Quat::IDENTITY, [1.; 4]);
+        }
+        let mesh = wall.mesh();
+        let bounds = Aabb::from_min_max(Vec3::new(-3., -2., -0.1), Vec3::new(3., 2., 0.1));
+        let hit = |x| mesh_distance(
+            Ray3d::new(Vec3::new(x, 0., 5.), Dir3::NEG_Z),
+            &GlobalTransform::IDENTITY, &bounds, Some(&mesh),
+        );
+        assert!(hit(0.).is_none());
+        for x in [-2., 2.] {
+            assert!((hit(x).unwrap() - 4.9).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn cutaway_exposes_nearest_visible_limb_and_ignores_activity_rings() {
+        use bevy::ecs::system::SystemState;
+        let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 0);
+        let mut world = World::new();
+        let bounds = Aabb::from_min_max(Vec3::splat(-0.5), Vec3::splat(0.5));
+        let visible = InheritedVisibility::VISIBLE;
+        // A ray through the far end of two overlapping horizontal bodies.
+        let ray = Ray3d::new(Vec3::new(0.85, 0., 10.), Dir3::NEG_Z);
+        for (id, z) in [(0, 0.), (1, 3.)] {
+            let root = world.spawn((Figure(id), GlobalTransform::from_xyz(0., 0., z), visible)).id();
+            let limb = Transform::from_xyz(0., 0., z)
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(0.35, 2., 0.5));
+            world.spawn((ChildOf(root), Mesh3d::default(), bounds, GlobalTransform::from(limb), visible));
+            world.spawn((ChildOf(root), Base(id), Mesh3d::default(), bounds, GlobalTransform::from_xyz(0.85, 0., 6.), visible));
+        }
+        let wall = world.spawn((
+            Part { room: 0, wall: true, roof: false },
+            Mesh3d::default(), bounds, GlobalTransform::from_xyz(0.85, 0., 5.), visible,
+        )).id();
+        let mut state = SystemState::<Geometry>::new(&mut world);
+        let mut probe = |world: &World| state.get(world).probe(&feed, ray, false, false).people;
+        assert!(probe(&world).is_empty());
+        world.entity_mut(wall).insert(InheritedVisibility::HIDDEN);
+        let people = probe(&world);
+        assert_eq!(people.len(), 2);
+        assert_eq!((people[0].1, people[1].1), (1, 0));
+        assert!((people[0].0 - 6.75).abs() < 0.001);
+    }
 
     #[test]
     fn choosing_a_name_inspects_the_resident_over_the_room() {
