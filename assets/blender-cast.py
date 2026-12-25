@@ -661,6 +661,34 @@ def seamless(key, d, body):
     return prof
 
 
+def lock(points, width):
+    """Flattened lock along a cubic. Carry the wide axis around the bend."""
+    a, b, c, d = points
+    bm = bmesh.new()
+    across = Vector((1, 0, 0))
+    rows = []
+    for t, size in ((0, .52), (.16, .9), (.32, 1), (.48, .95), (.64, .8),
+                    (.78, .56), (.9, .29), (1, .035)):
+        u = 1-t
+        p = a*u**3 + b*(3*t*u*u) + c*(3*t*t*u) + d*t**3
+        tangent = ((b-a)*u*u + (c-b)*(2*t*u) + (d-c)*t*t).normalized()
+        normal = tangent.cross(across).normalized()
+        across = normal.cross(tangent)
+        row = []
+        for k in range(8):
+            angle = math.tau*k/8
+            offset = across*math.cos(angle) + normal*(.64*math.sin(angle))
+            row.append(bm.verts.new(p + offset*(width*size)))
+        if rows:
+            prev = rows[-1]
+            for k in range(8):
+                bm.faces.new((prev[k-1], prev[k], row[k], row[k-1]))
+        rows.append(row)
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    return finish(bm)
+
+
 def figure(key, d):
     if d.get("whole"):
         # Broad thighs need hips wide enough to keep them apart.
@@ -877,17 +905,14 @@ def figure(key, d):
             # Keep brows in their own primitive, separate even from matching hair and ears.
             # A brow: (tilt, lift) in eye heights; a positive tilt lifts the inner end.
             tilt, lift = d.get("brow", (0.0, 0.0))
-            up, out = (1.22, 0.0) if human else (1.02, 0.028)
+            up = 1.22 if human else 1.02
             # A human brow is a fine arch that thins to its outer end.
             path = ((-0.85, tilt - 0.03), (-0.3, 0.6 * tilt + 0.07), (0.35, 0.09), (1.02, -tilt - 0.12)) if human else \
-                ((-0.8, tilt), (0.1, 0.07), (0.78, -tilt - 0.1))
-            ends = [to_fig(e + n * out + ux * (s * w * x) + uz * h * (up + lift + y)) for x, y in path]
-            if human:
-                ends = [onface(x/r, (y-c[1])/r, 0.002) for x, y, _ in ends]
-            elif feline:
-                # Wrap the outer end of the brow back over the temple.
-                x, y, z = ends[-1]
-                ends[-1] = (x, y, z - 0.025)
+                ((-0.8, tilt), (0.1, 0.07), (.46 if key == "wolf" else .58 if feline else .78, -tilt - .1))
+            # Follow the temple under the fringe. A straight extension of
+            # the eye plane pokes through the hair in three-quarter view.
+            ends = [to_fig(e + ux * (s * w * x) + uz * h * (up + lift + y)) for x, y in path]
+            ends = [onface(x/r, (y-c[1])/r, .002 if human else .01) for x, y, _ in ends]
             thick = (0.0042, 0.0056, 0.005, 0.0022) if human else (0.011, 0.012, 0.007)
             for i in range(len(ends) - 1):
                 head.put(hull((ends[i], thick[i], 1), (ends[i + 1], thick[i + 1], 1)),
@@ -903,34 +928,21 @@ def figure(key, d):
             inner, outer = to_fig(g - ux * (s * rim)), to_fig(g + ux * (s * rim))
             head.put(hull((inner, 0.0026, 1), ((0, inner[1] + 0.006, inner[2] + 0.006), 0.0026, 1)), wire)
             head.put(hull((outer, 0.0026, 1), (at(s * 0.98, 0.02, 0.0), 0.0026, 1)), wire)
-    # Hair: a mop on the crown and locks swept across the brow.
+    # Only fuse the foundation. Keep the ridges and tapered ends of the locks.
     mop = d.get("mop", 1.0)
     locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * max(mop, 0.1), 0.8 * r)))]
     if key == "lynx-b":
         # A close crop following the back of the skull.
         locks = [hull((at(0, 0.51, -0.12), (0.74*r, 0.41*r, 0.71*r), 3))]
-    if key == "fox-b":
+    if "mane" in d and not human:
         # Sweep a continuous fall of hair from the crown to the nape.
         locks.append(hull((at(0, 0.32, -0.56), (0.79*r, 0.62*r, 0.54*r)),
-                          (at(0, -1.24, -0.91), (0.58*r, 0.42*r, 0.27*r))))
+                          (at(0, max(-1.24, d["mane"][-1][1]+.53), -.83), (0.58*r, 0.42*r, 0.27*r))))
     if human:
         # Hair lies over the crown, the sides and the back of the skull.
         hair = "slot:pale"
         cy, ry = d.get("cap", (0.2, 0.9))
         locks.append(hull((at(0, cy, -0.22), (1.1*r, ry*r, 0.97*r), 3)))
-        # Sweep each lock along the forehead; turn the point back
-        # toward the temple instead of projecting straight out.
-        for x0, x1, y1, z1 in d["locks"]:
-            rings = []
-            for t, width in ((0, .16), (.22, .265), (.48, .235), (.72, .17), (.90, .09), (1, .024)):
-                x = x0 + (x1-x0)*t*t
-                y = .90 + (y1-.90)*t
-                z = .29*(1-t) + z1*t + .28*math.sin(math.pi*t)
-                rings.append((c[1]+y*r, x*r, c[2]+z*r, width*r, width*r*.86))
-            locks.append(loft(rings))
-        for s in (-1, 1):
-            locks.append(hull((at(s * 0.76, 0.4, 0.31), 0.29 * r),
-                              (at(s * 0.88, d["temple"], 0.42), 0.086 * r)))
         if "mane" in d:
             # A continuous curtain over the raised back of the scarf.
             locks.append(hull((at(0, 0, -0.78), (0.78*r, 0.6*r, 0.41*r)),
@@ -940,14 +952,56 @@ def figure(key, d):
             locks.append(hull((at(bx, by, bz), br * r)))
         for px, py, pz, pr in d.get("puffs", ()):
             locks.append(hull((at(px, py, pz), pr * r)))
-    for x0, x1, y1, z1 in (() if human else d["locks"]):
-        locks.append(hull((at(x0, 0.78, 0.4), 0.22 * r), (at((x0 + x1) / 2, 0.62, 0.8), 0.13 * r),
-                          (at(x1, y1, z1), 0.012)))
-    for x1, y1, z1 in d.get("mane", ()):
-        for s in (-1, 1):
-            locks.append(hull((at(s * 0.5, 0.3, -0.55), 0.36 * r), (at(s * x1, y1, z1), 0.03)))
+    if key == "otter":
+        locks = [hull((at(0, .78, .18), (.48*r, .21*r, .47*r), 3))]
     if mop > 0:
-        head.put(melt(locks, 0.007, 1800, smoothing=8) if human else melt(locks, 0.012, 900), hair)
+        head.put(melt(locks, 0.007, 1350, smoothing=8) if human else melt(locks, 0.012, 650), hair)
+
+        def sweep(width, *points):
+            head.put(lock([to_b(at(*p)) for p in points], width*r), hair)
+
+        # Rise from the part, round the forehead, then turn the tips
+        # towards the face. Split the longer sweeps into unequal points.
+        for x0, x1, y1, z1 in d["locks"]:
+            side = 1 if x1 > x0 else -1
+            rise = 1.28 if human else .94 + .35*mop
+            if not human:
+                z1 -= .06 + .44*max(0, y1-.22)
+                rise -= .35*max(0, y1-.34)
+            root = (x0*.72, .84 if human else .68, -.12)
+            arch = (x0, rise, .42)
+            bend = (x0*.34 + x1*.66, y1+.23, z1+(.29 if human else .17))
+            sweep(.26 if human else .224, root, arch, bend, (x1, y1, z1))
+            if y1 < .47:
+                sweep(.105, root, (x0-side*.17, rise+.06, .45),
+                      (bend[0]-side*.19, y1+.34, z1+(.32 if human else .21)),
+                      (x1-side*.16, y1+.12, z1+.065))
+        for side in (-1, 1):
+            if human:
+                sweep(.21, (side*.58, .81, .02), (side*1.04, .68, .44),
+                      (side*.91, .08, .58), (side*.89, d["temple"], .42))
+            for x, y, z in d.get("mane", ()):
+                sweep(.34, (side*.38, .6, -.42), (side*.88, .27, -.94),
+                      (side*(x+.17), y+.27, z-.32), (side*x, y, z))
+            if "mane" in d:
+                length = d["mane"][-1][1]
+                sweep(.36, (side*.16, .84, -.23), (side*.26, .79, -1.26),
+                      (side*.16, length*.68, -1.32), (side*.1, length + (.16 if side > 0 else .04), -.98))
+            elif not human and key != "otter":
+                sweep(.31, (side*.12, .73, .13), (side*.34, 1.15, -.47),
+                      (side*.27, .54, -1.01), (side*.48, .21, -.79))
+            elif human and "puffs" not in d:
+                # Comb the back down behind the ears.
+                for x in (.24, .69):
+                    sweep(.32, (0, 1, -.14), (side*x, .94, -1.14),
+                          (side*(x+.16), .02, -1.18+x*.46), (side*x, -.5+x*.17, -.86+x*.36))
+        if "puffs" in d:
+            for i, (x, y, z, radius) in enumerate(d["puffs"]):
+                # Short hooks breaking up the outline of the curls.
+                sign = -1 if i%2 else 1
+                out = radius if z > 0 else -radius
+                sweep(.18, (x, y+.1, z), (x-sign*.36, y+.2, z+out),
+                      (x-sign*.21, y-.34, z+out*1.34), (x+sign*.14, y-.27, z+out*.92))
     if "knit" in d:
         # A knitted cap pulled down to the brows: a puffed crown in the
         # jumper's colour, a turned-up brim and a bobble.
@@ -1194,7 +1248,7 @@ DESIGNS = {
     "wolf": dict(
         hip=0.95, hip_x=0.1, thigh=0.108, shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
         muzzle=0.80, ear=1.18, ear_w=1.32, ear_lean=0.46, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
-        locks=[(-0.55, -1.02, -0.28, 0.55), (-0.12, -0.86, 0.15, 0.78), (0.29, -0.17, 0.26, 1.05), (0.55, 0.91, 0.18, 0.65)],
+        locks=[(-0.55, -1.02, -0.28, 0.67), (-0.12, -0.86, 0.15, 0.78), (0.29, -0.17, 0.26, 1.05), (0.55, 0.91, 0.18, 0.65)],
         mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
         tail=([0.32, -0.05], [0.43, -0.86], [1.02, -0.68]), tail_r=(0.085, 0.19, 0.25),
         scarf=0xb0453a, scarf_end=0.36, brow=(0.1, 0.0), brow_tint="hex:8f989d",
@@ -1236,7 +1290,7 @@ DESIGNS = {
         hip=0.88, hip_x=0.108, thigh=0.115, shoulder=1.36, shoulder_x=0.22, neck=1.49, skull=0.2, arm=0.58,
         muzzle=0.63, muzzle_w=1.05, ear=0.84, ear_w=1.45, ear_lean=0.73, ruff=1.15, ear_in=0x6b5560, iris=0xe0b040,
         hair=0x2b2e36, lid=0.42, eye=0.34, bulk=1.1, hem=0.47,
-        locks=[(-0.55, -0.85, -0.1, 0.9), (-0.25, -0.4, -0.05, 1.03), (0.05, 0.0, 0.0, 1.06), (0.3, 0.42, -0.05, 1.03),
+        locks=[(-0.55, -0.85, -0.1, 0.9), (-0.25, -0.62, 0.16, 1.02), (0.05, 0.0, 0.0, 1.06), (0.3, 0.55, 0.22, 1.02),
                (0.55, 0.85, -0.1, 0.9)],
         mane=[(1.1, -0.7, -0.4), (0.8, -1.2, -0.6), (0.4, -1.35, -0.9)],
         tail=([0.3, 0.1], [0.62, 0.62], [0.22, 0.8]), tail_r=(0.08, 0.17, 0.2), tail_tip=0.2,
@@ -1305,7 +1359,7 @@ DESIGNS = {
         arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, temple=-0.68, eye=0.30, eye_x=0.42, eye_y=-0.08, bulk=0.82,
         eye_upper=0.30, eye_lower=0.38, eye_slant=0.2, iris_r=0.64, pupil=0.42, pupil_tall=1.15,
         jaw=0.92, paw="slot:body", shoe=0x2f3138, cap=(0.1, 1.0), mop=0.85, lips=0x9a4a48,
-        locks=[(-0.44, -0.88, -0.58, 0.50), (-0.19, 0.08, 0.05, 1.0), (0.05, 0.68, 0.14, 0.79), (0.42, 0.88, -0.72, 0.48)],
+        locks=[(-0.44, -0.83, -0.58, 0.49), (-0.19, 0.08, 0.05, 1.0), (0.05, 0.68, 0.14, 0.79), (0.42, 0.82, -0.72, 0.47)],
         mane=[(0.94, -1.52, -0.22), (0.64, -2.1, -0.7), (0.15, -2.45, -0.86)],
         scarf=0xe6dcc6, scarf_end=0.34, brow=(-0.08, 0.02), smile=0.04, grin=0.16,
         tints=dict(TINTS, body=0xe2b18b, pale=0x7a3b22, coat=0x8a5f93),
@@ -1342,7 +1396,7 @@ DESIGNS = {
         muzzle=0.3, muzzle_w=1.3, nose=1.45, ear=0, ear_in=0x4a3026, iris=0x7a4a22, hair=0x512f25,
         eye=0.28, eye_x=0.47, eye_y=0.1, eye_upper=0.46, eye_lower=0.42, eye_slant=0.06, iris_r=0.8, pupil=0.5, pupil_tall=1.0,
         bulk=1.05, foot=1.05, hem=0.4, paw="hex:4a3328", mop=0.4,
-        locks=[(-0.1, -0.3, 0.6, 0.86), (0.12, 0.34, 0.62, 0.84)],
+        locks=[(-0.12, -0.43, 0.55, 0.82), (0.13, -0.08, 0.46, 0.93), (0.31, 0.36, 0.63, 0.75)],
         tail=([0.21, -0.12], [0.43, -0.64], [0.99, -0.56]), tail_r=(0.1, 0.09, 0.04), tail_end="slot:body",
         vest=0x4a4038, brow=(0.0, 0.1), brow_tint="hex:6b4631", whisker=0xf4efe2,
         tints=dict(TINTS, body=0x896347, pale=0xd3b993, coat=0x3f7f86),
