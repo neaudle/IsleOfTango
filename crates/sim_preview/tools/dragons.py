@@ -1,11 +1,11 @@
 """Rebuild both dragon skins in place with Python 3, retaining the GLBs'
-armatures, inverse bind matrices, material slots and animation tracks.
+armatures, inverse bind matrices, materials, Walk and Turn. Repose Sit.
 Coordinates in centimetres, Y up, +Z forward. Each section gives the
 centre, half width and half depth of a ring, optionally its bone weights.
 """
 import json
 import struct
-from math import cos, sin, tau, sqrt
+from math import acos, atan2, cos, sin, tau, sqrt
 from pathlib import Path
 
 BODY, PANTS, COAT, INK, PALE, MANE, JADE, RED, GOLD = range(9)
@@ -57,7 +57,9 @@ class Skin:
         for i,row in enumerate(rows):
             center = row[:3]
             tangent = direction or delta(rows[max(i-1,0)][:3],rows[min(i+1,len(rows)-1)][:3])
-            v = unit(cross(tangent,axis))
+            # For a lateral curl, keep the belly down through the turn.
+            across = cross(tangent,Y) if axis is None else axis
+            v = unit(cross(tangent,across))
             u = unit(cross(v,tangent))
             w = row[5] if len(row)>5 else bone
             for j in range(n):
@@ -129,6 +131,7 @@ class Skin:
         for v in views[45:]:
             v['byteOffset'] += shift
         data.extend(raw[28+length+offset:])
+        fit_chair(doc,data)
         doc['buffers'][0]['byteLength'] = len(data)
         header = json.dumps(doc,separators=(',',':')).encode()
         header += b' '*(-len(header)%4)
@@ -136,11 +139,75 @@ class Skin:
                          +header+struct.pack('<I4s',len(data),b'BIN\0')+data)
 
 
+def fit_chair(doc,data):
+    """Repose the Sit track for a cushion 42 cm above the soles.
+    Work from the standing sample each time so repeated builds agree.
+    The other clips and the armature's local frames stay unchanged.
+    """
+    sit = next(a for a in doc['animations'] if a['name']=='Sit')
+    tracks = {}
+    for channel in sit['channels']:
+        target = channel['target']
+        name = doc['nodes'][target['node']]['name']
+        kind = target['path']
+        sampler = sit['samplers'][channel['sampler']]
+        a = doc['accessors'][sampler['output']]
+        if kind=='scale' or a['count']!=37:
+            continue
+        fmt = struct.Struct('<4f' if kind=='rotation' else '<3f')
+        offset = doc['bufferViews'][a['bufferView']]['byteOffset']
+        tracks[name,kind] = (fmt,offset,fmt.unpack_from(data,offset))
+
+    def key(name,j,value,kind='rotation'):
+        fmt,offset,_ = tracks[name,kind]
+        fmt.pack_into(data,offset+j*fmt.size,*value)
+
+    def pitch(name):
+        x,_,_,w = tracks[name,'rotation'][2]
+        return 2*atan2(x,w)
+
+    # The tail emerges between cushion and backrest then curls to one side.
+    rotations = {
+        'tail.01':(-.745,-.035,-.042,.666),
+        'tail.02':(-.226,.05,-.10,.967),
+        'tail.03':(.295,.04,-.25,.92),
+        'tail.04':(.165,-.01,-.38,.92),
+        # Lift the right hand clear of the table, left closer to the edge.
+        'forearm.R':(-.827,-.123,.092,.54),
+        'forearm.L':(-.757,.123,-.092,.635),
+    }
+    for j in range(1,37):
+        t = min(1,j/24)
+        t = t*t*(3-2*t)
+        start = tracks['pelvis','translation'][2]
+        hip = add(mul(start,1-t),mul((0,.457,.133),t))
+        key('pelvis',j,hip,'translation')
+        for name,end in rotations.items():
+            start = tracks[name,'rotation'][2]
+            key(name,j,unit(add(mul(start,1-t),mul(end,t))))
+        # Keep the toes level and solve the heel angle at every sample
+        # instead of shortening the ankle as the knee comes forward.
+        pelvis = pitch('pelvis')*(1-t)+.083*t
+        key('pelvis',j,(sin(pelvis/2),0,0,cos(pelvis/2)))
+        for side in ('.L','.R'):
+            thigh,shin,hock,foot = [k+side for k in ('thigh','shin','hock','foot')]
+            sole = sum(map(pitch,('pelvis',thigh,shin,hock,foot)))
+            upper = pelvis+pitch(thigh)*(1-t)+1.80*t
+            lower = upper+pitch(shin)*(1-t)+1.28*t
+            knee_y = hip[1]+.192698*cos(pelvis)+.011885*sin(pelvis)+.456946*cos(upper)
+            heel_y = knee_y+.380132*cos(lower)
+            ankle = acos((.06-heel_y)/.254951)
+            key(foot,j,(0,.254951,0),'translation')
+            for name,angle in [(thigh,upper-pelvis),(shin,lower-upper),
+                               (hock,ankle-lower),(foot,sole-ankle)]:
+                key(name,j,(sin(angle/2),0,0,cos(angle/2)))
+
+
 def sculpt(swept):
     skin = Skin()
     loft = skin.loft
     hip,spine,chest,neck,head = 'pelvis','spine','chest','neck','head'
-    bulk = 0 if swept else 2
+    bulk = 0 if swept else 4
     loft(PANTS,hip,[(0,71,-3,12,10),(0,75,-3,22,16),(0,84,-3,28,20),
                     (0,93,0,26,18),(0,102,2,18,14)],20,direction=Y)
     low = blend(hip,spine,.32)
@@ -148,7 +215,7 @@ def sculpt(swept):
     # Short insulated jacket and a tall folded collar.
     loft(lambda i,a: PANTS if i==0 or (swept and i>6) else COAT,spine,[
         (0,94,1,26,20,low),(0,98,1,26,20,low),(0,100,2,27,20,low),
-        (0,106,3,23,17),(0,114,6,18+bulk,15+bulk,mid),
+        (0,106,3,22+bulk,17+bulk),(0,114,6,18+bulk,15+bulk,mid),
         (0,122,8,18+bulk,15+bulk,chest),(0,134,12,21+bulk,17+bulk,chest),
         (0,141,13,24+bulk,16+bulk,chest),(0,146,14,22,15,chest),
         (0,151,16,13,11,chest)],24,direction=Y)
@@ -163,13 +230,13 @@ def sculpt(swept):
         # Storm cape over the jacket, cut high enough to clear the elbows.
         loft(lambda i,a: [PANTS,PALE,PANTS,PANTS,PANTS][i],chest,[
             (0,129,11,34,21),(0,131,11,35,22),(0,133,11,35,22),
-            (0,143,13,34,21),(0,149,14,28,19),(0,154,16,16,16)],24,direction=Y)
+            (0,143,13,36,22),(0,149,14,32,22),(0,155,16,15,16)],24,direction=Y)
     else:
         # Contrasting storm flap along the fastening.
         loft(PANTS,spine,[(0,96,21,2,.6,low),(0,100,22,2,.6,low),
-                          (0,106,20,2,.6),(0,114,23,2,.6,mid),
-                          (0,122,25,2,.6,chest),(0,134,31,2,.6,chest),
-                          (0,143,31,2,.6,chest)],8,direction=Y)
+                          (0,106,24,2,.6),(0,114,25,2,.6,mid),
+                          (0,122,27,2,.6,chest),(0,134,33,2,.6,chest),
+                          (0,141,33,2,.6,chest)],8,direction=Y)
     for s,side in [(-1,'.L'),(1,'.R')]:
         thigh,shin,hock,foot = [name+side for name in ('thigh','shin','hock','foot')]
         # A continuous leg from the seat through the bent hock.
@@ -196,10 +263,10 @@ def sculpt(swept):
             loft(MANE,foot,[(x,4,z,2.1,2.3),(x,4,z+3,1.6,1.6),(x,2,z+6,.2,.2)],8)
         upper,elbow,hand = [name+side for name in ('upper_arm','forearm','hand')]
         loft(lambda i,a: (COAT if i<5 else PANTS if i<7 else BODY),upper,[
-            (20*s,150,14,4,4,chest),(22*s,147,14,9,9,blend(chest,upper,.65)),
-            (24*s,141,14,10+bulk,10+bulk),(26*s,133,13,10,10),
-            (27*s,123,12,9,9,blend(upper,elbow,.12)),
-            (27*s,117,12,10,10,blend(upper,elbow,.46)),
+            (20*s,148,14,4,4,chest),(22*s,145,14,8,8,blend(chest,upper,.65)),
+            (24*s,141,14,10+bulk,10+bulk),(26*s,133,13,10+bulk*.65,10+bulk*.65),
+            (27*s,123,12,9+bulk*.6,9+bulk*.6,blend(upper,elbow,.12)),
+            (27*s,117,12,10+bulk*.5,10+bulk*.5,blend(upper,elbow,.46)),
             (27*s,113,13,9,10,blend(upper,elbow,.73)),
             (27*s,110,15,8,9,elbow),(26*s,105,18,6,7,elbow),
             (24*s,98,23,4,5,blend(elbow,hand,.25)),(23*s,94,25,4,5,hand),
@@ -224,26 +291,47 @@ def sculpt(swept):
     # joints over several stations on either side of each bend.
     def section(a):
         y = sin(a)
-        return cos(a)*(1+.22*y), y if y<0 else y*(1.25-.52*y*y)
+        return cos(a)*(1+.31*y), y*(1+.23*y) if y<0 else y*(1.37-.59*y*y)
     a,b,c,d = ['tail.0'+str(i) for i in range(1,5)]
-    loft(lambda i,t: PALE if sin(t)>.62 else BODY,a,[
-        (0,86,-7,19,18,hip),(0,83,-18,25,24,blend(hip,a,.5)),
-        (0,76,-30,25,25),(0,64,-44,24,24),(0,51,-60,21,22,blend(a,b,.13)),
-        (0,39,-79,19,20,blend(a,b,.5)),(1,29,-97,17,18,blend(a,b,.86)),
+    tail = [
+        (0,86,-7,19,18,hip),(0,83,-18,25,21,blend(hip,a,.5)),
+        (0,76,-30,25,22),(0,64,-44,25,22),(0,51,-60,23,22,blend(a,b,.13)),
+        (0,39,-79,21,20,blend(a,b,.5)),(1,29,-97,17,18,blend(a,b,.86)),
         (2,21,-118,15,16,b),(4,16,-135,13,14,blend(b,c,.22)),
         (7,13,-150,11,12,blend(b,c,.5)),(11,12,-165,10,11,blend(b,c,.83)),
         (17,11,-181,9,10,c),(24,12,-195,8,9,blend(c,d,.25)),
         (33,15,-208,7,8,blend(c,d,.5)),(44,20,-219,6,7,d),
-        (55,28,-226,5,5,d),(64,39,-229,3,3,d),(70,52,-228,.3,.3,d)],20,shape=section)
+        (55,28,-226,5,5,d),(64,39,-229,3,3,d),(70,52,-228,.3,.3,d)]
+    if swept:
+        # This armature curves sharply from the second joint. Follow it
+        # around the hip and lift the tapered end beside the outside foot.
+        tail[4:] = [
+            (1,52,-59,22,21,blend(a,b,.13)),(4.5,41,-76,20,19,blend(a,b,.5)),
+            (10,31,-91,18,18,blend(a,b,.86)),(18,23,-105,16,17,b),
+            (28,18,-116,15,15,blend(b,c,.22)),(40,16,-125,14,14,blend(b,c,.5)),
+            (52,15,-131,13,13,blend(b,c,.83)),(65,16,-135,12,12,c),
+            (76,19,-137,11,11,blend(c,d,.25)),(86,23,-136,10,10,blend(c,d,.5)),
+            (96,28,-132,9,9,d),(105,35,-125,8,8,d),
+            (111,44,-116,6,6,d),(115,54,-105,4,5,d),(117,65,-92,.3,.3,d)]
+    loft(lambda i,t: PALE if sin(t)>.62 else BODY,a,tail,20,axis=None,shape=section)
     if not swept:
         loft(GOLD,d,[(42,20,-219,3,4),(53,30,-225,5,11),(61,40,-229,5,13),
                      (68,52,-229,3,8),(70,66,-225,.3,.3)],10,axis=Z)
-    # Skull to nose bridge, with the lips and chin sharing the same loft.
-    loft(lambda i,a: PALE if sin(a)<(-.32 if i<6 else -.12) else BODY,head,[
-        (0,194,9,6,7),(0,194,13,15,15),(0,194,20,21,20),
-        (0,194,30,23,22),(0,193,39,22,21),(0,192,46,19,18),
-        (0,189,51,16,14),(0,186,56,13,10),(0,185,63,11,8),
-        (0,185,68,9,7),(0,185,71,6,5),(0,185,72,3,3)],24,direction=Z)
+    # The upper snout arches over a small inset chin. Carry the lip
+    # down around its tip so the mouth reads from either side.
+    loft(lambda i,a: PALE if sin(a)<-.3 else BODY,head,[
+        (0,194,7,7,9),(0,194,12,16,16),(0,194,20,22,21),
+        (0,194,30,24,23),(0,193,39,23,21),(0,192,46,20,18),
+        (0,190,51,16,14),(0,188,55,12,10),(0,186,59,7,6)],24,direction=Z)
+    tip = 76 if swept else 69
+    width = 9 if swept else 12
+    loft(BODY,head,[(0,190,47,18,13),(0,190,52,16,10),
+                    (0,189,57,width+2,7),(0,189,tip-7,width,6.4),
+                    (0,189,tip-3,width*.81,5.6),(0,187.5,tip-1,width*.54,4.35),
+                    (0,185,tip,2,1.65)],24,direction=Z)
+    loft(PALE,head,[(0,183,46,17,8),(0,182,53,14,6),
+                    (0,182,58,width+1,5),(0,182,tip-7,width-.5,4),
+                    (0,182,tip-4,width*.75,3.3),(0,183,tip-2,width*.4,1.3)],20,direction=Z)
     for s,side in [(-1,'.L'),(1,'.R')]:
         horn = 'horn'+side
         if swept:
@@ -253,10 +341,10 @@ def sculpt(swept):
             rows = [(12*s,209,26,6,6),(16*s,217,23,5,5),(18*s,226,19,4,4),
                     (17*s,233,15,3,3),(13*s,239,13,2,2),(9*s,245,14,.2,.2)]
         loft(lambda i,a: GOLD if i>=4 else MANE,horn,rows)
-        rise = 6 if swept else 20
-        loft(lambda i,a: RED if sin(a)*s>.47 and i>0 else BODY,head,[
-            (17*s,201,26,4,4),(23*s,203,23,7,5),(30*s,203+rise*.32,19,8,5),
-            (38*s,203+rise*.68,13,5,3),(44*s,203+rise,7,.3,.3)],14,axis=Y)
+        rise = 1 if swept else 24
+        loft(lambda i,a: RED if sin(a)*s>.47 and i>0 else BODY,'ear'+side,[
+            (17*s,201,26,4,4),(23*s,203,23,7,5),(30*s,203+rise*.32,19,10,6),
+            (40*s,203+rise*.68,13,7,4),((54 if swept else 47)*s,203+rise,6,.3,.3)],14,axis=Y)
         for j in range(2):
             loft(PALE,head,[(13*s,185+5*j,43,5,5),(19*s,183+6*j,37,6,6),
                             ((29+4*j)*s,177+10*j,25,.3,.3)],10,axis=Y)
@@ -266,26 +354,33 @@ def sculpt(swept):
             loft(MANE,head,[(13*s,208,24+5*j,6,6),(20*s,202,17+6*j,7,7),
                             (23*s,193,15+6*j,6,7),(24*s,(193+end)/2,10+6*j,5,6),
                             ((21+j*5)*s,end,1+7*j,.25,.25)],10)
-        loft(INK,head,[(4*s,188,70,1,1),(6*s,188.6,69,1.3,1.3),(8*s,190,67,.2,.2)],9,axis=Y)
-        loft(INK,head,[(0,183,72,.45,.45),(6*s,182.7,71.1,.52,.52),
-                       (9*s,182.5,68,.53,.53),(11*s,182.5,63,.55,.55),
-                       (13*s,183,56,.65,.65),(15*s,187 if swept else 184,52,.3,.3)],7,axis=Y)
+        loft(INK,head,[(.43*width*s,192,tip-1.35,.6,.6),
+                       (.58*width*s,192.6,tip-2,1.45,1.15),
+                       (.72*width*s,193.5,tip-4,.2,.2)],9,axis=Y)
+        loft(INK,head,[(0,183.4,tip-.4,.52,.52),(.48*width*s,183.1,tip-1.5,.6,.6),
+                       (.81*width*s,182.8,tip-4,.6,.6),((width-.4)*s,182.8,tip-7,.65,.65),
+                       ((width+1)*s,183.3,58,.65,.65),(15*s,184,53,.75,.75),
+                       (17.5*s,188 if swept else 184,49,.32,.32)],8,axis=Y)
         # Layer the eyes on an oblique plane wrapping around the temples.
         def eye(u,v,r,h,depth=0):
-            return ((12+.78*u+.625*depth)*s,198+v+(.17 if swept else .07)*u,48-.625*u+.78*depth,r,h)
+            tilt = .21 if swept else .065
+            return ((13+.78*u+.625*depth)*s,198+v+tilt*u,48-.625*u+.78*depth,r,h)
         axis = (.625*s,0,.78)
-        tilt = 1 if swept else 0
-        loft(INK,head,[eye(-8,-1,.3,.3),eye(-5,0,2,3.6),eye(0,0,3,5.3-tilt),
-                       eye(5,0,2,4.5-tilt),eye(10,3,.15,.15)],14,axis=axis)
-        loft(PALE,head,[eye(-7,-1,.2,.2,1),eye(-4,-.5,1.9,2.9,1),
-                        eye(0,-.6,2.5,4-tilt,1),eye(4,-.5,2,3-tilt,1),
-                        eye(7,1,.2,.2,1)],14,axis=axis)
-        for mat,u,v,r,h,t in [(JADE,-.7,.1,3.25,3.6-tilt,2.96),(INK,-1,.25,1.6,2.98-tilt,3.32),
-                              (PALE,-1.9,1.2-tilt,.7,.7,4.18)]:
-            loft(mat,head,[eye(u-r,v,.1,.1,t),eye(u-.7*r,v,.65,h*.73,t),
-                           eye(u,v,.9,h,t),eye(u+.7*r,v,.65,h*.73,t),
+        # A broad upper lash over a small, bright lower rim.
+        h = 4.65 if swept else 6.4
+        loft(INK,head,[eye(-10,-1,.3,.3),eye(-6,0,2,h*.75),eye(0,0,3.2,h),
+                       eye(6,0,2,h*.82),eye(12,4,.15,.15)],16,axis=axis)
+        loft(PALE,head,[eye(-9,-1,.2,.2,1),eye(-5,-.8,2,h*.65,1),
+                        eye(0,-.8,2.6,h-1.25,1),eye(5,-.8,2,h*.62,1),
+                        eye(9,1,.2,.2,1)],16,axis=axis)
+        for mat,u,v,r,ry,t in [(JADE,-1,-.35,4.3,h-1.1,3.02),(INK,-1.4,.35,2.35,h-1.85,3.38),
+                               (PALE,-2.6,1.3,1,1,4.43)]:
+            loft(mat,head,[eye(u-r,v,.1,.1,t),eye(u-.7*r,v,.65,ry*.73,t),
+                           eye(u,v,.9,ry,t),eye(u+.7*r,v,.65,ry*.73,t),
                            eye(u+r,v,.1,.1,t)],12,axis=axis)
-        loft(MANE,head,[eye(-7,8,.4,.4),eye(-3,8,2,1.6),eye(2,7,2,1.5),eye(7,5,.2,.2)],9,axis=axis)
+        slope = 1 if swept and s<0 else -1
+        loft(MANE,head,[eye(-8,8-slope,.4,.4),eye(-4,9,2,1.65),
+                        eye(2,9+slope,2,1.5),eye(8,8+2*slope,.2,.2)],9,axis=axis)
     loft(MANE,head,[(0,199,9,14,12),(0,207,20,22,19),(0,214,27,20,20),
                     (0,220,29,11,11),(0,221,29,3,3)],18,direction=Y)
     # The long mane fans across the nape and ends over the shoulders.
@@ -295,12 +390,24 @@ def sculpt(swept):
                         (8*j,192,10+abs(j)*2,8,7),
                         (9*j,(192+end)/2,8+abs(j)*2,7,6),
                         (10*j+3,end,4+abs(j)*2,.25,.25)],10)
-    for j in range(-2,3):
-        x = j*7
-        z = 48-abs(j)*2
-        sign = -1 if swept else 1
-        loft(MANE,head,[(x*.6,217,27,6,4),(x,216,39,7,5),(x+sign*(6-j),211,z,7,4),
-                        (x+sign*(7-j),208+j,z+3,4,3),(x+sign*(2-j),194 if j==0 else 204+j,z+6,.2,.2)],10)
+    # Side part with a long curl over one temple, or a high windblown crop.
+    if swept:
+        for j in range(4):
+            loft(MANE,head,[(-12+4*j,215,29,7,7),(-7+6*j,218,41,9,7),
+                            (3+6*j,212,50-j*3,9,6),(16+4*j,202,51-j*4,7,5),
+                            (23+3*j,190-j*4,44-j*3,5,4),
+                            (13+4*j,180-j*6,41-j*3,.25,.25)],12)
+        loft(MANE,head,[(-5,216,32,10,8),(-12,212,43,7,6),
+                        (-21,204,46,5,4),(-26,193,39,.25,.25)],12)
+    else:
+        for j in range(-2,3):
+            x = 7*j
+            loft(MANE,head,[(x,206,35,7,7),(x,213,43-2*abs(j),8,8),
+                            (x+3,220-abs(j),42-3*abs(j),7,6),
+                            (x+8,227-3*abs(j),34-3*abs(j),4,5),
+                            (x+10,230-4*abs(j),23,.2,.2)],11)
+        loft(MANE,head,[(-9,218,39,7,6),(-12,213,46,7,5),
+                        (-8,207,52,5,4),(-3,199,56,.2,.2)],11)
     return skin
 
 

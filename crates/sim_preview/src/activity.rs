@@ -121,10 +121,7 @@ pub fn implements() -> [(Kind, Vec<Part>); 5] {
                 ),
             ],
         ),
-        (
-            Kind::Cup,
-            vec![(0xd9cfb5, Vec3::ZERO, Vec3::new(0.18, 0.21, 0.18))],
-        ),
+        (Kind::Cup, vec![]), // Rounded parts are built by cups on first use.
         (
             Kind::ServingTray,
             vec![
@@ -838,6 +835,88 @@ fn kindness_arm(f: &Frame, i: usize, side: f32) -> Option<f32> {
     }
 }
 
+type CupPart = (Mesh3d, MeshMaterial3d<StandardMaterial>, Transform);
+
+/// The handle surrounds the grip origin. Share this small set of meshes
+/// across the island, instantiating it only when someone first has a drink.
+fn enamel_mug(meshes: &mut Assets<Mesh>, paints: &mut Assets<StandardMaterial>) -> Vec<CupPart> {
+    let mut part = |mesh: Mesh, colour, offset: Transform| {
+        (
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(paints.add(crate::style::raw(colour))),
+            offset,
+        )
+    };
+    let ring = |inner, outer| {
+        Torus::new(inner, outer)
+            .mesh()
+            .minor_resolution(6)
+            .major_resolution(16)
+            .build()
+    };
+    let body = -0.085;
+    vec![
+        part(
+            Cylinder::new(0.061, 0.124).into(),
+            0xf4e6ca,
+            Transform::from_xyz(body, 0., 0.),
+        ),
+        part(
+            ring(0.054, 0.064),
+            0x265564,
+            Transform::from_xyz(body, 0.062, 0.),
+        ),
+        part(
+            Cylinder::new(0.054, 0.002).into(),
+            0x6c3923,
+            Transform::from_xyz(body, 0.062, 0.),
+        ),
+        part(
+            ring(0.029, 0.045),
+            0xf4e6ca,
+            Transform::from_xyz(-0.028, 0., 0.)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        ),
+    ]
+}
+
+/// Cancel wrist roll and pitch after animation, including all the bones
+/// between a skinned character's shoulders and the hand socket.
+pub fn cups(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut paints: ResMut<Assets<StandardMaterial>>,
+    mut mug: Local<Option<Vec<CupPart>>>,
+    parents: Query<(&Transform, Option<&ChildOf>, Has<crate::scene::Figure>), Without<Tool>>,
+    mut tools: Query<(Entity, &Tool, &Visibility, &ChildOf, &mut Transform, Has<Children>)>,
+) {
+    for (entity, tool, visibility, parent, mut tr, built) in &mut tools {
+        if tool.1 != Kind::Cup || *visibility == Visibility::Hidden {
+            continue;
+        }
+        if !built {
+            let parts = mug.get_or_insert_with(|| enamel_mug(&mut meshes, &mut paints));
+            commands.entity(entity).with_children(|cup| {
+                for part in parts.iter() {
+                    cup.spawn(part.clone());
+                }
+            });
+        }
+        let mut joint = parent.parent();
+        let mut wrist = Quat::IDENTITY;
+        while let Ok((local, parent, figure)) = parents.get(joint) {
+            if figure {
+                let yaw = local.rotation.to_euler(EulerRot::YXZ).0;
+                tr.rotation = (local.rotation * wrist).inverse() * Quat::from_rotation_y(yaw);
+                break;
+            }
+            wrist = local.rotation * wrist;
+            let Some(parent) = parent else { break };
+            joint = parent.parent();
+        }
+    }
+}
+
 pub fn swing(
     feed: Res<Feed>,
     mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>), Without<Tool>>,
@@ -937,7 +1016,7 @@ pub fn swing(
         let a = &feed.view.poses[*i];
         let show = held(d, a) == Some(*kind)
             && (*kind == Kind::ServingTray || !walking.0.get(*i).copied().unwrap_or(false));
-        if show {
+        if show && *kind != Kind::Cup {
             let pitch = match kind {
                 Kind::ServingTray => -TRAY_ARM_PITCH,
                 // Use the open book's page mesh as the drawing surface.
@@ -1085,4 +1164,44 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(spot.x, 0., spot.y);
     let facing = yaw + (-offset.x).atan2(-offset.y);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
+}
+
+#[test]
+fn mug_stays_level_through_a_bent_wrist() {
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Update, cups);
+    let body = Quat::from_euler(EulerRot::YXZ, 1.1, 0.22, 0.);
+    let figure = app
+        .world_mut()
+        .spawn((crate::scene::Figure(0), Transform::from_rotation(body)))
+        .id();
+    let arm = Quat::from_rotation_x(-0.9);
+    let elbow = app
+        .world_mut()
+        .spawn((ChildOf(figure), Transform::from_rotation(arm)))
+        .id();
+    let grip = app
+        .world_mut()
+        .spawn((ChildOf(elbow), Transform::IDENTITY))
+        .id();
+    let cup = app
+        .world_mut()
+        .spawn((
+            ChildOf(grip),
+            Tool(0, Kind::Cup),
+            Visibility::Inherited,
+            Transform::IDENTITY,
+        ))
+        .id();
+    for roll in [-0.8, 0.6] {
+        let wrist = Quat::from_rotation_z(roll);
+        app.world_mut().get_mut::<Transform>(grip).unwrap().rotation = wrist;
+        app.update();
+        let local = app.world().get::<Transform>(cup).unwrap();
+        let up = body * arm * wrist * local.rotation * Vec3::Y;
+        assert!(up.distance(Vec3::Y) < 1e-5);
+        assert_eq!(app.world().get::<Children>(cup).unwrap().len(), 4);
+    }
 }

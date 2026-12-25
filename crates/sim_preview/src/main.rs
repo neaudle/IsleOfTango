@@ -508,6 +508,12 @@ fn main() {
         })
         // After egui, which owns the pass the placeholder notice draws in.
         .add_plugins(asset_watch::AssetWatchPlugin)
+        .add_systems(
+            PostUpdate,
+            activity::cups
+                .after(bevy::app::AnimationSystems)
+                .before(bevy::transform::TransformSystems::Propagate),
+        )
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
