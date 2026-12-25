@@ -6,6 +6,7 @@ mod map_labels;
 mod place;
 mod reading;
 mod run_until;
+mod talk;
 mod toolbar;
 mod whispered;
 
@@ -955,11 +956,32 @@ fn conversation_cues(
         }
     }
     let mut hit = None;
+    // The pair the player is with: one card with every line from the first,
+    // which stays a little after they part.
+    let now = ctx.input(|input| input.time);
+    let carded = priority.filter(|&who| {
+        let Some((heard, said)) =
+            talk::memory(ctx, |m| m.showing(who, frame.speed, frame.minute, now).map(|(h, n)| (h.clone(), n)))
+        else {
+            return false;
+        };
+        let near = social_partner(frame, who).is_some_and(|(_, j)| j == heard.with);
+        let heads: Vec<Pos2> = [Some(who), near.then_some(heard.with)]
+            .into_iter()
+            .flatten()
+            .filter_map(|p| positions.get(p).copied().flatten())
+            .collect();
+        positions.get(who).copied().flatten().is_some()
+            && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some()
+    });
     for i in priority.into_iter().chain(0..positions.len()) {
         let Some((_, j)) = social_partner(frame, i) else {
             continue;
         };
         let preferred = Some(i) == priority;
+        if carded.is_some() && (Some(i) == carded || Some(j) == carded) {
+            continue;
+        }
         if !preferred && (Some(j) == priority || i > j || fast) {
             continue;
         }
@@ -1779,7 +1801,6 @@ pub fn panel(
     mut feed: ResMut<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
-    mut feedback: ResMut<feedback::Feedback>,
     mut asked: Option<ResMut<asked::Asked>>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
@@ -1813,7 +1834,7 @@ pub fn panel(
             egui::ScrollArea::vertical()
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
-                    toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
+                    toolbar::bar(ui, v, &feed, &mut watch, arrivals.as_deref(), &mut flight);
                     if let Some(asked) = asked.as_deref_mut() {
                         asked::rail(ui, asked);
                     }
@@ -1879,6 +1900,9 @@ pub fn panel(
         Some(point)
     };
     let mut map_labels = map_labels::Labels::default();
+    // Read the clock first: egui's memory is locked while the talks are kept.
+    let heard_at = ctx.input(|input| input.time);
+    talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
     let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0);
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
@@ -2918,6 +2942,7 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         }
         join::resident(ui, v, feed, watch, i);
         ui.separator();
+        talk::last_talk(ui, v, feed, i);
         whisper_section(ui, v, feed, i);
         if f.poses[i].angling.is_none() && (f.fishing.bar.is_none() || f.fishing.urged) {
             crate::rod::section(ui, feed, i, v, watch);

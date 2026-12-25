@@ -204,6 +204,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             ui.colored_label(GOLD, format!("No luck after {} days · {}. Island paused.",
                 crate::bridge::SEEK_DAYS, p.name()));
         }
+        talk::listen_row(ui, v, feed, watch);
         for (pursuit, people) in &f.pursuits {
             ui.horizontal_wrapped(|ui| {
                 let side = ui.text_style_height(&egui::TextStyle::Button);

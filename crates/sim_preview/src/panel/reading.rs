@@ -363,12 +363,11 @@ mod tests {
         v.inspect = true;
         let name = feed.data.people[v.selected].name.clone();
         let mut dock = Dock::default();
-        let mut feedback = feedback::Feedback::default();
         let mut flight = crate::free_camera::Flight::default();
         let ctx = egui::Context::default();
         let mut click = clicks(|events| draw_labels(&ctx, 850., events, |ctx| {
             egui::SidePanel::left("control rail").show(ctx, |ui| {
-                toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
+                toolbar::bar(ui, &mut v, &feed, &mut watch, None, &mut flight);
             });
             dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
         }));
@@ -435,12 +434,11 @@ mod tests {
         let mut watch = observer::Watch::default();
         let mut v = View::default();
         let ctx = egui::Context::default();
-        let mut feedback = feedback::Feedback::default();
         let mut flight = crate::free_camera::Flight::default();
         let mut frame = |events: Vec<Event>| {
             draw_labels(&ctx, 680., events, |ctx| {
                 egui::SidePanel::left("control rail").show(ctx, |ui| {
-                    toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
+                    toolbar::bar(ui, &mut v, &feed, &mut watch, None, &mut flight);
                 });
             })
         };
@@ -468,12 +466,11 @@ mod tests {
         let mut watch = observer::Watch::default();
         let mut v = View::default();
         let ctx = egui::Context::default();
-        let mut feedback = feedback::Feedback::default();
         let mut flight = crate::free_camera::Flight::default();
         let frame = |events: Vec<Event>| {
             draw_labels(&ctx, 680., events, |ctx| {
                 egui::SidePanel::left("control rail").show(ctx, |ui| {
-                    toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
+                    toolbar::bar(ui, &mut v, &feed, &mut watch, None, &mut flight);
                 });
                 dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
             })

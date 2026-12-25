@@ -15,7 +15,6 @@ mod dice;
 mod crossings;
 mod exterior;
 mod falls;
-mod feedback;
 mod ferry;
 mod field_game;
 mod figure;
@@ -488,7 +487,6 @@ fn main() {
     }
     app.insert_resource(feed)
         .insert_resource(view)
-        .init_resource::<feedback::Feedback>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
@@ -639,7 +637,6 @@ fn main() {
         .add_systems(
             Update,
             (
-                feedback::capture.after(capture),
                 scene::overhead_shadows.after(control),
                 (table_game::show, field_game::show).after(control),
             ),
@@ -665,7 +662,6 @@ fn main() {
             (
                 panel::panel,
                 observer::ui,
-                feedback::ui,
             )
                 .chain(),
         );

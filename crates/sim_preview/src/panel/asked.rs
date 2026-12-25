@@ -17,11 +17,16 @@
 //! ```
 //!
 //! Steps run in order, separated by `;`:
-//! `find=NAME` (a resident or place, as Find would), `doing=WORD` (someone at
-//! that hobby or activity; the island runs ahead until someone is, up to two
-//! days), `clock=HH:MM`, `sunrise`, `night` (run ahead to then), `seek=PURSUIT`
-//! (fishing, range, cooking, cups, board, football, exercise: as Join in's
-//! skip), `open=SCREEN` (chronicle, news, stories, join, map).
+//! `find=NAME` (a resident, place or object, as Find would), `doing=WORD`
+//! (someone at that hobby or activity; the island runs ahead until someone is,
+//! up to two days), `day=N` (run ahead to sunrise of island day N; nothing if
+//! that day has come), `clock=HH:MM`, `sunrise`, `night` (run ahead to then),
+//! `seek=PURSUIT` (fishing, range, cooking, cups, board, football, exercise: as
+//! Join in's skip), `open=SCREEN` (chronicle, news, stories, join, map, or one
+//! of the rail's menus: skip, speed, view).
+//!
+//! A seed and a `day=` step together name a moment anyone can reach again:
+//! the island of a seed always lives the same days until the player acts.
 use super::*;
 use sim_core::pursuits::Pursuit;
 use std::{collections::VecDeque, path::PathBuf};
@@ -38,12 +43,35 @@ enum Screen {
     Stories,
     Join,
     Map,
+    Menu(RailMenu),
+}
+
+/// The menus that open beside a rail button.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RailMenu {
+    Speed,
+    Skip,
+    View,
+}
+
+fn menu_id() -> egui::Id {
+    egui::Id::new("rail menu asked for")
+}
+
+/// Opens the menu of the rail button `r` if a question asked for it.
+pub(super) fn summon(ui: &egui::Ui, r: &egui::Response, menu: RailMenu) {
+    if ui.ctx().data(|d| d.get_temp::<RailMenu>(menu_id())) == Some(menu) {
+        ui.ctx().data_mut(|d| d.remove::<RailMenu>(menu_id()));
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
     Find(String),
     Doing(String),
+    /// Island day as the clock shows it: day 1 is the first.
+    Day(u64),
     Clock(u64),
     Sunrise,
     Night,
@@ -140,6 +168,7 @@ fn step(word: &str) -> Option<Step> {
         (_, "") => return None,
         ("find", name) => Step::Find(name.to_owned()),
         ("doing", word) => Step::Doing(word.to_lowercase()),
+        ("day", n) => Step::Day(n.parse::<u64>().ok().filter(|&n| n >= 1)?),
         ("clock", at) => {
             let (h, m) = at.split_once(':')?;
             let (h, m) = (h.parse::<u64>().ok()?, m.parse::<u64>().ok()?);
@@ -161,6 +190,9 @@ fn step(word: &str) -> Option<Step> {
             "stories" => Screen::Stories,
             "join" => Screen::Join,
             "map" => Screen::Map,
+            "skip" => Screen::Menu(RailMenu::Skip),
+            "speed" => Screen::Menu(RailMenu::Speed),
+            "view" => Screen::Menu(RailMenu::View),
             _ => return None,
         }),
         _ => return None,
@@ -243,6 +275,7 @@ fn plan(steps: &[Step]) -> String {
         .map(|s| match s {
             Step::Find(name) => format!("finds {name}"),
             Step::Doing(word) => format!("finds someone {word}, running the island ahead until someone is"),
+            Step::Day(n) => format!("runs the island ahead to day {n}"),
             Step::Clock(c) => format!("runs the island ahead to {}", time_of_day(*c)),
             Step::Sunrise => "runs the island ahead to sunrise".to_owned(),
             Step::Night => "runs the island ahead to nightfall".to_owned(),
@@ -252,6 +285,9 @@ fn plan(steps: &[Step]) -> String {
             Step::Open(Screen::Stories) => "starts Play stories".to_owned(),
             Step::Open(Screen::Join) => "opens Join in".to_owned(),
             Step::Open(Screen::Map) => "opens the map".to_owned(),
+            Step::Open(Screen::Menu(RailMenu::Skip)) => "opens the Skip ahead menu".to_owned(),
+            Step::Open(Screen::Menu(RailMenu::Speed)) => "opens the Speed menu".to_owned(),
+            Step::Open(Screen::Menu(RailMenu::View)) => "opens the View menu".to_owned(),
         })
         .collect();
     let mut text = words.join(", then ");
@@ -313,7 +349,7 @@ impl Asked {
     }
 
     /// Carries the journey on: one call a frame.
-    fn travel(&mut self, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    fn travel(&mut self, ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
         let now = feed.view.minute;
         if let Some((target, seen)) = self.trip.wait {
             if now >= target {
@@ -332,6 +368,8 @@ impl Asked {
         }
         while let Some(step) = self.trip.steps.pop_front() {
             match step {
+                Step::Day(n) if now / crate::chronicle::DAY + 1 >= n => {}
+                Step::Day(n) => return self.run_to(feed, run_until::next_sunrise((n - 1) * crate::chronicle::DAY)),
                 Step::Clock(c) => return self.run_to(feed, run_until::next_clock(now, c)),
                 Step::Sunrise => return self.run_to(feed, run_until::next_sunrise(now)),
                 Step::Night if dark(now) => {}
@@ -341,9 +379,12 @@ impl Asked {
                 }
                 Step::Find(name) => match finder::first_match(feed, &name) {
                     Some(target) => finder::apply(v, feed, watch, target, finder::Action::Follow),
+                    None if let Some(to) = finder::object_destination(feed, &name) => {
+                        navigation::go(v, feed, watch, to, navigation::Source::Find)
+                    }
                     None => {
                         self.trip = Trip::default();
-                        self.message = format!("Nobody and nowhere called {name} on this island.");
+                        self.message = format!("Nobody, nowhere and nothing called {name} on this island.");
                         return;
                     }
                 },
@@ -390,6 +431,14 @@ impl Asked {
                 Step::Open(Screen::Stories) if !watch.auto => watch.play_stories(v, feed),
                 Step::Open(Screen::Join) => v.join = true,
                 Step::Open(Screen::Map) if !v.atlas => toggle_overview(v, feed, watch),
+                Step::Open(Screen::Menu(menu)) => {
+                    // A run ahead holds the Skip ahead menu shut, and a menu
+                    // closes at a click elsewhere: open it once all is still.
+                    if std::mem::take(&mut self.trip.ran) {
+                        let _ = feed.input.try_send(Cmd::Rate(1));
+                    }
+                    ctx.data_mut(|d| d.insert_temp(menu_id(), menu));
+                }
                 Step::Open(_) => {}
             }
         }
@@ -459,7 +508,7 @@ pub(super) fn rail(ui: &mut egui::Ui, asked: &mut Asked) {
 
 /// The question card, low beside the rail so the scene stays in view.
 pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    asked.travel(v, feed, watch);
+    asked.travel(ctx, v, feed, watch);
     if !asked.open {
         return;
     }
@@ -566,6 +615,50 @@ mod tests {
 | 2 | 2026-01-03 | Gardening. <!-- go \"A gardener\": clock=19:30; doing=Gardening --><!-- go \"Night\": night; find=Uma Bell --> <!-- go: fly=moon --> | Partly resolved. Old. |\n";
 
     #[test]
+    fn a_question_can_name_a_day_a_menu_and_a_thing() {
+        let (_, jumps) = directives("Skip. <!-- go \"The menu\": day=3; clock=19:30; open=skip --> <!-- go: day=0 -->");
+        assert_eq!(jumps.len(), 1);
+        assert_eq!(jumps[0].steps, [Step::Day(3), Step::Clock(19 * 60 + 30), Step::Open(Screen::Menu(RailMenu::Skip))]);
+        assert_eq!(plan(&jumps[0].steps), "Runs the island ahead to day 3, then runs the island ahead to 19:30, then opens the Skip ahead menu");
+
+        let ctx = egui::Context::default();
+        let feed = Feed::at(1, 600);
+        let mut v = View::default();
+        let mut watch = observer::Watch::new(false);
+        let mut asked = Asked::new(PathBuf::new(), FILE);
+        // Day 1 has come: no run. The menu is left for the rail to open.
+        asked.start(&[Step::Day(1), Step::Open(Screen::Menu(RailMenu::View))]);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
+        assert!(asked.trip.wait.is_none());
+        assert_eq!(ctx.data(|d| d.get_temp::<RailMenu>(menu_id())), Some(RailMenu::View));
+        // The rail opens that menu when it is next drawn, and it stays open.
+        let mut flight = crate::free_camera::Flight::default();
+        for frame in 0..3 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::SidePanel::left("control rail").show(ctx, |ui| {
+                    toolbar::bar(ui, &mut v, &feed, &mut watch, None, &mut flight);
+                });
+            });
+            assert!(egui::Popup::is_any_open(&ctx), "frame {frame}");
+        }
+        assert_eq!(ctx.data(|d| d.get_temp::<RailMenu>(menu_id())), None);
+        // Day 3 is ahead: the run ends at its sunrise.
+        asked.start(&[Step::Day(3)]);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
+        let (target, _) = asked.trip.wait.unwrap();
+        assert_eq!(target / crate::chronicle::DAY, 2);
+        assert!(crate::scene::solar_elevation(target) >= 0.);
+
+        // An object with a story is found where it lies, or on its own page.
+        if let Some(thing) = feed.view.storied_objects.first() {
+            let name = thing.name.clone();
+            asked.start(&[Step::Find(name)]);
+            asked.travel(&ctx, &mut v, &feed, &mut watch);
+            assert!(asked.message.is_empty(), "{}", asked.message);
+        }
+    }
+
+    #[test]
     fn requests_are_read_with_their_jumps() {
         let rows = parse(FILE);
         assert_eq!(rows.len(), 2);
@@ -605,24 +698,25 @@ mod tests {
         let mut v = View::default();
         let mut watch = observer::Watch::new(false);
         let mut asked = Asked::new(PathBuf::new(), FILE);
+        let ctx = egui::Context::default();
         asked.start(&[Step::Clock(11 * 60), Step::Open(Screen::News)]);
-        asked.travel(&mut v, &feed, &mut watch);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
         // The run was asked for and the rest waits for it.
         assert_eq!(asked.trip.wait, Some((660, false)));
         assert!(!watch.news);
-        asked.travel(&mut v, &feed, &mut watch);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert!(!watch.news);
         // On arrival the remaining steps happen.
         let feed = Feed::at(1, 660);
-        asked.travel(&mut v, &feed, &mut watch);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert!(watch.news && asked.trip.wait.is_none() && asked.trip.steps.is_empty());
 
         let name = feed.data.people[3].name.clone();
         asked.start(&[Step::Find(name)]);
-        asked.travel(&mut v, &feed, &mut watch);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert_eq!((v.selected, v.follow), (3, true));
         asked.start(&[Step::Find("Nobody Atall Zzz".into()), Step::Open(Screen::Chronicle)]);
-        asked.travel(&mut v, &feed, &mut watch);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert!(asked.message.contains("Nobody Atall Zzz") && !watch.chronicle.open);
     }
 }

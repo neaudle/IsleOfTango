@@ -311,6 +311,23 @@ pub(crate) fn first_match(feed: &Feed, query: &str) -> Option<Target> {
     }
 }
 
+/// Where Find's first result for `query` is, when that result is an object:
+/// the place it lies in, or its own page when it is carried or put away.
+pub(crate) fn object_destination(feed: &Feed, query: &str) -> Option<crate::navigation::Destination> {
+    let ResultTarget::Object(serial) = matches(feed, query, None).first()?.target else {
+        return None;
+    };
+    Some(
+        feed.view
+            .story_object(serial)
+            .and_then(|thing| object_target(feed, thing))
+            .map_or(
+                crate::navigation::Destination::Chronicle(crate::chronicle::Page::Object(serial)),
+                |place| destination(place, Action::Locate),
+            ),
+    )
+}
+
 /// Live results in Find order, excluding objects and landmarks.
 pub(crate) fn search(feed: &Feed, query: &str, limit: usize) -> Vec<(Target, String, String)> {
     if query.trim().is_empty() {

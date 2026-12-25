@@ -1,0 +1,337 @@
+//! A conversation read whole. The pair the player is with gets one card
+//! over their heads holding every line from the first, which stays a little
+//! after they part; each resident's last talk is kept for their own page;
+//! and the talks going on now can be found from Join in.
+use super::*;
+use sim_core::Line;
+use std::collections::HashMap;
+
+/// Real seconds a finished exchange stays over the one who had it.
+const LINGER_SECONDS: f64 = 9.;
+/// The widest a line of the card runs before it wraps.
+const CARD_WIDTH: f32 = 300.;
+
+/// The newest spoken exchange a resident was seen in.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Heard {
+    pub event: u64,
+    pub with: usize,
+    pub room: usize,
+    /// Island minutes the two stood together.
+    pub start: u64,
+    pub end: u64,
+    pub said: Vec<Line>,
+    /// Real time the talk was first and last seen going on.
+    first: f64,
+    live: f64,
+}
+
+/// What every resident last said, as far as the player's frames saw it.
+#[derive(Clone, Default)]
+pub(super) struct Memory(HashMap<usize, Heard>);
+
+impl Memory {
+    /// Take in the talks of this frame. `now` is real time in seconds.
+    pub fn listen(&mut self, frame: &bridge::Frame, now: f64) {
+        for i in 0..frame.poses.len() {
+            let Some((_, j)) = social_partner(frame, i) else { continue };
+            if i > j {
+                continue;
+            }
+            let Some((event, start, end)) = live_words(frame, i) else { continue };
+            for (me, with) in [(i, j), (j, i)] {
+                match self.0.get_mut(&me) {
+                    Some(old) if old.event == event.id => old.live = now,
+                    _ => {
+                        self.0.insert(me, Heard {
+                            event: event.id,
+                            with,
+                            room: event.room,
+                            start,
+                            end,
+                            said: event.said.clone(),
+                            first: now,
+                            live: now,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn last(&self, who: usize) -> Option<&Heard> {
+        self.0.get(&who)
+    }
+
+    /// The exchange to hold up over `who` now and how many of its lines
+    /// have been said: the talk they are in, or one just over.
+    pub fn showing(&self, who: usize, speed: u32, minute: u64, now: f64) -> Option<(&Heard, usize)> {
+        let heard = self.0.get(&who)?;
+        let lines = heard.said.len();
+        let live = heard.live == now;
+        let read = ((now - heard.first).max(0.) / LINE_SECONDS) as usize + 1;
+        let said = if speed > 40 {
+            if live {
+                let span = heard.end.saturating_sub(heard.start).max(1);
+                let at = minute.saturating_sub(heard.start).min(span - 1);
+                (at * lines as u64 / span) as usize + 1
+            } else {
+                lines
+            }
+        } else {
+            read
+        }
+        .min(lines);
+        // Paused, a finished exchange waits for its reader.
+        let until = heard.live.max(heard.first + lines as f64 * LINE_SECONDS) + LINGER_SECONDS;
+        (live || speed == 0 || now < until).then_some((heard, said))
+    }
+}
+
+/// The island's remembered talks live with the interface, not the sim.
+pub(super) fn memory<R>(ctx: &egui::Context, read: impl FnOnce(&mut Memory) -> R) -> R {
+    ctx.data_mut(|data| read(data.get_temp_mut_or_default::<Memory>(egui::Id::new("talks heard"))))
+}
+
+fn first_name(d: &sim_core::Content, who: usize) -> &str {
+    d.people.get(who).map_or("Someone", |p| p.name.split(' ').next().unwrap_or(&p.name))
+}
+
+/// The whole exchange so far on one card above the speakers. The newest
+/// line is inked darkest; a row of dots says more is coming.
+pub(super) fn card(
+    painter: &egui::Painter,
+    d: &sim_core::Content,
+    heard: &Heard,
+    said: usize,
+    heads: &[Pos2],
+    placed: &mut Vec<egui::Rect>,
+) -> Option<egui::Rect> {
+    let (&first, said) = (heads.first()?, said.min(heard.said.len()));
+    if said == 0 {
+        return None;
+    }
+    let ink = C::from_rgb(30, 38, 42);
+    let paper = C::from_rgb(247, 241, 226);
+    let opener = heard.said[0].who;
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = CARD_WIDTH;
+    let font = FontId::proportional(13.5);
+    for (n, line) in heard.said[..said].iter().enumerate() {
+        let newest = n + 1 == said;
+        let name = if line.who == opener { C::from_rgb(16, 98, 92) } else { C::from_rgb(150, 66, 28) };
+        let fade = if newest { 1. } else { 0.72 };
+        let format = |color: C| egui::TextFormat {
+            font_id: font.clone(),
+            color: color.gamma_multiply(fade),
+            ..Default::default()
+        };
+        if n > 0 {
+            job.append("\n", 0., format(ink));
+        }
+        job.append(&format!("{}  ", first_name(d, line.who)), 0., format(name));
+        job.append(&line.text, 0., format(ink));
+    }
+    if said < heard.said.len() {
+        job.append("\n· · ·", 0., egui::TextFormat {
+            font_id: font.clone(),
+            color: ink.gamma_multiply(0.45),
+            ..Default::default()
+        });
+    }
+    let galley = painter.fonts_mut(|fonts| fonts.layout_job(job));
+    let size = galley.size() + egui::vec2(20., 14.);
+    let top = heads.iter().map(|h| h.y).fold(f32::INFINITY, f32::min);
+    let middle = heads.iter().map(|h| h.x).sum::<f32>() / heads.len() as f32;
+    let clip = painter.clip_rect().shrink(6.);
+    if !clip.expand(40.).contains(first) || size.x > clip.width() || size.y > clip.height() {
+        return None;
+    }
+    let mut rect = egui::Rect::from_center_size(pos2(middle, top - 14. - size.y / 2.), size);
+    // Stay on screen beside a pair near an edge instead of vanishing.
+    rect = rect.translate(egui::vec2(
+        (clip.left() - rect.left()).max(0.) - (rect.right() - clip.right()).max(0.),
+        (clip.top() - rect.top()).max(0.),
+    ));
+    painter.rect_filled(rect, 8., paper);
+    let speaker = heard.said[said - 1].who;
+    let tail = if speaker == opener || heads.len() < 2 { first } else { heads[1] };
+    if rect.bottom() < tail.y - 4. {
+        let x = tail.x.clamp(rect.left() + 14., rect.right() - 14.);
+        painter.add(egui::Shape::convex_polygon(
+            vec![pos2(x - 6., rect.bottom() - 1.), pos2(x + 6., rect.bottom() - 1.), pos2(x, rect.bottom() + 8.)],
+            paper,
+            egui::Stroke::NONE,
+        ));
+    }
+    painter.galley(rect.min + egui::vec2(10., 7.), galley, ink);
+    placed.push(rect);
+    Some(rect)
+}
+
+/// A resident's last talk on their own page, every line, with the way to
+/// the other speaker.
+pub(super) fn last_talk(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
+    let Some(heard) = memory(ui.ctx(), |m| m.last(i).cloned()) else { return };
+    let (d, f) = (&feed.data, &feed.view);
+    let going = social_partner(f, i).is_some_and(|(_, j)| j == heard.with) && f.minute < heard.end;
+    ui.horizontal_wrapped(|ui| {
+        let place = d.rooms.get(heard.room).map_or("", |r| r.name.as_str());
+        ui.weak(if going {
+            format!("Talking with {} at {place}", first_name(d, heard.with))
+        } else {
+            format!("Last talk · {} · with {} at {place}", event_time(heard.start, f.minute), first_name(d, heard.with))
+        });
+        if ui.small_button(first_name(d, heard.with)).on_hover_text("Go to the other speaker").clicked() {
+            select(v, feed, heard.with);
+        }
+    });
+    observer::news::show_words(ui, d, &heard.said);
+    ui.separator();
+}
+
+/// The spoken talks going on now, the ones with the most left to hear first.
+pub(super) fn live(frame: &bridge::Frame) -> Vec<(usize, usize, u64)> {
+    let mut talks: Vec<_> = (0..frame.poses.len())
+        .filter_map(|i| {
+            let (_, j) = social_partner(frame, i)?;
+            let (event, start, end) = live_words(frame, i)?;
+            (i < j && event.said.len() > 1).then_some((i, j, start, end))
+        })
+        .collect();
+    talks.sort_by_key(|&(_, _, start, end)| (std::cmp::Reverse(start), std::cmp::Reverse(end)));
+    talks.into_iter().map(|(i, j, _, end)| (i, j, end.saturating_sub(frame.minute))).collect()
+}
+
+/// Join in's row for listening: go and stand with a pair who are talking,
+/// slow enough to read along.
+pub(super) fn listen_row(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    let (d, f) = (&feed.data, &feed.view);
+    let talks = live(f);
+    ui.horizontal_wrapped(|ui| {
+        let side = ui.text_style_height(&egui::TextStyle::Button);
+        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
+        let color = if talks.is_empty() { ui.visuals().text_color() } else { MINT };
+        ConversationTopic::Talk.draw(ui.painter(), rect.center(), color);
+        ui.strong("Conversations").on_hover_text("Stand with two residents and read what they say from the first line");
+    });
+    if talks.is_empty() {
+        ui.weak("Nobody is talking just now.");
+    }
+    ui.horizontal_wrapped(|ui| {
+        for &(i, j, left) in talks.iter().take(4) {
+            let text = format!("Listen to {} and {}", first_name(d, i), first_name(d, j));
+            if icons::button(ui, Icon::Eye, text)
+                .on_hover_text(format!("{} and {} · about {left} min left", d.people[i].name, d.people[j].name))
+                .clicked()
+            {
+                crate::navigation::go(
+                    v,
+                    feed,
+                    watch,
+                    crate::navigation::Destination::Follow(i, None),
+                    crate::navigation::Source::WatchActivity,
+                );
+                v.join = false;
+                v.inspect = false;
+                v.quiet_ui = false;
+                if f.speed > 10 {
+                    let _ = feed.input.try_send(Cmd::Rate(10));
+                }
+            }
+        }
+        if talks.len() > 4 {
+            ui.weak(format!("and {} more", talks.len() - 4));
+        }
+    });
+    ui.separator();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Run seed 42 to a spoken talk of at least three lines and hand back
+    /// the feed with the pair in it.
+    fn talking() -> (Feed, usize, usize) {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        for m in 1..=2880 {
+            sim.advance(m);
+            let spoken = sim.state().events.iter().rev().take_while(|e| e.time == m).any(|e| {
+                e.said.len() >= 3 && e.system == "social" && e.kind == "accepted" && e.peer.is_some()
+            });
+            if !spoken {
+                continue;
+            }
+            let feed = Feed::from_sim(42, sim, m);
+            let (i, j, _) = *live(&feed.view)
+                .iter()
+                .find(|&&(i, ..)| live_words(&feed.view, i).is_some_and(|(e, ..)| e.said.len() >= 3))
+                .expect("the talk just begun is in the frame");
+            return (feed, i, j);
+        }
+        panic!("nobody spoke three lines in two days");
+    }
+
+    #[test]
+    fn a_talk_is_read_from_its_first_line_and_kept_after() {
+        let (feed, i, j) = talking();
+        let (frame, minute) = (&*feed.view, feed.view.minute);
+        let mut memory = Memory::default();
+        memory.listen(frame, 100.);
+        let lines = memory.last(i).unwrap().said.len();
+        assert_eq!(memory.last(j).unwrap().with, i);
+        assert_eq!(memory.showing(i, 1, minute, 100.).unwrap().1, 1);
+        // Lines come one at a time and none is taken away again.
+        memory.listen(frame, 100. + LINE_SECONDS * 1.5);
+        assert_eq!(memory.showing(j, 1, minute, 100. + LINE_SECONDS * 1.5).unwrap().1, 2);
+        let late = 100. + LINE_SECONDS * (lines as f64 + 2.);
+        memory.listen(frame, late);
+        assert_eq!(memory.showing(i, 1, minute, late).unwrap().1, lines);
+        // They part (no frame has them talking any more): the whole
+        // exchange stays up a while, then clears, but is still on each
+        // speaker's page.
+        assert_eq!(memory.showing(i, 1, minute + 9, late + 1.).unwrap().1, lines);
+        assert!(memory.showing(i, 1, minute + 9, late + LINGER_SECONDS + 1.).is_none());
+        assert!(memory.showing(i, 0, minute + 9, late + 500.).is_some());
+        assert_eq!(memory.last(i).unwrap().said.len(), lines);
+    }
+
+    #[test]
+    fn a_fast_talk_is_whole_once_it_is_over() {
+        let (feed, i, _) = talking();
+        let mut memory = Memory::default();
+        memory.listen(&feed.view, 5.);
+        let (heard, said) = memory.showing(i, 600, feed.view.minute, 5.).unwrap();
+        assert!((1..=heard.said.len()).contains(&said));
+        let lines = heard.said.len();
+        assert_eq!(memory.showing(i, 600, feed.view.minute + 30, 6.).unwrap().1, lines);
+    }
+
+    #[test]
+    fn the_card_holds_every_line_said_so_far() {
+        let (feed, i, _) = talking();
+        let mut memory = Memory::default();
+        memory.listen(&feed.view, 0.);
+        let heard = memory.last(i).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut drawn = None;
+        let _ = ctx.run(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1280., 720.))),
+            ..Default::default()
+        }, |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let mut placed = Vec::new();
+            let all = card(&painter, &feed.data, heard, heard.said.len(), &[pos2(600., 400.), pos2(640., 404.)], &mut placed).unwrap();
+            let one = card(&painter, &feed.data, heard, 1, &[pos2(600., 400.)], &mut placed).unwrap();
+            // Near the corner the card moves in instead of leaving.
+            let edge = card(&painter, &feed.data, heard, heard.said.len(), &[pos2(8., 30.)], &mut placed).unwrap();
+            assert!(ctx.content_rect().contains_rect(edge));
+            drawn = Some((all, one));
+        });
+        let (all, one) = drawn.unwrap();
+        assert!(all.height() > one.height());
+        assert!(all.bottom() < 400.);
+    }
+}
