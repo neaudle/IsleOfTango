@@ -71,6 +71,18 @@ The Tango dragon is about four head lengths tall in its crouched rest pose. The 
 
 > **nudl:** It was very much a “no shit, Sherlock” moment to me. AI has turn and tool-call limits, and looking at images can be expensive. I'm hoping having this dissection done beforehand will help with mesh generation.
 
+## What research already tells us
+
+<sub>[teko]</sub>
+
+There is precedent for this idea. [ViPer (2024)](https://arxiv.org/abs/2407.17365) found that collecting a person's reactions to a few images and extracting their likes and dislikes could guide later image generation. [CADSmith (2026)](https://arxiv.org/abs/2603.26512), amusingly from Carnegie Mellon's own mechanical engineering department, used geometry measurements and rendered images together to improve AI-generated CAD models. Neither kind of feedback was sufficient on its own for every shape.
+
+There is an important catch. In [Beyond Thumbs Up/Down (2024)](https://arxiv.org/abs/2406.16807), detailed feedback helped when the researchers knew which attributes mattered, but did not consistently improve results with real human judgments. More numbers do not necessarily mean better art.
+
+Our hypothesis is that a small number of relevant, measurable attributes can give the AI a richer understanding of an individual's taste without making it rediscover that taste on every turn. We still need the human to decide whether the result is actually better.
+
+[Further reading and hypotheses for Tango](research-notes.md)
+
 ## A very simple experiment
 
 <sub>[nudl]</sub>
