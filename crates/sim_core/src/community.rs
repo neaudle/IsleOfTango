@@ -99,17 +99,8 @@ impl Sim {
                 self.edit(i).ill_until = 0;
                 let a = self.edit(i);
                 a.emotion = (a.emotion + 20).min(1000);
-                let name = self.s.data.people[i].name.clone();
-                let days = 1;
-                self.log(
-                    i,
-                    "health",
-                    "well",
-                    None,
-                    format!("{name} is well again"),
-                    Payload::Recovered { days },
-                    vec![],
-                );
+                let at = self.morning(i, day);
+                self.s.health_news.push((at, i, None, 0));
             }
         }
         let working_age: Vec<_> = organic
@@ -227,12 +218,47 @@ impl Sim {
             let days = 1 + draw(self.s.seed, i, 8843 + day) % 2;
             let until = now + days * 1440;
             self.edit(i).ill_until = until;
+            let at = self.morning(i, day);
+            self.s.health_news.push((at, i, from, until));
+        }
+    }
+
+    /// The hour of the morning a household notices who is ill or better:
+    /// 07:00, 08:00 or 09:00. The cold itself comes and goes in the night.
+    fn morning(&self, i: Id, day: u64) -> u64 {
+        day * 1440 + 420 + 60 * (draw(self.s.seed, i, 8845 + day) % 3)
+    }
+
+    /// Says what the night changed once people are up: who woke with a cold
+    /// (a neighbour may then bring a meal round) and who is well again.
+    pub(super) fn tell_health_news(&mut self) {
+        let now = self.s.clock.now;
+        if self.s.health_news.iter().all(|n| n.0 > now) {
+            return;
+        }
+        let (due, later): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.s.health_news).into_iter().partition(|n| n.0 <= now);
+        self.s.health_news = later;
+        for (_, i, from, until) in due {
+            let name = self.s.data.people[i].name.clone();
+            if until == 0 {
+                self.log(
+                    i,
+                    "health",
+                    "well",
+                    None,
+                    format!("{name} is well again"),
+                    Payload::Recovered { days: 1 },
+                    vec![],
+                );
+                continue;
+            }
             let event = self.log(
                 i,
                 "health",
                 "ill",
                 from,
-                format!("{} is ill", self.s.data.people[i].name),
+                format!("{name} is ill"),
                 Payload::Illness { until, from },
                 vec![],
             );
@@ -459,5 +485,27 @@ impl Sim {
             }
             self.s.stats.changes += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod health_news_tests {
+    use crate::*;
+
+    #[test]
+    fn a_cold_is_noticed_in_the_morning_not_at_midnight() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let who = sim.active_residents().find(|p| p.machine.is_none()).unwrap().id;
+        let at = sim.morning(who, 0);
+        assert!((420..=540).contains(&at) && at % 60 == 0);
+        sim.s.health_news.push((at, who, None, 1440));
+        let told = |sim: &Sim| {
+            sim.s.events.iter().any(|e| e.system == "health" && e.kind == "ill" && e.actor == who)
+        };
+        sim.advance(at - 1);
+        assert!(!told(&sim));
+        sim.advance(at);
+        assert!(told(&sim));
+        assert!(sim.s.health_news.is_empty());
     }
 }

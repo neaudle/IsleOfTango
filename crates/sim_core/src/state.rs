@@ -1201,6 +1201,11 @@ pub const SAVE_VERSION: u32 = 3;
 pub struct State {
     #[serde(default)]
     pub(super) pockets_initialized: bool,
+    /// Colds caught and shaken off overnight that the household has yet to
+    /// find out about: (minute it is noticed, who, caught from, until).
+    /// `until` is 0 for a recovery.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) health_news: Vec<(u64, Id, Option<Id>, u64)>,
     #[serde(default)]
     pub power: power::Grid,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

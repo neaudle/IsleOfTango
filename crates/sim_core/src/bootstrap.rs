@@ -596,6 +596,7 @@ impl Sim {
         (
             State {
                 pockets_initialized: false,
+                health_news: vec![],
                 power: Default::default(),
                 thermal: Default::default(),
                 welcomes: Default::default(),
