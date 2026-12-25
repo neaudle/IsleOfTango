@@ -15,6 +15,7 @@
 # side as seen from the front (+x is side 1), y up, z forward.
 import bpy, bmesh, math, os, json, struct
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 
 OUT = os.environ.get("BLENDER_MCP_OUTPUT", ".")
 SEG = 16
@@ -255,13 +256,23 @@ def figure(key, d):
             return "slot:pale"
         return None
 
-    head.put(melt(lumps, 0.011, 1900), fur, face)
+    skin = head.put(melt(lumps, 0.011, 1900), fur, face)
+    tree = BVHTree.FromPolygons([v.co for v in skin.vertices], [tuple(q.vertices) for q in skin.polygons])
+
+    def onface(x, y, out=0.0):
+        # The point of the face in front of (x, y), in skull radii.
+        hit = tree.ray_cast(to_b(at(x, y, 3.0)), Vector((0, 1, 0)))[0]
+        return add(to_fig(hit), (0, 0, out)) if hit else at(x, y, 0.9)
+
     if flaps:
         head.put(melt(flaps, 0.011, 420), "hex:%06x" % d["ear_in"])
     if human:
         head.put(hull((at(0, -0.22, 0.9), 0.06 * r), (at(0, -0.36, 0.99), (0.085 * r, 0.07 * r, 0.07 * r))), fur)
-        head.put(shell(to_b(at(0, -0.62, 0.86)), Vector((0, -1, 0.25)).normalized(), (0.17 * r, 0.02, 0.035 * r)),
-                 "hex:%06x" % d.get("lips", 0x7a3f3a))
+        # The mouth: corners lifted by `smile`, `grin` wide (both in skull radii).
+        smile, grin = d.get("smile", 0.07), d.get("grin", 0.2)
+        line = [onface(grin * t, -0.645 + smile * t * t, 0.003) for t in (-1, -0.55, 0, 0.55, 1)]
+        for (a, b), (ra, rb) in zip(zip(line, line[1:]), ((0.004, 0.0065), (0.0065, 0.0075), (0.0075, 0.0065), (0.0065, 0.004))):
+            head.put(hull((a, ra, 1), (b, rb, 1)), "hex:%06x" % d.get("lips", 0x7a3f3a))
     else:
         head.put(hull((at(0, -0.26, 0.86 + mz), (0.085 * r * 1.7, 0.07 * r * 1.5, 0.06 * r * 1.6))), "slot:ink")
     # Eyes lie on the skull, turned with its surface, under a heavy lid.
@@ -281,6 +292,28 @@ def figure(key, d):
         lid = d.get("lid", 0.45)
         head.put(shell(e, n, (w * 1.1, 0.05 * k, h * 1.1), cut=lid), fur)
         head.put(shell(e, n, (w * 1.14, 0.048 * k, h * 1.12), cut=lid - 0.045), "slot:ink")
+        turn = Vector((0, -1, 0)).rotation_difference(n)
+        ux, uz = turn @ Vector((1, 0, 0)), turn @ Vector((0, 0, 1))
+        if human or "brow" in d:
+            # A brow: (tilt, lift) in eye heights; a positive tilt lifts the inner end.
+            tilt, lift = d.get("brow", (0.0, 0.0))
+            up, out = (1.36, 0.0) if human else (1.02, 0.046)
+            ends = [to_fig(e + n * out + ux * (s * w * x) + uz * h * (up + lift + y))
+                    for x, y in ((-0.8, tilt), (0.1, 0.07), (1.0 if human else 0.78, -tilt - 0.1))]
+            thick = (0.0075, 0.0085, 0.005) if human else (0.011, 0.012, 0.007)
+            for i in (0, 1):
+                head.put(hull((ends[i], thick[i], 1), (ends[i + 1], thick[i + 1], 1)),
+                         "slot:pale" if human else d.get("brow_tint", "slot:ink"))
+        if "glasses" in d:
+            g, rim = e + n * 0.034, w * 1.3
+            ring = [to_fig(g + ux * (rim * math.cos(math.tau * i / 10)) + uz * (rim * 1.05 * math.sin(math.tau * i / 10) - 0.004))
+                    for i in range(10)]
+            wire = "hex:%06x" % d["glasses"]
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                head.put(hull((a, 0.0042, 1), (b, 0.0042, 1)), wire)
+            inner, outer = to_fig(g - ux * (s * rim)), to_fig(g + ux * (s * rim))
+            head.put(hull((inner, 0.004, 1), ((0, inner[1] + 0.004, inner[2] + 0.004), 0.004, 1)), wire)
+            head.put(hull((outer, 0.004, 1), (at(s * 0.98, 0.02, 0.0), 0.004, 1)), wire)
     # Hair: a mop on the crown and locks swept across the brow.
     mop = d.get("mop", 1.0)
     locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * mop, 0.8 * r)))]
@@ -320,6 +353,65 @@ def figure(key, d):
         (ny + 0.02, 0, 0.005, 0.11 * nk, 0.1 * nk), (ny + 0.02, 0, 0.005, 0.07 * nk, 0.066 * nk), (ny - 0.03, 0, 0, 0.06 * nk, 0.06 * nk),
     ]), "slot:coat")
     body.put(hull(((0, ny - 0.07, 0), 0.066 * nk), ((0, ny + 0.05, 0.01), 0.066 * nk)), fur)
+    # The jumper's outline by height, for whatever is worn over it.
+    prof = [(hip + 0.035, 0.0, hw * 1.06, w(0.14)), (hip + 0.1, 0.0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0.0, w(0.15), w(0.112)),
+            (hip + 0.75 * t, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0.005, sx * 0.97, w(0.118)), (sy + 0.05, 0.0, sx * 0.72, w(0.1)),
+            (ny - 0.045, 0.0, 0.12 * nk, 0.105 * nk)]
+
+    def girth(y):
+        for (y0, *a), (y1, *b) in zip(prof, prof[1:]):
+            if y <= y1 or y1 == prof[-1][0]:
+                u = min(1.0, max(0.0, (y - y0) / (y1 - y0)))
+                return [p + (q - p) * u for p, q in zip(a, b)]
+
+    def on(x, y, side=1, lift=1.03):
+        cz, rx, rz = girth(y)
+        return (x, y, cz + side * rz * lift * math.sqrt(max(0.04, 1 - (x / rx) ** 2)))
+
+    def wrap(y0, y1, gx, gz, lip=0.012):
+        ys = sorted({y0, y1} | {p[0] for p in prof if y0 < p[0] < y1})
+        rings = [(y, 0, girth(y)[0], girth(y)[1] * gx, girth(y)[2] * gz) for y in ys]
+        first, last = rings[0], rings[-1]
+        return loft([(first[0] - lip, 0, first[2], first[3] / gx, first[4] / gz)] + rings
+                    + [(last[0] + lip, 0, last[2], last[3] / gx, last[4] / gz)])
+
+    if "bands" in d:
+        # A striped jumper: (colour, count).
+        tint, count = d["bands"]
+        for i in range(count):
+            y = hip + 0.13 + (sy - 0.07 - hip - 0.13) * i / max(1, count - 1)
+            body.put(wrap(y - 0.022, y + 0.022, 1.02, 1.025, 0.006), "hex:%06x" % tint)
+    if "vest" in d:
+        # A padded body warmer, zipped down the front.
+        body.put(wrap(hip + 0.3 * t, sy + 0.035, 1.035, 1.12), "hex:%06x" % d["vest"])
+        zip_ = [on(0, hip + 0.3 * t + (sy + 0.02 - hip - 0.3 * t) * i / 5, lift=1.125) for i in range(6)]
+        for a, b in zip(zip_, zip_[1:]):
+            body.put(hull((a, (0.007, 0.007, 0.005), 1), (b, (0.007, 0.007, 0.005), 1)), "hex:d8d2c4")
+    if d.get("bib"):
+        # Dungarees: a high waist, a bib on the chest and straps to the collar.
+        body.put(wrap(hip + 0.045, hip + 0.4 * t, 1.03, 1.04), "slot:cloth")
+        y0, y1 = hip + 0.36 * t, hip + 0.8 * t
+        bw = 0.5 * girth(y1)[1]
+        body.put(hull(*[(on(x * bw, y, lift=1.05), (0.012, 0.012, 0.007), 1) for x in (-1, -0.5, 0, 0.5, 1) for y in (y0, (y0 + y1) / 2, y1)]),
+                 "slot:cloth")
+        body.put(hull((on(0, (y0 + y1) / 2 + 0.02, lift=1.09), (0.05, 0.035, 0.006), 1)), "slot:cloth")
+        for s in (-1, 1):
+            for side, low in ((1, y1 - 0.02), (-1, y0)):
+                n = 6
+                path = [on(s * (bw * 0.82 + (0.07 * nk - bw * 0.82) * i / n), low + (ny - 0.05 - low) * i / n, side, 1.06) for i in range(n + 1)]
+                for a, b in zip(path, path[1:]):
+                    body.put(hull((a, (0.02, 0.012, 0.008), 1), (b, (0.02, 0.012, 0.008), 1)), "slot:cloth")
+            body.put(hull((on(s * bw * 0.82, y1 - 0.015, lift=1.11), 0.011, 1)), "hex:d9b24a")
+    if "scarf" in d:
+        # A scarf wound round the collar, one end hanging down the chest.
+        k, tint = (0.86 if human else 1.0), "hex:%06x" % d["scarf"]
+        top = ny + (0.018 if human else 0.04)
+        body.put(loft([(ny - 0.075, 0, 0, 0.1 * k, 0.09 * k), (ny - 0.055, 0, 0.004, 0.15 * k, 0.138 * k),
+                       (ny - 0.015, 0, 0.006, 0.162 * k, 0.15 * k), (top - 0.008, 0, 0.006, 0.15 * k, 0.14 * k),
+                       (top, 0, 0.005, 0.125 * k, 0.115 * k), (top, 0, 0.005, 0.07 * k, 0.066 * k)]), tint)
+        end = ny - d.get("scarf_end", 0.3)
+        body.put(hull(((0.06, ny - 0.04, 0.13 * k), (0.045, 0.035, 0.03), 1), (on(0.075, (ny + end) / 2, lift=1.12), (0.042, 0.02, 0.014), 1),
+                      (on(0.08, end, lift=1.1), (0.046, 0.016, 0.012), 1)), tint)
     if not human:
         body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
                        for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
@@ -350,9 +442,18 @@ def figure(key, d):
             paw.append(hull(((px, sy - cuff + 0.03, 0.006), a * 0.86), ((px, sy - 0.6 * arm_len, 0.01), a * 0.9),
                             ((px, py + 0.09, 0.014), a * 0.74)))
         paw = melt(paw, 0.008, 420 if bare else 320)
+        rings = []
+        if "bands" in d:
+            yb = sy - 0.1
+            while yb > sy - cuff + 0.05:
+                rings.append(loft([(yb + 0.026, sx + 0.009, 0.003, a, a), (yb + 0.02, sx + 0.009, 0.003, a * 1.15, a * 1.17),
+                                   (yb - 0.02, sx + 0.009, 0.004, a * 1.14, a * 1.16), (yb - 0.026, sx + 0.009, 0.004, a, a)]))
+                yb -= 0.11
         if s < 0:
-            sleeve, paw = mirrored(sleeve), mirrored(paw)
+            sleeve, paw, rings = mirrored(sleeve), mirrored(paw), [mirrored(m) for m in rings]
         arm.put(sleeve, "slot:coat")
+        for m in rings:
+            arm.put(m, "hex:%06x" % d["bands"][0])
         wrist = py + 0.11
         arm.put(paw, d.get("paw", "slot:pale"), (lambda p: fur if p[1] > wrist else None) if bare else None)
 
@@ -429,6 +530,7 @@ DESIGNS = {
         locks=[(-0.5, -1.0, -0.3, 0.8), (-0.15, -0.62, -0.12, 1.04), (0.3, 0.1, 0.38, 1.02), (0.6, 0.9, 0.3, 0.8)],
         mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
         tail=([0.32, -0.05], [0.43, -0.86], [1.02, -0.68]), tail_r=(0.085, 0.19, 0.25),
+        scarf=0xb0453a, scarf_end=0.36, brow=(0.1, 0.0), brow_tint="hex:8f989d",
         tints=TINTS,
     ),
     # A short fox with a wide face, enormous ears and a big ruff.
@@ -438,6 +540,7 @@ DESIGNS = {
         hair=0xb5522a, lid=0.55, eye=0.38, bulk=1.02, paw="slot:ink", foot=0.95,
         locks=[(-0.35, -0.6, 0.4, 0.98), (0.1, 0.0, 0.34, 1.06), (0.45, 0.65, 0.42, 0.96)],
         tail=([0.32, -0.36], [0.91, -0.36], [1.12, 0.21]), tail_r=(0.064, 0.17, 0.39), tail_tip=0.36,
+        bib=True, brow=(0.14, 0.02), brow_tint="hex:8a3c1e",
         tints=dict(TINTS, body=0xd9763a, coat=0x6f8f5a),
     ),
     # A broad-cheeked cat: short blunt snout, tufted ears, bobbed tail.
@@ -447,6 +550,7 @@ DESIGNS = {
         iris=0x8fb04a, hair=0x8a6a45, lid=0.4, eye=0.36, eye_x=0.47, bulk=1.14, foot=1.12,
         locks=[(-0.2, -0.3, 0.42, 0.98), (0.25, 0.4, 0.4, 0.98)],
         tail=([0.11, 0.02], [0.30, -0.06], [0.32, -0.06]), tail_r=(0.062, 0.09, 0.15), tail_tip=0.14, tail_end="slot:ink",
+        vest=0x4a4038, brow=(-0.06, 0.0), brow_tint="hex:6e5335",
         tints=dict(TINTS, body=0xc7a26c, coat=0x8a5f93),
     ),
     # A stocky hound: lop ears, a broad blunt snout, heavy brow, short sleeves.
@@ -456,6 +560,7 @@ DESIGNS = {
         iris=0x8a5a26, hair=0x5a3d2b, lid=0.52, eye=0.33, bulk=1.2, foot=1.1, sleeve=0.3, mop=0.7,
         locks=[(-0.1, -0.2, 0.5, 0.95), (0.15, 0.25, 0.52, 0.95)],
         tail=([0.2, 0.05], [0.42, 0.22], [0.5, 0.56]), tail_r=(0.07, 0.075, 0.05), tail_tip=0.16,
+        bands=(0xefe6d2, 4), brow=(0.2, 0.04), brow_tint="hex:5a3d2b",
         tints=dict(TINTS, body=0x9a6b42, pale=0xe8d5b0, coat=0xb0453a),
     ),
     # A shaggy dark dog: a thick mane, hair over both eyes, a curled plume, shorts.
@@ -467,6 +572,7 @@ DESIGNS = {
                (0.55, 0.85, -0.1, 0.9)],
         mane=[(1.1, -0.7, -0.4), (0.8, -1.2, -0.6), (0.4, -1.35, -0.9)],
         tail=([0.3, 0.1], [0.62, 0.62], [0.22, 0.8]), tail_r=(0.08, 0.17, 0.2), tail_tip=0.2,
+        bib=True,
         tints=dict(TINTS, body=0x3a3c42, pale=0xb9bcc0, coat=0xd9a441),
     ),
     # A tall, slender dark fox: narrow snout, long hair down the back, a long brush.
@@ -477,6 +583,7 @@ DESIGNS = {
         locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.3, -0.2, 1.0), (-0.3, -0.8, -0.1, 0.85)],
         mane=[(0.7, -1.4, -0.7), (0.3, -1.75, -0.9)],
         tail=([0.35, -0.2], [1.0, -0.5], [1.25, 0.0]), tail_r=(0.06, 0.16, 0.34), tail_tip=0.36,
+        scarf=0xe6dcc6, scarf_end=0.42, brow=(-0.12, 0.0), brow_tint="hex:1d1a1c",
         tints=dict(TINTS, body=0x4a4648, pale=0xd8d4cc, coat=0x2f6f8f),
     ),
     # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.
@@ -486,6 +593,7 @@ DESIGNS = {
         hair=0x26252b, lid=0.5, eye=0.41, eye_x=0.46, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
         locks=[(-0.05, -0.1, 0.5, 0.95)],
         tail=([0.3, -0.1], [0.6, -0.7], [0.95, -0.2]), tail_r=(0.045, 0.05, 0.045), tail_tip=0.16,
+        bands=(0x2b2e36, 3), brow=(0.16, 0.03), brow_tint="hex:55545c",
         tints=dict(TINTS, body=0x2e2d33, pale=0xe9e4da, coat=0xc75b7a),
     ),
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
@@ -496,6 +604,7 @@ DESIGNS = {
         locks=[(-0.4, -0.75, 0.25, 0.92), (0.0, -0.1, 0.38, 1.0), (0.4, 0.75, 0.25, 0.92)],
         mane=[(1.2, -0.8, -0.2), (1.0, -1.2, -0.4)],
         tail=([0.3, 0.1], [0.8, 0.3], [0.9, 0.9]), tail_r=(0.08, 0.2, 0.26), tail_tip=0.3,
+        vest=0x6a4a3a, brow=(0.05, 0.0), brow_tint="hex:b9a48a",
         tints=dict(TINTS, body=0xd8c7a8, pale=0xf5eee0, coat=0x4f7a5c),
     ),
     # Humans are the smallest islanders: no fur, snout or tail; hair is the
@@ -506,6 +615,7 @@ DESIGNS = {
         arm=0.54, muzzle=0, ear=0, iris=0x6b4a2e, hair=0, lid=0.6, eye=0.24, eye_x=0.43, eye_y=-0.08, bulk=0.9,
         paw="slot:body", shoe=0x4a3a30, cap=(0.3, 0.8), mop=0.9,
         locks=[(-0.45, -0.8, 0.2, 0.78), (-0.1, -0.45, 0.3, 0.98), (0.3, -0.05, 0.42, 1.0), (0.55, 0.8, 0.3, 0.8)],
+        glasses=0x2a2c33, vest=0x3a3d45, brow=(0.05, 0.0), smile=0.06,
         tints=dict(TINTS, body=0xae7351, pale=0x2a2226, coat=0x3f7f86),
     ),
     # Tall and slender, long hair down the back, parted in the middle.
@@ -515,6 +625,7 @@ DESIGNS = {
         jaw=0.92, paw="slot:body", shoe=0x2f3138, cap=(0.1, 1.0), mop=0.85, lips=0x9a4a48,
         locks=[(-0.25, -0.75, -0.1, 0.9), (0.25, 0.75, -0.1, 0.9)],
         mane=[(0.85, -1.3, -0.35), (0.5, -1.9, -0.6), (0.15, -2.1, -0.7)],
+        scarf=0xe6dcc6, scarf_end=0.34, brow=(-0.08, 0.02), smile=0.04, grin=0.16,
         tints=dict(TINTS, body=0xe2b18b, pale=0x7a3b22, coat=0x8a5f93),
     ),
     # Short and sturdy: a round face, hair tied up in a knot, sleeves rolled.
@@ -523,6 +634,7 @@ DESIGNS = {
         arm=0.5, muzzle=0, ear=0, iris=0x8a5a30, hair=0, lid=0.66, eye=0.24, eye_x=0.45, eye_y=-0.06, bulk=1.12,
         jaw=1.1, paw="slot:body", shoe=0x5a4630, cap=(0.25, 0.85), mop=0.8, sleeve=0.36, bun=(0, 1.0, -0.5, 0.42),
         locks=[(-0.4, -0.85, 0.05, 0.85), (0.0, 0.0, 0.52, 0.98), (0.4, 0.85, 0.05, 0.85)],
+        bib=True, brow=(0.14, 0.04), smile=0.11, grin=0.25,
         tints=dict(TINTS, body=0x704538, pale=0x1d1a1c, coat=0xd9a441),
     ),
     # A big cloud of curls, shorts and boots.
@@ -534,6 +646,7 @@ DESIGNS = {
                (0, 1.15, -0.3, 0.5), (-0.6, 0.5, -0.8, 0.55), (0.6, 0.5, -0.8, 0.55), (0, 0.9, -0.85, 0.55),
                (-0.95, 0.0, -0.4, 0.45), (0.95, 0.0, -0.4, 0.45), (0, 0.1, -1.0, 0.5)],
         locks=[(-0.6, -0.9, 0.25, 0.8), (-0.2, -0.3, 0.45, 0.98), (0.2, 0.3, 0.45, 0.98), (0.6, 0.9, 0.25, 0.8)],
+        bands=(0xefe6d2, 4), brow=(0.2, 0.06), smile=0.09, grin=0.22,
         tints=dict(TINTS, body=0xae7351, pale=0x5a3a22, coat=0xb0453a),
     ),
 }
