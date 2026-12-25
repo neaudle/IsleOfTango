@@ -433,9 +433,6 @@ pub struct Person {
     pub id: Id,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) inactive: bool,
-    /// A visitor from the mainland: scheduled while on the island, never a resident.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) tourist: bool,
     pub name: String,
     pub age: u32,
     /// The island clock minute when this resident joined their family.
@@ -501,11 +498,6 @@ impl Person {
 
     pub fn is_active(&self) -> bool {
         !self.inactive
-    }
-
-    /// A visitor from the mainland, kept out of every resident count.
-    pub fn is_tourist(&self) -> bool {
-        self.tourist
     }
 
     /// The immediate parent whose body plan passed down to this resident.

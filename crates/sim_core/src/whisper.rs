@@ -131,9 +131,6 @@ impl Sim {
         if self.active_resident(i).is_none() {
             return Some(format!("{me} is away from the island."));
         }
-        if p.is_tourist() {
-            return Some(format!("{me} is a visitor. Only islanders hear you."));
-        }
         if p.machine.is_some() {
             return Some(format!("{me} is an Icon, and listens to the radio, not to whispers."));
         }
@@ -173,7 +170,6 @@ impl Sim {
         };
         let (here, there) = (self.get(i).room, self.get(j).room);
         i != j
-            && !q.is_tourist()
             && q.age >= 13
             && d.district(here) == d.district(there)
             && !matches!(d.rooms[there].portal, Portal::Sea)

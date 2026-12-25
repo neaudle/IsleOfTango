@@ -2630,19 +2630,6 @@ pub fn panel(
                 None
             }
         });
-        let story_caption = a
-            .visitor_story
-            .map(|(_, _, slot)| {
-                if slot == 0 {
-                    "Telling a story about the trip"
-                } else {
-                    "Listening to the visitor's story"
-                }
-            })
-            .or_else(|| {
-                a.visitor_story_walk
-                    .map(|_| "Going to hear the visitor again")
-            });
         let lamp_caption = tending_lamp.then_some("Tending the lamp");
         let activity_badge = if let Some(status) = assist
             .as_deref()
@@ -2652,14 +2639,12 @@ pub fn panel(
             .or(clinic_caption)
             .or(water_caption)
             .or(lamp_caption)
-            .or(story_caption)
             && (assist.is_some()
                 || subject
                 || v.span < 120.
                 || ((water_caption.is_some()
                     || swim_caption.is_some()
-                    || tending_lamp
-                    || story_caption.is_some())
+                    || tending_lamp)
                     && v.span <= 220.))
             && painter.clip_rect().contains(c)
         {
@@ -3211,7 +3196,7 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
     }
     resident_family(ui, v, watch, feed, i);
     if !p.is_active() {
-        ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
+        ui.label("Inactive resident");
         return;
     }
     plate_section(ui, feed, i);
@@ -3227,9 +3212,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
 fn life_folds(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize) {
     let (d, f) = (&feed.data, &feed.view);
     let a = &f.focus.1;
-    if let Some(line) = f.tourists.get(&i) {
-        ui.colored_label(GOLD, line);
-    }
     if !f.feuds.is_empty() {
         let names: Vec<_> = f.feuds.iter().filter_map(|&k| d.people.get(k)).map(|q| q.name.as_str()).collect();
         ui.colored_label(GOLD, format!("Feuding with {}", names.join(", ")));

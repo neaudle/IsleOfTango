@@ -91,7 +91,7 @@ impl Sim {
     fn works_during(&self, i: Id, from: Minute, to: Minute) -> bool {
         let data = &self.s.data;
         let p = &data.people[i];
-        if p.born_at.is_some() || p.is_tourist() {
+        if p.born_at.is_some() {
             return false;
         }
         let (open, minutes) = data.work_schedule(i, false);

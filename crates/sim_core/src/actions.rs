@@ -1377,14 +1377,6 @@ impl Sim {
                 // sets how long it runs.
                 self.prepare_duty(i, here)
             }
-            Rest if plan
-                .why
-                .as_ref()
-                .is_some_and(|why| why.provider == tourists::STORY) =>
-            {
-                return self
-                    .listen_to_visitor(i, plan.peer.expect("a visitor story names its speaker"));
-            }
             Rest if plan.why.as_ref().is_some_and(|why| {
                 matches!(
                     why.provider.as_str(),

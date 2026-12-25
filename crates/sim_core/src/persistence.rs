@@ -90,7 +90,6 @@ impl Sim {
         s.validate_families(&agents)?;
         s.validate_visits(&agents)?;
         s.validate_inn(agents.len())?;
-        s.validate_tourists(agents.len())?;
         for (&owner, call) in &s.boat_assists {
             let valid_boat = s.things.iter().any(|boat| {
                 boat.serial == call.boat

@@ -363,7 +363,6 @@ impl Sim {
             if pot.left != 1
                 || d.items[instead].hunger >= d.items[pot.dish].hunger
                 || pot.bowls < 4
-                || p.is_tourist()
                 || a.hunger >= FAMISHED + 40
                 || self.s.kitchen.offers.iter().any(|o| o.giver == i && now < o.at + APART)
             {

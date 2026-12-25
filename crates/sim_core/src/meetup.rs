@@ -280,7 +280,7 @@ impl Sim {
 
     fn may_meet(&self, i: Id) -> bool {
         self.active_resident(i).is_some_and(|p| {
-            p.machine.is_none() && p.born_at.is_none() && !p.is_tourist() && p.age >= 16
+            p.machine.is_none() && p.born_at.is_none() && p.age >= 16
         })
     }
 

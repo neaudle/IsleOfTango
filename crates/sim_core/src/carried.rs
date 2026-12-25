@@ -395,7 +395,6 @@ impl Sim {
             return;
         };
         if p.machine.is_some()
-            || p.is_tourist()
             || p.age < 16
             || a.ill_until > now
             || a.whisper.is_some()

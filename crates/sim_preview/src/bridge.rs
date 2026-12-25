@@ -289,8 +289,6 @@ pub struct Pose {
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub activity_spot: Option<crate::occupancy::ActivitySpot>,
     pub potluck_place: Option<usize>,
-    pub visitor_story: Option<(Id, Id, usize)>,
-    pub visitor_story_walk: Option<Id>,
     pub potluck_portions: usize,
     /// The first of the goods this guest is carrying to a cook's door to
     /// repay a cookout supper, and whether they are taking them home again.
@@ -536,8 +534,6 @@ pub struct Frame {
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
-    /// One line per visitor on the island, for the inspector.
-    pub(crate) tourists: BTreeMap<Id, String>,
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub cold_stores: Vec<Option<ColdStore>>,
@@ -1302,18 +1298,6 @@ impl Frame {
                     spot: None,
                     activity_spot: None,
                     potluck_place: s.potluck_place(p.id),
-                    visitor_story: s.visitor_story_place(p.id),
-                    visitor_story_walk: a
-                        .plan
-                        .as_ref()
-                        .filter(|plan| {
-                            a.act == Act::Travel
-                                && plan
-                                    .why
-                                    .as_ref()
-                                    .is_some_and(|why| why.provider == sim_core::tourists::STORY)
-                        })
-                        .and_then(|plan| plan.peer),
                     favor_basket: s.favor_basket(p.id),
                     carrying_for: a.carrying.map(|c| (c.to, c.took.is_some())),
                     meeting: s.meeting_whom(p.id),
@@ -1621,10 +1605,6 @@ impl Frame {
         Self {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
-                .collect(),
-            tourists: s
-                .tourists()
-                .map(|(i, trip)| (i, tourist_line(&s.state().data, trip)))
                 .collect(),
             construction: s.construction_view(),
             beds: crate::hydroponics::BedFrame::read(s),
@@ -2814,33 +2794,6 @@ impl Feed {
             service_arrivals: Default::default(),
         }
     }
-}
-
-/// Where a visitor is in their stay, in the words the inspector shows.
-fn tourist_line(d: &Content, trip: &sim_core::tourists::Trip) -> String {
-    use sim_core::tourists::Stage;
-    let stage = match trip.stage {
-        Stage::Arriving => "on the way to the Bakery Inn",
-        Stage::Staying => "staying at the Bakery Inn",
-        Stage::Leaving => "heading back to the ferry",
-    };
-    let seen: Vec<&str> = trip
-        .seen
-        .iter()
-        .map(|&room| d.rooms[room].name.as_str())
-        .collect();
-    let mut line = format!(
-        "Visitor from the mainland · {stage} · bed {} in {} · leaves day {}, {:02}:{:02}",
-        trip.slot + 1,
-        d.rooms[trip.room].name,
-        trip.leave_at / 1440 + 1,
-        trip.leave_at % 1440 / 60,
-        trip.leave_at % 60
-    );
-    if !seen.is_empty() {
-        line += &format!(" · has seen {}", seen.join(", "));
-    }
-    line
 }
 
 #[cfg(test)]
