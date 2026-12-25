@@ -898,7 +898,8 @@ self.say(
         } else if heard(self.i) && heard(self.j) && wa.abs_diff(wb) >= 8 {
             (
                 format!("It'll blow {wa} km/h before long. Mark me."),
-                format!("I heard {wb}. No more than that."),
+                // "No more than that" only when the answer is the lower figure.
+                if wb < wa { format!("I heard {wb}. No more than that.") } else { format!("I heard {wb}. You're selling it short.") },
             )
         } else if !pa.likes.is_empty() && !pb.likes.is_empty() && pa.likes != pb.likes && self.roll(53, 2) == 0 {
             (
