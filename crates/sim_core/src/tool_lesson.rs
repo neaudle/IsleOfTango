@@ -55,17 +55,15 @@ impl Sim {
 
     fn tool_mentor(&self, pupil: Id, room: Id, specialty: Id, until: Minute) -> Option<Id> {
         let pupil_state = self.get(pupil);
-        let lesson = pupil_state.tool_lesson;
         let teacher_wanted = pupil_state
-            .request
-            .filter(|ask| ask.specialty == specialty)
-            .map(|ask| ask.teacher)
+            .tool_lesson
+            .demonstrated
+            .map(|(teacher, _)| teacher)
             .or_else(|| {
-                if lesson.practiced.is_none() {
-                    lesson.demonstrated.map(|(teacher, _)| teacher)
-                } else {
-                    None
-                }
+                pupil_state
+                    .request
+                    .filter(|ask| ask.specialty == specialty)
+                    .map(|ask| ask.teacher)
             });
         self.present[room].iter().copied().find(|&teacher| {
             if teacher == pupil
@@ -81,58 +79,41 @@ impl Sim {
         })
     }
 
-    pub(super) fn tool_lesson_at_bench(&self, pupil: Id, room: Id) -> bool {
-        let Some((_, specialty, resource)) = self.tool_operation(room) else {
-            return false;
-        };
-        // Keep the pupil at the bench (instead of the Cut or a haul) only for a
-        // block `begin_tool_lesson` will really start. After the practice
-        // block, the apprentice still earns minutes on any shift beside the
-        // mentor (`continue_tool_training`). That tail runs to the full
-        // `teach_minutes`, so holding the pupil through it kept the Reach crew
-        // off the Basalt Cut for weeks.
-        let a = self.get(pupil);
-        a.tool_lesson.practiced.is_none()
-            && self.s.data.people[pupil].machine.is_none()
-            && !self.has_specialty(pupil, specialty)
-            && (a.tool_lesson.blank
-                || self.s.resources[resource].stored
-                    >= SAMPLE_KG + self.s.data.resources[resource].daily_use)
-            && !self.present[room]
+    // Routing and the actual start must agree. Keep a worker back from the
+    // Cut only for a demonstration or practice that can start now.
+    fn bench_teacher(&self, pupil: Id, room: Id, specialty: Id, resource: Id) -> Option<Id> {
+        let lesson = self.get(pupil).tool_lesson;
+        if lesson.practiced.is_some()
+            || self.s.data.people[pupil].machine.is_some()
+            || self.has_specialty(pupil, specialty)
+            || (!lesson.blank
+                && self.s.resources[resource].stored
+                    < SAMPLE_KG + self.s.data.resources[resource].daily_use)
+            || self.present[room]
                 .iter()
-                .any(|&other| other != pupil && self.get(other).tool_lesson.active.is_some())
-            && self
-                .tool_mentor(pupil, room, specialty, self.s.clock.now + SAMPLE_MINUTES)
-                .is_some()
+                .any(|&other| self.get(other).tool_lesson.active.is_some())
+        {
+            return None;
+        }
+        self.tool_mentor(pupil, room, specialty, self.s.clock.now + SAMPLE_MINUTES)
+    }
+
+    pub(super) fn tool_lesson_at_bench(&self, pupil: Id, room: Id) -> bool {
+        self.tool_operation(room).is_some_and(|(_, specialty, resource)| {
+            self.bench_teacher(pupil, room, specialty, resource).is_some()
+        })
     }
 
     pub(super) fn begin_tool_lesson(&mut self, pupil: Id, room: Id) -> Option<Minute> {
         let (recipe, specialty, resource) = self.tool_operation(room)?;
-        let a = self.get(pupil);
-        let lesson = a.tool_lesson;
-        if a.room != room
-            || lesson.practiced.is_some()
-            || self.has_specialty(pupil, specialty)
-            || self.s.data.people[pupil].machine.is_some()
-        {
+        if self.get(pupil).room != room {
             return None;
         }
-        let teacher =
-            self.tool_mentor(pupil, room, specialty, self.s.clock.now + SAMPLE_MINUTES)?;
-        if self.present[room]
-            .iter()
-            .any(|&other| self.get(other).tool_lesson.active.is_some())
-        {
-            return None;
-        }
+        let teacher = self.bench_teacher(pupil, room, specialty, resource)?;
+        let lesson = self.get(pupil).tool_lesson;
         let kg = if lesson.blank {
             0
         } else {
-            if self.s.resources[resource].stored
-                < SAMPLE_KG + self.s.data.resources[resource].daily_use
-            {
-                return None;
-            }
             self.s.resources[resource].stored -= SAMPLE_KG;
             self.edit(pupil).tool_lesson.blank = true;
             SAMPLE_KG
@@ -288,23 +269,44 @@ impl Sim {
         true
     }
 
-    pub(super) fn continue_tool_training(&mut self, pupil: Id, room: Id) {
+    // Settle each stretch of shared work when the first shift ends. If
+    // both finish together the pupil counts it, regardless of finish order.
+    pub(super) fn continue_tool_training(&mut self, worker: Id, room: Id) {
+        let Some((_, specialty, _)) = self.tool_operation(room) else {
+            return;
+        };
+        let now = self.s.clock.now;
+        if self.has_specialty(worker, specialty) {
+            let pupils: Vec<_> = self.present[room]
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    let a = self.get(i);
+                    a.act == Act::Work
+                        && a.target == room
+                        && a.end > now
+                        && a.tool_lesson.demonstrated.is_some_and(|(mentor, _)| mentor == worker)
+                        && !self.has_specialty(i, specialty)
+                })
+                .collect();
+            for pupil in pupils {
+                self.shared_tool_minutes(pupil, worker, specialty);
+            }
+        } else if self.get(worker).tool_lesson.practiced.is_some()
+            && let Some(teacher) = self.tool_mentor(worker, room, specialty, now)
+        {
+            self.shared_tool_minutes(worker, teacher, specialty);
+        }
+    }
+
+    fn shared_tool_minutes(&mut self, pupil: Id, teacher: Id, specialty: Id) {
         let a = self.get(pupil);
         let Some(practice) = a.tool_lesson.practiced else {
             return;
         };
-        let Some((_, specialty, _)) = self.tool_operation(room) else {
-            return;
-        };
-        if self.has_specialty(pupil, specialty) {
-            return;
-        }
-        let now = self.s.clock.now;
-        if let Some(teacher) = self.tool_mentor(pupil, room, specialty, now) {
-            let minutes = now - a.start.max(self.get(teacher).start);
-            if minutes > 0 {
-                self.credit_lesson(pupil, teacher, specialty, minutes, vec![practice]);
-            }
+        let minutes = self.s.clock.now - a.start.max(self.get(teacher).start);
+        if minutes > 0 {
+            self.credit_lesson(pupil, teacher, specialty, minutes, vec![practice]);
         }
     }
 
@@ -336,4 +338,54 @@ impl Sim {
                     && session.practice == lesson.demonstrated.is_some()
             })
     }
+}
+
+#[test]
+fn the_apprentice_keeps_only_the_minutes_shared_with_the_mentor() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let room = sim.s.data.rooms.iter().position(|r| r.key == "reach-workshop").unwrap();
+    let (recipe, skill, basalt) = sim.tool_operation(room).unwrap();
+    let worker = |trained| {
+        sim.active_residents()
+            .find(|p| p.job == room && sim.has_specialty(p.id, skill) == trained)
+            .unwrap().id
+    };
+    let (mentor, pupil) = (worker(true), worker(false));
+    for i in [mentor, pupil] {
+        let old = sim.get(i).room;
+        sim.present[old].remove(&i);
+        sim.present[room].insert(i);
+        sim.edit(i).room = room;
+    }
+    let reserve = sim.s.data.resources[basalt].daily_use;
+    sim.s.resources[basalt].stored = reserve + 2;
+    sim.start(mentor, Act::Work, room, 120);
+    for end in [45, 90] {
+        sim.start(pupil, Act::Work, room, 100);
+        sim.s.clock.now = end;
+        assert!(sim.finish_tool_lesson(pupil));
+    }
+    assert_eq!(sim.s.resources[basalt].stored, reserve);
+    assert_eq!(sim.get(pupil).lessons[&skill], 45);
+
+    sim.start(pupil, Act::Work, room, 100);
+    sim.s.clock.now = 120;
+    sim.continue_tool_training(mentor, room);
+    assert_eq!(sim.get(pupil).lessons[&skill], 75);
+
+    // A ten-minute break, then both finish at the same time.
+    sim.s.clock.now = 130;
+    sim.start(mentor, Act::Work, room, 60);
+    sim.s.clock.now = 190;
+    sim.continue_tool_training(mentor, room);
+    sim.continue_tool_training(pupil, room);
+    assert_eq!(sim.get(pupil).lessons[&skill], 135);
+    assert!(!sim.may_make(pupil, &sim.s.data.recipes[recipe]));
+
+    sim.start(mentor, Act::Work, room, 120);
+    sim.start(pupil, Act::Work, room, 45);
+    sim.s.clock.now = 235;
+    sim.continue_tool_training(pupil, room);
+    assert!(sim.may_make(pupil, &sim.s.data.recipes[recipe]));
+    assert!(!sim.get(pupil).lessons.contains_key(&skill));
 }
