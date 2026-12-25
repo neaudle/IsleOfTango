@@ -114,7 +114,7 @@ fn closed(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[
 
 /// Closed lid, its lash, heavy lid, its lash and the smiling lash from the
 /// iris vertices.
-fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
+fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
     let mut lid = positions.to_vec();
     let mut lash = positions.to_vec();
     let mut heavy = positions.to_vec();
@@ -129,7 +129,7 @@ fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
         }
         let sum = |of: &[[f32; 3]]| own.iter().map(|i| Vec3::from_array(of[*i])).sum::<Vec3>();
         let centre = sum(positions) / own.len() as f32;
-        let out = sum(normals).try_normalize().unwrap_or(Vec3::Z);
+        let out = thin(own.iter().map(|i| Vec3::from_array(positions[*i]) - centre));
         let up = (Vec3::Y - out * out.y).try_normalize().unwrap_or(Vec3::Y);
         let across = up.cross(out);
         let part = |i: usize| {
@@ -170,6 +170,20 @@ fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
         }
     }
     [lid, lash, heavy, heavy_lash, smile]
+}
+
+/// The way an eye faces: the axis its lens is thinnest along, out of the
+/// face. The lens is closed, so its normals cancel and cannot tell.
+fn thin(points: impl Iterator<Item = Vec3>) -> Vec3 {
+    let spread = points.fold(Mat3::ZERO, |m, d| m + Mat3::from_cols(d * d.x, d * d.y, d * d.z));
+    let trace = spread.x_axis.x + spread.y_axis.y + spread.z_axis.z;
+    // The least spread is the greatest of what is left of the trace.
+    let rest = Mat3::from_diagonal(Vec3::splat(trace)) - spread;
+    let mut out = Vec3::new(0.05, -0.05, 1.);
+    for _ in 0..80 {
+        out = (rest * out).try_normalize().unwrap_or(Vec3::Z);
+    }
+    if out.z < 0. { -out } else { out }
 }
 
 fn shaped(source: &Mesh) -> Option<[Mesh; 5]> {
@@ -368,6 +382,39 @@ mod tests {
         let count =
             |drowsy| (0..20_000).filter(|s| shut(Act::Wait, drowsy, *s as f32 * 0.01, 5)).count();
         assert!(count(true) > 2 * count(false));
+    }
+
+    #[test]
+    fn a_closed_lens_turned_on_the_skull_still_knows_which_way_it_faces() {
+        // A whole ellipsoid, as modelled: thin along a normal that leans
+        // outward and down. Its normals sum to nothing.
+        let out = Vec3::new(0.35, -0.3, 0.89).normalize();
+        let up = (Vec3::Y - out * out.y).normalize();
+        let across = up.cross(out);
+        let mut points = Vec::new();
+        for ring in 0..=6 {
+            let tilt = ring as f32 / 6. * std::f32::consts::PI;
+            for step in 0..10 {
+                let turn = step as f32 / 10. * std::f32::consts::TAU;
+                points.push(
+                    across * 0.026 * tilt.sin() * turn.cos()
+                        + out * 0.02 * tilt.sin() * turn.sin()
+                        + up * 0.03 * tilt.cos(),
+                );
+            }
+        }
+        assert!(thin(points.iter().copied()).dot(out) > 0.999);
+        // The heavy lid of such an eye stands proud of it down to its edge.
+        let at: Vec<[f32; 3]> = points.iter().map(|p| (*p + Vec3::new(0.08, 0.1, 0.2)).to_array()).collect();
+        let normals: Vec<[f32; 3]> = points.iter().map(|p| p.normalize().to_array()).collect();
+        let [_, _, heavy, _, _] = lids(&at, &normals);
+        let centre = Vec3::new(0.08, 0.1, 0.2);
+        let edge = heavy
+            .iter()
+            .map(|p| Vec3::from_array(*p) - centre)
+            .min_by(|a, b| a.dot(up).total_cmp(&b.dot(up)))
+            .unwrap();
+        assert!(edge.dot(out) > 0.02 * 1.5, "{}", edge.dot(out));
     }
 
     #[test]
