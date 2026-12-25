@@ -592,8 +592,7 @@ impl Follow {
     /// "the Market", "Keene House": a household's rooms go by name alone.
     fn room(sim: &Sim, room: Id) -> String {
         match sim.state().data.rooms.get(room) {
-            Some(r) if r.private || r.name.starts_with("The ") => r.name.clone(),
-            Some(r) => format!("the {}", r.name),
+            Some(r) => r.spoken(),
             None => "somewhere".to_string(),
         }
     }
