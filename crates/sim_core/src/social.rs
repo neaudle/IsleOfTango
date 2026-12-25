@@ -109,7 +109,20 @@ impl Sim {
         let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
         let returning = owes(i, j);
         let stacking = self.stacking_alone(j);
-        let helping = if stacking {
+        // A peace offering costs the speaker half an hour, even when
+        // they owe nothing. Only offer if it will leave the other better
+        // off after both incur the usual half hour of exertion.
+        // Work since the last decision is booked on interruption below.
+        let strain = b.strain + if b.act == Work { (now - b.start) as i32 } else { 0 };
+        let peace_offering = amending
+            && !stacking
+            && strain >= 60
+            && self.get(i).fatigue < 900
+            && self.get(i).hunger < 300
+            && (returning || self.get(i).strain < strain);
+        let helping = if peace_offering {
+            true
+        } else if stacking {
             self.can_offer_stacking(i, j)
         } else {
             !amending
@@ -120,6 +133,7 @@ impl Sim {
         };
         // A strained initiator may ask; approaching a visible stack is an offer.
         let requesting = helping
+            && !amending
             && !stacking
             && !returning
             && !urged(crate::whisper::Nudge::Help)
@@ -285,6 +299,9 @@ impl Sim {
                 .and_then(|bond| bond.amends_before_help)
         });
         let mut parents = vec![prior];
+        if peace_offering && let Some(rift) = rifts[0] && rift.event != prior {
+            parents.push(rift.event);
+        }
         if let Some(w) = nudged {
             parents.push(w.event);
             self.s.whispers.talked += 1;
@@ -334,7 +351,7 @@ impl Sim {
             && !self.s.data.rooms[room].private)
             .then_some((room, now));
         let revisitable_favor = revisit
-            .filter(|_| helping && !repaying)
+            .filter(|_| helping && !amending && !repaying)
             .and_then(|_| self.s.event(event).cloned())
             .map(Box::new);
         for (x, y, feeling, old, new) in reactions {
@@ -350,7 +367,7 @@ impl Sim {
                 bond.owed = 0;
                 bond.favor_event = None;
                 bond.revisit = None;
-            } else if helping && !repaying && x == recipient && bond.owed == 0 {
+            } else if helping && !amending && !repaying && x == recipient && bond.owed == 0 {
                 bond.favor_event = Some(event);
                 bond.revisit = revisit;
                 if revisitable_favor.is_some() {
@@ -395,7 +412,7 @@ impl Sim {
             self.edit(x).partner = Some(y);
             self.edit(x).started_talk = !helping && x == i;
         }
-        if helping && !stacking && self.hand_over(helper, recipient).is_some() {
+        if helping && !amending && !stacking && self.hand_over(helper, recipient).is_some() {
             self.s.stats.help_items += 1;
         }
         self.share_service(i, j, room, event);

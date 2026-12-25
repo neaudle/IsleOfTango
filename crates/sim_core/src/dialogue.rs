@@ -922,7 +922,28 @@ self.say(
         (open, reply + &tail)
     }
 
+    fn peace_offer(&self) -> String {
+        if self.t.aid.is_some_and(|(_, _, repaid)| repaid) {
+            self.say(61, &[
+                "I'm sorry, {you}. I still owe you a hand. Can I start now?",
+                "You came through for me and I left you waiting. I'm sorry. Let me do my share.",
+            ])
+        } else {
+            self.say(61, &[
+                "I came to say sorry, {you}. You look worn out. Can I stay and help?",
+                "I'm sorry about the other day. I can give you half an hour, if you'll have me.",
+            ])
+        }
+    }
+
     fn amends(&self) -> (String, String) {
+        if self.t.aid.is_some() {
+            return (self.peace_offer(), self.say(62, &[
+                "I'd like that. I missed having you around.",
+                "All right. We're square, you hear?",
+                "You know, I nearly told you to go away. I'm glad you came.",
+            ]));
+        }
         if self.t.intent == "apologize" {
             (
                 self.say(61, &["I've been short with you lately, {you}. I'm sorry.", "I owe you an apology, {you}."]),
@@ -1002,6 +1023,7 @@ self.say(
             "offer help" if self.t.stacking => self.say(81, &["Split those bags with you?"]),
             "offer help" => self.say(81, &["Want a hand with that, {you}?", "Let me help with that."]),
             "request help" => self.say(81, &["Could you lend me a hand, {you}?"]),
+            "make amends" if self.t.aid.is_some() => self.peace_offer(),
             "make amends" | "apologize" => self.say(81, &["Can we talk, {you}? About the other day."]),
             _ => self.say(81, &["{you}."]),
         };

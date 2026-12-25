@@ -837,6 +837,10 @@ impl Sim {
                     _ => (None, [0, 0], String::new()),
                 };
                 let mut line = match aid {
+                    Some(aid) if intent == "make amends" => {
+                        let terms = if aid.repayment { "returning the favor" } else { "asking nothing in return" };
+                        format!("{me} apologized to {you} at {place} and shared the work for half an hour, {terms}.")
+                    }
                     Some(aid) if aid.repayment && aid.helper == i => format!(
                         "{me} found {you} at {place} and worked alongside for half an hour, returning the favor owed."
                     ),

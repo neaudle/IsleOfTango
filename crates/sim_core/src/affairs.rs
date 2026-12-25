@@ -228,7 +228,7 @@ impl Sim {
             for (x, y) in [(i, j), (j, i)] {
                 let b = self.edit(x).bonds.get_mut(&y).unwrap();
                 b.rift = None;
-                b.amends_before_help = Some(made);
+                b.amends_before_help = helping.is_none().then_some(made);
                 b.trust = (b.trust + MEND).min(40);
                 b.cause = made;
                 let note = format!(
@@ -804,5 +804,76 @@ impl Sim {
         self.edit(l).cause = urged;
         self.remember(l, urged, note);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peace_offering_costs_time_but_never_creates_a_debt() {
+        for (owes, accepts) in [(false, true), (true, true), (true, false)] {
+            let mut sim = Sim::new(42, VILLAGE);
+            let (i, j) = (0, 1);
+            let room = sim.get(j).room;
+            sim.edit(i).room = room;
+            let origin = sim.log(
+                j, "social", "accepted", Some(i), String::new(),
+                Payload::Exchange {
+                    intent: "disagree".into(),
+                    aid: None,
+                    trust_delta: [0, 0],
+                },
+                vec![],
+            );
+            sim.edit(j).bonds.insert(i, Bond::default());
+            sim.edit(i).bonds.insert(j, Bond::default());
+            if owes {
+                sim.owe_favour(i, j, "the washing", origin);
+            }
+            sim.quarrel(j, i, origin, if owes { Over::Unpaid } else { Over::Words });
+            let listener = sim.person(j);
+            let threshold = 30 + listener.community / 2 + listener.duty / 4;
+            let now = (13 * DAY..14 * DAY)
+                .find(|t| (((draw(sim.s.seed, j, t + 2) % 100) as i32) < threshold) == accepts)
+                .unwrap();
+            sim.s.clock.now = now - 15;
+            let activity = if owes { Personal } else { Work };
+            sim.start(j, activity, room, 90);
+            sim.s.clock.now = now;
+            // The debtor is tired enough to ask for help themselves.
+            // The other speaker notices strain from the ongoing shift.
+            sim.edit(i).strain = if owes { 130 } else { 0 };
+            sim.edit(i).fatigue = 0;
+            sim.edit(i).hunger = 0;
+            sim.edit(j).strain = if owes { 200 } else { 45 };
+            sim.talk(i, j);
+            let mut stories = stories::Stories::default();
+            for e in &sim.s.events {
+                stories.observe(e);
+            }
+            let told = stories.told(&sim, None, 10);
+            if !accepts {
+                assert!(told.is_empty());
+                assert_eq!(sim.get(j).strain, 200);
+                assert_eq!(sim.get(i).bonds[&j].owed, 1);
+                assert!(sim.get(j).bonds[&i].rift.is_some());
+                assert_eq!(sim.get(j).act, Personal);
+                continue;
+            }
+            assert_eq!(sim.get(j).strain, if owes { 140 } else { 0 });
+            for (x, y) in [(i, j), (j, i)] {
+                assert_eq!(sim.get(x).act, Assist);
+                assert_eq!(sim.get(x).end, now + 30);
+                let b = &sim.get(x).bonds[&y];
+                assert!(b.rift.is_none() && b.amends_before_help.is_none());
+                assert_eq!(b.owed, 0);
+            }
+            assert_eq!(told.len(), 1);
+            assert_eq!(told[0].cited.len(), 3);
+            assert_eq!(told[0].story.contains("returning the favor"), owes);
+            assert!(told[0].story.contains("answered"));
+        }
     }
 }

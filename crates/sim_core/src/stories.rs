@@ -28,6 +28,8 @@ pub struct Stories {
     /// Quarrels and refused talks of the last fortnight, oldest first, so a
     /// feud can be told from the first snub between the two.
     rubs: std::collections::VecDeque<Event>,
+    /// The offer immediately preceding a reconciliation, including its dialogue.
+    apology: Option<Event>,
     /// Every feud episode, in the order they opened.
     feuds: Vec<Feud>,
     /// The episode still open for each directed pair (holder, target).
@@ -292,6 +294,9 @@ impl Stories {
         }
         let root = match &e.payload {
             Payload::Pastime { trial, .. } => trial.root,
+            // The reconciliation already tells the repayment. A gift of
+            // time without a debt cannot start a new favor thread.
+            Payload::Exchange { intent, aid: Some(_), .. } if intent == "make amends" => return,
             Payload::Exchange { aid: Some(a), .. } => a.origin.unwrap_or(e.id),
             Payload::Revisit { origin, .. } => *origin,
             // What an errand brought home is a story once it is handed on:
@@ -404,6 +409,30 @@ impl Stories {
 
     /// One event read for the small scenes it opens or carries on.
     fn scene_event(&mut self, e: &Event) {
+        if matches!(&e.payload, Payload::Exchange { intent, .. } if intent == "make amends") {
+            self.apology = Some(e.clone());
+            return;
+        }
+        if let Payload::Amends { quarrel, .. } = e.payload {
+            // Only tell a reconciliation with a real setback or a share
+            // of the work. Use the recorded causes even if roles reversed.
+            if let Some(offer) = self.apology.take()
+                && e.parents.first() == Some(&offer.id)
+                && let Some(row) = self.rubs.iter().rev().find(|r| r.id == quarrel)
+            {
+                let refused = self.rubs.iter().find(|r| {
+                    r.id > quarrel && r.kind == "declined" && r.detail == "make amends"
+                        && r.parents.contains(&quarrel)
+                });
+                if refused.is_some() || matches!(offer.payload, Payload::Exchange { aid: Some(_), .. }) {
+                    let mut chain = vec![row.clone()];
+                    chain.extend(refused.cloned());
+                    chain.extend([offer, e.clone()]);
+                    self.scenes.insert(quarrel, chain);
+                }
+            }
+            return;
+        }
         if let Payload::ReturnThanks { origin, thanked: true } = e.payload {
             // A finder and a witness may each hear back, even after the
             // next loss. Only extend a story already worth telling.
@@ -628,6 +657,43 @@ impl Stories {
         };
         let has = |kind: &str| chain.iter().any(|e| e.kind == kind);
         Some(match (first.system.as_str(), first.kind.as_str()) {
+            ("social", "quarrel") => {
+                let end = chain.last()?;
+                let Payload::Amends { days, .. } = end.payload else { return None };
+                let offer = &chain[chain.len() - 2];
+                let Payload::Exchange { aid, .. } = &offer.payload else { return None };
+                let (who, other) = (name(offer.actor), name(offer.peer?));
+                let cause = match first.payload {
+                    Payload::Quarrel { over: Over::Unpaid, .. } => "a favor left unpaid",
+                    _ => "sharp words",
+                };
+                let mut story = format!("{a} and {b} fell out over {cause}.");
+                if let Some(no) = chain.iter().find(|r| r.kind == "declined") {
+                    if no.said.len() >= 2 {
+                        story.push_str(&quote(no, 2));
+                    } else {
+                        write!(story, " {} tried to make peace and was turned away.", name(no.actor)).unwrap();
+                    }
+                }
+                let when = match days {
+                    0 => "That same day".into(),
+                    1 => "A day after the quarrel".into(),
+                    _ => format!("After {days} days"),
+                };
+                // A whispered suggestion can give the speaker a second line.
+                let reply = offer.said.iter().position(|line| line.who != offer.actor);
+                let words = quote(offer, reply.map_or(2, |at| at + 1));
+                let place = d.rooms[offer.room].spoken();
+                write!(story, " {when}, {who} found {other} at {place}.{words}").unwrap();
+                let headline = if let Some(help) = aid {
+                    let terms = if help.repayment { "returning the favor" } else { "asking nothing in return" };
+                    write!(story, " {who} stayed to share the work for half an hour, {terms}.").unwrap();
+                    format!("{who} and {other} made peace over half an hour’s work")
+                } else {
+                    format!("{who} and {other} made up after a false start")
+                };
+                ("Making peace", chain.len() as u64 + u64::from(aid.is_some()), 0, headline, story)
+            }
             ("meetup", "birthday plans") => {
                 // A plan alone isn't a story. The birthday guest is the
                 // invitee even when they were the first to start talking.
@@ -2024,6 +2090,45 @@ mod tests {
             links: vec![],
             said: vec![],
         }
+    }
+
+    #[test]
+    fn a_refused_apology_belongs_only_to_its_own_quarrel() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let row = event(1, "quarrel", Payload::Quarrel {
+            over: Over::Words, blame: [0, 0], trust: 5,
+        });
+        let mut no = event(2, "declined", Payload::Failure);
+        no.detail = "make amends".into();
+        no.parents.push(row.id);
+        let mut apology = event(3, "accepted", Payload::Exchange {
+            intent: "make amends".into(), aid: None, trust_delta: [1, 1],
+        });
+        apology.actor = 1;
+        apology.peer = Some(0);
+        let mut peace = event(4, "amends", Payload::Amends {
+            quarrel: row.id, days: 3, mediator: None,
+        });
+        peace.actor = 1;
+        peace.peer = Some(0);
+        peace.parents = vec![apology.id, row.id];
+        for step in [&row, &no, &apology] {
+            stories.observe(step);
+        }
+        assert!(stories.told(&sim, None, 10).is_empty());
+        stories.observe(&peace);
+        let told = stories.told(&sim, None, 10);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].cited, [1, 2, 3, 4]);
+        assert!(told[0].headline.contains("false start"));
+
+        let mut unrelated = Stories::default();
+        no.parents = vec![99];
+        for step in [&row, &no, &apology, &peace] {
+            unrelated.observe(step);
+        }
+        assert!(unrelated.told(&sim, None, 10).is_empty());
     }
 
     #[test]
