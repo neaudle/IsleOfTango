@@ -1,6 +1,19 @@
 # Isle of Tango
 
-**WARNING: The [TANGO’S NORTH STAR](NORTHSTAR.md) document contains major story and ending spoilers.** It defines the immutable end goals of the game. This README explains how to build and play.
+**WARNING: The [TANGO’S NORTH STAR](NORTHSTAR.md) document contains major story and ending spoilers.** It defines the immutable end goals of the game. This README explains how to build and play. The [immutable core rules](CORE_RULES.md) apply to development.
+
+## Devlog
+
+A journal of developing Tango with AI, including mistakes and lessons learned.
+
+- [0 — Why Isle of Tango exists](devlog/00-why-isle-of-tango-exists/README.md)
+- [1 — Runner falling over](devlog/01-runner-falling-over/README.md)
+- [2 — Sprinter and Little Bight](devlog/02-sprinter-and-little-bight/README.md)
+- [3 — Guidelamp](devlog/03-guidelamp/README.md)
+- [4 — One Astra, two Astras, and a classroom](devlog/04-parallel-experiments/README.md)
+- [5 — The Great Cleanup](devlog/05-the-great-cleanup/README.md)
+
+[All entries](devlog/README.md).
 
 ## Build and play
 

@@ -283,9 +283,12 @@ mod tests {
         v.inspect = false;
         watch.chronicle.open = true;
         show("CHRONICLE", &mut v, &mut watch, &mut feed, None);
-        if std::env::var("DUMP_OLD").is_ok() {
+        {
             use crate::chronicle::Page;
-            for page in [Page::Day(2), Page::Day(3), Page::Life { who, day: None }] {
+            let moments = feed.view.chronicle.days.iter().filter_map(|d| d.entries.last());
+            let moments: Vec<Page> = moments.map(|e| e.page()).collect();
+            let pages = [Page::Day(2), Page::Day(3), Page::Life { who, day: None }];
+            for page in pages.into_iter().chain(moments) {
                 watch.chronicle.open_page(page);
                 show(&format!("{page:?}"), &mut v, &mut watch, &mut feed, None);
             }

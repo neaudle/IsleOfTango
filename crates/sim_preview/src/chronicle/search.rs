@@ -163,7 +163,7 @@ impl<'a> Record<'a> {
 
 
     pub fn hit(&self, id: u64) -> Option<Hit> {
-        let moment = self.moments.get(&id);
+        let moment = self.moments.get(&id).copied().or_else(|| self.book.moment(id));
         match (self.logged(id), moment) {
             (Some(l), m) => {
                 let mut h = Hit::of_log(l);
@@ -309,12 +309,64 @@ impl<'a> Record<'a> {
             .collect()
     }
 
-    /// Follow causes back, typed evidence first, as the CLI's trace does: the
-    /// chain from the earliest kept cause to this event, and whether that
-    /// earliest one had a cause that has since left the record.
-    pub fn chain(&self, id: u64) -> (Vec<u64>, bool) {
-        Lookup::chain(self, id)
+    /// The nearest events that led to this one and read as something that
+    /// happened, oldest first. The simulation's own bookkeeping between them
+    /// (a scored choice, a finished action) is looked through, not listed.
+    pub fn told_causes(&self, id: u64) -> Vec<Hit> {
+        self.nearest(id, |id| {
+            let links = self.causes(id).unwrap_or_default().into_iter();
+            links.filter_map(|l| match l {
+                Link::Kept(h, _) => Some(h),
+                Link::Gone(..) => None,
+            }).collect()
+        })
     }
+
+    /// The nearest readable events this one led to, oldest first.
+    pub fn told_effects(&self, id: u64) -> Vec<Hit> {
+        self.nearest(id, |id| self.effects(id))
+    }
+
+    fn nearest(&self, id: u64, next: impl Fn(u64) -> Vec<Hit>) -> Vec<Hit> {
+        /// Bookkeeping steps looked through, and rows shown, at most.
+        const REACH: usize = 48;
+        const SHOWN: usize = 6;
+        let mut seen = std::collections::HashSet::from([id]);
+        let mut open = std::collections::VecDeque::from(next(id));
+        let mut out = Vec::new();
+        let mut looked = 0;
+        while let Some(h) = open.pop_front() {
+            if !seen.insert(h.event) {
+                continue;
+            }
+            if readable(&h) {
+                out.push(h);
+            } else if looked < REACH {
+                looked += 1;
+                open.extend(next(h.event));
+            }
+            if out.len() == SHOWN {
+                break;
+            }
+        }
+        out.sort_by_key(|h| h.event);
+        out
+    }
+}
+
+/// Whether a found event reads as something that happened on the island,
+/// rather than the simulation's own bookkeeping.
+pub fn readable(h: &Hit) -> bool {
+    const BOOKKEEPING: [&str; 4] = ["activity/", "utility/", "perception/", "route/"];
+    h.moment
+        || (worded(&h.text)
+            && !h.what.as_deref().is_some_and(|w| BOOKKEEPING.iter().any(|s| w.starts_with(s))))
+}
+
+/// Whether a recorded line is a sentence of sorts ("parked the shared ATV at
+/// Pier walk") and not a bare record ("Wait", "Work -> 42", "request help").
+pub fn worded(text: &str) -> bool {
+    text.split_whitespace().count() > 2 && !text.contains(" -> ") && !text.contains(" = ")
 }
 
 /// The preview's record answers the kernel's one cause lookup, so a cause is
@@ -337,28 +389,6 @@ impl Lookup for Record<'_> {
 pub enum Link {
     Kept(Hit, Cause),
     Gone(Cause, Status),
-}
-
-/// What kind of evidence a cause is, in words, with the resident and place
-/// it stands on: "a witness: Ada Cho, at the Harbor Cafe". `None` for a
-/// parent of no stated kind, which the page lists without a label.
-pub fn because(d: &Content, c: &Cause) -> Option<String> {
-    if !c.why.typed() {
-        return None;
-    }
-    let mut s = c.why.phrase().to_string();
-    if let Some(p) = c.who.and_then(|i| d.people.get(i)) {
-        s.push_str(": ");
-        s.push_str(&p.name);
-    }
-    if let Some(r) = c.place.and_then(|r| d.rooms.get(r)) {
-        s.push_str(", at the ");
-        s.push_str(&r.name);
-    }
-    let mut chars = s.chars();
-    chars
-        .next()
-        .map(|f| f.to_uppercase().chain(chars).collect())
 }
 
 /// Who and where, in words, for a result row.
@@ -403,4 +433,17 @@ pub fn nothing(q: &Query, found: &Found) -> String {
         s.push_str(" Try a resident's or place's name, or a single word.");
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worded;
+
+    #[test]
+    fn bare_records_are_not_sentences() {
+        for raw in ["Wait", "Work -> 42", "request help", "Cafe closed = false confidence 71"] {
+            assert!(!worded(raw), "{raw}");
+        }
+        assert!(worded("parked the shared ATV at Pier walk"));
+    }
 }

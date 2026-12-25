@@ -89,12 +89,7 @@ enum ResultTarget {
 }
 
 fn object_target(feed: &Feed, thing: &sim_core::ThingRecord) -> Option<Target> {
-    use crate::chronicle::{Target as StoryTarget, storied::current_target};
-    match current_target(&feed.data, thing.place, None)? {
-        StoryTarget::Resident(id) => Some(Target::Resident(id)),
-        StoryTarget::Place(id) => Some(Target::Place(id)),
-        _ => None,
-    }
+    crate::chronicle::storied::current_target(&feed.data, thing.place, None)
 }
 
 const PAGE_STEP: usize = 32;
