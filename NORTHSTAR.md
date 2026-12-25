@@ -26,6 +26,7 @@ These are the outcomes Tango should work toward, in roughly the order that matte
 
 - **Optional participation that matters.** At any moment, the machine spirit can go from watching to helping, playing or exploring, and back again. Helping is rewarding because it genuinely makes someone's day better. Residents can refuse or surprise the player. Mistakes have meaningful, recoverable consequences without allowing the player to kill or permanently ruin people's lives.
 - **Engaging things to actually do.** Ordinary work, hobbies, driving, cooking, fishing and other activities are satisfying in their own right, not shallow diversions or abstract buttons. The activities belong to the resident's real life and have consequences that continue after the player leaves.
+- **Meaningful physical simulation.** Physical objects and interactions should obey physics wherever that matters to the experience; abstract simulation is preferable where it has no meaningful effect on play.
 - **Freedom to explore without friction.** Find what is interesting, understand what is happening, move naturally between people, places and stories, and skip the boring parts without missing the good ones. Important information is clear at a glance; deeper details are there when wanted. No clutter, confusing camera movements or compulsory interaction.
 
 ## A world worth returning to
