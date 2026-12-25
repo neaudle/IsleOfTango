@@ -52,6 +52,8 @@ fn formation(possession: u8, slot: usize) -> Vec3 {
 }
 
 const PASS: f32 = 0.2;
+const SET: f32 = 0.82;
+const PUSH_OFF: f32 = 0.09;
 const STRIKE: f32 = 0.55;
 const RESTART: f32 = 0.2;
 const STRIKER_RESTART: f32 = 0.37;
@@ -80,6 +82,20 @@ fn contact_point(p: u8, shot: bool) -> Vec3 {
 
 fn kickoff(possession: u8) -> Vec3 {
     contact_point(possession, false)
+}
+
+fn receiver(p: u8) -> Vec3 {
+    on_pitch(p, 7., 4.5)
+}
+
+// Open up across the incoming pass. Meet it on the near corner of
+// the raised boot, then let it run diagonally into shooting space.
+fn receive_direction(p: u8) -> Vec3 {
+    on_pitch(p, -0.35, -1.).normalize()
+}
+
+fn first_touch(p: u8) -> Vec3 {
+    receiver(p) + on_pitch(p, -0.24, -0.70)
 }
 
 fn practice_point(slot: usize, u: f32) -> Vec3 {
@@ -181,7 +197,7 @@ fn ball(game: FieldGame, u: f32) -> Vec3 {
 
 fn trajectory(game: FieldGame, u: f32, reach: Reach) -> Vec3 {
     let p = game.possession;
-    let receive = on_pitch(p, 7.5, 3.6);
+    let receive = first_touch(p);
     let net = on_pitch(p, HALF_LENGTH + 0.8, -2.);
     match game.phase {
         FieldPhase::Gathering => kickoff(p),
@@ -190,10 +206,11 @@ fn trajectory(game: FieldGame, u: f32, reach: Reach) -> Vec3 {
             let t = interval(u, PASS, 1.);
             // First attacks go along the ground; the switch of wings is chipped.
             let loft = if p < 2 { 0. } else { 2.2 };
-            kickoff(p).lerp(receive, struck(t)) + Vec3::Y * hop(t, loft)
+            // Keep some pace all the way to the receiving foot.
+            kickoff(p).lerp(receive, 0.7 * struck(t) + 0.3 * t) + Vec3::Y * hop(t, loft)
         }
         FieldPhase::Shot { goal } => {
-            let touch = receive.lerp(contact_point(p, true), interval(u, 0., 0.4));
+            let touch = receive.lerp(contact_point(p, true), struck(interval(u, 0., 0.4)));
             let t = interval(u, STRIKE, if goal { 1. } else { CATCH });
             let target = if goal { net } else { reach.caught(game, u.max(CATCH)) };
             let bend = if goal { on_pitch(p, 0., -4.) } else { Vec3::ZERO };
@@ -236,6 +253,21 @@ fn ease(t: f32, from: f32, to: f32) -> f32 {
 
 impl Kick {
     fn sample(game: FieldGame, slot: usize, u: f32) -> Option<Self> {
+        if slot == game.attack() + 2 {
+            let reach = match game.phase {
+                FieldPhase::Pass if u >= SET => ease(u, SET, 1.),
+                FieldPhase::Shot { .. } if u < PUSH_OFF => 1. - ease(u, 0., PUSH_OFF),
+                _ => 0.,
+            };
+            if reach > 0. {
+                return Some(Self {
+                    side: -kick_side(game.possession),
+                    backswing: -0.3 * reach,
+                    drive: 0.5 * reach,
+                    knee: 0.12 * reach,
+                });
+            }
+        }
         let (contact, power) = match game.phase {
             FieldPhase::Pass if slot == game.attack() => (PASS, 0.68),
             FieldPhase::Shot { .. } if slot == game.attack() + 2 => (STRIKE, 1.),
@@ -324,7 +356,7 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
     let receive = match role {
         0 => at(0., -4.),
         1 => at(12.5, 1.5),
-        2 => at(7., 4.5),
+        2 => receiver(p),
         _ => at(6., 1.5),
     };
     let finish = |goal| match role {
@@ -341,12 +373,12 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
         FieldPhase::Practice => (practice_point(slot, u), true),
         FieldPhase::Pass => match role {
             0 => run(start, receive, 0.4, 1.),
-            2 => run(start, receive, 0., 0.82),
+            2 => run(start, receive, 0., SET),
             _ => run(start, receive, 0., 1.),
         },
         FieldPhase::Shot { goal } => match role {
             1 => run(receive, finish(goal), STRIKE + 0.03, if goal { 1. } else { CATCH - 0.04 }),
-            2 => run(receive, finish(goal), 0., 0.4),
+            2 => run(receive, finish(goal), PUSH_OFF, 0.4),
             _ => run(receive, finish(goal), 0., 0.8),
         },
         FieldPhase::Restart { goal } => {
@@ -367,9 +399,14 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
     let (game, slot) = player(&feed.view, who)?;
     let u = progress(feed, game);
     let (point, walking) = position(game, slot, u);
+    let look = facing(game, slot, u, point, walking);
+    let at = pitch(&feed.data, game.room) + point;
+    Some((at, f64::from(look.z.atan2(look.x)), walking))
+}
+
+fn facing(game: FieldGame, slot: usize, u: f32, point: Vec3, walking: bool) -> Vec3 {
     let facing = match (game.phase, slot ^ game.attack()) {
         (FieldPhase::Pass | FieldPhase::Shot { .. }, 1) => 1.,
-        (FieldPhase::Pass, 2) => interval(u, 0.6, 0.82),
         _ if walking => 0.,
         _ => 1.,
     };
@@ -377,22 +414,27 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
     let stride = position(game, slot, (u + 0.01).min(1.)).0 - point;
     let look = stride.normalize_or_zero().lerp(toward_ball, facing);
     // Do not pivot on the support foot to chase the departing ball.
-    let look = match (game.phase, slot ^ game.attack()) {
+    match (game.phase, slot ^ game.attack()) {
         (FieldPhase::Shot { goal: false }, 1) => {
             look.lerp(save_direction(game.possession, game.phase, u), ease(u, STRIKE, CATCH))
         }
         (FieldPhase::Restart { goal: false }, 1) if u <= 0.36 => {
             save_direction(game.possession, game.phase, u).lerp(look, ease(u, RESTART, 0.36))
         }
+        (FieldPhase::Pass, 2) => {
+            look.lerp(receive_direction(game.possession), ease(u, 0.55, SET))
+        }
         (FieldPhase::Pass, 0) => aim(game.possession, false).lerp(look, ease(u, PASS, PASS + 0.15)),
         (FieldPhase::Shot { .. }, 2) => {
-            let plant = ease(u, 0.32, 0.4) * (1. - ease(u, STRIKE, STRIKE + 0.15));
-            look.lerp(aim(game.possession, true), plant)
+            let plant = ease(u, 0.32, 0.4);
+            let run = (on_pitch(game.possession, 9., 3.) - receiver(game.possession)).normalize();
+            receive_direction(game.possession)
+                .lerp(run, ease(u, 0.02, PUSH_OFF))
+                .lerp(aim(game.possession, true), plant)
+                .lerp(look, ease(u, STRIKE, STRIKE + 0.15))
         }
         _ => look,
-    };
-    let at = pitch(&feed.data, game.room) + point;
-    Some((at, f64::from(look.z.atan2(look.x)), walking))
+    }
 }
 
 #[derive(Component)]
@@ -769,6 +811,7 @@ fn football_from_first_arrival_to_final_shot() {
         if game.match_clock().is_some() && game.phase_start == minute {
             if let FieldPhase::Pass | FieldPhase::Shot { .. } = game.phase {
                 check_kick(game);
+                check_first_touch(game);
                 if matches!(game.phase, FieldPhase::Shot { .. }) {
                     check_save(game);
                 }
@@ -817,6 +860,41 @@ fn football_from_first_arrival_to_final_shot() {
     panic!("no complete match");
 }
 
+// Short paw and tall boot, measured in the player's local coordinates.
+#[cfg(test)]
+fn toes(k: Kick) -> [Vec3; 2] {
+    [(0.64, 0.41, 0.0544, 0.22), (0.90, 0.5, 0., 0.17)].map(|(hip, split, offset, toe)| {
+        let thigh = k.thigh(hip);
+        let knee = Vec3::new(0., -hip * split, offset);
+        let foot = Vec3::new(0., -hip, toe);
+        Vec3::Y * (hip + k.lift(hip, thigh))
+            + Quat::from_rotation_x(thigh) * (knee + Quat::from_rotation_x(k.knee) * (foot - knee))
+    })
+}
+
+#[cfg(test)]
+fn check_first_touch(game: FieldGame) {
+    let slot = game.attack() + 2;
+    let p = game.possession;
+    for frame in 0..90 {
+        let t = frame as f32 / 1000.;
+        let u = if game.phase == FieldPhase::Pass { 1. - t } else { t };
+        let forward = facing(game, slot, u, receiver(p), false).normalize();
+        let k = Kick::sample(game, slot, u).unwrap();
+        assert_eq!(position(game, slot, u), (receiver(p), false));
+        for local in toes(k) {
+            assert!(local.y >= -1e-5, "toe below turf at {u}: {local:?}");
+            let tip = receiver(p) + Vec3::Y.cross(forward) * (0.1 * k.side)
+                + forward * local.z + Vec3::Y * local.y;
+            let distance = tip.distance(ball(game, u) + Vec3::Y * BALL);
+            assert!(distance >= BALL - 0.05, "{game:?} at {u}: {distance}");
+            if frame == 0 {
+                assert!(distance <= BALL + 0.05, "{game:?} touch: {distance}");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 fn check_kick(game: FieldGame) {
     let shot = matches!(game.phase, FieldPhase::Shot { .. });
@@ -831,12 +909,7 @@ fn check_kick(game: FieldGame) {
         assert_eq!(position(game, slot, u), (plant, false));
         // Short paw and tall boot. Check the toe in world space through
         // the whole arc, including the instant the ball starts moving.
-        for (hip, split, offset, toe) in [(0.64, 0.41, 0.0544, 0.22), (0.90, 0.5, 0., 0.17)] {
-            let thigh = k.thigh(hip);
-            let knee = Vec3::new(0., -hip * split, offset);
-            let foot = Vec3::new(0., -hip, toe);
-            let local = Vec3::Y * (hip + k.lift(hip, thigh))
-                + Quat::from_rotation_x(thigh) * (knee + Quat::from_rotation_x(k.knee) * (foot - knee));
+        for local in toes(k) {
             assert!(local.y >= -1e-5, "toe below turf at {u}: {local:?}");
             if frame == 0 {
                 let tip = plant + right * (0.1 * k.side) + forward * local.z + Vec3::Y * local.y;
