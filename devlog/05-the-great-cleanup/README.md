@@ -1,6 +1,6 @@
-# Devlog | December 24: The Great Cleanup
+# Devlog | December 24: The Great Cleanup and the North Star
 
-[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Refining Feedback →](../06-refining-feedback/README.md)
+[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Ugly Ass →](../06-refining-feedback/README.md)
 
 <sub>[teko]</sub>
 
@@ -58,4 +58,4 @@ Instead of assigning workers permanent roles, we can give them all the same goal
 
 ---
 
-[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Refining Feedback →](../06-refining-feedback/README.md)
+[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Ugly Ass →](../06-refining-feedback/README.md)

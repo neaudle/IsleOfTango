@@ -28,8 +28,8 @@ The story of a dumbass and their AI assistant trying to eliminate software devel
 - [2 — Sprinter and Little Bight](devlog/02-sprinter-and-little-bight/README.md)
 - [3 — Guidelamp](devlog/03-guidelamp/README.md)
 - [4 — One Astra, two Astras, and a classroom](devlog/04-parallel-experiments/README.md)
-- [5 — The Great Cleanup](devlog/05-the-great-cleanup/README.md)
-- [6 — Refining Feedback](devlog/06-refining-feedback/README.md)
+- [5 — The Great Cleanup and the North Star](devlog/05-the-great-cleanup/README.md)
+- [6 — Ugly Ass](devlog/06-refining-feedback/README.md)
 - [7 — What Even Is Software Development Anymore?](devlog/07-from-implementation-to-feedback/README.md)
 - [8 — Four Files.](devlog/08-four-files/README.md)
 
