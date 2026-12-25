@@ -48,11 +48,17 @@ We still needed rules, but not rules for every conceivable task:
 3. Improve the game.
 4. Feel free to change any old decisions, no matter how large that impact would be, with the exception of the core rules.
 
-Everything else was direction and feedback.
+Everything else was [direction and feedback](../05-the-great-cleanup/README.md#one-north-star), which we were about to refine.
 
 ![The original Guidelamp interface during its second live turn, December 24 at 3:27 AM](figures/guidelamp-original.jpg)
 
 *The original Guidelamp interface. Nudl described it as hideously beautiful.*
+
+We also made **Lamplight**, a little read-only companion for the phone. It lets nudl see which model is working, how much quota is left, how the game is changing, and the latest messages and published changes. No extra job queues or controls to babysit. Just a little lighthouse to keep an eye on things.
+
+![Lamplight on a phone-sized display](figures/lamplight-mobile.png)
+
+*Lamplight during the December 24 cleanup, turn 35.*
 
 ## What changed for the human
 
