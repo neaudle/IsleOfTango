@@ -251,6 +251,8 @@ fn mount_at(bind: Transform, palm: Vec3, offset: Vec3) -> Transform {
 
 #[derive(Clone, Copy)]
 enum Joint {
+    Brow(f32),
+    Ear(f32),
     Eyes,
     Lash,
     Jaw,
@@ -268,6 +270,10 @@ impl Joint {
         Some(match name {
             "upper_arm.R" => Self::UpperArm,
             "forearm.R" => Self::Forearm,
+            "brow.L" => Self::Brow(-1.),
+            "brow.R" => Self::Brow(1.),
+            "pinna.L" => Self::Ear(-1.),
+            "pinna.R" => Self::Ear(1.),
             "eyes" => Self::Eyes,
             "lash" => Self::Lash,
             "jaw" => Self::Jaw,
@@ -357,6 +363,8 @@ fn opening(swept: bool, jaw: f32) -> Transform {
 #[derive(Default)]
 struct Attention {
     listening: f32,
+    ears: f32,
+    spirits: f32,
     angles: Vec2,
 }
 
@@ -401,9 +409,27 @@ impl Attention {
         self.angles = self.angles.lerp(target, 1. - (-11. * dt).exp());
         self.angles
     }
+
+    fn convey(&mut self, dt: f32, act: sim_core::Act, spirits: f32, face: &mut Expression) {
+        let asleep = act == sim_core::Act::Sleep;
+        let ease = 1. - (-7. * dt).exp();
+        let target = if asleep { 0. } else { spirits };
+        self.spirits += (target - self.spirits) * ease;
+        // The ears turn toward the speaker before the slower answering nod.
+        let perk = if self.listening > 0. { 0.28 } else { 0. };
+        let rest = if asleep { -0.52 } else { 0.24 * self.spirits + perk };
+        self.ears += (rest - self.ears) * (1. - (-12. * dt).exp());
+        face.ears += self.ears;
+        let (slope, lift) = super::brows::expression(act, self.spirits);
+        face.slope = slope;
+        face.lift += 0.055 * lift + 0.023 * perk;
+    }
 }
 
 struct Expression {
+    ears: f32,
+    slope: f32,
+    lift: f32,
     lids: f32,
     jaw: f32,
     breath: f32,
@@ -438,6 +464,9 @@ impl Expression {
             0.03 * (t * 1.21).sin()
         };
         Self {
+            ears: 0.,
+            slope: 0.,
+            lift: 0.,
             lids,
             jaw: if asleep { 0. } else { speech },
             breath: still * breath,
@@ -456,11 +485,23 @@ impl Expression {
         self.nod += still * (0.105 * fatigue * (1. - laugh)
             - laugh * (0.17 + 0.035 * (t * 17.).sin()));
         self.glance *= 1. - laugh;
+        self.ears -= 0.26 * fatigue + 0.17 * laugh;
+        self.lift += 0.009 * (laugh - fatigue);
     }
 
     fn apply(&self, part: Joint, tr: &mut Transform) {
         match part {
             Joint::UpperArm | Joint::Forearm => {}
+            Joint::Ear(side) => {
+                tr.rotate_local_z(self.ears * side);
+                tr.rotate_local_y(-0.42 * self.ears * side);
+            }
+            Joint::Brow(side) => {
+                // Follow the sloping plane of the eye around the temple.
+                let normal = Vec3::new(0.625, 0., 0.78 * side).normalize();
+                tr.translation += tr.rotation * Vec3::Y * self.lift;
+                tr.rotate_local(Quat::from_axis_angle(normal, self.slope));
+            }
             Joint::Eyes | Joint::Lash => {
                 // Retract the iris behind the dark rim as the lids meet.
                 let closed = 1. - self.lids;
@@ -594,6 +635,7 @@ pub(crate) fn act(
             expression.tilt += rig.still * angles.y;
             expression.react(t, rig.still, rig.fatigue, rig.laugh);
         }
+        rig.attention.convey(time.delta_secs(), act, pose.spirits, &mut expression);
         let moving = walking.0.get(i).copied().unwrap_or(false);
         let held = crate::activity::held(&feed.data, pose);
         use crate::activity::{Kind, arm, grip_pose};
@@ -721,4 +763,35 @@ fn dragon_mount_centres_the_handle_in_the_palm() {
     assert!(mount.transform_point(offset).abs_diff_eq(palm, 1e-5));
     assert!((mount.rotation * Vec3::Y).abs_diff_eq(Vec3::Y, 1e-5));
     assert!((mount.rotation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-5));
+}
+
+#[test]
+fn mirrored_ears_lead_the_nod_and_brows_follow_mood() {
+    use sim_core::Act;
+    let mut attention = Attention::default();
+    let mut listening = Expression::sample(1., 1., 1., Act::Talk, 0.);
+    let angles = attention.update(0.1, 1., Some(false));
+    attention.convey(0.1, Act::Talk, 0., &mut listening);
+    assert_eq!(angles.x, 0.);
+    assert!(listening.ears > 0.1 && listening.ears < 0.28);
+    attention.update(1., 2., Some(true));
+    let mut worried = Expression::sample(2., 1., 1., Act::Talk, 0.);
+    attention.convey(1., Act::Talk, -1., &mut worried);
+    for side in [-1., 1.] {
+        let ear = |face: &Expression| {
+            let mut tr = Transform::IDENTITY;
+            face.apply(Joint::Ear(side), &mut tr);
+            tr.rotation * (Vec3::X * side)
+        };
+        assert!(ear(&listening).y > 0. && ear(&listening).z > 0.);
+        assert!(ear(&worried).y < 0.);
+        let mut brow = Transform::IDENTITY;
+        worried.apply(Joint::Brow(side), &mut brow);
+        let inner = Vec3::new(-0.78 * side, 0., 0.625);
+        assert!((brow.rotation * inner).y > 0.25);
+    }
+    let mut sleeping = Expression::sample(3., 1., 0., Act::Sleep, 0.);
+    attention.convey(1., Act::Sleep, 1., &mut sleeping);
+    assert!(sleeping.ears < worried.ears);
+    assert_eq!(sleeping.slope, 0.);
 }

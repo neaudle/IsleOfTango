@@ -151,7 +151,13 @@ def add_face_joints(doc,rig):
     m = struct.unpack_from('<16f',rig,64*skin['joints'].index(head))
     w = sqrt(1+m[0]+m[5]+m[10])/2
     rotation = [(m[6]-m[9])/(4*w),(m[8]-m[2])/(4*w),(m[1]-m[4])/(4*w),w]
-    for name,point in [('jaw',(0,1.835,.465)),('eyes',(0,1.98,.48)),('lash',(0,1.98,.48))]:
+    hinges = [('jaw',(0,1.835,.465)),('eyes',(0,1.98,.48)),('lash',(0,1.98,.48))]
+    # Both original ear bones pivot on the same side of the skull.
+    # Place mirrored hinges at the roots, in the same frame as the eyes.
+    for side,sign in [('.L',-1),('.R',1)]:
+        hinges.extend([('pinna'+side,(.17*sign,2.03,.26)),
+                       ('brow'+side,(.146*sign,2.056,.50))])
+    for name,point in hinges:
         if any(nodes[i]['name']==name for i in skin['joints']):
             continue
         index = len(nodes)
@@ -373,7 +379,7 @@ def sculpt(swept):
                     (17*s,233,15,3,3),(13*s,239,13,2,2),(9*s,245,14,.2,.2)]
         loft(lambda i,a: GOLD if i>=4 else MANE,horn,rows)
         rise = 1 if swept else 24
-        loft(lambda i,a: RED if sin(a)*s>.47 and i>0 else BODY,'ear'+side,[
+        loft(lambda i,a: RED if sin(a)*s>.47 and i>0 else BODY,'pinna'+side,[
             (17*s,201,26,4,4),(23*s,203,23,7,5),(30*s,203+rise*.32,19,10,6),
             (40*s,203+rise*.68,13,7,4),((54 if swept else 47)*s,203+rise,6,.3,.3)],14,axis=Y)
         for j in range(2):
@@ -410,8 +416,8 @@ def sculpt(swept):
                            eye(u,v,.9,ry,t),eye(u+.7*r,v,.65,ry*.73,t),
                            eye(u+r,v,.1,.1,t)],12,axis=axis)
         slope = 1 if swept and s<0 else -1
-        loft(MANE,head,[eye(-8,8-slope,.4,.4),eye(-4,9,2,1.65),
-                        eye(2,9+slope,2,1.5),eye(8,8+2*slope,.2,.2)],9,axis=axis)
+        loft(MANE,'brow'+side,[eye(-7,7-slope,.4,.4,2.6),eye(-4,7.6,2,1.65,2.6),
+                        eye(2,7.6+slope,2,1.5,2.6),eye(8,7+2*slope,.2,.2,2.6)],9,axis=axis)
     loft(MANE,head,[(0,199,9,14,12),(0,207,20,22,19),(0,214,27,20,20),
                     (0,220,29,11,11),(0,221,29,3,3)],18,direction=Y)
     # The long mane fans across the nape and ends over the shoulders.
