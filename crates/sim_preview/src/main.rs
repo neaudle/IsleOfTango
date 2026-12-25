@@ -12,7 +12,6 @@ mod clouds;
 mod construction;
 mod cooking;
 mod dice;
-mod cookout;
 mod crossings;
 mod exterior;
 mod falls;
@@ -539,7 +538,6 @@ fn main() {
                     ferry::build,
                     build_roads.after(terrain::build),
                     smoke::build,
-                    cookout::build,
                     occupancy::build_yard_tables,
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
@@ -598,8 +596,6 @@ fn main() {
                 parcels::update.after(animate),
                 (
                     smoke::rise,
-                    cookout::burn,
-                    cookout::aftermath,
                     crossings::show_fords,
                 ),
                 lights::shine,
@@ -1385,29 +1381,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         let out = world(g.spot.float) - world(g.spot.stand);
         return (at, Some(f64::from(out.z.atan2(out.x))), false);
     }
-    if let Some(swim) = a.swim {
-        use sim_core::swimming::SwimPhase;
-        let exit = world(swim.spot.exit);
-        let water = world(swim.spot.water);
-        let t = progress(f, a) as f32;
-        let (fraction, south, separation) = match swim.phase {
-            SwimPhase::Out => (t, true, 0.),
-            SwimPhase::Back | SwimPhase::Recover => (1. - t, false, 0.),
-            SwimPhase::Distress => (1., false, 0.),
-            SwimPhase::Rescue => ((2. - 2. * t).min(1.), false, 0.),
-            SwimPhase::Helping => (1. - (2. * t - 1.).abs(), t < 0.5, 1.3),
-        };
-        let mut at = exit.lerp(water, fraction) + Vec3::X * separation;
-        let ground = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
-        let bob = (f.visual_time() as f32 * 3.).sin() * 0.13;
-        at.y = ground.max(water.y - 0.55 + bob);
-        let heading = if south {
-            std::f64::consts::FRAC_PI_2
-        } else {
-            -std::f64::consts::FRAC_PI_2
-        };
-        return (at, Some(heading), ground > water.y);
-    }
     if let Some((point, heading, walking)) = a
         .road_patch
         .and_then(|patch| patch.pose(d, a.room, progress(f, a)))
@@ -1575,13 +1548,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         at.y = water::surface_height(f.minute) + boat::crew_height(feed, v.boat);
         at += boat::offshore_offset(v.boat);
         return (at, None, false);
-    }
-    if let Some(place) = a.potluck_place {
-        // Up to six households sit round the cookout fire.
-        let angle = place as f32 * std::f32::consts::TAU / 6.;
-        let center = world(d.anchor(a.room));
-        let at = center + Vec3::new(angle.cos(), 0., angle.sin()) * 2.5;
-        return (at, Some(f64::from(angle + std::f32::consts::PI)), false);
     }
     if let Some((at, heading, walking)) = field_game::pose(feed, i) {
         return (at, Some(heading), walking);
@@ -1893,7 +1859,6 @@ fn animate(
             }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
-            _ if a.swim.is_some() && !walking => (1.1, 0.45),
             _ if walk.1[i].running => (0.26, walk.1[i].flight()),
             _ if a.exercise.is_some() => {
                 let bend = activity::squat(now, a.start);
@@ -1914,7 +1879,6 @@ fn animate(
                 (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
             }
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
-            Act::Eat if a.potluck_place.is_some() => (0.06, 0.),
             _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
             Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
@@ -1987,9 +1951,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
-            Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
-            _ if a.swim.is_some() => (now * 3. + l.1 * std::f32::consts::PI).sin() * 0.3,
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
             Act::Personal if l.1 > 0. => field_game::kick(&feed, l.0).unwrap_or(0.),

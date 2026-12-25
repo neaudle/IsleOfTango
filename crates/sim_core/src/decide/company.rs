@@ -507,32 +507,3 @@ impl Bias for Standing {
     }
 }
 
-/// The walk to the Pavilion's sailcloth to cut a neckerchief like the ones a
-/// resident has seen on others (`trends.rs`). Offered only while they want
-/// one and their day has brought them within a short walk of the cloth.
-pub(super) struct Trend;
-impl Provider for Trend {
-    fn name(&self) -> &'static str {
-        crate::trends::CUT
-    }
-
-    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        let Some(o) = sim.cut_option(cx.i, cx.hour, cx.bedtime) else {
-            return;
-        };
-        let walk = if o.to == cx.a.room {
-            "stay"
-        } else {
-            "walk over"
-        };
-        out.add_walked(
-            Need::Play,
-            Personal,
-            o.to,
-            o.score,
-            None,
-            walk,
-            (o.walk / 4) as i32,
-        );
-    }
-}

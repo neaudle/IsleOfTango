@@ -73,9 +73,8 @@ impl Sim {
             .things
             .at(Place::Worn(i))
             .filter(|&serial| {
-                self.item_of(serial).is_some_and(|item| {
-                    item.category == "outerwear" || item.key == crate::trends::NECKERCHIEF
-                })
+                self.item_of(serial)
+                    .is_some_and(|item| item.category == "outerwear")
             })
             .collect();
         for serial in worn {

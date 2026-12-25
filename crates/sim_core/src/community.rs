@@ -29,7 +29,7 @@ impl Sim {
                 (r.key == "reach-beer-hall" && self.s.data.district(room) == town).then_some(room)
             });
         }
-        Some(self.feast_venue(town))
+        Some(self.s.data.index.towns[town].gather)
     }
 
     pub(super) fn lantern_guest(&self, host: Id, room: Id) -> Option<Id> {
@@ -430,14 +430,7 @@ impl Sim {
             "community",
             "festival",
             None,
-            if at == self.s.data.index.towns[town].gather {
-                format!("at the {}", FESTIVALS[which].1)
-            } else {
-                format!(
-                    "at the {}, kept in {} after the cookout was called off",
-                    FESTIVALS[which].1, self.s.data.rooms[at].name
-                )
-            },
+            format!("at the {}", FESTIVALS[which].1),
             Payload::Festival { which: which as u8 },
             vec![],
         );

@@ -55,7 +55,7 @@ pub(super) fn update(
         feed.view
             .poses
             .get(view.selected)
-            .filter(|pose| pose.voyage.is_none() && pose.swim.is_none())
+            .filter(|pose| pose.voyage.is_none())
             .filter(|_| feed.fleet.passenger(view.selected).is_none())
             .map(|pose| pose.room)
     } else {

@@ -37,13 +37,13 @@ use company::{
 use housework::Chores;
 use leanings::{Agenda, Commitment, Memory, Temperament, Urgency, carries_on, is_step};
 use leisure::{
-    Angle, Creel, DiceCups, ExerciseBreak, Festival, FieldFootball, Leisure, Swim,
+    Angle, Creel, DiceCups, ExerciseBreak, Festival, FieldFootball, Leisure,
     TableGame, TargetRange,
 };
 use outings::Errands;
 use wash::{Bathhouse, Copper, WashWater};
 use weather::{Foreboding, SnowAtHome, Stormwatch};
-use wildlife::{MeadowHunt, Restraint, Wildwatch};
+use wildlife::{Restraint, Wildwatch};
 use work::{Haulage, Mending, Shift};
 
 /// How many of the options weighed at a decision the resident keeps for the observer.
@@ -188,7 +188,6 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &WashWater(wash_house::water::FETCH),
     &WashWater(wash_house::water::DELIVER),
     &Leisure,
-    &Swim,
     &Angle,
     &Creel,
     &TableGame,
@@ -203,7 +202,6 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &company::Welcoming(crate::welcome::FETCH),
     &company::Welcoming(crate::welcome::SUPPER),
     &company::Welcoming(crate::welcome::CHECK_IN),
-    &company::Trend,
     &company::RomanceCompany,
     &VisitToMakeAmends,
     &Heeding,
@@ -214,7 +212,6 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Chores,
     &Stormwatch,
     &Wildwatch,
-    &MeadowHunt,
     &Mending,
 ];
 
@@ -526,9 +523,6 @@ impl Sim {
             });
             (plan, String::new(), vec![], None)
         };
-        if let Some(plan) = self.hunt_return(i) {
-            return standing(ecology::hunting::RETURN, plan);
-        }
         if let Some(plan) = self.workshop_plan(i) {
             return standing("workshop", plan);
         }

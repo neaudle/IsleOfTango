@@ -625,17 +625,6 @@ impl Sim {
             self.track_in(i, act, d, act == Travel);
             self.settle_home(i, act, to, old);
         }
-        if act == Personal
-            && self.get(i).activity_reason.as_ref().is_some_and(|active| {
-                active.start == self.get(i).start
-                    && active.reason.provider == ecology::hunting::HUNT
-            })
-        {
-            self.finish_hunt(i);
-        }
-        if act == Travel {
-            self.deliver_hunt(i);
-        }
         if matches!(act, Rest | Personal) {
             self.finish_at_wash_house(i, act, to);
             self.finish_wash_water(i, act, to);
@@ -888,10 +877,6 @@ impl Sim {
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
         let to = plan.to;
-        let hunt = ecology::hunting::is_hunt(&plan);
-        if hunt && !self.check_hunt_leg(i, to) {
-            return;
-        }
         if plan.act == Work && self.gangway_blocks_shift(i, to) {
             return self.fail(
                 i,
@@ -986,22 +971,6 @@ impl Sim {
                     if plan.visit.is_some() {
                         self.cancel_visit_journey(i, "high winds suspended the ferry");
                     }
-                    if let Some(item) = self.recruit_meal_at_landing(i) {
-                        self.run_activity_plan(
-                            i,
-                            Plan {
-                                why: None,
-                                act: Eat,
-                                to: here,
-                                packed: Some(item),
-                                peer: None,
-                                score: 0,
-                                errand: None,
-                                chore: None,
-                                visit: None,
-                            },
-                        );
-                    }
                     return;
                 }
                 match availability {
@@ -1029,9 +998,6 @@ impl Sim {
                     && self.yield_for_crowd(i, &plan, next, retry, "full room")
                 {
                     return;
-                }
-                if hunt {
-                    self.hunt_empty(i, "the next stop on the walk is full");
                 }
                 return self.fail(i, "full room");
             }
@@ -1177,18 +1143,6 @@ impl Sim {
         {
             return self.take_cup_seat(i, plan);
         }
-        if hunt {
-            return self.begin_hunt(i, plan);
-        }
-        if plan
-            .why
-            .as_ref()
-            .is_some_and(|why| why.provider == ecology::hunting::RETURN)
-        {
-            self.deliver_hunt(i);
-            self.start(i, Personal, here, 10);
-            return;
-        }
         if plan.act == Personal
             && plan
                 .why
@@ -1264,14 +1218,6 @@ impl Sim {
             return;
         }
         if plan.act == Personal
-            && plan
-                .why
-                .as_ref()
-                .is_some_and(|why| why.provider == swimming::OFFER)
-        {
-            return self.start_swim(i, here);
-        }
-        if plan.act == Personal
             && let Some(why) = plan.why.as_ref()
         {
             if why.provider == angling::OFFER {
@@ -1284,7 +1230,6 @@ impl Sim {
         if self.finish_lost_thanks(i, &plan)
             || self.finish_neighbourly_call(i, &plan)
             || self.finish_welcome(i, &plan)
-            || self.finish_trend(i, &plan)
         {
             return;
         }

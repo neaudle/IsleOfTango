@@ -220,8 +220,12 @@ fn room_name(d: &Content, r: Id) -> &str {
 /// One moment as a row: when, and the sentence as a link to its page.
 fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
     ui.horizontal_wrapped(|ui| {
+        // What the island reckons up as the day turns (who woke up ill, what
+        // the weather cost) did not happen on the stroke of midnight.
         ui.weak(if dated {
             book::clock(e.time)
+        } else if e.time % book::DAY == 0 {
+            "overnight".to_string()
         } else {
             book::short(e.time)
         });

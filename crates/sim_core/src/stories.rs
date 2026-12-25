@@ -37,7 +37,26 @@ pub struct Stories {
     mended: BTreeMap<(Id, Id), u64>,
     /// The last good word heard, to be told if a mend follows it at once.
     good_word: Option<Event>,
+    /// Small scenes between two people, told from what was done and said:
+    /// each one's events, oldest first, by the event that opened it.
+    scenes: BTreeMap<u64, Vec<Event>>,
+    /// The scene still open between two people, by its kind.
+    open: BTreeMap<(Scene, Id, Id), u64>,
 }
+
+/// The kinds of small scene that can gain an aftermath.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Scene {
+    /// Someone waited for a friend who never came, and what came of it.
+    Waiting,
+    /// One resident told another how they felt.
+    Courting,
+    /// A pot that went wrong, and what a diner said to the cook.
+    Kitchen,
+}
+
+/// How long after it opened a scene can still gain an aftermath.
+const SCENE_OPEN: Minute = 5 * 1440;
 
 /// One resident's feud with another, as the kernel wrote it: the quarrels and
 /// refused talks between the two before it, the `social/feud` that opened it,
@@ -220,6 +239,7 @@ impl Stories {
         if e.system == "social" {
             self.feud_event(e);
         }
+        self.scene_event(e);
         // A change in both people's trust is observable. We cannot infer
         // forgiveness, or that the argument caused a later offer.
         if let Payload::Exchange {
@@ -334,7 +354,6 @@ impl Stories {
                 moment: crate::VisitMoment::Welcomed { .. } | crate::VisitMoment::Lapsed { .. },
                 ..
             } => e.id,
-            Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
             Payload::BirthdayParty { .. } if e.kind == "held" => e.id,
             Payload::BirthdayParty { .. } if e.kind == "remembered" => {
                 let Some(&supper) = e.parents.first().filter(|id| self.threads.contains_key(id)) else {
@@ -364,6 +383,231 @@ impl Stories {
             _ => return,
         };
         self.threads.entry(root).or_default().push(e.clone());
+    }
+
+    /// One event read for the small scenes it opens or carries on.
+    fn scene_event(&mut self, e: &Event) {
+        // A catch is a scene whether or not anyone was there to see it.
+        if (e.system.as_str(), e.kind.as_str()) == ("fishing", "landed a big one") {
+            self.scenes.insert(e.id, vec![e.clone()]);
+            return;
+        }
+        let Some(peer) = e.peer else { return };
+        let pair = (e.actor.min(peer), e.actor.max(peer));
+        let key = |scene| (scene, pair.0, pair.1);
+        // Whether the event may open a scene, and whether it may join one.
+        let (at, opens, joins) = match (e.system.as_str(), e.kind.as_str()) {
+            ("meetup", "stood up") => (key(Scene::Waiting), true, true),
+            ("meetup", "said sorry" | "met") => (key(Scene::Waiting), false, true),
+            ("romance", "invited") => (key(Scene::Courting), true, false),
+            ("romance", "mutual interest" | "declined" | "first evening") => {
+                (key(Scene::Courting), false, true)
+            }
+            // The cook's pot: whoever tasted it, the scene is the cook's.
+            ("kitchen", "pot caught" | "pot salty") => {
+                ((Scene::Kitchen, e.actor, e.actor), true, false)
+            }
+            ("kitchen", "remarked on the pot") => ((Scene::Kitchen, peer, peer), true, true),
+            ("kitchen", "praised the pot" | "gave up a bowl" | "offered a bowl")
+            | ("dice cups", "caught bluffing")
+            | ("welcome", "supper") => {
+                self.scenes.insert(e.id, vec![e.clone()]);
+                return;
+            }
+            _ => return,
+        };
+        let live = self.open.get(&at).copied().filter(|root| {
+            let first = &self.scenes[root][0];
+            let fresh = if at.0 == Scene::Kitchen {
+                first.time / 1440 == e.time / 1440
+            } else {
+                e.time < first.time + SCENE_OPEN
+            };
+            joins && fresh
+        });
+        match live {
+            Some(root) => {
+                self.scenes.get_mut(&root).unwrap().push(e.clone());
+                // A meeting kept, an answer given, a remark made: nothing more follows.
+                let closes = match (at.0, e.kind.as_str()) {
+                    (Scene::Waiting, kind) => kind == "met",
+                    (Scene::Courting, kind) => kind != "mutual interest",
+                    (Scene::Kitchen, _) => true,
+                };
+                if closes {
+                    self.open.remove(&at);
+                }
+            }
+            None if opens => {
+                self.scenes.insert(e.id, vec![e.clone()]);
+                if e.kind != "remarked on the pot" {
+                    self.open.insert(at, e.id);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// A small scene as told: its heading, rank, ending, headline and story.
+    /// None when what happened is not worth a story by itself.
+    fn scene_story(
+        &self,
+        d: &Content,
+        chain: &[Event],
+    ) -> Option<(&'static str, u64, u64, String, String)> {
+        let name = |i: Id| d.people[i].name.as_str();
+        let first = &chain[0];
+        let (a, b) = (name(first.actor), first.peer.map_or("", name));
+        if b.is_empty() && first.system != "fishing" {
+            return None;
+        }
+        let room = &d.rooms[first.room].name;
+        // What was said, at most `n` lines, each given to its speaker.
+        let quote = |e: &Event, n: usize| {
+            let mut out = String::new();
+            let mut before = None;
+            for (k, line) in e.said.iter().take(n).enumerate() {
+                let verb = match before {
+                    Some(who) if who == line.who => "added",
+                    _ if k % 2 == 1 => "answered",
+                    _ => "said",
+                };
+                write!(out, " {} {verb}, “{}”", name(line.who), line.text).unwrap();
+                before = Some(line.who);
+            }
+            out
+        };
+        // Each later part says how long after the one before it came.
+        let after = |before: &Event, e: &Event| match e.time / 1440 - before.time / 1440 {
+            0 if e.time < before.time + 30 => "",
+            0 => "Later, ",
+            1 => "The next day, ",
+            2 => "Two days later, ",
+            3 => "Three days later, ",
+            _ => "Some days later, ",
+        };
+        let tell = |n: usize| {
+            let mut out = String::new();
+            for (k, e) in chain.iter().enumerate() {
+                if k > 0 {
+                    out.push(' ');
+                    out.push_str(after(&chain[k - 1], e));
+                }
+                out.push_str(&e.detail);
+                out.push_str(&quote(e, n));
+            }
+            out
+        };
+        let has = |kind: &str| chain.iter().any(|e| e.kind == kind);
+        Some(match (first.system.as_str(), first.kind.as_str()) {
+            ("meetup", _) => {
+                // The one who waited wrote the first event; the other stayed away.
+                let twice = chain.iter().filter(|e| e.kind == "stood up").count() > 1;
+                let (ending, headline) = if twice {
+                    (4, format!("{b} left {a} waiting twice"))
+                } else if has("met") {
+                    (3, format!("{b} made it up to {a} after leaving them waiting"))
+                } else if has("said sorry") {
+                    (2, format!("{b} said sorry for leaving {a} waiting"))
+                } else {
+                    (1, format!("{a} waited at {room} for {b}, who never came"))
+                };
+                ("Kept waiting", ending, ending, headline, tell(2))
+            }
+            ("romance", _) => {
+                // Housemates who share a family name read as kin.
+                let family = |n: &str| n.rsplit(' ').next().map(str::to_string);
+                if family(a) == family(b) {
+                    return None;
+                }
+                let (ending, headline) = if has("first evening") {
+                    (3, format!("{a} and {b} spent their first evening together"))
+                } else if has("mutual interest") {
+                    (2, format!("{a} spoke up, and {b} felt the same"))
+                } else if has("declined") {
+                    (1, format!("{a} spoke up, and {b} would rather stay friends"))
+                } else {
+                    return None;
+                };
+                // The answer carries the question and the reply as they were
+                // spoken, so its own sentence would only say them twice.
+                let mut story = first.detail.clone();
+                for (k, e) in chain.iter().enumerate().skip(1) {
+                    if k == 1 && !e.said.is_empty() {
+                        story.push_str(&quote(e, 2));
+                        continue;
+                    }
+                    story.push(' ');
+                    story.push_str(after(&chain[k - 1], e));
+                    story.push_str(&e.detail);
+                    story.push_str(&quote(e, 2));
+                }
+                ("Courting", ending + 1, ending, headline, story)
+            }
+            ("kitchen", "praised the pot") => (
+                "From the kitchen",
+                2,
+                9,
+                format!("{a} could not say enough about {b}'s cooking"),
+                tell(2),
+            ),
+            ("kitchen", "gave up a bowl") => (
+                "The last helping",
+                2,
+                1,
+                format!("{a} let {b} have the last helping"),
+                tell(3),
+            ),
+            ("kitchen", "offered a bowl") => (
+                "The last helping",
+                1,
+                2,
+                format!("{b} would not take the last helping from {a}"),
+                tell(3),
+            ),
+            ("kitchen", _) => {
+                // A pot that caught with nobody saying a word is only a mishap.
+                let remark = chain.iter().find(|e| e.kind == "remarked on the pot")?;
+                let (critic, cook) = (name(remark.actor), name(remark.peer?));
+                let headline = if remark.detail.contains("salty") {
+                    format!("{critic} found {cook}'s cooking too salty, and said so")
+                } else {
+                    format!("{critic} could taste the burning in {cook}'s cooking")
+                };
+                let n = chain.len() as u64;
+                ("From the kitchen", n + 1, n, headline, tell(2))
+            }
+            ("dice cups", _) => (
+                "At the dice cups",
+                1,
+                1,
+                format!("{a} caught {b} bluffing at the dice cups"),
+                tell(3),
+            ),
+            ("fishing", _) => {
+                let maiden = first.detail.contains("first fish");
+                (
+                    "Down at the shore",
+                    1 + u64::from(maiden),
+                    1 + u64::from(maiden),
+                    match (maiden, b.is_empty()) {
+                        (true, true) => format!("{a} landed a first fish"),
+                        (true, false) => format!("{a} landed a first fish, with {b} looking on"),
+                        (false, true) => format!("{a} landed a big one"),
+                        (false, false) => format!("{a} landed a big one, with {b} looking on"),
+                    },
+                    tell(2),
+                )
+            }
+            ("welcome", _) => (
+                "Asked round for supper",
+                1,
+                1,
+                format!("{a} had {b} round for supper"),
+                tell(0),
+            ),
+            _ => return None,
+        })
     }
 
     /// One weather event, filed under the spell its payload names.
@@ -569,7 +813,12 @@ impl Stories {
                 "On day {}, {} brought word of a {what} due the next day, and {} made ready.",
                 f.time / 1440 + 1,
                 name(f.actor),
-                count(g.ready, "resident", "residents")
+                // A whole island shuttering its windows is not a head count.
+                if g.ready > 12 {
+                    "the island".to_string()
+                } else {
+                    count(g.ready, "resident", "residents")
+                }
             )
             .unwrap();
             last = Some(f);
@@ -580,11 +829,10 @@ impl Stories {
             }
             write!(
                 s,
-                "On day {} at {} the {what} {} the island (force {})",
+                "On day {} at {} the {what} {} the island",
                 g.spell.starts / 1440 + 1,
                 clock(g.spell.starts),
                 if gale { "broke over" } else { "settled on" },
-                g.spell.severity
             )
             .unwrap();
             if g.sick > 0 {
@@ -603,8 +851,11 @@ impl Stories {
             }
             if g.shelter.len() > 2 {
                 let more = g.shelter.len() - 2;
-                let verb = if more == 1 { "was" } else { "were" };
-                write!(s, " {more} more {verb} taken in.").unwrap();
+                if more == 1 {
+                    s.push_str(" One more found room under a neighbour's roof.");
+                } else {
+                    write!(s, " {more} more found room under a neighbour's roof.").unwrap();
+                }
             }
             last = Some(b);
             match &g.passed {
@@ -787,7 +1038,7 @@ impl Stories {
                         write!(story, " {giver} said, “{}”", line.text).unwrap();
                     }
                     if a.relief > 0 {
-                        write!(story, " It took some of the strain off {taker}.").unwrap();
+                        write!(story, " It was a weight off {taker}'s mind.").unwrap();
                     }
                     let both = trust_delta.iter().all(|&v| v > 0);
                     if let Some((warmer, cooler)) = split {
@@ -887,16 +1138,6 @@ impl Stories {
                         }
                         _ => plain("A visit never returned"),
                     },
-                    e.detail.clone(),
-                ),
-                Payload::Potluck { .. } => (
-                    "Hall yard potluck",
-                    9,
-                    plain(if e.kind == "served" {
-                        "The Hall yard potluck was served"
-                    } else {
-                        "The Hall yard potluck was put off"
-                    }),
                     e.detail.clone(),
                 ),
                 Payload::Festival { which }
@@ -1033,14 +1274,14 @@ impl Stories {
                         name(e.peer.unwrap())
                     ),
                     format!(
-                        "{who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. The setback left them {} more trusting of one another.",
+                        "{who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. They walked back up from the water {} better friends for it.",
                         name(e.peer.unwrap()),
                         match heeded {
                             0 => "neither having heard a warning",
                             1 => "one of them having had the warning",
                             _ => "both having had the warning",
                         },
-                        if *trust >= 3 { "rather" } else { "a little" }
+                        if *trust >= 3 { "a good deal" } else { "a little" }
                     ),
                 ),
                 _ => continue,
@@ -1067,6 +1308,29 @@ impl Stories {
                         told
                     }),
                 )
+            }
+        }
+        // Small scenes: the fullest of each ending in its week.
+        for (&root, chain) in &self.scenes {
+            let Some((category, rank, outcome, headline, story)) = self.scene_story(d, chain)
+            else {
+                continue;
+            };
+            if !story.to_lowercase().contains(&needle)
+                && !headline.to_lowercase().contains(&needle)
+                && !chain.iter().any(|e| place(e).to_lowercase().contains(&needle))
+            {
+                continue;
+            }
+            let e = chain.last().unwrap();
+            let day = e.time / 1440;
+            let key = (day / 7, category, if follow.is_some() { root } else { outcome });
+            let entry = selected.entry(key).or_insert((0, 0, None));
+            if (rank, e.id) > (entry.0, entry.1) {
+                let events: Vec<&Event> = chain.iter().collect();
+                let mut told = Told::of(d, e.id, day, category, headline, story, &events, &[]);
+                told.opening = root;
+                *entry = (rank, e.id, Some(told));
             }
         }
         // Feuds: one episode per directed pair, from the first snub to the
@@ -1205,6 +1469,51 @@ mod tests {
             links: vec![],
             said: vec![],
         }
+    }
+
+    #[test]
+    fn a_missed_meeting_grows_into_one_story() {
+        let sim = Sim::new(4, VILLAGE);
+        let scene = |id: u64, system: &str, kind: &str, actor: Id, peer: Id| {
+            let mut e = event(id, kind, Payload::Meetup);
+            e.system = system.into();
+            (e.actor, e.peer) = (actor, Some(peer));
+            e.detail = format!("{kind} #{id}.");
+            e
+        };
+        let mut stories = Stories::default();
+        let told = |s: &Stories| s.told(&sim, None, 10);
+        // A meeting kept with nobody left waiting is no story.
+        stories.observe(&scene(1, "meetup", "met", 0, 1));
+        assert!(told(&stories).is_empty());
+        // Resident 0 waits; resident 1 never comes.
+        let mut wait = scene(2, "meetup", "stood up", 0, 1);
+        wait.said.push(crate::dialogue::Line { who: 0, text: "I was here.".into() });
+        stories.observe(&wait);
+        let rows = told(&stories);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].headline.contains("never came"), "{}", rows[0].headline);
+        assert!(rows[0].story.contains("said, “I was here.”"), "{}", rows[0].story);
+        // The apology and the meeting kept join it; an unrelated pair does not.
+        stories.observe(&scene(3, "meetup", "said sorry", 1, 0));
+        stories.observe(&scene(4, "meetup", "met", 2, 3));
+        stories.observe(&scene(5, "meetup", "met", 1, 0));
+        let rows = told(&stories);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].opening, rows[0].last), (2, 5));
+        assert_eq!(rows[0].cited, [2, 3, 5]);
+        assert!(rows[0].headline.contains("made it up"), "{}", rows[0].headline);
+        assert!(rows[0].story.contains("The next day, said sorry #3."), "{}", rows[0].story);
+        // A pot that caught is told only once someone says so to the cook.
+        stories.observe(&scene(6, "kitchen", "pot caught", 2, 3));
+        assert_eq!(told(&stories).len(), 1);
+        let mut remark = scene(6, "kitchen", "remarked on the pot", 4, 2);
+        remark.id = 7;
+        stories.observe(&remark);
+        let rows = told(&stories);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].cited, [6, 7]);
+        assert_eq!(rows[1].category, "From the kitchen");
     }
 
     #[test]

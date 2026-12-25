@@ -139,11 +139,6 @@ impl Sim {
             .map(|(k, _)| self.fresh_in(l, k))
             .sum()
     }
-    /// A neutral choice for jobs like packing a potluck: fullest serving first.
-    pub(super) fn larder_meal(&self, home: Id) -> Option<Id> {
-        self.larder_choice(home, None)
-    }
-
     pub(super) fn favorite_meal(&self, i: Id) -> Option<Id> {
         self.s.data.favorite_dish(i, self.get(i))
     }

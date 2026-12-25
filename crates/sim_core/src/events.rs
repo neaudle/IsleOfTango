@@ -43,7 +43,6 @@ impl Outcome {
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
             | ("nature", "scarce")
-            | ("hunting", "turned back")
             | ("ford", "turned back")
             | ("wash house", "soak postponed")
             | ("birthday", "missed" | "called off")
@@ -73,7 +72,6 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
-    ShoreSwim,
     /// A step of an outing with a rod (`angling.rs`).
     Fishing,
     GridPower {
@@ -97,14 +95,6 @@ pub enum Payload {
         section: Id,
         room: Id,
     },
-    /// A step in thanking a resident for a rescue (`thanks.rs`): the rescue
-    /// it answers, the helper being thanked and the Hall yard where the
-    /// bonfire in their honor was called.
-    Thanks {
-        act: u64,
-        helper: Id,
-        venue: Id,
-    },
     /// A step in an older resident's supper for a neighbour (`welcome.rs`):
     /// who asked, who was asked, and where it happened.
     Welcome {
@@ -112,23 +102,12 @@ pub enum Payload {
         guest: Id,
         venue: Id,
     },
-    /// A step in an island fashion (`trends.rs`): who took it up, passed on
-    /// it or folded theirs away, the wearer it came from, and where.
-    Trend {
-        who: Id,
-        from: Option<Id>,
-        room: Id,
-    },
     RepairAppreciated {
         regard_delta: i32,
     },
     Freight {
         order: u64,
         to: Id,
-    },
-    HarborHelp {
-        stranded: Id,
-        item: Id,
     },
     /// A resident at their hall door found the inner room they wanted taken
     /// and went to another room of the home (`home_rooms.rs`).
@@ -167,11 +146,6 @@ pub enum Payload {
     Visit {
         venue: Id,
         moment: VisitMoment,
-    },
-    Potluck {
-        venue: Id,
-        item: Option<Id>,
-        quantity: usize,
     },
     /// A wildlife count worth telling: which of `ecology::SPECIES`, and how many.
     MeadowHarvest {
