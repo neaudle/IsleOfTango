@@ -417,15 +417,6 @@ impl Sim {
 }
 
 impl Ecology {
-    /// Sea and shore abundance in percent of what the season carries on `doy`
-    /// (day of the year, `day % 365`), clamped to 40..=120.
-    pub fn abundance(&self, doy: u64) -> u32 {
-        if self.counts == [0; 4] {
-            return 100;
-        }
-        let cap = (capacity(2, doy) + capacity(3, doy)).max(1);
-        ((self.counts[2] + self.counts[3]) * 100 / cap).clamp(40, 120)
-    }
     /// One stock's abundance in percent of what the season carries on `doy`
     /// (day of the year, `day % 365`), clamped to 40..=120.
     pub fn stock_abundance(&self, species: usize, doy: u64) -> u32 {

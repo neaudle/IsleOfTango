@@ -16,9 +16,6 @@ use crate::{
 pub struct RegistryModels {
     drill: Vec<PropPart>,
     sledge: Vec<PropPart>,
-    deck: Vec<PropPart>,
-    wheelset: Vec<PropPart>,
-    cart: Vec<PropPart>,
 }
 
 type PropPart = (Mesh3d, MeshMaterial3d<StandardMaterial>, Transform);
@@ -83,36 +80,9 @@ pub fn build(
         box_part(0xb4814d, [0., 0.12, 0.], [0.08, 0.88, 0.08]),
         box_part(0x555c60, [0., 0.54, 0.], [0.18, 0.17, 0.36]),
     ];
-    let mut deck = Vec::new();
-    for x in [-0.42, -0.14, 0.14, 0.42] {
-        deck.push(box_part(0xc79154, [x, 0.33, 0.], [0.25, 0.14, 1.18]));
-    }
-    for z in [-0.4, 0.4] {
-        deck.push(box_part(0x72503a, [0., 0.22, z], [1.16, 0.1, 0.17]));
-    }
-    let mut wheelset = vec![box_part(0x80959f, [0., 0.29, 0.], [1.25, 0.10, 0.10])];
-    let rails = [-0.4, 0.4].map(|x| box_part(0x72503a, [x, 0.33, -0.78], [0.11, 0.12, 0.70]));
-    let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
-    let tyre = meshes.add(Cylinder::new(0.29, 0.14));
-    let hub = meshes.add(Cylinder::new(0.17, 0.17));
-    for x in [-0.63, 0.63] {
-        let at = Transform::from_xyz(x, 0.29, 0.).with_rotation(side);
-        wheelset.push(part(tyre.clone(), 0x26393a, at));
-        wheelset.push(part(hub.clone(), 0x468d87, at));
-    }
-    let mut cart = wheelset.clone();
-    cart.extend(deck.iter().cloned().map(|(mesh, material, mut at)| {
-        at.translation.y += 0.13;
-        (mesh, material, at)
-    }));
-    cart.extend(rails);
-
     commands.insert_resource(RegistryModels {
         drill: parts,
         sledge,
-        deck,
-        wheelset,
-        cart,
     });
 }
 
@@ -135,7 +105,6 @@ pub fn update(
         .view
         .workshop_drills
         .iter()
-        .chain(&feed.view.cart_workpieces)
         .chain(&feed.view.field_tools)
         .collect();
     let rendered: HashMap<_, _> = objects
@@ -157,65 +126,25 @@ pub fn update(
         let key = record.item.map(|item| data.items[item].key.as_str());
         let model = match key {
             Some("hand-sledge") => &models.sledge,
-            Some("cart-deck") => &models.deck,
-            Some("cart-wheelset") => &models.wheelset,
-            Some("hand-cart") => &models.cart,
             _ => &models.drill,
         };
-        let wheelset_ride = feed.view.cart_freight.as_ref().and_then(|cart| {
-            let Place::Carried(i) = record.place else {
-                return None;
-            };
-            if key != Some("cart-wheelset") {
-                return None;
-            }
-            feed.view.freight.iter().find(|truck| {
-                truck.order == Some(cart.order)
-                    && truck.driver == Some(i)
-                    && truck.stage == Some(sim_core::FreightStage::Outbound)
-            })
-        });
-        let (parent, transform) = match (record.place, wheelset_ride) {
-            (_, Some(truck)) => {
-                let (at, heading) = crate::freight::vehicle_pose(&feed, truck);
-                let rotation =
-                    Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
-                let bed = at + rotation * Vec3::new(0., 0.75, -0.56);
-                (
-                    None,
-                    Some(Transform::from_translation(bed).with_rotation(
-                        rotation * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
-                    )),
-                )
-            }
-            (Place::Carried(i), None) => {
+        let (parent, transform) = match record.place {
+            Place::Carried(i) => {
                 let pose = &feed.view.poses[i];
                 let moving = walking.0.get(i).copied().unwrap_or(false);
                 let grip = sockets.get(&i).copied().zip(grip_pose(data, pose, moving));
-                let deck_with_wheels = key == Some("cart-deck")
-                    && feed.view.cart_workpieces.iter().any(|part| {
-                        part.serial != record.serial
-                            && part.place == record.place
-                            && part
-                                .item
-                                .is_some_and(|item| data.items[item].key == "cart-wheelset")
-                    });
-                match grip.filter(|_| pose.hand_object == Some(record.serial) || deck_with_wheels) {
+                match grip.filter(|_| pose.hand_object == Some(record.serial)) {
                     Some((socket, grip)) => (
                         Some(socket),
-                        Some(
-                            Transform::from_rotation(Quat::from_rotation_x(
-                                grip.pitch(now)
-                                    + if key == Some("hand-sledge") { 0.45 } else { 0. },
-                            ))
-                            .with_translation(Vec3::Y * if deck_with_wheels { 0.4 } else { 0. }),
-                        ),
+                        Some(Transform::from_rotation(Quat::from_rotation_x(
+                            grip.pitch(now) + if key == Some("hand-sledge") { 0.45 } else { 0. },
+                        ))),
                     ),
                     None => (None, None),
                 }
             }
-            (Place::Worn(_), None) => (None, None),
-            (Place::Stored(cabinet), None) => {
+            Place::Worn(_) => (None, None),
+            Place::Stored(cabinet) => {
                 let slot = records[..index]
                     .iter()
                     .filter(|r| r.place == record.place)
@@ -229,31 +158,9 @@ pub fn update(
                 });
                 (None, transform)
             }
-            (Place::Room(room), None) => {
+            Place::Room(room) => {
                 let r = &data.rooms[room];
-                let on_cart_bench =
-                    matches!(r.key.as_str(), "reach-prep-room" | "reach-repair-room")
-                        && matches!(key, Some("cart-deck" | "cart-wheelset" | "hand-cart"));
-                let local = if on_cart_bench {
-                    let size = Vec2::new(r.width as f32, r.depth as f32);
-                    let mut top =
-                        crate::furniture::layout(crate::furniture::kind(data, room), size)
-                            .into_iter()
-                            .find_map(|piece| piece.worktop())
-                            .unwrap_or_default();
-                    top.x += match key {
-                        Some("cart-deck") => -0.65,
-                        Some("cart-wheelset") => 0.65,
-                        _ => 0.,
-                    };
-                    if key == Some("cart-deck") {
-                        top.y -= 0.19;
-                    }
-                    top
-                } else {
-                    Vec3::Y * 0.38
-                };
-                let at = center(r) + facing(data, room) * local;
+                let at = center(r) + facing(data, room) * (Vec3::Y * 0.38);
                 (
                     None,
                     Some(Transform::from_translation(at).with_rotation(facing(data, room))),

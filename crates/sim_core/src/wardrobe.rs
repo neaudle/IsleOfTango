@@ -336,7 +336,7 @@ impl Sim {
     }
 
     /// The outfitter's room and its rail, when the island has one.
-    pub fn outfitter_rail(&self) -> Option<(Id, Id)> {
+    fn outfitter_rail(&self) -> Option<(Id, Id)> {
         let room = self.s.data.rooms.iter().position(|r| r.key == OUTFITTER)?;
         Some((room, self.shelf(room)?))
     }

@@ -19,13 +19,11 @@ pub fn hall_yard_downtime(act: Act) -> bool {
 pub use births::FamilyPlanning;
 mod boat_assist;
 mod bootstrap;
-mod cart_assembly;
 mod construction;
 pub mod swimming;
 pub mod angling;
 pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
-pub use cart_assembly::{COMMISSION_NAME, CartFreight};
 pub use causes::{Causal, Cause, Lookup, Why};
 pub use house_water::{BUTT_FULL, PAIL};
 pub use supply::ParcelView;
@@ -64,7 +62,6 @@ mod households;
 mod housing_pressure;
 pub use home_rooms::{HomeRoom, RoomUse};
 pub mod icon_power;
-pub mod inquiry;
 mod invariants;
 mod inventory;
 pub mod carried;
@@ -231,7 +228,7 @@ impl Clock {
     }
     /// Take the residents due together, in ID order. If none are due before
     /// `end`, move the clock there and return an empty batch.
-    pub fn next_batch(&mut self, end: Minute) -> Vec<Id> {
+    fn next_batch(&mut self, end: Minute) -> Vec<Id> {
         assert!(end >= self.now);
         let mut due = vec![];
         if let Some(&(t, _)) = self.queue.first().filter(|x| x.0 <= end) {
@@ -440,7 +437,6 @@ impl Sim {
             self.update_cups();
             self.update_stove();
             self.expire_lost_thanks();
-            self.inquiry_deadline();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
@@ -551,7 +547,6 @@ impl Sim {
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
             batch.retain(|&i| !self.continue_tourist(i));
-            batch.retain(|&i| !self.continue_exile(i));
             batch.retain(|&i| !self.staff_inn(i));
             batch.retain(|&i| !self.continue_inn(i));
             batch.retain(|&i| !self.continue_family_care(i));

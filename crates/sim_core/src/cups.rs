@@ -453,7 +453,8 @@ impl Sim {
     }
 
     /// Whose bid or call is next, once the dice are rolled.
-    pub fn cups_turn(&self) -> Option<Id> {
+    #[cfg(test)]
+    fn cups_turn(&self) -> Option<Id> {
         let g = self.cups_game().filter(|g| g.phase == Phase::Bidding)?;
         Some(g.seats[g.turn].who)
     }

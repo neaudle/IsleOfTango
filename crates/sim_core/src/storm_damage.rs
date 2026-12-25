@@ -88,7 +88,7 @@ impl Sim {
 
     /// The houses this storm strips, most exposed first, and the most
     /// sheltered house as the untouched comparison.
-    pub fn storm_targets(&self, sp: Spell) -> (Vec<Id>, Option<Id>) {
+    fn storm_targets(&self, sp: Spell) -> (Vec<Id>, Option<Id>) {
         let from = self.wind_from_deg_at(sp.starts);
         let d = &self.s.data;
         let mut homes: Vec<(f64, Id)> = self

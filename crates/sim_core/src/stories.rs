@@ -389,10 +389,6 @@ impl Stories {
                 e.id
             }
             Payload::Decision(p) if second_thoughts(p) => e.id,
-            // An inquiry is told whole, from the case opening to its ruling,
-            // under the first report it took up. A report or weak lead no
-            // case took up is not a story.
-            Payload::Inquiry { case, origin, .. } if *case > 0 => *origin,
             Payload::Recovered { .. }
             | Payload::Birthday { .. }
             | Payload::FamilyGrowth
@@ -1336,25 +1332,6 @@ impl Stories {
                 // A meal packed in one place and eaten in another is a
                 // lunch, not a story.
                 Payload::Item { .. } if e.kind == "use" => continue,
-                // Each step in its own words, claims and conclusions as the
-                // kernel labelled them, so a weak case reads as one.
-                Payload::Inquiry { .. } => {
-                    let mut told = String::new();
-                    for step in chain {
-                        let Payload::Inquiry { step: kind, .. } = &step.payload else {
-                            continue;
-                        };
-                        let _ = write!(
-                            told,
-                            "{}On day {} ({}): {}.",
-                            if told.is_empty() { "" } else { " " },
-                            step.time / 1440 + 1,
-                            kind.evidence().label().to_lowercase(),
-                            step.detail
-                        );
-                    }
-                    ("Inquiries", 20 + chain.len() as u64, told)
-                }
                 Payload::FamilyGrowth | Payload::FamilyMeal { .. } => {
                     ("Household life", 8, e.detail.clone())
                 }

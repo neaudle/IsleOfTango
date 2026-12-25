@@ -510,7 +510,7 @@ impl Drainage {
     }
 
     // Snap to the strongest local drainage within two cells of the surveyed spring.
-    pub fn catchment_ha(&self, site: &Landmark) -> u32 {
+    fn catchment_ha(&self, site: &Landmark) -> u32 {
         let x = ((site.x + 11000.) / STEP).round() as usize;
         let y = ((site.y + 13000.) / STEP).round() as usize;
         if x >= W || y >= H {

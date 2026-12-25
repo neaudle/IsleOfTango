@@ -28,7 +28,7 @@ pub enum SeaState {
 
 impl Sim {
     /// Tide height in metres relative to mean sea level.
-    pub fn tide_m(&self) -> f64 {
+    fn tide_m(&self) -> f64 {
         self.tide_at(self.s.clock.now)
     }
     fn tide_at(&self, t: Minute) -> f64 {

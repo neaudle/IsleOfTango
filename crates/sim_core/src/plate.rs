@@ -40,7 +40,7 @@ pub enum Cooking {
 }
 
 impl Cooking {
-    pub fn from_unattended(minutes: Minute) -> Self {
+    fn from_unattended(minutes: Minute) -> Self {
         if minutes >= SCORCHES_AFTER {
             Self::Scorched
         } else if minutes >= BROWNS_AFTER {

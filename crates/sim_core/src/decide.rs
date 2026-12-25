@@ -544,12 +544,6 @@ impl Sim {
         {
             return standing("queued", plan);
         }
-        if let Some(plan) = self.cart_freight_plan(i) {
-            return standing("cart freight", plan);
-        }
-        if let Some(plan) = self.cart_plan(i) {
-            return standing(crate::cart_assembly::ASSEMBLY, plan);
-        }
         if let Some(plan) = self.refit_plan(i) {
             return standing(crate::workshop::REFIT, plan);
         }
@@ -609,10 +603,6 @@ impl Sim {
         }
         if let Some((act, to, score, peer)) = self.lost_find_offer(i) {
             out.provider = "lost and found";
-            out.add(Need::Purpose, act, to, score, peer);
-        }
-        if let Some((act, to, score, peer)) = self.inquiry_offer(i) {
-            out.provider = crate::inquiry::INQUIRY;
             out.add(Need::Purpose, act, to, score, peer);
         }
         if let Some(account) = self.harbor_repair_offer(i) {

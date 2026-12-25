@@ -1,7 +1,0 @@
-key = "cart-wheelset"
-name = "cart wheelset"
-category = "equipment"
-stack = 1
-hunger = 0
-uses = 220
-functions = ["cart-wheelset"]

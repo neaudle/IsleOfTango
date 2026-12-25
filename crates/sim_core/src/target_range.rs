@@ -235,7 +235,7 @@ impl Sim {
 
     /// How good an arm this resident has, 10 to 90: what they were born
     /// with, and a point for every three throws they have ever made.
-    pub fn range_skill(&self, i: Id) -> u32 {
+    fn range_skill(&self, i: Id) -> u32 {
         let born = 10 + (draw(self.s.seed, i, 51_977) % 31) as u32;
         born + (self.throwing_log(i).throws / 3).min(50)
     }

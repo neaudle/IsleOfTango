@@ -582,12 +582,7 @@ pub(crate) fn update(
         *visible = Visibility::Inherited;
         // Bags on the bed: on loading and on the road out, this shop's; any
         // other shop's riding along behind them until they are delivered.
-        let commission = frame
-            .cart_freight
-            .as_ref()
-            .is_some_and(|c| truck.order == Some(c.order));
         let own = match truck.stage {
-            _ if commission => 0,
             Some(FreightStage::Loading | FreightStage::Outbound | FreightStage::Stalled) => {
                 truck.units
             }
@@ -671,10 +666,6 @@ pub(crate) fn update(
             && truck.units > 0
             && truck.pier != truck.market
             && feed.data.rooms[truck.market].key != "kitt-store"
-            && !frame
-                .cart_freight
-                .as_ref()
-                .is_some_and(|c| truck.order == Some(c.order))
     });
     for (children, mut transform, mut visible) in &mut carts {
         let Some((truck, i)) = trolley.and_then(|truck| Some((truck, truck.driver?))) else {
@@ -811,13 +802,6 @@ pub(crate) fn show_salt_hand_load(
 
 /// Plain words for one shop's road: who serves it, or that it still waits.
 pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &FreightRoute) -> String {
-    if let Some(cart) = frame
-        .cart_freight
-        .as_ref()
-        .filter(|c| c.workshop == route.shop)
-    {
-        return cart.status.clone();
-    }
     let depot = &d.rooms[route.depot].name;
     let Some(order) = route.order else {
         let connection = if d.rooms[route.shop].key == "kitt-store" {
@@ -905,24 +889,6 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
     let truck = frame.freight.iter().find(|t| t.driver == Some(i))?;
     let shop = &data.rooms[truck.market].name;
     let vehicle = truck.vehicle.name();
-    if let Some(cart) = frame
-        .cart_freight
-        .as_ref()
-        .filter(|c| truck.order == Some(c.order))
-    {
-        let task = match truck.stage? {
-            FreightStage::Loading => "loading the wheelset onto the utility cart",
-            FreightStage::Stalled => return None,
-            FreightStage::Outbound => "driving the wheelset to Market walk",
-            FreightStage::AtPier if truck.units > 0 => "taking the wheelset into the Workshop",
-            FreightStage::AtPier => "walking back to the utility cart",
-            FreightStage::Returning => "returning the empty utility cart to the Harbor",
-        };
-        return Some((
-            format!("{task} · order #{}", cart.order),
-            data.rooms[pose.target].name.clone(),
-        ));
-    }
     if data.rooms[truck.market].key == "kitt-store"
         && truck.stage == Some(FreightStage::AtPier)
         && truck.units > 0

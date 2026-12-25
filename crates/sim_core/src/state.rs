@@ -1404,17 +1404,10 @@ pub struct State {
     /// Floors and dishes in each home, by room.
     #[serde(default)]
     pub upkeep: BTreeMap<Id, Upkeep>,
-    /// Inspector and fitter assigned to the open Reach cart commission.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cart_assembly: Option<[Id; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) construction: Option<crate::construction::Project>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) yard_shelter_demand: Option<(Id, Minute)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) cart_batch: Option<crate::cart_assembly::CartBatch>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) cart_freight: Option<crate::cart_assembly::Commission>,
     /// The order book: one line per part a station has asked a depot for, kept
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
@@ -1495,9 +1488,6 @@ pub struct State {
     pub(super) seasonal: second_trade::SeasonalTrades,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
-    /// Missing-thing reports and the inquiries they opened (`inquiry.rs`).
-    #[serde(default, skip_serializing_if = "inquiry::Inquiries::is_empty")]
-    pub(super) inquiry: inquiry::Inquiries,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boat_assists: BTreeMap<Id, BoatAssist>,
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.

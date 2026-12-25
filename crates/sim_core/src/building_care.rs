@@ -35,10 +35,10 @@ pub(crate) fn is_care(kind: &str) -> bool {
 }
 
 impl Fixture {
-    pub fn door_drags(self) -> bool {
+    fn door_drags(self) -> bool {
         self.failed.is_none() && self.wear >= DOOR_DRAG
     }
-    pub fn roof_loose(self) -> bool {
+    fn roof_loose(self) -> bool {
         self.failed.is_none() && self.wear >= ROOF_LOOSE
     }
     pub fn broken(self) -> bool {

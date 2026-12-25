@@ -105,7 +105,7 @@ impl Sim {
         }
     }
     /// Fraction of the lunar cycle elapsed, 0.0 = new moon.
-    pub fn moon_age(&self) -> f64 {
+    fn moon_age(&self) -> f64 {
         ((self.s.clock.now as f64 + MOON_EPOCH_MIN) % SYNODIC_MIN) / SYNODIC_MIN
     }
     /// Illuminated fraction of the lunar disc, 0.0 to 1.0.

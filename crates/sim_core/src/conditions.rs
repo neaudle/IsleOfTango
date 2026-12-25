@@ -112,7 +112,7 @@ impl Sim {
     }
 
     /// Air temperature at the given elevation in metres above sea level.
-    pub fn celsius_at(&self, t: Minute, elevation_m: f64) -> f64 {
+    fn celsius_at(&self, t: Minute, elevation_m: f64) -> f64 {
         self.weather_at(t).celsius as f64 - LAPSE * elevation_m
     }
     pub fn precip_kind(&self, t: Minute, elevation_m: f64) -> Precip {
@@ -160,7 +160,7 @@ impl Sim {
     }
 
     /// Humidity and visibility at the current minute and elevation.
-    pub fn air_at(&self, elevation_m: f64) -> AirConditions {
+    fn air_at(&self, elevation_m: f64) -> AirConditions {
         let w = self.weather();
         let day = (600..1080).contains(&(self.s.clock.now % 1440));
         let base = 78 - (w.wind_kmh.min(60) as i32) / 4 - if day { 8 } else { 0 };

@@ -47,7 +47,7 @@ pub struct Branch {
 }
 
 impl Branch {
-    pub fn room_available(&self, key: &str) -> bool {
+    fn room_available(&self, key: &str) -> bool {
         key != ROOM
             || matches!(
                 self.phase,

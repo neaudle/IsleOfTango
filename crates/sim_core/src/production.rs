@@ -66,10 +66,6 @@ impl Sim {
             self.unpack_field_tool(i, work);
             return self.harvest(i, job);
         }
-        // A commissioned part owed to another workshop comes before stock work.
-        if self.make_commission_wheelset(i, work) {
-            return;
-        }
         if self.basalt_cart_ready(i, work) && self.haul(i, work) {
             return;
         }
@@ -374,11 +370,6 @@ impl Sim {
         if !self.recipe_service_ready(recipe) {
             return false;
         }
-        let output = recipe.output_item;
-        // The commission fills the workshop's cart slot through assembly.
-        if self.s.cart_assembly.is_some() && self.s.data.items[output].key == "hand-cart" {
-            return false;
-        }
         self.output_vacant(recipe) && self.recipe_has_inputs(recipe)
     }
 
@@ -390,12 +381,8 @@ impl Sim {
                 // above the reserve the counters live on.
                 self.s.resources[input.resource_id].source >= input.kg + resource.limit / 4
             } else {
-                // Cable promised to a commission is not spare.
                 self.s.resources[input.resource_id].stored
-                    >= input
-                        .kg
-                        .saturating_add(resource.daily_use)
-                        .saturating_add(self.commission_reserve(input.resource_id))
+                    >= input.kg.saturating_add(resource.daily_use)
             }
         })
     }
@@ -581,9 +568,6 @@ impl Sim {
                 .chain(smokehouse_intake.or(intake))
                 .collect(),
         );
-        if landing.is_none() {
-            self.note_first_load_use(i, recipe_id);
-        }
         craft
     }
     /// The fleet for a sea harvest is serviced at its launch point.
@@ -613,10 +597,9 @@ impl Sim {
             .enumerate()
             .find(|(_, r)| r.work == work && r.field.is_some())?;
         let stock = &self.s.resources[id];
-        let craft = self.commission_wheelset_ready(work)
-            || self.s.data.recipes.iter().any(|recipe| {
-                recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
-            });
+        let craft = self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
+        });
         // A crew with a cart can keep cutting until it has a pooled load,
         // even while road crews can still draw basalt from the store.
         let repair = self.road_work(work).is_some() && !self.has_basalt_cart(i, work, id);
@@ -917,7 +900,6 @@ impl Sim {
             return false;
         }
         let trips = kg.div_ceil(load);
-        let before = self.s.resources[j].stored;
         self.s.resources[j].gathered -= kg;
         self.s.resources[j].stored += kg;
         for _ in 0..trips {
@@ -952,18 +934,6 @@ impl Sim {
             },
             vec![],
         );
-        self.record_commission_haul(
-            i,
-            vehicle,
-            crate::cart_assembly::HaulLeg {
-                resource: j,
-                kg,
-                trips,
-                from: work,
-                to: destination,
-                before,
-            },
-        );
         true
     }
     /// Whether the sea over this offshore room is too high to put out into.
@@ -984,12 +954,11 @@ impl Sim {
     /// Whether this resident has anything to make where they work: the same
     /// read of the bench the work itself is scored on.
     pub(super) fn craft_ready(&self, who: Option<Id>, work: Id) -> bool {
-        self.commission_wheelset_ready(work)
-            || self.s.data.recipes.iter().any(|recipe| {
-                recipe.work_room == work
-                    && who.is_none_or(|i| self.may_make(i, recipe))
-                    && self.recipe_ready(recipe)
-            })
+        self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work
+                && who.is_none_or(|i| self.may_make(i, recipe))
+                && self.recipe_ready(recipe)
+        })
     }
     /// The job at this resident's own bench that cannot be worked for want of
     /// one material: the first recipe they are allowed to make there that has

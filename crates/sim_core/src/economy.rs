@@ -19,7 +19,7 @@ impl Content {
     /// on a full tide shift brings home about three units, a forge hand or
     /// clinic nurse about six, so households on the same street keep
     /// different purses.
-    pub fn wage_rate(&self, job: Id) -> u64 {
+    fn wage_rate(&self, job: Id) -> u64 {
         let key = self.rooms[job].key.as_str();
         const SKILLED: [&str; 14] = [
             "workshop",

@@ -190,7 +190,7 @@ impl Content {
     /// they stand, or the first refused room on the shortest way ignoring
     /// entry), or no link at all. This is the room half of [`Sim::access`];
     /// `route_for` is the same answer without the reason.
-    pub fn route_answer(&self, person: Id, from: Id, to: Id) -> Result<Vec<Id>, Blocked> {
+    fn route_answer(&self, person: Id, from: Id, to: Id) -> Result<Vec<Id>, Blocked> {
         let n = self.rooms.len();
         let Some(p) = self.people.get(person).filter(|_| from < n && to < n) else {
             return Err(Blocked::NoLink);

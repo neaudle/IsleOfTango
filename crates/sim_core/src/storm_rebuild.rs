@@ -89,7 +89,7 @@ impl Sim {
     }
 
     /// Driftwood the store can spare beyond what it uses each day.
-    pub fn timber_spare(&self) -> usize {
+    fn timber_spare(&self) -> usize {
         self.timber().map_or(0, |w| {
             self.s.resources[w]
                 .stored

@@ -22,7 +22,7 @@
 //! `community` together below `KEEPS_BELOW`) keeps it instead. That is the
 //! island's one real taking: the thing stays in their hands, still owned by
 //! the person who lost it, and the residents who saw them pick it up are
-//! recorded. Whether anyone ever finds out is up to the inquiry (`inquiry.rs`).
+//! recorded.
 use super::*;
 use crate::things::Handled;
 
@@ -162,10 +162,6 @@ pub struct LostFind {
     /// hand-back stands on. Zero in older saves and before anyone named them.
     #[serde(default)]
     pub named_event: u64,
-    /// Residents in the room when the finder picked it up: the people who
-    /// can later say who has it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub picked_up_seen: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,11 +179,6 @@ pub(super) struct LostAndFound {
 impl LostAndFound {
     pub(super) fn is_empty(&self) -> bool {
         self.open.is_none() && self.last.is_none() && self.quiet_until == 0 && self.thanks.is_none()
-    }
-
-    /// The find still being asked about, if any.
-    pub(super) fn open_find(&self) -> Option<&LostFind> {
-        self.open.as_ref()
     }
 }
 
@@ -437,9 +428,6 @@ impl Sim {
     fn close_lost(&mut self, end: FindEnd) {
         let now = self.s.clock.now;
         if let Some(mut f) = self.s.lost.open.take() {
-            if !matches!(end, FindEnd::Gone | FindEnd::Kept) {
-                self.lost_thing_home(f.thing);
-            }
             f.stage = FindStage::Closed(end);
             f.closed_at = now;
             self.s.lost.last = Some(f);
@@ -462,7 +450,6 @@ impl Sim {
         let now = self.s.clock.now;
         if self.s.lost.open.is_some()
             || now < self.s.lost.quiet_until
-            || self.keeps_hold(i)
             || self.s.data.people[i].machine.is_some()
             || !self.venue_ok(room)
         {
@@ -500,7 +487,6 @@ impl Sim {
             at_venue: 0,
             closed_at: 0,
             named_event: 0,
-            picked_up_seen: vec![],
         });
         let note = format!(
             "{} set their {} down on a table at the {}",
@@ -557,8 +543,7 @@ impl Sim {
             self.who(i),
             self.s.data.rooms[room].name
         );
-        let left = self.log_lost(i, None, FindMoment::LeftBehind, note, None);
-        self.note_left_behind(f.thing, i, room, left);
+        self.log_lost(i, None, FindMoment::LeftBehind, note, None);
     }
 
     /// After any action, what the resident standing here can see of the lost
@@ -610,14 +595,8 @@ impl Sim {
                     return self.close_lost(FindEnd::Recovered);
                 }
                 let saw = f.seen.contains(&i);
-                let watching: Vec<Id> = self.present[room]
-                    .iter()
-                    .copied()
-                    .filter(|&j| j != i && j != f.owner && self.can_see_table(j))
-                    .collect();
                 {
                     let open = self.s.lost.open.as_mut().unwrap();
-                    open.picked_up_seen = watching;
                     open.stage = FindStage::Found;
                     open.finder = Some(i);
                     open.found_at = now;
@@ -700,31 +679,8 @@ impl Sim {
             self.who(i),
             self.s.data.rooms[f.venue].name
         );
-        let kept = self.log_lost(i, None, FindMoment::Kept, note, None);
-        self.note_kept(f.thing, f.owner, i, f.venue, f.picked_up_seen.clone(), kept);
+        self.log_lost(i, None, FindMoment::Kept, note, None);
         self.close_lost(FindEnd::Kept);
-    }
-
-    /// A resident leaving the island takes no part in the open lost-thing
-    /// story any more: a story waiting on them ends.
-    pub(super) fn leave_lost_story(&mut self, k: Id) {
-        if self
-            .s
-            .lost
-            .open
-            .as_ref()
-            .is_some_and(|f| f.owner == k || f.finder == Some(k))
-        {
-            self.close_lost(FindEnd::Gone);
-        }
-        if self
-            .s
-            .lost
-            .thanks
-            .is_some_and(|t| t.owner == k || t.finder == k)
-        {
-            self.s.lost.thanks = None;
-        }
     }
 
     fn shelve_find(&mut self, i: Id, room: Id) {

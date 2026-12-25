@@ -193,7 +193,7 @@ pub fn resident(sim: &Sim, needle: &str) -> Option<Id> {
 /// What an islander calls a meal chosen at this minute of the day. Three
 /// meals about six hours apart is the ordinary day; the odd hours get their
 /// own names so a watcher can tell a shifted day from a usual one.
-pub fn meal_name(minute: Minute) -> &'static str {
+fn meal_name(minute: Minute) -> &'static str {
     match minute / 30 {
         8..=20 => "breakfast",
         21..=29 => "lunch",
@@ -555,7 +555,7 @@ impl Follow {
     }
 
     /// Forget the stretches and counts of days before `day`.
-    pub fn forget_before(&mut self, day: u64) {
+    fn forget_before(&mut self, day: u64) {
         self.beats.retain(|b| b.time / 1440 >= day);
         self.days = self.days.split_off(&day);
     }
@@ -1541,7 +1541,7 @@ impl Lives {
 }
 
 /// The moments the island's memory holds about one resident.
-pub fn lore(sim: &Sim, who: Id) -> String {
+fn lore(sim: &Sim, who: Id) -> String {
     use std::fmt::Write;
     let h = sim.history();
     let mut out = String::new();

@@ -19,8 +19,6 @@
 //!   their bounds.
 //! * `Claim`: a seat, boat, tool, workshop job, postcard or order that is
 //!   claimed is claimed by a live resident who agrees they hold it.
-//! * `Resume`: saving, loading and continuing gives the same world as
-//!   continuing (`Sim::audit_resume`).
 
 use super::*;
 use std::fmt;
@@ -33,7 +31,6 @@ pub enum Invariant {
     Occupancy,
     Stock,
     Claim,
-    Resume,
 }
 
 /// One broken invariant: which family, what it is about, and what was found.
@@ -134,92 +131,6 @@ impl Sim {
         let found = self.audit();
         let room = KEPT.saturating_sub(self.violations.len());
         self.violations.extend(found.into_iter().take(room));
-    }
-
-    /// Saves, loads and continues a copy for `minutes` while this world
-    /// continues too, then compares them. This world is advanced by `minutes`.
-    pub fn audit_resume(&mut self, minutes: Minute) -> Vec<Violation> {
-        let at = self.s.clock.now;
-        let fail = |detail: String| {
-            vec![Violation {
-                invariant: Resume,
-                at,
-                subject: "world".into(),
-                detail,
-            }]
-        };
-        let (state, agents) = self.snapshot();
-        let mut copy = match Sim::restore(state, agents) {
-            Ok(copy) => copy,
-            Err(e) => return fail(format!("the world's own save was rejected: {e}")),
-        };
-        copy.parallel = self.parallel;
-        copy.skip_unroutable = self.skip_unroutable;
-        let end = at + minutes;
-        self.advance(end);
-        copy.advance(end);
-        let (s, c) = (&self.s, &copy.s);
-        let mut differs = vec![];
-        let mut cmp = |name: &str, same: bool| {
-            if !same {
-                differs.push(name.to_string())
-            }
-        };
-        cmp(
-            "clock",
-            s.clock.now == c.clock.now && s.clock.queue == c.clock.queue,
-        );
-        cmp("resources", s.resources == c.resources);
-        cmp("Reach power and fuel stock", s.power == c.power);
-        cmp("road vehicles", s.road_rides == c.road_rides);
-        cmp(
-            "container inventory",
-            s.container_inventory == c.container_inventory,
-        );
-        cmp("object stock", s.stock == c.stock);
-        cmp("Reach aged servings", s.reach_aged == c.reach_aged);
-        cmp("larder lots", s.larder_lots == c.larder_lots);
-        cmp(
-            "things",
-            s.things == c.things && s.thing_next == c.thing_next,
-        );
-        cmp("upkeep", s.upkeep == c.upkeep);
-        cmp("orders", s.orders == c.orders);
-        cmp(
-            "freight vehicles",
-            s.freight_trips == c.freight_trips
-                && s.truck_wear == c.truck_wear
-                && s.road_recovery == c.road_recovery,
-        );
-        cmp(
-            "stats",
-            format!("{:?}", s.stats) == format!("{:?}", c.stats),
-        );
-        cmp(
-            "events",
-            s.events.len() == c.events.len()
-                && format!("{:?}", s.events.back()) == format!("{:?}", c.events.back()),
-        );
-        cmp(
-            "occupancy",
-            self.present == copy.present && self.reserved == copy.reserved,
-        );
-        for (i, (x, y)) in self.agents.iter().zip(&copy.agents).enumerate() {
-            if format!("{x:?}") != format!("{y:?}") {
-                differs.push(format!("resident {i}"));
-                if differs.len() > 12 {
-                    break;
-                }
-            }
-        }
-        if differs.is_empty() {
-            vec![]
-        } else {
-            fail(format!(
-                "after {minutes} minutes a restored copy differs in: {}",
-                differs.join(", ")
-            ))
-        }
     }
 
     fn audit_shape(&self, a: &mut Audit) -> bool {

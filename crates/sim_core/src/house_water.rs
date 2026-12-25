@@ -46,7 +46,7 @@ impl Sim {
 
     /// The water washing a home's waiting dishes needs, beyond what its
     /// butt holds now. Zero when nothing waits or the butt has enough.
-    pub fn water_short(&self, home: Id) -> i32 {
+    fn water_short(&self, home: Id) -> i32 {
         let up = self.upkeep(home);
         if up.dishes < 3 {
             return 0;

@@ -698,7 +698,6 @@ impl Sim {
             self.notice_rider_accident(i, slot);
         }
         self.lost_found_here(i);
-        self.inquiry_here(i);
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)
         }
@@ -798,7 +797,7 @@ impl Sim {
     /// How this resident takes their midday meal, a habit of the person: most
     /// wrap a portion at the counter, some always buy where they are, and some
     /// carry only a snack, a wrapped portion on every other day.
-    pub fn lunch_habit(&self, i: Id) -> LunchHabit {
+    fn lunch_habit(&self, i: Id) -> LunchHabit {
         match draw(self.s.seed, i, 8830) % 100 {
             0..55 => LunchHabit::Packs,
             55..85 => LunchHabit::Buys,
@@ -1230,7 +1229,6 @@ impl Sim {
         if self.arrive_for_laundry(i, &plan)
             || self.start_construction_shift(i, &plan)
             || self.arrive_for_wash_water(i, &plan)
-            || self.start_cart_step(i, &plan)
             || self.resume_refit(i, &plan)
             || self.arrive_for_checkout(i, &plan)
             || self.start_workshop_step(i, &plan)

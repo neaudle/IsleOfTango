@@ -352,8 +352,6 @@ impl Sim {
             self.refuse_tourists(arrival, reason);
             return;
         }
-        // Anyone a hearing ordered away and waiting at the harbour can board.
-        self.note_boat_in();
         let party = arrival.party.min(self.free_inn_beds());
         let leave_at = (now / 1440 + arrival.nights) * 1440
             + 10 * 60

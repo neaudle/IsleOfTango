@@ -195,7 +195,7 @@ impl Pot {
     }
 
     /// The step still to come, and when it is due.
-    pub fn next_step(&self, d: &Content) -> Option<(usize, Minute)> {
+    fn next_step(&self, d: &Content) -> Option<(usize, Minute)> {
         let step = self.marks.len();
         (step < STEPS.len() && self.done.is_none() && self.fire(d).is_some())
             .then(|| (step, self.on + STEPS[step]))
