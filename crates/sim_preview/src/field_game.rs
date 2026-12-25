@@ -24,26 +24,33 @@ fn direction(side: usize) -> f32 {
     if side == 0 { 1. } else { -1. }
 }
 
-fn formation(slot: usize, attack: usize, end: bool) -> Vec3 {
-    let dir = direction(attack);
-    let (x, z) = match (slot % 2 == attack, slot < 2) {
-        (true, true) => (-3., -3.5),
-        (true, false) => (if end { 9. } else { 4. }, 4.),
-        (false, true) => (12., if end { 1. } else { -1. }),
-        (false, false) => (if end { 6. } else { 2. }, -1.5),
+// Each team switches wings on its second attack.
+fn on_pitch(possession: u8, x: f32, z: f32) -> Vec3 {
+    let dir = direction(usize::from(possession % 2));
+    Vec3::new(dir * x, 0., dir * direction(usize::from(possession / 2)) * z)
+}
+
+fn formation(possession: u8, slot: usize) -> Vec3 {
+    let (x, z) = match slot ^ usize::from(possession % 2) {
+        0 => (-3., -3.5),
+        1 => (12.5, -1.),
+        2 => (3., 5.),
+        _ => (2., -2.5),
     };
-    Vec3::new(dir * x, 0., dir * z)
+    on_pitch(possession, x, z)
 }
 
-// Leave time to plant a foot before the ball leaves.
-const CONTACT: f32 = 0.2;
+const PASS: f32 = 0.2;
+const STRIKE: f32 = 0.55;
+const RESTART: f32 = 0.2;
+const STRIKER_RESTART: f32 = 0.37;
 
-fn travel(u: f32) -> f32 {
-    ((u - CONTACT) / (1. - CONTACT)).max(0.)
+fn interval(u: f32, start: f32, end: f32) -> f32 {
+    ((u - start) / (end - start)).clamp(0., 1.)
 }
 
-fn kickoff(side: usize) -> Vec3 {
-    formation(side, side, false) + direction(side) * Vec3::new(0.85, 0., 0.5)
+fn kickoff(possession: u8) -> Vec3 {
+    on_pitch(possession, -2.15, -3.)
 }
 
 fn practice_point(slot: usize, u: f32) -> Vec3 {
@@ -52,22 +59,31 @@ fn practice_point(slot: usize, u: f32) -> Vec3 {
 }
 
 fn ball(game: FieldGame, u: f32) -> Vec3 {
-    let side = game.attack();
-    let dir = direction(side);
-    let receive = formation(side + 2, side, true) + dir * Vec3::new(0.65, 0., -0.75);
-    let shot = |goal| dir * if goal {
-        Vec3::new(HALF_LENGTH + 1., 0., -2.)
-    } else {
-        formation(1, 0, true) + Vec3::new(-0.8, 0., 0.5)
+    let p = game.possession;
+    let receive = on_pitch(p, 7.5, 3.6);
+    let target = |goal| {
+        if goal {
+            on_pitch(p, HALF_LENGTH + 0.8, -2.)
+        } else {
+            on_pitch(p, 11.8, -1.2)
+        }
     };
-    let t = travel(u);
     match game.phase {
-        FieldPhase::Gathering => kickoff(side),
+        FieldPhase::Gathering => kickoff(p),
         FieldPhase::Practice => practice_point(0, u) + Vec3::X * 1.25,
-        FieldPhase::Pass => kickoff(side).lerp(receive, t),
-        FieldPhase::Shot { goal } => receive.lerp(shot(goal), t) + Vec3::Y * (2.8 * t * (1. - t)),
-        FieldPhase::Restart { goal } => shot(goal).lerp(kickoff(1 - side), u),
-        FieldPhase::Finished { goal } => shot(goal),
+        FieldPhase::Pass => {
+            let t = interval(u, PASS, 1.);
+            let loft = if p < 2 { 0.3 } else { 2.4 };
+            kickoff(p).lerp(receive, t) + Vec3::Y * (4. * loft * t * (1. - t))
+        }
+        FieldPhase::Shot { goal } => {
+            let touch = receive.lerp(on_pitch(p, 9.65, 2.25), interval(u, 0., 0.4));
+            let t = interval(u, STRIKE, 1.);
+            let bend = if goal { on_pitch(p, 0., -4.) } else { Vec3::ZERO };
+            touch.lerp(target(goal), t) + (bend + Vec3::Y * 3.2) * (t * (1. - t))
+        }
+        FieldPhase::Restart { goal } => target(goal).lerp(kickoff(p + 1), interval(u, RESTART, 0.84)),
+        FieldPhase::Finished { goal } => target(goal),
         _ => Vec3::ZERO,
     }
 }
@@ -82,28 +98,79 @@ pub fn player(frame: &crate::bridge::Frame, who: Id) -> Option<(FieldGame, usize
 
 pub fn kick(feed: &Feed, who: Id) -> Option<f32> {
     let (game, slot) = player(&feed.view, who)?;
-    match game.phase {
-        FieldPhase::Pass if slot == game.attack() => {}
-        FieldPhase::Shot { .. } if slot == game.attack() + 2 => {}
+    let contact = match game.phase {
+        FieldPhase::Pass if slot == game.attack() => PASS,
+        FieldPhase::Shot { .. } if slot == game.attack() + 2 => STRIKE,
         _ => return None,
+    };
+    let t = (progress(feed, game) - contact) / 0.15;
+    (t.abs() < 1.).then(|| (t * std::f32::consts::FRAC_PI_2).cos() * (-1.6 * t - 0.85))
+}
+
+pub fn arms(feed: &Feed, who: Id) -> Option<f32> {
+    let (game, slot) = player(&feed.view, who)?;
+    let u = progress(feed, game);
+    match game.phase {
+        FieldPhase::Shot { .. } if slot == 1 - game.attack() => {
+            Some(-1.4 * interval(u, STRIKE, 0.85))
+        }
+        FieldPhase::Restart { goal } => {
+            let hero = if goal { game.attack() + 2 } else { 1 - game.attack() };
+            if slot != hero {
+                return None;
+            }
+            let end = if goal { STRIKER_RESTART } else { RESTART };
+            let start = if goal { 0. } else { -1.4 };
+            let t = u / end;
+            (t < 1.).then(|| start * (1. - t) - 2.3 * (t * std::f32::consts::PI).sin())
+        }
+        FieldPhase::Finished { .. } => {
+            let cheering = game.winner().is_none_or(|winner| winner == slot % 2);
+            Some(if cheering { -2.25 + 0.32 * (u * 30.).sin() } else { -0.15 })
+        }
+        _ => None,
     }
-    let t = progress(feed, game) / CONTACT;
-    (t < 2.).then(|| {
-        let swing = (t * std::f32::consts::FRAC_PI_2).sin();
-        swing * (1.6 * (1. - t) - 0.85)
-    })
 }
 
 fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
-    let side = game.attack();
-    let start = formation(slot, side, false);
-    let end = formation(slot, side, true);
+    let p = game.possession;
+    let start = formation(p, slot);
+    let at = |x, z| on_pitch(p, x, z);
+    // Swap the sides into passer, keeper, striker, marker order.
+    let role = slot ^ game.attack();
+    let receive = match role {
+        0 => at(0., -4.),
+        1 => at(12.5, 1.5),
+        2 => at(7., 4.5),
+        _ => at(6., 1.5),
+    };
+    let finish = |goal| match role {
+        0 => at(3., -4.),
+        1 => at(12.7, if goal { 0.6 } else { -1.2 }),
+        2 => at(9., 3.),
+        _ => at(8.1, 0.9),
+    };
+    let run = |from: Vec3, to, begin, end| {
+        (from.lerp(to, interval(u, begin, end)), (begin..end).contains(&u))
+    };
     match game.phase {
         FieldPhase::Practice => (practice_point(slot, u), true),
-        FieldPhase::Pass if slot == side => (start, false),
-        FieldPhase::Pass => (start.lerp(end, u), true),
-        FieldPhase::Shot { .. } | FieldPhase::Finished { .. } => (end, false),
-        FieldPhase::Restart { .. } => (end.lerp(formation(slot, 1 - side, false), u), true),
+        FieldPhase::Pass => match role {
+            0 => run(start, receive, 0.4, 1.),
+            2 => run(start, receive, 0., 0.82),
+            _ => run(start, receive, 0., 1.),
+        },
+        FieldPhase::Shot { goal } => match role {
+            1 => run(receive, finish(goal), STRIKE + 0.06, 1.),
+            2 => run(receive, finish(goal), 0., 0.4),
+            _ => run(receive, finish(goal), 0., 0.8),
+        },
+        FieldPhase::Restart { goal } => {
+            // Let the marker clear the striker's path before they change ends.
+            let begin = if role == 2 { STRIKER_RESTART } else { RESTART };
+            run(finish(goal), formation(p + 1, slot), begin, 1.)
+        }
+        FieldPhase::Finished { goal } => (finish(goal), false),
         _ => (start, false),
     }
 }
@@ -112,11 +179,15 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
     let (game, slot) = player(&feed.view, who)?;
     let u = progress(feed, game);
     let (point, walking) = position(game, slot, u);
-    let look = if walking {
-        position(game, slot, (u + 0.01).min(1.)).0 - point
-    } else {
-        ball(game, u) - point
+    let facing = match (game.phase, slot ^ game.attack()) {
+        (FieldPhase::Pass | FieldPhase::Shot { .. }, 1) => 1.,
+        (FieldPhase::Pass, 2) => interval(u, 0.6, 0.82),
+        _ if walking => 0.,
+        _ => 1.,
     };
+    let toward_ball = (ball(game, u) - point).with_y(0.).normalize_or_zero();
+    let stride = position(game, slot, (u + 0.01).min(1.)).0 - point;
+    let look = stride.normalize_or_zero().lerp(toward_ball, facing);
     let at = pitch(&feed.data, game.room) + point;
     Some((at, f64::from(look.z.atan2(look.x)), walking))
 }
@@ -314,6 +385,29 @@ fn football_from_first_arrival_to_final_shot() {
             assert!(ball(last, 1.).distance(ball(game, 0.)) < 0.001);
             for slot in 0..4 {
                 assert!(position(last, slot, 1.).0.distance(position(game, slot, 0.).0) < 0.001);
+            }
+        }
+        if game.match_clock().is_some() && game.phase_start == minute {
+            let frames = (game.deadline - minute) * 60;
+            for frame in 0..=frames {
+                let u = frame as f32 / frames as f32;
+                let points = [0, 1, 2, 3].map(|slot| position(game, slot, u).0);
+                for (i, point) in points.iter().enumerate() {
+                    for other in &points[..i] {
+                        assert!(point.distance(*other) > 2., "{game:?} at {u}");
+                    }
+                }
+            }
+            let side = game.attack();
+            let contact = |slot, u| ball(game, u).distance(position(game, slot, u).0) < 1.1;
+            match game.phase {
+                FieldPhase::Pass => assert!(contact(side + 2, 1.)),
+                FieldPhase::Shot { goal } => {
+                    assert!(contact(side + 2, STRIKE));
+                    assert_eq!(ball(game, 1.).x.abs() > HALF_LENGTH, goal);
+                    assert_eq!(contact(1 - side, 1.), !goal);
+                }
+                _ => {}
             }
         }
         previous = Some(game);

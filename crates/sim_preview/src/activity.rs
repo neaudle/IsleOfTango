@@ -914,17 +914,8 @@ pub fn swing(
             && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)
         {
             angle
-        } else if let Some((game, slot)) = crate::field_game::player(&feed.view, *i)
-            && matches!(
-                game.phase,
-                sim_core::field_game::FieldPhase::Finished { .. }
-            )
-        {
-            if game.winner().is_none_or(|winner| winner == slot % 2) {
-                -2.25 + 0.32 * (now * 2.5).sin()
-            } else {
-                -0.15
-            }
+        } else if let Some(angle) = crate::field_game::arms(&feed, *i) {
+            angle
         } else if let Some(slot) = crate::table_game::seated(&feed, *i) {
             let game = feed.view.table_game.unwrap();
             let remaining = game.deadline as f64 - feed.view.visual_time();
