@@ -852,11 +852,7 @@ self.say(
                         "You'd do better to {task} first thing, not leave it.",
                         "That's not how I'd {task}, {you}.",
                         "You take too long to {task}. There's a quicker way.",
-                        if self.sky().is_some() {
-                            "I'd not {task} in this weather, myself."
-                        } else {
-                            "You make hard work of having to {task}, {you}."
-                        },
+                        "You make hard work of having to {task}, {you}.",
                     ],
                 ),
 self.say(

@@ -294,7 +294,6 @@ impl Sim {
             stove_hand: None,
             stove_wait: None,
             service_line: transport::Line::new(&s.data),
-            surge_site: surge::SurgeSite::new(&s.data),
             field_venue: field_game::venue(&s.data),
             range_venue: s.data.rooms.iter().position(|r| {
                 r.key == target_range::VENUE && r.outdoor && !r.private && r.rule() == Entry::Public

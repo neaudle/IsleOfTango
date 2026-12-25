@@ -211,7 +211,6 @@ impl Sim {
             }
             if stops.iter().any(|&(_, h, _, _, _)| h == home)
                 || self.access(i, depot, door, Some(Wait)).is_err()
-                || self.flood_blocks_entry(door, now)
             {
                 continue;
             }
@@ -350,7 +349,6 @@ impl Sim {
         let order = self.s.orders[k];
         let parcel = order.parcel.unwrap();
         let here = self.get(i).room;
-        let now = self.s.clock.now;
         if here == order.depot
             && self
                 .thing(order.reserved.unwrap())
@@ -380,11 +378,6 @@ impl Sim {
             return;
         }
         if !parcel.returning {
-            if self.flood_blocks_entry(here, now) {
-                self.turn_parcels_back(i);
-                self.parcel_pause(i, RETRY);
-                return;
-            }
             if self.get(i).act == Travel {
                 self.parcel_pause(i, AT_DOOR);
                 return;
@@ -489,8 +482,7 @@ impl Sim {
         else {
             return;
         };
-        if self.flood_blocks_entry(parcel.door, self.s.clock.now)
-            || self.container_room_for(larder, Some(order.part)) < order.batch
+        if self.container_room_for(larder, Some(order.part)) < order.batch
             || !self.transfer_thing(serial, Place::Room(parcel.door), Place::Stored(larder), i)
         {
             return;

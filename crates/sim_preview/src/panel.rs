@@ -1226,12 +1226,7 @@ pub fn shortcut_help() -> String {
 
 /// Activity labels for residents whose destination or current work tells the story.
 pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
-    if let Some(activity) = feed
-        .view
-        .reach_power
-        .repair_activity(i)
-        .or_else(|| feed.view.reach_power.kitchen_activity(i))
-    {
+    if let Some(activity) = feed.view.reach_power.repair_activity(i) {
         Some(activity)
     } else if let Some((sailing, _)) = feed.fleet.passenger(i) {
         Some(sailing.phase())

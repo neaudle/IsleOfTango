@@ -1384,37 +1384,8 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (ground_walker(feed, world(point)), Some(heading), walking);
     }
-    if let Some(pose) = freight::roadside_pose(feed, i).or_else(|| props::salvage_pose(feed, i)) {
+    if let Some(pose) = freight::roadside_pose(feed, i) {
         return pose;
-    }
-    if let Some((pilot, ferry)) = f.bay_gangway_survey
-        && pilot == i
-        && let Some(pier) = feed.fleet.piers.room(ferry)
-    {
-        let runway = world(d.anchor(a.room));
-        let center = pier.head() + Vec3::new(0., 7., 3.);
-        let t = progress(f, a) as f32;
-        let (at, direction) = if (0.3..=0.7).contains(&t) {
-            let angle = (t - 0.3) / 0.4 * std::f32::consts::TAU;
-            let offset = Vec3::new(-angle.cos(), 0., angle.sin()) * 12.;
-            (center + offset, Vec3::new(angle.sin(), 0., angle.cos()))
-        } else {
-            let turn = center - Vec3::X * 12.;
-            let (from, to, u) = if t < 0.3 {
-                (runway, turn, t / 0.3)
-            } else {
-                (turn, runway, (t - 0.7) / 0.3)
-            };
-            let cruise = Vec3::Y * (160. * (std::f32::consts::PI * u).sin());
-            (from.lerp(to, u) + cruise, to - from)
-        };
-        return (at, Some(f64::from(direction.z.atan2(direction.x))), false);
-    }
-    if f.bay_gangway_worker == Some(i)
-        && a.act == Act::Wait
-        && let Some(pier) = feed.fleet.piers.room(a.room)
-    {
-        return (pier.head() + Vec3::new(1.9, 0., 0.8), Some(0.), false);
     }
     if let Some(kind) = a.exercise {
         use sim_core::exercise::Exercise;
@@ -1780,19 +1751,10 @@ fn animate(
         let i = *i;
         let a = &feed.view.poses[i];
         let (p, heading, walking) = poses[i];
-        let surveying = feed
-            .view
-            .bay_gangway_survey
-            .is_some_and(|(pilot, _)| pilot == i);
-        let salvaging = feed
-            .view
-            .bay_gangway_lift
-            .is_some_and(|(worker, _)| worker == i);
         *vis = if !d.people[i].is_active()
             || freight::riding(&feed, i)
             || services::riding(&feed, i)
-            || !surveying
-                && !a.springs_soak
+            || !a.springs_soak
                 && p.y > 3.9
                 && !v.show_upper
                 && !landmark::tending_lamp(d, a, i)
@@ -1859,7 +1821,6 @@ fn animate(
                 (0.3 * bend, -0.22 * bend)
             }
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
-            _ if salvaging => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             Act::Sleep if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
             Act::Personal if p_.born_at.is_some() => (0.22 + 0.18 * (now * 2.).sin(), 0.),
@@ -1888,7 +1849,7 @@ fn animate(
             0.
         } else if stitching {
             interior::FLOOR
-        } else if ferry || salvaging || cast_machine || dragon.is_some() {
+        } else if ferry || cast_machine || dragon.is_some() {
             0.
         } else {
             0.19
@@ -1904,11 +1865,6 @@ fn animate(
             lift += (0.95 - hip * tr.scale.y - lift) * seated;
         }
         tr.translation = p + Vec3::Y * lift;
-        let bank = if surveying && (0.3..=0.7).contains(&progress(&feed.view, a)) {
-            -0.3
-        } else {
-            0.
-        };
         let yaw = dragon.map_or(yaw, |mut rig| {
             rig.pose(
                 &mut dragon_players,
@@ -1920,7 +1876,7 @@ fn animate(
         });
         let yaw = yaw + washing.map_or(0., |row| row.turn.to_radians());
         tr.rotation =
-            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(bank);
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
     }
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];

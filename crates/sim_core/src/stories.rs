@@ -852,7 +852,13 @@ impl Stories {
                 if more == 1 {
                     s.push_str(" One more found room under a neighbour's roof.");
                 } else {
-                    write!(s, " {more} more found room under a neighbour's roof.").unwrap();
+                    let many = match more {
+                        2..=5 => "A few",
+                        6..=11 => "Several",
+                        12..=23 => "A dozen or",
+                        _ => "Dozens",
+                    };
+                    write!(s, " {many} more found room under a neighbour's roof.").unwrap();
                 }
             }
             last = Some(b);
@@ -947,19 +953,19 @@ impl Stories {
                     };
                     let (rank, verdict) = if kept && !on_its_own {
                         (4, format!(
-                            "Three days of practice alone wouldn't have convinced {who} to switch. Trust in {source} tipped the balance."
+                            "{who} gave it three goes and never quite took to it. But {who} trusts {source}, and that tipped the balance: {} is put away, and it is {new} now.", old.name
                         ))
                     } else if !kept && on_its_own {
                         (5, format!(
-                            "{who} liked {new} enough to keep it up. The trouble was that {who} no longer trusted {source}."
+                            "{who} liked {new} well enough to keep it up. But {who} had stopped trusting {source} by then, and went back to {} rather than owe them the idea.", old.name
                         ))
                     } else if kept && *lift < 0 {
                         (3, format!(
-                            "The third try dampened {who}'s spirits, but {who} stuck with it."
+                            "The third go went badly and sent {who} home low. {who} is keeping at it all the same."
                         ))
                     } else if !kept && *lift > 0 {
                         (2, format!(
-                            "The third try lifted {who}'s spirits, but {who} still preferred {}.", old.name
+                            "The third go went well and sent {who} home happy. Even so, {} won.", old.name
                         ))
                     } else {
                         // A straightforward verdict is still in the resident's diary.
@@ -970,7 +976,7 @@ impl Stories {
                         "After hours",
                         rank,
                         headline,
-                        format!("{source} got {who} to try {new}. {verdict}"),
+                        format!("{source} kept telling {who} to try {new}. {verdict}"),
                     )
                 }
                 // A favor and its repayment belong to a single story.
@@ -1023,7 +1029,10 @@ impl Stories {
                     let when = match delay {
                         0 => "that same day".to_string(),
                         1 => "the next day".to_string(),
-                        n => format!("after {n} days"),
+                        2 => "two days later".to_string(),
+                        3 => "three days later".to_string(),
+                        4..=6 => "some days later".to_string(),
+                        _ => "more than a week later".to_string(),
                     };
                     write!(story, " {giver}").unwrap();
                     if missed {
@@ -1036,15 +1045,15 @@ impl Stories {
                         write!(story, " {giver} said, “{}”", line.text).unwrap();
                     }
                     if a.relief > 0 {
-                        write!(story, " It was a weight off {taker}'s mind.").unwrap();
+                        write!(story, " {taker} had been worn thin and was glad of the hand.").unwrap();
                     }
                     let both = trust_delta.iter().all(|&v| v > 0);
                     if let Some((warmer, cooler)) = split {
-                        write!(story, " {warmer} came away trusting {cooler} more, but {cooler} trusted {warmer} less.").unwrap();
+                        write!(story, " {warmer} thinks the better of {cooler} for it. {cooler} has not come round so easily.").unwrap();
                     } else if both {
-                        story.push_str(" This time each came away trusting the other more.");
+                        story.push_str(" Whatever was said before, the two are easier with each other now.");
                     } else if trust_delta.iter().all(|&v| v < 0) {
-                        story.push_str(" Even so, each came away trusting the other less.");
+                        story.push_str(" It did not help: the two like each other less than before.");
                     }
                     let headline = if argument.is_none() {
                         format!("{giver} and {taker} settled up with mixed feelings")
@@ -1177,16 +1186,43 @@ impl Stories {
                         ),
                     )
                 }
-                Payload::Care { item, ill } => (
-                    "A meal at the door",
-                    6,
-                    format!("{who} left a meal at {}'s door", name(*ill)),
-                    format!(
-                        "With {} staying in, {who} left {} at their door.",
-                        name(*ill),
-                        d.items[*item].name,
-                    ),
-                ),
+                Payload::Care { item, ill } => {
+                    let sick = name(*ill);
+                    let dish = format!("a helping of {}", d.items[*item].name.to_lowercase());
+                    // The cold this answers, when it was seen, says who it
+                    // came from: sometimes the very neighbour at the door.
+                    let from = match first.payload {
+                        Payload::Illness { from, .. } => from,
+                        _ => None,
+                    };
+                    let guilty = from == Some(e.actor);
+                    let mut story = match from {
+                        Some(_) if guilty => format!(
+                            "{sick} woke with a cold, and it was {who} who had given it to them."
+                        ),
+                        Some(f) => format!("{sick} woke with the cold {} had been carrying.", name(f)),
+                        None => format!("{sick} woke with a cold and stayed in."),
+                    };
+                    let housemate = d.people[*ill].home == d.people[e.actor].home;
+                    let whose = if housemate { "outside their room" } else { "on the step" };
+                    if guilty {
+                        write!(story, " {who} left {dish} {whose} to make up for it.").unwrap();
+                    } else if housemate {
+                        write!(story, " {who}, who shares the house, left {dish} {whose} so {sick} need not get up to cook.").unwrap();
+                    } else {
+                        write!(story, " {who} came by with {dish} and left it {whose}, so {sick} need not go out for supper.").unwrap();
+                    }
+                    (
+                        "A meal at the door",
+                        6 + u64::from(guilty),
+                        if guilty {
+                            format!("{who} gave {sick} a cold, and then supper")
+                        } else {
+                            format!("{who} left a meal at {sick}'s door")
+                        },
+                        story,
+                    )
+                }
                 Payload::Season { kind } => (
                     "The island's weather",
                     4,
@@ -1261,9 +1297,9 @@ impl Stories {
                     )
                 }
                 Payload::Stranded {
-                    wind_kmh,
                     trust,
                     heeded,
+                    ..
                 } => (
                     "Stranded together",
                     3,
@@ -1271,16 +1307,33 @@ impl Stories {
                         "The wind turned {who} and {} back at the quay",
                         name(e.peer.unwrap())
                     ),
-                    format!(
-                        "{who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. They walked back up from the water {} better friends for it.",
-                        name(e.peer.unwrap()),
-                        match heeded {
-                            0 => "neither having heard a warning",
-                            1 => "one of them having had the warning",
-                            _ => "both having had the warning",
-                        },
-                        if *trust >= 3 { "a good deal" } else { "a little" }
-                    ),
+                    {
+                        let other = name(e.peer.unwrap());
+                        let mut story = format!(
+                            "{who} and {other} came down to {at} to cross and found the wind too strong for any boat. {}",
+                            match heeded {
+                                0 => "Nobody had warned either of them.",
+                                1 => "One of them had heard the warning and come down anyway.",
+                                _ => "Both had heard the warning and come down anyway.",
+                            }
+                        );
+                        for l in &e.said {
+                            write!(
+                                story,
+                                " {} said, “{}”",
+                                name(l.who),
+                                l.text
+                            )
+                            .unwrap();
+                        }
+                        write!(
+                            story,
+                            " They walked back up from the water together, {} better friends for it.",
+                            if *trust >= 3 { "a good deal" } else { "a little" }
+                        )
+                        .unwrap();
+                        story
+                    },
                 ),
                 _ => continue,
             };

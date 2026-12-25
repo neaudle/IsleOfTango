@@ -683,16 +683,15 @@ impl Sim {
             .collect()
     }
 
-    fn freight_leg_open(&self, i: Id, from: Id, to: Id) -> bool {
+    fn freight_leg_open(&self, i: Id, to: Id) -> bool {
         self.road_open()
             && self.s.data.can_enter(i, to)
-            && !self.apron_leg_closed(i, from, to)
             && self.present[to].len() + self.reserved[to] < self.s.data.rooms[to].capacity
     }
 
     /// Whether this resident can drive from the depot to the shop's stop now.
     fn freight_road_open(&self, i: Id, run: &Run, stop: Id) -> bool {
-        self.freight_leg_open(i, run.depot, stop)
+        self.freight_leg_open(i, stop)
             && self
                 .s
                 .data
@@ -1122,12 +1121,10 @@ impl Sim {
 
     /// A resident standing in one of these rooms who can drop what they are
     /// doing to help at the stalled truck.
-    fn roadside_helper(&self, i: Id, r: &RoadRecovery, rooms: &[Id]) -> Option<Id> {
+    fn roadside_helper(&self, i: Id, rooms: &[Id]) -> Option<Id> {
         rooms.iter().find_map(|&here| {
             self.present[here].iter().copied().find(|&j| {
-                j != i
-                    && self.available_roadside_helper(j)
-                    && !self.apron_leg_closed(j, r.depot, r.stop)
+                j != i && self.available_roadside_helper(j)
             })
         })
     }
@@ -1202,7 +1199,7 @@ impl Sim {
                     payload,
                     vec![r.event],
                 );
-            } else if self.freight_leg_open(i, r.depot, r.stop) {
+            } else if self.freight_leg_open(i, r.stop) {
                 self.log(
                     i,
                     "freight",
@@ -1241,7 +1238,7 @@ impl Sim {
             .ceil()
             .max(1.) as Minute;
             let cart_helper = self
-                .roadside_helper(i, &r, &[r.depot])
+                .roadside_helper(i, &[r.depot])
                 .filter(|_| cart_ready)
                 .filter(|_| spoils.is_some_and(|t| now + drive + LOADING_MINUTES < t));
             if let Some(helper) = cart_helper {
@@ -1265,7 +1262,7 @@ impl Sim {
                     payload,
                     vec![r.event],
                 );
-            } else if let Some(helper) = self.roadside_helper(i, &r, &[r.depot, r.stop]) {
+            } else if let Some(helper) = self.roadside_helper(i, &[r.depot, r.stop]) {
                 let a = self.get(helper);
                 let (here, end) = (a.room, a.end);
                 let fraction = if here == r.depot {
@@ -1322,7 +1319,7 @@ impl Sim {
         let k = trip.order;
         let line = self.s.orders[k];
         let carried = self.get(i).order;
-        if carried.is_none() || !self.freight_leg_open(helper, r.depot, r.stop) {
+        if carried.is_none() || !self.freight_leg_open(helper, r.stop) {
             // The road ahead filled on the minute: both wait by the vehicles.
             self.start(helper, Wait, r.depot, RETRY_MINUTES);
             self.s.road_recovery = Some(r);
@@ -1578,7 +1575,7 @@ impl Sim {
                     // Unloading filled the order. The driver can walk back to
                     // the vehicle and drive it home without taking another one.
                     self.freight_plan(i, Act::Wait, stop);
-                } else if self.freight_leg_open(i, here, order.depot) {
+                } else if self.freight_leg_open(i, order.depot) {
                     self.trip_mut(i).stage = FreightStage::Returning;
                     self.freight_plan(i, Act::Wait, order.depot);
                     if self.get(i).act != Travel || self.get(i).target != order.depot {

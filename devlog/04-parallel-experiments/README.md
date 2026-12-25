@@ -1,5 +1,7 @@
 # Devlog | December 24: One Astra, two Astras, and a classroom
 
+[← 3 — Guidelamp](../03-guidelamp/README.md) · [Devlog index](../../README.md#devlog) · [5 — The Great Cleanup →](../05-the-great-cleanup/README.md)
+
 ## Devlog 4 — five experiments and a human playtest
 
 **The extremely scientific conclusion: big AI betterer.**
@@ -181,3 +183,7 @@ The privately retained historical test evidence preserves the exact benchmark re
 - Six Lunas: `f582dea9d752fc9a1da2513c4859fc072ae16dce`
 - Classroom: `82a07b12a5b5184ae89b74c80d9665710168fde4`
 - Three Terras: `1abe4192882c2201804cc2432ab41ee2f93b6f7d`
+
+---
+
+[← 3 — Guidelamp](../03-guidelamp/README.md) · [Devlog index](../../README.md#devlog) · [5 — The Great Cleanup →](../05-the-great-cleanup/README.md)

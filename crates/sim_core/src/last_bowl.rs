@@ -111,6 +111,10 @@ pub(crate) fn days_ago(now: Minute, at: Minute) -> String {
     match now / 1440 - at / 1440 {
         0 => "earlier today".into(),
         1 => "yesterday".into(),
+        n @ 2..=10 => format!(
+            "{} days ago",
+            ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n as usize - 2]
+        ),
         n => format!("{n} days ago"),
     }
 }
@@ -474,7 +478,7 @@ impl Sim {
             match now / 1440 - at / 1440 {
                 0 => "earlier today".into(),
                 1 => "yesterday".into(),
-                n => format!("{n} days ago"),
+                n => days_ago(now, now - n * 1440),
             }
         });
         let offer = match reason {
