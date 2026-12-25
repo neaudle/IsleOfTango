@@ -266,9 +266,13 @@ pub struct FishingView {
 /// a thousand).
 pub(crate) const DROWSY: i32 = 700;
 
-/// The mood (0 to 100) from which good company or a good meal shows in the
-/// eyes.
-pub(crate) const PLEASED: i32 = 60;
+/// Emotion changes immediately, while mood absorbs it over several actions.
+/// Keep the longer trend from drowning out a setback in an otherwise good day.
+fn spirits(mood: i32, emotion: i32) -> f32 {
+    let background = (mood as f32 / 24.).clamp(-1., 1.);
+    let reaction = (emotion as f32 / 8.).clamp(-1., 1.);
+    reaction + background * (1. - reaction.abs())
+}
 
 pub struct Pose {
     pub angling: Option<sim_core::angling::Angling>,
@@ -307,6 +311,8 @@ pub struct Pose {
     pub act: Act,
     /// Worn out enough for it to show in the face.
     pub drowsy: bool,
+    /// Current feeling from downcast (-1) to elated (+1).
+    pub spirits: f32,
     /// In good spirits over a talk or a meal: the eyes smile now and then.
     pub pleased: bool,
     pub partner: Option<Id>,
@@ -1061,6 +1067,7 @@ impl Frame {
                         })
                 });
                 let road_patch = s.road_patch_view(p.id);
+                let spirits = spirits(a.mood, a.emotion);
                 Pose {
                     icon_charge_caption: if p.machine.is_some()
                         && sim_core::icon_power::feeder(&d.rooms[p.home].key).is_some()
@@ -1152,7 +1159,8 @@ impl Frame {
                     decided: a.decided,
                     act: a.act,
                     drowsy: a.fatigue >= DROWSY,
-                    pleased: a.mood >= PLEASED && matches!(a.act, Act::Talk | Act::Eat),
+                    spirits,
+                    pleased: spirits >= 0.5 && a.emotion >= 0 && matches!(a.act, Act::Talk | Act::Eat),
                     partner: a.partner,
                     family_care: s.family_care(p.id),
                     visit_peer: a
@@ -2592,6 +2600,17 @@ impl Feed {
 #[cfg(test)]
 mod playback_tests {
     use super::*;
+
+    #[test]
+    fn feelings_can_turn_around_before_mood_catches_up() {
+        assert_eq!(spirits(0, 0), 0.);
+        assert!(spirits(0, 4) >= 0.5);
+        assert!(spirits(12, -7) < 0.);
+        assert!(spirits(-12, 7) > 0.);
+        assert!(spirits(12, 0) > spirits(3, 0));
+        assert_eq!(spirits(100, -1000), -1.);
+        assert_eq!(spirits(-100, 1000), 1.);
+    }
 
     fn wait_for(feed: &Feed, ready: impl Fn(&Frame) -> bool) -> Arc<Frame> {
         let start = Instant::now();

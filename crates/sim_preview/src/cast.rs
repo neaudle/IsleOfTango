@@ -6,6 +6,7 @@
 //! and tail. Flexible tails replace the corresponding rigid primitives and
 //! keep their hip sockets and colours. A resident whose design has no file on disk, or who has no
 //! design, keeps the block figure from `figure.rs`.
+pub(crate) mod brows;
 pub(crate) mod dragon;
 pub(crate) mod eyes;
 pub(crate) mod mouth;

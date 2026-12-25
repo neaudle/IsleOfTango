@@ -384,7 +384,8 @@ pub(crate) fn blink(
             let Some(&(_, tall)) = shapes.0.get(key) else { continue };
             // The brow stays up a while after the blink that opens a line.
             let up = turns.since(id, now) < BROW_HOLD;
-            let want = brow(pose.act, pose.drowsy, smile, cue, opening || up) * tall;
+            let (_, lift) = super::brows::expression(pose.act, pose.spirits);
+            let want = (brow(pose.act, pose.drowsy, smile, cue, opening || up) + lift) * tall;
             let y = transform.translation.y;
             if (want - y).abs() > 1e-6 {
                 transform.translation.y = y + (want - y) * ease;

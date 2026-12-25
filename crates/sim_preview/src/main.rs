@@ -632,6 +632,8 @@ fn main() {
                     cast::skin::bind,
                     cast::skin::bend,
                     (
+                        cast::brows::split,
+                        cast::brows::animate,
                         cast::eyes::shape,
                         cast::eyes::blink,
                         cast::mouth::shape,
