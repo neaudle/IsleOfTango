@@ -1,6 +1,6 @@
 # Devlog | December 24: The Great Cleanup
 
-[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog)
+[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Refining Feedback →](../06-refining-feedback/README.md)
 
 <sub>[teko]</sub>
 
@@ -76,4 +76,4 @@ we have reached HITL.
 
 ---
 
-[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog)
+[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Refining Feedback →](../06-refining-feedback/README.md)

@@ -28,6 +28,7 @@ The story of someone trying to eliminate software development, only to independe
 - [3 — Guidelamp](devlog/03-guidelamp/README.md)
 - [4 — One Astra, two Astras, and a classroom](devlog/04-parallel-experiments/README.md)
 - [5 — The Great Cleanup](devlog/05-the-great-cleanup/README.md)
+- [6 — Refining Feedback](devlog/06-refining-feedback/README.md)
 
 ## Development
 
