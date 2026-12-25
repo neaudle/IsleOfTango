@@ -66,23 +66,43 @@ enum Go {
     Results,
 }
 
-/// A button that sends the camera to a resident, with what they are doing now.
-fn follow_now(ui: &mut egui::Ui, feed: &Feed, who: Id, go: &mut Option<Go>) {
+/// Keep the diary tied to the day on the page, even as the live scene changes.
+fn resident_row(
+    ui: &mut egui::Ui,
+    feed: &Feed,
+    who: Id,
+    diary_day: Option<u64>,
+    go: &mut Option<Go>,
+) {
+    use crate::icons::{self, Icon};
+
     let (d, f) = (&feed.data, &feed.view);
-    let Some(p) = d.people.get(who).filter(|p| p.is_active()) else { return };
-    if f.poses.get(who).is_none() {
-        return;
-    }
-    ui.horizontal_top(|ui| {
-        let hint = if f.speed > 10 {
-            "Move the camera to this resident and slow to 10×"
-        } else {
-            "Move the camera to this resident on the island"
-        };
-        if ui.small_button("Follow now").on_hover_text(hint).clicked() {
-            *go = Some(Go::Resident(who));
+    let Some(p) = d.people.get(who) else { return };
+    let live = p.is_active() && who < f.poses.len();
+    ui.horizontal_wrapped(|ui| {
+        if live {
+            let hint = if f.speed > 10 {
+                "Follow on the island at 10×. Back returns to this page."
+            } else {
+                "Follow on the island at the current speed. Back returns to this page."
+            };
+            if icons::button(ui, Icon::Follow, "Follow now").on_hover_text(hint).clicked() {
+                *go = Some(Go::Resident(who));
+            }
         }
-        ui.weak(format!("{} {}", p.name, super::news::doing(d, f, who)));
+        if let Some(day) = diary_day {
+            if ui.link(&p.name)
+                .on_hover_text(format!("{}’s diary · Day {}", p.name, book::day_number(day)))
+                .clicked()
+            {
+                *go = Some(Go::Page(Page::Life { who, day: Some(day) }));
+            }
+        } else {
+            ui.strong(&p.name);
+        }
+        if live {
+            ui.weak(super::news::doing(d, f, who));
+        }
     });
 }
 
@@ -728,18 +748,10 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     if let Some(spoken) = feed.view.events.iter().find(|row| row.id == id) {
         super::news::show_words(ui, d, &spoken.said);
     }
-    let people = [Some(h.actor), h.peer.filter(|&who| who != h.actor)];
-    for who in people.into_iter().flatten() {
-        follow_now(ui, feed, who, &mut go);
+    for who in std::iter::once(h.actor).chain(h.peer.filter(|&who| who != h.actor)) {
+        resident_row(ui, feed, who, Some(h.time / book::DAY), &mut go);
     }
     ui.horizontal_wrapped(|ui| {
-        for who in people.into_iter().flatten() {
-            if let Some(p) = d.people.get(who)
-                && ui.small_button(format!("{}'s days", p.name)).clicked()
-            {
-                go = Some(Go::Page(Page::Life { who, day: Some(h.time / book::DAY) }));
-            }
-        }
         if h.room < d.rooms.len()
             && ui
                 .small_button(room_name(d, h.room))
@@ -791,20 +803,10 @@ fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, go: &mut Option<Go>) {
     ui.label(RichText::new(&t.headline).color(GOLD).strong());
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
     ui.label(&t.story);
+    for &who in &t.people {
+        resident_row(ui, feed, who, Some(t.day), go);
+    }
     ui.horizontal_wrapped(|ui| {
-        for &who in &t.people {
-            if let Some(p) = d.people.get(who)
-                && ui
-                    .small_button(&p.name)
-                    .on_hover_text(format!("{}'s days and stories", p.name))
-                    .clicked()
-            {
-                *go = Some(Go::Page(Page::Life {
-                    who,
-                    day: Some(t.day),
-                }));
-            }
-        }
         for &room in &t.rooms {
             if room < d.rooms.len()
                 && ui
@@ -987,7 +989,7 @@ fn life(
         return None;
     };
     let t: &Tales = &feed.view.tales;
-    follow_now(ui, feed, who, &mut go);
+    resident_row(ui, feed, who, None, &mut go);
     ui.horizontal_wrapped(|ui| {
         let n = t.of_person(who).len();
         if ui

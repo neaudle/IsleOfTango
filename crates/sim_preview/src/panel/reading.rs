@@ -147,17 +147,12 @@ impl Dock {
                     Tab::Overview => unreachable!(),
                 });
 
-                if let Some(who) = follow
-                    && feed.data.people.get(who).is_some_and(|p| p.is_active())
-                    && who < feed.view.poses.len()
-                {
-                    crate::navigation::jump(v, watch, |v, watch| {
-                        watch.chronicle.open = false;
-                        select_resident(v, feed, who);
-                        v.follow = true;
-                        v.inspect = false;
-                        v.zoom = 30.;
-                    });
+                if let Some(who) = follow {
+                    navigation::go(
+                        v, feed, watch,
+                        navigation::Destination::Follow(who, Some(30.)),
+                        navigation::Source::Chronicle,
+                    );
                     if feed.view.speed > 10 {
                         let _ = feed.input.try_send(Cmd::Rate(10));
                     }
@@ -301,6 +296,37 @@ mod tests {
             }
             frame(vec![Event::PointerGone]).into_iter().map(|(s, _)| s).collect::<Vec<_>>()
         }
+    }
+
+    #[test]
+    fn follow_from_a_finished_story_and_return_to_the_same_page() {
+        use crate::chronicle::Page;
+
+        let mut feed = Feed::at(42, 1440);
+        let story = feed.view.tales.published().find(|t| t.people.len() >= 2).unwrap();
+        let page = Page::Story { category: story.category, opening: story.opening };
+        let who = *story.people.last().unwrap();
+        let headline = story.headline.clone();
+        let mut watch = observer::Watch::default();
+        watch.chronicle.open_page(page);
+        let mut v = View::default();
+        v.selected = story.people[0];
+        let mut dock = Dock::default();
+        let ctx = egui::Context::default();
+        let mut frame = |events| draw_labels(&ctx, 1000., events, |ctx| {
+            dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+        });
+        frame(vec![]);
+        // The click helper picks the last matching button.
+        clicks(frame)("Follow now");
+        assert!(v.follow && !v.inspect && !watch.chronicle.open);
+        assert_eq!(v.selected, who);
+        assert!(navigation::back(&mut v, &feed, &mut watch));
+        assert!(watch.chronicle.open);
+        let labels = draw_labels(&ctx, 1000., vec![], |ctx| {
+            dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+        });
+        assert!(labels.iter().any(|(label, _)| label == &headline));
     }
 
     #[test]

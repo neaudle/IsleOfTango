@@ -178,6 +178,7 @@ pub(crate) enum Source {
     Find,
     News(Shown),
     WatchActivity,
+    Chronicle,
     Chart,
 }
 
@@ -240,6 +241,10 @@ pub(crate) fn go(
                 )
             }
             Source::WatchActivity => true,
+            Source::Chronicle => {
+                watch.chronicle.open = false;
+                true
+            }
             Source::Chart => {
                 v.atlas = false;
                 false
