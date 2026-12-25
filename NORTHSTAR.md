@@ -2,15 +2,15 @@
 
 **WARNING: MAJOR STORY AND ENDING SPOILERS.**
 
+**READ ONLY AND IMMUTABLE.** This document defines Tango’s direction. Development agents may not modify, replace, or supersede it; only the creator may change it.
+
+**END GOAL: A living island that generates thousands, potentially an endless stream, of procedural short movies with real stories from the lives of its residents. The player can watch, investigate, or step into those stories.**
+
 **Feedback and references**
 
 The North Star defines the destination. [Current playtest feedback (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md) records how the current game differs from that goal. Use the feedback to decide what would bring the game closer.
 
 [Creative, visual, character and world references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star. They are not another source of direction, and private reference material must remain private.
-
-**READ ONLY AND IMMUTABLE.** This document defines Tango’s direction. Development agents may not modify, replace, or supersede it; only the creator may change it.
-
-**END GOAL: A living island that generates thousands, potentially an endless stream, of procedural short movies with real stories from the lives of its residents. The player can watch, investigate, or step into those stories.**
 
 These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play.
 
