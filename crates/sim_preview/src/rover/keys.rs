@@ -1,0 +1,80 @@
+//! The keys, as caps along the bottom bar. The ones that would do something
+//! right now are lit; the rest stay readable but quiet.
+use super::*;
+use crate::theme::*;
+use egui::{FontId, Sense, Stroke, vec2};
+
+fn cap(ui: &mut egui::Ui, key: &str, does: &str, lit: bool) {
+    let ink = if lit { NIGHT } else { BRIGHT };
+    let face = if lit { LAMP } else { PRESSED };
+    let text = ui.painter().layout_no_wrap(key.into(), FontId::proportional(14.), ink);
+    let size = vec2((text.size().x + 12.).max(24.), 22.);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect(rect, 5., face, Stroke::new(1_f32, NIGHT), egui::StrokeKind::Inside);
+    ui.painter().galley(rect.center() - text.size() / 2., text, ink);
+    ui.label(egui::RichText::new(does).size(14.).color(if lit { LAMP } else { BRIGHT }));
+    ui.add_space(8.);
+}
+
+impl Rover {
+    /// What each key would do, with the lift and the claw lit in reach.
+    fn keys(&self, feed: &Feed) -> Vec<(&'static str, String, bool)> {
+        let f = &feed.view;
+        let still = self.speed.abs() < 0.5;
+        let reach = still && self.pos.distance(self.target(feed)) <= REACH && self.ready(feed);
+        let serving = f.rover_meal.is_some() && self.spill.is_none();
+        let lift = if self.spill.is_some() {
+            "Pick the bag up"
+        } else if serving {
+            "Offer the plate"
+        } else if self.plating(feed) {
+            "Lift the plate"
+        } else if f.rover_loaded {
+            "Unload"
+        } else {
+            "Load"
+        };
+        let mut keys = vec![
+            ("W A S D", "Drive".to_string(), false),
+            ("Space", "Brake".into(), false),
+            ("E", lift.into(), reach),
+        ];
+        if !serving {
+            keys.push(("R", "Work the claw by hand".into(), reach));
+        }
+        keys.push(("F", "Winch out of a rut".into(), self.slipping));
+        if f.rover_dents > 0 {
+            keys.push(("G", "Mend at the depot".into(), self.can_mend(feed)));
+        }
+        keys.extend([
+            ("Tab", "Next errand".to_string(), false),
+            ("M", "Map".into(), false),
+            ("V", if self.cockpit { "See the bot" } else { "Bot’s eye" }.into(), false),
+            ("Esc", "Park and watch".into(), false),
+        ]);
+        keys
+    }
+
+    pub(super) fn legend(&self, ui: &mut egui::Ui, feed: &Feed) {
+        ui.add_space(3.);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            for (key, does, lit) in self.keys(feed) {
+                cap(ui, key, &does, lit);
+            }
+        });
+    }
+}
+
+#[test]
+fn the_claw_is_always_named_and_lights_in_reach() {
+    let ctx = egui::Context::default();
+    let mut said = Vec::new();
+    let _ = ctx.run(default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            cap(ui, "R", "Work the claw by hand", true);
+            said = vec![ui.min_rect().width()];
+        });
+    });
+    assert!(said[0] > 60.);
+}

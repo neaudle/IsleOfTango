@@ -262,7 +262,9 @@ fn patch_bounds() -> impl Iterator<Item = ([f64; 4], usize)> {
     // Basalt Cut's floor and walls are narrower than a coarse cell.
     let basalt_cut = ([4790., 4960., -3270., -3150.], 16);
     let cape = ([27680., 29120., -4390., -4210.], 8);
-    harbours.chain([west_stack, basalt_cut, cape])
+    // Kittiwake's coves, cliffs and skerries are finer than a coarse cell.
+    let kittiwake = ([17180., 18100., 8940., 9760.], 8);
+    harbours.chain([west_stack, basalt_cut, cape, kittiwake])
 }
 
 /// Whether a point lies in a finely meshed window, where the drawn ground
@@ -838,7 +840,13 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let fine = vnoise(x / 9., z / 9.);
     // Ragged edges: the shore line by a metre or so, the rock line on the
     // fell by up to 80 m, the scree on slopes and the bog margins by patch.
-    let hc = h + (fine - 0.5) * 2. + (broad - 0.5) * 160. * smooth(60., 200., h);
+    // Kittiwake's low ground behind the shore is turf, not foreshore.
+    let behind_shore =
+        sim_core::geography::kittiwake::inland(x, z).map_or(0., |d| smooth(8., 26., d));
+    let hc = h
+        + (fine - 0.5) * 2.
+        + (broad - 0.5) * 160. * smooth(60., 200., h)
+        + 6. * behind_shore;
     let sc = slope + (patch - 0.5) * 0.25;
     let wc = wet.map(|w| (w + (patch - 0.5) * 0.5 + (broad - 0.5) * 0.3).clamp(0., 1.));
     let (cover, base) = ground_cover(hc, sc, wc, MIDSUMMER);
@@ -867,7 +875,8 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     // coastline away from it. Submerged points already returned above.
     let beach = (1. - smooth(3.5, 6.5, h + (fine - 0.5) * 1.4))
         * (1. - smooth(0.24, 0.55, slope))
-        * smooth(0., 38., gap);
+        * smooth(0., 38., gap)
+        * (1. - behind_shore);
     let sand = mix(wet_sand, lin(0xb3a18a), smooth(0.10, 2.5 + fine, h));
     for (channel, sand) in rest[..3].iter_mut().zip(rgb(sand)) {
         *channel += (sand * shade - *channel) * beach as f32;

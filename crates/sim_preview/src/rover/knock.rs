@@ -130,6 +130,11 @@ pub(super) fn off_cars(cars: &[scene::Footprint], p: Vec3, margin: f32) -> bool 
 }
 
 impl Rover {
+    /// Everyone within a few steps of the bot, as of the last frame.
+    pub(super) fn near(&self) -> &[(usize, Vec3)] {
+        &self.bumps.seen
+    }
+
     fn heading(&self) -> Vec3 {
         Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z
     }

@@ -3,6 +3,7 @@ use crate::{Landmark, draw};
 pub mod coastal_profiles;
 mod drainage;
 pub mod ground;
+pub mod kittiwake;
 pub mod landmark_forms;
 pub mod network;
 pub use drainage::{Drainage, Pool, Spillway, rain_mm};
@@ -19,6 +20,7 @@ pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
 // its waterline are then sampled from the same section at every scale.
 // The landmark forms (a quarry floor, ruin footings) sit here for the same reason.
 fn rock_relief(seed: u64, x: f64, y: f64, regional: f64) -> f64 {
+    let regional = kittiwake::islet(x, y).map_or(regional, |h| h.max(regional));
     let west = coastal_profiles::west_stack(x, y).map_or(regional, |h| h.max(regional));
     let z = if west < 0. {
         stack_relief(seed, x, y).map_or(west, |h| h.max(west))

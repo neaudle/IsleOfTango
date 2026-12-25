@@ -552,7 +552,7 @@ fn main() {
             ),
         )
         .add_systems(Startup, rover::build)
-        .add_systems(Update, rover::draw.after(control))
+        .add_systems(Update, (rover::draw, rover::sight).after(control))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
