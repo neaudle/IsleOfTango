@@ -130,14 +130,17 @@ pub fn fridge(feed: &Feed, room: usize) -> Vec3 {
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(base) = plant(&feed) else { return };
     let cube = meshes.add(Cuboid::default());
     let steel = materials.add(raw(0x34434a));
-    let enamel = materials.add(raw(0x9a672f));
-    let concrete = materials.add(raw(0x797e7a));
+    commands.spawn((
+        SceneRoot(server.load("models/tango/infrastructure/relay_yard_generator.glb#Scene0")),
+        Transform::from_translation(base),
+    ));
     let pilot = materials.add(StandardMaterial {
         base_color: raw(0x8ff0bf),
         unlit: true,
@@ -155,20 +158,6 @@ pub fn build(
             Transform::from_translation(at).with_scale(scale),
         ));
     };
-    block(base + Vec3::Y * 0.25, Vec3::new(10., 0.7, 6.), &concrete);
-    block(base + Vec3::Y * HOUSING_HEIGHT, HOUSING_SIZE, &enamel);
-    block(
-        base + Vec3::new(-3., 4., 0.5),
-        Vec3::new(0.8, 5.8, 0.8),
-        &steel,
-    );
-    for row in 0..4 {
-        block(
-            base + Vec3::new(1.1, 1.4 + row as f32 * 0.55, 2.13),
-            Vec3::new(3.7, 0.19, 0.16),
-            &steel,
-        );
-    }
     let mut cabinets = Cabinets::default();
     let mut fridge_pilots = Vec::new();
     let white = materials.add(raw(0xb5cdd3));

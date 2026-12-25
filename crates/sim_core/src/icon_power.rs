@@ -92,7 +92,7 @@ impl Sim {
         minutes.min((budget / draw(Work, false)).max(1))
     }
 
-    pub(super) fn icon_dock_load(&self) -> u64 {
+    pub fn icon_dock_load(&self) -> u64 {
         self.s
             .data
             .active_residents()

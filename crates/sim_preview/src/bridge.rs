@@ -547,6 +547,7 @@ pub struct Frame {
     pub ferry_launch: sim_core::ferry_parts::Launch,
     /// Suppers older residents shared with neighbours, and who came back.
     pub welcomes: Vec<sim_core::welcome::Welcome>,
+    pub charging_docks: u64,
     pub reach_power: sim_core::power::Grid,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
@@ -1464,6 +1465,7 @@ impl Frame {
                 .collect(),
             ferry_launch: s.state().ferry_launch.clone(),
             welcomes: s.welcomes().to_vec(),
+            charging_docks: s.icon_dock_load(),
             reach_power: s.state().power.clone(),
             field_game: s.field_game(),
             table_hand: None,

@@ -1,5 +1,5 @@
 //! The Workshop feeder has one serviceable relay. Repair is resident work
-//! with an actual part, independent of the generator's fuel delivery.
+//! with an actual part, independent of the grid's energy reserves.
 use super::*;
 
 pub(crate) const PART: &str = "feeder-relay";
@@ -97,7 +97,7 @@ impl Sim {
 
     pub(super) fn feeder_fault_deadline_from(&self, previous: Minute) -> Minute {
         // One fault per island run. Old saves without this feeder's part and
-        // shelves retain their original fuel-only grid.
+        // shelves retain their original grid without feeder faults.
         if previous < self.s.power.fault_at && self.s.power.repair.phase == Phase::Ready {
             self.s.power.fault_at
         } else {
@@ -129,9 +129,9 @@ impl Sim {
             ""
         };
         let cafe = if self.s.power.room_powered(CAFE) {
-            "The generator is keeping the café's range and cold store on."
+            "The priority circuit is keeping the café's range and cold store on."
         } else {
-            "The café is also waiting for generator fuel."
+            "The café is also without power."
         };
         self.feeder_news(operator, &sites, "outage", None, format!(
             "The Workshop feeder failed at Relay Yard{weather}. The Workshop went dark and its powered benches stopped. {cafe} A yard operator needs to check the fault."
@@ -237,8 +237,8 @@ impl Sim {
                 if self.s.power.room_service(WORKSHOP) == Service::Normal {
                     self.announce_feeder_restored();
                 } else {
-                    self.feeder_news(i, &sites, "waiting for fuel", Some(part),
-                        "The Workshop feeder is repaired. Its benches are waiting for full supply after the next fuel delivery.".into());
+                    self.feeder_news(i, &sites, "waiting for power", Some(part),
+                        "The Workshop feeder is repaired. Its benches are waiting for full supply to return.".into());
                 }
                 false
             }
