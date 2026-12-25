@@ -10,7 +10,7 @@ It's a game and an experiment in making a game with AI. The devlog follows both,
 
 ## Devlog
 
-A journal of developing Tango with AI, including mistakes and lessons learned.
+The story of someone trying to eliminate software development, only to independently invent every software development problem in chronological order. The furries are a bonus.
 
 - [0 — Why Isle of Tango exists](devlog/00-why-isle-of-tango-exists/README.md)
 - [1 — Runner falling over](devlog/01-runner-falling-over/README.md)
