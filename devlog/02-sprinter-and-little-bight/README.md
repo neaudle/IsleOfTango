@@ -86,11 +86,11 @@ After playing Little Bight, we asked Fable to improve Sprinter with a fairly sim
 
 This was another useful failure. We wanted the models to get better at developing a game. Instead, we got another piece of software that recorded things. The Nudger still couldn't play the game, change it directly or change the way it worked. There was no evidence that the new code made a game more interesting, so we threw it out.
 
-The Nudger receives a list of jobs, feedback and available resources. It has to answer with one of eight types of queue actions. It can add, edit or cancel jobs, but it cannot change the game itself. Workers are told what parts of the game they may change; if they change anything outside those parts, Sprinter rejects the work. Each new job starts another model session. We even disabled Codex's own ability to call other models. We were still deciding how the AI should split up work, test it and use feedback.
+The Nudger received a list of jobs, feedback and available resources. It had to answer with one of eight types of queue actions. It could add, edit or cancel jobs, but it could not change the game itself. Workers were told what parts of the game they could change; if they changed anything outside those parts, Sprinter rejected the work. Each new job started another model session. We even disabled Codex's own ability to call other models. We were still deciding how the AI should split up work, test it and use feedback.
 
 We had removed most of Runner's code, but we were still telling AI how to work. The single model that made Little Bight hadn't needed to worry about queue actions, proving a job had been completed, or which department owned the boat animation. It simply made the boat move.
 
-# 5\. What we want to try next
+# 5\. What we wanted to try next
 
 \[nudl\]
 
@@ -106,7 +106,7 @@ We want to try a runner that mostly stays out of the model's way. Saving version
 
 We want to save our old decisions so future models can understand how we got here, not because every decision was right. nudl proposed letting a model change any old decisions, no matter how large the impact, apart from the core rules. A few of even those rules turned out to be specific to Runner: requiring a separate consultant, breaking work into jobs, and combining changes on a fixed schedule. Making those things permanent made it harder to try something new.
 
-We still don't know whether one model running for a long time with all the feedback can do better than a series of separate sessions. We also don't know how much parallel work will help as the game gets bigger. To answer those questions, we need to compare approaches with similar games, instructions, models and time or quota budgets. The most important thing to compare is what we can actually open and play at the end.
+At this point we still didn't know how much parallel work would help as the game got bigger, or whether one long-running session was preferable to a series of fresh sessions. We needed to compare what we could actually open and play at the end. The next two devlogs cover [Guidelamp](../03-guidelamp/README.md#what-guidelamp-does) and [what we learned from the parallel experiments](../04-parallel-experiments/README.md#what-did-we-learn).
 
 We may have spent five days building a rather elaborate system to learn that we should give a model the means to make a game, and then ask it to make a good game. The trick now is figuring out how to do that for years rather than for thirty minutes.
 

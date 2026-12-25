@@ -2,6 +2,8 @@
 
 [← Back to Devlog 4](README.md) · [Devlog index](../../README.md#devlog)
 
+*This is the detailed record of the original experiment. The proposed next steps reflect what we were considering at the time, not current operating guidance. See [the main devlog's conclusion](README.md#what-did-we-learn) for the approach we ultimately chose.*
+
 ## Six runs, five human playtests
 
 **The extremely scientific conclusion: big AI betterer.**
@@ -161,7 +163,7 @@ This records the actual worker assignments and reports, not a claim about which 
 
 The combination we would choose from the first five builds is #1's navigation, #4's icons and café gameplay, #2's picking and in-world fishing presentation, and #3's actual fishing and archery mechanics/art. Fix the shared mouse hold, make the activity controls consistent and visible, and make cutaway walls fade according to viewing angle. No experimental branch should simply overwrite production. The classroom is the clearest example of a technically completed turn whose aggregate product we would reject.
 
-## What we'd try in everyday development
+## What we considered trying next
 
 For a long-running project, it may make sense to alternate between styles rather than use one for everything. An Astra alone may make a coherent design or architecture change; a pair can pursue independent large parts of the game; a parent with a few Sols can delegate whole features; and a bounded Luna batch may be useful for many small fixes across a large codebase. We do not yet know which gives the most satisfying changes per unit of quota.
 
@@ -169,7 +171,7 @@ We built all five revisions for Windows so nudl could independently play them wi
 
 Before combining the preferred changes, we should reproduce the mouse-hold problem during status-text reflow, verify that the hold persists until physical release and cancels on exiting or focus loss, and check Enter independently. Ordinary selection should preserve camera position and zoom; explicit Focus or Follow can move the camera. These are separate from the visual improvements.
 
-Our next step is a minimal per-turn receipt in normal Guidelamp use: paradigm, elapsed time, model-reported cached and uncached input and output where available, observed shared quota movement, and the actual landed change. Rotate the small set of useful paradigms at turn boundaries, retaining manual control and letting the models decide how to split their work. We don't want to build another Runner just to answer this question.
+At the time, we considered a minimal per-turn receipt to compare the different approaches in normal Guidelamp use, and rotating between them at turn boundaries. We didn't want to build another Runner simply to answer the question. In practice, we chose [a small number of the most capable models, with enough parallelism to use the quota we had bought](README.md#what-did-we-learn).
 
 This is an exploratory case study with a single sample for each style, not evidence of statistically reliable speedups. The tasks differed, the tests differed, and the early quota measurements overlapped with production. The human playtest revealed problems the models' checks did not catch. The five builds were not blinded and the creator knew which was which. Still, the failures of control visibility, input reliability and selection are concrete reproducible observations, not mere preference rankings.
 

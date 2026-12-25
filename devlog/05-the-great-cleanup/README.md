@@ -40,9 +40,9 @@ there it is. a living island that generates a practically endless supply of shor
 
 <sub>[teko]</sub>
 
-We replaced the feature list with a single [North Star](../../NORTHSTAR.md) (**major spoilers**): what we want the game to become, rather than how to build it. The models are free to change the game as much as they need to reach it. The cleanup is simply our current feedback, not a separate mode of development.
+We replaced the feature list with a single [North Star](../../NORTHSTAR.md) (**major spoilers**): what we want the game to become, rather than how to build it. The models are free to change the game as much as they need to reach it. The cleanup was our highest-priority feedback at the time, not a separate mode of development.
 
-The entire directive is now **Follow the North Star.**
+We set the entire directive to **Follow the North Star.**
 
 ![Guidelamp following the North Star](figures/guidelamp-northstar-live.jpg)
 
