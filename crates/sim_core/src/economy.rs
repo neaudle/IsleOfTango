@@ -149,9 +149,9 @@ impl Sim {
         self.edit(i).pay_accrued = rest;
         if amount > 0 {
             let note = format!(
-                "earned {amount} unit{} for {minutes} minutes at the {}",
+                "earned {amount} unit{} for {minutes} minutes at {}",
                 if amount == 1 { "" } else { "s" },
-                self.s.data.rooms[room].name
+                self.s.data.rooms[room].spoken()
             );
             self.pay(i, amount, note);
         }
