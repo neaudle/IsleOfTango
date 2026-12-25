@@ -1,6 +1,6 @@
 # Devlog | December 25: What Even Is Software Development Anymore?
 
-[← 6 — Refining Feedback](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog)
+[← 6 — Refining Feedback](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Four Files. →](../08-four-files/README.md)
 
 <sub>[teko]</sub>
 
@@ -31,4 +31,4 @@ Traditional software development has always had to solve this problem. But for T
 
 ---
 
-[← 6 — Refining Feedback](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog)
+[← 6 — Refining Feedback](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Four Files. →](../08-four-files/README.md)
