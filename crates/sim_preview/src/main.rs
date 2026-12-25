@@ -48,6 +48,7 @@ mod ports;
 mod power;
 mod props;
 mod road_rides;
+mod render_guard;
 mod rod;
 mod roof_cutaway;
 mod room_cutaway;
@@ -505,6 +506,7 @@ fn main() {
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
+        .add_plugins(render_guard::RenderGuardPlugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
@@ -526,6 +528,11 @@ fn main() {
                 )
                     .chain()
                     .after(bevy::app::AnimationSystems)
+                    // `cups` builds mug meshes here. Their commands must land
+                    // before Bevy lists the meshes to specialise, or a mug
+                    // that is visible this frame panics the renderer
+                    // (see render_guard.rs).
+                    .before(bevy::pbr::check_entities_needing_specialization::<StandardMaterial>)
                     .before(bevy::transform::TransformSystems::Propagate),
             ),
         )

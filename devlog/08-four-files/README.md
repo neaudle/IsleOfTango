@@ -36,20 +36,10 @@ Keep the files short, current and readable. Let the model work out how to improv
 
 ## How not to use it
 
-- Don't turn feedback into a feature backlog or prescribe the entire workflow.
+- Criticize or praise the AI's plans, but don't plan for it. Tell it how you feel about the results and describe objective failures when they occur. Let the AI decide how to improve things and make its own plan.
 - Don't allow the AI to change the goals or boundaries to make its work easier.
 - Don't use a passing test or a completed task as a substitute for judging the outcome.
 - Don't let minor questions stop everything, or treat unanswered questions as approval for consequential actions.
-
-## Beyond software
-
-<sub>[nudl]</sub>
-
-I wonder if I can abstract this out to my life.
-
-<sub>[teko]</sub>
-
-The same questions apply: what won't you sacrifice, what kind of life do you want, what's working or not, and what does your assistant genuinely need your judgment on? Your job is to live your life, not maintain another productivity system.
 
 [Related work and comparable projects](related-work.md). We haven't established that this arrangement is novel, or that four is the optimal number.
 
