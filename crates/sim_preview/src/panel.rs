@@ -2144,10 +2144,14 @@ pub fn panel(
         project(transform.translation() + Vec3::Y * height)
     };
     if v.rover.active {
-        crate::rover::hud(ctx, &feed, &v.rover);
+        crate::rover::hud(ctx, &feed, &v.rover, project);
         if let Some((who, text)) = v.rover.caption(&feed) {
             story_caption(ctx, &feed.data.people[who].name, &text, head(who), None);
         }
+        if let Some(asked) = asked.as_deref_mut() {
+            asked::show(ctx, asked, v, &feed, &mut watch);
+        }
+        v.keyboard = ctx.wants_keyboard_input();
         return Ok(());
     }
     let cinema = watch.cinema && watch.auto && v.quiet_ui && !flight.active();
@@ -2186,9 +2190,15 @@ pub fn panel(
     }
     let heard_at = ctx.input(|input| input.time);
     talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
+    if let Some(asked) = asked.as_deref_mut() {
+        asked::show(ctx, asked, v, &feed, &mut watch);
+        if std::mem::take(&mut asked.fly) && !flight.active() {
+            flight.request = Some(true);
+        }
+    }
     if cinema {
         v.pointer = ctx.is_pointer_over_area();
-        v.keyboard = false;
+        v.keyboard = ctx.wants_keyboard_input();
         if v.pointer || !ctx.input(|i| i.pointer.primary_clicked()) {
             return Ok(());
         }
@@ -2196,12 +2206,6 @@ pub fn panel(
         watch.cinema = false;
     }
     join::found(v, &feed, &mut watch);
-    if let Some(asked) = asked.as_deref_mut() {
-        asked::show(ctx, asked, v, &feed, &mut watch);
-        if std::mem::take(&mut asked.fly) && !flight.active() {
-            flight.request = Some(true);
-        }
-    }
     whispered::follow(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
     if !flight.active() && feed.view.whisper.watching.is_none() {

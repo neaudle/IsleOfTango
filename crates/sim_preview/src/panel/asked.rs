@@ -25,8 +25,9 @@
 //! that day has come), `clock=HH:MM`, `sunrise`, `night` (run ahead to then),
 //! `seek=PURSUIT` (fishing, range, cooking, cups, board, football, exercise: as
 //! Join in's skip), `open=SCREEN` (chronicle, news, stories, join, map, flight
-//! for the free camera, or one of the rail's menus: skip, speed, view).
+//! for the free camera, bot for the delivery bot, or one of the rail's menus: skip, speed, view).
 //!
+//! `story=talk|promise|waiting|trip` starts the corresponding story search.
 //! A seed and a `day=` step together name a moment anyone can reach again:
 //! the island of a seed always lives the same days until the player acts.
 use super::*;
@@ -43,6 +44,7 @@ enum Screen {
     Chronicle,
     News,
     Stories,
+    Bot,
     Join,
     Map,
     Flight,
@@ -79,6 +81,7 @@ enum Step {
     Sunrise,
     Night,
     Seek(Pursuit),
+    Story(Option<bridge::Promise>),
     Open(Screen),
 }
 
@@ -148,6 +151,7 @@ pub(crate) struct Asked {
     rows: Vec<Request>,
     at: usize,
     pub(crate) open: bool,
+    answering: bool,
     verdict: Option<Verdict>,
     note: String,
     message: String,
@@ -200,9 +204,17 @@ fn step(word: &str) -> Option<Step> {
             "exercise" => Pursuit::Exercise,
             _ => return None,
         }),
+        ("story", kind) => Step::Story(match kind {
+            "talk" => None,
+            "promise" => Some(bridge::Promise::Invitation),
+            "waiting" => Some(bridge::Promise::LeftWaiting),
+            "trip" => Some(bridge::Promise::Trip(None)),
+            _ => return None,
+        }),
         ("open", s) => Step::Open(match s {
             "chronicle" => Screen::Chronicle,
             "news" => Screen::News,
+            "bot" => Screen::Bot,
             "stories" => Screen::Stories,
             "join" => Screen::Join,
             "map" => Screen::Map,
@@ -296,6 +308,8 @@ fn plan(steps: &[Step]) -> String {
             Step::Clock(c) => format!("runs the island ahead to {}", time_of_day(*c)),
             Step::Sunrise => "runs the island ahead to sunrise".to_owned(),
             Step::Night => "runs the island ahead to nightfall".to_owned(),
+            Step::Open(Screen::Bot) => "takes the wheel of the delivery bot".into(),
+            Step::Story(_) => "starts Play stories and searches for this scene".into(),
             Step::Seek(p) => format!("finds {}, running ahead until it starts", p.name().to_lowercase()),
             Step::Open(Screen::Chronicle) => "opens the Chronicle".to_owned(),
             Step::Open(Screen::News) => "opens the News".to_owned(),
@@ -361,6 +375,7 @@ impl Asked {
             rows: Vec::new(),
             at: 0,
             open: true,
+            answering: false,
             verdict: None,
             note: String::new(),
             message: String::new(),
@@ -438,6 +453,7 @@ impl Asked {
 
     fn start(&mut self, steps: &[Step]) {
         self.open = false;
+        self.answering = true;
         self.trip = Trip { steps: steps.iter().cloned().collect(), ..Trip::default() };
         self.message.clear();
     }
@@ -520,6 +536,24 @@ impl Asked {
                 }
                 Step::Seek(p) => {
                     let _ = feed.input.try_send(Cmd::Seek(p));
+                    self.trip = Trip::default();
+                    return;
+                }
+                Step::Open(Screen::Bot) => {
+                    if !v.rover.active {
+                        v.rover.requested = true;
+                    }
+                }
+                Step::Story(action) => {
+                    watch.play_stories(v, feed);
+                    watch.cinema = false;
+                    v.join = false;
+                    v.conversation_cues = true;
+                    let command = action.map_or(Cmd::Seek(Pursuit::Conversation), Cmd::Promise);
+                    if feed.input.try_send(command).is_err() {
+                        self.open = true;
+                        self.message = "Couldn’t start the search. Try again.".into();
+                    }
                     self.trip = Trip::default();
                     return;
                 }
@@ -625,11 +659,25 @@ pub(super) fn rail(ui: &mut egui::Ui, asked: &mut Asked) {
 
 /// The question card, low beside the rail so the scene stays in view.
 pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    // Let the driving system restore the lens before following another scene.
+    if v.rover.active && !asked.trip.steps.is_empty() && asked.trip.steps.front() != Some(&Step::Open(Screen::Bot)) {
+        v.rover.park = true;
+        return;
+    }
     asked.travel(ctx, v, feed, watch);
     asked.hear();
     if asked.fetching() {
         // The answer from the server arrives between frames.
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
+    if !asked.open && asked.answering {
+        egui::Area::new(egui::Id::new("return to question"))
+            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12., 12.))
+            .show(ctx, |ui| {
+                if ui.button(format!("Answer question {}", asked.at + 1)).clicked() {
+                    asked.open = true;
+                }
+            });
     }
     if !asked.open {
         return;
@@ -655,6 +703,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Hide").on_hover_text("The ? button on the rail brings it back").clicked() {
                         asked.open = false;
+                        asked.answering = false;
                     }
                     if count > 1 {
                         if ui.button("Next ›").clicked() {
@@ -897,6 +946,47 @@ mod tests {
         assert!(asked.rows[1].answer.starts_with("Too dark (in game"));
         assert_eq!(asked.waiting(), 0);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn answer_from_the_bot_then_follow_a_story() {
+        use egui::{Event, PointerButton, Shape};
+        let mut asked = Asked::new(PathBuf::new(), FILE);
+        let feed = Feed::at(1, 600);
+        let mut v = View::default();
+        let mut watch = observer::Watch::new(false);
+        let ctx = egui::Context::default();
+        asked.note = "Draft".into();
+        asked.start(&[step("open=bot").unwrap()]);
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
+        assert!(v.rover.requested && !asked.open);
+        v.rover.requested = false;
+        v.rover.active = true;
+        let mut draw = |events| ctx.run(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 600.))),
+            events, ..Default::default()
+        }, |ctx| show(ctx, &mut asked, &mut v, &feed, &mut watch));
+        draw(vec![]);
+        draw(vec![]);
+        let pos = draw(vec![]).shapes.into_iter().find_map(|s| match s.shape {
+            Shape::Text(t) if t.galley.text().starts_with("Answer question") => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        }).unwrap();
+        for pressed in [true, false] {
+            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+            }]);
+        }
+        assert!(asked.open && asked.note == "Draft");
+        asked.start(&[step("story=waiting").unwrap()]);
+        show(&ctx, &mut asked, &mut v, &feed, &mut watch);
+        assert!(v.rover.park && !asked.trip.steps.is_empty());
+        v.rover.active = false;
+        asked.travel(&ctx, &mut v, &feed, &mut watch);
+        assert!(watch.auto && v.conversation_cues && asked.trip.steps.is_empty());
+        assert_eq!(step("story=talk"), Some(Step::Story(None)));
+        assert_eq!(step("story=trip"), Some(Step::Story(Some(bridge::Promise::Trip(None)))));
+        assert_eq!(step("story=promise"), Some(Step::Story(Some(bridge::Promise::Invitation))));
     }
 
     #[test]

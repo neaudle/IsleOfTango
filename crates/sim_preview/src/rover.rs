@@ -10,6 +10,7 @@ use bevy_egui::egui;
 
 mod arm;
 mod calls;
+mod guide;
 mod traction;
 use arm::Arm;
 
@@ -34,6 +35,7 @@ const REACH: f32 = 2.2;
 pub struct Rover {
     pub active: bool,
     pub requested: bool,
+    pub park: bool,
     pub requested_stop: Option<usize>,
     calls: calls::Calls,
     initialized: bool,
@@ -333,7 +335,7 @@ pub fn drive(
     if !v.rover.active {
         return false;
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    if std::mem::take(&mut v.rover.park) || keys.just_pressed(KeyCode::Escape) {
         v.rover.active = false;
         v.rover.speed = 0.;
         v.rover.lift = None;
@@ -345,7 +347,8 @@ pub fn drive(
         *camera = v.place_overhead(lens, false, 0., crate::free_camera::floor(feed));
         return true;
     }
-    *camera = v.rover.frame(feed, keys, dt);
+    let idle = ButtonInput::default();
+    *camera = v.rover.frame(feed, if v.keyboard { &idle } else { keys }, dt);
     v.aim = v.rover.pos;
     v.focus = v.aim;
     v.span = 45.;
@@ -353,7 +356,7 @@ pub fn drive(
     true
 }
 
-pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
+pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -> Option<egui::Pos2>) {
     let f = &feed.view;
     let s = f.salt_stops[r.stop];
     if let Some(pull) = &r.pull {
@@ -376,59 +379,12 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
             });
         return;
     }
-    let delta = r.target(feed) - r.pos;
-    let distance = delta.length();
-    let local = Quat::from_rotation_y(-r.yaw) * delta;
-    let angle = local.x.atan2(-local.z).to_degrees();
-    let bearing = if angle.abs() < 6. {
-        "Straight ahead".to_string()
-    } else {
-        format!(
-            "{} {:.0}°",
-            if angle < 0. { "Left" } else { "Right" },
-            angle.abs()
-        )
-    };
-    let prompt = if r.lift.is_some() {
-        "Moving salt…"
-    } else if r.slipping && (r.spill.is_none() || distance > REACH) {
-        "Wheels slipping · F pull with claw or reverse"
-    } else if !f.rover_loaded && s.available == 0 {
-        "Depot empty · waiting for salt"
-    } else if r.spill.is_none() && f.rover_loaded && !s.space {
-        "Shelf full · Tab to reroute"
-    } else if distance <= REACH {
-        if r.speed.abs() >= 0.5 {
-            "Brake to use the arm"
-        } else if r.spill.is_some() {
-            "E   Recover bag"
-        } else if f.rover_loaded {
-            "E   Unload salt"
-        } else {
-            "E   Pick up salt"
-        }
-    } else if r.blocked {
-        "Blocked · reverse or turn"
-    } else {
-        &bearing
-    };
-    let name = if r.spill.is_some() {
-        "Dropped salt"
-    } else if f.rover_loaded {
-        &feed.data.rooms[s.station].name
-    } else {
-        "Ferry depot"
-    };
     let frame = egui::Frame::new()
         .fill(crate::theme::NIGHT)
         .inner_margin(10);
     egui::TopBottomPanel::bottom("rover").frame(frame).show(ctx, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.heading(format!("{name}   {distance:.1} m"));
-            ui.colored_label(crate::theme::GLASS, prompt);
             ui.label(format!("{:.1} m/s   ·   {} delivered", r.speed.abs(), f.rover_deliveries));
-        });
-        ui.horizontal_wrapped(|ui| {
             ui.label(format!("Depot   {} bags", s.available));
             for (i, stop) in f.salt_stops.iter().enumerate() {
                 let name = &feed.data.rooms[stop.station].name;
@@ -450,6 +406,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
         r.calls.reminder(ui, feed, r.stop);
         ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   Tab destination   V camera   Esc park & watch");
     });
+    r.guide(ctx, feed, project);
 }
 
 #[derive(Component, Clone, Copy)]
@@ -772,6 +729,7 @@ fn drive_route(manual: bool) {
     let mut rover = Rover::default();
     rover.start(&feed);
     let initial = feed.view.salt_stops[rover.stop];
+    guide::check_hud(&rover, &feed, "E load salt");
     let drive = |r: &mut Rover, f: &Feed, key: Option<KeyCode>| {
         let mut keys = ButtonInput::default();
         if let Some(k) = key {
@@ -851,6 +809,7 @@ fn drive_route(manual: bool) {
         feed.view.salt_stops[rover.stop].available + 1,
         initial.available
     );
+    guide::check_hud(&rover, &feed, "Deliver salt to");
     // A loaded pull is movement, never a second transfer.
     let start = rover.pos;
     drive(&mut rover, &feed, Some(KeyF));
@@ -875,6 +834,8 @@ fn drive_route(manual: bool) {
     });
     drive(&mut crash, &feed, Some(KeyW));
     assert!(crash.spill.is_some());
+    crash.speed = 0.;
+    guide::check_hud(&crash, &feed, "E recover bag");
     drive(&mut crash, &feed, Some(KeyE));
     for _ in 0..26 {
         drive(&mut crash, &feed, None);
@@ -902,6 +863,7 @@ fn drive_route(manual: bool) {
     for _ in 0..8 {
         drive(&mut rover, &feed, Some(Space));
     }
+    guide::check_hud(&rover, &feed, "E unload salt");
     transfer(&mut rover, &mut feed, false);
     assert_eq!(feed.view.salt_stops[rover.stop].bags, initial.bags + 1);
     assert_eq!(feed.view.rover_deliveries, 1);
