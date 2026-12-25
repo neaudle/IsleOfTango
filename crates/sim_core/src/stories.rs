@@ -404,6 +404,19 @@ impl Stories {
 
     /// One event read for the small scenes it opens or carries on.
     fn scene_event(&mut self, e: &Event) {
+        if let Payload::ReturnThanks { origin, thanked: true } = e.payload {
+            // A finder and a witness may each hear back, even after the
+            // next loss. Only extend a story already worth telling.
+            // Only one loss can be open at once, so the last loss
+            // started before this return is the only possible match.
+            if let Some((_, chain)) = self.scenes.range_mut(..origin).rev()
+                .find(|(_, chain)| matches!(chain[0].payload, Payload::LostFound { .. }))
+                && chain.iter().any(|step| step.id == origin)
+            {
+                chain.push(e.clone());
+            }
+            return;
+        }
         if let Payload::LostFound { moment, witness, .. } = e.payload {
             use FindMoment::*;
             // A new loss (even of the same object) or a gap in observation
@@ -532,7 +545,9 @@ impl Stories {
             _ => "Some days later, ",
         };
         if let Payload::LostFound { thing, owner, .. } = first.payload {
-            let end = chain.last()?;
+            let split = chain.partition_point(|step| matches!(step.payload, Payload::LostFound { .. }));
+            let (search, thanks) = chain.split_at(split);
+            let end = search.last()?;
             let Payload::LostFound { finder: Some(finder), moment, .. } = end.payload else {
                 return None;
             };
@@ -571,7 +586,12 @@ impl Stories {
             } else {
                 write!(story, " {}{}.", after(previous, end), end.detail).unwrap();
             }
-            return Some(("Lost and found", asked as u64 + 1, u64::from(kept), headline, story));
+            previous = end;
+            for visit in thanks {
+                write!(story, " {}{}.", after(previous, visit), visit.detail).unwrap();
+                previous = visit;
+            }
+            return Some(("Lost and found", (asked + thanks.len()) as u64 + 1, u64::from(kept), headline, story));
         }
         if b.is_empty() && !matches!(first.kind.as_str(), "landed a big one" | "pot caught" | "pot salty") {
             return None;
