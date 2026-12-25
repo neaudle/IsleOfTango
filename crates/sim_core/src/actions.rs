@@ -876,8 +876,6 @@ impl Sim {
             self.start(i, Wait, self.get(i).room, 1);
             return;
         }
-        self.note_wash_postponement(i, &plan);
-        self.note_laundry_shortage(i);
         self.begin_lost_thanks(i, &plan);
         if plan.act != Fetch {
             // A load promised for a deferred job is only promised while the

@@ -179,54 +179,6 @@ impl Sim {
             .then_some((room, score - walk as i32))
     }
 
-    pub(crate) fn note_laundry_shortage(&mut self, i: Id) {
-        let now = self.s.clock.now;
-        let day = now / 1440;
-        if !(15 * 60..CLOSES - WASH_MINUTES).contains(&(now % 1440))
-            || self.on_shift(i)
-            || self.s.wash_house.laundry_postponed.get(&i) == Some(&day)
-            || self.s.wash_house.laundry.contains_key(&i)
-        {
-            return;
-        }
-        let here = self.get(i).room;
-        if self
-            .dirty_coat(i, here == self.s.data.people[i].home)
-            .is_none()
-        {
-            return;
-        }
-        let Some(room) = self.wash_house_room() else {
-            return;
-        };
-        if self.laundry_water()
-            || self.s.data.route_for(i, here, room).is_none()
-            || self.travel_minutes(i, here, room) > 35
-        {
-            return;
-        }
-        self.record_laundry_delay(i);
-    }
-
-    fn record_laundry_delay(&mut self, i: Id) {
-        let day = self.s.clock.now / 1440;
-        if self.s.wash_house.laundry_postponed.insert(i, day) == Some(day) {
-            return;
-        }
-        self.log(
-            i,
-            "wash house",
-            "laundry postponed",
-            None,
-            format!(
-                "{} kept their laundry for later. There was no hot wash water available.",
-                self.s.data.people[i].name
-            ),
-            Payload::WashHouse { tubs: 0 },
-            vec![],
-        );
-    }
-
     pub(crate) fn pack_laundry(&mut self, i: Id, plan: &Plan) {
         if !plan.why.as_ref().is_some_and(|why| why.provider == WASH)
             || self.get(i).room != self.s.data.people[i].home
@@ -275,7 +227,21 @@ impl Sim {
             return true;
         }
         if !self.laundry_water() || now % 1440 + WASH_MINUTES >= CLOSES {
-            self.record_laundry_delay(i);
+            let reason = if now % 1440 + WASH_MINUTES >= CLOSES {
+                "the wash house was closing"
+            } else {
+                "there was no hot water left"
+            };
+            let name = &self.s.data.people[i].name;
+            self.log(
+                i,
+                "wash house",
+                "laundry postponed",
+                None,
+                format!("{name} put off washing clothes because {reason}."),
+                Payload::WashHouse { tubs: 0 },
+                vec![],
+            );
             self.start(i, Wait, room, 5);
             return true;
         }

@@ -13,7 +13,7 @@ use super::*;
 pub(crate) mod laundry;
 pub use laundry::{Laundry, Soil};
 pub(crate) mod water;
-use water::COPPER_DRAW;
+use water::MIN_TO_LIGHT;
 
 /// The provider and reason for a soak at the wash house.
 pub const BATH: &str = "wash house";
@@ -55,14 +55,10 @@ pub struct WashHouse {
     pub waited: Vec<Id>,
     #[serde(default, skip_serializing_if = "water::Water::is_default")]
     water: water::Water,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    postponed: Vec<Id>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     soil: BTreeMap<u32, laundry::Soil>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     laundry: BTreeMap<Id, laundry::Laundry>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    laundry_postponed: BTreeMap<Id, u64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     personal_odour: BTreeMap<Id, u8>,
     /// The day each resident last had a quiet word about washing.
@@ -87,7 +83,6 @@ impl WashHouse {
                 .bathed
                 .iter()
                 .chain(&self.waited)
-                .chain(&self.postponed)
                 .all(|&i| i < residents)
     }
 
@@ -96,7 +91,6 @@ impl WashHouse {
             self.day = day;
             self.bathed.clear();
             self.waited.clear();
-            self.postponed.clear();
         }
     }
     fn has(&self, day: u64, list: &[Id], i: Id) -> bool {
@@ -122,7 +116,6 @@ pub struct WashHouseView {
     /// Who lit it today.
     pub lit_by: Option<Id>,
     pub water: Option<water::WaterView>,
-    pub postponed: Option<Id>,
 }
 
 impl Sim {
@@ -204,9 +197,6 @@ impl Sim {
             waiting,
             lit_by,
             water: self.water_view(),
-            postponed: (self.s.wash_house.day == now / 1440)
-                .then(|| self.s.wash_house.postponed.last().copied())
-                .flatten(),
         })
     }
 
@@ -216,7 +206,7 @@ impl Sim {
         let now = self.s.clock.now;
         let a = self.get(i);
         if self.copper_keeper() != Some(i)
-            || self.s.wash_house.water.tank < COPPER_DRAW
+            || self.s.wash_house.water.tank < MIN_TO_LIGHT
             || self
                 .s
                 .wash_house
@@ -232,62 +222,10 @@ impl Sim {
         (a.room == room || self.s.data.route_for(i, a.room, room).is_some()).then_some(room)
     }
 
-    /// Record why a resident with a reason to soak rested at home
-    /// while the service was unavailable.
-    pub(super) fn note_wash_postponement(&mut self, i: Id, plan: &Plan) {
-        if plan.act != Rest
-            || plan.to != self.s.data.people[i].home
-            || !plan.why.as_ref().is_some_and(|why| why.provider == "rest")
-        {
-            return;
-        }
-        let now = self.s.clock.now;
-        let a = self.get(i);
-        let Some(room) = self.wash_house_room() else {
-            return;
-        };
-        if !(STOKE_FROM..CLOSES - SOAK).contains(&(now % 1440))
-            || !self.wants_soak(i)
-            || a.hunger >= 330
-            || self.s.data.district(a.room) != self.s.data.district(room)
-            || (a.room != room && self.s.data.route_for(i, a.room, room).is_none())
-        {
-            return;
-        }
-        let reason = if self.water_view().is_some_and(|w| w.needs_water) {
-            "the wash-house tank was too low"
-        } else if !self.copper_hot() {
-            "the copper was cold"
-        } else if self.tubs_spoken(room) >= TUBS {
-            "both tubs were in use or reserved"
-        } else {
-            return;
-        };
-        self.s.wash_house.today(now / 1440);
-        if self.s.wash_house.bathed.contains(&i) || self.s.wash_house.postponed.contains(&i) {
-            return;
-        }
-        self.s.wash_house.postponed.push(i);
-        let name = &self.s.data.people[i].name;
-        self.log(
-            i,
-            "wash house",
-            "soak postponed",
-            None,
-            format!("{name} chose to rest at home while {reason}."),
-            Payload::WashHouse { tubs: 0 },
-            vec![],
-        );
-    }
-
     /// A soak at the wash house and the walk to it in minutes, if the copper
     /// is hot, a tub is free, and the resident has the ache to want it.
     pub(crate) fn bath_offer(&self, i: Id) -> Option<(Id, i32)> {
         let room = self.wash_house_room()?;
-        self.bath_opportunity(i, room)
-    }
-
-    fn bath_opportunity(&self, i: Id, room: Id) -> Option<(Id, i32)> {
         let d = &self.s.data;
         let now = self.s.clock.now;
         let a = self.get(i);
@@ -454,10 +392,11 @@ impl Sim {
             {
                 return;
             }
-            if self.s.wash_house.water.tank < COPPER_DRAW {
+            if self.s.wash_house.water.tank < MIN_TO_LIGHT {
                 return;
             }
-            self.s.wash_house.water.tank -= COPPER_DRAW;
+            // The copper heats the tank's water. Each tub or laundry
+            // load draws its share when used, including the first two.
             self.s.wash_house.lit = Some((now / 1440, i));
             self.log(
                 i,
@@ -470,12 +409,6 @@ impl Sim {
             );
         } else if act == Rest && provider == BATH {
             self.s.wash_house.personal_odour.remove(&i);
-            let job = self.s.data.people[i].job;
-            let from = if job < self.s.data.rooms.len() {
-                format!(" after the {}", self.s.data.rooms[job].name.to_lowercase())
-            } else {
-                String::new()
-            };
             let a = self.edit(i);
             a.strain = 0;
             a.cold = 0;
@@ -486,10 +419,57 @@ impl Sim {
                 "wash house",
                 "soaked",
                 None,
-                format!("{name} washed and warmed up{from} at the wash house."),
+                format!("{name} came out of the wash house warm and clean."),
                 Payload::WashHouse { tubs },
                 vec![],
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lighting_a_minimum_fill_leaves_water_for_both_tubs() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let room = sim.wash_house_room().unwrap();
+        let keeper = sim.copper_keeper().unwrap();
+        sim.s.clock.now = STOKE_FROM;
+        sim.s.wash_house.water.tank = MIN_TO_LIGHT;
+        for i in (0..=TUBS).chain([keeper]) {
+            let old = sim.get(i).room;
+            sim.present[old].remove(&i);
+            sim.present[room].insert(i);
+            sim.edit(i).room = room;
+        }
+        let plan = |act, provider: &str| Plan {
+            act,
+            to: room,
+            why: Some(Reason {
+                provider: provider.into(),
+                ..Default::default()
+            }),
+            visit: None,
+            packed: None,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+        };
+        assert!(sim.arrive_at_wash_house(keeper, plan(Personal, STOKE)));
+        sim.s.clock.now += STOKING;
+        sim.finish_at_wash_house(keeper, Personal, room);
+        assert!(sim.copper_hot());
+        for i in 0..TUBS {
+            assert!(sim.arrive_at_wash_house(i, plan(Rest, BATH)));
+            assert_eq!(sim.get(i).act, Rest);
+        }
+        assert_eq!(sim.wash_house_view().unwrap().tubs, TUBS);
+        assert_eq!(sim.s.wash_house.water.tank, 0);
+        assert!(sim.arrive_at_wash_house(TUBS, plan(Rest, BATH)));
+        assert_eq!(sim.get(TUBS).act, Wait);
+        assert_eq!(sim.state().events.back().unwrap().kind, "soak postponed");
     }
 }

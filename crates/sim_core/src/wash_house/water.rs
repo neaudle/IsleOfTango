@@ -5,7 +5,7 @@ use super::*;
 pub(crate) const FETCH: &str = "fetch wash water";
 pub(crate) const DELIVER: &str = "carry wash water";
 const TANK_CAPACITY: u8 = 6;
-pub(super) const COPPER_DRAW: u8 = 2;
+pub(super) const MIN_TO_LIGHT: u8 = 2;
 const CAN_LOAD: u8 = 3;
 const FETCH_UNTIL: Minute = 19 * 60;
 
@@ -60,7 +60,7 @@ pub struct WaterView {
 impl Sim {
     pub(crate) fn can_draw_household_pail(&self) -> bool {
         // Leave enough to light the copper for its scheduled service.
-        i32::from(self.s.wash_house.water.tank) >= crate::PAIL + i32::from(COPPER_DRAW)
+        i32::from(self.s.wash_house.water.tank) >= crate::PAIL + i32::from(MIN_TO_LIGHT)
     }
 
     pub(crate) fn draw_household_pail(&mut self) -> bool {
@@ -96,7 +96,7 @@ impl Sim {
             source,
             keeper,
             reserve_available: water.drawn_on != Some(self.s.clock.now / 1440),
-            needs_water: water.tank < if self.copper_hot() { 1 } else { COPPER_DRAW },
+            needs_water: water.tank < if self.copper_hot() { 1 } else { MIN_TO_LIGHT },
             delivered_at: water.delivered_at,
             fetching,
             carrying: water.carrying,
@@ -131,7 +131,7 @@ impl Sim {
         let (to, provider) = if water.carrying {
             (wash, DELIVER)
         } else if (STOKE_FROM..FETCH_UNTIL).contains(&(now % 1440))
-            && water.tank < COPPER_DRAW
+            && water.tank < MIN_TO_LIGHT
             && water.drawn_on != Some(now / 1440)
         {
             (source, FETCH)
