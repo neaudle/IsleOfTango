@@ -15,6 +15,8 @@ const GOAL_DEPTH: f32 = 1.7;
 const POST: f32 = 0.13;
 const TUBE: f32 = 0.06;
 const NET_SQUARE: f32 = 0.16;
+pub const TEAM_COLORS: [u32; 2] = [0xfcb01c, 0x2491ff];
+pub const TURF: f32 = 0.035;
 const AREA: f32 = 4.;
 const AREA_HALF: f32 = 4.5;
 
@@ -58,8 +60,26 @@ fn interval(u: f32, start: f32, end: f32) -> f32 {
     ((u - start) / (end - start)).clamp(0., 1.)
 }
 
+// Mirror the whole stance when the team switches wings. In local space
+// the ball sits in the striking leg's lane, one toe and a radius beyond
+// the extended ankle. The plant foot stays put until the recovery ends.
+fn aim(p: u8, shot: bool) -> Vec3 {
+    let z = if shot { -1. } else { 0.68 };
+    on_pitch(p, 1., z).normalize()
+}
+
+fn kick_side(p: u8) -> f32 {
+    direction(usize::from(p / 2))
+}
+
+fn contact_point(p: u8, shot: bool) -> Vec3 {
+    let root = if shot { on_pitch(p, 9., 3.) } else { formation(p, usize::from(p % 2)) };
+    let forward = aim(p, shot);
+    root + forward * 0.74 + Vec3::Y.cross(forward) * (0.10 * kick_side(p))
+}
+
 fn kickoff(possession: u8) -> Vec3 {
-    on_pitch(possession, -2.15, -3.)
+    contact_point(possession, false)
 }
 
 fn practice_point(slot: usize, u: f32) -> Vec3 {
@@ -105,7 +125,7 @@ fn ball(game: FieldGame, u: f32) -> Vec3 {
             kickoff(p).lerp(receive, struck(t)) + Vec3::Y * hop(t, loft)
         }
         FieldPhase::Shot { goal } => {
-            let touch = receive.lerp(on_pitch(p, 9.65, 2.25), interval(u, 0., 0.4));
+            let touch = receive.lerp(contact_point(p, true), interval(u, 0., 0.4));
             let t = interval(u, STRIKE, 1.);
             let bend = if goal { on_pitch(p, 0., -4.) } else { Vec3::ZERO };
             let s = struck(t);
@@ -132,20 +152,75 @@ pub fn player(frame: &crate::bridge::Frame, who: Id) -> Option<(FieldGame, usize
         .then_some((game, slot))
 }
 
-pub fn kick(feed: &Feed, who: Id) -> Option<f32> {
-    let (game, slot) = player(&feed.view, who)?;
-    let contact = match game.phase {
-        FieldPhase::Pass if slot == game.attack() => PASS,
-        FieldPhase::Shot { .. } if slot == game.attack() + 2 => STRIKE,
-        _ => return None,
-    };
-    let t = (progress(feed, game) - contact) / 0.15;
-    (t.abs() < 1.).then(|| (t * std::f32::consts::FRAC_PI_2).cos() * (-1.6 * t - 0.85))
+#[derive(Clone, Copy)]
+pub(crate) struct Kick {
+    pub side: f32,
+    backswing: f32,
+    drive: f32,
+    pub knee: f32,
 }
 
-pub fn arms(feed: &Feed, who: Id) -> Option<f32> {
+fn ease(t: f32, from: f32, to: f32) -> f32 {
+    let u = interval(t, from, to);
+    u * u * (3. - 2. * u)
+}
+
+impl Kick {
+    fn sample(game: FieldGame, slot: usize, u: f32) -> Option<Self> {
+        let (contact, power) = match game.phase {
+            FieldPhase::Pass if slot == game.attack() => (PASS, 0.68),
+            FieldPhase::Shot { .. } if slot == game.attack() + 2 => (STRIKE, 1.),
+            _ => return None,
+        };
+        let t = (u - contact) / 0.15;
+        if t.abs() >= 1. {
+            return None;
+        }
+        // The thigh leads. Unfold the shin just before impact so the
+        // foot is still accelerating as the ball leaves.
+        let swing = ease(t, -0.32, 0.32);
+        let load = ease(t, -1., -0.32) * (1. - swing);
+        let drive = swing * (1. - ease(t, 0.32, 1.));
+        let knee = power * ease(t, -1., -0.25) * (1. - ease(t, -0.25, 0.));
+        Some(Self {
+            side: kick_side(game.possession),
+            backswing: power * (load - drive),
+            drive,
+            knee,
+        })
+    }
+
+    pub fn thigh(self, hip: f32) -> f32 {
+        // At contact the swing is halfway through its arc. Solve the
+        // angle for this player's leg length so short legs reach too.
+        let contact = -(0.36 / hip).clamp(0., 0.65).asin();
+        contact * (2. * self.drive) + 0.22 * self.backswing
+    }
+
+    // A boot rolls over its toe as the heel comes up. Use the straight
+    // leg as a conservative bound (the paw's knee is farther forward).
+    pub fn lift(self, hip: f32, thigh: f32) -> f32 {
+        let shin = thigh + self.knee;
+        let rise = hip * (1. - 0.5 * (thigh.cos() + shin.cos()));
+        (0.23 * shin.sin() - rise).max(0.)
+    }
+
+    pub fn balance(self) -> f32 {
+        -self.backswing
+    }
+}
+
+pub(crate) fn kick(feed: &Feed, who: Id) -> Option<Kick> {
+    let (game, slot) = player(&feed.view, who)?;
+    Kick::sample(game, slot, progress(feed, game))
+}
+
+pub fn arms(feed: &Feed, who: Id, side: f32) -> Option<f32> {
     let (game, slot) = player(&feed.view, who)?;
     let u = progress(feed, game);
+    if let Some(kick) = Kick::sample(game, slot, u) {
+        return Some(0.85 * side * kick.side * kick.balance());
+    }
     match game.phase {
         FieldPhase::Shot { .. } if slot == 1 - game.attack() => {
             Some(-1.4 * interval(u, STRIKE, 0.85))
@@ -224,6 +299,15 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
     let toward_ball = (ball(game, u) - point).with_y(0.).normalize_or_zero();
     let stride = position(game, slot, (u + 0.01).min(1.)).0 - point;
     let look = stride.normalize_or_zero().lerp(toward_ball, facing);
+    // Do not pivot on the support foot to chase the departing ball.
+    let look = match (game.phase, slot ^ game.attack()) {
+        (FieldPhase::Pass, 0) => aim(game.possession, false).lerp(look, ease(u, PASS, PASS + 0.15)),
+        (FieldPhase::Shot { .. }, 2) => {
+            let plant = ease(u, 0.32, 0.4) * (1. - ease(u, STRIKE, STRIKE + 0.15));
+            look.lerp(aim(game.possession, true), plant)
+        }
+        _ => look,
+    };
     let at = pitch(&feed.data, game.room) + point;
     Some((at, f64::from(look.z.atan2(look.x)), walking))
 }
@@ -231,7 +315,6 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
 #[derive(Component)]
 pub enum FieldProp {
     Ball,
-    Bib(usize),
     Light,
 }
 
@@ -248,10 +331,7 @@ pub fn build(
     let at = pitch(&feed.data, room);
     let chalk = materials.add(Color::srgb(0.91, 0.89, 0.73));
     let grass = materials.add(Color::srgb(0.26, 0.38, 0.14));
-    let colors = [
-        materials.add(Color::srgb(0.99, 0.69, 0.11)),
-        materials.add(Color::srgb(0.14, 0.57, 1.0)),
-    ];
+    let colors = TEAM_COLORS.map(|c| materials.add(crate::style::color(c)));
     let mut marking = |offset: Vec3, size: Vec3, material: Handle<StandardMaterial>| {
         commands.spawn((
             Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -260,7 +340,7 @@ pub fn build(
         ));
     };
     marking(
-        Vec3::Y * 0.015,
+        Vec3::Y * (TURF - 0.02),
         Vec3::new(2. * HALF_LENGTH, 0.04, 2. * HALF_WIDTH),
         grass,
     );
@@ -377,16 +457,6 @@ pub fn build(
         Transform::default(),
         Visibility::Hidden,
     ));
-    let bib = meshes.add(Cylinder::new(1.05, 0.075));
-    for slot in 0..4 {
-        commands.spawn((
-            FieldProp::Bib(slot),
-            Mesh3d(bib.clone()),
-            MeshMaterial3d(colors[slot % 2].clone()),
-            Transform::default(),
-            Visibility::Hidden,
-        ));
-    }
 }
 
 /// The net of one goal standing at the origin with its mouth facing -X:
@@ -517,11 +587,7 @@ pub fn show(
             let at = pitch(&feed.data, game.room);
             let u = progress(&feed, game);
             Some(at + match *prop {
-                FieldProp::Bib(slot) => {
-                    player(&feed.view, game.players[slot]?)?;
-                    position(game, slot, u).0 + Vec3::Y * 0.11
-                }
-                FieldProp::Ball => ball(game, u) + Vec3::Y * (BALL * size + 0.03),
+                FieldProp::Ball => ball(game, u) + Vec3::Y * (BALL * size + TURF),
                 FieldProp::Light => Vec3::Y * 12.,
             })
         });
@@ -615,6 +681,9 @@ fn football_from_first_arrival_to_final_shot() {
             }
         }
         if game.match_clock().is_some() && game.phase_start == minute {
+            if let FieldPhase::Pass | FieldPhase::Shot { .. } = game.phase {
+                check_kick(game);
+            }
             let frames = (game.deadline - minute) * 60;
             for frame in 0..=frames {
                 let u = frame as f32 / frames as f32;
@@ -657,4 +726,34 @@ fn football_from_first_arrival_to_final_shot() {
         }
     }
     panic!("no complete match");
+}
+
+#[cfg(test)]
+fn check_kick(game: FieldGame) {
+    let shot = matches!(game.phase, FieldPhase::Shot { .. });
+    let slot = game.attack() + if shot { 2 } else { 0 };
+    let contact = if shot { STRIKE } else { PASS };
+    let forward = aim(game.possession, shot);
+    let right = Vec3::Y.cross(forward);
+    let plant = position(game, slot, contact).0;
+    for frame in -149..150 {
+        let u = contact + frame as f32 / 1000.;
+        let k = Kick::sample(game, slot, u).unwrap();
+        assert_eq!(position(game, slot, u), (plant, false));
+        // Short paw and tall boot. Check the toe in world space through
+        // the whole arc, including the instant the ball starts moving.
+        for (hip, split, offset, toe) in [(0.64, 0.41, 0.0544, 0.22), (0.90, 0.5, 0., 0.17)] {
+            let thigh = k.thigh(hip);
+            let knee = Vec3::new(0., -hip * split, offset);
+            let foot = Vec3::new(0., -hip, toe);
+            let local = Vec3::Y * (hip + k.lift(hip, thigh))
+                + Quat::from_rotation_x(thigh) * (knee + Quat::from_rotation_x(k.knee) * (foot - knee));
+            assert!(local.y >= -1e-5, "toe below turf at {u}: {local:?}");
+            if frame == 0 {
+                let tip = plant + right * (0.1 * k.side) + forward * local.z + Vec3::Y * local.y;
+                let distance = tip.distance(ball(game, u) + Vec3::Y * BALL);
+                assert!((distance - BALL).abs() < 0.05, "{game:?} toe distance {distance}");
+            }
+        }
+    }
 }

@@ -386,6 +386,7 @@ fn pitch(rotation: Quat) -> f32 {
 }
 
 pub(crate) fn bend(
+    feed: Res<crate::Feed>,
     walking: Res<Walking>,
     limbs: Query<&Transform, (With<Limb>, Without<Knee>, Without<Elbow>)>,
     arms: Query<&Transform, (With<Arm>, Without<Knee>, Without<Elbow>)>,
@@ -404,6 +405,8 @@ pub(crate) fn bend(
         let walking_step = walking.1.get(*id).filter(|_| walking.0.get(*id).copied().unwrap_or(false));
         let fold = if let Some(step) = walking_step {
             step.knee(*side)
+        } else if let Some(kick) = crate::field_game::kick(&feed, *id).filter(|k| k.side == *side) {
+            kick.knee
         } else {
             // A sitter is lowered 0.35 m at most; keep the feet over that floor.
             let hip_height = scales

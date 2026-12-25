@@ -110,7 +110,15 @@ pub(crate) fn pose(
             .map_or(0., |other| gaze_angle(other - eyes[i].unwrap()));
         let step = walk.0[i].then(|| walk.1[i]);
         let phase = now * (1.55 + 0.07 * (i % 5) as f32) + i as f32 * 1.37;
-        let (trunk, look) = motion(spine.waist, phase, step, a.act, gaze);
+        let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze);
+        if let Some(kick) = crate::field_game::kick(&feed, i) {
+            // Turn the opposite shoulder through the strike while keeping
+            // the eyes on the ball and the pelvis over the planted foot.
+            let turn = Quat::from_rotation_y(0.32 * kick.side * kick.balance());
+            trunk.rotation = turn * trunk.rotation;
+            trunk.translation = turn * trunk.translation;
+            look = look * turn.inverse();
+        }
         if let Ok([mut chest, mut head]) = joints.get_many_mut([spine.chest, spine.head]) {
             *chest = trunk;
             head.rotation = look;

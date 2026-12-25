@@ -668,7 +668,7 @@ fn main() {
                 infra::glow,
                 (landmark::shine, hot_springs::steam, rod::update, throwing::update, quit),
                 storefront::show,
-                show_activity,
+                show_activity.after(animate),
                 bedding::tuck.after(animate),
                 (scene::sway, cast::skin::spine::pose).after(animate),
             ),
@@ -1871,6 +1871,8 @@ fn animate(
         let cast_machine = p_.machine.is_some() && modelled.is_some();
         let mut lift = if washing.is_some() {
             0.
+        } else if field_game::player(&feed.view, i).is_some() {
+            field_game::TURF
         } else if stitching {
             interior::FLOOR
         } else if ferry || cast_machine {
@@ -1936,6 +1938,7 @@ fn animate(
             step.place_leg(&mut tr, l.1, relay);
             continue;
         }
+        let mut lift = 0.;
         let angle = match a.act {
             _ if cast.as_ref().is_some_and(|c| c.0[l.0].is_some())
                 && cast::is_relay_crawler(&d.people[l.0]) =>
@@ -1953,11 +1956,18 @@ fn animate(
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
-            Act::Personal if l.1 > 0. => field_game::kick(&feed, l.0).unwrap_or(0.),
+            Act::Personal => field_game::kick(&feed, l.0)
+                .filter(|kick| kick.side == l.1)
+                .map_or(0., |kick| {
+                    let hip = walk.1[l.0].hip;
+                    let thigh = kick.thigh(hip);
+                    lift = kick.lift(hip, thigh);
+                    thigh
+                }),
             _ => 0.,
         };
         tr.rotation = Quat::from_rotation_x(angle);
-        tr.translation.y = 0.7 - 0.35 * angle.cos();
+        tr.translation.y = 0.7 - 0.35 * angle.cos() + lift;
         tr.translation.z = -0.35 * angle.sin();
     }
 }

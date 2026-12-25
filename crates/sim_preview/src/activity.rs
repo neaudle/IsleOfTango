@@ -958,7 +958,7 @@ pub fn swing(
             && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)
         {
             angle
-        } else if let Some(angle) = crate::field_game::arms(&feed, *i) {
+        } else if let Some(angle) = crate::field_game::arms(&feed, *i, *side) {
             angle
         } else if let Some(slot) = crate::table_game::seated(&feed, *i) {
             let game = feed.view.table_game.unwrap();
@@ -1056,7 +1056,7 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
             2 => usize::from(a.carrying_for.is_some_and(|(_, held)| held)),
             _ => 0,
         };
-        vis.set_if_neq(if n > 0 {
+        vis.set_if_neq(if n > 0 && crate::field_game::player(&feed.view, *i).is_none() {
             Visibility::Inherited
         } else {
             Visibility::Hidden

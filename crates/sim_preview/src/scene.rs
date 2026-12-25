@@ -23,14 +23,31 @@ pub struct Base(pub usize);
 pub fn show_activity(
     feed: Res<Feed>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut bases: Query<(&Base, &mut MeshMaterial3d<StandardMaterial>)>,
+    walking: Res<activity::Walking>,
+    dragons: Query<(), With<cast::dragon::Rig>>,
+    mut bases: Query<(&Base, &ChildOf, &mut Transform, &mut MeshMaterial3d<StandardMaterial>)>,
     mut inks: Local<HashMap<u32, Handle<StandardMaterial>>>,
 ) {
-    for (Base(i), mut m) in &mut bases {
+    for (Base(i), parent, mut marker, mut m) in &mut bases {
         let Some(p) = feed.view.poses.get(*i) else {
             continue;
         };
-        let c = crate::style::activity(p.act);
+        // Undo the runner's lean and vertical bounce in figure space.
+        // Dragons take their stride from a separate animation clip.
+        let mut at = activity_marker_transform();
+        if let Some(step) = walking.1.get(*i).filter(|step| step.running)
+            && !dragons.contains(parent.parent())
+        {
+            let lean = Quat::from_rotation_x(step.pitch());
+            at.translation = lean.inverse() * (at.translation - step.body_offset(lean));
+            at.rotation = lean.inverse() * at.rotation;
+        }
+        marker.set_if_neq(at);
+        // Use the existing ring for the team so the feet stay visible.
+        let c = field_game::player(&feed.view, *i).map_or_else(
+            || crate::style::activity(p.act),
+            |(_, slot)| field_game::TEAM_COLORS[slot % 2],
+        );
         let h = inks
             .entry(c)
             .or_insert_with(|| {
