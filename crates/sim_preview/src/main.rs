@@ -875,6 +875,10 @@ fn capture(
             v.span = span;
             v.zoom = span;
             v.tilt = 0.75;
+            // A span wider than any island asks for the island map instead.
+            if span >= 90000. {
+                panel::frame_overview(&mut v, &feed);
+            }
         }
         "target/town.png"
     } else if args.iter().any(|s| s == "--capture-harbor") {

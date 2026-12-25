@@ -376,7 +376,8 @@ pub(crate) fn lighting_inputs<'a>(
     feed: &'a Feed,
     view: &View,
 ) -> (u64, Option<&'a sim_core::Weather>) {
-    if view.atmosphere {
+    // The island map is lit as a chart, the same at any hour and in any weather.
+    if view.atmosphere && !view.atlas {
         (feed.view.minute, Some(&feed.view.weather))
     } else {
         (172 * 1440 + 660, None)

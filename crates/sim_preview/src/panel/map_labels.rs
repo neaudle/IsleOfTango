@@ -71,6 +71,7 @@ pub(super) fn settlements(
     project: &impl Fn(Vec3) -> Option<Pos2>,
     click: Option<Pos2>,
     labels: &mut Labels,
+    atlas: bool,
 ) -> Option<usize> {
     let d = &feed.data;
     let mut bounds = vec![None::<(Vec2, Vec2)>; d.settlements.len()];
@@ -93,7 +94,8 @@ pub(super) fn settlements(
     }
     let mut zone_hit = None;
     let mut name_hit = None;
-    for (id, town) in d.settlements.iter().enumerate() {
+    let mut marks = Vec::new();
+    for id in 0..d.settlements.len() {
         let anchor = center(&d.rooms[d.center(id)]);
         let Some(at) = project(anchor) else { continue };
         let mut region = None;
@@ -114,15 +116,32 @@ pub(super) fn settlements(
                 ));
             }
         }
-        let badge_at = pos2(at.x, region.map_or(at.y, |r| r.top()) - 13.);
-        let badge = labels
-            .draw(painter, badge_at, &town.name, MINT)
-            .or_else(|| labels.draw(painter, at + egui::vec2(0., 15.), &town.name, MINT));
+        if atlas {
+            town_mark(painter, at);
+        }
+        let above = pos2(at.x, region.map_or(at.y, |r| r.top()).min(at.y - 7.) - 13.);
+        marks.push((id, at, above));
+    }
+    // Names after every outline and dot, so none is drawn over.
+    for (id, at, above) in marks {
+        let name = &d.settlements[id].name;
+        // Half a badge and a gap, for a name set beside its dot.
+        let aside = name.chars().count() as f32 * 3.6 + 18.;
+        let badge = [above, at + egui::vec2(0., 17.), at + egui::vec2(aside, 0.), at - egui::vec2(aside, 0.)]
+            .into_iter()
+            .take(if atlas { 4 } else { 2 })
+            .find_map(|spot| labels.draw(painter, spot, name, MINT));
         if click.is_some_and(|pt| badge.is_some_and(|r| r.contains(pt))) {
             name_hit = Some(id);
         }
     }
     name_hit.or(zone_hit)
+}
+
+/// A settlement's dot on the island map.
+pub(super) fn town_mark(painter: &egui::Painter, at: Pos2) {
+    painter.circle_filled(at, 6.5, C::from_rgb(22, 28, 38));
+    painter.circle_filled(at, 4.5, MINT);
 }
 
 fn inside_zone(corners: &[Pos2], point: Pos2) -> bool {

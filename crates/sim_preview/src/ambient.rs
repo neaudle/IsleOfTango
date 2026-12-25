@@ -82,7 +82,7 @@ pub fn rain(
 ) {
     let f = &feed.view;
     let plain = std::env::args().any(|a| a == "--plain");
-    let rain_visible = !plain && raining(f);
+    let rain_visible = !plain && !view.atlas && raining(f);
     let secs = time.elapsed_secs();
     let reach = (view.span * 0.9).clamp(30., 400.);
     let height = reach * 0.6;

@@ -1226,7 +1226,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     (
         "In free camera",
-        "WASD move, Space rises and Ctrl sinks (E/Q too), hold right mouse to look or press L to keep looking, wheel sets speed, Shift is faster, Escape opens the quick menu",
+        "WASD move, Space rises and Ctrl sinks (E/Q too), hold right mouse to look or press L to keep looking, Z and X (or [ and ]) step the flying speed down and up, the bars at the foot of the screen show and set it, the wheel sets any speed in between, Shift is faster while held, Escape opens the quick menu",
     ),
     (
         "P",
@@ -1653,6 +1653,24 @@ pub(crate) fn toggle_overview(v: &mut View, feed: &Feed, watch: &mut observer::W
     }
 }
 
+/// Width of the dock beside the island map, in points.
+pub(crate) const MAP_DOCK: f32 = 300.;
+
+/// Where the map looks and how much it spans so everything between `min` and
+/// `max` sits in the part of the window the dock leaves free. The span is
+/// the height of the view; a window is taken as three wide to two high with
+/// the dock over its right quarter.
+fn overview_frame(min: Vec3, max: Vec3) -> (Vec3, f32) {
+    const ASPECT: f32 = 1.5;
+    const DOCK: f32 = 0.25;
+    let extent = max - min;
+    let span = (extent.z * 1.3).max(extent.x * 1.2 / (ASPECT * (1. - DOCK))).clamp(1600., 60000.);
+    // East is to the right: look east of the middle so the middle shows
+    // left of the dock.
+    let aim = min.midpoint(max) + Vec3::X * span * ASPECT * DOCK / 2.;
+    (aim, span)
+}
+
 pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
     let mut min = v.focus.with_y(0.);
     let mut max = min;
@@ -1661,9 +1679,14 @@ pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
         min = min.min(at);
         max = max.max(at);
     }
-    let extent = max - min;
-    v.aim = min.midpoint(max);
-    v.zoom = (extent.x.max(extent.z) * 1.35).clamp(1600., 45000.);
+    for site in &feed.network.sites {
+        let at = Vec3::new(site.at[0] as f32, 0., site.at[1] as f32);
+        min = min.min(at);
+        max = max.max(at);
+    }
+    let (aim, zoom) = overview_frame(min, max);
+    v.aim = aim;
+    v.zoom = zoom;
     v.tilt = 1.52;
     v.yaw = 0.;
     v.follow = false;
@@ -1689,12 +1712,55 @@ fn frame_settlement(
     }
 }
 
+/// The five flying speeds as a row of rising bars: the chosen one and those
+/// below it are lit, pale when the wheel left the speed between two steps.
+/// Returns a step that was clicked.
+fn flight_gears(ui: &mut egui::Ui, gear: usize, exact: bool) -> Option<usize> {
+    let mut chosen = None;
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.;
+        for (index, (pace, name)) in crate::free_camera::GEARS.into_iter().enumerate() {
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(18., 26.), egui::Sense::click());
+            let height = 8. + 4. * index as f32;
+            let bar = egui::Rect::from_min_max(
+                egui::pos2(rect.left() + 2., rect.bottom() - 1. - height),
+                egui::pos2(rect.right() - 2., rect.bottom() - 1.),
+            );
+            let ink = if response.hovered() {
+                theme::BRIGHT
+            } else if index > gear {
+                theme::HOVER
+            } else if exact {
+                MINT
+            } else {
+                MINT.gamma_multiply(0.55)
+            };
+            ui.painter().rect_filled(bar, 2., ink);
+            if response
+                .on_hover_text(format!("{name}: {pace:.0} m/s"))
+                .clicked()
+            {
+                chosen = Some(index);
+            }
+        }
+    });
+    chosen
+}
+
 fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_camera::Flight) {
     let Some(fly) = flight.fly().copied() else { return };
     let height = fly.eye.y - crate::free_camera::floor(feed)(fly.eye.x, fly.eye.z);
     let pace = fly.pace(flight.boosted);
     let speed = if pace < 10. { format!("{pace:.1}") } else { format!("{pace:.0}") };
-    let speed = format!("{} {speed} m/s", if flight.boosted { "Boost" } else { "Fly" });
+    let gear = fly.gear();
+    let name = if flight.boosted {
+        "Boost"
+    } else if fly.in_gear() {
+        crate::free_camera::GEARS[gear].1
+    } else {
+        "Fly"
+    };
+    let speed = format!("{name} {speed} m/s");
     if flight.speed_hint_left > 0. {
         // Painting directly keeps the hint out of pointer and scroll hit testing.
         let bounds = ctx.content_rect();
@@ -1712,14 +1778,17 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(speed).color(MINT).strong())
-                        .on_hover_text("Scroll to change flight speed. Hold Shift to boost.");
+                    if let Some(chosen) = flight_gears(ui, gear, fly.in_gear()) {
+                        flight.gear_request = Some(chosen);
+                    }
+                    ui.add_sized([104., 18.], egui::Label::new(RichText::new(speed).color(MINT).strong()))
+                        .on_hover_text("Z slower, X faster (or [ and ]). The wheel sets any speed in between. Hold Shift to boost.");
                     ui.label(format!("{height:.1} m above ground"))
                         .on_hover_text(format!("Facing {:.0}°, pitch {:+.0}°", fly.yaw.rem_euclid(360.), fly.pitch));
                     ui.small(if flight.locked() {
                         "L releases pointer"
                     } else {
-                        "Wheel speed · Shift boost · L mouse look"
+                        "Z slower · X faster · Shift boost · L mouse look"
                     }).on_hover_text("WASD move · Space up · Ctrl down · hold right mouse to look · Esc menu");
                     if ui.button("Photo (P)").on_hover_text("Save this view without the interface").clicked() {
                         flight.photo_request = true;
@@ -1906,7 +1975,7 @@ pub fn panel(
     let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0);
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
-        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels)
+        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels, false)
     } else {
         None
     };
@@ -3087,3 +3156,22 @@ fn ferry_fog_status(d: &sim_core::Content, f: &bridge::Frame, ferry: usize) -> S
     }
 }
 
+#[cfg(test)]
+mod map_frame_tests {
+    use super::*;
+
+    #[test]
+    fn the_map_frames_the_island_clear_of_its_dock() {
+        // An island 30 km wide and 8 km deep: the width decides the span.
+        let (min, max) = (Vec3::new(0., 0., -4000.), Vec3::new(30000., 0., 4000.));
+        let (aim, span) = overview_frame(min, max);
+        let width = span * 1.5;
+        let (left, right) = (aim.x - width / 2., aim.x + width / 2.);
+        // The dock covers the right quarter of the window.
+        let free = right - width * 0.25;
+        assert!(left < min.x && max.x < free, "{left} {free}");
+        assert!(span >= 8000. * 1.3);
+        // The island sits in the middle of what is left.
+        assert!(((left + free) / 2. - 15000.).abs() < 1.);
+    }
+}
