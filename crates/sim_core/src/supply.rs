@@ -1205,7 +1205,7 @@ impl Sim {
         else {
             return false;
         };
-        if self.s.rover_loaded != unload {
+        if self.s.rover_loaded != unload || self.s.rover_meal.is_some() {
             return false;
         }
         if unload {

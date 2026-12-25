@@ -30,7 +30,7 @@ fn wanted(s: SaltStop, loaded: bool) -> bool {
 }
 
 impl Rover {
-    fn in_earshot(&self, feed: &Feed, who: usize) -> Option<f32> {
+    pub(super) fn in_earshot(&self, feed: &Feed, who: usize) -> Option<f32> {
         let pose = &feed.view.poses[who];
         if !feed.data.people[who].is_active()
             || !matches!(pose.act, Act::Work | Act::Travel | Act::Wait | Act::Rest)
@@ -110,6 +110,10 @@ impl Rover {
             }
             return;
         }
+        if self.plate.engaged() || f.rover_meal.is_some() {
+            c.offer = None;
+            return;
+        }
         if self.pull.is_some() || self.arm.is_some() || self.lift.is_some() || self.spill.is_some() {
             return;
         }
@@ -157,6 +161,11 @@ impl Rover {
 }
 
 impl Calls {
+    /// Nothing being asked, answered or run for.
+    pub fn idle(&self) -> bool {
+        self.offer.is_none() && self.job.is_none() && self.line.is_none()
+    }
+
     fn say(&mut self, who: usize, text: &str) {
         self.job = None;
         self.offer = None;
@@ -197,6 +206,9 @@ impl Rover {
     pub fn caption(&self, feed: &Feed) -> Option<(usize, String)> {
         if self.pull.is_some() || self.arm.is_some() || self.lift.is_some() {
             return None;
+        }
+        if let Some(plate) = self.plate_caption(feed) {
+            return Some(plate);
         }
         let c = &self.calls;
         let Some(call) = c.offer else { return c.line.clone() };

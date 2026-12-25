@@ -60,6 +60,8 @@ pub mod icon_power;
 mod invariants;
 mod inventory;
 pub mod carried;
+mod hot_plate;
+pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;
 pub mod kitchen;
 pub mod stove;

@@ -1285,6 +1285,13 @@ pub struct State {
     pub rover_deliveries: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rover_favors: Vec<RoverFavor>,
+    /// A serving off a kitchen pot in the rover's tray (`hot_plate.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rover_meal: Option<crate::RoverMeal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rover_meals: Vec<crate::MealFavor>,
+    #[serde(skip)]
+    pub rover_word: crate::RoverWord,
     /// When each batch of perishable food in a home larder came in, keyed by
     /// larder container (`freshness.rs`). The counts stay in
     /// `container_inventory`; older saves start every batch fresh.

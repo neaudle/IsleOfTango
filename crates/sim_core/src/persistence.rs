@@ -37,6 +37,22 @@ impl Sim {
         }) {
             return Err("invalid rover delivery history".into());
         }
+        if s.rover_meals.iter().any(|r| {
+            r.who >= s.data.people.len()
+                || r.dish >= s.data.items.len()
+                || r.cook >= s.data.people.len()
+                || r.last_minute > s.clock.now
+                || r.meals == 0
+                || r.delivery > s.rover_deliveries
+        }) || s.rover_meal.is_some_and(|m| {
+            s.rover_loaded
+                || m.dish >= s.data.items.len()
+                || m.cook >= s.data.people.len()
+                || m.counter >= s.data.objects.len()
+                || m.took > s.clock.now
+        }) {
+            return Err("invalid rover meal history".into());
+        }
         RoadRide::validate(&s.road_rides, &s.data, &agents)?;
         crate::walk::RoadPatch::validate(&s.data, &agents)?;
         s.field_games.validate(&s.data, &agents, s.clock.now)?;

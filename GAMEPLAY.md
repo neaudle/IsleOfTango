@@ -79,6 +79,14 @@ On your first drive the bot faces a loading pad at the ferry depot. It looks for
 3. Hold **Space** to brake within 2.2 metres of the pad. Press **E** to unload. If the shelf filled up, switch stops with **Tab**. Each of the first five deliveries adds an orange stud to the back of the cooler.
 4. Drive back for another load or press **Esc** to park and return to stories. The bot and its cargo stay where you left them for the rest of the session.
 
+**A hot plate for someone who missed a meal** — Around breakfast, lunch and supper some people in town are still at their work and hungry. The bottom bar lists them under **Missed a meal** and the **M** map shows where each one is. With an empty tray, press **Tab** past the salt stops to choose one of them. The gold circle moves to the nearest kitchen with something still in the pot. Someone hungry may also call out as you pass: **Y** takes the errand, **N** passes.
+
+1. Park at the kitchen’s orange pad and press **E** (or **R** for the claw) to lift a covered dish. It is a real serving. The pot and the counter each have one fewer.
+2. The gold circle now follows the person. If they are indoors it waits at their door. The bar shows how long the plate stays hot.
+3. Stop within 2.2 metres and press **E** to hold the plate out. They answer in their own words. Someone hungry eats it on the spot and may thank the cook later. Someone busy keeps it for after. Someone who has just eaten sends you on, and the plate stays in your tray. Press **Tab** to offer it to another person nearby.
+
+The tray holds one thing, so finish a salt run before fetching a plate. The first plate you hand over adds a little bowl charm to the back of the cooler. People you feed appear in **Join in → People you’ve helped**, and their **Life** page and diary remember it. If another resident carries them a bowl first, the errand closes by itself.
+
 **Climbing with the claw** — The cooler leans with the ground. Loaded wheels lose their grip sooner on steep climbs. Try crossing the slope diagonally, reverse to flatter ground, or stop and press **F**. Aim with **WASD** in the overhead view. When the four orange dots grow, press **E** to dig in and pull the cooler toward them. You can pull sideways or backwards, too. **F** stops the pull. Choose a clear stretch of dry ground and pick up any dropped bag within reach first.
 
 **Manual arm** — Stop within reach and press **R** for an overhead view. Use **WASD** to move the open claw over the bag. The four orange dots grow when you’re lined up. Tap **E** to lower the claw and grab the bag. Once it rises, move it to the marked tray or pad. Ease off and let the load stop swinging before you tap **E** again. If you miss, the claw lifts for another try. **R** cancels and leaves the bag where it started. You can also use the arm to retrieve a spilled bag.
