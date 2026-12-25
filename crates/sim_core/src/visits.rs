@@ -680,7 +680,13 @@ impl Sim {
             let Some((k, blame)) = k else { continue };
             let k = Tiding { blame, ..k };
             let (_, believed) = self.credit(t, l, &k);
-            let [line, reply] = self.say_aloud(t, l, &k, believed);
+            let [line, reply] = self.say_aloud(t, l, affairs::SpokenNews {
+                tale: k.tale,
+                who: k.who,
+                other: k.other,
+                blame,
+                believed,
+            });
             said.push(crate::dialogue::Line { who: t, text: line });
             said.push(crate::dialogue::Line { who: l, text: reply });
             let d = &self.s.data;

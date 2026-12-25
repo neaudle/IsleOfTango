@@ -121,27 +121,6 @@ pub(crate) fn own_past(history: &str) -> Option<String> {
     })
 }
 
-/// Gossip as its teller would put it: their own name becomes "I" or "me".
-fn retold(tiding: &str, teller: &str) -> String {
-    let pair = format!("{teller} and ");
-    if let Some(rest) = tiding.strip_prefix(&pair) {
-        for verb in [" became", " fell"] {
-            if let Some(at) = rest.find(verb) {
-                return format!("{} and I{}", &rest[..at], &rest[at..])
-                    .replace(&format!("{teller} was in the wrong"), "I was in the wrong")
-                    .replace(teller, "me");
-            }
-        }
-    }
-    let told = match tiding.strip_prefix(teller) {
-        Some(rest) => format!("I{rest}"),
-        None => tiding.to_string(),
-    };
-    told.replace(&format!(" and {teller} "), " and I ")
-        .replace(&format!("{teller} was in the wrong"), "I was in the wrong")
-        .replace(teller, "me")
-}
-
 struct Cx<'a> {
     sim: &'a Sim,
     t: &'a Talked<'a>,
@@ -1050,6 +1029,35 @@ self.say(
         (open, reply)
     }
 
+    /// Either speaker may have passed on news. Give a falling-out or a
+    /// reconciliation the floor before another report of a routine favor.
+    fn gossip(&self, events: &[&Event]) -> Option<(Id, affairs::SpokenNews)> {
+        if self.cool() || matches!(self.t.intent, "disagree" | "complain" | "apologize" | "make amends") {
+            return None;
+        }
+        events.iter().filter_map(|e| {
+            let Payload::Tell { tale, who, other, blame, believed, .. } = e.payload else {
+                return None;
+            };
+            let listener = if e.actor == self.i { self.j } else { self.i };
+            if e.peer != Some(listener) || who == listener || other == listener {
+                return None;
+            }
+            let priority = match tale {
+                Tale::Quarrel | Tale::Amends => 3,
+                Tale::Gift | Tale::Friends => 2,
+                // Let the person helped tell it, or someone who knows
+                // the listener has a friend in the story.
+                Tale::Helped | Tale::Repaid if e.actor == other
+                    || self.sim.friends(listener, who) || self.sim.friends(listener, other) => 1,
+                _ => return None,
+            };
+            Some((priority, e.actor, affairs::SpokenNews { tale, who, other, blame, believed }))
+        })
+        .max_by_key(|(priority, _, _)| *priority)
+        .map(|(_, teller, news)| (teller, news))
+    }
+
     /// The one more thing that passed between them, read from the events the
     /// conversation logged about itself. The first listed kind present wins.
     fn aside(&self, event: u64, lines: &mut Vec<Line>) {
@@ -1177,43 +1185,18 @@ self.say(
                 .map_or("this", |(thing, _)| thing);
             add(e.actor, format!("Here, borrow my {thing}. Bring it back when you're done."));
             add(other(e.actor), self.say(92, &["I'll look after it.", "That'll save me a walk. Thanks."]));
-        } else if let Some((e, tiding)) = find("social", "told").and_then(|e| {
-            let tiding = e.detail.split_once(" how ")?.1;
-            let listener = &self.p(other(e.actor)).name;
-            // Nobody offers gossip into a cold silence or the end of an argument.
-            (!tiding.contains(listener.as_str()) && !self.cool() && self.t.intent != "disagree")
-                .then_some((e, tiding))
-        }) {
-            let news = retold(tiding, &self.p(e.actor).name);
-            add(
-                e.actor,
-                [
-                    format!("{} did you hear? {}.", lead(e.actor), upper(&news)),
-                    format!("{} you'll want to know. {}.", lead(e.actor), upper(&news)),
-                    format!("Here's news for you. {}.", upper(&news)),
-                ][self.roll(91, 3)]
-                .clone(),
-            );
-            add(
-                other(e.actor),
-                if tiding.contains("fell out") {
-                    self.say(92, &["I'd keep out of it, if I were you.", "That's a pity."])
-                } else if tiding.contains("became friends") {
-                    self.say(92, &["Good. About time.", "I'm glad of that."])
-                } else {
-                    self.say(
-                        92,
-                        &[
-                            "That's how it should be.",
-                            "Good to hear.",
-                            "Is that so.",
-                            "People do look out for each other here.",
-                            "I'd expect no less.",
-                            "Well. That's something.",
-                        ],
-                    )
-                },
-            );
+        } else if let Some((teller, story)) = self.gossip(&said) {
+            let listener = other(teller);
+            let bridge = if story.tale == Tale::Quarrel && (story.who == teller || story.other == teller) {
+                self.say(91, &["There's something I should tell you.", "I don't quite know how to say this."])
+            } else if story.who == teller || story.other == teller {
+                self.say(91, &["There's something I haven't told you.", "I meant to tell you.", "Oh, listen to this."])
+            } else {
+                format!("{} did you hear?", lead(teller))
+            };
+            let [news, reply] = self.sim.say_aloud(teller, listener, story);
+            add(teller, format!("{bridge} {news}"));
+            add(listener, reply);
         } else if let Some(e) = find("pastime", "suggested") {
             let hobby = e.detail.split(" via ").next().unwrap_or("it");
             add(
@@ -1678,19 +1661,25 @@ mod tests {
     }
 
     #[test]
-    fn gossip_is_retold_in_the_tellers_voice() {
-        assert_eq!(retold("Ray Watt and Min Wu became friends", "Min Wu"), "Ray Watt and I became friends");
-        assert_eq!(retold("Min Wu and Ray Watt became friends", "Min Wu"), "Ray Watt and I became friends");
-        assert_eq!(retold("Yuri Beck returned a favor to Alba Beck", "Yuri Beck"), "I returned a favor to Alba Beck");
-        assert_eq!(retold("Zoe Hill helped Bex Jin", "Bex Jin"), "Zoe Hill helped me");
-        assert_eq!(
-            retold("Oona Lane and Remy Lane fell out, and Oona Lane was in the wrong", "Oona Lane"),
-            "Remy Lane and I fell out, and I was in the wrong"
-        );
-        assert_eq!(
-            retold("Oona Lane and Remy Lane fell out, and Oona Lane was in the wrong", "Remy Lane"),
-            "Oona Lane and I fell out, and Oona Lane was in the wrong"
-        );
+    fn gossip_uses_the_version_told_and_the_listeners_belief() {
+        let sim = Sim::new(42, ISLAND);
+        let tell = |teller, tale, blame, believed| {
+            sim.say_aloud(teller, 2, affairs::SpokenNews {
+                tale, who: 0, other: 1, blame, believed,
+            })
+        };
+        for teller in [0, 1] {
+            let [line, reply] = tell(teller, Tale::Quarrel, Some(teller), true);
+            assert!(line.contains("My doing"));
+            assert!(!reply.contains("side of it"));
+            let [line, reply] = tell(teller, Tale::Quarrel, Some(1 - teller), false);
+            assert!(line.contains("owes the apology"));
+            assert!(reply.contains("side of it"));
+        }
+        assert!(tell(1, Tale::Amends, None, true)[0].contains("and I are speaking again"));
+        assert!(tell(0, Tale::Repaid, None, true)[0].starts_with("I owed "));
+        assert!(tell(1, Tale::Gift, None, true)[0].contains("gave me"));
+        assert!(tell(3, Tale::Friends, None, false)[1].starts_with("I'll believe"));
     }
 
     /// Every conversation of the island's first `days`, oldest first.

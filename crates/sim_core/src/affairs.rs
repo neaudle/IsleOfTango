@@ -44,6 +44,15 @@ fn pair(t: &Tiding) -> (Id, Id) {
     (t.who.min(t.other), t.who.max(t.other))
 }
 
+/// The version actually told, including any shift of blame in transit.
+pub(super) struct SpokenNews {
+    pub tale: Tale,
+    pub who: Id,
+    pub other: Id,
+    pub blame: Option<Id>,
+    pub believed: bool,
+}
+
 impl Sim {
     fn person(&self, i: Id) -> &Person {
         &self.s.data.people[i]
@@ -589,12 +598,19 @@ impl Sim {
 
     /// The same news as `t` would say it aloud, in the first person when it
     /// is their own, and what `l` says back.
-    pub(super) fn say_aloud(&self, t: Id, l: Id, k: &Tiding, believed: bool) -> [String; 2] {
-        let first = |i: Id| {
+    pub(super) fn say_aloud(&self, t: Id, l: Id, k: SpokenNews) -> [String; 2] {
+        let spoken_name = |i: Id| {
             let n = &self.person(i).name;
-            n.split(' ').next().unwrap_or(n).to_string()
+            let given = n.split(' ').next().unwrap_or(n);
+            if self.s.data.people.iter().any(|p| {
+                p.name != *n && p.name.split(' ').next() == Some(given)
+            }) {
+                n.clone()
+            } else {
+                given.to_string()
+            }
         };
-        let (w, o) = (first(k.who), first(k.other));
+        let (w, o) = (spoken_name(k.who), spoken_name(k.other));
         // The other one in the teller's own news, if it is theirs.
         let with = if k.who == t {
             Some(&o)
@@ -603,6 +619,8 @@ impl Sim {
         } else {
             None
         };
+        let salt = draw(self.s.seed, l, self.s.clock.now + 7741 + t as u64) as usize;
+        let pick = |xs: &[&str]| xs[salt % xs.len()].to_string();
         let gave = k.who == t;
         let line = match (k.tale, with) {
             (Tale::Quarrel, Some(x)) => match k.blame {
@@ -613,7 +631,7 @@ impl Sim {
             (Tale::Quarrel, None) => match k.blame {
                 Some(b) => format!(
                     "{w} and {o} have fallen out. {} was in the wrong, by all accounts.",
-                    first(b)
+                    spoken_name(b)
                 ),
                 None => format!("{w} and {o} have fallen out. Nobody can say who started it."),
             },
@@ -623,23 +641,30 @@ impl Sim {
             (Tale::Friends, None) => format!("{w} and {o} are thick as thieves these days."),
             (Tale::Gift, Some(x)) if gave => format!("I found a keepsake and gave it to {x}."),
             (Tale::Gift, Some(x)) => format!("{x} gave me a keepsake, out of nowhere."),
-            (Tale::Gift, None) => format!("{w} gave {o} a keepsake. You should have seen {o}'s face."),
+            (Tale::Gift, None) => format!("{w} gave {o} a keepsake. I wonder where {o} will keep it."),
             (Tale::Helped, Some(x)) if gave => format!("{x} was run ragged, so I lent a hand."),
             (Tale::Helped, Some(x)) => format!("I was run ragged, and {x} stepped in without being asked twice."),
             (Tale::Helped, None) => format!("{w} went out of the way to help {o}."),
             (Tale::Repaid, Some(x)) if gave => format!("I owed {x} a favor, and I've paid it back."),
-            (Tale::Repaid, Some(x)) => format!("{x} paid me back a favor I'd half forgotten."),
+            (Tale::Repaid, Some(x)) => match (salt / 2) % 4 {
+                0 => format!("{x} paid me back a favor I'd half forgotten."),
+                1 => format!("I gave {x} a hand once. This time it was the other way round."),
+                2 => format!("{x} and I are square now. I got that favor back."),
+                _ => format!("I did {x} a good turn once. I've had one back now."),
+            },
             (Tale::Repaid, None) => format!("{w} paid {o} back a favor."),
         };
-        let salt = draw(self.s.seed, l, self.s.clock.now + 7741 + t as u64) as usize;
-        let pick = |xs: &[&str]| xs[salt % xs.len()].to_string();
-        let reply = if !believed {
+        let reply = if !k.believed {
             match with {
                 Some(x) => format!("Is that so. I'd want to hear {x}'s side of it."),
                 None => format!("I'll believe that when I hear it from {w}."),
             }
         } else {
             match (k.tale, with.is_some()) {
+                (Tale::Quarrel, true) if k.blame == Some(t) => pick(&[
+                    "Have you said that to them? It might help.",
+                    "That can't have been easy to admit.",
+                ]),
                 (Tale::Quarrel, true) => pick(&[
                     "That's a shame. Give it a week before you decide anything.",
                     "I'm sorry to hear it. These things mend, mostly.",
@@ -647,7 +672,7 @@ impl Sim {
                 ]),
                 (Tale::Quarrel, false) => pick(&[
                     "That'll be all over the island by Sunday.",
-                    "And those two share a quay. That's a long winter.",
+                    "I wouldn't want to be caught between those two.",
                     "I'd not have guessed it. I'll mind what I say.",
                 ]),
                 (Tale::Amends, _) => pick(&[
@@ -658,13 +683,30 @@ impl Sim {
                     "Good. Everyone needs somebody to walk home with.",
                     "I'm glad of it. Bring them over next time.",
                 ]),
-                (Tale::Gift, _) => pick(&[
-                    "Now that's a thing worth crossing the water to tell.",
-                    "Some people have all the luck.",
+                (Tale::Gift, true) if !gave => pick(&[
+                    "Go on, let me have a look.",
+                    "I bet you'll find a good spot for it.",
                 ]),
-                _ => pick(&[
-                    "That's how it ought to be.",
-                    "Good. We don't hear enough of that.",
+                (Tale::Gift, _) => pick(&[
+                    "I love it when somebody picks something out just for you.",
+                    "It's nice to be thought of.",
+                ]),
+                (Tale::Helped, true) if gave => format!("I bet {o} was glad to see you."),
+                (Tale::Helped, true) => pick(&[
+                    "I'm glad you didn't have to do it all yourself.",
+                    "You could ask me too, you know.",
+                ]),
+                (Tale::Helped, false) => pick(&[
+                    &format!("I'm glad {o} had some help."),
+                    &format!("I'll remember that about {w}."),
+                ]),
+                (Tale::Repaid, true) if gave => pick(&[
+                    "Feels good to be square again, doesn't it?",
+                    "I bet that's a weight off your mind.",
+                ]),
+                (Tale::Repaid, _) => pick(&[
+                    &format!("Good of {w} to remember."),
+                    &format!("Sounds like you can count on {w}."),
                 ]),
             }
         };
