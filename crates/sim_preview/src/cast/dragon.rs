@@ -22,6 +22,9 @@ pub(crate) struct Rig {
     yaw: Option<f32>,
     turn_phase: f32,
     sit: f32,
+    still: f32,
+    delivery: f32,
+    joints: Vec<(Entity, Joint, Option<Transform>)>,
 }
 
 impl Rig {
@@ -52,6 +55,8 @@ impl Rig {
             (2, 0., yaw)
         };
         self.yaw = Some(yaw.rem_euclid(TAU));
+        let target = if clip == 2 { 1. } else { 0. };
+        self.still += (target - self.still).clamp(-dt * 5., dt * 3.);
         if let Some((entity, clips)) = self.player
             && let Ok(mut player) = players.get_mut(entity)
         {
@@ -160,6 +165,11 @@ pub(super) fn spawn(
                     let Ok((name, mesh, player)) = entities.get(entity) else {
                         continue;
                     };
+                    if let Some(part) = name.and_then(|n| Joint::named(n.as_str()))
+                        && let Ok(mut rig) = rigs.get_mut(root)
+                    {
+                        rig.joints.push((entity, part, None));
+                    }
                     if player && let Ok(mut rig) = rigs.get_mut(root) {
                         let (graph, nodes) = AnimationGraph::from_clips(clips.clone());
                         commands
@@ -203,4 +213,172 @@ pub(super) fn spawn(
         .id();
     commands.entity(root).add_child(scene);
     (root, right, Some(left))
+}
+
+#[derive(Clone, Copy)]
+enum Joint {
+    Eyes,
+    Lash,
+    Jaw,
+    Chest,
+    Neck,
+    Head,
+    Tail(f32),
+}
+
+impl Joint {
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "eyes" => Self::Eyes,
+            "lash" => Self::Lash,
+            "jaw" => Self::Jaw,
+            "chest" => Self::Chest,
+            "neck" => Self::Neck,
+            "head" => Self::Head,
+            "tail.03" => Self::Tail(0.),
+            "tail.04" => Self::Tail(1.),
+            _ => return None,
+        })
+    }
+}
+
+// Restore before sampling clips. The face has no animation tracks, and
+// even a tracked joint may not be written while a clip is loading.
+pub(crate) fn restore(mut rigs: Query<&mut Rig>, mut bones: Query<&mut Transform>) {
+    for mut rig in &mut rigs {
+        for (entity, _, saved) in &mut rig.joints {
+            if let Some(base) = saved.take()
+                && let Ok(mut tr) = bones.get_mut(*entity)
+            {
+                *tr = base;
+            }
+        }
+    }
+}
+
+struct Expression {
+    lids: f32,
+    jaw: f32,
+    breath: f32,
+    glance: f32,
+    nod: f32,
+    tilt: f32,
+    sway: f32,
+    phase: f32,
+}
+
+impl Expression {
+    fn sample(t: f32, still: f32, seat: f32, act: sim_core::Act, speech: f32) -> Self {
+        use sim_core::Act;
+        let asleep = act == Act::Sleep;
+        let talking = act == Act::Talk;
+        let blink = (t + 0.48 * (0.83 * t).sin()).rem_euclid(5.3);
+        let lids = if asleep { 0. } else { ((blink - 0.1).abs() / 0.095).min(1.) };
+        let breath = (t * if asleep { 1.13 } else { 1.69 }).sin();
+        let awake = if asleep { 0. } else { still };
+        // Keep attention on a partner or a meal. Between tasks hold
+        // the glance briefly at each end of the turn.
+        let look = match act {
+            Act::Talk | Act::Eat | Act::Work => 0.03,
+            _ => 0.21,
+        };
+        let glance = awake * look * (2.6 * (0.71 * t + (0.36 * t).sin()).sin()).tanh();
+        let emphasis = (t * 5.2).sin().max(0.).powi(3);
+        let nod = if talking {
+            0.065 + emphasis * (0.08 + 0.08 * speech)
+        } else if act == Act::Eat {
+            0.14 + 0.045 * (3.1 * t).sin()
+        } else {
+            0.03 * (t * 1.21).sin()
+        };
+        Self {
+            lids,
+            jaw: if asleep { 0. } else { speech },
+            breath: still * breath,
+            glance,
+            nod: awake * nod,
+            tilt: awake * (if talking { 0.095 } else { 0.043 }) * (1.46 * t).sin(),
+            sway: awake * (1. - 0.65 * seat),
+            phase: t * 1.42 + 0.38 * (0.8 * t).sin(),
+        }
+    }
+
+    fn apply(&self, part: Joint, tr: &mut Transform) {
+        match part {
+            Joint::Eyes | Joint::Lash => {
+                // Retract the iris behind the dark rim as the lids meet.
+                let closed = 1. - self.lids;
+                let depth = if matches!(part, Joint::Lash) { 0.018 } else { -0.045 };
+                tr.translation += tr.rotation * Vec3::Z * (depth * closed * closed);
+                tr.scale.y *= 1. - 0.88 * closed;
+            }
+            Joint::Jaw => tr.rotate_local_x(0.31 * self.jaw),
+            Joint::Chest => {
+                tr.translation.y += 0.009 * self.breath;
+                tr.rotate_local_x(-0.016 * self.breath);
+            }
+            Joint::Neck => {
+                tr.rotate_local_y(self.glance * 0.4);
+                tr.rotate_local_x(self.nod * 0.35);
+            }
+            Joint::Head => {
+                tr.rotate_local_y(self.glance * 0.6);
+                tr.rotate_local_x(self.nod * 0.65 + 0.012 * self.breath);
+                tr.rotate_local_z(self.tilt);
+            }
+            Joint::Tail(segment) => {
+                tr.rotate_local_z(self.sway * (0.095 + 0.08 * segment)
+                    * (self.phase - 0.74 * segment).sin());
+            }
+        }
+    }
+}
+
+#[test]
+fn dragon_expression_respects_sleep_stride_and_chair() {
+    use sim_core::Act;
+    for frame in 0..600 {
+        let t = frame as f32 / 60.;
+        let asleep = Expression::sample(t, 1., 0., Act::Sleep, 1.);
+        assert_eq!((asleep.lids, asleep.jaw, asleep.sway), (0., 0., 0.));
+        let walking = Expression::sample(t, 0., 0., Act::Travel, 0.);
+        let seated = Expression::sample(t, 1., 1., Act::Talk, 1.);
+        for part in [Joint::Chest, Joint::Neck, Joint::Head, Joint::Tail(0.), Joint::Tail(1.)] {
+            let mut tr = Transform::IDENTITY;
+            walking.apply(part, &mut tr);
+            assert_eq!(tr, Transform::IDENTITY);
+            seated.apply(part, &mut tr);
+            assert!(tr.rotation.is_normalized());
+            assert!(tr.translation.length() < 0.01);
+            if matches!(part, Joint::Tail(_)) {
+                assert!(tr.rotation.angle_between(Quat::IDENTITY) < 0.065);
+            }
+        }
+    }
+}
+
+pub(crate) fn act(
+    mut rigs: Query<(&Figure, &mut Rig)>,
+    mut bones: Query<&mut Transform>,
+    mut contexts: bevy_egui::EguiContexts,
+    feed: Res<crate::bridge::Feed>,
+    time: Res<Time>,
+) {
+    let ctx = contexts.ctx_mut().ok();
+    for (figure, mut rig) in &mut rigs {
+        let i = figure.0;
+        let Some(pose) = feed.view.poses.get(i) else { continue };
+        let t = time.elapsed_secs() + i as f32 * 2.37;
+        let target = ctx.as_deref().and_then(|c| crate::panel::speaking_for(c, i))
+            .map_or(0., |s| (s * 13. + (s * 7.).sin()).sin().abs() * (0.74 + 0.26 * (19. * s).sin()));
+        let step = time.delta_secs() * 14.;
+        rig.delivery += (target - rig.delivery).clamp(-step, step);
+        let expression = Expression::sample(t, rig.still, rig.sit, pose.act, rig.delivery);
+        for (entity, part, saved) in &mut rig.joints {
+            if let Ok(mut tr) = bones.get_mut(*entity) {
+                *saved = Some(*tr);
+                expression.apply(*part, &mut tr);
+            }
+        }
+    }
 }

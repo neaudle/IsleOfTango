@@ -97,6 +97,8 @@ class Skin:
                 raise ValueError(f"Unexpected mesh layout in {path}")
         if any(v['byteOffset'] < views[45]['byteOffset'] for v in views[45:]):
             raise ValueError(f"Interleaved rig in {path}")
+        rig = bytearray(raw[28+length+views[45]['byteOffset']:])
+        add_face_joints(doc,rig)
         joints = [doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
         data = bytearray()
 
@@ -130,13 +132,39 @@ class Skin:
         shift = len(data)-offset
         for v in views[45:]:
             v['byteOffset'] += shift
-        data.extend(raw[28+length+offset:])
+        data.extend(rig)
         fit_chair(doc,data)
         doc['buffers'][0]['byteLength'] = len(data)
         header = json.dumps(doc,separators=(',',':')).encode()
         header += b' '*(-len(header)%4)
         path.write_bytes(struct.pack('<4sIII4s',b'glTF',2,28+len(header)+len(data),len(header),b'JSON')
                          +header+struct.pack('<I4s',len(data),b'BIN\0')+data)
+
+
+def add_face_joints(doc,rig):
+    # Transform the hinge into head space, keeping its axes parallel to
+    # the mesh so local X opens the mouth and local Y closes the lids.
+    skin = doc['skins'][0]
+    nodes = doc['nodes']
+    head = next(i for i in skin['joints'] if nodes[i]['name']=='head')
+    view = doc['bufferViews'][45]
+    m = struct.unpack_from('<16f',rig,64*skin['joints'].index(head))
+    w = sqrt(1+m[0]+m[5]+m[10])/2
+    rotation = [(m[6]-m[9])/(4*w),(m[8]-m[2])/(4*w),(m[1]-m[4])/(4*w),w]
+    for name,point in [('jaw',(0,1.835,.465)),('eyes',(0,1.98,.48)),('lash',(0,1.98,.48))]:
+        if any(nodes[i]['name']==name for i in skin['joints']):
+            continue
+        index = len(nodes)
+        nodes[head]['children'].append(index)
+        skin['joints'].append(index)
+        at = [sum(m[4*j+i]*x for j,x in enumerate((*point,1))) for i in range(3)]
+        nodes.append(dict(name=name,translation=at,rotation=rotation))
+        end = view['byteLength']
+        rig[end:end] = struct.pack('<16f',1,0,0,0,0,1,0,0,0,0,1,0,*mul(point,-1),1)
+        view['byteLength'] += 64
+        doc['accessors'][45]['count'] += 1
+        for other in doc['bufferViews'][46:]:
+            other['byteOffset'] += 64
 
 
 def fit_chair(doc,data):
@@ -329,7 +357,7 @@ def sculpt(swept):
                     (0,189,57,width+2,7),(0,189,tip-7,width,6.4),
                     (0,189,tip-3,width*.81,5.6),(0,187.5,tip-1,width*.54,4.35),
                     (0,185,tip,2,1.65)],24,direction=Z)
-    loft(PALE,head,[(0,183,46,17,8),(0,182,53,14,6),
+    loft(PALE,'jaw',[(0,183,46,17,8),(0,182,53,14,6),
                     (0,182,58,width+1,5),(0,182,tip-7,width-.5,4),
                     (0,182,tip-4,width*.75,3.3),(0,183,tip-2,width*.4,1.3)],20,direction=Z)
     for s,side in [(-1,'.L'),(1,'.R')]:
@@ -368,14 +396,14 @@ def sculpt(swept):
         axis = (.625*s,0,.78)
         # A broad upper lash over a small, bright lower rim.
         h = 4.65 if swept else 6.4
-        loft(INK,head,[eye(-10,-1,.3,.3),eye(-6,0,2,h*.75),eye(0,0,3.2,h),
+        loft(INK,'lash',[eye(-10,-1,.3,.3),eye(-6,0,2,h*.75),eye(0,0,3.2,h),
                        eye(6,0,2,h*.82),eye(12,4,.15,.15)],16,axis=axis)
-        loft(PALE,head,[eye(-9,-1,.2,.2,1),eye(-5,-.8,2,h*.65,1),
+        loft(PALE,'eyes',[eye(-9,-1,.2,.2,1),eye(-5,-.8,2,h*.65,1),
                         eye(0,-.8,2.6,h-1.25,1),eye(5,-.8,2,h*.62,1),
                         eye(9,1,.2,.2,1)],16,axis=axis)
         for mat,u,v,r,ry,t in [(JADE,-1,-.35,4.3,h-1.1,3.02),(INK,-1.4,.35,2.35,h-1.85,3.38),
                                (PALE,-2.6,1.3,1,1,4.43)]:
-            loft(mat,head,[eye(u-r,v,.1,.1,t),eye(u-.7*r,v,.65,ry*.73,t),
+            loft(mat,'eyes',[eye(u-r,v,.1,.1,t),eye(u-.7*r,v,.65,ry*.73,t),
                            eye(u,v,.9,ry,t),eye(u+.7*r,v,.65,ry*.73,t),
                            eye(u+r,v,.1,.1,t)],12,axis=axis)
         slope = 1 if swept and s<0 else -1

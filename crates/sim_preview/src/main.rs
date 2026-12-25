@@ -510,9 +510,13 @@ fn main() {
         .add_plugins(asset_watch::AssetWatchPlugin)
         .add_systems(
             PostUpdate,
-            activity::cups
-                .after(bevy::app::AnimationSystems)
-                .before(bevy::transform::TransformSystems::Propagate),
+            (
+                cast::dragon::restore.before(bevy::app::AnimationSystems),
+                (cast::dragon::act, activity::cups)
+                    .chain()
+                    .after(bevy::app::AnimationSystems)
+                    .before(bevy::transform::TransformSystems::Propagate),
+            ),
         )
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
@@ -1847,7 +1851,7 @@ fn animate(
             Act::Work | Act::Assist | Act::MendBoat => {
                 (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
             }
-            Act::Talk if spine => (0., 0.),
+            Act::Talk if spine || dragon.is_some() => (0., 0.),
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
             Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
@@ -1855,7 +1859,7 @@ fn animate(
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
             // The spine lifts the chest independently of the feet.
-            _ if spine => (0., 0.),
+            _ if spine || dragon.is_some() => (0., 0.),
             // Breathing.
             _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };

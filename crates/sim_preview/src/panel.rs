@@ -871,6 +871,49 @@ fn speech_bubble(
     Some(rect)
 }
 
+// Let actors follow the actual line on screen. The card and individual
+// bubbles have different clocks, and a finished card can linger for ages.
+#[derive(Clone, Default)]
+struct Delivery {
+    line: (u64, usize),
+    start: f64,
+    last: f64,
+    duration: f64,
+}
+
+fn mark_line(ctx: &egui::Context, event: u64, at: usize, line: &sim_core::Line) {
+    let now = ctx.input(|input| input.time);
+    ctx.data_mut(|data| {
+        let key = egui::Id::new(("delivery", line.who));
+        let cue = data.get_temp_mut_or_default::<Delivery>(key);
+        if cue.line != (event, at) || now - cue.last > 1. || cue.duration == 0. {
+            cue.line = (event, at);
+            cue.start = now;
+            cue.duration = (line.text.chars().count() as f64 * 0.065).clamp(0.55, LINE_SECONDS - 0.25);
+        }
+        cue.last = now;
+    });
+}
+
+pub(crate) fn speaking_for(ctx: &egui::Context, who: usize) -> Option<f32> {
+    let now = ctx.input(|input| input.time);
+    let cue = ctx.data(|data| data.get_temp::<Delivery>(egui::Id::new(("delivery", who))))?;
+    let age = now - cue.start;
+    (now == cue.last && age < cue.duration).then_some(age as f32)
+}
+
+#[test]
+fn delivery_stops_on_a_lingering_line_and_switches_speakers() {
+    let ctx = egui::Context::default();
+    for (now, at, who, expected) in [(0., 0, 1, true), (0.8, 0, 1, false), (1., 1, 2, true)] {
+        let _ = ctx.run(egui::RawInput { time: Some(now), ..Default::default() }, |ctx| {
+            mark_line(ctx, 7, at, &sim_core::Line { who, text: "Hello".into() });
+            assert_eq!(speaking_for(ctx, who).is_some(), expected);
+            assert!(speaking_for(ctx, 3 - who).is_none());
+        });
+    }
+}
+
 /// Draw what the pair around `event` is saying. True once a bubble is up.
 #[allow(clippy::too_many_arguments)]
 fn speak(
@@ -903,6 +946,7 @@ fn speak(
     let Some(rect) = speech_bubble(painter, head, &line.text, 1., placed) else {
         return (false, false);
     };
+    mark_line(ctx, event.id, at, line);
     let mut hit = click.is_some_and(|p| rect.contains(p));
     // The line it answers stays up, faded, over the one who said it.
     if at > 0
@@ -972,8 +1016,12 @@ fn conversation_cues(
             .flatten()
             .filter_map(|p| positions.get(p).copied().flatten().map(|head| (p, head)))
             .collect();
-        positions.get(who).copied().flatten().is_some()
-            && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some()
+        let visible = positions.get(who).copied().flatten().is_some()
+            && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some();
+        if visible && near && said > 0 {
+            mark_line(ctx, heard.event, said - 1, &heard.said[said - 1]);
+        }
+        visible
     });
     for i in priority.into_iter().chain(0..positions.len()) {
         let Some((_, j)) = social_partner(frame, i) else {
