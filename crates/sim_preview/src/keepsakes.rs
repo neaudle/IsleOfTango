@@ -236,14 +236,11 @@ pub fn hung(
 /// shoulder so the bag turns about the handles instead, its broad side
 /// running fore and aft along the leg. Runs after the arms are posed.
 pub fn hang(
-    arms: Query<&Transform, Without<Hang>>,
+    chain: Query<(&Transform, Option<&ChildOf>), Without<Hang>>,
     mut bags: Query<(&Hang, &ChildOf, &mut Transform)>,
 ) {
     for (bag, parent, mut tr) in &mut bags {
-        let Ok(arm) = arms.get(parent.parent()) else {
-            continue;
-        };
-        let undo = arm.rotation.inverse();
+        let undo = crate::hand_objects::upright(&chain, parent.parent());
         tr.rotation = undo * Quat::from_rotation_y(-FRAC_PI_2);
         tr.translation = bag.fist + undo * (-Vec3::Y * HANDLE_GRIP);
     }
@@ -429,3 +426,28 @@ pub fn show(
 }
 
 
+
+#[test]
+fn a_bag_hangs_from_the_fist_through_elbow_and_wrist_motion() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut world = World::new();
+    let yaw = Quat::from_rotation_y(1.2);
+    let root = world.spawn(Transform::from_rotation(yaw)).id();
+    let shoulder = Quat::from_rotation_x(0.6);
+    let arm = world.spawn((ChildOf(root), Transform::from_rotation(shoulder))).id();
+    let elbow = Quat::from_rotation_z(-0.7);
+    let forearm = world.spawn((ChildOf(arm), Transform::from_rotation(elbow))).id();
+    let mount = world.spawn((ChildOf(forearm), Transform::IDENTITY)).id();
+    let fist = Vec3::new(-0.03, -0.48, 0.1);
+    let bag = world.spawn((ChildOf(mount), Hang { fist }, Transform::IDENTITY)).id();
+    for pitch in [-0.4, 0., 0.8] {
+        let wrist = Quat::from_rotation_x(pitch);
+        world.get_mut::<Transform>(mount).unwrap().rotation = wrist;
+        world.run_system_once(hang).unwrap();
+        let pose = world.get::<Transform>(bag).unwrap();
+        let frame = yaw * shoulder * elbow * wrist;
+        let drop = frame * (pose.translation - fist);
+        assert!(drop.abs_diff_eq(-Vec3::Y * HANDLE_GRIP, 1e-5));
+        assert!((frame * pose.rotation).abs_diff_eq(yaw * Quat::from_rotation_y(-FRAC_PI_2), 1e-5));
+    }
+}

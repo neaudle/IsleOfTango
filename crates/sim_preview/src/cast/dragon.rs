@@ -168,6 +168,8 @@ pub(super) fn spawn(
                   mut meshes: ResMut<Assets<Mesh>>,
                   mut graphs: ResMut<Assets<AnimationGraph>>,
                   mut rigs: Query<&mut Rig>| {
+                let mut left_wrist = None;
+                let mut right_grip = None;
                 for entity in children.iter_descendants(ready.entity) {
                     let Ok((name, mesh, player)) = entities.get(entity) else {
                         continue;
@@ -204,9 +206,9 @@ pub(super) fn spawn(
                             .entity(entity)
                             .insert((MeshMaterial3d(material.clone()), NoFrustumCulling));
                     }
-                    let (mount, left_at) = match name.map(Name::as_str) {
-                        Some("grip.R") => (right, None),
-                        Some("hand.L") => (left, Some(Vec3::from_array(left_shoulder.pivot))),
+                    let socket = match name.map(Name::as_str) {
+                        Some("grip.R") => &mut right_grip,
+                        Some("hand.L") => &mut left_wrist,
                         _ => continue,
                     };
                     // SceneReady can run before transform propagation. Build the
@@ -220,17 +222,31 @@ pub(super) fn spawn(
                         bind = local.mul_transform(bind);
                         joint = parent.parent();
                     }
-                    let at = left_at.unwrap_or(bind.translation - hand);
-                    let local = GlobalTransform::from_translation(at)
-                        .reparented_to(&GlobalTransform::from(bind));
-                    commands.entity(entity).add_child(mount);
-                    commands.entity(mount).insert(local);
+                    *socket = Some((entity, bind));
+                }
+                if let Some((entity, bind)) = right_grip {
+                    let palm = bind.translation;
+                    commands.entity(entity).add_child(right);
+                    commands.entity(right).insert(mount_at(bind, palm, hand));
+                    // Only the right fist has an authored grip. Both hands
+                    // mirror one another in the bind pose, before animation.
+                    if let Some((wrist, rest)) = left_wrist {
+                        let target = Vec3::new(-palm.x, palm.y, palm.z);
+                        let offset = Vec3::new(0., hand.y, hand.z);
+                        commands.entity(wrist).add_child(left);
+                        commands.entity(left).insert(mount_at(rest, target, offset));
+                    }
                 }
             },
         )
         .id();
     commands.entity(root).add_child(scene);
     (root, right, Some(left))
+}
+
+fn mount_at(bind: Transform, palm: Vec3, offset: Vec3) -> Transform {
+    GlobalTransform::from_translation(palm - offset)
+        .reparented_to(&GlobalTransform::from(bind))
 }
 
 #[derive(Clone, Copy)]
@@ -693,4 +709,16 @@ fn a_dragon_acknowledges_the_handoff_once_then_listens() {
         assert!(previous.x < -0.02);
         assert!(attention.update(1., 7., None).length() < 0.001);
     }
+}
+
+#[test]
+fn dragon_mount_centres_the_handle_in_the_palm() {
+    let bind = Transform::from_xyz(-0.24, 0.98, 0.23)
+        .with_rotation(Quat::from_rotation_z(2.8) * Quat::from_rotation_y(0.5));
+    let palm = Vec3::new(-0.23, 0.87, 0.29);
+    let offset = Vec3::new(0., -0.5, 0.08);
+    let mount = bind.mul_transform(mount_at(bind, palm, offset));
+    assert!(mount.transform_point(offset).abs_diff_eq(palm, 1e-5));
+    assert!((mount.rotation * Vec3::Y).abs_diff_eq(Vec3::Y, 1e-5));
+    assert!((mount.rotation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-5));
 }

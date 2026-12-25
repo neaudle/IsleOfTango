@@ -514,7 +514,12 @@ fn main() {
             PostUpdate,
             (
                 cast::dragon::restore.before(bevy::app::AnimationSystems),
-                (cast::dragon::act, activity::cups)
+                (
+                    cast::dragon::act,
+                    activity::cups,
+                    keepsakes::hang,
+                    household_goods::show_equipment,
+                )
                     .chain()
                     .after(bevy::app::AnimationSystems)
                     .before(bevy::transform::TransformSystems::Propagate),
@@ -597,12 +602,7 @@ fn main() {
                     services::update,
                 )
                     .chain(),
-                (
-                    activity::swing,
-                    hand_objects::update,
-                    keepsakes::hang,
-                    household_goods::show_equipment,
-                )
+                (activity::swing, hand_objects::update)
                     .chain()
                     .after(spawn_residents),
                 (activity::carry, props::update_apron).chain(),

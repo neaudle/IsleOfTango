@@ -194,7 +194,7 @@ pub fn show_equipment(
     right: Query<(Entity, &Grip, &ChildOf)>,
     left: Query<(Entity, &LeftHouseholdGrip, &ChildOf)>,
     mut props: Query<(Entity, &HeldEquipment, &ChildOf, &mut Transform)>,
-    arms: Query<&Transform, (With<crate::activity::Arm>, Without<HeldEquipment>)>,
+    chain: Query<(&Transform, Option<&ChildOf>), Without<HeldEquipment>>,
 ) {
     let held: std::collections::HashMap<_, _> = props
         .iter()
@@ -215,11 +215,11 @@ pub fn show_equipment(
         {
             commands.entity(entity).despawn();
         }
-        let (Some(slot), Ok(arm)) = (wanted, arms.get(parent.parent())) else {
+        let Some(slot) = wanted else {
             continue;
         };
         // The models stand on their bases. Place the handle at the fist
-        // and counter the shoulder rotation so the load hangs upright.
+        // and counter the hand rotation so the load hangs upright.
         let offset = match slot {
             0 => Vec3::new(0., -0.30, 0.20),
             1 => Vec3::new(0., -0.75, 0.),
@@ -227,7 +227,7 @@ pub fn show_equipment(
             WATER_PAIL => Vec3::new(0., -0.38, 0.08),
             _ => Vec3::new(0., -0.09, 0.12),
         };
-        let upright = arm.rotation.inverse();
+        let upright = crate::hand_objects::upright(&chain, parent.parent());
         let pose = Transform::from_translation(upright * offset).with_rotation(upright);
         if let Some((entity, current_slot)) = current
             && current_slot == slot
@@ -409,4 +409,40 @@ pub fn show_mess(feed: Res<Feed>, mut shown: Query<(&HomeMess, &mut Visibility)>
             Visibility::Hidden
         });
     }
+}
+
+#[test]
+fn a_pail_appears_on_a_skinned_mount_and_leaves_when_put_down() {
+    use crate::bridge::{Frame, FrameCache};
+    use bevy::ecs::system::RunSystemOnce;
+    use sim_core::{Sim, VILLAGE};
+
+    let sim = Sim::new(42, VILLAGE);
+    let mut frame = Frame::read_cached(&sim, 0, &mut FrameCache::default());
+    frame.household_hands[0] = [None, Some(WATER_PAIL)];
+    let mut feed = Feed::at(42, 0);
+    feed.view = frame.into();
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Scene>()
+        .insert_resource(feed);
+    let world = app.world_mut();
+    let root = world.spawn(Transform::IDENTITY).id();
+    let bend = Quat::from_rotation_x(-0.8);
+    let elbow = world.spawn((ChildOf(root), Transform::from_rotation(bend))).id();
+    let mount = world.spawn((ChildOf(elbow), Transform::IDENTITY)).id();
+    let socket = world.spawn((ChildOf(mount), LeftHouseholdGrip(0))).id();
+    let mut loads = world.query::<(&HeldEquipment, &ChildOf, &Transform)>();
+    for _ in 0..2 {
+        world.run_system_once(show_equipment).unwrap();
+        let (load, parent, pose) = loads.single(world).unwrap();
+        assert_eq!(load.0, WATER_PAIL);
+        assert_eq!(parent.parent(), socket);
+        assert!((bend * pose.rotation).abs_diff_eq(Quat::IDENTITY, 1e-5));
+    }
+    std::sync::Arc::get_mut(&mut world.resource_mut::<Feed>().view)
+        .unwrap()
+        .household_hands[0][1] = None;
+    world.run_system_once(show_equipment).unwrap();
+    assert_eq!(loads.iter(world).count(), 0);
 }

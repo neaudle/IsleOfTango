@@ -207,3 +207,17 @@ pub fn update(
         }
     }
 }
+
+/// Cancel the entire animated chain below the figure, retaining its heading.
+/// Read current locals after animation, before global transform propagation.
+pub fn upright<T: Component>(
+    chain: &Query<(&Transform, Option<&ChildOf>), Without<T>>,
+    mut entity: Entity,
+) -> Quat {
+    let mut rotation = Quat::IDENTITY;
+    while let Ok((local, Some(parent))) = chain.get(entity) {
+        rotation = local.rotation * rotation;
+        entity = parent.parent();
+    }
+    rotation.normalize().inverse()
+}
