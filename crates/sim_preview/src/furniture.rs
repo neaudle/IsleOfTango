@@ -321,6 +321,10 @@ pub const SETTLE_MODEL: &str = "models/tango/wash_house/waiting_settle.glb#Scene
 pub const TUB_SEAT: f32 = 0.36;
 /// Top of the settle's seat planks above the interior floor.
 pub const SETTLE_SEAT: f32 = 0.46;
+/// A bed's width, and how far its foot end lies from the bed spot the
+/// simulation walks to (the headboard is 1.75 m the other way).
+pub const BED_WIDTH: f32 = 1.5;
+pub const BED_FOOT: f32 = 1.15;
 
 pub fn wash_tubs(size: Vec2) -> [Vec2; 2] {
     [
@@ -528,7 +532,7 @@ fn inward(bed: Vec2) -> f32 {
 fn nightstands(fit: &mut Fit, beds: &[[f64; 2]]) {
     for &[bx, bz] in beds {
         let bed = Vec2::new(bx as f32, bz as f32);
-        let beside = |s: f32| (bed + Vec2::new(s * 1.36, -1.4), Vec2::Y);
+        let beside = |s: f32| (bed + Vec2::new(s * (BED_WIDTH / 2. + 0.36), -1.4), Vec2::Y);
         fit.first_fit(
             Item::Nightstand,
             &[beside(inward(bed)), beside(-inward(bed))],
@@ -546,7 +550,7 @@ fn bedside_rug(fit: &mut Fit, beds: &[[f64; 2]]) {
     for s in [inward(bed), -inward(bed)] {
         let rug = Piece {
             item: Item::Rug,
-            at: bed + Vec2::new(s * 2.05, 0.35),
+            at: bed + Vec2::new(s * (BED_WIDTH / 2. + 1.05), 0.1),
             front: Vec2::Y,
         };
         if fit.clear(rug.footprint()) {
@@ -1085,13 +1089,20 @@ impl Piece {
         let iron = 0x394146;
         match self.item {
             Bed => {
-                block(oak, 0., 0.26, 0., 2., 0.52, 3.5);
-                block(0xe8decb, 0., 0.59, 0., 1.94, 0.22, 3.4);
+                // Sized to the islanders (1.7 to 2.1 m tall): 1.5 m wide
+                // and 2.9 m long from the headboard, which stays where the
+                // simulation's bed spot puts it, to `BED_FOOT`.
+                let (w, len) = (BED_WIDTH, BED_FOOT + 1.75);
+                let mid = BED_FOOT - len / 2.;
+                block(oak, 0., 0.26, mid, w, 0.52, len);
+                block(0xe8decb, 0., 0.59, mid, w - 0.06, 0.22, len - 0.1);
                 let quilt = if self.at.x < 0. { 0x956055 } else { teal };
-                block(quilt, 0., 0.73, 0.45, 1.96, 0.12, 2.45);
-                block(0x96b1a2, 0., 0.8, -0.65, 1.96, 0.06, 0.26);
-                block(CREAM, 0., 0.81, -1.13, 1.45, 0.22, 0.65);
-                block(oak, 0., 0.72, -1.72, 2., 1.44, 0.12);
+                let fold = -0.775;
+                let cover = BED_FOOT - 0.075 - fold;
+                block(quilt, 0., 0.73, fold + cover / 2., w - 0.04, 0.12, cover);
+                block(0x96b1a2, 0., 0.8, -0.65, w - 0.04, 0.06, 0.26);
+                block(CREAM, 0., 0.81, -1.13, 1.05, 0.22, 0.65);
+                block(oak, 0., 0.72, -1.72, w, 1.44, 0.12);
             }
             Stove | Range => {
                 let w = if self.item == Stove { 1.8 } else { 3.8 };
