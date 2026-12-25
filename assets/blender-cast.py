@@ -4,6 +4,7 @@
 #
 #   blender --background --python assets/blender-cast.py
 #
+# Add -- --deck-coats to export deck-coats.glb instead (alternate torsos only).
 # Output goes to $BLENDER_MCP_OUTPUT (or the working directory): KEY.glb per
 # design, cast.json (pivots, paints, heights) and cast-sheet.png, a turnaround
 # to judge the shapes by. Every design is the same seven pieces the preview
@@ -346,13 +347,16 @@ def figure(key, d):
     ]), "slot:cloth")
     t = sy - hip
     nk = 0.78 if human else 1.0
-    body.put(loft([
-        (hip + 0.03, 0, 0, hw * 0.9, w(0.11)), (hip + 0.035, 0, 0, hw * 1.06, w(0.14)),
-        (hip + 0.1, 0, 0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0, 0.0, w(0.15), w(0.112)),
-        (hip + 0.75 * t, 0, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0, 0.005, sx * 0.97, w(0.118)),
-        (sy + 0.05, 0, 0, sx * 0.72, w(0.1)), (ny - 0.045, 0, 0, 0.12 * nk, 0.105 * nk), (ny - 0.005, 0, 0.005, 0.128 * nk, 0.118 * nk),
-        (ny + 0.02, 0, 0.005, 0.11 * nk, 0.1 * nk), (ny + 0.02, 0, 0.005, 0.07 * nk, 0.066 * nk), (ny - 0.03, 0, 0, 0.06 * nk, 0.06 * nk),
-    ]), "slot:coat")
+    if "deck" in d:
+        d["deck"](body, d)
+    else:
+        body.put(loft([
+            (hip + 0.03, 0, 0, hw * 0.9, w(0.11)), (hip + 0.035, 0, 0, hw * 1.06, w(0.14)),
+            (hip + 0.1, 0, 0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0, 0.0, w(0.15), w(0.112)),
+            (hip + 0.75 * t, 0, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0, 0.005, sx * 0.97, w(0.118)),
+            (sy + 0.05, 0, 0, sx * 0.72, w(0.1)), (ny - 0.045, 0, 0, 0.12 * nk, 0.105 * nk), (ny - 0.005, 0, 0.005, 0.128 * nk, 0.118 * nk),
+            (ny + 0.02, 0, 0.005, 0.11 * nk, 0.1 * nk), (ny + 0.02, 0, 0.005, 0.07 * nk, 0.066 * nk), (ny - 0.03, 0, 0, 0.06 * nk, 0.06 * nk),
+        ]), "slot:coat")
     body.put(hull(((0, ny - 0.07, 0), 0.066 * nk), ((0, ny + 0.05, 0.01), 0.066 * nk)), fur)
     # The jumper's outline by height, for whatever is worn over it.
     prof = [(hip + 0.035, 0.0, hw * 1.06, w(0.14)), (hip + 0.1, 0.0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0.0, w(0.15), w(0.112)),
@@ -376,7 +380,7 @@ def figure(key, d):
         return loft([(first[0] - lip, 0, first[2], first[3] / gx, first[4] / gz)] + rings
                     + [(last[0] + lip, 0, last[2], last[3] / gx, last[4] / gz)])
 
-    if "bands" in d:
+    if "bands" in d and "deck" not in d:
         # A striped jumper: (colour, count).
         tint, count = d["bands"]
         for i in range(count):
@@ -413,7 +417,7 @@ def figure(key, d):
         end = ny - d.get("scarf_end", 0.3)
         body.put(hull(((0.06, ny - 0.04, 0.13 * k), (0.045, 0.035, 0.03), 1), (on(0.075, (ny + end) / 2, lift=1.12), (0.042, 0.02, 0.014), 1),
                       (on(0.08, end, lift=1.1), (0.046, 0.016, 0.012), 1)), tint)
-    if not human:
+    if not human and "deck" not in d:
         body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
                        for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
 
@@ -742,5 +746,85 @@ def main(designs=DESIGNS, builder=figure):
         bpy.ops.render.render(write_still=True)
 
 
+def deck_coat(body, d):
+    hip, sy, sx, ny = (d[k] for k in ("hip", "shoulder", "shoulder_x", "neck"))
+    t = sy - hip
+    b = d.get("bulk", 1)
+    hw = d["hip_x"] + d["thigh"] * 0.85
+    # Box pleat at the hem, straight sides and a folded rain cape across
+    # the shoulders. Leave clearance behind the hips for the tail root.
+    cloth, shell, tape, snap = "slot:cloth", "slot:coat", "hex:eee0bd", "hex:d99a41"
+    profile = [
+        (hip, 0, .012, hw * 1.04, .131*b),
+        (hip+.015, 0, .012, hw * 1.12, .149*b),
+        (hip+.044, 0, .012, hw * 1.12, .149*b),
+        (hip+.38*t, 0, .011, hw * 1.01, .133*b),
+        (hip+.69*t, 0, .012, sx*.96, .143*b),
+        (hip+.72*t, 0, .012, sx*.99, .151*b),
+        (hip+.755*t, 0, .012, sx*.99, .151*b),
+        (sy-.01, 0, .005, sx*1.02, .132*b),
+        (sy+.048, 0, 0, sx*.83, .114*b),
+        (ny-.04, 0, 0, .106, .098),
+    ]
+    def panel(p):
+        y = p[1]
+        if y < hip+.044 or y > hip+.755*t:
+            return cloth
+        if y > hip+.72*t:
+            return tape
+    body.put(loft(profile), shell, panel)
+    # Raised stand collar with a turned-in lining.
+    k = .87 if d.get("human") else 1
+    collar = loft([(ny+dy, 0, -.008, rx*k, rz*k) for dy, rx, rz in [
+        (-.082,.115,.104), (-.057,.151,.136), (.009,.144,.132),
+        (.019,.136,.126), (.019,.111,.104), (-.033,.06,.06)]])
+    # Dip the front edge and flare the corners away from the chin.
+    for v in collar.vertices:
+        x, y, z = to_fig(v.co)
+        if z > 0 and y > ny:
+            dip = max(0, 1-abs(x)/(.10*k))
+            v.co = to_b((x*1.09, y-.065*dip, z+.014))
+    body.put(collar, shell, lambda p: tape if p[1] > ny+.008 else None)
+    # Storm flap, with press studs on the curve of the chest.
+    body.put(loft([(y,0,z+rz,.026,.009) for y,_,z,_,rz in profile[1:-1]]), cloth)
+    for i in range(5):
+        y = hip + .076 + i*(t-.09)/4
+        for a, c in zip(profile, profile[1:]):
+            if a[0] <= y < c[0]:
+                u = (y-a[0])/(c[0]-a[0])
+                z = (a[2]+a[4])*(1-u) + (c[2]+c[4])*u
+                body.put(hull(((0,y,z+.009),(.012,.012,.006),1)), snap)
+    for s in (-1,1):
+        # Slanted pocket welts hugging the front quarter of the coat.
+        points = []
+        for f in (.28,.46,.64):
+            y = hip + t*(.11+.48*f)
+            u = (y-hip-.044)/(.38*t-.044)
+            z = .012 + (.149-.016*u)*b*math.sqrt(1-f*f)
+            points.append(((s*f*hw*(1.12-.11*u),y,z),(.016,.018,.009),1))
+        body.put(hull(*points), cloth)
+
+
+def export_coats(keys):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bodies = []
+    for key in keys:
+        d = {k:v for k,v in DESIGNS[key].items() if k not in ("bib","vest","scarf")}
+        d["deck"] = deck_coat
+        pieces, objects, _ = figure(key,d)
+        bodies.append(objects["body"])
+    for ob in bpy.data.objects:
+        ob.select_set(ob in bodies)
+    path = os.path.join(OUT,"deck-coats.glb")
+    bpy.ops.export_scene.gltf(filepath=path,export_format="GLB",use_selection=True,export_yup=True,
+                              export_texcoords=False,export_animations=False)
+    expected = ["hex:d99a41", "hex:eee0bd", "slot:body", "slot:cloth", "slot:coat"]
+    assert written(path) == [(key+"-body", expected) for key in sorted(keys, key=lambda k: k+"-body")]
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--deck-coats" in sys.argv:
+        export_coats(DESIGNS)
+    else:
+        main()
