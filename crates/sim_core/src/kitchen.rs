@@ -1090,7 +1090,12 @@ impl Sim {
         }
         self.word_on_the_pot(i, &pot, ate);
         if pot.done == Some(now) && pot.left == 0 {
-            let fed = pot.eaters.len();
+            // A count is a story for a family pot; for a canteen's it is a
+            // statistic, so a big pot is told by how long it lasted.
+            let fed = match pot.eaters.len() {
+                n @ 0..=12 => format!("It fed {n} since {}.", clock(pot.ready)),
+                _ => format!("It had been going round since {}.", clock(pot.ready)),
+            };
             let place = self.s.data.rooms[room].spoken();
             self.log(
                 i,
@@ -1099,13 +1104,11 @@ impl Sim {
                 Some(cook),
                 if cook == i {
                     format!(
-                        "{name} had the last {unit} of their own {dish} at {place}. It fed {fed} since {}.",
-                        clock(pot.ready)
+                        "{name} had the last {unit} of their own {dish} at {place}. {fed}"
                     )
                 } else {
                     format!(
-                        "{name} had the last {unit} of {cook_name}'s {dish} at {place}. It fed {fed} since {}.",
-                        clock(pot.ready)
+                        "{name} had the last {unit} of {cook_name}'s {dish} at {place}. {fed}"
                     )
                 },
                 Payload::Item {
