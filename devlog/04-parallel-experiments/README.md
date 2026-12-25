@@ -73,7 +73,7 @@ For Tango, though, the answer was immediately useful. We care more about coheren
 
 What I took away from the parallel experiments was that, for Tango, the way to go was to use as little parallelism as possible while still using enough to burn through whatever quota I've bought. I want a model to be focused on making meaningful changes, not distracted by other models making changes at the same time. I'd rather use the biggest model possible, even if it burns quota.
 
-So we settled on Astra 6.3 at medium reasoning and Fable at medium reasoning, two of the most capable models available to us at the time of writing.
+So we settled on Astra 6.3 at medium reasoning and Fable at medium reasoning, two of the most capable and expensive models available to us at the time of writing.
 
 ---
 
