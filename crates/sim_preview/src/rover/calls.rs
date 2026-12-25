@@ -97,7 +97,7 @@ impl Rover {
             }
             return;
         }
-        if self.arm.is_some() || self.lift.is_some() || self.spill.is_some() {
+        if self.pull.is_some() || self.arm.is_some() || self.lift.is_some() || self.spill.is_some() {
             return;
         }
         if let Some(call) = c.offer {
@@ -154,7 +154,7 @@ impl Calls {
 
 impl Rover {
     pub fn caption(&self, feed: &Feed) -> Option<(usize, String)> {
-        if self.arm.is_some() || self.lift.is_some() {
+        if self.pull.is_some() || self.arm.is_some() || self.lift.is_some() {
             return None;
         }
         let c = &self.calls;

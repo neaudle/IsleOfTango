@@ -10,6 +10,7 @@ use bevy_egui::egui;
 
 mod arm;
 mod calls;
+mod traction;
 use arm::Arm;
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
@@ -46,6 +47,9 @@ pub struct Rover {
     lift: Option<Lift>,
     arm: Option<Arm>,
     blocked: bool,
+    slipping: bool,
+    body: Quat,
+    pull: Option<traction::Pull>,
     spill: Option<Vec3>,
     shift: Vec3,
     drift: Vec3,
@@ -81,6 +85,7 @@ impl Rover {
         if let Some(index) = self.requested_stop.take() {
             self.stop = index;
         }
+        self.settle(feed);
         self.active = true;
     }
 
@@ -122,8 +127,21 @@ impl Rover {
         self.speed += (wanted - self.speed).clamp(-acceleration * dt, acceleration * dt);
         let step = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * (self.speed * dt);
         let next = ground(feed, self.pos + step);
-        self.blocked =
-            !self.clear(next) || (next.y - self.pos.y).abs() > step.length() * 0.85 + 0.02;
+        // Sample ahead by half a wheelbase even when starting from rest.
+        // A tiny frame step must not let us creep up a cliff.
+        let run = step.length().max(0.33);
+        let rise = ground(feed, self.pos + step.normalize_or_zero() * run).y - self.pos.y;
+        let grade = rise / run;
+        let limit = if feed.view.rover_loaded { 0.30 } else { 0.38 };
+        self.blocked = !self.clear(next) || grade.abs() > 1.15;
+        if self.speed != 0. {
+            self.slipping = !self.blocked && grade > limit;
+        }
+        if self.slipping && !self.blocked {
+            self.wheel -= throttle * dt * 14.;
+            self.speed = 0.;
+            return;
+        }
         if self.blocked {
             if self.speed.abs() > 4. && feed.view.rover_loaded && self.spill.is_none() {
                 // The bag goes over the lip. Keep it on the reachable side
@@ -182,7 +200,7 @@ impl Rover {
     }
 
     fn tray(&self) -> Vec3 {
-        self.pos + Quat::from_rotation_y(self.yaw) * (Vec3::new(0., 0.8, 0.18) + self.shift)
+        self.pos + self.body * (Vec3::new(0., 0.8, 0.18) + self.shift)
     }
 
     fn pad_bag(&self, feed: &Feed) -> Vec3 {
@@ -196,15 +214,20 @@ impl Rover {
             self.chase = !self.chase;
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
-        if (self.arm.is_some() || self.lift.is_some())
+        let motion = Quat::from_rotation_y(self.yaw)
+            * Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)).normalize_or_zero();
+        if self.pull.is_some() {
+            if keys.just_pressed(KeyF) {
+                self.pull = None;
+            } else {
+                self.pull_step(feed, motion, keys.just_pressed(KeyE), dt);
+            }
+        } else if (self.arm.is_some() || self.lift.is_some())
             && !self.can_transfer(feed.view.salt_stops[self.stop], feed.view.rover_loaded)
         {
             self.arm = None;
             self.lift = None;
         } else if let Some(arm) = &mut self.arm {
-            let motion = Quat::from_rotation_y(self.yaw)
-                * Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW))
-                    .normalize_or_zero();
             if keys.just_pressed(KeyR) {
                 self.arm = None;
             } else if arm.step(motion, keys.just_pressed(KeyE), dt) {
@@ -233,7 +256,14 @@ impl Rover {
             let s = feed.view.salt_stops[self.stop];
             let unload = feed.view.rover_loaded && self.spill.is_none();
             let at = self.target(feed);
-            if (keys.just_pressed(KeyE) || keys.just_pressed(KeyR))
+            if keys.just_pressed(KeyF)
+                && self.speed.abs() < 0.5
+                && (self.spill.is_none() || self.pos.distance(at) > REACH)
+            {
+                self.speed = 0.;
+                self.pull =
+                    Some(self.aim(feed, Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * 1.65));
+            } else if (keys.just_pressed(KeyE) || keys.just_pressed(KeyR))
                 && self.pos.distance(at) <= REACH
                 && self.speed.abs() < 0.5
                 && self.can_transfer(s, feed.view.rover_loaded)
@@ -249,8 +279,13 @@ impl Rover {
                 }
             }
         }
+        self.settle(feed);
         let ahead = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
-        if self.arm.is_some() {
+        if self.pull.is_some() {
+            let center = self.pos + Vec3::Y * 0.4;
+            Transform::from_translation(center + Vec3::Y * 5.2 - ahead * 1.25)
+                .looking_at(center, Vec3::Y)
+        } else if self.arm.is_some() {
             let center = self.pos.with_y(self.tray().y).lerp(self.pad_bag(feed), 0.2);
             Transform::from_translation(center + Vec3::Y * 4.6 - ahead * 1.25)
                 .looking_at(center - ahead * 0.32, Vec3::Y)
@@ -259,8 +294,8 @@ impl Rover {
             Transform::from_translation(eye.with_y(eye.y.max(ground(feed, eye).y + 0.5)))
                 .looking_at(self.pos + ahead * 1.1 + Vec3::Y * 0.45, Vec3::Y)
         } else {
-            Transform::from_translation(self.pos + Vec3::Y * 1.02 + ahead * 0.36)
-                .looking_to(ahead - Vec3::Y * 0.18, Vec3::Y)
+            Transform::from_translation(self.pos + self.body * Vec3::new(0., 1.02, -0.36))
+                .looking_to(self.body * Vec3::NEG_Z - Vec3::Y * 0.18, Vec3::Y)
         }
     }
 }
@@ -303,6 +338,7 @@ pub fn drive(
         v.rover.speed = 0.;
         v.rover.lift = None;
         v.rover.arm = None;
+        v.rover.pull = None;
         *lens = scene::main_projection();
         watch.play_stories(v, feed);
         watch.cinema = v.rover.cinema;
@@ -320,6 +356,13 @@ pub fn drive(
 pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
     let f = &feed.view;
     let s = f.salt_stops[r.stop];
+    if let Some(pull) = &r.pull {
+        egui::TopBottomPanel::bottom("rover_pull").show(ctx, |ui| {
+            ui.colored_label(crate::theme::LAMP, pull.prompt());
+            ui.label("WASD aim claw   F stop   Esc park");
+        });
+        return;
+    }
     if let Some(arm) = &r.arm {
         egui::TopBottomPanel::bottom("rover_arm")
             .frame(
@@ -348,6 +391,8 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
     };
     let prompt = if r.lift.is_some() {
         "Moving salt…"
+    } else if r.slipping && (r.spill.is_none() || distance > REACH) {
+        "Wheels slipping · F pull with claw or reverse"
     } else if !f.rover_loaded && s.available == 0 {
         "Depot empty · waiting for salt"
     } else if r.spill.is_none() && f.rover_loaded && !s.space {
@@ -403,7 +448,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
             }
         });
         r.calls.reminder(ui, feed, r.stop);
-        ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   Tab destination   V camera   Esc park & watch");
+        ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   Tab destination   V camera   Esc park & watch");
     });
 }
 
@@ -411,6 +456,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
 pub enum Part {
     Body(Vec3),
     Wheel(Vec3),
+    Spoke(Vec3),
     Link(bool),
     Joint,
     Claw(f32),
@@ -486,6 +532,12 @@ pub fn build(
                 Vec3::new(0.38, 0.15, 0.38),
             );
             spawn(
+                Spoke(Vec3::new(side * 0.505, 0.19, z)),
+                &cube,
+                &cream,
+                Vec3::new(0.014, 0.04, 0.29),
+            );
+            spawn(
                 Wheel(Vec3::new(side * 0.49, 0.19, z)),
                 &wheel,
                 &orange,
@@ -497,16 +549,39 @@ pub fn build(
     // Enamel pins on the rear lid, above the orange delivery studs.
     let green = paint([123, 209, 98]);
     let mut pin = |x, y, z, fish, angle, color, width, height| {
-        spawn(Pin(Vec3::new(x, y, z), fish, angle), &ball, color, Vec3::new(width, height, 0.025));
+        spawn(
+            Pin(Vec3::new(x, y, z), fish, angle),
+            &ball,
+            color,
+            Vec3::new(width, height, 0.025),
+        );
     };
     pin(-0.19, 0.60, 0.52, true, 0., &orange, 0.205, 0.11);
     for sign in [-1., 1.] {
-        pin(-0.301, 0.60 + sign * 0.021, 0.52, true, -sign * 0.62, &orange, 0.09, 0.05);
+        pin(
+            -0.301,
+            0.60 + sign * 0.021,
+            0.52,
+            true,
+            -sign * 0.62,
+            &orange,
+            0.09,
+            0.05,
+        );
     }
     pin(-0.134, 0.61, 0.535, true, 0., &rubber, 0.024, 0.024);
     for j in -1..=1 {
         let side = j as f32;
-        pin(0.20 + side * 0.047, 0.605, 0.52, false, -side * 0.66, &green, 0.046, 0.16);
+        pin(
+            0.20 + side * 0.047,
+            0.605,
+            0.52,
+            false,
+            -side * 0.66,
+            &green,
+            0.046,
+            0.16,
+        );
     }
     for n in 1..=5 {
         spawn(
@@ -544,7 +619,7 @@ pub fn draw(
     if !r.initialized {
         return;
     }
-    let rotation = Quat::from_rotation_y(r.yaw);
+    let rotation = r.body;
     let local = |offset| r.pos + rotation * offset;
     let pad = r.target(&feed);
     let stowed = r.tray();
@@ -559,6 +634,8 @@ pub fn draw(
         if arm.carrying {
             sack = arm.grip;
         }
+    } else if let Some(pull) = &r.pull {
+        grip = pull.grip();
     } else if let Some(lift) = &r.lift {
         let t = (lift.elapsed / 1.2).clamp(0., 1.);
         let x = ((t - 0.2) / 0.6).clamp(0., 1.);
@@ -584,6 +661,10 @@ pub fn draw(
                 show = feed.view.rover_deliveries >= n;
                 local(p)
             }
+            Spoke(p) => {
+                t.rotation *= Quat::from_rotation_x(r.wheel);
+                local(p)
+            }
             Wheel(p) => {
                 t.rotation = rotation
                     * Quat::from_rotation_x(r.wheel)
@@ -591,18 +672,26 @@ pub fn draw(
                 local(p)
             }
             Corner(offset) => {
-                show = r.arm.is_some();
-                t.scale = Vec3::splat(if r.arm.as_ref().is_some_and(Arm::aligned) {
-                    0.19
+                if let Some(pull) = &r.pull {
+                    t.scale = Vec3::splat(if pull.safe { 0.18 } else { 0.07 });
+                    ground(&feed, pull.tip + Quat::from_rotation_y(r.yaw) * offset) + Vec3::Y * 0.08
                 } else {
-                    0.11
-                });
-                r.arm
-                    .as_ref()
-                    .map_or(r.pos, |arm| arm.goal() + rotation * offset)
+                    show = r.arm.is_some();
+                    t.scale = Vec3::splat(if r.arm.as_ref().is_some_and(Arm::aligned) {
+                        0.19
+                    } else {
+                        0.11
+                    });
+                    r.arm
+                        .as_ref()
+                        .map_or(r.pos, |arm| arm.goal() + rotation * offset)
+                }
             }
             Pad | Flag => {
-                show = r.active && r.spill.is_none() && !(r.arm.is_some() && matches!(part, Flag));
+                show = r.active
+                    && r.pull.is_none()
+                    && r.spill.is_none()
+                    && !(r.arm.is_some() && matches!(part, Flag));
                 pad + if matches!(part, Flag) {
                     Vec3::new(0.38, 0.825, 0.38)
                 } else {
@@ -612,6 +701,13 @@ pub fn draw(
             Sack | Stripe => {
                 show = feed.view.rover_loaded
                     || r.active && feed.view.salt_stops[r.stop].available > 0;
+                if !feed.view.rover_loaded
+                    || r.spill.is_some()
+                    || r.lift.is_some()
+                    || r.arm.is_some()
+                {
+                    t.rotation = Quat::from_rotation_y(r.yaw);
+                }
                 sack
             }
             Joint => elbow,
@@ -755,6 +851,19 @@ fn drive_route(manual: bool) {
         feed.view.salt_stops[rover.stop].available + 1,
         initial.available
     );
+    // A loaded pull is movement, never a second transfer.
+    let start = rover.pos;
+    drive(&mut rover, &feed, Some(KeyF));
+    drive(&mut rover, &feed, Some(KeyA));
+    drive(&mut rover, &feed, Some(KeyF));
+    assert_eq!(rover.pos, start);
+    drive(&mut rover, &feed, Some(KeyF));
+    drive(&mut rover, &feed, Some(KeyE));
+    for _ in 0..45 {
+        drive(&mut rover, &feed, None);
+    }
+    assert!(rover.pull.is_none() && rover.pos.distance(start) > 0.8);
+    assert!(feed.view.rover_loaded);
     // Hit a wall at speed, recover the very same bag, then finish the run.
     let mut crash = Rover::default();
     crash.start(&feed);
