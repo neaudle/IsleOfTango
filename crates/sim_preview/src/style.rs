@@ -120,6 +120,9 @@ pub fn fade(lo: f32, hi: f32, x: f32) -> f32 {
 pub struct Mood {
     /// 0 at night, 1 in full daylight.
     pub day: f32,
+    /// 0 until the sun is well down, 1 in full night: the key light is then
+    /// the moon, high and opposite the sun.
+    pub moon: f32,
     /// Sky color after time of day and weather are applied.
     pub sky: Color,
     pub sun: Color,
@@ -134,6 +137,10 @@ pub struct Mood {
 }
 
 pub const CLEAR_SUN_LUX: f32 = 8600.;
+/// The night key light. Far brighter than a real moon against this sun: a
+/// night has to stay watchable, with roofs, walls and people given shape and
+/// shadow instead of one flat dark wash.
+pub const MOON_LUX: f32 = 2300.;
 
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let day = fade(-0.13, 0.22, elevation);
@@ -158,12 +165,16 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let mut sky = raw(0x121a34)
         .mix(&raw(0x6fb4dc), day)
         .mix(&raw(0xf0a070), low * 0.55);
-    let mut sun = raw(0xff9a5c).mix(&raw(0xfff4e2), high);
-    let mut sun_lux = day * CLEAR_SUN_LUX;
+    // The sun is gone at -0.13; the moon takes the same lamp over after it.
+    let moon = fade(-0.13, -0.2, elevation);
+    let mut sun = raw(0xff9a5c)
+        .mix(&raw(0xfff4e2), high)
+        .mix(&raw(0xa8bcf0), moon);
+    let mut sun_lux = day * CLEAR_SUN_LUX + moon * MOON_LUX;
     let mut fill = raw(0x7488be)
         .mix(&raw(0xb4c8f6), day)
         .mix(&raw(0xc7a4d8), low * 0.4);
-    let mut fill_brightness = 285. + 135. * day;
+    let mut fill_brightness = 285. + 135. * day + 95. * moon;
     let mut sea_tint = raw(0x778ba8)
         .mix(&Color::WHITE, day)
         .mix(&raw(0xffd2b0), low * 0.5);
@@ -178,12 +189,15 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         };
         let lid = raw(0x1a2030).mix(&lid, day);
         sky = sky.mix(&lid, murk * 0.9);
-        sun = sun.mix(&raw(0xdde6ee), murk);
-        sun_lux *= 1. - 0.68 * murk;
+        sun = sun.mix(&raw(0xdde6ee).mix(&raw(0xa9b6d2), moon), murk);
+        // Cloud takes less of the moon than of the sun: a wet night must not
+        // go back to black.
+        sun_lux *= 1. - (0.68 - 0.3 * moon) * murk;
         // Keep the overcast sky from adding noon-coloured light after dusk.
         let cloud_fill = raw(0x78869e).mix(&raw(0xc3ccd6), day);
         fill = fill.mix(&cloud_fill, murk * 0.7);
-        fill_brightness += 185. * murk * day;
+        // A moonlit overcast glows a little of what it hides.
+        fill_brightness += 185. * murk * day + 70. * murk * moon;
         sea_tint = sea_tint.mix(&raw(0x8f9aa0), murk * 0.75);
         sea_mirror += (0.5 + 0.15 * gale - sea_mirror) * murk;
     }
@@ -192,10 +206,11 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     }
     Mood {
         day,
+        moon,
         sky,
         sun,
         sun_lux,
-        shadows: day > 0.18 && !fog,
+        shadows: (day > 0.18 || moon > 0.3) && !fog,
         fill,
         fill_brightness,
         sea_tint,
