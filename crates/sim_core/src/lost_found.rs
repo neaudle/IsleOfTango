@@ -41,14 +41,17 @@ const QUIET: Minute = 1440;
 /// unclaimed find rather than leaving it at a counter. Read from temperament,
 /// never from who the resident is.
 pub(super) const KEEPS_BELOW: i32 = 60;
-/// A chance to thank a finder when their paths next cross.
+/// Give the owner a full week of shifts and days off to meet either helper.
 pub(super) const THANK_FINDER: &str = "thank a finder";
-const THANKS_EXPIRES: Minute = 3 * 1440;
+const THANKS_EXPIRES: Minute = 7 * 1440;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct PendingThanks {
     owner: Id,
-    finder: Id,
+    #[serde(rename = "finder")]
+    helper: Id,
+    #[serde(default)]
+    witness: bool,
     room: Id,
     at: Minute,
     origin: u64,
@@ -175,8 +178,7 @@ pub(super) struct LostAndFound {
     last: Option<LostFind>,
     /// No new thing is set down before this minute.
     quiet_until: Minute,
-    // Separate from the current find. Two owners can still be looking
-    // forward to thanking different finders in the same three days.
+    // Thanks can outlive the search and overlap with later losses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pending_thanks: Vec<PendingThanks>,
 }
@@ -205,9 +207,9 @@ impl Sim {
         self.s.lost.pending_thanks.iter().find(|v| {
             v.owner == i
                 && self.s.clock.now >= a.last_chat + 60
-                && self.present[a.room].contains(&v.finder)
-                && self.available(v.finder)
-        }).map(|v| (a.room, v.finder))
+                && self.present[a.room].contains(&v.helper)
+                && self.available(v.helper)
+        }).map(|v| (a.room, v.helper))
     }
 
     pub(super) fn lost_thanks_reason(&self, i: Id, plan: &Plan) -> Option<Cause> {
@@ -215,44 +217,45 @@ impl Sim {
             return None;
         }
         let visit = self.s.lost.pending_thanks.iter()
-            .find(|v| v.owner == i && plan.peer == Some(v.finder))?;
+            .find(|v| v.owner == i && plan.peer == Some(v.helper))?;
         Some(Cause::new(visit.origin, Why::Answers)
-            .who(visit.finder)
+            .who(visit.helper)
             .place(visit.room)
             .thing(visit.thing))
     }
 
-    fn thank_finder(&mut self, i: Id, j: Id, conversation: u64) {
+    fn thank_helper(&mut self, i: Id, j: Id, conversation: u64) {
         let pending = &mut self.s.lost.pending_thanks;
         let Some(index) = pending.iter().position(|v| {
-            (v.owner, v.finder) == (i, j) || (v.owner, v.finder) == (j, i)
+            (v.owner, v.helper) == (i, j) || (v.owner, v.helper) == (j, i)
         }) else {
             return;
         };
         let visit = pending.remove(index);
-        let (owner, finder) = (visit.owner, visit.finder);
+        let (owner, helper) = (visit.owner, visit.helper);
         let mut answers = Cause::new(visit.origin, Why::Answers)
-            .who(finder)
+            .who(helper)
             .place(visit.room)
             .thing(visit.thing);
         answers.at = Some(visit.at);
         let what = self.thing(visit.thing)
             .map_or_else(|| "belongings".into(), |r| r.name);
-        let note = format!(
-            "{} thanked {} for getting their {what} back to them",
-            self.who(owner),
-            self.who(finder)
-        );
+        let (kind, reason) = if visit.witness {
+            ("thanked witness", format!("recognizing their {what}"))
+        } else {
+            ("thanked", format!("getting their {what} back to them"))
+        };
+        let note = format!("{} thanked {} for {reason}", self.who(owner), self.who(helper));
         let event = self.log_caused(
             owner,
             "lost",
-            "thanked",
-            Some(finder),
+            kind,
+            Some(helper),
             note.clone(),
             Payload::ReturnThanks { origin: visit.origin, thanked: true },
             vec![answers, Cause::new(conversation, Why::Talk)],
         );
-        self.remember(finder, event, note);
+        self.remember(helper, event, note);
     }
 
     fn venue_ok(&self, room: Id) -> bool {
@@ -681,29 +684,34 @@ impl Sim {
         }
         let origin = self.log_lost(i, f.finder, FindMoment::Collected, note.clone(), custody);
         if let Some(finder) = f.finder {
-            self.remember_return(i, finder, origin, note);
-            let room = self.get(i).room;
-            self.s.lost.pending_thanks.push(PendingThanks {
-                owner: i,
-                finder,
-                room,
-                at: self.s.clock.now,
-                origin,
-                thing: f.thing,
-            });
+            self.remember_return(i, finder, origin, note, &f);
         }
         self.close_lost(FindEnd::Collected);
     }
 
-
     // A signed return earns the same trust as an in-person hand-back.
-    fn remember_return(&mut self, owner: Id, finder: Id, id: u64, note: String) {
+    fn remember_return(&mut self, owner: Id, finder: Id, id: u64, note: String, f: &LostFind) {
         let bond = self.edit(owner).bonds.entry(finder).or_default();
         bond.trust = (bond.trust + 6).min(100);
         bond.familiar += 1;
         bond.cause = id;
         // The finder credits their source aloud or in the note at the counter.
-        if let Some(w) = self.s.lost.open.as_ref().and_then(LostFind::witness) {
+        let room = self.get(owner).room;
+        let thanks = |helper| PendingThanks {
+            owner,
+            helper,
+            witness: helper != finder,
+            room,
+            at: self.s.clock.now,
+            origin: id,
+            thing: f.thing,
+        };
+        // In person the finder already hears thanks during the hand-back.
+        if f.stage == FindStage::Shelved {
+            self.s.lost.pending_thanks.push(thanks(finder));
+        }
+        if let Some(w) = f.witness() {
+            self.s.lost.pending_thanks.push(thanks(w));
             let bond = self.edit(owner).bonds.entry(w).or_default();
             bond.trust = (bond.trust + 3).min(100);
             bond.cause = id;
@@ -762,7 +770,7 @@ impl Sim {
             note.clone(),
             Some(custody),
         );
-        self.remember_return(owner, finder, id, note);
+        self.remember_return(owner, finder, id, note, &f);
         self.close_lost(FindEnd::Returned);
         true
     }
@@ -771,7 +779,7 @@ impl Sim {
     /// the other saw whose it is; a witness, or the owner, names the owner;
     /// and once named, the owner gets it back.
     pub(super) fn lost_found_talk(&mut self, i: Id, j: Id, conversation: u64) {
-        self.thank_finder(i, j, conversation);
+        self.thank_helper(i, j, conversation);
         let Some(f) = self.s.lost.open.clone() else {
             return;
         };
@@ -1021,6 +1029,51 @@ mod tests {
         assert_eq!(rows[0].cited, end.events[1..]);
         assert!(rows[0].story.contains(&sim.who(witness)));
         assert!(rows[0].story.contains("reading spectacles"));
+
+        // The witness hears the outcome from the owner, even if the finder
+        // left a note. This continues the same story once, under its old key.
+        let origin = end.last;
+        let room = sim.get(owner).room;
+        sim.s.clock.now += 1440;
+        place(&mut sim, witness, room);
+        sim.start(witness, Rest, room, 80);
+        sim.s.clock.now += 20;
+        sim.edit(witness).mood = 100;
+        sim.edit(witness).hunger = 0;
+        assert_eq!(sim.lost_thanks_offer(owner), Some((room, witness)));
+        sim.talk(owner, witness);
+        let thanks = sim.s.events.iter().rev().find(|e| e.kind == "thanked witness").unwrap();
+        assert_eq!((thanks.actor, thanks.peer), (owner, Some(witness)));
+        assert!(thanks.parents.contains(&origin));
+        let talk = thanks.parents.iter().filter_map(|&id| sim.find(id))
+            .find(|e| e.system == "social").unwrap();
+        assert!(talk.said.iter().any(|line| line.who == owner
+            && line.text.contains("reading spectacles")));
+        assert_eq!(sim.s.lost.pending_thanks.len(), usize::from(by_note));
+        stories.observe(thanks);
+        gap.observe(thanks);
+        assert!(gap.told(&sim, None, 10).is_empty());
+        let updated = stories.told(&sim, None, 10);
+        assert_eq!(updated.len(), 1);
+        assert_eq!(updated[0].opening, rows[0].opening);
+        assert_eq!(updated[0].last, thanks.id);
+        assert!(updated[0].story.contains("for recognizing their reading spectacles"));
+        if by_note {
+            sim.s.clock.now += 1440;
+            sim.start(finder, Rest, room, 80);
+            sim.s.clock.now += 20;
+            sim.edit(finder).mood = 100;
+            sim.edit(finder).hunger = 0;
+            assert_eq!(sim.lost_thanks_offer(owner), Some((room, finder)));
+            sim.talk(owner, finder);
+            let thanks = sim.s.events.iter().rev().find(|e| e.kind == "thanked").unwrap();
+            stories.observe(thanks);
+            let complete = stories.told(&sim, None, 10);
+            assert_eq!(complete.len(), 1);
+            assert_eq!(complete[0].opening, rows[0].opening);
+            assert!(complete[0].cited.ends_with(&[updated[0].last, thanks.id]));
+            assert!(sim.s.lost.pending_thanks.is_empty());
+        }
     }
 
     #[test]

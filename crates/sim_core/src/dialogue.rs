@@ -1133,10 +1133,18 @@ self.say(
                 _ => return,
             };
             add(other(*finder), reply);
-        } else if let Some(e) = find("lost", "thanked") {
+        } else if let Some(e) = find("lost", "thanked witness").or_else(|| find("lost", "thanked")) {
             let what = e.links.iter().find_map(|link| link.thing)
                 .and_then(|t| self.sim.thing(t))
                 .map_or_else(|| "things".into(), |r| r.name);
+            if e.kind == "thanked witness" {
+                add(e.actor, format!("{} I got my {what} back. Thanks for spotting what I left behind.", lead(e.actor)));
+                add(other(e.actor), self.say(99, &[
+                    "Oh, good! I was wondering how that turned out.",
+                    "I remembered seeing you set that down. I'm glad it helped.",
+                ]));
+                return;
+            }
             add(e.actor, format!("{} thanks for getting my {what} back to me.", lead(e.actor)));
             add(other(e.actor), self.say(98, &[
                 "Oh, good! I was hoping you'd check there.",
