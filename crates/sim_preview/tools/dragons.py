@@ -5,10 +5,11 @@ centre, half width and half depth of a ring, optionally its bone weights.
 """
 import json
 import struct
+import zlib
 from math import acos, atan2, cos, sin, tau, sqrt
 from pathlib import Path
 
-BODY, PANTS, COAT, INK, PALE, MANE, JADE, RED, GOLD = range(9)
+BODY, PANTS, COAT, INK, PALE, MANE, EYE, RED, GOLD = range(9)
 X, Y, Z = (1,0,0), (0,1,0), (0,0,1)
 
 
@@ -38,8 +39,50 @@ def blend(a,b,t):
     return {a:1-t,b:t}
 
 
+def skull(p):
+    x,y,z = p
+    return .56*x, 195+.56*(y-198), 42+.56*(z-48)
+
+
+def eye_paint(curled):
+    """Bake the colour inside the eyelids. Local x runs from tear duct
+    to temple on both sides. Keep the glints fixed under the upper lid.
+    """
+    size = 256
+    pixels = bytearray()
+    for row in range(size):
+        pixels.append(0)
+        y = (row+.5)/size*2-1
+        for col in range(size):
+            x = (col+.5)/size*2-1
+            u,v = (x+.13)*1.95,y+.03
+            r = sqrt(u*u+v*v)
+            if r > 1.04:
+                colour = (255,246,224)
+            elif r > .91 or (u/.43)**2 + ((v+.17)/.84)**2 < 1:
+                colour = (32,22,42)
+            else:
+                angle = atan2(v,u)
+                t = .54+.46*v+.045*sin(37*angle+4*r)+.035*cos(65*angle)
+                bright = (255,186,61) if curled else (65,236,200)
+                colour = add(mul((43,26,58),1-t),mul(bright,t))
+            shadow = min(1,1.08+.5*y-.21*x*x)
+            colour = mul(colour,shadow)
+            if (u+.38)**2+(v+.38)**2 < .044 or (u-.46)**2+(v-.34)**2 < .01:
+                colour = (255,255,242)
+            pixels.extend(max(0,min(255,round(c))) for c in colour)
+    def chunk(tag,data):
+        return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data))
+    header = struct.pack('>IIBBBBB',size,size,8,2,0,0,0)
+    return (bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',header)
+            +chunk(b'IDAT',zlib.compress(pixels,9))+chunk(b'IEND',b''))
+
+
 class Skin:
-    def __init__(self):
+    def __init__(self,curled):
+        self.curled = curled
+        self.uv = {}
+        self.reshape = lambda p:p
         self.points = []
         self.normals = []
         self.weights = []
@@ -65,7 +108,8 @@ class Skin:
             for j in range(n):
                 a = tau*j/n
                 x,y = shape(a) if shape else (cos(a),sin(a))
-                self.points.append(add(center,add(mul(u,x*row[3]),mul(v,y*row[4]))))
+                point = add(center,add(mul(u,x*row[3]),mul(v,y*row[4])))
+                self.points.append(self.reshape(point))
                 self.weights.append({w:1} if isinstance(w,str) else w)
                 self.normals.append((0,0,0))
         for i in range(len(rows)-1):
@@ -97,7 +141,16 @@ class Skin:
                 raise ValueError(f"Unexpected mesh layout in {path}")
         if any(v['byteOffset'] < views[45]['byteOffset'] for v in views[45:]):
             raise ValueError(f"Interleaved rig in {path}")
-        rig = bytearray(raw[28+length+views[45]['byteOffset']:])
+        # The UV accessor and embedded painting follow the animation data.
+        end = doc['buffers'][0]['byteLength']
+        attrs = primitives[EYE]['attributes']
+        if 'TEXCOORD_0' in attrs:
+            uv = attrs.pop('TEXCOORD_0')
+            assert uv == len(views)-2 == len(doc['accessors'])-1
+            end = views[uv]['byteOffset']
+            del views[uv:]
+            doc['accessors'].pop()
+        rig = bytearray(raw[28+length+views[45]['byteOffset']:28+length+end])
         add_face_joints(doc,rig)
         joints = [doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
         data = bytearray()
@@ -134,6 +187,19 @@ class Skin:
             v['byteOffset'] += shift
         data.extend(rig)
         fit_chair(doc,data)
+        uv = len(views)
+        attrs['TEXCOORD_0'] = uv
+        views.append(dict(buffer=0))
+        doc['accessors'].append(dict(bufferView=uv,componentType=5126,type='VEC2'))
+        emit(uv,[self.uv[j] for j in dict.fromkeys(self.groups[EYE])])
+        png = eye_paint(self.curled)
+        views.append(dict(buffer=0,byteOffset=len(data),byteLength=len(png)))
+        data.extend(png)
+        data.extend(bytes(-len(data)%4))
+        doc['images'] = [dict(bufferView=uv+1,mimeType='image/png')]
+        doc['textures'] = [dict(source=0)]
+        doc['materials'][EYE] = dict(name='Iris',pbrMetallicRoughness=dict(
+            baseColorTexture=dict(index=0),metallicFactor=0,roughnessFactor=.78))
         doc['buffers'][0]['byteLength'] = len(data)
         header = json.dumps(doc,separators=(',',':')).encode()
         header += b' '*(-len(header)%4)
@@ -151,22 +217,27 @@ def add_face_joints(doc,rig):
     m = struct.unpack_from('<16f',rig,64*skin['joints'].index(head))
     w = sqrt(1+m[0]+m[5]+m[10])/2
     rotation = [(m[6]-m[9])/(4*w),(m[8]-m[2])/(4*w),(m[1]-m[4])/(4*w),w]
-    hinges = [('jaw',(0,1.835,.465)),('eyes',(0,1.98,.48)),('lash',(0,1.98,.48))]
+    hinges = [('jaw',(0,1.835,.465)),('eyes',(0,1.99,.48)),('lash',(0,1.99,.48))]
     # Both original ear bones pivot on the same side of the skull.
     # Place mirrored hinges at the roots, in the same frame as the eyes.
     for side,sign in [('.L',-1),('.R',1)]:
         hinges.extend([('pinna'+side,(.17*sign,2.03,.26)),
-                       ('brow'+side,(.146*sign,2.056,.50))])
+                       ('brow'+side,(.146*sign,2.082,.50))])
     for name,point in hinges:
-        if any(nodes[i]['name']==name for i in skin['joints']):
-            continue
-        index = len(nodes)
-        nodes[head]['children'].append(index)
-        skin['joints'].append(index)
+        point = mul(skull(mul(point,100)),.01)
         at = [sum(m[4*j+i]*x for j,x in enumerate((*point,1))) for i in range(3)]
+        matrix = struct.pack('<16f',1,0,0,0,0,1,0,0,0,0,1,0,*mul(point,-1),1)
+        index = next((i for i in skin['joints'] if nodes[i]['name']==name),None)
+        if index is not None:
+            nodes[index].update(translation=at,rotation=rotation)
+            offset = 64*skin['joints'].index(index)
+            rig[offset:offset+64] = matrix
+            continue
+        nodes[head]['children'].append(len(nodes))
+        skin['joints'].append(len(nodes))
         nodes.append(dict(name=name,translation=at,rotation=rotation))
         end = view['byteLength']
-        rig[end:end] = struct.pack('<16f',1,0,0,0,0,1,0,0,0,0,1,0,*mul(point,-1),1)
+        rig[end:end] = matrix
         view['byteLength'] += 64
         doc['accessors'][45]['count'] += 1
         for other in doc['bufferViews'][46:]:
@@ -241,10 +312,16 @@ def fit_chair(doc,data):
 
 
 def sculpt(swept, curled=False):
-    skin = Skin()
+    skin = Skin(curled)
+    # Keep the original grip, feet and chair contact. Draw the parka in
+    # at the waist, with extra ease where the tail emerges.
+    def parka(p):
+        x,y,z = p
+        return x*.82,y,10+(z-10)*.81
+    skin.reshape = parka
     loft = skin.loft
     hip,spine,chest,neck,head = 'pelvis','spine','chest','neck','head'
-    bulk = 0 if swept else 7 if curled else 4
+    bulk = 0 if swept else 5 if curled else 2
     loft(PANTS,hip,[(0,71,-3,12,10),(0,75,-3,22,16),(0,84,-3,28,20),
                     (0,93,0,26,18),(0,102,2,18,14)],20,direction=Y)
     low = blend(hip,spine,.32)
@@ -260,25 +337,44 @@ def sculpt(swept, curled=False):
         (0,122,8,18+bulk,15+bulk,chest),(0,134,12,21+bulk,17+bulk,chest),
         (0,141,13,24+bulk,16+bulk,chest),(0,146,14,22,15,chest),
         (0,151,16,13,11,chest)],24,direction=Y)
+    def throat(p):
+        x,y,z = p
+        t = min(1,max(0,(y-147)/30))
+        width = .81-.25*t
+        return width*x,y,18+(z-18)*width+8*t
+    skin.reshape = throat
     loft(lambda i,a: PALE if sin(a)<-.6 else BODY,neck,[
         (0,142,14,18,14,chest),(0,153,17,17,14,blend(chest,neck,.6)),
         (0,161,20,13+bulk*.4,13),(0,167,24,12+bulk*.4,13),
-        (0,176,27,15,15,blend(neck,head,.35)),(0,187,30,16,15,head)],20,direction=Y)
-    # Layer the throat down over the collar. The roots follow the head,
-    # the ends settle on the chest as the chin turns away.
+        (0,176,27,15,15,blend(neck,head,.35)),(0,193,30,16,15,head)],20,direction=Y)
+    # A windblown ruff tapering into the neck warmer. Keep the
+    # underside tucked in when the speaker turns toward a neighbour.
     for j in range(-2,3):
-        x = j*6
-        flare = 1.1 if swept else 1.85 if curled else 1.5
-        end = (156 if swept else 146 if curled else 154)+abs(j)*4
+        x = j*5.5
+        end = (165 if swept else 160 if curled else 163)+abs(j)*3
         loft(PALE,neck,[
-            (x*.6,183,32,5,6,blend(neck,head,.6)),
-            (x,176,34-abs(j),8,9,blend(neck,head,.32)),
-            (x*1.22,168,36-j*j,7.5,7),
-            (x*flare,(168+end)/2,39-j*j,5,5,blend(neck,chest,.4)),
-            (x*flare+3,end,44-j*j,.2,.2,blend(neck,chest,.72))],12,direction=(0,-1,0))
-    loft(lambda i,a: [PANTS,COAT,COAT,PALE,COAT,PANTS][i],blend(chest,neck,.4),[
-        (0,140,14,19,18),(0,144,15,23,19),(0,151,16,19,18),
-        (0,155,17,20,19),(0,157,17,20,19),(0,161,18,17,16),(0,161,19,11,10)],20,direction=Y)
+            (x*.6,186,32,5,6,blend(neck,head,.64)),
+            (x,181,36-abs(j),8,8,blend(neck,head,.35)),
+            (x*1.18,176,37-j*j,7,6),
+            (x*1.25+2,172,38-j*j,5,4),
+            (x*1.24+4,(172+end)/2,38-j*j,3,3,blend(neck,chest,.14)),
+            (x*1.2+3,end,35-j*j,.2,.2,blend(neck,chest,.32))],14,direction=(0,-1,0))
+    # Knit folds slope opposite ways as they wrap around the neck.
+    for layer in range(3):
+        def wrap(p):
+            x,y,z = throat(p)
+            return x,y+(.21 if layer==1 else -.15)*x,z
+        skin.reshape = wrap
+        y = 142+6*layer
+        z = 14+2*layer
+        r = 23-layer
+        edge = GOLD if curled else PALE
+        cloth = COAT if swept else PANTS
+        loft(lambda i,a: edge if layer==1 and i==2 else cloth,
+             blend(chest,neck,.16+.22*layer),[
+            (0,y,z,r-6,16),(0,y+2,z,r,21),(0,y+4,z,r+1,22),
+            (0,y+6,z,r+1,22),(0,y+9,z,r,21),(0,y+11,z,r-6,17)],32,direction=Y)
+    skin.reshape = parka
     if swept:
         # Storm cape over the jacket, cut high enough to clear the elbows.
         loft(lambda i,a: [PANTS,PALE,PANTS,PANTS,PANTS][i],chest,[
@@ -292,7 +388,12 @@ def sculpt(swept, curled=False):
                           (0,141,33,2,.6,chest)],8,direction=Y)
     for s,side in [(-1,'.L'),(1,'.R')]:
         thigh,shin,hock,foot = [name+side for name in ('thigh','shin','hock','foot')]
-        haunch = 13 if swept else 18 if curled else 16
+        def leg(p):
+            x,y,z = p
+            t = min(1,max(0,(y-9)/46))
+            return x*(1-.19*t),y,z*(1-.1*t)
+        skin.reshape = leg
+        haunch = 14 if swept else 17 if curled else 16
         # A continuous leg from the seat through the bent hock.
         loft(lambda i,a: PANTS if i<6 else (COAT if i==6 else BODY),thigh,[
             (16*s,96,-2,9,10,hip),(17*s,91,-2,14,16,blend(hip,thigh,.32)),
@@ -318,7 +419,12 @@ def sculpt(swept, curled=False):
         upper,elbow,hand = [name+side for name in ('upper_arm','forearm','hand')]
         # Let the elbow fall outside the hip and behind the wrist. Keep
         # the palm on the grip socket across all three sleeve cuts.
-        bow = 2 if swept else 7 if curled else 5
+        def sleeve_fit(p):
+            x,y,z = p
+            t = min(1,max(0,(y-95)/22))
+            return x*(1-.18*t),y,12+(z-12)*(1-.15*t)
+        skin.reshape = sleeve_fit
+        bow = 1 if swept else 5 if curled else 3
         reach = 30+bow
         def sleeve(i,a):
             cuff = 4 if swept else 8 if curled else 6
@@ -346,6 +452,7 @@ def sculpt(swept, curled=False):
                             (21*s,y,z,1,1)],8,axis=Z)
             loft(MANE,hand,[(22*s,y+1,z,1.2,1.2),(20*s,y,z,1,1),(19*s,y+1,z,.1,.1)],7,axis=Z)
         loft(BODY,hand,[(23*s,93,30,2,2),(20*s,91,33,2.4,2.4),(18*s,87,34,1,1)],8)
+        skin.reshape = parka
         wing = 'wing'+side
         # Folded sails nested against the back.
         spread = 5 if swept else 0
@@ -355,6 +462,7 @@ def sculpt(swept, curled=False):
             (22*s,125,-14,15,8),(24*s,108,-18,12,6),
             ((28+spread)*s,91,-27,6,3),((31+spread)*s,75,-31,.4,.4)],14,direction=(0,-1,0))
         loft(MANE,wing,[(9*s,135,-1,5,5),(17*s,143,-6,5,5),(31*s,161,-8,2,2)],9,axis=Z)
+    skin.reshape = lambda p:p
     # Broad underside with a slight central channel. Blend the four tail
     # joints over several stations on either side of each bend.
     def section(a):
@@ -385,14 +493,15 @@ def sculpt(swept, curled=False):
     if not swept:
         loft(GOLD,d,[(42,20,-219,3,4),(53,30,-225,5,11),(61,40,-229,5,13),
                      (68,52,-229,3,8),(70,66,-225,.3,.3)],10,axis=Z)
+    skin.reshape = skull
     # The upper snout arches over a small inset chin. Carry the lip
     # down around its tip so the mouth reads from either side.
     loft(lambda i,a: PALE if sin(a)<-.3 else BODY,head,[
         (0,194,7,7,9),(0,194,12,16,16),(0,194,20,22,21),
         (0,194,30,24,23),(0,193,39,23,21),(0,192,46,20,18),
         (0,190,51,16,14),(0,188,55,12,10),(0,186,59,7,6)],24,direction=Z)
-    tip = 76 if swept else 69
-    width = 9 if swept else 12
+    tip = 81 if swept else 76
+    width = 9 if swept else 10.6
     loft(BODY,head,[(0,190,47,18,13),(0,190,52,16,10),
                     (0,189,57,width+2,7),(0,189,tip-7,width,6.4),
                     (0,189,tip-3,width*.81,5.6),(0,187.5,tip-1,width*.54,4.35),
@@ -426,9 +535,9 @@ def sculpt(swept, curled=False):
             (40*s,203+rise*.68,13,7,4),((54 if swept else 47)*s,203+rise,6,.3,.3)],14,axis=Y)
         for j in range(2):
             flare = 2 if swept else 10 if curled else 6
-            loft(PALE,head,[(12*s,185+5*j,43,5,5),(18*s,183+6*j,39,7,7),
-                           (23*s,181+7*j,34,7,6),((25+flare*.5)*s,180+8*j,27,5,4),
-                           ((26+flare+3*j)*s,182+10*j,17,.2,.2)],12,axis=Y)
+            loft(PALE,head,[(12*s,185+5*j,43,5,5),(18*s,183+6*j,39,6,6),
+                           (23*s,182+7*j,34,5,5),((25+flare*.5)*s,182+8*j,27,3,3),
+                           ((26+flare+3*j)*s,187+10*j,17,.2,.2)],12,axis=Y)
         # Swept cheek locks.
         for j in range(3):
             end = 161+4*j if curled else (145 if swept else 172)+j*7
@@ -442,23 +551,37 @@ def sculpt(swept, curled=False):
                        (.81*width*s,182.8,tip-4,.6,.6),((width-.4)*s,182.8,tip-7,.65,.65),
                        ((width+1)*s,183.3,58,.65,.65),(15*s,184,53,.75,.75),
                        (17.5*s,188 if swept else 184,49,.32,.32)],8,axis=Y)
-        # Layer the eyes on an oblique plane wrapping around the temples.
-        def eye(u,v,r,h,depth=0):
-            tilt = .21 if swept else -.11 if curled else .065
-            return ((13+.78*u+.625*depth)*s,198+v+tilt*u,48-.625*u+.78*depth,r,h)
+        # The two ribbons follow the same curved socket. The back one
+        # remains visible as a tapered ink stroke when the lids meet.
+        tilt = .19 if swept else -.09 if curled else .07
+        h = 5.15 if swept else 6.15 if curled else 5.8
+        def socket(u,v,depth):
+            d = depth-.021*u*u-.025*v*v
+            return ((13+.78*u+.625*d)*s,199+v+tilt*u,48-.625*u+.78*d)
+        for mat,bone in [(INK,'lash'),(EYE,'eyes')]:
+            rim = mat==INK
+            for col in range(25):
+                t = col/12-1
+                arch = max(.0001,1-t*t)**.72
+                u = (10 if rim else 9)*t
+                top = (h+(1.65 if rim else 0))*arch+1.45*t+.3
+                bottom = -(h-(.6 if rim else 1.1))*arch+1.45*t+.3
+                for row in range(9):
+                    v = bottom+(top-bottom)*row/8
+                    k = len(skin.points)
+                    skin.points.append(skull(socket(u,v,4.15 if rim else 4.36)))
+                    skin.normals.append((0,0,0))
+                    skin.weights.append({bone:1})
+                    skin.uv[k] = (.5+t*.5,.5-v/(2*h))
+                    if col and row:
+                        a,b,c,d = k-10,k-1,k,k-9
+                        if s<0:
+                            b,d = d,b
+                        skin.face(mat,a,b,c)
+                        skin.face(mat,a,c,d)
         axis = (.625*s,0,.78)
-        # A broad upper lash over a small, bright lower rim.
-        h = 4.65 if swept else 5.6 if curled else 6.4
-        loft(INK,'lash',[eye(-10,-1,.3,.3),eye(-6,0,2,h*.75),eye(0,0,3.2,h),
-                       eye(6,0,2,h*.82),eye(12,4,.15,.15)],16,axis=axis)
-        loft(PALE,'eyes',[eye(-9,-1,.2,.2,1),eye(-5,-.8,2,h*.65,1),
-                        eye(0,-.8,2.6,h-1.25,1),eye(5,-.8,2,h*.62,1),
-                        eye(9,1,.2,.2,1)],16,axis=axis)
-        for mat,u,v,r,ry,t in [(JADE,-1,-.35,4.3,h-1.1,3.02),(INK,-1.4,.35,2.35,h-1.85,3.38),
-                               (PALE,-2.6,1.3,1,1,4.43)]:
-            loft(mat,'eyes',[eye(u-r,v,.1,.1,t),eye(u-.7*r,v,.65,ry*.73,t),
-                           eye(u,v,.9,ry,t),eye(u+.7*r,v,.65,ry*.73,t),
-                           eye(u+r,v,.1,.1,t)],12,axis=axis)
+        def eye(u,v,r,ry,depth):
+            return (*socket(u,v+1.6,depth+2.35),r,ry)
         slope = 1 if curled or (swept and s<0) else -1
         loft(MANE,'brow'+side,[eye(-7,7-slope,.4,.4,2.6),eye(-4,7.6,2,1.65,2.6),
                         eye(2,7.6+slope,2,1.5,2.6),eye(8,7+2*slope,.2,.2,2.6)],9,axis=axis)
@@ -482,9 +605,10 @@ def sculpt(swept, curled=False):
     elif swept:
         for j in range(4):
             loft(MANE,head,[(-12+4*j,215,29,7,7),(-7+6*j,218,41,9,7),
-                            (3+6*j,212,50-j*3,9,6),(16+4*j,202,51-j*4,7,5),
-                            (23+3*j,190-j*4,44-j*3,5,4),
-                            (13+4*j,180-j*6,41-j*3,.25,.25)],12)
+                            (4+6*j,215,50-j*3,8,6),(15+4*j,210,49-j*4,6,5),
+                            (22+3*j,203-j*3,44-j*3,5,4),
+                            (25+3*j,195-j*4,39-j*3,3,3),
+                            (20+4*j,186-j*5,40-j*3,.25,.25)],14)
         loft(MANE,head,[(-5,216,32,10,8),(-12,212,43,7,6),
                         (-21,204,46,5,4),(-26,193,39,.25,.25)],12)
     else:
@@ -495,7 +619,7 @@ def sculpt(swept, curled=False):
                             (x+8,227-3*abs(j),34-3*abs(j),4,5),
                             (x+10,230-4*abs(j),23,.2,.2)],11)
         loft(MANE,head,[(-9,218,39,7,6),(-12,213,46,7,5),
-                        (-8,207,52,5,4),(-3,199,56,.2,.2)],11)
+                        (-7,210,52,4,4),(-2,203,56,.2,.2)],11)
     return skin
 
 
