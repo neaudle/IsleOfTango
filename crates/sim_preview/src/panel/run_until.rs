@@ -1,7 +1,7 @@
 use super::*;
 use crate::chronicle::DAY;
 
-fn next_clock(now: u64, clock: u64) -> u64 {
+pub(super) fn next_clock(now: u64, clock: u64) -> u64 {
     let today = now / DAY * DAY + clock;
     if today > now { today } else { today + DAY }
 }
@@ -35,7 +35,7 @@ fn when(now: u64, target: u64) -> String {
 
 /// The first minute after `now` at which the sun is above the horizon after
 /// being below it: the real sunrise of the season, late in winter.
-fn next_sunrise(now: u64) -> u64 {
+pub(super) fn next_sunrise(now: u64) -> u64 {
     let up = |m: u64| crate::scene::solar_elevation(m) >= 0.;
     (now + 1..now + 2 * DAY).find(|&m| up(m) && !up(m - 1)).unwrap_or(now + DAY)
 }

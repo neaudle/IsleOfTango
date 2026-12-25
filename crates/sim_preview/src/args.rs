@@ -99,6 +99,12 @@ General flags:
   --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
 
+Feedback mode (opt-in):
+  --feedback-requests FILE   show the developers' questions from FILE (a Markdown table:
+                             Priority | Date | Description | Feedback) one at a time, go to
+                             the scene each is about and write the answer into FILE;
+                             ISLE_FEEDBACK_REQUESTS=FILE does the same
+
 Capture flags (save one PNG under target/ and exit):
   --windowless-capture SHA   render a town, harbor or free-camera still offscreen (see README)
   --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
