@@ -2,17 +2,23 @@
 //! drifts downwind. The kernel air column sets the deck's height and cover,
 //! and a coarse height texture lets high ground gather cloud from passing air.
 //!
-//! One flat quad under the cloud layer gives every pixel a fragment;
+//! A screen-covering mesh gives every pixel of every camera a fragment;
 //! `clouds.wgsl` walks the view ray through the cloud slab from the real
 //! camera position to the scene depth, so panning, turning and zooming look
-//! at the same clouds, nothing rides along with the camera, the ray stops at
-//! the ground and the field fades out before its edges. `--clouds off|low|high`
+//! at the same clouds from under, inside or over them, nothing rides along
+//! with the camera, the ray stops at the ground and the field fades out
+//! before its edges. Seen from over its base the cloud is only a veil on
+//! ground and sea, so weather never hides what is being watched. The drawn
+//! drift is held to a calm pace however fast island time runs. Behind
+//! everything `sky.wgsl` grades the sky from the horizon colour to a deeper
+//! zenith and gives the sun its glow. `--clouds off|low|high`
 //! picks the quality: `low` (the default) is the cheap fallback with fewer
 //! steps and no light sample; `off` draws none. `--clouds-report` prints the
 //! mean frame time every five seconds so the cost can be compared.
 //! Presentation only: nothing here reaches the kernel.
 use crate::{Feed, View, scene::solar_elevation};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::image::ImageSampler;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -32,6 +38,11 @@ const FIELD_MIN: Vec2 = Vec2::new(-12000., -12500.);
 const FIELD_MAX: Vec2 = Vec2::new(32000., 9500.);
 /// How far the cloud drifts per second of island time, per m/s of wind.
 const DRIFT_PER_WIND: f64 = 0.35;
+/// The fastest the drawn field moves, metres per real second: at high time
+/// rates the wind would otherwise fling it across the island every frame.
+const DRIFT_PACE: f32 = 70.;
+/// Drift still owed to the clock beyond this is forgotten, not caught up.
+const DRIFT_OWED: f32 = 500.;
 /// Optical depth per metre of full-density cloud.
 const DENSITY: f32 = 0.009;
 /// Highest elevation stored in the normalized height texture.
@@ -59,7 +70,7 @@ impl Quality {
     fn settings(self) -> (f32, f32, f32) {
         match self {
             Self::Off => (0., 0., 0.),
-            Self::Low => (14., 2., 0.),
+            Self::Low => (22., 2., 0.),
             Self::High => (30., 3., 1.),
         }
     }
@@ -154,11 +165,14 @@ fn wrapped(v: Vec2) -> Vec2 {
     let p = PERIOD as f32;
     Vec2::new(v.x.rem_euclid(p), v.y.rem_euclid(p))
 }
-/// A difference of two wrapped offsets, the short way round.
-fn signed(v: Vec2) -> Vec2 {
-    let p = PERIOD as f32;
-    let s = |x: f32| (x + p / 2.).rem_euclid(p) - p / 2.;
-    Vec2::new(s(v.x), s(v.y))
+/// One frame of the drawn drift: `display` moves toward the `owed` distance
+/// the clock has put ahead of it, smoothly between whole island minutes and
+/// never faster than `DRIFT_PACE`. Returns the new place and what is still
+/// owed; a debt too long to glide through is dropped.
+fn glide(display: Vec2, owed: Vec2, dt: f32) -> (Vec2, Vec2) {
+    let owed = owed.clamp_length_max(DRIFT_OWED);
+    let step = (owed * (1. - (-4. * dt).exp())).clamp_length_max(DRIFT_PACE * dt);
+    (wrapped(display + step), owed - step)
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -190,6 +204,9 @@ pub struct CloudMaterial {
     pub terrain: Handle<Image>,
 }
 impl Material for CloudMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://sim_preview/clouds.wgsl".into()
+    }
     fn fragment_shader() -> ShaderRef {
         "embedded://sim_preview/clouds.wgsl".into()
     }
@@ -213,7 +230,7 @@ impl Material for CloudMaterial {
         _layout: &MeshVertexBufferLayoutRef,
         _key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        // The quad only starts the ray; the shader finds where the cloud is
+        // The mesh only starts the ray; the shader finds where the cloud is
         // and stops at the scene depth itself.
         descriptor.primitive.cull_mode = None;
         if let Some(depth) = descriptor.depth_stencil.as_mut() {
@@ -224,23 +241,71 @@ impl Material for CloudMaterial {
     }
 }
 
+/// The graded sky behind the island: see `sky.wgsl`.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct SkyMaterial {
+    // One uniform block; keep the order in sync with `sky.wgsl`.
+    #[uniform(0)]
+    pub horizon: Vec4,
+    #[uniform(0)]
+    pub zenith: Vec4,
+    /// Direction toward the sun and the glow's strength.
+    #[uniform(0)]
+    pub sun: Vec4,
+    #[uniform(0)]
+    pub glow: Vec4,
+}
+impl Material for SkyMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://sim_preview/sky.wgsl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        "embedded://sim_preview/sky.wgsl".into()
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // Drawn at the far plane, only where nothing else was.
+        descriptor.primitive.cull_mode = None;
+        if let Some(depth) = descriptor.depth_stencil.as_mut() {
+            depth.depth_compare = CompareFunction::GreaterEqual;
+            depth.depth_write_enabled = false;
+        }
+        Ok(())
+    }
+}
+
 pub struct CloudsPlugin;
 impl Plugin for CloudsPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "clouds.wgsl");
+        embedded_asset!(app, "sky.wgsl");
         app.add_plugins(MaterialPlugin::<CloudMaterial>::default());
+        app.add_plugins(MaterialPlugin::<SkyMaterial>::default());
     }
 }
 
 #[derive(Resource)]
 pub struct Clouds {
     material: Handle<CloudMaterial>,
+    sky: Handle<SkyMaterial>,
     quality: Quality,
     report: bool,
     highest: f32,
 }
 #[derive(Component)]
 pub struct CloudLayer;
+#[derive(Component)]
+pub struct SkyBackdrop;
 
 fn height_texture(ground: &sim_core::geography::ground::Ground) -> (Image, f32) {
     const WIDTH: u32 = 256;
@@ -280,6 +345,7 @@ pub fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<CloudMaterial>>,
+    mut skies: ResMut<Assets<SkyMaterial>>,
 ) {
     let args: Vec<String> = std::env::args().collect();
     let quality = Quality::from_args(&args);
@@ -299,22 +365,39 @@ pub fn build(
         sun: Vec4::Y,
         bounds: Vec4::new(FIELD_MIN.x, FIELD_MIN.y, FIELD_MAX.x, FIELD_MAX.y),
     });
-    // Wider than the field so oblique rays through its faded edge still start.
-    let margin = 4000.;
-    let half = (FIELD_MAX - FIELD_MIN) * 0.5 + margin;
-    let middle = (FIELD_MAX + FIELD_MIN) * 0.5;
+    // Both shaders place this mesh over the whole screen themselves.
+    let screen = meshes.add(Rectangle::new(2., 2.));
     commands.spawn((
         Name::new("Cloud layer"),
         CloudLayer,
-        Mesh3d(meshes.add(Plane3d::new(Vec3::Y, half))),
+        Mesh3d(screen.clone()),
         MeshMaterial3d(material.clone()),
-        Transform::from_xyz(middle.x, 0., middle.y),
+        Transform::IDENTITY,
         Visibility::Hidden,
+        NoFrustumCulling,
+        NotShadowCaster,
+        NotShadowReceiver,
+    ));
+    let sky = skies.add(SkyMaterial {
+        horizon: Vec4::ZERO,
+        zenith: Vec4::ZERO,
+        sun: Vec4::Y,
+        glow: Vec4::ZERO,
+    });
+    commands.spawn((
+        Name::new("Sky"),
+        SkyBackdrop,
+        Mesh3d(screen),
+        MeshMaterial3d(sky.clone()),
+        Transform::IDENTITY,
+        Visibility::Hidden,
+        NoFrustumCulling,
         NotShadowCaster,
         NotShadowReceiver,
     ));
     commands.insert_resource(Clouds {
         material,
+        sky,
         quality,
         report: args.iter().any(|a| a == "--clouds-report"),
         highest,
@@ -326,7 +409,7 @@ pub fn build(
 #[derive(Default)]
 pub struct Shown {
     sky: Option<Sky>,
-    /// Where the wind has carried the field, and where it is drawn.
+    /// Where the field is drawn, and the drift the clock still owes it.
     drift: Option<(Vec2, Vec2)>,
     minute: u64,
     frames: u32,
@@ -340,7 +423,9 @@ pub fn drift(
     time: Res<Time>,
     clouds: Res<Clouds>,
     mut materials: ResMut<Assets<CloudMaterial>>,
-    mut layer: Single<(&mut Transform, &mut Visibility), With<CloudLayer>>,
+    mut skies: ResMut<Assets<SkyMaterial>>,
+    mut layer: Single<&mut Visibility, With<CloudLayer>>,
+    mut backdrop: Single<&mut Visibility, (With<SkyBackdrop>, Without<CloudLayer>)>,
     mut shown: Local<Shown>,
 ) {
     let dt = time.delta_secs();
@@ -377,7 +462,32 @@ pub fn drift(
             shown.since = 0.;
         }
     }
-    let (tr, vis) = &mut *layer;
+    let elevation = solar_elevation(f.minute);
+    let az = (f.minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
+    let toward_sun = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
+    let lin = |c: Color| {
+        let c = c.to_linear();
+        Vec3::new(c.red, c.green, c.blue)
+    };
+    // The sky follows the same lighting inputs as the clear colour it meets
+    // at the horizon; the chart and the plain views keep their flat ground.
+    let graded = view.atmosphere && !view.atlas && !plain;
+    backdrop.set_if_neq(if graded {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
+    if graded && let Some(s) = skies.get_mut(&clouds.sky) {
+        let (minute, weather) = crate::scene::lighting_inputs(&feed, &view);
+        let mood = crate::style::mood(solar_elevation(minute), weather);
+        let horizon = lin(mood.sky);
+        let clear = mood.sun_lux / (mood.day * crate::style::CLEAR_SUN_LUX).max(1.);
+        s.horizon = horizon.extend(1.);
+        s.zenith = (horizon * Vec3::new(0.42, 0.55, 0.8)).extend(1.);
+        s.sun = toward_sun.extend(mood.day * clear.clamp(0., 1.).powi(2));
+        s.glow = lin(mood.sun).extend(1.);
+    }
+    let vis = &mut *layer;
     if !now.shown() {
         vis.set_if_neq(Visibility::Hidden);
         return;
@@ -390,36 +500,20 @@ pub fn drift(
     let fresh = drift_at(f.minute as f64, downwind, wind);
     let step = f.minute.saturating_sub(shown.minute) as f64;
     let jumped = f.minute < shown.minute || step > 240.;
-    let (target, display) = match shown.drift {
-        Some((target, display)) if !jumped => {
-            (wrapped(target + carried(step, downwind, wind)), display)
+    let (display, owed) = match shown.drift {
+        Some((display, owed)) if !jumped => {
+            glide(display, owed + carried(step, downwind, wind), dt)
         }
-        _ => (fresh, fresh),
+        _ => (fresh, Vec2::ZERO),
     };
-    // The clock moves in whole minutes; the drawn field glides between them.
-    let gap = signed(target - display);
-    let display = if gap.length() > 3000. {
-        target
-    } else {
-        wrapped(display + gap * (1. - (-4. * dt).exp()))
-    };
-    shown.drift = Some((target, display));
+    shown.drift = Some((display, owed));
     let at = display;
     shown.minute = f.minute;
-    // The slab's floor, as `clouds.wgsl` works it out: the cap's foot.
-    tr.translation.y = now.base - 80.;
     let Some(m) = materials.get_mut(&clouds.material) else {
         return;
     };
     let (steps, octaves, light) = clouds.quality.settings();
-    let elevation = solar_elevation(f.minute);
-    let az = (f.minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
-    let toward_sun = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
     let mood = crate::style::mood(elevation, Some(&f.weather));
-    let lin = |c: Color| {
-        let c = c.to_linear();
-        Vec3::new(c.red, c.green, c.blue)
-    };
     let wet = f.weather.precip || crate::ambient::raining(f);
     let sunlit =
         lin(mood.fill) * 0.3 + lin(mood.sun) * (0.95 * mood.sun_lux / crate::style::CLEAR_SUN_LUX);
@@ -431,4 +525,39 @@ pub fn drift(
     m.lit = sunlit.extend(steps);
     m.shade = under.extend(octaves);
     m.sun = toward_sun.extend(light);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drawn_drift_keeps_a_calm_pace_at_any_time_rate() {
+        // A thousand-fold clock in a gale: forty island minutes every frame.
+        let downwind = Vec2::X;
+        let (mut at, mut owed) = (Vec2::ZERO, Vec2::ZERO);
+        let dt = 1. / 60.;
+        for _ in 0..600 {
+            let before = at;
+            (at, owed) = glide(at, owed + carried(40., downwind, 70.), dt);
+            let moved = (at - before).length();
+            assert!(moved <= DRIFT_PACE * dt + 1e-3, "moved {moved} m in a frame");
+            assert!(owed.length() <= DRIFT_OWED);
+        }
+        assert!(at.x > 0.5 * DRIFT_PACE * 10., "the field still drifts downwind");
+    }
+
+    #[test]
+    fn at_an_ordinary_pace_the_drift_follows_the_clock() {
+        // One island minute a second in a light breeze.
+        let downwind = Vec2::new(0., 1.);
+        let (mut at, mut owed) = (Vec2::ZERO, Vec2::ZERO);
+        let dt = 1. / 60.;
+        for frame in 0..600 {
+            let step = if frame % 60 == 0 { 1. } else { 0. };
+            (at, owed) = glide(at, owed + carried(step, downwind, 10.), dt);
+        }
+        let due = carried(10., downwind, 10.).y;
+        assert!((at.y - due).abs() < 0.1 * due, "drawn {} of {due} m", at.y);
+    }
 }

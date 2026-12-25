@@ -1,10 +1,11 @@
 // World-space clouds (clouds.rs): a broken island deck and terrain-following summit caps
-// from one density field that drifts downwind. The quad only
-// starts the ray: each pixel walks its own view ray through the cloud slab,
-// from the real camera position to the scene depth, so every pose sees the
-// same clouds in the same places. Presentation only.
+// from one density field that drifts downwind. The mesh covers the screen
+// and only starts the ray: each pixel walks its own view ray through the
+// cloud slab, from the real camera position to the scene depth, so every
+// pose (under, inside or over the cloud) sees the same clouds in the same
+// places. Presentation only.
 #import bevy_pbr::{
-    forward_io::VertexOutput,
+    forward_io::{Vertex, VertexOutput},
     mesh_view_bindings::view,
     view_transformations::{frag_coord_to_ndc, position_ndc_to_world},
 }
@@ -39,6 +40,16 @@ const MAX_STEPS: i32 = 48;
 // Fades the field out this far inside its footprint.
 const EDGE: f32 = 3500.0;
 const CAP_HEADROOM: f32 = 320.0;
+// The most a cloud may hide of ground or sea seen from over the cloud base:
+// weather stays a veil over the island, never a lid on it.
+const VEIL: f32 = 0.3;
+
+@vertex
+fn vertex(v: Vertex) -> VertexOutput {
+    var out: VertexOutput;
+    out.position = vec4<f32>(v.position.xy, 0.5, 1.0);
+    return out;
+}
 
 fn hash(c: vec3<i32>) -> f32 {
     // WGSL needs the brackets: bitwise and arithmetic operators do not mix.
@@ -135,16 +146,24 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         t_scene = dot(hit - origin, dir);
     }
 #endif
+    // The sea is not in the depth prepass: a falling ray ends on it.
+    var grounded = t_scene < 1.0e8;
+    if dir.y < -1.0e-4 && origin.y > 0.0 {
+        t_scene = min(t_scene, origin.y / -dir.y);
+        grounded = true;
+    }
     let low = clouds.shape.x - 80.0;
     let high = select(clouds.shape.y, max(clouds.shape.y, clouds.cap.y + CAP_HEADROOM), clouds.cap.x > 0.0);
-    if abs(dir.y) < 1.0e-4 {
-        discard;
-    }
-    let ta = (low - origin.y) / dir.y;
-    let tb = (high - origin.y) / dir.y;
+    // A level ray is treated as barely rising, not dropped: a dropped row
+    // of pixels shows as a line through the cloud at the horizon.
+    let climb = select(dir.y, 1.0e-4, abs(dir.y) < 1.0e-4);
+    let ta = (low - origin.y) / climb;
+    let tb = (high - origin.y) / climb;
     let t0 = max(min(ta, tb), t_camera);
-    let t1 = min(min(max(ta, tb), t_scene), t0 + 9000.0);
-    if t1 <= t0 {
+    // The steps are laid out along the slab alone and merely stop at the
+    // scene, so a roof or a ridge behind the cloud leaves no print in it.
+    let t1 = min(max(ta, tb), t0 + 9000.0);
+    if t1 <= t0 || t_scene <= t0 {
         discard;
     }
     let steps = clamp(i32(clouds.lit.w), 1, MAX_STEPS);
@@ -158,12 +177,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         if i >= steps || transmit < 0.02 {
             break;
         }
-        let t = t0 + (f32(i) + jitter) * dt;
+        let begin = t0 + f32(i) * dt;
+        let span = min(dt, t_scene - begin);
+        if span <= 0.0 {
+            break;
+        }
+        let t = begin + jitter * span;
         let p = origin + dir * t;
         // Soften cloud the camera itself stands in, rather than a wall.
         let d = density(p) * smoothstep(0.0, 300.0, t - t_camera);
         if d > 0.003 {
-            let a = 1.0 - exp(-d * k * dt);
+            let a = 1.0 - exp(-d * k * span);
             let rise = clamp((p.y - low) / max(high - low, 1.0), 0.0, 1.0);
             var c = mix(clouds.shade.rgb, clouds.lit.rgb, sqrt(rise));
             if clouds.sun.w > 0.5 {
@@ -178,5 +202,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if alpha < 0.004 {
         discard;
     }
-    return vec4<f32>(colour / alpha, alpha);
+    // Looking down from over the base, what lies below stays readable.
+    let over = smoothstep(low - 200.0, low + 100.0, view.world_position.y);
+    // Far ground may sink into the weather, and the last of the sea before
+    // the horizon then meets the cloud over it without a seam.
+    let near = 1.0 - smoothstep(9000.0, 22000.0, t_scene - t_camera);
+    let most = select(1.0, mix(1.0, VEIL, over * near), grounded);
+    return vec4<f32>(colour / alpha, alpha * most);
 }

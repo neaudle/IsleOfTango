@@ -82,7 +82,10 @@ pub fn rain(
 ) {
     let f = &feed.view;
     let plain = std::env::args().any(|a| a == "--plain");
-    let rain_visible = !plain && !view.atlas && raining(f);
+    // Rain falls from the cloud: a view aimed over its base has none.
+    let over_cloud = sim_core::cloud_base(&f.air, true, !f.weather.precip)
+        .is_some_and(|base| view.focus.y > base);
+    let rain_visible = !plain && !view.atlas && raining(f) && !over_cloud;
     let secs = time.elapsed_secs();
     let reach = (view.span * 0.9).clamp(30., 400.);
     let height = reach * 0.6;
