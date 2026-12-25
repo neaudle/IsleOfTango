@@ -241,8 +241,6 @@ impl Sim {
             if old != to {
                 self.leave_unlifted_parcels(i, old);
             }
-            self.use_door(i, old, to);
-            self.note_settling_leg(i, to);
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
@@ -1355,7 +1353,6 @@ impl Sim {
             None
         };
         let p = &self.s.data.people[i];
-        let mut carried_portion = None;
         let d = match plan.act {
             Service => {
                 assert!(p.machine.is_some() && here == p.home);
@@ -1472,7 +1469,6 @@ impl Sim {
                             batch: None,
                         });
                     }
-                    carried_portion = larder.is_none().then_some(item);
                     self.edit(i).packed = Some(item);
                     25
                 } else {
@@ -1599,11 +1595,6 @@ impl Sim {
         self.note_snow_company(i, &plan);
         if plan.act == Sleep {
             self.note_storm_sleep(i);
-            self.note_bed_shortage(i);
-            self.note_first_night(i);
-        }
-        if plan.act == Eat {
-            self.note_first_meal(i, carried_portion);
         }
         if plan.act == Work {
             self.note_restored_ferry_use(i, to, to, true);

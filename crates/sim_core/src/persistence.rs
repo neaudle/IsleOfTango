@@ -85,14 +85,12 @@ impl Sim {
         }
         s.validate_freight(&agents)?;
         s.validate_parcels(&agents)?;
-        s.validate_bed_shortages()?;
         s.potluck.validate(&s.data, s.clock.now)?;
         s.birthdays.validate(&s.data, s.clock.now)?;
         s.validate_families(&agents)?;
         s.validate_visits(&agents)?;
         s.validate_inn(agents.len())?;
         s.validate_tourists(agents.len())?;
-        s.validate_room_claim(&agents)?;
         for (&owner, call) in &s.boat_assists {
             let valid_boat = s.things.iter().any(|boat| {
                 boat.serial == call.boat

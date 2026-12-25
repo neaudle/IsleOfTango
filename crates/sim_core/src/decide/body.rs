@@ -117,9 +117,7 @@ impl Provider for Body {
             };
             // Their own larder is theirs to know from anywhere: a meal waiting
             // at home is weighed beside the counter, where there is a way home.
-            // A stuck front door is not worth fighting for a meal between things.
             let home = (a.room != p.home
-                && !sim.door_stuck(p.home)
                 && !sim.front_room_lost(p.home)
                 && sim.resident_route(cx.i, a.room, p.home, Some(Eat)).is_ok())
             .then(|| sim.larder_meal_for(cx.i, p.home))
@@ -258,13 +256,6 @@ impl Provider for Repose {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let a = cx.a;
-        // Out and about with a stuck front door, a rest at home waits.
-        if sim.s.data.household_room(a.room) != cx.p.home
-            && sim.door_stuck(cx.p.home)
-            && a.fatigue < 600
-        {
-            return;
-        }
         // With the front-room roof gone, the household sits out its at-home
         // hours at the town's gathering room until the crew has been.
         if sim.front_room_lost(cx.p.home)

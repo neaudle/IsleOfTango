@@ -132,11 +132,6 @@ pub enum Payload {
         stranded: Id,
         item: Id,
     },
-    RoomMove {
-        from: Id,
-        to: Id,
-        thing: u32,
-    },
     /// A resident at their hall door found the inner room they wanted taken
     /// and went to another room of the home (`home_rooms.rs`).
     HomeRoom {
@@ -666,8 +661,7 @@ pub enum Payload {
         retry: Minute,
     },
     TargetRange,
-    GutterReport,
-    /// A resident named a stuck door or a leaking roof.
+    /// A resident named a storm-wrecked roof.
     FixtureReport,
     AirService {
         room: Id,

@@ -278,24 +278,8 @@ impl Sim {
         let here = self.get(i).room;
         let home = self.s.data.people[i].home;
         let now = self.s.clock.now;
-        if chore.kind == "clear-gutter" && !self.can_clear_gutter(i, here) {
-            if self
-                .get(i)
-                .task
-                .as_ref()
-                .is_some_and(|task| task.chore == k)
-            {
-                self.edit(i).task = None;
-            }
-            let reason = if self.gutter_waiting_for_thaw(i) {
-                "deep snow makes it unsafe to set up the ladder"
-            } else {
-                "someone else is handling the gutter"
-            };
-            return self.fail_chore(i, k, reason, None);
-        }
-        if crate::building_care::is_care(&chore.kind)
-            && (!self.care_wanted(i, &chore.kind) || self.care_site(&chore.kind) != Some(here))
+        if crate::storm_rebuild::is_storm_work(&chore.kind)
+            && (!self.care_wanted(i, &chore.kind) || self.storm_site(&chore.kind) != Some(here))
         {
             if self
                 .get(i)
@@ -336,7 +320,7 @@ impl Sim {
         }
         let berry_rye = chore.key == BERRY_RYE_RECIPE;
         if berry_rye
-            && (here != home || self.stove_dripping(here) || self.berry_rye_preference(i).is_none())
+            && (here != home || self.berry_rye_preference(i).is_none())
         {
             return self.fail_chore(i, k, "the kitchen or recipe was unavailable", None);
         }
@@ -607,15 +591,8 @@ impl Sim {
             ChoreStage::Abandoned => "abandoned",
             ChoreStage::Failed => "failed",
         };
-        let parents = if stage == ChoreStage::Begun && self.s.data.chores[k].kind == "clear-gutter"
-        {
-            self.upkeep(self.get(i).room)
-                .gutter
-                .report
-                .into_iter()
-                .collect()
-        } else if stage == ChoreStage::Begun
-            && crate::building_care::is_care(&self.s.data.chores[k].kind)
+        let parents = if stage == ChoreStage::Begun
+            && crate::storm_rebuild::is_storm_work(&self.s.data.chores[k].kind)
         {
             self.care_report(&self.s.data.chores[k].kind)
                 .into_iter()
@@ -782,11 +759,6 @@ impl Sim {
             (Cooking::Even, 0)
         };
         match chore.kind.as_str() {
-            "clear-gutter" => {
-                let gutter = &mut self.s.upkeep.entry(here).or_default().gutter;
-                gutter.debris = 0;
-                gutter.report = None;
-            }
             "cook" => {
                 if chore.key == BERRY_RYE_RECIPE {
                     made_meal = self.settle_berry_rye(i, &task, cooking, &mut result);
@@ -852,13 +824,9 @@ impl Sim {
                 }
                 result = format!("{result}: {put} things back in the cupboard");
             }
-            "ease-door"
-            | "tar-roof"
-            | "patch-roof"
-            | "reroof"
-            | "shore-storm-house"
-            | "fetch-storm-timber"
-            | "reframe-storm-house" => result = self.settle_care(i, &chore.kind),
+            "reroof" | "shore-storm-house" | "fetch-storm-timber" | "reframe-storm-house" => {
+                result = self.settle_storm_work(i, &chore.kind)
+            }
             "shop" => result = self.shop(i, &chore),
             crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),
             "discard" => result = self.discard_spoiled(i),

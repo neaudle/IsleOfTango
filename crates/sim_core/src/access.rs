@@ -112,20 +112,6 @@ impl Content {
             .is_some_and(|p| self.admits(p.into(), room))
     }
 
-    /// A prospective resident must still be able to reach work from the room.
-    pub(super) fn can_enter_new_home(&self, person: Id, home: Id) -> bool {
-        let job = self.people[person].job;
-        self.path(
-            Credentials {
-                home,
-                job: Some(job),
-            },
-            home,
-            job,
-        )
-        .is_some()
-    }
-
     pub(super) fn adjacent(&self, a: Id, b: Id) -> bool {
         a != b && (self.rooms[a].parent == b || self.rooms[b].parent == a)
     }

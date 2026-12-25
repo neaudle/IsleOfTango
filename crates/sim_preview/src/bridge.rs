@@ -570,9 +570,6 @@ pub struct Frame {
     pub weather: sim_core::Weather,
     pub(crate) snow: [f32; SNOW_LEVELS],
     pub(crate) air: [sim_core::AirConditions; sim_core::AIR_HEIGHTS.len()],
-    pub gutter: Option<(usize, sim_core::Gutter)>,
-    /// The followed house's door and roof in words, for its room panel.
-    pub care: Option<(usize, Vec<(bool, String)>)>,
     /// Houses whose front-room roof a storm remnant stripped, with the
     /// house panel's line and the rebuild under way if the rafters snapped
     /// too, until a crew re-roofs them.
@@ -1671,8 +1668,6 @@ impl Frame {
             weather: s.weather(),
             air: s.air_column(),
             snow: cache.snow(s),
-            gutter: s.gutter_room().map(|room| (room, s.upkeep(room).gutter)),
-            care: s.care_room().map(|room| (room, s.care_lines(room))),
             stripped: s
                 .stripped_houses()
                 .into_iter()

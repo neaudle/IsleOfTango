@@ -241,7 +241,6 @@ impl Sim {
             || d.room_use(room) == crate::home_rooms::RoomUse::Bathroom
             || (d.household_room(a.room) != home && a.room != outside)
             || self.front_room_lost(home)
-            || self.door_stuck(home)
         {
             return None;
         }

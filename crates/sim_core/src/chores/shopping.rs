@@ -162,8 +162,6 @@ impl Sim {
         let home = self.s.data.people[i].home;
         let mut short = vec![];
         for c in &self.s.data.chores {
-            // Only the storm re-roof for now: the Kelp care chores keep their
-            // older buy-when-empty habit.
             if c.kind != crate::storm_damage::REROOF || !self.care_wanted(i, &c.kind) {
                 continue;
             }

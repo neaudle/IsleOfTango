@@ -21,9 +21,6 @@
 //! for the whole project, because the front room stays lost until the last
 //! stage. Every stage is saved on the house (`Upkeep::rebuild`), so a reload
 //! neither repeats a stage nor draws the timber twice.
-//!
-//! Routine roof care (`building_care.rs`: tarring a loose seam, patching a
-//! drip) stays separate: it never starts a rebuild.
 
 use super::*;
 use crate::storm_damage::REROOF;
@@ -124,6 +121,24 @@ impl Sim {
             FRAME => carrier.map_or_else(|| self.reroof_crew(i, house), |c| c == i),
             _ => self.reroof_crew(i, house),
         }
+    }
+
+    /// Whether this resident has this stage to do now, and nobody else is
+    /// already at it.
+    pub(crate) fn care_wanted(&self, i: Id, kind: &str) -> bool {
+        self.storm_wanted(i, kind)
+            && !self.active_residents().any(|q| {
+                q.id != i
+                    && self
+                        .get(q.id)
+                        .chore_run
+                        .is_some_and(|k| self.s.data.chores[k].kind == kind)
+            })
+    }
+
+    /// The damage report a stage answers, to link the work to its cause.
+    pub(crate) fn care_report(&self, kind: &str) -> Option<u64> {
+        self.upkeep(self.storm_house(kind)?).storm.report
     }
 
     /// Settle a finished stage and say what it changed.

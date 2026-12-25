@@ -44,9 +44,7 @@ impl Sim {
         }
         let a = self.get(i);
         if let Some(bed) = a.storm_lodging
-            && (a.room == bed.room
-                || !self.front_room_lost(bed.room)
-                    && !self.door_stuck(bed.room))
+            && (a.room == bed.room || !self.front_room_lost(bed.room))
         {
             return Some(bed);
         }
@@ -85,7 +83,6 @@ impl Sim {
                     && d.rooms[room].rule() == Entry::Household
                     && d.is_home(room)
                     && !self.front_room_lost(room)
-                    && !self.door_stuck(room)
             })
             .filter_map(|p| {
                 let bonds = &self.get(p.id).bonds;
