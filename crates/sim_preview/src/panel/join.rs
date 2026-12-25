@@ -201,6 +201,13 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             }
             return;
         }
+        if f.seek.is_none() && !f.salt_stops.is_empty() {
+            if ui.button("Drive delivery bot").clicked() {
+                v.rover.requested = true;
+            }
+            ui.weak("Lantern Bay · carry salt from the ferry to the market or kelp shed");
+            ui.separator();
+        }
         if let Some(seek) = f.seek {
             ui.heading(seek.pursuit.name());
             let action = if seek.pursuit == Pursuit::Conversation {

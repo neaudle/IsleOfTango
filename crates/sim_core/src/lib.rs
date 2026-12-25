@@ -90,6 +90,7 @@ mod resident_route;
 pub mod stories;
 pub mod storms;
 mod supply;
+pub use supply::SaltStop;
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter, StoreStack,
 };

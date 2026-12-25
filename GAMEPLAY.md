@@ -66,6 +66,15 @@ In Reach, inspect the **Relay yard** to see what’s powering the café and work
 
 Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. Under **On the table**, click a dish to see who cooked it, where the ingredients came from and who ate it. Click it again to fold the history away. Check the greenhouse or a grower’s home to see how the crops are doing. The hall yard shows who asked for shelter and who is using it in the rain. Open **Upkeep and supply** for materials, supplies, heating, power, fuel and deliveries. Click the fridge or cold store there to see inside.
 
+### Drive a delivery bot
+
+Choose **Drive delivery bot** from the opening story strip or **Join in**. A little wheeled cooler waits at the Lantern Bay ferry depot. The market sells coarse salt and the kelp shed needs it for curing. The counts on screen come from their shelves. Other deliveries can beat you there. If News reports a missed salt delivery and the market is running low, you can offer a bag there while the crew handles the scheduled load.
+
+1. Press **Tab** to choose a stop. Look for a low shelf with room. Press **E** beside the orange pad to swing one bag from the depot onto the cooler.
+2. Drive with **W/S** and turn with **A/D**. The bearing points straight toward the pad, so steer around buildings. Press **V** to switch between the onboard camera and a view from behind. A hard crash can knock the bag off. Follow the dropped bag indicator and use **E** to recover it.
+3. Hold **Space** to brake within 2.2 metres of the pad. Press **E** to unload. If the shelf filled up, switch stops with **Tab**. Each of the first five deliveries adds an orange stud to the back of the cooler.
+4. Drive back for another load or press **Esc** to park and return to stories. The bot and its cargo stay where you left them for the rest of the session.
+
 ### Watching a whisper
 
 In **Now**, tick **Follow and pause at each turn** before choosing a suggestion. The camera moves in for the first reaction. If the resident takes the idea to heart, choose **Watch what happens**. The whole island runs quickly while they’re busy, then slows for the walk. **Skip walk** speeds up the rest of the trip. Time pauses at each development, even if the person they wanted to see just left.

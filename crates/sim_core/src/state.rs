@@ -1268,6 +1268,11 @@ pub struct State {
     /// Older saves keep their full opening stock as fresh.
     #[serde(default)]
     pub reach_aged: usize,
+    /// A bag off the depot shelf stays in the rover even while parked.
+    #[serde(default)]
+    pub rover_loaded: bool,
+    #[serde(default)]
+    pub rover_deliveries: u64,
     /// When each batch of perishable food in a home larder came in, keyed by
     /// larder container (`freshness.rs`). The counts stay in
     /// `container_inventory`; older saves start every batch fresh.

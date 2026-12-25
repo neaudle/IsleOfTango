@@ -125,3 +125,37 @@ fn orbit_after_following_a_runner() {
     assert_eq!(v.aim, location(world.resource::<Feed>(), who) + Vec3::Y);
     assert!(v.focus.distance(v.aim) < v.span * 0.4);
 }
+
+#[test]
+fn park_delivery_bot_and_resume_the_story() {
+    let feed = Feed::at(42, 740);
+    let mut view = View { quiet_ui: true, ..default() };
+    view.rover.requested = true;
+    let mut watch = Watch::default();
+    watch.auto = true;
+    watch.cinema = true;
+    let mut world = camera(feed, view, watch);
+    step(&mut world, KeyCode::KeyV, 0.);
+    assert!(world.resource::<View>().rover.active);
+    use bevy::ecs::system::RunSystemOnce;
+    world.init_resource::<Assets<Mesh>>();
+    world.init_resource::<Assets<StandardMaterial>>();
+    world.run_system_once(rover::build).unwrap();
+    world.run_system_once(rover::draw).unwrap();
+    let mut parts = world.query::<(&rover::Part, &Transform, &Visibility)>();
+    assert!(parts.iter(&world).any(|(part, _, vis)| {
+        matches!(part, rover::Part::Sack) && *vis != Visibility::Hidden
+    }));
+    for (_, transform, _) in parts.iter(&world) {
+        assert!(transform.is_finite());
+    }
+    assert!(!world.resource::<Watch>().auto);
+    step(&mut world, KeyCode::KeyW, 0.);
+    let parked = world.resource::<View>().focus;
+    step(&mut world, KeyCode::Escape, 0.);
+    assert!(!world.resource::<View>().rover.active);
+    assert!(world.resource::<Watch>().auto && world.resource::<Watch>().cinema);
+    world.resource_mut::<View>().rover.requested = true;
+    step(&mut world, KeyCode::KeyV, 0.);
+    assert_eq!(parked, world.resource::<View>().focus);
+}

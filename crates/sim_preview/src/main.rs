@@ -50,6 +50,7 @@ mod props;
 mod road_rides;
 mod render_guard;
 mod rod;
+mod rover;
 mod roof_cutaway;
 mod room_cutaway;
 mod ruins;
@@ -93,6 +94,7 @@ use sim_core::Act;
 use speed_keys::{SPEED_KEYS, speed_for_key};
 #[derive(Resource)]
 struct View {
+    rover: rover::Rover,
     rod_game: Option<rod::Game>,
     rod_camera: Option<usize>,
     reading_width: f32,
@@ -146,6 +148,7 @@ impl Default for View {
     fn default() -> Self {
         let aim = Vec3::new(86., 0., 347.);
         Self {
+            rover: default(),
             rod_game: None,
             rod_camera: None,
             reading_width: 0.,
@@ -548,6 +551,8 @@ fn main() {
                     .before(bevy::transform::TransformSystems::Propagate),
             ),
         )
+        .add_systems(Startup, rover::build)
+        .add_systems(Update, rover::draw.after(control))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
@@ -1028,6 +1033,9 @@ fn control(
     }
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
     let (mut camera, mut proj) = cam.into_inner();
+    if rover::drive(&mut v, &feed, &mut watch, keys, dt, &mut camera, &mut proj, &mut flight) {
+        return;
+    }
     if !v.keyboard && !v.finder.open {
         use KeyCode::*;
         if keys.just_pressed(KeyF)

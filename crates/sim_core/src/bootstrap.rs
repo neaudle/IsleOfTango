@@ -632,6 +632,8 @@ impl Sim {
                 clock: Clock::default(),
                 stock: data.supplies(n),
                 reach_aged: 0,
+                rover_loaded: false,
+                rover_deliveries: 0,
                 larder_lots: BTreeMap::new(),
                 data,
                 stats: Stats::default(),

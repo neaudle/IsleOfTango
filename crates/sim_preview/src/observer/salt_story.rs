@@ -49,6 +49,18 @@ pub(super) fn show(
             }
         });
 
+        // A single bag can cover the gap while the booked load is still out.
+        if miss.delivery.is_none()
+            && let Some(index) = frame.salt_stops.iter().position(|s| {
+                s.station == shop && s.bags < s.low && s.space
+                    && (s.available > 0 || frame.rover_loaded)
+            })
+            && ui.button("Bring a bag by delivery bot").clicked()
+        {
+            view.rover.requested = true;
+            view.rover.requested_stop = Some(index);
+        }
+
         let mut steps: Vec<_> = [
             Some(&miss.delay),
             miss.shift.as_ref(),
@@ -92,7 +104,7 @@ pub(super) fn show(
                     ));
                 } else {
                     ui.label(
-                    "The next collection window has opened. The salt has yet to reach the counter.",
+                    "The next collection window has opened. The scheduled load is still due.",
                 );
                 }
             } else if miss.serving.is_none() {

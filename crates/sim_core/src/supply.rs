@@ -1066,7 +1066,6 @@ impl Sim {
         (duty.room == room).then_some((part, run.shelf))
     }
 
-
     /// The station room whose shelf keeps the island's light, if content has one.
     pub fn light_station(&self) -> Option<Id> {
         self.supply_run().map(|run| run.station)
@@ -1153,4 +1152,84 @@ impl Sim {
             self.wear_tool(i, t, 1);
         }
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SaltStop {
+    pub depot: Id,
+    pub station: Id,
+    pub available: usize,
+    pub bags: usize,
+    pub low: usize,
+    pub space: bool,
+}
+
+impl Sim {
+    pub fn salt_stops(&self) -> Vec<SaltStop> {
+        self.shop_run()
+            .into_iter()
+            .chain(self.shed_run())
+            .map(|run| SaltStop {
+                depot: run.depot,
+                station: run.station,
+                available: self.stock(run.cabinet, run.part),
+                bags: self.stock(run.shelf, run.part),
+                low: run.low,
+                space: self.container_has_room(run.shelf),
+            })
+            .collect()
+    }
+
+    /// Walkers and trucks draw counted stock at pickup too. Never take from
+    /// their hands or close an outstanding crew order on the driver's behalf.
+    pub fn rover_transfer(&mut self, station: Id, unload: bool) -> bool {
+        let Some(run) = self
+            .shop_run()
+            .into_iter()
+            .chain(self.shed_run())
+            .find(|run| run.station == station)
+        else {
+            return false;
+        };
+        if self.s.rover_loaded != unload {
+            return false;
+        }
+        if unload {
+            if !self.container_has_room(run.shelf) {
+                return false;
+            }
+            self.s.container_inventory[run.shelf][run.part].count += 1;
+            self.s.rover_deliveries += 1;
+            self.s.stats.restocked += 1;
+        } else {
+            if self.stock(run.cabinet, run.part) == 0 {
+                return false;
+            }
+            self.s.container_inventory[run.cabinet][run.part].count -= 1;
+        }
+        self.s.rover_loaded = !unload;
+        true
+    }
+}
+
+#[test]
+fn rover_moves_one_real_bag() {
+    let mut sim = Sim::new(42, crate::VILLAGE);
+    let run = sim.shed_run().unwrap();
+    let i = run.station;
+    sim.s.container_inventory[run.cabinet][run.part].count = 0;
+    assert!(!sim.rover_transfer(i, false));
+    sim.s.container_inventory[run.cabinet][run.part].count = 2;
+    assert!(sim.rover_transfer(i, false));
+    assert!(!sim.rover_transfer(i, false));
+    assert_eq!(sim.stock(run.cabinet, run.part), 1);
+    sim.s.container_inventory[run.shelf][run.part].count =
+        sim.s.data.containers[run.shelf].capacity;
+    assert!(!sim.rover_transfer(i, true));
+    assert!(sim.s.rover_loaded);
+    sim.s.container_inventory[run.shelf][run.part].count = 0;
+    assert!(sim.rover_transfer(i, true));
+    assert!(!sim.rover_transfer(i, true));
+    assert_eq!(sim.stock(run.shelf, run.part), 1);
+    assert_eq!(sim.s.rover_deliveries, 1);
 }

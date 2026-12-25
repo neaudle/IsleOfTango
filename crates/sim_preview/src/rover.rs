@@ -1,0 +1,599 @@
+//! A hand-driven cooler. Cargo belongs to the simulation from the end of
+//! pickup through delivery, including a spill or a break to watch a story.
+//! The preview owns the real-time motion and the bag's position.
+use crate::{
+    bridge::{Cmd, Feed},
+    scene, terrain, water,
+};
+use bevy::prelude::*;
+use bevy_egui::egui;
+
+fn ground(feed: &Feed, p: Vec3) -> Vec3 {
+    p.with_y(terrain::surface(&feed.ground, p.x as f64, p.z as f64) as f32)
+}
+
+fn dock(feed: &Feed, id: usize) -> Vec3 {
+    let room = &feed.data.rooms[id];
+    let offset = if room.outdoor {
+        Vec3::X * 3.
+    } else {
+        scene::facing(&feed.data, id)
+            * Vec3::new(room.door_x as f32, 0., room.depth as f32 * 0.5 + 4.)
+    };
+    ground(feed, scene::center(room) + offset)
+}
+
+const REACH: f32 = 2.2;
+
+#[derive(Default)]
+pub struct Rover {
+    pub active: bool,
+    pub requested: bool,
+    pub requested_stop: Option<usize>,
+    initialized: bool,
+    pos: Vec3,
+    yaw: f32,
+    speed: f32,
+    wheel: f32,
+    chase: bool,
+    stop: usize,
+    walls: Vec<scene::Footprint>,
+    lift: Option<Lift>,
+    blocked: bool,
+    spill: Option<Vec3>,
+    shift: Vec3,
+    drift: Vec3,
+    cinema: bool,
+}
+
+struct Lift {
+    dock: Vec3,
+    unload: bool,
+    elapsed: f32,
+}
+
+impl Rover {
+    fn start(&mut self, feed: &Feed) {
+        if !self.initialized {
+            self.walls = scene::ground_footprints(&feed.data);
+            self.stop = feed
+                .view
+                .salt_stops
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, s)| (!s.space, s.bags))
+                .unwrap()
+                .0;
+            let stop = feed.view.salt_stops[self.stop];
+            let depot = dock(feed, stop.depot);
+            let dir = (dock(feed, stop.station) - depot)
+                .with_y(0.)
+                .normalize_or_zero();
+            self.yaw = (-dir.x).atan2(-dir.z);
+            self.pos = ground(feed, depot - dir * 1.4);
+            self.initialized = true;
+        }
+        if let Some(index) = self.requested_stop.take() {
+            self.stop = index;
+        }
+        self.active = true;
+    }
+
+    fn target(&self, feed: &Feed) -> Vec3 {
+        if let Some(bag) = self.spill {
+            return bag;
+        }
+        let s = feed.view.salt_stops[self.stop];
+        dock(
+            feed,
+            if feed.view.rover_loaded {
+                s.station
+            } else {
+                s.depot
+            },
+        )
+    }
+
+    fn clear(&self, p: Vec3) -> bool {
+        p.y > water::LEVEL + 0.1
+            && !self.walls.iter().any(|f| {
+                let q = Quat::from_rotation_y(-f.yaw) * (p - f.centre);
+                q.x.abs() < f.half.x + 0.6 && q.z.abs() < f.half.y + 0.6
+            })
+    }
+
+    fn roll(&mut self, feed: &Feed, throttle: f32, turn: f32, brake: bool, dt: f32) {
+        let old_velocity = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
+        self.yaw += turn * dt * 2.0 / (1. + self.speed.abs() * 0.12);
+        let top = if feed.view.rover_loaded { 6. } else { 8. };
+        let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
+        let acceleration = if brake {
+            20.
+        } else if throttle == 0. {
+            6.
+        } else {
+            4.
+        };
+        self.speed += (wanted - self.speed).clamp(-acceleration * dt, acceleration * dt);
+        let step = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * (self.speed * dt);
+        let next = ground(feed, self.pos + step);
+        self.blocked =
+            !self.clear(next) || (next.y - self.pos.y).abs() > step.length() * 0.85 + 0.02;
+        if self.blocked {
+            if self.speed.abs() > 4. && feed.view.rover_loaded && self.spill.is_none() {
+                // The bag goes over the lip. Keep it on the reachable side
+                // of the impact even at a shoreline or a building corner.
+                let side = Quat::from_rotation_y(self.yaw) * Vec3::X;
+                let back = self.pos - step.normalize_or_zero() * 0.95;
+                self.spill = [back + side * 0.85, back - side * 0.85, back, self.pos]
+                    .into_iter()
+                    .map(|p| ground(feed, p))
+                    .find(|p| self.clear(*p) && p.distance(self.pos) < REACH);
+            }
+            self.speed = 0.;
+        } else {
+            self.wheel -= self.speed * dt / 0.19;
+            self.pos = next;
+        }
+        // A shallow tray and elastic straps. Integrate relative to the
+        // cooler so braking sends the load forward and turning banks it.
+        if feed.view.rover_loaded && self.spill.is_none() {
+            let relative =
+                Quat::from_rotation_y(-self.yaw) * old_velocity - Vec3::NEG_Z * self.speed;
+            self.drift += relative;
+            let steps = (dt * 100.).ceil().max(1.) as u32;
+            let h = dt / steps as f32;
+            for _ in 0..steps {
+                self.drift -= (self.shift * 95. + self.drift * 10.) * h;
+                self.shift = (self.shift + self.drift * h).clamp_length_max(0.14);
+            }
+        } else {
+            self.shift = Vec3::ZERO;
+            self.drift = Vec3::ZERO;
+        }
+    }
+
+    fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
+        use KeyCode::*;
+        if keys.just_pressed(KeyV) {
+            self.chase = !self.chase;
+        }
+        if let Some(lift) = &mut self.lift {
+            lift.elapsed += dt;
+            if lift.elapsed >= 1.2 {
+                let s = feed.view.salt_stops[self.stop];
+                if self.spill.take().is_none() {
+                    let _ = feed.input.try_send(Cmd::Rover {
+                        station: s.station,
+                        unload: lift.unload,
+                    });
+                }
+                self.lift = None;
+            }
+        } else {
+            if keys.just_pressed(Tab) {
+                self.stop = (self.stop + 1) % feed.view.salt_stops.len();
+            }
+            let held = |k| u8::from(keys.pressed(k)) as f32;
+            self.roll(
+                feed,
+                held(KeyW) - held(KeyS),
+                held(KeyA) - held(KeyD),
+                keys.pressed(Space),
+                dt,
+            );
+            let s = feed.view.salt_stops[self.stop];
+            let unload = feed.view.rover_loaded && self.spill.is_none();
+            let at = self.target(feed);
+            if keys.just_pressed(KeyE)
+                && self.pos.distance(at) <= REACH
+                && self.speed.abs() < 0.5
+                && (self.spill.is_some() || if unload { s.space } else { s.available > 0 })
+            {
+                self.speed = 0.;
+                self.lift = Some(Lift {
+                    dock: at,
+                    unload,
+                    elapsed: 0.,
+                });
+            }
+        }
+        let ahead = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
+        if self.chase || self.lift.is_some() {
+            let eye = self.pos - ahead * 3.6 + Vec3::Y * 2.45;
+            Transform::from_translation(eye.with_y(eye.y.max(ground(feed, eye).y + 0.5)))
+                .looking_at(self.pos + ahead * 1.1 + Vec3::Y * 0.45, Vec3::Y)
+        } else {
+            Transform::from_translation(self.pos + Vec3::Y * 1.02 + ahead * 0.36)
+                .looking_to(ahead - Vec3::Y * 0.18, Vec3::Y)
+        }
+    }
+}
+
+pub fn drive(
+    v: &mut crate::View,
+    feed: &Feed,
+    watch: &mut crate::observer::Watch,
+    keys: &ButtonInput<KeyCode>,
+    dt: f32,
+    camera: &mut Transform,
+    lens: &mut Projection,
+    flight: &mut crate::free_camera::Flight,
+) -> bool {
+    if std::mem::take(&mut v.rover.requested) && !feed.view.salt_stops.is_empty() {
+        flight.hand_over(lens);
+        v.rover.cinema = watch.cinema;
+        watch.stop_tour(v);
+        v.release_follow();
+        v.embodiment = None;
+        v.join = false;
+        v.room = None;
+        v.cut = false;
+        v.atlas = false;
+        v.peek = None;
+        v.quiet_ui = false;
+        v.rover.start(feed);
+        *lens = Projection::Perspective(PerspectiveProjection {
+            fov: 1.18,
+            near: 0.05,
+            far: 30000.,
+            ..default()
+        });
+    }
+    if !v.rover.active {
+        return false;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        v.rover.active = false;
+        v.rover.speed = 0.;
+        v.rover.lift = None;
+        *lens = scene::main_projection();
+        watch.play_stories(v, feed);
+        watch.cinema = v.rover.cinema;
+        *camera = v.place_overhead(lens, false, 0., crate::free_camera::floor(feed));
+        return true;
+    }
+    *camera = v.rover.frame(feed, keys, dt);
+    v.aim = v.rover.pos;
+    v.focus = v.aim;
+    v.span = 45.;
+    v.zoom = v.span;
+    true
+}
+
+pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
+    let f = &feed.view;
+    let s = f.salt_stops[r.stop];
+    let delta = r.target(feed) - r.pos;
+    let distance = delta.length();
+    let local = Quat::from_rotation_y(-r.yaw) * delta;
+    let angle = local.x.atan2(-local.z).to_degrees();
+    let bearing = if angle.abs() < 6. {
+        "Straight ahead".to_string()
+    } else {
+        format!(
+            "{} {:.0}°",
+            if angle < 0. { "Left" } else { "Right" },
+            angle.abs()
+        )
+    };
+    let prompt = if r.lift.is_some() {
+        "Moving salt…"
+    } else if !f.rover_loaded && s.available == 0 {
+        "Depot empty · waiting for salt"
+    } else if r.spill.is_none() && f.rover_loaded && !s.space {
+        "Shelf full · Tab to reroute"
+    } else if distance <= REACH {
+        if r.speed.abs() >= 0.5 {
+            "Brake to use the arm"
+        } else if r.spill.is_some() {
+            "E   Recover bag"
+        } else if f.rover_loaded {
+            "E   Unload salt"
+        } else {
+            "E   Pick up salt"
+        }
+    } else if r.blocked {
+        "Blocked · reverse or turn"
+    } else {
+        &bearing
+    };
+    let name = if r.spill.is_some() {
+        "Dropped salt"
+    } else if f.rover_loaded {
+        &feed.data.rooms[s.station].name
+    } else {
+        "Ferry depot"
+    };
+    let frame = egui::Frame::new().fill(crate::theme::NIGHT).inner_margin(10);
+    egui::TopBottomPanel::bottom("rover").frame(frame).show(ctx, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(format!("{name}   {distance:.1} m"));
+            ui.colored_label(crate::theme::GLASS, prompt);
+            ui.label(format!("{:.1} m/s   ·   {} delivered", r.speed.abs(), f.rover_deliveries));
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Depot   {} bags", s.available));
+            for (i, stop) in f.salt_stops.iter().enumerate() {
+                let name = &feed.data.rooms[stop.station].name;
+                let status = if !stop.space {
+                    "full"
+                } else if stop.bags < stop.low {
+                    "low"
+                } else {
+                    "in stock"
+                };
+                let text = format!("{name}   {} bags · {status}", stop.bags);
+                if i == r.stop {
+                    ui.colored_label(crate::theme::LAMP, format!("▸ {text}"));
+                } else {
+                    ui.label(text);
+                }
+            }
+        });
+        ui.weak("W/S drive   A/D turn   Space brake   E arm   Tab destination   V camera   Esc park & watch");
+    });
+}
+
+#[derive(Component, Clone, Copy)]
+pub enum Part {
+    Body(Vec3),
+    Wheel(Vec3),
+    Link(bool),
+    Joint,
+    Claw(f32),
+    Sack,
+    Stripe,
+    Pad,
+    Flag,
+    Flower(Vec3, u64),
+}
+
+pub fn build(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let cube = meshes.add(Cuboid::default());
+    let wheel = meshes.add(Cylinder::new(0.5, 1.));
+    let ball = meshes.add(Sphere::new(0.5));
+    let mut paint = |rgb: [u8; 3]| {
+        materials.add(StandardMaterial {
+            base_color: Color::srgb_u8(rgb[0], rgb[1], rgb[2]),
+            perceptual_roughness: 0.65,
+            ..default()
+        })
+    };
+    let blue = paint([23, 128, 143]);
+    let cream = paint([250, 234, 191]);
+    let orange = paint([255, 137, 32]);
+    let rubber = paint([28, 38, 52]);
+    let mut spawn =
+        |part: Part, mesh: &Handle<Mesh>, color: &Handle<StandardMaterial>, size: Vec3| {
+            commands.spawn((
+                part,
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(color.clone()),
+                Transform::from_scale(size),
+                Visibility::Hidden,
+            ));
+        };
+    use Part::*;
+    spawn(
+        Body(Vec3::Y * 0.36),
+        &cube,
+        &blue,
+        Vec3::new(0.69, 0.4, 0.96),
+    );
+    spawn(
+        Body(Vec3::Y * 0.59),
+        &cube,
+        &cream,
+        Vec3::new(0.74, 0.09, 1.01),
+    );
+    spawn(
+        Body(Vec3::new(0., 0.45, -0.49)),
+        &cube,
+        &rubber,
+        Vec3::new(0.54, 0.15, 0.06),
+    );
+    for side in [-1., 1.] {
+        spawn(
+            Body(Vec3::new(side * 0.16, 0.45, -0.53)),
+            &ball,
+            &cream,
+            Vec3::splat(0.095),
+        );
+        for z in [-0.33, 0.33] {
+            spawn(
+                Wheel(Vec3::new(side * 0.41, 0.19, z)),
+                &wheel,
+                &rubber,
+                Vec3::new(0.38, 0.15, 0.38),
+            );
+            spawn(
+                Wheel(Vec3::new(side * 0.49, 0.19, z)),
+                &wheel,
+                &orange,
+                Vec3::new(0.18, 0.02, 0.18),
+            );
+        }
+        spawn(Claw(side), &cube, &rubber, Vec3::new(0.05, 0.24, 0.16));
+    }
+    for n in 1..=5 {
+        spawn(
+            Flower(Vec3::new((n as f32 - 3.) * 0.12, 0.42, 0.49), n),
+            &ball,
+            &orange,
+            Vec3::new(0.095, 0.095, 0.04),
+        );
+    }
+    spawn(Link(false), &cube, &orange, Vec3::splat(0.09));
+    spawn(Link(true), &cube, &cream, Vec3::splat(0.075));
+    spawn(Joint, &ball, &rubber, Vec3::splat(0.15));
+    spawn(Sack, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
+    spawn(Stripe, &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
+    spawn(Pad, &cube, &orange, Vec3::new(0.8, 0.12, 0.8));
+    spawn(Flag, &cube, &blue, Vec3::new(0.10, 1.65, 0.10));
+}
+
+pub fn draw(
+    v: Res<crate::View>,
+    feed: Res<Feed>,
+    mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
+) {
+    let r = &v.rover;
+    if !r.initialized {
+        return;
+    }
+    let rotation = Quat::from_rotation_y(r.yaw);
+    let local = |offset| r.pos + rotation * offset;
+    let pad = r.target(&feed);
+    let stowed = local(Vec3::new(0., 0.8, 0.18) + r.shift);
+    let mut sack = if let Some(bag) = r.spill {
+        bag + Vec3::Y * 0.16
+    } else if feed.view.rover_loaded {
+        stowed
+    } else {
+        pad + Vec3::Y * 0.28
+    };
+    let mut grip = local(Vec3::new(0., 0.87, -0.31));
+    if let Some(lift) = &r.lift {
+        let t = (lift.elapsed / 1.2).clamp(0., 1.);
+        let x = ((t - 0.2) / 0.6).clamp(0., 1.);
+        let progress = if lift.unload { 1. - x } else { x };
+        sack = (lift.dock + Vec3::Y * if r.spill.is_some() { 0.16 } else { 0.28 })
+            .lerp(stowed, progress)
+            + Vec3::Y * (x * std::f32::consts::PI).sin() * 0.55;
+        grip = grip.lerp(sack + Vec3::Y * 0.17, (t.min(1. - t) * 5.).min(1.));
+    }
+    let shoulder = local(Vec3::new(0., 0.64, -0.34));
+    let elbow = shoulder.lerp(grip, 0.5) + Vec3::Y * 0.46;
+    for (part, mut t, mut vis) in &mut parts {
+        use Part::*;
+        let mut show = true;
+        t.rotation = rotation;
+        t.translation = match *part {
+            Body(p) => local(p),
+            Flower(p, n) => {
+                show = feed.view.rover_deliveries >= n;
+                local(p)
+            }
+            Wheel(p) => {
+                t.rotation = rotation
+                    * Quat::from_rotation_x(r.wheel)
+                    * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                local(p)
+            }
+            Pad | Flag => {
+                show = r.active && r.spill.is_none();
+                pad + if matches!(part, Flag) {
+                    Vec3::new(0.38, 0.825, 0.38)
+                } else {
+                    Vec3::Y * 0.06
+                }
+            }
+            Sack | Stripe => {
+                show = feed.view.rover_loaded
+                    || r.active && feed.view.salt_stops[r.stop].available > 0;
+                sack
+            }
+            Joint => elbow,
+            Link(upper) => {
+                let end = if upper { grip } else { shoulder };
+                t.scale.y = end.distance(elbow);
+                t.rotation = Quat::from_rotation_arc(Vec3::Y, (end - elbow).normalize());
+                elbow.lerp(end, 0.5)
+            }
+            Claw(side) => grip + rotation * Vec3::X * side * 0.215,
+        };
+        *vis = if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+#[test]
+#[ignore = "full island"]
+fn salt_drive() {
+    use KeyCode::*;
+    let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5060);
+    let mut rover = Rover::default();
+    rover.start(&feed);
+    let initial = feed.view.salt_stops[rover.stop];
+    let drive = |r: &mut Rover, f: &Feed, key: Option<KeyCode>| {
+        let mut keys = ButtonInput::default();
+        if let Some(k) = key {
+            keys.press(k);
+        }
+        let camera = r.frame(f, &keys, 0.05);
+        assert!(camera.translation.is_finite());
+    };
+    let transfer = |r: &mut Rover, f: &mut Feed, loaded: bool| {
+        drive(r, f, Some(KeyE));
+        assert!(
+            r.lift.is_some(),
+            "{} m from pad",
+            r.pos.distance(r.target(f))
+        );
+        for _ in 0..26 {
+            drive(r, f, None);
+        }
+        for _ in 0..500 {
+            f.refresh();
+            if f.view.rover_loaded == loaded {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("no transfer");
+    };
+    transfer(&mut rover, &mut feed, true);
+    assert_eq!(
+        feed.view.salt_stops[rover.stop].available + 1,
+        initial.available
+    );
+    // Hit a wall at speed, recover the very same bag, then finish the run.
+    let mut crash = Rover::default();
+    crash.start(&feed);
+    crash.speed = 5.;
+    crash.walls.push(scene::Footprint {
+        centre: crash.pos + Quat::from_rotation_y(crash.yaw) * Vec3::NEG_Z * 1.8,
+        yaw: crash.yaw,
+        half: Vec2::splat(1.),
+    });
+    drive(&mut crash, &feed, Some(KeyW));
+    assert!(crash.spill.is_some());
+    drive(&mut crash, &feed, Some(KeyE));
+    for _ in 0..26 {
+        drive(&mut crash, &feed, None);
+    }
+    assert!(crash.spill.is_none());
+    drive(&mut rover, &feed, Some(KeyV));
+    assert!(rover.chase);
+    for _ in 0..2000 {
+        let delta = rover.target(&feed) - rover.pos;
+        if delta.length() < 2.05 {
+            break;
+        }
+        let local = Quat::from_rotation_y(-rover.yaw) * delta;
+        let angle = local.x.atan2(-local.z);
+        let key = if angle.abs() < 0.04 {
+            KeyW
+        } else if angle < 0. {
+            KeyA
+        } else {
+            KeyD
+        };
+        drive(&mut rover, &feed, Some(key));
+        assert!(!rover.blocked, "blocked at {:?}", rover.pos);
+    }
+    for _ in 0..8 {
+        drive(&mut rover, &feed, Some(Space));
+    }
+    transfer(&mut rover, &mut feed, false);
+    assert_eq!(feed.view.salt_stops[rover.stop].bags, initial.bags + 1);
+    assert_eq!(feed.view.rover_deliveries, 1);
+}

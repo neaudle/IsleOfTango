@@ -1934,6 +1934,9 @@ fn watch_strip(
                     if ui.button("Explore").clicked() {
                         watch.cinema = false;
                     }
+                    if !feed.view.salt_stops.is_empty() && ui.button("Drive delivery bot").clicked() {
+                        v.rover.requested = true;
+                    }
                     ui.weak("WASD or arrows for controls");
                     if feed.view.speed == 0 && ui.button("Resume").clicked() {
                         let _ = feed.input.try_send(feed.view.pause_or_resume());
@@ -2032,6 +2035,13 @@ fn story_opening_strip() {
         }
         assert!(draw(vec![]).contains_key(close));
     }
+    let pos = draw(vec![])["Drive delivery bot"];
+    for pressed in [true, false] {
+        draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+            pos, button: PointerButton::Primary, pressed, modifiers: default(),
+        }]);
+    }
+    assert!(v.rover.requested);
     assert_eq!(watch.on_air(&feed).unwrap(), shot);
 }
 
@@ -2052,6 +2062,10 @@ pub fn panel(
     mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
+    if view.rover.active {
+        crate::rover::hud(ctx, &feed, &view.rover);
+        return Ok(());
+    }
     if *styled == 0 {
         theme::apply(ctx);
         *styled = 1;
