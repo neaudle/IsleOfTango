@@ -277,7 +277,7 @@ impl Sim {
             self.things.name(t),
             t,
             self.s.data.resources[resource].name,
-            self.s.data.rooms[field].name,
+            self.s.data.rooms[field].spoken(),
         );
         self.log(
             i,
@@ -324,7 +324,7 @@ impl Sim {
             self.s.data.resources[resource].name,
             r.name,
             t,
-            self.s.data.rooms[field].name,
+            self.s.data.rooms[field].spoken(),
         );
         self.log(
             i,
@@ -404,15 +404,15 @@ impl Sim {
         let place = match to {
             Place::Stored(c) => format!("back in the {}", self.s.data.containers[c].name),
             _ => format!(
-                "down in the {} beside the full tool cabinet",
-                self.s.data.rooms[work].name
+                "down in {} beside the full tool cabinet",
+                self.s.data.rooms[work].spoken()
             ),
         };
         let me = &self.s.data.people[i].name;
         let detail = if fishing && trip.cut > 0 {
             format!(
                 "{me} put the {name} {place} after catching {} kg of {resource_name} at {} ({uses} uses left).",
-                trip.cut, self.s.data.rooms[trip.field].name,
+                trip.cut, self.s.data.rooms[trip.field].spoken(),
             )
         } else if fishing {
             format!("{me} put the {name} {place} unused.")
@@ -420,14 +420,14 @@ impl Sim {
             format!(
                 "{me} put the {name} {place} after cutting {} kg of {resource_name} \
                  at {}. Left the cut for the cart ({worn} uses worn, {uses} left).",
-                trip.cut, self.s.data.rooms[trip.field].name,
+                trip.cut, self.s.data.rooms[trip.field].spoken(),
             )
         } else if trip.cut > 0 {
             format!(
                 "{me} put the {name} {place} after cutting {} kg of {resource_name} \
                  at {}. Delivered {carried} kg of {resource_name} to the store \
                  ({worn} uses worn, {uses} left).",
-                trip.cut, self.s.data.rooms[trip.field].name,
+                trip.cut, self.s.data.rooms[trip.field].spoken(),
             )
         } else {
             format!(

@@ -542,8 +542,7 @@ impl Sim {
             other_hour
         } else {
             let job = self.s.data.people[j].job;
-            let work = self.s.data.rooms[job].name.clone();
-            let work = if work.starts_with("The ") { work } else { format!("the {work}") };
+            let work = self.s.data.rooms[job].spoken();
             let (open, minutes) = self.s.data.work_schedule(j, false);
             let until = hour_words(open + minutes);
             let Some(other_hour) = Self::slots(now)
