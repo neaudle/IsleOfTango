@@ -158,19 +158,21 @@ class Piece:
     def __init__(self, name, pivot):
         self.name, self.pivot, self.frags = name, pivot, []
 
-    def put(self, me, paint, painter=None):
-        self.frags.append((me, paint, painter))
+    def put(self, me, paint, painter=None, inset=None):
+        self.frags.append((me, paint, painter, inset))
         return me
 
     def build(self, key, tints):
         bm = bmesh.new()
         names = []
-        for me, paint, painter in self.frags:
+        for me, paint, painter, inset in self.frags:
             n0 = len(bm.faces)
             bm.from_mesh(me)
             bm.faces.ensure_lookup_table()
             for f in bm.faces[n0:]:
-                name = (painter and painter(to_fig(f.calc_center_median()))) or paint
+                name = inset if inset and f.material_index else paint
+                if painter:
+                    name = painter(to_fig(f.calc_center_median())) or name
                 if name not in names:
                     names.append(name)
                 f.material_index = names.index(name)
@@ -194,6 +196,36 @@ class Piece:
         self.paints = order
         self.triangles = sum(len(p.vertices) - 2 for p in me.polygons)
         return ob
+
+
+def cat_ear(head, at, side, height, width, lean, lining):
+    # Round the corners of a triangular ear. Trace from the back over
+    # the rolled rim and down into the bowl, keeping the lining attached.
+    bm = bmesh.new()
+    outline = [(0.55 - 0.41 * width, 0.34), (0.55 + 0.41 * width, 0.37),
+               (0.56 + lean, 0.83 + height)]
+    for _ in range(2):
+        outline = [tuple(a + (b - a) * t for a, b in zip(p, q))
+                   for p, q in zip(outline, outline[1:] + outline[:1]) for t in (0.13, 0.87)]
+    prev = None
+    rings = ((0.43, -0.27), (0.88, -0.18), (1, -0.05), (0.97, 0.11),
+             (0.83, 0.18), (0.71, 0.15), (0.58, 0.05), (0.31, 0.01))
+    for ring, (scale, depth) in enumerate(rings):
+        loop = []
+        for x, y in outline:
+            u = 0.71 + scale * (x - 0.71)
+            v = 0.87 + scale * (y - 0.87)
+            loop.append(bm.verts.new(to_b(at(side * u, v, depth - 0.16 * (v - 0.7)))))
+        if prev:
+            for i in range(len(loop)):
+                face = bm.faces.new((prev[i-1], prev[i], loop[i], loop[i-1]))
+                face.material_index = int(ring >= 6)
+        else:
+            bm.faces.new(loop)
+        prev = loop
+    bm.faces.new(loop).material_index = 1
+    mesh = finish(bm)
+    head.put(mesh, "slot:body", inset="hex:%06x" % lining)
 
 
 def figure(key, d):
@@ -223,10 +255,17 @@ def figure(key, d):
         ]
         for s in (-1, 1):
             lumps.append(hull((at(s * 0.95, -0.12, -0.02), (0.14 * r, 0.24 * r, 0.17 * r))))
+    feline = key.startswith("lynx")
     ruff = d.get("ruff", 1.0)
     flaps = []
     for s in () if human else (-1, 1):
-        for tx, ty, tz in ((1.42, -0.62, 0.12), (1.3, -0.92, 0.2), (1.5, -0.3, -0.05)):
+        tips = ((1.42, -0.62, 0.12), (1.3, -0.92, 0.2), (1.5, -0.3, -0.05))
+        if feline:
+            tips = ((1.23, -0.42, -0.08), (1.16, -0.76, 0.06), (0.99, -1.02, 0.23))
+            if ruff < 1:
+                tips = ((1.58, -0.33, 0.08), (1.39, -0.63, 0.20))
+            lumps.append(hull((at(s * 0.70, -0.27, 0.17), (0.39 * r, 0.48 * r, 0.46 * r))))
+        for tx, ty, tz in tips:
             lumps.append(hull((at(s * 0.72, -0.38, 0.2), 0.3 * r),
                               (at(s * (0.72 + (tx - 0.72) * ruff), ty, tz), 0.02)))
         ear, ew, lean = d["ear"], d.get("ear_w", 1.0), d.get("ear_lean", 0.3)
@@ -239,18 +278,27 @@ def figure(key, d):
             flaps.append(hull(base, (at(s * (tx + 0.56) / 2 * 1.12, (ty + 0.62) / 2 + 0.2, tz), 0.2 * r * ew),
                               (tip, (0.05, 0.1 * ew, 0.085 * ew))))
             continue
-        lumps.append(hull(base, (tip, 0.03)))
-        lining = d.get("lining", 0.0)
-        inner = hull((at(s * 0.57, 0.68, -0.02 + lining), (0.23 * r * ew, 0.16 * r, 0.1 * r)),
-                     (at(s * (0.56 + lean * 0.93), 0.7 + ear * 0.86, -0.13 + lining), 0.012))
-        head.put(inner, "hex:%06x" % d["ear_in"])
+        if feline:
+            cat_ear(head, at, s, ear, ew, lean, d["ear_in"])
+            # Start the ink brush inside the rounded apex.
+            root = at(s * (0.54 + lean * 0.79), 0.56 + ear, -0.18)
+            tip = at(s * (0.56 + lean * 0.88), 0.70 + ear, -0.16)
+        else:
+            lumps.append(hull(base, (tip, 0.03)))
+            lining = d.get("lining", 0.0)
+            inner = hull((at(s * 0.57, 0.68, -0.02 + lining), (0.23 * r * ew, 0.16 * r, 0.1 * r)),
+                         (at(s * (0.56 + lean * 0.93), 0.7 + ear * 0.86, -0.13 + lining), 0.012))
+            head.put(inner, "hex:%06x" % d["ear_in"])
+            root = tip
         if d.get("ear_tuft"):
-            head.put(hull((tip, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
+            head.put(hull((root, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
 
     def face(p):
         if human:
             return None
         x, y, z = (p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r
+        if feline and y < -0.41 + 0.38 * abs(x) and z > -0.31:
+            return "slot:pale"
         if z > 0.5 and y < -0.3 - 0.1 * abs(x):
             return "slot:pale"
         if abs(x) > 0.92 and y < 0.05:
@@ -290,7 +338,7 @@ def figure(key, d):
         head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
         look = Vector((-s * 0.012, 0, -0.006)) * k
         # Separate the coloured lenses from the whites on large eyes.
-        inset = d.get("lens", 0.0)
+        inset = d.get("lens", 0.010 if feline else 0.0)
         look += n * inset
         head.put(shell(e + look, n, (w * 0.7, 0.036 * k, h * 0.74)), "hex:%06x" % d["iris"])
         head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
@@ -305,6 +353,8 @@ def figure(key, d):
             # A brow: (tilt, lift) in eye heights; a positive tilt lifts the inner end.
             tilt, lift = d.get("brow", (0.0, 0.0))
             up, out = (1.36, 0.0) if human else (1.02, 0.046)
+            if feline:
+                out = 0.028
             ends = [to_fig(e + n * out + ux * (s * w * x) + uz * h * (up + lift + y))
                     for x, y in ((-0.8, tilt), (0.1, 0.07), (1.0 if human else 0.78, -tilt - 0.1))]
             thick = (0.0075, 0.0085, 0.005) if human else (0.011, 0.012, 0.007)
@@ -611,7 +661,7 @@ DESIGNS = {
     # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.
     "lynx-b": dict(
         hip=0.74, hip_x=0.095, thigh=0.1, shoulder=1.14, shoulder_x=0.18, neck=1.25, skull=0.195, arm=0.52,
-        muzzle=0.18, muzzle_w=1.0, ear=1.0, ear_w=1.3, ear_lean=0.34, ruff=0.4, ear_in=0xd9a0a0, iris=0xe6c23c,
+        muzzle=0.18, muzzle_w=1.0, ear=1.0, ear_w=1.3, ear_lean=0.68, ruff=0.4, ear_in=0xd9a0a0, iris=0xe6c23c,
         hair=0x26252b, lid=0.5, eye=0.41, eye_x=0.46, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
         locks=[(-0.05, -0.1, 0.5, 0.95)],
         tail=([0.3, -0.1], [0.6, -0.7], [0.95, -0.2]), tail_r=(0.045, 0.05, 0.045), tail_tip=0.16,
@@ -621,7 +671,7 @@ DESIGNS = {
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
     "lynx-c": dict(
         hip=0.84, hip_x=0.118, thigh=0.122, shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
-        muzzle=0.25, muzzle_w=1.2, ear=0.8, ear_w=1.1, ear_lean=0.34, ear_tuft=True, ruff=1.25, ear_in=0xe7b9a5,
+        muzzle=0.25, muzzle_w=1.2, ear=0.8, ear_w=1.1, ear_lean=0.46, ear_tuft=True, ruff=1.25, ear_in=0xe7b9a5,
         iris=0x4f9fd0, hair=0xe9dcc2, lid=0.52, eye=0.35, eye_x=0.46, bulk=1.2, foot=1.15,
         locks=[(-0.4, -0.75, 0.25, 0.92), (0.0, -0.1, 0.38, 1.0), (0.4, 0.75, 0.25, 0.92)],
         mane=[(1.2, -0.8, -0.2), (1.0, -1.2, -0.4)],

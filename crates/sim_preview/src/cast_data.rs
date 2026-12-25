@@ -93,7 +93,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx",
-        triangles: 8530,
+        triangles: 8500,
         top: 2.016,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -168,8 +168,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-b",
-        triangles: 8750,
-        top: 1.783,
+        triangles: 8720,
+        top: 1.745,
         hand: [0.000, -0.520, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x2b2e36), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Pale)] },
@@ -183,7 +183,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-c",
-        triangles: 8530,
+        triangles: 8496,
         top: 2.090,
         hand: [0.000, -0.580, 0.030],
         parts: &[
