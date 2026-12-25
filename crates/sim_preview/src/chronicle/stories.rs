@@ -142,7 +142,7 @@ impl TaleCache {
         let held = (st.events.len() as u64).min(fresh) as usize;
         self.seen = st.stats.events;
         for e in st.events.iter().skip(st.events.len() - held) {
-            self.stories.observe(sim, e);
+            self.stories.observe(e);
             social::Record::observe(&mut self.social, e);
         }
     }

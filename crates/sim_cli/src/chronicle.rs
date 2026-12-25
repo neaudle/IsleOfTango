@@ -185,7 +185,7 @@ impl<'a> Chronicle<'a> {
         let keep = self.req.trace.is_some() || needle.is_some();
         for e in sim.state().events.iter().rev().take(fresh as usize).rev() {
             if self.req.stories {
-                self.stories.observe(sim, e);
+                self.stories.observe(e);
             }
             if let Some(logbook) = &mut self.logbook {
                 logbook.observe(sim, e);

@@ -262,7 +262,7 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
     if tales.island.is_empty() {
         ui.label("No story has come to an end yet.");
         ui.weak(
-            "Gifts and their return, feuds and their mending, storms and new pastimes \
+            "Favors returned, feuds and their mending, storms and new pastimes \
              are told here once they have played out.",
         );
     }
@@ -949,22 +949,23 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
 
 
 fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
-    ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
-    if ui.link(RichText::new(&t.story).color(GOLD))
+    if ui.link(RichText::new(&t.headline).color(GOLD).strong())
         .on_hover_text("Open the story and its recorded events").clicked()
     {
         *go = Some(Go::Page(Page::Story { category: t.category, opening: t.opening }));
     }
-    ui.add_space(6.);
+    ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
+    ui.label(&t.story);
+    ui.add_space(8.);
 }
 
 /// One story: its day and kind, the sentence, and links to the residents,
 /// places and recorded events it stands on.
 fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, go: &mut Option<Go>) {
     let d = &feed.data;
+    ui.label(RichText::new(&t.headline).color(GOLD).strong());
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
-    // sim_core tells its stories with days counted from 1, as the Chronicle does.
-    ui.label(RichText::new(&t.story).color(GOLD));
+    ui.label(&t.story);
     ui.horizontal_wrapped(|ui| {
         for &who in &t.people {
             if let Some(p) = d.people.get(who)
