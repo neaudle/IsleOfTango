@@ -242,7 +242,7 @@ impl Sim {
         let home = self.s.data.people[i].home;
         let who = self.s.data.people[i].name.clone();
         let g = self.s.beds[b].clone();
-        let at = self.s.data.rooms[g.room].name.clone();
+        let at = self.s.data.rooms[g.room].spoken();
         let nutrient = self.s.data.items[g.nutrient].name.to_lowercase();
         let crop = self.s.data.items[g.crop].name.to_lowercase();
         let (kind, told, payload) = match act {

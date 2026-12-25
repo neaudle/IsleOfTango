@@ -106,8 +106,8 @@ impl Sim {
             let whom = &self.s.data.people[listener].name;
             let boat = self.things.name(account.boat);
             let fault = &self.kind_of(account.boat).faults[account.fault].name;
-            let harbor = &self.s.data.rooms[account.harbor].name;
-            let venue = &self.s.data.rooms[self.get(teller).room].name;
+            let harbor = self.s.data.rooms[account.harbor].spoken();
+            let venue = self.s.data.rooms[self.get(teller).room].spoken();
             let note = format!(
                 "{who} told {whom} at {venue} that {boat} was grounded at {harbor} by {fault}"
             );

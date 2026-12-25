@@ -307,7 +307,7 @@ impl Sim {
         self.open_clinic_case(i, now);
         let cause = self.get(i).cause;
         self.s.clinic.cases.get_mut(&i).unwrap().last_event = (cause != 0).then_some(cause);
-        let site = &self.s.data.rooms[room].name;
+        let site = self.s.data.rooms[room].spoken();
         let kind = self.road_rides()[slot].kind;
         let detail = format!(
             "had a spill at {site}, stopped the {} at the bay and called for help.",
