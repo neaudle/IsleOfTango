@@ -24,6 +24,10 @@ Isle of Tango is a simulation of an inhabited island in the Aleutians. Rather th
 
 The initial question was fairly simple: With AI help, could I make an overly complex simulation that was interesting to watch?
 
+Experimenting with AI in my daily life and on the infrastructure I was running had already taught me something in 2026: giving a computer an end goal and telling it to work on it could be a surprisingly effective way to get things done.
+
+Tango was a good project to try this on because it is purely a personal passion project. It is not for sale. It is my vision, and I have a pretty good idea of what I like and what I don't like. It is a culmination of those tastes.
+
 Once I began feverishly talking back and forth with my Dot and staring at the progress of the project from 8AM to 4AM for several days on end, that question naturally grew into another one.
 
 If I logged as much of my personality as possible into files by extracting it with questions, and gave an AI the ability to reason through it, could it produce something interesting? Would it develop an understanding of my taste, or is there a point at which giving it more information actually makes the result worse?
