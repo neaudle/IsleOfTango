@@ -319,7 +319,7 @@ impl Sim {
                     "Relay Yard Generator ran out of fuel. The café cold store began warming and powered machinery stopped.",
                 ),
             };
-            let event = self.log(
+            self.log(
                 operator,
                 "power",
                 kind,
@@ -331,11 +331,6 @@ impl Sim {
                 },
                 vec![],
             );
-            if !has_fuel {
-                // A carried basket warms immediately. Do not count the cold room’s insulation.
-                let safe_minutes = CAFE_WARM_LIFE.saturating_sub(self.s.power.cafe_warm_age);
-                self.propose_outage_cookout(event, safe_minutes);
-            }
         }
         if short_load
             && let Some(site) = self.s.data.rooms.iter().position(|r| r.key == SITE)

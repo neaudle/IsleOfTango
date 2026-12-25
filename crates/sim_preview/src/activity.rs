@@ -971,15 +971,6 @@ pub fn swing(
                 .is_some_and(|site| site.worker == Some(*i))
         {
             -0.8 + 0.22 * (now * 2.5 + *side).sin()
-        } else if !w
-            && feed
-                .view
-                .yard_after
-                .and_then(|y| y.clearing)
-                .is_some_and(|(who, ..)| who == *i)
-        {
-            // Raking out the ashes: both arms low, sweeping in turn.
-            -0.9 + 0.35 * (now * 2.2 + *side * 1.6).sin()
         } else if !w && chore == Some("sweep") && *side > 0. {
             -0.3 + 0.15 * (now * 4.).sin()
         } else if !w && chore == Some("wash") {
@@ -1053,12 +1044,6 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
         let a = &feed.view.poses[*i];
         let n = match kind {
             0 => a.tools,
-            1 if a.hunt == Some(sim_core::ecology::HuntStage::CarryingHome) => 1,
-            // Goods for a cook's pot, carried to their door to repay a supper.
-            1 if a.favor_basket.is_some() => 1,
-            1 if a.potluck_place.is_some() && feed.view.potluck_fire == Some(a.room) => {
-                a.meals - a.potluck_portions
-            }
             1 => a.meals,
             // A covered dish held in front, on its way to someone.
             2 => usize::from(a.carrying_for.is_some_and(|(_, held)| held)),
@@ -1072,11 +1057,6 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
         let fill = (n as f32 / 3.).min(1.);
         // A tool roll across the back and a lunch pail on the hip.
         tr.scale = match kind {
-            1 if a.hunt == Some(sim_core::ecology::HuntStage::CarryingHome) => {
-                Vec3::new(0.38, 0.34, 0.38)
-            }
-            1 if a.potluck_portions > 0 && a.potluck_place.is_none() => Vec3::new(0.38, 0.34, 0.38),
-            1 if a.favor_basket.is_some() => Vec3::new(0.38, 0.34, 0.38),
             1 => Vec3::new(0.22, 0.2 + fill * 0.12, 0.22),
             0 => Vec3::new(0.46, 0.2 + fill * 0.2, 0.16 + fill * 0.12),
             2 => Vec3::new(0.26, 0.1, 0.26),
@@ -1087,7 +1067,7 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
 
 /// Eating at a counter seat the kernel assigned, or at the household table.
 pub fn at_table(d: &Content, a: &Pose) -> bool {
-    a.seat.is_some() || a.potluck_place.is_some() || (a.act == Act::Eat && d.is_home(a.room))
+    a.seat.is_some() || (a.act == Act::Eat && d.is_home(a.room))
 }
 
 /// Whether the resident is at home doing something done sitting at the

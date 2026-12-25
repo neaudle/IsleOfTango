@@ -54,11 +54,7 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     },
     MealModel {
         path: "models/tango/food/meal_platter.glb#Scene0",
-        meals: &[
-            "surf-and-turf-platter",
-            "steamed-shellfish",
-            "meadow-hare-supper",
-        ],
+        meals: &["surf-and-turf-platter", "steamed-shellfish"],
     },
     MealModel {
         path: "models/tango/food/meal_strips.glb#Scene0",

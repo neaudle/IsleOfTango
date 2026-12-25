@@ -98,7 +98,6 @@ impl Mark {
             (_, "find") => Mark::Find,
             (_, "tale") => Mark::Tale,
             ("social", "care") => Mark::Kindness,
-            ("thanks", "raised a cup") => Mark::Kindness,
             ("welcome", "supper" | "checked in") => Mark::Kindness,
             _ => match e.outcome {
                 Outcome::Fine => return None,
@@ -503,9 +502,10 @@ mod tests {
 
     #[test]
     #[ignore = "reading aid, 50 s: what a week of seed 42 logs and what of it is remembered"]
-    /// `TALLY_DAYS` sets how many days to run (default 7).
+    /// `TALLY_DAYS` sets how many days to run (default 7), `TALLY_SEED` the seed (default 42).
     fn tally_marks() {
-        let mut sim = Sim::new(42, crate::ISLAND);
+        let seed = std::env::var("TALLY_SEED").ok().and_then(|d| d.parse().ok()).unwrap_or(42);
+        let mut sim = Sim::new(seed, crate::ISLAND);
         let mut seen = 0u64;
         let mut t: BTreeMap<(String, String), (u32, String)> = BTreeMap::new();
         let days = std::env::var("TALLY_DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(7);

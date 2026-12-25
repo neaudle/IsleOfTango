@@ -7,7 +7,7 @@ use crate::{
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::{
     Act,
-    ecology::{Fauna, Habitat, HuntStage, Visibility as Sighting},
+    ecology::{Fauna, Habitat, Visibility as Sighting},
 };
 
 #[derive(Component)]
@@ -45,16 +45,6 @@ pub fn observed(frame: &Frame, resident: usize) -> Option<(Habitat, Sighting)> {
 
 pub fn outing(data: &sim_core::Content, frame: &Frame, who: usize) -> Option<String> {
     let pose = frame.poses.get(who)?;
-    if let Some(stage) = pose.hunt {
-        return Some(
-            match stage {
-                HuntStage::Outbound => "walking to Upper Meadow on the Bay's weekly hunting permit",
-                HuntStage::InMeadow => "out on a licensed hunt at Upper Meadow",
-                HuntStage::CarryingHome => "carrying a meadow hare home for supper",
-            }
-            .into(),
-        );
-    }
     let room = pose.wildwatch?;
     let (site, view) = frame.wildlife.iter().find(|(site, _)| site.room == room)?;
     let fauna = site.fauna.name();

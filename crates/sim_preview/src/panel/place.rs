@@ -143,11 +143,6 @@ fn offerings(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
             _ => {}
         }
     }
-    if let Some((room, count, status)) = f.meadow_hunt
-        && room == j
-    {
-        ui.label(format!("{count} meadow hares · {status}"));
-    }
     for &(site, visibility) in &f.wildlife {
         if site.room == j {
             ui.horizontal_wrapped(|ui| {

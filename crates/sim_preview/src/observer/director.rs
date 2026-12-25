@@ -169,12 +169,6 @@ impl Episode {
                 });
                 (3, mooring)
             }
-            Payload::HarborHelp { stranded, .. } if event.kind == "handoff" => {
-                let eating = pose(*stranded).is_some_and(|pose| {
-                    pose.act == Act::Eat && pose.start == event.time && pose.room == event.room
-                });
-                (3, eating.then_some(Subject::Resident(*stranded)))
-            }
             Payload::Wildlife { species, .. } if event.kind == "observed" => {
                 let watching = pose(event.actor).is_some_and(|pose| pose.start == event.time)
                     && crate::wildlife::observed(frame, event.actor).is_some_and(|(site, view)| {
@@ -183,14 +177,6 @@ impl Episode {
                             && matches!(view, sim_core::ecology::Visibility::Visible(_))
                     });
                 (2, watching.then_some(Subject::Resident(event.actor)))
-            }
-            Payload::Potluck { venue, .. } if event.kind == "served" => {
-                let gathering = frame.potluck_fire == Some(*venue)
-                    && frame
-                        .poses
-                        .iter()
-                        .any(|pose| pose.potluck_place == Some(*venue));
-                (2, gathering.then_some(Subject::Site(*venue)))
             }
             Payload::Decision(_) if news::favor_origin(&frame.events, event).is_some() => {
                 let walking = pose(event.actor)

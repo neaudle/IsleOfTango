@@ -212,8 +212,6 @@ impl Sim {
                 self.mend_boat_fault(boat, fault, stopped);
                 self.s.boat_assists.get_mut(&owner).unwrap().repaired = true;
                 self.boat_update(owner, i, "repaired", "mended");
-                let mended = self.s.boat_assists[&owner].latest.id;
-                self.owe_thanks(crate::thanks::Rescue::Boat, i, owner, room, mended);
             }
             // If the slip is full, use the normal plan to retry the return after
             // the assistance ends. Both sailors have held on to their own boats.

@@ -49,9 +49,7 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::GridPower { site, .. } => site,
         Payload::FerryService { ferry, .. } => ferry,
         Payload::FlashFlood { room, .. } => room,
-        Payload::Thanks { venue, .. } => venue,
         Payload::Welcome { venue, .. } => venue,
-        Payload::Trend { room, .. } => room,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -66,16 +64,6 @@ pub(super) fn place(event: &Event) -> usize {
         }
         Payload::Haul { destination, .. } if event.system == "construction" => destination,
         Payload::BoatAssist { water, .. } if event.kind != "home" => water,
-        // A feast cookout is told where it is kept: the Hall yard, or the
-        // café it moved into. A favor or next-day call is told where it happened.
-        Payload::Potluck { venue, .. }
-            if !matches!(
-                event.kind.as_str(),
-                "returned favor" | "called on" | "asked to co-host"
-            ) =>
-        {
-            venue
-        }
         // A birthday supper is told at its table; a gift shown later, at home.
         Payload::BirthdayParty { venue, .. } => venue,
         _ => event.room,
@@ -100,7 +88,6 @@ fn story_subject(e: &Event) -> usize {
     match &e.payload {
         Payload::BoatAssist { occupant, .. } => *occupant,
         Payload::Exchange { aid: Some(aid), .. } => aid.recipient,
-        Payload::HarborHelp { stranded, .. } => *stranded,
         _ => e.actor,
     }
 }
@@ -220,12 +207,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             format!("is waiting at the {table} for {whose} birthday supper")
         };
     }
-    if pose.potluck_place.is_some() && frame.potluck_fire == Some(pose.room) {
-        return format!(
-            "is sharing supper by the fire at {}",
-            d.rooms[pose.room].name
-        );
-    }
     if let Some(child) = pose.family_care {
         return format!("is caring for {} at home", d.people[child].name);
     }
@@ -257,14 +238,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         && let Some(item) = pose.eating.and_then(|id| d.items.get(id))
     {
         return format!("is eating {} at {}", item.name, room(pose.room));
-    }
-    if let Some((item, returning)) = pose.favor_basket {
-        let goods = &d.items[item].name;
-        return if returning {
-            format!("is taking {goods} home again")
-        } else {
-            format!("is bringing {goods} to repay a cookout supper")
-        };
     }
     let partner = pose
         .partner
@@ -336,9 +309,6 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
         return false;
     }
     match (&a.payload, &b.payload) {
-        (Payload::HarborHelp { stranded: a, .. }, Payload::HarborHelp { stranded: b, .. }) => {
-            a == b
-        }
         (Payload::Exchange { aid: Some(a), .. }, Payload::Exchange { aid: Some(b), .. }) => {
             (a.helper, a.recipient, a.repayment) == (b.helper, b.recipient, b.repayment)
         }
@@ -383,19 +353,6 @@ pub(super) fn welcome_supper<'a>(events: &'a [Event], e: &Event) -> Option<&'a E
         }
         _ => None,
     }
-}
-
-/// The raised cup a favor repaid goes back to, while it is in the feed: the
-/// host owed the helper from that bonfire, and the sim names it as the
-/// help's origin.
-pub(super) fn thanks_returned<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
-    let Payload::Exchange { aid: Some(aid), .. } = &e.payload else {
-        return None;
-    };
-    if e.system != "social" || e.kind != "accepted" || !aid.repayment {
-        return None;
-    }
-    find(events, aid.origin?).filter(|o| o.system == "thanks" && o.kind == "raised a cup")
 }
 
 pub(crate) fn cooked_with_favor(e: &Event) -> bool {
@@ -446,7 +403,6 @@ fn stories_for(
     let mut pairs = HashSet::new();
     let mut folded = HashSet::new();
     let mut boat_incidents = HashSet::new();
-    let mut cookouts = HashSet::new();
     let mut storm_stages = HashSet::new();
     let mut groups = HashSet::new();
     let mut repaid = HashSet::new();
@@ -475,24 +431,6 @@ fn stories_for(
         {
             continue;
         }
-        if e.system == "potluck" {
-            // A notice becomes the supper headline once it happens. An
-            // interruption and an actual favor repaid can each add one row.
-            let step = match e.kind.as_str() {
-                "invited" | "served" | "postponed" => 0,
-                "interrupted" => 1,
-                "returned favor" => 2,
-                // The day after a feast: the host's visit and the co-op's short counter.
-                "called on" | "asked to co-host" => 3,
-                "counter short" => 4,
-                // The host back in the Hall yard raking out the ashes.
-                "cleared yard" => 5,
-                _ => continue,
-            };
-            if !cookouts.insert((e.time / 1440, step)) {
-                continue;
-            }
-        }
         if let Payload::BoatAssist { incident, .. } = e.payload
             && !boat_incidents.insert(incident)
         {
@@ -505,10 +443,6 @@ fn stories_for(
             // Most days hold twenty walks to return a favor and few end in
             // it. The favor repaid is the story.
             ("utility", "choose") => continue,
-            // A rescue's helper thanked at a bonfire, a thanks that never
-            // found its guest, and the favor the host later returned.
-            ("thanks", "raised a cup" | "missed") => Highlights,
-            ("thanks", _) => Local,
             // A neighbour coming back to an older resident who fed them,
             // and the favour returned for it, lead; the supper itself and
             // the knocks at the door stay quiet local news.
@@ -518,10 +452,6 @@ fn stories_for(
             // reaches another settlement, lead. Each ordinary uptake and each
             // one folded away is local; a resident passing on it stays in
             // their own thread and inspector, so News is not a list of noes.
-            ("trend", "started") => Highlights,
-            ("trend", "took up") if e.detail.contains(" is the first from ") => Highlights,
-            ("trend", "took up" | "folded") => Local,
-            ("trend", _) => continue,
             // What the observer set going is the observer's own news.
             ("spirit", "whisper" | "meal") => Highlights,
             ("spirit", _) => Local,
@@ -529,7 +459,6 @@ fn stories_for(
             ("social", _) if turning_point(e) => Highlights,
             ("social", "accepted") if matches!(e.payload, Payload::Exchange { aid:Some(_), .. })
                 && lead_in(events,e).is_some() => Highlights,
-            ("social", "accepted") if thanks_returned(events, e).is_some() => Highlights,
             ("social", "accepted" | "declined") => match intent(e) {
                 "make amends" => Highlights,
                 "request help"
@@ -556,8 +485,7 @@ fn stories_for(
                 }
             },
             ("chore", "begin") if cooked_with_favor(e) => Highlights,
-            ("potluck", _)
-            | ("family", "birth" | "made plans")
+            ("family", "birth" | "made plans")
             // A courtship is news when it starts and when the two first meet
             // for an evening.
             | ("romance", "mutual interest" | "first evening")
@@ -589,7 +517,7 @@ fn stories_for(
             (sim_core::table_game::OFFER, "draw") => Local,
             (sim_core::table_game::OFFER, "changed plans") => continue,
             (
-                "housing" | "freight" | "hunting" | "power"
+                "housing" | "freight" | "power"
                 | "flood" | "ford",
                 _,
             )
@@ -629,9 +557,7 @@ fn stories_for(
             ("home", "room taken" | "wash deferred") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
-            (sim_core::swimming::OFFER, "entered") => Local,
-            (sim_core::swimming::OFFER, _)
-            | (
+            (
                 "clinic",
                 "shore transfer"
                 | "rider call"
@@ -643,7 +569,7 @@ fn stories_for(
                 | "follow-up"
                 | "delayed",
             ) => Highlights,
-            ("lost" | "harbor-help" | "boat-assist", _)
+            ("lost" | "boat-assist", _)
             | ("resources", "could not launch") => Highlights,
             ("social", "quarrel" | "feud" | "care")
             | ("skills", "demonstrated" | "practiced" | "learned")
@@ -862,8 +788,6 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("visit", "welcomed")
         | ("power", "outage" | "restored")
         | ("vessel", "fault")
-        | ("trend", "started")
-        | ("thanks", "raised a cup")
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
         | ("kitchen", "pot caught" | "pot fine" | "praised the pot")
@@ -873,7 +797,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
         | ("boat-assist", _)
-        | ("flood" | "ford" | "hunting", _)
+        | ("flood" | "ford", _)
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
         | (sim_core::cups::OFFER, "won")
@@ -1082,12 +1006,12 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
-            "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "flood" | "ford" | "family" | "ferry" | "thanks" | "welcome" | "trend",
+            "birthday" | "visit" | "boat-assist" | "power"
+            | "flood" | "ford" | "family" | "ferry" | "welcome",
             _,
             _,
         )
-        | (sim_core::swimming::OFFER | "clinic", _, _)
+        | ("clinic", _, _)
         | ("resources", "landed catch" | "could not launch" | "rough_seas", _)
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)

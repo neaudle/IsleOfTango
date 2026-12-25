@@ -224,7 +224,49 @@ impl Sim {
         });
     }
 
-    /// Runs once per minute in which anyone is due, beside the potluck.
+    /// Start the walk to the supper table; false when there is no way there.
+    fn supper_walk(&mut self, i: Id, to: Id) -> bool {
+        let a = self.get(i);
+        if self.walk_estimate(i, a.room, to).is_none() {
+            return false;
+        }
+        self.run_plan(
+            i,
+            Plan {
+                act: Wait,
+                to,
+                packed: None,
+                peer: None,
+                score: 0,
+                errand: None,
+                chore: None,
+                visit: None,
+                why: None,
+            },
+        );
+        self.end_walk_leg(i);
+        true
+    }
+
+    /// Work a guest will not walk away from for a supper.
+    fn kept_by_work(&self, i: Id) -> bool {
+        let a = self.get(i);
+        self.on_shift(i)
+            || a.task.is_some()
+            || a.workshop_task.is_some()
+            || a.order.is_some()
+            || a.plan
+                .as_ref()
+                .is_some_and(|p| matches!(p.act, Work | Assist | Fetch | Supply | MendBoat))
+            || self
+                .s
+                .boat_assists
+                .values()
+                .any(|call| call.responder.is_some_and(|(responder, _)| responder == i))
+            || self.s.boat_assists.contains_key(&i)
+    }
+
+    /// Runs once per minute in which anyone is due.
     pub(super) fn update_birthday(&mut self) {
         let now = self.s.clock.now;
         let (day, time) = (now / 1440, now % 1440);
@@ -379,7 +421,7 @@ impl Sim {
             return false;
         }
         if here != venue {
-            return self.potluck_walk(i, venue);
+            return self.supper_walk(i, venue);
         }
         let p = self.s.birthdays.party.as_ref().unwrap();
         let (celebrant, invitation) = (p.celebrant, p.invitation.unwrap());
@@ -432,7 +474,7 @@ impl Sim {
                 data.rooms[job].name
             ));
         }
-        if self.bonfire_duty(i) {
+        if self.kept_by_work(i) {
             return Some("was still busy with work".into());
         }
         if a.fatigue >= 900 || a.act == Sleep {

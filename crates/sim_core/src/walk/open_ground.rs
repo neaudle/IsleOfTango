@@ -598,9 +598,6 @@ impl Sim {
         if self.parcel_carrier(i) {
             return Some("the parcels stay on the path");
         }
-        if a.hunt_cargo.is_some() {
-            return Some("a carcass is carried home by the trail");
-        }
         None
     }
 

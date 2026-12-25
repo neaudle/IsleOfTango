@@ -894,10 +894,6 @@ pub struct Agent {
     pub(crate) smokehouse_intake: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storm_lodging: Option<StormLodging>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub swim: Option<crate::swimming::Swim>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) last_swim_day: Option<Minute>,
     /// An outing with a rod in progress (`angling.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angling: Option<crate::angling::Angling>,
@@ -985,11 +981,6 @@ pub struct Agent {
     pub ridge_runs: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ridge_date: Option<crate::exercise::RidgeDate>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hunt_attempt_day: Option<u64>,
-    /// The successful harvest event for the undelivered cargo.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hunt_cargo: Option<u64>,
     pub plan: Option<Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crowd_wait: Option<CrowdWait>,
@@ -1296,10 +1287,6 @@ pub struct State {
     /// Inland flash floods, kept told whole after the water goes down.
     #[serde(default)]
     pub flash_floods: flash_flood::Floods,
-    /// Rescues a named helper made, and whether the rescued or a witness has
-    /// thanked them at a bonfire yet.
-    #[serde(default)]
-    pub thanks: thanks::Gratitude,
     /// Neighbours an older resident asked round for supper, and whether
     /// the guest came back to look in on them.
     #[serde(default)]
@@ -1313,10 +1300,6 @@ pub struct State {
     /// Plans to meet made in conversation, and what came of them (`meetup.rs`).
     #[serde(default)]
     pub meetups: crate::meetup::Meetups,
-    /// Island fashions: who wears one, who it came from, who passed on it
-    /// and who folded theirs away (`trends.rs`).
-    #[serde(default)]
-    pub trends: trends::Trends,
     /// The ferry vessel's serviceable parts and any repair under way.
     #[serde(default)]
     pub ferry_launch: ferry_parts::Launch,
@@ -1400,8 +1383,6 @@ pub struct State {
     /// The island's wildlife; see `ecology`.
     #[serde(default)]
     pub ecology: ecology::Ecology,
-    #[serde(default, skip_serializing_if = "potluck::Potlucks::is_empty")]
-    pub(super) potluck: potluck::Potlucks,
     /// Today's birthday supper and the keepsakes given at one; see `birthday`.
     #[serde(default, skip_serializing_if = "birthday::Birthdays::is_empty")]
     pub(super) birthdays: birthday::Birthdays,

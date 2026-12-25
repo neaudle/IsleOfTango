@@ -73,7 +73,6 @@ impl Actions {
         let underway = pose.voyage.is_some_and(|voyage| voyage.underway());
         let on_foot = walking
             && visibility != Visibility::Hidden
-            && pose.swim.is_none()
             && pose.voyage.is_none()
             && feed.fleet.passenger(index).is_none()
             && feed.data.people[index].machine.is_none();

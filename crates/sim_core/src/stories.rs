@@ -334,7 +334,6 @@ impl Stories {
                 moment: crate::VisitMoment::Welcomed { .. } | crate::VisitMoment::Lapsed { .. },
                 ..
             } => e.id,
-            Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
             Payload::BirthdayParty { .. } if e.kind == "held" => e.id,
             Payload::BirthdayParty { .. } if e.kind == "remembered" => {
                 let Some(&supper) = e.parents.first().filter(|id| self.threads.contains_key(id)) else {
@@ -887,16 +886,6 @@ impl Stories {
                         }
                         _ => plain("A visit never returned"),
                     },
-                    e.detail.clone(),
-                ),
-                Payload::Potluck { .. } => (
-                    "Hall yard potluck",
-                    9,
-                    plain(if e.kind == "served" {
-                        "The Hall yard potluck was served"
-                    } else {
-                        "The Hall yard potluck was put off"
-                    }),
                     e.detail.clone(),
                 ),
                 Payload::Festival { which }
