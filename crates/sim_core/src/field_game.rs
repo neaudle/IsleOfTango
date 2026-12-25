@@ -4,7 +4,6 @@ use super::*;
 pub const VENUE: &str = "reach-hill-path";
 pub const OFFER: &str = "field football";
 pub const SIDES: [&str; 2] = ["Gold", "Blue"];
-const INTERVAL: u64 = 3;
 const WAIT: u64 = 42;
 const BEAT: u64 = 4;
 const RESET: u64 = 3;
@@ -80,6 +79,7 @@ impl FieldGame {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct FieldGames {
     pub game: Option<FieldGame>,
+    // One gathering per day, even if the players only manage practice.
     fixture_day: Option<u64>,
     // A win encourages a return. A loss makes the next fixture less inviting.
     form: BTreeMap<Id, (u64, i32)>,
@@ -175,8 +175,7 @@ impl Sim {
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let game = self.field_game();
-        if !day.is_multiple_of(INTERVAL)
-            || minute < self.leisure_hour(i)?
+        if minute < self.leisure_hour(i)?
             || a.hunger >= 250
             || a.fatigue >= 850
             || a.ill_until > now
@@ -432,7 +431,7 @@ impl Sim {
                 self.s
                     .field_games
                     .form
-                    .insert(i, (now / 1440 + INTERVAL, appeal));
+                    .insert(i, (now / 1440 + 1, appeal));
             }
         }
         self.release_field_players(game, leaving, game.deadline);
@@ -459,5 +458,36 @@ impl Sim {
 
     fn field_event(&mut self, i: Id, kind: &str, detail: String, parents: Vec<u64>) -> u64 {
         self.log(i, OFFER, kind, None, detail, Payload::FieldGame, parents)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pickup_can_resume_the_next_clear_evening() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let room = sim.field_venue.unwrap();
+        let i = (0..sim.s.data.people.len())
+            .find(|&i| {
+                sim.leisure_hour(i).is_some_and(|hour| hour <= 1140)
+                    && sim.s.data.people[i].dislikes != "football"
+            })
+            .unwrap();
+        let a = sim.edit(i);
+        a.room = room;
+        a.hunger = 0;
+        a.fatigue = 0;
+        let evening = |day| day * 1440 + 1140;
+        let day = (1..30)
+            .find(|&d| !sim.field_closed_at(evening(d)) && !sim.field_closed_at(evening(d + 1)))
+            .unwrap();
+        sim.s.clock.now = evening(day);
+        assert!(sim.field_offer(i).is_some());
+        sim.s.field_games.fixture_day = Some(day);
+        assert!(sim.field_offer(i).is_none());
+        sim.s.clock.now = evening(day + 1);
+        assert!(sim.field_offer(i).is_some());
     }
 }

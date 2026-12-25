@@ -49,11 +49,11 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         .num_threads(workers)
         .build()?;
     let mut io = 0.;
-    // An audit reads every event, so its chunk has to fit the kernel event ring.
-    let chunk = if output.audit || output.chronicle.wanted() || output.pastime_shadow {
+    // Every reader, including the archive, must drain the event ring before it wraps.
+    let reads_events =
+        db.is_some() || output.audit || output.chronicle.wanted() || output.pastime_shadow;
+    let chunk = if reads_events {
         audit_chunk(n)
-    } else if db.is_some() {
-        720
     } else {
         1440
     };
@@ -601,6 +601,16 @@ fn cli(args: &[String]) -> Result<()> {
             .map_err(|error| format!("cannot save to {path}: {error}"))?;
     }
     Ok(())
+}
+
+#[test]
+fn full_island_history_fits_the_event_ring_without_audit() {
+    let output = Output {
+        history: Some(":memory:"),
+        quiet: true,
+        ..Default::default()
+    };
+    run(Sim::new(42, ISLAND), 720, 1, output).unwrap();
 }
 
 #[cfg(test)]
