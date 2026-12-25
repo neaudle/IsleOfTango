@@ -1983,8 +1983,11 @@ pub fn spawn_residents(
             .filter(|(design, _)| use_cast && crate::cast::on_disk(design.key))
         {
             let tones = crate::figure::model(kind);
-            let (body, pale) = crate::cast::fur(design.key, p.body_tone_source())
+            let (body, mut pale) = crate::cast::fur(design.key, p.body_tone_source())
                 .unwrap_or((tones.body_tone(p.body_tone_source()), tones.pale));
+            if crate::cast::is_human(design.key) {
+                pale = crate::cast::hair(p.body_tone_source());
+            }
             let dress = crate::cast::Dress {
                 coat: coat.clone(),
                 cloth: mat(crate::figure::CLOTH),
@@ -2001,7 +2004,7 @@ pub fn spawn_residents(
                 design,
                 scale,
                 &dress,
-                design.key == "human"
+                crate::cast::is_human(design.key)
                     && d.rooms
                         .get(p.job)
                         .is_some_and(|room| room.key == crate::workbenches::NEEDLE_COVE),

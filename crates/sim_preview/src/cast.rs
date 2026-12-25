@@ -1,5 +1,5 @@
 //! The modelled resident set: one GLB per design under
-//! `assets/models/tango/cast/`. The wolf, fox and lynx are built by
+//! `assets/models/tango/cast/`. The humans, wolf, fox and lynx are built by
 //! `assets/blender-cast.py`, which also prints their `cast_data.rs` blocks. A design is a handful of rigid parts, each
 //! with its origin at its joint, so it hangs on the same entities the block
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
@@ -69,7 +69,10 @@ impl Design {
     /// off a slim back or sinking into a deep one.
     pub(crate) fn back(&self) -> f32 {
         match self.key {
-            "human" => -0.121,
+            "human" => -0.123,
+            "human-b" => -0.112,
+            "human-c" => -0.153,
+            "human-d" => -0.13,
             "wolf" => -0.128,
             "fox" => -0.131,
             "lynx" => -0.146,
@@ -116,7 +119,7 @@ pub(crate) fn design_for(
         (Some("doglike interceptor"), _) => "jetty",
         (Some("relay crawler"), _) => "mica",
         (Some(_), _) => return None,
-        (None, FigureKind::Human) => "human",
+        (None, FigureKind::Human) => ["human", "human-b", "human-c", "human-d"][line % 4],
         // Several characters share a kind: which one runs in the family.
         (None, FigureKind::Wolf) => ["wolf", "wolf-b", "wolf-c"][line % 3],
         (None, FigureKind::Fox) => ["fox", "fox-b"][line % 2],
@@ -155,6 +158,22 @@ pub(crate) fn fur(key: &str, line: usize) -> Option<(u32, u32)> {
         _ => return None,
     };
     Some((tones[(line / 3) % tones.len()], pale))
+}
+
+/// True for the human designs, whose `Pale` slot is their hair.
+pub(crate) fn is_human(key: &str) -> bool {
+    key.starts_with("human")
+}
+
+/// The hair a human family line wears: mostly dark, some brown, red, fair
+/// and grey. Mixed apart from the design choice, so the same cut comes in
+/// several colours.
+pub(crate) fn hair(line: usize) -> u32 {
+    const HAIR: [u32; 8] = [
+        0x231f22, 0x2e2420, 0x4a3324, 0x6b4a2e, 0x8a4a2a, 0xb08a52, 0x1b1a1e, 0x9a9794,
+    ];
+    let mixed = (line as u64 ^ 0x51ed).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
+    HAIR[mixed as usize % HAIR.len()]
 }
 
 /// Follow is a close observation mode even when the user zooms out.

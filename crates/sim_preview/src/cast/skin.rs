@@ -72,6 +72,9 @@ pub(crate) fn applies(design: &str) -> bool {
     matches!(
         design,
         "human"
+            | "human-b"
+            | "human-c"
+            | "human-d"
             | "wolf"
             | "wolf-b"
             | "wolf-c"

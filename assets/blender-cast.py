@@ -196,7 +196,8 @@ class Piece:
 def figure(key, d):
     hip, hx, sy, sx, ny, r = d["hip"], d["hip_x"], d["shoulder"], d["shoulder_x"], d["neck"], d["skull"]
     bulk, fur, hair = d.get("bulk", 1.0), "slot:body", "hex:%06x" % d["hair"]
-    c = (0.0, ny + 0.9 * r, 0.035)
+    human = d.get("human", False)
+    c = (0.0, ny + (1.08 if human else 0.9) * r, 0.035)
     at = lambda x, y, z: (c[0] + x * r, c[1] + y * r, c[2] + z * r)
     pieces = {}
 
@@ -209,9 +210,19 @@ def figure(key, d):
              (at(0, -0.36, 0.72 + mz), (0.2 * r * mw, 0.17 * r, 0.16 * r))),
         hull(((0, ny - 0.1, 0.0), 0.062), (at(0, -0.5, -0.1), 0.075)),
     ]
+    if human:
+        # No snout: soft cheeks running down to a small chin, round ears.
+        jaw = d.get("jaw", 1.0)
+        lumps = [
+            hull((c, (r, 0.9 * r, 0.96 * r))),
+            hull((at(0, -0.3, 0.2), (0.8 * r * jaw, 0.5 * r, 0.66 * r)), (at(0, -0.78, 0.42), (0.3 * r * jaw, 0.2 * r, 0.3 * r))),
+            hull(((0, ny - 0.1, 0.0), 0.05), (at(0, -0.5, -0.1), 0.058)),
+        ]
+        for s in (-1, 1):
+            lumps.append(hull((at(s * 0.95, -0.12, -0.02), (0.14 * r, 0.24 * r, 0.17 * r))))
     ruff = d.get("ruff", 1.0)
     flaps = []
-    for s in (-1, 1):
+    for s in () if human else (-1, 1):
         for tx, ty, tz in ((1.42, -0.62, 0.12), (1.3, -0.92, 0.2), (1.5, -0.3, -0.05)):
             lumps.append(hull((at(s * 0.72, -0.38, 0.2), 0.3 * r),
                               (at(s * (0.72 + (tx - 0.72) * ruff), ty, tz), 0.02)))
@@ -233,6 +244,8 @@ def figure(key, d):
             head.put(hull((tip, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
 
     def face(p):
+        if human:
+            return None
         x, y, z = (p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r
         if z > 0.5 and y < -0.3 - 0.1 * abs(x):
             return "slot:pale"
@@ -245,28 +258,44 @@ def figure(key, d):
     head.put(melt(lumps, 0.011, 1900), fur, face)
     if flaps:
         head.put(melt(flaps, 0.011, 420), "hex:%06x" % d["ear_in"])
-    head.put(hull((at(0, -0.26, 0.86 + mz), (0.085 * r * 1.7, 0.07 * r * 1.5, 0.06 * r * 1.6))), "slot:ink")
+    if human:
+        head.put(hull((at(0, -0.22, 0.9), 0.06 * r), (at(0, -0.36, 0.99), (0.085 * r, 0.07 * r, 0.07 * r))), fur)
+        head.put(shell(to_b(at(0, -0.62, 0.86)), Vector((0, -1, 0.25)).normalized(), (0.17 * r, 0.02, 0.035 * r)),
+                 "hex:%06x" % d.get("lips", 0x7a3f3a))
+    else:
+        head.put(hull((at(0, -0.26, 0.86 + mz), (0.085 * r * 1.7, 0.07 * r * 1.5, 0.06 * r * 1.6))), "slot:ink")
     # Eyes lie on the skull, turned with its surface, under a heavy lid.
     for s in (-1, 1):
         ex, ey = s * d.get("eye_x", 0.44) * r, d.get("eye_y", 0.02) * r
         ez = 0.96 * r * math.sqrt(max(0.0, 1 - (ex / r) ** 2 - (ey / (0.9 * r)) ** 2))
         n = to_b((ex / r ** 2, ey / (0.9 * r) ** 2, ez / (0.96 * r) ** 2)).normalized()
         n = (n + Vector((0, -0.9, 0))).normalized()
-        e = to_b(add(c, (ex, ey, ez))) - n * 0.012
+        k = 0.55 if human else 1.0
+        e = to_b(add(c, (ex, ey, ez))) - n * 0.012 * k
         w, h = d.get("eye", 0.34) * r, d.get("eye", 0.34) * r * 1.1
-        head.put(shell(e, n, (w, 0.03, h)), "hex:fff7e4")
-        look = Vector((-s * 0.012, 0, -0.006))
-        head.put(shell(e + look, n, (w * 0.7, 0.036, h * 0.74)), "hex:%06x" % d["iris"])
-        head.put(shell(e + look, n, (w * 0.36, 0.041, h * 0.46)), "slot:ink")
-        head.put(shell(e + look + Vector((s * 0.014, 0, 0.022)), n, (w * 0.17, 0.045, w * 0.17)), "hex:fff7e4")
+        head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
+        look = Vector((-s * 0.012, 0, -0.006)) * k
+        head.put(shell(e + look, n, (w * 0.7, 0.036 * k, h * 0.74)), "hex:%06x" % d["iris"])
+        head.put(shell(e + look, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
+        head.put(shell(e + look + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
         lid = d.get("lid", 0.45)
-        head.put(shell(e, n, (w * 1.1, 0.05, h * 1.1), cut=lid), fur)
-        head.put(shell(e, n, (w * 1.14, 0.048, h * 1.12), cut=lid - 0.045), "slot:ink")
+        head.put(shell(e, n, (w * 1.1, 0.05 * k, h * 1.1), cut=lid), fur)
+        head.put(shell(e, n, (w * 1.14, 0.048 * k, h * 1.12), cut=lid - 0.045), "slot:ink")
     # Hair: a mop on the crown and locks swept across the brow.
     mop = d.get("mop", 1.0)
     locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * mop, 0.8 * r)))]
+    if human:
+        # Hair lies over the crown, the sides and the back of the skull.
+        hair = "slot:pale"
+        cy, ry = d.get("cap", (0.2, 0.9))
+        locks.append(hull((at(0, cy, -0.22), (1.1 * r, ry * r, 0.97 * r))))
+        if "bun" in d:
+            bx, by, bz, br = d["bun"]
+            locks.append(hull((at(bx, by, bz), br * r)))
+        for px, py, pz, pr in d.get("puffs", ()):
+            locks.append(hull((at(px, py, pz), pr * r)))
     for x0, x1, y1, z1 in d["locks"]:
-        locks.append(hull((at(x0, 0.78, 0.4), 0.22 * r), (at((x0 + x1) / 2, 0.62, 0.8), 0.13 * r),
+        locks.append(hull((at(x0, 0.78, 0.4), 0.22 * r), (at((x0 + x1) / 2, 0.62, 0.8 + 0.1 * human), 0.13 * r),
                           (at(x1, y1, z1), 0.012)))
     for x1, y1, z1 in d.get("mane", ()):
         for s in (-1, 1):
@@ -282,16 +311,18 @@ def figure(key, d):
         (hip + 0.07, 0, -0.005, hw * 0.96, w(0.12)), (hip + 0.11, 0, 0, hw * 0.8, w(0.1)),
     ]), "slot:cloth")
     t = sy - hip
+    nk = 0.78 if human else 1.0
     body.put(loft([
         (hip + 0.03, 0, 0, hw * 0.9, w(0.11)), (hip + 0.035, 0, 0, hw * 1.06, w(0.14)),
         (hip + 0.1, 0, 0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0, 0.0, w(0.15), w(0.112)),
         (hip + 0.75 * t, 0, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0, 0.005, sx * 0.97, w(0.118)),
-        (sy + 0.05, 0, 0, sx * 0.72, w(0.1)), (ny - 0.045, 0, 0, 0.12, 0.105), (ny - 0.005, 0, 0.005, 0.128, 0.118),
-        (ny + 0.02, 0, 0.005, 0.11, 0.1), (ny + 0.02, 0, 0.005, 0.07, 0.066), (ny - 0.03, 0, 0, 0.06, 0.06),
+        (sy + 0.05, 0, 0, sx * 0.72, w(0.1)), (ny - 0.045, 0, 0, 0.12 * nk, 0.105 * nk), (ny - 0.005, 0, 0.005, 0.128 * nk, 0.118 * nk),
+        (ny + 0.02, 0, 0.005, 0.11 * nk, 0.1 * nk), (ny + 0.02, 0, 0.005, 0.07 * nk, 0.066 * nk), (ny - 0.03, 0, 0, 0.06 * nk, 0.06 * nk),
     ]), "slot:coat")
-    body.put(hull(((0, ny - 0.07, 0), 0.066), ((0, ny + 0.03, 0.01), 0.066)), fur)
-    body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
-                   for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
+    body.put(hull(((0, ny - 0.07, 0), 0.066 * nk), ((0, ny + 0.05, 0.01), 0.066 * nk)), fur)
+    if not human:
+        body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
+                       for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
 
     # Arms hang straight from the shoulder; the paw holds at `hand`.
     arm_len = d["arm"]
@@ -344,7 +375,11 @@ def figure(key, d):
         f = d.get("foot", 1.0)
         foot = [hull(((hx, hem + 0.03, 0.0), 0.052), ((hx, 0.06, -0.01), 0.056)),
                 hull(((hx, 0.055, -0.025), 0.055), ((hx + 0.004, 0.047 * f, 0.1 * f), (0.078 * f, 0.047 * f, 0.075 * f)))]
-        for dx in (-0.048, 0.0, 0.048):
+        if human:
+            # A boot instead of a paw.
+            foot = [hull(((hx, hem + 0.03, 0.0), 0.05), ((hx, 0.065, -0.012), 0.055)),
+                    hull(((hx, 0.05, -0.03), 0.05), ((hx + 0.003, 0.042, 0.1 * f), (0.056, 0.042, 0.07)))]
+        for dx in () if human else (-0.048, 0.0, 0.048):
             foot.append(hull(((hx + dx, 0.04, 0.11 * f), 0.036), ((hx + dx * 1.15, 0.033, (0.185 - abs(dx) * 0.35) * f), 0.033)))
         if shorts:
             foot.append(hull(((hx, hem + 0.04, -0.002), th * 0.74), ((hx, hip * 0.3, -0.012), th * 0.62),
@@ -353,10 +388,11 @@ def figure(key, d):
         if s < 0:
             cloth, foot = mirrored(cloth), mirrored(foot)
         leg.put(cloth, "slot:cloth")
-        leg.put(foot, d.get("paw", "slot:pale"), (lambda p: fur if p[1] > 0.17 else None) if shorts else None)
+        leg.put(foot, "hex:%06x" % d["shoe"] if human else d.get("paw", "slot:pale"),
+                (lambda p: fur if p[1] > 0.17 else None) if shorts else None)
 
     # The rigid tail: only seen where the preview has no flexible one.
-    (a1, b1, c1), rad = d["tail"], d["tail_r"]
+    (a1, b1, c1), rad = d.get("tail", ([0.1, 0], [0.2, 0], [0.3, 0])), d.get("tail_r", (0.05, 0.05, 0.05))
     tp = (0.0, hip - 0.0, -0.11 * bulk)
     tail = pieces["tail"] = Piece("tail", tp)
     links, n = [], 9
@@ -370,6 +406,8 @@ def figure(key, d):
     reach = d.get("tail_tip", 0.3)
     tail.put(melt(links, 0.014, 420), fur,
              lambda p: d.get("tail_end", "slot:pale") if (Vector(p) - Vector(end)).length < reach else None)
+    if human:
+        del pieces["tail"]
 
     objects = {name: piece.build(key, d["tints"]) for name, piece in pieces.items()}
     bpy.context.view_layer.update()
@@ -460,6 +498,44 @@ DESIGNS = {
         tail=([0.3, 0.1], [0.8, 0.3], [0.9, 0.9]), tail_r=(0.08, 0.2, 0.26), tail_tip=0.3,
         tints=dict(TINTS, body=0xd8c7a8, pale=0xf5eee0, coat=0x4f7a5c),
     ),
+    # Humans are the smallest islanders: no fur, snout or tail; hair is the
+    # `pale` slot, so each family has its own hair colour, and hands are skin.
+    # A neat short cut with a fringe swept to one side.
+    "human": dict(
+        human=True, hip=0.84, hip_x=0.088, thigh=0.098, shoulder=1.27, shoulder_x=0.185, neck=1.385, skull=0.158,
+        arm=0.54, muzzle=0, ear=0, iris=0x6b4a2e, hair=0, lid=0.6, eye=0.24, eye_x=0.43, eye_y=-0.08, bulk=0.9,
+        paw="slot:body", shoe=0x4a3a30, cap=(0.3, 0.8), mop=0.9,
+        locks=[(-0.45, -0.8, 0.2, 0.78), (-0.1, -0.45, 0.3, 0.98), (0.3, -0.05, 0.42, 1.0), (0.55, 0.8, 0.3, 0.8)],
+        tints=dict(TINTS, body=0xae7351, pale=0x2a2226, coat=0x3f7f86),
+    ),
+    # Tall and slender, long hair down the back, parted in the middle.
+    "human-b": dict(
+        human=True, hip=0.9, hip_x=0.082, thigh=0.09, shoulder=1.33, shoulder_x=0.17, neck=1.445, skull=0.152,
+        arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, lid=0.64, eye=0.25, eye_x=0.42, eye_y=-0.08, bulk=0.82,
+        jaw=0.92, paw="slot:body", shoe=0x2f3138, cap=(0.1, 1.0), mop=0.85, lips=0x9a4a48,
+        locks=[(-0.25, -0.75, -0.1, 0.9), (0.25, 0.75, -0.1, 0.9)],
+        mane=[(0.85, -1.3, -0.35), (0.5, -1.9, -0.6), (0.15, -2.1, -0.7)],
+        tints=dict(TINTS, body=0xe2b18b, pale=0x7a3b22, coat=0x8a5f93),
+    ),
+    # Short and sturdy: a round face, hair tied up in a knot, sleeves rolled.
+    "human-c": dict(
+        human=True, hip=0.76, hip_x=0.1, thigh=0.112, shoulder=1.17, shoulder_x=0.205, neck=1.285, skull=0.165,
+        arm=0.5, muzzle=0, ear=0, iris=0x8a5a30, hair=0, lid=0.66, eye=0.24, eye_x=0.45, eye_y=-0.06, bulk=1.12,
+        jaw=1.1, paw="slot:body", shoe=0x5a4630, cap=(0.25, 0.85), mop=0.8, sleeve=0.36, bun=(0, 1.0, -0.5, 0.42),
+        locks=[(-0.4, -0.85, 0.05, 0.85), (0.0, 0.0, 0.52, 0.98), (0.4, 0.85, 0.05, 0.85)],
+        tints=dict(TINTS, body=0x704538, pale=0x1d1a1c, coat=0xd9a441),
+    ),
+    # A big cloud of curls, shorts and boots.
+    "human-d": dict(
+        human=True, hip=0.86, hip_x=0.09, thigh=0.102, shoulder=1.29, shoulder_x=0.19, neck=1.405, skull=0.16,
+        arm=0.55, muzzle=0, ear=0, iris=0x5a8fb0, hair=0, lid=0.72, eye=0.26, eye_x=0.44, eye_y=-0.08, bulk=0.95,
+        paw="slot:body", shoe=0x6a3a2c, cap=(0.4, 0.95), mop=1.3, hem=0.44,
+        puffs=[(-0.85, 0.55, -0.1, 0.52), (0.85, 0.55, -0.1, 0.52), (-0.5, 1.0, -0.1, 0.5), (0.5, 1.0, -0.1, 0.5),
+               (0, 1.15, -0.3, 0.5), (-0.6, 0.5, -0.8, 0.55), (0.6, 0.5, -0.8, 0.55), (0, 0.9, -0.85, 0.55),
+               (-0.95, 0.0, -0.4, 0.45), (0.95, 0.0, -0.4, 0.45), (0, 0.1, -1.0, 0.5)],
+        locks=[(-0.6, -0.9, 0.25, 0.8), (-0.2, -0.3, 0.45, 0.98), (0.2, 0.3, 0.45, 0.98), (0.6, 0.9, 0.25, 0.8)],
+        tints=dict(TINTS, body=0xae7351, pale=0x5a3a22, coat=0xb0453a),
+    ),
 }
 ONLY = os.environ.get("CAST_ONLY")
 if ONLY:
@@ -495,6 +571,8 @@ def main():
         print(f"        // back {facts['back']:.3f}")
         print(f"        top: {facts['top']:.3f},\n        hand: [{facts['hand'][0]:.3f}, {facts['hand'][1]:.3f}, {facts['hand'][2]:.3f}],\n        parts: &[")
         for part in ("body", "head", "tail", "leg_n", "leg_p", "arm_n", "arm_p"):
+            if part not in pieces:
+                continue
             index = [m[0] for m in meshes].index(f"{key}-{part}")
             paints = ", ".join(f"Slot(S::{PAINT[n[5:]]})" if n.startswith("slot:") else f"Hex(0x{n[4:]})"
                                for n in meshes[index][1])
