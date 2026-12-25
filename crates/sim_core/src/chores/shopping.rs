@@ -260,7 +260,7 @@ impl Sim {
             return "found the shop shut".into();
         };
         if self.retail_open(here) == Some(false) {
-            return format!("found {} shut", self.s.data.rooms[here].name);
+            return format!("found {} shut", self.s.data.rooms[here].spoken());
         }
         let mut list = self.shopping_list(i);
         if self.s.data.rooms[here].key == "bay-market"
@@ -334,7 +334,7 @@ impl Sim {
                             self.s.data.people[i].name,
                             self.s.data.people[seller].name,
                             self.s.data.items[k].name,
-                            self.s.data.rooms[here].name,
+                            self.s.data.rooms[here].spoken(),
                         );
                         *bought.last_mut().unwrap() = format!(
                             "{} from {} for {price}",
@@ -416,7 +416,7 @@ impl Sim {
                     };
                     let note = format!(
                         "{} bought a {name} that fits for {price} at {}{because}.",
-                        self.s.data.people[i].name, self.s.data.rooms[here].name
+                        self.s.data.people[i].name, self.s.data.rooms[here].spoken()
                     );
                     let event = self.log_object(
                         i,
@@ -510,7 +510,7 @@ impl Sim {
             }
         }
         let _ = chore;
-        let shop = &self.s.data.rooms[here].name;
+        let shop = &self.s.data.rooms[here].spoken();
         if bought.is_empty() {
             format!(
                 "went to {shop} and came away empty-handed ({})",

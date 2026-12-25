@@ -421,9 +421,10 @@ impl Sim {
         let (celebrant, invitation) = (p.celebrant, p.invitation.unwrap());
         let names = &self.s.data.people;
         let table = &self.s.data.rooms[venue].name;
+        let at = self.s.data.rooms[venue].spoken();
         let detail = if i == celebrant {
             format!(
-                "{} arrived at the {table} for their birthday supper.",
+                "{} arrived at {at} for their birthday supper.",
                 names[i].name
             )
         } else if i == organizer {
@@ -433,7 +434,7 @@ impl Sim {
             )
         } else {
             format!(
-                "{} arrived at the {table} for {}'s birthday supper.",
+                "{} arrived at {at} for {}'s birthday supper.",
                 names[i].name, names[celebrant].name
             )
         };
@@ -464,8 +465,8 @@ impl Sim {
         if self.on_shift(i) {
             let job = data.people[i].job;
             return Some(format!(
-                "was still on shift at the {}",
-                data.rooms[job].name
+                "was still on shift at {}",
+                data.rooms[job].spoken()
             ));
         }
         if self.kept_by_work(i) {

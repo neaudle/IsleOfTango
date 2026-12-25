@@ -305,7 +305,7 @@ impl Sim {
                 let hunger_before = self.get(i).hunger;
                 if let Some((item, pot)) = self.ladle(i, k) {
                     let food = &self.s.data.items[item];
-                    let note = format!("Ate {} at {}", food.name, self.s.data.rooms[old].name);
+                    let note = format!("Ate {} at {}", food.name, self.s.data.rooms[old].spoken());
                     let ate = self.log(
                         i,
                         "items",
@@ -345,7 +345,7 @@ impl Sim {
                         && self.personal_item_count(i) < capacity.max(usize::from(before_work))
                     {
                         let note =
-                            format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
+                            format!("Packed {} at {}", food.name, self.s.data.rooms[old].spoken());
                         self.take_serving(k);
                         if pot.is_some() {
                             self.pack_from_pot(i);
@@ -544,7 +544,7 @@ impl Sim {
                     "leisure",
                     "leisure",
                     None,
-                    format!("{name} at the {}", self.s.data.rooms[to].name),
+                    format!("{name} at {}", self.s.data.rooms[to].spoken()),
                     Payload::Activity {
                         act,
                         object: None,
@@ -576,7 +576,7 @@ impl Sim {
                     format!(
                         "parked {custody} {} at {}",
                         ride.kind.name(),
-                        self.s.data.rooms[to].name
+                        self.s.data.rooms[to].spoken()
                     )
                 },
             ),
@@ -900,8 +900,8 @@ impl Sim {
                             format!(
                                 "{} stayed at {} because it was too rough to sail to {}.",
                                 self.s.data.people[i].name,
-                                self.s.data.rooms[here].name,
-                                self.s.data.rooms[next].name,
+                                self.s.data.rooms[here].spoken(),
+                                self.s.data.rooms[next].spoken(),
                             ),
                             Payload::Failure,
                             vec![],
@@ -1028,8 +1028,8 @@ impl Sim {
                     None,
                     format!(
                         "put out from {} to {} in {} ({d} min)",
-                        self.s.data.rooms[here].name,
-                        self.s.data.rooms[next].name,
+                        self.s.data.rooms[here].spoken(),
+                        self.s.data.rooms[next].spoken(),
                         self.things.name(b)
                     ),
                     Payload::Voyage {
