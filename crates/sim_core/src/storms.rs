@@ -137,32 +137,6 @@ pub fn spell_ahead(seed: u64, now: Minute, ahead: Minute) -> Option<Spell> {
         .find(|s| s.starts > now && s.starts <= now + ahead)
 }
 
-/// Late summer into autumn, when the tail of a typhoon can still reach this
-/// far north as a severe gale (1 August to 31 October).
-const REMNANT_SEASON: std::ops::Range<u64> = 213..305;
-
-/// Whether this spell is the rare storm remnant that can take a roof off: a
-/// force-3 gale in the remnant season, and only some of those. About one a
-/// year on average; some years have none. A pure function of the seed, like
-/// the spell itself.
-pub fn remnant(seed: u64, spell: Spell) -> bool {
-    let day = spell.starts / 1440;
-    spell.kind == SpellKind::Gale
-        && spell.severity == 3
-        && REMNANT_SEASON.contains(&(day % 365))
-        && draw(seed, 8920, day / WINDOW) % 100 < 30
-}
-
-/// The storm remnant whose span, padded by a day either side, holds `now`.
-pub fn remnant_near(seed: u64, now: Minute) -> Option<Spell> {
-    let w = now / 1440 / WINDOW;
-    [w.checked_sub(1), Some(w), Some(w + 1)]
-        .into_iter()
-        .flatten()
-        .filter_map(|w| spell_in(seed, w))
-        .find(|s| remnant(seed, *s) && s.starts <= now + 1440 && now < s.ends.saturating_add(1440))
-}
-
 pub(super) fn storm_hits_street(seed: u64, spell: Spell, street: usize) -> bool {
     draw(seed, 8906 + street, spell.starts / 1440) % 100 < 25 + 20 * spell.severity as u64
 }
@@ -230,15 +204,10 @@ impl Sim {
             "forecast",
             None,
             format!(
-                "{} brings word of a {} due tomorrow (force {}){}",
+                "{} brings word of a {} due tomorrow (force {})",
                 self.s.data.people[herald].name,
                 sp.name(),
                 sp.severity,
-                if remnant(seed, sp) {
-                    ": the tail of a typhoon, and the exposed houses may lose roofing"
-                } else {
-                    ""
-                }
             ),
             what.clone(),
             vec![],

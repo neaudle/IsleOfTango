@@ -230,73 +230,6 @@ pub struct Upkeep {
     /// to the room can tell about the last person to care for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<(Id, Minute)>,
-    /// The front-room roof of an exposed house, stripped by the rare
-    /// late-summer storm remnant (`storm_damage.rs`). Broken until a
-    /// trades crew re-roofs it.
-    #[serde(default)]
-    pub storm: Fixture,
-    /// Set when the storm also snapped the rafters under the stripped roof:
-    /// the house needs a staged rebuild, not a one-visit re-roof
-    /// (`storm_rebuild.rs`). Cleared when the boards go back on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rebuild: Option<Rebuild>,
-    /// Times a storm-wrecked frame here has been rebuilt, kept for the
-    /// house's history after it reopens.
-    #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub rebuilds: u16,
-}
-
-/// One part of a house that weather can break until a crew mends it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Fixture {
-    pub wear: u16,
-    /// When it gave out; None while it works.
-    pub failed: Option<u64>,
-    /// The event in which a resident named the fault.
-    pub report: Option<u64>,
-    /// When someone last mended it.
-    pub tended: Option<u64>,
-    /// Times care caught it before it gave out, and times it gave out.
-    pub saves: u16,
-    pub failures: u16,
-}
-
-impl Fixture {
-    pub fn broken(self) -> bool {
-        self.failed.is_some()
-    }
-}
-
-/// The stages of rebuilding a storm-wrecked roof frame, in order. A house
-/// whose rafters held skips straight to the re-roof.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RoofWork {
-    /// A crew has yet to look: the snapped rafters still hang in the gap.
-    #[default]
-    Shore,
-    /// Propped and cleared; new rafters need driftwood from the store.
-    Fetch,
-    /// A builder has the driftwood and brings it to raise the new frame.
-    Frame,
-    /// New rafters are up; the boards and twine go back on (`reroof`).
-    Board,
-}
-
-/// A storm-wrecked roof frame being rebuilt stage by stage. Everything the
-/// crew has moved is saved here, so a reload neither repeats a stage nor
-/// takes the driftwood from the store twice.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rebuild {
-    pub stage: RoofWork,
-    /// Driftwood taken from the store for the new rafters, held by
-    /// `carrier` until the frame stage builds it in.
-    #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub timber_kg: u16,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub carrier: Option<Id>,
-    /// The event in which the crew found the store short of driftwood.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waiting: Option<u64>,
 }
 
 
@@ -870,13 +803,6 @@ impl CounterWait {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StormLodging {
-    pub room: Id,
-    pub slot: Id,
-    pub host: Option<Id>,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     /// Personal freshness in thousandths. Clothing has its own condition.
@@ -892,8 +818,6 @@ pub struct Agent {
     /// Intake event for the fish and salt already withdrawn for this shift.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) smokehouse_intake: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub storm_lodging: Option<StormLodging>,
     /// An outing with a rod in progress (`angling.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angling: Option<crate::angling::Angling>,
@@ -1398,10 +1322,6 @@ pub struct State {
     /// kept past the rolling event log so the story can still be told.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visit_pins: BTreeMap<u64, Event>,
-    /// The peak minute of the last storm remnant that has struck the houses,
-    /// so a reload or a minute-by-minute run strikes each storm once.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) storm_struck: Option<Minute>,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.
@@ -1420,9 +1340,6 @@ pub struct State {
 }
 
 fn is_zero_u64(x: &u64) -> bool {
-    *x == 0
-}
-fn is_zero_u16(x: &u16) -> bool {
     *x == 0
 }
 fn is_zero(x: &i32) -> bool {

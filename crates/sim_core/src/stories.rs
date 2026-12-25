@@ -370,6 +370,21 @@ impl Stories {
                 }
                 e.id
             }
+            // News told over a welcome belongs to that visit.
+            Payload::Tell { .. } => {
+                let Some(visit) = e
+                    .parents
+                    .get(1)
+                    .filter(|id| {
+                        self.threads.get(id).is_some_and(|chain| {
+                            matches!(chain[0].payload, Payload::Visit { .. })
+                        })
+                    })
+                else {
+                    return;
+                };
+                *visit
+            }
             // Two people sent back from the same quay by the same wind.
             Payload::Stranded { .. } => e.id,
             Payload::Learned { specialty } => {
@@ -407,6 +422,13 @@ impl Stories {
                 self.scenes.insert(chain[0].id, chain);
                 return;
             }
+            // The guest's walk back to the host's door ends the supper's story.
+            ("welcome", "checked in" | "nobody in") => {
+                if let Some(chain) = e.parents.first().and_then(|s| self.scenes.get_mut(s)) {
+                    chain.push(e.clone());
+                }
+                return;
+            }
             ("meetup", "stood up") => (Scene::Waiting, true, true),
             ("meetup", "said sorry" | "met") => (Scene::Waiting, false, true),
             ("romance", "invited") => (Scene::Courting, true, false),
@@ -415,7 +437,7 @@ impl Stories {
             }
             ("fishing", "landed a big one")
             | ("kitchen", "praised the pot" | "gave up a bowl" | "offered a bowl")
-            | ("dice cups", "caught bluffing")
+            | ("dice cups", "caught bluffing" | "called wrong")
             | ("welcome", "supper") => {
                 self.scenes.insert(e.id, vec![e.clone()]);
                 return;
@@ -575,13 +597,28 @@ impl Stories {
                 let n = chain.len() as u64;
                 ("From the kitchen", n + 1, n, headline, tell(2))
             }
-            ("dice cups", _) => (
-                "At the dice cups",
-                1,
-                1,
-                format!("{a} caught {b} bluffing at the dice cups"),
-                tell(3),
-            ),
+            ("dice cups", kind) => {
+                // A bid of more than a single die is the bolder tale.
+                let bold = first.said.first().is_some_and(|l| !l.text.starts_with("One "));
+                let rank = 1 + u64::from(bold);
+                if kind == "called wrong" {
+                    (
+                        "At the dice cups",
+                        rank,
+                        2,
+                        format!("{a} called {b} a liar at the dice cups, and was wrong"),
+                        tell(4),
+                    )
+                } else {
+                    (
+                        "At the dice cups",
+                        rank,
+                        1,
+                        format!("{a} caught {b} bluffing at the dice cups"),
+                        tell(3),
+                    )
+                }
+            }
             ("fishing", _) => {
                 let maiden = first.detail.contains("first fish");
                 (
@@ -597,13 +634,47 @@ impl Stories {
                     tell(2),
                 )
             }
-            ("welcome", _) => (
-                "Asked round for supper",
-                1,
-                1,
-                format!("{a} had {b} round for supper"),
-                tell(0),
-            ),
+            ("welcome", _) => {
+                // The host is asked because the guest eats alone.
+                let guest = first.peer?;
+                let alone = d
+                    .people
+                    .iter()
+                    .filter(|p| p.home == d.people[guest].home)
+                    .count()
+                    == 1;
+                let mut story = String::new();
+                if alone {
+                    write!(story, "{b} lives alone and mostly eats alone. ").unwrap();
+                }
+                story.push_str(&first.detail);
+                let back = chain.iter().rfind(|e| e.kind == "checked in");
+                let tries = chain.iter().filter(|e| e.kind == "nobody in").count();
+                let (ending, headline) = match (back, tries) {
+                    (Some(e), _) => {
+                        write!(story, " {}", after(first, e)).unwrap();
+                        if tries > 0 {
+                            write!(story, "{b} called once and found nobody in, and came again: ").unwrap();
+                        }
+                        // The record's own sentence, without its day number.
+                        let came = e.detail.split(", who shared").next().unwrap_or(&e.detail);
+                        write!(story, "{came}. {a} was the happier for it.").unwrap();
+                        (3, format!("{b} came back to look in on {a} after the supper"))
+                    }
+                    (None, 0) => (1, format!("{a} had {b} round for supper")),
+                    (None, _) => {
+                        let e = chain.last()?;
+                        write!(
+                            story,
+                            " {}{b} walked over to return the kindness, and nobody was in.",
+                            after(first, e)
+                        )
+                        .unwrap();
+                        (2, format!("{b} came back to thank {a} for supper and found nobody in"))
+                    }
+                };
+                ("Asked round for supper", ending, ending, headline, story)
+            }
             _ => return None,
         })
     }
@@ -800,22 +871,52 @@ impl Stories {
     fn storm_story<'a>(&self, sim: &Sim, g: &'a Gust) -> Option<(&'a Event, String)> {
         let d = &sim.state().data;
         let name = |i: Id| d.people[i].name.as_str();
-        let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
         let what = g.spell.name();
         let gale = g.spell.kind == crate::storms::SpellKind::Gale;
+        // A head count in words, as a neighbour would say it.
+        let some = |n: usize| match n {
+            1 => "one",
+            2 => "two",
+            3..=5 => "a few",
+            6..=11 => "several",
+            12..=23 => "a dozen or more",
+            _ => "dozens",
+        };
+        let hour = |t: Minute| match t / 60 % 24 {
+            0..=4 => "in the small hours",
+            5..=7 => "at first light",
+            8..=11 => "in the morning",
+            12..=16 => "in the afternoon",
+            17..=20 => "in the evening",
+            _ => "late at night",
+        };
+        let pairs = |list: &[(Id, Id)], verb: &str, tail: &str| {
+            let mut out = String::new();
+            for (k, i) in g.named(list.len()).enumerate() {
+                let (x, y) = list[i];
+                if k == 0 {
+                    write!(out, " {} {verb} {}{tail}", name(x), name(y)).unwrap();
+                } else {
+                    write!(out, ", and {} {verb} {}", name(x), name(y)).unwrap();
+                }
+            }
+            if !out.is_empty() {
+                out.push('.');
+            }
+            out
+        };
         let mut s = String::new();
         let mut last = None;
         if let Some(f) = &g.forecast {
             write!(
                 s,
-                "On day {}, {} brought word of a {what} due the next day, and {} made ready.",
-                f.time / 1440 + 1,
+                "{} brought word of a {what} a day ahead, and {} made ready.",
                 name(f.actor),
                 // A whole island shuttering its windows is not a head count.
-                if g.ready > 12 {
-                    "the island".to_string()
-                } else {
-                    count(g.ready, "resident", "residents")
+                match g.ready {
+                    0 => "nobody much".to_string(),
+                    1..=12 => format!("{} households", some(g.ready)),
+                    _ => "the island".to_string(),
                 }
             )
             .unwrap();
@@ -827,66 +928,56 @@ impl Stories {
             }
             write!(
                 s,
-                "On day {} at {} the {what} {} the island",
-                g.spell.starts / 1440 + 1,
-                clock(g.spell.starts),
+                "It {} the island {}",
                 if gale { "broke over" } else { "settled on" },
+                hour(g.spell.starts),
             )
             .unwrap();
             if g.sick > 0 {
                 write!(
                     s,
-                    ", and {} {} laid low by it",
-                    count(g.sick, "resident", "residents"),
-                    if g.sick == 1 { "was" } else { "were" }
+                    " and sent {} to bed {}",
+                    some(g.sick),
+                    if gale { "soaked and shivering" } else { "chilled through" }
                 )
                 .unwrap();
             }
             s.push('.');
-            for i in g.named(g.shelter.len()) {
-                let (host, guest) = g.shelter[i];
-                write!(s, " {} took {} in.", name(host), name(guest)).unwrap();
-            }
+            s.push_str(&pairs(&g.shelter, "took", " in"));
             if g.shelter.len() > 2 {
-                let more = g.shelter.len() - 2;
-                if more == 1 {
-                    s.push_str(" One more found room under a neighbour's roof.");
-                } else {
-                    let many = match more {
-                        2..=5 => "A few",
-                        6..=11 => "Several",
-                        12..=23 => "A dozen or",
-                        _ => "Dozens",
-                    };
-                    write!(s, " {many} more found room under a neighbour's roof.").unwrap();
-                }
+                let more = some(g.shelter.len() - 2);
+                let mut more = more.to_string();
+                more[..1].make_ascii_uppercase();
+                write!(s, " {more} more found room under a neighbour's roof.").unwrap();
             }
             last = Some(b);
             match &g.passed {
                 Some(p) => {
+                    let hours = g.spell.ends.saturating_sub(g.spell.starts) / 60;
+                    let long = match hours {
+                        0..=8 => "a few hours".to_string(),
+                        9..=15 => "half a day".to_string(),
+                        16..=30 => "a day and a night".to_string(),
+                        _ => format!("{} days", ["two", "three", "four", "five", "six"]
+                            [((hours + 12) / 24).clamp(2, 6) as usize - 2]),
+                    };
                     write!(
                         s,
-                        " By day {} it had passed, having {} until {} on day {}.",
-                        p.time / 1440 + 1,
-                        if gale { "blown" } else { "held" },
-                        clock(g.spell.ends),
-                        g.spell.ends / 1440 + 1
+                        " It {} for {long} before it passed.",
+                        if gale { "blew" } else { "held" },
                     )
                     .unwrap();
-                    for i in g.named(g.aid.len()) {
-                        let (helper, helped) = g.aid[i];
-                        write!(
-                            s,
-                            " {} helped {} {} after it.",
-                            name(helper),
-                            name(helped),
-                            if gale { "clear up" } else { "set things right" }
-                        )
-                        .unwrap();
+                    let after = pairs(
+                        &g.aid,
+                        "helped",
+                        if gale { " clear up" } else { " set things right" },
+                    );
+                    if !after.is_empty() {
+                        write!(s, " Afterwards{after}").unwrap();
                     }
                     last = Some(p);
                 }
-                None => s.push_str(" It had not yet passed."),
+                None => s.push_str(" It has not passed yet."),
             }
         }
         let last = last?;
@@ -928,7 +1019,10 @@ impl Stories {
             let day_number = day + 1;
             let who = name(e.actor);
             let at = place(e);
-            let subject = if matches!(first.payload, Payload::BirthdayParty { .. }) {
+            let subject = if matches!(
+                first.payload,
+                Payload::BirthdayParty { .. } | Payload::Visit { .. }
+            ) {
                 first
             } else {
                 e
@@ -1002,10 +1096,20 @@ impl Stories {
                     let mut story = String::new();
                     if let Some(row) = argument {
                         if let [open, reply, ..] = row.said.as_slice() {
+                            // The chore they were called away from is an
+                            // aside (`dialogue.rs`), not part of the row.
+                            let answer = match reply.text.rfind(" I was ") {
+                                Some(at) if reply.text.ends_with("it'll keep.")
+                                    || reply.text[at..].starts_with(" I was only ") =>
+                                {
+                                    &reply.text[..at]
+                                }
+                                _ => reply.text.as_str(),
+                            };
                             write!(
                                 story,
                                 "{} said, “{}” {} answered, “{}” ",
-                                name(open.who), open.text, name(reply.who), reply.text
+                                name(open.who), open.text, name(reply.who), answer
                             )
                             .unwrap();
                         } else {
@@ -1114,6 +1218,12 @@ impl Stories {
                 Payload::BirthdayParty { celebrant, .. } => {
                     let guest = name(*celebrant);
                     let mut story = first.detail.clone();
+                    // The friend who asked the others, when it was not the
+                    // celebrant's own doing.
+                    if first.actor != *celebrant {
+                        write!(story, " It was {} who had asked everyone.", name(first.actor))
+                            .unwrap();
+                    }
                     let headline = if let Some(Payload::Gift { giver, item, .. }) =
                         chain.get(1).map(|event| &event.payload)
                     {
@@ -1136,17 +1246,104 @@ impl Stories {
                     };
                     ("Birthday suppers", chain.len() as u64, headline, story)
                 }
-                Payload::Visit { moment, .. } => (
-                    "Visits between settlements",
-                    9,
-                    match (moment, e.peer) {
-                        (crate::VisitMoment::Welcomed { .. }, Some(guest)) => {
-                            format!("{who} welcomed {} from across the water", name(guest))
+                Payload::Visit { moment, .. } => {
+                    let (host, guest) = (name(first.actor), name(first.peer.unwrap()));
+                    // The weightiest thing either told the other; a good
+                    // turn done is pleasant talk, not news worth a story.
+                    let carried = chain
+                        .iter()
+                        .skip(1)
+                        .filter_map(|t| match &t.payload {
+                            Payload::Tell { tale, believed, .. }
+                                if !matches!(tale, Tale::Helped | Tale::Repaid) =>
+                            {
+                                Some((*tale, t.actor, *believed))
+                            }
+                            _ => None,
+                        })
+                        .max_by_key(|&(tale, teller, _)| (tale, Some(teller) == first.peer));
+                    let returned = first.detail.contains("returning the welcome");
+                    let (rank, headline) = match (moment, carried) {
+                        (crate::VisitMoment::Lapsed { .. }, _) => {
+                            outcome = 8;
+                            (2, format!("{host} asked {guest} over, and the visit never came off"))
                         }
-                        _ => plain("A visit never returned"),
-                    },
-                    e.detail.clone(),
-                ),
+                        (_, Some((tale, teller, believed))) => {
+                            outcome = 1 + tale as u64;
+                            let what = match tale {
+                                Tale::Quarrel => "a falling-out",
+                                Tale::Amends => "a quarrel mended",
+                                Tale::Friends => "a new friendship",
+                                _ => "a keepsake given",
+                            };
+                            (
+                                4 + tale as u64 + u64::from(!believed),
+                                match (teller == first.actor, believed) {
+                                    (false, true) => format!(
+                                        "{guest} carried word of {what} across the water to {host}"
+                                    ),
+                                    (false, false) => format!(
+                                        "{guest} carried word of {what} across the water, and {host} did not believe it"
+                                    ),
+                                    (true, true) => format!(
+                                        "{guest} crossed the water and came home with word of {what}"
+                                    ),
+                                    (true, false) => format!(
+                                        "{guest} crossed the water and would not believe {host}'s word of {what}"
+                                    ),
+                                },
+                            )
+                        }
+                        (_, None) if returned => {
+                            outcome = 7;
+                            (3, format!("{host} returned {guest}'s welcome across the water"))
+                        }
+                        // A quarter hour's catching up is a visit, not a story.
+                        _ => continue,
+                    };
+                    // The welcome itself, then the news as it was spoken.
+                    let mut story = match first.detail.split_once(". ") {
+                        Some((welcome, _)) if !first.said.is_empty() => format!("{welcome}."),
+                        _ => first.detail.clone(),
+                    };
+                    // Each pair of lines is one telling, in the order told.
+                    let tales: Vec<Tale> = chain
+                        .iter()
+                        .skip(1)
+                        .filter_map(|t| match &t.payload {
+                            Payload::Tell { tale, .. } => Some(*tale),
+                            _ => None,
+                        })
+                        .collect();
+                    let mut k = 0;
+                    for (n, pair) in first.said.chunks(2).enumerate() {
+                        let [line, reply] = pair else { break };
+                        // With real news to tell, the small talk is left out.
+                        if carried.is_some()
+                            && matches!(tales.get(n), Some(Tale::Helped | Tale::Repaid))
+                        {
+                            continue;
+                        }
+                        k += 1;
+                        let k = k - 1;
+                        let town = &d.settlements[d.district(d.people[line.who].home)].name;
+                        let teller = name(line.who);
+                        if k == 0 {
+                            write!(story, " {teller} had news from {town}.").unwrap();
+                        } else {
+                            write!(story, " {teller} had {town}'s news to give back.").unwrap();
+                        }
+                        write!(
+                            story,
+                            " {teller} said, “{}” {} answered, “{}”",
+                            line.text,
+                            name(reply.who),
+                            reply.text
+                        )
+                        .unwrap();
+                    }
+                    ("Visits between settlements", rank, headline, story)
+                }
                 Payload::Festival { which }
                     if usize::from(*which) == crate::community::LANTERN_NIGHT =>
                 {
@@ -1555,6 +1752,94 @@ mod tests {
         assert_eq!(rows[0].cited, [2, 3, 5]);
         assert!(rows[0].headline.contains("made it up"), "{}", rows[0].headline);
         assert!(rows[0].story.contains("The next day, said sorry #3."), "{}", rows[0].story);
+    }
+
+    #[test]
+    fn a_visit_is_a_story_only_for_the_news_it_carried() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let line = |who: Id, text: &str| crate::dialogue::Line { who, text: text.into() };
+        let mut welcome = event(3, "welcomed", Payload::Visit {
+            venue: 0,
+            moment: crate::VisitMoment::Welcomed { trust_delta: [1, 1] },
+        });
+        welcome.system = "visit".into();
+        welcome.detail = "Host welcomed Guest at the Hall. They spent a quarter hour catching up.".into();
+        stories.observe(&welcome);
+        // Catching up is a visit, not a story.
+        assert!(stories.told(&sim, None, 10).is_empty());
+        let tell = |id: u64, tale: Tale, actor: Id, believed: bool| {
+            let mut e = event(id, "told", Payload::Tell {
+                tale,
+                who: 2,
+                other: 3,
+                blame: None,
+                origin: 1,
+                hops: 1,
+                confidence: 50,
+                believed,
+                garbled: false,
+                moved: vec![],
+            });
+            e.time = welcome.time;
+            (e.actor, e.peer) = (actor, Some(1 - actor));
+            e.parents = vec![1, 3];
+            e
+        };
+        // Nor is a good turn passed on.
+        stories.observe(&tell(4, Tale::Helped, 0, true));
+        assert!(stories.told(&sim, None, 10).is_empty());
+
+        // The same welcome with a falling-out told and doubted.
+        let mut stories = Stories::default();
+        welcome.detail = "Host welcomed Guest at the Hall. Guest brought news.".into();
+        welcome.said = vec![line(1, "Two and Three have fallen out."), line(0, "Have they.")];
+        stories.observe(&welcome);
+        stories.observe(&tell(4, Tale::Quarrel, 1, false));
+        // Gossip in an ordinary chat names another exchange and stays out.
+        let mut chat = tell(5, Tale::Quarrel, 1, true);
+        chat.parents = vec![1, 2];
+        stories.observe(&chat);
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cited, [3, 4]);
+        assert!(rows[0].headline.contains("word of a falling-out"), "{}", rows[0].headline);
+        assert!(rows[0].headline.contains("did not believe it"), "{}", rows[0].headline);
+        assert!(!rows[0].story.contains("brought news."), "{}", rows[0].story);
+        assert!(
+            rows[0].story.contains("said, “Two and Three have fallen out.”")
+                && rows[0].story.contains("answered, “Have they.”"),
+            "{}",
+            rows[0].story
+        );
+    }
+
+    #[test]
+    fn the_walk_back_ends_the_supper_story() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let welcome = |id: u64, kind: &str, actor: Id| {
+            let mut e = event(id, kind, Payload::Welcome { host: 0, guest: 1, venue: 0 });
+            e.system = "welcome".into();
+            (e.actor, e.peer) = (actor, Some(1 - actor));
+            e.detail = format!("{kind} #{id}, who shared supper with them on day 1.");
+            if id > 1 {
+                e.parents = vec![1];
+            }
+            e
+        };
+        stories.observe(&welcome(1, "supper", 0));
+        let rows = stories.told(&sim, None, 10);
+        assert!(rows[0].headline.contains("round for supper"), "{}", rows[0].headline);
+        stories.observe(&welcome(2, "nobody in", 1));
+        let rows = stories.told(&sim, None, 10);
+        assert!(rows[0].headline.contains("found nobody in"), "{}", rows[0].headline);
+        stories.observe(&welcome(3, "checked in", 1));
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cited, [1, 2, 3]);
+        assert!(rows[0].headline.contains("came back to look in"), "{}", rows[0].headline);
+        assert!(rows[0].story.contains("came again: checked in #3."), "{}", rows[0].story);
     }
 
     #[test]

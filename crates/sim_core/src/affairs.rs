@@ -424,48 +424,81 @@ impl Sim {
             if self.urge(t, l, exchange) {
                 continue;
             }
-            let known = |sim: &Sim, k: &Tiding| {
-                sim.get(l)
-                    .tidings
-                    .iter()
-                    .any(|m| m.origin == k.origin && m.blame == k.blame)
-            };
-            let Some(k) = self
-                .get(t)
-                .tidings
-                .iter()
-                .copied()
-                .filter(|k| {
-                    // Everyday help is hardly worth repeating.
-                    let dull = matches!(k.tale, Tale::Helped | Tale::Repaid)
-                        && draw(self.s.seed, t, now + 67) % 100 >= 40;
-                    k.told < if k.hops == 0 { 3 } else { 1 }
-                        // Only news of someone the listener knows is worth the telling.
-                        && (self.get(l).bonds.contains_key(&k.who) || self.get(l).bonds.contains_key(&k.other))
-                        && (k.tale != Tale::Quarrel || k.hops < QUARREL_HOPS)
-                        && now < k.at + HOT
-                        && k.who != l
-                        && k.other != l
-                        && !known(self, k)
-                        && !dull
-                })
-                .max_by_key(|k| (weight(k.tale), k.at))
-            else {
+            // The first telling can change what the second has to tell, so
+            // each is chosen only when its turn comes.
+            let Some((k, blame)) = self.news_for(t, l, false) else {
                 continue;
             };
-            // A retelling of a quarrel can turn the blame round.
-            let garbled = k.tale == Tale::Quarrel
-                && k.hops >= 1
-                && k.blame.is_some()
-                && draw(self.s.seed, t, now + 61) % 100 < 25;
-            let blame = match (garbled, k.blame) {
-                (true, Some(b)) => Some(if b == k.who { k.other } else { k.who }),
-                (_, b) => b,
-            };
-            let trust = self.get(l).bonds.get(&t).map_or(0, |b| b.trust);
-            let confidence = (k.confidence - 8 - 6 * k.hops as i32 + trust / 2).clamp(5, 95);
-            // Somebody who trusts easily believes more of what they hear.
-            let believed = confidence >= 35 - self.person(l).trust;
+            self.pass_on(t, l, k, blame, exchange);
+        }
+    }
+
+    /// The piece of news `t` would pass on to `l` just now, and whom this
+    /// telling of it blames. A guest from another settlement (`far`) leads
+    /// with what happened to themselves and need not keep to people the
+    /// listener knows.
+    pub(super) fn news_for(&self, t: Id, l: Id, far: bool) -> Option<(Tiding, Option<Id>)> {
+        let now = self.s.clock.now;
+        let known = |sim: &Sim, k: &Tiding| {
+            sim.get(l)
+                .tidings
+                .iter()
+                .any(|m| m.origin == k.origin && m.blame == k.blame)
+        };
+        let own = |k: &Tiding| far && (k.who == t || k.other == t);
+        let k = self
+            .get(t)
+            .tidings
+            .iter()
+            .copied()
+            .filter(|k| {
+                // Everyday help is hardly worth repeating.
+                let dull = matches!(k.tale, Tale::Helped | Tale::Repaid)
+                    && if far {
+                        !own(k)
+                    } else {
+                        draw(self.s.seed, t, now + 67) % 100 >= 40
+                    };
+                k.told < if k.hops == 0 { 3 } else { 1 }
+                    // Only news of someone the listener knows is worth the telling.
+                    && (far
+                        || self.get(l).bonds.contains_key(&k.who)
+                        || self.get(l).bonds.contains_key(&k.other))
+                    && (k.tale != Tale::Quarrel || k.hops < QUARREL_HOPS)
+                    && now < k.at + HOT
+                    && k.who != l
+                    && k.other != l
+                    && !known(self, k)
+                    && !dull
+            })
+            .max_by_key(|k| (weight(k.tale) + 2 * u8::from(own(k)), k.at))?;
+        // A retelling of a quarrel can turn the blame round.
+        let garbled = k.tale == Tale::Quarrel
+            && k.hops >= 1
+            && k.blame.is_some()
+            && draw(self.s.seed, t, now + 61) % 100 < 25;
+        let blame = match (garbled, k.blame) {
+            (true, Some(b)) => Some(if b == k.who { k.other } else { k.who }),
+            (_, b) => b,
+        };
+        Some((k, blame))
+    }
+
+    /// How sure `l` would be of `k` on hearing it from `t`, and whether they
+    /// would believe it. Somebody who trusts easily believes more.
+    pub(super) fn credit(&self, t: Id, l: Id, k: &Tiding) -> (i32, bool) {
+        let trust = self.get(l).bonds.get(&t).map_or(0, |b| b.trust);
+        let confidence = (k.confidence - 8 - 6 * k.hops as i32 + trust / 2).clamp(5, 95);
+        (confidence, confidence >= 35 - self.person(l).trust)
+    }
+
+    /// `t` tells `l` the news `k`, holding `blame` in the wrong. The telling
+    /// is logged; a listener who believes it learns it and thinks differently
+    /// of the people in it.
+    pub(super) fn pass_on(&mut self, t: Id, l: Id, k: Tiding, blame: Option<Id>, exchange: u64) {
+        {
+            let garbled = blame != k.blame;
+            let (confidence, believed) = self.credit(t, l, &k);
             let moved = if believed {
                 self.sway(
                     l,
@@ -552,6 +585,90 @@ impl Sim {
                 None => format!("{w} and {o} fell out"),
             },
         }
+    }
+
+    /// The same news as `t` would say it aloud, in the first person when it
+    /// is their own, and what `l` says back.
+    pub(super) fn say_aloud(&self, t: Id, l: Id, k: &Tiding, believed: bool) -> [String; 2] {
+        let first = |i: Id| {
+            let n = &self.person(i).name;
+            n.split(' ').next().unwrap_or(n).to_string()
+        };
+        let (w, o) = (first(k.who), first(k.other));
+        // The other one in the teller's own news, if it is theirs.
+        let with = if k.who == t {
+            Some(&o)
+        } else if k.other == t {
+            Some(&w)
+        } else {
+            None
+        };
+        let gave = k.who == t;
+        let line = match (k.tale, with) {
+            (Tale::Quarrel, Some(x)) => match k.blame {
+                Some(b) if b == t => format!("{x} and I have fallen out. My doing, mostly."),
+                Some(_) => format!("{x} and I have fallen out, and I'm not the one who owes the apology."),
+                None => format!("{x} and I have fallen out. I couldn't tell you who started it."),
+            },
+            (Tale::Quarrel, None) => match k.blame {
+                Some(b) => format!(
+                    "{w} and {o} have fallen out. {} was in the wrong, by all accounts.",
+                    first(b)
+                ),
+                None => format!("{w} and {o} have fallen out. Nobody can say who started it."),
+            },
+            (Tale::Amends, Some(x)) => format!("{x} and I are speaking again. It took long enough."),
+            (Tale::Amends, None) => format!("{w} and {o} have made it up at last."),
+            (Tale::Friends, Some(x)) => format!("I've made a friend of {x}. Didn't see that coming."),
+            (Tale::Friends, None) => format!("{w} and {o} are thick as thieves these days."),
+            (Tale::Gift, Some(x)) if gave => format!("I found a keepsake and gave it to {x}."),
+            (Tale::Gift, Some(x)) => format!("{x} gave me a keepsake, out of nowhere."),
+            (Tale::Gift, None) => format!("{w} gave {o} a keepsake. You should have seen {o}'s face."),
+            (Tale::Helped, Some(x)) if gave => format!("{x} was run ragged, so I lent a hand."),
+            (Tale::Helped, Some(x)) => format!("I was run ragged, and {x} stepped in without being asked twice."),
+            (Tale::Helped, None) => format!("{w} went out of the way to help {o}."),
+            (Tale::Repaid, Some(x)) if gave => format!("I owed {x} a favor, and I've paid it back."),
+            (Tale::Repaid, Some(x)) => format!("{x} paid me back a favor I'd half forgotten."),
+            (Tale::Repaid, None) => format!("{w} paid {o} back a favor."),
+        };
+        let salt = draw(self.s.seed, l, self.s.clock.now + 7741 + t as u64) as usize;
+        let pick = |xs: &[&str]| xs[salt % xs.len()].to_string();
+        let reply = if !believed {
+            match with {
+                Some(x) => format!("Is that so. I'd want to hear {x}'s side of it."),
+                None => format!("I'll believe that when I hear it from {w}."),
+            }
+        } else {
+            match (k.tale, with.is_some()) {
+                (Tale::Quarrel, true) => pick(&[
+                    "That's a shame. Give it a week before you decide anything.",
+                    "I'm sorry to hear it. These things mend, mostly.",
+                    "Well. You'd not say so without cause.",
+                ]),
+                (Tale::Quarrel, false) => pick(&[
+                    "That'll be all over the island by Sunday.",
+                    "And those two share a quay. That's a long winter.",
+                    "I'd not have guessed it. I'll mind what I say.",
+                ]),
+                (Tale::Amends, _) => pick(&[
+                    "Good. Life's too short on a rock this size.",
+                    "About time. I'm glad of it.",
+                ]),
+                (Tale::Friends, _) => pick(&[
+                    "Good. Everyone needs somebody to walk home with.",
+                    "I'm glad of it. Bring them over next time.",
+                ]),
+                (Tale::Gift, _) => pick(&[
+                    "Now that's a thing worth crossing the water to tell.",
+                    "Some people have all the luck.",
+                ]),
+                _ => pick(&[
+                    "That's how it ought to be.",
+                    "Good. We don't hear enough of that.",
+                ]),
+            }
+        };
+        [line, reply]
     }
 
     /// How far a believed tiding moves the listener's trust in the people in it.

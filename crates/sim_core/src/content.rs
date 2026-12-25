@@ -379,7 +379,7 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 21] = [
+    pub const KINDS: [&'static str; 17] = [
         "cook",
         "sweep",
         "wash",
@@ -394,10 +394,6 @@ impl Chore {
         "straighten",
         "keepsake",
         "tend",
-        "reroof",
-        "shore-storm-house",
-        "fetch-storm-timber",
-        "reframe-storm-house",
         "discard",
         "swap",
         "fetch-water",
