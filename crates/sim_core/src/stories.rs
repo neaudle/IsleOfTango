@@ -432,7 +432,7 @@ impl Stories {
                         let chain = std::mem::take(&mut self.search);
                         // A routine hand-back doesn't make the Chronicle.
                         if moment == Kept || witness.is_some() || chain.iter().any(|step| {
-                            matches!(step.payload, Payload::LostFound { moment: Asked, .. })
+                            matches!(step.payload, Payload::LostFound { moment: Asked | ReadNote, .. })
                         }) {
                             self.scenes.insert(chain[0].id, chain);
                         }
@@ -563,13 +563,20 @@ impl Stories {
             } else {
                 format!("How {a} got their {what} back")
             };
-            let mut story = format!("{a} left their {what} at the {room}. {who} picked {object} up");
+            let venue = d.rooms[first.room].spoken();
+            let mut story = format!("{a} left their {what} at {venue}. {who} picked {object} up");
             if asked > 0 {
                 let n = count(asked, "person", "people");
                 write!(story, " and asked {n} about the owner. No luck").unwrap();
             }
             story.push('.');
             let mut previous = first;
+            if let Some(read) = search.iter().find(|e| matches!(
+                e.payload, Payload::LostFound { moment: FindMoment::ReadNote, .. }
+            )) {
+                write!(story, " Then {who} spotted {a}’s note at the counter. The description matched.").unwrap();
+                previous = read;
+            }
             if let Some(named) = chain.iter().find(|e| matches!(
                 e.payload, Payload::LostFound { moment: FindMoment::Named, .. }
             )) {
@@ -583,6 +590,11 @@ impl Stories {
             }
             if moment == FindMoment::Returned {
                 write!(story, " {}{who} handed {object} back to {a}.", after(previous, end)).unwrap();
+            } else if moment == FindMoment::Collected && matches!(
+                previous.payload, Payload::LostFound { moment: FindMoment::ReadNote, .. }
+            ) {
+                let counter = d.rooms[end.room].spoken();
+                write!(story, " {a} picked {object} up at {counter}, where {who} had left {object} for safekeeping.").unwrap();
             } else {
                 write!(story, " {}{}.", after(previous, end), end.detail).unwrap();
             }

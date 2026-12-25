@@ -1103,7 +1103,11 @@ self.say(
             let lead = lead(*finder);
             let reply = match moment {
                 FindMoment::Returned => {
-                    let mut source = format!("I found your {what} at {place}.");
+                    let mut source = if self.sim.lost_find().is_some_and(|f| f.thing == *thing && f.read_notice()) {
+                        format!("I saw your note at {place}. I picked up your {what} there.")
+                    } else {
+                        format!("I found your {what} at {place}.")
+                    };
                     if let Some(w) = witness {
                         source.push_str(&format!(" {} told me who to look for.", self.sim.name(*w)));
                     }
