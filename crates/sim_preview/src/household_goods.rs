@@ -38,7 +38,7 @@ const GOODS: [(&str, &str); 11] = [
 /// Top of the home shelf's highest board, which `furniture::Piece::blocks`
 /// leaves empty, and of the stove's burner plates and the home table.
 const SHELF_TOP: f32 = furniture::HOME_SHELF_TOP;
-const BURNER_TOP: f32 = 1.47;
+const BURNER_TOP: f32 = 1.47 * furniture::HOME_STOVE_SCALE;
 const TABLE_TOP: f32 = 0.95;
 
 /// One good in one home, shown while either store holds it.
@@ -80,7 +80,12 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
     let shelf = Vec2::new(x - 1.05, 1.5);
     let wash_stand = furniture::home_fixtures(size, door_x)[0].pose;
     [
-        at(stove.x - 0.45, BURNER_TOP, stove.y + 0.14, 0.),
+        at(
+            stove.x - 0.45 * furniture::HOME_STOVE_SCALE,
+            BURNER_TOP,
+            stove.y + 0.14 * furniture::HOME_STOVE_SCALE,
+            0.,
+        ),
         at(broom_x, 0., z - 0.25, PI),
         // A tin basin on the floor between the wash stand and linen line.
         at(left_wall, 0., 0., FRAC_PI_2),
