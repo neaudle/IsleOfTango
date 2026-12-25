@@ -20,7 +20,7 @@ This time, we could see a difference. A generator ran out of fuel, dimmed worksh
 
 ![][image1]
 
-*Figure 1\. Actual Sprinter candidate, day 4: the generator’s history shows the fuel shortage, power loss and delivery that restored power.*
+*Figure 1\. Actual Sprinter candidate, day 4: the generator’s history shows the fuel shortage, power loss and delivery that restored power. [Full screenshot](figures/full-image1.jpg).*
 
 ![][image2]
 
@@ -118,7 +118,7 @@ The original Little Bight source, prompt, screenshots and methodology are retain
 
 The Sprinter source and historical core rules are retained in the project archive.
 
-[image1]: figures/full-image1.jpg
+[image1]: figures/generator-history-crop.png
 [image2]: figures/full-image2.jpg
 [image3]: figures/full-image3.jpg
 [image4]: figures/full-image4.jpg
