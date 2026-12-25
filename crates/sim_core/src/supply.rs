@@ -1230,6 +1230,10 @@ impl Sim {
                         who, station, runs: 1, last_minute: now, delivery,
                     });
                 }
+                // An empty shelf was costing them trade.
+                self.rover_tip(who, if bags == 0 { 3 } else { 2 }, crate::Thanks::Asked);
+            } else {
+                self.rover_shelf_tip(station);
             }
             self.s.container_inventory[run.shelf][run.part].count += 1;
             self.s.rover_deliveries = delivery;

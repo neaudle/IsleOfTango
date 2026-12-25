@@ -82,6 +82,14 @@ pub enum Cmd {
     RoverSpill,
     /// The bot asks the depot to beat its dents out.
     RoverMend,
+    /// The wheels turned this many metres (`sim_core::bot_kit`).
+    RoverRolled(u32),
+    /// On or off the depot charging lead.
+    RoverPlug(bool),
+    /// Have a part fitted (true) or taken off at the depot.
+    RoverFit(sim_core::Fit, bool),
+    /// A new set of tyres at the depot.
+    RoverTyres,
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
     RunUntil(u64),
@@ -622,6 +630,9 @@ pub struct Frame {
     pub rover_bell: Option<sim_core::Bell>,
     pub rover_bench: Option<sim_core::Bench>,
     pub rover_grounded: Option<sim_core::Grounded>,
+    pub rover_kit: sim_core::Kit,
+    /// Whoever is working at the depot and could fit a part.
+    pub rover_mechanic: Option<Id>,
     pub(crate) whisper: WhisperView,
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
@@ -1758,6 +1769,8 @@ impl Frame {
             rover_bell: s.state().rover_bell,
             rover_bench: s.state().rover_bench,
             rover_grounded: s.state().rover_grounded,
+            rover_kit: s.state().rover_kit.clone(),
+            rover_mechanic: s.rover_mechanic(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
                 .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
@@ -2429,6 +2442,22 @@ impl Feed {
                                 }
                                 Cmd::RoverMend => {
                                     sim.rover_mend();
+                                }
+                                Cmd::RoverRolled(metres) => {
+                                    sim.rover_rolled(metres);
+                                }
+                                Cmd::RoverPlug(on) => {
+                                    sim.rover_plug(on);
+                                }
+                                Cmd::RoverFit(fit, on) => {
+                                    if on {
+                                        sim.rover_fit(fit);
+                                    } else {
+                                        sim.rover_unfit(fit);
+                                    }
+                                }
+                                Cmd::RoverTyres => {
+                                    sim.rover_tyres();
                                 }
                                 Cmd::AdviseTrip(id, advice) => {
                                     if journey == Some(id) {

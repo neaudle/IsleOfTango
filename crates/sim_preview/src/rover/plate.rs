@@ -78,6 +78,22 @@ impl Rover {
             .map(|(_, pot)| Job { who, pot })
     }
 
+    /// The kitchen a plate for them would come from, if any pot is open.
+    pub(super) fn plate_job(&self, feed: &Feed, who: usize) -> Option<(usize, usize)> {
+        self.job_for(feed, who).map(|j| (j.pot.room, j.pot.dish))
+    }
+
+    /// The board: this person's plate is the errand now.
+    pub(super) fn plate_pick(&mut self, feed: &Feed, who: usize) {
+        if feed.view.rover_meal.is_some() {
+            if let Some(job) = self.plate.job.as_mut() {
+                job.who = who;
+            }
+        } else if let Some(job) = self.job_for(feed, who) {
+            self.plate.job = Some(job);
+        }
+    }
+
     /// Who a plate could go to, hungriest first. With one aboard and
     /// nobody calling, anyone close by can be offered it.
     pub(super) fn diners(&self, feed: &Feed) -> Vec<usize> {
@@ -329,21 +345,6 @@ impl Rover {
     pub(super) fn plate_rows(&self, ui: &mut egui::Ui, feed: &Feed) {
         let f = &feed.view;
         let d = &feed.data;
-        let diners = self.diners(feed);
-        if !diners.is_empty() && !f.rover_loaded {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Missed a meal");
-                for who in diners {
-                    let place = &d.rooms[f.poses[who].room].name;
-                    let text = format!("{} · {place}", d.people[who].name);
-                    if self.plate.job.is_some_and(|j| j.who == who) {
-                        ui.colored_label(crate::theme::LAMP, format!("▸ {text}"));
-                    } else {
-                        ui.label(text);
-                    }
-                }
-            });
-        }
         if let Some(note) = &self.plate.note {
             ui.colored_label(crate::theme::LAMP, note);
         } else if let (Some(job), Some(meal)) = (self.plate.job, f.rover_meal) {
@@ -355,7 +356,7 @@ impl Rover {
             };
             ui.colored_label(
                 crate::theme::LAMP,
-                format!("Plate for {} · {heat}   Tab offer it to someone else", d.people[job.who].name),
+                format!("Plate for {} · {heat}   pick someone else on the board", d.people[job.who].name),
             );
         }
     }
@@ -422,7 +423,7 @@ fn plate_run() {
     let name = feed.data.people[job.who].name.clone();
     let text = shown(&rover, &feed);
     assert!(text.contains(&format!("for {name}")), "{text}");
-    assert!(text.contains("Missed a meal"), "{text}");
+    assert!(text.contains(&format!("Hot plate for {name}")), "{text}");
     // Park beside wherever the errand points, as a careful driver would.
     let park = |r: &mut Rover, f: &Feed| {
         let at = r.target(f);

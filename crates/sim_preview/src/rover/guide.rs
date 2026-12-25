@@ -9,6 +9,9 @@ impl Rover {
         let stop = f.salt_stops[self.stop];
         let dropped = self.spill.is_some();
         let plating = !dropped && self.plating(feed);
+        if let Some(text) = self.gear_instruction(feed) {
+            return text;
+        }
         if let Some(text) = self.knock_instruction(feed) {
             return text;
         }
@@ -17,7 +20,7 @@ impl Rover {
                 return if f.rover_meal.is_some() { "Offering the plate…" } else { "Lifting the plate…" }.into();
             }
             if !self.plate_ready(feed) {
-                return "Pot empty · Tab for another errand".into();
+                return "Pot empty · pick another job".into();
             }
             if distance <= REACH && self.speed.abs() < 0.5 {
                 return if f.rover_meal.is_some() {
@@ -36,7 +39,7 @@ impl Rover {
             .into();
         } else if !self.can_transfer(stop, f.rover_loaded) {
             return if f.rover_loaded {
-                "Shelf full · Tab to change destination"
+                "Shelf full · pick another shop on the board"
             } else {
                 "Depot empty · waiting for salt"
             }
@@ -129,6 +132,9 @@ impl Rover {
         let mut free = area;
         free.min.y = card.bottom() + 8.;
         let chart = self.chart(&p, feed, free);
+        // The board takes the right edge, clear of the plan and the road ahead.
+        let _ = chart;
+        self.board(ctx, feed, pos2(area.right() - 278., area.top()), area.height());
         if distance > 12. {
             return;
         }
@@ -180,7 +186,8 @@ pub(super) fn check_hud(r: &Rover, feed: &Feed, expected: &str) {
                         && screen.contains_rect(t.visual_bounding_rect()),
                 _ => false,
             }),
-            "missing {expected}"
+            "missing {expected} in {}",
+            plate::shown(r, feed)
         );
         let has_pin = output.shapes.iter().any(|s| match &s.shape {
             egui::Shape::Circle(c) => c.radius == 6.,

@@ -62,6 +62,14 @@ impl Sim {
         {
             return Err("invalid rover knock history".into());
         }
+        let kit = &s.rover_kit;
+        if kit.charge > crate::CELL * 2
+            || kit.ledger.iter().any(|t| t.who >= people)
+            || kit.fitting.is_some_and(|f| f.by >= people)
+            || kit.fitted.iter().any(|f| !kit.owned.contains(f))
+        {
+            return Err("invalid rover kit".into());
+        }
         RoadRide::validate(&s.road_rides, &s.data, &agents)?;
         crate::walk::RoadPatch::validate(&s.data, &agents)?;
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
