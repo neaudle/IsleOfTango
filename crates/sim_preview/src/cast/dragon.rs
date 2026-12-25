@@ -46,7 +46,7 @@ impl Rig {
     // Midpoint of the eyes in the standing and settled Sit clip frames.
     // Use the neutral pose so two nodding partners don't chase each other.
     pub(crate) fn eyes(&self) -> Vec3 {
-        Vec3::new(0., 1.98 - 0.17 * self.sit, 0.48 + 0.021 * self.sit)
+        Vec3::new(0., 1.95 - 0.175 * self.sit, 0.42 + 0.024 * self.sit)
     }
 
     pub(crate) fn focus(&mut self, pitch: Option<f32>, dt: f32) {
@@ -155,30 +155,30 @@ pub(super) fn spawn(
 
     let file = path(key);
     let curled = key == "dragon-curled-rigged";
+    // Leave primitive 6 on its embedded eye painting.
+    let mane = match key {
+        "dragon-rigged" => 0x283840,
+        "dragon-curled-rigged" => 0x522d36,
+        _ => 0x423646,
+    };
     let colours = [
-        Paint::Slot(Slot::Body),
-        Paint::Slot(Slot::Cloth),
-        Paint::Slot(Slot::Coat),
-        Paint::Slot(Slot::Ink),
-        Paint::Slot(Slot::Pale),
-        Paint::Hex(match key {
-            "dragon-rigged" => 0x283840,
-            "dragon-curled-rigged" => 0x522d36,
-            _ => 0x423646,
-        }),
-        Paint::Hex(if curled { 0xf9ad52 } else { 0x73c9ba }),
-        Paint::Hex(0xa84635),
-        Paint::Hex(if curled { 0xffbb65 } else { 0xc8643c }),
+        (0, Paint::Slot(Slot::Body)),
+        (1, Paint::Slot(Slot::Cloth)),
+        (2, Paint::Slot(Slot::Coat)),
+        (3, Paint::Slot(Slot::Ink)),
+        (4, Paint::Slot(Slot::Pale)),
+        (5, Paint::Hex(mane)),
+        (7, Paint::Hex(0xa84635)),
+        (8, Paint::Hex(if curled { 0xffbb65 } else { 0xc8643c })),
     ];
     let wardrobe: Vec<(Handle<Mesh>, Handle<StandardMaterial>)> = colours
-        .iter()
-        .enumerate()
+        .into_iter()
         .map(|(primitive, colour)| {
             (
                 server.load(
                     GltfAssetLabel::Primitive { mesh: 0, primitive }.from_asset(file.clone()),
                 ),
-                paint(colour),
+                paint(&colour),
             )
         })
         .collect();
@@ -238,14 +238,14 @@ pub(super) fn spawn(
                             .insert(AnimationGraphHandle(graphs.add(graph)));
                         rig.player = Some((entity, [nodes[0], nodes[1], nodes[2]]));
                     }
-                    if let Some(mesh) = mesh
-                        && let Some((_, material)) =
+                    if let Some(mesh) = mesh {
+                        // Animated bounds can extend beyond the bind mesh.
+                        commands.entity(entity).insert(NoFrustumCulling);
+                        if let Some((_, material)) =
                             wardrobe.iter().find(|(handle, _)| *handle == mesh.0)
-                    {
-                        // Animated tail and wing bounds can extend beyond the bind mesh.
-                        commands
-                            .entity(entity)
-                            .insert((MeshMaterial3d(material.clone()), NoFrustumCulling));
+                        {
+                            commands.entity(entity).insert(MeshMaterial3d(material.clone()));
+                        }
                     }
                     let socket = match name.map(Name::as_str) {
                         Some("grip.R") => &mut right_grip,
@@ -365,10 +365,10 @@ impl Reach {
         let ramp = ((t.rem_euclid(6.8) - 1.55).abs() - 0.31).clamp(0., 1.);
         let sip = (1. - ramp * ramp * (3. - 2. * ramp))
             * ((seat - 0.7) / 0.3).clamp(0., 1.);
-        let (lift, extend) = if swept { (1.61, 1.72) } else { (1.49, 1.52) };
+        let (lift, extend) = if swept { (1.25, 0.89) } else { (1.21, 0.77) };
         (Self {
             shoulder: -lift * sip,
-            across: -0.28 * sip,
+            across: -0.37 * sip,
             elbow: extend * sip,
         }, sip)
     }
@@ -410,7 +410,7 @@ const JAW_ANGLE: f32 = 0.38;
 // The lip line belongs to the upper snout. Fill the gap down to the
 // moving chin, midway between them in the jaw bone's local frame.
 fn opening(swept: bool, jaw: f32) -> Transform {
-    let (width, tip) = if swept { (0.096, 0.269) } else { (0.127, 0.199) };
+    let (width, tip) = if swept { (0.052, 0.182) } else { (0.062, 0.154) };
     let half = JAW_ANGLE * jaw * 0.5;
     let mid = Quat::from_rotation_x(-half);
     Transform {
@@ -561,14 +561,15 @@ impl Expression {
             Joint::Brow(side) => {
                 // Follow the sloping plane of the eye around the temple.
                 let normal = Vec3::new(0.625, 0., 0.78 * side).normalize();
-                tr.translation += tr.rotation * Vec3::Y * self.lift;
+                tr.translation += tr.rotation * Vec3::Y * (0.56 * self.lift);
                 tr.rotate_local(Quat::from_axis_angle(normal, self.slope));
             }
             Joint::Eyes | Joint::Lash => {
                 // Retract the iris behind the dark rim as the lids meet.
                 let closed = 1. - self.lids;
-                let depth = if matches!(part, Joint::Lash) { 0.018 } else { -0.045 };
-                tr.translation += tr.rotation * Vec3::Z * (depth * closed * closed);
+                if matches!(part, Joint::Eyes) {
+                    tr.translation -= tr.rotation * Vec3::Z * (0.004 * closed.powi(8));
+                }
                 tr.scale.y *= 1. - 0.88 * closed;
             }
             Joint::Jaw => tr.rotate_local_x(JAW_ANGLE * self.jaw),
@@ -617,7 +618,7 @@ fn the_opening_follows_the_chin_at_half_its_angle() {
             let middle = (Vec3::Z + chin.rotation * Vec3::Z).normalize();
             assert!((world.rotation * Vec3::Z).abs_diff_eq(middle, 1e-5));
             // The leading edge stays behind the modelled lip.
-            let lip = if swept { 0.287 } else { 0.217 };
+            let lip = if swept { 0.190 } else { 0.162 };
             assert!(world.transform_point(Vec3::Z).length() < lip);
         }
     }
@@ -821,7 +822,7 @@ fn dragon_reaches_the_mug_to_each_snout() {
             + Vec3::new(-0.085, 0.062, 0.)
     };
     for swept in [false, true] {
-        let lip = if swept { Vec3::new(0.01, 1.57, 0.79) } else { Vec3::new(0.006, 1.57, 0.72) };
+        let lip = if swept { Vec3::new(0.01, 1.59, 0.64) } else { Vec3::new(0.006, 1.59, 0.61) };
         let mut prev = rim(Reach::default());
         for frame in 0..=408 {
             let t = frame as f32 / 60.;

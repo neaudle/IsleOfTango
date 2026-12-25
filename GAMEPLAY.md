@@ -36,7 +36,7 @@ When wolves, foxes and cats feel low, their ears droop out to the sides. Watch t
 
 You can tell the three cats apart from a distance. The lynx has tall black ear tufts and a bobtail. The shorthair has round cheeks and a thin tail, and the longhair has a wide mane and a high, plumed tail.
 
-Watch the dragons up close. They glance around and blink, close their eyes to sleep, and prick their ears before nodding to a speaker. Low spirits pull their ears down and lift the inner ends of their brows. When a line appears on a speech bubble or the shared conversation card, the dragon speaking it moves their jaw.
+Look for dragons with high horns, swept horns or tight curls. The curled horns frame amber eyes, while the other two have sea-green eyes. They glance around and blink, close their eyes to sleep, and prick their ears before nodding to a speaker. Low spirits pull their ears down and lift the inner ends of their brows. When a line appears on a speech bubble or the shared conversation card, the dragon speaking it moves their jaw.
 
 Residents' talk appears over their heads a line at a time. Follow or select one of the speakers and the two share a single card instead, holding the whole exchange from its first line, including what was said before you arrived; it stays for a few seconds after they part (and for as long as you like while paused). A resident's **Now** page keeps their last talk in full, with a button to the other speaker. To find a talk, open **Join in**: **Conversations** lists the pairs talking right now, and **Listen to** takes you to one, following a speaker at no more than 10×. **Skip to next talk** runs the island ahead to the opening line of a new exchange and follows a speaker. Both listening options turn Speech on.
 
