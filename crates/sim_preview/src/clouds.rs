@@ -13,13 +13,13 @@
 //! everything `sky.wgsl` grades the sky from the horizon colour to a deeper
 //! zenith and gives the sun its glow. `--clouds off|low|high`
 //! picks the quality: `low` (the default) is the cheap fallback with fewer
-//! steps and no light sample; `off` draws none. `--clouds-report` prints the
+//! steps and one light sample; `off` draws none. `--clouds-report` prints the
 //! mean frame time every five seconds so the cost can be compared.
 //! Presentation only: nothing here reaches the kernel.
 use crate::{Feed, View, scene::solar_elevation};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::camera::visibility::NoFrustumCulling;
-use bevy::image::ImageSampler;
+use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey, MaterialPlugin};
@@ -66,12 +66,12 @@ impl Quality {
             _ => Self::Low,
         }
     }
-    /// Ray steps, noise octaves and whether each step samples toward the sun.
+    /// Ray steps, noise octaves and number of samples toward the sun.
     fn settings(self) -> (f32, f32, f32) {
         match self {
             Self::Off => (0., 0., 0.),
-            Self::Low => (22., 2., 0.),
-            Self::High => (30., 3., 1.),
+            Self::Low => (60., 4., 1.),
+            Self::High => (96., 5., 2.),
         }
     }
 }
@@ -193,7 +193,7 @@ pub struct CloudMaterial {
     /// Shaded underside colour and noise octaves.
     #[uniform(0)]
     pub shade: Vec4,
-    /// Direction toward the sun and 1 to sample light toward it.
+    /// Direction toward the sun and light sample count.
     #[uniform(0)]
     pub sun: Vec4,
     /// The field's footprint: min x, min z, max x, max z.
@@ -202,6 +202,9 @@ pub struct CloudMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub terrain: Handle<Image>,
+    #[texture(3, dimension = "3d")]
+    #[sampler(4)]
+    pub lattice: Handle<Image>,
 }
 impl Material for CloudMaterial {
     fn vertex_shader() -> ShaderRef {
@@ -339,6 +342,35 @@ fn height_texture(ground: &sim_core::geography::ground::Ground) -> (Image, f32) 
     (image, highest)
 }
 
+/// A 4 KiB lattice shared by all octaves. Hardware trilinear filtering
+/// interpolates eight neighbouring values, including across the wind wrap.
+fn cloud_lattice() -> Image {
+    const SIDE: u32 = 16;
+    let mut seed = 0x12a6_b53d_u32;
+    let bytes = (0..SIDE.pow(3))
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed >> 24) as u8
+        })
+        .collect();
+    let mut image = Image::new(
+        Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: SIDE },
+        TextureDimension::D3,
+        bytes,
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        address_mode_w: ImageAddressMode::Repeat,
+        ..ImageSamplerDescriptor::linear()
+    });
+    image
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
@@ -359,6 +391,7 @@ pub fn build(
         shape: Vec4::ZERO,
         cap: Vec4::ZERO,
         terrain,
+        lattice: images.add(cloud_lattice()),
         drift: Vec4::ZERO,
         lit: Vec4::ZERO,
         shade: Vec4::ZERO,
@@ -463,8 +496,8 @@ pub fn drift(
         }
     }
     let elevation = solar_elevation(f.minute);
-    let az = (f.minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
-    let toward_sun = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
+    let mood = crate::style::mood(elevation, Some(&f.weather));
+    let toward_sun = crate::scene::lamp_direction(f.minute, elevation, mood.moon);
     let lin = |c: Color| {
         let c = c.to_linear();
         Vec3::new(c.red, c.green, c.blue)
@@ -484,11 +517,11 @@ pub fn drift(
         let clear = mood.sun_lux / (mood.day * crate::style::CLEAR_SUN_LUX).max(1.);
         s.horizon = horizon.extend(1.);
         s.zenith = (horizon * Vec3::new(0.42, 0.55, 0.8)).extend(1.);
-        s.sun = toward_sun.extend(mood.day * clear.clamp(0., 1.).powi(2));
-        s.glow = lin(mood.sun).extend(1.);
+        s.sun = toward_sun.extend(mood.day * clear.clamp(0., 1.).powi(2) + 0.16 * mood.moon);
+        s.glow = lin(mood.sun).extend(mood.moon);
     }
     let vis = &mut *layer;
-    if !now.shown() {
+    if !graded || !now.shown() {
         vis.set_if_neq(Visibility::Hidden);
         return;
     }
@@ -513,7 +546,6 @@ pub fn drift(
         return;
     };
     let (steps, octaves, light) = clouds.quality.settings();
-    let mood = crate::style::mood(elevation, Some(&f.weather));
     let wet = f.weather.precip || crate::ambient::raining(f);
     let sunlit =
         lin(mood.fill) * 0.3 + lin(mood.sun) * (0.95 * mood.sun_lux / crate::style::CLEAR_SUN_LUX);
