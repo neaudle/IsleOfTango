@@ -1,5 +1,7 @@
 # Devlog 0 | Why Isle of Tango exists (2026-12-23 retrospective)
 
+[Devlog index](../../README.md#devlog) · [1 — Runner falling over →](../01-runner-falling-over/README.md)
+
 —
 
 Who wrote what:
@@ -79,3 +81,7 @@ The same should be true of a coffee mug. It doesn't have to be an important obje
 That's what I want to see come alive. Not just a large collection of systems that work, but a place where there's something worth discovering everywhere you look.
 
 If someday I can click on a random coffee mug or generator on this little island and go, 'wow, that's a beautiful story,' then Isle of Tango will have become the thing I hoped it could be.
+
+---
+
+[Devlog index](../../README.md#devlog) · [1 — Runner falling over →](../01-runner-falling-over/README.md)
