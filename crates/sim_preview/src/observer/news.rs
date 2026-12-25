@@ -48,7 +48,6 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Decision(ref plan) => plan.to,
         Payload::GridPower { site, .. } => site,
         Payload::FerryService { ferry, .. } => ferry,
-        Payload::FlashFlood { room, .. } => room,
         Payload::Welcome { venue, .. } => venue,
         Payload::FeederRepair { workshop, .. }
             if matches!(
@@ -492,8 +491,7 @@ fn stories_for(
             (sim_core::table_game::OFFER, "draw") => Local,
             (sim_core::table_game::OFFER, "changed plans") => continue,
             (
-                "housing" | "freight" | "power"
-                | "flood" | "ford",
+                "housing" | "freight" | "power",
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
@@ -768,7 +766,6 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
-        | ("flood" | "ford", _)
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
         | (sim_core::cups::OFFER, "won")
@@ -978,7 +975,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "birthday" | "visit" | "power"
-            | "flood" | "ford" | "family" | "ferry" | "welcome",
+            | "family" | "ferry" | "welcome",
             _,
             _,
         )

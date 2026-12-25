@@ -41,7 +41,6 @@ mod events;
 mod fabric;
 mod family;
 pub mod ferry_parts;
-pub mod flash_flood;
 mod forecast;
 mod freshness;
 pub use freshness::{LarderFreshness, Lot};
@@ -243,7 +242,7 @@ pub struct Sim {
     range_venue: Option<Id>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     /// Street sections a drawn stream crosses; derived from the ground, never saved.
-    flood_sites: std::sync::OnceLock<Vec<flash_flood::FloodSite>>,
+    stream_sites: std::sync::OnceLock<Vec<crossings::StreamSite>>,
     /// Crossings fitted to the corridor's streams; derived, never saved.
     built_crossings: std::sync::OnceLock<Vec<crossings::BuiltCrossing>>,
     fetch: Vec<Option<[u32; 8]>>,
@@ -366,7 +365,6 @@ impl Sim {
                 .min(gale_tick)
                 .min(stall)
                 .min(self.power_deadline())
-                .min(self.flash_flood_deadline())
                 .min(crop_tick);
             let batch = self.s.clock.next_batch(
                 deadline
@@ -382,7 +380,6 @@ impl Sim {
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }
-            self.update_flash_flood();
             self.update_table_game();
             self.update_field_game();
             self.update_range();
@@ -471,11 +468,7 @@ impl Sim {
             self.batches.record(batch.len());
             // Choices all read the same world here. Searching for options can
             // run in parallel because no choice has reserved anything yet.
-            let evaluate = |&i: &Id| {
-                let mut changed_trip = None;
-                let choice = self.choose_with_bulletin_comparison(i, &mut changed_trip);
-                (choice, changed_trip)
-            };
+            let evaluate = |&i: &Id| self.choose(i);
             let plans: Vec<_> = if self.parallel && batch.len() >= MIN_PARALLEL_BATCH {
                 batch.par_iter().map(evaluate).collect()
             } else {
@@ -486,9 +479,7 @@ impl Sim {
             // Start plans in the same resident order with any worker count.
             // If two people chose the last seat, the first can take it and
             // the second must recheck. See the parallel_batch parity tests.
-            for (i, ((plan, trace, weighed, gave_way), changed_trip)) in
-                batch.into_iter().zip(plans)
-            {
+            for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
                 self.edit(i).plan = None;
                 // A scenario's assignment stands in for the resident's own
                 // choice; the default world never makes one.
@@ -519,7 +510,7 @@ impl Sim {
                     a.gave_way = gave_way;
                     self.intend(i, &plan);
                     let causes = self.reason(i, &plan);
-                    let decision = self.log_caused(
+                    self.log_caused(
                         i,
                         "utility",
                         "choose",
@@ -528,22 +519,6 @@ impl Sim {
                         Payload::Decision(plan.clone()),
                         causes,
                     );
-                    if let Some(earlier) = changed_trip {
-                        let evidence = self.get(i).bulletin_event;
-                        self.edit(i).corrected_wind_slip = None;
-                        self.log(
-                            i,
-                            "weather",
-                            "bulletin changed trip",
-                            None,
-                            "The published bulletin changed the destination.".into(),
-                            Payload::BulletinChangedTrip {
-                                earlier,
-                                destination: plan.to,
-                            },
-                            vec![evidence, decision],
-                        );
-                    }
                     if let Some(GaveWay {
                         act: instead,
                         to: room,

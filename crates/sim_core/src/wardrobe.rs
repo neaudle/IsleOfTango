@@ -159,19 +159,8 @@ impl Sim {
         }
         let from = self.thing(serial).unwrap().place;
         if self.transfer_thing(serial, from, Place::Carried(i), i) {
+            // Seen on the walk, not worth a line in anyone's record.
             self.edit(i).open_umbrella = Some(serial);
-            self.log_object(
-                i,
-                None,
-                "opened umbrella",
-                serial,
-                from,
-                ObjectAct::Took,
-                format!(
-                    "{} opened their umbrella for the walk.",
-                    self.s.data.people[i].name
-                ),
-            );
         }
     }
 
@@ -190,23 +179,6 @@ impl Sim {
         if !packed {
             self.set_place(serial, Place::Room(room));
         }
-        let where_ = if packed {
-            "packed it away"
-        } else {
-            "set it down"
-        };
-        self.log_object(
-            i,
-            None,
-            "closed umbrella",
-            serial,
-            from,
-            ObjectAct::Put,
-            format!(
-                "{} closed their umbrella and {where_}.",
-                self.s.data.people[i].name
-            ),
-        );
     }
 
     pub(super) fn wearing_raincoat(&self, i: Id) -> bool {
