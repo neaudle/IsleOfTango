@@ -7,6 +7,7 @@
 //! keep their hip sockets and colours. A resident whose design has no file on disk, or who has no
 //! design, keeps the block figure from `figure.rs`.
 pub(crate) mod dragon;
+pub(crate) mod eyes;
 pub(crate) mod net_stitch;
 pub(crate) mod skin;
 pub(crate) mod tail;
@@ -405,6 +406,14 @@ pub(crate) fn spawn(
                             }
                             if let Some(rig) = rig {
                                 entity.insert(rig.pending(design.key, piece.mesh, primitive));
+                            }
+                            if piece.role == Role::Head
+                                && skinned
+                                && eyes::iris(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
+                            {
+                                entity.with_children(|eye| {
+                                    eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink);
+                                });
                             }
                         }
                     };
