@@ -63,7 +63,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf",
-        triangles: 9240,
+        triangles: 9448,
         top: 2.082,
         hand: [0.000, -0.600, 0.030],
         parts: &[
@@ -108,7 +108,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-b",
-        triangles: 9984,
+        triangles: 10192,
         top: 1.795,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -123,7 +123,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-c",
-        triangles: 10180,
+        triangles: 10388,
         top: 1.970,
         hand: [0.000, -0.580, 0.030],
         parts: &[

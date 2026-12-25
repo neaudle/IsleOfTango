@@ -514,21 +514,23 @@ def figure(key, d):
     ]), "slot:cloth")
     t = sy - hip
     nk = 0.78 if human else 1.0
+    # The jumper's outline by height, for whatever is worn over it.
+    # A straight, deep barrel under the hound's stripes.
+    waist = (0.185, 0.139) if key == "wolf-b" else (0.15, 0.112)
+    prof = [(hip + 0.035, 0.0, hw * 1.06, w(0.14)), (hip + 0.1, 0.0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0.0, w(waist[0]), w(waist[1])),
+            (hip + 0.75 * t, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0.005, sx * 0.97, w(0.118)), (sy + 0.05, 0.0, sx * 0.72, w(0.1)),
+            (ny - 0.045, 0.0, 0.12 * nk, 0.105 * nk)]
+
     if "deck" in d:
         d["deck"](body, d)
     else:
         body.put(loft([
-            (hip + 0.03, 0, 0, hw * 0.9, w(0.11)), (hip + 0.035, 0, 0, hw * 1.06, w(0.14)),
-            (hip + 0.1, 0, 0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0, 0.0, w(0.15), w(0.112)),
-            (hip + 0.75 * t, 0, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0, 0.005, sx * 0.97, w(0.118)),
-            (sy + 0.05, 0, 0, sx * 0.72, w(0.1)), (ny - 0.045, 0, 0, 0.12 * nk, 0.105 * nk), (ny - 0.005, 0, 0.005, 0.128 * nk, 0.118 * nk),
+            (hip + 0.03, 0, 0, hw * 0.9, w(0.11)),
+            *((y, 0, z, rx, rz) for y, z, rx, rz in prof),
+            (ny - 0.005, 0, 0.005, 0.128 * nk, 0.118 * nk),
             (ny + 0.02, 0, 0.005, 0.11 * nk, 0.1 * nk), (ny + 0.02, 0, 0.005, 0.07 * nk, 0.066 * nk), (ny - 0.03, 0, 0, 0.06 * nk, 0.06 * nk),
         ]), "slot:coat")
     body.put(hull(((0, ny - 0.07, 0), 0.066 * nk), ((0, ny + 0.05, 0.01), 0.066 * nk)), fur)
-    # The jumper's outline by height, for whatever is worn over it.
-    prof = [(hip + 0.035, 0.0, hw * 1.06, w(0.14)), (hip + 0.1, 0.0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0.0, w(0.15), w(0.112)),
-            (hip + 0.75 * t, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0.005, sx * 0.97, w(0.118)), (sy + 0.05, 0.0, sx * 0.72, w(0.1)),
-            (ny - 0.045, 0.0, 0.12 * nk, 0.105 * nk)]
 
     def girth(y):
         for (y0, *a), (y1, *b) in zip(prof, prof[1:]):
@@ -584,7 +586,17 @@ def figure(key, d):
         end = ny - d.get("scarf_end", 0.3)
         body.put(hull(((0.06, ny - 0.04, 0.13 * k), (0.045, 0.035, 0.03), 1), (on(0.075, (ny + end) / 2, lift=1.12), (0.042, 0.02, 0.014), 1),
                       (on(0.08, end, lift=1.1), (0.046, 0.016, 0.012), 1)), tint)
-    if not human and "deck" not in d:
+    if key.startswith("wolf") and "deck" not in d:
+        # Carry the tufts over the curve of the sweater, even on the
+        # barrel-chested hound. The centre lock hangs lowest.
+        tufts = []
+        for x in (-0.064, 0., 0.064):
+            end = ny - (0.157 if x else 0.197)
+            tufts.append(hull(((0, ny - 0.02, 0.102), (0.048, 0.049, 0.035)),
+                              (on(x * 0.55, ny - 0.11), (0.038, 0.036, 0.022)),
+                              (on(x, end), 0.009)))
+        body.put(melt(tufts, 0.007, 340), "slot:pale")
+    elif not human and "deck" not in d:
         body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
                        for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
 
@@ -602,7 +614,7 @@ def figure(key, d):
             (sy + 0.041, sx - 0.039, 0, a * 1.02, a * 0.94),
             (sy + 0.017, sx - 0.012, 0, a * 1.12, a * 1.13),
             (sy - 0.018, sx, 0, a * 1.15, a * 1.22),
-        ] if human else [
+        ] if human or key.startswith("wolf") else [
             (sy + 0.062, sx - 0.01, 0, 0.03, 0.03), (sy + 0.03, sx, 0, a * 1.12, a * 1.15),
         ]
         sleeve = loft(shoulder + [
@@ -709,7 +721,7 @@ DESIGNS = {
     "wolf": dict(
         hip=0.95, hip_x=0.1, thigh=0.108, shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
         muzzle=0.80, ear=1.18, ear_w=1.32, ear_lean=0.46, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
-        locks=[(-0.5, -1.0, -0.3, 0.8), (0.18, -0.78, -0.31, 1.16), (0.3, 0.1, 0.38, 1.02), (0.6, 0.9, 0.3, 0.8)],
+        locks=[(-0.55, -1.02, -0.28, 0.55), (-0.12, -0.86, 0.15, 0.78), (0.29, -0.17, 0.26, 1.05), (0.55, 0.91, 0.18, 0.65)],
         mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
         tail=([0.32, -0.05], [0.43, -0.86], [1.02, -0.68]), tail_r=(0.085, 0.19, 0.25),
         scarf=0xb0453a, scarf_end=0.36, brow=(0.1, 0.0), brow_tint="hex:8f989d",
