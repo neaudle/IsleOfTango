@@ -16,7 +16,7 @@ In **Find**, click a result or use the arrow keys and Enter to go there. For an 
 
 In the overhead view, orbit with Q/E, tilt with Up/Down or hold Shift and drag with the middle mouse button to do both. Scroll to zoom. These controls keep following the action. Play stories resets the zoom at the next shot. To leave the action, pan with WASD or drag with the middle mouse button. The camera holds its height across hills unless it needs room above the ground. When following a resident, it tilts to see over ridges.
 
-Toggle **Free camera** (the gull) on the rail, or press C. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Two wheel steps double or halve flight speed. Hold Shift for a temporary 4× boost. The speed beside the pointer is in metres per second and leaves island time alone. P saves a photo.
+Toggle **Free camera** (the gull) on the rail, or press C. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Flying has five speeds: Walk (2 metres a second), Jog (6), Glide (20), Fly (60) and Soar (200). Press X for the next faster one and Z for the next slower one ([ and ] do the same), or click one of the five rising bars at the foot of the screen; the lit bars and the name beside them always show the speed you are flying at. A flight starts at the speed that suits its height. The wheel is optional and sets any speed in between: two steps double or halve it. Hold Shift for a temporary 4× boost. Flying speed leaves island time alone. P saves a photo.
 
 **View** has destinations, a second camera for following a resident, speech bubbles, sound on Mac, camera reset and controls.
 

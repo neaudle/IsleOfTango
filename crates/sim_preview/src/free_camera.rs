@@ -217,6 +217,11 @@ const KEY_LOOK: f32 = 70.;
 /// Shift multiplies the speed by this much.
 const FAST: f32 = 4.;
 const NOTCHES_PER_DOUBLING: f32 = 2.;
+/// The flying speeds the keys and the on-screen steps choose between, slowest
+/// first, in metres per second, each with its name. The wheel still sets any
+/// speed in between.
+pub const GEARS: [(f32, &str); 5] =
+    [(2., "Walk"), (6., "Jog"), (20., "Glide"), (60., "Fly"), (200., "Soar")];
 /// Where photos and their pose records are written.
 pub const PHOTO_DIR: &str = "target/free-camera";
 /// Prefix of the stdout line holding a photo's record as JSON.
@@ -245,6 +250,8 @@ pub struct Controls {
     pub fast: bool,
     /// Mouse-wheel notches: positive is faster.
     pub speed_notches: f32,
+    /// Steps along [`GEARS`]: positive is faster.
+    pub gear: i8,
 }
 
 fn forward_of(yaw: f32, pitch: f32) -> Vec3 {
@@ -295,7 +302,36 @@ impl Fly {
         // Fast enough to cross the view in a few seconds, slow at eye level.
         let height = fly.eye.y - floor(fly.eye.x, fly.eye.z);
         fly.speed = (height * 0.6).clamp(4., 150.);
+        fly.speed = GEARS[fly.gear()].0;
         fly
+    }
+
+    /// The step of [`GEARS`] nearest the cruising speed, by ratio.
+    pub fn gear(&self) -> usize {
+        let off = |gear: f32| (self.speed / gear).ln().abs();
+        (0..GEARS.len())
+            .min_by(|&a, &b| off(GEARS[a].0).total_cmp(&off(GEARS[b].0)))
+            .unwrap_or(0)
+    }
+
+    /// Whether the cruising speed is exactly a step of [`GEARS`], rather
+    /// than a speed the wheel left in between.
+    pub fn in_gear(&self) -> bool {
+        GEARS[self.gear()].0 == self.speed
+    }
+
+    /// Moves `steps` along [`GEARS`]. From a speed in between, the first
+    /// step goes to the next gear in that direction.
+    pub fn shift(&mut self, steps: i8) {
+        for _ in 0..steps.unsigned_abs() {
+            let next = if steps > 0 {
+                GEARS.iter().find(|g| g.0 > self.speed * 1.001)
+            } else {
+                GEARS.iter().rev().find(|g| g.0 < self.speed * 0.999)
+            };
+            let Some(next) = next else { break };
+            self.speed = next.0;
+        }
     }
 
     /// Where the eye looks, as a unit vector.
@@ -308,6 +344,7 @@ impl Fly {
     /// rise and descend are separate. The eye never goes below the ground or
     /// the sea, nor off the map.
     pub fn step(&mut self, input: Controls, dt: f32, floor: impl Fn(f32, f32) -> f32) {
+        self.shift(input.gear);
         self.speed =
             (self.speed * (input.speed_notches / NOTCHES_PER_DOUBLING).exp2()).clamp(SPEED_RANGE.0, SPEED_RANGE.1);
         self.yaw = wrap(self.yaw + input.look.x);
@@ -449,6 +486,8 @@ pub struct Flight {
     grabbed: bool,
     pub boosted: bool,
     pub speed_hint_left: f32,
+    /// A step of [`GEARS`] chosen on screen, taken on the next frame.
+    pub gear_request: Option<usize>,
     pub request: Option<bool>,
     /// The toolbar asked for a photo.
     pub photo_request: bool,
@@ -488,7 +527,7 @@ fn harbor_opening(feed: &crate::bridge::Feed) -> Option<Fly> {
         eye,
         yaw: 0.,
         pitch: -3.,
-        speed: 4.,
+        speed: GEARS[1].0,
         fov_deg: FLY_FOV,
     })
 }
@@ -686,8 +725,16 @@ impl Flight {
         if !self.photo_pending()
             && let Some(fly) = self.fly.as_mut()
         {
-            self.speed_hint_left = if input.speed_notches != 0. || self.boosted != input.fast {
-                1.2
+            let chosen = self.gear_request.take().filter(|&g| g < GEARS.len());
+            if let Some(gear) = chosen {
+                fly.speed = GEARS[gear].0;
+            }
+            self.speed_hint_left = if input.speed_notches != 0.
+                || input.gear != 0
+                || chosen.is_some()
+                || self.boosted != input.fast
+            {
+                1.6
             } else {
                 (self.speed_hint_left - dt).max(0.)
             };
@@ -860,7 +907,44 @@ pub fn keys(
         look,
         fast: keys.any_pressed([ShiftLeft, ShiftRight]),
         speed_notches: wheel.clamp(-6., 6.),
+        gear: (keys.any_just_pressed([KeyX, BracketRight]) as i8)
+            - (keys.any_just_pressed([KeyZ, BracketLeft]) as i8),
     }
+}
+
+#[test]
+fn gear_keys_step_through_named_speeds_and_stop_at_the_ends() {
+    let mut fly = Fly { eye: Vec3::Y * 10., yaw: 0., pitch: 0., speed: GEARS[1].0, fov_deg: FLY_FOV };
+    assert!(fly.in_gear());
+    for (gear, expected) in [(1, 2), (1, 3), (1, 4), (1, 4), (-1, 3), (-3, 0), (-1, 0)] {
+        fly.step(Controls { gear, ..default() }, 0.1, |_, _| 0.);
+        assert_eq!((fly.gear(), fly.speed), (expected, GEARS[expected].0));
+    }
+    // The wheel leaves a speed between two gears; a key goes to the next one
+    // in its direction instead of skipping it.
+    fly.speed = 9.;
+    assert!(!fly.in_gear());
+    assert_eq!(fly.gear(), 1);
+    fly.shift(1);
+    assert_eq!(fly.speed, 20.);
+    fly.speed = 9.;
+    fly.shift(-1);
+    assert_eq!(fly.speed, 6.);
+    // A flight starts in a gear whatever the height it starts from.
+    for span in [20., 300., 4_000.] {
+        assert!(Fly::from_ordinary(Vec3::ZERO, 0.3, 0.9, span, |_, _| 0.).in_gear());
+    }
+}
+
+#[test]
+fn z_and_x_step_the_gear_once_a_press() {
+    let mut held = ButtonInput::<KeyCode>::default();
+    held.press(KeyCode::KeyX);
+    assert_eq!(keys(&held, false, Vec2::ZERO, 0., 0.1).gear, 1);
+    held.clear();
+    assert_eq!(keys(&held, false, Vec2::ZERO, 0., 0.1).gear, 0, "held, not repeated");
+    held.press(KeyCode::BracketLeft);
+    assert_eq!(keys(&held, false, Vec2::ZERO, 0., 0.1).gear, -1);
 }
 
 #[test]
