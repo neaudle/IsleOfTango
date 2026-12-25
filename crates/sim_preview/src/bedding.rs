@@ -179,8 +179,11 @@ pub fn perch(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let &[x, y] = r.beds.get(slot)?;
     // 0.3 m in from the foot edge, so the thighs lie on the quilt and the
     // shins hang over the end.
-    Some((world(x, y + 1.45), std::f64::consts::FRAC_PI_2 - yaw))
+    Some((world(x, y + FOOT_SEAT), std::f64::consts::FRAC_PI_2 - yaw))
 }
+
+/// Where someone sits on the foot of a bed, from the bed spot.
+const FOOT_SEAT: f64 = furniture::BED_FOOT as f64 - 0.3;
 
 /// A sleeper's own blanket, drawn only while they lie in bed.
 #[derive(Component)]
@@ -300,7 +303,7 @@ mod tests {
             let feet = ARRIVAL - to_pillow(scale);
             let head = feet - 1.55 * scale;
             assert!((-1.45..=-0.8).contains(&head), "head at {head}");
-            assert!(feet < 1.75, "feet at {feet}");
+            assert!(feet < furniture::BED_FOOT, "feet at {feet}");
         }
     }
 
@@ -322,7 +325,7 @@ mod tests {
                         None => {
                             let (_, slot) = feed.data.bed_location(i).unwrap();
                             let [x, y] = r.beds[slot];
-                            Vec2::new(x as f32, y as f32 + 1.45).length()
+                            Vec2::new(x as f32, y as f32 + FOOT_SEAT as f32).length()
                         }
                     };
                     assert!((away - want).abs() < 0.01, "{away} against {want}");
