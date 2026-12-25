@@ -824,6 +824,18 @@ impl Sim {
                 (m.at, m.room, m.who, m.with, text)
             })
             .collect();
+        // Only surface a run once someone has arrived. Several pairs can
+        // have the same morning free, and the weather can keep them all home.
+        for p in self.active_residents() {
+            if let Some(j) = self.waiting_for_runner(p.id) {
+                let a = self.get(p.id);
+                let text = format!(
+                    "{} is waiting at Hill path for a ridge run with {}.",
+                    self.name(p.id), self.name(j)
+                );
+                ahead.push((a.start, a.room, p.id, j, text));
+            }
+        }
         ahead.sort_by_key(|x| x.0);
         ahead
     }

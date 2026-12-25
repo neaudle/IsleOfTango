@@ -6,8 +6,8 @@ const START: &str = "reach-hill-path";
 const TURN: &str = "reach-ridge-trail";
 pub const OFFER: &str = "exercise";
 const RENDEZVOUS: &str = "waiting for a ridge buddy";
-const WINDOW: Minute = 75;
-const WAIT_FOR_BUDDY: Minute = 12;
+const WINDOW: Minute = 6 * 60;
+const WAIT_FOR_BUDDY: Minute = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RidgeDate {
@@ -108,18 +108,25 @@ impl Sim {
         if self.s.clock.now % 1440 + walk + minutes > 1260 || walk > 35 {
             return None;
         }
-        let football = self.field_offer(i).is_some();
-        let standing = kind == Exercise::Run
-            && self
-                .ridge_date(i)
-                .is_some_and(|date| date.due(self.s.clock.now + walk) && !football);
+        let now = self.s.clock.now;
+        // Save the day's exercise for a break in the weather. A promise
+        // takes priority over the usual preference for pickup football.
+        let preference = if self.ridge_date(i).is_some_and(|d| d.due(now + walk)) {
+            if kind == Exercise::Workout {
+                return None;
+            }
+            68
+        } else if self.field_offer(i).is_some() {
+            -55
+        } else {
+            0
+        };
         let company = a.room == room && self.exercise_buddy(i, room, kind).is_some();
         Some((
             room,
             appeal - a.fatigue / 25 - walk as i32 / 2
                 + if company { 28 } else { 0 }
-                + if standing { 68 } else { 0 }
-                - if football { 55 } else { 0 },
+                + preference,
         ))
     }
 
@@ -199,17 +206,13 @@ impl Sim {
         if self.ridge_date(i).is_some() {
             return;
         }
+        // Meet on the next day off. After a shift one or both are often
+        // already too tired for the ridge by the time the later shift ends.
         let tomorrow = self.s.clock.now / 1440 + 1;
+        let day = tomorrow + 5_u64.saturating_sub(tomorrow % 7);
+        let opens = day * 1440 + 600;
         let room = self.get(i).room;
-        let slot = |j| {
-            if tomorrow % 7 >= 5 {
-                Some(600)
-            } else {
-                self.leisure_hour(j).filter(|hour| *hour + WINDOW <= 1260)
-            }
-        };
-        let Some(my_slot) = slot(i) else { return };
-        let Some((j, opens)) = self
+        let Some(j) = self
             .active_residents()
             .filter(|p| p.id != i && p.machine.is_none() && appeal(p).is_some())
             .filter(|p| self.s.data.district(p.home) == self.s.data.district(room))
@@ -218,8 +221,8 @@ impl Sim {
                     && friendly(self.get(i), p.id)
                     && friendly(self.get(p.id), i)
             })
-            .filter_map(|p| Some((p.id, tomorrow * 1440 + my_slot.max(slot(p.id)?))))
-            .max_by_key(|&(j, _)| {
+            .map(|p| p.id)
+            .max_by_key(|&j| {
                 let bond = self.get(i).bonds.get(&j);
                 (
                     previous == Some(j),
@@ -232,19 +235,16 @@ impl Sim {
         };
         self.edit(i).ridge_date = Some(RidgeDate { buddy: j, opens });
         self.edit(j).ridge_date = Some(RidgeDate { buddy: i, opens });
-        let minute = opens % 1440;
         self.log(
             i,
             OFFER,
             "standing plan",
             Some(j),
             format!(
-                "{} and {} penciled in a ridge run for Day {} at {:02}:{:02} if they're both free.",
+                "{} and {} will try to run together on Day {} if the ridge clears between 10:00 and 16:00.",
                 self.s.data.people[i].name,
                 self.s.data.people[j].name,
-                tomorrow + 1,
-                minute / 60,
-                minute % 60
+                day + 1
             ),
             Payload::Exercise,
             vec![],
@@ -263,26 +263,16 @@ impl Sim {
         if self.s.clock.now < date.opens.saturating_add(WINDOW) {
             return;
         }
-        let j = date.buddy;
-        let weather = self.weather_at(date.opens);
-        let reason =
-            if weather.precip || weather.fog || weather.wind_kmh >= 40 || weather.celsius <= 1 {
-                "the weather at the planned hour wasn't right for the ridge".to_owned()
-            } else if let Some(tired) = [i, j].into_iter().find(|&who| self.get(who).fatigue >= 740)
-            {
-                format!("{} was too tired", self.s.data.people[tired].name)
-            } else if let Some(busy) = [i, j].into_iter().find(|&who| {
-                let a = self.get(who);
-                a.start <= date.opens && a.end >= date.opens + WINDOW
-            }) {
-                format!(
-                    "{} was tied up through the meeting window",
-                    self.s.data.people[busy].name
-                )
-            } else {
-                "their schedules didn't bring them to Hill path together".to_owned()
-            };
-        self.skip_ridge_date(i, date, &reason);
+        let closed = (date.opens..date.opens + WINDOW).step_by(60).all(|t| {
+            let w = self.weather_at(t);
+            w.precip || w.fog || w.wind_kmh >= 40 || w.celsius <= 1
+        });
+        let reason = if closed {
+            "the weather kept them off the ridge"
+        } else {
+            "they couldn't get to Hill path at the same time"
+        };
+        self.skip_ridge_date(i, date, reason);
     }
 
     pub(super) fn football_over_ridge(&mut self, i: Id) {
@@ -323,6 +313,19 @@ impl Sim {
         );
     }
 
+    /// A real wait at the trailhead, not just a plan for a later day.
+    pub(super) fn waiting_for_runner(&self, i: Id) -> Option<Id> {
+        let a = self.get(i);
+        let now = self.s.clock.now;
+        if a.act != Wait || a.end <= now {
+            return None;
+        }
+        let why = a.activity_reason.as_ref()?;
+        let date = self.ridge_date(i)?;
+        (why.reason.provider == RENDEZVOUS && why.start == a.start && date.due(now))
+            .then_some(date.buddy)
+    }
+
     pub(super) fn begin_exercise(&mut self, i: Id, plan: Plan) {
         let room = self.get(i).room;
         let now = self.s.clock.now;
@@ -354,28 +357,32 @@ impl Sim {
             let j = date.buddy;
             let buddy = self.get(j);
             if buddy.room == room
-                && buddy.act == Wait
-                && buddy.end > now
+                && self.waiting_for_runner(j) == Some(i)
                 && let Some(why) = buddy.activity_reason.as_ref()
-                && why.reason.provider == RENDEZVOUS
-                && why.start == buddy.start
                 && let Some((Exercise::Run, other_duration)) = self.exercise_session(j, room)
                 && now % 1440 + duration.max(other_duration) <= 1260
             {
                 let reason = why.reason.clone();
+                let waited = now - buddy.start;
+                let first = &self.s.data.people[j].name;
+                let second = &self.s.data.people[i].name;
+                let mut detail = match waited {
+                    0 => format!("{first} and {second} reached Hill path together."),
+                    1 => format!("{first} waited just a minute at Hill path for {second}."),
+                    _ => format!("{first} waited {waited} minutes at Hill path for {second}."),
+                };
+                if duration == other_duration {
+                    detail.push_str(" They set off up the ridge side by side.");
+                } else {
+                    let (fast, slow) = if duration < other_duration {
+                        (second, first)
+                    } else {
+                        (first, second)
+                    };
+                    detail.push_str(&format!(" {fast} slowed down to take the ridge at {slow}’s pace."));
+                }
                 self.clear_ridge_date(i, date);
-                self.log(
-                    i,
-                    OFFER,
-                    "buddy met",
-                    Some(j),
-                    format!(
-                        "{} and {} met at Hill path for their planned ridge run.",
-                        self.s.data.people[i].name, self.s.data.people[j].name
-                    ),
-                    Payload::Exercise,
-                    vec![],
-                );
+                self.log(i, OFFER, "buddy met", Some(j), detail, Payload::Exercise, vec![]);
                 let shared = duration.max(other_duration);
                 self.start_exercise(j, kind, shared, Some(i), Some(reason));
                 self.start_exercise(i, kind, shared, Some(j), plan.why);
@@ -387,6 +394,7 @@ impl Sim {
                 .as_ref()
                 .is_none_or(|why| why.reason.provider != RENDEZVOUS)
                 && now + WAIT_FOR_BUDDY < date.opens + WINDOW
+                && buddy.end < now + WAIT_FOR_BUDDY
                 && let Some(mut reason) = plan.why.clone()
             {
                 self.start(i, Wait, room, WAIT_FOR_BUDDY);
@@ -399,6 +407,14 @@ impl Sim {
                 });
                 return;
             }
+        }
+        if let Some(date) = self.ridge_date(i).filter(|date| date.due(now)) {
+            let name = &self.s.data.people[i].name;
+            let reason = match kind {
+                Exercise::Run => format!("{name} went ahead without {}", self.s.data.people[date.buddy].name),
+                Exercise::Workout => format!("{name} switched to a shorter workout"),
+            };
+            self.skip_ridge_date(i, date, &reason);
         }
         let buddy = self.exercise_buddy(i, room, kind);
         let duration = buddy.map_or(duration, |j| self.get(j).end - now);
@@ -415,29 +431,6 @@ impl Sim {
     ) {
         let room = self.get(i).room;
         let now = self.s.clock.now;
-        let displaced = self
-            .get(i)
-            .weighed
-            .iter()
-            .find(|option| {
-                option.why.as_ref().is_none_or(|why| why.provider != OFFER)
-                    && self.s.data.route_for(i, room, option.to).is_some()
-            })
-            .map(|option| {
-                let place = &self.s.data.rooms[option.to].name;
-                match option.act {
-                    Personal if let Some(errand) = option.errand => {
-                        format!("{} at {place}", self.s.data.errands[errand].name)
-                    }
-                    Personal if option.to == self.s.data.people[i].home => "time at home".into(),
-                    Personal => format!("leisure at {place}"),
-                    Talk => format!("a chat at {place}"),
-                    Eat => format!("a meal at {place}"),
-                    Rest => format!("rest at {place}"),
-                    _ => format!("the planned stop at {place}"),
-                }
-            })
-            .unwrap_or_else(|| "part of their free hour".into());
         let saved = if kind == Exercise::Run && buddy.is_none() {
             ridge_turn(&self.s.data, room).map_or(0, |turn| {
                 self.untrained_ridge_minutes(i, room, turn)
@@ -493,7 +486,7 @@ impl Sim {
             OFFER,
             "started",
             buddy,
-            format!("{name} chose {activity}{company} over {displaced}.{adjustment}{improvement}"),
+            format!("{name} started {activity}{company}.{adjustment}{improvement}"),
             Payload::Exercise,
             vec![],
         );
@@ -518,22 +511,33 @@ impl Sim {
             a.ridge_runs = a.ridge_runs.saturating_add(1);
         }
         let name = &self.s.data.people[i].name;
+        let detail = match (kind, buddy) {
+            (Exercise::Run, Some(j)) => format!(
+                "{name} came back down the ridge with {} after {minutes} minutes.",
+                self.s.data.people[j].name
+            ),
+            (Exercise::Run, None) => format!("{name} ran the ridge in {minutes} minutes."),
+            (Exercise::Workout, _) => format!("{name} finished {minutes} minutes of squats."),
+        };
         self.log(
             i,
             OFFER,
             "finished",
             buddy,
-            format!(
-                "{name} finished {} after {minutes} minutes and came away tired.",
-                match kind {
-                    Exercise::Run => "the ridge run",
-                    Exercise::Workout => "the workout",
-                }
-            ),
+            detail,
             Payload::Exercise,
             vec![],
         );
         if kind == Exercise::Run {
+            // Both finishes are settled before the next round of choices.
+            // Count the shared run once, and only if both made it back.
+            if let Some(j) = buddy
+                && i < j
+                && self.get(j).partner == Some(i)
+                && self.get(j).end == self.s.clock.now
+            {
+                self.bond_over(i, j, 2);
+            }
             self.arrange_ridge_run(i, buddy);
         }
     }
@@ -569,5 +573,85 @@ impl Sim {
             Payload::Exercise,
             vec![],
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partners_wait_run_at_the_slower_pace_and_build_trust_once() {
+        let mut sim = Sim::new(42, ISLAND);
+        let room = sim.s.data.rooms.iter().position(|r| r.key == START).unwrap();
+        let i = sim
+            .active_residents()
+            .find(|p| {
+                appeal(p).is_some() && sim.s.data.district(p.home) == sim.s.data.district(room)
+            })
+            .unwrap()
+            .id;
+        sim.edit(i).room = room;
+        // Arrange on a weekday before a clear Saturday.
+        let day = (0..52)
+            .map(|week| week * 7 + 5)
+            .find(|day| {
+                let w = sim.weather_at(day * 1440 + 600);
+                !w.precip && !w.fog && w.wind_kmh < 40 && w.celsius > 1
+            })
+            .unwrap();
+        sim.s.clock.now = (day - 3) * 1440 + 1100;
+        sim.arrange_ridge_run(i, None);
+        let date = sim.ridge_date(i).unwrap();
+        assert_eq!(date.opens, day * 1440 + 600);
+        let j = date.buddy;
+        sim.s.clock.now = date.opens;
+        for (who, other) in [(i, j), (j, i)] {
+            let a = sim.edit(who);
+            a.room = room;
+            a.fatigue = 0;
+            a.hunger = 0;
+            a.bonds.remove(&other);
+        }
+        sim.edit(i).ridge_runs = 8;
+        assert!(sim.exercise_offer(i).is_some());
+        sim.edit(i).fatigue = 750;
+        assert!(sim.exercise_offer(i).is_none());
+        sim.edit(i).fatigue = 0;
+        let plan = Plan {
+            visit: None,
+            packed: None,
+            act: Personal,
+            to: room,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+            why: Some(Reason::default()),
+        };
+        let duration = sim.exercise_session(i, room).unwrap().1
+            .max(sim.exercise_session(j, room).unwrap().1);
+        sim.begin_exercise(i, plan.clone());
+        let plans = sim.plans_ahead();
+        assert_eq!(plans.len(), 1);
+        assert_eq!((plans[0].1, plans[0].2, plans[0].3), (room, i, j));
+        sim.s.clock.now += 18;
+        sim.begin_exercise(j, plan);
+        for (who, other) in [(i, j), (j, i)] {
+            assert_eq!(active(sim.get(who)), Some(Exercise::Run));
+            assert_eq!(sim.get(who).partner, Some(other));
+            assert_eq!(sim.get(who).end, sim.s.clock.now + duration);
+            assert!(sim.ridge_date(who).is_none());
+        }
+        assert!(sim.plans_ahead().is_empty());
+        let meeting = sim.s.events.iter().find(|e| e.kind == "buddy met").unwrap();
+        assert!(meeting.detail.contains("waited 18 minutes"));
+        sim.s.clock.now += duration;
+        for who in [i, j] {
+            sim.finish_exercise(who, Exercise::Run, duration as i32);
+        }
+        assert_eq!(sim.get(i).bonds[&j].trust, 2);
+        assert_eq!(sim.get(j).bonds[&i].trust, 2);
+        assert_eq!(sim.ridge_date(i).unwrap().buddy, j);
     }
 }
