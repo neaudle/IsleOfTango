@@ -1332,8 +1332,6 @@ pub struct State {
     pub power: power::Grid,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) thermal: BTreeMap<Id, thermal::Zone>,
-    #[serde(default)]
-    pub wastewater: wastewater::Branch,
     /// Inland flash floods, kept told whole after the water goes down.
     #[serde(default)]
     pub flash_floods: flash_flood::Floods,

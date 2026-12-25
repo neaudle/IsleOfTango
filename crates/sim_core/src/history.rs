@@ -308,7 +308,6 @@ impl Event {
         match &self.payload {
             Payload::Postcard { thing, .. }
             | Payload::Workshop { thing, .. }
-            | Payload::SledgeRefit { thing, .. }
             | Payload::ToolCheckout { thing, .. }
             | Payload::Voyage { thing, .. }
             | Payload::Fault { thing, .. }

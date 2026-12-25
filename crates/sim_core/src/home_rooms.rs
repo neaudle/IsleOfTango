@@ -168,7 +168,6 @@ impl Sim {
     pub(super) fn wash_route_open(&self, i: Id, to: Id) -> bool {
         let here = self.get(i).room;
         self.bathroom_usable_now(to)
-            && self.wastewater_room_open(to)
             && self.access(i, here, to, Some(Rest)).is_ok_and(|route| {
                 std::iter::once(here)
                     .chain(route.path.iter().copied())

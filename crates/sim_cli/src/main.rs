@@ -316,7 +316,6 @@ Simulation
   --workers N       Use N worker threads (default available cores, capped at 8).
   --scenario NAME   Use village for the fixture roster (default is the full island).
   --original        Start with 15 residents instead of the full island roster.
-  --no-wastewater-fault  Suppress new wastewater faults for a matched control run.
   --quiet           Hide daily progress and the final timing line.
   --bench           Benchmark several populations with 1, 2, 4 and N workers.
 
@@ -357,7 +356,6 @@ struct Args<'a> {
     bench: bool,
     bench_reverse: bool,
     people: usize,
-    no_wastewater_fault: bool,
     list_residents: bool,
     load: Option<&'a str>,
     save: Option<&'a str>,
@@ -439,8 +437,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             | "--logbook"
             | "--social"
             | "--list-residents"
-            | "--pastime-shadow"
-            | "--no-wastewater-fault" => {}
+            | "--pastime-shadow" => {}
             _ => return Err(format!("unknown flag {flag} (try --help)").into()),
         }
     }
@@ -471,7 +468,6 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         } else {
             ISLAND
         },
-        no_wastewater_fault: has("--no-wastewater-fault"),
         list_residents: has("--list-residents"),
         load: val("--load"),
         save: val("--save"),
@@ -515,7 +511,6 @@ fn cli(args: &[String]) -> Result<()> {
         bench,
         bench_reverse,
         people,
-        no_wastewater_fault,
         list_residents,
         load,
         save,
@@ -544,12 +539,8 @@ fn cli(args: &[String]) -> Result<()> {
         for n in [15, VILLAGE, 100, ISLAND, 500, 1000] {
             let mut results = Vec::with_capacity(counts.len());
             for &w in &counts {
-                let mut sim = Sim::new(seed, n);
-                if no_wastewater_fault {
-                    sim.suppress_wastewater_faults();
-                }
                 let sim = run(
-                    sim,
+                    Sim::new(seed, n),
                     days * 1440,
                     w,
                     Output {
@@ -571,14 +562,11 @@ fn cli(args: &[String]) -> Result<()> {
         }
         return Ok(());
     }
-    let mut sim = if let Some(path) = load {
+    let sim = if let Some(path) = load {
         storage::load_file(path)?
     } else {
         Sim::new(seed, people)
     };
-    if no_wastewater_fault {
-        sim.suppress_wastewater_faults();
-    }
     if list_residents {
         print!("{}", follow::list(&sim));
         return Ok(());

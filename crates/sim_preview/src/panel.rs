@@ -1407,7 +1407,6 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
         .reach_power
         .repair_activity(i)
         .or_else(|| feed.view.reach_power.kitchen_activity(i))
-        .or_else(|| feed.view.wastewater.repair_activity(i))
     {
         Some(activity)
     } else if let Some((sailing, _)) = feed.fleet.passenger(i) {
@@ -2401,8 +2400,8 @@ pub fn panel(
             label(&painter, at + egui::vec2(0., 19.), &status, C::WHITE);
         }
         if let Some(wash) = f.wash_house.filter(|w| w.room == j)
-            && (v.span <= 220. || (wash.outflow_closed && v.span <= 420.))
-            && (asked || wash.outflow_closed || wash.water.is_some_and(|w| w.needs_water))
+            && v.span <= 220.
+            && (asked || wash.water.is_some_and(|w| w.needs_water))
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
             let name = |id: usize| d.people[id].name.as_str();
@@ -2430,14 +2429,8 @@ pub fn panel(
             };
             let water = wash.water;
             let closed = water.is_some_and(|w| w.needs_water);
-            let ink = if wash.hot || closed || wash.outflow_closed {
-                GOLD
-            } else {
-                MINT
-            };
-            let status = if wash.outflow_closed {
-                "Closed · outflow backed up".into()
-            } else if closed {
+            let ink = if wash.hot || closed { GOLD } else { MINT };
+            let status = if closed {
                 "Tank too low · new soaks postponed".into()
             } else {
                 status

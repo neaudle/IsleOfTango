@@ -1,16 +1,8 @@
-//! Rod fishing as the observer sees and plays it (`sim_core::angling`).
-//!
-//! Three parts. [`Strike`] and [`Reel`] are the game the observer plays
-//! with a resident's rod in hand: pure state stepped by real seconds, so
-//! they can be tested without a window. [`section`] is the card on the
-//! resident's panel: what the angler is doing, the button that takes the
-//! rod. [`bank`] puts the controls and live cues beside the actual cast.
-//! [`build`] and [`update`] put the rod, line, float, fish and lantern of
-//! every angler on the bank in the world.
+//! Shore fishing controls and tackle shared with autonomous anglers.
 
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::egui;
-use sim_core::angling::{Angling, Bait, Fish, Phase, Play, STANDS, Slip, tally};
+use sim_core::angling::{Angling, Bait, Fish, Kind, Phase, Play, STANDS, Slip, tally};
 
 use crate::{
     Feed, View,
@@ -40,7 +32,6 @@ pub struct Strike {
     window: f32,
 }
 
-/// How long a nibble shows.
 const NIBBLE: f32 = 0.28;
 
 impl Strike {
@@ -65,13 +56,11 @@ impl Strike {
         }
     }
 
-    /// Advance by real seconds. Some when the fish has gone unanswered.
     pub fn step(&mut self, dt: f32) -> Option<Play> {
         self.t += dt;
         (self.t > self.take + self.window).then_some(Play::Missed(Slip::Late))
     }
 
-    /// What striking at this instant does.
     pub fn strike(&self) -> Play {
         if self.t < self.take {
             Play::Missed(Slip::Early)
@@ -100,61 +89,101 @@ impl Strike {
     }
 }
 
-/// A fish on. Reel to bring it in; ease off when it runs, or the strain
-/// parts the line; never let the line go slack for long, or it shakes the
-/// hook.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Move {
+    Dart,
+    Dive,
+    Leap,
+}
+
+impl Move {
+    fn of(kind: Kind) -> Self {
+        match kind {
+            Kind::Char => Self::Leap,
+            Kind::Cod | Kind::Flounder | Kind::Sculpin => Self::Dive,
+            Kind::Greenling | Kind::Rockfish => Self::Dart,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Reel {
     pub t: f32,
-    /// Line still out, 1 down to 0 at the bank.
     pub line: f32,
-    /// Strain on the line, 0 to 1 where it parts.
     pub tension: f32,
     slack: f32,
-    runs: Vec<(f32, f32)>,
     fight: f32,
+    movement: Move,
+    seed: u64,
+    start: f32,
+    end: f32,
 }
 
-/// Seconds of warning before a run: the rod tip nods.
-const TELL: f32 = 0.45;
-/// Strain under which the line counts as slack.
-pub const SLACK: f32 = 0.1;
+const TELL: f32 = 0.55;
+const SLACK: f32 = 0.1;
 
 impl Reel {
     pub fn new(fish: &Fish) -> Self {
-        let fight = f32::from(fish.fight) / 100.;
-        let mut seed = fish.seed ^ 0x7ee1;
-        let mut at = 1.4;
-        let mut runs = vec![];
-        while at < 180. {
-            let start = at + 1.8 + roll(&mut seed) * 2.4;
-            let end = start + 0.6 + roll(&mut seed) * (0.4 + fight);
-            runs.push((start, end));
-            at = end;
-        }
-        Reel {
+        let mut reel = Reel {
             t: 0.,
             line: 1.,
             tension: 0.25,
             slack: 0.,
-            runs,
-            fight,
+            fight: f32::from(fish.fight) / 100.,
+            movement: Move::of(fish.kind),
+            seed: fish.seed ^ 0x7ee1,
+            start: 0.,
+            end: 1.4,
+        };
+        reel.next_run();
+        reel
+    }
+
+    fn next_run(&mut self) {
+        let (rest, duration) = match self.movement {
+            Move::Dart => (1.2, 0.65),
+            Move::Dive => (1.8, 1.25),
+            Move::Leap => (1.5, 0.9),
+        };
+        self.start = self.end + rest + roll(&mut self.seed) * 2.;
+        self.end = self.start + duration + roll(&mut self.seed) * 0.6 * self.fight;
+    }
+
+    fn running(&self) -> bool {
+        self.t >= self.start
+    }
+
+    fn turning(&self) -> bool {
+        (self.start - TELL..self.start).contains(&self.t)
+    }
+
+    fn progress(&self) -> f32 {
+        ((self.t - self.start) / (self.end - self.start)).clamp(0., 1.)
+    }
+
+    fn cue(&self, reeling: bool) -> (&'static str, egui::Color32) {
+        // Separate release and resume thresholds keep the cue from flickering.
+        let high = if reeling { 0.72 } else { 0.41 };
+        let low = if reeling { 0.36 } else { 0.19 };
+        if self.tension < SLACK {
+            ("Slack! Reel", WARN)
+        } else if self.running() && self.movement == Move::Leap {
+            ("Jump! Reel", GOOD)
+        } else if self.tension > high {
+            ("Ease off", WARN)
+        } else if self.turning() || self.running() {
+            match self.movement {
+                Move::Leap => ("Jump coming! Reel", GOOD),
+                _ if self.tension < low => ("Reel", GOOD),
+                _ if self.turning() => ("Run coming! Ease off", WARN),
+                Move::Dive => ("Diving! Ease off", BAD),
+                Move::Dart => ("Darting! Ease off", BAD),
+            }
+        } else {
+            ("Reel", GOOD)
         }
     }
 
-    /// The fish is running: reeling now is what parts lines.
-    pub fn running(&self) -> bool {
-        self.runs.iter().any(|&(a, b)| (a..b).contains(&self.t))
-    }
-
-    /// It is about to run.
-    pub fn turning(&self) -> bool {
-        self.runs
-            .iter()
-            .any(|&(a, _)| (a - TELL..a).contains(&self.t))
-    }
-
-    /// Seconds of slack line the hook survives.
     fn grace(&self) -> f32 {
         2.6 - 1.2 * self.fight
     }
@@ -164,16 +193,20 @@ impl Reel {
         (self.slack / self.grace()).clamp(0., 1.)
     }
 
-    /// Advance by real seconds with the reel turning or not. Some when it
-    /// is over.
     pub fn step(&mut self, dt: f32, reeling: bool) -> Option<Play> {
         self.t += dt;
+        if self.t >= self.end {
+            self.next_run();
+        }
         let f = self.fight;
-        let (line, tension) = match (reeling, self.running()) {
-            (true, false) => (-0.16 * (1.1 - 0.4 * f), 0.06 + 0.3 * f),
-            (true, true) => (-0.02, 0.2 + 0.9 * f),
-            (false, false) => (0.008, -0.55),
-            (false, true) => (0.03 + 0.05 * f, -0.3),
+        let (line, tension) = match (self.running(), self.movement, reeling) {
+            // A jumping char comes toward the bank. Pick up line before it splashes down.
+            (true, Move::Leap, true) => (-0.25, 0.04),
+            (true, Move::Leap, false) => (0., -0.95),
+            (true, _, true) => (-0.02, 0.1 + 1.02 * f),
+            (true, _, false) => (0.03 + 0.05 * f, -0.3),
+            (false, _, true) => (-0.16 * (1.1 - 0.4 * f), 0.06 + 0.3 * f),
+            (false, _, false) => (0.008, -0.55),
         };
         self.line = (self.line + line * dt).min(1.);
         self.tension = (self.tension + tension * dt).max(0.);
@@ -363,7 +396,7 @@ pub fn bank(
         });
     if let (Some((text, color)), Some(game)) = (cue, &v.rod_game) {
         let size = crate::cast::ground_scale(1.24, v.span, false, v.follow);
-        let (_, _, float) = tackle(feed, &g, 0., 0., size, Some(game));
+        let float = tackle(feed, &g, 0., 0., size, Some(game)).float;
         let Some(at) = project(float.with_y(float.y.max(water.y))) else {
             return;
         };
@@ -458,17 +491,7 @@ fn play(
             let down = button(ui, "Hold to reel   [J]").is_pointer_button_down_on()
                 || keys && ui.input(|k| k.key_down(egui::Key::J));
             let outcome = r.step(dt, down);
-            let cue = if r.tension < SLACK {
-                ("Slack! Reel", WARN)
-            } else if r.running() {
-                ("Running! Ease off", BAD)
-            } else if r.turning() {
-                ("About to run", WARN)
-            } else if r.tension > 0.76 {
-                ("Ease off", WARN)
-            } else {
-                ("Reel", GOOD)
-            };
+            let cue = r.cue(down);
             let color = if r.tension > 0.8 {
                 BAD
             } else if r.tension > 0.6 || r.tension < SLACK {
@@ -497,7 +520,6 @@ fn play(
     cue
 }
 
-/// "about every 9 minutes just now: the tide is coming in and the light is low".
 fn water_words(w: &sim_core::angling::Water) -> String {
     let mut s = format!("Bites come about every {} minutes just now", w.wait);
     match w.signs.as_slice() {
@@ -680,7 +702,6 @@ enum Part {
     Lantern,
 }
 
-/// One piece of one stand's tackle.
 #[derive(Component)]
 pub struct Tackle {
     stand: usize,
@@ -759,7 +780,6 @@ pub fn build(
     }
 }
 
-/// A thin cylinder from `a` to `b`.
 fn span(a: Vec3, b: Vec3, radius: f32) -> Transform {
     let d = b - a;
     let length = d.length().max(1e-3);
@@ -770,15 +790,21 @@ fn span(a: Vec3, b: Vec3, radius: f32) -> Transform {
     }
 }
 
-/// Where an angler stands, in the world.
 pub fn stand_point(feed: &Feed, g: &Angling) -> Vec3 {
     let at = world(g.spot.stand);
     at.with_y(terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32)
 }
 
-/// Where everything of one angler's tackle is at this instant: the hand,
-/// the rod tip, the float, and how far under the float is.
-/// `size` is how large the figures are drawn at this zoom.
+#[derive(Clone, Copy)]
+struct Rig {
+    grip: Vec3,
+    joint: Vec3,
+    tip: Vec3,
+    float: Vec3,
+    lantern: Vec3,
+    fish: Option<Quat>,
+}
+
 fn tackle(
     feed: &Feed,
     g: &Angling,
@@ -786,30 +812,36 @@ fn tackle(
     now: f32,
     size: f32,
     game: Option<&Game>,
-) -> (Vec3, Vec3, Vec3) {
+) -> Rig {
     let foot = stand_point(feed, g);
     let level = water::surface_height(feed.view.minute);
     let out = world(g.spot.float).with_y(level);
     let flat = (out - foot).with_y(0.).normalize_or_zero();
     let hand = foot + (Vec3::Y * 1.05 + flat * 0.32) * size;
-    // The rod's lean above the water, in radians.
+    let side = flat.cross(Vec3::Y);
     let stage = game
         .filter(|game| g.held && g.fish.is_some_and(|f| f.seed == game.seed))
         .map(|game| &game.stage);
+    let mut tension = 0.;
+    let mut fish = None;
     let lean = match g.phase {
         Phase::Bite if let Some(Stage::Strike(s)) = stage => 0.72 - s.dip() * 0.18,
         Phase::Reel if let Some(Stage::Reel(r)) = stage => {
+            tension = r.tension;
             let nod = if r.turning() || r.running() {
                 0.12
             } else {
                 0.025
             };
-            1.23 - r.tension * 0.65 + (r.t * 21.).sin() * nod
+            1.23 - tension * 0.65 + (r.t * 21.).sin() * nod
         }
         // Back over the shoulder, then forward.
         Phase::Cast => 2.2 - 1.5 * crate::style::fade(0.15, 0.6, t),
         Phase::Bite => 0.62 + (now * 9.).sin() * 0.05,
-        Phase::Reel => 1.0 + (now * 6.).sin() * 0.12,
+        Phase::Reel => {
+            tension = 0.5 + (now * 6.).sin() * 0.25;
+            1.23 - tension * 0.65
+        }
         Phase::Landed => 1.35,
         Phase::Rig | Phase::Pack => 1.45,
         Phase::Wait | Phase::Lost => 0.7,
@@ -826,24 +858,51 @@ fn tackle(
         Phase::Bite if let Some(Stage::Strike(s)) = stage => {
             out + Vec3::Y * (0.11 + bob - s.dip() * 0.56)
         }
-        Phase::Reel if let Some(Stage::Reel(r)) = stage => {
-            let side =
-                flat.cross(Vec3::Y) * (r.t * 2.8).sin() * if r.running() { 1.8 } else { 0.45 };
-            let line = r.line.clamp(0., 1.);
-            let lift = crate::style::fade(0.78, 1., 1. - line);
-            near.with_y(level).lerp(out + side, line)
-                + Vec3::Y * (bob + 0.07 + lift * (near.y - level + 0.6))
-        }
         Phase::Bite => out - Vec3::Y * (0.1 + 0.08 * (now * 11.).sin().abs()),
         Phase::Reel => {
-            let side = flat.cross(Vec3::Y) * ((now * 3.1).sin() * 1.6 * (1. - t));
-            out.lerp(near.with_y(level), t) + side - Vec3::Y * 0.06
+            let (line, clock, k) = match stage {
+                Some(Stage::Reel(r)) => (r.line.clamp(0., 1.), r.t, r.progress()),
+                _ => (1. - t, now, ((t - 0.23) / 0.38).clamp(0., 1.)),
+            };
+            let arc = 4. * k * (1. - k);
+            let movement = g.fish.map_or(Move::Dive, |f| Move::of(f.kind));
+            let (sweep, height) = match movement {
+                Move::Leap => (0.35, 1.05),
+                Move::Dart => (1.7, 0.18),
+                Move::Dive => (0.15, -0.48),
+            };
+            let lift = crate::style::fade(0.78, 1., 1. - line);
+            let sway = (clock * 2.8).sin() * (0.38 + sweep * arc);
+            let pitch = if movement == Move::Leap {
+                1.35 - (k * std::f32::consts::TAU).sin() * 0.85
+            } else {
+                1.35
+            };
+            let tilt = pitch * (1. - lift);
+            let toward = (-flat + side * (clock * 2.8).cos() * sweep).normalize_or_zero();
+            let direction = Vec3::Y * tilt.cos() + toward * tilt.sin();
+            fish = Some(Quat::from_rotation_arc(Vec3::Y, direction));
+            near.with_y(level).lerp(out + side * sway, line)
+                + Vec3::Y * (bob - 0.09 + height * arc * (1. - lift)
+                    + lift * (near.y - level + 0.75 * size))
         }
         Phase::Landed | Phase::Lost | Phase::Rig | Phase::Pack => {
             hand + (flat * 0.25 - Vec3::Y * 0.35) * size
         }
     };
-    (hand, tip, float)
+    if g.phase == Phase::Landed {
+        fish = Some(Quat::from_rotation_y(now * 2.));
+    }
+    let grip = hand - (tip - hand).normalize_or_zero() * 0.35 * size;
+    let bow = Vec3::Y * lean.cos() - flat * lean.sin();
+    Rig {
+        grip,
+        tip,
+        float,
+        fish,
+        joint: grip.lerp(tip, 0.59) + bow * tension * 0.36 * size,
+        lantern: foot + (side * 0.7 + Vec3::Y * 0.22) * size,
+    }
 }
 
 pub fn update(
@@ -853,32 +912,32 @@ pub fn update(
     mut parts: Query<(&Tackle, &mut Transform, &mut Visibility)>,
 ) {
     let f = &feed.view;
-    let mut stands: [Option<(&Angling, f32)>; STANDS] = [None; STANDS];
+    let now = time.elapsed_secs();
+    let size = crate::cast::ground_scale(1.24, view.span, false, view.follow);
+    let mut stands = [None; STANDS];
     for pose in &f.poses {
         if let Some(g) = &pose.angling
             && let Some(slot) = stands.get_mut(g.stand as usize)
         {
-            *slot = Some((g, crate::progress(f, pose) as f32));
+            let t = crate::progress(f, pose) as f32;
+            *slot = Some((g, tackle(&feed, g, t, now, size, view.rod_game.as_ref())));
         }
     }
-    let now = time.elapsed_secs();
-    let size = crate::cast::ground_scale(1.24, view.span, false, view.follow);
     for (piece, mut transform, mut visibility) in &mut parts {
-        let Some((g, t)) = stands[piece.stand] else {
+        let Some((g, rig)) = stands[piece.stand] else {
             *visibility = Visibility::Hidden;
             continue;
         };
-        let (hand, tip, float) = tackle(&feed, g, t, now, size, view.rod_game.as_ref());
-        let grip = hand - (tip - hand).normalize_or_zero() * 0.35 * size;
-        let reel = view.rod_game.as_ref().and_then(|game| match &game.stage {
-            Stage::Reel(r) if g.held && g.phase == Phase::Reel => Some(r),
-            _ => None,
-        });
+        let Rig {
+            grip,
+            joint,
+            tip,
+            float,
+            lantern,
+            fish,
+        } = rig;
         let shown = match piece.part {
             Part::Rod | Part::Tip => {
-                // The flexible upper section bows toward the water under load.
-                let bend = reel.map_or(0., |r| 0.36 * r.tension);
-                let joint = grip.lerp(tip, 0.59) + (Vec3::Y - Vec3::Z) * bend * size;
                 *transform = if piece.part == Part::Rod {
                     span(grip, joint, 0.022 * size)
                 } else {
@@ -889,7 +948,7 @@ pub fn update(
             Part::Cap => {
                 *transform = Transform::from_translation(float + Vec3::Y * 0.105 * size)
                     .with_scale(Vec3::new(0.06, 0.081, 0.06) * size);
-                !matches!(g.phase, Phase::Landed)
+                fish.is_none()
             }
             Part::Line => {
                 *transform = span(tip, float, if g.held { 0.014 } else { 0.006 } * size);
@@ -898,49 +957,26 @@ pub fn update(
             Part::Float => {
                 *transform = Transform::from_translation(float)
                     .with_scale(Vec3::new(0.085, 0.16, 0.085) * size);
-                !matches!(g.phase, Phase::Landed)
+                fish.is_none()
             }
             Part::Catch | Part::Tail => {
                 let grams = g.fish.map_or(500, |fish| fish.grams) as f32;
                 let long = (0.24 + (grams / 7000.).sqrt() * 0.55) * size;
                 let flick = (now * 14.).sin();
-                let (head, turn, shown) = if let Some(r) = reel {
-                    // Break the surface in an arc on each run, then dive back.
-                    let jump = r
-                        .runs
-                        .iter()
-                        .find(|&&(a, b)| (a..b).contains(&r.t))
-                        .map(|&(a, b)| (r.t - a) / (b - a));
-                    let k = jump.unwrap_or(0.);
-                    let height = 4. * k * (1. - k) * long * 1.55 - 0.2;
-                    (
-                        float + Vec3::Y * height,
-                        Quat::from_rotation_x(-0.7 - k * 1.8) * Quat::from_rotation_z(flick * 0.3),
-                        jump.is_some(),
-                    )
-                } else {
-                    (
-                        float,
-                        Quat::from_rotation_y(now * 2.) * Quat::from_rotation_z(flick * 0.42),
-                        g.phase == Phase::Landed,
-                    )
-                };
+                let turn = fish.unwrap_or_default() * Quat::from_rotation_z(flick * 0.34);
                 let (depth, shape) = if piece.part == Part::Catch {
                     (0.48, Vec3::new(0.18, 0.48, 0.11))
                 } else {
                     (0.97, Vec3::new(0.23, 0.14, 0.045))
                 };
-                *transform = Transform::from_translation(head - turn * Vec3::Y * long * depth)
+                *transform = Transform::from_translation(float - turn * Vec3::Y * long * depth)
                     .with_rotation(turn)
                     .with_scale(shape * long);
-                shown
+                fish.is_some()
             }
             Part::Lantern => {
-                let foot = stand_point(&feed, g);
-                let side = (float - foot).with_y(0.).normalize_or_zero().cross(Vec3::Y);
-                *transform =
-                    Transform::from_translation(foot + (side * 0.7 + Vec3::Y * 0.22) * size)
-                        .with_scale(Vec3::splat(0.07 * size));
+                *transform = Transform::from_translation(lantern)
+                    .with_scale(Vec3::splat(0.07 * size));
                 f.fishing.lantern
             }
         };
@@ -955,7 +991,6 @@ pub fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sim_core::angling::Kind;
 
     fn fish(fight: u8, seed: u64) -> Fish {
         Fish {
@@ -1087,44 +1122,49 @@ mod tests {
         }
     }
 
-    /// Reels the way a careful hand does, reacting a fifth of a second late.
-    fn careful(f: Fish) -> (Play, f32) {
-        let mut r = Reel::new(&f);
-        let mut seen = false;
-        let mut lag = 0.;
-        loop {
-            if r.running() != seen {
-                lag += 1. / 60.;
-                if lag >= 0.2 {
-                    seen = r.running();
-                    lag = 0.;
-                }
-            }
-            let reeling = if seen {
-                r.tension < 0.25
+    #[test]
+    fn holding_through_a_jump_gains_line_but_a_dive_can_snap_it() {
+        for kind in [Kind::Char, Kind::Cod] {
+            let mut r = Reel::new(&Fish { kind, ..fish(85, 42) });
+            r.t = r.start;
+            r.tension = 0.55;
+            let end = (0..36).find_map(|_| r.step(1. / 60., true));
+            if kind == Kind::Char {
+                assert_eq!(end, None);
+                assert!(r.line < 0.86 && r.tension < 0.6);
             } else {
-                r.tension < 0.7
-            };
-            if let Some(end) = r.step(1. / 60., reeling) {
-                return (end, r.t);
+                assert_eq!(end, Some(Play::Lost(Slip::Snapped)));
             }
-            assert!(r.t < 170., "never ended: fight {}", f.fight);
         }
     }
 
     #[test]
-    fn a_careful_hand_lands_most_fish() {
-        let mut landed = 0;
-        let mut longest: f32 = 0.;
-        for seed in 0..300u64 {
-            let (end, took) = careful(fish((seed % 91) as u8 + 5, seed * 7919));
-            if end == Play::Landed {
-                landed += 1;
-                longest = longest.max(took);
+    fn following_the_cues_with_a_quarter_second_delay_lands_each_kind() {
+        for kind in [
+            Kind::Cod,
+            Kind::Greenling,
+            Kind::Char,
+            Kind::Rockfish,
+            Kind::Flounder,
+            Kind::Sculpin,
+        ] {
+            for seed in 0..100 {
+                let mut r = Reel::new(&Fish {
+                    kind,
+                    ..fish((seed % 91) as u8 + 5, seed * 7919)
+                });
+                let mut delay = [false; 15];
+                for frame in 0..60 * 75 {
+                    let down = delay[frame % 15];
+                    delay[frame % 15] = r.cue(down).0.contains("Reel");
+                    if let Some(end) = r.step(1. / 60., down) {
+                        assert_eq!(end, Play::Landed, "{kind:?} seed {seed}, {r:?}");
+                        break;
+                    }
+                }
+                assert!(r.line <= 0., "{kind:?} seed {seed} took over 75s");
             }
         }
-        assert!(landed >= 270, "only {landed} of 300 landed");
-        assert!(longest < 75., "a fight lasted {longest} s");
     }
 
     #[test]
@@ -1151,7 +1191,6 @@ mod tests {
         assert_eq!(slack, 100);
     }
 
-    /// A small fish forgives: reeling flat out lands it.
     #[test]
     fn small_fish_forgive() {
         let mut landed = 0;
