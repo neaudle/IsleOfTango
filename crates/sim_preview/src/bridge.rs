@@ -553,7 +553,6 @@ pub struct Frame {
     /// theirs away (`sim_core::trends`).
     pub trends: Vec<sim_core::trends::Take>,
     pub reach_power: sim_core::power::Grid,
-    pub wastewater: sim_core::wastewater::Branch,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
@@ -1652,7 +1651,6 @@ impl Frame {
             welcomes: s.welcomes().to_vec(),
             trends: s.trend_takes().to_vec(),
             reach_power: s.state().power.clone(),
-            wastewater: s.state().wastewater.clone(),
             field_game: s.field_game(),
             table_hand: None,
             table_game: s.table_game(),

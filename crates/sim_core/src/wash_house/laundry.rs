@@ -45,8 +45,8 @@ impl Sim {
         })
     }
 
-    pub(super) fn laundry_water(&self, room: Id) -> bool {
-        self.copper_hot() && self.wastewater_room_open(room) && self.s.wash_house.water.tank > 0
+    pub(super) fn laundry_water(&self) -> bool {
+        self.copper_hot() && self.s.wash_house.water.tank > 0
     }
 
     pub(crate) fn soil_clothes(&mut self, i: Id, act: Act, start: Minute, rain: bool) {
@@ -163,12 +163,11 @@ impl Sim {
         let score = match (provider, load) {
             (COLLECT, Some(load))
                 if now >= load.dry_at
-                    && self.wastewater_room_open(room)
                     && self.can_hold(i, load.serial) =>
             {
                 190
             }
-            (WASH, None) if self.laundry_water(room) && self.laundry_station_free() => {
+            (WASH, None) if self.laundry_water() && self.laundry_station_free() => {
                 let coat = self.dirty_coat(i, a.room == self.s.data.people[i].home)?;
                 165 + i32::from(self.garment_soil(coat).dirt)
             }
@@ -200,8 +199,7 @@ impl Sim {
         let Some(room) = self.wash_house_room() else {
             return;
         };
-        if self.laundry_water(room)
-            || !self.wastewater_room_open(room)
+        if self.laundry_water()
             || self.s.data.route_for(i, here, room).is_none()
             || self.travel_minutes(i, here, room) > 35
         {
@@ -276,7 +274,7 @@ impl Sim {
             self.start(i, Personal, room, 5);
             return true;
         }
-        if !self.laundry_water(room) || now % 1440 + WASH_MINUTES >= CLOSES {
+        if !self.laundry_water() || now % 1440 + WASH_MINUTES >= CLOSES {
             self.record_laundry_delay(i);
             self.start(i, Wait, room, 5);
             return true;
@@ -350,7 +348,6 @@ impl Sim {
             let from = self.thing(load.serial).unwrap().place;
             if previous < load.washed_at && load.washed_at <= now {
                 self.s.wash_house.soil.remove(&load.serial);
-                self.wash_discharge();
                 let action = if load.sheltered {
                     "left under cover to dry their clean"
                 } else {

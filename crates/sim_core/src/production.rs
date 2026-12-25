@@ -251,22 +251,19 @@ impl Sim {
         }
         if self.s.data.containers[container].key == "reach-tool-cabinet" {
             // Spare production must leave room for the Workshop's tools in use
-            // or at the repair bench. Refit pieces already have reserved slots.
-            let refits = self.refit_away(container);
+            // or at the repair bench.
             let away = self
                 .things
                 .index
                 .keys()
                 .filter(|&&serial| {
-                    !refits.contains(&serial)
-                        && self.thing(serial).is_some_and(|tool| {
-                            tool.owner == Owner::Workplace(recipe.work_room)
-                                && tool.place != Place::Stored(container)
-                                && self.item_of(serial).is_some_and(|item| {
-                                    item.category == "tool"
-                                        && item.work_room == Some(recipe.work_room)
-                                })
-                        })
+                    self.thing(serial).is_some_and(|tool| {
+                        tool.owner == Owner::Workplace(recipe.work_room)
+                            && tool.place != Place::Stored(container)
+                            && self.item_of(serial).is_some_and(|item| {
+                                item.category == "tool" && item.work_room == Some(recipe.work_room)
+                            })
+                    })
                 })
                 .count();
             if self
@@ -279,16 +276,6 @@ impl Sim {
         }
         let item = &self.s.data.items[output];
         if item.category == "tool" {
-            // The sledge on the bench still belongs to this workshop's stock.
-            if item.key == "hand-sledge"
-                && self
-                    .things
-                    .index
-                    .values()
-                    .any(|&e| self.things.world.get::<SledgeRefit>(e).is_some())
-            {
-                return false;
-            }
             // A working cart stays in the crew's inventory while in use or
             // parked beside a full cabinet.
             if item.key == "hand-cart"

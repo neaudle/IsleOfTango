@@ -129,14 +129,6 @@ pub struct FieldTrip {
     pub cut: u32,
 }
 
-/// The state of the workshop's loose-headed sledge while it is being refitted.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SledgeRefit {
-    Loose,
-    Prepared { by: Id, resume_at: Minute },
-    Fitted,
-}
-
 /// The save form of a thing: its components, plainly.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThingRecord {
@@ -161,8 +153,6 @@ pub struct ThingRecord {
     /// The last resident to put it somewhere: the one who knows where it is.
     #[serde(default)]
     pub handler: Option<Id>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refit: Option<SledgeRefit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub garment_mended: bool,
 }
@@ -232,9 +222,6 @@ impl Things {
         if r.garment_mended {
             self.world.entity_mut(e).insert(GarmentMended);
         }
-        if let Some(refit) = r.refit {
-            self.world.entity_mut(e).insert(refit);
-        }
         self.index.insert(r.serial, e);
         self.by_place.entry(r.place).or_default().insert(r.serial);
         self.next = self.next.max(r.serial + 1);
@@ -295,7 +282,6 @@ impl Things {
             owner: w.get::<Owned>(e)?.0,
             loan: w.get::<Lent>(e)?.0,
             handler: w.get::<Handled>(e)?.0,
-            refit: w.get::<SledgeRefit>(e).copied(),
             garment_mended: w.get::<GarmentMended>(e).is_some(),
         })
     }

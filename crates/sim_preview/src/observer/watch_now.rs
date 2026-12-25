@@ -159,7 +159,6 @@ impl Activity {
         } else if pose.voyage.is_some()
             || pose.road_patch.is_some()
             || f.reach_power.repair_activity(who).is_some()
-            || f.wastewater.repair_activity(who).is_some()
         {
             Kind::FieldWork
         } else {

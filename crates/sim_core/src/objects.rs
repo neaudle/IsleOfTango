@@ -144,14 +144,13 @@ impl Sim {
     }
 
     /// Free slots for this item after protecting space for the market's salt
-    /// order and for refit pieces that will come back (`refit_away`).
+    /// order.
     pub(super) fn container_room_for(&self, c: Id, item: Option<Id>) -> usize {
         self.s.data.containers[c]
             .capacity
             .saturating_sub(self.shop_restock_space(c, item))
             .saturating_sub(self.container_load(c))
             .saturating_sub(self.smokehouse_dispatch_space(c))
-            .saturating_sub(self.refit_away(c).len())
             .min(self.pocket_room_for(c, item))
     }
 
@@ -276,7 +275,6 @@ impl Sim {
             owner,
             loan: None,
             handler: None,
-            refit: None,
             garment_mended: false,
         };
         self.things.add(record)
@@ -322,9 +320,7 @@ impl Sim {
             Place::Carried(who) => who < self.agents.len() && self.can_hold(who, serial),
             Place::Stored(container) => {
                 self.s.data.containers.get(container).is_some()
-                    && self.container_room_for(container, record.item)
-                        + usize::from(self.refit_away(container).contains(&serial))
-                        > 0
+                    && self.container_room_for(container, record.item) > 0
             }
         };
         if !fits {

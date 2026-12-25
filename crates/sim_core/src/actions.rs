@@ -667,7 +667,6 @@ impl Sim {
             self.finish_workshop_step(i);
             self.finish_construction_shift(i);
         }
-        self.pause_refit(i);
         self.lapse_repair(i);
         // The end of a consignment stack shelves the bags. It is not a shift:
         // nothing is produced or paid for it.
@@ -878,21 +877,6 @@ impl Sim {
             self.edit(i).plan = None;
             self.start(i, Wait, self.get(i).room, 1);
             return;
-        }
-        if !self.wastewater_room_open(plan.to) {
-            if plan
-                .why
-                .as_ref()
-                .is_some_and(|why| why.provider == wash_house::BATH)
-            {
-                return self.wash_turnaway(i);
-            }
-            return self.fail_access(
-                i,
-                self.get(i).room,
-                plan.to,
-                Blocked::WastewaterClosed { room: plan.to },
-            );
         }
         self.note_wash_postponement(i, &plan);
         self.note_laundry_shortage(i);
@@ -1229,7 +1213,6 @@ impl Sim {
         if self.arrive_for_laundry(i, &plan)
             || self.start_construction_shift(i, &plan)
             || self.arrive_for_wash_water(i, &plan)
-            || self.resume_refit(i, &plan)
             || self.arrive_for_checkout(i, &plan)
             || self.start_workshop_step(i, &plan)
         {

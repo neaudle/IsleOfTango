@@ -111,12 +111,6 @@ impl Sim {
         self.audit_occupancy(&mut a);
         self.audit_stock(&mut a);
         self.audit_orders(&mut a);
-        a.need(
-            self.s.wastewater.valid(&self.s),
-            Claim,
-            "wash-house outflow",
-            || "invalid wastewater load, deadline, part or fitter".into(),
-        );
         a.found
     }
 
@@ -258,14 +252,8 @@ impl Sim {
                         format!("item {item} is not an individual item"),
                     );
                 } else {
-                    // A spent tool can be kept for a personal repair or
-                    // held as the workpiece of the workshop's commission.
-                    let kept = r.left == 0
-                        && (matches!(r.owner, Owner::Person(_))
-                            || matches!(
-                                r.refit,
-                                Some(SledgeRefit::Loose | SledgeRefit::Prepared { .. })
-                            ));
+                    // A spent tool can be kept for a personal repair.
+                    let kept = r.left == 0 && matches!(r.owner, Owner::Person(_));
                     a.need(
                         (r.left > 0 || kept) && r.left <= d.items[item].uses as i32,
                         Stock,

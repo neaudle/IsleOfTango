@@ -120,7 +120,6 @@ impl Sim {
                 if (place == Place::Carried(i) && item.key != KITT_NET)
                     || r.owner != Owner::Workplace(work)
                     || r.loan.is_some()
-                    || r.refit.is_some()
                     || r.left <= 0
                     || item.work_room != Some(work)
                     || self.spoken_for(t)

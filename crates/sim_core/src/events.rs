@@ -93,9 +93,6 @@ pub enum Payload {
         workshop: Id,
         part: Option<u32>,
     },
-    Wastewater {
-        room: Id,
-    },
     /// A step in a flash flood at a stream crossing (`flash_flood.rs`): the
     /// street section the water crossed and the outdoor place it leads from.
     FlashFlood {
@@ -204,12 +201,6 @@ pub enum Payload {
         sender: Id,
         thing: u32,
         recipient: Id,
-    },
-    SledgeRefit {
-        thing: u32,
-        place: Place,
-        refit: Option<SledgeRefit>,
-        room: Id,
     },
     /// A workplace tool signed out, used at the far site, or returned.
     /// `cut` is the kilograms cut on this shift or, on return, on the whole

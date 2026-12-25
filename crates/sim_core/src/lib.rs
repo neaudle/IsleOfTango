@@ -140,7 +140,6 @@ pub use wardrobe::{
 };
 pub mod thermal;
 pub mod wash_house;
-pub mod wastewater;
 mod weather;
 mod wind;
 mod workshop;
@@ -176,7 +175,7 @@ pub use surge::{
     SurgeIncident, SurgeStep,
 };
 pub use things::{
-    FaultKind, FieldTrip, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord,
+    FaultKind, FieldTrip, Loan, Owner, Place, Placed, ThingKind, ThingRecord,
 };
 pub use tides::{SeaState, TideState, tide_height};
 pub use tool_lesson::{ToolLesson, ToolLessonSession};
@@ -398,7 +397,6 @@ impl Sim {
                 .min(surge_tick)
                 .min(stall)
                 .min(self.power_deadline())
-                .min(self.wastewater_deadline())
                 .min(self.storm_strike_deadline())
                 .min(self.flash_flood_deadline())
                 .min(crop_tick)
@@ -470,7 +468,6 @@ impl Sim {
             }
             if batch.is_empty() {
                 self.settle_power(previous, dock_load);
-                self.settle_wastewater();
                 // Nobody was due: the clock reached a deadline between resident turns.
                 continue;
             }
@@ -487,7 +484,6 @@ impl Sim {
                 self.notice_leak(i);
             }
             self.settle_power(previous, dock_load);
-            self.settle_wastewater();
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_angling(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
@@ -541,7 +537,6 @@ impl Sim {
             batch.retain(|&i| !self.continue_power_repair(i));
             batch
                 .retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_range_repair(i));
-            batch.retain(|&i| !self.continue_wastewater_repair(i));
             batch.retain(|&i| !self.continue_ferry_repair(i));
             batch.retain(|&i| !self.consider_room_move(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));

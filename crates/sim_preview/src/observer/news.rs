@@ -48,8 +48,7 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Decision(ref plan) => plan.to,
         Payload::GridPower { site, .. } => site,
         Payload::FerryService { ferry, .. } => ferry,
-        Payload::Wastewater { room }
-        | Payload::AirService { room }
+        Payload::AirService { room }
         | Payload::FlashFlood { room, .. } => room,
         Payload::Thanks { venue, .. } => venue,
         Payload::Welcome { venue, .. } => venue,
@@ -193,7 +192,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         .reach_power
         .repair_activity(who)
         .or_else(|| frame.reach_power.kitchen_activity(who))
-        .or_else(|| frame.wastewater.repair_activity(who))
     {
         return format!("is {activity}");
     }
@@ -590,8 +588,7 @@ fn stories_for(
             // of a delivery News already tells. Each resident who changed
             // shift or plans around a closure is told once, by the closure.
             ("freight", "loading" | "returning" | "unloading" | "shop shortage")
-            | ("power", "changed shift")
-            | ("wastewater", "changed plans") => continue,
+            | ("power", "changed shift") => continue,
             // Routine landings, a full curing shelf and a patched road
             // are the day's work.
             ("resources", "landed catch") | ("production", "curing delayed")
@@ -603,7 +600,7 @@ fn stories_for(
             (sim_core::table_game::OFFER, "changed plans") => continue,
             (
                 "housing" | "freight" | "hunting" | "power"
-                | "wastewater" | "flood" | "ford",
+                | "flood" | "ford",
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
@@ -671,7 +668,6 @@ fn stories_for(
             | ("health", "ill")
             | ("vessel", "fault")
             | ("work", "dark")
-            | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
             | ("postcard", "deliver") => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
@@ -1106,7 +1102,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "flood" | "ford" | "family" | "ferry" | "thanks" | "welcome" | "trend",
+            | "flood" | "ford" | "family" | "ferry" | "thanks" | "welcome" | "trend",
             _,
             _,
         )
@@ -1211,7 +1207,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
         (
-            "sledge-refit" | "tool-checkout" | "housing" | "home",
+            "tool-checkout" | "housing" | "home",
             _,
             _,
         ) => e.detail.clone(),

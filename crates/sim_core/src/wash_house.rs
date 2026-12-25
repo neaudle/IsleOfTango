@@ -113,7 +113,6 @@ pub struct WashHouseView {
     pub keeper: Option<Id>,
     pub temperature: i32,
     pub tubs_spoken: usize,
-    pub outflow_closed: bool,
     /// The keeper is in, lighting it.
     pub stoking: Option<Id>,
     /// Tubs in use, of `TUBS`.
@@ -200,7 +199,6 @@ impl Sim {
             keeper: self.copper_keeper(),
             temperature: self.temperature(room),
             tubs_spoken: self.tubs_spoken(room),
-            outflow_closed: !self.wastewater_room_open(room),
             stoking,
             tubs: self.soaking(room).count(),
             waiting,
@@ -217,8 +215,7 @@ impl Sim {
         let room = self.wash_house_room()?;
         let now = self.s.clock.now;
         let a = self.get(i);
-        if !self.wastewater_room_open(room)
-            || self.copper_keeper() != Some(i)
+        if self.copper_keeper() != Some(i)
             || self.s.wash_house.water.tank < COPPER_DRAW
             || self
                 .s
@@ -242,14 +239,6 @@ impl Sim {
             || plan.to != self.s.data.people[i].home
             || !plan.why.as_ref().is_some_and(|why| why.provider == "rest")
         {
-            return;
-        }
-        if let Some(room) = self.wash_house_room()
-            && !self.wastewater_room_open(room)
-        {
-            if self.bath_opportunity(i, room).is_some() {
-                self.note_wastewater_detour(i);
-            }
             return;
         }
         let now = self.s.clock.now;
@@ -295,7 +284,6 @@ impl Sim {
     /// is hot, a tub is free, and the resident has the ache to want it.
     pub(crate) fn bath_offer(&self, i: Id) -> Option<(Id, i32)> {
         let room = self.wash_house_room()?;
-        self.wastewater_room_open(room).then_some(())?;
         self.bath_opportunity(i, room)
     }
 
@@ -481,7 +469,6 @@ impl Sim {
                 vec![],
             );
         } else if act == Rest && provider == BATH {
-            self.wash_discharge();
             self.s.wash_house.personal_odour.remove(&i);
             let job = self.s.data.people[i].job;
             let from = if job < self.s.data.rooms.len() {
