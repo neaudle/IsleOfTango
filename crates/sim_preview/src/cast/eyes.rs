@@ -598,8 +598,8 @@ mod tests {
     }
 
     #[test]
-    fn shut_coastal_lids_hide_the_eye_highlights() {
-        for key in ["otter", "seal"] {
+    fn shut_human_and_coastal_lids_hide_the_eye_highlights() {
+        for key in ["otter", "seal", "human", "human-b", "human-c", "human-d"] {
             let design = DESIGNS.iter().find(|d| d.key == key).unwrap();
             let head = design.parts.iter().find(|p| p.role == Role::Head).unwrap();
             let glb = gltf::Gltf::open(format!("assets/{}", crate::cast::path(key))).unwrap();
@@ -612,13 +612,14 @@ mod tests {
             let reader = eye.reader(|_| glb.blob.as_deref());
             let points: Vec<_> = reader.read_positions().unwrap().collect();
             let order: Vec<_> = reader.read_indices().unwrap().into_u32().collect();
-            let radius = crate::cast::coast_radius(key).unwrap();
-            let [lid, ..] = coastal_lids(key, radius, &points).0;
-            let white = primitive(0xfff6df);
+            let (lid, white, bottom) = match crate::cast::coast_radius(key) {
+                Some(r) => (coastal_lids(key, r, &points).0[0].clone(), primitive(0xfff6df), 0.9 * r),
+                None => (closed(&points, &[]).0, primitive(0xfff7e4), 0.),
+            };
             let reader = white.reader(|_| glb.blob.as_deref());
             // The seal also uses white for whiskers, below the eyes.
             let mut checked = 0;
-            for p in reader.read_positions().unwrap().filter(|p| p[1] > 0.9 * radius) {
+            for p in reader.read_positions().unwrap().filter(|p| p[1] > bottom) {
                 let ray = Ray3d::new(Vec3::from(p), Dir3::Z);
                 assert!(order.chunks_exact(3).any(|f| {
                     let tri = std::array::from_fn(|i| Vec3::from(lid[f[i] as usize]));
@@ -651,6 +652,28 @@ mod tests {
             // the head. A shared hair or ear material extends behind them.
             assert!(line.min[0] < eyes.min[0] && line.max[0] > eyes.max[0], "{key}");
             assert!(line.min[1] > centre && line.max[1] - line.min[1] < height, "{key}");
+            if crate::cast::is_human(key) {
+                // These brows follow the forehead around the temples. Check
+                // their distance from the actual skin at every vertex.
+                let primitive = |paint| {
+                    let i = head.paint.iter().position(|p| *p == paint).unwrap();
+                    model.primitives().nth(i).unwrap()
+                };
+                let skin = primitive(Paint::Slot(crate::figure::Slot::Body));
+                let reader = skin.reader(|_| glb.blob.as_deref());
+                let points: Vec<_> = reader.read_positions().unwrap().map(Vec3::from).collect();
+                let order: Vec<_> = reader.read_indices().unwrap().into_u32().collect();
+                let brow = primitive(Paint::Hex(brow_tint(key).unwrap()));
+                for p in brow.reader(|_| glb.blob.as_deref()).read_positions().unwrap() {
+                    let ray = Ray3d::new(Vec3::from(p) + Vec3::Z * 0.1, Dir3::NEG_Z);
+                    let depth = order.chunks_exact(3).filter_map(|f| {
+                        let tri = std::array::from_fn(|i| points[f[i] as usize]);
+                        crate::scene_pick::triangle(ray, tri)
+                    }).fold(f32::INFINITY, f32::min);
+                    assert!((depth - 0.1).abs() < 0.018, "{key} {p:?} {depth}");
+                }
+                continue;
+            }
             // The round coastal heads curve back above the eyes. Their
             // outer brow tips lie behind the iris but forward of half a radius.
             let back = crate::cast::coast_radius(key).map_or(eyes.min[2], |r| r * 0.5);

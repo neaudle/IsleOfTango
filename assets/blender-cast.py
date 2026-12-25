@@ -250,10 +250,15 @@ def figure(key, d):
         jaw = d.get("jaw", 1.0)
         lumps = [
             hull((c, (r, 0.9 * r, 0.96 * r))),
-            hull((at(0, -0.3, 0.2), (0.8 * r * jaw, 0.5 * r, 0.66 * r)), (at(0, -0.78, 0.42), (0.3 * r * jaw, 0.2 * r, 0.3 * r))),
+            hull((at(0, -0.31, 0.24), (0.86 * r * jaw, 0.52 * r, 0.69 * r)),
+                 (at(0, -0.73, 0.41), (0.43 * r * jaw, 0.26 * r, 0.37 * r))),
+            hull((at(0, -0.17, 0.89), 0.095 * r),
+                 (at(0, -0.36, 0.965), (0.105 * r, 0.08 * r, 0.105 * r))),
             hull(((0, ny - 0.1, 0.0), 0.05), (at(0, -0.5, -0.1), 0.058)),
         ]
         for s in (-1, 1):
+            # Round the plane below the eye into the temple.
+            lumps.append(hull((at(s * 0.405, -0.34, 0.49), (0.405 * r, 0.37 * r, 0.345 * r))))
             lumps.append(hull((at(s * 0.95, -0.12, -0.02), (0.14 * r, 0.24 * r, 0.17 * r))))
     feline = key.startswith("lynx")
     fox = key.startswith("fox")
@@ -333,7 +338,7 @@ def figure(key, d):
             return "slot:pale"
         return None
 
-    skin = melt(lumps, 0.011, 2500 if canine else 1900)
+    skin = melt(lumps, 0.006, 2800) if human else melt(lumps, 0.011, 2500 if canine else 1900)
     if canine:
         # Cut a clean colour boundary through the decimated triangles.
         # Flatten the curved seam for the plane cut, then restore it.
@@ -357,7 +362,6 @@ def figure(key, d):
     if flaps:
         head.put(melt(flaps, 0.011, 420), "hex:%06x" % d["ear_in"])
     if human:
-        head.put(hull((at(0, -0.22, 0.9), 0.06 * r), (at(0, -0.36, 0.99), (0.085 * r, 0.07 * r, 0.07 * r))), fur)
         # The mouth: corners lifted by `smile`, `grin` wide (both in skull radii).
         smile, grin = d.get("smile", 0.07), d.get("grin", 0.2)
         line = [onface(grin * t, -0.645 + smile * t * t, 0.003) for t in (-1, -0.55, 0, 0.55, 1)]
@@ -373,22 +377,45 @@ def figure(key, d):
         ex, ey = s * d.get("eye_x", 0.44) * r, d.get("eye_y", 0.02) * r
         ez = 0.96 * r * math.sqrt(max(0.0, 1 - (ex / r) ** 2 - (ey / (0.9 * r)) ** 2))
         n = to_b((ex / r ** 2, ey / (0.9 * r) ** 2, ez / (0.96 * r) ** 2)).normalized()
-        n = (n + Vector((0, -0.9, 0))).normalized()
+        if not human:
+            n = (n + Vector((0, -0.9, 0))).normalized()
         k = 0.55 if human else 1.0
         e = to_b(add(c, (ex, ey, ez))) - n * 0.012 * k
         w, h = d.get("eye", 0.34) * r, d.get("eye", 0.34) * r * 1.1
+        if human:
+            h = w * d["eye_height"]
+            e = to_b(onface(ex / r, ey / r)) - n * 0.008
         head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
         look = Vector((-s * 0.012, 0, -0.006)) * k
-        # Separate the coloured lenses from the whites on large eyes.
-        inset = d.get("lens", 0.0 if human else 0.010)
-        look += n * inset
-        head.put(shell(e + look, n, (w * 0.7, 0.036 * k, h * 0.74)), "hex:%06x" % d["iris"])
-        head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
-        head.put(shell(e + look + n * inset * 0.7 + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
-        lid = d.get("lid", 0.45)
-        head.put(shell(e, n, (w * 1.1, 0.05 * k, h * 1.1), cut=lid), fur)
-        head.put(shell(e, n, (w * 1.14, 0.048 * k, h * 1.12), cut=lid - 0.045), "slot:ink")
         turn = Vector((0, -1, 0)).rotation_difference(n)
+        if human:
+            # Offset along the tangent so looking inward doesn't bury the iris.
+            look = turn @ Vector((-s * 0.005, 0, 0.001))
+        # Separate the coloured lenses from the whites on large eyes.
+        inset = d.get("lens", 0.002 if human else 0.010)
+        look += n * inset
+        head.put(shell(e + look, n, (w * (0.78 if human else 0.7), 0.036 * k, h * (0.88 if human else 0.74))), "hex:%06x" % d["iris"])
+        head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
+        if human:
+            # Keep the catchlight shallow even when viewed edge-on.
+            glint = e + look + turn @ Vector((-0.13 * w, -0.021, 0.31 * h))
+            head.put(shell(glint, n, (0.145 * w, 0.0025, 0.145 * w)), "hex:fff7e4")
+        else:
+            head.put(shell(e + look + n * inset * 0.7 + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
+        lid = d.get("lid", 0.45)
+        if human:
+            # An arched lash with tapered ends follows the top of the eye.
+            arc = []
+            for x in (-0.98, -0.66, -0.34, 0, 0.34, 0.66, 1.06):
+                y = (0.25 + lid) * math.sqrt(max(0, 1 - x*x)) + 0.07 * x
+                depth = 0.021 * math.sqrt(max(0, 1 - x*x - y*y))
+                arc.append(to_fig(e + turn @ Vector((s*w*x, -depth, h*y))))
+            widths = (0.001, 0.003, 0.004, 0.004, 0.004, 0.003, 0.001)
+            for a, b, ra, rb in zip(arc, arc[1:], widths, widths[1:]):
+                head.put(hull((a, ra, 1), (b, rb, 1)), "slot:ink")
+        else:
+            head.put(shell(e, n, (w * 1.1, 0.05 * k, h * 1.1), cut=lid), fur)
+            head.put(shell(e, n, (w * 1.14, 0.048 * k, h * 1.12), cut=lid - 0.045), "slot:ink")
         ux, uz = turn @ Vector((1, 0, 0)), turn @ Vector((0, 0, 1))
         if human or "brow" in d:
             # Keep brows in their own primitive, separate even from matching hair and ears.
@@ -397,12 +424,14 @@ def figure(key, d):
             up, out = (1.36, 0.0) if human else (1.02, 0.028)
             ends = [to_fig(e + n * out + ux * (s * w * x) + uz * h * (up + lift + y))
                     for x, y in ((-0.8, tilt), (0.1, 0.07), (1.0 if human else 0.78, -tilt - 0.1))]
+            if human:
+                ends = [onface(x/r, (y-c[1])/r, 0.003) for x, y, _ in ends]
             thick = (0.0075, 0.0085, 0.005) if human else (0.011, 0.012, 0.007)
             for i in (0, 1):
                 head.put(hull((ends[i], thick[i], 1), (ends[i + 1], thick[i + 1], 1)),
                          "hex:30241f" if human else d["brow_tint"])
         if "glasses" in d:
-            g, rim = e + n * 0.034, w * 1.3
+            g, rim = e + n * 0.029, w * 1.28
             ring = [to_fig(g + ux * (rim * math.cos(math.tau * i / 10)) + uz * (rim * 1.05 * math.sin(math.tau * i / 10) - 0.004))
                     for i in range(10)]
             wire = "hex:%06x" % d["glasses"]
@@ -419,6 +448,13 @@ def figure(key, d):
         hair = "slot:pale"
         cy, ry = d.get("cap", (0.2, 0.9))
         locks.append(hull((at(0, cy, -0.22), (1.1 * r, ry * r, 0.97 * r))))
+        for s in (-1, 1):
+            locks.append(hull((at(s * 0.76, 0.4, 0.31), 0.29 * r),
+                              (at(s * 0.88, d["temple"], 0.42), 0.086 * r)))
+        if "mane" in d:
+            # A continuous curtain over the raised back of the scarf.
+            locks.append(hull((at(0, 0, -0.78), (0.78*r, 0.6*r, 0.41*r)),
+                              (at(0, -1.62, -1.06), (0.64*r, 0.36*r, 0.22*r))))
         if "bun" in d:
             bx, by, bz, br = d["bun"]
             locks.append(hull((at(bx, by, bz), br * r)))
@@ -430,7 +466,7 @@ def figure(key, d):
     for x1, y1, z1 in d.get("mane", ()):
         for s in (-1, 1):
             locks.append(hull((at(s * 0.5, 0.3, -0.55), 0.36 * r), (at(s * x1, y1, z1), 0.03)))
-    head.put(melt(locks, 0.012, 900), hair)
+    head.put(melt(locks, 0.007, 1550) if human else melt(locks, 0.012, 900), hair)
 
     # Body: hips in cloth, a loose jumper with a rolled collar, a chest ruff.
     body = pieces["body"] = Piece("body", (0.0, 0.0, 0.0))
@@ -724,7 +760,7 @@ DESIGNS = {
     # A neat short cut with a fringe swept to one side.
     "human": dict(
         human=True, hip=0.84, hip_x=0.088, thigh=0.098, shoulder=1.27, shoulder_x=0.185, neck=1.385, skull=0.158,
-        arm=0.54, muzzle=0, ear=0, iris=0x6b4a2e, hair=0, lid=0.6, eye=0.24, eye_x=0.43, eye_y=-0.08, bulk=0.9,
+        arm=0.54, muzzle=0, ear=0, iris=0x6b4a2e, hair=0, lid=0.6, eye_height=0.89, temple=-0.26, eye=0.24, eye_x=0.41, eye_y=-0.08, bulk=0.9,
         paw="slot:body", shoe=0x4a3a30, cap=(0.3, 0.8), mop=0.9,
         locks=[(-0.45, -0.8, 0.2, 0.78), (-0.1, -0.45, 0.3, 0.98), (0.3, -0.05, 0.42, 1.0), (0.55, 0.8, 0.3, 0.8)],
         glasses=0x2a2c33, vest=0x3a3d45, brow=(0.05, 0.0), smile=0.06,
@@ -733,17 +769,17 @@ DESIGNS = {
     # Tall and slender, long hair down the back, parted in the middle.
     "human-b": dict(
         human=True, hip=0.9, hip_x=0.082, thigh=0.09, shoulder=1.33, shoulder_x=0.17, neck=1.445, skull=0.152,
-        arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, lid=0.64, eye=0.25, eye_x=0.42, eye_y=-0.08, bulk=0.82,
+        arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, lid=0.64, eye_height=0.81, temple=-0.68, eye=0.255, eye_x=0.40, eye_y=-0.08, bulk=0.82,
         jaw=0.92, paw="slot:body", shoe=0x2f3138, cap=(0.1, 1.0), mop=0.85, lips=0x9a4a48,
-        locks=[(-0.25, -0.75, -0.1, 0.9), (0.25, 0.75, -0.1, 0.9)],
-        mane=[(0.85, -1.3, -0.35), (0.5, -1.9, -0.6), (0.15, -2.1, -0.7)],
+        locks=[(-0.35, -0.81, -0.37, 0.69), (-0.28, 0.14, 0.14, 0.99), (0.1, 0.68, 0.18, 0.81), (0.38, 0.85, -0.52, 0.64)],
+        mane=[(0.94, -1.52, -0.22), (0.64, -2.1, -0.7), (0.15, -2.45, -0.86)],
         scarf=0xe6dcc6, scarf_end=0.34, brow=(-0.08, 0.02), smile=0.04, grin=0.16,
         tints=dict(TINTS, body=0xe2b18b, pale=0x7a3b22, coat=0x8a5f93),
     ),
     # Short and sturdy: a round face, hair tied up in a knot, sleeves rolled.
     "human-c": dict(
         human=True, hip=0.76, hip_x=0.1, thigh=0.112, shoulder=1.17, shoulder_x=0.205, neck=1.285, skull=0.165,
-        arm=0.5, muzzle=0, ear=0, iris=0x8a5a30, hair=0, lid=0.66, eye=0.24, eye_x=0.45, eye_y=-0.06, bulk=1.12,
+        arm=0.5, muzzle=0, ear=0, iris=0x8a5a30, hair=0, lid=0.66, eye_height=0.95, temple=-0.16, eye=0.24, eye_x=0.43, eye_y=-0.06, bulk=1.12,
         jaw=1.1, paw="slot:body", shoe=0x5a4630, cap=(0.25, 0.85), mop=0.8, sleeve=0.36, bun=(0, 1.0, -0.5, 0.42),
         locks=[(-0.4, -0.85, 0.05, 0.85), (0.0, 0.0, 0.52, 0.98), (0.4, 0.85, 0.05, 0.85)],
         bib=True, brow=(0.14, 0.04), smile=0.11, grin=0.25,
@@ -752,7 +788,7 @@ DESIGNS = {
     # A big cloud of curls, shorts and boots.
     "human-d": dict(
         human=True, hip=0.86, hip_x=0.09, thigh=0.102, shoulder=1.29, shoulder_x=0.19, neck=1.405, skull=0.16,
-        arm=0.55, muzzle=0, ear=0, iris=0x5a8fb0, hair=0, lid=0.72, eye=0.26, eye_x=0.44, eye_y=-0.08, bulk=0.95,
+        arm=0.55, muzzle=0, ear=0, iris=0x5a8fb0, hair=0, lid=0.72, eye_height=1.04, temple=-0.38, eye=0.26, eye_x=0.42, eye_y=-0.08, bulk=0.95,
         paw="slot:body", shoe=0x6a3a2c, cap=(0.4, 0.95), mop=1.3, hem=0.44,
         puffs=[(-0.85, 0.55, -0.1, 0.52), (0.85, 0.55, -0.1, 0.52), (-0.5, 1.0, -0.1, 0.5), (0.5, 1.0, -0.1, 0.5),
                (0, 1.15, -0.3, 0.5), (-0.6, 0.5, -0.8, 0.55), (0.6, 0.5, -0.8, 0.55), (0, 0.9, -0.85, 0.55),
