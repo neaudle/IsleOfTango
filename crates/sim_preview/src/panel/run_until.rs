@@ -33,91 +33,58 @@ fn watch_status(from: Act, current: Act, remaining: Option<u64>) -> String {
     }
 }
 
-pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut observer::Watch) {
+/// What an automatic run is waiting for: its words, the resident it watches
+/// and whether it is still running. While it runs there is nothing to choose.
+pub(super) fn status(feed: &Feed) -> Option<(String, Option<usize>, bool)> {
     let now = feed.view.minute;
     if let Some(target) = feed.view.stop_at {
-        ui.colored_label(
-            GOLD,
-            format!("Until {} · {} min left", when(now, target), target - now),
-        )
-        .on_hover_text("Pause or choose a speed to cancel");
-        return;
+        return Some((format!("Until {} · {} min left", when(now, target), target - now), None, true));
     }
-    if let Some(goal) = feed.view.activity_watch {
-        let i = goal.resident;
-        let person = &feed.data.people[i];
-        let current = feed.view.poses[i].act;
-        let running = feed.view.speed != 0;
-        let status = if !person.is_active() {
-            "No longer active".to_owned()
-        } else {
-            watch_status(
-                goal.from,
-                current,
-                running.then_some(goal.deadline.saturating_sub(now)),
-            )
-        };
-        if person.is_active() {
-            if ui
-                .link(&person.name)
-                .on_hover_text("Follow this resident")
-                .clicked()
-            {
-                navigation::go(
-                    v,
-                    feed,
-                    watch,
-                    navigation::Destination::Follow(i, None),
-                    navigation::Source::WatchActivity,
-                );
-            }
-        } else {
-            ui.label(&person.name);
-        }
-        ui.colored_label(if running { GOLD } else { MINT }, status);
-        if running {
-            return;
-        }
+    let goal = feed.view.activity_watch?;
+    let person = &feed.data.people[goal.resident];
+    let running = feed.view.speed != 0;
+    if !person.is_active() {
+        return Some((format!("{} · No longer active", person.name), None, running));
     }
-    let menu = ui.menu_button(icons::pad("Skip ahead"), |ui| {
-        ui.weak("The island runs flat out, then pauses.");
-        let i = v.selected;
-        if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
-            let from = feed.view.poses[i].act;
-            if ui.button(format!("Until {} does something else", person.name))
-                .on_hover_text(format!("{} now. Gives up after one day.", activity(from)))
-                .clicked()
-            {
-                let watch = ActivityWatch { resident: i, from, deadline: now + DAY };
-                if feed.input.try_send(Cmd::WatchActivity(watch)).is_ok() {
-                    ui.close();
-                }
-            }
-            ui.separator();
-        }
-        let start = |ui: &mut egui::Ui, target| {
-            if feed.input.try_send(Cmd::RunUntil(target)).is_ok() {
-                ui.close();
-            }
-        };
-        for (label, target) in [
-            ("An hour", now + 60),
-            ("Morning", next_clock(now, 6 * 60)),
-            ("Evening", next_clock(now, 18 * 60)),
-            ("A day", now + DAY),
-        ] {
-            if ui
-                .button(format!("{label}   ·   {}", when(now, target)))
-                .clicked()
-            {
-                start(ui, target);
-            }
-        }
-    })
-    .response;
-    icons::mark(ui, &menu, Icon::Skip, false, None);
+    let status = watch_status(
+        goal.from,
+        feed.view.poses[goal.resident].act,
+        running.then_some(goal.deadline.saturating_sub(now)),
+    );
+    Some((format!("{} · {status}", person.name), Some(goal.resident), running))
 }
 
+/// The choices of the Skip ahead menu.
+pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
+    let now = feed.view.minute;
+    ui.weak("The island runs flat out, then pauses.");
+    let i = v.selected;
+    if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
+        let from = feed.view.poses[i].act;
+        if ui.button(format!("Until {} does something else", person.name))
+            .on_hover_text(format!("{} now. Gives up after one day.", activity(from)))
+            .clicked()
+        {
+            let watch = ActivityWatch { resident: i, from, deadline: now + DAY };
+            if feed.input.try_send(Cmd::WatchActivity(watch)).is_ok() {
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
+    for (label, target) in [
+        ("An hour", now + 60),
+        ("Morning", next_clock(now, 6 * 60)),
+        ("Evening", next_clock(now, 18 * 60)),
+        ("A day", now + DAY),
+    ] {
+        if ui.button(format!("{label}   ·   {}", when(now, target))).clicked()
+            && feed.input.try_send(Cmd::RunUntil(target)).is_ok()
+        {
+            ui.close();
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

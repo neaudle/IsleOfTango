@@ -92,39 +92,6 @@ pub(crate) fn tinted(ui: &mut Ui, icon: Icon, text: impl AsRef<str>, color: Colo
     action(ui, icon, text.as_ref(), Some(color), None)
 }
 
-/// A switch shown by its pictogram alone; `name` leads its hover text.
-pub(crate) fn switch(ui: &mut Ui, on: &mut bool, icon: Icon, name: &str, hint: &str) -> Response {
-    let r = only(ui, icon, *on, name);
-    if r.clicked() {
-        *on = !*on;
-    }
-    r.on_hover_text(format!("{name}: {hint}"))
-}
-
-/// A button shown by its pictogram alone, lit while `on`. Give it hover text.
-pub(crate) fn only(ui: &mut Ui, icon: Icon, on: bool, name: &str) -> Response {
-    let r = ui.add(egui::Button::new(PAD).selected(on));
-    draw(ui, &r, icon, on, None, true);
-    // Headless UI tests find controls by their text.
-    #[cfg(test)]
-    ui.painter().text(
-        r.rect.center(),
-        egui::Align2::CENTER_CENTER,
-        name,
-        egui::TextStyle::Button.resolve(ui.style()),
-        Color32::TRANSPARENT,
-    );
-    #[cfg(not(test))]
-    let _ = name;
-    r
-}
-
-/// A framed button that stays lit while the thing it opens is open.
-pub(crate) fn toggle(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str>) -> Response {
-    let r = ui.add(egui::Button::new(pad(text)).selected(on));
-    mark(ui, &r, icon, on, None);
-    r
-}
 
 pub(crate) fn selectable(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str>) -> Response {
     let r = ui.selectable_label(on, pad(text));
@@ -132,12 +99,102 @@ pub(crate) fn selectable(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str
     r
 }
 
-/// Draws the pictogram over the padded start of a button already laid out.
-pub(crate) fn mark(ui: &Ui, r: &Response, icon: Icon, selected: bool, tint: Option<Color32>) {
-    draw(ui, r, icon, selected, tint, false);
+/// Side of a button on the control rail.
+pub(crate) const RAIL: f32 = 38.;
+
+/// One button of the control rail: a large pictogram, lit while `on`. Its
+/// name and hint open beside it under the pointer or keyboard focus, over the
+/// island, so nothing on the rail moves.
+pub(crate) fn rail(ui: &mut Ui, icon: Icon, name: &str, hint: &str, on: bool) -> Response {
+    rail_button(ui, Some(icon), None, name, hint, on, true, None)
 }
 
-fn draw(ui: &Ui, r: &Response, icon: Icon, selected: bool, tint: Option<Color32>, centred: bool) {
+/// A rail button with every choice spelled out: a `caption` instead of or
+/// under the pictogram, a disabled state, an accent colour.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rail_button(
+    ui: &mut Ui,
+    icon: Option<Icon>,
+    caption: Option<&str>,
+    name: &str,
+    hint: &str,
+    on: bool,
+    enabled: bool,
+    tint: Option<Color32>,
+) -> Response {
+    use crate::theme;
+    let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
+    let (rect, r) = ui.allocate_exact_size(vec2(RAIL, RAIL), sense);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
+    let lit = enabled && (r.hovered() || r.has_focus());
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let fill = if on {
+            theme::MADDER
+        } else if enabled && r.is_pointer_button_down_on() {
+            theme::PRESSED
+        } else if lit {
+            theme::HOVER
+        } else {
+            Color32::TRANSPARENT
+        };
+        p.rect_filled(rect, 9., fill);
+        if r.has_focus() {
+            p.rect_stroke(rect, 9., Stroke::new(1.5_f32, theme::LAMP), egui::StrokeKind::Inside);
+        }
+        let mut ink = tint.unwrap_or(if on || lit { theme::BRIGHT } else { theme::PARCHMENT });
+        if !enabled {
+            ink = ink.gamma_multiply(0.3);
+        }
+        let c = rect.center();
+        match (icon, caption) {
+            (Some(icon), None) => {
+                p.extend(shapes(icon, Rect::from_center_size(c, vec2(22., 22.)), ink));
+            }
+            (Some(icon), Some(text)) => {
+                p.extend(shapes(icon, Rect::from_center_size(c - vec2(0., 6.), vec2(17., 17.)), ink));
+                p.text(pos2(c.x, rect.bottom() - 1.), egui::Align2::CENTER_BOTTOM, text, egui::FontId::proportional(11.), ink);
+            }
+            (None, text) => {
+                p.text(c, egui::Align2::CENTER_CENTER, text.unwrap_or(name), egui::FontId::proportional(13.), ink);
+            }
+        }
+        // Headless UI tests find controls by their text.
+        #[cfg(test)]
+        p.text(c, egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(13.), Color32::TRANSPARENT);
+    }
+    let menu_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&r));
+    if (r.hovered() || r.has_focus()) && !menu_open {
+        flyout(ui.ctx(), rect, name, hint, theme::BRIGHT);
+    }
+    r
+}
+
+/// The label that opens beside a rail button. Painted above everything and
+/// never laid out, so it cannot push a neighbour or take a click.
+pub(crate) fn flyout(ctx: &egui::Context, anchor: Rect, name: &str, hint: &str, ink: Color32) {
+    use crate::theme;
+    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new(("rail flyout", name))));
+    let title = p.layout_no_wrap(name.to_owned(), egui::FontId::proportional(15.), ink);
+    let body = (!hint.is_empty())
+        .then(|| p.layout(hint.to_owned(), egui::FontId::proportional(12.5), theme::FADED, 290.));
+    let body_size = body.as_ref().map_or(vec2(0., 0.), |b| b.size() + vec2(0., 3.));
+    let size = vec2(title.size().x.max(body_size.x) + 22., (title.size().y + body_size.y + 14.).max(anchor.height()));
+    let screen = ctx.content_rect();
+    let top = anchor.top().min(screen.bottom() - size.y - 4.).max(screen.top() + 4.);
+    let rect = Rect::from_min_size(pos2(anchor.right() + 9., top), size);
+    p.rect(rect, 9., theme::PANEL, Stroke::new(1_f32, theme::EDGE), egui::StrokeKind::Inside);
+    let y = if body.is_some() { rect.top() + 7. } else { rect.center().y - title.size().y * 0.5 };
+    let height = title.size().y;
+    p.galley(pos2(rect.left() + 11., y), title, ink);
+    if let Some(body) = body {
+        p.galley(pos2(rect.left() + 11., y + height + 3.), body, theme::FADED);
+    }
+}
+
+/// Draws the pictogram over the padded start of a button already laid out.
+pub(crate) fn mark(ui: &Ui, r: &Response, icon: Icon, selected: bool, tint: Option<Color32>) {
+    let centred = false;
     if !ui.is_rect_visible(r.rect) {
         return;
     }

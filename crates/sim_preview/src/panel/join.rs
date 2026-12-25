@@ -29,12 +29,6 @@ pub fn close_menu(v: &mut View, feed: &Feed) {
     }
 }
 
-pub(super) fn button(ui: &mut egui::Ui, v: &mut View) {
-    let r = ui.toggle_value(&mut v.join, RichText::new(icons::pad("Join in")).color(GOLD).strong());
-    icons::mark(ui, &r, Icon::Spirit, v.join, Some(GOLD));
-    r.on_hover_text("Play along with residents or watch them");
-}
-
 fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
     crate::navigation::go(
         v,

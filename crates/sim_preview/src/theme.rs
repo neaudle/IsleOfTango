@@ -3,12 +3,12 @@
 //! Direction: the interface is the island after dark. Surfaces are the indigo
 //! of its night sea, writing is the pale parchment of gut-skin rain gear,
 //! headings glow like lamp light, and whatever is switched on is painted
-//! madder red, the way a seam or a hat band is picked out. A stitched seam
-//! of red, bone and harbour blue closes the top bar and the dock edge.
+//! madder red, the way a seam or a hat band is picked out. Surfaces part by
+//! colour alone; there are no decorative borders.
 //! Change the palette here, not in the panels.
 use bevy_egui::egui::{
-    self, Color32 as C, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Painter, Pos2,
-    Rect, RichText, Stroke, TextStyle, pos2, vec2,
+    self, Color32 as C, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText,
+    Stroke, TextStyle, vec2,
 };
 
 /// Night sea: the top bar, badges on the map and the deepest wells.
@@ -33,7 +33,6 @@ pub(crate) const GLASS: C = C::from_rgb(134, 214, 196);
 pub(crate) const HARBOUR: C = C::from_rgb(138, 186, 224);
 /// Madder red: whatever is switched on or chosen.
 pub(crate) const MADDER: C = C::from_rgb(150, 54, 38);
-pub(crate) const MADDER_LIT: C = C::from_rgb(196, 82, 58);
 /// Trouble, as text on a dark surface.
 pub(crate) const TROUBLE: C = C::from_rgb(238, 150, 128);
 
@@ -53,11 +52,12 @@ pub(crate) fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 
     ctx.style_mut(|st| {
-        st.text_styles.insert(TextStyle::Body, FontId::proportional(13.5));
-        st.text_styles.insert(TextStyle::Button, FontId::proportional(13.));
-        st.text_styles.insert(TextStyle::Small, FontId::proportional(11.));
-        st.spacing.button_padding = vec2(8., 3.);
-        st.spacing.item_spacing = vec2(7., 5.);
+        st.text_styles.insert(TextStyle::Body, FontId::proportional(14.));
+        st.text_styles.insert(TextStyle::Button, FontId::proportional(14.));
+        st.text_styles.insert(TextStyle::Small, FontId::proportional(11.5));
+        // Generous targets: a button is easy to hit and to tell from a label.
+        st.spacing.button_padding = vec2(11., 6.);
+        st.spacing.item_spacing = vec2(7., 6.);
         st.spacing.window_margin = egui::Margin::same(10);
         let v = &mut st.visuals;
         v.dark_mode = true;
@@ -109,35 +109,6 @@ pub(crate) fn headline(text: impl Into<String>) -> RichText {
     RichText::new(text).heading().size(15.5).color(LAMP)
 }
 
-/// The stitched seam, running from `from` for `length` points.
-pub(crate) fn seam(p: &Painter, from: Pos2, length: f32, vertical: bool) {
-    const STITCH: f32 = 9.;
-    const GAP: f32 = 5.;
-    let thread = [MADDER_LIT, PARCHMENT.gamma_multiply(0.62), C::from_rgb(95, 132, 162)];
-    let along = |d: f32| if vertical { vec2(0., d) } else { vec2(d, 0.) };
-    let across = if vertical { vec2(2., 0.) } else { vec2(0., 2.) };
-    p.rect_filled(Rect::from_min_size(from, along(length) + across), 0., C::from_rgb(8, 13, 22));
-    let mut at = GAP;
-    let mut n = 0;
-    while at + STITCH <= length {
-        let min = from + along(at);
-        p.rect_filled(Rect::from_min_size(min, along(STITCH) + across), 1., thread[n % 3]);
-        at += STITCH + GAP;
-        n += 1;
-    }
-}
-
-/// The seam along the bottom edge of a panel that hangs from the top.
-pub(crate) fn seam_under(ctx: &egui::Context, panel: Rect) {
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("bar seam")));
-    seam(&p, pos2(panel.left(), panel.bottom() - 2.), panel.width(), false);
-}
-
-/// The seam down the island-facing edge of the dock.
-pub(crate) fn seam_beside(ctx: &egui::Context, panel: Rect) {
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("dock seam")));
-    seam(&p, panel.left_top(), panel.height(), true);
-}
 
 #[cfg(test)]
 mod tests {
@@ -180,7 +151,6 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Isle of Tango");
                 ui.label(headline("A first fish"));
-                seam(ui.painter(), pos2(0., 0.), 200., false);
             });
         });
         assert_eq!(ctx.style().visuals.selection.bg_fill, MADDER);
