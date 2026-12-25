@@ -135,10 +135,17 @@ pub(crate) fn rail_button(
             theme::PRESSED
         } else if lit {
             theme::HOVER
+        } else if enabled {
+            // A plate at rest, so every control reads as something to press.
+            theme::RAISED.gamma_multiply(0.75)
         } else {
             Color32::TRANSPARENT
         };
         p.rect_filled(rect, 9., fill);
+        if let (Some(tint), false, true) = (tint, on, enabled) {
+            // The one accented control (Join in) wears a lamp rim.
+            p.rect_stroke(rect, 9., Stroke::new(1.5_f32, tint), egui::StrokeKind::Inside);
+        }
         if r.has_focus() {
             p.rect_stroke(rect, 9., Stroke::new(1.5_f32, theme::LAMP), egui::StrokeKind::Inside);
         }

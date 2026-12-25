@@ -1790,13 +1790,10 @@ pub fn panel(
     mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
-    // The serif exists from the frame after `apply`; headings wait for it.
-    match *styled {
-        0 => theme::apply(ctx),
-        1 => theme::settle(ctx),
-        _ => {}
+    if *styled == 0 {
+        theme::apply(ctx);
+        *styled = 1;
     }
-    *styled = styled.saturating_add(1).min(2);
     let v = &mut *view;
     let (cam, transform) = *camera;
     let project = |x: Vec3| {
