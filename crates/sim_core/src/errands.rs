@@ -59,7 +59,7 @@ impl Sim {
         };
         let detail = format!(
             "{} {action} instead of taking {outing} to {}. Low cloud covered Needle Peak.",
-            person.name, self.s.data.rooms[destination].name,
+            person.name, self.s.data.rooms[destination].spoken(),
         );
         self.log(
             i,
@@ -116,7 +116,7 @@ impl Sim {
         let (relief, dish, place, both) = (
             (self.s.data.items[item].hunger / 2).max(1),
             self.s.data.items[item].name.clone(),
-            self.s.data.rooms[room].name.clone(),
+            self.s.data.rooms[room].spoken(),
             (
                 self.s.data.people[i].name.clone(),
                 self.s.data.people[j].name.clone(),
@@ -143,7 +143,7 @@ impl Sim {
             a.hunger = (a.hunger - relief).max(0);
         }
         let (first, second) = both;
-        let told = format!("{first} shared a packed {dish} with {second} at the {place}");
+        let told = format!("{first} shared a packed {dish} with {second} at {place}");
         let id = self.log(
             i,
             "meal",
@@ -162,7 +162,7 @@ impl Sim {
         self.remember(
             j,
             id,
-            format!("{second} shared the packed {dish} {first} had carried out, at the {place}"),
+            format!("{second} shared the packed {dish} {first} had carried out, at {place}"),
         );
         true
     }
