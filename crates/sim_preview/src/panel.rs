@@ -1,3 +1,4 @@
+pub(crate) mod asked;
 mod cold_store;
 pub(crate) mod join;
 mod ecosystem;
@@ -1779,6 +1780,7 @@ pub fn panel(
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     mut feedback: ResMut<feedback::Feedback>,
+    mut asked: Option<ResMut<asked::Asked>>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
@@ -1812,6 +1814,9 @@ pub fn panel(
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
                     toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
+                    if let Some(asked) = asked.as_deref_mut() {
+                        asked::rail(ui, asked);
+                    }
                 });
         });
     if flight.active() && v.embodiment.is_none() {
@@ -1829,6 +1834,9 @@ pub fn panel(
         );
     }
     join::found(v, &feed, &mut watch);
+    if let Some(asked) = asked.as_deref_mut() {
+        asked::show(ctx, asked, v, &feed, &mut watch);
+    }
     whispered::follow(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
     if !flight.active() && feed.view.whisper.watching.is_none() {

@@ -2,6 +2,7 @@ mod activity;
 mod ambient;
 mod args;
 mod asset_watch;
+mod bedding;
 mod boat;
 mod bridge;
 mod cast;
@@ -481,6 +482,10 @@ fn main() {
             let _ = feed.input.try_send(Cmd::Rate(10));
         }
     }
+    // Feedback mode is opt-in: only with a requests file named at launch.
+    if !capturing && !playtesting && let Some(asked) = panel::asked::Asked::from_launch(&given) {
+        app.insert_resource(asked);
+    }
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<feedback::Feedback>()
@@ -651,6 +656,7 @@ fn main() {
                 (landmark::shine, hot_springs::steam, rod::update, throwing::update, quit),
                 storefront::show,
                 show_activity,
+                bedding::tuck.after(animate),
                 scene::sway.after(animate),
             ),
         )
@@ -1555,6 +1561,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some((at, h)) = activity::seat(feed, i) {
         return (at, Some(h), false);
     }
+    if let Some((at, h)) = bedding::perch(feed, i) {
+        return (at, Some(h), false);
+    }
     if a.act == Act::Sleep
         && let Some((room, slot)) = f.inn_beds[i]
         && room == a.room
@@ -1759,7 +1768,11 @@ fn animate(
         }
         let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room)
             || a.act == Act::Sleep && feed.view.inn_beds[i].is_some_and(|(room, _)| room == a.room);
-        let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed {
+        let lying = bedding::lying(&feed, i, walking);
+        let perch = !walking && bedding::perch(&feed, i).is_some();
+        let yaw = if lying {
+            d.yaw(a.room) as f32 + bedding::turn(i)
+        } else if !walking && matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed {
             d.yaw(a.room) as f32
         } else if let Some(child) = a.family_care {
             let dir = poses[child].0 - p;
@@ -1787,7 +1800,8 @@ fn animate(
             .or_else(|| dice::seated(&feed, i))
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a))
-            .or_else(|| wash_seat.map(|_| 1.));
+            .or_else(|| wash_seat.map(|_| 1.))
+            .or_else(|| perch.then_some(1.));
         let riding = road_rides::rider(&feed, i).map(|(_, _, seated, _)| seated);
         let dragon_seat = dragon.is_some()
             && !walking
@@ -1815,6 +1829,7 @@ fn animate(
             Act::Sleep if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
             Act::Personal if p_.born_at.is_some() => (0.22 + 0.18 * (now * 2.).sin(), 0.),
             _ if a.family_care.is_some() => (0.2, 0.),
+            _ if lying => (-std::f32::consts::FRAC_PI_2, 0.),
             Act::Sleep | Act::Wake if at_home_bed => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
@@ -1845,7 +1860,10 @@ fn animate(
         } + h;
         if let Some(settle) = settle.filter(|_| !relay && !dragon_seat) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
-            let cushion = wash_seat.map_or(furniture::CHAIR_CUSHION, |seat| interior::FLOOR + seat);
+            let cushion = wash_seat
+                .map(|seat| interior::FLOOR + seat)
+                .or(perch.then_some(bedding::TOP))
+                .unwrap_or(furniture::CHAIR_CUSHION);
             let seated_lift = cushion - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
         }
@@ -1853,7 +1871,15 @@ fn animate(
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             lift += (0.95 - hip * tr.scale.y - lift) * seated;
         }
+        if lying {
+            lift = bedding::lie_height(tr.scale.y);
+        }
         tr.translation = p + Vec3::Y * lift;
+        if lying {
+            // Up the mattress until the head is on the pillow.
+            let slide = bedding::to_pillow(tr.scale.y);
+            tr.translation += Quat::from_rotation_y(d.yaw(a.room) as f32) * Vec3::NEG_Z * slide;
+        }
         let striding = walking && dragon.is_none() && !relay;
         let yaw = dragon.map_or(yaw, |mut rig| {
             rig.pose(
