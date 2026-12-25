@@ -70,6 +70,8 @@ Click a place to see who is there now and what it offers: meals, the ferry, the 
 
 Choose **Drive delivery bot** from the opening story strip or **Join in**. A little wheeled cooler waits at the Lantern Bay ferry depot. The market sells coarse salt and the kelp shed needs it for curing. The counts on screen come from their shelves. Other deliveries can beat you there. If News reports a missed salt delivery and the market is running low, you can offer a bag there while the crew handles the scheduled load.
 
+Slow down near people on the quay. Someone within eight metres may call out for salt. Press **Y** to take the run and point the bot toward the right stop, or **N** to pass. You can also ignore the call and drive on. Low shelves take priority over spare bags. A request lasts up to three island hours. If another delivery gets there first, keep the bag for another stop. **N** cancels a run without losing cargo. The first request you fill for each stop earns a little pin on the cooler. Look for a fish or a sprig of kelp in the chase camera.
+
 1. Press **Tab** to choose a stop. Look for a low shelf with room. Press **E** beside the orange pad to swing one bag from the depot onto the cooler.
 2. Drive with **W/S** and turn with **A/D**. The bearing points straight toward the pad, so steer around buildings. Press **V** to switch between the onboard camera and a view from behind. A hard crash can knock the bag off. Follow the dropped bag indicator and use **E** to recover it.
 3. Hold **Space** to brake within 2.2 metres of the pad. Press **E** to unload. If the shelf filled up, switch stops with **Tab**. Each of the first five deliveries adds an orange stud to the back of the cooler.

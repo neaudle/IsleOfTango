@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use bevy_egui::egui;
 
 mod arm;
+mod calls;
 use arm::Arm;
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
@@ -33,6 +34,7 @@ pub struct Rover {
     pub active: bool,
     pub requested: bool,
     pub requested_stop: Option<usize>,
+    calls: calls::Calls,
     initialized: bool,
     pos: Vec3,
     yaw: f32,
@@ -169,10 +171,13 @@ impl Rover {
 
     fn finish(&mut self, feed: &Feed, unload: bool) {
         if self.spill.take().is_none() {
-            let _ = feed.input.try_send(Cmd::Rover {
+            let sent = feed.input.try_send(Cmd::Rover {
                 station: feed.view.salt_stops[self.stop].station,
                 unload,
             });
+            if sent.is_ok() && unload {
+                self.calls.sent(self.stop, feed.view.rover_deliveries);
+            }
         }
     }
 
@@ -186,6 +191,7 @@ impl Rover {
 
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
+        self.street(feed, keys, dt);
         if keys.just_pressed(KeyV) {
             self.chase = !self.chase;
         }
@@ -396,6 +402,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover) {
                 }
             }
         });
+        r.calls.reminder(ui, feed, r.stop);
         ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   Tab destination   V camera   Esc park & watch");
     });
 }
@@ -413,6 +420,7 @@ pub enum Part {
     Flag,
     Corner(Vec3),
     Flower(Vec3, u64),
+    Pin(Vec3, bool, f32),
 }
 
 pub fn build(
@@ -486,6 +494,20 @@ pub fn build(
         }
         spawn(Claw(side), &cube, &rubber, Vec3::new(0.05, 0.24, 0.16));
     }
+    // Enamel pins on the rear lid, above the orange delivery studs.
+    let green = paint([123, 209, 98]);
+    let mut pin = |x, y, z, fish, angle, color, width, height| {
+        spawn(Pin(Vec3::new(x, y, z), fish, angle), &ball, color, Vec3::new(width, height, 0.025));
+    };
+    pin(-0.19, 0.60, 0.52, true, 0., &orange, 0.205, 0.11);
+    for sign in [-1., 1.] {
+        pin(-0.301, 0.60 + sign * 0.021, 0.52, true, -sign * 0.62, &orange, 0.09, 0.05);
+    }
+    pin(-0.134, 0.61, 0.535, true, 0., &rubber, 0.024, 0.024);
+    for j in -1..=1 {
+        let side = j as f32;
+        pin(0.20 + side * 0.047, 0.605, 0.52, false, -side * 0.66, &green, 0.046, 0.16);
+    }
     for n in 1..=5 {
         spawn(
             Flower(Vec3::new((n as f32 - 3.) * 0.12, 0.42, 0.49), n),
@@ -553,6 +575,11 @@ pub fn draw(
         t.rotation = rotation;
         t.translation = match *part {
             Body(p) => local(p),
+            Pin(p, fish, angle) => {
+                show = if fish { r.calls.fish } else { r.calls.sprig };
+                t.rotation *= Quat::from_rotation_z(angle);
+                local(p)
+            }
             Flower(p, n) => {
                 show = feed.view.rover_deliveries >= n;
                 local(p)
@@ -706,6 +733,23 @@ fn drive_route(manual: bool) {
         }
         panic!("no transfer");
     };
+    drive(&mut rover, &feed, None);
+    let (who, line) = rover.caption(&feed).expect("quayside request");
+    assert!(line.contains("spare"), "{line}");
+    assert!(crate::location(&feed, who).distance(rover.pos) <= 8.);
+    let mut pass = Rover::default();
+    pass.start(&feed);
+    drive(&mut pass, &feed, None);
+    drive(&mut pass, &feed, Some(KeyN));
+    assert!(pass.caption(&feed).unwrap().1.contains("No worries"));
+    pass.frame(&feed, &ButtonInput::default(), 8.);
+    assert!(pass.caption(&feed).is_none());
+    drive(&mut rover, &feed, Some(KeyY));
+    assert!(rover.caption(&feed).is_none());
+    let mut late = Rover::default();
+    late.start(&feed);
+    drive(&mut late, &feed, None);
+    drive(&mut late, &feed, Some(KeyY));
     transfer(&mut rover, &mut feed, true);
     assert_eq!(
         feed.view.salt_stops[rover.stop].available + 1,
@@ -752,4 +796,11 @@ fn drive_route(manual: bool) {
     transfer(&mut rover, &mut feed, false);
     assert_eq!(feed.view.salt_stops[rover.stop].bags, initial.bags + 1);
     assert_eq!(feed.view.rover_deliveries, 1);
+    // A second driver who only saw the stock rise gets no credit.
+    drive(&mut late, &feed, None);
+    assert!(!late.calls.fish);
+    assert!(late.caption(&feed).unwrap().1.contains("beat us"));
+    drive(&mut rover, &feed, None);
+    assert!(rover.calls.fish && !rover.calls.sprig);
+    assert_eq!(rover.caption(&feed).unwrap().0, who);
 }

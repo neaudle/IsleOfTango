@@ -2122,10 +2122,6 @@ pub fn panel(
     mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
-    if view.rover.active {
-        crate::rover::hud(ctx, &feed, &view.rover);
-        return Ok(());
-    }
     if *styled == 0 {
         theme::apply(ctx);
         *styled = 1;
@@ -2137,6 +2133,23 @@ pub fn panel(
             .ok()
             .map(|p| pos2(p.x, p.y))
     };
+    let head = |who: usize| {
+        let (_, transform, _) = figures.iter().find(|(f, _, shown)| {
+            f.0 == who && **shown != Visibility::Hidden
+        })?;
+        let person = &feed.data.people[who];
+        let kind = crate::figure::resident_kind(&feed.data, person);
+        let height = crate::cast::design_for(person, kind)
+            .map_or(1.9, |(design, scale)| design.top * scale);
+        project(transform.translation() + Vec3::Y * height)
+    };
+    if v.rover.active {
+        crate::rover::hud(ctx, &feed, &v.rover);
+        if let Some((who, text)) = v.rover.caption(&feed) {
+            story_caption(ctx, &feed.data.people[who].name, &text, head(who), None);
+        }
+        return Ok(());
+    }
     let cinema = watch.cinema && watch.auto && v.quiet_ui && !flight.active();
     if !cinema {
         egui::SidePanel::left("control rail")
@@ -2168,16 +2181,7 @@ pub fn panel(
             &mut watch,
             v,
             &feed,
-            |who| {
-                let (_, transform, _) = figures.iter().find(|(f, _, shown)| {
-                    f.0 == who && **shown != Visibility::Hidden
-                })?;
-                let person = &feed.data.people[who];
-                let kind = crate::figure::resident_kind(&feed.data, person);
-                let height = crate::cast::design_for(person, kind)
-                    .map_or(1.9, |(design, scale)| design.top * scale);
-                project(transform.translation() + Vec3::Y * height)
-            },
+            head,
         );
     }
     let heard_at = ctx.input(|input| input.time);
