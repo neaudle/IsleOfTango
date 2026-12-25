@@ -34,6 +34,7 @@ mod interior;
 mod keepsakes;
 mod kenney;
 mod landmark;
+mod school;
 mod laundry;
 mod lights;
 mod navigation;
@@ -47,6 +48,7 @@ mod ports;
 mod power;
 mod props;
 mod road_rides;
+mod render_guard;
 mod rod;
 mod roof_cutaway;
 mod room_cutaway;
@@ -431,7 +433,7 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = Feed::from_sim(seed, sim_core::Sim::new(seed, sim_core::ISLAND), minute);
+    let feed = Feed::from_sim(seed, sim_core::Sim::new(seed, sim_core::EVERYONE), minute);
     if capturing {
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
@@ -504,6 +506,7 @@ fn main() {
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
+        .add_plugins(render_guard::RenderGuardPlugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
@@ -525,6 +528,11 @@ fn main() {
                 )
                     .chain()
                     .after(bevy::app::AnimationSystems)
+                    // `cups` builds mug meshes here. Their commands must land
+                    // before Bevy lists the meshes to specialise, or a mug
+                    // that is visible this frame panics the renderer
+                    // (see render_guard.rs).
+                    .before(bevy::pbr::check_entities_needing_specialization::<StandardMaterial>)
                     .before(bevy::transform::TransformSystems::Propagate),
             ),
         )
@@ -573,6 +581,7 @@ fn main() {
                     terrain::build,
                     infra::build,
                     landmark::build,
+                    school::build,
                     (hot_springs::build, rod::build),
                     ruins::build,
                     props::build,
@@ -902,6 +911,20 @@ fn capture(
             v.span = span;
             v.zoom = span;
             v.tilt = 0.75;
+            // A close look aimed inside a building opens its roof, so a
+            // capture can check a room without a resident to follow.
+            if span <= 24. {
+                let inside = feed.data.rooms.iter().position(|r| {
+                    !r.outdoor
+                        && r.z == 0.
+                        && (r.x as f32 - x).hypot(r.y as f32 - z)
+                            < (r.width.min(r.depth) as f32) / 2.
+                });
+                if let Some(j) = inside {
+                    v.cut = true;
+                    v.room = Some(j);
+                }
+            }
             // A span wider than any island asks for the island map instead.
             if span >= 90000. {
                 panel::frame_overview(&mut v, &feed);
@@ -1861,7 +1884,8 @@ fn animate(
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a))
             .or_else(|| wash_seat.map(|_| 1.))
-            .or_else(|| perch.then_some(1.));
+            .or_else(|| perch.then_some(1.))
+            .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.));
         let riding = road_rides::rider(&feed, i).map(|(_, _, seated, _)| seated);
         let dragon_seat = dragon.is_some()
             && !walking

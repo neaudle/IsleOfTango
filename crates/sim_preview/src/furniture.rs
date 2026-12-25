@@ -36,6 +36,8 @@ pub enum Kind<'a> {
         entry: Rect,
     },
     Public,
+    /// The classroom is set out by `school.rs`.
+    School,
     Inspection,
     Repair,
     Clinic,
@@ -76,6 +78,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Inspection
     } else if r.key == "reach-repair-room" {
         Kind::Repair
+    } else if r.key == sim_core::school::SCHOOLHOUSE {
+        Kind::School
     } else if r.key == "reach-clinic" {
         Kind::Clinic
     } else if r.key == "kitt-wash-house" {
@@ -970,6 +974,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             put(Smoker, smoker_spot(size), Vec2::X);
             put(StoreShelf, SMOKE_DISPATCH - Vec2::Y * 1.6, Vec2::Y);
         }
+        Kind::School => {}
         Kind::Public | Kind::Repair => {
             // Small inspection rooms only have space for a single bench.
             if x < 10. {

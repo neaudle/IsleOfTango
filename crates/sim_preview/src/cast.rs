@@ -112,6 +112,16 @@ const ICON_HEIGHT: f32 = 3.95;
 /// humanoid-scale Icons the player wanted reduced.
 const RELAY_HEIGHT: f32 = 4.5;
 
+/// How much of their grown height a resident has reached: a six-year-old
+/// stands a little under two thirds of it, a fifteen-year-old nine tenths.
+pub(crate) fn growth(person: &sim_core::Person) -> f32 {
+    if person.is_child() {
+        (0.5 + 0.027 * person.age as f32).clamp(0.6, 0.92)
+    } else {
+        1.
+    }
+}
+
 /// Which design a resident wears, and the scale it is drawn at.
 ///
 /// Beast-folk follow their authored body kind, and are modelled at their own
@@ -152,8 +162,8 @@ pub(crate) fn design_for(
     let scale = match key {
         "tanny" | "spindle" | "jetty" => ICON_HEIGHT / design.top,
         "mica" => RELAY_HEIGHT / design.top,
-        "dragon" | "dragon-swept" => 0.92,
-        _ => 1.,
+        "dragon" | "dragon-swept" => 0.92 * growth(person),
+        _ => growth(person),
     };
     Some((design, scale))
 }

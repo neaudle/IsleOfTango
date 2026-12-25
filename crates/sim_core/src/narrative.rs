@@ -216,6 +216,7 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
         Act::Rest => format!("rested at {place}"),
         Act::Personal => match provider {
             "chores" => format!("saw to chores at {place}"),
+            crate::school::OFFER => format!("ran about in {place}"),
             "errands" => format!("ran an errand by way of {place}"),
             crate::angling::OFFER => format!("went down to the shore at {place} with a rod"),
             crate::angling::CREEL => format!("carried the catch up to {place}"),
@@ -659,6 +660,7 @@ impl Follow {
             ) => detail.to_string(),
             ("meetup", _, _) => detail.to_string(),
             (crate::angling::SYSTEM, _, _) => detail.to_string(),
+            (crate::school::SYSTEM, _, _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = detail
                     .split(" for the ")
@@ -929,6 +931,7 @@ impl Follow {
             ),
             ("meetup", _, _) => e.detail.clone(),
             (crate::angling::SYSTEM, _, _) => e.detail.clone(),
+            (crate::school::SYSTEM, _, _) => e.detail.clone(),
             ("kitchen", "thanked the cook", _) => {
                 let dish = e
                     .detail

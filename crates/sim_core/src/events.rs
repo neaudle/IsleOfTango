@@ -508,6 +508,8 @@ pub enum Payload {
     Failure,
     /// A thought the observer whispered, or a kindness that came of one (`whisper.rs`).
     Whisper,
+    /// A moment of the school day (`school.rs`).
+    School,
     /// A step in a plan two residents made to meet (`meetup.rs`).
     Meetup,
     /// One packed serving two residents ate off one pair of hands at the place

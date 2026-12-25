@@ -26,7 +26,7 @@
 use super::Scenario;
 use crate::Error;
 use serde::{Deserialize, Serialize};
-use sim_core::{Agent, Bond, ISLAND, Sim, State};
+use sim_core::{Agent, Bond, Sim, State};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -186,10 +186,11 @@ impl Spec {
         if self.seed > MAX_SEED {
             return bad(format!("seed {} is above the limit {MAX_SEED}", self.seed));
         }
-        if self.people == 0 || self.people > ISLAND {
+        if self.people == 0 || self.people > sim_core::EVERYONE {
             return bad(format!(
-                "people {} must be between 1 and {ISLAND}",
-                self.people
+                "people {} must be between 1 and {}",
+                self.people,
+                sim_core::EVERYONE
             ));
         }
         let minutes = clock("length", &self.length)?;

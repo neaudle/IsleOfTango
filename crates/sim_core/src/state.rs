@@ -1305,6 +1305,9 @@ pub struct State {
     /// The mainland freighter's round (`freighter.rs`).
     #[serde(default)]
     pub freighter: crate::freighter::Freighter,
+    /// The school day's record (`school.rs`).
+    #[serde(default)]
+    pub school: crate::school::School,
     /// A ferry consignment standing in the Island store while a store hand,
     /// and perhaps a neighbour, stacks it (`supply::stack`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

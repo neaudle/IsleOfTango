@@ -516,6 +516,10 @@ fn stories_for(
                 Highlights
             }
             (sim_core::freighter::SYSTEM, _) => Highlights,
+            // The noon game and a note home are the school's news; the bell
+            // and a late arrival are for whoever lives nearby.
+            (sim_core::school::SYSTEM, sim_core::school::RECESS | sim_core::school::NOTE_HOME | sim_core::school::SHOWN) => Highlights,
+            (sim_core::school::SYSTEM, _) => Local,
             ("weather", "forecast" | "damage" | "aftermath") => {
                 let Payload::Weather { starts, ends, .. } = e.payload else {
                     continue;
@@ -1106,7 +1110,8 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             format!("{a} {}.", e.detail)
         }
         ("production", "preserved catch" | "cured kelp" | "curing delayed" | "smoked fish", _)
-        | (sim_core::freighter::SYSTEM, _, _) => e.detail.clone(),
+        | (sim_core::freighter::SYSTEM, _, _)
+        | (sim_core::school::SYSTEM, _, _) => e.detail.clone(),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {

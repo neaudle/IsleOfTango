@@ -420,6 +420,14 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
                     phase,
                 )
             }
+            // A pupil has a place on a form; the teacher walks the board.
+            Some("desk") if r.key == sim_core::school::SCHOOLHOUSE => {
+                let (at, dir) = crate::school::desk(rank);
+                (at, dir, false)
+            }
+            Some("rounds") if r.key == sim_core::school::SCHOOLHOUSE => {
+                route(&crate::school::front(l), phase)
+            }
             // Each place below has its own column and row, so a seventh desk
             // worker or a fifth at the counter takes a new place instead of
             // standing inside the first.

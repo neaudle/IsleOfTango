@@ -1,0 +1,10 @@
+key = "reach-school-chart"
+room = "reach-schoolhouse"
+name = "Drawing the island chart"
+line = "drew the island chart from memory and got the capes in the wrong order"
+stance = "desk"
+minutes = 55
+effort = 40
+roles = ["pupil"]
+from = 630
+until = 870

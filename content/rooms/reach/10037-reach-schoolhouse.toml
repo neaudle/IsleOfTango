@@ -1,0 +1,17 @@
+key = "reach-schoolhouse"
+name = "Schoolhouse"
+town = "reach"
+building = "reach-schoolhouse"
+parent = "reach-market-walk"
+outdoor = false
+width = 26.0
+depth = 18.0
+portal = "door"
+door_x = 0.0
+face = [196.0, 230.0]
+private = false
+x = 196.0
+y = 188.0
+z = 0.0
+capacity = 40
+temperature = 20

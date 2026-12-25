@@ -1,0 +1,9 @@
+key = "reach-school-tidy"
+room = "reach-schoolhouse"
+name = "Tidying the classroom"
+line = "stacked the stools and wiped the board"
+stance = "carry"
+minutes = 45
+effort = 80
+from = 850
+until = 915

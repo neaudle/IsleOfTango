@@ -136,7 +136,7 @@ impl Sim {
     /// next shift, so short duties add up and part-timers earn less.
     pub(super) fn pay_shift(&mut self, i: Id, room: Id, minutes: Minute) {
         let p = &self.s.data.people[i];
-        if p.machine.is_some() {
+        if p.machine.is_some() || p.is_child() {
             return;
         }
         let mut rate = self.s.data.wage_rate(room);

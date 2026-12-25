@@ -101,6 +101,7 @@ impl Sim {
         let duty = self.begin_duty(i, room);
         let duty = self.kitchen_duty(i, room, duty);
         self.edit(i).duty = duty;
+        self.school_lesson_begins(i, room, duty);
         if let Some(duty) = duty {
             self.note_workshop_restart(i, duty);
         }
