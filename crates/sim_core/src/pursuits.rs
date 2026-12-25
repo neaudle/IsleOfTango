@@ -11,10 +11,11 @@ pub enum Pursuit {
     BoardGame,
     FieldGame,
     Exercise,
+    Conversation,
 }
 
 impl Pursuit {
-    pub const ALL: [Pursuit; 7] = [
+    pub const ALL: [Pursuit; 8] = [
         Pursuit::Fishing,
         Pursuit::Range,
         Pursuit::Cooking,
@@ -22,6 +23,7 @@ impl Pursuit {
         Pursuit::BoardGame,
         Pursuit::FieldGame,
         Pursuit::Exercise,
+        Pursuit::Conversation,
     ];
 
     pub fn name(self) -> &'static str {
@@ -33,6 +35,7 @@ impl Pursuit {
             Pursuit::BoardGame => "Tic-tac-toe at the café",
             Pursuit::FieldGame => "Football at Hill path",
             Pursuit::Exercise => "A run or a workout",
+            Pursuit::Conversation => "A conversation",
         }
     }
 
@@ -54,6 +57,7 @@ impl Pursuit {
             Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
             Pursuit::FieldGame => "Watch Gold play Blue, two against two.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
+            Pursuit::Conversation => "Listen from the first line.",
         }
     }
 
@@ -67,6 +71,7 @@ impl Pursuit {
             Pursuit::BoardGame => "is at the game table",
             Pursuit::FieldGame => "is on the field",
             Pursuit::Exercise => "is out exercising",
+            Pursuit::Conversation => "is talking",
         }
     }
 }
@@ -123,6 +128,26 @@ impl Sim {
                 .field_game()
                 .filter(|g| g.match_clock().is_some())
                 .map_or(vec![], |g| g.players.into_iter().flatten().collect()),
+            // Only the opening minute counts. Keep each pair together
+            // and prefer the longer exchange when several start at once.
+            Pursuit::Conversation => {
+                let now = self.s.clock.now;
+                let mut openings: Vec<_> = self.s.events.iter().rev()
+                    .take_while(|e| e.time == now)
+                    .filter(|e| e.system == "social" && e.kind == "accepted" && e.said.len() >= 2)
+                    .filter_map(|e| {
+                        let j = e.peer?;
+                        let (a, b) = (self.get(e.actor), self.get(j));
+                        (matches!(a.act, Act::Talk | Act::Assist) && a.act == b.act
+                            && a.partner == Some(j) && b.partner == Some(e.actor)
+                            && a.room == e.room && b.room == e.room
+                            && a.start == now && b.start == now && now < a.end.min(b.end))
+                            .then_some((e.said.len(), [e.actor, j]))
+                    })
+                    .collect();
+                openings.sort_by_key(|(lines, _)| std::cmp::Reverse(*lines));
+                openings.into_iter().flat_map(|(_, pair)| pair).collect()
+            }
             Pursuit::Exercise => (0..self.s.data.people.len())
                 .filter(|&i| crate::exercise::active(self.get(i)).is_some())
                 .collect(),
@@ -159,8 +184,8 @@ mod tests {
     #[ignore = "reading aid, 60 s: when each pursuit is first found and how often"]
     fn found() {
         let mut sim = Sim::new(42, crate::ISLAND);
-        let mut first = [None; 7];
-        let mut minutes = [0u32; 7];
+        let mut first = [None; Pursuit::ALL.len()];
+        let mut minutes = [0u32; Pursuit::ALL.len()];
         for m in 1..=7 * 1440 {
             sim.advance(m);
             for (k, p) in Pursuit::ALL.into_iter().enumerate() {
