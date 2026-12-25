@@ -104,17 +104,85 @@ fn hop(t: f32, height: f32) -> f32 {
     arc(0., 0.62, height) + arc(0.62, 0.85, height * 0.28) + arc(0.85, 0.96, height * 0.08)
 }
 
+const CATCH: f32 = 0.92;
+const HOLD: f32 = 0.98;
+const RELEASE: f32 = 1.85;
+
+// Catch at full reach, give with the shot, then scoop the ball upfield.
+fn save_angle(phase: FieldPhase, u: f32) -> f32 {
+    match phase {
+        FieldPhase::Shot { .. } => {
+            1.32 * ease(u, STRIKE, CATCH - 0.04) - (1.32 - HOLD) * ease(u, CATCH, 1.)
+        }
+        FieldPhase::Restart { .. } => {
+            let swing = HOLD + (RELEASE - HOLD) * ease(u, 0.05, RESTART);
+            swing * (1. - ease(u, RESTART, 0.36))
+        }
+        _ => HOLD,
+    }
+}
+
+fn keeper_feet(p: u8) -> Vec3 {
+    on_pitch(p, 12.7, -1.2)
+}
+
+fn save_direction(p: u8, phase: FieldPhase, u: f32) -> Vec3 {
+    let feet = keeper_feet(p);
+    let incoming = (contact_point(p, true) - feet).normalize();
+    let outgoing = (kickoff(p + 1) - feet).normalize();
+    match phase {
+        FieldPhase::Restart { .. } => incoming.lerp(outgoing, ease(u, 0., 0.14)).normalize(),
+        _ => incoming,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Reach {
+    shoulder: Vec3,
+    hand: Vec3,
+    size: f32,
+}
+
+impl Reach {
+    fn keeper(feed: &Feed, game: FieldGame, size: f32) -> Self {
+        if let Some(id) = game.players[1 - game.attack()] {
+            let person = &feed.data.people[id];
+            let kind = crate::figure::resident_kind(&feed.data, person);
+            if let Some((design, scale)) = crate::cast::design_for(person, kind) {
+                return Self {
+                    shoulder: Vec3::from_array(design.shoulder()) * scale,
+                    hand: Vec3::from_array(design.hand) * scale,
+                    size,
+                };
+            }
+        }
+        Self { size, ..STANDARD }
+    }
+
+    // Ball paths measure height from the bottom of the ball. The palms
+    // flank its centre, with the fingers a little behind the equator.
+    fn caught(self, game: FieldGame, u: f32) -> Vec3 {
+        let hand = self.shoulder + Quat::from_rotation_x(-save_angle(game.phase, u)) * self.hand;
+        let forward = save_direction(game.possession, game.phase, u);
+        keeper_feet(game.possession)
+            + self.size * (forward * (hand.z + 0.07) + Vec3::Y * (hand.y - BALL))
+    }
+}
+
+const STANDARD: Reach = Reach {
+    shoulder: Vec3::new(0.2, 1.27, 0.),
+    hand: Vec3::new(0., -0.54, 0.03),
+    size: 1.,
+};
+
 fn ball(game: FieldGame, u: f32) -> Vec3 {
+    trajectory(game, u, STANDARD)
+}
+
+fn trajectory(game: FieldGame, u: f32, reach: Reach) -> Vec3 {
     let p = game.possession;
     let receive = on_pitch(p, 7.5, 3.6);
-    let target = |goal| {
-        if goal {
-            on_pitch(p, HALF_LENGTH + 0.8, -2.)
-        } else {
-            // A save ends in the keeper's hands.
-            on_pitch(p, 12.2, -1.2) + Vec3::Y * 0.9
-        }
-    };
+    let net = on_pitch(p, HALF_LENGTH + 0.8, -2.);
     match game.phase {
         FieldPhase::Gathering => kickoff(p),
         FieldPhase::Practice => practice_point(0, u) + Vec3::X * 1.25,
@@ -126,20 +194,21 @@ fn ball(game: FieldGame, u: f32) -> Vec3 {
         }
         FieldPhase::Shot { goal } => {
             let touch = receive.lerp(contact_point(p, true), interval(u, 0., 0.4));
-            let t = interval(u, STRIKE, 1.);
+            let t = interval(u, STRIKE, if goal { 1. } else { CATCH });
+            let target = if goal { net } else { reach.caught(game, u.max(CATCH)) };
             let bend = if goal { on_pitch(p, 0., -4.) } else { Vec3::ZERO };
             let s = struck(t);
             // A saved shot is driven low; a goal curls in under the bar.
             let rise = if goal { 4.4 } else { 1.6 };
-            touch.lerp(target(goal), s) + bend * (s * (1. - s)) + Vec3::Y * (rise * t * (1. - t))
+            touch.lerp(target, s) + bend * (s * (1. - s)) + Vec3::Y * (rise * t * (1. - t))
         }
         FieldPhase::Restart { goal } => {
             // Thrown or booted back upfield to the centre, where it bounces and settles.
             let t = interval(u, RESTART, 0.84);
-            let from = target(goal);
+            let from = if goal { net } else { reach.caught(game, u.min(RESTART)) };
             from.lerp(kickoff(p + 1), struck(t)).with_y(from.y * (1. - t).powi(3)) + Vec3::Y * hop(t, 2.8)
         }
-        FieldPhase::Finished { goal } => target(goal),
+        FieldPhase::Finished { goal } => if goal { net } else { reach.caught(game, u) },
         _ => Vec3::ZERO,
     }
 }
@@ -222,18 +291,21 @@ pub fn arms(feed: &Feed, who: Id, side: f32) -> Option<f32> {
         return Some(0.85 * side * kick.side * kick.balance());
     }
     match game.phase {
-        FieldPhase::Shot { .. } if slot == 1 - game.attack() => {
-            Some(-1.4 * interval(u, STRIKE, 0.85))
-        }
-        FieldPhase::Restart { goal } => {
-            let hero = if goal { game.attack() + 2 } else { 1 - game.attack() };
-            if slot != hero {
+        FieldPhase::Shot { goal: false } | FieldPhase::Restart { goal: false }
+            | FieldPhase::Finished { goal: false } if slot == 1 - game.attack() => {
+            if matches!(game.phase, FieldPhase::Restart { .. }) && u >= 0.36 {
                 return None;
             }
-            let end = if goal { STRIKER_RESTART } else { RESTART };
-            let start = if goal { 0. } else { -1.4 };
-            let t = u / end;
-            (t < 1.).then(|| start * (1. - t) - 2.3 * (t * std::f32::consts::PI).sin())
+            Some(-save_angle(game.phase, u))
+        }
+        FieldPhase::Shot { goal: true } if slot == 1 - game.attack() => {
+            // Stretch the near hand after the curling shot, then let it fall.
+            let reach = if side == -kick_side(game.possession) { 1.95 } else { 0.85 };
+            Some(-reach * ease(u, STRIKE, 0.79) * (1. - ease(u, 0.81, 1.)))
+        }
+        FieldPhase::Restart { goal: true } if slot == game.attack() + 2 => {
+            let t = u / STRIKER_RESTART;
+            (t < 1.).then(|| -2.3 * (t * std::f32::consts::PI).sin())
         }
         FieldPhase::Finished { .. } => {
             let cheering = game.winner().is_none_or(|winner| winner == slot % 2);
@@ -257,7 +329,8 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
     };
     let finish = |goal| match role {
         0 => at(3., -4.),
-        1 => at(12.7, if goal { 0.6 } else { -1.2 }),
+        1 if !goal => keeper_feet(p),
+        1 => at(12.7, 0.6),
         2 => at(9., 3.),
         _ => at(8.1, 0.9),
     };
@@ -272,13 +345,17 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
             _ => run(start, receive, 0., 1.),
         },
         FieldPhase::Shot { goal } => match role {
-            1 => run(receive, finish(goal), STRIKE + 0.06, 1.),
+            1 => run(receive, finish(goal), STRIKE + 0.03, if goal { 1. } else { CATCH - 0.04 }),
             2 => run(receive, finish(goal), 0., 0.4),
             _ => run(receive, finish(goal), 0., 0.8),
         },
         FieldPhase::Restart { goal } => {
             // Let the marker clear the striker's path before they change ends.
-            let begin = if role == 2 { STRIKER_RESTART } else { RESTART };
+            let begin = match role {
+                2 => STRIKER_RESTART,
+                1 if !goal => RESTART + 0.04,
+                _ => RESTART,
+            };
             run(finish(goal), formation(p + 1, slot), begin, 1.)
         }
         FieldPhase::Finished { goal } => (finish(goal), false),
@@ -301,6 +378,12 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
     let look = stride.normalize_or_zero().lerp(toward_ball, facing);
     // Do not pivot on the support foot to chase the departing ball.
     let look = match (game.phase, slot ^ game.attack()) {
+        (FieldPhase::Shot { goal: false }, 1) => {
+            look.lerp(save_direction(game.possession, game.phase, u), ease(u, STRIKE, CATCH))
+        }
+        (FieldPhase::Restart { goal: false }, 1) if u <= 0.36 => {
+            save_direction(game.possession, game.phase, u).lerp(look, ease(u, RESTART, 0.36))
+        }
         (FieldPhase::Pass, 0) => aim(game.possession, false).lerp(look, ease(u, PASS, PASS + 0.15)),
         (FieldPhase::Shot { .. }, 2) => {
             let plant = ease(u, 0.32, 0.4) * (1. - ease(u, STRIKE, STRIKE + 0.15));
@@ -587,7 +670,10 @@ pub fn show(
             let at = pitch(&feed.data, game.room);
             let u = progress(&feed, game);
             Some(at + match *prop {
-                FieldProp::Ball => ball(game, u) + Vec3::Y * (BALL * size + TURF),
+                FieldProp::Ball => {
+                    let reach = Reach::keeper(&feed, game, size);
+                    trajectory(game, u, reach) + Vec3::Y * (BALL * size + TURF)
+                }
                 FieldProp::Light => Vec3::Y * 12.,
             })
         });
@@ -683,6 +769,9 @@ fn football_from_first_arrival_to_final_shot() {
         if game.match_clock().is_some() && game.phase_start == minute {
             if let FieldPhase::Pass | FieldPhase::Shot { .. } = game.phase {
                 check_kick(game);
+                if matches!(game.phase, FieldPhase::Shot { .. }) {
+                    check_save(game);
+                }
             }
             let frames = (game.deadline - minute) * 60;
             for frame in 0..=frames {
@@ -753,6 +842,43 @@ fn check_kick(game: FieldGame) {
                 let tip = plant + right * (0.1 * k.side) + forward * local.z + Vec3::Y * local.y;
                 let distance = tip.distance(ball(game, u) + Vec3::Y * BALL);
                 assert!((distance - BALL).abs() < 0.05, "{game:?} toe distance {distance}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+fn check_save(game: FieldGame) {
+    // Exercise both outcomes even if this fixture happened to be all goals.
+    let mut shot = game;
+    shot.phase = FieldPhase::Shot { goal: false };
+    let mut restart = game;
+    restart.phase = FieldPhase::Restart { goal: false };
+    for design in crate::cast::DESIGNS.iter().filter(|d| crate::cast::skin::applies(d.key)) {
+        for size in [1., 2.] {
+            let reach = Reach {
+                shoulder: Vec3::from_array(design.shoulder()),
+                hand: Vec3::from_array(design.hand),
+                size,
+            };
+            assert!(trajectory(shot, 1., reach).distance(trajectory(restart, 0., reach)) < 1e-5);
+            for (g, start, end) in [(shot, CATCH, 1.), (restart, 0., RESTART)] {
+                for frame in 0..=40 {
+                    let u = start + (end - start) * frame as f32 / 40.;
+                    let (root, running) = position(g, 1 - g.attack(), u);
+                    assert!(!running);
+                    let forward = save_direction(g.possession, g.phase, u);
+                    let centre = trajectory(g, u, reach) + Vec3::Y * BALL * size;
+                    let pitch = -save_angle(g.phase, u);
+                    assert_eq!(crate::cast::skin::elbow(pitch), 0.);
+                    for side in [-1., 1.] {
+                        let palm = reach.shoulder + Quat::from_rotation_x(pitch) * reach.hand;
+                        let world = root + size * (Vec3::Y * palm.y + forward * palm.z
+                            + Vec3::Y.cross(forward) * (side * palm.x));
+                        let gap = world.distance(centre) / size - BALL;
+                        assert!(gap.abs() < 0.05, "{} gap {gap} at {u}", design.key);
+                    }
+                }
             }
         }
     }
