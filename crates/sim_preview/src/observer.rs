@@ -31,7 +31,6 @@ pub struct Watch {
     pub rooms: Vec<usize>,
     pub auto: bool,
     pub pip: bool,
-    manual_until: f64,
     director: director::Director,
     /// The headline the viewer last chose to see, and from which side, so the
     /// panel can say whether the camera shows then or now.
@@ -53,8 +52,21 @@ pub struct Watch {
 
 impl Watch {
 
-    pub(crate) fn defer_broadcast(&mut self, now: f64) {
-        self.manual_until = now + 4.;
+    pub(crate) fn keep_shot_zoom(&mut self) {
+        if self.auto {
+            self.director.keep_zoom();
+        }
+    }
+
+    pub(crate) fn pan_away(&mut self, view: &mut View) {
+        if self.auto {
+            // Leave the camera in the room the player was looking into.
+            let room = view.story_room;
+            let cut = view.cut;
+            self.stop_tour(view);
+            view.room = room;
+            view.cut = cut;
+        }
     }
 
     pub(crate) fn stop_tour(&mut self, view: &mut View) {
@@ -83,7 +95,6 @@ impl Watch {
             w.news = false;
         });
         self.auto = true;
-        self.manual_until = 0.;
         self.director = director::Director::default();
         if feed.view.speed == 0 {
             let _ = feed.input.try_send(Cmd::Rate(10));
@@ -92,7 +103,6 @@ impl Watch {
 
     pub(crate) fn next_story(&mut self) {
         self.director.next();
-        self.manual_until = 0.;
     }
 
     pub(crate) fn stay(&mut self, view: &mut View, feed: &Feed) -> bool {
@@ -168,7 +178,7 @@ impl Watch {
             || view.finder.open
             || view.keyboard
             || self.chronicle.open;
-        if !self.auto || blocked || now < self.manual_until {
+        if !self.auto || blocked {
             self.director = director::Director::default();
         } else {
             self.director.frame(now, feed, view);

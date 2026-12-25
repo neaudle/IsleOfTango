@@ -1121,17 +1121,17 @@ fn control(
         if v.embodiment.is_some() {
             pan = Vec3::ZERO;
         }
-        if pan != Vec3::ZERO || yaw != 0. || tilt != 0. {
-            watch.stop_tour(&mut v);
+        // Orbit changes the angle around a moving subject. Only a pan
+        // chooses a different point on the island.
+        if pan != Vec3::ZERO {
+            watch.pan_away(&mut v);
             v.release_follow();
-            watch.defer_broadcast(real.elapsed_secs_f64());
             let pan_offset = Quat::from_rotation_y(v.yaw) * pan * v.span;
             v.aim += pan_offset;
         }
     }
     if wheel != 0. {
-        watch.stop_tour(&mut v);
-        watch.defer_broadcast(real.elapsed_secs_f64());
+        watch.keep_shot_zoom();
         v.zoom = if v.embodiment.is_some() {
             (v.zoom * wheel_factor(wheel)).clamp(2.5, 16.)
         } else {
@@ -1186,8 +1186,9 @@ fn control(
         span = span.max(v.aim.distance(animal) * 1.4 + 18.);
         v.aim = v.aim.lerp(animal, 0.5);
     }
-    // Easing can leave a ferry or a distant new subject offscreen.
-    let jump = v.follow && follow_jumps(v.focus, v.aim);
+    // Ease small movements, but cut if a new subject or an accelerated
+    // runner would already be near the edge of the intended frame.
+    let jump = v.follow && v.focus.distance(v.aim) > (span * 0.4).min(panel::JUMP_DISTANCE);
     if let Some(i) = v.sequence_resident {
         v.aim = location(&feed, i);
         v.focus = v.aim;
@@ -1290,11 +1291,6 @@ fn wheel_span(span: f32, scroll: f32) -> f32 {
 
 fn wheel_factor(scroll: f32) -> f32 {
     (-scroll.clamp(-6., 6.) * 0.16).exp()
-}
-
-/// Whether the follow camera should jump to `aim` rather than ease toward it.
-fn follow_jumps(focus: Vec3, aim: Vec3) -> bool {
-    focus.distance(aim) > panel::JUMP_DISTANCE
 }
 
 /// Pause, speed and step: the simulation keys, which work the same in the
@@ -2011,3 +2007,6 @@ fn follow_tilts_over_a_ridge_and_releasing_holds_the_angle() {
     let released = v.place_overhead(&mut lens, false, 0.1, ridge);
     assert_eq!(followed, released);
 }
+
+#[cfg(test)]
+mod camera_tests;

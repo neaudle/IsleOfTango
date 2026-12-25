@@ -19,10 +19,12 @@ pub(super) struct Cue {
 pub(super) struct Shot {
     until: f64,
     was_live: bool,
+    pub(super) manual_zoom: bool,
 }
 
 impl Shot {
     pub fn start(&mut self, now: f64) {
+        self.manual_zoom = false;
         self.until = now + SHOT_SECONDS;
         self.was_live = true;
     }

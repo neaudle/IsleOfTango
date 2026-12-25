@@ -330,6 +330,10 @@ fn resident_span(feed: &Feed, who: usize) -> f32 {
 }
 
 impl Director {
+    pub(super) fn keep_zoom(&mut self) {
+        self.shot.manual_zoom = true;
+    }
+
     pub(super) fn next(&mut self) {
         // A long pause may have expired the wall-clock exclusion.
         if let Some(e) = &self.episode {
@@ -645,7 +649,9 @@ impl Director {
         self.aim = Some(target);
         self.frame_note = note;
         view.aim = target;
-        view.zoom = span;
+        if !self.shot.manual_zoom {
+            view.zoom = span;
+        }
     }
 
     fn frame_routine(&mut self, feed: &Feed, view: &mut View, routine: Routine, live: bool) {
@@ -673,7 +679,9 @@ impl Director {
         }
         self.aim = Some(target);
         view.aim = target;
-        view.zoom = span;
+        if !self.shot.manual_zoom {
+            view.zoom = span;
+        }
     }
 
     /// Whether the broadcast has anything on screen: a story or a home routine.
