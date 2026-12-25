@@ -200,6 +200,12 @@ enum Item {
     /// The weather hut's service bench, with a barometer opened up on it
     /// and a spare anemometer head waiting its turn.
     InstrumentBench,
+    /// A bedside table with a lamp, beside a bed's head.
+    Nightstand,
+    /// A low chest of drawers against a bedroom wall.
+    Dresser,
+    /// A woven rug on the floor beside a bed. Flat: it takes no floor.
+    Rug,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -512,6 +518,44 @@ fn table_group(p: Vec2, six: bool, facing: Vec2) -> Vec<Piece> {
     set
 }
 
+/// The side of a bed that faces the middle of the room.
+fn inward(bed: Vec2) -> f32 {
+    if bed.x > 0. { -1. } else { 1. }
+}
+
+/// A table with a lamp beside each bed's head, on the side towards the
+/// middle of the room when that is free.
+fn nightstands(fit: &mut Fit, beds: &[[f64; 2]]) {
+    for &[bx, bz] in beds {
+        let bed = Vec2::new(bx as f32, bz as f32);
+        let beside = |s: f32| (bed + Vec2::new(s * 1.36, -1.4), Vec2::Y);
+        fit.first_fit(
+            Item::Nightstand,
+            &[beside(inward(bed)), beside(-inward(bed))],
+        );
+    }
+}
+
+/// A rug where the first sleeper's feet land, when the floor beside that
+/// bed is open. Lay it last: it is flat and takes no floor.
+fn bedside_rug(fit: &mut Fit, beds: &[[f64; 2]]) {
+    let Some(&[bx, bz]) = beds.first() else {
+        return;
+    };
+    let bed = Vec2::new(bx as f32, bz as f32);
+    for s in [inward(bed), -inward(bed)] {
+        let rug = Piece {
+            item: Item::Rug,
+            at: bed + Vec2::new(s * 2.05, 0.35),
+            front: Vec2::Y,
+        };
+        if fit.clear(rug.footprint()) {
+            fit.pieces.push(rug);
+            break;
+        }
+    }
+}
+
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
     use Item::*;
     let mut pieces = Vec::new();
@@ -540,6 +584,19 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 let offset = Vec2::new(dx, dz);
                 put(Chair, table + offset, offset.normalize());
             }
+            // Bedside tables and a rug, clear of everything above and of
+            // the wash stand and linen line on the left wall.
+            let mut fit = Fit::new(size, Rect::EMPTY);
+            fit.taken = pieces.iter().map(|p| p.footprint()).collect();
+            for wall_z in [1.2, -2.] {
+                fit.taken.push(Rect::from_center_size(
+                    Vec2::new(-x + 0.9, wall_z),
+                    Vec2::new(1.8, 2.4),
+                ));
+            }
+            nightstands(&mut fit, beds);
+            bedside_rug(&mut fit, beds);
+            pieces.extend(fit.pieces);
         }
         Kind::Annex(beds) => {
             let mut fit = Fit::new(size, Rect::EMPTY);
@@ -561,6 +618,20 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             ) {
                 fit.put(Shelf, back, Vec2::Y);
             }
+            // A bedroom is more than beds and a shelf: a table with a lamp
+            // by each head, on the side towards the middle of the room
+            // when it is free, and a chest of drawers against a wall in
+            // the back half, away from the door.
+            nightstands(&mut fit, beds);
+            let mut walls = Vec::new();
+            for along in [side, side + 2.2, -z * 0.1] {
+                walls.push((Vec2::new(x - 0.66, along), Vec2::NEG_X));
+                walls.push((Vec2::new(-x + 0.66, along), Vec2::X));
+            }
+            walls.push((Vec2::new(x * 0.5, -z + 0.66), Vec2::Y));
+            walls.push((Vec2::new(-x * 0.5, -z + 0.66), Vec2::Y));
+            fit.first_fit(Dresser, &walls);
+            bedside_rug(&mut fit, beds);
             return fit.pieces;
         }
         Kind::Cafe {
@@ -1109,6 +1180,49 @@ impl Piece {
                 part(0x8a7a66, 0.06, 1.3, -0.513, 1.3, 2.0, 1.0);
                 part(0x2f2a26, 0.06, 2.4, -0.513, 1.5, 0.2, 1.27);
                 part(oak, -0.68, 1.19, 0.59, 0.28, 1.24, 1.12);
+            }
+            Nightstand => {
+                block(oak, 0., 0.36, 0., 0.62, 0.72, 0.56);
+                block(WOOD, 0., 0.75, 0., 0.68, 0.06, 0.62);
+                block(0xbf9462, 0., 0.5, 0.285, 0.16, 0.05, 0.03);
+                // An oil lamp: brass foot, glass, shade.
+                block(0xbf9462, 0.1, 0.83, -0.05, 0.2, 0.1, 0.2);
+                block(0xf2dfa8, 0.1, 0.98, -0.05, 0.13, 0.2, 0.13);
+                block(CREAM, 0.1, 1.12, -0.05, 0.3, 0.14, 0.3);
+                // A book left face down.
+                block(teal, -0.17, 0.8, 0.1, 0.22, 0.04, 0.3);
+            }
+            Dresser => {
+                block(oak, 0., 0.56, 0., 1.7, 1.0, 0.6);
+                block(WOOD, 0., 1.09, 0., 1.78, 0.06, 0.66);
+                for s in [-1., 1.] {
+                    block(oak, s * 0.78, 0.03, 0., 0.1, 0.06, 0.56);
+                }
+                for y in [0.28, 0.58, 0.88] {
+                    block(WOOD, 0., y, 0.305, 1.56, 0.24, 0.02);
+                    for s in [-1., 1.] {
+                        block(0xbf9462, s * 0.4, y, 0.325, 0.14, 0.04, 0.03);
+                    }
+                }
+                // On top: a folded blanket, a wash jug and a framed picture.
+                block(0x956055, -0.5, 1.18, 0., 0.5, 0.12, 0.42);
+                block(0x96b1a2, -0.5, 1.26, 0., 0.46, 0.05, 0.38);
+                block(CREAM, 0.25, 1.24, 0.02, 0.18, 0.24, 0.18);
+                block(oak, 0.62, 1.28, -0.2, 0.3, 0.34, 0.04);
+                block(0xc4ac7c, 0.62, 1.28, -0.175, 0.22, 0.26, 0.02);
+            }
+            Rug => {
+                let (field, band) = if self.at.x < 0. {
+                    (teal, 0xc4ac7c)
+                } else {
+                    (0x956055, 0xe8decb)
+                };
+                block(band, 0., 0.012, 0., 1.5, 0.024, 2.3);
+                block(field, 0., 0.02, 0., 1.26, 0.03, 2.06);
+                block(band, 0., 0.026, 0., 1.26, 0.03, 0.16);
+                for s in [-1., 1.] {
+                    block(band, 0., 0.026, s * 0.7, 1.26, 0.03, 0.08);
+                }
             }
             Crate => {
                 block(WOOD, 0., 0.55, 0., 1.15, 1.1, 1.15);
