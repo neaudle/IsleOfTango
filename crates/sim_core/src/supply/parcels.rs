@@ -285,7 +285,6 @@ impl Sim {
                     owner: Owner::Household(home),
                     loan: None,
                     handler: None,
-                    refit: None,
                     garment_mended: false,
                 });
                 self.s.container_inventory[cabinet][part].count -= 1;

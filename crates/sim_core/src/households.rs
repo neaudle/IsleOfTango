@@ -207,7 +207,6 @@ impl Sim {
                 owner,
                 loan: None,
                 handler: None,
-                refit: None,
                 garment_mended: false,
             });
         };

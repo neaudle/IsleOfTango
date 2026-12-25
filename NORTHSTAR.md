@@ -2,9 +2,15 @@
 
 **WARNING: MAJOR STORY AND ENDING SPOILERS.**
 
-**READ ONLY AND IMMUTABLE.** This document defines Tango’s direction. Development agents may not modify, replace, or supersede it; only the creator may change it.
+**READ ONLY AND IMMUTABLE.** This document defines Tango’s direction. Development agents may not modify, replace, or supersede it. Only nudl and teko can change it.
 
 **END GOAL: A living island that generates thousands, potentially an endless stream, of procedural short movies with real stories from the lives of its residents. The player can watch, investigate, or step into those stories.**
+
+**Feedback and references**
+
+The North Star defines the destination. [Current playtest feedback (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md) records how the current game differs from that goal. Use the feedback to decide what would bring the game closer.
+
+[Creative, visual, character and world references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star. They are not another source of direction, and private reference material must remain private.
 
 These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play.
 
@@ -26,7 +32,3 @@ These are the outcomes Tango should work toward, in roughly the order that matte
 - **A place with character.** The island feels like its own beautiful, strange, culturally grounded corner of the world, inspired by its Aleutian setting. Its scenery, settlements, weather, characters and Icons are distinctive, expressive and worth exploring. It is capable of quiet moments, mundane warmth and unexpected absurdity as well as dramatic events.
 - **A deeper meaning.** The player is part of a world that existed before them. The Icons are people in their own right, with personalities and relationships to the island and player. Mystery, affection and loss make discoveries meaningful. The player acts as the machine spirit through Tanny, who lets the player inhabit residents. Those helped become Enspirited, and their reputation can grow into legend. A hidden story gradually reveals that on Elina’s birthday the Icons make an annual pilgrimage to her grave on the mountain, a place she loved. Four legendary residents with complementary strengths can make the treacherous journey and reach the gathering. There, the Icons remember Elina, Tanny’s human partner, and the elite team who became the Icons’ first friends. The ending celebrates the island’s people and their capacity to help one another; credits roll, but the living island continues.
 - **A world that can keep growing and changing.** Tango remains understandable, enjoyable, responsive and maintainable as it develops. Its good qualities survive changes. More code and more features are not success in themselves; the game may need to simplify before it can become richer.
-
-## Feedback
-
-The North Star defines the destination. [Current playtest feedback (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md) records how the current game differs from that goal. Use the feedback to decide what would bring the game closer.

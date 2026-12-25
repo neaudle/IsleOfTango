@@ -399,13 +399,7 @@ impl Sim {
 
     /// Whether a station order or the laundry has claimed this object.
     pub fn spoken_for(&self, serial: u32) -> bool {
-        self.garment_in_laundry(serial)
-            || self.part_claimant(serial).is_some()
-            || self
-                .things
-                .index
-                .get(&serial)
-                .is_some_and(|&entity| self.things.world.get::<SledgeRefit>(entity).is_some())
+        self.garment_in_laundry(serial) || self.part_claimant(serial).is_some()
     }
     /// Whether one of the island's own containers can take a part right now: it
     /// is furniture standing in a room, the part's own slot on it is empty, and
@@ -884,7 +878,6 @@ impl Sim {
             owner: Owner::Person(sender),
             loan: None,
             handler: None,
-            refit: None,
             garment_mended: false,
         });
         self.handle(thing, carrier);

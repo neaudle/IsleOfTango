@@ -50,9 +50,6 @@ pub enum Blocked {
     ApronClosed {
         room: Id,
     },
-    WastewaterClosed {
-        room: Id,
-    },
     /// A flash flood is over the crossing on the step into `room`, or has
     /// left it scoured and unfit for wheels (`flash_flood.rs`).
     Flooded {
@@ -80,7 +77,6 @@ impl Blocked {
             Blocked::NoEntry { .. } | Blocked::NoLink => "no permitted route",
             Blocked::Steps { .. } => "the route requires stairs",
             Blocked::ApronClosed { .. } => "the working apron is closed",
-            Blocked::WastewaterClosed { .. } => "the wastewater outflow is blocked",
             Blocked::Flooded { .. } => "floodwater has cut the crossing",
             Blocked::FordHigh { .. } => "the ford is running too high to wade",
             Blocked::GangwayBroken { .. } => "the Lantern Bay ferry gangway is broken",
@@ -113,9 +109,6 @@ impl Blocked {
                 name(room)
             ),
             Blocked::NoLink => format!("No path leads to {}.", name(to)),
-            Blocked::WastewaterClosed { room } => {
-                format!("{} is closed because its outflow backed up.", name(room))
-            }
             Blocked::ApronClosed { room } => {
                 format!("{} was closed for the surge.", name(room))
             }
@@ -199,9 +192,6 @@ impl Sim {
     /// would take now, or the typed reason they cannot set out. Temporary
     /// closures are checked on the first step, where the walker meets them.
     pub fn access(&self, i: Id, from: Id, to: Id, act: Option<Act>) -> Result<Access, Blocked> {
-        if from != to && !self.wastewater_room_open(to) {
-            return Err(Blocked::WastewaterClosed { room: to });
-        }
         let path = self.resident_route(i, from, to, act)?;
         let load = self.load_reason(i, act);
         let open = (!path.is_empty())
@@ -243,9 +233,6 @@ impl Sim {
 
     /// A temporary closure on the step from `here` to `next`, if one is in force.
     pub(crate) fn closure_on(&self, i: Id, here: Id, next: Id) -> Option<Blocked> {
-        if !self.wastewater_room_open(next) {
-            return Some(Blocked::WastewaterClosed { room: next });
-        }
         if self.apron_leg_closed(i, here, next) {
             return Some(Blocked::ApronClosed { room: next });
         }

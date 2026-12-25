@@ -325,7 +325,6 @@ impl Sim {
                 owner: Owner::Nobody,
                 loan: None,
                 handler: None,
-                refit: None,
                 garment_mended: false,
             })
             .collect();
@@ -343,7 +342,6 @@ impl Sim {
                 owner,
                 loan: None,
                 handler: None,
-                refit: None,
                 garment_mended: false,
             };
         // The tool a piece of work is done with hangs in the room that work is
@@ -377,17 +375,6 @@ impl Sim {
                     Place::Stored(cabinet),
                     things.len(),
                 );
-                if tool.key == "hand-sledge"
-                    && data
-                        .people
-                        .iter()
-                        .filter(|p| p.job == work && p.machine.is_none())
-                        .count()
-                        >= 2
-                {
-                    record.left = 0;
-                    record.refit = Some(SledgeRefit::Loose);
-                }
                 // The Reach crew starts the year with a landing net due for mending.
                 if tool.key == "landing-net" && data.rooms[work].key == "reach-cooperative" {
                     record.left = record.left / 2 - 1;
@@ -539,20 +526,6 @@ impl Sim {
                 things.len(),
             ));
         }
-        if let Some(item) = data.item_id(wastewater::PART)
-            && let Some(container) = data
-                .containers
-                .iter()
-                .position(|c| c.key == wastewater::SPARES)
-        {
-            things.push(made(
-                &data,
-                item,
-                Owner::Nobody,
-                Place::Stored(container),
-                things.len(),
-            ));
-        }
         // The ferry vessel joins the roster after every older thing, so their
         // serials stay as they were. One spare per serviceable part waits in
         // the Pier Walk locker.
@@ -579,7 +552,6 @@ impl Sim {
                 owner: Owner::Workplace(service),
                 loan: None,
                 handler: None,
-                refit: None,
                 garment_mended: false,
             });
             ferry_launch =
@@ -645,7 +617,6 @@ impl Sim {
                 pockets_initialized: false,
                 power: Default::default(),
                 thermal: Default::default(),
-                wastewater: Default::default(),
                 flash_floods: Default::default(),
                 thanks: Default::default(),
                 welcomes: Default::default(),

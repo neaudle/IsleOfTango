@@ -46,17 +46,13 @@ impl Sim {
         if let Some(bed) = a.storm_lodging
             && (a.room == bed.room
                 || !self.front_room_lost(bed.room)
-                    && !self.door_stuck(bed.room)
-                    && self.wastewater_room_open(bed.room))
+                    && !self.door_stuck(bed.room))
         {
             return Some(bed);
         }
         let family = self.household(home);
         let local = d.district(home);
         let available = |room: Id, host: Option<Id>| {
-            if !self.wastewater_room_open(room) {
-                return None;
-            }
             let r: &Room = &d.rooms[room];
             let residents = if host.is_some() {
                 self.household(room).len()
