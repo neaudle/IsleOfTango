@@ -324,6 +324,81 @@ mod tests {
     }
 
     #[test]
+    fn filmed_promise() {
+        follow_promises(1);
+    }
+
+    #[test]
+    #[ignore = "follow a week of invitations on the full island"]
+    fn filmed_promises_through_a_no_show() {
+        assert!(follow_promises(10));
+    }
+
+    fn follow_promises(count: usize) -> bool {
+        use crate::bridge::Promise;
+        use sim_core::meetup::End;
+        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 720);
+        let mut v = View { quiet_ui: true, cut: true, ..default() };
+        let mut watch = observer::Watch::default();
+        watch.auto = true;
+        let mut now = 0.;
+        let mut kept = false;
+        let mut missed = false;
+        for _ in 0..count {
+            let mut action = Promise::Invitation;
+            for opening in [true, false] {
+                feed.input.send(Cmd::Promise(action)).unwrap();
+                let start = std::time::Instant::now();
+                while feed.view.found.is_none_or(|(serial, ..)| serial == v.found_seen) {
+                    assert!(start.elapsed().as_secs() < 90, "stuck at {}", feed.view.minute);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    feed.refresh();
+                }
+                now += 1.;
+                watch.direct(now, &feed, &mut v);
+                join::found(&mut v, &feed, &mut watch);
+                assert!(watch.auto);
+                let plan = feed.view.filmed_plan.as_ref().unwrap();
+                println!("{} #{} {:?} {:?}", feed.view.minute, plan.serial, plan.end, plan.steps);
+                if opening {
+                    assert_eq!(plan.made, feed.view.minute);
+                    assert!(plan.end.is_none());
+                    action = Promise::Outcome(plan.serial);
+                } else {
+                    assert_eq!(action, Promise::Outcome(plan.serial));
+                    let (at, end) = plan.end.unwrap();
+                    assert_eq!(at, feed.view.minute);
+                    assert_eq!(v.story_room, Some(plan.room));
+                    if end != End::Kept {
+                        if end == End::StoodUp {
+                            assert_eq!(watch.subtitle().unwrap().0.id, plan.event);
+                            now += LINE_SECONDS;
+                            watch.direct(now, &feed, &mut v);
+                            assert_eq!(watch.compact_story(&feed, &v).0, plan.steps.last().unwrap().1);
+                            missed = true;
+                        }
+                        continue;
+                    }
+                    kept = true;
+                }
+                let (event, line) = watch.subtitle().unwrap();
+                assert_eq!(line, 0);
+                assert!(matches!((event.actor, event.peer), (a, Some(b))
+                    if [a,b] == [plan.who, plan.with] || [b,a] == [plan.who, plan.with]));
+                if opening && event.system == "social" {
+                    assert_eq!(event.said, plan.said);
+                }
+                println!("{:?}", event.said);
+                now += event.said.len() as f64 * LINE_SECONDS;
+                watch.direct(now, &feed, &mut v);
+            }
+            if kept && missed { break; }
+        }
+        assert!(kept || count == 1);
+        missed
+    }
+
+    #[test]
     fn filmed_exchange() {
         let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 720);
         feed.input.send(Cmd::Seek(Pursuit::Conversation)).unwrap();

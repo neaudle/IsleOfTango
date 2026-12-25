@@ -52,8 +52,17 @@ impl Exchange {
                     e.id,
                 )
             })?;
+        let mut event = event.clone();
+        // Cut past small talk for a requested invitation. Keep confessions
+        // and confidences intact, and leave the full transcript in the frame.
+        if requested.is_some() && event.system == "social"
+            && let Some(m) = &f.filmed_plan
+            && m.made == event.time && m.said.len() >= 2 && event.said.ends_with(&m.said)
+        {
+            event.said.clone_from(&m.said);
+        }
         Some(Self {
-            event: event.clone(),
+            event,
             other,
             line: 0,
             last: now,
