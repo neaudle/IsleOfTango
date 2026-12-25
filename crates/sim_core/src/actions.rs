@@ -26,6 +26,26 @@ pub(crate) fn appetite(start: Minute, end: Minute, asleep: bool) -> i32 {
 }
 
 impl Sim {
+    /// Keep the cook and the condition of the pot with a plate, even if
+    /// someone puts it aside for the diner before they sit down to eat.
+    pub(super) fn take_larder_plate(&mut self, i: Id, item: Id, larder: Id) -> bool {
+        let older = self.eat_first(larder, item);
+        self.sync_lots(larder, self.s.clock.now);
+        let lot = self.next_lot(larder, item);
+        if !self.take_item_from_container(i, item, larder) {
+            return false;
+        }
+        self.edit(i).plate = Some(crate::plate::Plate {
+            item,
+            made: lot.map(|lot| lot.made),
+            batch: lot.and_then(|lot| lot.batch),
+        });
+        if older {
+            self.note_older_portion(i, item, larder);
+        }
+        true
+    }
+
     pub(super) fn fatigue_after(fatigue: i32, act: Act, d: i32) -> i32 {
         if act == Rest {
             (fatigue - d / 2).max(0)
@@ -1319,21 +1339,7 @@ impl Sim {
                             && self.fresh_in(l, item) > 0
                     });
                     if let Some(l) = larder {
-                        let older = self.eat_first(l, item);
-                        // The portion leaves from the oldest safe lot, so
-                        // settle the lots first and read which one that is.
-                        self.sync_lots(l, self.s.clock.now);
-                        let lot = self.next_lot(l, item);
-                        if self.take_item_from_container(i, item, l) {
-                            self.edit(i).plate = Some(crate::plate::Plate {
-                                item,
-                                made: lot.map(|lot| lot.made),
-                                batch: lot.and_then(|lot| lot.batch),
-                            });
-                            if older {
-                                self.note_older_portion(i, item, l);
-                            }
-                        }
+                        self.take_larder_plate(i, item, l);
                     }
                     if self.s.data.items[item].category != "meal"
                         || self.get(i).inventory[item].count == 0

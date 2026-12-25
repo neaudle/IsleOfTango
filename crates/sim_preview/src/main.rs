@@ -1630,6 +1630,18 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         };
         return (ground_walker(feed, spot(i)), heading, false);
     }
+    // Keep the adult on their clear spot. Bring the smaller player within
+    // arm's reach along the line between their two spots, facing the adult.
+    if a.act == Act::Personal && d.people[i].born_at.is_some()
+        && let Some(&adult) = d.people[i].family.caregivers.iter().find(|&&j| {
+            f.poses[j].family_care == Some(i) && f.poses[j].room == a.room
+        })
+    {
+        let lead = spot(adult);
+        let away = (spot(i) - lead).try_normalize().unwrap_or(Vec3::X);
+        let heading = (-away.z as f64).atan2(-away.x as f64);
+        return (lead + away * 0.8, Some(heading), false);
+    }
     // Café conversations keep both claimed spots, clear of seats and the line.
     // The figure turns to the partner's drawn position below.
     if a.act == Act::Talk && d.rooms[a.room].key == sim_core::table_game::VENUE {

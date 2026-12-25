@@ -94,7 +94,7 @@ impl Mark {
             (_, "festival") => Mark::Festival,
             (_, "birthday") => Mark::Birthday,
             ("family", "birth") => Mark::Birth,
-            ("family", "ready for floor play") => Mark::First,
+            ("family", "ready for floor play" | "first game") => Mark::First,
             ("family", "shared supper") => Mark::Kindness,
             (_, "stranded") => Mark::Stranded,
             ("resources", "rough_seas") => Mark::Storm,

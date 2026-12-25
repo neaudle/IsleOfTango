@@ -310,28 +310,21 @@ impl Sim {
             || a.fatigue >= 720
             || a.ill_until > now
             || self.on_shift(i)
-            || a.family_care.is_some_and(|(_, at)| at / DAY == now / DAY)
         {
             return false;
         }
         let Some(child) = self.child_in_care(i) else {
             return false;
         };
-        if self.s.data.people[child].ready_for_floor_play(now) {
-            if now % DAY + CARE_MINUTES > 21 * 60
-                || self.get(child).act != Rest
-                || self.s.data.people[child]
-                    .family
-                    .caregivers
-                    .iter()
-                    .any(|&j| {
-                        self.get(j)
-                            .family_care
-                            .is_some_and(|(c, at)| c == child && at / DAY == now / DAY)
-                    })
-            {
-                return false;
-            }
+        // One evening turn per child, including the weeks before play.
+        // Both parents still stay together on the night of the birth.
+        let p = &self.s.data.people[child];
+        if p.family.caregivers.iter().any(|&j| {
+            self.get(j).family_care.is_some_and(|(c, at)| c == child && at / DAY == now / DAY)
+        }) || (p.ready_for_floor_play(now)
+            && (now % DAY + CARE_MINUTES > 21 * 60 || self.get(child).act != Rest))
+        {
+            return false;
         }
         self.start_family_care(i, child, home);
         true
@@ -340,83 +333,95 @@ impl Sim {
     fn start_family_care(&mut self, caregiver: Id, child: Id, home: Id) {
         let now = self.s.clock.now;
         self.start(caregiver, Rest, home, CARE_MINUTES);
-        self.edit(caregiver).family_care = Some((child, now));
-        let playing = self.s.data.people[child].ready_for_floor_play(now);
-        let detail = if playing {
+        let p = &self.s.data.people[child];
+        if p.ready_for_floor_play(now) {
+            // The last care timestamps survive saves and the event ring. A
+            // turn while the child still slept doesn't count as a game.
+            let played = |i| self.get(i).family_care
+                .is_some_and(|(c, at)| c == child && p.ready_for_floor_play(at));
+            let first = !played(caregiver);
+            let teacher = p.family.caregivers.iter().copied().find(|&i| played(i));
             self.start(child, Personal, home, CARE_MINUTES);
-            format!(
-                "{} put aside half an hour to play with {} on the floor at {}.",
-                self.name(caregiver),
-                self.name(child),
-                self.s.data.rooms[home].name
-            )
-        } else {
-            format!(
-                "{} stayed home to care for {}.",
-                self.name(caregiver),
-                self.name(child)
-            )
-        };
-        let event = self.log(
-            caregiver,
-            "family",
-            "care",
-            Some(child),
-            detail,
-            Payload::FamilyCare,
-            vec![],
-        );
-        // A neighbour's plate is an occasional kindness, about one a week for
-        // each child, not a line for every play session without a meal ready.
-        if playing
-            && (now / DAY + child as u64) % 7 == 0
-            && self.meals_ready(home) == 0
-            && self.carried_meal(caregiver).is_none()
-            && let Some((neighbour, item)) = self.share_neighbour_meal(caregiver)
-        {
-            let detail = format!(
-                "{} gave {} a portion of {} while they cared for {} at {}.",
-                self.name(neighbour),
-                self.name(caregiver),
-                self.s.data.items[item].name,
-                self.name(child),
-                self.s.data.rooms[home].name
-            );
-            let help = self.log(
-                neighbour,
-                "family",
-                "shared supper",
-                Some(caregiver),
-                detail.clone(),
-                Payload::FamilyMeal { child, item },
-                vec![event],
-            );
-            for person in [neighbour, caregiver, child] {
-                self.remember(person, help, detail.clone());
+            if first {
+                self.first_game(child, caregiver, teacher);
             }
+        }
+        self.edit(caregiver).family_care = Some((child, now));
+        if self.s.data.people[child].born_at != Some(now) {
+            self.supper_for_caregiver(caregiver, child, home);
         }
     }
 
-    pub(super) fn record_first_floor_play(&mut self, child: Id) {
-        let person = &self.s.data.people[child];
-        let caregivers = person.family.caregivers.clone();
-        let detail = format!(
-            "{} is ready for floor play at {} and now stays awake between naps.",
-            person.name, self.s.data.rooms[person.home].name
-        );
+    // Someone in the room can leave a real portion for the end of a turn.
+    // No calendar lottery, and nobody sends a plate from across town.
+    fn supper_for_caregiver(&mut self, caregiver: Id, child: Id, home: Id) {
+        if self.get(caregiver).hunger < 140 || self.carried_meal(caregiver).is_some() {
+            return;
+        }
+        let last = match self.meals_ready(home) {
+            0 => None,
+            1 => self.larder(home).zip(self.larder_meal_for(caregiver, home)),
+            _ => return,
+        };
+        for giver in self.meal_neighbours(caregiver) {
+            let a = self.get(giver);
+            if a.room != home || a.hunger >= 140 || !self.can_interrupt_routine(giver) {
+                continue;
+            }
+            let (item, portion) = if let Some((larder, dish)) = last {
+                if self.s.data.people[giver].home != home
+                    || !self.take_larder_plate(caregiver, dish, larder)
+                {
+                    continue;
+                }
+                (dish, "the last portion")
+            } else if let Some(item) = self.transfer_spare_meal(giver, caregiver) {
+                (item, "a portion")
+            } else {
+                continue;
+            };
+            let detail = format!(
+                "While {} looked after {}, {} saved {portion} of {} for them.",
+                self.name(caregiver), self.name(child), self.name(giver),
+                self.s.data.items[item].name
+            );
+            let help = self.log(
+                giver, "family", "shared supper", Some(caregiver), detail.clone(),
+                Payload::FamilyMeal { child, item }, vec![],
+            );
+            self.bond_over(giver, caregiver, 2);
+            for person in [giver, caregiver, child] {
+                self.remember(person, help, detail.clone());
+            }
+            break;
+        }
+    }
+
+    fn first_game(&mut self, child: Id, caregiver: Id, teacher: Option<Id>) {
+        let kid = self.name(child);
+        let adult = self.name(caregiver);
+        let rhythm = draw(self.s.seed ^ FAMILY_SEED, child, 1) % 2 == 0;
+        let detail = match (teacher, rhythm) {
+            (None, true) => format!(
+                "{adult} tapped twice on the floor beside {kid}. A kick. Two more taps. Another kick."
+            ),
+            (None, false) => format!(
+                "{adult} hid behind both hands. When the hands came down, {kid} was looking straight at {adult}."
+            ),
+            (Some(other), true) => format!(
+                "{kid} kicked as soon as {adult} sat down. {adult} tapped twice, just like {}.", self.name(other)
+            ),
+            (Some(other), false) => format!(
+                "{adult} tried the game {} had played with {kid}. This time {kid} smiled before the hands came down.", self.name(other)
+            ),
+        };
+        self.bond_over(caregiver, child, 2);
         let event = self.log(
-            child,
-            "family",
-            "ready for floor play",
-            caregivers.first().copied(),
-            detail.clone(),
-            Payload::FamilyGrowth,
-            vec![],
+            child, "family", "first game", Some(caregiver), detail.clone(),
+            Payload::FamilyGrowth, vec![],
         );
         self.remember(child, event, detail.clone());
-        for caregiver in caregivers {
-            self.remember(caregiver, event, detail.clone());
-        }
+        self.remember(caregiver, event, detail);
     }
 
     pub fn family_care(&self, i: Id) -> Option<Id> {
@@ -424,5 +429,108 @@ impl Sim {
         a.family_care
             .filter(|&(_, at)| a.act == Rest && a.start == at && a.end > self.s.clock.now)
             .map(|(child, _)| child)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn household() -> (Sim, Id, Id, Id, Id) {
+        let mut sim = Sim::new(42, ISLAND);
+        let (a, b) = (VILLAGE, VILLAGE + 1);
+        let home = sim.s.data.people[a].home;
+        let child = sim.agents.len();
+        for i in [a, b] {
+            assert_eq!(sim.get(i).room, home);
+            sim.s.data.people[i].hours = [0; 3];
+            sim.edit(i).hunger = 0;
+            sim.edit(i).fatigue = 0;
+        }
+        let plan = sim.log(
+            a, "family", "made plans", Some(b), "They made plans.".into(),
+            Payload::Romance, vec![],
+        );
+        sim.welcome_child([a, b], b, home, plan, plan);
+        (sim, a, b, child, home)
+    }
+
+    #[test]
+    fn games_follow_the_people_who_actually_show_up() {
+        let (mut sim, a, b, child, _) = household();
+        assert_eq!(sim.family_care(a), Some(child));
+        assert_eq!(sim.family_care(b), Some(child));
+        for (day, adult) in [(1, a), (30, b), (31, b), (34, a)] {
+            let now = day * DAY + 18 * 60;
+            sim.s.clock.now = now;
+            sim.edit(a).end = now;
+            sim.edit(b).end = now;
+            sim.continue_dependent_child(child);
+            assert!(sim.continue_family_care(adult));
+            assert!(!sim.continue_family_care(if adult == a { b } else { a }));
+            assert_eq!(sim.get(child).act, if day == 1 { Sleep } else { Personal });
+            assert!(!sim.can_interrupt_routine(child));
+        }
+        let mut stories = stories::Stories::default();
+        let family: Vec<_> = sim.s.events.iter().filter(|e| e.system == "family").collect();
+        for e in &family {
+            stories.observe(e);
+        }
+        assert_eq!(family.len(), 4);
+        assert_eq!((family[2].peer, family[3].peer), (Some(b), Some(a)));
+        assert!(family[3].detail.contains(&sim.name(b)));
+        for i in [a, b] {
+            assert_eq!(sim.get(child).bonds[&i].trust, 12);
+            assert_eq!(sim.get(i).bonds[&child].trust, 12);
+        }
+        let told = stories.told(&sim, Some(&sim.name(child)), 5);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].cited, family.iter().map(|e| e.id).collect::<Vec<_>>());
+        assert!(told[0].story.contains("4 days later"));
+    }
+
+    #[test]
+    fn a_plate_has_to_be_here_spare_and_needed() {
+        let (mut sim, a, b, child, home) = household();
+        let larder = sim.larder(home).unwrap();
+        let item = sim.s.data.items.iter().position(|it| it.category == "meal").unwrap();
+        for slot in &mut sim.s.container_inventory[larder] {
+            slot.count = 0;
+        }
+        for i in [a, b] {
+            for slot in &mut sim.edit(i).inventory {
+                slot.count = 0;
+            }
+        }
+        sim.s.clock.now = DAY + 18 * 60;
+        sim.start(b, Rest, home, CARE_MINUTES);
+        sim.edit(a).bonds.get_mut(&b).unwrap().trust = 10;
+        sim.edit(b).inventory[item].count = 1;
+        sim.supper_for_caregiver(a, child, home);
+        assert_eq!(sim.get(b).inventory[item].count, 1);
+        sim.edit(a).hunger = 160;
+        sim.edit(b).room = sim.s.data.people[b].job;
+        sim.supper_for_caregiver(a, child, home);
+        assert_eq!(sim.get(b).inventory[item].count, 1);
+        sim.edit(b).room = home;
+        sim.edit(b).packed = Some(item);
+        sim.supper_for_caregiver(a, child, home);
+        assert_eq!(sim.get(b).inventory[item].count, 1);
+        sim.edit(b).packed = None;
+        sim.supper_for_caregiver(a, child, home);
+        assert_eq!(sim.get(b).inventory[item].count, 0);
+        assert_eq!(sim.get(a).inventory[item].count, 1);
+        assert_eq!(sim.get(a).bonds[&b].trust, 12);
+        assert_eq!(sim.s.events.back().unwrap().kind, "shared supper");
+
+        // With one portion left in the house, the other parent can save
+        // it before another diner takes it. It still has a plate record.
+        sim.edit(a).inventory[item].count = 0;
+        sim.s.container_inventory[larder][item].count = 1;
+        sim.supper_for_caregiver(a, child, home);
+        assert_eq!(sim.meals_ready(home), 0);
+        assert_eq!(sim.get(a).inventory[item].count, 1);
+        assert_eq!(sim.get(a).plate.unwrap().item, item);
+        assert!(sim.s.events.back().unwrap().detail.contains("last portion"));
     }
 }
