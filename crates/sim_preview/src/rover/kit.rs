@@ -72,7 +72,7 @@ impl Rover {
             self.gear.shop = false;
         }
         let mut pick = self.gear.picked.lock().ok().and_then(|mut p| p.take());
-        if self.arm.is_some() || self.lift.is_some() || self.pull.is_some() {
+        if self.lift.is_some() || !self.hand.idle() {
             return;
         }
         if bay && keys.just_pressed(KeyCode::KeyP) {

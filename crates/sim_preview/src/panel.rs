@@ -2265,6 +2265,16 @@ pub fn panel(
     };
     if v.rover.active {
         crate::rover::hud(ctx, &feed, &v.rover, project);
+        // The mouse works the bot's arm wherever it is over the world.
+        let over = ctx.is_pointer_over_area() || v.menu.is_some();
+        let ray = ctx
+            .pointer_hover_pos()
+            .filter(|_| !over)
+            .and_then(|at| cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok());
+        let (close, open, look, moved) = ctx.input(|i| {
+            (i.pointer.primary_pressed(), i.pointer.secondary_pressed(), i.modifiers.alt, i.pointer.delta())
+        });
+        v.rover.point(ray, close && !over, open && !over, look, Vec2::new(moved.x, moved.y));
         if let Some((who, text)) = v.rover.caption(&feed) {
             // Out of the picture, say where the voice is coming from.
             let at = head(who).filter(|p| ctx.content_rect().shrink(24.).contains(*p));

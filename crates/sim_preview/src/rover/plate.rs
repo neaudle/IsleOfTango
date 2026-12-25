@@ -178,7 +178,8 @@ impl Rover {
         });
     }
 
-    pub(super) fn plate_street(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) {
+    pub(super) fn plate_street(&mut self, feed: &Feed, sign: Option<gestures::Sign>, dt: f32) {
+        use gestures::Sign;
         let f = &feed.view;
         let name = |who: usize| first(&feed.data.people[who].name).to_string();
         self.plate.seconds -= dt;
@@ -227,7 +228,7 @@ impl Rover {
                 self.plate.job = None;
                 self.plate.note = Some(format!("{} has stopped to eat. No plate needed.", name(job.who)));
                 self.plate.seconds = 7.;
-            } else if !open && self.lift.is_none() && self.arm.is_none() {
+            } else if !open && self.lift.is_none() && self.hand.idle() {
                 self.plate.job = self.job_for(feed, job.who);
                 self.plate.note = Some(match self.plate.job {
                     Some(next) => format!(
@@ -242,11 +243,11 @@ impl Rover {
             return;
         }
         if let Some(offer) = self.plate.offer {
-            if keys.just_pressed(KeyCode::KeyY) {
+            if sign == Some(Sign::Nod) {
                 self.plate.job = self.job_for(feed, offer.who);
                 self.plate.offer = None;
                 self.plate.line = None;
-            } else if keys.just_pressed(KeyCode::KeyN) {
+            } else if sign == Some(Sign::Side) {
                 self.plate.offer = None;
                 self.plate.line = Some((offer.who, "Never mind. I’ll manage till supper.".into()));
                 self.plate.seconds = 6.;
@@ -257,8 +258,7 @@ impl Rover {
             || !self.calls.idle()
             || self.speed.abs() >= 5.
             || self.plate.scan_in > 0.
-            || self.pull.is_some()
-            || self.arm.is_some()
+            || !self.hand.idle()
             || self.lift.is_some()
             || self.spill.is_some()
         {
@@ -304,7 +304,7 @@ impl Rover {
         Some((
             offer.who,
             format!(
-                "{since} Could you fetch me some of {}’s {} from the {}?   Y yes   N pass",
+                "{since} Could you fetch me some of {}’s {} from the {}?   (dip the arm: yes · swing it: no)",
                 first(&d.people[offer.pot.cook].name),
                 dish_name(d, offer.pot.dish),
                 d.rooms[offer.pot.room].name
@@ -459,12 +459,29 @@ fn plate_run() {
     assert_eq!(rover.target(&feed), rover.meet(&feed, job.who));
     park(&mut rover, &feed);
     assert!(shown(&rover, &feed).contains("E offer the plate"));
-    step(&mut rover, &feed, Some(KeyR));
-    assert!(rover.arm.is_none(), "a plate is handed over, not set down");
-    step(&mut rover, &feed, Some(KeyE));
-    for _ in 0..26 {
+    // By hand this time: out of the tray and held up to them.
+    let to = rover.target(&feed) - rover.pos;
+    rover.yaw = (-to.x).atan2(-to.z);
+    for _ in 0..30 {
+        step(&mut rover, &feed, Some(KeyR));
+    }
+    for _ in 0..30 {
+        rover.point_at(rover.tray(), false, false);
         step(&mut rover, &feed, None);
     }
+    rover.point_at(rover.tray(), true, false);
+    step(&mut rover, &feed, None);
+    assert!(rover.hand.carrying());
+    let hands = rover.target(&feed) + Vec3::Y * 0.9;
+    for _ in 0..50 {
+        rover.point_at(hands, false, false);
+        step(&mut rover, &feed, None);
+    }
+    assert_eq!(rover.drop_spot(&feed), Some("hand it over"));
+    assert!(shown(&rover, &feed).contains("Right-click to hand it over"));
+    rover.point_at(hands, false, true);
+    step(&mut rover, &feed, None);
+    assert!(rover.hand.sent.is_some() && rover.hand.fall.is_none());
     wait(&mut feed, &|f| f.view.rover_word.serial > 0);
     step(&mut rover, &feed, None);
     let (who, line) = rover.caption(&feed).expect("they answer the bot");

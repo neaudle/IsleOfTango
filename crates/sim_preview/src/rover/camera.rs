@@ -27,6 +27,8 @@ pub(super) struct Chase {
     /// The nearest clear seat among the scenery, measured on the drawn
     /// meshes: how far back and how much higher.
     scene: Option<(f32, f32)>,
+    /// Alt held: how far the player has turned and tipped the view.
+    pub(super) look: Vec2,
 }
 
 /// Seats to try when the usual one is hidden, as a share of the distance
@@ -63,6 +65,19 @@ fn enters(f: &scene::Footprint, a: Vec3, b: Vec3, margin: f32) -> Option<f32> {
 }
 
 impl Rover {
+    /// Alt and the mouse look round without moving the arm. Letting go
+    /// swings the view back behind the bot.
+    pub(super) fn cam_look(&mut self, by: Option<Vec2>, dt: f32) {
+        let look = &mut self.cam.look;
+        match by {
+            Some(by) => {
+                look.x = wrap(look.x - by.x * 0.006);
+                look.y = (look.y + by.y * 0.006).clamp(-0.6, 1.4);
+            }
+            None => *look *= (-7. * dt).exp(),
+        }
+    }
+
     /// Start again from straight behind, as on taking the wheel.
     pub(super) fn chase_reset(&mut self) {
         self.cam = Chase::default();
@@ -138,7 +153,7 @@ impl Rover {
         let goal = f32::from(speaker.is_some());
         c.glance += (goal - c.glance).clamp(-dt * 2.2, dt * 2.2);
         c.yaw += wrap(want_yaw - c.yaw) * ease(if speaker.is_some() { 3. } else { 4.5 });
-        let yaw = c.yaw;
+        let yaw = c.yaw + c.look.x;
         let behind = Quat::from_rotation_y(yaw) * Vec3::Z;
         let (seat, lift) = self.cam.scene.unwrap_or((want_back, 0.));
         let room = self.room_behind(behind, want_back).min(seat);
@@ -159,10 +174,10 @@ impl Rover {
     /// The eye `back` metres behind the bot, on the bearing already chosen.
     fn chase_pose(&self, feed: &Feed, back: f32, lift: f32) -> Transform {
         let c = &self.cam;
-        let behind = Quat::from_rotation_y(c.yaw) * Vec3::Z;
+        let behind = Quat::from_rotation_y(c.yaw + c.look.x) * Vec3::Z;
         let glance = c.glance * c.glance * (3. - 2. * c.glance);
         // Shorter means steeper, until it is looking down over the lid.
-        let rise = UP + lift + (BACK - back).max(0.) * 0.8 + (back - BACK).max(0.) * 0.35;
+        let rise = UP + lift + c.look.y * 2.2 + (BACK - back).max(0.) * 0.8 + (back - BACK).max(0.) * 0.35;
         // Close in, the bot itself stays in the picture.
         let glance = glance * ((back - NEAR) / (BACK - NEAR)).clamp(0., 1.);
         let eye = self.pos + behind * back + Vec3::Y * rise;
@@ -197,7 +212,7 @@ pub fn sight(
 ) {
     let r = &mut v.rover;
     let behind_the_bot = !r.cockpit || r.lift.is_some();
-    if !r.active || !r.cam.live || !behind_the_bot || r.arm.is_some() || r.pull.is_some() {
+    if !r.active || !r.cam.live || !behind_the_bot {
         r.cam.scene = None;
         return;
     }
