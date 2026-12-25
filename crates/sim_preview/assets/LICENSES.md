@@ -61,11 +61,11 @@ The Blender source of `harbor/depot_truck.glb` (the object, its nine materials a
 `assets/blend/depot_truck_road_check.blend` (scene `depot_truck_road_check`) places that GLB with the preview's crates on a road strip at the seed 42 loaded pose under the play-zoom camera; it is original review staging, made in Blender for this project with nothing imported except the truck itself.
 The Blender source of `transport/bay_shuttle.glb`, `transport/works_van.glb` and `transport/care_van.glb` is `assets/blend/service_vehicles.blend` (scene `service_vehicles`, saved uncompressed), rebuilt by `scripts/blender-service-vehicles.py`; its `preview_*` heads, pole and toolbox and the `sv_play_zoom (38 m)` camera are review staging at the preview's anchors and are not exported.
 The Blender source of `skiff.glb` (the object, its three materials and a `skiff` scene to open it in) is `assets/blend/skiff.blend`.
-The Blender source of `workshop/bench_vise.glb` (scene `TangoWorkshop`) is `assets/blend/workshop.blend`; see docs/visual/blender-props/README.md.
+The Blender source of `workshop/bench_vise.glb` (scene `TangoWorkshop`) is `assets/blend/workshop.blend`.
 
 The original home fixtures under `models/tango/home/` come from
 `assets/blend/home.blend` (scene `TangoHome`). See the
-[fixture inventory and preview bindings](../../../docs/visual/blender-props/README.md#batch-1-home-fixtures).
+[historical original fixture inventory](https://github.com/neaudle/IsleOfTango-private/blob/main/archive/tango1-creative/visual/blender-props/README.md#batch-1-home-fixtures) (private; older implementation, not current bindings).
 
 ## Original procedural audio
 

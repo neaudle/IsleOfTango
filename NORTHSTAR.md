@@ -8,7 +8,7 @@
 
 **Feedback and references**
 
-The North Star defines the destination. [Current playtest feedback (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md) records how the current game differs from that goal. Use the feedback to decide what would bring the game closer. When human playtesting or creative judgment would help, file a request in [FEEDBACK-REQUESTS.md (private)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK-REQUESTS.md); review and clear answered requests during normal development.
+The North Star defines the destination. [Current playtest feedback (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md) records how the current game differs from that goal. Use the feedback to decide what would bring the game closer. When human playtesting or creative judgment would help, especially to check whether reported feedback is actually resolved, file a request in [FEEDBACK-REQUESTS.md (private)](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK-REQUESTS.md); review and clear answered requests during normal development. Keep partly resolved feedback active; retire feedback only when it is thoroughly addressed. The player answers requests in the Feedback column.
 
 [Creative, visual, character and world references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star. They are not another source of direction, and private reference material must remain private.
 
