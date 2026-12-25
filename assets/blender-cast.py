@@ -362,7 +362,7 @@ def figure(key, d):
                                plane_co=(0, 0, c[1]), plane_no=(0, 0, 1), dist=0.0001)
         for v in bm.verts:
             v.co.z += r * cheek_line(v.co.x / r)
-        if feline:
+        if feline or fox:
             # Return the pale patch cleanly around the back of the jaw.
             bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
                                    plane_co=(0, -c[2] + 0.33*r, 0), plane_no=(0, 1, 0), dist=0.0001)
@@ -472,6 +472,10 @@ def figure(key, d):
     if key == "lynx-b":
         # A close crop following the back of the skull.
         locks = [hull((at(0, 0.51, -0.12), (0.74*r, 0.41*r, 0.71*r), 3))]
+    if key == "fox-b":
+        # Sweep a continuous fall of hair from the crown to the nape.
+        locks.append(hull((at(0, 0.32, -0.56), (0.79*r, 0.62*r, 0.54*r)),
+                          (at(0, -1.24, -0.91), (0.58*r, 0.42*r, 0.27*r))))
     if human:
         # Hair lies over the crown, the sides and the back of the skull.
         hair = "slot:pale"
@@ -520,7 +524,7 @@ def figure(key, d):
     # The jumper's outline by height, for whatever is worn over it.
     # A straight, deep barrel under the hound's stripes.
     waist = (0.185, 0.139) if key == "wolf-b" else (0.15, 0.112)
-    if key == "lynx-c":
+    if key in ("lynx-c", "fox-c"):
         waist = (0.184, 0.147)
     prof = [(hip + 0.035, 0.0, hw * 1.06, w(0.14)), (hip + 0.1, 0.0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0.0, w(waist[0]), w(waist[1])),
             (hip + 0.75 * t, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0.005, sx * 0.97, w(0.118)), (sy + 0.05, 0.0, sx * 0.72, w(0.1)),
@@ -591,12 +595,18 @@ def figure(key, d):
         end = ny - d.get("scarf_end", 0.3)
         body.put(hull(((0.06, ny - 0.04, 0.13 * k), (0.045, 0.035, 0.03), 1), (on(0.075, (ny + end) / 2, lift=1.12), (0.042, 0.02, 0.014), 1),
                       (on(0.08, end, lift=1.1), (0.046, 0.016, 0.012), 1)), tint)
-    if (key.startswith("wolf") or key in ("lynx", "lynx-b")) and "deck" not in d:
+    if not human and key not in ("lynx-c", "fox-b") and "deck" not in d:
         # Carry the tufts over the curve of the sweater, even on the
         # barrel-chested hound. The centre lock hangs lowest.
         tufts = []
         for x in (-0.064, 0., 0.064):
             end = ny - (0.157 if x else 0.197)
+            if key == "fox-c":
+                # Flare the ruff to either side, clear of the first stripe.
+                tufts.append(hull(((0, ny - 0.02, 0.116), (0.072, 0.048, 0.046)),
+                                  (on(x * 0.9, ny - 0.092, lift=1.14), (0.041, 0.036, 0.032)),
+                                  (on(x * 1.54, end + 0.015, lift=1.12), 0.009)))
+                continue
             if key == "lynx":
                 # Fan the bib over the padded collar and zipper.
                 end -= 0.036
@@ -608,9 +618,6 @@ def figure(key, d):
                               (on(x * 0.55, ny - 0.11), (0.038, 0.036, 0.022)),
                               (on(x, end), 0.009)))
         body.put(melt(tufts, 0.007, 340), "slot:pale")
-    elif not human and key != "lynx-c" and "deck" not in d:
-        body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
-                       for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
 
     # Arms hang straight from the shoulder; the paw holds at `hand`.
     arm_len = d["arm"]
@@ -626,8 +633,6 @@ def figure(key, d):
             (sy + 0.041, sx - 0.039, 0, a * 1.02, a * 0.94),
             (sy + 0.017, sx - 0.012, 0, a * 1.12, a * 1.13),
             (sy - 0.018, sx, 0, a * 1.15, a * 1.22),
-        ] if human or feline or key.startswith("wolf") else [
-            (sy + 0.062, sx - 0.01, 0, 0.03, 0.03), (sy + 0.03, sx, 0, a * 1.12, a * 1.15),
         ]
         sleeve = loft(shoulder + [
             (sy - 0.06, sx + 0.008, 0, a * 1.1, a * 1.12),
@@ -786,8 +791,8 @@ DESIGNS = {
         hip=0.86, hip_x=0.095, thigh=0.1, shoulder=1.3, shoulder_x=0.185, neck=1.42, skull=0.185, arm=0.56,
         muzzle=0.85, muzzle_w=0.8, ear=1.49, ear_w=1.26, ear_lean=0.39, ruff=0.95, ear_in=0x976969, iris=0x6fb7c9,
         hair=0x2a2628, lid=0.31, eye=0.34, eye_y=0.08, eye_x=0.45, bulk=0.95, paw="slot:ink", foot=0.95,
-        locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.18, -0.04, 1.05), (-0.3, -0.8, -0.1, 0.85)],
-        mane=[(0.7, -1.4, -0.7), (0.3, -1.75, -0.9)],
+        locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.12, 0.16, 1.05), (-0.3, -0.88, 0.12, 0.78)],
+        mane=[(0.83, -1.29, -0.67), (0.46, -1.83, -1.12)],
         tail=([0.35, -0.2], [1.0, -0.5], [1.25, 0.0]), tail_r=(0.06, 0.16, 0.34), tail_tip=0.36,
         scarf=0xe6dcc6, scarf_end=0.42, brow=(-0.12, 0.0), brow_tint="hex:1d1a1d",
         tints=dict(TINTS, body=0x4a4648, pale=0xd8d4cc, coat=0x2f6f8f),
