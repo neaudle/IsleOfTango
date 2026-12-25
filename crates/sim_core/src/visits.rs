@@ -844,11 +844,14 @@ impl Sim {
 
     fn venue_name(&self, venue: Id) -> String {
         let d = &self.s.data;
-        format!(
-            "the {} in {}",
-            d.rooms[venue].name,
-            d.settlements[d.district(venue)].name
-        )
+        let room = d.rooms[venue].spoken();
+        let town = d.settlements[d.district(venue)].name.as_str();
+        // "the Switchback kitchen" already says where it is.
+        if room.contains(town) {
+            room
+        } else {
+            format!("{room} in {town}")
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
