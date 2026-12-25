@@ -298,6 +298,38 @@ impl Sim {
                 },
                 vec![],
             );
+            // What the two say on the quay: the one just turned back speaks
+            // for what they knew, the one already waiting answers.
+            const WARNED: [&str; 3] = [
+                "They said it would blow. I thought I'd beat it.",
+                "I heard the bulletin. I just didn't believe it.",
+                "I knew, I knew. I came down to look at it anyway.",
+            ];
+            const CAUGHT: [&str; 3] = [
+                "Nobody told me it would blow like this.",
+                "It was flat calm when I set out.",
+                "Is nothing going out? Nothing at all?",
+            ];
+            const ANSWER: [&str; 4] = [
+                "Then we're both fools. Walk up with me.",
+                "No crossing's worth it today. Come on, I'll put the kettle on.",
+                "The water will still be there tomorrow. So will we.",
+                "Not till it drops. You can help me carry this back up.",
+            ];
+            let seed = self.s.seed;
+            let pick = |who: Id, lines: &[&'static str]| {
+                lines[(draw(seed, who, now + 5519) % lines.len() as u64) as usize]
+            };
+            let said = vec![
+                crate::dialogue::Line {
+                    who: i,
+                    text: pick(i, if mine > 0 { &WARNED } else { &CAUGHT }).to_string(),
+                },
+                crate::dialogue::Line { who: j, text: pick(j, &ANSWER).to_string() },
+            ];
+            if let Some(e) = self.s.event_mut(event) {
+                e.said = said;
+            }
             for (x, y) in [(i, j), (j, i)] {
                 let a = self.edit(x);
                 let bond = a.bonds.entry(y).or_default();
