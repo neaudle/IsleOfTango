@@ -261,17 +261,29 @@ def sculpt(swept, curled=False):
         (0,141,13,24+bulk,16+bulk,chest),(0,146,14,22,15,chest),
         (0,151,16,13,11,chest)],24,direction=Y)
     loft(lambda i,a: PALE if sin(a)<-.6 else BODY,neck,[
-        (0,142,14,13,12,chest),(0,153,17,13,12,blend(chest,neck,.6)),
-        (0,164,22,11,12),(0,176,27,12,13,blend(neck,head,.35)),
-        (0,187,30,15,14,head)],16,direction=Y)
+        (0,142,14,18,14,chest),(0,153,17,17,14,blend(chest,neck,.6)),
+        (0,161,20,13+bulk*.4,13),(0,167,24,12+bulk*.4,13),
+        (0,176,27,15,15,blend(neck,head,.35)),(0,187,30,16,15,head)],20,direction=Y)
+    # Layer the throat down over the collar. The roots follow the head,
+    # the ends settle on the chest as the chin turns away.
+    for j in range(-2,3):
+        x = j*6
+        flare = 1.1 if swept else 1.85 if curled else 1.5
+        end = (156 if swept else 146 if curled else 154)+abs(j)*4
+        loft(PALE,neck,[
+            (x*.6,183,32,5,6,blend(neck,head,.6)),
+            (x,176,34-abs(j),8,9,blend(neck,head,.32)),
+            (x*1.22,168,36-j*j,7.5,7),
+            (x*flare,(168+end)/2,39-j*j,5,5,blend(neck,chest,.4)),
+            (x*flare+3,end,44-j*j,.2,.2,blend(neck,chest,.72))],12,direction=(0,-1,0))
     loft(lambda i,a: [PANTS,COAT,COAT,PALE,COAT,PANTS][i],blend(chest,neck,.4),[
         (0,140,14,19,18),(0,144,15,23,19),(0,151,16,19,18),
         (0,155,17,20,19),(0,157,17,20,19),(0,161,18,17,16),(0,161,19,11,10)],20,direction=Y)
     if swept:
         # Storm cape over the jacket, cut high enough to clear the elbows.
         loft(lambda i,a: [PANTS,PALE,PANTS,PANTS,PANTS][i],chest,[
-            (0,129,11,34,21),(0,131,11,35,22),(0,133,11,35,22),
-            (0,143,13,36,22),(0,149,14,32,22),(0,155,16,15,16)],24,direction=Y)
+            (0,129,11,40,21),(0,131,11,41,22),(0,133,11,41,22),
+            (0,143,13,40,24),(0,149,14,35,23),(0,155,16,15,16)],24,direction=Y)
     elif not curled:
         # Contrasting storm flap along the fastening.
         loft(PANTS,spine,[(0,96,21,2,.6,low),(0,100,22,2,.6,low),
@@ -280,11 +292,12 @@ def sculpt(swept, curled=False):
                           (0,141,33,2,.6,chest)],8,direction=Y)
     for s,side in [(-1,'.L'),(1,'.R')]:
         thigh,shin,hock,foot = [name+side for name in ('thigh','shin','hock','foot')]
+        haunch = 13 if swept else 18 if curled else 16
         # A continuous leg from the seat through the bent hock.
         loft(lambda i,a: PANTS if i<6 else (COAT if i==6 else BODY),thigh,[
             (16*s,96,-2,9,10,hip),(17*s,91,-2,14,16,blend(hip,thigh,.32)),
-            (18*s,85,-1,16,18+bulk,blend(hip,thigh,.72)),
-            (18*s,78,2,16,18+bulk),(18*s,70,6,15,17+bulk),
+            (18*s,85,-1,haunch,17+bulk,blend(hip,thigh,.72)),
+            (18*s,78,2,haunch,17+bulk),(18*s,70,6,haunch-1,16+bulk),
             (18*s,64,9,13,15),(18*s,61,11,13,15),(18*s,58,12,12,14),
             (19*s,53,15,10,12,blend(thigh,shin,.14)),
             (19*s,47,16,9,11,blend(thigh,shin,.5)),
@@ -303,15 +316,29 @@ def sculpt(swept, curled=False):
                             (x,8,z-6,2.7,5),(x,9,z-7,1,2)],8,direction=Y)
             loft(MANE,foot,[(x,4,z,2.1,2.3),(x,4,z+3,1.6,1.6),(x,2,z+6,.2,.2)],8)
         upper,elbow,hand = [name+side for name in ('upper_arm','forearm','hand')]
-        loft(lambda i,a: (COAT if i<5 else PANTS if i<7 else BODY),upper,[
-            (20*s,148,14,4,4,chest),(22*s,145,14,8,8,blend(chest,upper,.65)),
-            (24*s,141,14,10+bulk,10+bulk),(26*s,133,13,10+bulk*.65,10+bulk*.65),
-            (27*s,123,12,9+bulk*.6,9+bulk*.6,blend(upper,elbow,.12)),
-            (27*s,117,12,10+bulk*.5,10+bulk*.5,blend(upper,elbow,.46)),
-            (27*s,113,13,9,10,blend(upper,elbow,.73)),
-            (27*s,110,15,8,9,elbow),(26*s,105,18,6,7,elbow),
-            (24*s,98,23,4,5,blend(elbow,hand,.25)),(23*s,94,25,4,5,hand),
-            (23*s,89,28,4,6,hand),(23*s,86,29,3,5,hand)],12)
+        # Let the elbow fall outside the hip and behind the wrist. Keep
+        # the palm on the grip socket across all three sleeve cuts.
+        bow = 2 if swept else 7 if curled else 5
+        reach = 30+bow
+        def sleeve(i,a):
+            cuff = 4 if swept else 8 if curled else 6
+            if swept:
+                return PANTS if i<cuff+2 else BODY
+            return COAT if i<cuff else PANTS if i<cuff+2 else BODY
+        loft(sleeve,upper,[
+            (16*s,147,14,5,6,chest),(21*s,146,14,8,9,blend(chest,upper,.56)),
+            (25*s,142,13,10+bulk*.5,11+bulk*.6),
+            ((27+bow*.5)*s,136,11,10+bulk*.6,11+bulk*.6),
+            ((28+bow*.76)*s,128,9,9+bulk*.54,10+bulk*.54),
+            ((29+bow*.88)*s,123,8,8+bulk*.54,9+bulk*.54,blend(upper,elbow,.12)),
+            (reach*s,119,9,8+bulk*.55,9+bulk*.55,blend(upper,elbow,.36)),
+            (reach*s,116,10,8+bulk*.42,9+bulk*.42,blend(upper,elbow,.64)),
+            ((reach-1)*s,113,12,8+bulk*.42,9+bulk*.42,blend(upper,elbow,.86)),
+            ((reach-3)*s,109,15,8+bulk*.28,9+bulk*.28,elbow),
+            ((26+bow*.54)*s,105,18,7,8,elbow),
+            (25*s,99,22,4.7,5.5,blend(elbow,hand,.15)),
+            (23*s,95,25,4.3,5.3,blend(elbow,hand,.7)),
+            (23*s,91,27,5,7,hand),(23*s,87,29,4,6,hand),(23*s,85,29,2,5,hand)],16)
         for j in (-1,0,1):
             z = 29+3.5*j
             y = 79+abs(j)*1.5
@@ -398,8 +425,10 @@ def sculpt(swept, curled=False):
             (17*s,201,26,4,4),(23*s,203,23,7,5),(30*s,203+rise*.32,19,10,6),
             (40*s,203+rise*.68,13,7,4),((54 if swept else 47)*s,203+rise,6,.3,.3)],14,axis=Y)
         for j in range(2):
-            loft(PALE,head,[(13*s,185+5*j,43,5,5),(19*s,183+6*j,37,6,6),
-                            ((29+4*j)*s,177+10*j,25,.3,.3)],10,axis=Y)
+            flare = 2 if swept else 10 if curled else 6
+            loft(PALE,head,[(12*s,185+5*j,43,5,5),(18*s,183+6*j,39,7,7),
+                           (23*s,181+7*j,34,7,6),((25+flare*.5)*s,180+8*j,27,5,4),
+                           ((26+flare+3*j)*s,182+10*j,17,.2,.2)],12,axis=Y)
         # Swept cheek locks.
         for j in range(3):
             end = 161+4*j if curled else (145 if swept else 172)+j*7
