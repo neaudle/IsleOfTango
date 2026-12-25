@@ -1001,6 +1001,8 @@ pub fn swing(
     walking: Res<Walking>,
     time: Res<Time>,
     mut contexts: bevy_egui::EguiContexts,
+    stage: Res<crate::cast::acting::Stage>,
+    mut folds: ResMut<crate::cast::acting::Folds>,
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
@@ -1021,6 +1023,8 @@ pub fn swing(
         let chore = a.chore.map(|k| d.chores[k].kind.as_str());
         let mut eased = false;
         let mut turn = 0.;
+        // The line's own figure for this arm, when the hand is free for it.
+        let mut acted = None;
         let angle = if *side > 0. && a.umbrella_open {
             UMBRELLA_SHOULDER
         } else if relay {
@@ -1083,8 +1087,10 @@ pub fn swing(
         } else {
             // A standing or seated talk with free hands follows the line on
             // screen: the speaker's hands mark the words, the listener's rest.
+            // Someone left waiting says their line with free hands too.
             let free = !w
-                && a.act == Act::Talk
+                && (a.act == Act::Talk
+                    || a.act == Act::Wait && stage.cue(*i).is_some() && held(d, a).is_none())
                 && d.rooms[a.room].key != sim_core::table_game::VENUE
                 && !crate::cast::is_sunbeam(&d.people[*i])
                 && !(*side > 0. && (a.umbrella_open || grip_pose(d, a, w).is_some()));
@@ -1096,12 +1102,26 @@ pub fn swing(
                 Some(speaking) => {
                     eased = true;
                     let phase = now + *i as f32 * 0.37;
+                    acted = stage.acted(*i).map(|cue| {
+                        crate::cast::acting::pose(cue, *i, phase)
+                            .arm(*side, crate::cast::acting::hand(*i))
+                    });
                     turn = talk_sweep(speaking, *side > 0., phase);
                     talk_arm(speaking, *side > 0., phase)
                 }
                 None => arm(d, a, *i, *side, w, now),
             }
         };
+        if !relay {
+            let slot = folds.slot(*i, *side);
+            match acted {
+                Some(limb) => {
+                    slot.0 += (limb.fold - slot.0) * if slot.1 < 0.01 { 1. } else { ease };
+                    slot.1 += (1. - slot.1) * ease;
+                }
+                None => slot.1 -= slot.1 * ease,
+            }
+        }
         let sweep = if !w && chore == Some("sweep") && *side > 0. {
             0.48 * (now * 4.).sin()
         } else if !w && held(d, a) == Some(Kind::Book) {
@@ -1114,7 +1134,10 @@ pub fn swing(
         } else {
             turn
         };
-        let target = Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle);
+        let target = match acted {
+            Some(limb) => limb.shoulder(*side),
+            None => Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle),
+        };
         // Leave the working hand and anything held in it alone.
         let target = if *side < 0. && !relay
             && let Some((_, weight, beat)) = view.rover.wave_back(*i)

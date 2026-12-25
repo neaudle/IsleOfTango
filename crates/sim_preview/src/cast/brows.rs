@@ -87,12 +87,16 @@ pub(super) fn expression(act: Act, spirits: f32) -> (f32, f32) {
 pub(crate) fn animate(
     feed: Res<Feed>,
     time: Res<Time<Real>>,
+    stage: Res<super::acting::Stage>,
     mut brows: Query<(&Brow, &mut Transform)>,
 ) {
     let ease = 1. - (-7. * time.delta_secs()).exp();
     for (brow, mut transform) in &mut brows {
         let Some(pose) = feed.view.poses.get(brow.id) else { continue };
         let (angle, _) = expression(pose.act, pose.spirits);
+        // The line on screen knits or lifts them further.
+        let said = stage.acted(brow.id).map_or(0., |cue| super::acting::pose(cue, brow.id, 0.).brow);
+        let angle = (angle + said).clamp(-0.45, 0.4);
         let target = Quat::from_axis_angle(brow.axis, angle);
         if !transform.rotation.abs_diff_eq(target, 1e-5) {
             transform.rotation = transform.rotation.slerp(target, ease);

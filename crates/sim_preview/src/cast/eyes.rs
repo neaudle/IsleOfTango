@@ -371,6 +371,7 @@ pub(crate) fn blink(
     mut contexts: bevy_egui::EguiContexts,
     mut turns: Local<Turns>,
     shapes: Res<Lids>,
+    stage: Res<super::acting::Stage>,
     mut lids: Query<(&Lid, &mut Visibility, &mut Transform)>,
 ) {
     let now = time.elapsed_secs();
@@ -385,12 +386,16 @@ pub(crate) fn blink(
             .flatten();
         let opening = turns.opening(id, cue, now);
         let closed = shut(pose.act, pose.drowsy, now, id, cue) || opening;
-        let smile = pose.pleased && pose.act != Act::Sleep && smiling(now, id);
+        // A warm or merry line smiles with the eyes whatever the mood.
+        let figure = stage.acted(id).map(|cue| super::acting::pose(cue, id, 0.));
+        let smile = pose.act != Act::Sleep
+            && (pose.pleased && smiling(now, id) || figure.is_some_and(|f| f.smile));
         if let Part::Brow(key) = part {
             let Some(&(_, tall)) = shapes.0.get(key) else { continue };
             // The brow stays up a while after the blink that opens a line.
             let up = turns.since(id, now) < BROW_HOLD;
             let (_, lift) = super::brows::expression(pose.act, pose.spirits);
+            let lift = lift + figure.map_or(0., |f| f.brow_lift);
             let want = (brow(pose.act, pose.drowsy, smile, cue, opening || up) + lift) * tall;
             let y = transform.translation.y;
             if (want - y).abs() > 1e-6 {
