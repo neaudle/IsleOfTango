@@ -941,6 +941,28 @@ pub(crate) fn talk_arm(speaking: bool, right: bool, phase: f32) -> f32 {
     }
 }
 
+/// How far a speaking hand opens away from the body, and turns in before it.
+const SPEAK_OPEN: f32 = 0.34;
+const SPEAK_IN: f32 = 0.12;
+
+/// Sideways turn of the same arm, toward the figure's right when positive. A
+/// speaker's raised hand opens outward over a phrase and comes back in front
+/// of the chest; the joining hand mirrors it. A listener's does not turn.
+pub(crate) fn talk_sweep(speaking: bool, right: bool, phase: f32) -> f32 {
+    if !speaking {
+        return 0.;
+    }
+    // Slower than the beat, so the hand travels while it marks the words.
+    let open = (phase * 1.3).sin() * 0.5 + 0.5;
+    let turn = -SPEAK_IN + (SPEAK_OPEN + SPEAK_IN) * open * open;
+    if right {
+        turn
+    } else {
+        let join = ((phase * 0.55).sin() * 2.).clamp(0., 1.);
+        -turn * join
+    }
+}
+
 pub fn swing(
     feed: Res<Feed>,
     mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>), Without<Tool>>,
@@ -967,6 +989,7 @@ pub fn swing(
         let w = walking.0.get(*i).copied().unwrap_or(false);
         let chore = a.chore.map(|k| d.chores[k].kind.as_str());
         let mut eased = false;
+        let mut turn = 0.;
         let angle = if relay {
             if w {
                 0.0
@@ -1039,7 +1062,9 @@ pub fn swing(
             match cue {
                 Some(speaking) => {
                     eased = true;
-                    talk_arm(speaking, *side > 0., now + *i as f32 * 0.37)
+                    let phase = now + *i as f32 * 0.37;
+                    turn = talk_sweep(speaking, *side > 0., phase);
+                    talk_arm(speaking, *side > 0., phase)
                 }
                 None => arm(d, a, *i, *side, w, now),
             }
@@ -1054,7 +1079,7 @@ pub fn swing(
                 _ => 0.,
             }
         } else {
-            0.
+            turn
         };
         let target = Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle);
         // Only the change of speaker is eased; every other pose is exact.
@@ -1275,6 +1300,20 @@ fn a_speaker_gestures_and_a_listener_keeps_the_hands_down() {
             still = still.max(talk_arm(false, right, phase).abs());
         }
     }
+    let (mut out, mut inward) = (0f32, 0f32);
+    for k in 0..4000 {
+        let phase = k as f32 * 0.01;
+        let turn = talk_sweep(true, true, phase);
+        out = out.max(turn);
+        inward = inward.min(turn);
+        // The joining hand mirrors the leading one and never turns further.
+        let other = talk_sweep(true, false, phase);
+        assert!(other * turn <= 0. && other.abs() <= turn.abs() + 1e-6);
+        assert_eq!(talk_sweep(false, true, phase), 0.);
+        assert_eq!(talk_sweep(false, false, phase), 0.);
+    }
+    assert!(out > 0.3 && out < 0.4, "the hand opens outward: {out}");
+    assert!(inward < -0.1 && inward > -0.2, "and comes back in: {inward}");
     assert!(low - high > 0.4, "the leading hand marks the words");
     assert!(joined, "the other hand joins in sometimes");
     assert!(still < 0.1, "a listener's hands rest");
