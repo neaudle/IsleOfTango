@@ -199,7 +199,9 @@ A nod of the rod warns you what’s coming. Ease off for a quick dart from a gre
 
 A hard run can take back a quarter of the cast. Watch the bend in the rod. Let the fish pull while the tip bends down, then crank when **Tiring!** appears. A fight that never goes into the red or the weed is called clean when the fish is on the bank. You gain line fastest just after a run, and each run wears the fish out.
 
-The clock holds after each catch or miss. Cast again with a **scrap** for a quick bite or **whole bait** for a better chance at a big fish. A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
+The clock holds after each catch or miss. Cast again with a **scrap** for a quick bite or **whole bait** for a better chance at a big fish. Tap a bait to cast straight ahead, or hold it and release as the ring sweeps across the water. Aim for **Char** in the clear for a better chance of a jumper. The narrow **Cod** strip runs along the kelp. Overshoot into **!** and you’ll start the fight in the weed, where sculpin and flounder often bite. Lead the fish back toward open water as soon as you hook it.
+
+A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
 
 **Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.
 

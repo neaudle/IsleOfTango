@@ -121,11 +121,20 @@ pub struct Fish {
 }
 
 impl Fish {
-    fn hatch(seed: u64) -> Fish {
-        let total: u64 = Kind::ALL.iter().map(|k| k.1).sum();
+    fn at_cast(seed: u64, aim: i8) -> Fish {
+        // Char feed out in the clear. Cod hunt just along the weed edge.
+        let weights = Kind::ALL.map(|(kind, weight)| {
+            let factor = match (aim, kind) {
+                (-100..=-55, Kind::Char) | (55..=80, Kind::Cod) => 9,
+                (81..=100, Kind::Sculpin | Kind::Flounder) => 5,
+                _ => 1,
+            };
+            (kind, weight * factor)
+        });
+        let total: u64 = weights.iter().map(|k| k.1).sum();
         let mut pick = seed % total;
         let mut kind = Kind::Greenling;
-        for (k, w) in Kind::ALL {
+        for (k, w) in weights {
             if pick < w {
                 kind = k;
                 break;
@@ -255,6 +264,9 @@ pub struct Angling {
     pub by_hand: u8,
     #[serde(default)]
     pub bait: Bait,
+    /// Percent of reach away from center, positive toward the weed bed.
+    #[serde(default)]
+    pub aim: i8,
     #[serde(default)]
     extra_cast: bool,
 }
@@ -683,6 +695,7 @@ impl Sim {
             waited: 0,
             by_hand: 0,
             bait: Bait::Mixed,
+            aim: 0,
             extra_cast: false,
         });
     }
@@ -730,7 +743,7 @@ impl Sim {
                 if now >= g.until || weary || (self.sun_altitude() < -4. && !EVENING.contains(&(now % 1440))) {
                     self.set_phase(i, g, Phase::Pack, 2);
                 } else {
-                    let fish = |salt| Fish::hatch(draw(self.s.seed, i, now + salt));
+                    let fish = |salt| Fish::at_cast(draw(self.s.seed, i, now + salt), g.aim);
                     let first = fish(70921);
                     g.fish = Some(match g.bait {
                         Bait::Mixed => first,
@@ -788,6 +801,7 @@ impl Sim {
                 let snapped = g.slip == Some(Slip::Snapped);
                 g.fish = None;
                 g.slip = None;
+                g.aim = 0;
                 let done = usize::from(g.landed) >= ENOUGH || g.snapped >= 2 || now >= g.until;
                 if done {
                     self.set_phase(i, g, Phase::Pack, 2);
@@ -1246,6 +1260,10 @@ impl Sim {
     /// The resident will stay for one last quick cast after a late miss.
     /// Darkness, fatigue and more urgent errands can still call them away.
     pub fn recast(&mut self, i: Id, bait: Bait) -> Result<(), String> {
+        self.cast_at(i, bait, 0)
+    }
+
+    pub fn cast_at(&mut self, i: Id, bait: Bait, aim: i8) -> Result<(), String> {
         let mut g = self.get(i).angling.ok_or("The outing has ended.")?;
         let now = self.s.clock.now;
         if let Some(why) = g.recast_block(now, bait) {
@@ -1260,6 +1278,7 @@ impl Sim {
         g.fish = None;
         g.slip = None;
         g.bait = bait;
+        g.aim = aim.clamp(-100, 100);
         if !snapped {
             g.casts += 1;
         }
@@ -1337,10 +1356,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cast_placement_changes_the_mix_without_guaranteeing_a_species() {
+        let count = |aim, kind| {
+            (0..10_000)
+                .filter(|&k| Fish::at_cast(draw(7, 3, k), aim).kind == kind)
+                .count()
+        };
+        for (aim, kind) in [(-55, Kind::Char), (55, Kind::Cod), (80, Kind::Cod), (81, Kind::Flounder)] {
+            let targeted = count(aim, kind);
+            assert!(targeted > 2 * count(0, kind) && targeted < 6000);
+        }
+        assert_eq!(count(54, Kind::Cod), count(0, Kind::Cod));
+    }
+
+    #[test]
     fn fish_are_plausible() {
         let mut kinds = std::collections::BTreeMap::new();
         for k in 0..4000u64 {
-            let f = Fish::hatch(draw(7, 3, k));
+            let f = Fish::at_cast(draw(7, 3, k), 0);
             let (lo, hi) = f.kind.range();
             assert!((lo..=hi).contains(&f.grams), "{f:?}");
             assert!((5..=95).contains(&f.fight));

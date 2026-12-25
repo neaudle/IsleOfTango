@@ -136,7 +136,7 @@ pub enum RodCmd {
     Drop(Id),
     /// What the observer's hand did at a bite or with a fish on.
     Play(Id, sim_core::angling::Play),
-    Recast(Id, sim_core::angling::Bait),
+    Recast(Id, sim_core::angling::Bait, i8),
     /// Run the island flat out until the float goes under.
     Skip,
 }
@@ -2243,8 +2243,8 @@ impl Feed {
                                             // cast, a manual resume or handing the rod back.
                                         }
                                         RodCmd::Recast(..) | RodCmd::Skip => {
-                                            if let RodCmd::Recast(i, bait) = rod {
-                                                rod_note = sim.recast(i, bait).err().map(|why| (i, why));
+                                            if let RodCmd::Recast(i, bait, aim) = rod {
+                                                rod_note = sim.cast_at(i, bait, aim).err().map(|why| (i, why));
                                             }
                                             if rod_note.is_none()
                                                 && sim.rod_hand().is_some()
@@ -2994,7 +2994,7 @@ mod playback_tests {
         feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Missed(sim_core::angling::Slip::Early)))).unwrap();
         let missed = wait_for(&feed, |f| f.poses[who].angling.is_some_and(|g| g.phase == Phase::Lost));
         assert_eq!((missed.speed, missed.minute), (0, bite.minute));
-        feed.input.send(Cmd::Rod(RodCmd::Recast(who, sim_core::angling::Bait::Scrap))).unwrap();
+        feed.input.send(Cmd::Rod(RodCmd::Recast(who, sim_core::angling::Bait::Scrap, 0))).unwrap();
         let bite = wait_for(&feed, |f| f.speed == 0 && f.poses[who].angling.is_some_and(|g| g.phase == Phase::Bite && g.casts == 2));
         assert!((3..=7).contains(&(bite.minute - missed.minute)));
         feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Hooked))).unwrap();

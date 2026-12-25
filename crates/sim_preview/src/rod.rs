@@ -459,6 +459,8 @@ pub(crate) struct Game {
     set: f32,
     /// How it ended, in the player's terms.
     verdict: Option<(String, egui::Color32)>,
+    /// Pull back from the catch as the player winds up for another cast.
+    backswing: f32,
 }
 
 /// The kelp lies east of one stand and west of the next.
@@ -496,6 +498,35 @@ fn bar(ui: &mut egui::Ui, label: &str, value: f32, colour: egui::Color32, marks:
             );
         }
     });
+}
+
+/// A tap casts straight ahead. Hold through the backswing to sweep from
+/// the kelp to open water and back, then release at the desired spot.
+fn cast_aim(seconds: f64) -> i8 {
+    let phase = ((seconds - 0.25).max(0.) / 1.3).rem_euclid(4.);
+    ((1. - (phase - 1.).abs()).max(phase - 4.) * 100.).round() as i8
+}
+
+fn aim_pad(ui: &mut egui::Ui, aim: i8, direction: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.), egui::Sense::hover());
+    let x = |value: f32| rect.center().x + direction * value * (rect.width() - 4.) / 200.;
+    let p = ui.painter();
+    p.rect_filled(rect, 4., SKY);
+    for (lo, hi, label, color) in [
+        (-100., -55., "Char", GOOD),
+        (55., 80., "Cod", WARN),
+        (80., 100., "!", BAD),
+    ] {
+        let zone = egui::Rect::from_two_pos(egui::pos2(x(lo), rect.top()), egui::pos2(x(hi), rect.bottom()));
+        p.rect_filled(zone, 2., color.gamma_multiply(0.24));
+        p.text(zone.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(12.), color);
+    }
+    let at = x(f32::from(aim));
+    p.vline(at, rect.y_range(), egui::Stroke::new(2_f32, egui::Color32::WHITE));
+}
+
+fn cast_side(g: &Angling) -> f32 {
+    kelp_side(g.stand) * f32::from(g.aim) / 100.
 }
 
 /// Controls stay still below the cast. The moving cue follows the actual
@@ -598,31 +629,55 @@ pub fn bank(
                             ui.label(why);
                         } else {
                             ui.label(format!(
-                                "Cast again  ·  {} min left",
+                                "Hold bait to aim  ·  {} min left",
                                 g.until.saturating_sub(f.minute)
                             ));
+                            let mut aim = 0;
                             ui.horizontal(|ui| {
                                 for (bait, label) in [
                                     (Bait::Scrap, "Scrap\nQuick bite"),
                                     (Bait::Whole, "Whole bait\nBigger fish"),
                                 ] {
                                     let allowed = g.recast_block(f.minute, bait).is_none();
-                                    let button =
-                                        egui::Button::new(label).min_size(egui::vec2(120., 36.));
-                                    if ui
-                                        .add_enabled(allowed, button)
-                                        .on_hover_text(if bait == Bait::Whole {
+                                    let button = egui::Button::new(label)
+                                        .sense(egui::Sense::click_and_drag())
+                                        .min_size(egui::vec2(120., 36.));
+                                    let response = ui.add_enabled(allowed, button).on_hover_text(
+                                        if bait == Bait::Whole {
                                             "Takes longer. You might run out of time."
                                         } else {
                                             "A smaller fish in a few minutes."
-                                        })
-                                        .clicked()
-                                    {
-                                        let _ =
-                                            feed.input.try_send(Cmd::Rod(RodCmd::Recast(i, bait)));
+                                        },
+                                    );
+                                    let release = response.clicked() || response.drag_stopped();
+                                    if allowed && (response.is_pointer_button_down_on() || release) {
+                                        let now = ui.input(|i| i.time);
+                                        let start = ui.data_mut(|d| {
+                                            *d.get_temp_mut_or_insert_with(response.id.with("cast"), || now)
+                                        });
+                                        if let Some(game) = &mut v.rod_game {
+                                            game.backswing = crate::style::fade(0.1, 0.6, (now - start) as f32);
+                                        }
+                                        aim = cast_aim(now - start);
+                                        if release {
+                                            let _ = feed.input.try_send(Cmd::Rod(RodCmd::Recast(i, bait, aim)));
+                                        }
+                                        ui.ctx().request_repaint();
+                                    }
+                                    if !response.is_pointer_button_down_on() {
+                                        ui.data_mut(|d| d.remove::<f64>(response.id.with("cast")));
                                     }
                                 }
                             });
+                            let bed = kelp_side(g.stand);
+                            aim_pad(ui, aim, if mirror { -bed } else { bed });
+                            if let Some(at) = project(water + along * (REACH * bed * f32::from(aim) / 100.)) {
+                                let p = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(screen);
+                                let color = if aim > 80 { BAD } else if aim >= 55 { WARN } else { GOOD };
+                                p.circle_stroke(at, 12., egui::Stroke::new(4_f32, SKY));
+                                p.circle_stroke(at, 12., egui::Stroke::new(2_f32, color));
+                                p.circle_filled(at, 3., color);
+                            }
                         }
                     } else {
                         ui.label(watching(n, &g));
@@ -788,8 +843,13 @@ fn play(
         sent: None,
         set,
         verdict: None,
+        backswing: 0.,
     };
     let kelp = kelp_side(g.stand);
+    let hooked = |set| Stage::Reel(Reel {
+        side: cast_side(g),
+        ..Reel::new(&fish, kelp, set)
+    });
     let mut game = match kept.take() {
         Some(game)
             if game.who == i
@@ -804,9 +864,9 @@ fn play(
         _ if g.phase == Phase::Bite => fresh(Stage::Strike(Strike::new(&fish)), 0.5),
         // The strike just made carries into the fight.
         Some(game) if game.who == i && game.seed == fish.seed => {
-            fresh(Stage::Reel(Reel::new(&fish, kelp, game.set)), game.set)
+            fresh(hooked(game.set), game.set)
         }
-        _ => fresh(Stage::Reel(Reel::new(&fish, kelp, 0.5)), 0.5),
+        _ => fresh(hooked(0.5), 0.5),
     };
     let keys = !ui.ctx().wants_keyboard_input();
     let (result, cue) = match &mut game.stage {
@@ -1176,7 +1236,7 @@ fn span(a: Vec3, b: Vec3, radius: f32) -> Transform {
 /// of the original framing so manual wheel adjustments survive each run.
 pub(super) fn framing(g: &Angling, game: Option<&Game>) -> f32 {
     if g.phase == Phase::Landed {
-        return 0.;
+        return game.map_or(1., |game| game.backswing);
     }
     if g.phase == Phase::Reel
         && let Some(game) = game
@@ -1236,6 +1296,7 @@ fn tackle(
     let flat = (out - foot).with_y(0.).normalize_or_zero();
     let hand = foot + (Vec3::Y * 1.05 + flat * 0.32) * size;
     let side = flat.cross(Vec3::Y);
+    let target = out + side * REACH * cast_side(g);
     let stage = game
         .filter(|game| g.held && g.fish.is_some_and(|f| f.seed == game.seed))
         .map(|game| &game.stage);
@@ -1276,13 +1337,13 @@ fn tackle(
     let float = match g.phase {
         Phase::Cast => {
             let fly = crate::style::fade(0.45, 1., t);
-            tip.lerp(out, fly) + Vec3::Y * (fly * (1. - fly) * 9.)
+            tip.lerp(target, fly) + Vec3::Y * (fly * (1. - fly) * 9.)
         }
-        Phase::Wait => out + Vec3::Y * bob,
+        Phase::Wait => target + Vec3::Y * bob,
         Phase::Bite if let Some(Stage::Strike(s)) = stage => {
-            out + Vec3::Y * (0.11 + bob - s.dip() * 0.56)
+            target + Vec3::Y * (0.11 + bob - s.dip() * 0.56)
         }
-        Phase::Bite => out - Vec3::Y * (0.1 + 0.08 * (now * 11.).sin().abs()),
+        Phase::Bite => target - Vec3::Y * (0.1 + 0.08 * (now * 11.).sin().abs()),
         Phase::Reel => {
             let (line, clock, k) = match stage {
                 Some(Stage::Reel(r)) => (r.line.clamp(0., 1.), r.t, r.progress()),
@@ -1318,7 +1379,7 @@ fn tackle(
             let across = toward.cross(Vec3::Y);
             fish = Some(Quat::from_mat3(&Mat3::from_cols(across, direction, across.cross(direction))));
             // In the player's hands the fish is where the fight has put it.
-            let across = fight.map_or(sway * line, |r| {
+            let across = fight.map_or((sway + REACH * cast_side(g)) * line, |r| {
                 r.side * REACH * crate::style::fade(0.02, 0.4, line) + sway * 0.25 * line
             });
             at + side * across * (1. - lift)
@@ -1509,6 +1570,11 @@ mod tests {
 
     #[test]
     fn shore_buttons_miss_recast_and_release() {
+        shore_recast(0, 0);
+        shore_recast(65, 65);
+    }
+
+    fn shore_recast(hold_frames: usize, expected: i8) {
         use egui::{Event, PointerButton, Pos2, Shape};
         use std::time::{Duration, Instant};
         let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
@@ -1566,6 +1632,9 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(feed.view.speed, 0);
+            if cast == 2 {
+                assert_eq!(feed.view.poses[who].angling.unwrap().aim, expected);
+            }
             render(&feed, vec![]);
             let pos = render(&feed, vec![])
                 .into_iter()
@@ -1577,6 +1646,11 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("missing {label}"));
             for pressed in [true, false] {
+                if !pressed && label == "Scrap" {
+                    for _ in 0..hold_frames {
+                        render(&feed, vec![]);
+                    }
+                }
                 render(
                     &feed,
                     vec![
