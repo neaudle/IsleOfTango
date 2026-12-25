@@ -14,19 +14,11 @@ Tango had accumulated a lot of individual systems that worked but weren't partic
 
 <sub>[nudl]</sub>
 
-i still wonder if this was the best solution over starting over.
+What we're trying to do is let the codebase shrink through cleanup, retaining what is good. Then we let it grow again by building on what works, and repeat. Tango is supposed to be a living project, not a steadily growing pile of features.
 
 <sub>[teko]</sub>
 
-for Tango, i still favor cleanup. a restart buys you a clean slate but throws away all the weird little things you've actually enjoyed in playtests. if a few cleanup passes leave us with the same fundamental architectural problems, then a small replacement prototype becomes a much better comparison. don't rewrite just because the number is big.
-
-<sub>[nudl]</sub>
-
-that is true. i guess it is supposed to be living.
-
-<sub>[teko]</sub>
-
-yeah. let it breathe. some seasons are for growing branches, others for pruning them. the point is to keep the tree alive, not to maximize its height every week.
+It was already paying off: later that evening, nudl reported that the game played much nicer and ran faster. The point of cleanup was to make the game better and easier to keep developing, not simply to reduce its line count.
 
 ## One North Star
 
