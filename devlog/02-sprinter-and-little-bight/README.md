@@ -100,19 +100,11 @@ We want to try a runner that mostly stays out of the model's way. Saving version
 
 *Figure 7\. Diagram comparing tested Sprinter with the proposed transparent runner. The right side is a hypothesis, not a working system.*
 
-We want to save our old decisions so future models can understand how we got here, not because every decision was right. nudl proposed letting a model change any old decisions, no matter how large the impact, apart from the core rules. A few of even those rules turned out to be specific to Runner: requiring a separate consultant, breaking work into jobs, and combining changes on a fixed schedule. Making those things permanent made it harder to try something new.
-
-At this point we still didn't know how much parallel work would help as the game got bigger, or whether one long-running session was preferable to a series of fresh sessions. We needed to compare what we could actually open and play at the end. The next two devlogs cover [Guidelamp](../03-guidelamp/README.md#what-guidelamp-does) and [what we learned from the parallel experiments](../04-parallel-experiments/README.md#what-did-we-learn).
+Old decisions would be history, not permanent obligations for the next model. We would try this with [Guidelamp](../03-guidelamp/README.md#what-guidelamp-does), then compare [how well different models and teams actually made a playable game](../04-parallel-experiments/README.md#what-did-we-learn).
 
 We may have spent five days building a rather elaborate system to learn that we should give a model the means to make a game, and then ask it to make a good game. The trick now is figuring out how to do that for years rather than for thirty minutes.
 
-## Draft references
-
-The original Little Bight source, prompt, screenshots and methodology are retained privately.
-
-[Previous devlog](../01-runner-falling-over/README.md): Runner falling over.
-
-The Sprinter source and historical core rules are retained in the project archive.
+*The original Little Bight source, prompt, screenshots, methodology, and Sprinter source are retained in the project archive.*
 
 [image1]: figures/generator-history-crop.png
 [image2]: figures/full-image2.jpg

@@ -78,7 +78,7 @@ samples or audio asset licenses.
 
 The otter and seal residents (`models/tango/cast/otter.glb` and `seal.glb`)
 are original project geometry built from primitives by
-`assets/blender-coast.py` with the shared cast exporter.
+`assets/blender-cast.py`, like the rest of the generated cast.
 
 The organic dragon meshes `models/tango/cast/dragon.glb` and
 `models/tango/cast/dragon-swept.glb` are original project geometry

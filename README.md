@@ -21,7 +21,7 @@ A rolling list of lessons from the experiment, in roughly descending order of im
 
 ## Devlog
 
-The story of someone trying to eliminate software development, only to independently invent every software development problem in chronological order. The furries are a bonus.
+The story of a dumbass and their AI assistant trying to eliminate software development, only to independently invent every software development problem in chronological order.
 
 - [0 — Why Isle of Tango exists](devlog/00-why-isle-of-tango-exists/README.md)
 - [1 — Runner falling over](devlog/01-runner-falling-over/README.md)

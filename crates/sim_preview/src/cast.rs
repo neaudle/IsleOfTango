@@ -1,7 +1,7 @@
 //! The modelled resident set: one GLB per design under
-//! `assets/models/tango/cast/`. The humans, wolf, fox and lynx are built by
-//! `assets/blender-cast.py`, which also prints their `cast_data.rs` blocks.
-//! Humans, canines and cats have one seamless body skin (`skin::whole`); their arm
+//! `assets/models/tango/cast/`. The humans, wolves, foxes, cats, otter and
+//! seal are built by `assets/blender-cast.py`, which also prints their
+//! `cast_data.rs` blocks. They have one seamless body skin (`skin::whole`); their arm
 //! and leg parts carry no mesh and only place the joints. Otherwise a design is a handful of rigid parts, each
 //! with its origin at its joint, so it hangs on the same entities the block
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
@@ -22,15 +22,6 @@ use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
-
-// Skull radii in blender-coast.py, shared by the eyelid and mouth fits.
-fn coast_radius(key: &str) -> Option<f32> {
-    match key {
-        "otter" => Some(0.228),
-        "seal" => Some(0.260),
-        _ => None,
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Role {
@@ -98,8 +89,8 @@ impl Design {
             "wolf-c" => -0.153,
             "fox-b" => -0.127,
             "lynx-b" => -0.147,
-            "otter" => -0.133,
-            "seal" => -0.182,
+            "otter" => -0.148,
+            "seal" => -0.236,
             _ => self.shoulder()[2] - 0.2,
         }
     }
@@ -180,6 +171,12 @@ pub(crate) fn fur(key: &str, line: usize) -> Option<(u32, u32)> {
         _ => return None,
     };
     Some((tones[(line / 3) % tones.len()], pale))
+}
+
+/// The otter and the seal: short whiskered muzzles, and straight legs
+/// like a human's under their seamless skin.
+pub(crate) fn is_coastal(key: &str) -> bool {
+    matches!(key, "otter" | "seal")
 }
 
 /// True for the human designs, whose `Pale` slot is their hair.
@@ -281,7 +278,7 @@ fn garment(key: &str) -> Option<(u32, &'static [u32])> {
     Some(match key {
         "wolf" => (0xb0453a, SCARVES),
         "fox-b" | "human-b" => (0xe6dcc6, SCARVES),
-        "lynx" => (0x4a4038, VESTS),
+        "lynx" | "otter" => (0x4a4038, VESTS),
         "lynx-c" => (0x923f31, SCARVES),
         "human" => (0x3a3d45, VESTS),
         "wolf-b" | "fox-c" | "human-d" | "seal" => (0xefe6d2, STRIPES),

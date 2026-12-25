@@ -20,7 +20,7 @@ pub(crate) struct Muzzle {
 }
 
 fn supported(key: &str) -> bool {
-    is_human(key) || super::coast_radius(key).is_some()
+    is_human(key) || super::is_coastal(key)
         || matches!(key.split('-').next(), Some("wolf" | "fox" | "lynx"))
 }
 
@@ -107,25 +107,6 @@ fn human(line: &Mesh, faces: &[[Vec3; 3]], open: f32, look: Expression) -> Optio
     })
 }
 
-// The whisker pads overlap the chin. Project inward from in front
-// to trace the outer surface of all three, even across their seams.
-// Offsets are in skull radii, as in blender-coast.py.
-fn whiskers(faces: &[[Vec3; 3]], radius: f32, open: f32, look: Expression) -> Option<Mesh> {
-    let lift = match look {
-        Expression::Worried => -0.075,
-        Expression::Rest => 0.015,
-        Expression::Happy => 0.095,
-    };
-    surface(faces, -0.002, |t, v| {
-        let arch = 1. - t * t;
-        let dip = 0.057 * (std::f32::consts::PI * t).sin().abs();
-        let gap = 0.018 + 0.031 * arch + open * 0.155 * arch * arch;
-        let y = 0.31 - dip + lift * t * t - gap * v;
-        let from = Vec3::new(radius * 0.375 * t, radius * y, 0.4);
-        Some(Ray3d::new(from, Dir3::NEG_Z))
-    })
-}
-
 fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expression) -> Option<Mesh> {
     surface(faces, 0.002, |t, v| {
         // Two soft lobes under the cat's nose, longer smile lines on dogs.
@@ -189,17 +170,14 @@ fn fit(muzzle: &Muzzle, meshes: &mut Assets<Mesh>, look: Expression, step: usize
         let mesh = human(detail, &faces, open, look)?;
         return Some(meshes.add(mesh));
     }
-    if let Some(radius) = super::coast_radius(muzzle.key) {
-        let pads: Vec<_> = detail.triangles().ok()?.map(|f| f.vertices).collect();
-        return Some(meshes.add(whiskers(&pads, radius, open, look)?));
-    }
     faces.extend(detail.triangles().ok()?.map(|f| f.vertices));
     // Head-local coordinates. The nose pad is ink, so the furthest fur
     // vertex is the tip of the muzzle on both long and short faces.
     let tip = faces.iter().flatten().map(|v| v.z).fold(0., f32::max);
     let origin = Vec3::new(0., 0.106, tip - 0.053);
     faces.retain(|f| f.iter().any(|p| p.z > origin.z - 0.05 && p.y < 0.16));
-    let cat = muzzle.key.starts_with("lynx");
+    // The otter and the seal have a cat's short muzzle and two pads.
+    let cat = muzzle.key.starts_with("lynx") || super::is_coastal(muzzle.key);
     lips(&faces, origin, cat, open, look).map(|m| meshes.add(m))
 }
 
