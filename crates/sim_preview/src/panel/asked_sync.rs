@@ -69,24 +69,33 @@ pub(crate) fn known(home: &Path) -> bool {
     home.join(CHECKOUT).join(".git").exists()
 }
 
-/// The Git address of a checkout of the list standing beside the game, as it
-/// does on a developer's computer: a sign that the list can be reached.
-pub(crate) fn nearby() -> Option<String> {
+/// A nearby checkout is a reason to refresh, never a source of addresses.
+/// Its origin could contain a password or point to an unrelated server.
+pub(crate) fn nearby() -> bool {
     let starts = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    starts.iter().flatten().flat_map(|p| p.ancestors()).find_map(|folder| {
-        NEARBY.iter().map(|name| folder.join(name)).filter(|c| c.join(FILE).is_file()).find_map(|c| {
-            git(&c, &["remote", "get-url", "origin"]).ok().map(|u| u.trim().to_owned()).filter(|u| !u.is_empty())
-        })
+    starts.iter().flatten().flat_map(|p| p.ancestors()).any(|folder| {
+        NEARBY.iter().any(|name| folder.join(name).join(FILE).is_file())
     })
 }
 
-/// The addresses to try, most particular first.
-pub(crate) fn sources(nearby: Option<String>) -> Vec<String> {
-    let mut all: Vec<String> = std::env::var(REPO_ENV).ok().filter(|v| !v.is_empty()).into_iter().collect();
-    all.extend(nearby);
-    all.extend(USUAL.iter().map(|s| (*s).to_owned()));
-    all.dedup();
-    all
+fn plain_address(source: &str) -> bool {
+    if source.contains(['?', '#']) || source.chars().any(char::is_control) {
+        return false;
+    }
+    if source.starts_with("file:///") || Path::new(source).is_absolute() {
+        return true;
+    }
+    let address = source.strip_prefix("https://")
+        .or_else(|| source.strip_prefix("ssh://git@"))
+        .or_else(|| source.strip_prefix("git@"));
+    address.is_some_and(|s| !s.is_empty() && !s.contains(['@', '%', ' ', '\\']))
+}
+
+pub(crate) fn sources() -> Vec<String> {
+    match std::env::var(REPO_ENV).ok().filter(|v| !v.is_empty()) {
+        Some(v) => vec![v],
+        None => USUAL.iter().map(|s| (*s).to_owned()).collect(),
+    }
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -103,20 +112,29 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
-    let said = String::from_utf8_lossy(&out.stderr);
-    let line = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("Git failed").trim();
-    Err(line.trim_start_matches("fatal: ").trim_start_matches("error: ").to_owned())
+    // Git diagnostics may repeat credentials, paths or remote output.
+    Err("Git could not sync the questions. Check your connection and repository access".to_owned())
+}
+
+fn make_home(home: &Path) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.recursive(true).create(home)
 }
 
 fn fetch_first(home: &Path, sources: &[String]) -> Result<(), String> {
-    std::fs::create_dir_all(home).map_err(|_| "Cannot make a folder for the questions".to_owned())?;
+    make_home(home).map_err(|_| "Cannot make a folder for the questions".to_owned())?;
     let mut why = "No address for the questions".to_owned();
     for source in sources {
         // Top-level files only: the list is a few pages of a large repository.
         for thin in [&["--filter=blob:none", "--sparse"][..], &[]] {
             let mut args = vec!["clone", "--quiet", "--depth", "1"];
             args.extend(thin);
-            args.extend([source.as_str(), CHECKOUT]);
+            args.extend(["--", source.as_str(), CHECKOUT]);
             match git(home, &args) {
                 Ok(_) if home.join(CHECKOUT).join(FILE).is_file() => return Ok(()),
                 Ok(_) => why = "The questions are not at that address".to_owned(),
@@ -156,7 +174,7 @@ fn edit(home: &Path, change: impl FnOnce(&mut Answers)) -> io::Result<()> {
     if answers.is_empty() {
         return std::fs::remove_file(path);
     }
-    std::fs::create_dir_all(home)?;
+    make_home(home)?;
     let temp = path.with_extension("saving");
     {
         let mut file = std::fs::File::create(&temp)?;
@@ -183,10 +201,33 @@ fn sync(home: &Path, sources: &[String], mut fill: impl FnMut(&str, &str, &str) 
     let Ok(snapshot) = waiting(home) else {
         return Synced { trouble: Some("Cannot read saved answers".to_owned()), ..Synced::default() };
     };
+    let invalid_address = || Synced {
+        kept: snapshot.len(),
+        trouble: Some("Check the feedback repository address and use Git authentication".to_owned()),
+        ..Synced::default()
+    };
+    if !sources.iter().all(|s| plain_address(s)) {
+        return invalid_address();
+    }
     if !known(home)
         && let Err(why) = fetch_first(home, sources)
     {
         return Synced { kept: snapshot.len(), trouble: Some(why), ..Synced::default() };
+    }
+    // A separate push URL can send answers somewhere other than the source.
+    // Include earlier checkouts made from a GitHub URL without the .git suffix.
+    for args in [
+        &["remote", "get-url", "--all", "origin"][..],
+        &["remote", "get-url", "--all", "--push", "origin"],
+    ] {
+        let expected = git(&list, args).is_ok_and(|urls| {
+            let url = urls.trim_end();
+            sources.iter().any(|s| s == url || (USUAL.contains(&s.as_str())
+                && s.strip_suffix(".git") == Some(url)))
+        });
+        if !expected {
+            return invalid_address();
+        }
     }
     let mut answers = snapshot.clone();
     let mut trouble = None;
@@ -325,6 +366,28 @@ pub(crate) mod tests {
         run(&dev, &["commit", "--quiet", "-m", "list"]);
         run(&dev, &["push", "--quiet", "origin", "HEAD:main"]);
         (root, address, dev)
+    }
+
+    #[test]
+    fn reject_embedded_credentials_and_changed_push_targets() {
+        assert!(USUAL.into_iter().all(plain_address));
+        for source in ["https://user:example@host/list", "https://host/list?key=example",
+                       "ssh://git:example@host/list", "--upload-pack=example"] {
+            assert!(!plain_address(source));
+        }
+        let (root, address, _) = server("target");
+        let home = root.join("player");
+        let sources = vec![address];
+        assert!(sync(&home, &sources, fill).trouble.is_none());
+        let list = home.join(CHECKOUT);
+        run(&list, &["remote", "set-url", "--push", "origin", "file:///other.git"]);
+        note(&home, "Rail?", "Draft").unwrap();
+        let report = sync(&home, &sources, fill);
+        assert!(report.file.is_none() && report.trouble.is_some());
+        assert_eq!((report.sent, report.kept), (0, 1));
+        assert_eq!(waiting(&home).unwrap().len(), 1);
+        assert!(!git(&list, &["example-invalid-command"]).unwrap_err().contains("example"));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

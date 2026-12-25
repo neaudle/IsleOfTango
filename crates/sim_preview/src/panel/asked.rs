@@ -335,16 +335,15 @@ impl Asked {
         if let Some(path) = named {
             match std::fs::read_to_string(&path) {
                 Ok(file) => return Self::new(path, &file),
-                Err(why) => eprintln!("Feedback requests: cannot read {}: {why}", path.display()),
+                Err(_) => eprintln!("Cannot read the specified feedback file."),
             }
         }
         let mut asked = Self::new(PathBuf::new(), "");
         asked.path = None;
         asked.open = false;
         asked.home = asked_sync::home();
-        let nearby = asked_sync::nearby();
-        let at_home = nearby.is_some() || std::env::var_os(asked_sync::REPO_ENV).is_some();
-        asked.sources = asked_sync::sources(nearby);
+        let at_home = asked_sync::nearby() || std::env::var_os(asked_sync::REPO_ENV).is_some();
+        asked.sources = asked_sync::sources();
         if at_home || asked.home.as_deref().is_some_and(asked_sync::known) {
             asked.connect();
         }
@@ -438,6 +437,7 @@ impl Asked {
     }
 
     fn start(&mut self, steps: &[Step]) {
+        self.open = false;
         self.trip = Trip { steps: steps.iter().cloned().collect(), ..Trip::default() };
         self.message.clear();
     }
@@ -460,6 +460,7 @@ impl Asked {
             } else if seen {
                 // The player paused or chose a speed: the island is theirs again.
                 self.trip = Trip::default();
+                self.open = true;
                 self.message = "Stopped on the way.".to_owned();
                 return;
             } else {
@@ -484,6 +485,7 @@ impl Asked {
                     }
                     None => {
                         self.trip = Trip::default();
+                        self.open = true;
                         self.message = format!("Nobody, nowhere and nothing called {name} on this island.");
                         return;
                     }
@@ -510,6 +512,7 @@ impl Asked {
                         }
                         None => {
                             self.trip = Trip::default();
+                            self.open = true;
                             self.message = format!("Nobody was {word} in two days. Try again later.");
                             return;
                         }
@@ -699,28 +702,29 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
             if !row.answer.is_empty() {
                 ui.label(RichText::new(format!("Your answer: {}", row.answer)).color(theme::GLASS));
             }
-            ui.horizontal_wrapped(|ui| {
-                for verdict in Verdict::ALL {
-                    if ui.add(egui::Button::new(verdict.words()).selected(asked.verdict == Some(verdict))).clicked() {
-                        asked.verdict = (asked.verdict != Some(verdict)).then_some(verdict);
-                    }
-                }
-            });
             ui.add(
                 egui::TextEdit::multiline(&mut asked.note)
-                    .hint_text("What did you see? (optional with a verdict)")
+                    .hint_text("Optional note · choosing a verdict saves it too")
                     .desired_rows(2)
                     .desired_width(f32::INFINITY),
             );
             ui.horizontal_wrapped(|ui| {
-                let ready = asked.verdict.is_some() || !asked.note.trim().is_empty();
-                let label = if asked.rows[asked.at].answer.is_empty() { "Save answer" } else { "Replace answer" };
-                if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
+                if !asked.note.trim().is_empty() && ui.button("Save note only").clicked() {
+                    asked.verdict = None;
                     save = true;
                 }
                 for said in [&asked.message, &asked.status] {
                     if !said.is_empty() {
                         ui.label(RichText::new(said).color(theme::FADED));
+                    }
+                }
+            });
+            ui.label(if row.answer.is_empty() { "Choose to save" } else { "Choose to replace your answer" });
+            ui.horizontal_wrapped(|ui| {
+                for verdict in Verdict::ALL {
+                    if ui.button(verdict.words()).clicked() {
+                        asked.verdict = Some(verdict);
+                        save = true;
                     }
                 }
             });
@@ -896,6 +900,37 @@ mod tests {
     }
 
     #[test]
+    fn clicking_a_verdict_saves_the_note_and_advances() {
+        use egui::{Event, PointerButton, Shape};
+        let path = std::env::temp_dir().join(format!("verdict-{}.md", std::process::id()));
+        std::fs::write(&path, asked_sync::tests::LIST).unwrap();
+        let mut asked = Asked::new(path.clone(), asked_sync::tests::LIST);
+        asked.note = "Clear now".to_owned();
+        let ctx = egui::Context::default();
+        let feed = Feed::at(1, 600);
+        let mut v = View::default();
+        let mut watch = observer::Watch::new(false);
+        let mut draw = |events| ctx.run(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 600.))),
+            events, ..Default::default()
+        }, |ctx| show(ctx, &mut asked, &mut v, &feed, &mut watch));
+        draw(vec![]);
+        draw(vec![]);
+        let pos = draw(vec![]).shapes.into_iter().find_map(|s| match s.shape {
+            Shape::Text(t) if t.galley.text() == "Resolved" => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        }).unwrap();
+        for pressed in [true, false] {
+            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+            }]);
+        }
+        assert_eq!((asked.at, asked.waiting()), (1, 1));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("| Rail? | Resolved. Clear now (in game"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn a_journey_runs_ahead_then_finds_its_subject() {
         let feed = Feed::at(1, 600);
         let mut v = View::default();
@@ -904,6 +939,7 @@ mod tests {
         let ctx = egui::Context::default();
         asked.start(&[Step::Clock(11 * 60), Step::Open(Screen::News)]);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
+        assert!(!asked.open);
         // The run was asked for and the rest waits for it.
         assert_eq!(asked.trip.wait, Some((660, false)));
         assert!(!watch.news);
@@ -920,6 +956,6 @@ mod tests {
         assert_eq!((v.selected, v.follow), (3, true));
         asked.start(&[Step::Find("Nobody Atall Zzz".into()), Step::Open(Screen::Chronicle)]);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
-        assert!(asked.message.contains("Nobody Atall Zzz") && !watch.chronicle.open);
+        assert!(asked.open && asked.message.contains("Nobody Atall Zzz") && !watch.chronicle.open);
     }
 }

@@ -1896,6 +1896,65 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
         });
 }
 
+/// Keep the words above both actors, with the tip over the speaker. If the
+/// camera crops the speaker, keep the line in frame without a misleading tip.
+fn story_caption(
+    ctx: &egui::Context,
+    name: &str,
+    text: &str,
+    head: Option<Pos2>,
+    partner: Option<Pos2>,
+) {
+    let bounds = ctx.available_rect().shrink(10.);
+    let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(bounds);
+    let width = (bounds.width() - 24.).clamp(1., 410.);
+    let title = painter.layout(name.to_owned(), FontId::proportional(15.), GOLD, width);
+    let words = painter.layout(text.to_owned(), FontId::proportional(19.), theme::BRIGHT, width);
+    let size = egui::vec2(title.size().x.max(words.size().x) + 24.,
+        title.size().y + words.size().y + 18.);
+    let anchor = head.filter(|p| bounds.contains(*p)).and_then(|p| {
+        let y = partner.filter(|q| bounds.contains(*q)).map_or(p.y, |q| p.y.min(q.y));
+        (y - 14. - size.y >= bounds.top()).then_some(pos2(p.x, y - 14.))
+    });
+    let base = anchor.unwrap_or_else(|| bounds.center_bottom());
+    let x = (base.x - size.x / 2.).max(bounds.left()).min(bounds.right() - size.x);
+    let rect = egui::Rect::from_min_size(pos2(x, base.y - size.y), size);
+    painter.rect_filled(rect, 9., theme::NIGHT);
+    if let Some(tip) = anchor {
+        let x = tip.x.clamp(rect.left() + 10., rect.right() - 10.);
+        painter.add(egui::Shape::convex_polygon(
+            vec![pos2(x - 7., tip.y), pos2(x + 7., tip.y), tip + egui::vec2(0., 10.)],
+            theme::NIGHT, egui::Stroke::NONE,
+        ));
+    }
+    let at = rect.min + egui::vec2(12., 8.);
+    painter.galley(at + egui::vec2(0., title.size().y + 2.), words, theme::BRIGHT);
+    painter.galley(at, title, GOLD);
+}
+
+#[test]
+fn story_caption_stays_inside_the_shot() {
+    let ctx = egui::Context::default();
+    let screen = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(480., 360.));
+    for head in [None, Some(pos2(20., 10.)), Some(pos2(465., 235.))] {
+        let input = egui::RawInput { screen_rect: Some(screen), ..default() };
+        let output = ctx.run(input, |ctx| {
+            story_caption(ctx, "Ari", "Can you wait until the next boat gets in?",
+                head, Some(pos2(190., 180.)));
+        });
+        let words = output.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text().starts_with("Can") => Some(t.visual_bounding_rect()),
+            _ => None,
+        }).unwrap();
+        assert!(screen.contains_rect(words));
+        if head.is_some_and(|p| p.y > 180.) {
+            assert!(words.bottom() < 180.);
+        } else {
+            assert!(words.top() > screen.center().y);
+        }
+    }
+}
+
 fn watch_strip(
     ctx: &egui::Context,
     subject: &str,
@@ -1903,6 +1962,7 @@ fn watch_strip(
     watch: &mut observer::Watch,
     v: &mut View,
     feed: &Feed,
+    head: impl Fn(usize) -> Option<Pos2>,
 ) {
     egui::TopBottomPanel::bottom("watch subject and headline")
         .frame(
@@ -1916,14 +1976,7 @@ fn watch_strip(
                 ui.add(egui::Label::new(RichText::new(subject).strong()).truncate())
                     .on_hover_text(subject);
             });
-            if let Some((event, at)) = watch.subtitle() {
-                let line = &event.said[at];
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&feed.data.people[line.who].name).color(GOLD).strong());
-                    ui.label(RichText::new(&line.text).size(19.));
-                });
-                mark_line(ctx, event.id, at, line, feed.view.poses[line.who].partner);
-            } else if !headline.is_empty() {
+            if watch.subtitle().is_none() && !headline.is_empty() {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("NOW").color(GOLD).strong());
                     ui.label(RichText::new(headline).size(16.));
@@ -1990,6 +2043,13 @@ fn watch_strip(
             });
             watch.story_controls(ui, v, feed);
         });
+    if let Some((event, at)) = watch.subtitle() {
+        let line = &event.said[at];
+        let partner = feed.view.poses[line.who].partner;
+        story_caption(ctx, &feed.data.people[line.who].name, &line.text,
+            head(line.who), partner.and_then(head));
+        mark_line(ctx, event.id, at, line, partner);
+    }
 }
 
 #[test]
@@ -2016,7 +2076,7 @@ fn story_opening_strip() {
         };
         ctx.run(input, |ctx| {
             let (headline, subject) = watch.compact_story(&feed, &v);
-            watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed);
+            watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed, |_| Some(pos2(270., 240.)));
         }).shapes.into_iter().filter_map(|s| match s.shape {
             Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
             _ => None,
@@ -2024,7 +2084,7 @@ fn story_opening_strip() {
     };
     draw(vec![]);
     let strip = draw(vec![]);
-    assert!(strip.contains_key(&line));
+    assert!(strip[&line].y < 240.);
     assert!(!strip.contains_key("Next story"));
     for (open, close) in [("Explore", "Hide controls"), ("Hide controls", "Explore")] {
         let pos = draw(vec![])[open];
@@ -2108,6 +2168,16 @@ pub fn panel(
             &mut watch,
             v,
             &feed,
+            |who| {
+                let (_, transform, _) = figures.iter().find(|(f, _, shown)| {
+                    f.0 == who && **shown != Visibility::Hidden
+                })?;
+                let person = &feed.data.people[who];
+                let kind = crate::figure::resident_kind(&feed.data, person);
+                let height = crate::cast::design_for(person, kind)
+                    .map_or(1.9, |(design, scale)| design.top * scale);
+                project(transform.translation() + Vec3::Y * height)
+            },
         );
     }
     let heard_at = ctx.input(|input| input.time);
