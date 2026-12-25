@@ -2,7 +2,7 @@
 
 For Tango’s immutable end goals, see [NORTHSTAR.md](NORTHSTAR.md) (**major story and ending spoilers**). This guide describes what is actually implemented.
 
-This is the living guide to implemented player-facing gameplay. When adding or changing a feature, update the relevant section here in plain English. Keep README.md focused on the project overview, building, running and testing the game; do not append individual gameplay items to README. Document only what actually exists in this build, not proposed features, historical experiments or development plans.
+This is the living guide to implemented player-facing gameplay. When adding or changing a feature, update the relevant section here in plain English. Keep README.md focused on the project overview and devlog; build, run and test instructions belong in HOWTORUN.md; do not append individual gameplay items to README. Document only what actually exists in this build, not proposed features, historical experiments or development plans.
 
 ### Getting around
 
