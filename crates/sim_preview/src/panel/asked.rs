@@ -407,6 +407,10 @@ impl Asked {
     /// Takes in what the last exchange with the developers' list brought.
     fn hear(&mut self) {
         while let Some(synced) = self.link.as_mut().and_then(asked_sync::Link::poll) {
+            // An earlier fetch may predate the answer just saved on this card.
+            if self.fetching() {
+                continue;
+            }
             let had = synced.file.is_some();
             if let Some(file) = &synced.file {
                 self.read(file);
@@ -575,10 +579,7 @@ impl Asked {
                         .map_err(|_| "Could not write the answer to the file.")
                 }),
             None => match &mut self.link {
-                Some(link) => {
-                    link.answer(&row.cell, &answer);
-                    Ok(())
-                }
+                Some(link) => link.answer(&row.cell, &answer),
                 None => Err("The questions have not been fetched yet."),
             },
         };
@@ -588,13 +589,11 @@ impl Asked {
                 let next = (1..self.rows.len())
                     .map(|k| (self.at + k) % self.rows.len())
                     .find(|&k| self.rows[k].answer.is_empty());
+                if self.path.is_none() {
+                    self.status = "Sending your answer...".to_owned();
+                }
                 match next {
-                    Some(next) => {
-                        self.turn(next);
-                        if self.path.is_none() {
-                            self.status = "Sending your answer...".to_owned();
-                        }
-                    }
+                    Some(next) => self.turn(next),
                     None => {
                         self.verdict = None;
                         self.note.clear();
@@ -864,7 +863,16 @@ mod tests {
         settle(&mut asked);
         assert_eq!((asked.rows.len(), asked.waiting(), asked.status.as_str()), (2, 2, ""));
 
+        // A failed local write must leave the draft and the question in place.
+        let temp = root.join("player/answers-not-sent.saving");
+        std::fs::create_dir(&temp).unwrap();
         asked.verdict = Some(Verdict::Yours);
+        asked.note = "Draft".to_owned();
+        asked.save(&feed);
+        assert_eq!((asked.at, asked.waiting(), asked.note.as_str()), (0, 2, "Draft"));
+        assert!(asked.message.contains("Could not save") && !asked.fetching());
+        std::fs::remove_dir(temp).unwrap();
+        asked.note.clear();
         asked.save(&feed);
         // The card moves on at once; the sending happens behind it.
         assert_eq!((asked.at, asked.waiting()), (1, 1));

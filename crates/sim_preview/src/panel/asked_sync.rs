@@ -13,6 +13,7 @@
 //! from the list as it is on the server and puts the waiting answers into
 //! their rows again, so there is never a merge to resolve.
 use std::{
+    io::{self, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Mutex, mpsc},
@@ -127,43 +128,67 @@ fn fetch_first(home: &Path, sources: &[String]) -> Result<(), String> {
     Err(why)
 }
 
-fn waiting(home: &Path) -> Vec<(String, String)> {
-    let text = std::fs::read_to_string(home.join(WAITING)).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
-    lines.chunks_exact(2).map(|pair| (pair[0].to_owned(), pair[1].to_owned())).collect()
+type Answers = Vec<(String, String)>;
+
+// The card and the Git worker share the journal. Hold the lock only for
+// local edits, never across a fetch or push. Readers see an atomic rename.
+static JOURNAL: Mutex<()> = Mutex::new(());
+
+fn waiting(home: &Path) -> io::Result<Answers> {
+    let text = match std::fs::read_to_string(home.join(WAITING)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        other => other?,
+    };
+    let mut lines = text.lines();
+    let mut answers = Vec::new();
+    while let Some(cell) = lines.next() {
+        let answer = lines.next().ok_or(io::ErrorKind::InvalidData)?;
+        answers.push((cell.to_owned(), answer.to_owned()));
+    }
+    Ok(answers)
 }
 
-fn keep(home: &Path, answers: &[(String, String)]) {
+fn edit(home: &Path, change: impl FnOnce(&mut Answers)) -> io::Result<()> {
+    let _guard = JOURNAL.lock().unwrap();
+    let mut answers = waiting(home)?;
+    change(&mut answers);
     let path = home.join(WAITING);
     if answers.is_empty() {
-        let _ = std::fs::remove_file(path);
-        return;
+        return std::fs::remove_file(path);
     }
-    let text: String = answers.iter().map(|(cell, answer)| format!("{cell}\n{answer}\n")).collect();
-    let _ = std::fs::create_dir_all(home);
-    let _ = std::fs::write(path, text);
+    std::fs::create_dir_all(home)?;
+    let temp = path.with_extension("saving");
+    {
+        let mut file = std::fs::File::create(&temp)?;
+        for (cell, answer) in answers {
+            writeln!(file, "{cell}\n{answer}")?;
+        }
+        file.sync_all()?;
+    }
+    std::fs::rename(temp, path)
 }
 
-/// Notes an answer as waiting to be sent; a newer answer to the same
-/// question replaces the older one.
-pub(crate) fn note(home: &Path, cell: &str, answer: &str) {
-    let flat = |s: &str| s.replace(['\r', '\n'], " ");
-    let mut all = waiting(home);
-    all.retain(|(c, _)| *c != flat(cell));
-    all.push((flat(cell), flat(answer)));
-    keep(home, &all);
+fn note(home: &Path, cell: &str, answer: &str) -> io::Result<()> {
+    let cell = cell.replace(['\r', '\n'], " ");
+    edit(home, |all| {
+        all.retain(|(c, _)| *c != cell);
+        all.push((cell, answer.replace(['\r', '\n'], " ")));
+    })
 }
 
 /// One round: fetch the list, put the waiting answers in, send them.
-pub(crate) fn sync(home: &Path, sources: &[String], fill: Fill) -> Synced {
+fn sync(home: &Path, sources: &[String], mut fill: impl FnMut(&str, &str, &str) -> Option<String>) -> Synced {
     let list = home.join(CHECKOUT);
     let path = list.join(FILE);
+    let Ok(snapshot) = waiting(home) else {
+        return Synced { trouble: Some("Cannot read saved answers".to_owned()), ..Synced::default() };
+    };
     if !known(home)
         && let Err(why) = fetch_first(home, sources)
     {
-        return Synced { kept: waiting(home).len(), trouble: Some(why), ..Synced::default() };
+        return Synced { kept: snapshot.len(), trouble: Some(why), ..Synced::default() };
     }
-    let mut answers = waiting(home);
+    let mut answers = snapshot.clone();
     let mut trouble = None;
     let mut sent = 0;
     for _ in 0..3 {
@@ -204,7 +229,11 @@ pub(crate) fn sync(home: &Path, sources: &[String], fill: Fill) -> Synced {
             Err(why) => trouble = Some(why),
         }
     }
-    keep(home, &answers);
+    // A later save may already have replaced an answer or added another.
+    // Acknowledge only the exact entries that this round dealt with.
+    if trouble.is_none() && !snapshot.is_empty() {
+        let _ = edit(home, |all| all.retain(|pair| !snapshot.contains(pair)));
+    }
     // Show what the player answered even while it waits to be sent.
     let mut file = std::fs::read_to_string(&path).ok();
     if let Some(text) = &mut file {
@@ -219,7 +248,8 @@ pub(crate) fn sync(home: &Path, sources: &[String], fill: Fill) -> Synced {
 
 /// The background worker: Git never holds up a frame.
 pub(crate) struct Link {
-    jobs: mpsc::Sender<Option<(String, String)>>,
+    home: PathBuf,
+    jobs: mpsc::Sender<()>,
     /// Behind a lock only so that the game's resources may hold a link.
     news: Mutex<mpsc::Receiver<Synced>>,
     /// Rounds asked for and not yet reported.
@@ -228,33 +258,31 @@ pub(crate) struct Link {
 
 impl Link {
     pub(crate) fn open(home: PathBuf, sources: Vec<String>, fill: Fill) -> Self {
-        let (jobs, work) = mpsc::channel::<Option<(String, String)>>();
+        let (jobs, work) = mpsc::channel();
+        let folder = home.clone();
         let (report, news) = mpsc::channel();
         std::thread::spawn(move || {
-            for job in work {
-                if let Some((cell, answer)) = job {
-                    note(&home, &cell, &answer);
-                }
-                if report.send(sync(&home, &sources, fill)).is_err() {
+            for () in work {
+                if report.send(sync(&folder, &sources, fill)).is_err() {
                     break;
                 }
             }
         });
-        Self { jobs, news: Mutex::new(news), busy: 0 }
+        Self { home, jobs, news: Mutex::new(news), busy: 0 }
     }
 
     /// Fetches the list again.
     pub(crate) fn refresh(&mut self) {
-        if self.jobs.send(None).is_ok() {
+        if self.jobs.send(()).is_ok() {
             self.busy += 1;
         }
     }
 
     /// Sends an answer, keeping it here until it has arrived.
-    pub(crate) fn answer(&mut self, cell: &str, answer: &str) {
-        if self.jobs.send(Some((cell.to_owned(), answer.to_owned()))).is_ok() {
-            self.busy += 1;
-        }
+    pub(crate) fn answer(&mut self, cell: &str, answer: &str) -> Result<(), &'static str> {
+        note(&self.home, cell, answer).map_err(|_| "Could not save your answer on this computer. Please try again.")?;
+        self.refresh();
+        Ok(())
     }
 
     pub(crate) fn poll(&mut self) -> Option<Synced> {
@@ -316,13 +344,13 @@ pub(crate) mod tests {
         std::fs::write(dev.join(FILE), &longer).unwrap();
         run(&dev, &["commit", "--quiet", "-am", "ask more"]);
         run(&dev, &["push", "--quiet", "origin", "HEAD:main"]);
-        note(&home, "Night?", "Still wrong");
-        note(&home, "Night?", "Resolved. Lovely");
+        note(&home, "Night?", "Still wrong").unwrap();
+        note(&home, "Night?", "Resolved. Lovely").unwrap();
         let second = sync(&home, &sources, fill);
         assert_eq!((second.sent, second.kept), (1, 0), "{:?}", second.trouble);
         let file = second.file.unwrap();
         assert!(file.contains("| 3 | d | Map? | |") && file.contains("| Night? | Resolved. Lovely |"));
-        assert!(waiting(&home).is_empty());
+        assert!(waiting(&home).unwrap().is_empty());
         run(&dev, &["pull", "--quiet", "--rebase"]);
         assert_eq!(std::fs::read_to_string(dev.join(FILE)).unwrap(), file);
 
@@ -336,6 +364,35 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn closing_during_a_push_keeps_new_and_replaced_answers_for_next_launch() {
+        let (root, address, dev) = server("overlap");
+        let home = root.join("player");
+        let sources = vec![address];
+        note(&home, "Rail?", "First").unwrap();
+
+        // Leave the new jobs unprocessed, as if the game quit during the first push.
+        let (jobs, _work) = mpsc::channel();
+        let (_, news) = mpsc::channel();
+        let mut card = Link { home: home.clone(), jobs, news: Mutex::new(news), busy: 0 };
+        let first = sync(&home, &sources, |file, cell, answer| {
+            card.answer("Rail?", "Revised").unwrap();
+            card.answer("Night?", "Second").unwrap();
+            fill(file, cell, answer)
+        });
+        drop(card);
+        assert_eq!(first.sent, 1);
+        assert!(first.file.unwrap().contains("| Rail? | First |"));
+        assert_eq!(waiting(&home).unwrap().len(), 2);
+
+        let next = sync(&home, &sources, fill);
+        assert_eq!((next.sent, next.kept, next.trouble), (2, 0, None));
+        run(&dev, &["pull", "--quiet", "--rebase"]);
+        let file = std::fs::read_to_string(dev.join(FILE)).unwrap();
+        assert!(file.contains("| Rail? | Revised |") && file.contains("| Night? | Second |"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn an_answer_given_offline_waits_and_is_sent_later() {
         let (root, address, dev) = server("offline");
         let home = root.join("player");
@@ -344,7 +401,7 @@ pub(crate) mod tests {
 
         // The server goes away: the answer stays here and still shows.
         std::fs::rename(root.join("server.git"), root.join("away.git")).unwrap();
-        note(&home, "Rail?", "Partly resolved");
+        note(&home, "Rail?", "Partly resolved").unwrap();
         let offline = sync(&home, &sources, fill);
         assert!(offline.trouble.is_some());
         assert_eq!((offline.sent, offline.kept), (0, 1));
@@ -353,7 +410,7 @@ pub(crate) mod tests {
         // Back again, and a question the developers removed takes its
         // waiting answer with it.
         std::fs::rename(root.join("away.git"), root.join("server.git")).unwrap();
-        note(&home, "Gone?", "Resolved");
+        note(&home, "Gone?", "Resolved").unwrap();
         let online = sync(&home, &sources, fill);
         assert_eq!((online.sent, online.kept, online.trouble), (1, 0, None));
         run(&dev, &["pull", "--quiet", "--rebase"]);
