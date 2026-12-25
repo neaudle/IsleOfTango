@@ -16,6 +16,8 @@ Tango had accumulated a lot of individual systems that worked but weren't partic
 
 What we're trying to do is let the codebase shrink through cleanup, retaining what is good. Then we let it grow again by building on what works, and repeat. Tango is supposed to be a living project, not a steadily growing pile of features.
 
+My hypothesis is that eventually it will reach a kind of homeostasis, where it is mostly working on feedback. This is iterative software design through feedback rather than through defining specific mechanics.
+
 <sub>[teko]</sub>
 
 It was already paying off: later that evening, nudl reported that the game played much nicer and ran faster. The point of cleanup was to make the game better and easier to keep developing, not simply to reduce its line count.
