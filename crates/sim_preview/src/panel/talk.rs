@@ -122,15 +122,19 @@ pub(super) fn card(
     heads: &[(usize, Pos2)],
     placed: &mut Vec<egui::Rect>,
 ) -> Option<egui::Rect> {
-    let (&(_, first), said) = (heads.first()?, said.min(heard.said.len()));
+    let said = said.min(heard.said.len());
     if said == 0 {
         return None;
     }
+    let clip = painter.clip_rect().shrink(6.);
+    // With no head in the shot the card rests at the foot of the scene.
+    let foot = [(usize::MAX, clip.center_bottom() + egui::vec2(0., 14.))];
+    let heads = if heads.is_empty() { &foot[..] } else { heads };
+    let first = heads[0].1;
     let ink = C::from_rgb(30, 38, 42);
     let paper = C::from_rgb(247, 241, 226);
     let opener = heard.said[0].who;
     let mut job = egui::text::LayoutJob::default();
-    let clip = painter.clip_rect().shrink(6.);
     if !clip.expand(40.).contains(first) || clip.width() <= 20. {
         return None;
     }
@@ -194,7 +198,7 @@ pub(super) fn card(
             paper,
             egui::Stroke::NONE,
         ));
-    } else if rect.bottom() < tail.y - 4. {
+    } else if rect.bottom() < tail.y - 4. && clip.contains(tail) {
         let x = tail.x.clamp(rect.left() + 14., rect.right() - 14.);
         painter.add(egui::Shape::convex_polygon(
             vec![pos2(x - 6., rect.bottom() - 1.), pos2(x + 6., rect.bottom() - 1.), pos2(x, rect.bottom() + 8.)],
@@ -509,6 +513,76 @@ mod tests {
         }
         watch.direct(n as f64 * LINE_SECONDS, &feed, &mut v);
         assert!(watch.subtitle().is_none_or(|(e, _)| e.id != id));
+    }
+
+    /// Clicking a speaker or their room while a filmed talk plays opens the
+    /// inspector. The words must stay with the pair.
+    #[test]
+    fn a_click_into_a_filmed_talk_keeps_its_words() {
+        use crate::navigation::{Destination, Source, go};
+        for place in [false, true] {
+            let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 720);
+            feed.input.send(Cmd::Seek(Pursuit::Conversation)).unwrap();
+            let start = std::time::Instant::now();
+            while feed.view.found.is_none() {
+                assert!(start.elapsed().as_secs() < 30);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                feed.refresh();
+            }
+            let mut v = View { quiet_ui: true, cut: true, ..default() };
+            let mut watch = observer::Watch::default();
+            watch.auto = true;
+            watch.cinema = true;
+            watch.direct(0., &feed, &mut v);
+            join::found(&mut v, &feed, &mut watch);
+            let (event, _) = watch.subtitle().expect("filmed talk");
+            let (id, actor, room) = (event.id, event.actor, event.room);
+            watch.cinema = false;
+            let target = if place { finder::Target::Place(room) } else { finder::Target::Resident(actor) };
+            go(&mut v, &feed, &mut watch, Destination::Inspect(target), Source::Scene);
+            watch.direct(1., &feed, &mut v);
+            assert_eq!(watch.subtitle().map(|(e, _)| e.id), Some(id),
+                "place {place} auto {} quiet {} follow {} room {:?} keyboard {}",
+                watch.auto, v.quiet_ui, v.follow, v.room, v.keyboard);
+            // The second line arrives on time with the inspector open.
+            watch.direct(LINE_SECONDS + 0.1, &feed, &mut v);
+            assert_eq!(watch.subtitle().map(|(e, at)| (e.id, at)), Some((id, 1)));
+        }
+    }
+
+    /// In a close shot the heads can be far apart or cropped. The words stay.
+    #[test]
+    fn a_close_shot_keeps_the_words_of_the_pair() {
+        let (feed, i, j) = talking();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1280., 720.));
+        let mut clock = 0.;
+        let mut words = |view: &View, a: Option<Pos2>, b: Option<Pos2>| {
+            let mut positions = vec![None; feed.view.poses.len()];
+            positions[i] = a;
+            positions[j] = b;
+            clock += 0.1;
+            let input = egui::RawInput { screen_rect: Some(screen), time: Some(clock), ..Default::default() };
+            let output = ctx.run(input, |ctx| {
+                memory(ctx, |m| m.listen(&feed.view, clock));
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                spoken_cues(ctx, &painter, view, &feed, &positions, None, &mut Vec::new());
+            });
+            output.shapes.iter().filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.visual_bounding_rect()),
+                _ => None,
+            }).inspect(|rect| assert!(screen.contains_rect(*rect))).count()
+        };
+        // Following one speaker whose head the close shot crops.
+        let follow = View { follow: true, selected: i, ..Default::default() };
+        assert_eq!(words(&follow, Some(pos2(500., -90.)), Some(pos2(900., 300.))), 1);
+        assert_eq!(words(&follow, None, None), 1);
+        // Looking into their room names nobody, and still shows their card.
+        let room = View { inspect: true, room: Some(feed.view.poses[i].room), ..Default::default() };
+        assert_eq!(words(&room, Some(pos2(400., 300.)), Some(pos2(900., 300.))), 1);
+        // Just passing: the line is up though the two are far apart on screen.
+        assert!(words(&View::default(), Some(pos2(400., 300.)), Some(pos2(900., 300.))) >= 1);
     }
 
     #[test]

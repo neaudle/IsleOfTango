@@ -1025,27 +1025,62 @@ fn conversation_cues(
         .any(|t| t.serial == id && !t.said.is_empty())) {
         return None;
     }
-    let priority = if view.follow {
-        Some(view.selected)
-    } else if view.inspect {
-        match view.peek {
-            Some(finder::Target::Resident(i)) => Some(i),
-            None if view.room.is_none() && view.ferry.is_none() => Some(view.selected),
-            _ => None,
-        }
-    } else {
-        None
-    };
-    let fast = frame.speed > 100;
-    if fast && priority.is_none() {
+    if frame.speed > 100 && cue_subject(view, frame).is_none() {
         return None;
     }
     let mut positions = vec![None; frame.poses.len()];
     for (figure, transform, visibility) in figures {
         if *visibility != Visibility::Hidden {
-            positions[figure.0] = project(transform.translation() + Vec3::Y * 2.8);
+            // Just over the actual head, so a close shot keeps the words in frame.
+            let top = figure_top(&feed.data, figure.0) + 0.12;
+            positions[figure.0] = project(transform.translation() + Vec3::Y * top);
         }
     }
+    spoken_cues(ctx, painter, view, feed, &positions, click, placed)
+}
+
+/// How tall a resident's model stands.
+fn figure_top(d: &sim_core::Content, who: usize) -> f32 {
+    let person = &d.people[who];
+    let kind = crate::figure::resident_kind(d, person);
+    crate::cast::design_for(person, kind).map_or(1.9, |(design, scale)| design.top * scale)
+}
+
+/// The resident whose conversation the player is with: the one followed or
+/// inspected, or someone talking in the room being looked into.
+fn cue_subject(view: &View, frame: &bridge::Frame) -> Option<usize> {
+    let talking_in = |room: usize| {
+        (0..frame.poses.len()).find(|&i| {
+            frame.poses[i].room == room && social_partner(frame, i).is_some() && live_words(frame, i).is_some()
+        })
+    };
+    if view.follow {
+        Some(view.selected)
+    } else if view.inspect {
+        match view.peek {
+            Some(finder::Target::Resident(i)) => Some(i),
+            Some(finder::Target::Place(room)) => talking_in(room),
+            None if view.ferry.is_some() => None,
+            None => view.room.map_or(Some(view.selected), talking_in),
+        }
+    } else {
+        None
+    }
+}
+
+/// The words of every pair in view, given where each head is on screen.
+fn spoken_cues(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    view: &View,
+    feed: &Feed,
+    positions: &[Option<Pos2>],
+    click: Option<Pos2>,
+    placed: &mut Vec<egui::Rect>,
+) -> Option<(usize, Option<u64>)> {
+    let frame = &feed.view;
+    let priority = cue_subject(view, frame);
+    let fast = frame.speed > 100;
     let mut hit = None;
     // The pair the player is with: one card with every line from the first,
     // which stays a little after they part.
@@ -1062,8 +1097,11 @@ fn conversation_cues(
             .flatten()
             .filter_map(|p| positions.get(p).copied().flatten().map(|head| (p, head)))
             .collect();
-        let visible = positions.get(who).copied().flatten().is_some()
+        // A speaker cropped by a close shot still has the words: the card
+        // moves to the foot of the scene instead of going away.
+        let over = heads.first().is_some_and(|(id, _)| *id == who)
             && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some();
+        let visible = over || talk::card(painter, &feed.data, &heard, said, &[], placed).is_some();
         if visible && near && said > 0 {
             let line = &heard.said[said - 1];
             mark_line(ctx, heard.event, said - 1, line, frame.poses[line.who].partner);
@@ -1084,7 +1122,8 @@ fn conversation_cues(
         let (Some(a), Some(b)) = (positions[i], positions[j]) else {
             continue;
         };
-        if a.distance(b) > 110. {
+        // Close shots put partners far apart on screen. Trust the ground.
+        if a.distance(b) > 110. && crate::location(feed, i).distance(crate::location(feed, j)) > 6. {
             continue;
         }
         let (topic, source) = conversation_topic(frame, i, j);
@@ -2046,9 +2085,13 @@ fn watch_strip(
     if let Some((event, at)) = watch.subtitle() {
         let line = &event.said[at];
         let partner = feed.view.poses[line.who].partner;
-        story_caption(ctx, &feed.data.people[line.who].name, &line.text,
-            head(line.who), partner.and_then(head));
+        // Someone talking to an empty place: say whom the words are for.
+        let title = watch.missed_note(feed).filter(|(who, ..)| *who == line.who)
+            .map_or_else(|| feed.data.people[line.who].name.clone(), |(_, title, _)| title);
+        story_caption(ctx, &title, &line.text, head(line.who), partner.and_then(head));
         mark_line(ctx, event.id, at, line, partner);
+    } else if let Some((who, title, Some(text))) = watch.missed_note(feed) {
+        story_caption(ctx, &title, &text, head(who), None);
     }
 }
 
@@ -2137,11 +2180,7 @@ pub fn panel(
         let (_, transform, _) = figures.iter().find(|(f, _, shown)| {
             f.0 == who && **shown != Visibility::Hidden
         })?;
-        let person = &feed.data.people[who];
-        let kind = crate::figure::resident_kind(&feed.data, person);
-        let height = crate::cast::design_for(person, kind)
-            .map_or(1.9, |(design, scale)| design.top * scale);
-        project(transform.translation() + Vec3::Y * height)
+        project(transform.translation() + Vec3::Y * figure_top(&feed.data, who))
     };
     if v.rover.active {
         crate::rover::hud(ctx, &feed, &v.rover, project);

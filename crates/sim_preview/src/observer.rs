@@ -184,6 +184,12 @@ impl Watch {
         Some((&scene.event, scene.line))
     }
 
+    /// A missed meeting's caption: who is on screen, a title that says who
+    /// waited for whom, and in the second shot what the other was doing.
+    pub(crate) fn missed_note(&self, feed: &Feed) -> Option<(usize, String, Option<String>)> {
+        self.auto.then(|| self.director.missed_note(feed))?
+    }
+
     pub(crate) fn story_person(&self) -> Option<usize> {
         self.auto.then(|| self.director.target())??.resident()
     }
