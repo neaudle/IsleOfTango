@@ -480,11 +480,11 @@ def written(path):
     return [(m["name"], [mats[p["material"]].split(".")[0] for p in m["primitives"]]) for m in doc["meshes"]]
 
 
-def main():
+def main(designs=DESIGNS, builder=figure):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     report, x = {}, 0.0
-    for key, d in DESIGNS.items():
-        pieces, objects, facts = figure(key, d)
+    for key, d in designs.items():
+        pieces, objects, facts = builder(key, d)
         for ob in bpy.data.objects:
             ob.select_set(ob in objects.values())
         path = os.path.join(OUT, key + ".glb")
@@ -550,4 +550,5 @@ def main():
         bpy.ops.render.render(write_still=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

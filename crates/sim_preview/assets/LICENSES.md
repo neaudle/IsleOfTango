@@ -80,6 +80,10 @@ wave envelopes written for Isle of Tango. There are no third-party recordings,
 samples or audio asset licenses.
 
 
+The otter and seal residents (`models/tango/cast/otter.glb` and `seal.glb`)
+are original project geometry built from primitives by
+`assets/blender-coast.py` with the shared cast exporter.
+
 The organic dragon meshes `models/tango/cast/dragon.glb` and
 `models/tango/cast/dragon-swept.glb` are original project geometry
 exported by `scripts/blender-cast.py`.

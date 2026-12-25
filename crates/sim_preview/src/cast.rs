@@ -76,6 +76,8 @@ impl Design {
             "wolf-b" | "lynx-c" => -0.142,
             "wolf-c" => -0.129,
             "fox-b" | "lynx-b" => -0.13,
+            "otter" => -0.133,
+            "seal" => -0.182,
             _ => self.shoulder()[2] - 0.2,
         }
     }
