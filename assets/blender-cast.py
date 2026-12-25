@@ -110,7 +110,7 @@ def mirrored(me):
     return out
 
 
-def melt(meshes, voxel, tris):
+def melt(meshes, voxel, tris, smoothing=4):
     """One skin over several overlapping shapes."""
     bm = bmesh.new()
     for me in meshes:
@@ -124,7 +124,7 @@ def melt(meshes, voxel, tris):
     m.mode = "VOXEL"
     m.voxel_size = voxel
     s = ob.modifiers.new("s", "SMOOTH")
-    s.iterations = 4
+    s.iterations = smoothing
     s.factor = 0.5
     dg = bpy.context.evaluated_depsgraph_get()
     dense = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
@@ -246,20 +246,25 @@ def figure(key, d):
         hull(((0, ny - 0.1, 0.0), 0.062), (at(0, -0.5, -0.1), 0.075)),
     ]
     if human:
-        # No snout: soft cheeks running down to a small chin, round ears.
+        # A continuous profile from chin to temples. Shape the jaw below
+        # the eyes independently of the forehead and cap.
         jaw = d.get("jaw", 1.0)
+        profile = [
+            (-0.99, 0.45, 0.10*jaw, 0.12), (-0.94, 0.39, 0.34*jaw, 0.34),
+            (-0.81, 0.25, 0.57*jaw, 0.58), (-0.60, 0.10, 0.77*jaw, 0.79),
+            (-0.37, 0.03, 0.91 + (jaw-1)*0.43, 0.91), (-0.12, 0, 0.978, 0.96),
+            (0.12, -0.02, 1, 0.98), (0.40, -0.04, 0.94, 0.92),
+            (0.66, -0.06, 0.75, 0.74), (0.84, -0.08, 0.46, 0.46),
+            (0.92, -0.08, 0.12, 0.12),
+        ]
         lumps = [
-            hull((c, (r, 0.9 * r, 0.96 * r))),
-            hull((at(0, -0.31, 0.24), (0.86 * r * jaw, 0.52 * r, 0.69 * r)),
-                 (at(0, -0.73, 0.41), (0.43 * r * jaw, 0.26 * r, 0.37 * r))),
-            hull((at(0, -0.17, 0.89), 0.095 * r),
-                 (at(0, -0.36, 0.965), (0.105 * r, 0.08 * r, 0.105 * r))),
+            loft([(c[1]+y*r, 0, c[2]+z*r, rx*r, rz*r) for y,z,rx,rz in profile]),
+            hull((at(0, -0.14, 0.88), 0.095*r, 3),
+                 (at(0, -0.38, 0.96), (0.112*r, 0.085*r, 0.105*r), 3)),
             hull(((0, ny - 0.1, 0.0), 0.05), (at(0, -0.5, -0.1), 0.058)),
         ]
         for s in (-1, 1):
-            # Round the plane below the eye into the temple.
-            lumps.append(hull((at(s * 0.405, -0.34, 0.49), (0.405 * r, 0.37 * r, 0.345 * r))))
-            lumps.append(hull((at(s * 0.95, -0.12, -0.02), (0.14 * r, 0.24 * r, 0.17 * r))))
+            lumps.append(hull((at(s*0.965, -0.15, 0.02), (0.155*r, 0.235*r, 0.155*r), 3)))
     feline = key.startswith("lynx")
     fox = key.startswith("fox")
     canine = fox or key.startswith("wolf")
@@ -345,7 +350,7 @@ def figure(key, d):
             return "slot:pale"
         return None
 
-    skin = melt(lumps, 0.006, 2800) if human else melt(lumps, 0.011, 2500)
+    skin = melt(lumps, 0.006, 2800, smoothing=20) if human else melt(lumps, 0.011, 2500)
     if not human:
         # Cut a clean colour boundary through the decimated triangles.
         # Flatten the curved seam for the plane cut, then restore it.
@@ -398,7 +403,7 @@ def figure(key, d):
             h = w * d["eye_height"]
         if human:
             h = w * d["eye_height"]
-            e = to_b(onface(ex / r, ey / r)) - n * 0.008
+            e = to_b(onface(ex / r, ey / r)) - n * 0.005
         head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
         look = Vector((-s * 0.012, 0, -0.006)) * k
         turn = Vector((0, -1, 0)).rotation_difference(n)
@@ -468,7 +473,17 @@ def figure(key, d):
         # Hair lies over the crown, the sides and the back of the skull.
         hair = "slot:pale"
         cy, ry = d.get("cap", (0.2, 0.9))
-        locks.append(hull((at(0, cy, -0.22), (1.1 * r, ry * r, 0.97 * r))))
+        locks.append(hull((at(0, cy, -0.22), (1.1*r, ry*r, 0.97*r), 3)))
+        # Sweep each lock along the forehead; turn the point back
+        # toward the temple instead of projecting straight out.
+        for x0, x1, y1, z1 in d["locks"]:
+            rings = []
+            for t, width in ((0, .16), (.22, .265), (.48, .235), (.72, .17), (.90, .09), (1, .024)):
+                x = x0 + (x1-x0)*t*t
+                y = .90 + (y1-.90)*t
+                z = .29*(1-t) + z1*t + .28*math.sin(math.pi*t)
+                rings.append((c[1]+y*r, x*r, c[2]+z*r, width*r, width*r*.86))
+            locks.append(loft(rings))
         for s in (-1, 1):
             locks.append(hull((at(s * 0.76, 0.4, 0.31), 0.29 * r),
                               (at(s * 0.88, d["temple"], 0.42), 0.086 * r)))
@@ -481,13 +496,13 @@ def figure(key, d):
             locks.append(hull((at(bx, by, bz), br * r)))
         for px, py, pz, pr in d.get("puffs", ()):
             locks.append(hull((at(px, py, pz), pr * r)))
-    for x0, x1, y1, z1 in d["locks"]:
-        locks.append(hull((at(x0, 0.78, 0.4), 0.22 * r), (at((x0 + x1) / 2, 0.62, 0.8 + 0.1 * human), 0.13 * r),
+    for x0, x1, y1, z1 in (() if human else d["locks"]):
+        locks.append(hull((at(x0, 0.78, 0.4), 0.22 * r), (at((x0 + x1) / 2, 0.62, 0.8), 0.13 * r),
                           (at(x1, y1, z1), 0.012)))
     for x1, y1, z1 in d.get("mane", ()):
         for s in (-1, 1):
             locks.append(hull((at(s * 0.5, 0.3, -0.55), 0.36 * r), (at(s * x1, y1, z1), 0.03)))
-    head.put(melt(locks, 0.007, 1550) if human else melt(locks, 0.012, 900), hair)
+    head.put(melt(locks, 0.007, 1800, smoothing=8) if human else melt(locks, 0.012, 900), hair)
 
     # Body: hips in cloth, a loose jumper with a rolled collar, a chest ruff.
     body = pieces["body"] = Piece("body", (0.0, 0.0, 0.0))
@@ -580,8 +595,18 @@ def figure(key, d):
         a = w(0.062)
         cuff = d.get("sleeve", 0.83) * arm_len
         k = cuff / 0.83
-        sleeve = loft([
-            (sy + 0.062, sx - 0.01, 0, 0.03, 0.03), (sy + 0.03, sx, 0, a * 1.12, a * 1.15), (sy - 0.06, sx + 0.008, 0, a * 1.1, a * 1.12),
+        # Slope the sleeve head into the shoulder seam, with the fullest
+        # part of the deltoid just below the joint.
+        shoulder = [
+            (sy + 0.054, sx - 0.064, 0, 0.023, 0.034),
+            (sy + 0.041, sx - 0.039, 0, a * 1.02, a * 0.94),
+            (sy + 0.017, sx - 0.012, 0, a * 1.12, a * 1.13),
+            (sy - 0.018, sx, 0, a * 1.15, a * 1.22),
+        ] if human else [
+            (sy + 0.062, sx - 0.01, 0, 0.03, 0.03), (sy + 0.03, sx, 0, a * 1.12, a * 1.15),
+        ]
+        sleeve = loft(shoulder + [
+            (sy - 0.06, sx + 0.008, 0, a * 1.1, a * 1.12),
             (sy - max(0.45 * k, 0.09), sx + 0.01, 0.0, a * 0.98, a), (sy - max(0.74 * k, 0.1), sx + 0.01, 0.01, a * 1.02, a * 1.04),
             (sy - 0.8 * k - 0.03 * (arm_len - k), sx + 0.01, 0.012, a * 1.14, a * 1.16), (sy - cuff, sx + 0.01, 0.012, a * 1.1, a * 1.1),
             (sy - cuff, sx + 0.01, 0.012, a * 0.6, a * 0.6),
@@ -783,7 +808,7 @@ DESIGNS = {
         human=True, hip=0.84, hip_x=0.088, thigh=0.098, shoulder=1.27, shoulder_x=0.185, neck=1.385, skull=0.158,
         arm=0.54, muzzle=0, ear=0, iris=0x6b4a2e, hair=0, lid=0.6, eye_height=0.89, temple=-0.26, eye=0.24, eye_x=0.41, eye_y=-0.08, bulk=0.9,
         paw="slot:body", shoe=0x4a3a30, cap=(0.3, 0.8), mop=0.9,
-        locks=[(-0.45, -0.8, 0.2, 0.78), (-0.1, -0.45, 0.3, 0.98), (0.3, -0.05, 0.42, 1.0), (0.55, 0.8, 0.3, 0.8)],
+        locks=[(-0.38, -0.80, 0.15, 0.64), (0.09, -0.56, 0.19, 0.86), (0.38, -0.17, 0.30, 0.95), (0.48, 0.84, 0.16, 0.60)],
         glasses=0x2a2c33, vest=0x3a3d45, brow=(0.05, 0.0), smile=0.06,
         tints=dict(TINTS, body=0xae7351, pale=0x2a2226, coat=0x3f7f86),
     ),
@@ -792,7 +817,7 @@ DESIGNS = {
         human=True, hip=0.9, hip_x=0.082, thigh=0.09, shoulder=1.33, shoulder_x=0.17, neck=1.445, skull=0.152,
         arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, lid=0.64, eye_height=0.81, temple=-0.68, eye=0.255, eye_x=0.40, eye_y=-0.08, bulk=0.82,
         jaw=0.92, paw="slot:body", shoe=0x2f3138, cap=(0.1, 1.0), mop=0.85, lips=0x9a4a48,
-        locks=[(-0.35, -0.81, -0.37, 0.69), (-0.28, 0.14, 0.14, 0.99), (0.1, 0.68, 0.18, 0.81), (0.38, 0.85, -0.52, 0.64)],
+        locks=[(-0.44, -0.88, -0.58, 0.50), (-0.19, 0.08, 0.05, 1.0), (0.05, 0.68, 0.14, 0.79), (0.42, 0.88, -0.72, 0.48)],
         mane=[(0.94, -1.52, -0.22), (0.64, -2.1, -0.7), (0.15, -2.45, -0.86)],
         scarf=0xe6dcc6, scarf_end=0.34, brow=(-0.08, 0.02), smile=0.04, grin=0.16,
         tints=dict(TINTS, body=0xe2b18b, pale=0x7a3b22, coat=0x8a5f93),
@@ -802,7 +827,7 @@ DESIGNS = {
         human=True, hip=0.76, hip_x=0.1, thigh=0.112, shoulder=1.17, shoulder_x=0.205, neck=1.285, skull=0.165,
         arm=0.5, muzzle=0, ear=0, iris=0x8a5a30, hair=0, lid=0.66, eye_height=0.95, temple=-0.16, eye=0.24, eye_x=0.43, eye_y=-0.06, bulk=1.12,
         jaw=1.1, paw="slot:body", shoe=0x5a4630, cap=(0.25, 0.85), mop=0.8, sleeve=0.36, bun=(0, 1.0, -0.5, 0.42),
-        locks=[(-0.4, -0.85, 0.05, 0.85), (0.0, 0.0, 0.52, 0.98), (0.4, 0.85, 0.05, 0.85)],
+        locks=[(-0.37, -0.88, -0.12, 0.55), (0.0, -0.12, 0.48, 0.88), (0.4, 0.85, 0.05, 0.58)],
         bib=True, brow=(0.14, 0.04), smile=0.11, grin=0.25,
         tints=dict(TINTS, body=0x704538, pale=0x1d1a1c, coat=0xd9a441),
     ),
@@ -811,10 +836,11 @@ DESIGNS = {
         human=True, hip=0.86, hip_x=0.09, thigh=0.102, shoulder=1.29, shoulder_x=0.19, neck=1.405, skull=0.16,
         arm=0.55, muzzle=0, ear=0, iris=0x5a8fb0, hair=0, lid=0.72, eye_height=1.04, temple=-0.38, eye=0.26, eye_x=0.42, eye_y=-0.08, bulk=0.95,
         paw="slot:body", shoe=0x6a3a2c, cap=(0.4, 0.95), mop=1.3, hem=0.44,
-        puffs=[(-0.85, 0.55, -0.1, 0.52), (0.85, 0.55, -0.1, 0.52), (-0.5, 1.0, -0.1, 0.5), (0.5, 1.0, -0.1, 0.5),
+        puffs=[(-0.77, 0.48, 0.47, 0.36), (-0.44, 0.70, 0.71, 0.39), (0.04, 0.75, 0.73, 0.43),
+               (0.51, 0.58, 0.68, 0.36), (0.84, 0.39, 0.43, 0.31), (-0.85, 0.55, -0.1, 0.52), (0.85, 0.55, -0.1, 0.52), (-0.5, 1.0, -0.1, 0.5), (0.5, 1.0, -0.1, 0.5),
                (0, 1.15, -0.3, 0.5), (-0.6, 0.5, -0.8, 0.55), (0.6, 0.5, -0.8, 0.55), (0, 0.9, -0.85, 0.55),
                (-0.95, 0.0, -0.4, 0.45), (0.95, 0.0, -0.4, 0.45), (0, 0.1, -1.0, 0.5)],
-        locks=[(-0.6, -0.9, 0.25, 0.8), (-0.2, -0.3, 0.45, 0.98), (0.2, 0.3, 0.45, 0.98), (0.6, 0.9, 0.25, 0.8)],
+        locks=[(0, 0.14, 0.14, 1.02)],
         bands=(0xefe6d2, 4), brow=(0.2, 0.06), smile=0.09, grin=0.22,
         tints=dict(TINTS, body=0xae7351, pale=0x5a3a22, coat=0xb0453a),
     ),

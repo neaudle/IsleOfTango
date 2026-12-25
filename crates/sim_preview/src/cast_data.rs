@@ -7,7 +7,7 @@ use crate::figure::Slot as S;
 pub(crate) const DESIGNS: &[Design] = &[
     Design {
         key: "human",
-        triangles: 10154,
+        triangles: 10536,
         top: 1.729,
         hand: [0.000, -0.540, 0.030],
         parts: &[
@@ -21,8 +21,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "human-b",
-        triangles: 9176,
-        top: 1.774,
+        triangles: 9558,
+        top: 1.775,
         hand: [0.000, -0.560, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xe6dcc6), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
@@ -35,8 +35,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "human-c",
-        triangles: 10264,
-        top: 1.696,
+        triangles: 10646,
+        top: 1.695,
         hand: [0.000, -0.500, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xd9b24a), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
@@ -49,8 +49,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "human-d",
-        triangles: 10348,
-        top: 1.841,
+        triangles: 10726,
+        top: 1.840,
         hand: [0.000, -0.550, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xefe6d2), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
