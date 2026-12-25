@@ -13,9 +13,9 @@ pub(super) fn fit(key: &str, id: usize) -> Option<Transform> {
     // Skull radii and centre relative to the head pivot in blender-cast.py.
     // The cloud of curls and the beast ears won't fit under this pattern.
     let radius = match key {
-        "human" => 0.158,
-        "human-b" => 0.152,
-        "human-c" => 0.165,
+        "human" => 0.1385,
+        "human-b" => 0.1401,
+        "human-c" => 0.1356,
         _ => return None,
     };
     let mixed = (id as u64 ^ 0xca9).wrapping_mul(0x9e37_79b9_7f4a_7c15);

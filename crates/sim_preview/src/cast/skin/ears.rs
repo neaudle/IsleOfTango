@@ -15,11 +15,14 @@ pub(super) fn ears(key: &str) -> Option<Ears> {
     // Skull radii in blender-cast.py. The hound has hanging ears instead.
     let radius = match key {
         "wolf-b" => return Some(Ears::Lop),
-        "wolf" => 0.19,
-        "fox-b" => 0.185,
-        "lynx-b" => 0.195,
-        "lynx-c" | "fox-c" => 0.21,
-        "fox" | "wolf-c" | "lynx" => 0.2,
+        "wolf" => 0.1636,
+        "fox-b" => 0.1573,
+        "lynx-b" => 0.1506,
+        "lynx-c" => 0.1591,
+        "fox-c" => 0.1527,
+        "fox" => 0.1473,
+        "wolf-c" => 0.16,
+        "lynx" => 0.1553,
         _ => return None,
     };
     // The longhair's shorter ears fan out from lower on the skull.
@@ -31,14 +34,14 @@ impl Ears {
     pub(super) fn roots(self) -> [Vec3; 2] {
         match self {
             Self::Pricked(pair) => pair,
-            Self::Lop => [-1., 1.].map(|s| Vec3::new(s * 0.155, 0.255, 0.015)),
+            Self::Lop => [-1., 1.].map(|s| Vec3::new(s * 0.155 * LOP, 0.255 * LOP, 0.015)),
         }
     }
 
     // The hound's flaps are the only head primitive wider than the cheek
     // ruff. The same paint also covers hair and brows above the fold.
     pub(super) fn applies(self, points: &[[f32; 3]]) -> bool {
-        matches!(self, Self::Pricked(_)) || points.iter().any(|p| p[0].abs() > 0.25)
+        matches!(self, Self::Pricked(_)) || points.iter().any(|p| p[0].abs() > 0.25 * LOP)
     }
 
     pub(super) fn weights(self, p: Vec3, skull: [f32; 3]) -> (u16, [f32; 4]) {
@@ -50,7 +53,7 @@ impl Ears {
             Self::Lop => {
                 // Even the lowest tips belong wholly to the head, though
                 // they hang down into the chest's neck blend.
-                let share = smooth(0., 0.115, 0.225 - p.y);
+                let share = smooth(0., 0.115 * LOP, 0.225 * LOP - p.y);
                 (3 + u16::from(p.x > 0.), [0., 0., 1. - share, share])
             }
         }
@@ -100,12 +103,17 @@ pub(super) fn lop_rotation(
     Quat::from_rotation_z(side * lift) * Quat::from_rotation_x(trail)
 }
 
+/// The hound's skull beside the 0.2 m one its flaps were first measured on.
+const LOP: f32 = 0.1571 / 0.2;
+
 fn weight(p: Vec3, roots: [Vec3; 2]) -> (u16, f32) {
     let side = usize::from(p.x > 0.);
     let delta = p - roots[side];
-    let bend = smooth(0., 0.13, delta.y);
-    let outer = smooth(0.015, 0.085, p.x.abs());
-    let shell = 1. - smooth(0.045, 0.105, delta.z.abs());
+    // The bands were measured on a 0.2 m skull; the roots sit 1.68 radii up.
+    let k = roots[1].y / 0.336;
+    let bend = smooth(0., 0.13 * k, delta.y);
+    let outer = smooth(0.015 * k, 0.085 * k, p.x.abs());
+    let shell = 1. - smooth(0.045 * k, 0.105 * k, delta.z.abs());
     (3 + side as u16, bend * outer * shell)
 }
 
@@ -183,8 +191,9 @@ mod tests {
                 let tip = Vec3::new(root.x * 1.4, design.top - neck, -0.02);
                 assert_eq!(weight(tip, pair), (3 + i as u16, 1.), "{}", design.key);
                 assert_eq!(weight(root, pair).1, 0.);
-                assert_eq!(weight(Vec3::new(root.x, 0.25, 0.18), pair).1, 0.);
-                assert_eq!(weight(Vec3::new(root.x, 0.4, 0.17), pair).1, 0.);
+                let k = root.y / 0.336;
+                assert_eq!(weight(Vec3::new(root.x, 0.25 * k, 0.18 * k), pair).1, 0.);
+                assert_eq!(weight(Vec3::new(root.x, 0.4 * k, 0.17 * k), pair).1, 0.);
             }
         }
         assert_eq!(count, 8);
@@ -218,7 +227,7 @@ mod tests {
                     assert_eq!(joint as usize, 3 + side);
                     tips[side] = true;
                 }
-                if p.z > 0.14 || p.y > 0.23 {
+                if p.z > 0.14 * LOP || p.y > 0.23 * LOP {
                     assert_eq!(weights[3], 0.);
                 }
             }

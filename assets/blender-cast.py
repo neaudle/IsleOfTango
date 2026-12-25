@@ -18,6 +18,14 @@
 # otter and the seal on a straight one (`human_leg`, `straight`). Only the deck coats still use the old torso. assets/blender-cast-check.py renders such a
 # skin bent (stride, seated, reach) before it goes into the game.
 #
+# The DESIGNS table keeps each design as first drawn; `refit` then gives it a
+# grown body (longer legs, a head about a sixth of its height) before anything
+# is built, and prints the skull radii that cast/skin/ears.rs and
+# cast/watch_cap.rs repeat. After a run, paste the printed Design blocks into
+# cast_data.rs and each "// back" figure into cast.rs `back`. CAST_ONLY=a,b
+# builds some designs, CAST_TURNS=0,0.7 chooses the sheet's views and
+# CAST_HEADS=0 skips the head close-ups (two minutes for the whole cast).
+#
 # All shapes are written in figure space: metres, x to the figure's left hand
 # side as seen from the front (+x is side 1), y up, z forward.
 import bpy, bmesh, math, os, json, struct
@@ -346,7 +354,7 @@ def smoothstep(a, b, x):
 
 # How far the arms are held off the sides while the skin is made, so hands
 # and hips do not grow together. The finished skin hangs them straight.
-SPREAD = math.radians(14)
+SPREAD = math.radians(24)
 # The joints of a seamless body, in the order of `Whole` in
 # crates/sim_preview/src/cast/skin.rs: pelvis, chest, head, then thigh, knee,
 # hock and pad of the left (-x) and the right leg, then upper arm and elbow
@@ -385,7 +393,15 @@ class Rigging:
             return 0.0, down
         cz, rx, rz = self.girth(p[1])
         inside = math.hypot(p[0] / rx, (p[2] - cz) / rz)
-        return smoothstep(-0.25, 0.25, inside - off / 0.068) * smoothstep(-0.036, 0.072, down), down
+        share = smoothstep(-0.25, 0.25, inside - off / 0.068) * smoothstep(-0.036, 0.072, down)
+        if down > 0.6 * self.d["arm"]:
+            # A thumb stands as far off the arm's line as a haunch comes
+            # near it: below the elbow, whatever lies outside a line drawn
+            # down the inner edge of the hand is the arm's.
+            x, y = p[0] - side * self.d["shoulder_x"], p[1] - self.d["shoulder"]
+            u = side * (x * math.cos(side * spread) + y * math.sin(side * spread))
+            share = max(share, smoothstep(-0.1, -0.085, u))
+        return share, down
 
     def weigh(self, p, spread=None):
         """The joints `p` follows. `spread` is how far the arms are held out
@@ -484,33 +500,37 @@ def seamless(key, d, body):
     hem = hip + 0.035
     # A slim chest over broad haunches: the jumper blouses over a gathered
     # hem at the hips and the trousers swell out below it.
-    prof = [(hem, -0.006, hw * 0.84, 0.136 * b), (hem + 0.03, -0.006, hw * 0.93, 0.15 * b),
-            (hip + 0.2 * t, -0.004, hw * 0.9, 0.146 * b),
-            (hip + 0.5 * t, 0.002, 0.148 * b, 0.116 * b), (hip + 0.76 * t, 0.014, sx * 0.79, 0.13 * b),
-            (sy - 0.035, 0.008, sx * 0.76, 0.112 * b), (sy + 0.035, 0.0, sx * 0.44, 0.086 * b),
-            (ny - 0.045, 0.0, 0.078, 0.074)]
+    # In profile the back hollows above the rump and the chest rides forward.
+    hs = d.get("head_scale", 1.0)
+    prof = [(hem, -0.014, hw * 0.88, 0.134 * b), (hem + 0.03, -0.014, hw * 0.95, 0.146 * b),
+            (hip + 0.2 * t, -0.006, hw * 0.84, 0.134 * b),
+            (hip + 0.42 * t, 0.008, 0.130 * b, 0.102 * b), (hip + 0.64 * t, 0.022, sx * 0.74, 0.124 * b),
+            (hip + 0.82 * t, 0.024, sx * 0.84, 0.134 * b),
+            (sy - 0.03, 0.012, sx * 0.8, 0.112 * b), (sy + 0.04, 0.0, sx * 0.42, 0.08 * b),
+            (ny - 0.045, 0.0, 0.074 * hs, 0.07 * hs)]
     human = d.get("human", False)
     if human:
         # Narrower hips than a beast's haunches, a slender neck.
-        prof = [(hem, -0.004, hw * 0.8, 0.118 * b), (hem + 0.03, -0.004, hw * 0.88, 0.13 * b),
-                (hip + 0.2 * t, -0.002, hw * 0.86, 0.128 * b),
-                (hip + 0.5 * t, 0.002, 0.14 * b, 0.108 * b), (hip + 0.76 * t, 0.012, sx * 0.8, 0.122 * b),
-                (sy - 0.035, 0.006, sx * 0.77, 0.106 * b), (sy + 0.035, 0.0, sx * 0.42, 0.078 * b),
-                (ny - 0.045, 0.0, 0.058, 0.056)]
+        prof = [(hem, -0.008, hw * 0.8, 0.116 * b), (hem + 0.03, -0.008, hw * 0.87, 0.126 * b),
+                (hip + 0.2 * t, -0.004, hw * 0.82, 0.12 * b),
+                (hip + 0.42 * t, 0.004, 0.128 * b, 0.098 * b), (hip + 0.64 * t, 0.014, sx * 0.76, 0.114 * b),
+                (hip + 0.82 * t, 0.016, sx * 0.85, 0.122 * b),
+                (sy - 0.03, 0.008, sx * 0.8, 0.104 * b), (sy + 0.04, 0.0, sx * 0.4, 0.072 * b),
+                (ny - 0.045, 0.0, 0.056 * hs, 0.054 * hs)]
     straight = human or d.get("straight", False)
     barefoot = d.get("barefoot", False)
     if "belly" in d:
         # A barrel of a body: the middle swells out and forward.
         kx, kz = d["belly"]
-        for i, part in ((1, 0.35), (2, 0.7), (3, 1.0), (4, 0.45)):
+        for i, part in ((1, 0.35), (2, 0.7), (3, 1.0), (4, 0.75), (5, 0.4)):
             y, cz, rx, rz = prof[i]
             prof[i] = (y, cz + 0.02 * part * (kz - 1), rx * (1 + (kx - 1) * part), rz * (1 + (kz - 1) * part))
     neck = d.get("neck_r", 1.0)
     prof[-1] = (prof[-1][0], prof[-1][1], prof[-1][2] * neck, prof[-1][3] * neck)
     rig = Rigging(d, prof)
     body.weigh = rig.weigh
-    assert th * (0.8 if straight else 0.9) < hx - 0.012, "the thighs would grow together"
-    nr = (0.052 if human else 0.072) * neck
+    assert th * (0.8 if straight else 1.0) < hx - 0.012, "the thighs would grow together"
+    nr = (0.05 if human else 0.068) * neck * hs
     lumps = [loft([(hem - 0.012, 0, prof[0][1], prof[0][2] * 0.9, prof[0][3] * 0.9)]
                   + [(y, 0, cz, rx, rz) for y, cz, rx, rz in prof]),
              hull(((0, ny - 0.1, 0.0), nr), ((0, ny + 0.05, 0.01), nr * 0.9))]
@@ -520,14 +540,15 @@ def seamless(key, d, body):
     else:
         # The pelvis: wide hips, deep behind for the tail's root.
         lumps += [hull(((0, hip + 0.0, -0.012), (hw * 0.9, 0.085, 0.138 * b))),
-                  hull(((0, hip - 0.07, -0.045), (hw * 0.62, 0.075, 0.112 * b)))]
+                  hull(((0, hip - 0.065, -0.06), (hw * 0.6, 0.07, 0.092 * b)))]
     kz, hz = 0.085 * hip, -0.105 * hip
     cuff = d.get("sleeve", 0.83) * arm_len
     a = (0.054 if human else 0.058) * b
     # A short sleeve leaves a furred forearm, shorts a furred shin.
     bare, wrist = cuff < 0.7 * arm_len, arm_len - 0.1
     shorts = d.get("hem", 0.15) > 0.3 * hip
-    leg_hem = d["hem"] if shorts else 0.178
+    # A beast's trousers stop above the hock and leave a furred shank.
+    leg_hem = d["hem"] if shorts else 0.178 if straight else round(hip * 0.37, 3)
     # Where the paw, or the boot, begins.
     ankle = 0.2 if human else 0.178
     if straight and not human:
@@ -536,40 +557,46 @@ def seamless(key, d, body):
         leg_hem = ankle = 0.15
     if barefoot:
         ankle = 0.1
+    claws = []
     for s in (-1, 1):
         x = s * hx
         if straight:
             lumps += human_leg(d, s, shorts, leg_hem)
-        # The leg: a broad thigh, a forward knee, a raised hock, a wide hem.
-        leg = [((x + s * 0.004, hip - 0.04, -0.016), (th * 0.9, th * 0.9, th * 1.22)),
-               ((x + s * 0.004, hip * 0.82, 0.02), (th * 0.9, th * 0.8, th * 1.16)),
-               ((x, hip * 0.70, 0.045), (th * 0.8, th * 0.7, th * 0.98)),
-               ((x, hip * 0.59, kz * 0.84), (th * 0.64, th * 0.64, th * 0.72)),
-               ((x, hip * 0.45, -0.012), (th * 0.58, th * 0.6, th * 0.7)),
-               ((x, hip * 0.29, hz * 0.74), th * 0.6)]
+        # The leg: a heavy haunch, a forward knee, a lean shank and a raised hock.
+        leg = [((x + s * 0.006, hip - 0.03, -0.022), (th * 1.0, th * 0.9, th * 1.32)),
+               ((x + s * 0.006, hip * 0.84, 0.012), (th * 0.98, th * 0.8, th * 1.24)),
+               ((x + s * 0.002, hip * 0.72, 0.042), (th * 0.8, th * 0.7, th * 1.0)),
+               ((x, hip * 0.59, kz * 0.9), (th * 0.58, th * 0.58, th * 0.68)),
+               ((x, hip * 0.47, 0.0), (th * 0.5, th * 0.56, th * 0.66)),
+               ((x, hip * 0.29, hz * 0.8), th * 0.43),
+               ((x, 0.2, -0.045), th * 0.4)]
         if straight:
             leg = []
-        elif shorts:
-            # A wide hem standing off the thigh.
-            (_, y0, z0), _ = leg[2]
-            (_, y1, z1), _ = leg[3]
-            u = min(1.0, max(0.0, (leg_hem - y0) / (y1 - y0)))
-            lumps.append(hull(((x, leg_hem + 0.03, z0 + (z1 - z0) * u), (th * 0.86, 0.03, th * 0.98)),
-                              ((x, leg_hem + 0.008, z0 + (z1 - z0) * u), (th * 0.9, 0.012, th * 1.02))))
-            leg.append(((x, 0.2, -0.045), th * 0.54))
         else:
-            leg += [((x, 0.2, -0.045), (th * 0.72, th * 0.3, th * 0.8)),
-                    ((x, 0.178, -0.04), (th * 0.76, 0.018, th * 0.84))]
+            # The hem stands a little off the leg wherever the cloth ends.
+            wide = lambda q: (q[0], q[2]) if isinstance(q, tuple) else (q, q)
+            for (p0, r0), (p1, r1) in zip(leg, leg[1:]):
+                if p1[1] <= leg_hem <= p0[1]:
+                    u = (p0[1] - leg_hem) / (p0[1] - p1[1])
+                    z = p0[2] + (p1[2] - p0[2]) * u
+                    rx = wide(r0)[0] + (wide(r1)[0] - wide(r0)[0]) * u
+                    rz = wide(r0)[1] + (wide(r1)[1] - wide(r0)[1]) * u
+                    lumps.append(hull(((x, leg_hem + 0.03, z), (rx * 1.12, 0.03, rz * 1.12)),
+                                      ((x, leg_hem + 0.008, z), (rx * 1.2, 0.012, rz * 1.2))))
         lumps += [hull(p, q) for p, q in zip(leg, leg[1:])]
         # A big paw: a furred ankle, a broad pad and three round toes.
         f = d.get("foot", 1.0) * 1.2
         fx = x + s * 0.014
         if not straight:
-            lumps += [hull(((x, 0.22, -0.045), 0.05), ((x, 0.075, -0.012), 0.058)),
+            lumps += [hull(((x, 0.22, -0.045), 0.045), ((x, 0.075, -0.012), 0.056)),
                       hull(((x, 0.06, -0.025), 0.06), ((fx, 0.048 * f, 0.1 * f), (0.074 * f, 0.048 * f, 0.075 * f)))]
         for dx in () if straight else (-0.046, 0.0, 0.046):
+            tz = (0.19 - abs(dx) * 0.4) * f
             lumps.append(hull(((fx + dx * f, 0.042 * f, 0.11 * f), 0.036 * f),
-                              ((fx + dx * 1.16 * f, 0.034 * f, (0.19 - abs(dx) * 0.4) * f), 0.032 * f)))
+                              ((fx + dx * 1.16 * f, 0.034 * f, tz), 0.032 * f)))
+            # A blunt claw at the end of each toe, pointing at the ground.
+            claws.append(hull(((fx + dx * 1.16 * f, 0.034 * f, tz + 0.016 * f), 0.013 * f, 1),
+                              ((fx + dx * 1.2 * f, 0.012 * f, tz + 0.05 * f), 0.004 * f, 1)))
         # The arm, held off the side for now.
         c, sn = math.cos(s * SPREAD), math.sin(s * SPREAD)
 
@@ -577,18 +604,22 @@ def seamless(key, d, body):
             px, py = s * (0.01 + dx), -down
             return (s * sx + px * c - py * sn, sy + px * sn + py * c, dz)
 
-        arm = [(P(-0.008, 0.02, 0), a * 0.98), (P(0, 0.26 * arm_len, 0), a * 0.94), (P(0, 0.5 * arm_len, 0.004), a * 0.96),
-               (P(0, cuff - 0.1, 0.01), a * 1.2), (P(0, cuff - 0.03, 0.012), a * 1.34), (P(0, cuff - 0.008, 0.012), (a * 1.26, 0.016, a * 1.26))]
+        # A round shoulder, a lean elbow, a fuller forearm and a soft cuff.
+        arm = [(P(-0.012, 0.012, 0), a * 1.14), (P(-0.002, 0.2 * arm_len, -0.004), a * 1.02),
+               (P(0, 0.47 * arm_len, -0.004), a * 0.84), (P(0, 0.62 * arm_len, 0.006), a * 0.92),
+               (P(0, cuff - 0.09, 0.01), a * 0.94), (P(0, cuff - 0.03, 0.012), a * 1.1),
+               (P(0, cuff - 0.008, 0.012), (a * 1.02, 0.014, a * 1.02))]
         if bare:
-            arm = [(P(-0.008, 0.02, 0), a * 0.98), (P(0, cuff - 0.07, 0), a * 1.12), (P(0, cuff - 0.025, 0.002), a * 1.22),
-                   (P(0, cuff - 0.008, 0.002), (a * 1.2, 0.014, a * 1.2))]
-            fore = [(P(0, cuff - 0.04, 0), a * 0.88), (P(0, 0.5 * arm_len, 0.004), a * 0.86), (P(0, arm_len - 0.12, 0.012), a * 0.72)]
+            arm = [(P(-0.012, 0.012, 0), a * 1.14), (P(0, cuff - 0.07, 0), a * 1.1), (P(0, cuff - 0.025, 0.002), a * 1.18),
+                   (P(0, cuff - 0.008, 0.002), (a * 1.16, 0.014, a * 1.16))]
+            fore = [(P(0, cuff - 0.04, 0), a * 0.92), (P(0, 0.47 * arm_len, -0.004), a * 0.78), (P(0, 0.62 * arm_len, 0.006), a * 0.88),
+                    (P(0, arm_len - 0.12, 0.012), a * 0.66)]
             lumps += [hull(p, q) for p, q in zip(fore, fore[1:])]
         lumps += [hull(p, q) for p, q in zip(arm, arm[1:])]
         # A sloping shoulder from the collar out to the sleeve.
-        lumps.append(hull(((s * 0.05, sy + 0.05, 0), 0.06 * b), (P(-0.012, 0.012, 0), a * 1.0)))
+        lumps.append(hull(((s * 0.05, sy + 0.05, 0), 0.058 * b), (P(-0.014, 0.01, 0), a * 1.08)))
         # A paw of a hand: a broad palm, three fingers and a thumb.
-        g = 1.18
+        g = 1.06
         if human:
             # A hand: a flat palm, four fingers held together and a thumb.
             lumps += [hull((P(0, max(cuff - 0.03, arm_len - 0.13), 0.012), a * 0.62),
@@ -603,7 +634,9 @@ def seamless(key, d, body):
                        (P(0, arm_len - 0.01, 0.03), (a * 0.76 * g, a * 0.95 * g, a * 1.1 * g)))]
         for dz, dx in ((-0.036, 0.0), (0.012, 0.012), (0.06, 0.0)):
             lumps.append(hull((P(0, arm_len + 0.012, 0.03 + dz * 0.8 * g), a * 0.46 * g),
-                              (P(-0.012 + dx, arm_len + 0.1, 0.036 + dz * g), a * 0.27 * g)))
+                              (P(-0.014 + dx, arm_len + 0.105, 0.036 + dz * g), a * 0.2 * g)))
+            claws.append(hull((P(-0.014 + dx, arm_len + 0.105, 0.036 + dz * g), a * 0.15 * g, 1),
+                              (P(-0.022 + dx, arm_len + 0.136, 0.04 + dz * 1.05 * g), 0.003, 1)))
         lumps.append(hull((P(-0.032, arm_len - 0.02, 0.055), a * 0.44 * g), (P(-0.055, arm_len + 0.04, 0.1), a * 0.27 * g)))
     skin = melt(lumps, 0.007, d.get("skin_tris", 7600), smoothing=5)
     # Clean seams where one garment ends: the jumper's hem, the collar, the
@@ -611,7 +644,7 @@ def seamless(key, d, body):
     bm = bmesh.new()
     bm.from_mesh(skin)
     cuts = [((0, hem - 0.004, 0), (0, 1, 0)), ((0, ny - 0.03, 0), (0, 1, 0)), ((0, ankle, 0), (0, 1, 0))]
-    if shorts:
+    if leg_hem > ankle + 0.01:
         cuts.append(((0, leg_hem, 0), (0, 1, 0)))
     # A human in shorts wears socks turned down over the boots.
     sock = ankle + 0.075 if human and shorts else ankle
@@ -643,20 +676,31 @@ def seamless(key, d, body):
     skin = bpy.data.meshes.new("frag")
     bm.to_mesh(skin)
     bm.free()
-    # Each point's joints, then let the arms hang.
-    shares = []
-    for v in skin.vertices:
-        p = to_fig(v.co)
-        w = rig.weigh(p, SPREAD)
-        shares.append(w)
-        for side, joints in ((-1, (11, 12)), (1, (13, 14))):
-            m = sum(share for j, share in w if j in joints)
-            if m > 0:
-                x, y = p[0] - side * sx, p[1] - sy
-                c, sn = math.cos(side * SPREAD), math.sin(side * SPREAD)
-                q = (side * sx + x * c + y * sn, sy - x * sn + y * c, p[2])
-                v.co = to_b(tuple(u + (v_ - u) * m for u, v_ in zip(p, q)))
-    body.put(skin, paints, skin=shares)
+    def hung(me):
+        """Each point's joints; then the arms are let hang."""
+        shares = []
+        for v in me.vertices:
+            p = to_fig(v.co)
+            w = rig.weigh(p, SPREAD)
+            shares.append(w)
+            for side, joints in ((-1, (11, 12)), (1, (13, 14))):
+                m = sum(share for j, share in w if j in joints)
+                if m > 0:
+                    x, y = p[0] - side * sx, p[1] - sy
+                    # Not quite straight: the hands clear the haunches.
+                    hang = SPREAD - math.radians(d.get("arm_out", 2.5 if human else 4.5))
+                    c, sn = math.cos(side * hang), math.sin(side * hang)
+                    q = (side * sx + x * c + y * sn, sy - x * sn + y * c, p[2])
+                    v.co = to_b(tuple(u + (v_ - u) * m for u, v_ in zip(p, q)))
+        return shares
+
+    body.put(skin, paints, skin=hung(skin))
+    # Horn that shows against the paw: pale on a dark one, dark on a pale.
+    paw = d.get("paw", "slot:pale")
+    tone = int(paw[4:], 16) if paw.startswith("hex:") else d["tints"][paw[5:]]
+    dark = sum((tone >> k) & 255 for k in (16, 8, 0)) < 330
+    for claw in claws:
+        body.put(claw, "hex:d9cfbe" if dark else "hex:3b3533", skin=hung(claw))
     body.rig = rig
     return prof
 
@@ -693,10 +737,11 @@ def figure(key, d):
     if d.get("whole"):
         # Broad thighs need hips wide enough to keep them apart.
         straight = d.get("human") or d.get("straight")
-        d = dict(d, hip_x=round(max(d["hip_x"], d["thigh"] * (0.8 if straight else 0.9) + 0.02), 3))
+        d = dict(d, hip_x=round(max(d["hip_x"], d["thigh"] * (0.8 if straight else 1.0) + 0.016), 3))
     hip, hx, sy, sx, ny, r = d["hip"], d["hip_x"], d["shoulder"], d["shoulder_x"], d["neck"], d["skull"]
     bulk, fur, hair = d.get("bulk", 1.0), "slot:body", "hex:%06x" % d["hair"]
     human = d.get("human", False)
+    hs = d.get("head_scale", 1.0)
     c = (0.0, ny + (1.08 if human else 0.9) * r, 0.035)
     at = lambda x, y, z: (c[0] + x * r, c[1] + y * r, c[2] + z * r)
     pieces = {}
@@ -708,7 +753,7 @@ def figure(key, d):
         hull((c, (r, 0.9 * r, 0.96 * r))),
         hull((at(0, -0.28, 0.62), (0.5 * r * mw, 0.4 * r, 0.42 * r)),
              (at(0, -0.36, 0.72 + mz), (0.2 * r * mw, 0.17 * r, 0.16 * r))),
-        hull(((0, ny - 0.1, 0.0), 0.062), (at(0, -0.5, -0.1), 0.075)),
+        hull(((0, ny - 0.1, 0.0), 0.062 * hs), (at(0, -0.5, -0.1), 0.075 * hs)),
     ]
     if human:
         # A continuous profile from chin to temples. Shape the jaw below
@@ -726,7 +771,7 @@ def figure(key, d):
             loft([(c[1]+y*r, 0, c[2]+z*r, rx*r, rz*r) for y,z,rx,rz in profile]),
             hull((at(0, -0.14, 0.88), 0.095*r, 3),
                  (at(0, -0.38, 0.96), (0.112*r, 0.085*r, 0.105*r), 3)),
-            hull(((0, ny - 0.1, 0.0), 0.05), (at(0, -0.5, -0.1), 0.058)),
+            hull(((0, ny - 0.1, 0.0), 0.05 * hs), (at(0, -0.5, -0.1), 0.058 * hs)),
         ]
         for s in (-1, 1):
             lumps.append(hull((at(s*0.965, -0.15, 0.02), (0.155*r, 0.235*r, 0.155*r), 3)))
@@ -764,7 +809,7 @@ def figure(key, d):
         lumps[0] = hull((c, ((1.06 if otter else 1.0) * r, (0.86 if otter else 0.93) * r, 0.97 * r)))
         lumps[1] = hull((at(0, -0.40, 0.48), (0.6 * r * mw, 0.42 * r, 0.44 * r)),
                         (at(0, -0.56, 0.58 + mz), (0.34 * r * mw, 0.22 * r, 0.22 * r)))
-        lumps[2] = hull(((0, ny - 0.1, 0.0), 0.062 * neck_r), (at(0, -0.5, -0.1), 0.075 * neck_r))
+        lumps[2] = hull(((0, ny - 0.1, 0.0), 0.062 * neck_r * hs), (at(0, -0.5, -0.1), 0.075 * neck_r * hs))
         for side in (-1, 1):
             lumps.append(hull((at(side * 0.27 * mw, -0.33, 0.64), (0.38 * r, 0.30 * r, 0.33 * r)),
                               (at(side * 0.17 * mw, -0.35, 0.69 + mz), (0.25 * mw * r, 0.21 * r, 0.22 * r))))
@@ -913,7 +958,7 @@ def figure(key, d):
             # the eye plane pokes through the hair in three-quarter view.
             ends = [to_fig(e + ux * (s * w * x) + uz * h * (up + lift + y)) for x, y in path]
             ends = [onface(x/r, (y-c[1])/r, .002 if human else .01) for x, y, _ in ends]
-            thick = (0.0042, 0.0056, 0.005, 0.0022) if human else (0.011, 0.012, 0.007)
+            thick = [v * hs for v in ((0.0042, 0.0056, 0.005, 0.0022) if human else (0.011, 0.012, 0.007))]
             for i in range(len(ends) - 1):
                 head.put(hull((ends[i], thick[i], 1), (ends[i + 1], thick[i + 1], 1)),
                          "hex:30241f" if human else d["brow_tint"])
@@ -1414,9 +1459,40 @@ DESIGNS = {
         tints=dict(TINTS, body=0x80898a, pale=0xbbc1bd, coat=0xb54335),
     ),
 }
+
+
+def refit(d):
+    """The designs above were drawn four to five and a half heads tall, which
+    reads as a toy. Keep each one's character but give it a grown body: a
+    little more height, most of it for the short ones, and a head sized so
+    the figure stands about six to six and a half heads tall."""
+    clamp = lambda v, a, b: max(a, min(b, v))
+    s = 1.04 + 0.06 * clamp((1.45 - d["neck"]) / 0.3, 0.0, 1.0)
+    out = dict(d)
+    # Most of the new height goes into the legs.
+    out["hip"] = round(d["hip"] * (s + 0.035), 3)
+    out["shoulder"] = round(out["hip"] + (d["shoulder"] - d["hip"]) * (s - 0.035), 3)
+    out["neck"] = round(out["shoulder"] + (d["neck"] - d["shoulder"]) * s, 3)
+    out["arm"] = round(d["arm"] * s, 3)
+    if "hem" in d:
+        out["hem"] = round(d["hem"] * (s + 0.035), 3)
+    ny = out["neck"]
+    if d.get("human"):
+        heads = clamp(6.2 + 0.6 * (ny - 1.3) / 0.25, 6.2, 6.8)
+        r = ny / (1.91 * heads - 2)
+    else:
+        heads = clamp(5.7 + 0.9 * (ny - 1.2) / 0.45, 5.7, 6.6)
+        r = ny / ((heads - 1) * 1.8)
+    out["skull"] = round(min(d["skull"], r), 4)
+    out["head_scale"] = round(0.5 + 0.5 * out["skull"] / d["skull"], 3)
+    return out
+
+
 # Everyone wears one seamless skin.
-for _key, _design in DESIGNS.items():
+for _key, _design in list(DESIGNS.items()):
     _design.setdefault("whole", True)
+    DESIGNS[_key] = refit(_design)
+    print(f"// skull {_key} {DESIGNS[_key]['skull']}")
 ONLY = os.environ.get("CAST_ONLY")
 if ONLY:
     DESIGNS = {k: v for k, v in DESIGNS.items() if k in ONLY.split(",")}
@@ -1467,7 +1543,8 @@ def main(designs=DESIGNS, builder=figure):
         report[key] = dict(facts, meshes=meshes)
         # The sheet: front, three-quarter, side and back of each design.
         x0 = x
-        for turn in (0.0, 0.7, 1.5708, 3.1416):
+        # CAST_TURNS=0,0.7 keeps the sheet to the front and three-quarter views.
+        for turn in [float(v) for v in os.environ.get("CAST_TURNS", "0,0.7,1.5708,3.1416").split(",")]:
             for ob in list(objects.values()):
                 twin = ob.copy()
                 bpy.context.scene.collection.objects.link(twin)
@@ -1504,7 +1581,7 @@ def main(designs=DESIGNS, builder=figure):
     sc.render.filepath = os.path.join(OUT, "cast-sheet.png")
     bpy.ops.render.render(write_still=True)
     # And each design's heads close up, where the faces are judged.
-    for key, r in report.items():
+    for key, r in report.items() if os.environ.get("CAST_HEADS", "1") != "0" else ():
         x0, x1, top = r["frame"]
         cam.ortho_scale = 2.6
         co.location = (x0 + 0.62, -12, top - 0.42)
