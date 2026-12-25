@@ -807,62 +807,181 @@ impl Stories {
         }
     }
 
-    /// A feud told in order from the first quarrel or refused talk between the
-    /// two, through the opening, to the holder's mend or a grudge still open.
+    /// A feud told as one account: the quarrel behind it if there was one,
+    /// how often the holder was turned away and what was said the last
+    /// time, who took sides, and how it ended (a friend's good word, or the
+    /// talk at which the grudge was put down) or that it still stands.
     /// Returns the latest event told, the story and the events it cites.
     fn feud_story<'a>(&self, sim: &Sim, f: &'a Feud) -> (&'a Event, String, Vec<u64>) {
         let d = &sim.state().data;
         let name = |i: Id| d.people[i].name.as_str();
-        let mut told: Vec<&Event> = f.before.iter().collect();
-        told.push(&f.opened);
-        told.extend(f.also.iter());
-        told.extend(f.word.iter());
-        told.extend(f.mend.iter());
-        told.sort_by_key(|e| (e.time, e.id));
         let (holder, target) = (name(f.holder), name(f.target));
-        let mut s = String::new();
-        let mut day = None;
-        for e in &told {
-            let when = if day == Some(e.time / 1440) {
-                format!("At {:02}:{:02}", e.time / 60 % 24, e.time % 60)
-            } else {
-                format!(
-                    "On day {} at {:02}:{:02}",
-                    e.time / 1440 + 1,
-                    e.time / 60 % 24,
-                    e.time % 60
-                )
-            };
-            day = Some(e.time / 1440);
-            let (who, other) = (name(e.actor), e.peer.map_or("", name));
-            let what = match (&e.payload, e.kind.as_str()) {
-                (Payload::Quarrel { over, .. }, _) => format!(
-                    "{who} and {other} fell out over {}",
-                    match over {
-                        Over::Words => "sharp words",
-                        Over::Unpaid => "an unreturned favor",
-                    }
-                ),
-                (_, "declined") => format!("{who} wanted to talk and {other} turned them away"),
-                (_, "feud") if e.id == f.opened.id => {
-                    format!("{holder} would no longer sit with {target}, and a feud began")
-                }
-                (_, "feud") => format!("{who} also fell out with {target}"),
-                (Payload::Standing { teller, .. }, "gossip") => {
-                    format!("{} spoke well of {target} to {holder}", name(*teller))
-                }
-                _ => format!("{holder} let the grudge against {target} go"),
-            };
-            if !s.is_empty() {
-                s.push(' ');
+        let times = |n: usize| match n {
+            1 => "once".to_string(),
+            2 => "twice".to_string(),
+            3..=11 => format!(
+                "{} times",
+                ["three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"][n - 3]
+            ),
+            _ => "a dozen times or more".to_string(),
+        };
+        let span = |from: Minute, to: Minute| match to / 1440 - from / 1440 {
+            0 => "in a single day".to_string(),
+            1 => "in two days".to_string(),
+            n @ 2..=5 => format!(
+                "in {} days",
+                ["three", "four", "five", "six"][n as usize - 2]
+            ),
+            6..=9 => "in a week".to_string(),
+            _ => "in a fortnight".to_string(),
+        };
+        let quote = |e: &Event| {
+            let mut out = String::new();
+            for (k, line) in e.said.iter().take(2).enumerate() {
+                let verb = if k == 0 { "said" } else { "answered" };
+                write!(out, " {} {verb}, “{}”", name(line.who), line.text).unwrap();
             }
-            write!(s, "{when}, {what}.").unwrap();
+            out
+        };
+        let mut cited: Vec<&Event> = vec![];
+        let mut s = String::new();
+        let quarrel = f
+            .before
+            .iter()
+            .rfind(|e| matches!(e.payload, Payload::Quarrel { .. }));
+        let over = quarrel.map(|q| match q.payload {
+            Payload::Quarrel { over: Over::Unpaid, .. } => "a favor never returned",
+            _ => "sharp words",
+        });
+        let first_snub = f
+            .before
+            .iter()
+            .find(|e| e.kind == "declined" && e.actor == f.holder);
+        // A quarrel that came before any refusal opens the account; one in
+        // the middle of them is told after the count.
+        let opens = quarrel.filter(|q| first_snub.is_none_or(|n| q.id < n.id));
+        if let (Some(q), Some(over)) = (opens, over) {
+            write!(s, "It began with {over} between {holder} and {target}. ").unwrap();
+            cited.push(q);
         }
-        if f.mend.is_none() {
-            write!(s, " {holder}'s grudge against {target} is still open.").unwrap();
+        // The holder is the one who kept being turned away.
+        let snubs: Vec<&Event> = f
+            .before
+            .iter()
+            .filter(|e| e.kind == "declined" && e.actor == f.holder)
+            .collect();
+        let back = f
+            .before
+            .iter()
+            .filter(|e| e.kind == "declined" && e.actor == f.target)
+            .count();
+        if let (Some(first), Some(last)) = (snubs.first(), snubs.last()) {
+            let after = if opens.is_some() { "After that " } else { "" };
+            if snubs.len() == 1 {
+                write!(
+                    s,
+                    "{after}{holder} went to talk to {target} at {} and was turned away.",
+                    d.rooms[last.room].name
+                )
+                .unwrap();
+            } else {
+                write!(
+                    s,
+                    "{after}{holder} went to talk to {target} {} {} and was turned away every time.",
+                    times(snubs.len()),
+                    span(first.time, f.opened.time)
+                )
+                .unwrap();
+                cited.push(first);
+            }
+            if !last.said.is_empty() {
+                if snubs.len() > 1 {
+                    write!(s, " The last time, at {}:", d.rooms[last.room].name).unwrap();
+                }
+                s.push_str(&quote(last));
+            }
+            if !cited.iter().any(|e| e.id == last.id) {
+                cited.push(last);
+            }
+            s.push(' ');
+            if let (Some(q), Some(over), None) = (quarrel, over, opens) {
+                write!(s, "There had been {over} between them along the way. ").unwrap();
+                cited.push(q);
+            }
         }
-        let last = *told.last().unwrap();
-        (last, s, told.iter().map(|e| e.id).collect())
+        if back > 0 {
+            write!(
+                s,
+                "{target} had been sent off by {holder} {} too. ",
+                times(back)
+            )
+            .unwrap();
+        }
+        let enough = if snubs.len() > 1 {
+            "That was once too often: "
+        } else {
+            ""
+        };
+        write!(
+            s,
+            "{enough}{holder} will not sit in the same room as {target} now."
+        )
+        .unwrap();
+        cited.push(&f.opened);
+        // Friends of the holder who cooled toward the target with them.
+        if !f.also.is_empty() {
+            let who: Vec<&str> = f.also.iter().map(|e| name(e.actor)).collect();
+            let list = match who.as_slice() {
+                [one] => one.to_string(),
+                [one, two] => format!("{one} and {two}"),
+                [one, two, ..] => format!("{one}, {two} and others"),
+                [] => String::new(),
+            };
+            write!(s, " {list} took {holder}'s side.").unwrap();
+            cited.extend(f.also.iter().take(2));
+        }
+        match &f.mend {
+            Some(m) => {
+                let days = m.time / 1440 - f.opened.time / 1440;
+                let lasted = match days {
+                    0 => "It did not last the day.".to_string(),
+                    1 => "It lasted a day.".to_string(),
+                    2..=6 => format!(
+                        "It lasted {} days.",
+                        ["two", "three", "four", "five", "six"][days as usize - 2]
+                    ),
+                    7..=10 => "It lasted better than a week.".to_string(),
+                    11..=17 => "It lasted a fortnight.".to_string(),
+                    _ => "It lasted weeks.".to_string(),
+                };
+                write!(s, " {lasted}").unwrap();
+                if let Some(Payload::Standing { teller, .. }) = f.word.as_ref().map(|w| &w.payload) {
+                    write!(
+                        s,
+                        " Then {} put in a good word for {target}, and {holder} let the grudge go.",
+                        name(*teller)
+                    )
+                    .unwrap();
+                    cited.extend(f.word.iter());
+                } else if !m.said.is_empty() {
+                    write!(
+                        s,
+                        " Then the two found themselves talking at {}.{} With that, {holder} let the grudge go.",
+                        d.rooms[m.room].name,
+                        quote(m)
+                    )
+                    .unwrap();
+                } else {
+                    write!(s, " Then {holder} let the grudge go.").unwrap();
+                }
+                cited.push(m);
+            }
+            None => write!(s, " The grudge still stands.").unwrap(),
+        }
+        cited.sort_by_key(|e| (e.time, e.id));
+        cited.dedup_by_key(|e| e.id);
+        let last = *cited.last().unwrap();
+        (last, s, cited.iter().map(|e| e.id).collect())
     }
 
     /// A spell of hard weather told from onset to end, with the history the
@@ -1057,12 +1176,9 @@ impl Stories {
                         (3, format!(
                             "The third go went badly and sent {who} home low. {who} is keeping at it all the same."
                         ))
-                    } else if !kept && *lift > 0 {
-                        (2, format!(
-                            "The third go went well and sent {who} home happy. Even so, {} won.", old.name
-                        ))
                     } else {
-                        // A straightforward verdict is still in the resident's diary.
+                        // A straightforward verdict, or a pastime tried and
+                        // dropped with nothing changed, stays in the diary.
                         continue;
                     };
                     outcome = rank;
@@ -1451,45 +1567,39 @@ impl Stories {
                     let thing = &d.items[*item].name;
                     // When the earlier giver is not the finder, the gifts in
                     // between are owned up to, so it does not jump.
-                    let passed = if *earlier == finder {
-                        format!("gave it to {} on day {}", name(*giver), before.time / 1440 + 1)
-                    } else if *giver == finder {
-                        format!(
-                            "gave it away. It came back to them from {} on day {}",
-                            name(*earlier),
-                            before.time / 1440 + 1
-                        )
-                    } else {
-                        format!(
-                            "gave it away. It had passed through other hands by the time {} gave it to {} on day {}",
-                            name(*earlier),
-                            name(*giver),
-                            before.time / 1440 + 1
-                        )
-                    };
                     // A keepsake only handed on again is a present like any other.
                     if *receiver != finder {
                         continue;
                     }
-                    let when = if before.time / 1440 == day {
-                        "The same day".to_string()
-                    } else {
-                        format!("On day {day_number}")
+                    let ago = |then: Minute| match day - then / 1440 {
+                        0 => "that morning".to_string(),
+                        1 => "the day before".to_string(),
+                        n @ 2..=6 => format!(
+                            "{} days before",
+                            ["two", "three", "four", "five", "six"][n as usize - 2]
+                        ),
+                        7..=10 => "a week before".to_string(),
+                        11..=17 => "a fortnight before".to_string(),
+                        _ => "weeks before".to_string(),
                     };
-                    let ending = format!(
-                        "{when} at {at}, {} gave it back to {}, who had found it in the first place.",
-                        name(*giver),
-                        name(finder)
-                    );
+                    let (finder_name, last_giver) = (name(finder), name(*giver));
+                    let passed = if *earlier == finder {
+                        format!("and made a present of it to {last_giver}")
+                    } else {
+                        format!(
+                            "and gave it away. It went from hand to hand until {} gave it to {last_giver}",
+                            name(*earlier)
+                        )
+                    };
+                    let spot = &d.rooms[find.room].name;
                     (
                         "Keepsakes",
                         6,
-                        format!("The {thing} came back to {}", name(finder)),
+                        format!("The {thing} came back to {finder_name}"),
                         format!(
-                            "{} found the {thing} at {} on day {} and {passed}. {ending}",
-                            name(finder),
-                            place(find),
-                            find.time / 1440 + 1
+                            "{finder_name} picked the {thing} up at {spot} {} {passed}. Then at {}, {last_giver} chose it as a present for {finder_name}, of all people: the one who had found it in the first place.",
+                            ago(find.time),
+                            d.rooms[e.room].name
                         ),
                     )
                 }
@@ -1601,7 +1711,8 @@ impl Stories {
                 category,
                 if follow.is_some() { f.opened.id } else { 0 },
             );
-            let rank = cited.len() as u64;
+            // A grudge put down is the fuller story; then the longer build-up.
+            let rank = 100 * u64::from(f.mend.is_some()) + f.before.len() as u64;
             let entry = selected.entry(key).or_insert((0, 0, None));
             if (rank, last.id) > (entry.0, entry.1) {
                 let events: Vec<&Event> = f
@@ -1752,6 +1863,39 @@ mod tests {
         assert_eq!(rows[0].cited, [2, 3, 5]);
         assert!(rows[0].headline.contains("made it up"), "{}", rows[0].headline);
         assert!(rows[0].story.contains("The next day, said sorry #3."), "{}", rows[0].story);
+    }
+
+    #[test]
+    fn a_feud_is_told_as_one_account_not_a_list() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let line = |who: Id, text: &str| crate::dialogue::Line { who, text: text.into() };
+        let standing = |shift| Payload::Standing { teller: 0, hearer: 0, about: 1, shift };
+        for id in 1..=3 {
+            let mut snub = event(id, "declined", Payload::Failure);
+            snub.said = vec![line(0, "Can we talk?"), line(1, "Not now.")];
+            stories.observe(&snub);
+        }
+        stories.observe(&event(4, "feud", standing(-20)));
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        let story = &rows[0].story;
+        assert!(story.contains("three times in four days"), "{story}");
+        assert!(story.contains("The last time, at"), "{story}");
+        assert!(story.contains("answered, “Not now.”"), "{story}");
+        assert!(story.ends_with("The grudge still stands."), "{story}");
+        assert!(!story.contains("On day"), "{story}");
+        assert_eq!(rows[0].cited, [1, 3, 4]);
+        let mut mend = event(9, "mend", standing(8));
+        mend.said = vec![line(1, "Filthy weather."), line(0, "It is.")];
+        stories.observe(&mend);
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        let story = &rows[0].story;
+        assert!(story.contains("It lasted five days."), "{story}");
+        assert!(story.contains("said, “Filthy weather.”"), "{story}");
+        assert!(story.ends_with("let the grudge go."), "{story}");
+        assert_eq!(rows[0].cited, [1, 3, 4, 9]);
     }
 
     #[test]

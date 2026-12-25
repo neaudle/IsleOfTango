@@ -622,18 +622,35 @@ impl Sim {
             Excuse::Wind => "I wasn't going out in that wind. I thought you'd know.",
             Excuse::Forgot => "I forgot. There's no better excuse than that.",
         };
+        // The plan missed was itself the making-up for an earlier one.
+        let again_missed = old.after.is_some();
         let mut lines = vec![Line {
             who: absent,
-            text: [
-                format!("I owe you an apology, {you}. {reason}"),
-                format!("About {place}, {you}. {reason} I'm sorry."),
-            ][roll(1, 2)]
-            .clone(),
+            text: if again_missed {
+                [
+                    format!("Twice now, {you}. I know how it looks. {reason}"),
+                    format!("I've done it to you again, {you}. {reason} I'm ashamed of it."),
+                ][roll(1, 2)]
+                .clone()
+            } else {
+                [
+                    format!("I owe you an apology, {you}. {reason}"),
+                    format!("About {place}, {you}. {reason} I'm sorry."),
+                ][roll(1, 2)]
+                .clone()
+            },
         }];
         let warm = self.get(waited).bonds.get(&absent).is_some_and(|b| b.trust >= 0);
         lines.push(Line {
             who: waited,
-            text: if warm {
+            text: if again_missed {
+                [
+                    format!("You promised to be there first, {me}. I counted the minutes."),
+                    "Once I can laugh off. Twice I start to take personally.".to_string(),
+                    format!("I'm running out of ways to say it's all right, {me}."),
+                ][roll(2, 3)]
+                .clone()
+            } else if warm {
                 [
                     "I waited a good while. But I'd rather know than wonder.".to_string(),
                     format!("I thought something had happened to you, {me}. Send word next time."),
