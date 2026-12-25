@@ -59,6 +59,7 @@ impl Rover {
         }
         keys.extend([
             ("1–9", "Pick a job".to_string(), false),
+            ("T", "Hold to let time pass".into(), still && self.lift.is_none() && self.hand.idle()),
             ("M", "Map".into(), false),
             ("V", if self.cockpit { "See the bot" } else { "Bot’s eye" }.into(), false),
             ("Esc", "Park and watch".into(), false),
