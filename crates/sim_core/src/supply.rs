@@ -1234,6 +1234,7 @@ impl Sim {
             self.s.container_inventory[run.shelf][run.part].count += 1;
             self.s.rover_deliveries = delivery;
             self.s.stats.restocked += 1;
+            self.rover_good_turn();
         } else {
             if self.stock(run.cabinet, run.part) == 0 {
                 return false;

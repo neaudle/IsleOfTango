@@ -2009,6 +2009,16 @@ fn animate(
             tr.translation += Quat::from_rotation_y(d.yaw(a.room) as f32) * Vec3::NEG_Z * slide;
         }
         let striding = walking && dragon.is_none() && !relay;
+        // Driven into by the delivery bot, they reel and then turn on it;
+        // a crash nearby turns the heads of whoever is standing about.
+        let knocked = v.rover.stagger(i);
+        let free = !walking && !lying && settle.is_none() && riding.is_none();
+        let yaw = knocked
+            .as_ref()
+            .and_then(|k| k.face)
+            .or_else(|| v.rover.bang(p))
+            .filter(|_| free)
+            .map_or(yaw, |to| (to.x - p.x).atan2(to.z - p.z));
         let yaw = dragon.map_or(yaw, |mut rig| {
             rig.pose(
                 &mut dragon_players,
@@ -2021,6 +2031,10 @@ fn animate(
         let yaw = yaw + washing.map_or(0., |row| row.turn.to_radians());
         tr.rotation =
             Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+        if let Some(k) = knocked {
+            tr.rotation = k.lean * tr.rotation;
+            tr.translation += k.shift;
+        }
         if striding {
             let offset = walk.1[i].body_offset(tr.rotation) * tr.scale.y;
             tr.translation += offset;

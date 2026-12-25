@@ -236,7 +236,7 @@ fn parked(feed: &Feed, role: ServiceRole, from: Id, at: Id) -> (Vec3, f64) {
 }
 
 /// Where a vehicle stands and which way it faces.
-fn pose(feed: &Feed, v: &ServiceVehicle) -> (Vec3, f64) {
+pub(crate) fn pose(feed: &Feed, v: &ServiceVehicle) -> (Vec3, f64) {
     let start = parked(feed, v.role, v.from, v.at);
     if let (Some(to), Some(f)) = (v.moving_to, moving(feed, v)) {
         if v.role == ServiceRole::Works {

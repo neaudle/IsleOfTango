@@ -353,13 +353,15 @@ impl Rover {
 }
 
 #[cfg(test)]
-fn shown(r: &Rover, feed: &Feed) -> String {
+pub(super) fn shown(r: &Rover, feed: &Feed) -> String {
     let ctx = egui::Context::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 640.));
     let input = egui::RawInput {
         screen_rect: Some(screen),
         ..default()
     };
+    // The first pass only sizes the bottom bar.
+    let _ = ctx.run(input.clone(), |ctx| hud(ctx, feed, r, |_| None));
     let output = ctx.run(input, |ctx| hud(ctx, feed, r, |_| None));
     let mut text = String::new();
     for s in &output.shapes {
