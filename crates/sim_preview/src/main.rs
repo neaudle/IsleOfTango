@@ -1970,6 +1970,7 @@ fn animate(
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
+            Act::Talk if bedding::on_settle(&feed, l.0) => -1.32,
             Act::Personal => field_game::kick(&feed, l.0)
                 .filter(|kick| kick.side == l.1)
                 .map_or(0., |kick| {
