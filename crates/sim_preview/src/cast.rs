@@ -24,8 +24,8 @@ use bevy::prelude::*;
 // Skull radii in blender-coast.py, shared by the eyelid and mouth fits.
 fn coast_radius(key: &str) -> Option<f32> {
     match key {
-        "otter" => Some(0.207),
-        "seal" => Some(0.235),
+        "otter" => Some(0.228),
+        "seal" => Some(0.260),
         _ => None,
     }
 }
@@ -282,7 +282,7 @@ fn garment(key: &str) -> Option<(u32, &'static [u32])> {
         "lynx" => (0x4a4038, VESTS),
         "lynx-c" => (0x6a4a3a, VESTS),
         "human" => (0x3a3d45, VESTS),
-        "wolf-b" | "fox-c" | "human-d" => (0xefe6d2, STRIPES),
+        "wolf-b" | "fox-c" | "human-d" | "seal" => (0xefe6d2, STRIPES),
         "lynx-b" => (0x2b2e36, STRIPES),
         _ => return None,
     })
@@ -705,7 +705,7 @@ mod dress_tests {
             let coat = crate::style::COATS[id % crate::style::COATS.len()];
             let cloth = cloth(id, coat);
             assert!(apart(cloth, coat) > CLEAR, "{id}: {cloth:06x} {coat:06x}");
-            for key in ["wolf", "lynx", "wolf-b", "human-d", "lynx-b"] {
+            for key in ["wolf", "lynx", "wolf-b", "human-d", "lynx-b", "seal"] {
                 let (_, own) = trim(key, id, coat, cloth).unwrap();
                 assert!(apart(own, coat) > CLEAR, "{key} {id}");
                 assert!(apart(own, cloth) > CLEAR, "{key} {id}");

@@ -43,10 +43,9 @@ pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
         chest,
         head,
         // Approximate the iris centre relative to each family's head pivot.
-        eyes: neck + match design.key {
-            "seal" => Vec3::new(0., 0.208, 0.224),
-            "otter" => Vec3::new(0., 0.182, 0.201),
-            key if crate::cast::is_human(key) => Vec3::new(0., 0.156, 0.145),
+        eyes: neck + match crate::cast::coast_radius(design.key) {
+            Some(r) => Vec3::new(0., 0.904 * r, 0.015 + 0.91 * r),
+            None if crate::cast::is_human(design.key) => Vec3::new(0., 0.156, 0.145),
             _ => Vec3::new(0., 0.176, 0.173),
         },
         waist: Vec3::Y * (hip + length * 0.22),

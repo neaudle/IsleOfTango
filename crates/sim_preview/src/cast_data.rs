@@ -198,9 +198,9 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "otter",
-        triangles: 9360,
+        triangles: 9678,
         // back -0.133
-        top: 1.919,
+        top: 1.975,
         hand: [0.000, -0.556, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xefb854), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
@@ -214,18 +214,18 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "seal",
-        triangles: 8206,
+        triangles: 8368,
         // back -0.182
-        top: 1.898,
+        top: 2.005,
         hand: [0.000, -0.555, 0.030],
         parts: &[
-            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xfff6df), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
+            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xefe6d2), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
             Piece { role: Head, mesh: 3, pivot: [0.000, 1.412, 0.020], paint: &[Hex(0x407f94), Hex(0xe1e4da), Hex(0xefb854), Hex(0xfff6df), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Ink), Slot(S::Pale)] },
             Piece { role: Tail, mesh: 6, pivot: [0.000, 0.720, -0.157], paint: &[Slot(S::Body)] },
             Piece { role: Leg(-1.), mesh: 4, pivot: [-0.127, 0.720, 0.000], paint: &[Hex(0x9e6538), Slot(S::Cloth), Slot(S::Coat), Slot(S::Ink)] },
             Piece { role: Leg(1.), mesh: 5, pivot: [0.127, 0.720, 0.000], paint: &[Hex(0x9e6538), Slot(S::Cloth), Slot(S::Coat), Slot(S::Ink)] },
-            Piece { role: Arm(-1.), mesh: 0, pivot: [-0.255, 1.270, 0.000], paint: &[Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
-            Piece { role: Arm(1.), mesh: 1, pivot: [0.255, 1.270, 0.000], paint: &[Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
+            Piece { role: Arm(-1.), mesh: 0, pivot: [-0.255, 1.270, 0.000], paint: &[Hex(0xefe6d2), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
+            Piece { role: Arm(1.), mesh: 1, pivot: [0.255, 1.270, 0.000], paint: &[Hex(0xefe6d2), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
         ],
     },
     Design {
