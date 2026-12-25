@@ -846,6 +846,22 @@ impl Sim {
         }
     }
 
+    // A finder with the item in hand can catch the owner between chats.
+    // Keep the ordinary activity restrictions and give a refusal time to stand.
+    pub(super) fn can_return_find(&self, i: Id, j: Id) -> bool {
+        let Some(f) = &self.s.lost.open else { return false };
+        f.stage == FindStage::Found
+            && f.finder == Some(i)
+            && f.named_by.is_some()
+            && f.owner == j
+            && self.get(i).room == self.get(j).room
+            && self.s.clock.now >= self.get(i).last_chat + 60
+            && self.can_interrupt_routine(j)
+            && !self.stacking_alone(j)
+            && self.can_hold(j, f.thing)
+            && self.thing(f.thing).is_some_and(|r| r.place == Place::Carried(i))
+    }
+
     /// What the lost thing asks of a resident's next choice, if anything.
     /// A witness who sees it in the finder's hands goes to say whose it is.
     /// The finder asks the people around them, goes back to where it lay to
@@ -886,7 +902,7 @@ impl Sim {
         }
         if f.named_by.is_some() {
             if self.get(f.owner).room == room && self.can_see_table(f.owner) {
-                if self.available(f.owner) && self.can_hold(f.owner, f.thing) {
+                if self.can_return_find(i, f.owner) {
                     return Some((Talk, room, 150 + p.community / 5, Some(f.owner)));
                 }
             } else if !self.on_shift(i)
@@ -1007,7 +1023,23 @@ mod tests {
             FindEnd::Collected
         } else {
             place(&mut sim, finder, away);
-            speak(&mut sim, owner);
+            // Catch the owner after a recent chat, even though an ordinary
+            // social call would have to wait. Never wake them to do it.
+            sim.s.clock.now += 120;
+            sim.start(owner, Rest, away, 80);
+            sim.edit(owner).last_chat = sim.s.clock.now;
+            sim.edit(owner).mood = 100;
+            sim.edit(owner).hunger = 0;
+            sim.edit(owner).act = Sleep;
+            assert!(!sim.can_return_find(finder, owner));
+            sim.edit(owner).act = Rest;
+            assert!(!sim.available(owner));
+            assert_eq!(sim.lost_find_offer(finder).unwrap().3, Some(owner));
+            sim.talk(finder, owner);
+            let talk = sim.s.events.iter().rev()
+                .find(|e| e.system == "social" && e.kind == "accepted").unwrap();
+            assert!(talk.said.iter().any(|line| line.who == finder
+                && line.text.contains(&sim.who(witness)) && line.text.contains("spectacles")));
             FindEnd::Returned
         };
         let end = sim.lost_find().unwrap();

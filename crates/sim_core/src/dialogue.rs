@@ -1103,16 +1103,38 @@ self.say(
             let lead = lead(*finder);
             let reply = match moment {
                 FindMoment::Returned => {
-                    let source = match witness {
-                        Some(w) => format!("{} told me the {what} belonged to you", self.sim.name(*w)),
-                        None => format!("I found your {what} at {place}"),
-                    };
-                    add(*finder, format!("{lead} {source}. Here you go."));
-                    if self.roll(93, 2) == 0 {
+                    let mut source = format!("I found your {what} at {place}.");
+                    if let Some(w) = witness {
+                        source.push_str(&format!(" {} told me who to look for.", self.sim.name(*w)));
+                    }
+                    let thanks = if what.ends_with("spectacles") {
+                        self.say(93, &[
+                            "Oh, thank you! I've been squinting at everything.",
+                            "Now I can see what I'm reading. Thank you!",
+                        ])
+                    } else if self.roll(93, 2) == 0 {
                         format!("Oh, thank goodness. I thought I'd never see my {what} again.")
                     } else {
-                        "What a relief. Thank you!".to_string()
+                        "What a relief. Thank you!".into()
+                    };
+                    // Lead with the hand-back when it would only follow
+                    // small talk. Preserve apologies, help and whispers.
+                    if self.t.nudged.is_none()
+                        && matches!(self.t.intent, "chat" | "greet" | "question" | "appreciate")
+                    {
+                        lines.clear();
+                        if self.i == *owner {
+                            lines.push(Line {
+                                who: *owner,
+                                text: format!("Wait, where did you find my {what}?"),
+                            });
+                        }
+                        lines.push(Line { who: *finder, text: format!("{source} Here you go.") });
+                        lines.push(Line { who: *owner, text: thanks });
+                        return;
                     }
+                    add(*finder, format!("{lead} {source} Here you go."));
+                    thanks
                 }
                 FindMoment::Asked | FindMoment::Named => {
                     let question = match self.roll(97, 3) {

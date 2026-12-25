@@ -73,7 +73,7 @@ impl Sim {
         // Someone who crossed town on a whispered thought is heard out even
         // by a listener who has only just finished another conversation.
         let sought = self.get(i).whisper.is_some_and(|w| w.peer == j) && self.can_interrupt_routine(j);
-        if !(self.available(j) || sought) || room != self.get(j).room {
+        if !(self.available(j) || sought || self.can_return_find(i, j)) || room != self.get(j).room {
             return self.fail(i, "partner busy");
         }
         let before = self.s.stats.events;
