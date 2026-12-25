@@ -539,70 +539,9 @@ fn live_room_moments(
 
 
 fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
-    use sim_core::{AirDisruption, Availability, CounterFallback, Payload, ServiceReason};
+    use sim_core::{Availability, CounterFallback, Payload, ServiceReason};
     let d = &feed.data;
     let f = &feed.view;
-    if d.rooms[room].key == "outpost-old-airstrip"
-        && let Some((flight, stock)) = f.air_service
-    {
-        ui.label("Mainland freight shuttle · daily at 10:00");
-        ui.label(format!("Rye flour at the pickup shelf · {stock} sacks"));
-        if let Some(start) = flight.dispatched {
-            let elapsed = f.minute.saturating_sub(start);
-            let status = match flight.disruption() {
-                AirDisruption::Delayed
-                    if f.minute / 1440 == start / 1440
-                        && f.minute % 1440 < sim_core::AirService::RETRY_MINUTE =>
-                {
-                    "Delayed · waiting at the mainland depot until 14:59".into()
-                }
-                AirDisruption::Delayed => {
-                    "Delayed · the flour stayed at the mainland depot today".into()
-                }
-                AirDisruption::Diverted => {
-                    "Diverted · the shuttle turned back with the flour".into()
-                }
-                AirDisruption::Incident if flight.responding() => {
-                    "Accident · the strip crew reached the runway".into()
-                }
-                AirDisruption::Incident => {
-                    "Accident · runway closed and the strip crew called".into()
-                }
-                AirDisruption::None => match elapsed {
-                    0..=9 => "The freight plane is arriving".into(),
-                    10..=11 => "The freight plane is parked for unloading".into(),
-                    12..=24 => format!("Unloaded {} sacks of rye flour", flight.unloaded),
-                    25..=49 => format!(
-                        "Returning to the mainland depot with {} sacks",
-                        sim_core::AirService::LOAD - flight.unloaded
-                    ),
-                    _ => format!(
-                        "The return flight reached the mainland depot with {} sacks",
-                        flight.returned
-                    ),
-                },
-            };
-            ui.label(status);
-        }
-        for &(who, trip) in &f.air_trips {
-            use sim_core::TripStage;
-            let name = &d.people[who].name;
-            let line = match trip.stage {
-                TripStage::Booked => format!("{name} · booked on the next shuttle out"),
-                TripStage::Waiting => format!("{name} · waiting to board"),
-                TripStage::Away => format!("{name} · on the mainland, due back by shuttle"),
-                TripStage::Stranded => format!("{name} · aboard the accident, waiting for help"),
-            };
-            ui.colored_label(
-                if trip.stage == TripStage::Stranded {
-                    GOLD
-                } else {
-                    MINT
-                },
-                line,
-            );
-        }
-    }
     let meals = f.meal_availability.iter().map(|entry| (true, entry));
     let ferries = f.ferry_availability.iter().map(|entry| (false, entry));
     for (meal, &(id, answer)) in meals.chain(ferries) {

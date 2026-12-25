@@ -268,8 +268,6 @@ pub struct Pose {
     pub swim: Option<sim_core::swimming::Swim>,
     pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
-    /// Where this resident is on a shuttle trip. Away means off the island.
-    pub air_trip: Option<sim_core::TripStage>,
     pub roadside_position: Option<[f64; 3]>,
     pub wildwatch: Option<usize>,
     pub follows_sighting: bool,
@@ -339,12 +337,8 @@ pub struct Pose {
     pub tools: usize,
     pub meals: usize,
     pub umbrella_open: bool,
-    /// Trinkets the resident holds (item ids with a count above zero), and
-    /// how many postcards sent to them they keep.
+    /// Trinkets the resident holds (item ids with a count above zero).
     pub trinkets: Vec<usize>,
-    pub cards: usize,
-    /// Carrying someone else's postcard to its addressee.
-    pub postcard: bool,
     pub start: u64,
     pub end: u64,
     pub path: Vec<Id>,
@@ -577,9 +571,6 @@ pub struct Frame {
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
-    pub air_service: Option<(sim_core::AirService, usize)>,
-    /// Shuttle travelers and where each is on their trip.
-    pub air_trips: Vec<(Id, sim_core::AirTrip)>,
     pub parcels: Vec<sim_core::ParcelView>,
     pub road_beats: preview_story::incidents::RoadBeats,
     /// Each shop's road from the depot and who is serving it.
@@ -1240,7 +1231,6 @@ impl Frame {
                     angling: a.angling,
                     road_patch,
                     clinic: s.clinic_role(p.id),
-                    air_trip: s.air_trip(p.id).map(|trip| trip.stage),
                     roadside_position: s.roadside_position(p.id),
                     hunt: s.hunt_stage(p.id),
                     exercise: sim_core::exercise::active(a),
@@ -1381,16 +1371,6 @@ impl Frame {
                             .then_some(item)
                         }))
                         .collect(),
-                    cards: s
-                        .things()
-                        .iter()
-                        .filter(|t| {
-                            t.owner == sim_core::Owner::Person(p.id)
-                                && t.place == sim_core::Place::Carried(p.id)
-                                && s.state().data.thing_kinds[t.kind].key == "postcard"
-                        })
-                        .count(),
-                    postcard: a.postcard.is_some(),
                     start: a.start,
                     end: a.end,
                     // The step under way, then the steps the walker would
@@ -1665,8 +1645,6 @@ impl Frame {
                 })
                 .collect(),
             freight,
-            air_service: s.air_service(),
-            air_trips: s.air_trips().collect(),
             parcels: s.parcels().collect(),
             road_beats,
             road_rides: s.road_rides().to_vec(),

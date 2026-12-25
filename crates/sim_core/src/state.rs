@@ -47,15 +47,6 @@ pub struct CarriedPart {
     pub lifted: Minute,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Postcard {
-    pub thing: u32,
-    pub sender: Id,
-    pub recipient: Id,
-    pub destination: Id,
-    pub accepted: u64,
-}
-
 /// One line of the island's order book: a station's store short of one part,
 /// the depot it was asked of, and the minute the walk brought it. An order is
 /// written once and stays in the book after it is filled, so the same part is
@@ -253,10 +244,6 @@ pub struct Upkeep {
     /// house's history after it reopens.
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub rebuilds: u16,
-    /// The day after the last evening the household lit its fire with a
-    /// stick of stove wood (`economy.rs`); 0 before the first one.
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    pub hearth: u64,
 }
 
 /// One part of a house that weather can break until a crew mends it.
@@ -1177,8 +1164,6 @@ pub struct Agent {
     /// handed straight back to them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keepsake_from: BTreeMap<Id, Id>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub postcard: Option<Postcard>,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Trial {
@@ -1302,11 +1287,6 @@ pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
-    #[serde(default)]
-    pub(super) air_service: AirService,
-    /// Residents booked on, waiting for, or away on a shuttle trip.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) air_trips: BTreeMap<Id, AirTrip>,
     #[serde(default)]
     pub(super) pockets_initialized: bool,
     #[serde(default)]

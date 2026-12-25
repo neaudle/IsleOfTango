@@ -2619,7 +2619,6 @@ pub fn panel(
             .map(|swim| swim.phase.caption())
             .or(a.angling.filter(|g| !g.held).map(|g| g.phase.caption()));
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
-        let air_caption = a.air_trip.and_then(sim_core::TripStage::caption);
         let water_caption = f.wash_house.and_then(|wash| {
             let water = wash.water.filter(|w| w.keeper == Some(i))?;
             if water.carrying {
@@ -2635,7 +2634,6 @@ pub fn panel(
             .as_deref()
             .or(a.icon_charge_caption)
             .or(swim_caption)
-            .or(air_caption)
             .or(clinic_caption)
             .or(water_caption)
             .or(lamp_caption)

@@ -2,7 +2,7 @@
 use crate::{View, bridge::Feed, finder::Target, navigation, observer::Watch};
 use bevy::prelude::*;
 use bevy_egui::egui;
-use sim_core::{TripStage, power};
+use sim_core::power;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Subject {
@@ -15,8 +15,8 @@ impl Subject {
         match self {
             Self::Resident(id) => {
                 let person = feed.data.people.get(id)?;
-                let pose = feed.view.poses.get(id)?;
-                if !person.is_active() || pose.air_trip == Some(TripStage::Away) {
+                feed.view.poses.get(id)?;
+                if !person.is_active() {
                     return None;
                 }
                 let height = if person.machine.is_some() {

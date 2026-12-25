@@ -807,9 +807,6 @@ impl Sim {
         {
             miss.pickup = self.s.events.back().cloned();
         }
-        if !counted {
-            self.take_postcard(i, carried);
-        }
         let home = if trucking && self.s.data.rooms[carried.to].key == ISLAND_STORE {
             self.s
                 .data
@@ -833,126 +830,6 @@ impl Sim {
             },
         );
         true
-    }
-
-    /// A resident at the depot can write a greeting for the station keeper
-    /// when a different resident is already taking a part there.
-    fn take_postcard(&mut self, carrier: Id, trip: CarriedPart) {
-        if self.get(carrier).postcard.is_some() || self.get(carrier).room != trip.from {
-            return;
-        }
-        let Some(recipient) = self
-            .supply_run()
-            .and_then(|run| self.station_keeper(&run))
-            .filter(|&id| id != carrier)
-        else {
-            return;
-        };
-        let Some(sender) = self.present[trip.from].iter().copied().find(|&id| {
-            id != carrier
-                && id != recipient
-                && self.s.data.people[id].machine.is_none()
-                && matches!(self.get(id).act, Act::Rest | Act::Work | Act::Personal)
-        }) else {
-            return;
-        };
-        let Some((kind, definition)) = self
-            .s
-            .data
-            .thing_kinds
-            .iter()
-            .enumerate()
-            .find(|(_, kind)| kind.key == "postcard")
-        else {
-            return;
-        };
-        let thing = self.things.add(ThingRecord {
-            serial: 0,
-            kind,
-            name: definition.name.clone(),
-            left: definition.durability,
-            defects: vec![],
-            place: Place::Carried(carrier),
-            user: None,
-            item: None,
-            owner: Owner::Person(sender),
-            loan: None,
-            handler: None,
-            garment_mended: false,
-        });
-        self.handle(thing, carrier);
-        let accepted = self.log(
-            carrier,
-            "postcard",
-            "accept",
-            Some(sender),
-            format!("took a postcard for {}", self.s.data.people[recipient].name),
-            Payload::Postcard {
-                sender,
-                thing,
-                recipient,
-            },
-            vec![],
-        );
-        self.edit(carrier).postcard = Some(Postcard {
-            thing,
-            sender,
-            recipient,
-            destination: trip.to,
-            accepted,
-        });
-    }
-
-    pub(super) fn deliver_postcard(&mut self, carrier: Id, room: Id) {
-        let Some(Postcard {
-            thing,
-            sender,
-            recipient,
-            destination,
-            accepted,
-        }) = self.get(carrier).postcard
-        else {
-            return;
-        };
-        if room != destination
-            || !self.present[room].contains(&recipient)
-            || matches!(
-                self.get(recipient).act,
-                Act::Travel | Act::Sleep | Act::Wake
-            )
-            || !self.things.record(thing).is_some_and(|card| {
-                card.place == Place::Carried(carrier) && card.owner == Owner::Person(sender)
-            })
-        {
-            return;
-        }
-        self.set_owner(thing, Owner::Person(recipient));
-        self.set_place(thing, Place::Carried(recipient));
-        self.handle(thing, recipient);
-        self.edit(carrier).postcard = None;
-        let note = format!(
-            "handed {} a postcard from {}",
-            self.s.data.people[recipient].name, self.s.data.people[sender].name
-        );
-        let delivered = self.log(
-            carrier,
-            "postcard",
-            "deliver",
-            Some(recipient),
-            note,
-            Payload::Postcard {
-                sender,
-                thing,
-                recipient,
-            },
-            vec![accepted],
-        );
-        let from = &self.s.data.people[sender].name;
-        self.remember(
-            recipient,
-            delivered,
-            format!("received a postcard from {from}"),
-        );
     }
 
     /// The part put on the station's own shelf, once. The room it is put down

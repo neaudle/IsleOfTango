@@ -24,16 +24,14 @@ impl Outcome {
     /// The outcome a logged event carries, by the system and kind it is logged under.
     pub fn of(system: &str, kind: &str) -> Self {
         match (system, kind) {
-            ("air service", "incident")
-            | ("activity" | "chore", "failed")
+            ("activity" | "chore", "failed")
             | ("chore", "broken")
             | ("vessel", "fault")
             | ("errand", "thin") => Outcome::Failed,
             ("workshop", "gave-up") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
             ("workshop" | "lost" | "harbor-help", "refused") => Outcome::Refused,
-            ("air service", "delayed" | "diverted")
-            | ("visit", "rescheduled")
+            ("visit", "rescheduled")
             | ("social", "stranded")
             | ("resources", "rough_seas")
             | ("boat-assist", "waiting")
@@ -191,11 +189,6 @@ pub enum Payload {
         hearer: Id,
         about: Id,
         shift: i32,
-    },
-    Postcard {
-        sender: Id,
-        thing: u32,
-        recipient: Id,
     },
     /// A workplace tool signed out, used at the far site, or returned.
     /// `cut` is the kilograms cut on this shift or, on return, on the whole
@@ -663,9 +656,6 @@ pub enum Payload {
     TargetRange,
     /// A resident named a storm-wrecked roof.
     FixtureReport,
-    AirService {
-        room: Id,
-    },
     Romance,
     InnStay,
     FamilyCare,
