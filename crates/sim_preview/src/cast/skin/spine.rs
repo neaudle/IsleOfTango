@@ -61,6 +61,7 @@ fn motion(
     step: Option<crate::gait::Frame>,
     act: Act,
     gaze: f32,
+    cue: Option<bool>,
 ) -> (Transform, Quat) {
     let breath = phase.sin();
     let mut lift = 0.007 * breath;
@@ -78,10 +79,23 @@ fn motion(
         lift = 0.;
         (Quat::IDENTITY, Quat::IDENTITY)
     } else if act == Act::Talk {
-        let nod = (phase * 2.3).sin().max(0.).powi(3);
+        // With the lines on screen the head follows them: whoever is
+        // speaking keeps the chin up and marks the words with small beats,
+        // whoever listens cocks the head and nods slowly.
+        let (nod, tilt) = match cue {
+            Some(true) => (
+                SPEAK_BEAT * (phase * 5.1).sin().max(0.).powi(2) - SPEAK_CHIN,
+                0.03 * (phase * 0.9).sin(),
+            ),
+            Some(false) => (
+                LISTEN_NOD * (phase * 1.6).sin().max(0.).powi(3),
+                0.09 * (phase * 0.4).sin(),
+            ),
+            None => (0.11 * (phase * 2.3).sin().max(0.).powi(3), 0.07 * (phase * 0.62).sin()),
+        };
         (
             Quat::from_rotation_x(0.046 + 0.036 * breath),
-            Quat::from_rotation_x(gaze + 0.11 * nod) * Quat::from_rotation_z(0.07 * (phase * 0.62).sin()),
+            Quat::from_rotation_x(gaze + nod) * Quat::from_rotation_z(tilt),
         )
     } else {
         (
@@ -94,6 +108,12 @@ fn motion(
     (trunk, chest.inverse() * look)
 }
 
+/// How far a speaker's head dips on a stressed word, and how far the chin
+/// is raised meanwhile; how deep a listener nods. Radians.
+const SPEAK_BEAT: f32 = 0.05;
+const SPEAK_CHIN: f32 = 0.03;
+const LISTEN_NOD: f32 = 0.14;
+
 fn gaze_angle(delta: Vec3) -> f32 {
     -delta.y.atan2(delta.xz().length().max(0.1)).clamp(-0.38, 0.38)
 }
@@ -101,6 +121,7 @@ fn gaze_angle(delta: Vec3) -> f32 {
 pub(crate) fn pose(
     feed: Res<Feed>,
     time: Res<Time>,
+    mut contexts: bevy_egui::EguiContexts,
     mut clock: Local<SwayClock>,
     walk: Res<crate::activity::Walking>,
     figures: Query<(&Figure, &Spine, &Transform)>,
@@ -108,6 +129,7 @@ pub(crate) fn pose(
     mut eyes: Local<Vec<Option<Vec3>>>,
 ) {
     let now = clock.tick(feed.view.visual_time(), feed.view.speed, time.delta_secs());
+    let ctx = contexts.ctx_mut().ok();
     eyes.clear();
     eyes.resize(feed.view.poses.len(), None);
     for (Figure(i), spine, root) in &figures {
@@ -119,7 +141,8 @@ pub(crate) fn pose(
             .map_or(0., |other| gaze_angle(other - eyes[i].unwrap()));
         let step = walk.0[i].then(|| walk.1[i]);
         let phase = now * (1.55 + 0.07 * (i % 5) as f32) + i as f32 * 1.37;
-        let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze);
+        let cue = ctx.as_deref().and_then(|ctx| crate::cast::mouth::cue(ctx, i, a.partner));
+        let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze, cue);
         if let Some(kick) = crate::field_game::kick(&feed, i) {
             // Turn the opposite shoulder through the strike while keeping
             // the eyes on the ball and the pelvis over the planted foot.
@@ -139,7 +162,12 @@ pub(crate) fn pose(
         }
         if let Ok([mut chest, mut head]) = joints.get_many_mut([spine.chest, spine.head]) {
             *chest = trunk;
-            head.rotation = look;
+            // A talker's head eases between speaking and listening.
+            head.rotation = if a.act == Act::Talk && step.is_none() {
+                head.rotation.slerp(look, 1. - (-10. * time.delta_secs()).exp())
+            } else {
+                look
+            };
         }
     }
 }
@@ -171,7 +199,7 @@ mod tests {
         for running in [false, true] {
             for i in 0..1000 {
                 let step = Frame { phase: i as f32 / 1000., hip: 0.82, running };
-                let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, 0.);
+                let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, 0., None);
                 assert!(trunk.transform_point(waist).distance(waist) < 1e-6);
                 let forward = Quat::from_rotation_x(step.pitch()) * trunk.rotation * head * Vec3::Z;
                 assert!(forward.dot(Vec3::Z) > 0.998);
@@ -182,10 +210,31 @@ mod tests {
     }
 
     #[test]
+    fn a_listener_nods_and_a_speaker_keeps_the_chin_up() {
+        // Positive is chin down.
+        let range = |cue| {
+            (0..4000)
+                .map(|i| {
+                    let (trunk, head) = motion(Vec3::Y, i as f32 * 0.01, None, Act::Talk, 0., cue);
+                    -(trunk.rotation * head * Vec3::Z).y.asin()
+                })
+                .fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)))
+        };
+        let (speak_lo, speak_hi) = range(Some(true));
+        let (listen_lo, listen_hi) = range(Some(false));
+        // The speaker's chin comes up, in beats smaller than a nod.
+        assert!(speak_lo < -0.02 && speak_hi < 0.04, "{speak_lo} {speak_hi}");
+        // The listener never raises the chin and nods deeper than any beat.
+        assert!(listen_lo > -0.01 && listen_hi > 0.12, "{listen_lo} {listen_hi}");
+        // A talk nobody is reading keeps its old nod.
+        assert!((range(None).1 - 0.11).abs() < 0.01);
+    }
+
+    #[test]
     fn short_and_tall_partners_look_toward_each_other() {
         for dy in [-0.6, 0.6] {
             let gaze = gaze_angle(Vec3::new(0., dy, 0.75));
-            let (trunk, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze);
+            let (trunk, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, None);
             let forward = trunk.rotation * head * Vec3::Z;
             assert!(forward.y * dy > 0.2);
             assert!(forward.z > 0.9);
