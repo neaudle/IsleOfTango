@@ -50,12 +50,14 @@ fn wave_filter(phase_width: f32) -> f32 {
 
 // Height and its analytic gradient in wind coordinates. The secondary wave
 // bends the crests so crossing wave trains don't read as a regular lattice.
+// `drift` is a slow irregular phase offset: it lets crests wander so a wide
+// view of open sea is not a repeating zigzag.
 fn wave(q: vec2<f32>, t: f32, k: vec2<f32>, rate: f32,
-        bend: vec2<f32>, bend_rate: f32) -> vec3<f32> {
+        bend: vec2<f32>, bend_rate: f32, drift: f32) -> vec3<f32> {
     let bend_phase = dot(q, bend) - t * bend_rate;
     let bend_weight = 0.85 * wave_filter(fwidth(bend_phase));
     let carrier = dot(q, k) - t * rate;
-    let phase = carrier + bend_weight * sin(bend_phase);
+    let phase = carrier + bend_weight * sin(bend_phase) + drift;
     let weight = wave_filter(fwidth(carrier) + bend_weight * fwidth(bend_phase));
     let gradient = k + bend_weight * cos(bend_phase) * bend;
     return weight * vec3<f32>(sin(phase), cos(phase) * gradient);
@@ -74,10 +76,22 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let dw = vec2<f32>(cos(sea.v.z), sin(sea.v.z));
     let crosswind = vec2<f32>(-dw.y, dw.x);
     let q = vec2<f32>(dot(p, dw), dot(p, crosswind));
-    let swell = wave(q, t, vec2<f32>(0.035, 0.016), 0.63, vec2<f32>(0.013, -0.026), 0.19);
-    let chop_wave = wave(q, t, vec2<f32>(0.21, -0.09), 1.48, vec2<f32>(0.036, 0.11), 0.39);
-    let ripple = wave(q, t, vec2<f32>(0.47, 0.19), 2.72, vec2<f32>(0.12, -0.17), 0.62);
-    let surface = swell * 0.65 + chop_wave * (0.15 + 0.55 * chop) + ripple * (0.19 * chop);
+    // A few long, slow sines at unrelated headings, in radians of swell
+    // phase (value noise shows its cell edges here). Waves also come in
+    // sets, and from far off the sea flattens instead of drawing stripes.
+    let wander = 2.8 * sin(dot(q, vec2<f32>(0.0061, 0.0043))
+            + 1.4 * sin(dot(q, vec2<f32>(-0.0037, 0.0052)) + t * 0.011))
+        + 2.1 * sin(dot(q, vec2<f32>(-0.0029, 0.0113)) + 1.7 - t * 0.008)
+        + 1.3 * sin(dot(q, vec2<f32>(0.0171, -0.0083)) + 4.1);
+    let sets = 0.72 + 0.3 * sin(dot(q, vec2<f32>(0.0083, -0.0031)) + 0.9)
+        + 0.26 * sin(dot(q, vec2<f32>(-0.0044, -0.0097)) + t * 0.02);
+    let far = 1.0 - 0.75 * smoothstep(0.25, 1.6, length(fwidth(p)));
+    let swell = wave(q, t, vec2<f32>(0.035, 0.016), 0.63, vec2<f32>(0.013, -0.026), 0.19, wander)
+        * (sets * far);
+    let chop_wave = wave(q, t, vec2<f32>(0.21, -0.09), 1.48, vec2<f32>(0.036, 0.11), 0.39, wander * 1.7);
+    let ripple = wave(q, t, vec2<f32>(0.47, 0.19), 2.72, vec2<f32>(0.12, -0.17), 0.62, wander * 2.3);
+    let far_chop = 1.0 - 0.85 * smoothstep(0.15, 1.1, length(fwidth(p)));
+    let surface = swell * 0.65 + chop_wave * ((0.15 + 0.55 * chop) * far_chop) + ripple * (0.19 * chop);
     let gradient = surface.y * dw + surface.z * crosswind;
     let slope = gradient * (0.66 + 1.5 * chop);
     pbr_input.N = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
@@ -163,7 +177,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Whitecaps follow resolved chop crests. Two oblique wave phases
     // break the foam into patches elongated downwind.
     let cover = sea.v.y;
-    let streak = wave(q, t, vec2<f32>(0.009, 0.083), 0.29, vec2<f32>(0.025, -0.041), 0.13);
+    let streak = wave(q, t, vec2<f32>(0.009, 0.083), 0.29, vec2<f32>(0.025, -0.041), 0.13, wander * 0.4);
     let lanes = smoothstep(0.1, 0.77, streak.x + patches * 0.24);
     let caps = lanes * smoothstep(1.0 - 0.55 * cover, 1.03 - 0.23 * cover, chop_wave.x)
         * cover * smoothstep(8.0, 40.0, depth);
