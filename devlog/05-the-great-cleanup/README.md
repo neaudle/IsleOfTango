@@ -1,4 +1,4 @@
-# Devlog | December 24: The Great Cleanup
+# Devlog | December 24: The Great Cleanup and the North Star
 
 [← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Ugly Ass →](../06-refining-feedback/README.md)
 

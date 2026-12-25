@@ -1,6 +1,6 @@
 # Devlog | December 24: One Astra, two Astras, and a classroom
 
-[← 3 — Guidelamp](../03-guidelamp/README.md) · [Devlog index](../../README.md#devlog) · [5 — The Great Cleanup →](../05-the-great-cleanup/README.md)
+[← 3 — Guidelamp](../03-guidelamp/README.md) · [Devlog index](../../README.md#devlog) · [5 — The Great Cleanup and the North Star →](../05-the-great-cleanup/README.md)
 
 **The extremely scientific conclusion: big AI betterer.**
 
@@ -57,4 +57,4 @@ So we settled on Astra 6.3 at medium reasoning and Fable at medium reasoning, tw
 
 **[Full experiment details](experiment-details.md):** all test results, token usage, task assignments, screenshots, playtest notes, caveats and recorded revisions for reproduction.
 
-[← 3 — Guidelamp](../03-guidelamp/README.md) · [Devlog index](../../README.md#devlog) · [5 — The Great Cleanup →](../05-the-great-cleanup/README.md)
+[← 3 — Guidelamp](../03-guidelamp/README.md) · [Devlog index](../../README.md#devlog) · [5 — The Great Cleanup and the North Star →](../05-the-great-cleanup/README.md)
