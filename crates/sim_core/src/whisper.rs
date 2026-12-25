@@ -217,7 +217,7 @@ impl Sim {
         // At a table with fewer bowls left than people waiting, and in line
         // for one of them: the bowl could go to someone who would miss out.
         if let Some((dish, unit)) = self.bowl_in_line(i) {
-            let place = self.s.data.rooms[a.room].name.clone();
+            let place = self.s.data.rooms[a.room].spoken();
             for (j, left, waiting) in self.could_yield_to(i).into_iter().take(2) {
                 let you = self.name(j);
                 let bowls = match left {
