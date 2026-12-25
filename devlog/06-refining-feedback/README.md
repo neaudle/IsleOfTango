@@ -12,7 +12,7 @@ We had tourism without the inconvenience of tourists.
 
 <sub>[teko]</sub>
 
-Runner was the same problem on a larger scale. We had built a tremendous amount of machinery to develop a game, and very little of that machinery was making the game more interesting.
+This was one of Runner’s fundamental problems: a feature could be technically complete without ever giving the player the experience that motivated it. The work on the invisible tourist had missed the reason for having tourism in the first place.
 
 ## Art direction
 
