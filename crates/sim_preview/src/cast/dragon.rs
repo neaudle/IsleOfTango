@@ -24,6 +24,7 @@ pub(crate) struct Rig {
     sit: f32,
     still: f32,
     delivery: f32,
+    attention: Attention,
     laugh: f32,
     fatigue: f32,
     reach: f32,
@@ -337,6 +338,55 @@ fn opening(swept: bool, jaw: f32) -> Transform {
     }
 }
 
+#[derive(Default)]
+struct Attention {
+    listening: f32,
+    angles: Vec2,
+}
+
+// The card can linger after a line. Let the speaker settle without
+// nodding at their own words, and keep the listener's existing pose.
+fn line_role(mine: Option<bool>, theirs: Option<bool>) -> Option<bool> {
+    match (mine, theirs) {
+        (Some(true), _) => Some(true),
+        (_, Some(_)) => Some(false),
+        _ => None,
+    }
+}
+
+#[test]
+fn lingering_lines_do_not_reverse_the_roles() {
+    assert_eq!(line_role(Some(true), None), Some(true));
+    assert_eq!(line_role(Some(false), None), None);
+    assert_eq!(line_role(None, Some(true)), Some(false));
+    assert_eq!(line_role(None, Some(false)), Some(false));
+}
+
+impl Attention {
+    // Hold the listener's head to one side, with a single delayed nod
+    // after the handoff. A breath between words is still the same turn.
+    fn update(&mut self, dt: f32, t: f32, speaking: Option<bool>) -> Vec2 {
+        let target = match speaking {
+            Some(false) => {
+                self.listening = (self.listening + dt).min(1.);
+                let phase = ((self.listening - 0.25) / 0.75).clamp(0., 1.);
+                let dip = 0.085 * (1. - (phase * TAU).cos());
+                Vec2::new(dip, 0.115 * (0.63 * t).sin())
+            }
+            Some(true) => {
+                let beat = (t * 5.2).sin().max(0.).powi(3);
+                Vec2::new(-0.06 + 0.075 * beat, 0.025 * (1.46 * t).sin())
+            }
+            None => Vec2::ZERO,
+        };
+        if speaking != Some(false) {
+            self.listening = 0.;
+        }
+        self.angles = self.angles.lerp(target, 1. - (-11. * dt).exp());
+        self.angles
+    }
+}
+
 struct Expression {
     lids: f32,
     jaw: f32,
@@ -364,9 +414,8 @@ impl Expression {
             _ => 0.21,
         };
         let glance = awake * look * (2.6 * (0.71 * t + (0.36 * t).sin()).sin()).tanh();
-        let emphasis = (t * 5.2).sin().max(0.).powi(3);
         let nod = if talking {
-            0.065 + emphasis * (0.08 + 0.08 * speech)
+            0.065
         } else if act == Act::Eat {
             0.14 + 0.045 * (3.1 * t).sin()
         } else {
@@ -378,7 +427,7 @@ impl Expression {
             breath: still * breath,
             glance,
             nod: awake * nod,
-            tilt: awake * (if talking { 0.095 } else { 0.043 }) * (1.46 * t).sin(),
+            tilt: if talking { 0. } else { awake * 0.043 * (1.46 * t).sin() },
             sway: awake * (1. - 0.65 * seat),
             phase: t * 1.42 + 0.38 * (0.8 * t).sin(),
         }
@@ -504,10 +553,10 @@ pub(crate) fn act(
         let partner = pose.partner.filter(|&j| {
             feed.view.poses.get(j).is_some_and(|p| p.act == pose.act && p.partner == Some(i))
         });
-        let cue = ctx.as_deref().and_then(|ctx| {
-            crate::panel::line_cue(ctx, i)
-                .or_else(|| partner.and_then(|j| crate::panel::line_cue(ctx, j)).map(|_| false))
-        });
+        let line = |id| ctx.as_deref().and_then(|ctx| crate::panel::line_cue(ctx, id));
+        let mine = line(i);
+        let theirs = partner.and_then(line);
+        let cue = mine.or(theirs.map(|_| false));
         let act = if pose.act == Act::Assist && cue.is_some() { Act::Talk } else { pose.act };
         let target = super::mouth::open(act, pose.pleased, now, i, partner, cue);
         let step = time.delta_secs().min(0.25) * 14.;
@@ -516,7 +565,17 @@ pub(crate) fn act(
         rig.laugh += (laugh as u8 as f32 - rig.laugh).clamp(-step * 0.28, step * 0.45);
         rig.fatigue += (pose.drowsy as u8 as f32 - rig.fatigue).clamp(-step * 0.15, step * 0.15);
         let mut expression = Expression::sample(t, rig.still, rig.sit, act, rig.delivery);
+        let speaking = if act != Act::Talk {
+            None
+        } else if cue.is_some() {
+            line_role(mine, theirs)
+        } else {
+            Some(partner.is_none_or(|j| super::mouth::floor(now, i, j).is_some()))
+        };
+        let angles = rig.attention.update(time.delta_secs(), t, speaking);
         if act != Act::Sleep {
+            expression.nod += rig.still * angles.x;
+            expression.tilt += rig.still * angles.y;
             expression.react(t, rig.still, rig.fatigue, rig.laugh);
         }
         let moving = walking.0.get(i).copied().unwrap_or(false);
@@ -602,4 +661,36 @@ fn dragon_elbow_preserves_tool_pitch_despite_arm_roll() {
     reach.apply(Joint::Forearm, upper, &mut elbow);
     let expected = Quat::from_rotation_x(-1.2) * upper;
     assert!((arm.rotation * elbow.rotation).abs_diff_eq(expected, 1e-5));
+}
+
+#[test]
+fn a_dragon_acknowledges_the_handoff_once_then_listens() {
+    for fps in [30, 60, 120] {
+        let mut attention = Attention::default();
+        let dt = 1. / fps as f32;
+        let mut deepest = 0_f32;
+        let mut previous = Vec2::ZERO;
+        let mut dips = 0;
+        for frame in 0..6 * fps {
+            let t = frame as f32 * dt;
+            let speaking = !(1.0..5.0).contains(&t);
+            let angles = attention.update(dt, t, Some(speaking));
+            assert!(angles.distance(previous) < 0.045);
+            if angles.x > 0.1 && previous.x <= 0.1 {
+                dips += 1;
+            }
+            if speaking && (0.5..1.).contains(&t) {
+                assert!(angles.x < 0.02);
+            }
+            if (2.5..5.).contains(&t) {
+                assert!(angles.x.abs() < 0.001);
+            }
+            deepest = deepest.max(angles.x);
+            previous = angles;
+        }
+        assert_eq!(dips, 1);
+        assert!(deepest > 0.14);
+        assert!(previous.x < -0.02);
+        assert!(attention.update(1., 7., None).length() < 0.001);
+    }
 }

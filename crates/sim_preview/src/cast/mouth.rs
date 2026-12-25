@@ -153,7 +153,7 @@ const SPOKEN: f32 = 0.86;
 /// Whether `id` holds the floor at `seconds` in a talk with `other`, and
 /// how far through their turn they are. The two take turns of uneven
 /// length on one clock, so exactly one of them speaks at a time.
-fn floor(seconds: f32, id: usize, other: usize) -> Option<f32> {
+pub(super) fn floor(seconds: f32, id: usize, other: usize) -> Option<f32> {
     let (first, second) = (id.min(other), id.max(other));
     let pair = (first * 31 + second * 17) as f32;
     let every = 5.2 + 0.7 * ((first + second) % 4) as f32;
