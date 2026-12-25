@@ -139,7 +139,11 @@ impl Watch {
     }
 
     pub(crate) fn subtitle(&self) -> Option<(&sim_core::Event, usize)> {
-        let scene = self.director.exchange.as_ref().filter(|_| self.auto)?;
+        if !self.auto { return None; }
+        if let Some(event) = self.director.farewell() {
+            return Some((event, 0));
+        }
+        let scene = self.director.exchange.as_ref()?;
         Some((&scene.event, scene.line))
     }
 
@@ -180,6 +184,35 @@ impl Watch {
                 view.join = false;
                 view.conversation_cues = true;
                 let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::Conversation));
+            }
+            if feed.view.seek.is_none() {
+                // A naturally filmed conversation can make a promise too.
+                let live = self.director.exchange.as_ref().and_then(|scene| {
+                    feed.view.plans.mine.iter().find(|m| {
+                        m.made == scene.event.time && m.end.is_none()
+                            && [m.who, m.with].contains(&scene.event.actor)
+                            && [m.who, m.with].contains(&scene.other)
+                    })
+                });
+                let pending = feed.view.filmed_plan.as_ref().filter(|m| m.end.is_none());
+                let first = |id: usize| feed.data.people[id].name.split_whitespace().next().unwrap_or("");
+                let (action, label, hint) = match live.or(pending) {
+                    Some(m) => (
+                        Promise::Outcome(m.serial),
+                        format!("Will {} and {} meet?", first(m.who), first(m.with)),
+                        format!("Skip ahead to see what happens at {} · day {} at {}",
+                            feed.data.rooms[m.room].name, m.at / 1440 + 1, clock(m.at)),
+                    ),
+                    _ => (
+                        Promise::Invitation, "Watch a promise".into(),
+                        "Skip to two residents making plans. You can then skip to see if they keep them.".into(),
+                    ),
+                };
+                if ui.button(label).on_hover_text(hint).clicked() {
+                    view.join = false;
+                    view.conversation_cues = true;
+                    let _ = feed.input.try_send(Cmd::Promise(action));
+                }
             }
             if feed.view.seek.is_none() && ui.button("Next story").clicked() {
                 self.next_story();
@@ -247,7 +280,13 @@ impl Watch {
     pub(crate) fn compact_story(&self, feed: &Feed, view: &View) -> (String, Option<String>) {
         if self.auto && view.quiet_ui {
             if let Some(search) = feed.view.seek {
-                return (format!("Searching · {}", search.pursuit.name()), Some("Island".into()));
+                let message = match search.promise {
+                    Some(Promise::Invitation) => "Looking for two people making plans…".into(),
+                    Some(Promise::Outcome(_)) => "Skipping ahead to see if they meet…".into(),
+                    None => format!("Searching · {}", search.pursuit.name()),
+                };
+                let now = feed.view.minute;
+                return (message, Some(format!("Day {} · {}", now / 1440 + 1, clock(now))));
             }
             return self
                 .director

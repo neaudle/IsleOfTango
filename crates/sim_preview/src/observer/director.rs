@@ -302,9 +302,52 @@ pub(super) fn rank(cue: Cue) -> (bool, u8, u64) {
     (cue.live, cue.priority, cue.event)
 }
 
+/// A promise can end in an empty place, or in one last line spoken alone.
+struct Missed {
+    plan: sim_core::meetup::Met,
+    goodbye: Option<Event>,
+    last: f64,
+    elapsed: f64,
+}
+
+impl Missed {
+    fn target(&self) -> crate::finder::Target {
+        use crate::finder::Target;
+        self.goodbye.as_ref().map_or(Target::Place(self.plan.room), |e| Target::Resident(e.actor))
+    }
+
+    fn frame(&mut self, feed: &Feed, view: &mut View, now: f64, opening: bool) -> bool {
+        if feed.view.speed != 0 {
+            self.elapsed += (now - self.last).max(0.);
+        }
+        self.last = now;
+        let room = self.plan.room;
+        if self.elapsed >= 12. || feed.view.speed > 40 {
+            return false;
+        }
+        view.story_room = Some(room);
+        view.aim = if let Some(e) = &self.goodbye {
+            if feed.view.poses[e.actor].room != room {
+                return false;
+            }
+            location(feed, e.actor) + Vec3::Y
+        } else {
+            center(&feed.data.rooms[room])
+        };
+        if opening {
+            view.focus = view.aim;
+            view.zoom = if self.goodbye.is_some() { 4. } else { 18. };
+            view.span = view.zoom;
+            view.clearance = default();
+        }
+        true
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Director {
     episode: Option<Episode>,
+    missed: Option<Missed>,
     pub(super) exchange: Option<super::exchange::Exchange>,
     screened: Vec<u64>,
     restore_angle: Option<((f32, f32), (f32, f32))>,
@@ -347,6 +390,7 @@ impl Director {
 
     pub(super) fn next(&mut self) {
         self.exchange = None;
+        self.missed = None;
         // A long pause may have expired the wall-clock exclusion.
         if let Some(e) = &self.episode {
             self.aired.push_back((f64::INFINITY, e.event.clone()));
@@ -365,6 +409,9 @@ impl Director {
 
     pub(super) fn target(&self) -> Option<crate::finder::Target> {
         use crate::finder::Target;
+        if let Some(missed) = &self.missed {
+            return Some(missed.target());
+        }
         if let Some(scene) = &self.exchange {
             return Some(Target::Resident(scene.event.actor));
         }
@@ -389,6 +436,12 @@ impl Director {
             (view.quiet_ui && !view.join && serial != view.found_seen
                 && pursuit == sim_core::pursuits::Pursuit::Conversation).then_some((serial, who))
         });
+        if let Some(missed) = &mut self.missed {
+            if requested.is_none() && missed.frame(feed, view, now, false) {
+                return;
+            }
+            self.next();
+        }
         let film = view.quiet_ui && view.conversation_cues && frame.seek.is_none();
         if let Some(scene) = &mut self.exchange {
             if film && requested.is_none() && scene.advance(feed, now) {
@@ -404,6 +457,21 @@ impl Director {
         }
         if requested.is_some() {
             self.next();
+        }
+        if let Some((serial, _)) = requested
+            && let Some(plan) = &frame.filmed_plan
+            && let Some((_, end)) = plan.end
+            && end != sim_core::meetup::End::Kept
+        {
+            let goodbye = frame.events.iter()
+                .find(|e| e.id == plan.event && e.kind == "stood up" && !e.said.is_empty())
+                .cloned();
+            let mut missed = Missed { plan: plan.clone(), goodbye, last: now, elapsed: 0. };
+            view.found_seen = serial;
+            if missed.frame(feed, view, now, true) {
+                self.missed = Some(missed);
+                return;
+            }
         }
         let scan = (frame.total, frame.minute);
         if self.scanned != Some(scan) {
@@ -740,7 +808,7 @@ impl Director {
 
     /// Whether the broadcast has anything on screen: a story or a home routine.
     pub fn showing(&self) -> bool {
-        self.exchange.is_some() || self.episode.is_some() || self.routine.is_some() || self.activity.is_some()
+        self.missed.is_some() || self.exchange.is_some() || self.episode.is_some() || self.routine.is_some() || self.activity.is_some()
     }
 
 
@@ -753,6 +821,9 @@ impl Director {
     /// The caption's first line. An ended story names when it happened, so
     /// its headline is not read as the activity now on screen.
     pub(super) fn phase(&self) -> Option<String> {
+        if self.missed.is_some() {
+            return Some("MISSED CONNECTION".into());
+        }
         if let Some(scene) = &self.exchange {
             return Some(format!("LIVE · {} of {}", scene.line + 1, scene.event.said.len()));
         }
@@ -777,15 +848,37 @@ impl Director {
         })
     }
 
+    pub(super) fn farewell(&self) -> Option<&Event> {
+        let m = self.missed.as_ref()?;
+        (m.elapsed < crate::panel::LINE_SECONDS).then_some(m.goodbye.as_ref()?)
+    }
+
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
+        if let Some(missed) = &self.missed {
+            let m = &missed.plan;
+            let d = &feed.data;
+            let reason = if matches!(m.end, Some((_, sim_core::meetup::End::Off))) {
+                "The meeting was called off.".into()
+            } else {
+                m.steps.last()?.1.clone()
+            };
+            return Some((reason, format!("{} and {} · {} · planned for {}",
+                d.people[m.who].name, d.people[m.with].name, d.rooms[m.room].name, super::clock(m.at))));
+        }
         if let Some(scene) = &self.exchange {
             let e = &scene.event;
             let d = &feed.data;
             let line = &e.said[scene.line];
-            return Some((
-                format!("{} · {}", d.people[line.who].name, line.text),
-                format!("{} and {} · {}", d.people[e.actor].name, d.people[scene.other].name, d.rooms[e.room].name),
-            ));
+            let mut subject = format!("{} and {} · {}",
+                d.people[e.actor].name, d.people[scene.other].name, d.rooms[e.room].name);
+            if let Some(m) = &feed.view.filmed_plan
+                && m.event == e.id && m.end.is_some()
+            {
+                let day = if m.made / 1440 == e.time / 1440 { "Later" } else { "Next day" };
+                subject.push_str(&format!(" · {day} at {} · planned for {}",
+                    super::clock(e.time), super::clock(m.at)));
+            }
+            return Some((format!("{} · {}", d.people[line.who].name, line.text), subject));
         }
         if let Some(activity) = self.activity {
             return Some((

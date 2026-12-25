@@ -98,6 +98,7 @@ pub enum Cmd {
     /// Find someone at this pursuit: at once if anyone is at it, otherwise
     /// by running the island flat out until someone starts.
     Seek(sim_core::pursuits::Pursuit),
+    Promise(Promise),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
@@ -236,6 +237,39 @@ pub struct Seek {
     pub pursuit: sim_core::pursuits::Pursuit,
     pub since: u64,
     pub deadline: u64,
+    pub promise: Option<Promise>,
+}
+
+/// Stop on the conversation that makes a plan, or on that exact plan's
+/// outcome. A missed meeting need not have a conversation at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Promise {
+    Invitation,
+    Outcome(u32),
+}
+
+impl Promise {
+    fn find(self, sim: &Sim) -> Option<(Id, u32)> {
+        let now = sim.state().clock.now;
+        match self {
+            Self::Invitation => sim.meetups().iter().rev()
+                .take_while(|m| m.made == now)
+                .find(|m| {
+                    let (a, b) = (sim.get(m.who), sim.get(m.with));
+                    !m.said.is_empty() && a.start == now && b.start == now
+                        && a.partner == Some(m.with) && b.partner == Some(m.who)
+                        && a.room == b.room && matches!(a.act, Act::Talk | Act::Assist)
+                        && a.act == b.act
+                })
+                .map(|m| (m.who, m.serial)),
+            Self::Outcome(serial) => sim.meetups().iter()
+                .find(|m| m.serial == serial && m.end.is_some())
+                .map(|m| {
+                    let waited = m.absent.is_some_and(|(absent, _)| absent == m.who);
+                    (if waited { m.with } else { m.who }, serial)
+                }),
+        }
+    }
 }
 
 /// How long a search runs before it gives up.
@@ -528,6 +562,8 @@ pub struct Frame {
     pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
     /// A search in progress.
     pub seek: Option<Seek>,
+    /// The plan picked by the last story search, through its closing shot.
+    pub filmed_plan: Option<sim_core::meetup::Met>,
     /// The latest search that found someone: a serial, what, and who.
     pub found: Option<(u64, sim_core::pursuits::Pursuit, Id)>,
     /// The latest search gave up without finding anyone.
@@ -1737,6 +1773,7 @@ impl Frame {
                 .collect(),
             seek: None,
             steady: s.steady_hand(),
+            filmed_plan: None,
             found: None,
             seek_failed: None,
             fishing: {
@@ -1948,6 +1985,7 @@ impl Feed {
             let mut table_hand = None;
             let mut cups_note: Option<(Id, String)> = None;
             let mut seek: Option<Seek> = None;
+            let mut filmed_plan = None;
             let mut found: Option<(u64, sim_core::pursuits::Pursuit, Id)> = None;
             let mut seek_failed = None;
             let mut speed = 0;
@@ -1996,7 +2034,7 @@ impl Feed {
                             // A café turn holds the clock, including the final board.
                             // Leaving returns both seats to ordinary island time.
                             if table_hand.is_some() && matches!(c,
-                                Cmd::LeaveTable | Cmd::Seek(_) | Cmd::Rate(1..) | Cmd::Step
+                                Cmd::LeaveTable | Cmd::Promise(_) | Cmd::Seek(_) | Cmd::Rate(1..) | Cmd::Step
                                 | Cmd::WatchActivity(_) | Cmd::RunUntil(_))
                                 || table_hand.is_some_and(|i| matches!(c, Cmd::Select(j) if j != i))
                             {
@@ -2284,9 +2322,16 @@ impl Feed {
                                         }
                                     }
                                 }
-                                Cmd::JoinTable(_) | Cmd::Seek(_) => {
+                                Cmd::JoinTable(_) | Cmd::Promise(_) | Cmd::Seek(_) => {
+                                    let promise = if let Cmd::Promise(p) = c { Some(p) } else { None };
+                                    if let Some(Promise::Outcome(id)) = promise
+                                        && !sim.meetups().iter().any(|m| m.serial == id && m.end.is_none())
+                                    {
+                                        continue;
+                                    }
                                     let pursuit = match c {
                                         Cmd::Seek(p) => p,
+                                        Cmd::Promise(_) => sim_core::pursuits::Pursuit::Conversation,
                                         Cmd::JoinTable(started) => {
                                             // A live invitation never authorizes a time skip.
                                             if !sim.table_game().is_some_and(|g| g.started == started
@@ -2310,6 +2355,7 @@ impl Feed {
                                     }
                                     seek = Some(Seek {
                                         pursuit,
+                                        promise,
                                         since: now,
                                         deadline: now + SEEK_DAYS * 1440,
                                     });
@@ -2422,7 +2468,12 @@ impl Feed {
                 if let Some(k) = seek {
                     use sim_core::pursuits::Pursuit;
                     let now = sim.state().clock.now;
-                    if let Some(&who) = sim.pursuing(k.pursuit).first() {
+                    let hit = match k.promise {
+                        Some(p) => p.find(&sim).map(|(who, id)| (who, Some(id))),
+                        None => sim.pursuing(k.pursuit).first().map(|&who| (who, None)),
+                    };
+                    if let Some((who, plan)) = hit {
+                        filmed_plan = plan;
                         seek = None;
                         selected = who;
                         sim.drop_throws();
@@ -2536,6 +2587,9 @@ impl Feed {
                     f.whisper.watching = story.map(|w| w.serial);
                     f.table_hand = table_hand;
                     f.seek = seek;
+                    f.filmed_plan = filmed_plan.and_then(|id| sim.meetups().iter()
+                        .find(|m| m.serial == id && m.end.is_none_or(|(at, _)| at + 10 >= f.minute))
+                        .cloned());
                     f.found = found;
                     f.seek_failed = seek_failed;
                     f.speed = speed;
