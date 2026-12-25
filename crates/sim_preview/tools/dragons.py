@@ -194,21 +194,24 @@ def fit_chair(doc,data):
         x,_,_,w = tracks[name,'rotation'][2]
         return 2*atan2(x,w)
 
-    # The tail emerges between cushion and backrest then curls to one side.
+    # Centre the thick root between the posts (48 cm apart). Start the
+    # sideways curl only after the tail clears the backrest.
     rotations = {
-        'tail.01':(-.745,-.035,-.042,.666),
-        'tail.02':(-.226,.05,-.10,.967),
-        'tail.03':(.295,.04,-.25,.92),
+        'tail.01':(-.745,0,0,.667),
+        'tail.02':(-.307,.03,-.28,.91),
+        'tail.03':(.25,.04,-.39,.88),
         'tail.04':(.165,-.01,-.38,.92),
-        # Lift the right hand clear of the table, left closer to the edge.
+        # Keep the drinking arm free and lower the other hand just above the table.
         'forearm.R':(-.827,-.123,.092,.54),
-        'forearm.L':(-.757,.123,-.092,.635),
+        'forearm.L':(-.485,.143,-.048,.86),
     }
     for j in range(1,37):
         t = min(1,j/24)
         t = t*t*(3-2*t)
         start = tracks['pelvis','translation'][2]
-        hip = add(mul(start,1-t),mul((0,.457,.133),t))
+        # At 0.92 scale, the underside of the thigh is just below the
+        # cushion surface (0.575 m above room origin, floor at 0.19 m).
+        hip = add(mul(start,1-t),mul((0,.484,.133),t))
         key('pelvis',j,hip,'translation')
         for name,end in rotations.items():
             start = tracks[name,'rotation'][2]
@@ -220,8 +223,8 @@ def fit_chair(doc,data):
         for side in ('.L','.R'):
             thigh,shin,hock,foot = [k+side for k in ('thigh','shin','hock','foot')]
             sole = sum(map(pitch,('pelvis',thigh,shin,hock,foot)))
-            upper = pelvis+pitch(thigh)*(1-t)+1.80*t
-            lower = upper+pitch(shin)*(1-t)+1.28*t
+            upper = pelvis+pitch(thigh)*(1-t)+1.96*t
+            lower = upper+pitch(shin)*(1-t)+1.12*t
             knee_y = hip[1]+.192698*cos(pelvis)+.011885*sin(pelvis)+.456946*cos(upper)
             heel_y = knee_y+.380132*cos(lower)
             ankle = acos((.06-heel_y)/.254951)
@@ -323,7 +326,7 @@ def sculpt(swept):
     a,b,c,d = ['tail.0'+str(i) for i in range(1,5)]
     tail = [
         (0,86,-7,19,18,hip),(0,83,-18,25,21,blend(hip,a,.5)),
-        (0,76,-30,25,22),(0,64,-44,25,22),(0,51,-60,23,22,blend(a,b,.13)),
+        (0,76,-30,23,22),(0,64,-44,22,22),(0,51,-60,23,22,blend(a,b,.13)),
         (0,39,-79,21,20,blend(a,b,.5)),(1,29,-97,17,18,blend(a,b,.86)),
         (2,21,-118,15,16,b),(4,16,-135,13,14,blend(b,c,.22)),
         (7,13,-150,11,12,blend(b,c,.5)),(11,12,-165,10,11,blend(b,c,.83)),
