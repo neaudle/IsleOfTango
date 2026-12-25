@@ -436,6 +436,12 @@ pub(crate) fn spawn(
                 let meshes =
                     |parent: &mut ChildSpawnerCommands, at: Vec3, rig: Option<skin::Rig>| {
                         for (primitive, (mesh, material)) in prims.iter().enumerate() {
+                            // The fitted mouth replaces the sculpted smile.
+                            if skinned && piece.role == Role::Head
+                                && mouth::lips(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
+                            {
+                                continue;
+                            }
                             let mut entity = parent.spawn((
                                 Mesh3d(mesh.clone()),
                                 MeshMaterial3d(material.clone()),
@@ -465,14 +471,6 @@ pub(crate) fn spawn(
                             {
                                 entity.with_children(|eye| {
                                     eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink);
-                                });
-                            }
-                            if piece.role == Role::Head
-                                && skinned
-                                && mouth::lips(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
-                            {
-                                entity.with_children(|lip| {
-                                    mouth::spawn(lip, id, design.key, mesh, &dress.ink);
                                 });
                             }
                         }

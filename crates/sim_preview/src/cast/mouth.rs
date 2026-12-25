@@ -1,15 +1,5 @@
-//! An open mouth for the generated humans. Their lips are modelled as a
-//! closed line, so the dark of an open mouth is made here from that line
-//! once its mesh has loaded: an oval hanging from the middle of the lips.
-//! It is hidden while the mouth is shut, opens and closes in syllables
-//! while its owner has the floor in a talk, and stays wide for a laugh.
+//! Speech timing shared by fitted mouths and dragon jaws.
 use super::eyes;
-use crate::bridge::Feed;
-use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::platform::collections::HashMap;
-use bevy::prelude::*;
 use sim_core::Act;
 
 /// The colour a design's lips were modelled with, which names their primitive.
@@ -21,131 +11,8 @@ pub(crate) fn lips(key: &str) -> Option<u32> {
     })
 }
 
-/// The open mouth of resident `.0`.
-#[derive(Component)]
-pub(crate) struct Mouth(pub usize);
-
-/// A mouth still waiting for the lips it is shaped from.
-#[derive(Component)]
-pub(crate) struct Unshaped {
-    key: &'static str,
-    lips: Handle<Mesh>,
-}
-
-/// The oval of each design and where its top edge hangs.
-#[derive(Resource, Default)]
-pub(crate) struct Mouths(HashMap<&'static str, (Handle<Mesh>, Vec3)>);
-
-pub(crate) fn spawn(
-    lip: &mut ChildSpawnerCommands,
-    id: usize,
-    key: &'static str,
-    lips: &Handle<Mesh>,
-    ink: &Handle<StandardMaterial>,
-) {
-    lip.spawn((
-        Mouth(id),
-        Unshaped {
-            key,
-            lips: lips.clone(),
-        },
-        MeshMaterial3d(ink.clone()),
-        Transform::IDENTITY,
-        Visibility::Hidden,
-        NotShadowCaster,
-    ));
-}
-
-/// Half the width of the open mouth, in half widths of the lip line, and
-/// its full height in half widths of itself.
-const WIDE: f32 = 0.6;
-const TALL: f32 = 1.15;
-/// How far the oval stands in front of the lips, in metres.
-const PROUD: f32 = 0.0015;
-const RIM: usize = 20;
-
-/// The oval under the lip line `positions`: where its top hangs, and its
-/// points about that. The face curves away to the sides as the lips do.
-fn oval(positions: &[[f32; 3]]) -> Option<(Vec3, Vec<[f32; 3]>)> {
-    if positions.is_empty() {
-        return None;
-    }
-    let points: Vec<Vec3> = positions.iter().map(|p| Vec3::from_array(*p)).collect();
-    let middle = points.iter().map(|p| p.x).sum::<f32>() / points.len() as f32;
-    let reach = points.iter().map(|p| (p.x - middle).abs()).fold(1e-4, f32::max);
-    let band = |from: f32, to: f32| {
-        let own: Vec<&Vec3> = points
-            .iter()
-            .filter(|p| (from..=to).contains(&((p.x - middle).abs() / reach)))
-            .collect();
-        let n = own.len().max(1) as f32;
-        (
-            own.iter().map(|p| p.y).sum::<f32>() / n,
-            own.iter().map(|p| p.z).sum::<f32>() / n,
-            own.iter().map(|p| p.z).fold(f32::MIN, f32::max),
-        )
-    };
-    let (y, z, front) = band(0., 0.25);
-    let (_, side, _) = band(0.75, 1.);
-    // The lips fall back by `curve` per squared metre from the middle.
-    let curve = ((z - side) / (0.875 * reach).powi(2)).max(0.);
-    let hang = Vec3::new(middle, y, front + PROUD);
-    let (a, b) = (WIDE * reach, WIDE * reach * TALL * 0.5);
-    let mut at = vec![[0., -b, 0.]];
-    for i in 0..RIM {
-        let turn = i as f32 / RIM as f32 * std::f32::consts::TAU;
-        let x = a * turn.cos();
-        at.push([x, -b + b * turn.sin(), -curve * x * x]);
-    }
-    Some((hang, at))
-}
-
-fn shaped(source: &Mesh) -> Option<(Mesh, Vec3)> {
-    let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
-    let (hang, at) = oval(positions)?;
-    let order: Vec<u32> = (0..RIM as u32)
-        .flat_map(|i| [0, 1 + i, 1 + (i + 1) % RIM as u32])
-        .collect();
-    let normals = vec![[0., 0., 1.]; at.len()];
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, at)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_indices(Indices::U32(order));
-    Some((mesh, hang))
-}
-
-/// Give each waiting mouth its mesh once the lips it hangs from have loaded.
-pub(crate) fn shape(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut mouths: ResMut<Mouths>,
-    waiting: Query<(Entity, &Unshaped)>,
-) {
-    for (entity, wait) in &waiting {
-        let (mesh, hang) = match mouths.0.get(wait.key) {
-            Some(made) => made.clone(),
-            None => {
-                let Some(source) = meshes.get(&wait.lips) else {
-                    continue;
-                };
-                let Some((mesh, hang)) = shaped(source) else {
-                    commands.entity(entity).remove::<Unshaped>();
-                    continue;
-                };
-                let made = (meshes.add(mesh), hang);
-                mouths.0.insert(wait.key, made.clone());
-                made
-            }
-        };
-        commands
-            .entity(entity)
-            .insert((Mesh3d(mesh), Transform::from_translation(hang)))
-            .remove::<Unshaped>();
-    }
-}
-
 /// Under this much opening the mouth is shut.
-const SHUT: f32 = 0.12;
+pub(super) const SHUT: f32 = 0.12;
 
 /// The share of a spoken turn that is speech; the rest is breath.
 const SPOKEN: f32 = 0.86;
@@ -223,45 +90,6 @@ pub(crate) fn cue(ctx: &bevy_egui::egui::Context, id: usize, partner: Option<usi
     }
 }
 
-pub(crate) fn speak(
-    feed: Res<Feed>,
-    time: Res<Time<Real>>,
-    mut contexts: bevy_egui::EguiContexts,
-    mut mouths: Query<(&Mouth, &mut Visibility, &mut Transform), Without<Unshaped>>,
-) {
-    let now = time.elapsed_secs();
-    let ctx = contexts.ctx_mut().ok();
-    for (&Mouth(id), mut visibility, mut transform) in &mut mouths {
-        let Some(pose) = feed.view.poses.get(id) else {
-            continue;
-        };
-        // The partner of a talk, when they are talking back.
-        let with = pose.partner.filter(|&other| {
-            pose.act == Act::Talk
-                && feed
-                    .view
-                    .poses
-                    .get(other)
-                    .is_some_and(|p| p.act == Act::Talk && p.partner == Some(id))
-        });
-        // The line on screen, when the player is reading this talk: theirs
-        // to say, or the partner's to listen to.
-        let cue = ctx.as_deref().and_then(|ctx| cue(ctx, id, pose.partner));
-        let open = open(pose.act, pose.pleased, now, id, with, cue);
-        let want = if open > SHUT {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if *visibility != want {
-            *visibility = want;
-        }
-        if open > SHUT {
-            transform.scale = Vec3::new(0.8 + 0.2 * open, open, 1.);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,35 +107,6 @@ mod tests {
             assert_eq!(count, 1, "{}", design.key);
             assert_ne!(eyes::iris(design.key), Some(colour));
         }
-    }
-
-    /// A smiling lip line on a face that curves away to the sides.
-    fn line() -> Vec<[f32; 3]> {
-        (0..=40)
-            .flat_map(|i| {
-                let t = i as f32 / 20. - 1.;
-                let (x, y, z) = (0.03 * t, 1.5 + 0.008 * t * t, 0.1 - 0.012 * t * t);
-                [[x, y + 0.001, z], [x, y - 0.001, z], [x, y, z + 0.001]]
-            })
-            .collect()
-    }
-
-    #[test]
-    fn the_open_mouth_hangs_under_the_middle_of_the_lips_in_front_of_the_face() {
-        let (hang, at) = oval(&line()).unwrap();
-        assert!(hang.x.abs() < 1e-4 && (hang.y - 1.5).abs() < 0.002, "{hang}");
-        assert!(hang.z > 0.101);
-        assert_eq!(at.len(), RIM + 1);
-        for p in &at {
-            // Under the lip line, narrower than it, and never behind the
-            // face, which falls back 0.012 at the corners of the lips.
-            assert!(p[1] <= 1e-6 && p[1] > -0.03 * WIDE * TALL - 1e-5,"{p:?}");
-            assert!(p[0].abs() <= 0.03 * WIDE + 1e-5);
-            let t = p[0] / 0.03;
-            assert!(hang.z + p[2] > 0.1 - 0.012 * t * t, "{p:?}");
-            assert!(p[2] <= 0. && p[2] > -0.005);
-        }
-        assert!(oval(&[]).is_none());
     }
 
     #[test]

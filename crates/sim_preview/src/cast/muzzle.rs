@@ -1,7 +1,7 @@
-//! Draw lips directly on the curved snout. A flat mouth would disappear
+//! Draw lips directly on the curved face. A flat mouth would disappear
 //! into the cheeks in profile. Sample rays from inside the muzzle for
 //! each aperture, sharing the finished meshes across residents.
-use super::{Paint, Piece, Slot, mouth::Mouth};
+use super::{Paint, Piece, Slot, mouth, is_human};
 use crate::bridge::Feed;
 use bevy::{
     asset::RenderAssetUsages,
@@ -15,12 +15,12 @@ use std::collections::{HashMap, hash_map::Entry};
 #[derive(Component)]
 pub(crate) struct Muzzle {
     key: &'static str,
-    fur: [Handle<Mesh>; 2],
-    speech: Entity,
+    parts: [Handle<Mesh>; 2],
+    id: usize,
 }
 
 fn supported(key: &str) -> bool {
-    matches!(key.split('-').next(), Some("wolf" | "fox" | "lynx"))
+    is_human(key) || matches!(key.split('-').next(), Some("wolf" | "fox" | "lynx"))
 }
 
 pub(super) fn spawn(
@@ -34,18 +34,18 @@ pub(super) fn spawn(
     if !supported(key) {
         return;
     }
-    let find = |slot| {
-        piece.paint.iter().position(|p| *p == Paint::Slot(slot))
-            .map(|i| parts[i].0.clone())
+    let find = |paint| piece.paint.iter().position(|p| *p == paint).map(|i| &parts[i]);
+    let Some((body, _)) = find(Paint::Slot(Slot::Body)) else { return };
+    let (detail, paint) = if let Some(colour) = mouth::lips(key) {
+        let Some(pair) = find(Paint::Hex(colour)) else { return };
+        (&pair.0, &pair.1)
+    } else {
+        let Some((pale, _)) = find(Paint::Slot(Slot::Pale)) else { return };
+        (pale, ink)
     };
-    let (Some(body), Some(pale)) = (find(Slot::Body), find(Slot::Pale)) else {
-        return;
-    };
-    // Read the same aperture as human lips without scaling the fitted surface.
-    let speech = head.spawn((Mouth(id), Transform::IDENTITY, Visibility::Hidden)).id();
     head.spawn((
-        Muzzle { key, fur: [body, pale], speech },
-        MeshMaterial3d(ink.clone()),
+        Muzzle { key, parts: [body.clone(), detail.clone()], id },
+        MeshMaterial3d(paint.clone()),
         Transform::IDENTITY,
         NotShadowCaster,
     ));
@@ -74,11 +74,40 @@ fn expression(act: Act, spirits: f32) -> Expression {
     }
 }
 
+// Recover each sculpt's width, centre and natural smile. Cast straight
+// ahead onto the chin so the lower lip follows its slope as the jaw opens.
+fn human(line: &Mesh, faces: &[[Vec3; 3]], open: f32, look: Expression) -> Option<Mesh> {
+    let points = line.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+    let width = points.iter().map(|p| p[0].abs()).reduce(f32::max)?;
+    let height = |outer: bool| {
+        let mut bounds = (f32::MAX, f32::MIN);
+        for p in points {
+            let t = p[0].abs() / width;
+            if (outer && t > 0.87) || (!outer && t < 0.12) {
+                bounds = (bounds.0.min(p[1]), bounds.1.max(p[1]));
+            }
+        }
+        (bounds.0 + bounds.1) * 0.5
+    };
+    let baseline = height(false);
+    let smile = height(true) - baseline;
+    // Leave chin below the widest syllable, even on the short jaw.
+    let centre = baseline + 0.010;
+    let rise = match look {
+        Expression::Worried => -0.013,
+        Expression::Rest => smile * 0.6,
+        Expression::Happy => smile + 0.009,
+    };
+    surface(faces, |t, v| {
+        let arch = 1. - t * t;
+        let gap = 0.004 + 0.007 * arch + open * 0.020 * arch * (1. - 0.5 * t * t);
+        let y = centre + rise * t * t + 0.005 - v * gap;
+        Some(Ray3d::new(Vec3::new(width * t, y, 0.), Dir3::Z))
+    })
+}
+
 fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expression) -> Option<Mesh> {
-    let mut points = Vec::with_capacity((ACROSS + 1) * (DOWN + 1));
-    let mut order = Vec::with_capacity(ACROSS * DOWN * 6);
-    for i in 0..=ACROSS {
-        let t = 2. * i as f32 / ACROSS as f32 - 1.;
+    surface(faces, |t, v| {
         // Two soft lobes under the cat's nose, longer smile lines on dogs.
         let yaw = t * if cat { 1.04 } else { 1.82 };
         let arch = if cat { 0.19 * (std::f32::consts::PI * t).sin().abs() } else { 0.08 };
@@ -98,10 +127,19 @@ fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expressio
         };
         let top = 0.23 + arch - lift * curve;
         let gap = 0.12 * (1. - 0.65 * t * t) + open * 0.68 * (1. - t * t).powi(2);
+        let pitch = top + gap * v;
+        let dir = Vec3::new(yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos());
+        Some(Ray3d::new(origin, Dir3::new(dir).ok()?))
+    })
+}
+
+fn surface(faces: &[[Vec3; 3]], ray_at: impl Fn(f32, f32) -> Option<Ray3d>) -> Option<Mesh> {
+    let mut points = Vec::with_capacity((ACROSS + 1) * (DOWN + 1));
+    let mut order = Vec::with_capacity(ACROSS * DOWN * 6);
+    for i in 0..=ACROSS {
+        let t = 2. * i as f32 / ACROSS as f32 - 1.;
         for j in 0..=DOWN {
-            let pitch = top + gap * j as f32 / DOWN as f32;
-            let dir = Vec3::new(yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos());
-            let ray = Ray3d::new(origin, Dir3::new(dir).ok()?);
+            let ray = ray_at(t, j as f32 / DOWN as f32)?;
             let distance = faces.iter()
                 .filter_map(|face| crate::scene_pick::triangle(ray, *face))
                 .min_by(f32::total_cmp)?;
@@ -122,20 +160,23 @@ fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expressio
 }
 
 fn fit(muzzle: &Muzzle, meshes: &mut Assets<Mesh>, look: Expression, step: usize) -> Option<Handle<Mesh>> {
-    let mut faces = Vec::new();
-    for part in &muzzle.fur {
-        let Ok(triangles) = meshes.get(part).unwrap().triangles() else {
-            return None;
-        };
-        faces.extend(triangles.map(|f| f.vertices));
+    let [base, detail] = &muzzle.parts;
+    let mut faces: Vec<_> = meshes.get(base)?.triangles().ok()?.map(|f| f.vertices).collect();
+    let open = step as f32 / STEPS as f32;
+    let detail = meshes.get(detail)?;
+    if is_human(muzzle.key) {
+        faces.retain(|tri| tri.iter().any(|p| p.z > 0. && p.x.abs() < 0.1));
+        let mesh = human(detail, &faces, open, look)?;
+        return Some(meshes.add(mesh));
     }
+    faces.extend(detail.triangles().ok()?.map(|f| f.vertices));
     // Head-local coordinates. The nose pad is ink, so the furthest fur
     // vertex is the tip of the muzzle on both long and short faces.
     let tip = faces.iter().flatten().map(|v| v.z).fold(0., f32::max);
     let origin = Vec3::new(0., 0.106, tip - 0.053);
     faces.retain(|f| f.iter().any(|p| p.z > origin.z - 0.05 && p.y < 0.16));
     let cat = muzzle.key.starts_with("lynx");
-    lips(&faces, origin, cat, step as f32 / STEPS as f32, look).map(|m| meshes.add(m))
+    lips(&faces, origin, cat, open, look).map(|m| meshes.add(m))
 }
 
 // Fit only shapes actually worn, including for residents who never speak.
@@ -146,26 +187,30 @@ pub(crate) fn animate(
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut cache: Local<Shapes>,
-    speech: Query<(&Mouth, &Visibility, &Transform)>,
+    time: Res<Time<Real>>,
+    mut contexts: bevy_egui::EguiContexts,
     mouths: Query<(Entity, &Muzzle, Option<&Mesh3d>)>,
 ) {
+    let now = time.elapsed_secs();
+    let ctx = contexts.ctx_mut().ok();
     for (entity, muzzle, current) in &mouths {
-        let Ok((&Mouth(id), vis, pose)) = speech.get(muzzle.speech) else {
-            continue;
-        };
+        let id = muzzle.id;
         let Some(actor) = feed.view.poses.get(id) else { continue };
+        let with = actor.partner.filter(|&other| {
+            actor.act == Act::Talk && feed.view.poses.get(other)
+                .is_some_and(|p| p.act == Act::Talk && p.partner == Some(id))
+        });
+        let cue = (actor.act == Act::Talk)
+            .then(|| ctx.as_deref().and_then(|ctx| mouth::cue(ctx, id, actor.partner))).flatten();
+        let open = mouth::open(actor.act, actor.pleased, now, id, with, cue);
         let look = expression(actor.act, actor.spirits);
-        let step = if *vis == Visibility::Hidden {
-            0
-        } else {
-            (pose.scale.y * STEPS as f32).round() as usize
-        };
-        let key = (muzzle.key, look, step.min(STEPS));
+        let step = if open <= mouth::SHUT { 0 } else { (open * STEPS as f32).round() as usize };
+        let key = (muzzle.key, look, step);
         if let Entry::Vacant(entry) = cache.entry(key) {
-            if !muzzle.fur.iter().all(|part| meshes.contains(part)) {
+            if !muzzle.parts.iter().all(|part| meshes.contains(part)) {
                 continue;
             }
-            entry.insert(fit(muzzle, &mut meshes, look, key.2));
+            entry.insert(fit(muzzle, &mut meshes, look, step));
         }
         let Some(shape) = &cache[&key] else {
             continue;
@@ -186,7 +231,7 @@ fn sleeping_relaxes_even_a_worried_face() {
 }
 
 #[test]
-fn speech_fits_the_shipped_snouts() {
+fn speech_fits_the_shipped_faces() {
     use super::{DESIGNS, Role};
     for design in DESIGNS {
         let key = design.key;
@@ -198,8 +243,9 @@ fn speech_fits_the_shipped_snouts() {
         let data = glb.blob.as_deref().unwrap();
         let model = glb.meshes().nth(head.mesh).unwrap();
         let mut meshes = Assets::default();
-        let fur = [Slot::Body, Slot::Pale].map(|slot| {
-            let index = head.paint.iter().position(|p| *p == Paint::Slot(slot)).unwrap();
+        let detail = mouth::lips(key).map(Paint::Hex).unwrap_or(Paint::Slot(Slot::Pale));
+        let parts = [Paint::Slot(Slot::Body), detail].map(|paint| {
+            let index = head.paint.iter().position(|p| *p == paint).unwrap();
             let primitive = model.primitives().nth(index).unwrap();
             let reader = primitive.reader(|_| Some(data));
             let points = reader.read_positions().unwrap().collect::<Vec<_>>();
@@ -208,7 +254,7 @@ fn speech_fits_the_shipped_snouts() {
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
                 .with_inserted_indices(Indices::U32(indices)))
         });
-        let muzzle = Muzzle { key, fur, speech: Entity::PLACEHOLDER };
+        let muzzle = Muzzle { key, parts, id: 0 };
         let middle = ACROSS / 2 * (DOWN + 1);
         let mut previous = [f32::NEG_INFINITY; STEPS + 1];
         for look in [Expression::Worried, Expression::Rest, Expression::Happy] {
@@ -217,6 +263,13 @@ fn speech_fits_the_shipped_snouts() {
                 let shape = fit(&muzzle, &mut meshes, look, step).unwrap();
                 let mesh = meshes.get(&shape).unwrap();
                 let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+                if is_human(key) {
+                    // Both corners stay on the front of the chin. A ray
+                    // hitting the back of the skull would leave a large seam.
+                    for (left, right) in points.iter().zip(&points[DOWN + 1..]) {
+                        assert!((left[2] - right[2]).abs() < 0.01, "{key} {look:?} {step}");
+                    }
+                }
                 let height = points[middle][1] - points[middle + DOWN][1];
                 assert!(height > last, "{key} {look:?} {step}");
                 last = height;
