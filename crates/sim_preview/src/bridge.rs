@@ -2007,6 +2007,8 @@ pub struct Feed {
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
+    /// People standing still for the delivery bot, by resident.
+    pub halts: crate::rover::Halts,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
 }
@@ -2819,6 +2821,7 @@ impl Feed {
             input,
             latest,
             service_arrivals: Default::default(),
+            halts: Default::default(),
         }
     }
 }

@@ -1422,6 +1422,15 @@ fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
 }
 
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
+    let pose = island_pose(feed, i);
+    match rover::halted(feed, i) {
+        Some(halt) => halt.pose(feed, pose),
+        None => pose,
+    }
+}
+
+/// Where the island has someone, before anyone stops for the bot.
+fn island_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = landmark::keeper_pose(feed, i)
         .or_else(|| landmark::weather_round_pose(feed, i))
         .or_else(|| services::rider_pose(feed, i))
