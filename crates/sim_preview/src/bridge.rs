@@ -262,6 +262,10 @@ pub struct FishingView {
     pub(crate) skipping: bool,
 }
 
+/// The fatigue at which a resident's eyelids grow heavy (bed calls at about
+/// a thousand).
+pub(crate) const DROWSY: i32 = 700;
+
 pub struct Pose {
     pub angling: Option<sim_core::angling::Angling>,
     pub icon_charge_caption: Option<&'static str>,
@@ -297,6 +301,8 @@ pub struct Pose {
     pub dest: Id,
     pub decided: u64,
     pub act: Act,
+    /// Worn out enough for it to show in the face.
+    pub drowsy: bool,
     pub partner: Option<Id>,
     pub family_care: Option<Id>,
     pub visit_peer: Option<Id>,
@@ -1139,6 +1145,7 @@ impl Frame {
                     dest,
                     decided: a.decided,
                     act: a.act,
+                    drowsy: a.fatigue >= DROWSY,
                     partner: a.partner,
                     family_care: s.family_care(p.id),
                     visit_peer: a

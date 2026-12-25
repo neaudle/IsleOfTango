@@ -3,6 +3,7 @@
 //! once its mesh has loaded: the same lens, grown to cover the whole eye.
 //! They hang on the iris primitive, are hidden while the eye is open, and
 //! show for a blink now and then and for as long as the resident sleeps.
+//! A second, heavy lid hangs over the top of the eye of someone worn out.
 use crate::bridge::Feed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
@@ -30,9 +31,10 @@ pub(crate) fn iris(key: &str) -> Option<u32> {
     })
 }
 
-/// A closed lid (or its lash line) of resident `.0`.
+/// A lid (or its lash line) of resident `.0`: the closed one, or with `.1`
+/// the heavy one of a tired face.
 #[derive(Component)]
-pub(crate) struct Lid(pub usize);
+pub(crate) struct Lid(pub usize, pub bool);
 
 /// A lid still waiting for the iris mesh it is shaped from.
 #[derive(Component)]
@@ -40,11 +42,12 @@ pub(crate) struct Unshaped {
     key: &'static str,
     iris: Handle<Mesh>,
     lash: bool,
+    heavy: bool,
 }
 
-/// Lid and lash meshes by design.
+/// Lid, lash, heavy lid and heavy lash meshes by design.
 #[derive(Resource, Default)]
-pub(crate) struct Lids(HashMap<&'static str, (Handle<Mesh>, Handle<Mesh>)>);
+pub(crate) struct Lids(HashMap<&'static str, [Handle<Mesh>; 4]>);
 
 /// Hang the lid and lash of resident `id` on their iris primitive.
 pub(crate) fn spawn(
@@ -55,13 +58,19 @@ pub(crate) fn spawn(
     skin: &Handle<StandardMaterial>,
     ink: &Handle<StandardMaterial>,
 ) {
-    for (lash, material) in [(false, skin), (true, ink)] {
+    for (lash, heavy, material) in [
+        (false, false, skin),
+        (true, false, ink),
+        (false, true, skin),
+        (true, true, ink),
+    ] {
         eye.spawn((
-            Lid(id),
+            Lid(id, heavy),
             Unshaped {
                 key,
                 iris: iris.clone(),
                 lash,
+                heavy,
             },
             MeshMaterial3d(material.clone()),
             Transform::IDENTITY,
@@ -80,10 +89,22 @@ const LASH: [f32; 3] = [1.7, 0.11, 1.95];
 const LASH_DROP: f32 = 0.42;
 const LASH_CURVE: f32 = 0.3;
 
+/// How much of the closed lid's height the heavy lid keeps, from the top.
+const HEAVY: f32 = 0.42;
+
 /// Lid and lash positions from the iris vertices of both eyes.
+#[cfg(test)]
 fn closed(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
+    let [lid, lash, _, _] = lids(positions, normals);
+    (lid, lash)
+}
+
+/// Closed lid, its lash, heavy lid and its lash from the iris vertices.
+fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 4] {
     let mut lid = positions.to_vec();
     let mut lash = positions.to_vec();
+    let mut heavy = positions.to_vec();
+    let mut heavy_lash = positions.to_vec();
     for side in [-1., 1.] {
         let own: Vec<usize> = (0..positions.len())
             .filter(|i| positions[*i][0] * side > 0.)
@@ -102,18 +123,39 @@ fn closed(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[
         };
         let reach = |axis: usize| own.iter().map(|i| part(*i)[axis].abs()).fold(1e-4, f32::max);
         let (wide, tall) = (reach(0), reach(1));
+        let proud = own.iter().map(|i| part(*i).z).fold(0., f32::max);
+        // The heavy lid is the closed one pressed up against its top edge,
+        // and its lower edge stands as proud of the eye as its middle.
+        let (top, front) = (tall * LID[1], proud * LID[2]);
+        let edge = |x: f32| {
+            let round = (1. - (x / (wide * LID[0])).powi(2)).max(0.).sqrt();
+            top - HEAVY * top * (1. + round)
+        };
         for &i in &own {
             let d = part(i);
             let put = |v: Vec3| (centre + across * v.x + up * v.y + out * v.z).to_array();
             lid[i] = put(d * Vec3::from_array(LID));
             let bend = LASH_CURVE * tall * ((d.x / wide).powi(2) - 0.5);
             lash[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (bend - LASH_DROP * tall));
+            let full = d * Vec3::from_array(LID);
+            let low = ((top - full.y) / (2. * top)).clamp(0., 1.);
+            heavy[i] = put(Vec3::new(
+                full.x,
+                top - (top - full.y) * HEAVY,
+                full.z + (front - full.z) * low,
+            ));
+            let line = d * Vec3::from_array(LASH);
+            heavy_lash[i] = put(Vec3::new(
+                line.x,
+                edge(line.x) + line.y,
+                line.z.max(front * 1.04),
+            ));
         }
     }
-    (lid, lash)
+    [lid, lash, heavy, heavy_lash]
 }
 
-fn shaped(source: &Mesh) -> Option<(Mesh, Mesh)> {
+fn shaped(source: &Mesh) -> Option<[Mesh; 4]> {
     let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
     let normals = source
         .attribute(Mesh::ATTRIBUTE_NORMAL)
@@ -122,14 +164,13 @@ fn shaped(source: &Mesh) -> Option<(Mesh, Mesh)> {
         Some(indices) => indices.iter().map(|i| i as u32).collect(),
         None => (0..positions.len() as u32).collect(),
     };
-    let (lid, lash) = closed(positions, normals);
     let mesh = |at: Vec<[f32; 3]>| {
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, at)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
             .with_inserted_indices(Indices::U32(order.clone()))
     };
-    Some((mesh(lid), mesh(lash)))
+    Some(lids(positions, normals).map(mesh))
 }
 
 /// Give each waiting lid its mesh once the iris it copies has loaded.
@@ -140,22 +181,22 @@ pub(crate) fn shape(
     waiting: Query<(Entity, &Unshaped)>,
 ) {
     for (entity, wait) in &waiting {
-        let pair = match lids.0.get(wait.key) {
-            Some(pair) => pair.clone(),
+        let set = match lids.0.get(wait.key) {
+            Some(set) => set.clone(),
             None => {
                 let Some(source) = meshes.get(&wait.iris) else {
                     continue;
                 };
-                let Some((lid, lash)) = shaped(source) else {
+                let Some(made) = shaped(source) else {
                     commands.entity(entity).remove::<Unshaped>();
                     continue;
                 };
-                let pair = (meshes.add(lid), meshes.add(lash));
-                lids.0.insert(wait.key, pair.clone());
-                pair
+                let set = made.map(|mesh| meshes.add(mesh));
+                lids.0.insert(wait.key, set.clone());
+                set
             }
         };
-        let mesh = if wait.lash { pair.1 } else { pair.0 };
+        let mesh = set[wait.heavy as usize * 2 + wait.lash as usize].clone();
         commands
             .entity(entity)
             .insert(Mesh3d(mesh))
@@ -166,14 +207,16 @@ pub(crate) fn shape(
 /// How long a blink keeps the eye shut, in real seconds.
 const BLINK: f32 = 0.13;
 
-/// Whether resident `id` has their eyes shut at real time `seconds`.
-fn shut(act: Act, seconds: f32, id: usize) -> bool {
+/// Whether resident `id` has their eyes shut at real time `seconds`. A
+/// drowsy blink is slow.
+fn shut(act: Act, drowsy: bool, seconds: f32, id: usize) -> bool {
     if act == Act::Sleep {
         return true;
     }
     // Everyone blinks at their own pace, and not in step.
     let every = 2.9 + 0.47 * (id % 7) as f32;
-    (seconds + id as f32 * 1.37).rem_euclid(every) < BLINK
+    let long = if drowsy { 2.4 * BLINK } else { BLINK };
+    (seconds + id as f32 * 1.37).rem_euclid(every) < long
 }
 
 pub(crate) fn blink(
@@ -182,11 +225,14 @@ pub(crate) fn blink(
     mut lids: Query<(&Lid, &mut Visibility)>,
 ) {
     let now = time.elapsed_secs();
-    for (&Lid(id), mut visibility) in &mut lids {
+    for (&Lid(id, heavy), mut visibility) in &mut lids {
         let Some(pose) = feed.view.poses.get(id) else {
             continue;
         };
-        let want = if shut(pose.act, now, id) {
+        // The heavy lid gives way to the closed one for a blink and for sleep.
+        let closed = shut(pose.act, pose.drowsy, now, id);
+        let show = if heavy { pose.drowsy && !closed } else { closed };
+        let want = if show {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -260,19 +306,46 @@ mod tests {
     }
 
     #[test]
+    fn a_heavy_lid_hangs_over_the_top_of_the_eye_only() {
+        let (at, normals) = lens();
+        let [lid, _, heavy, line] = lids(&at, &normals);
+        let bounds = |of: &[[f32; 3]], axis: usize| {
+            of.iter()
+                .filter(|p| p[0] > 0.)
+                .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p[axis]), h.max(p[axis])))
+        };
+        // Same top and width as the closed lid, but it stops above the
+        // middle of the iris and leaves the pupil free.
+        assert!((bounds(&heavy, 1).1 - bounds(&lid, 1).1).abs() < 1e-5);
+        assert_eq!(bounds(&heavy, 0), bounds(&lid, 0));
+        let low = bounds(&heavy, 1).0;
+        assert!(low > 0.1 && low < 0.1 + 0.035 * 0.5, "{low}");
+        // Its lower edge is proud of the highlight, and the lash runs along it.
+        let edge = heavy.iter().filter(|p| p[0] > 0. && p[1] < low + 0.002);
+        assert!(edge.fold(f32::MAX, |z, p| z.min(p[2])) > 0.2 + 0.012 * 1.25);
+        let (l, h) = bounds(&line, 1);
+        assert!(l > low - 0.006 && h < bounds(&lid, 1).1, "{l} {h}");
+        assert!(bounds(&line, 2).0 > bounds(&heavy, 2).1);
+        // A drowsy blink lasts longer.
+        let count =
+            |drowsy| (0..20_000).filter(|s| shut(Act::Wait, drowsy, *s as f32 * 0.01, 5)).count();
+        assert!(count(true) > 2 * count(false));
+    }
+
+    #[test]
     fn sleepers_keep_their_eyes_shut_and_the_awake_only_blink() {
         for id in 0..40 {
             let samples = 20_000;
             let closed = (0..samples)
-                .filter(|s| shut(Act::Wait, *s as f32 * 0.01, id))
+                .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, id))
                 .count() as f32
                 / samples as f32;
             assert!((0.015..0.06).contains(&closed), "{id}: {closed}");
-            assert!((0..100).all(|s| shut(Act::Sleep, s as f32, id)));
+            assert!((0..100).all(|s| shut(Act::Sleep, false, s as f32, id)));
         }
         // Two neighbours do not blink together all the time.
         let together = (0..20_000)
-            .filter(|s| shut(Act::Wait, *s as f32 * 0.01, 3) && shut(Act::Wait, *s as f32 * 0.01, 4))
+            .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, 3) && shut(Act::Wait, false, *s as f32 * 0.01, 4))
             .count();
         assert!(together < 200);
     }
