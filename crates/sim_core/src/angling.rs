@@ -431,7 +431,8 @@ const CONSOLE: [&str; 5] = [
 
 impl Sim {
     /// The shore stands, when the island has a harbor to fish beside.
-    pub fn angling_spots(&self) -> &[Spot] {
+    #[cfg(test)]
+    fn angling_spots(&self) -> &[Spot] {
         self.angle_venue.as_ref().map_or(&[], |(_, spots)| spots)
     }
 
@@ -507,7 +508,7 @@ impl Sim {
     }
 
     /// How sure a hand they are with a rod, out of 100.
-    pub fn rod_skill(&self, i: Id) -> u32 {
+    fn rod_skill(&self, i: Id) -> u32 {
         let log = &self.get(i).rod;
         (50 + if self.likes_fishing(i) { 22 } else { 0 } + log.landed.min(12) * 3 + log.outings.min(8))
             .min(92)

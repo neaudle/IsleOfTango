@@ -381,17 +381,6 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
         ui.label(format!("{} · {activity}", d.people[worker].name));
     }
     feeder_record(ui, v, feed, watch, j);
-    if let Some(order) = f.cart_freight.as_ref().filter(|c|
-        [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
-        ui.label(&order.status);
-    }
-    if f.cart_freight.is_none() && r.key == "reach-repair-room" && let Some(shortage) = f.cart_shortage {
-        ui.colored_label(GOLD, shortage);
-    }
-    if matches!(r.key.as_str(), "reach-workshop" | "reach-repair-room" | "reach-prep-room")
-        && let Some(method) = f.events.iter().find(|event| event.system == "cart-method") {
-        ui.label(&method.detail);
-    }
     for (_, line, _) in f.stripped.iter().filter(|(room, ..)| *room == j) {
         ui.colored_label(GOLD, line);
     }
@@ -409,7 +398,7 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     for note in services::notes_for(f, None).filter(|n| n.destination == j).take(3) {
         ui.colored_label(GOLD, &note.detail);
     }
-    for route in f.freight_routes.iter().filter(|route| route.shop == j && !f.cart_freight.as_ref().is_some_and(|c| c.workshop == j)) {
+    for route in f.freight_routes.iter().filter(|route| route.shop == j) {
         let line = freight::route_status(d, f, route);
         ui.colored_label(if route.waiting() { GOLD } else { MINT }, line);
     }

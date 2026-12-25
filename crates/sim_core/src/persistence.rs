@@ -75,7 +75,6 @@ impl Sim {
             return Err("invalid grow beds or assignments".into());
         }
         s.transport.validate(agents.len())?;
-        Self::validate_cart_assembly(&s)?;
         if s.yard_shelter_demand
             .is_some_and(|(i, day)| i >= agents.len() || day > s.clock.now / 1440)
         {

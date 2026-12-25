@@ -636,9 +636,6 @@ pub struct Frame {
     pub upkeep: Vec<(Id, sim_core::Upkeep)>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub field_tools: Vec<sim_core::ThingRecord>,
-    pub cart_workpieces: Vec<sim_core::ThingRecord>,
-    pub cart_freight: Option<sim_core::CartFreight>,
-    pub cart_shortage: Option<&'static str>,
     /// Item, place and remaining uses of each workplace-owned tool that `work_tools` draws.
     pub work_tools: Vec<(usize, sim_core::Place, i32)>,
     /// The relay yard's cable stand and the cooperative's net loft.
@@ -702,10 +699,6 @@ pub struct Frame {
     /// The lost thing being followed (or the last one returned), its name and
     /// where it is now.
     pub lost: Option<(sim_core::LostFind, String, sim_core::Place)>,
-    /// The inquiry under way, or the last one closed.
-    pub inquiry: Option<sim_core::inquiry::Case>,
-    /// Residents a hearing ordered off the island, waiting or gone.
-    pub exiles: Vec<sim_core::inquiry::Exile>,
 }
 pub struct TradeFrame {
     pub trade: sim_core::SecondTrade,
@@ -1087,11 +1080,6 @@ impl Frame {
                 }
             }
         }
-        for event in s.cart_freight_events() {
-            if !events.iter().any(|shown| shown.id == event.id) {
-                events.push(event.clone());
-            }
-        }
         // The feeder outage and every power event after it, for as long as
         // the kernel's ring keeps them: the recent window loses the outage
         // within hours, but News tells the chain from it. The News producer
@@ -1465,32 +1453,6 @@ impl Frame {
             })
             .filter_map(|thing| s.thing(thing.serial))
             .collect();
-        let cart_freight = s.cart_freight();
-        let cart_workpieces: Vec<_> = s
-            .things()
-            .iter()
-            .filter(|thing| {
-                if let Some(active) = s.cart_batch_workpiece(thing.serial) {
-                    return active;
-                }
-                cart_freight
-                    .as_ref()
-                    .is_some_and(|c| c.finished_cart == Some(thing.serial))
-                    || s.state().cart_assembly.is_some()
-                        && thing.item.is_some_and(|item| {
-                            matches!(
-                                s.state().data.items[item].key.as_str(),
-                                "cart-deck" | "cart-wheelset" | "hand-cart"
-                            )
-                        })
-            })
-            .cloned()
-            .collect();
-        for piece in &cart_workpieces {
-            if let sim_core::Place::Carried(i) = piece.place {
-                poses[i].hand_object = Some(piece.serial);
-            }
-        }
         let work_tools: Vec<_> = s
             .things()
             .iter()
@@ -1787,9 +1749,6 @@ impl Frame {
                 .collect(),
             workshop_drills,
             field_tools,
-            cart_workpieces,
-            cart_freight,
-            cart_shortage: s.cart_assembly_shortage(),
             work_tools,
             workbenches,
             events,
@@ -2098,8 +2057,6 @@ impl Frame {
                         .and_then(|g| Some((s.thing(g.serial)?.name, g.left, g.uses))),
                 })
                 .collect(),
-            inquiry: s.inquiry().cloned(),
-            exiles: s.exiles().cloned().collect(),
             lost: s.lost_find().and_then(|l| {
                 let thing = s.thing(l.thing)?;
                 Some((l.clone(), thing.name, thing.place))

@@ -250,7 +250,7 @@ impl Sim {
     }
 
     /// A regular worker of the host already at work there.
-    pub fn bench_taken_by(&self, host: Id) -> Option<Id> {
+    fn bench_taken_by(&self, host: Id) -> Option<Id> {
         self.present[host].iter().copied().find(|&j| {
             self.s.data.people[j].job == host
                 && self.s.data.people[j].machine.is_none()

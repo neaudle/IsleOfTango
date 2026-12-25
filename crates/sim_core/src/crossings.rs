@@ -56,7 +56,7 @@ pub fn stream_width(cells: u32) -> f64 {
 }
 
 /// Depth of a stream's ordinary base flow, in metres.
-pub fn base_depth(cells: u32) -> f64 {
+fn base_depth(cells: u32) -> f64 {
     0.12 + 0.12 * (cells as f64 / 60.).sqrt()
 }
 
@@ -220,7 +220,7 @@ impl Sim {
     }
 
     /// The crossing built on a street section, if any.
-    pub fn built_crossing(&self, section: Id) -> Option<&BuiltCrossing> {
+    fn built_crossing(&self, section: Id) -> Option<&BuiltCrossing> {
         self.built_crossings().iter().find(|c| c.section == section)
     }
 
@@ -243,7 +243,7 @@ impl Sim {
     }
 
     /// A plain name for a crossing: its kind and the place its way leads to.
-    pub fn crossing_name(&self, c: &BuiltCrossing) -> String {
+    fn crossing_name(&self, c: &BuiltCrossing) -> String {
         let d = &self.s.data;
         let town = d
             .settlements

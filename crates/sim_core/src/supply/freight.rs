@@ -201,15 +201,7 @@ impl State {
     pub(crate) fn validate_freight(&self, agents: &[Agent]) -> Result<(), String> {
         let invalid = || "invalid depot vehicle assignment".to_string();
         let d = &self.data;
-        let line_supported = |k, o: &Order, vehicle| {
-            if self
-                .cart_freight
-                .as_ref()
-                .is_some_and(|c| c.workshop_order == k)
-            {
-                return vehicle == Vehicle::Cart;
-            }
-
+        let line_supported = |o: &Order| {
             d.rooms.get(o.depot).is_some_and(|r| r.key == DEPOT)
                 && d.rooms.get(o.station).is_some_and(|r| {
                     r.key == SHOP_ROOM || r.key == SHED_ROOM || r.key == ISLAND_STORE
@@ -233,7 +225,7 @@ impl State {
             }
             let order = self.orders.get(trip.order).ok_or_else(invalid)?;
             let driver = agents.get(trip.driver).ok_or_else(invalid)?;
-            if !line_supported(trip.order, order, trip.vehicle) {
+            if !line_supported(order) {
                 return Err(invalid());
             }
             let stop = d
@@ -243,7 +235,7 @@ impl State {
             if let Some(b) = trip.then {
                 let other = self.orders.get(b).ok_or_else(invalid)?;
                 if b == trip.order
-                    || !line_supported(b, other, trip.vehicle)
+                    || !line_supported(other)
                     || !d
                         .items
                         .get(order.part)
@@ -468,7 +460,6 @@ impl Sim {
     fn freight_route_stops(&self) -> Vec<(Run, Id)> {
         self.shop_runs()
             .into_iter()
-            .chain(self.cart_runs().into_iter().skip(1))
             .filter_map(|run| Some((run, self.s.data.freight_stop(run.depot, run.station)?)))
             .collect()
     }
@@ -773,7 +764,6 @@ impl Sim {
             },
             vec![],
         );
-        self.pin_cart_freight_event();
     }
 
     fn freight_news(&mut self, i: Id, kind: &str, detail: String) {
@@ -825,14 +815,6 @@ impl Sim {
         let Some(stop) = self.s.data.freight_stop(run.depot, run.station) else {
             return false;
         };
-        if self
-            .s
-            .cart_freight
-            .as_ref()
-            .is_some_and(|c| c.workshop_order == id.0)
-        {
-            return self.begin_wheelset_loading(i, id, line, run, stop);
-        }
         let island = self.s.data.rooms[run.station].key == ISLAND_STORE;
         let minimum = if island { 0 } else { SHOP_BATCH };
         let want = if island && line.batch > 0 {
@@ -861,9 +843,7 @@ impl Sim {
         }
         let free: Vec<Vehicle> = Vehicle::FLEET
             .into_iter()
-            .filter(|&v| {
-                self.vehicle_free(v) && (v != Vehicle::Cart || self.s.cart_freight.is_none())
-            })
+            .filter(|&v| self.vehicle_free(v))
             .collect();
         // The truck serves the Market's quay route. Keeping the cart at the
         // depot leaves it available for the shed lane or an iced load rescue.
@@ -946,62 +926,6 @@ impl Sim {
         }
         self.start(i, Wait, run.depot, LOADING_MINUTES);
         true
-    }
-
-    fn begin_wheelset_loading(
-        &mut self,
-        i: Id,
-        id: OrderId,
-        line: Order,
-        run: Run,
-        stop: Id,
-    ) -> bool {
-        if line.reserved.is_none() {
-            return false;
-        }
-        if !self.freight_road_open(i, &run, stop)
-            || !self.reserve_vehicle(FreightTrip {
-                driver: i,
-                order: id.0,
-                stage: FreightStage::Loading,
-                vehicle: Vehicle::Cart,
-                then: None,
-            })
-        {
-            self.defer_wheelset(i, id.0, run.depot, "delayed");
-            return true;
-        }
-        self.freight_news(
-            i,
-            "loading",
-            "is loading the Workshop wheelset onto the utility cart".into(),
-        );
-        self.start(i, Wait, run.depot, LOADING_MINUTES);
-        true
-    }
-
-    fn defer_wheelset(&mut self, i: Id, order: usize, depot: Id, kind: &str) {
-        let reason = if !self.road_open() {
-            "high winds closed the road"
-        } else if self.s.freight_truck_unavailable {
-            "the utility cart was taken out of service"
-        } else if !self.vehicle_free(Vehicle::Cart) {
-            "the utility cart is unavailable"
-        } else {
-            "the road to Market walk is blocked"
-        };
-        if !self.s.events.iter().rev().take(96).any(|e| {
-            e.kind == kind && matches!(e.payload, Payload::Freight { order: n, .. } if n == OrderId::at(order).number())
-        }) {
-            let detail = if kind == "cancelled" {
-                format!("released the utility cart before departure because {reason}. The wheelset stayed at the Harbor depot")
-            } else {
-                format!("left the wheelset at the Harbor depot because {reason}. The repair bench still waits")
-            };
-            self.freight_log(i, order, kind, detail);
-        }
-        self.drop_order(i);
-        self.start(i, Wait, depot, RETRY_MINUTES);
     }
 
     /// Both vehicles are out. Wait for one already driving back empty, or
@@ -1312,7 +1236,6 @@ impl Sim {
             let cart_ready = spoils.is_some()
                 && trip.then.is_none()
                 && line.batch <= Vehicle::Cart.capacity()
-                && self.s.cart_freight.is_none()
                 && self.vehicle_free(Vehicle::Cart);
             let drive = ((self.s.data.leg(r.depot, r.stop).length() * r.fraction)
                 / Vehicle::Cart.speed())
@@ -1582,18 +1505,12 @@ impl Sim {
         let vehicle = trip.vehicle.name();
         match trip.stage {
             FreightStage::Loading => {
-                let wheelset = self.is_wheelset_order(OrderId::at(trip.order));
-                if (wheelset && self.s.freight_truck_unavailable)
-                    || !self
-                        .freight_run_of(&order)
-                        .is_some_and(|run| self.freight_road_open(i, &run, stop))
+                if !self
+                    .freight_run_of(&order)
+                    .is_some_and(|run| self.freight_road_open(i, &run, stop))
                 {
                     self.end_trip(i);
                     self.unload_at_depot(trip.order);
-                    if wheelset {
-                        self.defer_wheelset(i, trip.order, order.depot, "cancelled");
-                        return true;
-                    }
                     let market = self
                         .shop_run()
                         .is_some_and(|run| run.station == order.station && run.part == order.part);
@@ -1630,15 +1547,6 @@ impl Sim {
                 let units = order.batch;
                 if island {
                     self.freight_news(i, "unloading", format!("unloaded consignment #{} from the {vehicle} for the ferry to the {shop}", trip.order + 1));
-                    self.freight_plan(i, Act::Supply, order.station);
-                } else if order.reserved.is_some() {
-                    self.freight_news(
-                        i,
-                        "unloading",
-                        format!(
-                            "parked the {vehicle} and is carrying the wheelset inside the {shop}"
-                        ),
-                    );
                     self.freight_plan(i, Act::Supply, order.station);
                 } else if stop == order.station {
                     self.freight_news(

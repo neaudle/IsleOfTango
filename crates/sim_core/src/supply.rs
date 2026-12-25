@@ -307,45 +307,6 @@ impl Sim {
         format!("{units} {}", self.cargo_label(part))
     }
 
-    pub(super) fn cart_runs(&self) -> Vec<Run> {
-        let Some(c) = &self.s.cart_freight else {
-            return vec![];
-        };
-        let cabinet = |key| {
-            self.s
-                .data
-                .containers
-                .iter()
-                .position(|box_| box_.key == key)
-        };
-        let (Some(supplier), Some(depot), Some(workshop)) = (
-            cabinet("reach-fishery-cabinet"),
-            cabinet("reach-harbor-cabinet"),
-            cabinet("reach-tool-cabinet"),
-        ) else {
-            return vec![];
-        };
-        [
-            (c.supplier_order, supplier, depot),
-            (c.workshop_order, depot, workshop),
-        ]
-        .into_iter()
-        .map(|(index, cabinet, shelf)| {
-            let line = self.s.orders[index];
-            Run {
-                part: line.part,
-                depot: line.depot,
-                station: line.station,
-                cabinet,
-                shelf,
-                crew: Some(line.station),
-                batch: 0,
-                low: 1,
-            }
-        })
-        .collect()
-    }
-
     /// Leave room on the shared market shelf for a full delivery at the low-stock threshold.
     pub(super) fn shop_restock_space(&self, container: Id, output: Option<Id>) -> usize {
         let Some(room) = self.s.data.containers[container].room else {
@@ -376,11 +337,6 @@ impl Sim {
             .chain(self.shop_runs())
             .chain(self.smokehouse_salt_run())
             .chain(self.greenhouse_run())
-            .chain(
-                self.cart_runs()
-                    .into_iter()
-                    .filter(|run| self.order_line(run).is_some()),
-            )
             .collect()
     }
     fn greenhouse_run(&self) -> Option<Run> {
@@ -441,14 +397,7 @@ impl Sim {
         });
     }
 
-    fn is_wheelset_order(&self, order: OrderId) -> bool {
-        self.s
-            .cart_freight
-            .as_ref()
-            .is_some_and(|c| [c.supplier_order, c.workshop_order].contains(&order.0))
-    }
-
-    /// Whether a station order or workshop commission has reserved this object.
+    /// Whether a station order or the laundry has claimed this object.
     pub fn spoken_for(&self, serial: u32) -> bool {
         self.garment_in_laundry(serial)
             || self.part_claimant(serial).is_some()
@@ -525,16 +474,6 @@ impl Sim {
         let Some((id, line)) = self.order_line(run) else {
             return false;
         };
-        if let Some(c) = &self.s.cart_freight {
-            if id.0 == c.supplier_order && (i != c.collector || self.s.clock.now < c.opening) {
-                return false;
-            }
-            if id.0 == c.workshop_order
-                && (i != c.driver || self.s.orders[c.supplier_order].filled.is_none())
-            {
-                return false;
-            }
-        }
         let a = self.get(i);
         let mine = a.order.is_some_and(|carried| {
             carried.to == run.station && carried.part == run.part && carried.lifted == Minute::MAX
@@ -765,22 +704,9 @@ impl Sim {
         let vehicle = self.freight_vehicle_name(i);
         let taken = if !counted {
             usize::from(line.reserved.is_some_and(|serial| {
-                if self.is_wheelset_order(order) {
-                    reservation::commit(self.part_claimant(serial), order, || {
-                        self.transfer_thing(
-                            serial,
-                            Place::Stored(carried.cabinet),
-                            Place::Carried(i),
-                            i,
-                        )
-                        .then_some(())
-                    })
-                    .is_some()
-                } else {
-                    self.set_place(serial, Place::Carried(i));
-                    self.handle(serial, i);
-                    true
-                }
+                self.set_place(serial, Place::Carried(i));
+                self.handle(serial, i);
+                true
             }))
         } else if line.batch > 0 {
             line.batch
@@ -887,7 +813,6 @@ impl Sim {
         {
             miss.pickup = self.s.events.back().cloned();
         }
-        self.pin_cart_freight_event();
         if !counted {
             self.take_postcard(i, carried);
         }
@@ -1090,31 +1015,10 @@ impl Sim {
             }
             (put > 0 && put == units).then_some(named)
         } else {
-            let supplier = self
-                .s
-                .cart_freight
-                .as_ref()
-                .is_some_and(|c| c.supplier_order == order.0);
             line.reserved.and_then(|serial| {
-                let destination = if supplier {
-                    (named != Id::MAX && self.part_fits(named, carried.part)).then_some(named)
-                } else {
-                    self.part_place(named, place, carried.part)
-                }?;
-                if self.is_wheelset_order(order) {
-                    reservation::commit(self.part_claimant(serial), order, || {
-                        self.transfer_thing(
-                            serial,
-                            Place::Carried(i),
-                            Place::Stored(destination),
-                            i,
-                        )
-                        .then_some(destination)
-                    })
-                } else {
-                    self.set_place(serial, Place::Stored(destination));
-                    Some(destination)
-                }
+                let destination = self.part_place(named, place, carried.part)?;
+                self.set_place(serial, Place::Stored(destination));
+                Some(destination)
             })
         };
         if landed.is_some()
@@ -1214,7 +1118,6 @@ impl Sim {
         if recovery.is_some() {
             self.s.roadside_outcome = self.s.events.back().cloned();
         }
-        self.pin_cart_freight_event();
         if let Some(miss) = self
             .s
             .missed_freight

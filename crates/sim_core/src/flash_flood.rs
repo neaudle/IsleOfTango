@@ -221,7 +221,7 @@ impl Sim {
     }
 
     /// The flood still keeping someone off its crossing, if any.
-    pub fn open_flash_flood(&self) -> Option<&FloodIncident> {
+    fn open_flash_flood(&self) -> Option<&FloodIncident> {
         self.s
             .flash_floods
             .incidents

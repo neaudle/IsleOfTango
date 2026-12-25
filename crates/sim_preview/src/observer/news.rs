@@ -602,7 +602,7 @@ fn stories_for(
             (sim_core::table_game::OFFER, "draw") => Local,
             (sim_core::table_game::OFFER, "changed plans") => continue,
             (
-                "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
+                "housing" | "freight" | "hunting" | "power"
                 | "wastewater" | "flood" | "ford",
                 _,
             )
@@ -650,9 +650,6 @@ fn stories_for(
             ("home", "room taken" | "wash deferred") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
-            // A lone report is local; a case's steps and a weak lead are news.
-            ("inquiry", "reported missing") => Local,
-            ("inquiry", _) => Highlights,
             (sim_core::swimming::OFFER, "entered") => Local,
             (sim_core::swimming::OFFER, _)
             | (
@@ -899,7 +896,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
         | ("boat-assist", _)
-        | ("flood" | "ford" | "inquiry" | "hunting", _)
+        | ("flood" | "ford" | "hunting", _)
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
         | (sim_core::cups::OFFER, "won")
@@ -1076,11 +1073,6 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             _ => e.detail.clone(),
         };
     }
-    // An inquiry step says what kind of knowledge it is - a claim, a
-    // witness, a sighting or a conclusion - so a weak lead never reads as proof.
-    if let Payload::Inquiry { step, .. } = &e.payload {
-        return format!("{}: {}.", step.evidence().label(), e.detail);
-    }
     let a = d.people.get(e.actor).map_or("Someone", |p| p.name.as_str());
     let peer = e
         .peer
@@ -1219,7 +1211,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
         (
-            "sledge-refit" | "tool-checkout" | "housing" | "home" | "cart-assembly" | "cart-method",
+            "sledge-refit" | "tool-checkout" | "housing" | "home",
             _,
             _,
         ) => e.detail.clone(),

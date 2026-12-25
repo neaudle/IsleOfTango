@@ -15,7 +15,7 @@ pub enum Outcome {
     Hindered,
 }
 impl Outcome {
-    pub fn is_fine(&self) -> bool {
+    fn is_fine(&self) -> bool {
         *self == Outcome::Fine
     }
     pub fn went_wrong(&self) -> bool {
@@ -29,7 +29,7 @@ impl Outcome {
             | ("chore", "broken")
             | ("vessel", "fault")
             | ("errand", "thin") => Outcome::Failed,
-            ("workshop", "gave-up") | ("cart-method", "failed" | "dropped") => Outcome::Failed,
+            ("workshop", "gave-up") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
             ("workshop" | "lost" | "harbor-help", "refused") => Outcome::Refused,
             ("air service", "delayed" | "diverted")
@@ -75,14 +75,6 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
-    /// One step of an inquiry into missing things (`inquiry.rs`). `case` is
-    /// zero for a report or weak lead no case took up; `origin` is the claim
-    /// event the case's thread is rooted at.
-    Inquiry {
-        case: u32,
-        origin: u64,
-        step: crate::inquiry::Step,
-    },
     ShoreSwim,
     /// A step of an outing with a rod (`angling.rs`).
     Fishing,
@@ -660,9 +652,6 @@ pub enum Payload {
         minutes: Minute,
         road_minutes: Minute,
         taken: bool,
-    },
-    CartMethod {
-        parts: [u32; 2],
     },
     FerryOutlookPosted,
     /// The wash house: the copper lit, a soak, a wait or a cold copper,

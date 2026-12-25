@@ -159,7 +159,7 @@ impl Sim {
     }
 
     /// A resident's latest record with a trend.
-    pub fn trend_take(&self, i: Id, trend: &str) -> Option<&Take> {
+    fn trend_take(&self, i: Id, trend: &str) -> Option<&Take> {
         self.s
             .trends
             .takes
@@ -177,7 +177,7 @@ impl Sim {
     }
 
     /// The neckerchief a resident is wearing now, if any.
-    pub fn neckerchief_worn(&self, i: Id) -> Option<u32> {
+    fn neckerchief_worn(&self, i: Id) -> Option<u32> {
         let item = self.s.data.item_id(NECKERCHIEF)?;
         self.things
             .at(Place::Worn(i))
@@ -186,7 +186,7 @@ impl Sim {
 
     /// How each settlement stands with a trend, by home settlement. Only
     /// residents with a record count as wearing, folded or passed.
-    pub fn trend_reach(&self, trend: &str) -> Vec<Reach> {
+    fn trend_reach(&self, trend: &str) -> Vec<Reach> {
         let d = &self.s.data;
         let mut out = vec![Reach::default(); d.settlements.len()];
         for p in d.active_residents() {

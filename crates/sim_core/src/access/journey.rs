@@ -165,7 +165,7 @@ impl Access {
     }
 
     /// The room the first step reaches.
-    pub fn next_room(&self) -> Option<Id> {
+    fn next_room(&self) -> Option<Id> {
         self.next().map(|h| h.to)
     }
 

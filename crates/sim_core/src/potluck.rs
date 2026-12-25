@@ -316,7 +316,7 @@ impl Potlucks {
 impl Sim {
     /// Favourite dishes the resident has shared a real plate of at the Hall
     /// yard and still keeps in mind, newest first.
-    pub fn shared_favorites(&self, i: Id) -> impl Iterator<Item = &SharedFavorite> + '_ {
+    fn shared_favorites(&self, i: Id) -> impl Iterator<Item = &SharedFavorite> + '_ {
         let day = self.s.clock.now / 1440;
         self.s
             .potluck

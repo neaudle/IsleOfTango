@@ -172,7 +172,7 @@ impl Grid {
     }
 
     /// The café range is loose on its stand and nobody may cook at it.
-    pub fn range_out_of_use(&self) -> bool {
+    fn range_out_of_use(&self) -> bool {
         self.range.out_of_use()
     }
 

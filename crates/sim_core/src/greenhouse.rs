@@ -148,7 +148,7 @@ impl Sim {
     }
 
     /// Minutes of fed growth a crop has had by now.
-    pub fn bed_grown(&self, b: usize) -> u64 {
+    fn bed_grown(&self, b: usize) -> u64 {
         let st = &self.s.beds[b];
         if !st.sown {
             return 0;
@@ -183,7 +183,7 @@ impl Sim {
 
     /// What the bed wants done by a tender from `home`, given what their
     /// stores hold. None when nothing can be done now.
-    pub fn bed_act(&self, b: usize, home: Id) -> Option<BedAct> {
+    fn bed_act(&self, b: usize, home: Id) -> Option<BedAct> {
         let st = &self.s.beds[b];
         let now = self.s.clock.now;
         let dosed = self.stores_of(home, st.nutrient) >= 1;

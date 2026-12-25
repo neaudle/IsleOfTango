@@ -144,7 +144,7 @@ impl Sim {
 
     /// Whether this resident is the kind who asks people round: older,
     /// warm, and not an Icon.
-    pub fn natural_host(&self, i: Id) -> bool {
+    fn natural_host(&self, i: Id) -> bool {
         self.active_resident(i).is_some_and(|p| {
             p.machine.is_none() && !p.tourist && p.age >= ELDER && p.social + p.community >= WARMTH
         })

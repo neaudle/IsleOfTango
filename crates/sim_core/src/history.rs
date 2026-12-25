@@ -304,7 +304,7 @@ fn keep(q: &mut VecDeque<Moment>, m: Moment) {
 impl Event {
     /// The individual thing whose history this event changes. Routine handling
     /// stays in the event log so it cannot crowd out an object's turning points.
-    pub fn remembered_object(&self) -> Option<u32> {
+    fn remembered_object(&self) -> Option<u32> {
         match &self.payload {
             Payload::Postcard { thing, .. }
             | Payload::Workshop { thing, .. }
@@ -403,7 +403,7 @@ impl History {
         self.objects.get(&serial).into_iter().flatten()
     }
     /// Remember a moment against a made thing (its first mending, the day it broke).
-    pub fn note_object(&mut self, serial: u32, m: Moment) {
+    fn note_object(&mut self, serial: u32, m: Moment) {
         keep(self.objects.entry(serial).or_default(), m);
     }
     pub fn of_person(&self, who: Id) -> impl Iterator<Item = &Moment> {
@@ -509,11 +509,13 @@ mod tests {
 
     #[test]
     #[ignore = "reading aid, 50 s: what a week of seed 42 logs and what of it is remembered"]
+    /// `TALLY_DAYS` sets how many days to run (default 7).
     fn tally_marks() {
         let mut sim = Sim::new(42, crate::ISLAND);
         let mut seen = 0u64;
         let mut t: BTreeMap<(String, String), (u32, String)> = BTreeMap::new();
-        for hour in 1..=7 * 24 {
+        let days = std::env::var("TALLY_DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(7);
+        for hour in 1..=days * 24 {
             sim.advance(hour * 60);
             for e in sim.state().events.iter().filter(|e| e.id > seen) {
                 let m = Mark::of(e);

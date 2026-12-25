@@ -688,9 +688,7 @@ impl Sim {
     /// their usual pace.
     fn patch_would_starve_bench(&self, i: Id, work: Id, resource: Id) -> bool {
         let stored = self.s.resources[resource].stored;
-        let keep = self.s.data.resources[resource]
-            .daily_use
-            .saturating_add(self.commission_reserve(resource));
+        let keep = self.s.data.resources[resource].daily_use;
         self.s.data.recipes.iter().any(|recipe| {
             recipe.work_room == work
                 && self.may_make(i, recipe)

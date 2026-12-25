@@ -76,7 +76,7 @@ fn aftermath_from(day: u64) -> u64 {
 /// The spells whose aftermath is counted at the dawn of `day`: those that
 /// ended during the day before. A long cold snap can overlap the next spell,
 /// so there can be two.
-pub fn spells_ended_before(seed: u64, day: u64) -> Vec<Spell> {
+fn spells_ended_before(seed: u64, day: u64) -> Vec<Spell> {
     let dawn = day * 1440;
     (aftermath_from(day) / WINDOW..=day / WINDOW)
         .filter_map(|w| spell_in(seed, w))
@@ -171,10 +171,6 @@ impl Sim {
     /// The hard weather on now, for anyone drawing or reporting it.
     pub fn spell(&self) -> Option<Spell> {
         spell_at(self.s.seed, self.s.clock.now)
-    }
-    /// The hard weather forecast for the next day and a half.
-    pub fn spell_forecast(&self) -> Option<Spell> {
-        spell_ahead(self.s.seed, self.s.clock.now, 2160)
     }
 
     fn weather_folk(&self) -> Vec<Id> {
