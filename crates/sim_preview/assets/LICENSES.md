@@ -10,10 +10,10 @@ For per-asset author credit see the asset page (CC0 requires none).
 
 ## Fonts
 
-`fonts/DejaVuSerif-Bold.ttf` is DejaVu Serif Bold 2.37, copied unmodified from https://dejavu-fonts.github.io/.
-It is under the Bitstream Vera licence with the DejaVu changes in the public domain; the full notice is in
-`fonts/DejaVu-LICENSE.txt` and must stay beside the font. In use: page titles and story headlines (src/theme.rs).
-The body text is egui's bundled Ubuntu Light.
+`fonts/NotoSans-Regular.ttf` is Noto Sans Regular (copyright 2012 Google Inc.), copied unmodified.
+It is under the SIL Open Font License 1.1; the full notice is in `fonts/NotoSans-LICENSE.txt` and must stay
+beside the font. In use: all interface writing (src/theme.rs). egui's bundled Ubuntu Light stays behind it
+for symbols the face lacks.
 
 ## Kenney models
 
