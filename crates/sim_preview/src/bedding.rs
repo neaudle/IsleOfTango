@@ -73,33 +73,91 @@ fn resting(feed: &Feed, i: usize) -> Option<(usize, usize)> {
     d.bed_location(i).filter(|&(room, _)| room == a.room)
 }
 
-/// The place on the home's settle this resting resident takes, in the room's
-/// frame, with the way the settle faces: the first two of the household to
+/// Free to sit down for a talk: on their feet, not held by a chair, a stove,
+/// a child or a table, and of a build the settle fits.
+fn may_sit(feed: &Feed, i: usize) -> bool {
+    let (d, a) = (&feed.data, &feed.view.poses[i]);
+    let p = &d.people[i];
+    a.act == Act::Talk
+        && !a.stove_rest
+        && a.hall_chair.is_none()
+        && a.seat.is_none()
+        && a.family_care.is_none()
+        && a.activity_spot.is_none()
+        && p.born_at.is_none()
+        && p.machine.is_none()
+        && figure::resident_kind(d, p) != figure::FigureKind::Dragon
+}
+
+/// The one this resident is talking with, when both could sit down for it.
+fn talk_partner(feed: &Feed, i: usize) -> Option<usize> {
+    let a = &feed.view.poses[i];
+    let j = a.partner?;
+    let b = feed.view.poses.get(j)?;
+    (j < feed.data.people.len()
+        && b.partner == Some(i)
+        && b.room == a.room
+        && may_sit(feed, i)
+        && may_sit(feed, j))
+    .then_some(j)
+}
+
+/// The two who have the settle of this home for a talk: the first pair, by
+/// number, talking to each other in a room where one of them lives.
+fn talkers(feed: &Feed, room: usize) -> Option<(usize, usize)> {
+    let d = &feed.data;
+    furniture::home_settle(d, room)?;
+    let lives = |i: usize| d.bed_location(i).is_some_and(|(r, _)| r == room);
+    feed.view
+        .poses
+        .iter()
+        .enumerate()
+        .take(d.people.len())
+        .filter(|(_, a)| a.room == room && a.act == Act::Talk)
+        .find_map(|(i, _)| {
+            let j = talk_partner(feed, i)?;
+            (lives(i) || lives(j)).then_some((i.min(j), i.max(j)))
+        })
+}
+
+/// The place on the home's settle this resident takes, in the room's frame,
+/// with the way they face. Two who are talking to each other have it first,
+/// half turned to one another; otherwise the first two of the household to
 /// rest sit there side by side, and the others keep to their beds.
 fn settle_place(feed: &Feed, i: usize) -> Option<(Vec2, Vec2)> {
-    let (room, _) = resting(feed, i)?;
+    let room = feed.view.poses[i].room;
     let (at, front) = furniture::home_settle(&feed.data, room)?;
+    let along = Vec2::new(front.y, -front.x);
+    let place = |side: f32| at + along * side + front * 0.2;
+    if let Some((a, b)) = talkers(feed, room) {
+        let side = SETTLE_PLACES[usize::from(i == b)];
+        return (i == a || i == b)
+            .then(|| (place(side), (front - along * side.signum() * LEAN_IN).normalize()));
+    }
+    resting(feed, i)?;
     let rank = (0..i)
         .filter(|&j| resting(feed, j).is_some_and(|(r, _)| r == room))
         .count();
-    let side = *SETTLE_PLACES.get(rank)?;
-    Some((at + Vec2::new(front.y, -front.x) * side + front * 0.2, front))
+    Some((place(*SETTLE_PLACES.get(rank)?), front))
 }
 
 /// The two places on a settle, measured along it from its middle.
 const SETTLE_PLACES: [f32; 2] = [-0.55, 0.55];
+/// How far two talkers on a settle turn to each other: the sideways part of
+/// the way they face, against one part straight out into the room.
+const LEAN_IN: f32 = 0.7;
 
-/// Whether the resident rests on the home's settle rather than on a bed.
+/// Whether the resident sits on the home's settle rather than on a bed.
 pub fn on_settle(feed: &Feed, i: usize) -> bool {
     settle_place(feed, i).is_some()
 }
 
-/// The seat a resident resting at home takes: a place on the settle when the
-/// home has one free, otherwise the foot of their own bed. Gives the world
-/// position of the hips and the heading (facing the room).
+/// The seat a resident takes at home: a place on the settle when the home
+/// has one free (to rest, or for a talk), otherwise, resting, the foot of
+/// their own bed. Gives the world position of the hips and the heading.
 pub fn perch(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let d = &feed.data;
-    let (room, slot) = resting(feed, i)?;
+    let room = feed.view.poses[i].room;
     let r = &d.rooms[room];
     let yaw = d.yaw(room);
     let (s, c) = yaw.sin_cos();
@@ -117,6 +175,7 @@ pub fn perch(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
             std::f64::consts::FRAC_PI_2 - yaw - turn,
         ));
     }
+    let (_, slot) = resting(feed, i)?;
     let &[x, y] = r.beds.get(slot)?;
     // 0.3 m in from the foot edge, so the thighs lie on the quilt and the
     // shins hang over the end.
@@ -253,16 +312,18 @@ mod tests {
             for i in 0..feed.view.poses.len() {
                 if let Some((at, _)) = perch(&feed, i) {
                     sat += 1;
-                    let (room, slot) = feed.data.bed_location(i).unwrap();
-                    let r = &feed.data.rooms[room];
-                    let [x, y] = r.beds[slot];
+                    let r = &feed.data.rooms[feed.view.poses[i].room];
                     let away = Vec2::new(at.x - r.x as f32, at.z - r.y as f32).length();
                     let want = match settle_place(&feed, i) {
                         Some((place, _)) => {
                             settled += 1;
                             place.length()
                         }
-                        None => Vec2::new(x as f32, y as f32 + 1.45).length(),
+                        None => {
+                            let (_, slot) = feed.data.bed_location(i).unwrap();
+                            let [x, y] = r.beds[slot];
+                            Vec2::new(x as f32, y as f32 + 1.45).length()
+                        }
                     };
                     assert!((away - want).abs() < 0.01, "{away} against {want}");
                     assert!(!lying(&feed, i, false));
@@ -274,5 +335,30 @@ mod tests {
         assert!(lay > 0, "nobody lay in bed at night");
         assert!(settled > 0, "nobody rested on a settle all evening");
         assert!(sat > settled, "nobody was left sitting on a bed");
+    }
+
+    #[test]
+    fn two_talking_at_home_share_the_settle_and_turn_to_each_other() {
+        let mut pairs = 0;
+        for minute in (420..1380).step_by(60) {
+            let feed = Feed::at(42, minute);
+            for i in 0..feed.view.poses.len().min(feed.data.people.len()) {
+                let room = feed.view.poses[i].room;
+                let Some((a, b)) = talkers(&feed, room) else { continue };
+                if i != a {
+                    assert!(i == b || !on_settle(&feed, i));
+                    continue;
+                }
+                pairs += 1;
+                let (pa, fa) = settle_place(&feed, a).unwrap();
+                let (pb, fb) = settle_place(&feed, b).unwrap();
+                assert!((pa.distance(pb) - 1.1).abs() < 0.01);
+                // Each faces partly towards the other and partly into the room.
+                assert!(fa.dot(pb - pa) > 0.3 && fb.dot(pa - pb) > 0.3);
+                assert!(fa.dot(fb) > 0.);
+                assert!(perch(&feed, a).is_some() && perch(&feed, b).is_some());
+            }
+        }
+        assert!(pairs > 0, "nobody sat down at home for a talk all day");
     }
 }
