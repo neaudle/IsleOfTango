@@ -1,5 +1,7 @@
 ## Devlog | December 23: Runner falling over
 
+[← 0 — Why Isle of Tango exists](../00-why-isle-of-tango-exists/README.md) · [Devlog index](../../README.md#devlog) · [2 — Sprinter and Little Bight →](../02-sprinter-and-little-bight/README.md)
+
 —
 
 Who wrote what:
@@ -223,3 +225,7 @@ In 2 hours and 7 minutes from the moment that the first line of code was laid fo
 [image10]: figures/full-image10.jpg
 [image11]: figures/full-image11.jpg
 [image12]: figures/full-image12.png
+
+---
+
+[← 0 — Why Isle of Tango exists](../00-why-isle-of-tango-exists/README.md) · [Devlog index](../../README.md#devlog) · [2 — Sprinter and Little Bight →](../02-sprinter-and-little-bight/README.md)
