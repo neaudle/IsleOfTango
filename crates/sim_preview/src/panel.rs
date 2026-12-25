@@ -1,4 +1,5 @@
 pub(crate) mod asked;
+mod asked_sync;
 mod cold_store;
 pub(crate) mod join;
 mod ecosystem;
@@ -1926,6 +1927,9 @@ pub fn panel(
     join::found(v, &feed, &mut watch);
     if let Some(asked) = asked.as_deref_mut() {
         asked::show(ctx, asked, v, &feed, &mut watch);
+        if std::mem::take(&mut asked.fly) && !flight.active() {
+            flight.request = Some(true);
+        }
     }
     whispered::follow(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
