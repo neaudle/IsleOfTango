@@ -172,10 +172,12 @@ pub struct StreetLight;
 fn street_light(on: f32) -> SpotLight {
     SpotLight {
         color: crate::style::raw(0xffcf8a),
-        intensity: 450_000. * on,
-        range: 10.,
-        inner_angle: 0.10,
-        outer_angle: 0.48,
+        // The head hangs 7 m up: a wide cone and a long reach lay a pool about
+        // 8 m across the road and its verges instead of a faint spot under the pole.
+        intensity: 3_600_000. * on,
+        range: 20.,
+        inner_angle: 0.30,
+        outer_angle: 0.85,
         ..default()
     }
 }
