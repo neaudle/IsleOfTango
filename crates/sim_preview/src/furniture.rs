@@ -610,6 +610,37 @@ fn sitting_corner(fit: &mut Fit, size: Vec2) {
     }
 }
 
+/// Where a home's settle stands and the way it faces, in the room's frame;
+/// `None` for a home too small to have one. Remembered per room, since
+/// resting residents ask every frame.
+pub fn home_settle(d: &Content, room: usize) -> Option<(Vec2, Vec2)> {
+    type Key = (usize, u64, u64, usize, u64);
+    thread_local! {
+        static KNOWN: std::cell::RefCell<std::collections::HashMap<Key, Option<(Vec2, Vec2)>>> =
+            Default::default();
+    }
+    let r = &d.rooms[room];
+    let first = r.beds.first().map_or(0, |b| b[0].to_bits() ^ b[1].to_bits());
+    let key = (
+        room,
+        r.width.to_bits(),
+        r.depth.to_bits(),
+        r.beds.len(),
+        first,
+    );
+    KNOWN.with_borrow_mut(|known| {
+        *known.entry(key).or_insert_with(|| {
+            let Kind::Home(beds) = kind(d, room) else {
+                return None;
+            };
+            layout(Kind::Home(beds), Vec2::new(r.width as f32, r.depth as f32))
+                .into_iter()
+                .find(|p| p.item == Item::Settle)
+                .map(|p| (p.at, p.front))
+        })
+    })
+}
+
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
     use Item::*;
     let mut pieces = Vec::new();

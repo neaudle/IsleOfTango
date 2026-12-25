@@ -1901,7 +1901,13 @@ fn animate(
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             let cushion = wash_seat
                 .map(|seat| interior::FLOOR + seat)
-                .or(perch.then_some(bedding::TOP))
+                .or(perch.then(|| {
+                    if bedding::on_settle(&feed, i) {
+                        interior::FLOOR + furniture::SETTLE_SEAT
+                    } else {
+                        bedding::TOP
+                    }
+                }))
                 .unwrap_or(furniture::CHAIR_CUSHION);
             let seated_lift = cushion - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
