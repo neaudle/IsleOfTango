@@ -1,12 +1,23 @@
 //! Place inspection in the reading dock.
 use super::*;
 
+fn grid_status(ui: &mut egui::Ui, frame: &crate::bridge::Frame) {
+    let grid = &frame.reach_power;
+    let (water, fuel) = grid.reserves_percent();
+    ui.strong(grid.source(frame.charging_docks));
+    ui.label(format!("Reservoir {water}%  ·  Biodiesel {fuel}%"));
+    if frame.charging_docks > 0 {
+        ui.label(format!("Icons drawing power at the docks · {}", frame.charging_docks));
+    }
+}
+
 pub(super) fn show(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, j: usize) {
     let d = &feed.data;
     let r = &d.rooms[j];
     ui.heading(&r.name);
     observer::watchlist::pin_button(ui, watch, finder::Target::Place(j));
     if r.key == sim_core::power::SITE {
+        grid_status(ui, &feed.view);
         crate::spirit::entry(ui, v, feed, watch, crate::spirit::Subject::Generator);
         if v.embodiment.as_ref().is_some_and(|active| active.subject == crate::spirit::Subject::Generator) {
             crate::spirit::generator(ui, v, feed, watch);
@@ -343,10 +354,13 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     }
     let repair = crate::power::repair(f);
     if let Some(state) = crate::power::room_state(feed, j, repair.is_some()) {
+        if sim_core::power::dependent_room(&r.key) {
+            grid_status(ui, f);
+        }
         let status = crate::power::room_label(feed, j, state);
         ui.colored_label(
             if state.interrupted() { GOLD } else { MINT },
-            format!("{} · {status}", sim_core::power::NAME),
+            format!("Reach grid · {status}"),
         );
         if state == crate::power::ServiceState::Recovering
             && let Some((worker, activity)) = repair

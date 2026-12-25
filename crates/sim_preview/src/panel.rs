@@ -2151,7 +2151,7 @@ pub fn panel(
         && let Some(at) = crate::power::plant(&feed).and_then(|p| project(p + Vec3::Y * 10.))
     {
         let (status, color) = if f.reach_power.supply() == 0 {
-            ("Out of fuel", GOLD)
+            ("Reserves exhausted", GOLD)
         } else if f.reach_power.workshop_isolated() {
             ("Workshop feeder isolated", GOLD)
         } else if !f.reach_power.serving() {

@@ -1399,6 +1399,33 @@ pub fn setup(
                         Vec3::new(0.16, 0.4, slope),
                     );
                 }
+                // A bank on the sunnier slope, set clear of the ridge, flues
+                // and (on workshops) the central strip of roof lights.
+                let south = (q * Vec3::Z).z;
+                if side == south.signum() && role != Role::Other {
+                    let workshop = role == Role::Workshop;
+                    let depth = if workshop { slope * 0.5 - 2.8 } else { slope - 2. };
+                    let rows = (depth / 1.7).min(3.) as i32;
+                    let cols = ((w * 0.65) / 1.25).min(12.) as i32;
+                    if cols >= 3 && rows > 0 {
+                        let width = cols as f32 * 1.25;
+                        let height = rows as f32 * 1.7;
+                        let down = if workshop { slope * 0.5 - 0.8 - height * 0.5 } else { 0. };
+                        let at = mid + tilt * Vec3::new(0., 0.23, side * down);
+                        cover(&cube, 0x8fa4a6, at, tilt, Vec3::new(width + 0.14, 0.13, height + 0.14));
+                        for col in 0..cols {
+                            let x = (col as f32 + 0.5) * 1.25 - width * 0.5;
+                            let glass = [0x233e59, 0x264563, 0x294861][col as usize % 3];
+                            cover(&cube, glass, at + tilt * Vec3::new(x, 0.085, 0.),
+                                tilt, Vec3::new(1.20, 0.06, height));
+                        }
+                        for row in 1..rows {
+                            let z = row as f32 * 1.7 - height * 0.5;
+                            cover(&cube, 0x829da8, at + tilt * Vec3::new(0., 0.12, z),
+                                tilt, Vec3::new(width, 0.025, 0.055));
+                        }
+                    }
+                }
                 // Banks of roof lights over the work floor read even from the back.
                 if role == Role::Workshop {
                     for x in [-0.21 * w, 0.21 * w] {

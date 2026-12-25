@@ -203,6 +203,7 @@ pub fn build(
         .flat_map(|s| [flat2(world(s.a)), flat2(world(s.b))])
         .collect();
     let junctions = junctions(&ends);
+    let plant = crate::power::plant(&feed);
     let mut candidates = Vec::new();
     for (id, street) in feed.data.streets().iter().enumerate() {
         if !street.road || street.trail {
@@ -221,7 +222,17 @@ pub fn build(
         for k in 0..=n {
             let t =
                 (k as f32 + 0.5 * (k == 0) as i32 as f32 - 0.5 * (k == n) as i32 as f32) / n as f32;
-            let p = a.lerp(b, t) + side;
+            // Keep the pole and its crossarm off the generator plinth.
+            let road = a.lerp(b, t);
+            let side = if plant.is_some_and(|base| {
+                let offset = road + side - base;
+                offset.x.abs() < 6. && offset.z.abs() < 4.
+            }) {
+                -side
+            } else {
+                side
+            };
+            let p = road + side;
             let y = crate::terrain::surface(&feed.ground, p.x as f64, p.z as f64).max(0.) as f32;
             let foot = Vec3::new(p.x, y, p.z);
             let top = foot + Vec3::Y * HEIGHT;

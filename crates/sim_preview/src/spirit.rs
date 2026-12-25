@@ -135,13 +135,6 @@ pub(crate) fn related(v: &mut View, feed: &Feed, watch: &mut Watch, target: Targ
 
 pub(crate) fn generator(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut Watch) {
     let grid = &feed.view.reach_power;
-    ui.strong(if grid.supply() == 0 {
-        "Pilot lamp dark · generator stopped"
-    } else if grid.workshop_isolated() {
-        "Pilot lamp lit · Workshop feeder isolated"
-    } else {
-        "Pilot lamp lit · generator running"
-    });
     for (key, _) in power::FEEDERS {
         if let Some(id) = feed.data.rooms.iter().position(|room| room.key == key) {
             ui.horizontal_wrapped(|ui| {

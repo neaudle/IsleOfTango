@@ -309,7 +309,7 @@ pub(crate) fn shine(
         }
         let on = match glow {
             Glow::Occupied(j) => awake[*j] && service(*j) != sim_core::power::Service::Unavailable,
-            Glow::GeneratorPilot => f.reach_power.supply() > 0,
+            Glow::GeneratorPilot => f.reach_power.generator_running(f.charging_docks),
             Glow::FeederOut(room) => crate::power::room_state(&feed, *room, false)
                 .is_some_and(|state| state.interrupted()),
             Glow::FridgePilot(cafe) => f.reach_power.cold_store(*cafe).0 != "unpowered",
