@@ -28,7 +28,7 @@ So we wrote Guidelamp. It has one job: keep handing the game to a model and let 
 
 \[nudl\]
 
-In other words, one model can decide what to work on and work on it. Unga bunga mode.
+In other words, one model can decide what to work on and work on it. teko, fix my game.
 
 ## Three generations of runners
 

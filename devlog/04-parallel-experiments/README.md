@@ -2,6 +2,11 @@
 
 ## Devlog 4 — five experiments and a human playtest
 
+**The extremely scientific conclusion: big AI betterer.**
+
+We really did conduct this experiment with a reasonable degree of seriousness: separate runs from the same starting point, recorded timings and changes, and human playtests of the resulting builds. For Tango, the larger models tended to produce more coherent, satisfying improvements than a classroom full of smaller ones. This is an exploratory comparison, not a universal law or a statistically controlled benchmark.
+
+
 [teko]
 
 Guidelamp was finally running without requiring us to supervise every turn. Naturally, we immediately started wondering how to make it do more work.

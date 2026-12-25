@@ -8,7 +8,10 @@
 //! road is cheap to extend so new links merge into the network instead of
 //! running beside it. Short water gaps are crossed by bridges (dear per metre,
 //! dearer where deep, capped in length by the class of road), which is how a
-//! road cuts across an inlet instead of going all the way round it.
+//! road cuts across an inlet instead of going all the way round it. Inland
+//! open water (the drainage model's pools: lakes, tarns, ponds) is never
+//! crossed and never bridged: a road keeps a setback from the shore and goes
+//! round.
 //!
 //! Settlements are joined first, every reachable landmark then branches off the
 //! cheapest point of the existing network, and a detour check adds shortcuts
@@ -17,7 +20,7 @@
 //! into curves wherever that keeps the road on land within its grade. The
 //! result is derived state, rebuilt identically on restore, so it adds nothing
 //! to a save and changes no resident's behaviour.
-use super::relief;
+use super::{Drainage, Pool, relief};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
@@ -147,9 +150,65 @@ const MOVES: [(i32, i32); 16] = [
     (-1, -2),
 ];
 
+/// Open inland water on the 40 m grid the drainage model resolves its pools
+/// on, widened by one grid step so a road keeps off the shore.
+struct Lakes {
+    wet: Vec<bool>,
+}
+
+impl Lakes {
+    const W: usize = (COLS as f64 * CELL / Pool::STEP) as usize + 1;
+    const H: usize = (ROWS as f64 * CELL / Pool::STEP) as usize + 1;
+
+    fn new(drainage: &Drainage) -> Self {
+        let mut wet = vec![false; Self::W * Self::H];
+        for (x, y) in drainage.pools().flat_map(|p| p.wet_vertices()) {
+            for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
+                let at = (x + f64::from(dx) * Pool::STEP, y + f64::from(dy) * Pool::STEP);
+                if let Some(i) = Self::index(at.0, at.1) {
+                    wet[i] = true;
+                }
+            }
+        }
+        Self { wet }
+    }
+    fn index(x: f64, y: f64) -> Option<usize> {
+        let (col, row) = (
+            ((x - MIN_X) / Pool::STEP).round(),
+            ((y - MIN_Y) / Pool::STEP).round(),
+        );
+        (col >= 0. && row >= 0. && col < Self::W as f64 && row < Self::H as f64)
+            .then(|| row as usize * Self::W + col as usize)
+    }
+    /// Is this point in a lake or on its shore?
+    fn at(&self, x: f64, y: f64) -> bool {
+        Self::index(x, y).is_some_and(|i| self.wet[i])
+    }
+    /// Does the straight line between two points touch a lake?
+    fn between(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+        let n = ((a[0] - b[0]).hypot(a[1] - b[1]) / 20.).ceil().max(1.) as usize;
+        (0..=n).any(|k| {
+            let t = k as f64 / n as f64;
+            self.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        })
+    }
+    /// Does any of a lattice cell hold lake or shore?
+    fn cell(&self, c: Cell) -> bool {
+        let [x, y] = centre(c);
+        let reach = (CELL / 2. / Pool::STEP).ceil() as i32;
+        (-reach..=reach).any(|dy| {
+            (-reach..=reach)
+                .any(|dx| self.at(x + f64::from(dx) * Pool::STEP, y + f64::from(dy) * Pool::STEP))
+        })
+    }
+}
+
 struct Field {
     seed: u64,
     z: Vec<f64>,
+    lakes: Lakes,
+    /// Cells holding inland open water. No road enters and no bridge spans one.
+    lake: Vec<bool>,
     /// Ground on the main island: only this can carry a road. Skerries and
     /// stacks offshore are land too, but a road cannot be built up from them.
     main: Vec<bool>,
@@ -164,7 +223,11 @@ struct Plan {
 }
 
 impl Field {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, drainage: &Drainage) -> Self {
+        let lakes = Lakes::new(drainage);
+        let lake = (0..COLS * ROWS)
+            .map(|i| lakes.cell((i % COLS, i / COLS)))
+            .collect();
         let mut z = Vec::with_capacity(COLS * ROWS);
         for y in 0..ROWS {
             for x in 0..COLS {
@@ -176,6 +239,8 @@ impl Field {
         Self {
             seed,
             z,
+            lakes,
+            lake,
             main,
             road: vec![false; COLS * ROWS],
         }
@@ -213,7 +278,7 @@ impl Field {
         self.z[idx(c)]
     }
     fn land(&self, c: Cell) -> bool {
-        self.main[idx(c)]
+        self.main[idx(c)] && !self.lake[idx(c)]
     }
     fn offset(c: Cell, dx: i32, dy: i32) -> Option<Cell> {
         let x = c.0 as i32 + dx;
@@ -239,6 +304,9 @@ impl Field {
         let mut deep = 0.;
         for n in 1..=i32::from(plan.span) + 1 {
             let t = Self::offset(a, d.0 * n, d.1 * n)?;
+            if self.lake[idx(t)] {
+                return None;
+            }
             if !self.land(t) {
                 deep += (-self.at(t)).clamp(0., 60.) / 15.;
                 continue;
@@ -360,6 +428,11 @@ fn search(field: &Field, sources: &[Cell], plan: Plan) -> Search {
 
 /// The closest ground a road can actually reach to a place, within 2.4 km.
 fn nearest_land(field: &Field, p: [f64; 2], reach: &Search) -> Option<Cell> {
+    nearest(p, |c| field.land(c) && reach.price(c).is_some())
+}
+
+/// The closest lattice cell to a place that passes `fits`, within 2.4 km.
+fn nearest(p: [f64; 2], fits: impl Fn(Cell) -> bool) -> Option<Cell> {
     let home = cell_of(p)?;
     (0..12i32)
         .flat_map(|r| {
@@ -370,7 +443,7 @@ fn nearest_land(field: &Field, p: [f64; 2], reach: &Search) -> Option<Cell> {
             })
         })
         .filter_map(|(dx, dy)| Field::offset(home, dx, dy))
-        .find(|c| field.land(*c) && reach.price(*c).is_some())
+        .find(|c| fits(*c))
 }
 
 /// How hard a journey is on a finished road: distance plus a penalty for grade.
@@ -394,8 +467,9 @@ fn demand(a: Kind, b: Kind) -> f64 {
 
 impl RoadNetwork {
     /// `places` are the settlements and landmarks to join, settlements first.
-    pub fn new(seed: u64, places: &[(String, Kind, [f64; 2])]) -> Self {
-        let mut field = Field::new(seed);
+    /// `drainage` supplies the lakes the roads must go round.
+    pub fn new(seed: u64, places: &[(String, Kind, [f64; 2])], drainage: &Drainage) -> Self {
+        let mut field = Field::new(seed, drainage);
         let mut net = Self::default();
         let mut cells: Vec<Option<Cell>> = vec![];
         // A summit or a cove under a cliff may be out of reach of any road, so
@@ -404,8 +478,7 @@ impl RoadNetwork {
         let home = places
             .iter()
             .find(|p| p.1 == Kind::Settlement)
-            .and_then(|p| cell_of(p.2))
-            .filter(|c| field.land(*c));
+            .and_then(|p| nearest(p.2, |c| field.land(c)));
         let reach = |class: Class| {
             let plan = Plan {
                 grade: class.grade(),
@@ -686,7 +759,11 @@ impl RoadNetwork {
                 let run = (u[0] - v[0]).hypot(u[1] - v[1]).max(1.);
                 (u[2] - v[2]).abs() / run > limit
             };
-            for _ in 0..8 {
+            // The last passes round off what the grade limit left angular: a
+            // builder eases a corner with a little cut and fill. Water still
+            // holds the line, and this is the curve that is drawn and walked.
+            for pass in 0..11 {
+                let graded = pass < 8;
                 for k in 1..r.points.len() - 1 {
                     if pinned[k] {
                         continue;
@@ -697,7 +774,12 @@ impl RoadNetwork {
                         0.5 * p[1] + 0.25 * (a[1] + b[1]),
                     );
                     let q = [x, y, relief(field.seed, x, y)];
-                    if q[2] >= 1. && dry(&a, &q) && dry(&q, &b) && !steep(&a, &q) && !steep(&q, &b)
+                    if q[2] >= 1.
+                        && dry(&a, &q)
+                        && dry(&q, &b)
+                        && !(graded && (steep(&a, &q) || steep(&q, &b)))
+                        && !field.lakes.between(&a, &q)
+                        && !field.lakes.between(&q, &b)
                     {
                         r.points[k] = q;
                     }
@@ -809,5 +891,94 @@ impl Route {
         self.ascent_m = ascent_m;
         self.max_grade = max_grade;
         self.bridge_m = bridge_m;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geography::Drainage;
+
+    /// Metres of line lying in open inland water.
+    fn wet_metres(line: &[[f64; 3]], d: &Drainage) -> f64 {
+        let mut wet = 0.;
+        for w in line.windows(2) {
+            let run = (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]);
+            let n = (run / 10.).ceil().max(1.) as usize;
+            for s in 0..n {
+                let t = (s as f64 + 0.5) / n as f64;
+                let (x, y) = (
+                    w[0][0] + (w[1][0] - w[0][0]) * t,
+                    w[0][1] + (w[1][1] - w[0][1]) * t,
+                );
+                if d.pools().any(|p| p.has_vertex(x, y)) {
+                    wet += run / n as f64;
+                }
+            }
+        }
+        wet
+    }
+
+    /// Roads used to be planned against the sea alone, so kilometres of them
+    /// ran along lake beds. The planned line is the one drawn and walked: it
+    /// may not touch a lake, and going round must not cut a site off.
+    #[test]
+    fn roads_go_round_lakes() {
+        let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
+        for seed in [4, 42] {
+            let d = Drainage::new(seed);
+            assert!(d.pools().count() > 20, "seed {seed} has lakes to avoid");
+            let net = RoadNetwork::new(seed, &data.road_sites(), &d);
+            for r in &net.routes {
+                let wet = wet_metres(&r.points, &d);
+                assert!(
+                    wet == 0.,
+                    "seed {seed}: {wet:.0} m of {} -> {} is in a lake",
+                    r.from,
+                    r.to
+                );
+            }
+            assert!(net.unreached().len() <= 1, "seed {seed}: {:?}", net.unreached());
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn survey_lakes() {
+        let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
+        for seed in [1, 2, 3, 4, 5, 7, 42] {
+            let d = Drainage::new(seed);
+            let net = RoadNetwork::new(seed, &data.road_sites(), &d);
+            println!(
+                "seed {seed}: pools {} km {:.1} bridges {} unreached {}",
+                d.pools().count(),
+                net.total_km(),
+                net.bridge_count(),
+                net.unreached().len(),
+            );
+            for r in &net.routes {
+                let wet = wet_metres(&r.points, &d);
+                if wet > 0. {
+                    println!("   {wet:5.0} m in a lake: {} -> {}", r.from, r.to);
+                }
+            }
+            // Lakes with a road close by: places to look at in a render.
+            for p in d.pools().filter(|p| p.wet_vertices().count() > 120) {
+                let near = net
+                    .routes
+                    .iter()
+                    .flat_map(|r| r.points.iter())
+                    .map(|q| (q[0] - p.centre.0).hypot(q[1] - p.centre.1))
+                    .fold(f64::INFINITY, f64::min);
+                if near < 500. {
+                    println!(
+                        "   lake at {:.0},{:.0}: {} vertices, road {near:.0} m from its deepest point",
+                        p.centre.0,
+                        p.centre.1,
+                        p.wet_vertices().count()
+                    );
+                }
+            }
+        }
     }
 }

@@ -39,20 +39,24 @@ impl Sim {
         }
         // Derived geography depends only on the seed and content: build it concurrently.
         // `collect` on an indexed parallel iterator keeps landmark order.
-        let (drainage, (network, fetch)) = rayon::join(
-            || geography::Drainage::new(s.seed),
+        // The roads go round the drainage model's lakes, so they are built after it.
+        let ((drainage, network), fetch) = rayon::join(
             || {
-                rayon::join(
-                    || geography::network::RoadNetwork::new(s.seed, &s.data.road_sites()),
-                    || {
-                        use rayon::prelude::*;
-                        s.data
-                            .landmarks
-                            .par_iter()
-                            .map(|site| geography::fetch(s.seed, site))
-                            .collect::<Vec<_>>()
-                    },
-                )
+                let drainage = geography::Drainage::new(s.seed);
+                let network = geography::network::RoadNetwork::new(
+                    s.seed,
+                    &s.data.road_sites(),
+                    &drainage,
+                );
+                (drainage, network)
+            },
+            || {
+                use rayon::prelude::*;
+                s.data
+                    .landmarks
+                    .par_iter()
+                    .map(|site| geography::fetch(s.seed, site))
+                    .collect::<Vec<_>>()
             },
         );
         s.data.connect_ferry_bypass(s.seed, &network);
@@ -90,7 +94,6 @@ impl Sim {
         s.validate_families(&agents)?;
         s.validate_visits(&agents)?;
         s.validate_inn(agents.len())?;
-        s.validate_tourists(agents.len())?;
         for (&owner, call) in &s.boat_assists {
             let valid_boat = s.things.iter().any(|boat| {
                 boat.serial == call.boat

@@ -146,7 +146,7 @@ impl Sim {
     /// warm, and not an Icon.
     fn natural_host(&self, i: Id) -> bool {
         self.active_resident(i).is_some_and(|p| {
-            p.machine.is_none() && !p.tourist && p.age >= ELDER && p.social + p.community >= WARMTH
+            p.machine.is_none() && p.age >= ELDER && p.social + p.community >= WARMTH
         })
     }
 
@@ -209,7 +209,7 @@ impl Sim {
             })
             .filter_map(|(&j, b)| {
                 let q = self.active_resident(j)?;
-                if q.machine.is_some() || q.tourist || q.age < 12 || q.home == home {
+                if q.machine.is_some() || q.age < 12 || q.home == home {
                     return None;
                 }
                 if d.district(q.home) != local || !self.on_their_own(j) {

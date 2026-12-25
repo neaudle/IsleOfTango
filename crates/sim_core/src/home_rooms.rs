@@ -215,7 +215,6 @@ impl Sim {
         let a = self.get(i);
         let person = &d.people[i];
         if person.machine.is_some()
-            || person.is_tourist()
             || a.freshness > WASH_THRESHOLD
             || a.retry_hygiene > self.s.clock.now
         {

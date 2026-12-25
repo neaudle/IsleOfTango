@@ -1433,8 +1433,6 @@ pub struct State {
     pub(super) visits: BTreeMap<Id, visits::Visit>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) inn_stays: BTreeMap<Id, inn::Stay>,
-    #[serde(default, skip_serializing_if = "tourists::Tourists::is_empty")]
-    pub(super) tourists: tourists::Tourists,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

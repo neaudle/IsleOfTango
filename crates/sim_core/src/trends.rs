@@ -190,7 +190,7 @@ impl Sim {
         let d = &self.s.data;
         let mut out = vec![Reach::default(); d.settlements.len()];
         for p in d.active_residents() {
-            if p.machine.is_none() && !p.tourist && p.age >= 12 {
+            if p.machine.is_none() && p.age >= 12 {
                 out[d.district(p.home)].adults += 1;
             }
         }
@@ -237,7 +237,7 @@ impl Sim {
     /// Who could take this up at all: a grown, island-living person.
     fn could_wear(&self, i: Id) -> bool {
         self.active_resident(i)
-            .is_some_and(|p| p.machine.is_none() && !p.tourist && p.age >= 12)
+            .is_some_and(|p| p.machine.is_none() && p.age >= 12)
     }
 
     /// How many different wearers this resident must see it on before they

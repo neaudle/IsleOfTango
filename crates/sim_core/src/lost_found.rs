@@ -662,7 +662,6 @@ impl Sim {
     fn keeps_finds(&self, i: Id) -> bool {
         let p = &self.s.data.people[i];
         p.machine.is_none()
-            && !p.is_tourist()
             && p.age >= 18
             && p.born_at.is_none()
             && p.duty + p.community < KEEPS_BELOW
