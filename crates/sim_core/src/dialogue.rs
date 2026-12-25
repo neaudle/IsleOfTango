@@ -1091,13 +1091,13 @@ self.say(
             // Read newest first. Recognition and hand-back can happen in
             // one conversation, in which case the hand-back gets the lines.
             let what = self.sim.things.name(*thing);
-            let place = &self.sim.s.data.rooms[*venue].name;
+            let place = self.sim.s.data.rooms[*venue].spoken();
             let lead = lead(*finder);
             let reply = match moment {
                 FindMoment::Returned => {
                     let source = match witness {
                         Some(w) => format!("{} told me the {what} belonged to you", self.sim.name(*w)),
-                        None => format!("I found your {what} at the {place}"),
+                        None => format!("I found your {what} at {place}"),
                     };
                     add(*finder, format!("{lead} {source}. Here you go."));
                     if self.roll(93, 2) == 0 {
@@ -1108,9 +1108,9 @@ self.say(
                 }
                 FindMoment::Asked | FindMoment::Named => {
                     let question = match self.roll(97, 3) {
-                        0 => format!("do you know who left the {what} at the {place}?"),
-                        1 => format!("I picked up the {what} at the {place}. Do you know whose?"),
-                        _ => format!("did you see who had the {what} at the {place}?"),
+                        0 => format!("do you know who left the {what} at {place}?"),
+                        1 => format!("I picked up the {what} at {place}. Do you know whose?"),
+                        _ => format!("did you see who had the {what} at {place}?"),
                     };
                     add(*finder, format!("{lead} {question}"));
                     if *moment == FindMoment::Asked {

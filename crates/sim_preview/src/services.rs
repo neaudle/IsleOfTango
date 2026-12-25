@@ -503,7 +503,7 @@ pub(crate) fn caption(d: &sim_core::Content, f: &Frame, i: Id) -> Option<(String
         v.driver == Some(i) || v.crew.contains(&i) || v.riders.iter().any(|r| r.0 == i)
     })?;
     let name = v.role.name();
-    let goal = v.goal.map_or("", |g| d.rooms[g].name.as_str());
+    let goal = v.goal.map_or(String::new(), |g| d.rooms[g].spoken());
     let aboard = v.on_board().count().saturating_sub(1 + v.crew.len());
     let task = if v.driver == Some(i) {
         let load = match v.role {
@@ -534,18 +534,18 @@ pub(crate) fn caption(d: &sim_core::Content, f: &Frame, i: Id) -> Option<(String
     } else if v.crew.contains(&i) {
         format!("crew on the {name}")
     } else if let Some(&(_, alight, aboard)) = v.riders.iter().find(|r| r.0 == i) {
-        let stop = &d.rooms[alight].name;
+        let stop = d.rooms[alight].spoken();
         if aboard {
-            format!("riding the {name} to the {stop}")
+            format!("riding the {name} to {stop}")
         } else if v.role == ServiceRole::Care {
             format!("going out to the {name} at the curb")
         } else {
-            format!("waiting for the {name} to the {stop}")
+            format!("waiting for the {name} to {stop}")
         }
     } else {
         return None;
     };
-    Some((format!("{task}\n{}", v.status), format!("for the {goal}")))
+    Some((format!("{task}\n{}", v.status), format!("for {goal}")))
 }
 
 /// Plain lines for the room panel: each vehicle at or bound for this room,
