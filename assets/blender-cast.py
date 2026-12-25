@@ -295,6 +295,7 @@ def figure(key, d):
         turn = Vector((0, -1, 0)).rotation_difference(n)
         ux, uz = turn @ Vector((1, 0, 0)), turn @ Vector((0, 0, 1))
         if human or "brow" in d:
+            # Keep brows in their own primitive, separate even from matching hair and ears.
             # A brow: (tilt, lift) in eye heights; a positive tilt lifts the inner end.
             tilt, lift = d.get("brow", (0.0, 0.0))
             up, out = (1.36, 0.0) if human else (1.02, 0.046)
@@ -303,7 +304,7 @@ def figure(key, d):
             thick = (0.0075, 0.0085, 0.005) if human else (0.011, 0.012, 0.007)
             for i in (0, 1):
                 head.put(hull((ends[i], thick[i], 1), (ends[i + 1], thick[i + 1], 1)),
-                         "slot:pale" if human else d.get("brow_tint", "slot:ink"))
+                         "hex:30241f" if human else d["brow_tint"])
         if "glasses" in d:
             g, rim = e + n * 0.034, w * 1.3
             ring = [to_fig(g + ux * (rim * math.cos(math.tau * i / 10)) + uz * (rim * 1.05 * math.sin(math.tau * i / 10) - 0.004))
@@ -560,7 +561,7 @@ DESIGNS = {
         iris=0x8a5a26, hair=0x5a3d2b, lid=0.52, eye=0.33, bulk=1.2, foot=1.1, sleeve=0.3, mop=0.7,
         locks=[(-0.1, -0.2, 0.5, 0.95), (0.15, 0.25, 0.52, 0.95)],
         tail=([0.2, 0.05], [0.42, 0.22], [0.5, 0.56]), tail_r=(0.07, 0.075, 0.05), tail_tip=0.16,
-        bands=(0xefe6d2, 4), brow=(0.2, 0.04), brow_tint="hex:5a3d2b",
+        bands=(0xefe6d2, 4), brow=(0.2, 0.04), brow_tint="hex:5a3d2c",
         tints=dict(TINTS, body=0x9a6b42, pale=0xe8d5b0, coat=0xb0453a),
     ),
     # A shaggy dark dog: a thick mane, hair over both eyes, a curled plume, shorts.
@@ -572,7 +573,7 @@ DESIGNS = {
                (0.55, 0.85, -0.1, 0.9)],
         mane=[(1.1, -0.7, -0.4), (0.8, -1.2, -0.6), (0.4, -1.35, -0.9)],
         tail=([0.3, 0.1], [0.62, 0.62], [0.22, 0.8]), tail_r=(0.08, 0.17, 0.2), tail_tip=0.2,
-        bib=True,
+        bib=True, brow=(0.06, 0.02), brow_tint="hex:22242a",
         tints=dict(TINTS, body=0x3a3c42, pale=0xb9bcc0, coat=0xd9a441),
     ),
     # A tall, slender dark fox: narrow snout, long hair down the back, a long brush.
@@ -583,7 +584,7 @@ DESIGNS = {
         locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.3, -0.2, 1.0), (-0.3, -0.8, -0.1, 0.85)],
         mane=[(0.7, -1.4, -0.7), (0.3, -1.75, -0.9)],
         tail=([0.35, -0.2], [1.0, -0.5], [1.25, 0.0]), tail_r=(0.06, 0.16, 0.34), tail_tip=0.36,
-        scarf=0xe6dcc6, scarf_end=0.42, brow=(-0.12, 0.0), brow_tint="hex:1d1a1c",
+        scarf=0xe6dcc6, scarf_end=0.42, brow=(-0.12, 0.0), brow_tint="hex:1d1a1d",
         tints=dict(TINTS, body=0x4a4648, pale=0xd8d4cc, coat=0x2f6f8f),
     ),
     # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.

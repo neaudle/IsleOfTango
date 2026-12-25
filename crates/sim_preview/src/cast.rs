@@ -336,9 +336,8 @@ pub(crate) fn spawn(
     let mut left_arm = None;
     let file = path(design.key);
     let brow = match eyes::brow_tint(design.key) {
-        Some(tint) => mat(tint),
-        None if is_human(design.key) => dress.pale.clone(),
-        None => dress.ink.clone(),
+        Some(tint) => Some((Paint::Hex(tint), is_human(design.key))),
+        None => None,
     };
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
@@ -408,6 +407,18 @@ pub(crate) fn spawn(
                                 MeshMaterial3d(material.clone()),
                                 Transform::from_translation(at),
                             ));
+                            // The head joint already carries the brow. Keep its
+                            // local transform free to lift it independently.
+                            if piece.role == Role::Head && skinned
+                                && let Some((paint, human)) = brow
+                                && piece.paint[primitive] == paint
+                            {
+                                entity.insert(eyes::Lid(id, eyes::Part::Brow(design.key)));
+                                if human {
+                                    entity.insert(MeshMaterial3d(dress.pale.clone()));
+                                }
+                                continue;
+                            }
                             if stitch {
                                 entity.insert(net_stitch::RigidMesh(id));
                             }
@@ -419,7 +430,7 @@ pub(crate) fn spawn(
                                 && eyes::iris(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
                             {
                                 entity.with_children(|eye| {
-                                    eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink, &brow);
+                                    eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink);
                                 });
                             }
                             if piece.role == Role::Head
