@@ -3,7 +3,8 @@
 //! once its mesh has loaded: the same lens, grown to cover the whole eye.
 //! They hang on the iris primitive, are hidden while the eye is open, and
 //! show for a blink now and then and for as long as the resident sleeps.
-//! A second, heavy lid hangs over the top of the eye of someone worn out.
+//! A second, heavy lid hangs over the top of the eye of someone worn out,
+//! and a lash arched the other way shuts the eyes of someone who is smiling.
 use crate::bridge::Feed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
@@ -31,23 +32,35 @@ pub(crate) fn iris(key: &str) -> Option<u32> {
     })
 }
 
-/// A lid (or its lash line) of resident `.0`: the closed one, or with `.1`
-/// the heavy one of a tired face.
+/// One of the five pieces that can lie over the eyes of resident `.0`.
 #[derive(Component)]
-pub(crate) struct Lid(pub usize, pub bool);
+pub(crate) struct Lid(pub usize, pub Part);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Part {
+    /// The closed lid, and the lash line that lies low across it.
+    Lid,
+    Lash,
+    /// The half lid of a tired face, and the lash along its edge.
+    Heavy,
+    HeavyLash,
+    /// The lash of eyes shut in a smile: an arch over the closed lid.
+    Smile,
+}
+
+const PARTS: [Part; 5] = [Part::Lid, Part::Lash, Part::Heavy, Part::HeavyLash, Part::Smile];
 
 /// A lid still waiting for the iris mesh it is shaped from.
 #[derive(Component)]
 pub(crate) struct Unshaped {
     key: &'static str,
     iris: Handle<Mesh>,
-    lash: bool,
-    heavy: bool,
+    part: Part,
 }
 
-/// Lid, lash, heavy lid and heavy lash meshes by design.
+/// The meshes of a design, in the order of `PARTS`.
 #[derive(Resource, Default)]
-pub(crate) struct Lids(HashMap<&'static str, [Handle<Mesh>; 4]>);
+pub(crate) struct Lids(HashMap<&'static str, [Handle<Mesh>; 5]>);
 
 /// Hang the lid and lash of resident `id` on their iris primitive.
 pub(crate) fn spawn(
@@ -58,19 +71,14 @@ pub(crate) fn spawn(
     skin: &Handle<StandardMaterial>,
     ink: &Handle<StandardMaterial>,
 ) {
-    for (lash, heavy, material) in [
-        (false, false, skin),
-        (true, false, ink),
-        (false, true, skin),
-        (true, true, ink),
-    ] {
+    for part in PARTS {
+        let material = if matches!(part, Part::Lid | Part::Heavy) { skin } else { ink };
         eye.spawn((
-            Lid(id, heavy),
+            Lid(id, part),
             Unshaped {
                 key,
                 iris: iris.clone(),
-                lash,
-                heavy,
+                part,
             },
             MeshMaterial3d(material.clone()),
             Transform::IDENTITY,
@@ -89,22 +97,29 @@ const LASH: [f32; 3] = [1.7, 0.11, 1.95];
 const LASH_DROP: f32 = 0.42;
 const LASH_CURVE: f32 = 0.3;
 
+/// The smiling lash: how far its ends lie under the middle of the eye and
+/// how far its crown rises over them, in iris heights.
+const SMILE_DROP: f32 = 0.5;
+const SMILE_ARCH: f32 = 0.85;
+
 /// How much of the closed lid's height the heavy lid keeps, from the top.
 const HEAVY: f32 = 0.42;
 
 /// Lid and lash positions from the iris vertices of both eyes.
 #[cfg(test)]
 fn closed(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
-    let [lid, lash, _, _] = lids(positions, normals);
+    let [lid, lash, _, _, _] = lids(positions, normals);
     (lid, lash)
 }
 
-/// Closed lid, its lash, heavy lid and its lash from the iris vertices.
-fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 4] {
+/// Closed lid, its lash, heavy lid, its lash and the smiling lash from the
+/// iris vertices.
+fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
     let mut lid = positions.to_vec();
     let mut lash = positions.to_vec();
     let mut heavy = positions.to_vec();
     let mut heavy_lash = positions.to_vec();
+    let mut smile = positions.to_vec();
     for side in [-1., 1.] {
         let own: Vec<usize> = (0..positions.len())
             .filter(|i| positions[*i][0] * side > 0.)
@@ -137,6 +152,8 @@ fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 4] {
             lid[i] = put(d * Vec3::from_array(LID));
             let bend = LASH_CURVE * tall * ((d.x / wide).powi(2) - 0.5);
             lash[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (bend - LASH_DROP * tall));
+            let arch = SMILE_ARCH * tall * (1. - (d.x / wide).powi(2));
+            smile[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (arch - SMILE_DROP * tall));
             let full = d * Vec3::from_array(LID);
             let low = ((top - full.y) / (2. * top)).clamp(0., 1.);
             heavy[i] = put(Vec3::new(
@@ -152,10 +169,10 @@ fn lids(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 4] {
             ));
         }
     }
-    [lid, lash, heavy, heavy_lash]
+    [lid, lash, heavy, heavy_lash, smile]
 }
 
-fn shaped(source: &Mesh) -> Option<[Mesh; 4]> {
+fn shaped(source: &Mesh) -> Option<[Mesh; 5]> {
     let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
     let normals = source
         .attribute(Mesh::ATTRIBUTE_NORMAL)
@@ -196,7 +213,7 @@ pub(crate) fn shape(
                 set
             }
         };
-        let mesh = set[wait.heavy as usize * 2 + wait.lash as usize].clone();
+        let mesh = set[PARTS.iter().position(|p| *p == wait.part).unwrap_or(0)].clone();
         commands
             .entity(entity)
             .insert(Mesh3d(mesh))
@@ -219,20 +236,41 @@ fn shut(act: Act, drowsy: bool, seconds: f32, id: usize) -> bool {
     (seconds + id as f32 * 1.37).rem_euclid(every) < long
 }
 
+/// How long eyes stay shut in a smile, in real seconds.
+const SMILE: f32 = 1.5;
+
+/// Whether a pleased resident `id` is smiling with their eyes at real time
+/// `seconds`: a spell now and then, each at their own pace.
+fn smiling(seconds: f32, id: usize) -> bool {
+    let every = 6.1 + 0.83 * (id % 5) as f32;
+    (seconds + id as f32 * 2.71).rem_euclid(every) < SMILE
+}
+
+/// Whether `part` shows on a face.
+fn shows(part: Part, closed: bool, drowsy: bool, smile: bool) -> bool {
+    match part {
+        Part::Lid => closed || smile,
+        Part::Lash => closed && !smile,
+        // The heavy lid gives way to the closed one for a blink, a smile
+        // and for sleep.
+        Part::Heavy | Part::HeavyLash => drowsy && !closed && !smile,
+        Part::Smile => smile,
+    }
+}
+
 pub(crate) fn blink(
     feed: Res<Feed>,
     time: Res<Time<Real>>,
     mut lids: Query<(&Lid, &mut Visibility)>,
 ) {
     let now = time.elapsed_secs();
-    for (&Lid(id, heavy), mut visibility) in &mut lids {
+    for (&Lid(id, part), mut visibility) in &mut lids {
         let Some(pose) = feed.view.poses.get(id) else {
             continue;
         };
-        // The heavy lid gives way to the closed one for a blink and for sleep.
         let closed = shut(pose.act, pose.drowsy, now, id);
-        let show = if heavy { pose.drowsy && !closed } else { closed };
-        let want = if show {
+        let smile = pose.pleased && pose.act != Act::Sleep && smiling(now, id);
+        let want = if shows(part, closed, pose.drowsy, smile) {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -308,7 +346,7 @@ mod tests {
     #[test]
     fn a_heavy_lid_hangs_over_the_top_of_the_eye_only() {
         let (at, normals) = lens();
-        let [lid, _, heavy, line] = lids(&at, &normals);
+        let [lid, _, heavy, line, _] = lids(&at, &normals);
         let bounds = |of: &[[f32; 3]], axis: usize| {
             of.iter()
                 .filter(|p| p[0] > 0.)
@@ -330,6 +368,43 @@ mod tests {
         let count =
             |drowsy| (0..20_000).filter(|s| shut(Act::Wait, drowsy, *s as f32 * 0.01, 5)).count();
         assert!(count(true) > 2 * count(false));
+    }
+
+    #[test]
+    fn smiling_eyes_shut_under_an_arch_for_a_spell_now_and_then() {
+        let (at, normals) = lens();
+        let [lid, lash, _, _, smile] = lids(&at, &normals);
+        let right = |of: &[[f32; 3]]| -> Vec<[f32; 3]> {
+            of.iter().filter(|p| p[0] > 0.).copied().collect()
+        };
+        let (smile, lash, lid) = (right(&smile), right(&lash), right(&lid));
+        // The crown of the arch is over the middle of the eye and its ends
+        // hang below it: the other way up from the sleeping lash.
+        let height = |of: &[[f32; 3]], inner: bool| {
+            let part = of.iter().filter(|p| ((p[0] - 0.08).abs() < 0.012) == inner);
+            let (sum, n) = part.fold((0., 0.), |(s, n), p| (s + p[1], n + 1.));
+            sum / n
+        };
+        assert!(height(&smile, true) > 0.1 && height(&smile, true) > height(&smile, false) + 0.01);
+        assert!(height(&lash, true) < height(&lash, false));
+        // It lies on the closed lid, proud of it, and inside its outline.
+        let most = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
+        let least = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MAX, f32::min);
+        assert!(most(&smile, 2) > most(&lid, 2));
+        assert!(most(&smile, 1) < most(&lid, 1) && least(&smile, 1) > least(&lid, 1));
+        // The lid shows under one lash or the other, never both, and a
+        // smile takes the heavy lid's place.
+        for (closed, drowsy, smile) in [(false, true, true), (true, false, true), (true, true, false)] {
+            assert!(shows(Part::Lid, closed, drowsy, smile));
+            assert!(shows(Part::Lash, closed, drowsy, smile) != shows(Part::Smile, closed, drowsy, smile));
+            assert!(!shows(Part::Heavy, closed, drowsy, smile));
+        }
+        assert!(shows(Part::Heavy, false, true, false) && !shows(Part::Lid, false, true, false));
+        // A fifth to a quarter of the time, in spells of about SMILE.
+        for id in 0..40 {
+            let on = (0..20_000).filter(|s| smiling(*s as f32 * 0.01, id)).count() as f32 / 20_000.;
+            assert!((0.14..0.26).contains(&on), "{id}: {on}");
+        }
     }
 
     #[test]
