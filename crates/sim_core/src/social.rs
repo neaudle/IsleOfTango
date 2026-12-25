@@ -7,6 +7,15 @@ pub(super) fn offers_help(seed: u64, speaker: Id, now: Minute, friends: bool) ->
     draw(seed, speaker, now + 31) % if friends { 4 } else { 6 } == 0
 }
 
+impl Bond {
+    pub(super) fn settle_favor(&mut self) {
+        self.owed = 0;
+        self.favor_event = None;
+        self.revisit = None;
+        self.missed_favor_at = None;
+    }
+}
+
 impl Sim {
     /// The public roster gives a visitor somewhere to try, even when the
     /// person on duty has stepped out. Check their availability on arrival.
@@ -409,9 +418,7 @@ impl Sim {
             }
             // One outstanding favor per direction. A return never creates a new debt.
             if repaying && x == helper {
-                bond.owed = 0;
-                bond.favor_event = None;
-                bond.revisit = None;
+                bond.settle_favor();
             } else if helping && !amending && !repaying && x == recipient && bond.owed == 0 {
                 bond.favor_event = Some(event);
                 bond.revisit = revisit;

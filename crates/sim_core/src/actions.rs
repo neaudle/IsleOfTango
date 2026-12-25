@@ -1214,8 +1214,13 @@ impl Sim {
             && let Some(j) = plan.peer
             && let Some(origin) = self.get(i).bonds[&j].favor_event
         {
-            self.edit(i).bonds.get_mut(&j).unwrap().revisit = None;
             let available = self.present[here].contains(&j) && self.available(j);
+            let now = self.s.clock.now;
+            let bond = self.edit(i).bonds.get_mut(&j).unwrap();
+            let first_try = bond.revisit.take().is_some();
+            if !available {
+                bond.missed_favor_at = first_try.then_some(now);
+            }
             self.log(
                 i,
                 "social",
@@ -1226,7 +1231,10 @@ impl Sim {
                 vec![origin],
             );
             if available {
-                return self.talk(i, j);
+                self.talk(i, j);
+                // Even a refusal ends the search.
+                self.edit(i).bonds.get_mut(&j).unwrap().missed_favor_at = None;
+                return;
             }
             self.start(i, Personal, here, 30);
             return;

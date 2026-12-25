@@ -60,6 +60,27 @@ impl Provider for Company {
                 why.factors.push(("returning a favor".into(), obligation));
             }
         }
+        // If the old meeting place didn't work, try the helper's posted
+        // shift once over the next three days. They may have stepped out.
+        if !cx.bedtime && a.hunger < 230 && a.fatigue < 850 && now >= a.last_chat + 115 {
+            for (&j, bond) in &a.bonds {
+                let Some(missed) = bond.missed_favor_at else { continue };
+                if bond.rift.is_some() || bond.owed == 0
+                    || !(120..=3 * 1440).contains(&now.saturating_sub(missed))
+                {
+                    continue;
+                }
+                if let Some((job, walk)) = sim.walk_to_shift(i, j) {
+                    let offer = out.add_walked(
+                        Need::Company, Personal, job, 82 + p.community / 2 + p.duty / 4,
+                        Some(j), "walk to their shift", (walk / 4) as i32,
+                    );
+                    if let Some(why) = &mut offer.why {
+                        why.room_choice = Some("looking for them at work to return a favor".into());
+                    }
+                }
+            }
+        }
         // Lonely enough, and with the evening or a free day to spend, a
         // resident calls on a friend at home: the friend they trust most who
         // lives in the settlement they are standing in. They know the door,
@@ -498,3 +519,65 @@ impl Bias for Standing {
     }
 }
 
+
+#[test]
+fn a_missed_favor_gets_one_more_walk_on_the_roster() {
+    fn trip(sim: &Sim, i: Id, j: Id) -> Option<Plan> {
+        let cx = sim.context(i);
+        let mut offers = Offers { cx: &cx, provider: "company", options: vec![] };
+        Company.offer(sim, &cx, &mut offers);
+        offers.options.into_iter().find(|o| o.act == Personal && o.peer == Some(j))
+    }
+    let mut sim = Sim::new(42, VILLAGE);
+    let i = 0;
+    sim.s.clock.now = 1440 + 720;
+    let (j, (job, _)) = (1..VILLAGE)
+        .find_map(|j| Some((j, sim.walk_to_shift(i, j)?))).unwrap();
+    sim.s.clock.now -= 120;
+    let room = sim.get(i).room;
+    let origin = sim.log(j, "social", "accepted", Some(i), String::new(),
+        Payload::Exchange {
+            intent: "offer help".into(),
+            trust_delta: [2, 2],
+            aid: Some(Aid { helper: j, recipient: i, origin: None, repayment: false,
+                strain_before: 60, relief: 60 }),
+        }, vec![]);
+    let first = sim.s.event(origin).unwrap().clone();
+    let a = sim.edit(i);
+    a.hunger = 0;
+    a.fatigue = 0;
+    let b = a.bonds.entry(j).or_default();
+    b.owed = 1;
+    b.favor_event = Some(origin);
+    b.last_revisitable_favor = Some(Box::new(first));
+    b.revisit = Some((room, 600));
+    sim.run_activity_plan(i, Plan { act: Personal, peer: Some(j), to: room, score: 100,
+        chore: None, errand: None, packed: None, visit: None, why: None });
+    assert!(trip(&sim, i, j).is_none());
+    sim.s.clock.now += 120;
+    let plan = trip(&sim, i, j).unwrap();
+    assert_eq!(plan.to, job);
+    assert_eq!(sim.reason(i, &plan).len(), 1);
+    for who in [i, j] {
+        let old = sim.get(who).room;
+        sim.present[old].remove(&who);
+        sim.present[job].insert(who);
+        sim.edit(who).room = job;
+    }
+    sim.start(j, Personal, job, 60);
+    sim.edit(j).mood = 100;
+    sim.edit(j).strain = 80;
+    sim.s.clock.now += 15;
+    sim.run_activity_plan(i, plan);
+    assert_eq!(sim.get(i).bonds[&j].owed, 0);
+    assert_eq!(sim.get(j).strain, 20);
+    let mut stories = crate::stories::Stories::default();
+    for e in &sim.s.events {
+        stories.observe(e);
+    }
+    let rows = stories.told(&sim, None, 10);
+    let story = rows.iter().find(|s| s.opening == origin).unwrap();
+    assert_eq!(story.cited.len(), 4);
+    assert!(story.story.contains("two trips"));
+    assert!(story.story.contains("I'd shake your hand"));
+}

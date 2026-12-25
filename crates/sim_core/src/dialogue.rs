@@ -33,6 +33,7 @@ pub(super) struct Bearing {
     pub familiar: u32,
     /// Whether they already owed the other a favor.
     pub owes: bool,
+    pub missed_at: Option<Id>,
 }
 
 /// What `Sim::talk` settled about one conversation.
@@ -1468,6 +1469,10 @@ impl Sim {
             strain: a.strain,
             familiar: bond.map_or(0, |b| b.familiar),
             owes: bond.is_some_and(|b| b.owed > 0),
+            missed_at: bond.and_then(|b| {
+                b.missed_favor_at?;
+                Some(b.last_revisitable_favor.as_ref()?.room)
+            }),
         }
     }
 
@@ -1703,6 +1708,51 @@ impl Sim {
                 lines.push(Line { who: j, text: "So that's why you're here. Forget it.".into() });
             }
             return lines;
+        }
+        if t.intent == "offer help" && t.accepted && !t.stacking
+            && t.aid == Some((i, j, true))
+            && let Some(place) = t.was[0].missed_at
+        {
+            let found = if place == self.get(i).room {
+                "Caught you this time.".to_owned()
+            } else {
+                format!("I tried {} first.", self.s.data.rooms[place].spoken())
+            };
+            let (question, answer, close) = if c.cool() {
+                ("You could have left it alone.",
+                 "I know. I'd still like to help.",
+                 "Fine. Just let me do my bit in peace.")
+            } else if t.was[1].strain >= 60 {
+                ("You've been looking for me? What's wrong?",
+                 "Your arms, by the look of it. My turn to help.",
+                 "I'd shake your hand if I could lift mine.")
+            } else if t.was[1].act == Work {
+                ("Oh no. What do you need this time?",
+                 "Nothing! I came to give you a hand for a change.",
+                 "Oh. Well, now I feel awful. Here, take half.")
+            } else if self.friends(i, j) {
+                ("You know where I live, you fool.",
+                 "I wanted to catch you before you'd done it all yourself.",
+                 "Good timing then. I've barely started.")
+            } else if place == self.get(i).room {
+                ("How long have you been waiting?",
+                 "Long enough to think of a way to pay you back. Move over.",
+                 "All right. But next time, give me a shout.")
+            } else if c.roll(77, 2) == 0 {
+                ("Were you worried I'd come to collect?",
+                 "A little. I thought I'd better get here while I can still afford you.",
+                 "Lucky you. Two more days and I'd have asked for a boat.")
+            } else {
+                ("You went all that way to find me?",
+                 "You did me a good turn. I wanted to do one back.",
+                 "Here I was hoping you'd forgotten. I liked having one in the bank.")
+            };
+            return vec![
+                Line { who: i, text: found },
+                Line { who: j, text: question.into() },
+                Line { who: i, text: answer.into() },
+                Line { who: j, text: close.into() },
+            ];
         }
         let (open, reply) = if !t.accepted {
             c.refused()

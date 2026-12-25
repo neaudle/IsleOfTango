@@ -1543,9 +1543,16 @@ impl Stories {
                         _ => None,
                     };
                     let argument = self.prior.get(&first.id);
-                    // Without a row, look for help that brought real relief
-                    // but left the two people further apart.
-                    if argument.is_none() && (split.is_none() || a.relief == 0) {
+                    // A second walk that actually found the helper has
+                    // its own ending, even if both came away happy.
+                    let missed = chain.iter().any(|v| matches!(
+                        v.payload, Payload::Revisit { available: false, .. }
+                    ));
+                    let found = missed && chain.iter().any(|v| {
+                        v.time == e.time && v.actor == a.helper && v.room == e.room
+                            && matches!(v.payload, Payload::Revisit { available: true, .. })
+                    });
+                    if argument.is_none() && !found && (split.is_none() || a.relief == 0) {
                         continue;
                     }
                     let mut story = String::new();
@@ -1600,9 +1607,6 @@ impl Stories {
                         )
                         .unwrap();
                     }
-                    let missed = chain.iter().any(|v| matches!(
-                        v.payload, Payload::Revisit { available: false, .. }
-                    ));
                     let delay = day - first.time / 1440;
                     let when = match delay {
                         0 => "that same day".to_string(),
@@ -1612,12 +1616,18 @@ impl Stories {
                         4..=6 => "some days later".to_string(),
                         _ => "more than a week later".to_string(),
                     };
-                    write!(story, " {giver}").unwrap();
-                    if missed {
-                        write!(story, " missed {taker} at first but").unwrap();
+                    if found {
+                        let place = d.rooms[e.room].spoken();
+                        write!(story, " It took {giver} two trips to return the favor. They caught up at {place} {when}.").unwrap();
+                        for line in e.said.iter().take(4) {
+                            write!(story, " {} said, “{}”", name(line.who), line.text).unwrap();
+                        }
+                    } else if missed {
+                        write!(story, " {giver} missed {taker} at first but returned the favor {when}.").unwrap();
+                    } else {
+                        write!(story, " {giver} returned the favor {when}.").unwrap();
                     }
-                    write!(story, " returned the favor {when}.").unwrap();
-                    if let Some(line) = e.said.iter().find(|l| l.who == a.helper) {
+                    if !found && let Some(line) = e.said.iter().find(|l| l.who == a.helper) {
                         write!(story, " {giver} said, “{}”", line.text).unwrap();
                     }
                     if a.relief > 0 {
@@ -1626,14 +1636,16 @@ impl Stories {
                     let both = trust_delta.iter().all(|&v| v > 0);
                     if let Some((warmer, cooler)) = split {
                         write!(story, " {warmer} thinks the better of {cooler} for it. {cooler} has not come round so easily.").unwrap();
-                    } else if both {
+                    } else if both && argument.is_some() {
                         story.push_str(" Whatever was said before, the two are easier with each other now.");
                     } else if trust_delta.iter().all(|&v| v < 0) {
                         story.push_str(" It did not help: the two like each other less than before.");
                     } else if argument.is_some() {
                         story.push_str(" They are square on favors now, if not yet on the row.");
                     }
-                    let headline = if argument.is_none() {
+                    let headline = if found && argument.is_none() {
+                        format!("{giver} went looking for {taker} twice")
+                    } else if argument.is_none() {
                         format!("{giver} and {taker} settled up with mixed feelings")
                     } else if both {
                         format!("{giver} and {taker} regained trust after a row")
@@ -1641,6 +1653,7 @@ impl Stories {
                         format!("{giver} and {taker} traded favors after a falling-out")
                     };
                     outcome = match (argument.is_some(), both, split) {
+                        (false, _, _) if found => 5,
                         (false, _, _) => 1,
                         (_, true, _) => 2,
                         (_, _, Some(_)) => 3,

@@ -623,6 +623,7 @@ impl Sim {
             bond.owed_at = now;
             bond.favor_event = Some(event);
             bond.revisit = None;
+            bond.missed_favor_at = None;
         }
         self.edit(w.host).bonds.get_mut(&w.guest).unwrap().cause = event;
         let g = self.edit(w.guest);
@@ -760,9 +761,7 @@ impl Sim {
         // this supper.
         let bond = self.edit(i).bonds.get_mut(&w.host).unwrap();
         if bond.favor_event == Some(supper) {
-            bond.owed = 0;
-            bond.favor_event = None;
-            bond.revisit = None;
+            bond.settle_favor();
         }
         bond.cause = event;
         let h = self.edit(w.host);

@@ -97,23 +97,21 @@ impl Sim {
                 .into_iter()
                 .collect();
         }
-        // A walk back to the room a help was done in stands on that help. The
-        // kernel writes the accepted exchange's own id into the choice that
-        // sends the owed resident out for the person who helped them, so the
-        // walk is joined to the favor by that id and not by the two of them
-        // ever being met in one room. The choice is written where the resident
-        // stands, which is not the room the favor was done in.
+        // Both walks answer the same exchange, even when the second
+        // takes the debtor to a different room on the work roster.
         if p.act == Personal
             && let Some(j) = p.peer
             && let Some(Bond {
                 favor_event: Some(favor),
-                revisit: Some(venue),
+                revisit,
+                missed_favor_at,
                 ..
-            }) = self.get(i).bonds.get(&j).cloned()
-            && venue.0 == p.to
-            && venue.0 != self.get(i).room
+            }) = self.get(i).bonds.get(&j)
+            && (revisit.is_some_and(|(room, _)| room == p.to)
+                || (missed_favor_at.is_some() && self.s.data.people[j].job == p.to))
+            && p.to != self.get(i).room
         {
-            return vec![Cause::new(favor, Why::Answers).who(j).place(venue.0)];
+            return vec![Cause::new(*favor, Why::Answers).who(j).place(p.to)];
         }
         if p.act != Eat
             || p.packed.is_some()

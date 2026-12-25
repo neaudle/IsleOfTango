@@ -700,6 +700,9 @@ pub struct Bond {
     /// One opportunity to look for the helper at the original public venue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revisit: Option<(Id, Minute)>,
+    /// Missed at the original venue. One more chance to try the work roster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed_favor_at: Option<Minute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

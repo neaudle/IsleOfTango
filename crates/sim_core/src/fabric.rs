@@ -82,9 +82,7 @@ impl Sim {
         self.s.stats.help_outcomes += 1;
         if repayment {
             let b = self.edit(giver).bonds.entry(asker).or_default();
-            b.owed = 0;
-            b.favor_event = None;
-            b.revisit = None;
+            b.settle_favor();
         } else {
             let b = self.edit(asker).bonds.entry(giver).or_default();
             b.familiar += 1;
@@ -93,6 +91,7 @@ impl Sim {
                 b.owed_at = now;
                 b.favor_event = Some(event);
                 b.revisit = None;
+                b.missed_favor_at = None;
             }
         }
         // The one helped thinks the better of the helper for it.

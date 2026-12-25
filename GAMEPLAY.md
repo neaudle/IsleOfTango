@@ -60,6 +60,10 @@ Click a roof or a wall to open the building. The roof and the walls facing you m
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
+### Returning a favor
+
+When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.
+
 ### After the answer
 
 Watch **Courting** in the Chronicle. After a first date, one of the pair may tell a trusted friend when the other is out of earshot. If someone asks a friend out and gets a no, they may turn to another friend instead. Look for **Keeping company** in upcoming plans. Follow either friend to see who shows up and what they say. If one leaves the other waiting, they can still seek them out and apologize.
