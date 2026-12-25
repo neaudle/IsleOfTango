@@ -1245,13 +1245,6 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
                 "Warming up at the café"
             });
         }
-        if let Some(bed) = pose.storm_lodging {
-            match pose.act {
-                Act::Sleep if pose.room == bed.room => return Some("Sleeping in storm lodging"),
-                Act::Travel if pose.dest == bed.room => return Some("Walking to storm lodging"),
-                _ => {}
-            }
-        }
         pose.voyage
             .is_some_and(|v| v.underway())
             .then_some("Sailing")

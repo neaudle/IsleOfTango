@@ -599,7 +599,6 @@ impl Sim {
         let mut seats = vec![0; d.objects.len()];
         let mut counter_queues = vec![0; d.objects.len()];
         let mut taken = BTreeSet::new();
-        let mut bedrolls = BTreeSet::new();
         for (i, agent) in self.agents.iter().enumerate() {
             let who = format!("resident {i} ({})", d.people[i].name);
             let p = &d.people[i];
@@ -643,11 +642,6 @@ impl Sim {
                     )
                 },
             );
-            if let Some(bed) = agent.storm_lodging {
-                a.need(bedrolls.insert((bed.room, bed.slot)), Claim, &who, || {
-                    format!("shares storm bedroll {} in room {}", bed.slot, bed.room)
-                });
-            }
             match agent.act {
                 Travel => {
                     reserved[agent.target] += 1;

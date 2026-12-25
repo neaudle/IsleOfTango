@@ -277,7 +277,6 @@ pub struct Pose {
     pub hall_chair: Option<usize>,
     pub hall_warming: bool,
     pub stove_rest: bool,
-    pub storm_lodging: Option<sim_core::StormLodging>,
     pub counter_joined: Option<sim_core::Minute>,
     pub ferry_lookout_waiting: bool,
     /// Where Preview draws this standing resident. Actual seats and room
@@ -548,13 +547,6 @@ pub struct Frame {
     pub weather: sim_core::Weather,
     pub(crate) snow: [f32; SNOW_LEVELS],
     pub(crate) air: [sim_core::AirConditions; sim_core::AIR_HEIGHTS.len()],
-    /// Houses whose front-room roof a storm remnant stripped, with the
-    /// house panel's line and the rebuild under way if the rafters snapped
-    /// too, until a crew re-roofs them.
-    pub stripped: Vec<(usize, String, Option<sim_core::Rebuild>)>,
-    /// Houses a crew has put right after storm damage: the panel's history
-    /// line, and whether the new boards still look fresh from the street.
-    pub storm_mended: Vec<(usize, String, bool)>,
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
@@ -1134,7 +1126,6 @@ impl Frame {
                             active.reason.room_choice.as_deref()
                                 == Some(sim_core::thermal::STOVE_REST)
                         }),
-                    storm_lodging: a.storm_lodging,
                     counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
                     ferry_lookout_waiting: d.rooms[a.room].key == "kitt-ferry"
                         && a.crowd_wait
@@ -1472,22 +1463,6 @@ impl Frame {
             weather: s.weather(),
             air: s.air_column(),
             snow: cache.snow(s),
-            stripped: s
-                .stripped_houses()
-                .into_iter()
-                .filter_map(|room| Some((room, s.storm_line(room)?, s.storm_rebuild(room))))
-                .collect(),
-            storm_mended: s
-                .storm_mended_houses()
-                .into_iter()
-                .filter_map(|room| {
-                    Some((
-                        room,
-                        s.storm_history_line(room)?,
-                        s.storm_mended_recently(room),
-                    ))
-                })
-                .collect(),
             freight,
             parcels: s.parcels().collect(),
             road_beats,

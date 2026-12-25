@@ -396,11 +396,6 @@ impl Sim {
         };
         {
             let a = self.edit(i);
-            if a.storm_lodging
-                .is_some_and(|bed| bed.room == old && old != to)
-            {
-                a.storm_lodging = None;
-            }
             a.room = to;
             *a.counts.entry(act).or_default() += 1;
             if act != Wake {
@@ -814,13 +809,7 @@ impl Sim {
 
     pub(super) fn run_activity_plan(&mut self, i: Id, mut plan: Plan) {
         if plan.act == Sleep {
-            self.prepare_sleep(i, &mut plan);
-        } else if self
-            .get(i)
-            .storm_lodging
-            .is_some_and(|bed| bed.room != self.get(i).room)
-        {
-            self.edit(i).storm_lodging = None;
+            plan.to = self.home_sleep_room(i);
         }
         self.turn_back_capped_outing(i, &mut plan);
         let hygiene = plan
@@ -1487,9 +1476,6 @@ impl Sim {
         }
         self.note_table_break(i, &plan);
         self.note_snow_company(i, &plan);
-        if plan.act == Sleep {
-            self.note_storm_sleep(i);
-        }
         let a = self.edit(i);
         a.activity_reason = plan.why.map(|reason| ActivityReason {
             hall_chair,

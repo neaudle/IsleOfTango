@@ -126,9 +126,7 @@ impl Sim {
             };
             let ambient = outside * SCALE;
             let passive = nominal + (ambient - nominal) * exchange / 5;
-            let target = if self.front_room_lost(room) {
-                ambient
-            } else if room != hall {
+            let target = if room != hall {
                 let hall_air = self.room_air(hall);
                 (passive + hall_air) / 2
             } else {
@@ -166,7 +164,7 @@ impl Sim {
     }
 
     pub fn temperature(&self, room: Id) -> i32 {
-        if self.s.data.rooms[room].outdoor || self.front_room_lost(room) {
+        if self.s.data.rooms[room].outdoor {
             self.weather().celsius
         } else {
             (self.room_air(room) + SCALE / 2).div_euclid(SCALE)
@@ -180,14 +178,14 @@ impl Sim {
         }
         Some(match self.s.power.home_service() {
             power::Service::Unavailable => Disconnected,
-            _ if outside >= power::HEAT_BELOW || self.front_room_lost(room) => Idle,
+            _ if outside >= power::HEAT_BELOW => Idle,
             power::Service::Reduced => LoadShed,
             power::Service::Normal => Operating,
         })
     }
 
     pub(crate) fn stove_cook(&self, hall: Id) -> Option<Id> {
-        if !self.stove_live(hall) || self.front_room_lost(hall) {
+        if !self.stove_live(hall) {
             return None;
         }
         self.present[hall].iter().copied().find(|&i| {
@@ -219,7 +217,6 @@ impl Sim {
                 .is_some_and(|k| self.s.data.chores[k].kind == "cook")
             && self.thermal.hall(room) == Some(room)
             && self.stove_live(room)
-            && !self.front_room_lost(room)
         {
             stove_radiance(1.)
         } else {
@@ -240,7 +237,6 @@ impl Sim {
             || a.fatigue >= 600
             || d.room_use(room) == crate::home_rooms::RoomUse::Bathroom
             || (d.household_room(a.room) != home && a.room != outside)
-            || self.front_room_lost(home)
         {
             return None;
         }
@@ -322,7 +318,6 @@ impl Sim {
             || room != p.home
             || !self.on_home_circuit(room)
             || (a.room != room && a.room != cafe)
-            || self.front_room_lost(room)
             || a.ill_until > self.s.clock.now
             || a.fatigue >= 600
             || !(420..1260).contains(&(self.s.clock.now % 1440))

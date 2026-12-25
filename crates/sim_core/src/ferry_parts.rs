@@ -170,13 +170,12 @@ impl Sim {
         } else {
             (*b, *a)
         };
-        let held = self.get(i).storm_lodging.map(|bed| bed.room);
         if d.district(a) != d.district(from) || d.district(b) != d.district(to) {
             return path;
         }
         let (Ok(mut bypass), Ok(tail)) = (
-            d.lodging_route(i, from, a, held, None),
-            d.lodging_route(i, b, to, None, held.filter(|_| act == Some(Sleep))),
+            d.route_answer(i, from, a),
+            d.route_answer(i, b, to),
         ) else {
             return path;
         };

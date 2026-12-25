@@ -602,8 +602,6 @@ pub enum Payload {
         retry: Minute,
     },
     TargetRange,
-    /// A resident named a storm-wrecked roof.
-    FixtureReport,
     Romance,
     InnStay,
     FamilyCare,

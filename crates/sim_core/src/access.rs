@@ -176,7 +176,7 @@ impl Content {
     /// they stand, or the first refused room on the shortest way ignoring
     /// entry), or no link at all. This is the room half of [`Sim::access`];
     /// `route_for` is the same answer without the reason.
-    fn route_answer(&self, person: Id, from: Id, to: Id) -> Result<Vec<Id>, Blocked> {
+    pub(super) fn route_answer(&self, person: Id, from: Id, to: Id) -> Result<Vec<Id>, Blocked> {
         let n = self.rooms.len();
         let Some(p) = self.people.get(person).filter(|_| from < n && to < n) else {
             return Err(Blocked::NoLink);
@@ -203,32 +203,6 @@ impl Content {
     }
     pub fn route_for(&self, person: Id, from: Id, to: Id) -> Option<Vec<Id>> {
         self.route_answer(person, from, to).ok()
-    }
-
-    /// A lodging room's own door is the only private portal a guest gets.
-    pub(super) fn lodging_route(
-        &self,
-        i: Id,
-        from: Id,
-        to: Id,
-        leaving: Option<Id>,
-        entering: Option<Id>,
-    ) -> Result<Vec<Id>, Blocked> {
-        let exit = leaving == Some(from) && !self.can_enter(i, from);
-        let enter = entering == Some(to) && !self.can_enter(i, to);
-        if from == to && (exit || enter) {
-            return Ok(vec![]);
-        }
-        let start = if exit { self.rooms[from].parent } else { from };
-        let end = if enter { self.rooms[to].parent } else { to };
-        let mut path = self.route_answer(i, start, end)?;
-        if exit {
-            path.insert(0, start);
-        }
-        if enter {
-            path.push(to);
-        }
-        Ok(path)
     }
 
     pub(super) fn validate_access(&self) -> Result<(), String> {

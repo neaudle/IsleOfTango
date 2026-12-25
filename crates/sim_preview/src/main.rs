@@ -61,7 +61,6 @@ mod speed_keys;
 mod spirit;
 mod storage_scenes;
 mod storefront;
-mod storm_damage;
 mod streams;
 mod style;
 mod surf;
@@ -540,7 +539,6 @@ fn main() {
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
-                    storm_damage::build,
                     clouds::build,
                     wildlife::build,
                 ),
@@ -623,8 +621,6 @@ fn main() {
                     ambient::surge,
                     ambient::dampen,
                     ambient::tint,
-                    storm_damage::show,
-                    storm_damage::show_bedrolls,
                     terrain::repaint,
                 )
                     .chain(),
@@ -1566,12 +1562,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (world(point), None, false);
     }
-    let bed = if let Some(bed) = a
-        .storm_lodging
-        .filter(|bed| a.act == Act::Sleep && bed.room == a.room)
-    {
-        d.storm_bed_pose(bed, t, (a.end - a.start) as f64)
-    } else if d.bed_location(i).is_some_and(|(room, _)| room == a.room) {
+    let bed = if d.bed_location(i).is_some_and(|(room, _)| room == a.room) {
         if d.people[i].born_at.is_some() && a.act == Act::Sleep {
             d.bed_pose(i, Act::Sleep, 0.5, 360.)
         } else {
@@ -1767,13 +1758,9 @@ fn animate(
         if let Some(sounds) = sounds.as_deref_mut() {
             sounds.resident(&feed, i, p, walking, *vis, walk.1[i]);
         }
-        let guest_asleep =
-            a.act == Act::Sleep && a.storm_lodging.is_some_and(|bed| bed.room == a.room);
         let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room)
             || a.act == Act::Sleep && feed.view.inn_beds[i].is_some_and(|(room, _)| room == a.room);
-        let yaw = if !walking
-            && (guest_asleep || matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed)
-        {
+        let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed {
             d.yaw(a.room) as f32
         } else if let Some(child) = a.family_care {
             let dir = poses[child].0 - p;
@@ -1825,7 +1812,6 @@ fn animate(
             Act::Sleep if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
             Act::Personal if p_.born_at.is_some() => (0.22 + 0.18 * (now * 2.).sin(), 0.),
             _ if a.family_care.is_some() => (0.2, 0.),
-            Act::Sleep if guest_asleep => (-std::f32::consts::FRAC_PI_2, 0.26),
             Act::Sleep | Act::Wake if at_home_bed => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),

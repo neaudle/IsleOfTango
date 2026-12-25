@@ -284,38 +284,6 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             false,
         ));
     }
-    // A storm re-roof is done from the street, so the house comes from the
-    // feed.
-    let front_work = a
-        .chore
-        .map(|k| d.chores[k].kind.as_str())
-        .and_then(|kind| match kind {
-            // The crew works from the street below the stripped half, at
-            // the first house waiting for this stage, as the kernel picks it.
-            "reroof" | "shore-storm-house" | "reframe-storm-house" => feed
-                .view
-                .stripped
-                .iter()
-                .find(|(_, _, work)| sim_core::storm_chore(*work) == kind)
-                .map(|&(room, ..)| {
-                    let side = if d.rooms[room].door_x >= 0. { -1. } else { 1. };
-                    (
-                        room,
-                        side * d.rooms[room].width as f32 / 4. - d.rooms[room].door_x as f32,
-                        1.6,
-                    )
-                }),
-            _ => None,
-        });
-    if let Some((house, along, out)) = front_work {
-        let room = &d.rooms[house];
-        let facing = crate::scene::facing(d, house);
-        let at = center(room)
-            + facing * Vec3::new(room.door_x as f32 + along, 0., room.depth as f32 / 2. + out);
-        let toward_wall = facing * -Vec3::Z;
-        let heading = f64::from(toward_wall.z.atan2(toward_wall.x));
-        return Some((at, heading, false));
-    }
     // The one resident working a trade station stands at it, facing it.
     if let Some(trade) = a.bench {
         let (at, heading) = crate::workbenches::stand(d, a.room, trade);

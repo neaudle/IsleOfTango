@@ -63,9 +63,8 @@ impl Provider for Body {
             return;
         }
         let bedtime = cx.bedtime;
-        let bed = sim.storm_lodging_offer(cx.i);
-        let sleep_room = bed.map_or_else(|| sim.home_sleep_room(cx.i), |bed| bed.room);
-        let sleep = out.add(
+        let sleep_room = sim.home_sleep_room(cx.i);
+        out.add(
             Need::Sleep,
             Sleep,
             sleep_room,
@@ -76,11 +75,6 @@ impl Provider for Body {
             },
             None,
         );
-        if let Some(bed) = bed
-            && let Some(why) = &mut sleep.why
-        {
-            why.room_choice = Some(sim.storm_sleep_reason(bed));
-        }
         if let Some(item) = cx.packed {
             // Prefer a full portion, but don't buy a second meal just
             // because the one in hand is a little larger than needed.
@@ -118,7 +112,6 @@ impl Provider for Body {
             // Their own larder is theirs to know from anywhere: a meal waiting
             // at home is weighed beside the counter, where there is a way home.
             let home = (a.room != p.home
-                && !sim.front_room_lost(p.home)
                 && sim.resident_route(cx.i, a.room, p.home, Some(Eat)).is_ok())
             .then(|| sim.larder_meal_for(cx.i, p.home))
             .flatten()
@@ -183,9 +176,7 @@ impl Provider for Body {
             // spaces the day's three meals. At bedtime the margin is the
             // night's real appetite, so a fair supper is not eaten twice.
             let overnight = if bedtime {
-                let sleep_door = bed
-                    .filter(|bed| bed.host.is_some())
-                    .map_or(sleep_room, |bed| sim.s.data.rooms[bed.room].parent);
+                let sleep_door = sleep_room;
                 overnight(
                     body.sleep,
                     meal_minutes
@@ -256,21 +247,6 @@ impl Provider for Repose {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let a = cx.a;
-        // With the front-room roof gone, the household sits out its at-home
-        // hours at the town's gathering room until the crew has been.
-        if sim.front_room_lost(cx.p.home)
-            && !cx.bedtime
-            && let Some(refuge) = sim.storm_refuge(cx.p.home)
-        {
-            out.add(
-                Need::Ease,
-                Rest,
-                refuge,
-                a.strain / 3 + a.cold + a.fatigue / 23,
-                None,
-            );
-            return;
-        }
         // Which room at home: the bathroom, a bedroom or the hall, by what
         // the body wants, the company in the hall and who holds each room.
         let mut pick = sim.home_rest_room(cx.i);

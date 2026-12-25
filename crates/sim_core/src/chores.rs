@@ -278,19 +278,6 @@ impl Sim {
         let here = self.get(i).room;
         let home = self.s.data.people[i].home;
         let now = self.s.clock.now;
-        if crate::storm_rebuild::is_storm_work(&chore.kind)
-            && (!self.care_wanted(i, &chore.kind) || self.storm_site(&chore.kind) != Some(here))
-        {
-            if self
-                .get(i)
-                .task
-                .as_ref()
-                .is_some_and(|task| task.chore == k)
-            {
-                self.edit(i).task = None;
-            }
-            return self.fail_chore(i, k, "nothing there needs it now", None);
-        }
         // The supply dropped on the way home: a pot already started stays
         // in the task for when the stove is live again.
         if chore.uses_stove() && !self.stove_live(here) {
@@ -591,15 +578,7 @@ impl Sim {
             ChoreStage::Abandoned => "abandoned",
             ChoreStage::Failed => "failed",
         };
-        let parents = if stage == ChoreStage::Begun
-            && crate::storm_rebuild::is_storm_work(&self.s.data.chores[k].kind)
-        {
-            self.care_report(&self.s.data.chores[k].kind)
-                .into_iter()
-                .collect()
-        } else {
-            vec![]
-        };
+        let parents = vec![];
         self.log(
             i,
             "chore",
@@ -823,9 +802,6 @@ impl Sim {
                     }
                 }
                 result = format!("{result}: {put} things back in the cupboard");
-            }
-            "reroof" | "shore-storm-house" | "fetch-storm-timber" | "reframe-storm-house" => {
-                result = self.settle_storm_work(i, &chore.kind)
             }
             "shop" => result = self.shop(i, &chore),
             crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),

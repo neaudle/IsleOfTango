@@ -359,12 +359,6 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
         ui.label(format!("{} · {activity}", d.people[worker].name));
     }
     feeder_record(ui, v, feed, watch, j);
-    for (_, line, _) in f.stripped.iter().filter(|(room, ..)| *room == j) {
-        ui.colored_label(GOLD, line);
-    }
-    for (_, line, _) in f.storm_mended.iter().filter(|(room, ..)| *room == j) {
-        ui.colored_label(MINT, line);
-    }
     for line in services::room_lines(d, f, j) {
         ui.label(line);
     }

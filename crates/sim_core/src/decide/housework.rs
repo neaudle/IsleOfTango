@@ -34,7 +34,6 @@ impl Sim {
             let kind = chore.kind.as_str();
             if (!chore.uses_stove() || self.stove_live(t.room))
                 && (kind != "tend" || self.bed_work_at(i, t.room).is_some())
-                && (!crate::storm_rebuild::is_storm_work(kind) || self.care_wanted(i, kind))
                 && now < t.started + STALE
                 && minute < CHORE_END
                 && data.route_for(i, a.room, t.room).is_some()
@@ -207,18 +206,6 @@ impl Sim {
                             + preference.max(local_recipe),
                     )
                 }
-                "reroof" | "shore-storm-house" | "fetch-storm-timber" | "reframe-storm-house" => {
-                    let Some(site) = self.storm_site(&c.kind) else {
-                        continue;
-                    };
-                    // Short of boards or twine, the household's shopping list
-                    // already names it; the work waits for the purchase.
-                    if !self.care_wanted(i, &c.kind) || !self.can_supply(home, c) {
-                        continue;
-                    }
-                    // A household shut out of its own front room comes first.
-                    (site, None, 320)
-                }
                 "sweep" => {
                     if up.dirt < 40 || !has_gear(self) || !self.can_supply(home, c) {
                         continue;
@@ -352,7 +339,6 @@ impl Sim {
                             matches!(wanted, Wanted::Garment(_))
                                 && self.market_can_buy(i, room, std::slice::from_ref(wanted))
                         });
-                        let repair_parts = !self.care_shortfall(i).is_empty();
                         // A kitchen with nothing it can cook (staples used up
                         // or gone off) is worth a trip for one good.
                         let restock = self.kitchen_short(home)
@@ -362,7 +348,6 @@ impl Sim {
                         if !affordable
                             || (list.len() < 2
                                 && a.lacks.is_none()
-                                && !repair_parts
                                 && !restock
                                 && !replacement)
                         {
@@ -380,7 +365,6 @@ impl Sim {
                             room,
                             None,
                             25 + 10 * list.len().min(5) as i32
-                                + if repair_parts { 150 } else { 0 }
                                 + if replacement { 70 } else { 0 }
                                 + if restock { 90 } else { 0 },
                         )
@@ -427,11 +411,7 @@ impl Sim {
                 }
                 _ => continue,
             };
-            // Nothing gets done in a front room with the sky for a roof.
-            if need <= 0
-                || data.route_for(i, a.room, room).is_none()
-                || (room == home && self.front_room_lost(home))
-            {
+            if need <= 0 || data.route_for(i, a.room, room).is_none() {
                 continue;
             }
             let walk = if a.room == room {
