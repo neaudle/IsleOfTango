@@ -409,16 +409,31 @@ impl Sim {
             );
         }
         // Shared shelter: the vulnerable are taken in by a readier neighbour.
-        let mut sheltered = vec![];
+        // Leave room for a second guest, but don't send a whole town
+        // to the same kitchen just because everyone likes the cook.
+        let mut guests = vec![0; self.s.data.rooms.len()];
         for &j in folk {
             if !self.vulnerable(j) || self.get(j).storm_ready == sp.starts && sp.severity < 2 {
                 continue;
             }
+            let d = &self.s.data;
+            let home = d.people[j].home;
             let host = folk
                 .iter()
                 .copied()
-                .filter(|&i| i != j && !self.vulnerable(i) && self.get(i).storm_ready == sp.starts)
-                .min_by_key(|&i| draw(seed, 8907 + i * 131 + j, day));
+                .filter(|&i| {
+                    let p = &d.people[i];
+                    p.age >= 18 && !self.vulnerable(i)
+                        && self.get(i).storm_ready == sp.starts
+                        && p.home != home && d.district(p.home) == d.district(home)
+                        && guests[p.home] < 2
+                        && !self.feuding(i, j) && !self.feuding(j, i)
+                })
+                .max_by_key(|&i| (
+                    self.regard(j, i) + self.regard(i, j) + (d.people[i].community / 5)
+                        - 10 * guests[d.people[i].home],
+                    draw(seed, 8907 + i * 131 + j, day),
+                ));
             let Some(i) = host else { continue };
             let (host_name, guest) = (
                 self.s.data.people[i].name.clone(),
@@ -442,7 +457,9 @@ impl Sim {
                 event,
                 format!("{host_name} took me in through the {}", sp.name()),
             );
-            sheltered.push(j);
+            guests[self.s.data.people[i].home] += 1;
+            self.bond_over(i, j, 2);
+            self.remember_shelter(j, i, sp, event);
         }
         // Knock-on illness: the unready are caught out, the ready mostly not.
         let now = self.s.clock.now;

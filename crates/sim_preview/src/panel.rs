@@ -760,6 +760,18 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
     }
+    // A supper invitation can happen across a doorstep. Only play the
+    // exchange over their heads when the two are actually together.
+    if matches!(pose.act, Act::Eat | Act::Wait | Act::Talk)
+        && frame.minute < pose.start + 15
+        && let Some(event) = frame.events.iter().find(|e| {
+            e.actor == i && e.system == "welcome" && e.time == pose.start
+                && !e.said.is_empty() && e.room == pose.room
+                && e.peer.is_some_and(|j| frame.poses[j].room == pose.room)
+        })
+    {
+        return Some((event, pose.start, pose.end.min(pose.start + 15)));
+    }
     // A toast belongs to the table, even while both speakers are eating.
     // Draw it once, through the celebrant, and only while both are there.
     if let Some(table) = frame.birthday.as_ref()
@@ -3275,4 +3287,30 @@ mod map_frame_tests {
         // The island sits in the middle of what is left.
         assert!(((left + free) / 2. - 15000.).abs() < 1.);
     }
+}
+
+/// Follow the island through a cold snap and a save, right up to the
+/// minute someone serves a meal for the neighbour who took them in.
+#[test]
+#[ignore = "plays up to ten days with the whole island"]
+fn live_words_at_a_supper_after_the_storm() {
+    let mut sim = sim_core::Sim::new(42, sim_core::EVERYONE);
+    sim.advance(3 * 1440);
+    let (state, agents) = sim.snapshot();
+    let mut sim = sim_core::Sim::restore(state, agents).unwrap();
+    for minute in 3 * 1440 + 1..=10 * 1440 {
+        sim.advance(minute);
+        let Some(host) = sim.welcomes().iter().find_map(|w| {
+            (w.shelter.is_some() && w.supper().is_some()).then_some(w.host)
+        }) else { continue };
+        sim.check();
+        let feed = Feed::from_sim(42, sim, minute);
+        let (e, start, end) = live_words(&feed.view, host).expect("the table can be heard");
+        assert_eq!(e.kind, "supper");
+        assert_eq!(e.said.len(), 3);
+        assert_eq!(start, minute);
+        assert!(end > start);
+        return;
+    }
+    panic!("nobody got to the table");
 }

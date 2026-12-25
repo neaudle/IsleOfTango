@@ -8,13 +8,16 @@
 //! settlement's main dining room. Homes stay private: an
 //! invitation never lets anyone into another household's rooms.
 //!
+//! After bad weather even a reserved adult may cook for the neighbour
+//! who took them in. That invitation needn't wait for either to be lonely.
+//!
 //! Supper leaves the guest owing the host a kindness. Some days later the guest
 //! may choose, on a free evening, to walk to the host's door and look in, or
 //! return the favour when they next meet through the ordinary `talk`
 //! exchange. Either one names the supper as its cause.
 //!
 //! What must stay true:
-//! - Nothing picks a host or a guest. Adulthood, temper, the larder, the hour,
+//! - Adulthood, temper, prior shelter, the larder, the hour,
 //!   who the host knows and whether they live alone decide who may ask whom, and
 //!   the guest can say no. Someone the host never fed has nothing to come back for.
 //! - Every plate is a real portion from the host's larder, carried to the
@@ -40,6 +43,8 @@ pub const CHECK_IN: &str = "look in on someone who fed them";
 const WARMTH: i32 = 120;
 /// One call a day per household.
 const CALL_GAP: Minute = 1440;
+/// A week after the weather clears to offer supper in return.
+const THANKS_WINDOW: Minute = 7 * 1440;
 /// Days between one supper and the household's next invitation.
 const REST_GAP: Minute = 2 * 1440;
 /// A neighbour asked once is not asked again for this long.
@@ -102,12 +107,24 @@ pub struct Welcome {
     pub supper_note: String,
     #[serde(default)]
     pub visit_note: String,
+    #[serde(default)]
+    pub shelter: Option<storms::SpellKind>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kitchens {
     pub welcomes: Vec<Welcome>,
+    thanks: Vec<Thanks>,
+}
+
+/// One unfinished thank-you per adult, independent of the rolling event log.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Thanks {
+    sheltered: Id,
+    neighbour: Id,
+    spell: storms::Spell,
+    event: u64,
 }
 
 /// One walk the welcome offers a resident now.
@@ -168,8 +185,31 @@ impl Sim {
         self.household(home).len() <= 1 || !self.get(j).bonds.values().any(|b| b.friends.is_some())
     }
 
+    pub(super) fn remember_shelter(
+        &mut self,
+        sheltered: Id,
+        neighbour: Id,
+        spell: storms::Spell,
+        event: u64,
+    ) {
+        if self.s.data.people[sheltered].age < 18 {
+            return;
+        }
+        let pending = &mut self.s.welcomes.thanks;
+        pending.retain(|t| t.sheltered != sheltered && t.spell.ends + THANKS_WINDOW > spell.starts);
+        pending.push(Thanks { sheltered, neighbour, spell, event });
+    }
+
+    fn thanks_due(&self, i: Id) -> Option<Thanks> {
+        let now = self.s.clock.now;
+        self.s.welcomes.thanks.iter().copied().find(|t| {
+            t.sheltered == i && (t.spell.ends..t.spell.ends + THANKS_WINDOW).contains(&now)
+                && self.get(i).ill_until <= now && self.spell().is_none()
+        })
+    }
+
     /// Every neighbour this host might ask round now, with the door of their
-    /// home, the one they trust most first.
+    /// home. A thank-you comes first, then the one they trust most.
     fn welcome_guests(&self, host: Id) -> Vec<(Id, Id)> {
         let now = self.s.clock.now;
         let d = &self.s.data;
@@ -187,18 +227,21 @@ impl Sim {
             return Vec::new();
         }
         let a = self.get(host);
+        let thanks = self.thanks_due(host).map(|t| t.neighbour);
+        let outgoing = d.people[host].social + d.people[host].community >= WARMTH;
         let mut guests: Vec<_> = a
             .bonds
             .iter()
-            .filter(|(_, b)| {
-                b.familiar >= 2 && b.trust >= 1 && b.rift.is_none() && b.feud.is_none()
+            .filter(|&(&j, b)| {
+                (thanks == Some(j) || (outgoing && b.familiar >= 2))
+                    && b.trust >= 1 && b.rift.is_none() && b.feud.is_none()
             })
             .filter_map(|(&j, b)| {
                 let q = self.active_resident(j)?;
                 if q.machine.is_some() || q.age < 12 || q.home == home {
                     return None;
                 }
-                if d.district(q.home) != local || self.on_shift(j) || !self.on_their_own(j) {
+                if d.district(q.home) != local || self.on_shift(j) || (thanks != Some(j) && !self.on_their_own(j)) {
                     return None;
                 }
                 if self
@@ -220,7 +263,7 @@ impl Sim {
                     return None;
                 }
                 let door = d.rooms[q.home].parent;
-                Some(((b.trust, std::cmp::Reverse(j)), j, door))
+                Some(((thanks == Some(j), b.trust, std::cmp::Reverse(j)), j, door))
             })
             .collect();
         guests.sort_by_key(|&(key, ..)| std::cmp::Reverse(key));
@@ -260,16 +303,23 @@ impl Sim {
         };
         match step {
             INVITE => {
-                if p.age < 18
-                    || p.social + p.community < WARMTH
-                    || !(15..19).contains(&hour)
-                    || a.fatigue >= 650
+                if p.age < 18 || !(15..19).contains(&hour) || a.fatigue >= 650 {
+                    return None;
+                }
+                let thanks = self.thanks_due(i).map(|t| t.neighbour);
+                if (p.social + p.community < WARMTH && thanks.is_none())
                     || !self.supper_to_spare(p.home)
                     || self.welcome_venue(i).is_none()
                 {
                     return None;
                 }
                 let guests = self.welcome_guests(i);
+                if let Some(&(peer, door)) = guests.first().filter(|&&(j, _)| thanks == Some(j)) {
+                    let to = if self.met_here(peer, here) { here } else { door };
+                    if let Some(walk) = walk_to(to).filter(|&w| w <= 25) {
+                        return Some(WelcomeOption { to, peer, score: 125 + p.community / 3, walk });
+                    }
+                }
                 // A neighbour already in the same room is asked on the spot;
                 // otherwise the host walks to the door of the one they trust most.
                 let (peer, to, walk) = match guests.iter().find(|&&(j, _)| self.met_here(j, here)) {
@@ -411,6 +461,12 @@ impl Sim {
                 )
             }
         };
+        let thanks = self.thanks_due(host).filter(|t| t.neighbour == j);
+        let detail = if let Some(t) = thanks {
+            format!("{guest_name} had taken {host_name} in during the {}. {detail}", t.spell.name())
+        } else {
+            detail
+        };
         let event = self.log(
             host,
             "welcome",
@@ -426,8 +482,27 @@ impl Sim {
                     here
                 },
             },
-            vec![],
+            thanks.iter().map(|t| t.event).collect(),
         );
+        if let Some(t) = thanks.filter(|_| in_and_up) {
+            // Respect a refusal. A missed knock can be tried again after ASK_GAP.
+            self.s.welcomes.thanks.retain(|x| x.event != t.event);
+            let question = match t.spell.kind {
+                storms::SpellKind::ColdSnap => "You kept me warm. Can I feed you tonight?",
+                storms::SpellKind::Gale => "You gave me a roof in that gale. My turn. Supper?",
+            };
+            let answer = if stage == WelcomeStage::Asked {
+                format!("All right. I'll meet you at {cafe}.")
+            } else {
+                "I can't tonight. You'd have let me in too, you know.".into()
+            };
+            if let Some(e) = self.s.event_mut(event) {
+                e.said = vec![
+                    dialogue::Line { who: host, text: question.into() },
+                    dialogue::Line { who: j, text: answer },
+                ];
+            }
+        }
         self.remember(host, event, detail.clone());
         if stage != WelcomeStage::NoAnswer {
             self.remember(j, event, detail);
@@ -445,6 +520,7 @@ impl Sim {
             tried_at: 0,
             supper_note: String::new(),
             visit_note: String::new(),
+            shelter: thanks.map(|t| t.spell.kind),
         });
         if kept.len() > KEPT {
             kept.remove(0);
@@ -579,6 +655,10 @@ impl Sim {
         let mut detail = format!(
             "{host_name} brought {dish_name} from the larder at {home_name} and shared supper with {guest_name} at {cafe}"
         );
+        if let Some(kind) = w.shelter {
+            let weather = if kind == storms::SpellKind::Gale { "storm" } else { "cold snap" };
+            detail.push_str(&format!(" to thank {guest_name} for taking them in during the {weather}"));
+        }
         if favourite == Some(dish) {
             detail.push_str(&format!(", remembering it was {guest_name}'s favourite"));
         }
@@ -606,6 +686,28 @@ impl Sim {
             },
             vec![w.invite],
         );
+        if let Some(kind) = w.shelter {
+            let (first, second, last) = if favourite == Some(dish) {
+                (format!("How did you know I love {dish_name}?"),
+                 "I pay attention to people who take me in.",
+                 "I should have you over more often.")
+            } else if kind == storms::SpellKind::ColdSnap {
+                ("You know, I was glad of the company.".into(),
+                 "I nearly went home. I thought I was in the way.",
+                 "Next time, stay for breakfast.")
+            } else {
+                ("What if there isn't another gale?".into(),
+                 "What do you mean?",
+                 "Can we still do this again?")
+            };
+            if let Some(e) = self.s.event_mut(event) {
+                e.said = vec![
+                    dialogue::Line { who: w.guest, text: first },
+                    dialogue::Line { who: w.host, text: second.into() },
+                    dialogue::Line { who: w.guest, text: last.into() },
+                ];
+            }
+        }
         self.remember(w.host, event, detail.clone());
         self.remember(w.guest, event, detail.clone());
         self.bond_over(w.host, w.guest, TRUST);
@@ -802,6 +904,42 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reserved_guest_waits_for_clear_weather_and_accepts_an_answer() {
+        let mut sim = Sim::new(3, 15);
+        let (cook, neighbour) = (0, 2);
+        let now = 5 * 1440 + 16 * 60;
+        sim.s.clock.now = now;
+        let p = &mut sim.s.data.people[cook];
+        p.age = 65;
+        p.social = 20;
+        p.community = 20;
+        sim.edit(cook).bonds.clear();
+        sim.edit(neighbour).bonds.clear();
+        sim.bond_over(cook, neighbour, 2);
+        let spell = storms::Spell {
+            starts: now - 600,
+            ends: now + 1,
+            severity: 2,
+            kind: storms::SpellKind::Gale,
+        };
+        sim.remember_shelter(cook, neighbour, spell, 77);
+        assert!(sim.welcome_guests(cook).is_empty());
+        sim.s.clock.now += 1;
+        let door = sim.s.data.rooms[sim.s.data.people[neighbour].home].parent;
+        assert_eq!(sim.welcome_guests(cook), [(neighbour, door)]);
+        sim.edit(cook).room = door;
+        sim.edit(neighbour).room = sim.s.data.people[neighbour].home;
+        sim.edit(neighbour).act = Rest;
+        sim.knock_with_invitation(cook, Some(neighbour));
+        let invite = sim.s.events.iter().find(|e| e.system == "welcome").unwrap();
+        assert_eq!(invite.parents, [77]);
+        assert_eq!(invite.said.len(), 2);
+        assert_eq!(invite.said[0].who, cook);
+        assert_eq!(invite.said[1].who, neighbour);
+        assert!(sim.thanks_due(cook).is_none());
+    }
 
     #[test]
     fn a_host_can_share_only_the_spare_plate() {
