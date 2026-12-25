@@ -154,7 +154,7 @@ pub(crate) fn pose(
         if let Some(ears) = spine.ears {
             for (id, side) in ears.into_iter().zip([-1., 1.]) {
                 if let Ok(mut ear) = joints.get_mut(id) {
-                    let target = super::ears::rotation(side, phase, step, a.act, a.drowsy, a.pleased);
+                    let target = super::ears::rotation(side, phase, step, a.act, a.drowsy, a.pleased, cue);
                     let blend = 1. - (-15. * time.delta_secs()).exp();
                     ear.rotation = ear.rotation.slerp(target, blend);
                 }
