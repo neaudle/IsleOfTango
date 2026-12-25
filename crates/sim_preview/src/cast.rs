@@ -3,10 +3,12 @@
 //! `reference/visual/cast/README.md`). A design is a handful of rigid parts, each
 //! with its origin at its joint, so it hangs on the same entities the block
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
-//! and tail. A resident whose design has no file on disk, or who has no
+//! and tail. Flexible tails replace the corresponding rigid primitives and
+//! keep their hip sockets and colours. A resident whose design has no file on disk, or who has no
 //! design, keeps the block figure from `figure.rs`.
 pub(crate) mod dragon;
 pub(crate) mod net_stitch;
+pub(crate) mod tail;
 
 use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
@@ -232,9 +234,11 @@ pub(crate) fn spawn(
             commands, server, base, id, design, scale, dress, key, &mut paint,
         );
     }
+    let flex = tail::flexible(design.key);
     let pieces: Vec<(&Piece, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>)> = design
         .parts
         .iter()
+        .filter(|piece| !flex || piece.role != Role::Tail)
         .map(|piece| {
             let prims = piece
                 .paint
@@ -349,6 +353,12 @@ pub(crate) fn spawn(
             }
         })
         .id();
+    if flex && let Some(part) = design.parts.iter().find(|p| p.role == Role::Tail) {
+        tail::spawn(
+            commands, root, id, design.key, part.pivot.into(),
+            part.paint.iter().map(paint).collect(),
+        );
+    }
     if stitch {
         net_stitch::spawn(commands, server, root, id, dress);
     }
