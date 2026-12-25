@@ -24,6 +24,8 @@ pub(crate) struct Rig {
     sit: f32,
     still: f32,
     delivery: f32,
+    laugh: f32,
+    fatigue: f32,
     reach: f32,
     swept: bool,
     joints: Vec<(Entity, Joint, Option<Transform>)>,
@@ -151,6 +153,7 @@ pub(super) fn spawn(
     let clips: [Handle<AnimationClip>; 3] =
         [0, 1, 2].map(|i| server.load(GltfAssetLabel::Animation(i).from_asset(file.clone())));
     let hand = Vec3::from_array(design.hand);
+    let lining = paint(&Paint::Hex(0x492634));
     let scene = commands
         .spawn(SceneRoot(
             server.load(GltfAssetLabel::Scene(0).from_asset(file)),
@@ -161,6 +164,7 @@ pub(super) fn spawn(
                   children: Query<&Children>,
                   entities: Query<(Option<&Name>, Option<&Mesh3d>, Has<AnimationPlayer>)>,
                   joints: Query<(&Transform, &ChildOf)>,
+                  mut meshes: ResMut<Assets<Mesh>>,
                   mut graphs: ResMut<Assets<AnimationGraph>>,
                   mut rigs: Query<&mut Rig>| {
                 for entity in children.iter_descendants(ready.entity) {
@@ -171,6 +175,17 @@ pub(super) fn spawn(
                         && let Ok(mut rig) = rigs.get_mut(root)
                     {
                         rig.joints.push((entity, part, None));
+                        if matches!(part, Joint::Jaw) {
+                            let inside = commands.spawn((
+                                ChildOf(entity),
+                                Mesh3d(meshes.add(Sphere::new(1.).mesh().uv(24, 12))),
+                                MeshMaterial3d(lining.clone()),
+                                opening(rig.swept, 0.),
+                                bevy::light::NotShadowCaster,
+                            )).id();
+                            let swept = rig.swept;
+                            rig.joints.push((inside, Joint::Mouth(swept), None));
+                        }
                     }
                     if player && let Ok(mut rig) = rigs.get_mut(root) {
                         let (graph, nodes) = AnimationGraph::from_clips(clips.clone());
@@ -222,6 +237,7 @@ enum Joint {
     Eyes,
     Lash,
     Jaw,
+    Mouth(bool),
     Chest,
     Neck,
     Head,
@@ -306,6 +322,21 @@ impl Reach {
     }
 }
 
+const JAW_ANGLE: f32 = 0.38;
+
+// The lip line belongs to the upper snout. Fill the gap down to the
+// moving chin, midway between them in the jaw bone's local frame.
+fn opening(swept: bool, jaw: f32) -> Transform {
+    let (width, tip) = if swept { (0.096, 0.269) } else { (0.127, 0.199) };
+    let half = JAW_ANGLE * jaw * 0.5;
+    let mid = Quat::from_rotation_x(-half);
+    Transform {
+        translation: mid * Vec3::new(0., -0.003, tip * 0.57),
+        rotation: mid,
+        scale: Vec3::new(width, 0.002 + 0.86 * tip * half.sin(), tip * 0.43),
+    }
+}
+
 struct Expression {
     lids: f32,
     jaw: f32,
@@ -353,6 +384,15 @@ impl Expression {
         }
     }
 
+    // A laugh lifts the snout and squeezes the eyes shut together.
+    // A tired dragon lets the head hang and takes longer to blink.
+    fn react(&mut self, t: f32, still: f32, fatigue: f32, laugh: f32) {
+        self.lids = (self.lids - 0.4 * fatigue).max(0.) * (1. - laugh);
+        self.nod += still * (0.105 * fatigue * (1. - laugh)
+            - laugh * (0.17 + 0.035 * (t * 17.).sin()));
+        self.glance *= 1. - laugh;
+    }
+
     fn apply(&self, part: Joint, tr: &mut Transform) {
         match part {
             Joint::UpperArm | Joint::Forearm => {}
@@ -363,7 +403,8 @@ impl Expression {
                 tr.translation += tr.rotation * Vec3::Z * (depth * closed * closed);
                 tr.scale.y *= 1. - 0.88 * closed;
             }
-            Joint::Jaw => tr.rotate_local_x(0.31 * self.jaw),
+            Joint::Jaw => tr.rotate_local_x(JAW_ANGLE * self.jaw),
+            Joint::Mouth(swept) => *tr = opening(swept, self.jaw),
             Joint::Chest => {
                 tr.translation.y += 0.009 * self.breath;
                 tr.rotate_local_x(-0.016 * self.breath);
@@ -383,6 +424,41 @@ impl Expression {
             }
         }
     }
+}
+
+#[test]
+fn the_opening_follows_the_chin_at_half_its_angle() {
+    for swept in [false, true] {
+        let mut previous = 0.;
+        for frame in 0..=60 {
+            let jaw = frame as f32 / 60.;
+            let face = Expression::sample(1., 1., 0., sim_core::Act::Talk, jaw);
+            let mut chin = Transform::IDENTITY;
+            let mut inside = Transform::IDENTITY;
+            face.apply(Joint::Jaw, &mut chin);
+            face.apply(Joint::Mouth(swept), &mut inside);
+            let world = chin.mul_transform(inside);
+            assert!(world.scale.y > previous);
+            previous = world.scale.y;
+            let middle = (Vec3::Z + chin.rotation * Vec3::Z).normalize();
+            assert!((world.rotation * Vec3::Z).abs_diff_eq(middle, 1e-5));
+            // The leading edge stays behind the modelled lip.
+            let lip = if swept { 0.287 } else { 0.217 };
+            assert!(world.transform_point(Vec3::Z).length() < lip);
+        }
+    }
+}
+
+#[test]
+fn tired_and_laughing_dragons_move_the_eyes_and_neck_together() {
+    let sample = || Expression::sample(1., 1., 0., sim_core::Act::Talk, 0.8);
+    let mut tired = sample();
+    tired.react(1., 1., 1., 0.);
+    assert!(tired.lids < sample().lids && tired.nod > sample().nod);
+    let mut laughing = sample();
+    laughing.react(1., 1., 1., 1.);
+    assert_eq!(laughing.lids, 0.);
+    assert!(laughing.nod < sample().nod);
 }
 
 #[test]
@@ -413,19 +489,36 @@ pub(crate) fn act(
     mut bones: Query<&mut Transform>,
     mut contexts: bevy_egui::EguiContexts,
     feed: Res<crate::bridge::Feed>,
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     walking: Res<crate::activity::Walking>,
 ) {
     let ctx = contexts.ctx_mut().ok();
     for (figure, mut rig) in &mut rigs {
         let i = figure.0;
         let Some(pose) = feed.view.poses.get(i) else { continue };
-        let t = time.elapsed_secs() + i as f32 * 2.37;
-        let target = ctx.as_deref().and_then(|c| crate::panel::speaking_for(c, i))
-            .map_or(0., |s| (s * 13. + (s * 7.).sin()).sin().abs() * (0.74 + 0.26 * (19. * s).sin()));
-        let step = time.delta_secs() * 14.;
+        let now = time.elapsed_secs();
+        let t = now + i as f32 * 2.37;
+        // Use the same real-time floor as the other actor when dialogue
+        // is hidden. A visible line takes precedence, including favors.
+        use sim_core::Act;
+        let partner = pose.partner.filter(|&j| {
+            feed.view.poses.get(j).is_some_and(|p| p.act == pose.act && p.partner == Some(i))
+        });
+        let cue = ctx.as_deref().and_then(|ctx| {
+            crate::panel::line_cue(ctx, i)
+                .or_else(|| partner.and_then(|j| crate::panel::line_cue(ctx, j)).map(|_| false))
+        });
+        let act = if pose.act == Act::Assist && cue.is_some() { Act::Talk } else { pose.act };
+        let target = super::mouth::open(act, pose.pleased, now, i, partner, cue);
+        let step = time.delta_secs().min(0.25) * 14.;
         rig.delivery += (target - rig.delivery).clamp(-step, step);
-        let mut expression = Expression::sample(t, rig.still, rig.sit, pose.act, rig.delivery);
+        let laugh = pose.pleased && super::eyes::smiling(now, i);
+        rig.laugh += (laugh as u8 as f32 - rig.laugh).clamp(-step * 0.28, step * 0.45);
+        rig.fatigue += (pose.drowsy as u8 as f32 - rig.fatigue).clamp(-step * 0.15, step * 0.15);
+        let mut expression = Expression::sample(t, rig.still, rig.sit, act, rig.delivery);
+        if act != Act::Sleep {
+            expression.react(t, rig.still, rig.fatigue, rig.laugh);
+        }
         let moving = walking.0.get(i).copied().unwrap_or(false);
         let held = crate::activity::held(&feed.data, pose);
         use crate::activity::{Kind, arm, grip_pose};
@@ -443,6 +536,7 @@ pub(crate) fn act(
             expression.nod += (dip - expression.nod) * sip;
             expression.glance *= 1. - sip;
             expression.tilt *= 1. - sip;
+            expression.jaw *= 1. - sip;
             reach
         } else {
             Reach::tool(rig.reach)

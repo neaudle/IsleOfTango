@@ -881,9 +881,14 @@ struct Delivery {
     duration: f64,
 }
 
-fn mark_line(ctx: &egui::Context, event: u64, at: usize, line: &sim_core::Line) {
+fn mark_line(ctx: &egui::Context, event: u64, at: usize, line: &sim_core::Line, partner: Option<usize>) {
     let now = ctx.input(|input| input.time);
     ctx.data_mut(|data| {
+        // A fast handoff can arrive within the previous speaker's frame
+        // tolerance. The faded bubble is no longer being said.
+        if let Some(other) = partner.filter(|&id| id != line.who) {
+            data.remove::<Delivery>(egui::Id::new(("delivery", other)));
+        }
         let key = egui::Id::new(("delivery", line.who));
         let cue = data.get_temp_mut_or_default::<Delivery>(key);
         if cue.line != (event, at) || now - cue.last > 1. || cue.duration == 0. {
@@ -893,13 +898,6 @@ fn mark_line(ctx: &egui::Context, event: u64, at: usize, line: &sim_core::Line) 
         }
         cue.last = now;
     });
-}
-
-pub(crate) fn speaking_for(ctx: &egui::Context, who: usize) -> Option<f32> {
-    let now = ctx.input(|input| input.time);
-    let cue = ctx.data(|data| data.get_temp::<Delivery>(egui::Id::new(("delivery", who))))?;
-    let age = now - cue.start;
-    (now == cue.last && age < cue.duration).then_some(age as f32)
 }
 
 /// Whether a line of `who` is up on screen, and if so whether they are
@@ -914,11 +912,15 @@ pub(crate) fn line_cue(ctx: &egui::Context, who: usize) -> Option<bool> {
 #[test]
 fn delivery_stops_on_a_lingering_line_and_switches_speakers() {
     let ctx = egui::Context::default();
-    for (now, at, who, expected) in [(0., 0, 1, true), (0.8, 0, 1, false), (1., 1, 2, true)] {
+    for (now, at, who, expected) in [(0., 0, 1, true), (0.1, 1, 2, true), (0.8, 1, 2, false)] {
         let _ = ctx.run(egui::RawInput { time: Some(now), ..Default::default() }, |ctx| {
-            mark_line(ctx, 7, at, &sim_core::Line { who, text: "Hello".into() });
-            assert_eq!(speaking_for(ctx, who).is_some(), expected);
-            assert!(speaking_for(ctx, 3 - who).is_none());
+            if now == 0.1 {
+                // Animation sampled before this frame's UI.
+                assert_eq!(line_cue(ctx, 1), Some(true));
+            }
+            let line = sim_core::Line { who, text: "Hello".into() };
+            mark_line(ctx, 7, at, &line, Some(3 - who));
+            assert_eq!(line_cue(ctx, 3 - who), None);
             assert_eq!(line_cue(ctx, who), Some(expected));
         });
     }
@@ -956,7 +958,7 @@ fn speak(
     let Some(rect) = speech_bubble(painter, head, &line.text, 1., placed) else {
         return (false, false);
     };
-    mark_line(ctx, event.id, at, line);
+    mark_line(ctx, event.id, at, line, frame.poses[line.who].partner);
     let mut hit = click.is_some_and(|p| rect.contains(p));
     // The line it answers stays up, faded, over the one who said it.
     if at > 0
@@ -1029,7 +1031,8 @@ fn conversation_cues(
         let visible = positions.get(who).copied().flatten().is_some()
             && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some();
         if visible && near && said > 0 {
-            mark_line(ctx, heard.event, said - 1, &heard.said[said - 1]);
+            let line = &heard.said[said - 1];
+            mark_line(ctx, heard.event, said - 1, line, frame.poses[line.who].partner);
         }
         visible
     });
