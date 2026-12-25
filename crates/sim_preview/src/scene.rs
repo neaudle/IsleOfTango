@@ -1314,6 +1314,37 @@ pub fn setup(
     let gable = meshes.add(prism());
     let arch = meshes.add(arch());
     let barrel = meshes.add(Cylinder::new(0.5, 1.));
+    let wedge = meshes.add(crate::plot::wedge());
+    // Ground a yard may not take: every room on the ground, every street,
+    // and whatever a neighbour's yard already holds.
+    let grounds: Vec<(usize, Footprint)> = d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(j, r)| r.z == 0. && (d.yaw(*j) as f32).is_finite())
+        .map(|(j, r)| {
+            (
+                j,
+                Footprint {
+                    centre: center(r),
+                    yaw: d.yaw(j) as f32,
+                    half: Vec2::new(r.width as f32 / 2., r.depth as f32 / 2.),
+                },
+            )
+        })
+        .collect();
+    let lanes: Vec<(Vec2, Vec2, f32)> = d
+        .streets()
+        .iter()
+        .map(|s| {
+            (
+                Vec2::new(s.a[0] as f32, s.a[1] as f32),
+                Vec2::new(s.b[0] as f32, s.b[1] as f32),
+                if s.road { 4.6 } else { 1.8 },
+            )
+        })
+        .collect();
+    let mut taken: Vec<(Vec2, f32)> = vec![];
     for (j, r) in d.rooms.iter().enumerate() {
         if r.building == "outside"
             || r.outdoor
@@ -1428,8 +1459,9 @@ pub fn setup(
             let mut cover = |mesh, c, pos, rot, size| {
                 put(mesh, c, pos - Vec3::Z * (rear / 2.), rot, size, true, false)
             };
-            // Workshops keep the wartime hut's vaulted sheet roof.
-            let vault = role == Role::Workshop;
+            // Workshops, and the homes made of them, keep the wartime hut's
+            // vaulted sheet roof.
+            let vault = role.form(r) == crate::exterior::Form::Hut;
             for side in [-1., 1.] {
                 cover(
                     if vault { &arch } else { &gable },
@@ -1568,8 +1600,13 @@ pub fn setup(
             // the shop wall. The entrance remains part of the street.
             let cut_with_wall = r.key != crate::room_cutaway::COVERED_SHOP;
             let z = l / 2.;
-            let stripes = if role == Role::Shop { 13 } else { 1 };
-            let stripe = width / stripes as f32;
+            let planned = role.plotted(r) && interior::home_door(d, j);
+            let stripes = match role {
+                _ if planned => 0,
+                Role::Shop => 13,
+                _ => 1,
+            };
+            let stripe = width / stripes.max(1) as f32;
             let tilt = Quat::from_rotation_x(0.17);
             for i in 0..stripes {
                 let c = match role {
@@ -1600,6 +1637,9 @@ pub fn setup(
                 );
             }
             for side in [-1., 1.] {
+                if planned {
+                    break;
+                }
                 let height = 3.48 - depth * 0.17;
                 put(
                     &cube,
@@ -1837,6 +1877,77 @@ pub fn setup(
                         true,
                     );
                 }
+            }
+        }
+        // What the household has made of the place: see `plot`.
+        if role.plotted(r) {
+            let planned = crate::exterior::door_canopy(d, j).is_some() && interior::home_door(d, j);
+            let hut = role.form(r) == crate::exterior::Form::Hut;
+            let lot = crate::plot::Lot {
+                key: &r.key,
+                w,
+                l,
+                h,
+                door_x: r.door_x as f32,
+                paint,
+                roofing,
+                walling,
+                wear,
+                pitch: role.pitch(r),
+                sunny: (q * Vec3::Z).z.signum(),
+                pitched: !duplex && !hut,
+                entry: !planned,
+            };
+            let ground = &feed.ground;
+            let mut claim = |at: Vec2, radius: f32, keep: bool| {
+                let p = base + q * Vec3::new(at.x, 0., at.y);
+                let flat = p.xz();
+                let y = crate::terrain::surface(ground, f64::from(p.x), f64::from(p.z)) as f32;
+                let free = (y - base.y).abs() < 0.8
+                    && !grounds.iter().any(|(k, f)| {
+                        d.rooms[*k].building != r.building
+                            && footprint_clearance(p, f) < radius + 0.8
+                    })
+                    && !lanes.iter().any(|&(a, b, half)| {
+                        let v = b - a;
+                        let t = ((flat - a).dot(v) / v.length_squared().max(0.001)).clamp(0., 1.);
+                        flat.distance(a + v * t) < half + radius
+                    })
+                    && !taken
+                        .iter()
+                        .any(|&(other, size)| other.distance(flat) < size + radius);
+                if free && keep {
+                    taken.push((flat, radius));
+                }
+                free
+            };
+            for piece in crate::plot::home(&lot, &mut claim) {
+                use crate::plot::Shape;
+                let mut p = base + q * piece.at;
+                if piece.ground {
+                    p.y = crate::terrain::surface(ground, f64::from(p.x), f64::from(p.z)) as f32
+                        + piece.at.y;
+                }
+                finish.set(piece.finish);
+                make(
+                    match piece.shape {
+                        Shape::Box => &cube,
+                        Shape::Drum => &barrel,
+                        Shape::Prism => &gable,
+                        Shape::Wedge => &wedge,
+                        Shape::Ball => &rock,
+                    },
+                    piece.color,
+                    p,
+                    q * piece.turn,
+                    piece.size,
+                    (!piece.ground).then_some(Part {
+                        room: j,
+                        roof: piece.roof,
+                        wall: piece.wall,
+                    }),
+                );
+                finish.set(None);
             }
         }
     }

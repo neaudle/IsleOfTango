@@ -36,7 +36,47 @@ pub enum Role {
     Other,
 }
 
+/// The shape a building inherited: a framed, pitched house or a sheet hut
+/// with a vaulted roof.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Form {
+    Gable,
+    Hut,
+}
+
+/// Houses drawn to their own design; the rest take what `plot` plans.
+fn bespoke(key: &str) -> bool {
+    matches!(
+        key,
+        "kitt-cottage-middle"
+            | "kitt-cottage-south"
+            | "kitt-cottage-north"
+            | "alder-sill-house"
+            | "light-cottage"
+    )
+}
+
+fn roll(key: &str) -> usize {
+    key.bytes().fold(17_u32, |hash, byte| {
+        hash.wrapping_mul(37).wrapping_add(u32::from(byte))
+    }) as usize
+}
+
 impl Role {
+    /// Many homes are wartime huts a family moved into and never left.
+    pub fn form(self, room: &Room) -> Form {
+        match self {
+            Self::Workshop => Form::Hut,
+            Self::Home if !bespoke(&room.key) && roll(&room.key) % 5 == 0 => Form::Hut,
+            _ => Form::Gable,
+        }
+    }
+
+    /// Whether `plot` plans this home's entry, additions and yard.
+    pub fn plotted(self, room: &Room) -> bool {
+        self == Self::Home && room.z == 0. && !bespoke(&room.key)
+    }
+
     pub fn of(d: &Content, room: Id) -> Self {
         use sim_preview::storefront::{Trade, trade};
         match trade(d, room) {
@@ -89,7 +129,7 @@ impl Role {
             // Reach: the old centre wears every pigment the island has.
             _ => (
                 &[OXIDE, YOLK, COBALT, CHALK, PINE, OXIDE, SKY, TANGERINE],
-                &[TAR, TAR, ROOF_RED, ZINC],
+                &[TAR, ROOF_RED, ZINC, ROOF_GREEN],
             ),
         };
         match self {
@@ -99,7 +139,12 @@ impl Role {
                 [0x8d9896, 0x6f7657, 0x9a5a3a, 0x55778a][hash % 4],
                 [ZINC, RUSTED, ZINC, 0x5d6650][hash / 4 % 4],
             ),
-            Self::Home => (walls[hash % 8], roofs[hash / 8 % 4]),
+            // Building names differ only in their last digits, so the roof
+            // takes well-stirred bits or a whole street gets the same sheet.
+            Self::Home => (
+                walls[hash % 8],
+                roofs[((hash as u32).wrapping_mul(0x9e37_79b1) >> 28) as usize % 4],
+            ),
             Self::Other => (walls[(hash + j) % 8], TAR),
         }
     }
@@ -133,7 +178,10 @@ impl Role {
                 23_f32
             }
             Self::Home if room.key == "alder-sill-house" => 42_f32,
-            Self::Home => 35_f32,
+            Self::Home if self.form(room) == Form::Hut => 31.,
+            Self::Home if bespoke(&room.key) => 35.,
+            // Steep where the snow has to slide, low where the wind bites.
+            Self::Home => [30_f32, 35., 35., 40., 44.][roll(&room.key) / 5 % 5],
             Self::Workshop if room.key == "switch-fuel-shed" => 34.,
             Self::Workshop => 28.,
             _ => 25.,
@@ -152,6 +200,7 @@ impl Role {
             Self::Home if room.key == "kitt-cottage-north" => (9., 2.8),
             Self::Shop => (13., 3.2),
             Self::Workshop => (7., 2.8),
+            Self::Home if self.plotted(room) => crate::plot::entry_size(&room.key),
             _ => (4.2, 1.9),
         }
     }
