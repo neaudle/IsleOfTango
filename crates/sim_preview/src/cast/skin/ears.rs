@@ -1,13 +1,20 @@
-//! Pricked ears grow out of the skull mesh. Bend the shell, lining and
+//! Pricked ears grow out of the skull mesh. The hound has soft hanging ears. Bend the shell, lining and
 //! tufts together, leaving the crown and the hair between the ears still.
 use super::smooth;
 use crate::gait::Frame;
 use bevy::prelude::*;
 use sim_core::Act;
 
-pub(super) fn roots(key: &str) -> Option<[Vec3; 2]> {
+#[derive(Clone, Copy)]
+pub(super) enum Ears {
+    Pricked([Vec3; 2]),
+    Lop,
+}
+
+pub(super) fn ears(key: &str) -> Option<Ears> {
     // Skull radii in blender-cast.py. The hound has hanging ears instead.
     let radius = match key {
+        "wolf-b" => return Some(Ears::Lop),
         "wolf" => 0.19,
         "fox-b" => 0.185,
         "lynx-b" => 0.195,
@@ -15,10 +22,73 @@ pub(super) fn roots(key: &str) -> Option<[Vec3; 2]> {
         "fox" | "wolf-c" | "lynx" => 0.2,
         _ => return None,
     };
-    Some([-1., 1.].map(|s| Vec3::new(s * 0.6 * radius, 1.68 * radius, 0.015 - 0.08 * radius)))
+    Some(Ears::Pricked([-1., 1.].map(|s| Vec3::new(s * 0.6 * radius, 1.68 * radius, 0.015 - 0.08 * radius))))
 }
 
-pub(super) fn weight(p: Vec3, roots: [Vec3; 2]) -> (u16, f32) {
+impl Ears {
+    pub(super) fn roots(self) -> [Vec3; 2] {
+        match self {
+            Self::Pricked(pair) => pair,
+            Self::Lop => [-1., 1.].map(|s| Vec3::new(s * 0.155, 0.255, 0.015)),
+        }
+    }
+
+    // The hound's flaps are the only head primitive wider than the cheek
+    // ruff. The same paint also covers hair and brows above the fold.
+    pub(super) fn applies(self, points: &[[f32; 3]]) -> bool {
+        matches!(self, Self::Pricked(_)) || points.iter().any(|p| p[0].abs() > 0.25)
+    }
+
+    pub(super) fn weights(self, p: Vec3, skull: [f32; 3]) -> (u16, [f32; 4]) {
+        match self {
+            Self::Pricked(pair) => {
+                let (joint, share) = weight(p, pair);
+                (joint, [skull[0], skull[1], skull[2] - share, share])
+            }
+            Self::Lop => {
+                // Even the lowest tips belong wholly to the head, though
+                // they hang down into the chest's neck blend.
+                let share = smooth(0., 0.115, 0.225 - p.y);
+                (3 + u16::from(p.x > 0.), [0., 0., 1. - share, share])
+            }
+        }
+    }
+}
+
+// A hanging ear swings out on landing and trails behind in flight.
+// Positive roll lifts the tip away from the cheek on either side.
+pub(super) fn lop_rotation(
+    side: f32,
+    phase: f32,
+    step: Option<Frame>,
+    act: Act,
+    tired: bool,
+    pleased: bool,
+    cue: Option<bool>,
+) -> Quat {
+    let (lift, trail) = if matches!(act, Act::Sleep | Act::Wake) {
+        (0., 0.12)
+    } else if let Some(step) = step {
+        let beat = std::f32::consts::TAU * 2. * step.phase + side * 0.24;
+        if step.running {
+            (0.32 + 0.24 * beat.sin(), 0.39 + 0.22 * beat.cos())
+        } else {
+            (0.09 + 0.065 * beat.sin(), 0.08 + 0.08 * beat.cos())
+        }
+    } else if tired {
+        (0., 0.)
+    } else {
+        let flick = (phase * (0.74 + 0.09 * side) + side * 2.).cos().max(0.).powi(22);
+        match cue.filter(|_| act == Act::Talk) {
+            Some(false) => (0.23 + 0.04 * flick, -0.16),
+            Some(true) => (0.09 + 0.04 * (phase * 5.3 + side * 0.4).sin(), 0.04),
+            None => (if pleased { 0.16 } else { 0.025 } + 0.13 * flick, 0.08 * flick),
+        }
+    };
+    Quat::from_rotation_z(side * lift) * Quat::from_rotation_x(trail)
+}
+
+fn weight(p: Vec3, roots: [Vec3; 2]) -> (u16, f32) {
     let side = usize::from(p.x > 0.);
     let delta = p - roots[side];
     let bend = smooth(0., 0.13, delta.y);
@@ -91,7 +161,7 @@ mod tests {
     fn each_tip_follows_its_own_joint_but_the_face_stays_on_the_skull() {
         let mut count = 0;
         for design in DESIGNS {
-            let Some(pair) = roots(design.key) else { continue };
+            let Some(Ears::Pricked(pair)) = ears(design.key) else { continue };
             count += 1;
             let neck = design.parts.iter().find(|p| p.role == Role::Head).unwrap().pivot[1];
             for (i, root) in pair.into_iter().enumerate() {
@@ -103,7 +173,63 @@ mod tests {
             }
         }
         assert_eq!(count, 7);
-        assert!(roots("wolf-b").is_none());
+
+    }
+
+    #[test]
+    fn hound_flaps_swing_free_of_the_ruff_and_neck() {
+        use crate::cast::{Paint, path};
+        let key = "wolf-b";
+        let kind = ears(key).unwrap();
+        let design = DESIGNS.iter().find(|d| d.key == key).unwrap();
+        let head = design.parts.iter().find(|p| p.role == Role::Head).unwrap();
+        let glb = gltf::Gltf::open(format!("assets/{}", path(key))).unwrap();
+        let model = glb.meshes().nth(head.mesh).unwrap();
+        let mut tips = [false; 2];
+        for (primitive, paint) in model.primitives().zip(head.paint) {
+            let points: Vec<_> = primitive.reader(|_| glb.blob.as_deref()).read_positions().unwrap().collect();
+            assert_eq!(kind.applies(&points), *paint == Paint::Hex(0x5a3d2b));
+            if !kind.applies(&points) {
+                continue;
+            }
+            for point in points {
+                let p = Vec3::from(point);
+                let (joint, weights) = kind.weights(p, [0., 0.4, 0.6]);
+                assert_eq!(weights[0] + weights[1], 0.);
+                assert_eq!(weights[2] + weights[3], 1.);
+                if p.y < 0. {
+                    assert_eq!(weights[3], 1.);
+                    let side = usize::from(p.x > 0.);
+                    assert_eq!(joint as usize, 3 + side);
+                    tips[side] = true;
+                }
+                if p.z > 0.14 || p.y > 0.23 {
+                    assert_eq!(weights[3], 0.);
+                }
+            }
+        }
+        assert_eq!(tips, [true; 2]);
+    }
+
+    #[test]
+    fn lop_tips_lift_to_listen_and_trail_on_the_run() {
+        for side in [-1., 1.] {
+            let tip = Vec3::new(side * 0.061, -0.28, 0.024);
+            let talk = |cue| lop_rotation(side, 0., None, Act::Talk, false, false, Some(cue)) * tip;
+            assert!(talk(false).z > talk(true).z + 0.04);
+            assert!(talk(false).y > talk(true).y);
+            let run = |phase| {
+                let step = Frame { phase, running: true, hip: 0.82 };
+                lop_rotation(side, 0., Some(step), Act::Travel, false, false, None) * tip
+            };
+            for n in 0..100 {
+                let phase = n as f32 / 100.;
+                let p = run(phase);
+                assert!(p.distance(run(phase + 0.5)) < 1e-5);
+                assert!(p.x.abs() > tip.x.abs() && p.z < 0.);
+            }
+            assert!(run(0.125).y > run(0.375).y + 0.04);
+        }
     }
 
     #[test]

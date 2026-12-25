@@ -230,11 +230,12 @@ fn refine(
 
 /// The rigid part `source`, whose origin is the joint `rig.root`, as a
 /// skinned mesh in the figure's space.
-fn skinned(source: &Mesh, rig: &Rig, ears: Option<[Vec3; 2]>) -> Option<Mesh> {
+fn skinned(source: &Mesh, rig: &Rig, ears: Option<ears::Ears>) -> Option<Mesh> {
     if source.primitive_topology() != PrimitiveTopology::TriangleList {
         return None;
     }
     let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+    let ears = ears.filter(|kind| kind.applies(positions));
     let normals = source
         .attribute(Mesh::ATTRIBUTE_NORMAL)
         .and_then(VertexAttributeValues::as_float3);
@@ -266,11 +267,9 @@ fn skinned(source: &Mesh, rig: &Rig, ears: Option<[Vec3; 2]>) -> Option<Mesh> {
         let s = along(*at);
         if rig.paw.is_some() {
             Paw::weights(rig.length, s)
-        } else if let Some(roots) = ears {
-            let mut weights = shares(rig.chain, s);
-            let (joint, share) = ears::weight(*at - rig.mid, roots);
-            weights[2] -= share;
-            ([0, 1, 2, joint], [weights[0], weights[1], weights[2], share])
+        } else if let Some(kind) = ears {
+            let (joint, weights) = kind.weights(*at - rig.mid, shares(rig.chain, s));
+            ([0, 1, 2, joint], weights)
         } else {
             let [body, upper, lower] = shares(rig.chain, s);
             ([0, 1, 2, 0], [body, upper, lower, 0.])
@@ -312,14 +311,14 @@ pub(crate) fn bind(
         } else {
             None
         };
-        let roots = ears.and_then(|_| ears::roots(wait.key.0));
+        let roots = ears.map(|(kind, _)| kind.roots());
         let built = match skins.meshes.get(&wait.key) {
             Some(built) => built.clone(),
             None => {
                 let Some(source) = meshes.get(&mesh.0) else {
                     continue;
                 };
-                let Some(skin) = skinned(source, rig, roots) else {
+                let Some(skin) = skinned(source, rig, ears.map(|(kind, _)| kind)) else {
                     commands.entity(entity).remove::<Pending>();
                     continue;
                 };
@@ -364,7 +363,7 @@ pub(crate) fn bind(
                 SkinnedMesh {
                     inverse_bindposes: inverse,
                     joints: rig.joints.into_iter()
-                        .chain(ears.into_iter().flatten())
+                        .chain(ears.into_iter().flat_map(|(_, joints)| joints))
                         .chain(rig.paw.into_iter().flat_map(|p| [p.hock, p.pad]))
                         .collect(),
                 },

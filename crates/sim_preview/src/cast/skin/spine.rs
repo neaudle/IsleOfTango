@@ -9,7 +9,7 @@ use sim_core::Act;
 
 #[derive(Component)]
 pub(crate) struct Spine {
-    pub(super) ears: Option<[Entity; 2]>,
+    pub(super) ears: Option<(super::ears::Ears, [Entity; 2])>,
     chest: Entity,
     head: Entity,
     waist: Vec3,
@@ -30,12 +30,13 @@ pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
         Transform::from_translation(neck),
         Visibility::default(),
     )).id();
-    let ears = super::ears::roots(design.key).map(|roots| {
-        roots.map(|root| c.commands().spawn((
+    let ears = super::ears::ears(design.key).map(|kind| {
+        let joints = kind.roots().map(|root| c.commands().spawn((
             ChildOf(head),
             Transform::from_translation(root),
             Visibility::default(),
-        )).id())
+        )).id());
+        (kind, joints)
     });
     c.commands().entity(figure).insert(Spine {
         ears,
@@ -151,10 +152,14 @@ pub(crate) fn pose(
             trunk.translation = turn * trunk.translation;
             look = look * turn.inverse();
         }
-        if let Some(ears) = spine.ears {
+        if let Some((kind, ears)) = spine.ears {
+            let rotate = match kind {
+                super::ears::Ears::Lop => super::ears::lop_rotation,
+                super::ears::Ears::Pricked(_) => super::ears::rotation,
+            };
             for (id, side) in ears.into_iter().zip([-1., 1.]) {
                 if let Ok(mut ear) = joints.get_mut(id) {
-                    let target = super::ears::rotation(side, phase, step, a.act, a.drowsy, a.pleased, cue);
+                    let target = rotate(side, phase, step, a.act, a.drowsy, a.pleased, cue);
                     let blend = 1. - (-15. * time.delta_secs()).exp();
                     ear.rotation = ear.rotation.slerp(target, blend);
                 }

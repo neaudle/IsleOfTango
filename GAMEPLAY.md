@@ -28,6 +28,8 @@ Labels over the island mean something is out of the ordinary: an empty salt coun
 
 **Weather** never hides what you are watching. From below, cloud is a ceiling that drifts with the wind and sits on the hills. Once the camera rises to the cloud or over it, the cloud thins to a veil on the ground and sea beneath, so the island stays readable from any height; only far ground toward the horizon sinks into it. Rain is drawn under the cloud, not above it. Clouds drift at a calm pace even when time runs fast.
 
+Watch the hound’s floppy ears. They swing with each stride and lift forward when the other resident speaks.
+
 Watch the dragons up close. They glance around and blink, close their eyes to sleep, and nod in conversation. When a line appears on a speech bubble or the shared conversation card, the dragon speaking it moves their jaw.
 
 Residents' talk appears over their heads a line at a time. Follow or select one of the speakers and the two share a single card instead, holding the whole exchange from its first line, including what was said before you arrived; it stays for a few seconds after they part (and for as long as you like while paused). A resident's **Now** page keeps their last talk in full, with a button to the other speaker. To find a talk, open **Join in**: **Conversations** lists the pairs talking right now, and **Listen to** takes you to one, following a speaker at no more than 10×. **Skip to next talk** runs the island ahead to the opening line of a new exchange and follows a speaker. Both listening options turn Speech on.
