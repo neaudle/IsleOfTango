@@ -158,7 +158,9 @@ impl Episode {
                     .is_some_and(|pose| crate::why::live_favor_choice(pose, event));
                 (2, walking.then_some(Subject::Resident(event.actor)))
             }
-            _ if news::turning_point(event) => {
+            _ if news::turning_point(event)
+                || (event.system == "romance"
+                    && matches!(event.kind.as_str(), "mutual interest" | "declined" | "first evening")) => {
                 let together = event.peer.is_some_and(|peer| {
                     [(event.actor, peer), (peer, event.actor)]
                         .into_iter()
@@ -198,15 +200,6 @@ impl Episode {
                             .is_some_and(|lesson| Some(lesson.peer) == event.peer)
                     });
                 (2, lesson.then_some(Subject::Resident(event.actor)))
-            }
-            // Gatherings: a courting pair's first evening, a birthday supper
-            // and a visit's welcome, while the people it names are still there
-            // together since it began.
-            Payload::Romance if event.kind == "first evening" => {
-                let together = event
-                    .peer
-                    .is_some_and(|peer| stint(event.actor, event.room) && stint(peer, event.room));
-                (2, together.then_some(Subject::Resident(event.actor)))
             }
             Payload::BirthdayParty { celebrant, .. } if event.kind == "belated" => {
                 let together = pose(event.actor).is_some_and(|p| {

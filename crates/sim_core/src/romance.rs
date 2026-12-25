@@ -33,8 +33,12 @@ impl Sim {
     }
 
     pub(super) fn close_family(&self, i: Id, j: Id) -> bool {
-        let a = &self.s.data.people[i].family;
-        let b = &self.s.data.people[j].family;
+        let (left, right) = (&self.s.data.people[i], &self.s.data.people[j]);
+        // Some households include siblings whose parents aren't on the island.
+        if left.home == right.home && left.name.rsplit(' ').next() == right.name.rsplit(' ').next() {
+            return true;
+        }
+        let (a, b) = (&left.family, &right.family);
         a.parents.contains(&j)
             || b.parents.contains(&i)
             || a.caregivers.contains(&j)
@@ -51,7 +55,7 @@ impl Sim {
 
     pub(super) fn romance_opportunity(&self, i: Id, j: Id) -> Option<(Id, Minute, bool)> {
         let now = self.s.clock.now;
-        if i == j || !self.free_for_romance(i) || !self.free_for_romance(j) || !self.available(j) {
+        if i == j || self.close_family(i, j) || !self.free_for_romance(i) || !self.free_for_romance(j) || !self.available(j) {
             return None;
         }
         let (a, b) = (self.get(i), self.get(j));
@@ -61,7 +65,7 @@ impl Sim {
         let (left, right) = (a.bonds.get(&j)?, b.bonds.get(&i)?);
         if [left, right].iter().any(|bond| {
             bond.friends.is_none()
-                || bond.familiar < 12
+                || bond.familiar < 8
                 || bond.rift.is_some()
                 || bond.feud.is_some()
         }) {
@@ -69,13 +73,16 @@ impl Sim {
         }
         let mutual = match (left.romance, right.romance) {
             (Some(l), Some(r)) if l.mutual && r.mutual => {
+                if l.evening.is_none() && self.date_outstanding(i, j) {
+                    return None;
+                }
                 if now / DAY <= l.evening.unwrap_or(l.invited) / DAY {
                     return None;
                 }
                 true
             }
             (None, None)
-                if !self.close_family(i, j) && self.interested(i, j) && !self.has_partner(i) =>
+                if self.interested(i, j) && !self.has_partner(i) =>
             {
                 false
             }
@@ -88,7 +95,7 @@ impl Sim {
         let shared_home = room == data.people[i].home && room == data.people[j].home;
         // A household can gather in its own common room. An invitation never
         // grants access to another person's home or moves them out of a bedroom.
-        if place.outdoor || (!shared_home && (place.private || place.rule() != Entry::Public)) {
+        if (place.outdoor && (mutual || self.weather().precip)) || (!shared_home && (place.private || place.rule() != Entry::Public)) {
             return None;
         }
         let walk = if a.room == room {
@@ -201,6 +208,9 @@ impl Sim {
             (giver, crate::errands::with_article(&self.s.data.items[item].name))
         });
         self.voice_romance(event, i, j, kind, gift);
+        if kind == "mutual interest" {
+            self.plan_date(i, j, event);
+        }
         if let Some((giver, receiver, _)) = token {
             // The gift links back to this evening and to the outing it came from.
             self.give_keepsake(giver, receiver, event);

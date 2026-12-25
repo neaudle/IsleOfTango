@@ -469,9 +469,8 @@ fn stories_for(
             },
             ("chore", "begin") if cooked_with_favor(e) => Highlights,
             ("family", "birth" | "made plans" | "first game")
-            // A courtship is news when it starts and when the two first meet
-            // for an evening.
-            | ("romance", "mutual interest" | "first evening")
+            // Keep the answer and the first evening, skipping routine evenings.
+            | ("romance", "mutual interest" | "declined" | "first evening")
             | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered" | "belated")
             | (
                 "visit",
@@ -760,7 +759,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         ("health", "ill")
         | ("resources", "could not launch" | "rough_seas")
         | ("social", "quarrel" | "amends" | "care" | "feud")
-        | ("romance", "mutual interest" | "first evening")
+        | ("romance", "mutual interest" | "declined" | "first evening")
         | ("family", "birth" | "made plans" | "first game")
         | ("birthday", "held" | "missed" | "called off" | "belated")
         | ("visit", "welcomed")
@@ -1006,7 +1005,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             "{a} asked {b} to be more than friends at {}, and {b} said yes.",
             d.rooms[e.room].name
         ),
-        ("romance", "first evening", _) | ("social", "shared supper", _) => e.detail.clone(),
+        ("romance", "declined" | "first evening", _) | ("social", "shared supper", _) => e.detail.clone(),
         ("social", "quarrel", Some(b)) => {
             let Payload::Quarrel { over, blame, .. } = e.payload else {
                 return format!("{a} and {b} fell out.");
