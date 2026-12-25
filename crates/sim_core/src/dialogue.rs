@@ -390,6 +390,24 @@ impl Cx<'_> {
             };
             return (open, reply);
         }
+        // What the plain hello amounted to: a question after the other, a
+        // "there you are" at home, gladness at the sight of them, or a bare
+        // good day. The answer has to fit it.
+        let plain: &[(&str, &str)] = if self.kin() {
+            &[
+                ("There you are, {you}.", "there"),
+                ("{hello}, {you}.", "hello"),
+                ("{you}. How's your day been?", "ask"),
+            ]
+        } else {
+            &[
+                ("{hello}, {you}.", "hello"),
+                ("{hello}, {you}. How are you keeping?", "ask"),
+                ("{you}. Good to see you.", "glad"),
+                ("How's things, {you}?", "ask"),
+            ]
+        };
+        let (plain, hail) = plain[self.roll(6, plain.len())];
         let open = match topic {
             "late" => self.say(6, &["You're up late, {you}.", "Can't sleep either, {you}?", "Still up, {you}?"]),
             "wind" => self.say(
@@ -417,69 +435,76 @@ impl Cx<'_> {
                 ],
             ),
             "cold" => self.say(6, &["{hello}, {you}. Bitter out.", "Cold enough for you, {you}?"]),
-            _ if self.kin() => self.say(
-                6,
-                &["There you are, {you}.", "{hello}, {you}.", "{you}. How's your day been?"],
-            ),
-            _ => self.say(
-                6,
-                &[
-                    "{hello}, {you}.",
-                    "{hello}, {you}. How are you keeping?",
-                    "{you}. Good to see you.",
-                    "How's things, {you}?",
-                ],
-            ),
+            _ => self.fill(plain),
         };
-        let reply = if self.cool() {
-            self.say(7, &["{me}.", "Hm. {hello}.", "{hello}."])
-        } else if b.act == Act::Work && !pb.task.is_empty() && self.roll(8, 4) < 3 {
-            self.say(
-                7,
-                &[
-                    "{hello}, {me}. Can't stop long, I still have to {task}.",
-                    "Busy. I've to {task} before I'm done.",
-                    "{hello}. Don't mind me, I have to {task}.",
-                ],
-            )
-        } else if b.hunger >= HUNGRY {
-            self.say(
-                7,
-                &[
-                    "Hungry, mostly. I've not eaten yet.",
-                    "{hello}, {me}. I'll be better company once I've eaten.",
-                ],
-            )
-        } else if b.fatigue >= TIRED {
-            self.say(
-                7,
-                &[
-                    "Tired, {me}. It's been a long one.",
-                    "{hello}. Ask me again after I've slept.",
-                    "Just about awake.",
-                ],
-            )
-        } else if b.strain >= SORE {
-            self.say(7, &["My shoulders are complaining, but I'm upright.", "{hello}, {me}. Sore, but still standing."])
-        } else {
-            match topic {
-                "late" => self.say(7, &["Couldn't settle.", "Too much in my head, {me}.", "Not for much longer."]),
-                "wind" => self.say(7, &["It'll blow itself out. It always does.", "I've stopped noticing, {me}."]),
-                "rain" => self.say(7, &["It'll pass. It always does.", "Good for the cisterns, anyway."]),
-                "snow" => self.say(7, &["Pretty, until you have to shovel it.", "I don't mind it, {me}."]),
-                "fog" => self.say(7, &["It's me. I nearly walked past you.", "It'll lift by noon. Maybe."]),
-                "cold" => self.say(7, &["I've two jumpers on, {me}.", "Keeps you moving, at least."]),
-                _ => self.say(
-                    7,
-                    &[
-                        "{hello}, {me}.",
-                        "Well enough, {me}. You?",
-                        "Can't complain, {me}.",
-                        "Same as ever. You?",
-                        "Better for seeing you.",
-                    ],
-                ),
+        let asked = hail == "ask";
+        let reply = match topic {
+            // A remark about the hour or the weather is answered in kind.
+            "late" if self.cool() => self.say(7, &["So are you.", "I could say the same, {me}."]),
+            "late" if b.fatigue >= TIRED => self.say(7, &["Not for much longer. I'm dropping.", "I'm on my way to bed, {me}."]),
+            "late" => self.say(7, &["Couldn't settle.", "Too much in my head, {me}.", "Not for much longer."]),
+            "wind" | "rain" | "snow" | "fog" | "cold" if self.cool() => {
+                self.say(7, &["So it is.", "I'd noticed, {me}.", "It's weather. It happens."])
             }
+            "wind" => self.say(7, &["It'll blow itself out. It always does.", "I've stopped noticing, {me}.", "I nearly lost the door to it this morning."]),
+            "rain" => self.say(7, &["It'll pass. It always does.", "Good for the cisterns, anyway.", "I've given up on dry socks, {me}."]),
+            "snow" => self.say(7, &["Pretty, until you have to shovel it.", "I don't mind it, {me}."]),
+            "fog" => self.say(7, &["It's me. I nearly walked past you.", "It'll lift by noon. Maybe."]),
+            "cold" => self.say(7, &["I've two jumpers on, {me}.", "Keeps you moving, at least."]),
+            _ if self.cool() && asked => self.say(7, &["Well enough.", "I've had better days, {me}.", "Fine. Busy."]),
+            _ if self.cool() => self.say(
+                7,
+                &["{hello}, {me}. I can't stop.", "{hello}. I'm poor company today, {me}.", "Oh. {hello}, {me}."],
+            ),
+            _ if b.act == Act::Work && !pb.task.is_empty() && self.roll(8, 4) < 3 => {
+                if asked {
+                    self.say(7, &["Busy. I've to {task} before I'm done.", "Run off my feet, {me}. I still have to {task}."])
+                } else {
+                    self.say(
+                        7,
+                        &[
+                            "{hello}, {me}. Can't stop long, I still have to {task}.",
+                            "{hello}. Don't mind me, I have to {task}.",
+                        ],
+                    )
+                }
+            }
+            _ if b.hunger >= HUNGRY => {
+                if asked {
+                    self.say(7, &["Hungry, mostly. I've not eaten yet.", "I'll be better once I've eaten, {me}."])
+                } else {
+                    self.say(
+                        7,
+                        &[
+                            "{hello}, {me}. I'll be better company once I've eaten.",
+                            "{hello}. I'm off to find something to eat.",
+                        ],
+                    )
+                }
+            }
+            _ if b.fatigue >= TIRED => {
+                if asked {
+                    self.say(7, &["Tired, {me}. It's been a long one.", "Ask me again after I've slept.", "Just about awake."])
+                } else {
+                    self.say(7, &["{hello}, {me}. Don't mind the yawning.", "{hello}. I'm half asleep, don't mind me."])
+                }
+            }
+            _ if b.strain >= SORE => {
+                if asked {
+                    self.say(7, &["My shoulders are complaining, but I'm upright.", "Sore, but still standing."])
+                } else {
+                    self.say(7, &["{hello}, {me}. Sore, but still standing.", "{hello}. Mind my back, I've been lifting all day."])
+                }
+            }
+            _ => match hail {
+                "ask" => self.say(
+                    7,
+                    &["Well enough, {me}. You?", "Can't complain, {me}.", "Same as ever. You?", "All the better for seeing you."],
+                ),
+                "glad" => self.say(7, &["And you, {me}.", "Likewise. It's been a while.", "Better for seeing you."]),
+                "there" => self.say(7, &["Here I am.", "Were you looking for me?", "{hello}, {me}."]),
+                _ => self.say(7, &["{hello}, {me}.", "{hello}, {me}. Good to see you.", "{me}. {hello} to you."]),
+            },
         };
         (open, reply)
     }
@@ -643,7 +668,7 @@ impl Cx<'_> {
                 } else {
                     [
                         format!("I want to {}.", lower(&pb.goal)),
-                        format!("To {}. I think about it more than I let on.", lower(&pb.goal)),
+                        format!("I'd like to {}. I think about it more than I let on.", lower(&pb.goal)),
                     ][self.roll(23, 2)]
                     .clone()
                 },
@@ -751,14 +776,15 @@ self.say(
             "task" => self.say(
                 33,
                 &[
-                    "If I have to {mytask} one more day this week, {you}.",
+                    "If I have to {mytask} one more day this week, {you}, I'll walk into the sea.",
                     "Nobody else will {mytask}, so it's me again.",
+                    "I'm sick of having to {mytask}, {you}. There, I've said it.",
                 ],
             ),
             _ => self.say(33, &["It's been one of those days, {you}.", "Nothing's gone right today."]),
         };
         let reply = if self.cool() {
-            self.say(34, &["We all have our days.", "Hm.", "It is what it is, {me}."])
+            self.say(34, &["We all have our days.", "You'll live, {me}.", "So you keep saying."])
         } else if topic == "dislikes" && pb.likes == pa.dislikes {
             self.say(34, &["I like {likes}, myself."])
         } else if topic == "dislikes" && pb.dislikes == pa.dislikes {
@@ -771,7 +797,24 @@ self.say(
                 "wind" | "rain" | "snow" | "fog" | "cold" => {
                     self.say(34, &["It'll turn. It always does.", "You and me both.", "That's the island for you."])
                 }
-                _ => self.say(34, &["That's rough, {me}.", "You and me both.", "It'll ease. Give it a day."]),
+                "task" => self.say(
+                    34,
+                    &[
+                        "You do it too well, {me}. That's your trouble.",
+                        "Leave it a day and see who notices.",
+                        "Say the word and I'll take a turn at it.",
+                        "That's rough, {me}.",
+                    ],
+                ),
+                "dislikes" => self.say(
+                    34,
+                    &[
+                        "You're on the wrong island for that, {me}.",
+                        "There's no getting away from it here.",
+                        "It never bothered me. But I can see it bothers you.",
+                    ],
+                ),
+                _ => self.say(34, &["That's rough, {me}.", "Tomorrow's another one.", "It'll ease. Give it a day."]),
             }
         };
         (open, reply)
@@ -802,7 +845,7 @@ self.say(
             self.say(42, &["You've a good way with people, {you}.", "I meant to say. You did well this week."])
         };
         let reply = if self.cool() {
-            self.say(45, &["Hm. Thanks.", "If you say so, {me}."])
+            self.say(45, &["Thanks, I suppose.", "If you say so, {me}.", "Kind of you to say."])
         } else {
             self.say(
                 45,
@@ -872,7 +915,7 @@ self.say(
             )
         };
         let tail = if self.cool() {
-            self.say(54, &[" Suit yourself.", " Leave it, {me}.", ""])
+            self.say(54, &[" And that's all I'll say.", " Leave it, {me}.", ""])
         } else if self.warm() {
             self.say(54, &[" Ha. We'll never settle that one.", "", ""])
         } else {
@@ -976,7 +1019,7 @@ self.say(
             } else if b.hunger >= HUNGRY {
                 self.say(82, &["{hello}. Can't stop, I'm off to eat."])
             } else {
-                self.say(82, &["{hello}.", "Mm.", "{me}."])
+                self.say(82, &["{hello}. Not now, {me}.", "{hello}. I've no time to stand about.", "{me}. Another day."])
             }
         } else if b.act == Act::Work && !self.p(self.j).task.is_empty() {
             self.say(82, &["Not now. I have to {task}.", "Later, {me}. I'm in the middle of this.", "Can it wait? I've to {task}."])
@@ -1009,6 +1052,16 @@ self.say(
                 .copied()
         };
         let other = |x: Id| if x == self.i { self.j } else { self.i };
+        // A change of subject is marked as one: whoever brings up the extra
+        // thing either adds it to what they just said or takes a new turn.
+        let last = lines.last().map(|l| l.who);
+        let lead = |who: Id| -> String {
+            if Some(who) == last {
+                self.say(95, &["Oh, and", "And listen,", "Oh, and before you go,"])
+            } else {
+                self.say(95, &["Before I forget,", "While I have you,", "Oh,", "Listen,"])
+            }
+        };
         let mut add = |who: Id, text: String| lines.push(Line { who, text });
         if find("social", "quarrel").is_some() {
             add(self.j, self.say(91, &["That's enough, {me}. I'll not be spoken to like that.", "You always do this. I'm done listening."]));
@@ -1043,15 +1096,18 @@ self.say(
         } else if let Some((e, tiding)) = find("social", "told").and_then(|e| {
             let tiding = e.detail.split_once(" how ")?.1;
             let listener = &self.p(other(e.actor)).name;
-            (!tiding.contains(listener.as_str())).then_some((e, tiding))
+            // Nobody offers gossip into a cold silence or the end of an argument.
+            (!tiding.contains(listener.as_str()) && !self.cool() && self.t.intent != "disagree")
+                .then_some((e, tiding))
         }) {
             let news = retold(tiding, &self.p(e.actor).name);
             add(
                 e.actor,
                 [
-                    format!("Did you hear? {}.", upper(&news)),
-                    format!("You'll want to know. {}.", upper(&news)),
-                ][self.roll(91, 2)]
+                    format!("{} did you hear? {}.", lead(e.actor), upper(&news)),
+                    format!("{} you'll want to know. {}.", lead(e.actor), upper(&news)),
+                    format!("Here's news for you. {}.", upper(&news)),
+                ][self.roll(91, 3)]
                 .clone(),
             );
             add(
@@ -1085,27 +1141,41 @@ self.say(
                 .clone(),
             );
             add(e.actor, self.say(92, &["Maybe I will.", "I might, at that."]));
-        } else if let Some(e) = find("weather", "heard").filter(|e| e.peer.is_some()) {
+        } else if let Some(e) = find("weather", "heard").filter(|e| {
+            // The bulletin is passed on in a great many conversations. It is
+            // said aloud when it is a warning, or when the talk was easy
+            // enough to wander onto the weather.
+            e.peer.is_some()
+                && self.t.intent != "disagree"
+                && (self.sim.believed_wind(e.actor, self.now + 180) >= 50
+                    || !self.cool()
+                        && (matches!(self.t.intent, "greet" | "chat") || self.roll(94, 3) == 0))
+        }) {
             let wind = self.sim.believed_wind(e.actor, self.now + 180);
+            let teller = other(e.actor);
+            let lead = lead(teller);
             add(
-                other(e.actor),
+                teller,
                 if wind >= 50 {
                     [
-                        format!("The bulletin has the wind at {wind} km/h later. I'd tie things down."),
-                        format!("Did you catch the bulletin? {wind} km/h on the way. No day for boats."),
-                    ][self.roll(91, 2)]
+                        format!("{lead} the bulletin has the wind at {wind} km/h later. I'd tie things down."),
+                        format!("{lead} did you catch the bulletin? {wind} km/h on the way. No day for boats."),
+                        format!("{lead} it's to blow {wind} km/h later, the bulletin says. Mind yourself out there."),
+                    ][self.roll(91, 3)]
                     .clone()
                 } else if wind >= 30 {
                     [
-                        format!("The bulletin has the wind at {wind} km/h later. A stiff one."),
-                        format!("Bulletin says {wind} km/h by and by. Fresh, but the boats will go."),
-                    ][self.roll(91, 2)]
+                        format!("{lead} the bulletin has the wind at {wind} km/h later. A stiff one."),
+                        format!("{lead} they're giving {wind} km/h for later. Fresh, but the boats will go."),
+                        format!("{lead} the bulletin says {wind} km/h by and by. Hold on to your hat."),
+                    ][self.roll(91, 3)]
                     .clone()
                 } else {
                     [
-                        format!("The bulletin has the wind at {wind} km/h later. Quiet enough."),
-                        format!("Bulletin says {wind} km/h. A soft day, for once."),
-                    ][self.roll(91, 2)]
+                        format!("{lead} the bulletin has the wind at {wind} km/h later. Quiet enough."),
+                        format!("{lead} the bulletin says {wind} km/h. A soft day, for once."),
+                        format!("{lead} only {wind} km/h on the bulletin. You could hang washing in that."),
+                    ][self.roll(91, 3)]
                     .clone()
                 },
             );
@@ -1118,8 +1188,10 @@ self.say(
                         "That'll keep the boats in. Thanks.",
                         "Again? I'll see to the shutters.",
                     ])
+                } else if wind >= 30 {
+                    self.say(92, &["I hadn't heard. Thanks.", "I'll take the heavy coat, then.", "I'd missed it. Thanks.", "We've had worse."])
                 } else {
-                    self.say(92, &["I hadn't heard. Thanks.", "Good to know.", "I'd missed it. Thanks."])
+                    self.say(92, &["I hadn't heard. Thanks.", "About time we had one.", "Good. I've washing to get out."])
                 },
             );
         } else if let Some(e) = find("social", "share").filter(|e| {
@@ -1128,7 +1200,9 @@ self.say(
             // shut, the two had heard different, or the listener is hungry.
             let listener = usize::from(other(e.actor) == self.j);
             let hungry = self.t.was[listener].hunger >= 200;
-            if e.detail.starts_with("Competing") {
+            if self.cool() || self.t.intent == "disagree" {
+                false
+            } else if e.detail.starts_with("Competing") {
                 hungry || self.roll(93, 3) == 0
             } else {
                 hungry || e.detail.contains("closed = true")
@@ -1139,18 +1213,22 @@ self.say(
             let disputed = e.detail.starts_with("Competing");
             add(
                 e.actor,
-                if shut {
-                    self.say(91, &["Don't bother with the counter today. It's shut.", "The counter's closed, if you were thinking of eating."])
-                } else {
-                    self.say(
-                        91,
-                        &[
-                            "The counter's serving, if you've not eaten.",
-                            "They're serving at the counter. I was just there.",
-                            "You look like you could eat. The counter's open.",
-                        ],
-                    )
-                },
+                format!(
+                    "{} {}",
+                    lead(e.actor),
+                    if shut {
+                        self.say(91, &["don't bother with the counter today. It's shut.", "the counter's closed, if you were thinking of eating."])
+                    } else {
+                        self.say(
+                            91,
+                            &[
+                                "the counter's serving, if you've not eaten.",
+                                "they're serving at the counter. I was just there.",
+                                "you look like you could eat. The counter's open.",
+                            ],
+                        )
+                    }
+                ),
             );
             add(
                 other(e.actor),
@@ -1164,7 +1242,8 @@ self.say(
                     self.say(92, &["Good to know.", "I'll go over in a bit, then."])
                 },
             );
-        } else if let Some(e) = find("chore", "broken")
+        } else if matches!(self.t.intent, "greet" | "chat" | "question" | "request help" | "offer help")
+            && let Some(e) = find("chore", "broken")
             && let Some(doing) = e
                 .detail
                 .split_once(" broke off ")
@@ -1175,7 +1254,7 @@ self.say(
                 "{} {}",
                 line.text,
                 [
-                    format!("I was only {doing}."),
+                    format!("I was in the middle of {doing}, but it'll keep."),
                     format!("I was {doing}, but it'll keep."),
                 ][self.roll(91, 2)]
             );
@@ -1234,7 +1313,7 @@ impl Sim {
     fn voice_bowl(&mut self, i: Id, j: Id, t: &Talked, lines: &mut Vec<Line>) {
         let now = self.s.clock.now;
         let friendly = matches!(t.intent, "greet" | "chat" | "question" | "appreciate");
-        if !t.accepted || !friendly || t.nudged.is_some() || lines.len() != 2 {
+        if !t.accepted || !friendly || t.nudged.is_some() || lines.len() > 3 {
             return;
         }
         for (eater, cook) in [(i, j), (j, i)] {
@@ -1440,6 +1519,26 @@ impl Sim {
             },
         ];
         if t.accepted {
+            if lines[1].text.ends_with(" You?") {
+                let mine = t.was[0];
+                let text = if lines[1].text.starts_with("Just now") {
+                    // Asked back whether they have eaten.
+                    if mine.hunger >= 150 {
+                        c.say(96, &["Not yet. I'm on my way.", "No, and I can smell it from here."])
+                    } else {
+                        c.say(96, &["An hour ago.", "I have. I only wondered."])
+                    }
+                } else if mine.hunger >= HUNGRY {
+                    c.say(96, &["Hungry. I'm on my way to eat.", "I'll tell you once I've eaten."])
+                } else if mine.fatigue >= TIRED {
+                    c.say(96, &["Worn out, if I'm honest.", "Ready for my bed, {you}."])
+                } else if mine.strain >= SORE {
+                    c.say(96, &["Sore. I've lifted more than my share today."])
+                } else {
+                    c.say(96, &["Much the same.", "Can't complain.", "Getting by, {you}.", "No worse than yesterday."])
+                };
+                lines.push(Line { who: i, text });
+            }
             c.aside(event, &mut lines);
             // Someone sent across town by a thought from nowhere says so.
             if let Some(nudge) = t.nudged {
@@ -1574,6 +1673,14 @@ mod tests {
                 assert!(!t.contains("ROLE") && !t.contains("FROM"), "{t}");
                 assert!(t.ends_with(['.', '?', '!']), "{t}");
                 assert!(t.chars().next().unwrap().is_uppercase(), "{t}");
+            }
+            // Nobody is answered with a grunt or a bare name, and a question
+            // asked back gets its answer.
+            for (at, line) in e.said.iter().enumerate() {
+                assert!(line.text.contains(' '), "{e:?}");
+                if line.text.ends_with(" You?") {
+                    assert!(e.said.get(at + 1).is_some_and(|next| next.who != line.who), "{e:?}");
+                }
             }
         }
     }

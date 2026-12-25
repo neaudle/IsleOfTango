@@ -1621,25 +1621,6 @@ fn rate_text(n: u32) -> String {
     }
 }
 
-fn view_history_buttons(
-    ui: &mut egui::Ui,
-    v: &mut View,
-    feed: &Feed,
-    watch: &mut crate::observer::Watch,
-) {
-    if icons::button_enabled(ui, v.embodiment.is_some() || !v.navigation.is_empty(), Icon::Back, "Back")
-        .on_hover_text("Previous view or panel (Backspace)")
-        .clicked()
-    {
-        crate::navigation::back(v, feed, watch);
-    }
-    if !v.forward.is_empty() && icons::button(ui, Icon::Forward, "Forward")
-        .on_hover_text("Next view or panel (Shift+Backspace)")
-        .clicked()
-    {
-        crate::navigation::forward(v, feed, watch);
-    }
-}
 
 pub(crate) fn toggle_overview(v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     if v.atlas {
@@ -1666,15 +1647,6 @@ pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
     v.atlas = true;
 }
 
-fn chart_button(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    let label = if v.atlas { "Return" } else { "Map" };
-    if icons::button(ui, if v.atlas { Icon::Back } else { Icon::Map }, label)
-        .on_hover_text("Island overview / Return (M)")
-        .clicked()
-    {
-        toggle_overview(v, feed, watch);
-    }
-}
 
 fn frame_settlement(
     v: &mut View,
@@ -1832,19 +1804,19 @@ pub fn panel(
             .ok()
             .map(|p| pos2(p.x, p.y))
     };
-    let bar = egui::TopBottomPanel::top("clock")
-        .frame(
-            egui::Frame::new()
-                .fill(theme::NIGHT)
-                .inner_margin(egui::Margin { left: 9, right: 9, top: 8, bottom: 11 }),
-        )
+    egui::SidePanel::left("control rail")
+        .exact_width(icons::RAIL + 14.)
+        .resizable(false)
+        .frame(egui::Frame::new().fill(theme::NIGHT).inner_margin(egui::Margin::symmetric(7, 8)))
         .show_separator_line(false)
         .show(ctx, |ui| {
-            toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
-        })
-        .response
-        .rect;
-    theme::seam_under(ctx, bar);
+            // A short window scrolls the rail instead of losing its last buttons.
+            egui::ScrollArea::vertical()
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
+                });
+        });
     if flight.active() && v.embodiment.is_none() {
         free_camera_hint(ctx, &feed, &mut flight);
     }

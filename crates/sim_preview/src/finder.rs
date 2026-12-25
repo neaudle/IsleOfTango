@@ -331,14 +331,6 @@ pub(crate) fn open(v: &mut View) {
     v.finder.focus = true;
 }
 
-pub(crate) fn button(ui: &mut Ui, v: &mut View) {
-    if crate::icons::button(ui, crate::icons::Icon::Find, "Find")
-        .on_hover_text("Find people, places, activities, services and objects (Ctrl/⌘+F)")
-        .clicked()
-    {
-        open(v);
-    }
-}
 
 pub(crate) fn shortcut(ctx: &Context, v: &mut View) {
     if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {

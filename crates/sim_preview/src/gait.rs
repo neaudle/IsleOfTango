@@ -1,4 +1,5 @@
-use bevy::prelude::Vec2;
+use bevy::prelude::{Quat, Transform, Vec2, Vec3};
+use std::f32::consts::{PI, TAU};
 
 /// One visual stride, advanced by ground distance rather than simulation
 /// time. No simulation or travel speed is changed. The stride length scales
@@ -19,7 +20,14 @@ pub(crate) struct Frame {
 
 impl Cursor {
     /// `hip` is in model units; `drawn_scale` is the figure's drawn scale.
-    pub fn observe(&mut self, at: Vec2, walking: bool, hip: f32, drawn_scale: f32) -> Frame {
+    pub fn observe(
+        &mut self,
+        at: Vec2,
+        walking: bool,
+        hip: f32,
+        drawn_scale: f32,
+        running: bool,
+    ) -> Frame {
         if !walking {
             self.previous = None;
             self.phase = 0.25;
@@ -29,7 +37,8 @@ impl Cursor {
                 running: false,
             };
         }
-        let cycle = (4.0 * travel(hip) * drawn_scale).max(0.35);
+        let frame = Frame { hip, running, phase: self.phase };
+        let cycle = (frame.stride() * drawn_scale).max(0.01);
         match self.previous.replace(at) {
             Some(last) if at.distance_squared(last) < 10_000.0 => {
                 // At map-fast rates a full cycle can pass between rendered
@@ -39,47 +48,41 @@ impl Cursor {
             // New traveling pose, timeline jump, or a reposition.
             _ => self.phase = 0.25,
         }
-        Frame {
-            phase: self.phase,
-            hip,
-            running: false,
-        }
+        Frame { phase: self.phase, ..frame }
     }
 }
 
-fn travel(hip: f32) -> f32 {
-    hip * 0.32
-}
-
 impl Frame {
-    /// Feet alternate. During contact the foot moves backwards relative
-    /// to the body exactly as far as the body advances on flat ground.
-    /// The forward return is eased and lifted. Angles drive the existing
-    /// rigid whole-leg part; this is not full terrain-aware inverse kinematics.
-    pub fn foot(self, side: f32) -> (f32, f32) {
+    // A runner spends less of the cycle on each foot and covers more ground
+    // during that contact. Use the same two measurements for both the clock
+    // and the leg, including at overview scale.
+    fn stance(self) -> f32 {
+        if self.running { 0.35 } else { 0.5 }
+    }
+
+    fn stride(self) -> f32 {
+        let reach = if self.running { 0.45 } else { 0.32 };
+        2. * reach * self.hip / self.stance()
+    }
+
+    fn foot(self, side: f32) -> (f32, f32) {
         let p = (self.phase + if side < 0. { 0.5 } else { 0. }).fract();
-        let stance = if self.running { 0.35 } else { 0.5 };
+        let stance = self.stance();
         let (offset, swing) = if p < stance {
-            (1. - 2. * p / stance, 0.)
+            (stance * 0.5 - p, 0.)
         } else {
+            // Hermite return with the same backward velocity at toe-off
+            // and landing as in stance. The boot can trail, then lead,
+            // without snapping to a halt at either end.
             let u = (p - stance) / (1. - stance);
-            (
-                2. * u * u * (3. - 2. * u) - 1.,
-                (std::f32::consts::PI * u).sin(),
-            )
+            (stance * 0.5 - p + u * u * (3. - 2. * u), (PI * u).sin())
         };
-        let hip = self.hip.max(0.2);
-        let reach = if self.running {
-            0.52
-        } else {
-            travel(hip) / hip
-        };
-        let angle = -(offset * reach).asin();
-        // Keep the nominal sole on the ground and give a rigid toe some
-        // clearance at the extremes of its arc.
-        let y = hip * (angle.cos() - 1.) + angle.sin().abs() * hip * 0.12;
-        let lift = if self.running { 0.4 } else { 0.16 };
-        (angle, y + swing * hip * lift)
+        let reach = offset * self.stride() / self.hip;
+        let angle = -reach.asin();
+        let clearance = if self.running { 0.19 } else { 0.10 };
+        // Allow for the toe of a rigid boot as it rolls onto the ground.
+        let height = angle.cos() - 1. + reach.abs() * 0.12 + swing * clearance;
+        (angle, self.hip * height)
     }
 
     pub fn arm(self, side: f32) -> f32 {
@@ -90,9 +93,82 @@ impl Frame {
         }
     }
 
-    pub fn flight(self) -> f32 {
-        let step = (2. * self.phase).fract();
-        let airborne = ((step - 0.7) / 0.3).max(0.);
-        (std::f32::consts::PI * airborne).sin() * self.hip * 0.16
+    pub fn pitch(self) -> f32 {
+        if self.running { 0.20 } else { 0. }
+    }
+
+    fn rise(self) -> f32 {
+        // Walking peaks over the supporting foot. Running compresses
+        // there and peaks between toe-off and the next landing.
+        let wave = (TAU * (2. * self.phase - self.stance())).cos();
+        if self.running {
+            self.hip * (-0.025 - 0.045 * wave)
+        } else {
+            self.hip * 0.012 * (wave - 1.)
+        }
+    }
+
+    pub fn body_offset(self, rotation: Quat) -> Vec3 {
+        // Lean from the hip so a forward pitch doesn't drag both feet.
+        let pivot = Vec3::Y * self.hip;
+        pivot - rotation * pivot + Vec3::Y * self.rise()
+    }
+
+    pub fn place_leg(self, tr: &mut Transform, side: f32, crawler: bool) {
+        let (angle, lift) = self.foot(side);
+        let (pitch, rise) = if crawler { (0., 0.) } else { (self.pitch(), self.rise()) };
+        // The cast mount aligns every hip with the block figure's pivot.
+        // Express vertical clearance in the leaning body's local axes.
+        let correction = Quat::from_rotation_x(-pitch) * Vec3::Y * (lift - rise);
+        tr.rotation = Quat::from_rotation_x(angle - pitch);
+        let center = correction - tr.rotation * Vec3::Y * 0.35;
+        tr.translation.y = 0.7 + center.y;
+        tr.translation.z = center.z;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn planted_feet_hold_their_ground_at_different_sizes() {
+        for running in [false, true] {
+            for (hip, scale) in [(0.6, 0.52), (0.91, 1.), (1.16, 2.5)] {
+                let mut cursor = Cursor::default();
+                let mut planted = [None::<f32>; 2];
+                let mut contacts = [0; 2];
+                let mut airborne = false;
+                for i in 0..=500 {
+                    let z = i as f32 * hip * scale * 0.01;
+                    let frame = cursor.observe(Vec2::Y * z, true, hip, scale, running);
+                    let body = Quat::from_rotation_x(frame.pitch());
+                    let root = Vec3::Z * z + frame.body_offset(body) * scale;
+                    for (j, side) in [1., -1.].into_iter().enumerate() {
+                        let mut leg = Transform::IDENTITY;
+                        frame.place_leg(&mut leg, side, false);
+                        // Follow the cast mesh from its mount to the sole.
+                        let mount = Vec3::Y * (hip - 0.7);
+                        let foot = mount + leg.transform_point(Vec3::Y * (0.35 - hip));
+                        let sole = root + body * foot * scale;
+                        let tilt = (body * leg.rotation * Vec3::Y).z.abs();
+                        let gap = sole.y - tilt * hip * 0.12 * scale;
+                        assert!(gap >= -1e-5);
+                        let phase = (frame.phase + j as f32 * 0.5).fract();
+                        if phase < frame.stance() {
+                            contacts[j] += 1;
+                            assert!(gap.abs() < 1e-5);
+                            let anchor = planted[j].get_or_insert(sole.z);
+                            assert!((sole.z - *anchor).abs() < 1e-4);
+                        } else {
+                            planted[j] = None;
+                        }
+                    }
+                    airborne |= planted == [None, None];
+                }
+                assert_eq!(airborne, running);
+                assert!(contacts.into_iter().all(|n| n > 100));
+            }
+        }
     }
 }
