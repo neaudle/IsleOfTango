@@ -14,7 +14,7 @@ The North Star defines the destination. [Current playtest feedback (private; aut
 
 [Creative, visual, character and world references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star. They are not another source of direction, and private reference material must remain private.
 
-These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play.
+These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play. Draw on the latest relevant research wherever it can meaningfully improve Tango.
 
 ## A world worth watching
 
