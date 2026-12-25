@@ -57,7 +57,7 @@ const PARTS: [Part; 6] =
 /// A shaped brow, and the height of the iris it lies over, which is the
 /// measure of how far it moves.
 #[derive(Component)]
-pub(crate) struct Brow(f32);
+pub(crate) struct Brow(f32, f32);
 
 /// A lid still waiting for the iris mesh it is shaped from.
 #[derive(Component)]
@@ -79,9 +79,14 @@ pub(crate) fn spawn(
     iris: &Handle<Mesh>,
     skin: &Handle<StandardMaterial>,
     ink: &Handle<StandardMaterial>,
+    brow: &Handle<StandardMaterial>,
 ) {
     for part in PARTS {
-        let material = if matches!(part, Part::Lid | Part::Heavy) { skin } else { ink };
+        let material = match part {
+            Part::Lid | Part::Heavy => skin,
+            Part::Brow => brow,
+            _ => ink,
+        };
         eye.spawn((
             Lid(id, part),
             Unshaped {
@@ -111,8 +116,33 @@ const LASH_CURVE: f32 = 0.3;
 const SMILE_DROP: f32 = 0.5;
 const SMILE_ARCH: f32 = 0.85;
 
-/// The brow: as wide as the lid, thin, and as proud of the eye as the lid.
-const BROW: [f32; 3] = [1.75, 0.16, 1.7];
+/// The brow: a little narrower than the lid, thick enough to cover the brow
+/// modelled on the face, and as proud of the eye as the lid.
+const BROW: [f32; 3] = [1.5, 0.3, 1.7];
+
+/// The colour of the brow modelled on a beast's face, which the moving brow
+/// lies on and so must match. Humans wear theirs in their hair colour; a
+/// design without a modelled brow gets an ink one.
+pub(crate) fn brow_tint(key: &str) -> Option<u32> {
+    Some(match key {
+        "wolf" => 0x8f989d,
+        "fox" => 0x8a3c1e,
+        "lynx" => 0x6e5335,
+        "wolf-b" => 0x5a3d2b,
+        "fox-b" => 0x1d1a1c,
+        "lynx-b" => 0x55545c,
+        "lynx-c" => 0xb9a48a,
+        _ => return None,
+    })
+}
+
+/// Where a design's brow rests against `BROW_RISE`, in iris heights: on the
+/// brow modelled on its face, so the two read as one.
+fn brow_seat(key: &str) -> f32 {
+    if super::is_human(key) { HUMAN_SEAT } else { BEAST_SEAT }
+}
+const HUMAN_SEAT: f32 = -0.35;
+const BEAST_SEAT: f32 = -0.35;
 /// How far over the middle of the eye its ends lie and how far its crown
 /// rises over them, in iris heights.
 const BROW_RISE: f32 = 2.05;
@@ -249,7 +279,7 @@ pub(crate) fn shape(
             }
         };
         if wait.part == Part::Brow {
-            commands.entity(entity).insert(Brow(tall));
+            commands.entity(entity).insert(Brow(tall, brow_seat(wait.key)));
         }
         let mesh = set[PARTS.iter().position(|p| *p == wait.part).unwrap_or(0)].clone();
         commands
@@ -376,10 +406,10 @@ pub(crate) fn blink(
         let opening = turns.opening(id, cue, now);
         let closed = shut(pose.act, pose.drowsy, now, id, cue) || opening;
         let smile = pose.pleased && pose.act != Act::Sleep && smiling(now, id);
-        if let Some(Brow(tall)) = lift {
+        if let Some(&Brow(tall, seat)) = lift {
             // The brow stays up a while after the blink that opens a line.
             let up = turns.since(id, now) < BROW_HOLD;
-            let want = brow(pose.act, pose.drowsy, smile, cue, opening || up) * tall;
+            let want = (seat + brow(pose.act, pose.drowsy, smile, cue, opening || up)) * tall;
             let y = transform.translation.y;
             if (want - y).abs() > 1e-6 {
                 transform.translation.y = y + (want - y) * ease;
@@ -562,9 +592,18 @@ mod tests {
         assert!((tall - 0.035).abs() < 1e-4);
         let most = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
         let least = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MAX, f32::min);
-        // Clear of the closed lid even when lowered, thin, and one per eye.
-        assert!(least(&line, 1) - 0.3 * tall > most(&lid, 1));
-        assert!(most(&line, 1) - least(&line, 1) < 0.6 * tall);
+        // Over the closed lid even when seated on the modelled brow and
+        // lowered, a band and not a patch, and one per eye.
+        assert!(most(&line, 1) + (HUMAN_SEAT.min(BEAST_SEAT) - 0.3) * tall > most(&lid, 1));
+        assert!(most(&line, 1) - least(&line, 1) < tall);
+        // A beast's brow is painted like the one modelled on its head.
+        for design in DESIGNS {
+            if let Some(tint) = brow_tint(design.key) {
+                let head = design.parts.iter().find(|p| p.role == Role::Head).unwrap();
+                assert!(head.paint.contains(&Paint::Hex(tint)), "{}", design.key);
+                assert!(iris(design.key).is_some() && !crate::cast::is_human(design.key));
+            }
+        }
         assert!(line.iter().zip(&at).all(|(a, b)| a[0] * b[0] > 0.));
         // Its middle is higher than its ends.
         let mid = line.iter().filter(|p| (p[0] - 0.08).abs() < 0.01).map(|p| p[1]).sum::<f32>()

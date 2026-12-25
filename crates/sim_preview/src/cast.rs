@@ -335,6 +335,11 @@ pub(crate) fn spawn(
     let mut right_arm = Entity::PLACEHOLDER;
     let mut left_arm = None;
     let file = path(design.key);
+    let brow = match eyes::brow_tint(design.key) {
+        Some(tint) => mat(tint),
+        None if is_human(design.key) => dress.pale.clone(),
+        None => dress.ink.clone(),
+    };
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
         Paint::Slot(Slot::Cloth) => dress.cloth.clone(),
@@ -414,7 +419,7 @@ pub(crate) fn spawn(
                                 && eyes::iris(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
                             {
                                 entity.with_children(|eye| {
-                                    eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink);
+                                    eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink, &brow);
                                 });
                             }
                             if piece.role == Role::Head
