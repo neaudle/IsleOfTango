@@ -2,12 +2,14 @@
 //! into the cheeks in profile. Sample rays from inside the muzzle for
 //! each aperture, sharing the finished meshes across residents.
 use super::{Paint, Piece, Slot, mouth::Mouth};
+use crate::bridge::Feed;
 use bevy::{
     asset::RenderAssetUsages,
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
+use sim_core::Act;
 use std::collections::{HashMap, hash_map::Entry};
 
 #[derive(Component)]
@@ -53,7 +55,26 @@ const STEPS: usize = 6;
 const ACROSS: usize = 32;
 const DOWN: usize = 6;
 
-fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32) -> Option<Mesh> {
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Expression {
+    Worried,
+    Rest,
+    Happy,
+}
+
+fn expression(act: Act, spirits: f32) -> Expression {
+    if act == Act::Sleep {
+        Expression::Rest
+    } else if spirits <= -0.25 {
+        Expression::Worried
+    } else if spirits >= 0.5 {
+        Expression::Happy
+    } else {
+        Expression::Rest
+    }
+}
+
+fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expression) -> Option<Mesh> {
     let mut points = Vec::with_capacity((ACROSS + 1) * (DOWN + 1));
     let mut order = Vec::with_capacity(ACROSS * DOWN * 6);
     for i in 0..=ACROSS {
@@ -61,7 +82,21 @@ fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32) -> Option<Mesh>
         // Two soft lobes under the cat's nose, longer smile lines on dogs.
         let yaw = t * if cat { 1.04 } else { 1.82 };
         let arch = if cat { 0.19 * (std::f32::consts::PI * t).sin().abs() } else { 0.08 };
-        let top = 0.23 + arch - 0.21 * t * t;
+        // Pitch increases down the face. Keep the centre under the
+        // nose fixed so the syllable reads through the expression.
+        let lift = match look {
+            Expression::Worried => -0.24,
+            Expression::Rest => 0.055,
+            Expression::Happy => 0.33,
+        };
+        // On long snouts much of the line wraps around the sides.
+        // Start the downturn early so it also reads from the front.
+        let curve = if !cat && look == Expression::Worried {
+            (1.4 * t).sin().powi(2)
+        } else {
+            t * t
+        };
+        let top = 0.23 + arch - lift * curve;
         let gap = 0.12 * (1. - 0.65 * t * t) + open * 0.68 * (1. - t * t).powi(2);
         for j in 0..=DOWN {
             let pitch = top + gap * j as f32 / DOWN as f32;
@@ -86,11 +121,11 @@ fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32) -> Option<Mesh>
     Some(mesh)
 }
 
-fn fit(muzzle: &Muzzle, meshes: &mut Assets<Mesh>) -> Vec<Handle<Mesh>> {
+fn fit(muzzle: &Muzzle, meshes: &mut Assets<Mesh>, look: Expression, step: usize) -> Option<Handle<Mesh>> {
     let mut faces = Vec::new();
     for part in &muzzle.fur {
         let Ok(triangles) = meshes.get(part).unwrap().triangles() else {
-            return Vec::new();
+            return None;
         };
         faces.extend(triangles.map(|f| f.vertices));
     }
@@ -100,41 +135,54 @@ fn fit(muzzle: &Muzzle, meshes: &mut Assets<Mesh>) -> Vec<Handle<Mesh>> {
     let origin = Vec3::new(0., 0.106, tip - 0.053);
     faces.retain(|f| f.iter().any(|p| p.z > origin.z - 0.05 && p.y < 0.16));
     let cat = muzzle.key.starts_with("lynx");
-    (0..=STEPS)
-        .map(|s| lips(&faces, origin, cat, s as f32 / STEPS as f32).map(|m| meshes.add(m)))
-        .collect::<Option<Vec<_>>>()
-        .unwrap_or_default()
+    lips(&faces, origin, cat, step as f32 / STEPS as f32, look).map(|m| meshes.add(m))
 }
+
+// Fit only shapes actually worn, including for residents who never speak.
+type Shapes = HashMap<(&'static str, Expression, usize), Option<Handle<Mesh>>>;
 
 pub(crate) fn animate(
     mut commands: Commands,
+    feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut cache: Local<HashMap<&'static str, Vec<Handle<Mesh>>>>,
-    speech: Query<(&Visibility, &Transform), With<Mouth>>,
+    mut cache: Local<Shapes>,
+    speech: Query<(&Mouth, &Visibility, &Transform)>,
     mouths: Query<(Entity, &Muzzle, Option<&Mesh3d>)>,
 ) {
     for (entity, muzzle, current) in &mouths {
-        if let Entry::Vacant(entry) = cache.entry(muzzle.key) {
-            if !muzzle.fur.iter().all(|part| meshes.contains(part)) {
-                continue;
-            }
-            entry.insert(fit(muzzle, &mut meshes));
-        }
-        let Ok((vis, pose)) = speech.get(muzzle.speech) else {
+        let Ok((&Mouth(id), vis, pose)) = speech.get(muzzle.speech) else {
             continue;
         };
+        let Some(actor) = feed.view.poses.get(id) else { continue };
+        let look = expression(actor.act, actor.spirits);
         let step = if *vis == Visibility::Hidden {
             0
         } else {
             (pose.scale.y * STEPS as f32).round() as usize
         };
-        let Some(shape) = cache[muzzle.key].get(step.min(STEPS)) else {
+        let key = (muzzle.key, look, step.min(STEPS));
+        if let Entry::Vacant(entry) = cache.entry(key) {
+            if !muzzle.fur.iter().all(|part| meshes.contains(part)) {
+                continue;
+            }
+            entry.insert(fit(muzzle, &mut meshes, look, key.2));
+        }
+        let Some(shape) = &cache[&key] else {
             continue;
         };
         if current.is_none_or(|m| m.0 != *shape) {
             commands.entity(entity).insert(Mesh3d(shape.clone()));
         }
     }
+}
+
+#[test]
+fn sleeping_relaxes_even_a_worried_face() {
+    assert_eq!(expression(Act::Talk, -0.5), Expression::Worried);
+    assert_eq!(expression(Act::Talk, 0.), Expression::Rest);
+    assert_eq!(expression(Act::Talk, 0.5), Expression::Happy);
+    assert_eq!(expression(Act::Sleep, -1.), Expression::Rest);
+    assert_eq!(expression(Act::Sleep, 1.), Expression::Rest);
 }
 
 #[test]
@@ -161,16 +209,20 @@ fn speech_fits_the_shipped_snouts() {
                 .with_inserted_indices(Indices::U32(indices)))
         });
         let muzzle = Muzzle { key, fur, speech: Entity::PLACEHOLDER };
-        let shapes = fit(&muzzle, &mut meshes);
-        assert_eq!(shapes.len(), STEPS + 1, "{key}");
-        let mut last = 0.;
-        for (step, shape) in shapes.iter().enumerate() {
-            let mesh = meshes.get(shape).unwrap();
-            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
-            let middle = ACROSS / 2 * (DOWN + 1);
-            let height = points[middle][1] - points[middle + DOWN][1];
-            assert!(height > last, "{key} {step}");
-            last = height;
+        let middle = ACROSS / 2 * (DOWN + 1);
+        let mut previous = [f32::NEG_INFINITY; STEPS + 1];
+        for look in [Expression::Worried, Expression::Rest, Expression::Happy] {
+            let mut last = 0.;
+            for (step, corner) in previous.iter_mut().enumerate() {
+                let shape = fit(&muzzle, &mut meshes, look, step).unwrap();
+                let mesh = meshes.get(&shape).unwrap();
+                let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+                let height = points[middle][1] - points[middle + DOWN][1];
+                assert!(height > last, "{key} {look:?} {step}");
+                last = height;
+                assert!(points[0][1] > *corner, "{key} {look:?} {step}");
+                *corner = points[0][1];
+            }
         }
     }
 }
