@@ -1,6 +1,6 @@
 key = "whetstone-bay"
 workplace = "bay-forge"
-inputs = [{ resource = "reclaimed-steel", kg = 1 }]
+inputs = [{ resource = "basalt", kg = 1 }]
 output = "whetstone"
 container = "bay-pantry"
 stock_limit = 1

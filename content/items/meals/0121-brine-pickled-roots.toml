@@ -1,6 +1,6 @@
 key = "brine-pickled-roots"
-name = "brine-pickled roots"
+name = "brine-pickled mussels"
 category = "meal"
 stack = 3
 hunger = 140
-ingredients = ["sea-beet"]
+ingredients = ["shellfish"]

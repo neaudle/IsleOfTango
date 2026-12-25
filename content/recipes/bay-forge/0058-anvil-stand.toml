@@ -1,5 +1,5 @@
 key = "anvil-stand"
 workplace = "bay-forge"
-inputs = [{ resource = "reclaimed-steel", kg = 9 }, { resource = "driftwood", kg = 6 }]
+inputs = [{ resource = "driftwood", kg = 8 }, { resource = "reclaimed-steel", kg = 2 }]
 output = "anvil-stand"
 container = "bay-forge-cabinet"

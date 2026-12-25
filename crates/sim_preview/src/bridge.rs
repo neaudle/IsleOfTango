@@ -3016,8 +3016,22 @@ mod playback_tests {
     #[test]
     fn football_search_stops_at_kickoff() {
         use sim_core::pursuits::Pursuit;
-        let feed = Feed::at(5, 1102);
-        assert_eq!(feed.view.field_game.unwrap().players.iter().flatten().count(), 1);
+        // Find an evening with one player waiting on the pitch, rather than
+        // a fixed minute that any change to island life would move.
+        let lone = |g: Option<sim_core::field_game::FieldGame>| {
+            g.is_some_and(|g| g.players.iter().flatten().count() == 1)
+        };
+        let mut reference = Sim::new(5, VILLAGE);
+        let first = (600..3 * 1440)
+            .find(|&m| {
+                reference.advance(m);
+                lone(reference.field_game())
+            })
+            .expect("someone waits for a game within three days");
+        let feed = (first..first + 20)
+            .map(|m| Feed::at(5, m))
+            .find(|f| lone(f.view.field_game))
+            .expect("a lone player on the pitch");
         feed.input.send(Cmd::Seek(Pursuit::FieldGame)).unwrap();
         let found = wait_for(&feed, |f| f.found.is_some());
         let game = found.field_game.unwrap();

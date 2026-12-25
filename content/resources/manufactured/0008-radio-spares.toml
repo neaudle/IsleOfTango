@@ -1,5 +1,5 @@
 key = "radio-spares"
-name = "reconditioned radio spares"
+name = "radio spares"
 origin = "manufactured"
 site = "bay-radio-bench"
 work = "bay-radio"

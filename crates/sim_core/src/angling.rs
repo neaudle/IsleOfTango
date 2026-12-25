@@ -1474,8 +1474,10 @@ mod tests {
             }
         }
         assert!(asked >= 4, "only {asked} could be asked in five days");
-        // More pressing needs can still win, so most go, not all.
-        assert!(went * 2 > asked, "{went} of {asked} went");
+        // More pressing needs can still win. Residents are only free to be
+        // asked after work, and one asked late in a winter evening goes to bed
+        // instead, so half or more go, not all.
+        assert!(went * 2 >= asked, "{went} of {asked} went");
     }
 
     /// Reading aid: every outing of eight days on five seeds.

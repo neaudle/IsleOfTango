@@ -1,6 +1,6 @@
 key = "hand-sledge"
 workplace = "reach-workshop"
-inputs = [{ resource = "basalt", kg = 10 }, { resource = "salvaged-cable", kg = 4 }]
+inputs = [{ resource = "reclaimed-steel", kg = 4 }, { resource = "driftwood", kg = 2 }]
 output = "hand-sledge"
 container = "reach-tool-cabinet"
 specialty = "toolsmithing"

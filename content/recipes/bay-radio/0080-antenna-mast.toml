@@ -1,5 +1,5 @@
 key = "antenna-mast"
 workplace = "bay-radio"
-inputs = [{ resource = "reclaimed-steel", kg = 7 }, { resource = "radio-spares", kg = 3 }, { resource = "tarred-rope", kg = 2 }]
+inputs = [{ resource = "reclaimed-steel", kg = 4 }, { resource = "salvaged-cable", kg = 2 }, { resource = "tarred-rope", kg = 2 }]
 output = "antenna-mast"
 container = "bay-radio-cabinet"

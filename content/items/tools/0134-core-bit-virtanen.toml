@@ -1,5 +1,5 @@
 key = "core-bit-virtanen"
-name = "diamond core-bit"
+name = "hardened core-bit"
 category = "tool"
 stack = 1
 hunger = 0

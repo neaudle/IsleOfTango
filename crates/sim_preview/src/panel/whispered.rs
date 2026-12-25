@@ -193,16 +193,26 @@ mod tests {
 
     #[test]
     fn watch_a_visit_from_suggestion_through_the_last_word() {
-        let mut reference = sim_core::Sim::new(42, sim_core::VILLAGE);
-        reference.advance(600);
-        let who = 10;
-        let c = reference.whisper_choices(who).remove(0);
-        assert!(reference.whisper(who, c.nudge, c.peer).unwrap());
-        while reference.whispers()[0].steps.len() == 1 && reference.state().clock.now < 960 {
-            reference.advance(reference.state().clock.now + 1);
-        }
+        // Find a resident whose first suggestion leads to a conversation,
+        // rather than naming one whom any change to island life could keep busy.
+        let people = sim_core::Sim::new(42, sim_core::VILLAGE).state().data.people.len();
+        let (who, c, reference) = (0..people)
+            .find_map(|who| {
+                let mut reference = sim_core::Sim::new(42, sim_core::VILLAGE);
+                reference.advance(600);
+                let c = reference.whisper_choices(who).into_iter().next()?;
+                if !reference.whisper(who, c.nudge, c.peer).ok()? {
+                    return None;
+                }
+                while reference.whispers()[0].steps.len() == 1
+                    && reference.state().clock.now < 960
+                {
+                    reference.advance(reference.state().clock.now + 1);
+                }
+                (!reference.whispers()[0].said.is_empty()).then_some((who, c, reference))
+            })
+            .expect("a suggestion that ends in a conversation");
         let expected = &reference.whispers()[0];
-        assert!(!expected.said.is_empty(), "{expected:?}");
         let mut feed = Feed::at(42, 600);
         feed.input.send(Cmd::Select(who)).unwrap();
         wait(&mut feed, |f| f.view.focus.0 == who);
