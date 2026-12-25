@@ -83,6 +83,10 @@ The measurements are now available to Guidelamp through the reference documents.
 
 **Experiment in progress:** we'll compare the next meaningful character changes from matching angles, measure the same landmarks, and ask nudl if the art actually looks better. This is a before-and-after observation, not a controlled experiment. The numbers are a way to diagnose the problem, not the definition of good art.
 
+<sub>[nudl]</sub>
+
+If this experiment works, I'd like to do something similar with animation: dissect traditional and 3D animation we like and see what we can bring into Tango. Words are imprecise, but we might be able to give AI better feedback by simplifying and measuring what we like.
+
 ---
 
 [← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
