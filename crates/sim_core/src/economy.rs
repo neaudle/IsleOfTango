@@ -139,7 +139,6 @@ impl Sim {
         if p.machine.is_some() {
             return;
         }
-        // A shift hosted at a second trade pays at that trade's rate.
         let mut rate = self.s.data.wage_rate(room);
         let clock = self.s.clock.now % 1440;
         if NIGHT.iter().any(|r| r.contains(&clock)) {

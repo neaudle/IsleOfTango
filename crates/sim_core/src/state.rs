@@ -1346,10 +1346,6 @@ pub struct State {
     /// Floors and dishes in each home, by room.
     #[serde(default)]
     pub upkeep: BTreeMap<Id, Upkeep>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) construction: Option<crate::construction::Project>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) yard_shelter_demand: Option<(Id, Minute)>,
     /// The order book: one line per part a station has asked a depot for, kept
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
@@ -1411,15 +1407,8 @@ pub struct State {
     /// Each Lantern Bay surge told whole, kept after its events leave the log.
     #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
     pub(super) surge_incidents: VecDeque<surge::SurgeIncident>,
-    #[serde(
-        default,
-        skip_serializing_if = "second_trade::SeasonalTrades::is_empty"
-    )]
-    pub(super) seasonal: second_trade::SeasonalTrades,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub boat_assists: BTreeMap<Id, BoatAssist>,
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) kittiwake_posted_issue: Option<Minute>,
@@ -1443,20 +1432,6 @@ fn is_zero_u16(x: &u16) -> bool {
 }
 fn is_zero(x: &i32) -> bool {
     *x == 0
-}
-
-/// An open offshore incident, kept even after its first report leaves the event ring.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct BoatAssist {
-    pub boat: u32,
-    pub water: Id,
-    pub fault: usize,
-    pub stopped: Minute,
-    pub incident: u64,
-    pub latest: Event,
-    pub responder: Option<(Id, u32)>,
-    pub noticed: bool,
-    pub repaired: bool,
 }
 
 #[cfg(test)]

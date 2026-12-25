@@ -259,9 +259,6 @@ fn route(points: &[(f32, f32)], loops: f32) -> ((f32, f32), (f32, f32), bool) {
 pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
-    if let Some(site) = feed.view.construction.filter(|site| site.worker == Some(i)) {
-        return crate::construction::station(d, site);
-    }
     let recipe_at_stove = |pose: &Pose| {
         pose.chore
             .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
@@ -964,13 +961,6 @@ pub fn swing(
             }
         } else if !w && a.act == Act::Wait && feed.view.bay_gangway_worker == Some(*i) {
             -0.95 + 0.18 * (now * 3. + *side as f32).sin()
-        } else if !w
-            && feed
-                .view
-                .construction
-                .is_some_and(|site| site.worker == Some(*i))
-        {
-            -0.8 + 0.22 * (now * 2.5 + *side).sin()
         } else if !w && chore == Some("sweep") && *side > 0. {
             -0.3 + 0.15 * (now * 4.).sin()
         } else if !w && chore == Some("wash") {

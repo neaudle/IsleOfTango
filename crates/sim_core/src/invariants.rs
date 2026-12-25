@@ -669,8 +669,7 @@ impl Sim {
                 Work => a.need(
                     agent.room == p.job
                         || d.field_workplace(agent.room, p.job)
-                        || self.sea_work_mooring(p.job) == Some(agent.room)
-                        || self.second_shift_host(i) == Some(agent.room),
+                        || self.sea_work_mooring(p.job) == Some(agent.room),
                     Occupancy,
                     &who,
                     || {

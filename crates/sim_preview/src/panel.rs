@@ -102,37 +102,6 @@ fn supply_caption(
     Some((load, leg))
 }
 
-/// The caption over a forager on their off-season trade: where the winter
-/// shift is, what it mends, and why they are not at their own work.
-fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize, subject: bool) -> Option<(String, String)> {
-    let frame = f
-        .second_trades
-        .iter()
-        .find(|frame| frame.trade.worker == i && frame.trade.ended.is_none())?;
-    let t = &frame.trade;
-    let a = &f.poses[i];
-    let (host, home) = (&d.rooms[t.host].name, &d.rooms[t.home].name);
-    let load = match &frame.gear {
-        Some((tool, left, uses)) => {
-            format!("Winter trade at the {host}\nThe {tool} is worn to {left} of {uses} uses")
-        }
-        None => format!(
-            "Winter trade at the {host}\nTools mended this winter: {}",
-            t.mended.len()
-        ),
-    };
-    let leg = if a.act == Act::Work && a.room == t.host {
-        format!("Mending gear at the {host}")
-    } else if a.act == Act::Travel && a.dest == t.host {
-        format!("Walking to the {host} · the {home} is bare")
-    } else if subject {
-        format!("Off season · the {home} is bare until spring")
-    } else {
-        return None;
-    };
-    Some((load, leg))
-}
-
 
 /// The caption over the one whose birthday it is, once they are at the
 /// table: who sat down with them, and who was asked but could not come.
@@ -258,12 +227,6 @@ fn resident_detail(feed: &Feed, v: &View, i: usize, subject: bool) -> Option<(St
     if v.span < 80. && let Some(lesson) = a.chisel_lesson.filter(|lesson| !lesson.mentor) {
         return Some((lesson.caption(d), d.rooms[a.room].name.clone()));
     }
-    let browsing = !v.follow && !v.inspect;
-    if (subject || (browsing && (120. ..220.).contains(&v.span)))
-        && let Some(caption) = trade_caption(d, f, i, subject)
-    {
-        return Some(caption);
-    }
     if v.span < 120. {
         if let Some(child) = a.family_care {
             return Some((format!("Caring for {}", d.people[child].name), d.rooms[a.room].name.clone()));
@@ -272,6 +235,7 @@ fn resident_detail(feed: &Feed, v: &View, i: usize, subject: bool) -> Option<(St
             return Some(caption);
         }
     }
+    let browsing = !v.follow && !v.inspect;
     if subject || (browsing && v.span > 120.) {
         return lost_caption(d, f, i);
     }
@@ -1146,12 +1110,7 @@ pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
     v.inspect = true;
     v.follow = false;
     if let Some(span) = span {
-        if let Some(site) = feed.view.construction.filter(|site| site.room == room) {
-            crate::construction::frame(v, feed, site);
-            v.zoom = span;
-        } else {
-            focus(v, room_cutaway::room_aim(&feed.data, room), span);
-        }
+        focus(v, room_cutaway::room_aim(&feed.data, room), span);
     }
 }
 
@@ -2461,22 +2420,6 @@ pub fn panel(
         };
         let subject = selected && (v.follow || v.inspect);
         let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
-        let assist = a.voyage.and_then(|voyage| {
-            f.boat_assists.iter().find_map(|call| {
-                let status = if matches!(call.latest.payload, sim_core::Payload::BoatAssist { occupant, .. } if occupant == i) {
-                    (!call.repaired).then_some("Stopped offshore")
-                } else if call.responder == Some((i, voyage.boat)) {
-                    (!call.repaired && !voyage.underway()).then_some("Mending the stopped boat")
-                } else {
-                    return None;
-                };
-                let caption = f.voyage_caption(d, &voyage);
-                Some(match status {
-                    Some(status) => format!("{caption} · {status}"),
-                    None => caption,
-                })
-            })
-        });
         let swim_caption = a.angling.filter(|g| !g.held).map(|g| g.phase.caption());
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let water_caption = f.wash_house.and_then(|wash| {
@@ -2490,15 +2433,13 @@ pub fn panel(
             }
         });
         let lamp_caption = tending_lamp.then_some("Tending the lamp");
-        let activity_badge = if let Some(status) = assist
-            .as_deref()
-            .or(a.icon_charge_caption)
+        let activity_badge = if let Some(status) = a
+            .icon_charge_caption
             .or(swim_caption)
             .or(clinic_caption)
             .or(water_caption)
             .or(lamp_caption)
-            && (assist.is_some()
-                || subject
+            && (subject
                 || v.span < 120.
                 || ((water_caption.is_some()
                     || swim_caption.is_some()
@@ -2511,7 +2452,7 @@ pub fn panel(
                     &painter,
                     c - egui::vec2(0., 17.),
                     &format!("{} · {status}", d.people[i].name),
-                    if assist.is_some() { GOLD } else { MINT },
+                    MINT,
                 )
                 .is_some()
         } else {
@@ -2619,7 +2560,7 @@ pub fn panel(
         if subject && !marked {
             painter.circle_stroke(c, 10., (2., GOLD));
         }
-        if v.span > 120. && (subject || assist.is_some()) {
+        if v.span > 120. && subject {
             painter.circle_filled(
                 c,
                 3.4,

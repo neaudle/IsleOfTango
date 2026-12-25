@@ -62,8 +62,6 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Deliver { to, .. } | Payload::Supply { to, .. } | Payload::Freight { to, .. } => {
             to
         }
-        Payload::Haul { destination, .. } if event.system == "construction" => destination,
-        Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         // A birthday supper is told at its table; a gift shown later, at home.
         Payload::BirthdayParty { venue, .. } => venue,
         _ => event.room,
@@ -86,7 +84,6 @@ pub(super) struct Angles {
 /// than whoever happened to start the exchange.
 fn story_subject(e: &Event) -> usize {
     match &e.payload {
-        Payload::BoatAssist { occupant, .. } => *occupant,
         Payload::Exchange { aid: Some(aid), .. } => aid.recipient,
         _ => e.actor,
     }
@@ -300,11 +297,6 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
     if a.id == b.id {
         return true;
     }
-    if matches!((&a.payload, &b.payload),
-        (Payload::BoatAssist { incident: a, .. }, Payload::BoatAssist { incident: b, .. }) if a == b)
-    {
-        return true;
-    }
     if a.room != b.room || a.time.abs_diff(b.time) > 45 {
         return false;
     }
@@ -402,7 +394,6 @@ fn stories_for(
     let mut rows = Vec::new();
     let mut pairs = HashSet::new();
     let mut folded = HashSet::new();
-    let mut boat_incidents = HashSet::new();
     let mut storm_stages = HashSet::new();
     let mut groups = HashSet::new();
     let mut repaid = HashSet::new();
@@ -429,14 +420,6 @@ fn stories_for(
             && let Some(peer) = plan.peer
             && repaid.contains(&(e.actor, peer))
         {
-            continue;
-        }
-        if let Payload::BoatAssist { incident, .. } = e.payload
-            && !boat_incidents.insert(incident)
-        {
-            continue;
-        }
-        if boat_incidents.contains(&e.id) {
             continue;
         }
         let section = match (e.system.as_str(), e.kind.as_str()) {
@@ -497,7 +480,6 @@ fn stories_for(
             // Setting out and the crossing are steps on the way to the welcome.
             ("visit", "departed" | "ferry") => Local,
             ("visit", "arrived") => Arrivals,
-            ("construction", "requested" | "stage" | "frame" | "open") => Highlights,
             ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back" | "went around") => Highlights,
             // A store hand starting a stack alone is local; a neighbour
             // joining it and the two finishing it are the story.
@@ -555,7 +537,6 @@ fn stories_for(
             ("weather", "ferry outlook") | ("wash house", _) | ("work", "tool duty")
             | ("home", "wash started" | "wash finished") => continue,
             ("home", "room taken" | "wash deferred") => Local,
-            ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
             (
                 "clinic",
@@ -569,7 +550,7 @@ fn stories_for(
                 | "follow-up"
                 | "delayed",
             ) => Highlights,
-            ("lost" | "boat-assist", _)
+            ("lost", _)
             | ("resources", "could not launch") => Highlights,
             ("social", "quarrel" | "feud" | "care")
             | ("skills", "demonstrated" | "practiced" | "learned")
@@ -637,7 +618,6 @@ fn stories_for(
             event.system == "ferry" && matches!(event.kind.as_str(), "out of service" | "restored");
         (
             *section,
-            event.system != "boat-assist",
             !ferry_status,
             !turning_point(event),
         )
@@ -796,7 +776,6 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
-        | ("boat-assist", _)
         | ("flood" | "ford", _)
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
@@ -1006,7 +985,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
-            "birthday" | "visit" | "boat-assist" | "power"
+            "birthday" | "visit" | "power"
             | "flood" | "ford" | "family" | "ferry" | "welcome",
             _,
             _,
@@ -1131,7 +1110,6 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         ("production", "preserved catch" | "cured kelp" | "curing delayed" | "smoked fish", _) => {
             e.detail.clone()
         }
-        ("construction", _, _) => format!("{}.", e.detail),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {
@@ -1150,7 +1128,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
                     d.settlements[d.district(to)].name
                 )
             }
-            Payload::Surge { .. } | Payload::SecondTrade { .. } | Payload::LostFound { .. } => {
+            Payload::Surge { .. } | Payload::LostFound { .. } => {
                 e.detail.clone()
             }
             Payload::Duty { .. } => format!("{}.", e.detail),

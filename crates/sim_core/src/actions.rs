@@ -54,7 +54,6 @@ impl Sim {
             self.cancel_road_patch(i);
         }
         self.cancel_smokehouse_batch(i);
-        self.interrupt_construction_shift(i);
         self.leave_table_game(i);
         self.leave_field_game(i);
         self.pause_tool_lesson(i);
@@ -221,12 +220,8 @@ impl Sim {
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
         let rain = exposed && (self.weather().precip || self.weather_at(start).precip);
         let wet = rain
-            && (act == Travel || !self.construction_shelters(to))
             && !self.wearing_raincoat(i)
             && self.open_umbrella(i).is_none();
-        if act == Personal && wet && d >= 30 {
-            self.observe_yard_shelter_shortfall(i, to);
-        }
         self.settle_hygiene(i, act, to, d as Minute);
         self.soil_clothes(i, act, start, rain);
         self.stow_umbrella(i, to);
@@ -262,9 +257,7 @@ impl Sim {
             }
             // A load carried for a deferred job is put down in the room that
             // asked for it, whoever arrives with it.
-            if self.get(i).carried.is_some_and(|asked| asked.to == to)
-                && !self.carrying_for_construction(i)
-            {
+            if self.get(i).carried.is_some_and(|asked| asked.to == to) {
                 self.deliver(i);
             }
             // A part carried for a station's order is put on that station's own
@@ -390,9 +383,7 @@ impl Sim {
         // Sitting up away from home in the small hours is company, not rest:
         // it keeps a body up and does not take the day's tiredness off.
         let small_hours = !(5..22).contains(&(start % 1440 / 60));
-        let exertion = if self.construction_worker(i) {
-            Work
-        } else if act == Rest
+        let exertion = if act == Rest
             && small_hours
             && self.s.data.household_room(to) != self.s.data.people[i].home
         {
@@ -539,9 +530,7 @@ impl Sim {
                 let at_venue = self.pastime_venue(i, hobby, to);
                 let body = &self.s.data.bodies[self.s.data.people[i].body];
                 let (warm, reach, ideal) = (body.warm, body.reach, body.ideal);
-                let wet = self.weather().precip
-                    && self.s.data.rooms[to].outdoor
-                    && !self.construction_shelters(to);
+                let wet = self.weather().precip && self.s.data.rooms[to].outdoor;
                 // A room that warms the body is a room worth sitting in; a room
                 // that chills it is a room the body pays for.
                 let chill = (ideal + warm - self.temperature(to)).max(0);
@@ -649,20 +638,13 @@ impl Sim {
         }
         if act == Wait {
             self.finish_workshop_step(i);
-            self.finish_construction_shift(i);
         }
         self.lapse_repair(i);
         // The end of a consignment stack shelves the bags. It is not a shift:
         // nothing is produced or paid for it.
         let stacked = self.finish_store_stack(i, act, to);
         let shift = act == Work && !stacked;
-        if shift && self.second_shift_host(i) == Some(to) {
-            // A second-trade shift makes the host's batch and is paid. It
-            // teaches no specialty and borrows none of the host's tools.
-            self.log_duty(i, d as u64);
-            self.work_second_shift(i, to);
-            self.pay_shift(i, to, d as u64);
-        } else if shift {
+        if shift {
             self.apprentice(i, to, d as u64);
             if self.finish_tool_lesson(i) {
                 self.pay_shift(i, to, d as u64);
@@ -1158,7 +1140,6 @@ impl Sim {
             return;
         }
         if self.arrive_for_laundry(i, &plan)
-            || self.start_construction_shift(i, &plan)
             || self.arrive_for_wash_water(i, &plan)
             || self.arrive_for_checkout(i, &plan)
             || self.start_workshop_step(i, &plan)
@@ -1304,7 +1285,6 @@ impl Sim {
                     here == p.job
                         || self.s.data.field_workplace(here, p.job)
                         || self.sea_work_mooring(p.job) == Some(here)
-                        || self.second_shift_host(i) == Some(here)
                 );
                 // The shift is spent on one of the workplace's duties, which
                 // sets how long it runs.

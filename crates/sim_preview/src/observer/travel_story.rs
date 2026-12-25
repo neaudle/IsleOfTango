@@ -4,19 +4,11 @@ use bevy::prelude::*;
 use bevy_egui::egui;
 use sim_core::{Event, Payload};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Incident {
-    Boat(u64),
-    Ferry(u64),
-}
-
-fn incident(event: &Event) -> Option<Incident> {
+/// The ferry interruption an event belongs to, by the id of its first report.
+fn incident(event: &Event) -> Option<u64> {
     match event.payload {
-        Payload::BoatAssist { incident, .. } => Some(Incident::Boat(incident)),
-        Payload::FerryService { .. } if event.kind == "out of service" => {
-            Some(Incident::Ferry(event.id))
-        }
-        Payload::FerryService { .. } => event.parents.first().copied().map(Incident::Ferry),
+        Payload::FerryService { .. } if event.kind == "out of service" => Some(event.id),
+        Payload::FerryService { .. } => event.parents.first().copied(),
         _ => None,
     }
 }
@@ -32,7 +24,6 @@ pub(super) fn site(event: &Event) -> Option<usize> {
     incident(event)?;
     Some(match event.payload {
         Payload::FerryService { ferry, .. } if !rider_event(event) => ferry,
-        Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         _ => event.room,
     })
 }
@@ -98,11 +89,10 @@ pub(super) fn marker(
     if !ctx.content_rect().contains(point) {
         return;
     }
-    let label = match (&event.payload, angle) {
-        (Payload::BoatAssist { .. }, Angle::Now(_)) => "Boat assist now",
-        (Payload::BoatAssist { .. }, _) => "Recorded boat assist",
-        (_, _) if event.kind == "restored" => "Recorded ferry restoration",
-        (_, _) => "Recorded ferry interruption",
+    let label = if event.kind == "restored" {
+        "Recorded ferry restoration"
+    } else {
+        "Recorded ferry interruption"
     };
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Background,
@@ -132,7 +122,6 @@ pub(super) fn history<'a>(
     ui.collapsing("Trip and service history", |ui| {
         for event in frame.events.iter().rev().filter(|event| {
             incident(event) == Some(incident_id)
-                || matches!(incident_id, Incident::Boat(root) if root == event.id)
         }) {
             ui.label(format!(
                 "{} · {}",

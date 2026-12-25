@@ -17,11 +17,8 @@ pub fn hall_yard_downtime(act: Act) -> bool {
 }
 
 pub use births::FamilyPlanning;
-mod boat_assist;
 mod bootstrap;
-mod construction;
 pub mod angling;
-pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
 pub use causes::{Causal, Cause, Lookup, Why};
 pub use house_water::{BUTT_FULL, PAIL};
@@ -83,7 +80,6 @@ mod production;
 pub mod pursuits;
 mod reservation;
 mod romance;
-mod second_trade;
 mod sites;
 mod skills;
 mod sky;
@@ -152,7 +148,6 @@ pub use neighbourly::NEIGHBOURLY_CALL;
 pub use objects::{HANDS, ObjectAct, WORK_KIT};
 pub use pastimes::PastimeShadow;
 pub use pockets::{PackSize, PocketMount};
-pub use second_trade::{SecondTrade, WornGear};
 pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
@@ -255,7 +250,6 @@ pub struct Sim {
     table_venue: Option<Id>,
     field_venue: Option<Id>,
     range_venue: Option<Id>,
-    trade_sites: Vec<second_trade::TradeSite>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     /// Street sections a drawn stream crosses; derived from the ground, never saved.
     flood_sites: std::sync::OnceLock<Vec<flash_flood::FloodSite>>,
@@ -419,7 +413,6 @@ impl Sim {
                 self.write_orders();
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
-                self.second_trade_day(day + 1);
                 self.daily_ns += t.elapsed().as_nanos();
             }
             if self.s.clock.now == larder_tick {
@@ -475,7 +468,7 @@ impl Sim {
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_freight(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.work_parcel_round(i));
-            batch.retain(|&i| !self.continue_boat_assist(i));
+            batch.retain(|&i| !self.limp_home(i));
             batch.retain(|&i| !self.keep_birthday(i));
             batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.continue_clinic(i));

@@ -135,7 +135,6 @@ impl Sim {
         };
         if !(free_from..1260).contains(&minute)
             || self.on_shift(i)
-            || self.second_shift_open(i).is_some()
             || a.last_exercise_day == Some(now / 1440)
             || a.hunger >= 215
             || a.fatigue >= 880

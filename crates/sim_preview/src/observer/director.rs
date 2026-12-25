@@ -75,31 +75,6 @@ impl Episode {
             })
         };
         let (priority, live_subject) = match &event.payload {
-            Payload::BoatAssist {
-                occupant, incident, ..
-            } => {
-                let live = frame
-                    .boat_assists
-                    .iter()
-                    .find(|call| call.incident == *incident);
-                (
-                    4,
-                    live.map(|call| {
-                        let subject = if call.latest.kind == "launched" {
-                            call.responder.map_or(*occupant, |(helper, _)| helper)
-                        } else {
-                            *occupant
-                        };
-                        Subject::Resident(subject)
-                    })
-                    .or_else(|| {
-                        let just_docked = event.kind == "home"
-                            && age.is_some_and(|age| age < 10)
-                            && pose(*occupant).is_some_and(|pose| pose.room == event.room);
-                        just_docked.then_some(Subject::Resident(*occupant))
-                    }),
-                )
-            }
             Payload::Supply {
                 stage: sim_core::Supply::Lifted,
                 ..
@@ -206,19 +181,7 @@ impl Episode {
                 });
                 (2, shared.then_some(Subject::Resident(aid.recipient)))
             }
-            // Work stints: a second-trade shift or gathering, or a shift
-            // worked with no part on the shelf, while that shift goes on.
-            Payload::SecondTrade { .. }
-                if event.system == "work"
-                    && matches!(
-                        event.kind.as_str(),
-                        "second_trade_begins" | "second_shift" | "gathering_resumed"
-                    ) =>
-            {
-                let working = stint(event.actor, event.room)
-                    && pose(event.actor).is_some_and(|pose| pose.act == Act::Work);
-                (2, working.then_some(Subject::Resident(event.actor)))
-            }
+            // A shift worked with no part on the shelf, while that shift goes on.
             Payload::Dark { duty, room, .. } if event.kind == "dark" => {
                 let working = stint(event.actor, *room)
                     && pose(event.actor)
@@ -419,14 +382,6 @@ impl Director {
         if let Some(episode) = &mut self.episode
             && episode.cue.live
         {
-            if let Payload::BoatAssist { incident, .. } = episode.event.payload
-                && let Some(latest) = frame
-                    .boat_assists
-                    .iter()
-                    .find(|call| call.incident == incident)
-            {
-                episode.event = latest.latest.clone();
-            }
             let (cue, subject) = story_subject(feed, &episode.event);
             if cue.live {
                 episode.subject = subject;

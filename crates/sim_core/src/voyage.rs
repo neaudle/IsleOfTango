@@ -38,7 +38,6 @@ pub struct Voyage {
     pub water: Id,
     pub stage: Stage,
     pub catch_kg: usize,
-    pub assisting: Option<Id>,
 }
 
 impl Voyage {
@@ -71,7 +70,6 @@ impl Voyage {
             water,
             stage,
             catch_kg: a.boat_catch.iter().map(|load| load.kg).sum(),
-            assisting: None,
         })
     }
 
@@ -102,9 +100,6 @@ impl Voyage {
             (Stage::Afloat, Some(boat)) => format!("Aboard {boat} at {there}"),
             (Stage::Afloat, None) => format!("Afloat at {there}"),
         };
-        if let Some(owner) = self.assisting {
-            caption.push_str(&format!(" on a rescue trip for {}", d.people[owner].name));
-        }
         if self.catch_kg > 0 {
             caption.push_str(&format!(" with {} kg of catch", self.catch_kg));
         }
@@ -155,8 +150,6 @@ impl Catch {
 impl crate::Sim {
     /// The boat outing this resident is on now, if any.
     pub fn voyage(&self, i: Id) -> Option<Voyage> {
-        let mut voyage = Voyage::of(&self.s.data, i, self.get(i))?;
-        voyage.assisting = self.assisted_by(i);
-        Some(voyage)
+        Voyage::of(&self.s.data, i, self.get(i))
     }
 }
