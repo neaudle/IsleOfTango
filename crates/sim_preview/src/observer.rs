@@ -175,6 +175,10 @@ impl Watch {
         }))
     }
 
+    pub(crate) fn has_dialogue_scene(&self) -> bool {
+        self.auto && self.director.has_dialogue_scene()
+    }
+
     pub(crate) fn subtitle(&self) -> Option<(&sim_core::Event, usize)> {
         if !self.auto { return None; }
         if let Some(event) = self.director.farewell() {

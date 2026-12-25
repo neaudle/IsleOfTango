@@ -1085,7 +1085,7 @@ fn spoken_cues(
     // The pair the player is with: one card with every line from the first,
     // which stays a little after they part.
     let now = ctx.input(|input| input.time);
-    let carded = priority.filter(|&who| {
+    let card_visible = priority.is_some_and(|who| {
         let Some((heard, said)) =
             talk::memory(ctx, |m| m.showing(who, frame.speed, frame.minute, now).map(|(h, n)| (h.clone(), n)))
         else {
@@ -1108,14 +1108,17 @@ fn spoken_cues(
         }
         visible
     });
-    for i in priority.into_iter().chain(0..positions.len()) {
+    // Give the reader the whole exchange, including the last few seconds
+    // after the pair part. Ambient speech and errands resume with the card gone.
+    if card_visible {
+        return None;
+    }
+    let others = (0..positions.len()).filter(|&i| Some(i) != priority);
+    for i in priority.into_iter().chain(others) {
         let Some((_, j)) = social_partner(frame, i) else {
             continue;
         };
         let preferred = Some(i) == priority;
-        if carded.is_some() && (Some(i) == carded || Some(j) == carded) {
-            continue;
-        }
         if !preferred && (Some(j) == priority || i > j || fast) {
             continue;
         }
@@ -2298,7 +2301,7 @@ pub fn panel(
     if v.atlas || overview_click {
         return Ok(());
     }
-    let cue_hit = if watch.subtitle().is_some() {
+    let cue_hit = if watch.has_dialogue_scene() {
         None
     } else {
         conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0)

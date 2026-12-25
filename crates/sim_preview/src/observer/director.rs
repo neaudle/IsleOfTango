@@ -924,6 +924,12 @@ impl Director {
         })
     }
 
+    // Reserve the scene through the pause after the farewell and the cut
+    // to the absent person, whose explanation isn't a spoken subtitle.
+    pub(super) fn has_dialogue_scene(&self) -> bool {
+        self.exchange.is_some() || self.missed.is_some()
+    }
+
     pub(super) fn farewell(&self) -> Option<&Event> {
         let m = self.missed.as_ref()?;
         (m.elapsed < crate::panel::LINE_SECONDS).then_some(m.goodbye.as_ref()?)
@@ -1041,6 +1047,8 @@ fn a_missed_meeting_cuts_to_the_one_who_did_not_come() {
     assert_eq!(director.target(), Some(crate::finder::Target::Resident(b)));
     let (who, title, text) = director.missed_note(&feed).unwrap();
     assert_eq!(who, b);
+    assert!(director.farewell().is_none());
+    assert!(director.has_dialogue_scene());
     assert_eq!(title, format!("Meanwhile · {}", names[b].name));
     assert_eq!(text, Some(format!("{} was at the wharf and had forgotten the hour.", first(b))));
     let missed = director.missed.as_mut().unwrap();

@@ -550,6 +550,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn focusing_on_a_pair_quiets_the_other_conversation() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let mut cache = bridge::FrameCache::default();
+        let (minute, a, b) = (1..=2880).find_map(|minute| {
+            sim.advance(minute);
+            if !sim.state().events.iter().rev().take_while(|e| e.time == minute)
+                .any(|e| e.said.len() >= 2) {
+                return None;
+            }
+            let pairs = live(&bridge::Frame::read_cached(&sim, 0, &mut cache));
+            Some((minute, *pairs.first()?, *pairs.get(1)?))
+        }).expect("two simultaneous conversations");
+        let feed = Feed::from_sim(42, sim, minute);
+        let ctx = egui::Context::default();
+        let mut positions = vec![None; feed.view.poses.len()];
+        for ((i, j, _), x) in [(a, 250.), (b, 750.)] {
+            positions[i] = Some(pos2(x, 300.));
+            positions[j] = Some(pos2(x + 70., 300.));
+        }
+        let draw = |view: View| {
+            let output = ctx.run(egui::RawInput::default(), |ctx| {
+                memory(ctx, |m| m.listen(&feed.view, 0.));
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                spoken_cues(ctx, &painter, &view, &feed, &positions, None, &mut Vec::new());
+            });
+            output.shapes.into_iter().filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        for selected in [a.0, b.1] {
+            let words = draw(View { follow: true, selected, ..Default::default() });
+            assert_eq!(words.len(), 1, "{words:?}");
+            let first = &live_words(&feed.view, selected).unwrap().0.said[0];
+            assert!(words[0].contains(&first.text));
+        }
+        assert_eq!(draw(View::default()).len(), 2);
+    }
+
     /// In a close shot the heads can be far apart or cropped. The words stay.
     #[test]
     fn a_close_shot_keeps_the_words_of_the_pair() {
