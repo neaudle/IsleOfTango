@@ -660,10 +660,10 @@ impl Sim {
                     plan.to,
                     "missed_shuttle",
                     format!(
-                        "{} just missed the {} ridge shuttle and walks up the ridge road to the {}.",
+                        "{} just missed the {} ridge shuttle and walks up the ridge road to {}.",
                         self.s.data.people[i].name,
                         clock(left),
-                        self.s.data.rooms[plan.to].name
+                        self.s.data.rooms[plan.to].spoken()
                     ),
                 );
             }
@@ -685,10 +685,10 @@ impl Sim {
                     plan.to,
                     "shuttle_full",
                     format!(
-                        "{} finds the {} ridge shuttle full and walks up to the {} instead.",
+                        "{} finds the {} ridge shuttle full and walks up to {} instead.",
                         self.s.data.people[i].name,
                         clock(depart),
-                        self.s.data.rooms[plan.to].name
+                        self.s.data.rooms[plan.to].spoken()
                     ),
                 );
             }
@@ -727,13 +727,13 @@ impl Sim {
             plan: Some(plan),
         });
         let name = &self.s.data.people[i].name;
-        let stop = &self.s.data.rooms[alight].name;
+        let stop = self.s.data.rooms[alight].spoken();
         self.transport_log(
             i,
             Some(k),
             "shuttle_waiting",
             format!(
-                "{name} waits at the Pier walk stand for the {} ridge shuttle to the {stop}.",
+                "{name} waits at the Pier walk stand for the {} ridge shuttle to {stop}.",
                 clock(depart)
             ),
         );
@@ -914,8 +914,8 @@ impl Sim {
             Some(k),
             "works_dispatched",
             format!(
-                "{} and {} load the spare line pole and the toolbox into the works van for the line down at the {}.",
-                d.people[driver].name, d.people[line.fitter].name, d.rooms[closure.from].name
+                "{} and {} load the spare line pole and the toolbox into the works van for the line down at {}.",
+                d.people[driver].name, d.people[line.fitter].name, d.rooms[closure.from].spoken()
             ),
         );
         true
@@ -1249,11 +1249,11 @@ impl Sim {
                 ServiceRole::Care => "to collect its patient".to_string(),
             };
             let detail = format!(
-                "The {} leaves the {} at {} {load}, bound for the {}.",
+                "The {} leaves {} at {} {load}, bound for {}.",
                 run.role.name(),
-                d.rooms[run.at].name,
+                d.rooms[run.at].spoken(),
                 clock(now),
-                d.rooms[run.goal].name
+                d.rooms[run.goal].spoken()
             );
             self.transport_log(run.driver, Some(k), "departed", detail);
         }
@@ -1270,11 +1270,11 @@ impl Sim {
         let here = self.get(j).room;
         let walk = self.walk_estimate(j, here, to).unwrap_or(0);
         let detail = format!(
-            "{} missed the {} {} to the {} and has to walk, about {walk} minutes on foot.",
+            "{} missed the {} {} to {} and has to walk, about {walk} minutes on foot.",
             self.s.data.people[j].name,
             clock(depart),
             role.name(),
-            self.s.data.rooms[to].name
+            self.s.data.rooms[to].spoken()
         );
         self.transport_note(j, role, to, "missed_shuttle", detail);
         self.resume(j, rider.plan);
@@ -1290,10 +1290,10 @@ impl Sim {
             .as_ref()
             .map_or(String::from("the road is closed"), |c| c.reason.clone());
         let d = &self.s.data;
-        let (here, ahead) = (d.rooms[run.at].name.clone(), d.rooms[next].name.clone());
+        let (here, ahead) = (d.rooms[run.at].spoken(), d.rooms[next].spoken());
         for r in run.riders.iter().filter(|r| r.aboard) {
             let detail = format!(
-                "{} gets off the {} at the {here} and walks on to the {ahead}: {reason}.",
+                "{} gets off the {} at {here} and walks on to {ahead}: {reason}.",
                 self.s.data.people[r.who].name,
                 run.role.name(),
             );
@@ -1347,15 +1347,15 @@ impl Sim {
             let care = run.role == ServiceRole::Care && to == line.pier;
             let detail = if care {
                 format!(
-                    "{} is dropped back at the {} by the care van after the Infirmary.",
-                    d.people[r.who].name, d.rooms[to].name
+                    "{} is dropped back at {} by the care van after the Infirmary.",
+                    d.people[r.who].name, d.rooms[to].spoken()
                 )
             } else {
                 format!(
-                    "{} rode the {} to the {}.",
+                    "{} rode the {} to {}.",
                     d.people[r.who].name,
                     run.role.name(),
-                    d.rooms[to].name
+                    d.rooms[to].spoken()
                 )
             };
             let kind = if care { "care_home" } else { "rode" };
@@ -1391,12 +1391,12 @@ impl Sim {
                 };
                 let d = &self.s.data;
                 let detail = format!(
-                    "{} and {} unload the spare line pole at the {} and start on the downed line.",
+                    "{} and {} unload the spare line pole at {} and start on the downed line.",
                     d.people[run.driver].name,
                     run.crew
                         .first()
                         .map_or("the crew", |&c| d.people[c].name.as_str()),
-                    d.rooms[to].name
+                    d.rooms[to].spoken()
                 );
                 self.transport_note(run.driver, ServiceRole::Works, to, "repair_started", detail);
             }
@@ -1489,9 +1489,9 @@ impl Sim {
                         .map(|r| d.people[r.who].name.as_str())
                         .collect();
                     let detail = format!(
-                        "{} board the care van at the {} for the Infirmary.",
+                        "{} board the care van at {} for the Infirmary.",
                         names.join(" and "),
-                        d.rooms[run.at].name
+                        d.rooms[run.at].spoken()
                     );
                     let patient = run.booking.map_or(run.driver, |b| b.patient);
                     self.transport_log(patient, Some(k), "care_aboard", detail);
@@ -1666,10 +1666,10 @@ impl Sim {
                         status,
                     };
                 };
-                let goal = &d.rooms[run.goal].name;
+                let goal = d.rooms[run.goal].spoken();
                 let status = match run.stage {
-                    Stage::Mustering => format!("Leaves {} for the {goal}", clock(run.depart)),
-                    Stage::Moving { to } => format!("Driving to the {}", d.rooms[to].name),
+                    Stage::Mustering => format!("Leaves {} for {goal}", clock(run.depart)),
+                    Stage::Moving { to } => format!("Driving to {}", d.rooms[to].spoken()),
                     Stage::Holding {
                         why: Hold::Curb, ..
                     } => "Waiting at the curb for its patient".to_string(),
