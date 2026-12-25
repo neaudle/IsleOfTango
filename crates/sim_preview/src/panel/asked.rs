@@ -2,11 +2,13 @@
 //! one at a time over the island, each with a button that goes to the scene
 //! it is about and a place to answer.
 //!
-//! Opt-in: it exists only when the preview is started with
-//! `--feedback-requests FILE` (or `ISLE_FEEDBACK_REQUESTS=FILE`), where FILE is
-//! the Markdown table of requests (Priority | Date | Description | Feedback).
-//! The answer is written into the Feedback cell of the same row, so the file
-//! stays the one list of requests. Nothing of the file is built into the game.
+//! The questions are the Markdown table of requests (Priority | Date |
+//! Description | Feedback) the developers keep. The game fetches it and sends
+//! each answer back by itself (`asked_sync`): the ? button at the foot of the
+//! rail is all the player needs. The answer goes into the Feedback cell of
+//! the same row, so that table stays the one list of requests. Nothing of it
+//! is built into the game. `--feedback-requests FILE` (or
+//! `ISLE_FEEDBACK_REQUESTS=FILE`) reads and writes a plain file instead.
 //!
 //! A request says where its scene is in a comment inside its description,
 //! which a Markdown reader does not show:
@@ -22,8 +24,8 @@
 //! up to two days), `day=N` (run ahead to sunrise of island day N; nothing if
 //! that day has come), `clock=HH:MM`, `sunrise`, `night` (run ahead to then),
 //! `seek=PURSUIT` (fishing, range, cooking, cups, board, football, exercise: as
-//! Join in's skip), `open=SCREEN` (chronicle, news, stories, join, map, or one
-//! of the rail's menus: skip, speed, view).
+//! Join in's skip), `open=SCREEN` (chronicle, news, stories, join, map, flight
+//! for the free camera, or one of the rail's menus: skip, speed, view).
 //!
 //! A seed and a `day=` step together name a moment anyone can reach again:
 //! the island of a seed always lives the same days until the player acts.
@@ -43,6 +45,7 @@ enum Screen {
     Stories,
     Join,
     Map,
+    Flight,
     Menu(RailMenu),
 }
 
@@ -102,15 +105,18 @@ enum Verdict {
     Resolved,
     Partly,
     Wrong,
+    /// Not judged: the developers should decide without waiting.
+    Yours,
 }
 
 impl Verdict {
-    const ALL: [Verdict; 3] = [Verdict::Resolved, Verdict::Partly, Verdict::Wrong];
+    const ALL: [Verdict; 4] = [Verdict::Resolved, Verdict::Partly, Verdict::Wrong, Verdict::Yours];
     fn words(self) -> &'static str {
         match self {
             Verdict::Resolved => "Resolved",
             Verdict::Partly => "Partly resolved",
             Verdict::Wrong => "Still wrong",
+            Verdict::Yours => "Use your judgment",
         }
     }
 }
@@ -128,7 +134,17 @@ struct Trip {
 
 #[derive(Resource)]
 pub(crate) struct Asked {
-    path: PathBuf,
+    /// A plain file named at launch; otherwise the list is kept in step with
+    /// the developers' own by `link`.
+    path: Option<PathBuf>,
+    /// Where the game keeps its checkout of the list, and where to fetch it.
+    home: Option<PathBuf>,
+    sources: Vec<String>,
+    link: Option<asked_sync::Link>,
+    /// How the last exchange with the developers' list went.
+    status: String,
+    /// Set by a journey that ends in the free camera; the panel takes it.
+    pub(crate) fly: bool,
     rows: Vec<Request>,
     at: usize,
     pub(crate) open: bool,
@@ -190,6 +206,7 @@ fn step(word: &str) -> Option<Step> {
             "stories" => Screen::Stories,
             "join" => Screen::Join,
             "map" => Screen::Map,
+            "flight" => Screen::Flight,
             "skip" => Screen::Menu(RailMenu::Skip),
             "speed" => Screen::Menu(RailMenu::Speed),
             "view" => Screen::Menu(RailMenu::View),
@@ -250,7 +267,7 @@ fn parse(file: &str) -> Vec<Request> {
 
 /// The file with `answer` in the Feedback cell of the row whose description
 /// is `cell`; `None` if that row is no longer there.
-fn answered(file: &str, cell: &str, answer: &str) -> Option<String> {
+pub(super) fn answered(file: &str, cell: &str, answer: &str) -> Option<String> {
     let answer = answer.trim().replace('|', "\\|").replace(['\r', '\n'], " ");
     let mut found = false;
     let mut out: Vec<String> = file
@@ -285,6 +302,7 @@ fn plan(steps: &[Step]) -> String {
             Step::Open(Screen::Stories) => "starts Play stories".to_owned(),
             Step::Open(Screen::Join) => "opens Join in".to_owned(),
             Step::Open(Screen::Map) => "opens the map".to_owned(),
+            Step::Open(Screen::Flight) => "starts the free camera".to_owned(),
             Step::Open(Screen::Menu(RailMenu::Skip)) => "opens the Skip ahead menu".to_owned(),
             Step::Open(Screen::Menu(RailMenu::Speed)) => "opens the Speed menu".to_owned(),
             Step::Open(Screen::Menu(RailMenu::View)) => "opens the View menu".to_owned(),
@@ -302,28 +320,106 @@ fn dark(minute: u64) -> bool {
 }
 
 impl Asked {
-    /// The requests file named at launch, if any. A file that cannot be read
-    /// is said once on the terminal and the mode stays off.
-    pub(crate) fn from_launch(args: &[String]) -> Option<Self> {
-        let path = args
+    /// Feedback mode as the game starts. With a file named at launch it reads
+    /// and writes that file. Otherwise the list is the developers' own: it is
+    /// fetched at once on a computer that has fetched it before or has a
+    /// checkout of it beside the game, and at the first click of the ? button
+    /// anywhere else.
+    pub(crate) fn from_launch(args: &[String]) -> Self {
+        let named = args
             .iter()
             .position(|a| a == FLAG)
             .and_then(|i| args.get(i + 1))
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os(ENV).filter(|p| !p.is_empty()).map(PathBuf::from))?;
-        match std::fs::read_to_string(&path) {
-            Ok(file) => Some(Self::new(path, &file)),
-            Err(why) => {
-                eprintln!("Feedback requests: cannot read {}: {why}", path.display());
-                None
+            .or_else(|| std::env::var_os(ENV).filter(|p| !p.is_empty()).map(PathBuf::from));
+        if let Some(path) = named {
+            match std::fs::read_to_string(&path) {
+                Ok(file) => return Self::new(path, &file),
+                Err(why) => eprintln!("Feedback requests: cannot read {}: {why}", path.display()),
             }
         }
+        let mut asked = Self::new(PathBuf::new(), "");
+        asked.path = None;
+        asked.open = false;
+        asked.home = asked_sync::home();
+        let nearby = asked_sync::nearby();
+        let at_home = nearby.is_some() || std::env::var_os(asked_sync::REPO_ENV).is_some();
+        asked.sources = asked_sync::sources(nearby);
+        if at_home || asked.home.as_deref().is_some_and(asked_sync::known) {
+            asked.connect();
+        }
+        asked
     }
 
     fn new(path: PathBuf, file: &str) -> Self {
-        let rows = parse(file);
-        let at = rows.iter().position(|r| r.answer.is_empty()).unwrap_or(0);
-        Self { path, rows, at, open: true, verdict: None, note: String::new(), message: String::new(), trip: Trip::default() }
+        let mut asked = Self {
+            path: Some(path),
+            home: None,
+            sources: Vec::new(),
+            link: None,
+            status: String::new(),
+            fly: false,
+            rows: Vec::new(),
+            at: 0,
+            open: true,
+            verdict: None,
+            note: String::new(),
+            message: String::new(),
+            trip: Trip::default(),
+        };
+        asked.read(file);
+        asked
+    }
+
+    /// Takes the list as it now stands, most pressing question first, and
+    /// stays on the question being read if it is still there.
+    fn read(&mut self, file: &str) {
+        let reading = self.rows.get(self.at).map(|r| r.cell.clone());
+        self.rows = parse(file);
+        self.rows.sort_by_key(|r| r.priority.parse::<u32>().unwrap_or(u32::MAX));
+        match reading.and_then(|cell| self.rows.iter().position(|r| r.cell == cell)) {
+            Some(same) => self.at = same,
+            None => self.turn(self.rows.iter().position(|r| r.answer.is_empty()).unwrap_or(0)),
+        }
+    }
+
+    /// Starts fetching the developers' list, or fetches it again.
+    fn connect(&mut self) {
+        if self.path.is_some() {
+            return;
+        }
+        match (&mut self.link, &self.home) {
+            (Some(link), _) if link.busy == 0 => link.refresh(),
+            (Some(_), _) => {}
+            (None, Some(home)) => {
+                let mut link = asked_sync::Link::open(home.clone(), self.sources.clone(), answered);
+                link.refresh();
+                self.link = Some(link);
+            }
+            (None, None) => self.status = "This computer has no folder to keep the questions in.".to_owned(),
+        }
+    }
+
+    fn fetching(&self) -> bool {
+        self.link.as_ref().is_some_and(|l| l.busy > 0)
+    }
+
+    /// Takes in what the last exchange with the developers' list brought.
+    fn hear(&mut self) {
+        while let Some(synced) = self.link.as_mut().and_then(asked_sync::Link::poll) {
+            let had = synced.file.is_some();
+            if let Some(file) = &synced.file {
+                self.read(file);
+            }
+            self.status = match (synced.trouble, synced.kept, synced.sent) {
+                (None, _, 0) => String::new(),
+                (None, _, _) => "Sent to the developers.".to_owned(),
+                (Some(why), 0, _) if !had => format!("The questions could not be fetched: {why}."),
+                (Some(_), 0, _) => "Offline: these are the questions as last fetched.".to_owned(),
+                (Some(_), 1, _) => "Offline: your answer is kept here and will be sent later.".to_owned(),
+                (Some(_), n, _) => format!("Offline: {n} answers are kept here and will be sent later."),
+            };
+        }
     }
 
     fn waiting(&self) -> usize {
@@ -431,6 +527,7 @@ impl Asked {
                 Step::Open(Screen::Stories) if !watch.auto => watch.play_stories(v, feed),
                 Step::Open(Screen::Join) => v.join = true,
                 Step::Open(Screen::Map) if !v.atlas => toggle_overview(v, feed, watch),
+                Step::Open(Screen::Flight) => self.fly = true,
                 Step::Open(Screen::Menu(menu)) => {
                     // A run ahead holds the Skip ahead menu shut, and a menu
                     // closes at a click elsewhere: open it once all is still.
@@ -465,17 +562,26 @@ impl Asked {
             crate::chronicle::day_number(now / crate::chronicle::DAY),
             time_of_day(now)
         ));
-        // Read again first: the file may have changed since the game started.
-        let written = std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|file| answered(&file, &row.cell, &answer))
-            .ok_or("This question is no longer in the file.")
-            .and_then(|file| {
-                let temp = self.path.with_extension("md.saving");
-                std::fs::write(&temp, file)
-                    .and_then(|()| std::fs::rename(&temp, &self.path))
-                    .map_err(|_| "Could not write the answer to the file.")
-            });
+        let written = match &self.path {
+            // Read again first: the file may have changed since the game started.
+            Some(path) => std::fs::read_to_string(path)
+                .ok()
+                .and_then(|file| answered(&file, &row.cell, &answer))
+                .ok_or("This question is no longer in the file.")
+                .and_then(|file| {
+                    let temp = path.with_extension("md.saving");
+                    std::fs::write(&temp, file)
+                        .and_then(|()| std::fs::rename(&temp, path))
+                        .map_err(|_| "Could not write the answer to the file.")
+                }),
+            None => match &mut self.link {
+                Some(link) => {
+                    link.answer(&row.cell, &answer);
+                    Ok(())
+                }
+                None => Err("The questions have not been fetched yet."),
+            },
+        };
         match written {
             Ok(()) => {
                 self.rows[self.at].answer = answer;
@@ -483,7 +589,12 @@ impl Asked {
                     .map(|k| (self.at + k) % self.rows.len())
                     .find(|&k| self.rows[k].answer.is_empty());
                 match next {
-                    Some(next) => self.turn(next),
+                    Some(next) => {
+                        self.turn(next);
+                        if self.path.is_none() {
+                            self.status = "Sending your answer...".to_owned();
+                        }
+                    }
                     None => {
                         self.verdict = None;
                         self.note.clear();
@@ -499,22 +610,32 @@ impl Asked {
 /// The rail button: how many questions wait for an answer.
 pub(super) fn rail(ui: &mut egui::Ui, asked: &mut Asked) {
     let waiting = asked.waiting();
-    let caption = format!("? {waiting}");
+    let caption = if asked.rows.is_empty() { "?".to_owned() } else { format!("? {waiting}") };
     let hint = "Questions from the developers: go to the scene each is about and answer it";
     if icons::rail_button(ui, None, Some(&caption), "Feedback questions", hint, asked.open, true, (waiting > 0 && !asked.open).then_some(theme::GLASS)).clicked() {
         asked.open = !asked.open;
+        if asked.open {
+            // Opening the card looks for new questions.
+            asked.connect();
+        }
     }
 }
 
 /// The question card, low beside the rail so the scene stays in view.
 pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     asked.travel(ctx, v, feed, watch);
+    asked.hear();
+    if asked.fetching() {
+        // The answer from the server arrives between frames.
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
     if !asked.open {
         return;
     }
     let mut go: Option<Vec<Step>> = None;
     let mut save = false;
     let mut turn = None;
+    let mut retry = false;
     egui::Window::new("Feedback questions")
         .title_bar(false)
         .resizable(false)
@@ -544,7 +665,15 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
                 });
             });
             let Some(row) = asked.rows.get(asked.at) else {
-                ui.label("There are no questions in the file.");
+                if asked.fetching() {
+                    ui.label("Fetching the questions...");
+                } else if !asked.status.is_empty() {
+                    ui.label(RichText::new(&asked.status).color(theme::BRIGHT));
+                    ui.label(RichText::new("The questions are the developers' list for playtesters, read with the Git access this computer already has.").small().color(theme::FADED));
+                    retry = asked.path.is_none() && ui.button("Try again").clicked();
+                } else {
+                    ui.label("No questions are waiting.");
+                }
                 return;
             };
             ui.add_space(4.);
@@ -571,7 +700,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
             if !row.answer.is_empty() {
                 ui.label(RichText::new(format!("Your answer: {}", row.answer)).color(theme::GLASS));
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for verdict in Verdict::ALL {
                     if ui.add(egui::Button::new(verdict.words()).selected(asked.verdict == Some(verdict))).clicked() {
                         asked.verdict = (asked.verdict != Some(verdict)).then_some(verdict);
@@ -584,17 +713,22 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
                     .desired_rows(2)
                     .desired_width(f32::INFINITY),
             );
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let ready = asked.verdict.is_some() || !asked.note.trim().is_empty();
                 let label = if asked.rows[asked.at].answer.is_empty() { "Save answer" } else { "Replace answer" };
                 if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
                     save = true;
                 }
-                if !asked.message.is_empty() {
-                    ui.label(RichText::new(&asked.message).color(theme::FADED));
+                for said in [&asked.message, &asked.status] {
+                    if !said.is_empty() {
+                        ui.label(RichText::new(said).color(theme::FADED));
+                    }
                 }
             });
         });
+    if retry {
+        asked.connect();
+    }
     if let Some(to) = turn {
         asked.turn(to);
     }
@@ -672,8 +806,19 @@ mod tests {
         assert_eq!(rows[1].jumps[1].steps, [Step::Night, Step::Find("Uma Bell".into())]);
         assert_eq!(rows[1].answer, "Partly resolved. Old.");
         assert_eq!(plan(&rows[1].jumps[1].steps), "Runs the island ahead to nightfall, then finds Uma Bell");
-        let asked = Asked::new(PathBuf::new(), FILE);
+        let mut asked = Asked::new(PathBuf::new(), FILE);
         assert_eq!((asked.at, asked.waiting()), (0, 1));
+        assert_eq!(directives("<!-- go: open=flight -->").1[0].steps, [Step::Open(Screen::Flight)]);
+
+        // A newer list puts the most pressing question first, keeps the
+        // place of the one being read, and a note half written stays.
+        asked.note = "half".to_owned();
+        let newer = FILE.replace("| 2 | 2026-01-03 |", "| 0 | 2026-01-03 |");
+        asked.read(&newer);
+        assert_eq!((asked.rows[0].priority.as_str(), asked.at, asked.note.as_str()), ("0", 1, "half"));
+        // When it is gone, the first unanswered question is shown afresh.
+        asked.read("| 1 | d | Other? | old |\n| 1 | d | New? | |\n");
+        assert_eq!((asked.at, asked.note.as_str()), (1, ""));
     }
 
     #[test]
@@ -690,6 +835,56 @@ mod tests {
         assert_eq!(again[0].cell, rows[0].cell);
         assert_eq!(again[1], rows[1]);
         assert_eq!(answered(FILE, "gone", "x"), None);
+    }
+
+    /// Waits for the background worker as the game does, a frame at a time.
+    fn settle(asked: &mut Asked) {
+        for _ in 0..600 {
+            asked.hear();
+            if !asked.fetching() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("the list never came");
+    }
+
+    #[test]
+    fn the_game_fetches_the_questions_and_sends_the_answer_itself() {
+        use asked_sync::tests::{LIST, run, server};
+        let (root, address, dev) = server("card");
+        let feed = Feed::at(1, 600);
+        let mut asked = Asked::new(PathBuf::new(), "");
+        asked.path = None;
+        asked.home = Some(root.join("player"));
+        asked.sources = vec![address];
+        assert_eq!(asked.waiting(), 0);
+        asked.connect();
+        assert!(asked.fetching());
+        settle(&mut asked);
+        assert_eq!((asked.rows.len(), asked.waiting(), asked.status.as_str()), (2, 2, ""));
+
+        asked.verdict = Some(Verdict::Yours);
+        asked.save(&feed);
+        // The card moves on at once; the sending happens behind it.
+        assert_eq!((asked.at, asked.waiting()), (1, 1));
+        settle(&mut asked);
+        assert_eq!(asked.status, "Sent to the developers.");
+        assert!(asked.rows[0].answer.starts_with("Use your judgment (in game: seed 1, day "));
+        run(&dev, &["pull", "--quiet", "--rebase"]);
+        let theirs = std::fs::read_to_string(dev.join("FEEDBACK-REQUESTS.md")).unwrap();
+        assert!(theirs.contains("| Rail? | Use your judgment (in game: seed 1, day "), "{theirs}");
+        assert_eq!(theirs.lines().count(), LIST.lines().count());
+
+        // Without the server an answer is kept and the card says so.
+        std::fs::rename(root.join("server.git"), root.join("away.git")).unwrap();
+        asked.note = "Too dark".to_owned();
+        asked.save(&feed);
+        settle(&mut asked);
+        assert_eq!(asked.status, "Offline: your answer is kept here and will be sent later.");
+        assert!(asked.rows[1].answer.starts_with("Too dark (in game"));
+        assert_eq!(asked.waiting(), 0);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

@@ -481,9 +481,9 @@ fn main() {
             let _ = feed.input.try_send(Cmd::Rate(10));
         }
     }
-    // Feedback mode is opt-in: only with a requests file named at launch.
-    if !capturing && !playtesting && let Some(asked) = panel::asked::Asked::from_launch(&given) {
-        app.insert_resource(asked);
+    // Feedback mode: the ? button on the rail. Scripted runs have none.
+    if !capturing && !playtesting && !windowless {
+        app.insert_resource(panel::asked::Asked::from_launch(&given));
     }
     app.insert_resource(feed)
         .insert_resource(view)
