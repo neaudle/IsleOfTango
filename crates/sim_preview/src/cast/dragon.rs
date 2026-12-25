@@ -24,6 +24,8 @@ pub(crate) struct Rig {
     sit: f32,
     still: f32,
     delivery: f32,
+    reach: f32,
+    swept: bool,
     joints: Vec<(Entity, Joint, Option<Transform>)>,
 }
 
@@ -84,7 +86,7 @@ pub(super) fn spawn(
     let root = commands
         .spawn((
             Figure(id),
-            Rig::default(),
+            Rig { swept: key == "dragon-swept-rigged", ..default() },
             Transform::from_scale(Vec3::splat(scale)),
             Visibility::Inherited,
         ))
@@ -224,11 +226,15 @@ enum Joint {
     Neck,
     Head,
     Tail(f32),
+    UpperArm,
+    Forearm,
 }
 
 impl Joint {
     fn named(name: &str) -> Option<Self> {
         Some(match name {
+            "upper_arm.R" => Self::UpperArm,
+            "forearm.R" => Self::Forearm,
             "eyes" => Self::Eyes,
             "lash" => Self::Lash,
             "jaw" => Self::Jaw,
@@ -252,6 +258,50 @@ pub(crate) fn restore(mut rigs: Query<&mut Rig>, mut bones: Query<&mut Transform
             {
                 *tr = base;
             }
+        }
+    }
+}
+
+/// Rotations in the chest frame, layered on the sampled arm pose.
+#[derive(Default)]
+struct Reach {
+    shoulder: f32,
+    across: f32,
+    elbow: f32,
+}
+
+impl Reach {
+    fn drink(t: f32, seat: f32, swept: bool) -> (Self, f32) {
+        // Pause with the cup at the lips, then lower it back to the table.
+        // Keep both hands on the authored pose while settling into the chair.
+        let ramp = ((t.rem_euclid(6.8) - 1.55).abs() - 0.31).clamp(0., 1.);
+        let sip = (1. - ramp * ramp * (3. - 2. * ramp))
+            * ((seat - 0.7) / 0.3).clamp(0., 1.);
+        let (lift, extend) = if swept { (1.61, 1.72) } else { (1.49, 1.52) };
+        (Self {
+            shoulder: -lift * sip,
+            across: -0.28 * sip,
+            elbow: extend * sip,
+        }, sip)
+    }
+
+    fn tool(pitch: f32) -> Self {
+        // Keep the implement's requested pitch while bending the elbow.
+        Self { shoulder: pitch * 0.72, elbow: pitch * 0.28, across: 0. }
+    }
+
+    fn apply(&self, joint: Joint, upper: Quat, tr: &mut Transform) {
+        match joint {
+            Joint::UpperArm => {
+                tr.rotate_x(self.shoulder);
+                tr.rotate_y(self.across);
+            }
+            Joint::Forearm => {
+                // The elbow inherits the upper arm's roll. Express the
+                // chest's lateral axis in that frame before flexing.
+                tr.rotate_axis(upper.inverse() * Dir3::X, self.elbow);
+            }
+            _ => {}
         }
     }
 }
@@ -305,6 +355,7 @@ impl Expression {
 
     fn apply(&self, part: Joint, tr: &mut Transform) {
         match part {
+            Joint::UpperArm | Joint::Forearm => {}
             Joint::Eyes | Joint::Lash => {
                 // Retract the iris behind the dark rim as the lids meet.
                 let closed = 1. - self.lids;
@@ -363,6 +414,7 @@ pub(crate) fn act(
     mut contexts: bevy_egui::EguiContexts,
     feed: Res<crate::bridge::Feed>,
     time: Res<Time>,
+    walking: Res<crate::activity::Walking>,
 ) {
     let ctx = contexts.ctx_mut().ok();
     for (figure, mut rig) in &mut rigs {
@@ -373,12 +425,87 @@ pub(crate) fn act(
             .map_or(0., |s| (s * 13. + (s * 7.).sin()).sin().abs() * (0.74 + 0.26 * (19. * s).sin()));
         let step = time.delta_secs() * 14.;
         rig.delivery += (target - rig.delivery).clamp(-step, step);
-        let expression = Expression::sample(t, rig.still, rig.sit, pose.act, rig.delivery);
+        let mut expression = Expression::sample(t, rig.still, rig.sit, pose.act, rig.delivery);
+        let moving = walking.0.get(i).copied().unwrap_or(false);
+        let held = crate::activity::held(&feed.data, pose);
+        use crate::activity::{Kind, arm, grip_pose};
+        let using_tool = matches!(held, Some(Kind::Hammer | Kind::Rod | Kind::Book | Kind::OpenComic));
+        let pitch = if grip_pose(&feed.data, pose, moving).is_some() || (!moving && using_tool) {
+            arm(&feed.data, pose, i, 1., moving, feed.view.visual_time() as f32)
+                * (1. - rig.sit)
+        } else {
+            0.
+        };
+        rig.reach += (pitch - rig.reach).clamp(-step, step);
+        let reach = if held == Some(Kind::Cup) && !moving {
+            let (reach, sip) = Reach::drink(t, rig.sit, rig.swept);
+            let dip = 0.16;
+            expression.nod += (dip - expression.nod) * sip;
+            expression.glance *= 1. - sip;
+            expression.tilt *= 1. - sip;
+            reach
+        } else {
+            Reach::tool(rig.reach)
+        };
+        // Read the unmodified parent first, regardless of scene traversal order.
+        let upper = rig.joints.iter().find(|(_, part, _)| matches!(part, Joint::UpperArm))
+            .and_then(|(e, _, _)| bones.get(*e).ok()).map(|tr| tr.rotation);
+
         for (entity, part, saved) in &mut rig.joints {
             if let Ok(mut tr) = bones.get_mut(*entity) {
                 *saved = Some(*tr);
                 expression.apply(*part, &mut tr);
+                if let Some(rotation) = upper {
+                    reach.apply(*part, rotation, &mut tr);
+                }
             }
         }
     }
+}
+
+#[test]
+fn dragon_reaches_the_mug_to_each_snout() {
+    // Sit at 0.8 s, in model metres. The mug is kept level by activity::cups.
+    let upper = Quat::from_xyzw(0.954, 0.14, 0.045, 0.261).normalize();
+    let lower = Quat::from_xyzw(-0.827, -0.123, 0.092, 0.54).normalize();
+    let hand = Quat::from_xyzw(0.09, -0.321, 0.131, 0.934).normalize();
+    let handle = Vec3::Y * 0.2341 + hand * Vec3::new(0.0381, 0.1097, -0.0237);
+    let chest = Quat::from_rotation_x(0.17);
+    let rim = |reach: Reach| {
+        let mut arm = Transform::from_rotation(upper);
+        let mut forearm = Transform::from_rotation(lower);
+        reach.apply(Joint::UpperArm, upper, &mut arm);
+        reach.apply(Joint::Forearm, upper, &mut forearm);
+        Vec3::new(0.2, 1.201, 0.221)
+            + chest * arm.rotation * (Vec3::Y * 0.2746 + forearm.rotation * handle)
+            + Vec3::new(-0.085, 0.062, 0.)
+    };
+    for swept in [false, true] {
+        let lip = if swept { Vec3::new(0.01, 1.57, 0.79) } else { Vec3::new(0.006, 1.57, 0.72) };
+        let mut prev = rim(Reach::default());
+        for frame in 0..=408 {
+            let t = frame as f32 / 60.;
+            let (reach, sip) = Reach::drink(t, 1., swept);
+            let at = rim(reach);
+            assert!(at.distance(prev) < 0.021);
+            if sip > 0.999 {
+                assert!(at.distance(lip) < 0.06, "{at:?} {lip:?}");
+            }
+            assert_eq!(Reach::drink(t, 0.5, swept).1, 0.);
+            prev = at;
+        }
+        assert_eq!(Reach::drink(1.55, 1., swept).1, 1.);
+    }
+}
+
+#[test]
+fn dragon_elbow_preserves_tool_pitch_despite_arm_roll() {
+    let upper = Quat::from_rotation_z(0.7) * Quat::from_rotation_x(2.9);
+    let reach = Reach::tool(-1.2);
+    let mut arm = Transform::from_rotation(upper);
+    let mut elbow = Transform::IDENTITY;
+    reach.apply(Joint::UpperArm, upper, &mut arm);
+    reach.apply(Joint::Forearm, upper, &mut elbow);
+    let expected = Quat::from_rotation_x(-1.2) * upper;
+    assert!((arm.rotation * elbow.rotation).abs_diff_eq(expected, 1e-5));
 }
