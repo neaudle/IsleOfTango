@@ -1,4 +1,4 @@
-"""Rebuild both dragon skins in place with Python 3, retaining the GLBs'
+"""Rebuild the dragon skins in place with Python 3, retaining the GLBs'
 armatures, inverse bind matrices, materials, Walk and Turn. Repose Sit.
 Coordinates in centimetres, Y up, +Z forward. Each section gives the
 centre, half width and half depth of a ring, optionally its bone weights.
@@ -80,8 +80,8 @@ class Skin:
             self.face(m(0,0) if callable(m) else m,start,start+j+1,start+j)
             self.face(m(len(rows)-2,0) if callable(m) else m,k,k+j,k+j+1)
 
-    def write(self,path):
-        raw = path.read_bytes()
+    def write(self,path,template=None):
+        raw = (template or path).read_bytes()
         length = struct.unpack_from('<I',raw,12)[0]
         doc = json.loads(raw[20:20+length])
         # Only replace the original nine primitives. Refuse to rewrite a
@@ -240,17 +240,21 @@ def fit_chair(doc,data):
                 key(name,j,(sin(angle/2),0,0,cos(angle/2)))
 
 
-def sculpt(swept):
+def sculpt(swept, curled=False):
     skin = Skin()
     loft = skin.loft
     hip,spine,chest,neck,head = 'pelvis','spine','chest','neck','head'
-    bulk = 0 if swept else 4
+    bulk = 0 if swept else 7 if curled else 4
     loft(PANTS,hip,[(0,71,-3,12,10),(0,75,-3,22,16),(0,84,-3,28,20),
                     (0,93,0,26,18),(0,102,2,18,14)],20,direction=Y)
     low = blend(hip,spine,.32)
     mid = blend(spine,chest,.5)
     # Short insulated jacket and a tall folded collar.
-    loft(lambda i,a: PANTS if i==0 or (swept and i>6) else COAT,spine,[
+    def jacket(i,a):
+        if curled:
+            return [PANTS,PALE,COAT,COAT,PALE,COAT,PANTS,PANTS,PANTS][i]
+        return PANTS if i==0 or (swept and i>6) else COAT
+    loft(jacket,spine,[
         (0,94,1,26,20,low),(0,98,1,26,20,low),(0,100,2,27,20,low),
         (0,106,3,22+bulk,17+bulk),(0,114,6,18+bulk,15+bulk,mid),
         (0,122,8,18+bulk,15+bulk,chest),(0,134,12,21+bulk,17+bulk,chest),
@@ -268,7 +272,7 @@ def sculpt(swept):
         loft(lambda i,a: [PANTS,PALE,PANTS,PANTS,PANTS][i],chest,[
             (0,129,11,34,21),(0,131,11,35,22),(0,133,11,35,22),
             (0,143,13,36,22),(0,149,14,32,22),(0,155,16,15,16)],24,direction=Y)
-    else:
+    elif not curled:
         # Contrasting storm flap along the fastening.
         loft(PANTS,spine,[(0,96,21,2,.6,low),(0,100,22,2,.6,low),
                           (0,106,24,2,.6),(0,114,25,2,.6,mid),
@@ -371,14 +375,25 @@ def sculpt(swept):
                     (0,182,tip-4,width*.75,3.3),(0,183,tip-2,width*.4,1.3)],20,direction=Z)
     for s,side in [(-1,'.L'),(1,'.R')]:
         horn = 'horn'+side
-        if swept:
+        if curled:
+            # Curl out from the temples, then turn forward above the ears.
+            rows = [(13*s,210,29,7,7),(18*s,222,31,8,8)]
+            for j in range(21):
+                angle = .48 + j*.248
+                r = 17 - .42*j
+                thickness = 7.5 - .23*j - max(0,j-16)*.65
+                rows.append(((19+.88*j)*s,221+r*sin(angle),17+r*cos(angle),
+                             thickness,thickness))
+            loft(lambda i,a: GOLD if i in (5,6,12,19,20,21) else MANE,horn,rows,16)
+        elif swept:
             rows = [(12*s,209,24,6,6),(15*s,217,18,5,5),(18*s,222,7,4,4),
                     (23*s,227,-5,3,3),(27*s,234,-14,2,2),(30*s,244,-19,.2,.2)]
         else:
             rows = [(12*s,209,26,6,6),(16*s,217,23,5,5),(18*s,226,19,4,4),
                     (17*s,233,15,3,3),(13*s,239,13,2,2),(9*s,245,14,.2,.2)]
-        loft(lambda i,a: GOLD if i>=4 else MANE,horn,rows)
-        rise = 1 if swept else 24
+        if not curled:
+            loft(lambda i,a: GOLD if i>=4 else MANE,horn,rows)
+        rise = 1 if swept else -19 if curled else 24
         loft(lambda i,a: RED if sin(a)*s>.47 and i>0 else BODY,'pinna'+side,[
             (17*s,201,26,4,4),(23*s,203,23,7,5),(30*s,203+rise*.32,19,10,6),
             (40*s,203+rise*.68,13,7,4),((54 if swept else 47)*s,203+rise,6,.3,.3)],14,axis=Y)
@@ -387,7 +402,7 @@ def sculpt(swept):
                             ((29+4*j)*s,177+10*j,25,.3,.3)],10,axis=Y)
         # Swept cheek locks.
         for j in range(3):
-            end = (145 if swept else 172)+j*7
+            end = 161+4*j if curled else (145 if swept else 172)+j*7
             loft(MANE,head,[(13*s,208,24+5*j,6,6),(20*s,202,17+6*j,7,7),
                             (23*s,193,15+6*j,6,7),(24*s,(193+end)/2,10+6*j,5,6),
                             ((21+j*5)*s,end,1+7*j,.25,.25)],10)
@@ -400,11 +415,11 @@ def sculpt(swept):
                        (17.5*s,188 if swept else 184,49,.32,.32)],8,axis=Y)
         # Layer the eyes on an oblique plane wrapping around the temples.
         def eye(u,v,r,h,depth=0):
-            tilt = .21 if swept else .065
+            tilt = .21 if swept else -.11 if curled else .065
             return ((13+.78*u+.625*depth)*s,198+v+tilt*u,48-.625*u+.78*depth,r,h)
         axis = (.625*s,0,.78)
         # A broad upper lash over a small, bright lower rim.
-        h = 4.65 if swept else 6.4
+        h = 4.65 if swept else 5.6 if curled else 6.4
         loft(INK,'lash',[eye(-10,-1,.3,.3),eye(-6,0,2,h*.75),eye(0,0,3.2,h),
                        eye(6,0,2,h*.82),eye(12,4,.15,.15)],16,axis=axis)
         loft(PALE,'eyes',[eye(-9,-1,.2,.2,1),eye(-5,-.8,2,h*.65,1),
@@ -415,7 +430,7 @@ def sculpt(swept):
             loft(mat,'eyes',[eye(u-r,v,.1,.1,t),eye(u-.7*r,v,.65,ry*.73,t),
                            eye(u,v,.9,ry,t),eye(u+.7*r,v,.65,ry*.73,t),
                            eye(u+r,v,.1,.1,t)],12,axis=axis)
-        slope = 1 if swept and s<0 else -1
+        slope = 1 if curled or (swept and s<0) else -1
         loft(MANE,'brow'+side,[eye(-7,7-slope,.4,.4,2.6),eye(-4,7.6,2,1.65,2.6),
                         eye(2,7.6+slope,2,1.5,2.6),eye(8,7+2*slope,.2,.2,2.6)],9,axis=axis)
     loft(MANE,head,[(0,199,9,14,12),(0,207,20,22,19),(0,214,27,20,20),
@@ -428,7 +443,14 @@ def sculpt(swept):
                         (9*j,(192+end)/2,8+abs(j)*2,7,6),
                         (10*j+3,end,4+abs(j)*2,.25,.25)],10)
     # Side part with a long curl over one temple, or a high windblown crop.
-    if swept:
+    if curled:
+        # A soft fringe parted off centre, tucked inside the horns.
+        for j in range(-2,3):
+            x = 7*j
+            loft(MANE,head,[(x*.5,213,26,7,7),(x*.7,219,37,8,8),
+                            (x,216,45-abs(j)*2,7,7),(x+3,211,49-abs(j)*2,6,5),
+                            (x+7,203+abs(j)*2,55-abs(j)*3,.25,.25)],12)
+    elif swept:
         for j in range(4):
             loft(MANE,head,[(-12+4*j,215,29,7,7),(-7+6*j,218,41,9,7),
                             (3+6*j,212,50-j*3,9,6),(16+4*j,202,51-j*4,7,5),
@@ -453,3 +475,4 @@ if __name__ == '__main__':
     for variant in ('','-swept'):
         sculpt(bool(variant)).write(folder/f'dragon{variant}-rigged.glb')
 
+    sculpt(False, curled=True).write(folder/'dragon-curled-rigged.glb',folder/'dragon-rigged.glb')

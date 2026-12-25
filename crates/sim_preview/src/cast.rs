@@ -146,7 +146,7 @@ pub(crate) fn design_for(
         (None, FigureKind::Seal) => "seal",
         (None, FigureKind::Dragon) => {
             // Keep the silhouette with the inherited body and tone line.
-            if person.body_tone_source() % 2 == 0 {
+            if line % 2 == 0 || dragon::curled(line) {
                 "dragon"
             } else {
                 "dragon-swept"
@@ -247,6 +247,7 @@ pub(crate) fn enabled() -> bool {
 
 /// The colours a resident brings to a design's slots.
 pub(crate) struct Dress {
+    pub body_line: usize,
     pub coat: Handle<StandardMaterial>,
     pub cloth: Handle<StandardMaterial>,
     pub body: Handle<StandardMaterial>,
@@ -390,7 +391,7 @@ pub(crate) fn spawn(
             _ => *c,
         }),
     };
-    if let Some(key) = dragon::rigged_key(design.key).filter(|key| on_disk(key)) {
+    if let Some(key) = dragon::rigged_key(design.key, dress.body_line).filter(|key| on_disk(key)) {
         let (root, right, left) = dragon::spawn(
             commands, server, base, id, design, scale, dress, key, &mut paint,
         );
@@ -620,6 +621,22 @@ pub(crate) fn spawn(
 #[cfg(test)]
 mod dress_tests {
     use super::*;
+
+    #[test]
+    fn all_three_dragon_skins_appear_on_the_island() {
+        let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let data = &sim.state().data;
+        let mut skins = std::collections::BTreeSet::new();
+        for person in &data.people {
+            let kind = crate::figure::resident_kind(data, person);
+            if kind == FigureKind::Dragon && person.machine.is_none() {
+                let (design, _) = design_for(person, kind).unwrap();
+                let line = person.body_tone_source();
+                skins.insert(dragon::rigged_key(design.key, line).unwrap());
+            }
+        }
+        assert_eq!(skins, ["dragon-rigged", "dragon-swept-rigged", "dragon-curled-rigged"].into());
+    }
 
     #[test]
     fn all_three_fox_builds_appear_on_the_island() {

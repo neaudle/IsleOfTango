@@ -2008,6 +2008,7 @@ pub fn spawn_residents(
             let coat_hue = crate::style::COATS[p.id % crate::style::COATS.len()];
             let cloth = crate::cast::cloth(p.id, coat_hue);
             let dress = crate::cast::Dress {
+                body_line: p.body_tone_source(),
                 trim: crate::cast::trim(design.key, p.id, coat_hue, cloth),
                 coat: coat.clone(),
                 cloth: mat(cloth),

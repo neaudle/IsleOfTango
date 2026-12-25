@@ -87,11 +87,12 @@ are original project geometry built from primitives by
 The organic dragon meshes `models/tango/cast/dragon.glb` and
 `models/tango/cast/dragon-swept.glb` are original project geometry
 exported by `scripts/blender-cast.py`.
-The two playable skins in `models/tango/cast/dragon-rigged.glb` and
+The three playable skins in `models/tango/cast/dragon-rigged.glb`,
+`models/tango/cast/dragon-curled-rigged.glb` and
 `models/tango/cast/dragon-swept-rigged.glb` use original geometry and
 weights built by [dragons.py](../tools/dragons.py). They retain the
 project's original armatures and Walk, Turn and Sit animations from
-`scripts/blender-dragon-rigged.py`. Neither uses third-party assets.
+`scripts/blender-dragon-rigged.py`. None uses third-party assets.
 
 The human residents (`models/tango/cast/human.glb`, `human-b`, `human-c`,
 `human-d`) and the wolf, fox and lynx residents (`models/tango/cast/wolf.glb`, `fox.glb`,

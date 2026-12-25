@@ -1,4 +1,4 @@
-//! Shared motion and attachment sockets for both organic dragon bodies.
+//! Shared motion and attachment sockets for the organic dragon bodies.
 use super::{Design, Dress, Paint, Role, path};
 use crate::figure::Slot;
 use crate::scene::{Base, Figure};
@@ -8,8 +8,14 @@ use bevy::prelude::*;
 use bevy::scene::SceneInstanceReady;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-pub(super) fn rigged_key(key: &str) -> Option<&'static str> {
+pub(super) fn curled(line: usize) -> bool {
+    line % 3 == 2
+}
+
+pub(super) fn rigged_key(key: &str, line: usize) -> Option<&'static str> {
     match key {
+        // The curled horns share the short muzzle, grip and fallback mesh.
+        "dragon" if curled(line) => Some("dragon-curled-rigged"),
         "dragon" => Some("dragon-rigged"),
         "dragon-swept" => Some("dragon-swept-rigged"),
         _ => None,
@@ -148,20 +154,21 @@ pub(super) fn spawn(
     commands.entity(root).add_children(&[right, left]);
 
     let file = path(key);
+    let curled = key == "dragon-curled-rigged";
     let colours = [
         Paint::Slot(Slot::Body),
         Paint::Slot(Slot::Cloth),
         Paint::Slot(Slot::Coat),
         Paint::Slot(Slot::Ink),
         Paint::Slot(Slot::Pale),
-        Paint::Hex(if key == "dragon-rigged" {
-            0x283840
-        } else {
-            0x423646
+        Paint::Hex(match key {
+            "dragon-rigged" => 0x283840,
+            "dragon-curled-rigged" => 0x522d36,
+            _ => 0x423646,
         }),
-        Paint::Hex(0x73c9ba),
+        Paint::Hex(if curled { 0xf9ad52 } else { 0x73c9ba }),
         Paint::Hex(0xa84635),
-        Paint::Hex(0xc8643c),
+        Paint::Hex(if curled { 0xffbb65 } else { 0xc8643c }),
     ];
     let wardrobe: Vec<(Handle<Mesh>, Handle<StandardMaterial>)> = colours
         .iter()
