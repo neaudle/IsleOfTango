@@ -34,6 +34,7 @@ pub(super) struct Bearing {
     /// Whether they already owed the other a favor.
     pub owes: bool,
     pub missed_at: Option<Id>,
+    pub favor_room: Option<Id>,
 }
 
 /// What `Sim::talk` settled about one conversation.
@@ -1041,47 +1042,108 @@ self.say(
             );
         }
         let worn = self.t.was[usize::from(recipient == self.j)].strain;
-        if helper == self.i {
-            let open = if repaying {
-                self.say(73, &[
-                        "I owe you one, {you}. Let me take some of that.",
-                        "You helped me before. My turn.",
-                        "I said I'd pay you back, {you}. Move over.",
-                        "I haven't forgotten the other day. Let me do this.",
-                    ])
+        // Ordinary assistance shares the strain. It needn't be a shift at
+        // either person's job, or even something with two ends to lift.
+        let pair = if helper != self.i {
+            if repaying {
+                ("I could use that hand back, {you}. I'm beat.", "You got me out of a hole. Of course I'll help.")
+            } else if self.cool() {
+                ("I can't finish this alone. Can you spare a minute?", "Half an hour. Then you're on your own.")
+            } else if self.sim.friends(self.i, self.j) {
+                ("How much do you love me, {you}?", "Enough to help. What have you got me into?")
+            } else {
+                [
+                    ("My arms are giving out. Will you help me?", "Of course. Give yourself a minute."),
+                    ("I thought I could do this myself. I was wrong.", "Well, there are two of us now."),
+                    ("Have you got half an hour, {you}? I'm struggling.", "I'm glad you asked. Where do I start?"),
+                ][self.roll(75, 3)]
+            }
+        } else if repaying {
+            if self.cool() {
+                ("Let me help. Then we're square.", "All right. And that's the end of it.")
             } else if worn >= 120 {
-                self.say(73, &["You look done in, {you}. Give me half of that.", "Sit a minute. I'll take over."])
-            } else if !self.p(self.j).task.is_empty() {
-                self.say(73, &["Want a hand? I can help you {task}.", "Let me help you {task}. Two's quicker."])
+                ("You took over when I needed it. Let me do the same.", "Thank you. I was running on fumes.")
             } else {
-                self.say(73, &["Need a hand with anything, {you}?", "Let me help with that."])
-            };
-            let reply = if worn >= 120 {
-                self.say(74, &["I won't say no. My arms are finished.", "Thank you, {me}. I was flagging."])
-            } else {
-                self.say(74, &[
-                        "If you're offering. Take that end.",
-                        "Go on, then. Thank you.",
-                        "I'd be glad of it, {me}.",
-                        "You're a good sort, {me}. Here.",
-                        "I was hoping someone would ask.",
-                    ])
-            };
-            (open, reply)
+                // Some debts predate the start of play. Don't guess where
+                // or how long ago the other person lent a hand.
+                [
+                    ("I owe you a hand, {you}.", "Well, now's a good time to collect."),
+                    ("You got me through it. My turn.", "I won't argue with that, {me}."),
+                    ("Let me pay you back while I've got the chance.", "Only if you stay and talk to me while we work."),
+                    ("You helped me out once. How about I help you?", "I didn't do it to get anything back. But yes, please."),
+                    ("I'm here to settle up, {you}. Put me to work.", "Come on then, let's see what you're worth."),
+                    ("You didn't think I'd let you do this alone after you helped me?", "I was rather hoping you wouldn't."),
+                ][self.roll(74, 6)]
+            }
+        } else if self.cool() {
+            [
+                ("Can I help, {you}?", "If you like. Just let me show you how first."),
+                ("Need a hand?", "Yes, but spare me the advice, {me}."),
+                ("I can help if you want.", "All right. Let's get it over with."),
+            ][self.roll(74, 3)]
+        } else if worn >= 120 {
+            [
+                ("You look done in, {you}. Let me help.", "Thank you, {me}. I was flagging."),
+                ("Give me the hard part. You've done enough.", "Oh, my shoulders could kiss you."),
+                ("How long were you going to keep that up?", "Until somebody took pity on me. You're it."),
+            ][self.roll(73, 3)]
+        } else if self.t.was[1].owes {
+            ("Want another hand?", "Yes, but at this rate I'll never catch up with you.")
+        } else if self.sim.friends(self.i, self.j) {
+            [
+                ("I can help. I take payment in gossip.", "Deal. You won't believe what I've heard."),
+                ("Move over, {you}. I'm helping.", "I was wondering when you'd turn up."),
+                ("Want a hand or just the company?", "Both, if you're offering."),
+            ][self.roll(73, 3)]
+        } else if self.t.was[1].familiar == 0 && !self.neighbours() {
+            ("I'm {me}. Could you use some help?", "I'm {you}. And yes, please.")
         } else {
-            let open = if self.p(self.i).task.is_empty() {
-                self.say(75, &["I'm beat, {you}. Could you lend me a hand?"])
-            } else {
-                self.say(
-                    75,
-                    &[
-                        "I'm beat, {you}. Could you lend me a hand?",
-                        "I can't {mytask} alone today. Help me?",
-                    ],
-                )
-            };
-            (open, self.say(76, &["Course. Show me where.", "Give it here, {me}.", "Hand it over. You rest."]))
-        }
+            [
+                ("Could you use a hand, {you}?", "I'd be glad of it, {me}."),
+                ("I've got half an hour. Where do you want me?", "Right here. I'll show you."),
+                ("How about we split this between us?", "I like your arithmetic, {me}."),
+                ("Mind if I help?", "Mind? I was trying to work up the nerve to ask."),
+                ("Can I do anything to help?", "Yes, come and join me. Thanks."),
+            ][self.roll(73, 5)]
+        };
+        (self.fill(pair.0), self.fill(pair.1))
+    }
+
+    /// Both remember where the roles were reversed. Only expand an ordinary
+    /// offer when nothing else needs the floor (a warning, a handover, etc.).
+    fn return_favor(&self, room: Id) -> Vec<Line> {
+        let place = self.sim.s.data.rooms[room].spoken();
+        let same = room == self.sim.get(self.i).room;
+        let open = if same {
+            self.say(78, &[
+                "Last time you gave me a hand, we were right here.",
+                "This is where you helped me out, remember?",
+            ])
+        } else {
+            [format!("Remember giving me a hand at {place}?"),
+             format!("I've been thinking about how you helped me at {place}.")][self.roll(78, 2)].clone()
+        };
+        let (reply, offer, close) = if self.cool() {
+            ("Are we still counting?", "I am. Let me help and we'll be even.", "All right. Then drop it.")
+        } else if self.t.was[1].strain >= 120 {
+            ("I could use a bit of that luck myself.", "Here, let me take over.", "Oh, thank you. My arms are shaking.")
+        } else if self.sim.friends(self.i, self.j) {
+            ("I thought we didn't keep score.", "We don't. Move over and let me help.", "All right. But I'm winning.")
+        } else if same && self.roll(79, 2) == 0 {
+            ("Funny how that works.", "Shall we swap places this time?", "Yes, please. I like this side better.")
+        } else if self.p(self.j).social < 40 {
+            ("It was nothing.", "It wasn't nothing to me. Let me help you today.", "I'd like that, {me}.")
+        } else if self.roll(80, 2) == 0 {
+            ("Don't tell me you need me again.", "Other way round. I've come to lend a hand.", "Oh! Sorry. Yes, please.")
+        } else {
+            ("You'd have done the same for me.", "That's what I'm here for.", "Well, come on then, {me}.")
+        };
+        vec![
+            Line { who: self.i, text: open },
+            Line { who: self.j, text: self.fill(reply) },
+            Line { who: self.i, text: self.fill(offer) },
+            Line { who: self.j, text: self.fill(close) },
+        ]
     }
 
     fn refused(&self) -> (String, String) {
@@ -1337,8 +1399,7 @@ self.say(
             e.peer.is_some()
                 && self.t.intent != "disagree"
                 && (self.sim.believed_wind(e.actor, self.now + 180) >= 50
-                    || !self.cool()
-                        && (matches!(self.t.intent, "greet" | "chat") || self.roll(94, 3) == 0))
+                    || !self.cool() && self.t.intent == "greet")
         }) {
             let wind = self.sim.believed_wind(e.actor, self.now + 180);
             let teller = other(e.actor);
@@ -1385,16 +1446,16 @@ self.say(
             );
         } else if let Some(e) = find("social", "share").filter(|e| {
             // Where to eat is passed on in a great many conversations. It is
-            // worth hearing when it changes the listener's day: the counter is
-            // shut, the two had heard different, or the listener is hungry.
+            // worth hearing when the two had heard different or the listener
+            // is hungry. Let an offer of help stand on its own.
             let listener = usize::from(other(e.actor) == self.j);
             let hungry = self.t.was[listener].hunger >= 200;
-            if self.cool() || self.t.intent == "disagree" {
+            if self.cool() || self.t.aid.is_some() || self.t.intent == "disagree" {
                 false
             } else if e.detail.starts_with("Competing") {
                 hungry || self.roll(93, 3) == 0
             } else {
-                hungry || e.detail.contains("closed = true")
+                hungry
             }
         }) {
             let shut = e.detail.contains("closed = true confidence")
@@ -1431,7 +1492,7 @@ self.say(
                     self.say(92, &["Good to know.", "I'll go over in a bit, then."])
                 },
             );
-        } else if matches!(self.t.intent, "greet" | "chat" | "question" | "request help" | "offer help")
+        } else if matches!(self.t.intent, "greet" | "chat" | "question" | "request help")
             && let Some(e) = find("chore", "broken")
             && let Some(doing) = e
                 .detail
@@ -1469,6 +1530,15 @@ impl Sim {
             strain: a.strain,
             familiar: bond.map_or(0, |b| b.familiar),
             owes: bond.is_some_and(|b| b.owed > 0),
+            // Settlement clears the live debt before the conversation is voiced.
+            // A saved public encounter can outlive both the ring entry and
+            // the debt, so only use it if its event ID still matches.
+            favor_room: bond.and_then(|b| {
+                let id = b.favor_event?;
+                self.s.event(id).or_else(|| {
+                    b.last_revisitable_favor.as_deref().filter(|e| e.id == id)
+                }).map(|e| e.room)
+            }),
             missed_at: bond.and_then(|b| {
                 b.missed_favor_at?;
                 Some(b.last_revisitable_favor.as_ref()?.room)
@@ -1801,6 +1871,12 @@ impl Sim {
                 lines.push(Line { who: i, text });
             }
             c.aside(event, &mut lines);
+            if t.intent == "offer help" && t.aid == Some((i, j, true))
+                && !t.stacking && t.nudged.is_none() && lines.len() == 2
+                && let Some(room) = t.was[0].favor_room
+            {
+                return c.return_favor(room);
+            }
             // Someone sent across town by a thought from nowhere says so.
             if let Some(nudge) = t.nudged {
                 use crate::whisper::Nudge;
@@ -1874,6 +1950,48 @@ mod tests {
         assert!(tell(0, Tale::Repaid, None, true)[0].starts_with("I owed "));
         assert!(tell(1, Tale::Gift, None, true)[0].contains("gave me"));
         assert!(tell(3, Tale::Friends, None, false)[1].starts_with("I'll believe"));
+    }
+
+    #[test]
+    fn a_returned_favor_recalls_the_right_place_after_the_event_expires() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (i, j) = (0, 1);
+        let room = sim.get(j).room;
+        let cafe = sim.s.data.rooms.iter().position(|r| r.name == "Cafe").unwrap();
+        assert_ne!(room, cafe);
+        sim.edit(j).room = cafe;
+        let origin = sim.log(j, "social", "accepted", Some(i), "offer help".into(),
+            Payload::Exchange {
+                intent: "offer help".into(),
+                aid: Some(Aid { helper: j, recipient: i, repayment: false, origin: None,
+                    strain_before: 60, relief: 60 }),
+                trust_delta: [2; 2],
+            }, vec![]);
+        let saved = sim.s.events.pop_back().unwrap();
+        sim.edit(i).bonds.insert(j, Bond {
+            owed: 1,
+            favor_event: Some(origin),
+            last_revisitable_favor: Some(Box::new(saved)),
+            ..Bond::default()
+        });
+        assert_eq!(sim.bearing(i, j).favor_room, Some(cafe));
+        // An earlier public favor mustn't stand in for a more recent one.
+        sim.edit(i).bonds.get_mut(&j).unwrap().favor_event = Some(origin + 1);
+        assert_eq!(sim.bearing(i, j).favor_room, None);
+        sim.edit(i).bonds.get_mut(&j).unwrap().favor_event = Some(origin);
+
+        sim.edit(i).room = room;
+        sim.edit(j).room = room;
+        sim.s.clock.now = 1440;
+        sim.start(j, Personal, room, 90);
+        sim.s.clock.now += 15;
+        sim.edit(j).mood = 100;
+        sim.talk(i, j);
+        let talk = sim.s.events.iter().find(|e| e.id > origin && e.system == "social"
+            && e.kind == "accepted").unwrap();
+        assert_eq!(sim.get(i).bonds[&j].owed, 0);
+        assert!(talk.said[0].text.contains("the Cafe"), "{:?}", talk.said);
+        assert_eq!(talk.said.iter().map(|l| l.who).collect::<Vec<_>>(), [i, j, i, j]);
     }
 
     /// Every conversation of the island's first `days`, oldest first.
