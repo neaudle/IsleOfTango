@@ -36,7 +36,7 @@ Keep the files short, current and readable. Let the model work out how to improv
 
 ## How not to use it
 
-- Don't plan for the AI. Tell it how you feel about the result, and describe objective failures when they occur. Let the AI decide how to improve the result and create its own plan or backlog if it needs one.
+- Criticize or praise the AI's plans, but don't plan for it. Tell it how you feel about the results and describe objective failures when they occur. Let the AI decide how to improve things and make its own plan.
 - Don't allow the AI to change the goals or boundaries to make its work easier.
 - Don't use a passing test or a completed task as a substitute for judging the outcome.
 - Don't let minor questions stop everything, or treat unanswered questions as approval for consequential actions.
