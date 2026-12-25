@@ -8,6 +8,7 @@ use crate::{
 use bevy::prelude::*;
 use bevy_egui::egui;
 
+mod gestures;
 mod arm;
 mod calls;
 mod chart;
@@ -76,6 +77,7 @@ pub struct Rover {
     drift: Vec3,
     cinema: bool,
     bumps: knock::Bumps,
+    signals: gestures::Signals,
 }
 
 struct Lift {
@@ -288,6 +290,7 @@ impl Rover {
 
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
+        self.signals_step(feed, keys, dt);
         self.street(feed, keys, dt);
         self.plate_street(feed, keys, dt);
         if keys.just_pressed(KeyM) && self.arm.is_none() && self.pull.is_none() {
@@ -495,6 +498,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
         });
         r.calls.reminder(ui, feed, r.stop);
         r.plate_rows(ui, feed);
+        r.signal_hint(ui, feed);
         r.knock_rows(ui, feed);
         ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   G mend at depot   Tab destination   V camera   Esc park & watch");
     });
@@ -721,7 +725,7 @@ pub fn draw(
     } else {
         r.pad_bag(&feed)
     };
-    let mut grip = local(Vec3::new(0., 0.87, -0.31));
+    let mut grip = local(Vec3::new(0., 0.87, -0.31) + r.signal_offset());
     if let Some(arm) = &r.arm {
         grip = arm.grip + Vec3::Y * 0.17;
         if arm.carrying {

@@ -31,6 +31,10 @@ fn wanted(s: SaltStop, loaded: bool) -> bool {
 
 impl Rover {
     pub(super) fn in_earshot(&self, feed: &Feed, who: usize) -> Option<f32> {
+        self.street_distance(feed, who).filter(|&sq| sq <= 64.)
+    }
+
+    pub(super) fn street_distance(&self, feed: &Feed, who: usize) -> Option<f32> {
         let pose = &feed.view.poses[who];
         if !feed.data.people[who].is_active()
             || !matches!(pose.act, Act::Work | Act::Travel | Act::Wait | Act::Rest)
@@ -40,10 +44,10 @@ impl Rover {
             return None;
         }
         let delta = crate::location(feed, who) - self.pos;
-        (delta.length_squared() <= 64. && delta.y.abs() <= 3.).then_some(delta.length_squared())
+        (delta.y.abs() <= 3.).then_some(delta.length_squared())
     }
 
-    fn caller(&self, feed: &Feed) -> Option<Call> {
+    fn caller(&self, feed: &Feed, hailed: Option<usize>) -> Option<Call> {
         let f = &feed.view;
         let mut best = None;
         for (stop, &s) in f.salt_stops.iter().enumerate() {
@@ -57,7 +61,14 @@ impl Rover {
                 {
                     continue;
                 }
-                let Some(distance_sq) = self.in_earshot(feed, who) else { continue };
+                let distance_sq = match hailed {
+                    Some(id) if id == who => self.pos.distance_squared(crate::location(feed, who)),
+                    Some(_) => continue,
+                    None => {
+                        let Some(sq) = self.in_earshot(feed, who) else { continue };
+                        sq
+                    }
+                };
                 let rank = (s.bags >= s.low, s.bags, p.job != s.station,
                     (distance_sq * 100.) as u32);
                 if best.as_ref().is_none_or(|(key, _)| rank < *key) {
@@ -66,6 +77,32 @@ impl Rover {
             }
         }
         best.map(|(_, call)| call)
+    }
+
+    pub(super) fn salt_offer(&self) -> bool {
+        self.calls.offer.is_some()
+    }
+
+    pub(super) fn hail(&mut self, feed: &Feed, who: usize) {
+        if !self.calls.idle() || self.plate.engaged() || self.plate_caption(feed).is_some()
+            || feed.view.rover_meal.is_some() || self.spill.is_some()
+        {
+            return;
+        }
+        if !feed.view.rover_loaded {
+            self.ask_for_plate(feed, Some(who));
+            if self.plate.engaged() {
+                return;
+            }
+        }
+        self.calls.next.resize(feed.view.salt_stops.len(), 0);
+        if let Some(call) = self.caller(feed, Some(who)) {
+            self.calls.offer(call);
+        } else {
+            let line = self.greeting(feed, who);
+            self.calls.say(who, &line);
+            self.calls.greet_after = feed.view.minute + 60;
+        }
     }
 
     pub(super) fn street(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) {
@@ -133,7 +170,7 @@ impl Rover {
             }
         } else if c.line.is_none() && self.speed.abs() < 5. && c.scan_in <= 0. {
             c.scan_in = 0.25;
-            let Some(call) = self.caller(feed) else {
+            let Some(call) = self.caller(feed, None) else {
                 // A familiar face can just say hello, even with full shelves.
                 if f.minute >= self.calls.greet_after
                     && let Some(r) = f.rover_favors.iter()
@@ -152,15 +189,18 @@ impl Rover {
                 }
                 return;
             };
-            let c = &mut self.calls;
-            c.offer = Some(call);
-            c.seconds = 12.;
-            c.next[call.stop] = f.minute + 180;
+            self.calls.offer(call);
         }
     }
 }
 
 impl Calls {
+    fn offer(&mut self, call: Call) {
+        self.offer = Some(call);
+        self.seconds = 12.;
+        self.next[call.stop] = call.minute + 180;
+    }
+
     /// Nothing being asked, answered or run for.
     pub fn idle(&self) -> bool {
         self.offer.is_none() && self.job.is_none() && self.line.is_none()

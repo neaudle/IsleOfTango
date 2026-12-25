@@ -660,6 +660,7 @@ fn dragon_expression_respects_sleep_stride_and_chair() {
 }
 
 pub(crate) fn act(
+    view: Res<crate::View>,
     mut rigs: Query<(&Figure, &mut Rig)>,
     mut bones: Query<&mut Transform>,
     mut contexts: bevy_egui::EguiContexts,
@@ -743,6 +744,12 @@ pub(crate) fn act(
             expression.tilt *= 1. - sip;
             expression.jaw *= 1. - sip;
             reach
+        } else if free && let Some((_, weight, beat)) = view.rover.wave_back(i) {
+            Reach {
+                shoulder: -1.1 * weight,
+                elbow: -1.22 * weight,
+                across: (0.38 + 0.27 * beat) * weight,
+            }
         } else if rig.gesture > 0.001 {
             Reach::speak(t, rig.sit, rig.gesture)
         } else {

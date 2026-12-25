@@ -2020,6 +2020,14 @@ fn animate(
             .or_else(|| v.rover.bang(p))
             .filter(|_| free)
             .map_or(yaw, |to| (to.x - p.x).atan2(to.z - p.z));
+        let yaw = if free && knocked.is_none() && v.rover.bang(p).is_none()
+            && let Some((bot, weight, _)) = v.rover.wave_back(i)
+        {
+            let turn = (bot.x - p.x).atan2(bot.z - p.z) - yaw;
+            yaw + turn.sin().atan2(turn.cos()) * weight
+        } else {
+            yaw
+        };
         let yaw = dragon.map_or(yaw, |mut rig| {
             rig.pose(
                 &mut dragon_players,

@@ -994,6 +994,7 @@ pub(crate) fn talk_sweep(speaking: bool, right: bool, phase: f32) -> f32 {
 }
 
 pub fn swing(
+    view: Res<crate::View>,
     feed: Res<Feed>,
     mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>), Without<Tool>>,
     mut tools: Query<(&Tool, &mut Visibility, &mut Transform), Without<Arm>>,
@@ -1114,6 +1115,20 @@ pub fn swing(
             turn
         };
         let target = Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle);
+        // Leave the working hand and anything held in it alone.
+        let target = if *side < 0. && !relay
+            && let Some((_, weight, beat)) = view.rover.wave_back(*i)
+            && a.load.is_none() && a.bench.is_none() && a.carrying_for.is_none()
+            && a.hand_object.is_none() && a.work_tool.is_none() && a.chore.is_none()
+            && feed.view.household_hands[*i].iter().all(Option::is_none)
+            && held(d, a).is_none()
+        {
+            let salute = Quat::from_rotation_z(0.52 + beat * 0.33)
+                * Quat::from_rotation_x(-2.53);
+            target.slerp(salute, weight)
+        } else {
+            target
+        };
         // Only the change of speaker is eased; every other pose is exact.
         tr.rotation = if eased {
             tr.rotation.slerp(target, ease)

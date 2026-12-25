@@ -13,7 +13,7 @@ pub(super) struct Job {
 #[derive(Default)]
 pub(super) struct Plates {
     pub job: Option<Job>,
-    offer: Option<Job>,
+    pub(super) offer: Option<Job>,
     heard: Option<u64>,
     line: Option<(usize, String)>,
     note: Option<String>,
@@ -249,13 +249,22 @@ impl Rover {
             return;
         }
         self.plate.scan_in = 0.25;
+        self.ask_for_plate(feed, None);
+    }
+
+    pub(super) fn ask_for_plate(&mut self, feed: &Feed, hailed: Option<usize>) {
+        let f = &feed.view;
         let minute = f.minute;
         self.plate.asked.retain(|&(_, at)| minute < at + 180);
         let caller = f
             .meal_calls
             .iter()
             .filter(|c| !self.plate.asked.iter().any(|&(who, _)| who == c.who))
-            .filter(|c| self.within_roads(feed, c.who) && self.in_earshot(feed, c.who).is_some())
+            .filter(|c| self.within_roads(feed, c.who))
+            .filter(|c| match hailed {
+                Some(who) => c.who == who,
+                None => self.in_earshot(feed, c.who).is_some(),
+            })
             .find_map(|c| self.job_for(feed, c.who));
         if let Some(job) = caller {
             self.plate.asked.push((job.who, minute));
