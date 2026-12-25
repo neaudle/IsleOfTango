@@ -100,8 +100,8 @@ pub(crate) fn toolbar(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut 
             .map_or("Resident", |person| person.name.as_str()),
         Subject::Generator => power::NAME,
     };
-    ui.strong(name);
-    if ui.link("Subject details").clicked() {
+    use crate::icons::{self, Icon};
+    if icons::rail(ui, Icon::Spiral, "Subject details", name, false).clicked() {
         navigation::go(
             v,
             feed,
@@ -110,10 +110,14 @@ pub(crate) fn toolbar(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut 
             navigation::Source::Scene,
         );
     }
-    if ui
-        .button("Leave embodiment")
-        .on_hover_text("Esc or C to leave. Q/E and Up/Down to orbit, scroll to zoom.")
-        .clicked()
+    if icons::rail(
+        ui,
+        Icon::Spirit,
+        "Leave embodiment",
+        "Esc or C to leave. Q/E and Up/Down to orbit, scroll to zoom.",
+        true,
+    )
+    .clicked()
     {
         navigation::leave(v, feed, watch);
     }

@@ -6,7 +6,7 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 ### Getting around
 
-The top bar has the clock, **Pause** (the two bars; a triangle resumes), the speed (**Paused**, **10×** and so on), **Skip ahead**, **Back**, **Find** (Ctrl/⌘+F), **Map**, **Join in**, **Chronicle**, **News**, **Play stories** and **View**. Each has its own picture: a volcano in the sea for the map, a gold spark for Join in, an open book for the Chronicle, a stone lamp for Play stories, a gull for the free camera, a star for Pin. Whatever is open or switched on is painted red. Everything you open shares one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island.
+The controls are a rail of large pictures down the left edge. Point at one and its name and what it does open beside it; nothing else moves. From the top: the day and clock, **Pause** (the two bars; a lamp-gold triangle resumes), the speed (**10×** and so on), **Skip ahead**, then **Back**, **Find** (Ctrl/⌘+F) and **Map**, then **Join in**, **Chronicle**, **News** and **Play stories**, then the free camera, the three building switches and **View**. Each has its own picture: a volcano in the sea for the map, a gold spark for Join in, an open book for the Chronicle, a stone lamp for Play stories, a gull for the free camera, a star for Pin. Whatever is open or switched on is painted red. Everything you open shares one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island.
 
 In **Find**, click a result or use the arrow keys and Enter to go there. For an object, you’ll see its location or carrier. If its location is unknown, its history opens instead. **Inspect** opens details without moving the camera. **Follow** keeps a resident in view. **Back** returns to your results. When you click several people or places in the world with the inspector open, **Back** takes you to the view before you opened it.
 
@@ -16,13 +16,13 @@ In **Find**, click a result or use the arrow keys and Enter to go there. For an 
 
 In the overhead view, pan with WASD or drag with the middle mouse button. The camera holds its height across hills unless it needs room above the ground. When following a resident, it tilts to see over ridges.
 
-Toggle **Free camera** on the top bar, or press C. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Two wheel steps double or halve flight speed. Hold Shift for a temporary 4× boost. The speed beside the pointer is in metres per second and leaves island time alone. P saves a photo.
+Toggle **Free camera** (the gull) on the rail, or press C. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Two wheel steps double or halve flight speed. Hold Shift for a temporary 4× boost. The speed beside the pointer is in metres per second and leaves island time alone. P saves a photo.
 
 **View** has destinations, a second camera for following a resident, speech bubbles, sound on Mac, camera reset, controls and feedback.
 
 Labels over the island mean something is out of the ordinary: an empty salt counter, a stopped bench, a closed crossing, a full inn. Hover over a shop or workshop to see its status. Select a place for details. Free flight keeps speech and activity labels within 80 metres of the camera. On the wide map, settlement outlines and names are clickable.
 
-Hover over a resident to see what they're doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows their goal, plans, food, family and pastimes, links to their diary and stories, and keeps relationships, memories, needs and belongings folded until you open them. Choose **Pin** on a resident or place. The **★** count on the top bar opens your pinned list. Click a name to inspect it, **Follow** to watch a resident or **Go** to visit a place.
+Hover over a resident to see what they're doing. Click to open **Now**, where you can follow them, join their activity or whisper a suggestion. They decide whether to act on it. **Life** shows their goal, plans, food, family and pastimes, links to their diary and stories, and keeps relationships, memories, needs and belongings folded until you open them. Choose **Pin** on a resident or place. The **★** count on the rail opens your pinned list. Click a name to inspect it, **Follow** to watch a resident or **Go** to visit a place.
 
 Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. Under **On the table**, click a dish to see who cooked it, where the ingredients came from and who ate it. Click it again to fold the history away. Check the greenhouse or a grower’s home to see how the crops are doing. The hall yard shows who asked for shelter and who is using it in the rain. Open **Upkeep and supply** for materials, supplies, heating, power, fuel and deliveries. Click the fridge or cold store there to see inside.
 
@@ -34,13 +34,13 @@ Step through the conversation over the speakers’ heads with **Next line** and 
 
 ### Looking inside
 
-Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. Three small pictures on the top bar switch what you see of buildings, and light up while on. **Cutaway** (open walls with someone inside) opens or closes the selected building. During a story tour it follows the filmed room. Turn off **Upper floor** (the stairs) to see the ground floor alone, or **Roofs** (the house) to look into all buildings. Hover over any of them for its name.
+Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. Three pictures on the rail switch what you see of buildings, and light up while on. **Cutaway** (open walls with someone inside) opens or closes the selected building. During a story tour it follows the filmed room. Turn off **Upper floor** (the stairs) to see the ground floor alone, or **Roofs** (the house) to look into all buildings. Hover over any of them for its name.
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
 ### Join in
 
-Open **Join in** from the top bar or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football or follow a run. Closing the activity panel or switching views hands control back.
+Open **Join in** from the rail or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football or follow a run. Closing the activity panel or switching views hands control back.
 
 If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 

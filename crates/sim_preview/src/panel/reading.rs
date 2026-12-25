@@ -97,7 +97,7 @@ impl Dock {
         let width = (available * 0.42).min(480.);
         v.reading_width = width / available.max(1.);
         let mut overview_click = false;
-        let dock = egui::SidePanel::right("reading dock")
+        egui::SidePanel::right("reading dock")
             .exact_width(width)
             .resizable(false)
             .show_separator_line(false)
@@ -160,7 +160,6 @@ impl Dock {
                     }
                 }
             });
-        theme::seam_beside(ctx, dock.response.rect);
         overview_click
     }
 }
@@ -368,7 +367,7 @@ mod tests {
         let mut flight = crate::free_camera::Flight::default();
         let ctx = egui::Context::default();
         let mut click = clicks(|events| draw_labels(&ctx, 850., events, |ctx| {
-            egui::TopBottomPanel::top("clock").show(ctx, |ui| {
+            egui::SidePanel::left("control rail").show(ctx, |ui| {
                 toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
             });
             dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
@@ -440,7 +439,7 @@ mod tests {
         let mut flight = crate::free_camera::Flight::default();
         let mut frame = |events: Vec<Event>| {
             draw_labels(&ctx, 680., events, |ctx| {
-                egui::TopBottomPanel::top("clock").show(ctx, |ui| {
+                egui::SidePanel::left("control rail").show(ctx, |ui| {
                     toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
                 });
             })
@@ -448,7 +447,10 @@ mod tests {
         let labels = frame(vec![]);
         let y = |name: &str| labels.iter().find(|(s, _)| s == name)
             .unwrap_or_else(|| panic!("no {name} in {labels:?}")).1.y;
-        assert!((y("Back") - y("View")).abs() < 10., "{labels:?}");
+        // One column, top to bottom, and all of it inside a 680-point window.
+        let x = |name: &str| labels.iter().find(|(s, _)| s == name).unwrap().1.x;
+        assert!((x("Back") - x("View")).abs() < 1., "{labels:?}");
+        assert!(y("Back") < y("View") && y("View") < 680., "{labels:?}");
         let mut click = clicks(frame);
         click("Cutaway");
         click("Roofs");
@@ -470,7 +472,7 @@ mod tests {
         let mut flight = crate::free_camera::Flight::default();
         let frame = |events: Vec<Event>| {
             draw_labels(&ctx, 680., events, |ctx| {
-                egui::TopBottomPanel::top("clock").show(ctx, |ui| {
+                egui::SidePanel::left("control rail").show(ctx, |ui| {
                     toolbar::bar(ui, &mut v, &feed, &mut watch, &mut feedback, None, &mut flight);
                 });
                 dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
