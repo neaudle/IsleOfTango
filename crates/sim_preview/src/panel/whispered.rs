@@ -143,13 +143,12 @@ pub(super) fn scene(
                         }
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if f.speed == 100 && ui.button("Skip walk").clicked() {
+                        if f.speed == 100 && icons::button(ui, Icon::Skip, "Skip walk").clicked() {
                             let _ = feed.input.try_send(Cmd::SkipWalk(t.serial));
                         }
                         if !running
                             && t.open
-                            && ui
-                                .button(RichText::new("Watch what happens").color(MINT))
+                            && icons::tinted(ui, Icon::Eye, "Watch what happens", MINT)
                                 .on_hover_text("Skip the wait and pause at the next development")
                                 .clicked()
                         {
@@ -163,7 +162,7 @@ pub(super) fn scene(
                         {
                             let _ = feed.input.try_send(Cmd::EndWhisper(t.serial));
                         }
-                        if !running && !t.open && ui.button("Resume time").clicked() {
+                        if !running && !t.open && icons::button(ui, Icon::Play, "Resume time").clicked() {
                             let _ = feed.input.try_send(Cmd::Rate(f.resume_speed));
                         }
                     });
@@ -205,12 +204,39 @@ mod tests {
         let expected = &reference.whispers()[0];
         assert!(!expected.said.is_empty(), "{expected:?}");
         let mut feed = Feed::at(42, 600);
-        feed.input
-            .send(Cmd::Whisper(who, c.nudge, c.peer, true))
-            .unwrap();
+        feed.input.send(Cmd::Select(who)).unwrap();
+        wait(&mut feed, |f| f.view.focus.0 == who);
+        let mut v = View::default();
+        v.watch_whispers = true;
+        // Use the actual suggestion in a narrow inspector. The picture
+        // and every line of the label should share the same button.
+        let inspector = egui::Context::default();
+        let mut draw = |events| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(175., 800.))),
+                events,
+                ..Default::default()
+            };
+            inspector.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    whisper_section(ui, &mut v, &feed, who);
+                });
+            }).shapes
+        };
+        let pos = draw(vec![]).into_iter().find_map(|s| match s.shape {
+            Shape::Text(t) if t.galley.text() == c.label => {
+                assert!(t.pos.x > 20. && t.pos.x + t.galley.size().x <= 175.);
+                Some(pos2(t.pos.x - 10., t.visual_bounding_rect().center().y))
+            }
+            _ => None,
+        }).expect("suggestion beside its pictogram");
+        for pressed in [true, false] {
+            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
+            }]);
+        }
         wait(&mut feed, |f| current(f).is_some());
         assert_eq!((feed.view.minute, feed.view.speed), (600, 0));
-        let mut v = View::default();
         let mut watch = observer::Watch::default();
         follow(&mut v, &feed, &mut watch);
         assert!(v.follow && !v.inspect && v.selected == who);

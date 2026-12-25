@@ -77,6 +77,18 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
     }
 }
 
+fn activity_icon(pursuit: Pursuit) -> Icon {
+    match pursuit {
+        Pursuit::Fishing => Icon::Fish,
+        Pursuit::Range => Icon::Target,
+        Pursuit::Cooking => Icon::Pot,
+        Pursuit::Cups => Icon::Die,
+        Pursuit::BoardGame => Icon::Grid,
+        Pursuit::FieldGame => Icon::Ball,
+        Pursuit::Exercise => Icon::Runner,
+    }
+}
+
 fn available(feed: &Feed, i: usize) -> Option<Pursuit> {
     feed.view.pursuits.iter().find_map(|(p, people)| {
         (p.playable() && people.contains(&i)).then_some(*p)
@@ -96,10 +108,8 @@ pub(super) fn resident(
         Pursuit::Fishing => "Fish together",
         _ => return,
     };
-    let button = egui::Button::new(RichText::new(title).strong().color(GOLD))
-        .fill(C::from_rgb(23, 58, 64))
-        .corner_radius(8.);
-    if ui.add(button).on_hover_text(pursuit.blurb()).clicked() {
+    let button = icons::action(ui, activity_icon(pursuit), title, Some(GOLD), Some(C::from_rgb(23, 58, 64)));
+    if button.on_hover_text(pursuit.blurb()).clicked() {
         if pursuit == Pursuit::BoardGame {
             if let Some(game) = feed.view.table_game {
                 let _ = feed.input.try_send(Cmd::JoinTable(game.started));
@@ -191,7 +201,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             ui.heading(seek.pursuit.name());
             ui.label(format!("Looking for the next turn · {} elapsed",
                 elapsed(f.minute.saturating_sub(seek.since))));
-            if ui.button("Stop and pause here").clicked() {
+            if icons::button(ui, Icon::Pause, "Stop and pause here").clicked() {
                 let _ = feed.input.try_send(Cmd::Rate(0));
             }
             return;
@@ -201,37 +211,43 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                 crate::bridge::SEEK_DAYS, p.name()));
         }
         for (pursuit, people) in &f.pursuits {
-            ui.strong(pursuit.name()).on_hover_text(pursuit.blurb());
-            if people.is_empty() {
-                ui.horizontal_wrapped(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                let side = ui.text_style_height(&egui::TextStyle::Button);
+                let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
+                let color = if people.is_empty() { ui.visuals().text_color() } else { MINT };
+                ui.painter().extend(icons::shapes(activity_icon(*pursuit), rect, color));
+                ui.strong(pursuit.name()).on_hover_text(pursuit.blurb());
+                if people.is_empty() {
                     let label = if pursuit.playable() { "Skip to play" } else { "Skip to watch" };
-                    if ui.button(label).on_hover_text("Run the island until someone starts, up to three days").clicked() {
+                    if icons::button(ui, Icon::Skip, label)
+                        .on_hover_text("Run the island until someone starts, up to three days").clicked()
+                    {
                         let _ = feed.input.try_send(Cmd::Seek(*pursuit));
                     }
-                    if *pursuit == Pursuit::BoardGame
-                        && let Some(g) = f.table_game
-                    {
-                        use sim_core::table_game::TableStatus;
-                        let (title, detail) = crate::table_game::caption(&feed.data, g);
-                        ui.weak(match g.status {
-                            TableStatus::Waiting => format!("{detail} · {} left", elapsed(g.deadline.saturating_sub(f.minute))),
-                            TableStatus::Unfinished => detail,
-                            _ => title,
-                        });
-                    } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
-                        let (title, detail) = crate::field_game::caption(&feed.data, g);
-                        ui.weak(if g.phase == sim_core::field_game::FieldPhase::Gathering { detail } else { title });
-                    } else {
-                        ui.weak("Nobody here yet");
-                    }
-                });
+                }
+            });
+            if people.is_empty() {
+                if *pursuit == Pursuit::BoardGame
+                    && let Some(g) = f.table_game
+                {
+                    use sim_core::table_game::TableStatus;
+                    let (title, detail) = crate::table_game::caption(&feed.data, g);
+                    ui.weak(match g.status {
+                        TableStatus::Waiting => format!("{detail} · {} left", elapsed(g.deadline.saturating_sub(f.minute))),
+                        TableStatus::Unfinished => detail,
+                        _ => title,
+                    });
+                } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
+                    let (title, detail) = crate::field_game::caption(&feed.data, g);
+                    ui.weak(if g.phase == sim_core::field_game::FieldPhase::Gathering { detail } else { title });
+                }
             } else if *pursuit == Pursuit::BoardGame {
                 if let Some(g) = f.table_game {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button(RichText::new("Join game").color(MINT)).clicked() {
+                        if icons::tinted(ui, Icon::Spirit, "Join game", MINT).clicked() {
                             let _ = feed.input.try_send(Cmd::JoinTable(g.started));
                         }
-                        if ui.button("Watch").on_hover_text("Follow the match at 60× · four seconds per turn").clicked() {
+                        if icons::button(ui, Icon::Eye, "Watch").on_hover_text("Follow the match at 60× · four seconds per turn").clicked() {
                             join(v, feed, watch, *pursuit, people[0]);
                         }
                     });
@@ -241,7 +257,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                 }
             } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Watch").on_hover_text("Watch the pitch at 60×").clicked() {
+                    if icons::button(ui, Icon::Eye, "Watch").on_hover_text("Watch the pitch at 60×").clicked() {
                         join(v, feed, watch, *pursuit, people[0]);
                     }
                     ui.label(crate::field_game::caption(&feed.data, g).0);
@@ -249,8 +265,8 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             } else {
                 ui.horizontal_wrapped(|ui| {
                     for &who in people.iter().take(4) {
-                        let verb = if pursuit.playable() { "Join" } else { "Watch" };
-                        if ui.button(format!("{verb} {}", feed.data.people[who].name))
+                        let (verb, icon) = if pursuit.playable() { ("Join", Icon::Spirit) } else { ("Watch", Icon::Eye) };
+                        if icons::button(ui, icon, format!("{verb} {}", feed.data.people[who].name))
                             .on_hover_text(pursuit.blurb()).clicked()
                         {
                             join(v, feed, watch, *pursuit, who);

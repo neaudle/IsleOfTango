@@ -1480,7 +1480,15 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
                 .on_hover_text("See the first reaction, then skip waiting and stop whenever something happens.");
         }
         for c in &w.choices {
-            if ui.button(&c.label).on_hover_text(&c.hint).clicked() {
+            use sim_core::whisper::Nudge;
+            let icon = match c.nudge {
+                Nudge::Visit => Icon::Visit,
+                Nudge::Help => Icon::Help,
+                Nudge::Amends => Icon::Amends,
+                Nudge::Feed => Icon::Meal,
+                Nudge::Yield => Icon::Share,
+            };
+            if icons::button(ui, icon, &c.label).on_hover_text(&c.hint).clicked() {
                 let _ = feed.input.try_send(Cmd::Whisper(i, c.nudge, c.peer, free && v.watch_whispers));
             }
         }
@@ -1511,7 +1519,7 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
         observer::news::show_words(ui, d, &t.said);
         if t.open {
             ui.weak(format!("{first} is still carrying the thought."));
-            if free && ui.button("Watch what happens").on_hover_text(
+            if free && icons::button(ui, Icon::Eye, "Watch what happens").on_hover_text(
                 "Follow through the wait and pause at the next development."
             ).clicked() {
                 let _ = feed.input.try_send(Cmd::NextWhisper(t.serial, t.steps.len()));

@@ -31,6 +31,19 @@ pub(crate) enum Icon {
     Pinned,
     Clock,
     Spiral,
+    Fish,
+    Target,
+    Pot,
+    Die,
+    Grid,
+    Ball,
+    Runner,
+    Visit,
+    Help,
+    Amends,
+    Meal,
+    Share,
+
 }
 
 /// Leading room for the icon inside an ordinary egui button label.
@@ -43,9 +56,29 @@ pub(crate) fn pad(text: impl AsRef<str>) -> String {
 
 /// An ordinary button with a pictogram before its label.
 pub(crate) fn button(ui: &mut Ui, icon: Icon, text: impl AsRef<str>) -> Response {
-    let r = ui.button(pad(text));
-    mark(ui, &r, icon, false, None);
-    r
+    action(ui, icon, text.as_ref(), None, None)
+}
+
+/// Reserve a column for the picture so even a long, wrapped suggestion
+/// keeps every line clear of it. Both parts share one click target.
+pub(crate) fn action(ui: &mut Ui, icon: Icon, text: &str, tint: Option<Color32>, fill: Option<Color32>) -> Response {
+    let id = egui::Id::new("pictogram");
+    let side = ui.text_style_height(&egui::TextStyle::Button);
+    let picture = egui::Atom::custom(id, vec2(side, side));
+    let mut label = RichText::new(text);
+    if let Some(color) = tint {
+        label = label.color(color).strong();
+    }
+    let mut button = egui::Button::new((picture, label));
+    if let Some(color) = fill {
+        button = button.fill(color).corner_radius(8.);
+    }
+    let layout = button.atom_ui(ui);
+    if let Some(rect) = layout.rect(id) {
+        let color = tint.unwrap_or_else(|| ui.style().interact(&layout.response).text_color());
+        ui.painter().extend(shapes(icon, rect, color));
+    }
+    layout.response
 }
 
 pub(crate) fn button_enabled(ui: &mut Ui, enabled: bool, icon: Icon, text: impl AsRef<str>) -> Response {
@@ -56,9 +89,7 @@ pub(crate) fn button_enabled(ui: &mut Ui, enabled: bool, icon: Icon, text: impl 
 
 /// A button whose label and pictogram share one accent colour.
 pub(crate) fn tinted(ui: &mut Ui, icon: Icon, text: impl AsRef<str>, color: Color32) -> Response {
-    let r = ui.button(RichText::new(pad(text)).color(color).strong());
-    mark(ui, &r, icon, false, Some(color));
-    r
+    action(ui, icon, text.as_ref(), Some(color), None)
 }
 
 /// A switch shown by its pictogram alone; `name` leads its hover text.
@@ -138,6 +169,62 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
         Shape::line(points, pen)
     };
     match icon {
+        Icon::Fish => vec![
+            line(&[(0.25, 0.5), (0.45, 0.27), (0.71, 0.28), (0.96, 0.5),
+                    (0.71, 0.72), (0.45, 0.73), (0.25, 0.5)]),
+            fill(&[(0.06, 0.22), (0.33, 0.5), (0.06, 0.78)]),
+            dot(0.7, 0.46, 0.07),
+        ],
+        Icon::Target => vec![ring(0.5, 0.5, 0.44), ring(0.5, 0.5, 0.24), dot(0.5, 0.5, 0.07)],
+        Icon::Pot => vec![
+            line(&[(0.15, 0.46), (0.22, 0.88), (0.78, 0.88), (0.85, 0.46)]),
+            line(&[(0.03, 0.44), (0.97, 0.44)]),
+            line(&[(0.33, 0.27), (0.4, 0.07)]), line(&[(0.59, 0.27), (0.66, 0.07)]),
+        ],
+        Icon::Die => vec![
+            line(&[(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9), (0.1, 0.1)]),
+            dot(0.3, 0.7, 0.09), dot(0.5, 0.5, 0.09), dot(0.7, 0.3, 0.09),
+        ],
+        Icon::Grid => vec![
+            line(&[(0.34, 0.05), (0.34, 0.95)]), line(&[(0.66, 0.05), (0.66, 0.95)]),
+            line(&[(0.05, 0.34), (0.95, 0.34)]), line(&[(0.05, 0.66), (0.95, 0.66)]),
+        ],
+        Icon::Ball => vec![
+            ring(0.5, 0.5, 0.44),
+            fill(&[(0.5, 0.28), (0.72, 0.44), (0.64, 0.68), (0.36, 0.68), (0.28, 0.44)]),
+            line(&[(0.5, 0.06), (0.5, 0.32)]), line(&[(0.1, 0.34), (0.32, 0.45)]),
+            line(&[(0.9, 0.34), (0.68, 0.45)]), line(&[(0.24, 0.85), (0.38, 0.64)]),
+            line(&[(0.76, 0.85), (0.62, 0.64)]),
+        ],
+        Icon::Runner => vec![
+            dot(0.67, 0.14, 0.12),
+            line(&[(0.15, 0.43), (0.36, 0.28), (0.56, 0.35), (0.72, 0.51), (0.93, 0.36)]),
+            line(&[(0.56, 0.35), (0.4, 0.61), (0.68, 0.72), (0.72, 0.96)]),
+            line(&[(0.4, 0.61), (0.23, 0.82), (0.04, 0.72)]),
+        ],
+        Icon::Visit => vec![
+            line(&[(0.05, 0.47), (0.5, 0.09), (0.95, 0.47)]),
+            line(&[(0.18, 0.37), (0.18, 0.9), (0.82, 0.9), (0.82, 0.37)]),
+            fill(&[(0.4, 0.52), (0.6, 0.52), (0.6, 0.9), (0.4, 0.9)]),
+        ],
+        Icon::Help => vec![
+            dot(0.25, 0.39, 0.12), dot(0.75, 0.39, 0.12),
+            line(&[(0.05, 0.93), (0.05, 0.64), (0.35, 0.64), (0.5, 0.45),
+                    (0.65, 0.64), (0.95, 0.64), (0.95, 0.93)]),
+            line(&[(0.08, 0.13), (0.92, 0.13)]),
+        ],
+        Icon::Amends => vec![
+            arc(0.29, 0.36, 0.22, 0.39, 1.), arc(0.71, 0.36, 0.22, 0.5, 1.11),
+            line(&[(0.12, 0.5), (0.5, 0.9), (0.88, 0.5)]),
+        ],
+        Icon::Meal | Icon::Share => vec![
+            arc(0.5, 0.52, 0.39, 0., 0.5), line(&[(0.05, 0.52), (0.95, 0.52)]),
+            if icon == Icon::Meal {
+                arc(0.5, 0.5, 0.31, 0.5, 1.)
+            } else {
+                line(&[(0.2, 0.24), (0.8, 0.24), (0.58, 0.06), (0.8, 0.24), (0.58, 0.42)])
+            },
+        ],
         Icon::Pause => vec![
             fill(&[(0.2, 0.14), (0.41, 0.14), (0.41, 0.86), (0.2, 0.86)]),
             fill(&[(0.59, 0.14), (0.8, 0.14), (0.8, 0.86), (0.59, 0.86)]),
@@ -259,11 +346,11 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 22] = [
+    const ALL: [Icon; 34] = [
         Icon::Pause, Icon::Play, Icon::Speed, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
         Icon::Map, Icon::Spirit, Icon::Lamp, Icon::News, Icon::Book, Icon::Gull, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,
-        Icon::Spiral,
+        Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Die, Icon::Grid, Icon::Ball, Icon::Runner, Icon::Visit, Icon::Help, Icon::Amends, Icon::Meal, Icon::Share,
     ];
 
     /// An icon that strays outside its square would run into the label.
