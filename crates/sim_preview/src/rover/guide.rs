@@ -8,15 +8,30 @@ impl Rover {
         let f = &feed.view;
         let stop = f.salt_stops[self.stop];
         let dropped = self.spill.is_some();
-        if let Some(lift) = &self.lift {
+        let plating = !dropped && self.plating(feed);
+        if plating {
+            if self.lift.is_some() {
+                return if f.rover_meal.is_some() { "Offering the plate…" } else { "Lifting the plate…" }.into();
+            }
+            if !self.plate_ready(feed) {
+                return "Pot empty · Tab for another errand".into();
+            }
+            if distance <= REACH && self.speed.abs() < 0.5 {
+                return if f.rover_meal.is_some() {
+                    "E offer the plate"
+                } else {
+                    "E lift plate   ·   R use claw"
+                }
+                .into();
+            }
+        } else if let Some(lift) = &self.lift {
             return match (dropped, lift.unload) {
                 (true, _) => "Recovering bag…",
                 (_, true) => "Unloading salt…",
                 _ => "Loading salt…",
             }
             .into();
-        }
-        if !self.can_transfer(stop, f.rover_loaded) {
+        } else if !self.can_transfer(stop, f.rover_loaded) {
             return if f.rover_loaded {
                 "Shelf full · Tab to change destination"
             } else {
@@ -68,6 +83,8 @@ impl Rover {
         let shop = &feed.data.rooms[stop.station].name;
         let title = if self.spill.is_some() {
             "Dropped bag".to_string()
+        } else if let Some(title) = self.plate_title(feed) {
+            title
         } else if feed.view.rover_loaded {
             format!("Deliver salt to {shop}")
         } else {

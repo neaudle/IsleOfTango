@@ -89,6 +89,11 @@ impl Rover {
                 lo = lo.min(at);
                 hi = hi.max(at);
             }
+            for who in self.diners(feed) {
+                let at = self.meet(feed, who);
+                lo = lo.min(at);
+                hi = hi.max(at);
+            }
         }
         let map = Chart::fit(frame, lo, hi);
         p.rect_filled(frame, 0., RAISED);
@@ -158,10 +163,13 @@ impl Rover {
         let shop = |i: usize| feed.data.rooms[stops[i].station].name.as_str();
         let loaded = feed.view.rover_loaded;
         let dropped = self.spill.is_some();
+        let plate = self.plate_label(feed).filter(|_| !dropped);
         mark(
             target,
             if dropped {
                 "Bag"
+            } else if let Some(name) = &plate {
+                name
             } else if loaded {
                 shop(self.stop)
             } else {
@@ -169,8 +177,15 @@ impl Rover {
             },
             true,
         );
-        if loaded || dropped {
+        if loaded || dropped || plate.is_some() {
             mark(map.point(depot), "Depot", false);
+        }
+        // Everyone who has missed a meal, wherever they have got to.
+        for who in self.diners(feed) {
+            let at = map.point(self.meet(feed, who));
+            if at.distance(target) > 12. {
+                mark(at, &feed.data.people[who].name, false);
+            }
         }
         for (i, s) in stops.iter().enumerate() {
             if i != self.stop || !loaded || dropped {

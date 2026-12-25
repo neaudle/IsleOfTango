@@ -3341,6 +3341,13 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         }
         return;
     }
+    for meal in f.rover_meals.iter().filter(|r| r.who == i) {
+        let dish = sim_core::kitchen::dish_name(d, meal.dish);
+        let cook = &d.people[meal.cook].name;
+        let last = crate::chronicle::clock(meal.last_minute);
+        let count = if meal.meals == 1 { "a plate".into() } else { format!("{} plates", meal.meals) };
+        ui.colored_label(GOLD, format!("You brought {} {count} · Last was {cook}’s {dish} on {last}", p.name));
+    }
     for favor in f.rover_favors.iter().filter(|r| r.who == i) {
         let place = &d.rooms[favor.station].name;
         let last = crate::chronicle::clock(favor.last_minute);

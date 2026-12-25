@@ -564,7 +564,7 @@ fn stories_for(
             ("social", "shared supper") => continue,
             // A bowl carried across to someone who went without is a choice
             // somebody made; taking it from the table is the step before.
-            ("kitchen", "carried a bowl") => Highlights,
+            ("kitchen", "carried a bowl" | "bot brought a bowl") => Highlights,
             // So is a bowl given up to someone else at the table, or split
             // with them. An offer that was refused is local colour.
             ("kitchen", "gave up a bowl" | "split a bowl") => Highlights,
@@ -775,6 +775,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("vessel", "fault")
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
+        | ("kitchen", "bot brought a bowl")
         | ("kitchen", "pot caught" | "pot fine" | "praised the pot")
         | ("meetup", "stood up" | "said sorry" | "birthday plans" | "birthday outing")
         | (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one")
