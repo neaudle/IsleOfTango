@@ -663,9 +663,40 @@ impl Sim {
             .invite
             .and_then(|_| self.s.returns.remove(&visitor))
             .map(|r| self.venue_name(r.welcomed_at));
+        // What each has to tell the other. The guest's news is from another
+        // settlement; the host answers with something from their own.
+        let (news, back) = if visit.weather_exchange {
+            (None, None)
+        } else {
+            let news = self.news_for(visitor, host, true);
+            let back = self
+                .news_for(host, visitor, true)
+                .filter(|(k, _)| news.is_none_or(|(n, _)| n.origin != k.origin));
+            (news, back)
+        };
+        let mut said = vec![];
+        let mut talk = String::new();
+        for (k, (t, l)) in [(news, (visitor, host)), (back, (host, visitor))] {
+            let Some((k, blame)) = k else { continue };
+            let k = Tiding { blame, ..k };
+            let (_, believed) = self.credit(t, l, &k);
+            let [line, reply] = self.say_aloud(t, l, &k, believed);
+            said.push(crate::dialogue::Line { who: t, text: line });
+            said.push(crate::dialogue::Line { who: l, text: reply });
+            let d = &self.s.data;
+            let town = &d.settlements[d.district(d.people[t].home)].name;
+            talk.push_str(&if t == visitor {
+                format!(" {} brought news from {town}: {}.", self.name(t), self.say(&k))
+            } else {
+                format!(" {} had news of {town} in return: {}.", self.name(t), self.say(&k))
+            });
+        }
+        if talk.is_empty() {
+            talk.push_str(" They spent a quarter hour catching up.");
+        }
         let detail = match &returned {
             Some(first) => format!(
-                "{} welcomed {} at {label}, returning the welcome at {first}. They spent a quarter hour catching up.",
+                "{} welcomed {} at {label}, returning the welcome at {first}.{talk}",
                 self.name(host),
                 self.name(visitor)
             ),
@@ -675,7 +706,7 @@ impl Sim {
                 self.name(visitor),
             ),
             None => format!(
-                "{} welcomed {} at {label}. They spent a quarter hour catching up.",
+                "{} welcomed {} at {label}.{talk}",
                 self.name(host),
                 self.name(visitor)
             ),
@@ -694,6 +725,11 @@ impl Sim {
                 .chain(visit.invite)
                 .collect(),
         );
+        if !said.is_empty()
+            && let Some(e) = self.s.event_mut(id)
+        {
+            e.said = said;
+        }
         // The weather exchange is a day visit with a meeting on the other
         // island the next morning. Let the visitor's usual routine take
         // them home instead of asking them to book an overnight stay.
@@ -743,6 +779,13 @@ impl Sim {
             self.remember(i, id, detail.clone());
             self.start(i, Talk, venue, GREETING_MINUTES);
             self.edit(i).partner = Some(j);
+        }
+        // The news is really passed on: whoever believes it learns it and
+        // thinks differently of the people in it.
+        for (k, (t, l)) in [(news, (visitor, host)), (back, (host, visitor))] {
+            if let Some((k, blame)) = k {
+                self.pass_on(t, l, k, blame, id);
+            }
         }
     }
 
@@ -871,5 +914,75 @@ impl State {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_guest_brings_news_the_host_then_knows() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.s.clock.now = 5 * 1440 + 13 * 60;
+        let now = sim.s.clock.now;
+        let data = &sim.s.data;
+        let visitor = 0;
+        let town = data.district(data.people[visitor].home);
+        let host = (1..VILLAGE)
+            .find(|&j| data.district(data.people[j].home) != town)
+            .unwrap();
+        let other = (1..VILLAGE).find(|&j| j != host).unwrap();
+        let venue = sim.get(host).room;
+        sim.edit(visitor).tidings.push(Tiding {
+            tale: Tale::Quarrel,
+            who: visitor,
+            other,
+            blame: Some(other),
+            origin: 1,
+            at: now - 60,
+            from: visitor,
+            hops: 0,
+            confidence: 100,
+            told: 0,
+        });
+        sim.s.visits.insert(
+            visitor,
+            Visit {
+                host,
+                venue,
+                until: now + 60,
+                departure: None,
+                reservation: None,
+                arrivals: [None; 2],
+                invite: None,
+                weather_exchange: false,
+            },
+        );
+        sim.welcome(visitor, host, venue);
+        let welcome = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.kind == "welcomed")
+            .expect("the welcome is logged");
+        assert!(welcome.detail.contains("brought news from"), "{}", welcome.detail);
+        assert_eq!(welcome.said.len(), 2);
+        assert_eq!(welcome.said[0].who, visitor);
+        assert!(welcome.said[0].text.contains("and I have fallen out"), "{}", welcome.said[0].text);
+        let told = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.kind == "told")
+            .expect("the news is told");
+        assert_eq!((told.actor, told.peer), (visitor, Some(host)));
+        assert_eq!(told.parents, [1, welcome.id]);
+        let Payload::Tell { believed, .. } = told.payload else { panic!() };
+        assert_eq!(
+            sim.get(host).tidings.iter().any(|k| k.origin == 1),
+            believed,
+            "a host who believes it carries it on"
+        );
     }
 }
