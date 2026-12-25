@@ -238,7 +238,7 @@ impl Sim {
     /// Where a place is, as words.
     pub fn place_name(&self, place: Place) -> String {
         match place {
-            Place::Room(r) => self.s.data.rooms[r].name.clone(),
+            Place::Room(r) => self.s.data.rooms[r].spoken(),
             Place::Worn(i) => format!("worn by {}", self.s.data.people[i].name),
             Place::Carried(i) => format!("{}'s hands", self.s.data.people[i].name),
             Place::Stored(c) => self.s.data.containers[c].name.clone(),
@@ -251,7 +251,7 @@ impl Sim {
             Owner::Nobody => "nobody's".into(),
             Owner::Person(i) => format!("{}'s", self.s.data.people[i].name),
             Owner::Household(room) => format!("the {} household's", self.s.data.rooms[room].name),
-            Owner::Workplace(room) => format!("the {}'s", self.s.data.rooms[room].name),
+            Owner::Workplace(room) => format!("{}'s", self.s.data.rooms[room].spoken()),
         }
     }
 

@@ -257,7 +257,7 @@ impl Sim {
     /// What the meeting place is called in a sentence: "the Lookout".
     pub fn meeting_place(&self, room: Id) -> String {
         self.venue(room)
-            .map_or_else(|| self.s.data.rooms[room].name.clone(), |v| v.2.to_string())
+            .map_or_else(|| self.s.data.rooms[room].spoken(), |v| v.2.to_string())
     }
 
     /// Whether the resident's written hours leave them free at `t`.
