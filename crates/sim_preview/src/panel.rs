@@ -902,6 +902,15 @@ pub(crate) fn speaking_for(ctx: &egui::Context, who: usize) -> Option<f32> {
     (now == cue.last && age < cue.duration).then_some(age as f32)
 }
 
+/// Whether a line of `who` is up on screen, and if so whether they are
+/// still saying it. Holds for a moment past the last frame that drew it, so
+/// a system that runs before the interface this frame still sees it.
+pub(crate) fn line_cue(ctx: &egui::Context, who: usize) -> Option<bool> {
+    let now = ctx.input(|input| input.time);
+    let cue = ctx.data(|data| data.get_temp::<Delivery>(egui::Id::new(("delivery", who))))?;
+    (cue.duration > 0. && (0. ..0.25).contains(&(now - cue.last))).then(|| now - cue.start < cue.duration)
+}
+
 #[test]
 fn delivery_stops_on_a_lingering_line_and_switches_speakers() {
     let ctx = egui::Context::default();
@@ -910,6 +919,7 @@ fn delivery_stops_on_a_lingering_line_and_switches_speakers() {
             mark_line(ctx, 7, at, &sim_core::Line { who, text: "Hello".into() });
             assert_eq!(speaking_for(ctx, who).is_some(), expected);
             assert!(speaking_for(ctx, 3 - who).is_none());
+            assert_eq!(line_cue(ctx, who), Some(expected));
         });
     }
 }

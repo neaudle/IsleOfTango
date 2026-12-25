@@ -171,8 +171,9 @@ fn floor(seconds: f32, id: usize, other: usize) -> Option<f32> {
 /// How far open, 0 to 1, the mouth of resident `id` is at real time
 /// `seconds`. Someone talking `with` a partner speaks only while the floor
 /// is theirs; a lone talker speaks a phrase and then pauses; a laugh holds
-/// the mouth wide.
-pub(crate) fn open(act: Act, pleased: bool, seconds: f32, id: usize, with: Option<usize>) -> f32 {
+/// the mouth wide. When the talk's lines are up on screen, `cue` says
+/// whether the line being said is theirs, and the drawn turns give way to it.
+pub(crate) fn open(act: Act, pleased: bool, seconds: f32, id: usize, with: Option<usize>, cue: Option<bool>) -> f32 {
     if act == Act::Sleep {
         return 0.;
     }
@@ -183,13 +184,18 @@ pub(crate) fn open(act: Act, pleased: bool, seconds: f32, id: usize, with: Optio
     if act != Act::Talk {
         return 0.;
     }
-    match with {
-        Some(other) => {
+    match (cue, with) {
+        (Some(mine), _) => {
+            if !mine {
+                return 0.;
+            }
+        }
+        (None, Some(other)) => {
             if floor(seconds, id, other).is_none_or(|turn| turn > SPOKEN) {
                 return 0.;
             }
         }
-        None => {
+        (None, None) => {
             let every = 3.4 + 0.6 * (id % 4) as f32;
             let phrase = (seconds + id as f32 * 1.91).rem_euclid(every) / every;
             if phrase > 0.58 {
@@ -207,9 +213,11 @@ pub(crate) fn open(act: Act, pleased: bool, seconds: f32, id: usize, with: Optio
 pub(crate) fn speak(
     feed: Res<Feed>,
     time: Res<Time<Real>>,
+    mut contexts: bevy_egui::EguiContexts,
     mut mouths: Query<(&Mouth, &mut Visibility, &mut Transform), Without<Unshaped>>,
 ) {
     let now = time.elapsed_secs();
+    let ctx = contexts.ctx_mut().ok();
     for (&Mouth(id), mut visibility, mut transform) in &mut mouths {
         let Some(pose) = feed.view.poses.get(id) else {
             continue;
@@ -223,7 +231,17 @@ pub(crate) fn speak(
                     .get(other)
                     .is_some_and(|p| p.act == Act::Talk && p.partner == Some(id))
         });
-        let open = open(pose.act, pose.pleased, now, id, with);
+        // The line on screen, when the player is reading this talk: theirs
+        // to say, or the partner's to listen to.
+        let cue = ctx.as_deref().and_then(|ctx| {
+            let theirs = pose.partner.and_then(|other| crate::panel::line_cue(ctx, other));
+            match (crate::panel::line_cue(ctx, id), theirs) {
+                (Some(true), _) => Some(true),
+                (Some(false), _) | (None, Some(_)) => Some(false),
+                (None, None) => None,
+            }
+        });
+        let open = open(pose.act, pose.pleased, now, id, with, cue);
         let want = if open > SHUT {
             Visibility::Inherited
         } else {
@@ -290,7 +308,7 @@ mod tests {
     fn talkers_open_and_shut_their_mouths_and_the_silent_keep_them_shut() {
         for id in 0..40 {
             let at = |s: usize| s as f32 * 0.01;
-            let talk: Vec<f32> = (0..20_000).map(|s| open(Act::Talk, false, at(s), id, None)).collect();
+            let talk: Vec<f32> = (0..20_000).map(|s| open(Act::Talk, false, at(s), id, None, None)).collect();
             assert!(talk.iter().all(|o| (0. ..=1.).contains(o)));
             // Open between a fifth and half of the time, in many syllables.
             let share = talk.iter().filter(|o| **o > SHUT).count() as f32 / talk.len() as f32;
@@ -298,11 +316,11 @@ mod tests {
             let opens = talk.windows(2).filter(|w| w[0] <= SHUT && w[1] > SHUT).count();
             assert!(opens > 200, "{id}: {opens}");
             assert!(talk.iter().any(|o| *o > 0.8));
-            assert!((0..2_000).all(|s| open(Act::Wait, false, at(s), id, None) == 0.));
-            assert!((0..2_000).all(|s| open(Act::Sleep, true, at(s), id, Some(id + 1)) == 0.));
+            assert!((0..2_000).all(|s| open(Act::Wait, false, at(s), id, None, None) == 0.));
+            assert!((0..2_000).all(|s| open(Act::Sleep, true, at(s), id, Some(id + 1), Some(true)) == 0.));
             // A laugh is wide for as long as the eyes smile.
             assert!((0..20_000).all(|s| {
-                let wide = open(Act::Eat, true, at(s), id, None) > 0.6;
+                let wide = open(Act::Eat, true, at(s), id, None, None) > 0.6;
                 wide == eyes::smiling(at(s), id)
             }));
         }
@@ -310,7 +328,7 @@ mod tests {
         let both = (0..20_000)
             .filter(|s| {
                 let t = *s as f32 * 0.01;
-                (open(Act::Talk, false, t, 3, None) - open(Act::Talk, false, t, 4, None)).abs() > 0.2
+                (open(Act::Talk, false, t, 3, None, None) - open(Act::Talk, false, t, 4, None, None)).abs() > 0.2
             })
             .count();
         assert!(both > 4_000, "{both}");
@@ -326,8 +344,8 @@ mod tests {
                 // The floor is always exactly one person's.
                 assert!(x.is_some() != y.is_some(), "{a} {b} {s}");
                 let (p, q) = (
-                    open(Act::Talk, false, at(s), a, Some(b)),
-                    open(Act::Talk, false, at(s), b, Some(a)),
+                    open(Act::Talk, false, at(s), a, Some(b), None),
+                    open(Act::Talk, false, at(s), b, Some(a), None),
                 );
                 assert!(p <= SHUT || q <= SHUT, "{a} {b} {s}: {p} {q}");
                 let speaker = if p > SHUT { Some(a) } else if q > SHUT { Some(b) } else { None };
@@ -346,7 +364,24 @@ mod tests {
         // A laugh may still cut across the other's turn.
         assert!((0..20_000).any(|s| {
             let t = s as f32 * 0.01;
-            floor(t, 3, 4).is_none() && open(Act::Talk, true, t, 3, Some(4)) > 0.6
+            floor(t, 3, 4).is_none() && open(Act::Talk, true, t, 3, Some(4), None) > 0.6
         }));
+    }
+
+    #[test]
+    fn the_line_on_screen_decides_whose_mouth_moves() {
+        let at = |s: usize| s as f32 * 0.01;
+        // The listener stays shut through their own drawn turn, and the one
+        // whose line is up speaks through the other's.
+        assert!((0..6_000).all(|s| open(Act::Talk, false, at(s), 3, Some(4), Some(false)) == 0.));
+        let said = (0..6_000)
+            .filter(|s| open(Act::Talk, false, at(*s), 3, Some(4), Some(true)) > SHUT)
+            .count();
+        assert!(said > 3_000, "{said}");
+        assert!((0..6_000).any(|s| {
+            floor(at(s), 3, 4).is_none() && open(Act::Talk, false, at(s), 3, Some(4), Some(true)) > SHUT
+        }));
+        // A card that lingers after they part moves nobody's mouth.
+        assert!((0..2_000).all(|s| open(Act::Wait, false, at(s), 3, None, Some(true)) == 0.));
     }
 }
