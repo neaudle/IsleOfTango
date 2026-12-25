@@ -42,11 +42,11 @@ pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
         ears,
         chest,
         head,
-        // Approximate the iris centre relative to each family's head pivot.
-        eyes: neck + match crate::cast::coast_radius(design.key) {
-            Some(r) => Vec3::new(0., 0.904 * r, 0.015 + 0.91 * r),
-            None if crate::cast::is_human(design.key) => Vec3::new(0., 0.156, 0.145),
-            _ => Vec3::new(0., 0.176, 0.173),
+        // The centre of the head at iris height, on its turning axis.
+        eyes: neck + Vec3::Y * match crate::cast::coast_radius(design.key) {
+            Some(r) => 0.904 * r,
+            None if crate::cast::is_human(design.key) => 0.156,
+            _ => 0.176,
         },
         waist: Vec3::Y * (hip + length * 0.22),
     });
@@ -66,7 +66,7 @@ fn motion(
     phase: f32,
     step: Option<crate::gait::Frame>,
     act: Act,
-    gaze: f32,
+    gaze: Quat,
     cue: Option<bool>,
 ) -> (Transform, Quat) {
     let breath = phase.sin();
@@ -101,7 +101,7 @@ fn motion(
         };
         (
             Quat::from_rotation_x(0.046 + 0.036 * breath),
-            Quat::from_rotation_x(gaze + nod) * Quat::from_rotation_z(tilt),
+            gaze * Quat::from_rotation_x(nod) * Quat::from_rotation_z(tilt),
         )
     } else {
         (
@@ -119,6 +119,17 @@ fn motion(
 const SPEAK_BEAT: f32 = 0.05;
 const SPEAK_CHIN: f32 = 0.03;
 const LISTEN_NOD: f32 = 0.14;
+
+// A seat can fix the hips at an angle to the other person. Aim from
+// the neck at eye height, rather than from the unturned snout, which
+// would make both faces overshoot. Fade out behind the shoulders so a
+// partner crossing directly behind cannot whip the head from side to side.
+fn face_partner(root: Quat, delta: Vec3) -> Quat {
+    let local = root.inverse() * delta;
+    let yaw = local.x.atan2(local.z.max(0.1)).clamp(-1.05, 1.05);
+    let reach = (1. + local.z / local.xz().length().max(0.1)).clamp(0., 1.);
+    Quat::from_rotation_y(yaw * reach) * Quat::from_rotation_x(gaze_angle(local))
+}
 
 fn gaze_angle(delta: Vec3) -> f32 {
     -delta.y.atan2(delta.xz().length().max(0.1)).clamp(-0.38, 0.38)
@@ -145,24 +156,29 @@ pub(crate) fn pose(
     for (Figure(i), rig, root) in &dragons {
         eyes[*i] = Some(root.transform_point(rig.eyes()));
     }
-    let pitch = |i: usize| {
+    let partner = |i: usize| {
         let a = &feed.view.poses[i];
         let j = a.partner?;
         let b = feed.view.poses.get(j)?;
         if b.partner != Some(i) || b.act != a.act {
             return None;
         }
-        Some(gaze_angle(eyes[j]? - eyes[i]?))
+        Some(eyes[j]? - eyes[i]?)
     };
     for (&Figure(i), mut rig, _) in &mut dragons {
-        rig.focus(pitch(i), time.delta_secs());
+        rig.focus(partner(i).map(gaze_angle), time.delta_secs());
     }
-    for (&Figure(i), spine, _) in &figures {
+    for (&Figure(i), spine, root) in &figures {
         let a = &feed.view.poses[i];
-        let gaze = pitch(i).unwrap_or_default();
+
         let step = walk.0[i].then(|| walk.1[i]);
         let phase = now * (1.55 + 0.07 * (i % 5) as f32) + i as f32 * 1.37;
         let cue = ctx.as_deref().and_then(|ctx| crate::cast::mouth::cue(ctx, i, a.partner));
+        let gaze = if a.act == Act::Talk && step.is_none() {
+            partner(i).map_or(Quat::IDENTITY, |delta| face_partner(root.rotation, delta))
+        } else {
+            Quat::IDENTITY
+        };
         let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze, cue);
         if let Some(kick) = crate::field_game::kick(&feed, i) {
             // Turn the opposite shoulder through the strike while keeping
@@ -229,7 +245,7 @@ mod tests {
         for running in [false, true] {
             for i in 0..1000 {
                 let step = Frame { phase: i as f32 / 1000., hip: 0.82, running };
-                let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, 0., None);
+                let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, Quat::IDENTITY, None);
                 assert!(trunk.transform_point(waist).distance(waist) < 1e-6);
                 let forward = Quat::from_rotation_x(step.pitch()) * trunk.rotation * head * Vec3::Z;
                 assert!(forward.dot(Vec3::Z) > 0.998);
@@ -245,7 +261,7 @@ mod tests {
         let range = |cue| {
             (0..4000)
                 .map(|i| {
-                    let (trunk, head) = motion(Vec3::Y, i as f32 * 0.01, None, Act::Talk, 0., cue);
+                    let (trunk, head) = motion(Vec3::Y, i as f32 * 0.01, None, Act::Talk, Quat::IDENTITY, cue);
                     -(trunk.rotation * head * Vec3::Z).y.asin()
                 })
                 .fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)))
@@ -261,9 +277,34 @@ mod tests {
     }
 
     #[test]
+    fn seated_partners_meet_each_others_gaze_across_a_rotated_bench() {
+        for side in [-1., 1.] {
+            let bench = Quat::from_rotation_y(2.4);
+            let root = bench * Quat::from_rotation_y(side * 0.61);
+            let delta = bench * Vec3::new(side * 1.1, side * 0.23, 0.);
+            let gaze = face_partner(root, delta);
+            for cue in [None, Some(true), Some(false)] {
+                let (chest, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, cue);
+                let forward = root * chest.rotation * head * Vec3::Z;
+                assert!(forward.dot(delta.normalize()) > 0.999);
+            }
+        }
+    }
+
+    #[test]
+    fn neck_has_a_limit_and_relaxes_when_the_partner_is_behind() {
+        for x in [-1., 0., 1.] {
+            let gaze = face_partner(Quat::IDENTITY, Vec3::X * x);
+            assert!((gaze * Vec3::Z).z > 0.49);
+            let behind = face_partner(Quat::IDENTITY, Vec3::new(x * 0.01, 0., -1.));
+            assert!(behind.abs_diff_eq(Quat::IDENTITY, 0.001));
+        }
+    }
+
+    #[test]
     fn short_and_tall_partners_look_toward_each_other() {
         for dy in [-0.6, 0.6] {
-            let gaze = gaze_angle(Vec3::new(0., dy, 0.75));
+            let gaze = face_partner(Quat::IDENTITY, Vec3::new(0., dy, 0.75));
             let (trunk, head) = motion(Vec3::Y, 0., None, Act::Talk, gaze, None);
             let forward = trunk.rotation * head * Vec3::Z;
             assert!(forward.y * dy > 0.2);
