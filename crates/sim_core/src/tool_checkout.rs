@@ -1,4 +1,4 @@
-//! Reach workshop tools go out to the basalt and come back with recorded wear.
+//! Track tools from the cabinet to the quarry or fishing grounds and back.
 use super::*;
 
 /// The name the standing order signs its walks with.
@@ -153,17 +153,18 @@ impl Sim {
         if p.machine.is_some() || a.workshop_task.is_some() {
             return None;
         }
-        let out_today = self.on_shift(i) && self.field_day(i, None).is_some();
+        let going_out = |via| {
+            self.field_day(i, via)
+                .is_some_and(|site| self.s.data.field_workplace(site, work))
+        };
+        let out_today = self.on_shift(i) && going_out(None);
         if self.checked_out(i).is_some() {
             // Brought back in daylight, by someone not about to drop.
             let hour = self.s.clock.now % 1440 / 60;
             if out_today || a.hunger >= 300 || a.fatigue >= 900 || !(6..20).contains(&hour) {
                 return None;
             }
-        } else if !out_today
-            || self.field_day(i, Some(work)).is_none()
-            || self.checkout_tool(i, work).is_none()
-        {
+        } else if !out_today || !going_out(Some(work)) || self.checkout_tool(i, work).is_none() {
             return None;
         }
         if a.room != work && self.s.data.route_for(i, a.room, work).is_none() {
@@ -216,6 +217,10 @@ impl Sim {
         let Some(resource) = self.field_resource(work) else {
             return false;
         };
+        // A shift tending boats at the mooring isn't a fishing trip.
+        if self.s.data.resources[resource].field != Some(field) {
+            return false;
+        }
         let Some((place, t)) = self.checkout_tool(i, work) else {
             return false;
         };
@@ -261,8 +266,13 @@ impl Sim {
             ),
             None => format!("{} carried it by hand.", self.s.data.people[i].name),
         };
+        let task = if matches!(self.s.data.rooms[field].portal, Portal::Sea) {
+            "fishing for"
+        } else {
+            "cutting"
+        };
         let detail = format!(
-            "{} signed the {} #{} out from {from} for a day cutting {} at {} ({uses} uses left). {fit}{packing}",
+            "{} signed the {} #{} out from {from} for a day {task} {} at {} ({uses} uses left). {fit}{packing}",
             self.s.data.people[i].name,
             self.things.name(t),
             t,
@@ -303,8 +313,13 @@ impl Sim {
         trip.cut = trip.cut.saturating_add(kg as u32);
         self.set_loan(t, Some(loan));
         let uses_left = r.left - 1;
+        let action = if matches!(self.s.data.rooms[field].portal, Portal::Sea) {
+            "caught"
+        } else {
+            "cut"
+        };
         let detail = format!(
-            "{} cut {kg} kg of {} with {} #{} at {} ({uses_left} uses left).",
+            "{} {action} {kg} kg of {} with {} #{} at {} ({uses_left} uses left).",
             self.s.data.people[i].name,
             self.s.data.resources[resource].name,
             r.name,
@@ -360,8 +375,11 @@ impl Sim {
         }
         self.set_loan(t, None);
         self.s.stats.item_taken += 1;
+        // The boat unloads the catch at landing. Returning its net must
+        // never take a second load out of the store's incoming stock.
+        let fishing = matches!(self.s.data.rooms[trip.field].portal, Portal::Sea);
         let pooled = trip.cut > 0 && self.has_basalt_cart(i, work, resource);
-        let carried = if trip.cut > 0 && !pooled {
+        let carried = if trip.cut > 0 && !pooled && !fishing {
             let room = self.s.data.resources[resource]
                 .storage_capacity
                 .map_or(usize::MAX, |c| {
@@ -391,7 +409,14 @@ impl Sim {
             ),
         };
         let me = &self.s.data.people[i].name;
-        let detail = if pooled {
+        let detail = if fishing && trip.cut > 0 {
+            format!(
+                "{me} put the {name} {place} after catching {} kg of {resource_name} at {} ({uses} uses left).",
+                trip.cut, self.s.data.rooms[trip.field].name,
+            )
+        } else if fishing {
+            format!("{me} put the {name} {place} unused.")
+        } else if pooled {
             format!(
                 "{me} put the {name} {place} after cutting {} kg of {resource_name} \
                  at {}. Left the cut for the cart ({worn} uses worn, {uses} left).",
@@ -431,4 +456,46 @@ impl Sim {
         }
         true
     }
+}
+
+#[test]
+fn a_small_catch_can_tear_the_net_and_send_it_back_for_repair() {
+    let mut sim = Sim::new(42, crate::ISLAND);
+    let resource = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "kitt-groundfish")
+        .unwrap();
+    let fish = &sim.s.data.resources[resource];
+    let (work, field, reserve) = (fish.work, fish.field.unwrap(), fish.limit / 4);
+    let crew = sim
+        .active_residents()
+        .find(|p| p.job == work && p.machine.is_none())
+        .unwrap()
+        .id;
+    sim.edit(crew).room = work;
+    let (_, net) = sim.checkout_tool(crew, work).unwrap();
+    assert!(sim.torn_net(net));
+    sim.mend_thing(net, 1);
+    assert!(!sim.check_out(crew, sim.s.data.rooms[field].parent));
+    assert!(sim.check_out(crew, field));
+
+    // One kilogram above reserve, too little for any harvest bonus.
+    sim.s.resources[resource].source = reserve + 1;
+    sim.edit(crew).room = field;
+    sim.edit(crew).boat = Some(1);
+    sim.complete_work(crew, field);
+    assert_eq!(sim.get(crew).boat_catch[0].kg, 1);
+    assert!(sim.torn_net(net));
+    assert_eq!(sim.thing(net).unwrap().loan.unwrap().trip.unwrap().cut, 1);
+
+    // Unloading is the boat's job. An unrelated load stays where it was.
+    sim.edit(crew).room = work;
+    sim.s.resources[resource].gathered = 5;
+    assert!(sim.check_in(crew, net));
+    assert_eq!(sim.s.resources[resource].gathered, 5);
+    assert_eq!(sim.get(crew).repair_ask.as_ref().unwrap().thing, net);
+    assert_eq!(sim.thing(net).unwrap().place, Place::Carried(crew));
 }

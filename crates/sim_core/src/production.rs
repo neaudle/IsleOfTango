@@ -1378,13 +1378,19 @@ impl Sim {
             let kg = available
                 .min(resource.take.saturating_add(bonus))
                 .min(storage);
+            // A crew hauling its signed-out net wears it even on a small
+            // catch. For optional tools compare capacity before stock
+            // abundance scales the catch, so a lean season doesn't erase
+            // the work the tool did (or a rich one invent it).
+            let tool = tool.filter(|&t| {
+                kg > base_kg || (offshore.is_some() && self.field_tool_in_hand(i, t, j))
+            });
             // Only fish and shellfish follow the wild stocks (ecology::SEAFOOD).
             let doy = self.ecology_doy();
             let kg = self.s.ecology.harvest(&resource.key, kg, doy);
             if kg == 0 {
                 return;
             }
-            let tool = tool.filter(|_| kg > base_kg);
             self.s.resources[j].source -= kg;
             (
                 kg,

@@ -95,6 +95,7 @@ impl Sim {
         match r.place {
             Place::Carried(k) if k == i => {}
             Place::Stored(c) if self.take_thing(i, thing, c) => {}
+            Place::Room(room) if room == work && self.pick_up(i, thing) => {}
             _ => return,
         }
         self.open_repair_ask(i, j, thing);
