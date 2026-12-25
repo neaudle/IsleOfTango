@@ -154,7 +154,7 @@ pub(crate) fn triangle(ray: Ray3d, [a, b, c]: [Vec3; 3]) -> Option<f32> {
 }
 
 /// Measure in world metres even for non-uniformly scaled limbs and rotated walls.
-fn mesh_distance(ray: Ray3d, pose: &GlobalTransform, bounds: &Aabb, mesh: Option<&Mesh>) -> Option<f32> {
+pub(crate) fn mesh_distance(ray: Ray3d, pose: &GlobalTransform, bounds: &Aabb, mesh: Option<&Mesh>) -> Option<f32> {
     let inverse = pose.affine().inverse();
     let origin = inverse.transform_point3(ray.origin);
     let direction = inverse.transform_vector3(*ray.direction);

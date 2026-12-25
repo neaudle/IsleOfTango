@@ -10,12 +10,15 @@ use bevy_egui::egui;
 
 mod arm;
 mod calls;
+mod camera;
 mod chart;
 mod guide;
+mod keys;
 mod knock;
 mod plate;
 mod traction;
 use arm::Arm;
+pub use camera::sight;
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
     p.with_y(terrain::surface(&feed.ground, p.x as f64, p.z as f64) as f32)
@@ -61,7 +64,9 @@ pub struct Rover {
     yaw: f32,
     speed: f32,
     wheel: f32,
-    chase: bool,
+    /// Looking out from the bot's own lens instead of from behind it.
+    cockpit: bool,
+    cam: camera::Chase,
     overview: bool,
     stop: usize,
     walls: Vec<scene::Footprint>,
@@ -126,7 +131,13 @@ impl Rover {
                 {
                     continue;
                 }
-                let space = bay_clearance(bot, dir, &people);
+                // A van parked beside the bay fills the view as surely as a
+                // person standing in it: count a vehicle's distance too.
+                let berth = [4., 3., 2.2, 1.6, 1.1]
+                    .into_iter()
+                    .find(|&m| knock::off_cars(&parked, bot, m) && knock::off_cars(&parked, pad, m))
+                    .unwrap_or(0.7);
+                let space = bay_clearance(bot, dir, &people).min(berth / 2.4);
                 if space > best {
                     self.pos = bot;
                     self.depot_pad = pad;
@@ -294,7 +305,8 @@ impl Rover {
             self.overview = !self.overview;
         }
         if keys.just_pressed(KeyV) {
-            self.chase = !self.chase;
+            self.cockpit = !self.cockpit;
+            self.chase_reset();
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
         let motion = Quat::from_rotation_y(self.yaw)
@@ -380,10 +392,8 @@ impl Rover {
             let center = self.pos.with_y(self.tray().y).lerp(self.pad_bag(feed), 0.2);
             Transform::from_translation(center + Vec3::Y * 4.6 - ahead * 1.25)
                 .looking_at(center - ahead * 0.32, Vec3::Y)
-        } else if self.chase || self.lift.is_some() {
-            let eye = self.pos - ahead * 3.6 + Vec3::Y * 2.45;
-            Transform::from_translation(eye.with_y(eye.y.max(ground(feed, eye).y + 0.5)))
-                .looking_at(self.pos + ahead * 1.1 + Vec3::Y * 0.45, Vec3::Y)
+        } else if !self.cockpit || self.lift.is_some() {
+            self.chase_view(feed, dt)
         } else {
             Transform::from_translation(self.pos + self.body * Vec3::new(0., 1.02, -0.36))
                 .looking_to(self.body * Vec3::NEG_Z - Vec3::Y * 0.18, Vec3::Y)
@@ -414,6 +424,7 @@ pub fn drive(
         v.peek = None;
         v.quiet_ui = false;
         v.rover.start(feed);
+        v.rover.chase_reset();
         *lens = Projection::Perspective(PerspectiveProjection {
             fov: 1.18,
             near: 0.05,
@@ -496,7 +507,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
         r.calls.reminder(ui, feed, r.stop);
         r.plate_rows(ui, feed);
         r.knock_rows(ui, feed);
-        ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   G mend at depot   Tab destination   V camera   Esc park & watch");
+        r.legend(ui, feed);
     });
     r.guide(ctx, feed, project);
 }
@@ -1018,15 +1029,22 @@ fn drive_route(manual: bool) {
     }
     assert!(crash.spill.is_none());
     drive(&mut rover, &feed, Some(KeyV));
-    assert!(rover.chase);
-    for _ in 0..2000 {
-        let delta = rover.target(&feed) - rover.pos;
-        if delta.length() < 2.05 {
+    assert!(rover.cockpit);
+    // Join the open line across the quay first: straight from a bay chosen
+    // clear of the parked vans, the way to the shop clips a corner.
+    let mut quay = Some(Vec3::new(20046.064, 0., 374.891).lerp(rover.target(&feed), 0.2));
+    for _ in 0..2400 {
+        if quay.is_some_and(|q| q.distance(rover.pos) < 3.) {
+            quay = None;
+        }
+        let delta = quay.unwrap_or(rover.target(&feed)) - rover.pos;
+        if quay.is_none() && delta.length() < 2.05 {
             break;
         }
         let local = Quat::from_rotation_y(-rover.yaw) * delta;
         let angle = local.x.atan2(-local.z);
-        let key = if angle.abs() < 0.04 {
+        // Wider than half of one frame's turn at rest, or it only wags.
+        let key = if angle.abs() < 0.06 {
             KeyW
         } else if angle < 0. {
             KeyA
@@ -1085,7 +1103,8 @@ fn depot_sightline() {
     assert!(r.clear(r.pos) && r.clear(r.depot_pad));
     assert!(r.pos.distance(r.depot_pad) < REACH);
     let local = camera.rotation.inverse() * (bag - eye);
-    assert!(local.x.abs() < 0.05 && local.y.abs() < -local.z * 0.60);
+    // From behind, the bag sits ahead of the bot near the middle of the picture.
+    assert!(local.x.abs() < -local.z * 0.2 && local.y.abs() < -local.z * 0.60);
     let parked = r.pos;
     r.start(&feed);
     assert_eq!(r.pos, parked);
