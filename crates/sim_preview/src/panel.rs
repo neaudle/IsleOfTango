@@ -233,7 +233,12 @@ fn resident_detail(feed: &Feed, v: &View, i: usize, subject: bool) -> Option<(St
     }
     if v.span < 120. {
         if let Some(child) = a.family_care {
-            return Some((format!("Caring for {}", d.people[child].name), d.rooms[a.room].name.clone()));
+            let action = if f.poses[child].act == Act::Personal {
+                "Playing with"
+            } else {
+                "Caring for"
+            };
+            return Some((format!("{action} {}", d.people[child].name), d.rooms[a.room].name.clone()));
         }
         if let Some(caption) = birthday_caption(d, f, i) {
             return Some(caption);
@@ -514,7 +519,7 @@ fn resident_family(
             for entry in feed.view.chronicle.entries().filter(|entry| {
                 let child_milestone = matches!(
                     entry.what.as_str(),
-                    "family/birth" | "family/ready for floor play"
+                    "family/birth" | "family/ready for floor play" | "family/first game"
                 ) && (children.contains(&entry.actor)
                     || cared_for.contains(&entry.actor));
                 entry.what.starts_with("family/") && (entry.involves(id) || child_milestone)

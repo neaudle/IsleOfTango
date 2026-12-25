@@ -19,6 +19,8 @@ pub struct Stories {
     feasts: BTreeMap<(u64, usize), u32>,
     /// Each story's events, oldest first, by the event that opened it.
     threads: BTreeMap<u64, Vec<Event>>,
+    /// A child's story can outlast the event ring by weeks.
+    families: BTreeMap<Id, u64>,
     /// Each spell of hard weather by the minute it breaks, told from the
     /// weather events the kernel wrote for it.
     spells: BTreeMap<Minute, Gust>,
@@ -147,6 +149,7 @@ impl Told {
         for e in events {
             let parents = match &e.payload {
                 Payload::FamilyBirth { parents } => parents.as_slice(),
+                Payload::FamilyMeal { child, .. } => std::slice::from_ref(child),
                 _ => &[],
             };
             for who in [Some(e.actor), e.peer]
@@ -343,10 +346,22 @@ impl Stories {
                 }
                 e.id
             }
-            Payload::FamilyGrowth
-            | Payload::FamilyMeal { .. }
-            | Payload::FamilyBirth { .. }
-            | Payload::Season { .. } => e.id,
+            // A plan alone is not a birth. Match the exact decision the
+            // parents acted on, even if a previous plan lapsed.
+            Payload::Romance if e.system == "family" && e.kind == "made plans" => e.id,
+            Payload::FamilyBirth { .. } => {
+                let opening = e.parents.first().copied()
+                    .filter(|id| self.threads.get(id).is_some_and(|chain| {
+                        chain[0].system == "family" && chain[0].kind == "made plans"
+                    }))
+                    .unwrap_or(e.id);
+                self.families.insert(e.actor, opening);
+                opening
+            }
+            Payload::FamilyGrowth if e.kind == "first game" => {
+                *self.families.entry(e.actor).or_insert(e.id)
+            }
+            Payload::FamilyGrowth | Payload::FamilyMeal { .. } | Payload::Season { .. } => e.id,
             Payload::Illness { .. } => {
                 self.colds.insert(e.id, e.clone());
                 return;
@@ -1572,13 +1587,36 @@ impl Stories {
                         name(e.peer.unwrap())
                     ),
                 ),
-                Payload::FamilyGrowth | Payload::FamilyMeal { .. } => {
-                    ("Household life", 8, plain("Household life"), e.detail.clone())
+                Payload::FamilyBirth { .. } | Payload::FamilyGrowth => {
+                    // Two births in a week belong to different families.
+                    outcome = root;
+                    let headline = if e.kind == "first game" {
+                        let adult = name(e.peer.unwrap());
+                        if chain.iter().filter(|g| g.kind == "first game").count() > 1 {
+                            format!("{adult} learned {who}’s game")
+                        } else {
+                            format!("{who}’s first game with {adult}")
+                        }
+                    } else if matches!(e.payload, Payload::FamilyBirth { .. }) {
+                        format!("{who} was born at {}", d.rooms[e.room].name)
+                    } else {
+                        format!("{who} is ready for floor play")
+                    };
+                    let mut story = first.detail.clone();
+                    for pair in chain.windows(2) {
+                        let days = pair[1].time / 1440 - pair[0].time / 1440;
+                        match days {
+                            0 => story.push(' '),
+                            1 => story.push_str(" The next day, "),
+                            _ => write!(story, " {days} days later, ").unwrap(),
+                        }
+                        story.push_str(&pair[1].detail);
+                    }
+                    ("New residents", 10, headline, story)
                 }
-                Payload::FamilyBirth { .. } => (
-                    "New residents",
-                    10,
-                    format!("A child was born at {}", d.rooms[e.room].name),
+                Payload::FamilyMeal { child, .. } => (
+                    "Household life", 8,
+                    format!("{who} saved supper for {} while {} needed looking after", name(e.peer.unwrap()), name(*child)),
                     e.detail.clone(),
                 ),
                 Payload::BirthdayParty { celebrant, .. } => {

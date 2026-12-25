@@ -197,7 +197,12 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         };
     }
     if let Some(child) = pose.family_care {
-        return format!("is caring for {} at home", d.people[child].name);
+        let action = if frame.poses[child].act == Act::Personal {
+            "is playing on the floor with"
+        } else {
+            "is caring for"
+        };
+        return format!("{action} {} at home", d.people[child].name);
     }
     if d.people[who].born_at.is_some() {
         let activity = match pose.act {
@@ -463,7 +468,7 @@ fn stories_for(
                 }
             },
             ("chore", "begin") if cooked_with_favor(e) => Highlights,
-            ("family", "birth" | "made plans")
+            ("family", "birth" | "made plans" | "first game")
             // A courtship is news when it starts and when the two first meet
             // for an evening.
             | ("romance", "mutual interest" | "first evening")
@@ -756,7 +761,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("resources", "could not launch" | "rough_seas")
         | ("social", "quarrel" | "amends" | "care" | "feud")
         | ("romance", "mutual interest" | "first evening")
-        | ("family", "birth" | "made plans")
+        | ("family", "birth" | "made plans" | "first game")
         | ("birthday", "held" | "missed" | "called off")
         | ("visit", "welcomed")
         | ("power", "outage" | "restored")

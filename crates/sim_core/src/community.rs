@@ -80,12 +80,6 @@ impl Sim {
             .collect();
         self.weather_moods(day, &organic);
         for &i in &organic {
-            if self.s.data.people[i]
-                .born_at
-                .is_some_and(|born| day == born / 1440 + crate::births::FIRST_PLAY_DAYS)
-            {
-                self.record_first_floor_play(i);
-            }
             if self.birthday_of(i) == day % 365 {
                 if let Some(born) = self.s.data.people[i].born_at {
                     self.s.data.people[i].age = ((day - born / 1440) / 365) as u32;
@@ -302,7 +296,7 @@ impl Sim {
         }
     }
 
-    fn meal_neighbours(&self, recipient: Id) -> Vec<Id> {
+    pub(super) fn meal_neighbours(&self, recipient: Id) -> Vec<Id> {
         let home = self.s.data.people[recipient].home;
         let town = self.s.data.district(home);
         let mut friends: Vec<_> = self
@@ -319,18 +313,6 @@ impl Sim {
             .collect();
         friends.sort_by_key(|&(j, trust)| (-trust, j));
         friends.into_iter().map(|(j, _)| j).collect()
-    }
-
-    pub(super) fn share_neighbour_meal(&mut self, recipient: Id) -> Option<(Id, Id)> {
-        let home = self.s.data.people[recipient].home;
-        for j in self.meal_neighbours(recipient) {
-            if self.s.data.people[j].home != home
-                && let Some(item) = self.transfer_spare_meal(j, recipient)
-            {
-                return Some((j, item));
-            }
-        }
-        None
     }
 
     pub(super) fn transfer_spare_meal(&mut self, giver: Id, recipient: Id) -> Option<Id> {

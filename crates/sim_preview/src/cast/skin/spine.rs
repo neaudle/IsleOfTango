@@ -43,10 +43,12 @@ pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
         chest,
         head,
         // The centre of the head at iris height, on its turning axis.
-        eyes: neck + Vec3::Y * match crate::cast::coast_radius(design.key) {
-            Some(r) => 0.904 * r,
-            None if crate::cast::is_human(design.key) => 0.156,
-            _ => 0.176,
+        eyes: neck + Vec3::Y * if crate::cast::is_coastal(design.key) {
+            0.21
+        } else if crate::cast::is_human(design.key) {
+            0.156
+        } else {
+            0.176
         },
         waist: Vec3::Y * (hip + length * 0.22),
     });

@@ -34,7 +34,7 @@ impl Sim {
     }
 
     pub(super) fn can_interrupt_routine(&self, j: Id) -> bool {
-        if self.active_resident(j).is_none() {
+        if self.active_resident(j).is_none_or(|p| p.born_at.is_some()) {
             return false;
         }
         let a = self.get(j);

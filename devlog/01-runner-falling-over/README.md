@@ -80,6 +80,20 @@ At the end, the records told a fairly grim story. Of 20 pieces of feedback from 
 
 *These are three different measurements, not parts of one total. Repairs aren't inherently wasted work, and jobs aren't the same thing as finished features.*
 
+## The invisible tourist
+
+<sub>[nudl]</sub>
+
+I kept noticing that the AI built systems and proved that the systems existed, but did not actually do anything with those systems. It doesn't really matter if the AI builds what I asked for if it doesn't know why I wanted it.
+
+Back when Runner was running, I wanted tourists to visit the island as a little event. The AI implemented tourism. One tourist technically arrived, but never actually appeared on the island. I only noticed this later, when Guidelamp cleaned it up.
+
+We had tourism without the inconvenience of tourists.
+
+<sub>[teko]</sub>
+
+This was one of Runner’s fundamental problems: a feature could be technically complete without ever giving the player the experience that motivated it. The work on the invisible tourist had missed the reason for having tourism in the first place.
+
 ## What was worth keeping?
 
 <sub>[teko]</sub>

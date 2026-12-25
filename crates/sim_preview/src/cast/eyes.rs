@@ -30,8 +30,8 @@ pub(crate) fn iris(key: &str) -> Option<u32> {
         "lynx" => 0x8fb04a,
         "lynx-b" => 0xe6c23c,
         "lynx-c" => 0x4f9fd0,
-        "otter" => 0xd58b38,
-        "seal" => 0x407f94,
+        "otter" => 0x7a4a22,
+        "seal" => 0x2f5560,
         _ => return None,
     })
 }
@@ -126,7 +126,7 @@ pub(crate) fn brow_tint(key: &str) -> Option<u32> {
         "fox-c" => 0x394154,
         "lynx-b" => 0x55545c,
         "lynx-c" => 0xb9a48a,
-        "otter" => 0x34231d,
+        "otter" => 0x6b4631,
         "seal" => 0xe1e4da,
         _ => return None,
     })
@@ -218,34 +218,7 @@ fn thin(points: impl Iterator<Item = Vec3>) -> Vec3 {
     if out.z < 0. { -out } else { out }
 }
 
-// These eyes wrap around the skull. Widening the lens in its tangent
-// plane would leave the corners floating and the glint poking through.
-// Use the same skull and eye coordinates as face() in blender-coast.py.
-fn coastal_lids(key: &str, r: f32, positions: &[[f32; 3]]) -> ([Vec<[f32; 3]>; 5], f32) {
-    let (w, h) = if key == "seal" { (0.272, 0.303) } else { (0.253, 0.246) };
-    let mut parts = std::array::from_fn(|_| Vec::with_capacity(positions.len()));
-    for &[x, y, _] in positions {
-        let side = x.signum();
-        let u = ((x / r - side * 0.456) / w + side * 0.10) / 0.83;
-        let v = ((y / r - 0.904) / h - side * u * 0.087 + 0.02) / 0.96;
-        let point = |a: f32, b: f32, lash: f32| {
-            let x = side * 0.456 + a * w;
-            let y = 0.074 + b * h;
-            let skull = 0.96 * (1. - x * x - (y / 0.93).powi(2)).max(0.).sqrt();
-            let depth = 0.145 - 0.066 * (a * a + b * b) + lash;
-            [r * x, r * (0.83 + y), 0.015 + r * (skull + depth)]
-        };
-        let curve = 0.31 * u * u;
-        parts[0].push(point(1.34 * u, 1.37 * v, 0.));
-        parts[1].push(point(1.15 * u, 0.11 * v - 0.35 + curve, 0.022));
-        parts[2].push(point(1.34 * u, 0.65 * v + 0.72, 0.));
-        parts[3].push(point(1.09 * u, 0.10 * v + 0.07 + curve, 0.022));
-        parts[4].push(point(1.07 * u, 0.11 * v + 0.26 - 1.55 * curve, 0.022));
-    }
-    (parts, r * h)
-}
-
-fn shaped(key: &str, source: &Mesh) -> Option<([Mesh; 5], f32)> {
+fn shaped(source: &Mesh) -> Option<([Mesh; 5], f32)> {
     let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
     let normals = source
         .attribute(Mesh::ATTRIBUTE_NORMAL)
@@ -260,10 +233,7 @@ fn shaped(key: &str, source: &Mesh) -> Option<([Mesh; 5], f32)> {
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
             .with_inserted_indices(Indices::U32(order.clone()))
     };
-    let (parts, tall) = match super::coast_radius(key) {
-        Some(r) => coastal_lids(key, r, positions),
-        None => lids(positions, normals),
-    };
+    let (parts, tall) = lids(positions, normals);
     Some((parts.map(mesh), tall))
 }
 
@@ -281,7 +251,7 @@ pub(crate) fn shape(
                 let Some(source) = meshes.get(&wait.iris) else {
                     continue;
                 };
-                let Some((made, tall)) = shaped(wait.key, source) else {
+                let Some((made, tall)) = shaped(source) else {
                     commands.entity(entity).remove::<Unshaped>();
                     continue;
                 };
@@ -612,14 +582,10 @@ mod tests {
             let reader = eye.reader(|_| glb.blob.as_deref());
             let points: Vec<_> = reader.read_positions().unwrap().collect();
             let order: Vec<_> = reader.read_indices().unwrap().into_u32().collect();
-            let (lid, white, bottom) = match crate::cast::coast_radius(key) {
-                Some(r) => (coastal_lids(key, r, &points).0[0].clone(), primitive(0xfff6df), 0.9 * r),
-                None => (closed(&points, &[]).0, primitive(0xfff7e4), 0.),
-            };
+            let (lid, white) = (closed(&points, &[]).0, primitive(0xfff7e4));
             let reader = white.reader(|_| glb.blob.as_deref());
-            // The seal also uses white for whiskers, below the eyes.
             let mut checked = 0;
-            for p in reader.read_positions().unwrap().filter(|p| p[1] > bottom) {
+            for p in reader.read_positions().unwrap() {
                 let ray = Ray3d::new(Vec3::from(p), Dir3::Z);
                 assert!(order.chunks_exact(3).any(|f| {
                     let tri = std::array::from_fn(|i| Vec3::from(lid[f[i] as usize]));
@@ -674,12 +640,9 @@ mod tests {
                 }
                 continue;
             }
-            // The round coastal heads curve back above the eyes. Their
-            // outer brow tips lie behind the iris but forward of half a radius.
             // A drawn iris is a thin sheet on the face: a brow that wraps
             // onto the temple may end a little behind it.
-            let back = crate::cast::coast_radius(key).map_or(eyes.min[2] - 0.03, |r| r * 0.5);
-            assert!(line.min[2] > back, "{key}");
+            assert!(line.min[2] > eyes.min[2] - 0.03, "{key}");
         }
     }
 

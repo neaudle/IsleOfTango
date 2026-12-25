@@ -56,6 +56,12 @@ Click a roof or a wall to open the building. The roof and the walls facing you m
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
+### Growing families
+
+A couple who share a home with a spare bed can decide to raise a child. Look for **New residents** in the Chronicle. Both parents stay with the newborn on the first night. After that, one can take the evening turn while the other gets time to themselves. A housemate may save the last helping for a hungry parent on duty. If the larder is bare, a friend in the room can give them a spare portion instead.
+
+After a month, watch between five and nine in the evening. When a parent gets down on the floor to play, their first game goes into **Family history**. Follow the other parent to see when they pick it up too.
+
 ### Join in
 
 Open **Join in** from the rail or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football or follow a run. Closing the activity panel or switching views hands control back.
