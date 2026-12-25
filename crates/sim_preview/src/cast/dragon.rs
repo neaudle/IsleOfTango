@@ -19,6 +19,8 @@ pub(super) fn rigged_key(key: &str) -> Option<&'static str> {
 #[derive(Component, Default)]
 pub(crate) struct Rig {
     player: Option<(Entity, [AnimationNodeIndex; 3])>,
+    eye_frame: Quat,
+    gaze: f32,
     yaw: Option<f32>,
     turn_phase: f32,
     sit: f32,
@@ -35,6 +37,18 @@ pub(crate) struct Rig {
 }
 
 impl Rig {
+    // Midpoint of the eyes in the standing and settled Sit clip frames.
+    // Use the neutral pose so two nodding partners don't chase each other.
+    pub(crate) fn eyes(&self) -> Vec3 {
+        Vec3::new(0., 1.98 - 0.17 * self.sit, 0.48 + 0.021 * self.sit)
+    }
+
+    pub(crate) fn focus(&mut self, pitch: Option<f32>, dt: f32) {
+        // The seated clip already lifts the muzzle five degrees.
+        let target = pitch.map_or(0., |angle| angle + 0.087 * self.sit);
+        self.gaze += (target - self.gaze) * (1. - (-10. * dt).exp());
+    }
+
     fn gesture_weight(&self, dt: f32, speaking: Option<bool>, free: bool) -> f32 {
         if !free {
             return 0.;
@@ -191,6 +205,11 @@ pub(super) fn spawn(
                             && let Ok((local, _)) = joints.get(entity)
                         {
                             rig.rest_arm[index] = local.rotation;
+                        }
+                        if matches!(part, Joint::Eyes)
+                            && let Ok((local, _)) = joints.get(entity)
+                        {
+                            rig.eye_frame = local.rotation;
                         }
                         rig.joints.push((entity, part, None));
                         if matches!(part, Joint::Jaw) {
@@ -467,6 +486,7 @@ struct Expression {
     lids: f32,
     jaw: f32,
     breath: f32,
+    eye_frame: Quat,
     glance: f32,
     nod: f32,
     tilt: f32,
@@ -504,6 +524,7 @@ impl Expression {
             lids,
             jaw: if asleep { 0. } else { speech },
             breath: still * breath,
+            eye_frame: Quat::IDENTITY,
             glance,
             nod: awake * nod,
             tilt: if talking { 0. } else { awake * 0.043 * (1.46 * t).sin() },
@@ -554,9 +575,15 @@ impl Expression {
                 tr.rotate_local_x(self.nod * 0.35);
             }
             Joint::Head => {
-                tr.rotate_local_y(self.glance * 0.6);
-                tr.rotate_local_x(self.nod * 0.65 + 0.012 * self.breath);
-                tr.rotate_local_z(self.tilt);
+                // The two head bones have different rolls. Turn in the
+                // eyes' frame so a nod doesn't twist the snout sideways.
+                let turn = Quat::from_euler(
+                    EulerRot::YXZ,
+                    self.glance * 0.6,
+                    self.nod * 0.65 + 0.012 * self.breath,
+                    self.tilt,
+                );
+                tr.rotate_local(self.eye_frame * turn * self.eye_frame.inverse());
             }
             Joint::Tail(segment) => {
                 tr.rotate_local_z(self.sway * (0.095 + 0.08 * segment)
@@ -663,6 +690,10 @@ pub(crate) fn act(
         } else {
             Some(partner.is_none_or(|j| super::mouth::floor(now, i, j).is_some()))
         };
+        expression.eye_frame = rig.eye_frame;
+        if act == Act::Talk && partner.is_some() {
+            expression.nod = rig.still * rig.gaze;
+        }
         let angles = rig.attention.update(time.delta_secs(), t, speaking);
         if act != Act::Sleep {
             expression.nod += rig.still * angles.x;
@@ -727,6 +758,39 @@ pub(crate) fn act(
                 if let Some(rotation) = upper {
                     reach.apply(*part, rotation, &mut tr);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn both_dragons_nod_straight_toward_a_partner_standing_or_seated() {
+    // Local eyes rotations in the two exported rigs.
+    for eye_frame in [
+        Quat::from_xyzw(-0.19988, -0.07462, -0.07462, 0.97412).normalize(),
+        Quat::from_xyzw(-0.07616, 0.39409, 0.39409, 0.82680).normalize(),
+    ] {
+        for sit in [0., 0.5, 1.] {
+            for pitch in [-0.28, 0.32] {
+                let mut rig = Rig { sit, ..default() };
+                for _ in 0..60 {
+                    rig.focus(Some(pitch), 1. / 60.);
+                }
+                let mut face = Expression::sample(0., 1., sit, sim_core::Act::Talk, 0.);
+                face.eye_frame = eye_frame;
+                face.nod = rig.gaze;
+                let mut neck = Transform::IDENTITY;
+                let mut head = Transform::from_rotation(
+                    Quat::from_rotation_x(-0.087 * sit) * eye_frame.inverse(),
+                );
+                face.apply(Joint::Neck, &mut neck);
+                face.apply(Joint::Head, &mut head);
+                let forward = neck.rotation * head.rotation * eye_frame * Vec3::Z;
+                assert!(forward.distance(Quat::from_rotation_x(pitch) * Vec3::Z) < 0.001);
+                rig.focus(None, 1. / 60.);
+                assert!(rig.gaze.abs() > 0.1);
+                rig.focus(None, 1.);
+                assert!(rig.gaze.abs() < 0.001);
             }
         }
     }

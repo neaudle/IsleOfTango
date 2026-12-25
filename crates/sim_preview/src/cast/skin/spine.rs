@@ -13,7 +13,7 @@ pub(crate) struct Spine {
     chest: Entity,
     head: Entity,
     waist: Vec3,
-    neck: Vec3,
+    eyes: Vec3,
 }
 
 pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
@@ -42,7 +42,13 @@ pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
         ears,
         chest,
         head,
-        neck,
+        // Approximate the iris centre relative to each family's head pivot.
+        eyes: neck + match design.key {
+            "seal" => Vec3::new(0., 0.208, 0.224),
+            "otter" => Vec3::new(0., 0.182, 0.201),
+            key if crate::cast::is_human(key) => Vec3::new(0., 0.156, 0.145),
+            _ => Vec3::new(0., 0.176, 0.173),
+        },
         waist: Vec3::Y * (hip + length * 0.22),
     });
     Rig {
@@ -126,6 +132,7 @@ pub(crate) fn pose(
     mut clock: Local<SwayClock>,
     walk: Res<crate::activity::Walking>,
     figures: Query<(&Figure, &Spine, &Transform)>,
+    mut dragons: Query<(&Figure, &mut crate::cast::dragon::Rig, &Transform)>,
     mut joints: Query<&mut Transform, Without<Figure>>,
     mut eyes: Local<Vec<Option<Vec3>>>,
 ) {
@@ -134,12 +141,26 @@ pub(crate) fn pose(
     eyes.clear();
     eyes.resize(feed.view.poses.len(), None);
     for (Figure(i), spine, root) in &figures {
-        eyes[*i] = Some(root.transform_point(spine.neck + Vec3::Y * 0.17));
+        eyes[*i] = Some(root.transform_point(spine.eyes));
+    }
+    for (Figure(i), rig, root) in &dragons {
+        eyes[*i] = Some(root.transform_point(rig.eyes()));
+    }
+    let pitch = |i: usize| {
+        let a = &feed.view.poses[i];
+        let j = a.partner?;
+        let b = feed.view.poses.get(j)?;
+        if b.partner != Some(i) || b.act != a.act {
+            return None;
+        }
+        Some(gaze_angle(eyes[j]? - eyes[i]?))
+    };
+    for (&Figure(i), mut rig, _) in &mut dragons {
+        rig.focus(pitch(i), time.delta_secs());
     }
     for (&Figure(i), spine, _) in &figures {
         let a = &feed.view.poses[i];
-        let gaze = a.partner.and_then(|j| eyes.get(j).copied().flatten())
-            .map_or(0., |other| gaze_angle(other - eyes[i].unwrap()));
+        let gaze = pitch(i).unwrap_or_default();
         let step = walk.0[i].then(|| walk.1[i]);
         let phase = now * (1.55 + 0.07 * (i % 5) as f32) + i as f32 * 1.37;
         let cue = ctx.as_deref().and_then(|ctx| crate::cast::mouth::cue(ctx, i, a.partner));
