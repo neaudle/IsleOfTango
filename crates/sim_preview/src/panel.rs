@@ -1653,6 +1653,24 @@ pub(crate) fn toggle_overview(v: &mut View, feed: &Feed, watch: &mut observer::W
     }
 }
 
+/// Width of the dock beside the island map, in points.
+pub(crate) const MAP_DOCK: f32 = 300.;
+
+/// Where the map looks and how much it spans so everything between `min` and
+/// `max` sits in the part of the window the dock leaves free. The span is
+/// the height of the view; a window is taken as three wide to two high with
+/// the dock over its right quarter.
+fn overview_frame(min: Vec3, max: Vec3) -> (Vec3, f32) {
+    const ASPECT: f32 = 1.5;
+    const DOCK: f32 = 0.25;
+    let extent = max - min;
+    let span = (extent.z * 1.3).max(extent.x * 1.2 / (ASPECT * (1. - DOCK))).clamp(1600., 60000.);
+    // East is to the right: look east of the middle so the middle shows
+    // left of the dock.
+    let aim = min.midpoint(max) + Vec3::X * span * ASPECT * DOCK / 2.;
+    (aim, span)
+}
+
 pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
     let mut min = v.focus.with_y(0.);
     let mut max = min;
@@ -1661,9 +1679,14 @@ pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
         min = min.min(at);
         max = max.max(at);
     }
-    let extent = max - min;
-    v.aim = min.midpoint(max);
-    v.zoom = (extent.x.max(extent.z) * 1.35).clamp(1600., 45000.);
+    for site in &feed.network.sites {
+        let at = Vec3::new(site.at[0] as f32, 0., site.at[1] as f32);
+        min = min.min(at);
+        max = max.max(at);
+    }
+    let (aim, zoom) = overview_frame(min, max);
+    v.aim = aim;
+    v.zoom = zoom;
     v.tilt = 1.52;
     v.yaw = 0.;
     v.follow = false;
@@ -1906,7 +1929,7 @@ pub fn panel(
     let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0);
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
-        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels)
+        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels, false)
     } else {
         None
     };
@@ -3087,3 +3110,22 @@ fn ferry_fog_status(d: &sim_core::Content, f: &bridge::Frame, ferry: usize) -> S
     }
 }
 
+#[cfg(test)]
+mod map_frame_tests {
+    use super::*;
+
+    #[test]
+    fn the_map_frames_the_island_clear_of_its_dock() {
+        // An island 30 km wide and 8 km deep: the width decides the span.
+        let (min, max) = (Vec3::new(0., 0., -4000.), Vec3::new(30000., 0., 4000.));
+        let (aim, span) = overview_frame(min, max);
+        let width = span * 1.5;
+        let (left, right) = (aim.x - width / 2., aim.x + width / 2.);
+        // The dock covers the right quarter of the window.
+        let free = right - width * 0.25;
+        assert!(left < min.x && max.x < free, "{left} {free}");
+        assert!(span >= 8000. * 1.3);
+        // The island sits in the middle of what is left.
+        assert!(((left + free) / 2. - 15000.).abs() < 1.);
+    }
+}

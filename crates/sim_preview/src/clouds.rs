@@ -346,7 +346,8 @@ pub fn drift(
     let dt = time.delta_secs();
     let f = &feed.view;
     let plain = std::env::args().any(|a| a == "--plain");
-    let target = if view.atmosphere && !plain && clouds.quality != Quality::Off {
+    // The island map is a chart: it is read without weather over it.
+    let target = if view.atmosphere && !view.atlas && !plain && clouds.quality != Quality::Off {
         sky(&f.weather, &f.air, crate::ambient::raining(f))
     } else {
         Sky::CLEAR

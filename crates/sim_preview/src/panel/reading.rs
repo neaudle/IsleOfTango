@@ -94,7 +94,8 @@ impl Dock {
             return false;
         }
         let available = ctx.available_rect().width();
-        let width = (available * 0.42).min(480.);
+        // The map keeps most of the window: its dock is a short index.
+        let width = (available * 0.42).min(if tab == Tab::Overview { MAP_DOCK } else { 480. });
         v.reading_width = width / available.max(1.);
         let mut overview_click = false;
         egui::SidePanel::right("reading dock")
