@@ -440,7 +440,7 @@ impl Sim {
         let d = &self.s.data;
         let dish = dish_name(d, pot.dish);
         let unit = unit_of(d, pot.dish);
-        let place = d.rooms[d.objects[counter].room].name.clone();
+        let place = d.rooms[d.objects[counter].room].spoken();
         let loaf = d.items[instead].name.to_lowercase();
         let loaf = if loaf.starts_with("a ") || loaf.starts_with("an ") {
             loaf

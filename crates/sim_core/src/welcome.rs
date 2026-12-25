@@ -366,8 +366,8 @@ impl Sim {
         let (host_name, guest_name, place, cafe) = (
             d.people[host].name.clone(),
             d.people[j].name.clone(),
-            d.rooms[if met { here } else { home }].name.clone(),
-            d.rooms[venue].name.clone(),
+            d.rooms[if met { here } else { home }].spoken(),
+            d.rooms[venue].spoken(),
         );
         let b = self.get(j);
         let in_and_up = met || (d.household_room(b.room) == home && b.act != Sleep);
@@ -554,7 +554,7 @@ impl Sim {
         let (host_name, guest_name, cafe, dish_name) = (
             d.people[w.host].name.clone(),
             d.people[w.guest].name.clone(),
-            d.rooms[here].name.clone(),
+            d.rooms[here].spoken(),
             d.items[dish].name.to_lowercase(),
         );
         let home_name = d.rooms[d.people[w.host].home].name.clone();
