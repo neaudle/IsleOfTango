@@ -19,8 +19,6 @@ The story of someone trying to eliminate software development, only to independe
 - [4 — One Astra, two Astras, and a classroom](devlog/04-parallel-experiments/README.md)
 - [5 — The Great Cleanup](devlog/05-the-great-cleanup/README.md)
 
-[All entries](devlog/README.md).
-
 ## Development
 
 [The North Star](NORTHSTAR.md) defines the game's end goals (**major story and ending spoilers**). [Core rules](CORE_RULES.md) are immutable.
