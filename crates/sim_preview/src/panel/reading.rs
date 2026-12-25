@@ -302,6 +302,32 @@ mod tests {
     }
 
     #[test]
+    fn island_chart_switches_layers_and_follows_a_live_scene() {
+        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 750);
+        let mut watch = observer::Watch::default();
+        let mut v = View::default();
+        frame_overview(&mut v, &feed);
+        let mut dock = Dock::default();
+        let ctx = egui::Context::default();
+        let who = ecosystem::scenes(&feed).into_iter().flatten().next().unwrap();
+        let caption = ecosystem::invitation(&feed, who);
+        let mut frame = |events| draw_labels(&ctx, 1000., events, |ctx| {
+            dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+        });
+        frame(vec![]);
+        let mut click = clicks(frame);
+        assert!(click("Routes").iter().any(|label| label == "Ferry route"));
+        assert!(click("Nature").iter().any(|label| label == "Wildlife"));
+        assert!(click("Towns").contains(&caption));
+        click(&caption);
+        drop(click);
+        assert!(v.follow && !v.atlas && !v.inspect);
+        assert_eq!(v.selected, who);
+        assert!(navigation::back(&mut v, &feed, &mut watch));
+        assert!(v.atlas);
+    }
+
+    #[test]
     fn follow_from_a_finished_story_and_return_to_the_same_page() {
         use crate::chronicle::Page;
 

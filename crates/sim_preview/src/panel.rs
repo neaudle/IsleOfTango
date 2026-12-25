@@ -2065,6 +2065,10 @@ pub fn panel(
     // Read the clock first: egui's memory is locked while the talks are kept.
     let heard_at = ctx.input(|input| input.time);
     talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
+    // The chart owns its labels and clicks, including when zoomed to street level.
+    if v.atlas || overview_click {
+        return Ok(());
+    }
     let cue_hit = if watch.subtitle().is_some() {
         None
     } else {
@@ -2072,7 +2076,7 @@ pub fn panel(
     };
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
-        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels, false)
+        map_labels::settlements(&painter, &feed, &project, click, &mut map_labels)
     } else {
         None
     };

@@ -71,7 +71,6 @@ pub(super) fn settlements(
     project: &impl Fn(Vec3) -> Option<Pos2>,
     click: Option<Pos2>,
     labels: &mut Labels,
-    atlas: bool,
 ) -> Option<usize> {
     let d = &feed.data;
     let mut bounds = vec![None::<(Vec2, Vec2)>; d.settlements.len()];
@@ -116,20 +115,14 @@ pub(super) fn settlements(
                 ));
             }
         }
-        if atlas {
-            town_mark(painter, at);
-        }
         let above = pos2(at.x, region.map_or(at.y, |r| r.top()).min(at.y - 7.) - 13.);
         marks.push((id, at, above));
     }
     // Names after every outline and dot, so none is drawn over.
     for (id, at, above) in marks {
         let name = &d.settlements[id].name;
-        // Half a badge and a gap, for a name set beside its dot.
-        let aside = name.chars().count() as f32 * 3.6 + 18.;
-        let badge = [above, at + egui::vec2(0., 17.), at + egui::vec2(aside, 0.), at - egui::vec2(aside, 0.)]
+        let badge = [above, at + egui::vec2(0., 17.)]
             .into_iter()
-            .take(if atlas { 4 } else { 2 })
             .find_map(|spot| labels.draw(painter, spot, name, MINT));
         if click.is_some_and(|pt| badge.is_some_and(|r| r.contains(pt))) {
             name_hit = Some(id);
