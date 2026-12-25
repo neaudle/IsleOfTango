@@ -34,3 +34,7 @@ The story of a dumbass and their AI assistant trying to eliminate software devel
 ## Development
 
 [The North Star](NORTHSTAR.md) defines the game's end goals (**major story and ending spoilers**). [Core rules](CORE_RULES.md) are immutable.
+
+## License
+
+Code: [MPL 2.0](LICENSE). Original creative content is excluded; see [licensing details](LICENSING.md).

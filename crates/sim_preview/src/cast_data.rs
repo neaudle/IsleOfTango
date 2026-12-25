@@ -7,8 +7,8 @@ use crate::figure::Slot as S;
 pub(crate) const DESIGNS: &[Design] = &[
     Design {
         key: "human",
-        triangles: 18456,
-        top: 1.729,
+        triangles: 19742,
+        top: 1.732,
         hand: [0.000, -0.540, 0.030],
         parts: &[
             Piece { role: Body, mesh: 0, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x3a3d45), Hex(0x4a3a30), Hex(0xd8d2c4), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
@@ -21,8 +21,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "human-b",
-        triangles: 16780,
-        top: 1.775,
+        triangles: 18562,
+        top: 1.777,
         hand: [0.000, -0.560, 0.030],
         parts: &[
             Piece { role: Body, mesh: 0, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x2f3138), Hex(0xe6dcc6), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
@@ -35,7 +35,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "human-c",
-        triangles: 18382,
+        triangles: 19292,
         top: 1.695,
         hand: [0.000, -0.500, 0.030],
         parts: &[
@@ -49,7 +49,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "human-d",
-        triangles: 17328,
+        triangles: 19358,
         top: 1.840,
         hand: [0.000, -0.550, 0.030],
         parts: &[
@@ -63,7 +63,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf",
-        triangles: 18128,
+        triangles: 19598,
         top: 2.082,
         hand: [0.000, -0.600, 0.030],
         parts: &[
@@ -78,7 +78,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "fox",
-        triangles: 19252,
+        triangles: 19612,
         top: 1.785,
         hand: [0.000, -0.500, 0.030],
         parts: &[
@@ -93,7 +93,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx",
-        triangles: 18664,
+        triangles: 19290,
         top: 2.008,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -108,8 +108,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-b",
-        triangles: 19108,
-        top: 1.795,
+        triangles: 19480,
+        top: 1.810,
         hand: [0.000, -0.560, 0.030],
         parts: &[
             Piece { role: Body, mesh: 0, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xefe6d2), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Pale)] },
@@ -123,7 +123,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-c",
-        triangles: 19128,
+        triangles: 21096,
         top: 1.970,
         hand: [0.000, -0.580, 0.030],
         parts: &[
@@ -138,7 +138,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "fox-b",
-        triangles: 18028,
+        triangles: 19270,
         top: 1.969,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -153,7 +153,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "fox-c",
-        triangles: 18298,
+        triangles: 19416,
         top: 1.835,
         hand: [0.000, -0.555, 0.030],
         parts: &[
@@ -168,7 +168,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-b",
-        triangles: 19440,
+        triangles: 19558,
         top: 1.721,
         hand: [0.000, -0.520, 0.030],
         parts: &[
@@ -183,7 +183,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-c",
-        triangles: 17924,
+        triangles: 19642,
         top: 1.978,
         hand: [0.000, -0.580, 0.030],
         parts: &[
@@ -198,8 +198,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "otter",
-        triangles: 18014,
-        top: 1.770,
+        triangles: 18258,
+        top: 1.772,
         hand: [0.000, -0.540, 0.030],
         parts: &[
             Piece { role: Body, mesh: 0, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x4a3328), Hex(0x4a4038), Hex(0xd8d2c4), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
@@ -213,7 +213,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "seal",
-        triangles: 17388,
+        triangles: 17390,
         top: 1.969,
         hand: [0.000, -0.560, 0.030],
         parts: &[
