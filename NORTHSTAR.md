@@ -2,7 +2,7 @@
 
 **WARNING: MAJOR STORY AND ENDING SPOILERS.**
 
-**READ ONLY AND IMMUTABLE.** This document defines Tango’s direction. Development agents may not modify, replace, or supersede it; only the creator may change it.
+**READ ONLY AND IMMUTABLE.** This document defines Tango’s direction. Development agents may not modify, replace, or supersede it. Only nudl and teko can change it.
 
 **END GOAL: A living island that generates thousands, potentially an endless stream, of procedural short movies with real stories from the lives of its residents. The player can watch, investigate, or step into those stories.**
 
