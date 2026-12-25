@@ -348,7 +348,14 @@ pub fn atmosphere(
     let elevation = solar_elevation(minute);
     let m = crate::style::mood(elevation, weather);
     let az = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
-    let direction = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
+    // The lamp is dark between sunset's end and moonrise, so the swap from
+    // the sun's side of the sky to the moon's is never seen.
+    let direction = if m.moon > 0. {
+        let az = az + std::f32::consts::PI;
+        Vec3::new(az.sin(), 0.85_f32.tan(), -az.cos()).normalize()
+    } else {
+        Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize()
+    };
     let (light, transform) = &mut *sun;
     light.illuminance = m.sun_lux;
     light.color = m.sun;

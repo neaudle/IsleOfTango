@@ -84,7 +84,9 @@ pub struct Scales(pub Vec<Option<f32>>, pub Vec<f32>);
 
 /// Top height for the three humanoid-scale Icon designs, including crests.
 /// Fixed zoom scale means map overview never inflates them back into giants.
-const ICON_HEIGHT: f32 = 3.05;
+/// The crest is part of that top, so the body of a roughly ten-foot Icon
+/// needs about 30% more than 3.05 to read as a giant beside a resident.
+const ICON_HEIGHT: f32 = 3.95;
 /// Mica is a working four-legged delivery/relay crawler, not one of the
 /// humanoid-scale Icons the player wanted reduced.
 const RELAY_HEIGHT: f32 = 4.5;
