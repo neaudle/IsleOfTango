@@ -311,8 +311,8 @@ pub struct HomePlate {
 /// salad bowls `household_goods` keeps in the middle; the long-side places
 /// sit on the cloth runner, which is a little higher than the bare top.
 const HOME_PLATES: [(f32, f32, f32); 4] = [
-    (-1.2, 0.95, 0.),
-    (1.3, 0.95, 0.),
+    (-0.95, 0.95, 0.),
+    (1.0, 0.95, 0.),
     (0., 0.98, -0.46),
     (0., 0.98, 0.46),
 ];
