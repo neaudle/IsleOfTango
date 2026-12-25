@@ -105,6 +105,10 @@ The measurements are now available to Guidelamp through the reference documents.
 
 If this experiment works, I'd like to do something similar with animation: dissect traditional and 3D animation we like and see what we can bring into Tango. I'd also like to dissect cinematography and movie scripts, and how the script, acting and camera work interact. Words are imprecise, but we might be able to give AI better feedback by simplifying and measuring what we like.
 
+For 2D art, the end result of Tango is on a screen anyway. Instead of trying to reconstruct the artist's 3D anatomy, we could compare a game render with a reference at a similar pose and camera angle, measuring the differences on the 2D plane. Ultimately this is in service of the story system, which is meant to generate interesting scenes from the island.
+
+It's interesting to me that we've gone from traditional software development, where we define a feature and then implement it, to asking: what is feedback? How can I get my thoughts from something in my brain into something that a large language model can interpret and act upon?
+
 ---
 
 [← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
