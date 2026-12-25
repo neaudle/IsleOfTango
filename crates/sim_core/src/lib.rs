@@ -386,6 +386,7 @@ impl Sim {
             self.update_cups();
             self.update_stove();
             self.expire_lost_thanks();
+            self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
