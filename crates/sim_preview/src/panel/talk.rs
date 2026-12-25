@@ -24,6 +24,9 @@ pub(super) struct Heard {
     /// Real time the talk was first and last seen going on.
     first: f64,
     live: f64,
+    /// Reading progress belongs to the exchange, whichever speaker we follow.
+    revealed: usize,
+    hold_until: f64,
 }
 
 /// What every resident last said, as far as the player's frames saw it.
@@ -52,6 +55,8 @@ impl Memory {
                             said: event.said.clone(),
                             first: now,
                             live: now,
+                            revealed: 0,
+                            hold_until: 0.,
                         });
                     }
                 }
@@ -65,26 +70,36 @@ impl Memory {
 
     /// The exchange to hold up over `who` now and how many of its lines
     /// have been said: the talk they are in, or one just over.
-    pub fn showing(&self, who: usize, speed: u32, minute: u64, now: f64) -> Option<(&Heard, usize)> {
+    pub fn showing(&mut self, who: usize, speed: u32, minute: u64, now: f64) -> Option<(&Heard, usize)> {
         let heard = self.0.get(&who)?;
         let lines = heard.said.len();
         let live = heard.live == now;
-        let read = ((now - heard.first).max(0.) / LINE_SECONDS) as usize + 1;
-        let said = if speed > 40 {
-            if live {
-                let span = heard.end.saturating_sub(heard.start).max(1);
-                let at = minute.saturating_sub(heard.start).min(span - 1);
-                (at * lines as u64 / span) as usize + 1
-            } else {
-                lines
-            }
-        } else {
-            read
-        }
-        .min(lines);
-        // Paused, a finished exchange waits for its reader.
         let until = heard.live.max(heard.first + lines as f64 * LINE_SECONDS) + LINGER_SECONDS;
-        (live || speed == 0 || now < until).then_some((heard, said))
+        // Pause can hold a card for reading, but never resurrect an old
+        // exchange while its speakers are doing something else.
+        if !live && now >= until.max(heard.hold_until) {
+            return None;
+        }
+        let said = if speed <= 40 {
+            ((now - heard.first).max(0.) / LINE_SECONDS) as usize + 1
+        } else if live {
+            line_now(lines, speed, minute, heard.start, heard.end, 0.)? + 1
+        } else {
+            lines
+        };
+        // Neither switching the clock nor following the other speaker
+        // should take back words the player has already read.
+        let said = said.min(lines).max(heard.revealed);
+        let (event, with) = (heard.event, heard.with);
+        for id in [who, with] {
+            if let Some(copy) = self.0.get_mut(&id).filter(|h| h.event == event) {
+                copy.revealed = said;
+                if speed == 0 {
+                    copy.hold_until = now + LINGER_SECONDS;
+                }
+            }
+        }
+        Some((self.0.get(&who)?, said))
     }
 }
 
@@ -115,7 +130,11 @@ pub(super) fn card(
     let paper = C::from_rgb(247, 241, 226);
     let opener = heard.said[0].who;
     let mut job = egui::text::LayoutJob::default();
-    job.wrap.max_width = CARD_WIDTH;
+    let clip = painter.clip_rect().shrink(6.);
+    if !clip.expand(40.).contains(first) || clip.width() <= 20. {
+        return None;
+    }
+    job.wrap.max_width = CARD_WIDTH.min(clip.width() - 20.);
     let font = FontId::proportional(13.5);
     for (n, line) in heard.said[..said].iter().enumerate() {
         let newest = n + 1 == said;
@@ -143,21 +162,39 @@ pub(super) fn card(
     let size = galley.size() + egui::vec2(20., 14.);
     let top = heads.iter().map(|(_, h)| h.y).fold(f32::INFINITY, f32::min);
     let middle = heads.iter().map(|(_, h)| h.x).sum::<f32>() / heads.len() as f32;
-    let clip = painter.clip_rect().shrink(6.);
-    if !clip.expand(40.).contains(first) || size.x > clip.width() || size.y > clip.height() {
+    if size.x > clip.width() || size.y > clip.height() {
         return None;
     }
     let mut rect = egui::Rect::from_center_size(pos2(middle, top - 14. - size.y / 2.), size);
-    // Stay on screen beside a pair near an edge instead of vanishing.
+    // At the top edge, sliding straight down hides the actors' faces.
+    // Prefer the roomier side of the pair, independent of who's speaking.
+    if rect.top() < clip.top() {
+        let left = heads.iter().map(|(_, h)| h.x).fold(f32::INFINITY, f32::min);
+        let right = heads.iter().map(|(_, h)| h.x).fold(f32::NEG_INFINITY, f32::max);
+        let room_left = left - clip.left();
+        let room_right = clip.right() - right;
+        if room_left.max(room_right) >= size.x + 28. {
+            let x = if room_left > room_right { left - 28. - size.x } else { right + 28. };
+            rect = egui::Rect::from_min_size(pos2(x, top - size.y / 2.), size);
+        }
+    }
     rect = rect.translate(egui::vec2(
         (clip.left() - rect.left()).max(0.) - (rect.right() - clip.right()).max(0.),
-        (clip.top() - rect.top()).max(0.),
+        (clip.top() - rect.top()).max(0.) - (rect.bottom() - clip.bottom()).max(0.),
     ));
     painter.rect_filled(rect, 8., paper);
     let speaker = heard.said[said - 1].who;
     // Either participant can be the one the camera follows.
     let tail = heads.iter().find(|(id, _)| *id == speaker).map_or(first, |(_, head)| *head);
-    if rect.bottom() < tail.y - 4. {
+    if tail.x < rect.left() - 8. || tail.x > rect.right() + 8. {
+        let y = tail.y.clamp(rect.top() + 10., rect.bottom() - 10.);
+        let (x, sign) = if tail.x < rect.left() { (rect.left(), -1.) } else { (rect.right(), 1.) };
+        painter.add(egui::Shape::convex_polygon(
+            vec![pos2(x, y - 6.), pos2(x, y + 6.), pos2(x + sign * 8., y)],
+            paper,
+            egui::Stroke::NONE,
+        ));
+    } else if rect.bottom() < tail.y - 4. {
         let x = tail.x.clamp(rect.left() + 14., rect.right() - 14.);
         painter.add(egui::Shape::convex_polygon(
             vec![pos2(x - 6., rect.bottom() - 1.), pos2(x + 6., rect.bottom() - 1.), pos2(x, rect.bottom() + 8.)],
@@ -304,7 +341,7 @@ mod tests {
         // speaker's page.
         assert_eq!(memory.showing(i, 1, minute + 9, late + 1.).unwrap().1, lines);
         assert!(memory.showing(i, 1, minute + 9, late + LINGER_SECONDS + 1.).is_none());
-        assert!(memory.showing(i, 0, minute + 9, late + 500.).is_some());
+        assert!(memory.showing(i, 0, minute + 9, late + 500.).is_none());
         assert_eq!(memory.last(i).unwrap().said.len(), lines);
     }
 
@@ -316,7 +353,14 @@ mod tests {
         let (heard, said) = memory.showing(i, 600, feed.view.minute, 5.).unwrap();
         assert!((1..=heard.said.len()).contains(&said));
         let lines = heard.said.len();
+        let partner = heard.with;
         assert_eq!(memory.showing(i, 600, feed.view.minute + 30, 6.).unwrap().1, lines);
+        // Pause as the pair part, switch speakers, then resume slowly.
+        for t in 7..60 {
+            assert_eq!(memory.showing(partner, 0, feed.view.minute + 30, t as f64).unwrap().1, lines);
+        }
+        assert_eq!(memory.showing(i, 1, feed.view.minute + 30, 60.).unwrap().1, lines);
+        assert!(memory.showing(i, 1, feed.view.minute + 30, 70.).is_none());
     }
 
     #[test]
@@ -343,6 +387,11 @@ mod tests {
             // Near the corner the card moves in instead of leaving.
             let edge = card(&painter, &feed.data, heard, heard.said.len(), &[(i, pos2(8., 30.))], &mut placed).unwrap();
             assert!(ctx.content_rect().contains_rect(edge));
+            assert!(edge.left() > 30.);
+            let pair = [(listener, pos2(1100., 30.)), (speaker, pos2(1190., 32.))];
+            let other = card(&painter, &feed.data, heard, heard.said.len(), &pair, &mut placed).unwrap();
+            assert!(other.right() < 1080.);
+            assert!(ctx.content_rect().contains_rect(other));
             drawn = Some((all, one));
         });
         let (all, one) = drawn.unwrap();
