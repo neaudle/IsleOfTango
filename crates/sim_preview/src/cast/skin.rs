@@ -11,9 +11,10 @@
 //! a seated or striding leg folds where a leg does. The Icons and the relay
 //! crawler are machines and keep their rigid parts.
 //!
-//! A `whole` design goes further: its body is one seamless skin from collar
-//! to claws in the GLB, and every vertex already knows which of the fifteen
-//! joints it follows (`Frame`). Nothing is cut or weighed here for those.
+//! A `whole` design (humans, canines and cats) goes further: its body is one
+//! seamless skin from collar to claws or boots in the GLB, and every vertex
+//! already knows which of the fifteen joints it follows (`Frame`). Nothing
+//! is cut or weighed here for those.
 pub(crate) mod spine;
 mod paw;
 mod ears;
@@ -163,7 +164,7 @@ pub(crate) fn applies(design: &str) -> bool {
 /// Designs whose torso, arms and legs are one skin in the GLB, weighed by
 /// `assets/blender-cast.py`. Their arm and leg parts are joints only.
 pub(crate) fn whole(design: &str) -> bool {
-    Paw::applies(design)
+    Paw::applies(design) || super::is_human(design)
 }
 
 /// Every joint a seamless body hangs on and where each rests in the figure's
@@ -178,11 +179,17 @@ pub(crate) struct Frame {
 
 impl Frame {
     /// Legs and arms are given left (-1) first.
-    pub(crate) fn new(spine: &Rig, legs: [&Rig; 2], arms: [&Rig; 2]) -> Option<Self> {
+    pub(crate) fn new(spine: &Rig, legs: [&Rig; 2], arms: [&Rig; 2]) -> Self {
         let mut joints = spine.joints.to_vec();
         let mut rest = vec![Vec3::ZERO, Vec3::ZERO, spine.mid];
         for leg in legs {
-            let paw = leg.paw?;
+            let Some(paw) = leg.paw else {
+                // A human's straight leg: the shin carries the boot, and the
+                // two foot joints of the frame are the knee again.
+                joints.extend([leg.joints[1], leg.joints[2], leg.joints[2], leg.joints[2]]);
+                rest.extend([leg.upper, leg.mid, leg.mid, leg.mid]);
+                continue;
+            };
             let [_, heel, pad] = Paw::joints(leg.length);
             let base = leg.root - Vec3::Y * leg.length;
             joints.extend([leg.joints[1], leg.joints[2], paw.hock, paw.pad]);
@@ -192,7 +199,7 @@ impl Frame {
             joints.extend([arm.joints[1], arm.joints[2]]);
             rest.extend([arm.upper, arm.mid]);
         }
-        Some(Self { joints, rest })
+        Self { joints, rest }
     }
 
     pub(crate) fn pending(&self, design: &'static str, mesh: usize, primitive: usize) -> Whole {
@@ -611,7 +618,9 @@ mod tests {
     #[test]
     fn a_seamless_body_carries_whole_shares_of_known_joints() {
         for design in crate::cast::DESIGNS.iter().filter(|d| whole(d.key)) {
-            assert!(applies(design.key) && Paw::applies(design.key));
+            assert!(applies(design.key));
+            let human = crate::cast::is_human(design.key);
+            assert_ne!(human, Paw::applies(design.key));
             let glb = gltf::Gltf::open(format!("assets/{}", crate::cast::path(design.key))).unwrap();
             let body = design.parts.iter().find(|p| p.role == crate::cast::Role::Body).unwrap();
             let model = glb.meshes().nth(body.mesh).unwrap();
@@ -632,8 +641,10 @@ mod tests {
                     }
                 }
             }
-            // Every joint leads some part of the body.
-            assert_eq!(used, [true; 15], "{}", design.key);
+            // Every joint leads some part of the body; a human has no
+            // hock or pad (joints 5, 6, 9 and 10).
+            let led: [bool; 15] = std::array::from_fn(|j| !human || !matches!(j, 5 | 6 | 9 | 10));
+            assert_eq!(used, led, "{}", design.key);
             // The limbs are joints only.
             for part in design.parts {
                 if matches!(part.role, crate::cast::Role::Arm(_) | crate::cast::Role::Leg(_)) {

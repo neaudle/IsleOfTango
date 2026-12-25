@@ -1,7 +1,7 @@
 //! The modelled resident set: one GLB per design under
 //! `assets/models/tango/cast/`. The humans, wolf, fox and lynx are built by
 //! `assets/blender-cast.py`, which also prints their `cast_data.rs` blocks.
-//! Canines and cats have one seamless body skin (`skin::whole`); their arm
+//! Humans, canines and cats have one seamless body skin (`skin::whole`); their arm
 //! and leg parts carry no mesh and only place the joints. Otherwise a design is a handful of rigid parts, each
 //! with its origin at its joint, so it hangs on the same entities the block
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
@@ -85,10 +85,10 @@ impl Design {
     /// off a slim back or sinking into a deep one.
     pub(crate) fn back(&self) -> f32 {
         match self.key {
-            "human" => -0.129,
-            "human-b" => -0.112,
-            "human-c" => -0.16,
-            "human-d" => -0.131,
+            "human" => -0.123,
+            "human-b" => -0.105,
+            "human-c" => -0.155,
+            "human-d" => -0.124,
             "wolf" => -0.132,
             "fox" => -0.159,
             "fox-c" => -0.166,
@@ -619,9 +619,9 @@ pub(crate) fn spawn(
             if whole
                 && let (Some(spine), Some(left), Some(right), Some(arm_left), Some(arm_right)) =
                     (spine, rig(Role::Leg(-1.)), rig(Role::Leg(1.)), rig(Role::Arm(-1.)), rig(Role::Arm(1.)))
-                && let Some(frame) = skin::Frame::new(&spine, [left, right], [arm_left, arm_right])
                 && let Some((_, source, index, prims)) = pieces.iter().find(|p| p.0.role == Role::Body)
             {
+                let frame = skin::Frame::new(&spine, [left, right], [arm_left, arm_right]);
                 for (primitive, (mesh, material)) in prims.iter().enumerate() {
                     let mut entity = c.spawn((
                         Mesh3d(mesh.clone()),

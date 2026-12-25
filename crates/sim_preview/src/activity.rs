@@ -709,7 +709,10 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
                 -1.8 + 0.7 * (phase * 3. + side).sin()
             }
             (None, _) if hobby_domain(d, a) == Some("land") => 0.3 * side * (phase * 2.).sin(),
-            _ => -0.4,
+            // Hands in the lap when seated; otherwise the arms hang at the
+            // sides with a slow shift of weight, not held out in front.
+            _ if a.seat.is_some() => -0.35,
+            _ => idle_arm(phase, side),
         },
         Act::Eat
             if a.seat.is_some() && d.rooms[a.room].key == sim_core::table_game::VENUE && right =>
@@ -738,8 +741,15 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
                 0.1 * (phase * 1.9).sin()
             }
         }
-        _ => 0.,
+        Act::Sleep => 0.,
+        _ => idle_arm(phase, side),
     }
+}
+
+/// Arms hanging loose at the sides: each drifts a little on its own slow
+/// beat, so someone standing about is not a statue.
+pub(crate) fn idle_arm(phase: f32, side: f32) -> f32 {
+    0.02 + 0.045 * (phase * 0.7 + side * 1.3).sin()
 }
 
 /// The opening gesture belongs to this particular meeting, even if the
