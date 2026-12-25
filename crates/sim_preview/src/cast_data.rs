@@ -93,7 +93,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx",
-        triangles: 9766,
+        triangles: 9974,
         top: 2.008,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -168,7 +168,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-b",
-        triangles: 10078,
+        triangles: 10286,
         top: 1.721,
         hand: [0.000, -0.520, 0.030],
         parts: &[
@@ -183,11 +183,11 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "lynx-c",
-        triangles: 9484,
-        top: 1.938,
+        triangles: 9200,
+        top: 1.978,
         hand: [0.000, -0.580, 0.030],
         parts: &[
-            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x6a4a3a), Hex(0xd8d2c4), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Pale)] },
+            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x923f31), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat)] },
             Piece { role: Head, mesh: 3, pivot: [0.000, 1.470, 0.020], paint: &[Hex(0x4f9fd0), Hex(0xb9a48a), Hex(0xe7b9a5), Hex(0xe9dcc2), Hex(0xfff7e4), Slot(S::Body), Slot(S::Ink), Slot(S::Pale)] },
             Piece { role: Tail, mesh: 6, pivot: [0.000, 0.840, -0.132], paint: &[Slot(S::Body), Slot(S::Pale)] },
             Piece { role: Leg(-1.), mesh: 4, pivot: [-0.118, 0.840, 0.000], paint: &[Slot(S::Cloth), Slot(S::Pale)] },

@@ -469,6 +469,9 @@ def figure(key, d):
     # Hair: a mop on the crown and locks swept across the brow.
     mop = d.get("mop", 1.0)
     locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * mop, 0.8 * r)))]
+    if key == "lynx-b":
+        # A close crop following the back of the skull.
+        locks = [hull((at(0, 0.51, -0.12), (0.74*r, 0.41*r, 0.71*r), 3))]
     if human:
         # Hair lies over the crown, the sides and the back of the skull.
         hair = "slot:pale"
@@ -517,6 +520,8 @@ def figure(key, d):
     # The jumper's outline by height, for whatever is worn over it.
     # A straight, deep barrel under the hound's stripes.
     waist = (0.185, 0.139) if key == "wolf-b" else (0.15, 0.112)
+    if key == "lynx-c":
+        waist = (0.184, 0.147)
     prof = [(hip + 0.035, 0.0, hw * 1.06, w(0.14)), (hip + 0.1, 0.0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0.0, w(waist[0]), w(waist[1])),
             (hip + 0.75 * t, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0.005, sx * 0.97, w(0.118)), (sy + 0.05, 0.0, sx * 0.72, w(0.1)),
             (ny - 0.045, 0.0, 0.12 * nk, 0.105 * nk)]
@@ -586,17 +591,24 @@ def figure(key, d):
         end = ny - d.get("scarf_end", 0.3)
         body.put(hull(((0.06, ny - 0.04, 0.13 * k), (0.045, 0.035, 0.03), 1), (on(0.075, (ny + end) / 2, lift=1.12), (0.042, 0.02, 0.014), 1),
                       (on(0.08, end, lift=1.1), (0.046, 0.016, 0.012), 1)), tint)
-    if key.startswith("wolf") and "deck" not in d:
+    if (key.startswith("wolf") or key in ("lynx", "lynx-b")) and "deck" not in d:
         # Carry the tufts over the curve of the sweater, even on the
         # barrel-chested hound. The centre lock hangs lowest.
         tufts = []
         for x in (-0.064, 0., 0.064):
             end = ny - (0.157 if x else 0.197)
+            if key == "lynx":
+                # Fan the bib over the padded collar and zipper.
+                end -= 0.036
+                tufts.append(hull(((0, ny - 0.016, 0.102), (0.065, 0.048, 0.039)),
+                                  (on(x * 0.58, sy, lift=1.18), (0.055, 0.053, 0.032)),
+                                  (on(x, end, lift=1.18), 0.008)))
+                continue
             tufts.append(hull(((0, ny - 0.02, 0.102), (0.048, 0.049, 0.035)),
                               (on(x * 0.55, ny - 0.11), (0.038, 0.036, 0.022)),
                               (on(x, end), 0.009)))
         body.put(melt(tufts, 0.007, 340), "slot:pale")
-    elif not human and "deck" not in d:
+    elif not human and key != "lynx-c" and "deck" not in d:
         body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
                        for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
 
@@ -614,7 +626,7 @@ def figure(key, d):
             (sy + 0.041, sx - 0.039, 0, a * 1.02, a * 0.94),
             (sy + 0.017, sx - 0.012, 0, a * 1.12, a * 1.13),
             (sy - 0.018, sx, 0, a * 1.15, a * 1.22),
-        ] if human or key.startswith("wolf") else [
+        ] if human or feline or key.startswith("wolf") else [
             (sy + 0.062, sx - 0.01, 0, 0.03, 0.03), (sy + 0.03, sx, 0, a * 1.12, a * 1.15),
         ]
         sleeve = loft(shoulder + [
@@ -805,12 +817,12 @@ DESIGNS = {
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
     "lynx-c": dict(
         hip=0.84, hip_x=0.118, thigh=0.122, shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
-        muzzle=0.25, muzzle_w=1.2, ear=0.64, ear_w=1.46, ear_lean=0.75, ruff=1.06, ear_in=0xe7b9a5,
-        iris=0x4f9fd0, hair=0xe9dcc2, lid=0.32, eye=0.39, eye_x=0.46, eye_y=0.04, eye_height=0.91, mop=1.45, bulk=1.2, foot=1.15,
-        locks=[(-0.46, -0.99, -0.11, 0.67), (-0.3, 0.08, 0.29, 1.04), (-0.03, 0.76, 0.37, 0.98), (0.52, 0.98, 0.04, 0.7)],
+        muzzle=0.25, muzzle_w=1.2, ear=0.86, ear_w=1.53, ear_lean=0.92, ruff=1.06, ear_in=0xe7b9a5,
+        iris=0x4f9fd0, hair=0xe9dcc2, lid=0.32, eye=0.39, eye_x=0.46, eye_y=0.04, eye_height=0.91, mop=1.24, bulk=1.2, foot=1.15,
+        locks=[(-0.46, -0.99, -0.11, 0.67), (-0.3, -0.15, 0.39, 0.98), (-0.03, 0.83, 0.44, 0.76), (0.52, 0.98, 0.04, 0.7)],
         mane=[(1.12, -1.01, -0.36), (0.76, -1.34, -0.56), (0.40, -1.42, -0.84)],
         tail=([0.3, 0.1], [0.8, 0.3], [0.9, 0.9]), tail_r=(0.08, 0.2, 0.26), tail_tip=0.3,
-        vest=0x6a4a3a, brow=(0.05, 0.0), brow_tint="hex:b9a48a",
+        scarf=0x923f31, scarf_end=0.41, brow=(0.05, 0.0), brow_tint="hex:b9a48a",
         tints=dict(TINTS, body=0xd8c7a8, pale=0xf5eee0, coat=0x4f7a5c),
     ),
     # Humans are the smallest islanders: no fur, snout or tail; hair is the

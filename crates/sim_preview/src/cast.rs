@@ -92,7 +92,7 @@ impl Design {
             "fox-c" => -0.163,
             "lynx" => -0.161,
             "wolf-b" => -0.153,
-            "lynx-c" => -0.169,
+            "lynx-c" => -0.176,
             "wolf-c" => -0.134,
             "fox-b" => -0.13,
             "lynx-b" => -0.131,
@@ -267,7 +267,7 @@ pub(crate) struct Dress {
 /// the colour it was modelled in and the colours it comes in.
 fn garment(key: &str) -> Option<(u32, &'static [u32])> {
     const SCARVES: &[u32] = &[
-        0xb0453a, 0xe6dcc6, 0xd2a23c, 0x2f7f86, 0x7a4a6e, 0x6f8a4a, 0x7fa3c2, 0x2f3340,
+        0xb0453a, 0xe6dcc6, 0xd2a23c, 0x2f7f86, 0x7a4a6e, 0x6f8a4a, 0x7fa3c2, 0x2f3340, 0x923f31,
     ];
     const VESTS: &[u32] = &[
         0x4a4038, 0x3a3d45, 0x6a4a3a, 0x2f4a52, 0x5a3a44, 0x46523a, 0x34405a, 0x8a6a3c,
@@ -280,7 +280,7 @@ fn garment(key: &str) -> Option<(u32, &'static [u32])> {
         "wolf" => (0xb0453a, SCARVES),
         "fox-b" | "human-b" => (0xe6dcc6, SCARVES),
         "lynx" => (0x4a4038, VESTS),
-        "lynx-c" => (0x6a4a3a, VESTS),
+        "lynx-c" => (0x923f31, SCARVES),
         "human" => (0x3a3d45, VESTS),
         "wolf-b" | "fox-c" | "human-d" | "seal" => (0xefe6d2, STRIPES),
         "lynx-b" => (0x2b2e36, STRIPES),
