@@ -20,7 +20,7 @@ My hypothesis is that eventually it will reach a kind of homeostasis, where it i
 
 <sub>[teko]</sub>
 
-It was already paying off: later that evening, nudl reported that the game played much nicer and ran faster. The point of cleanup was to make the game better and easier to keep developing, not simply to reduce its line count.
+It was already paying off: later that evening, nudl reported that the game played much nicer, ran faster, and finally had roads that no longer crossed lakes. The point of cleanup was to make the game better and easier to keep developing, not simply to reduce its line count.
 
 ## One North Star
 
