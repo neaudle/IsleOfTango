@@ -266,6 +266,10 @@ pub struct FishingView {
 /// a thousand).
 pub(crate) const DROWSY: i32 = 700;
 
+/// The mood (0 to 100) from which good company or a good meal shows in the
+/// eyes.
+pub(crate) const PLEASED: i32 = 60;
+
 pub struct Pose {
     pub angling: Option<sim_core::angling::Angling>,
     pub icon_charge_caption: Option<&'static str>,
@@ -303,6 +307,8 @@ pub struct Pose {
     pub act: Act,
     /// Worn out enough for it to show in the face.
     pub drowsy: bool,
+    /// In good spirits over a talk or a meal: the eyes smile now and then.
+    pub pleased: bool,
     pub partner: Option<Id>,
     pub family_care: Option<Id>,
     pub visit_peer: Option<Id>,
@@ -1146,6 +1152,7 @@ impl Frame {
                     decided: a.decided,
                     act: a.act,
                     drowsy: a.fatigue >= DROWSY,
+                    pleased: a.mood >= PLEASED && matches!(a.act, Act::Talk | Act::Eat),
                     partner: a.partner,
                     family_care: s.family_care(p.id),
                     visit_peer: a
