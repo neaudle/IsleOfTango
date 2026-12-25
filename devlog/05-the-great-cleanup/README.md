@@ -84,7 +84,7 @@ The new direction was almost embarrassingly simple: one North Star and feedback 
 > nudl: honestly, could the feedback loop be that the ai asks me whether something is resolved in my feedback form?
 >
 > nudl: we have reached HITL.
-> <img width="618" height="400" alt="image" src="https://github.com/user-attachments/assets/1d55c48c-2c59-42f9-9d84-94dc92aa5c76" />
+> ![Genius](figures/genius.png)
 
 
 The private repository now has two top-level files: FEEDBACK.md and FEEDBACK-REQUESTS.md. Old playtests and the first Tango game's reference documents were moved into the archive, with links repaired. The public North Star points directly to both files. The immutable direction, on its own, tells the model why to work; feedback tells it what the player actually experienced.

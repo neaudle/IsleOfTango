@@ -1,6 +1,6 @@
 # Isle of Tango
 
-**WARNING: The [TANGO’S NORTH STAR](NORTHSTAR.md) document contains major story and ending spoilers.** It defines the immutable end goals of the game. This README explains how to build and play.
+**WARNING: The [TANGO’S NORTH STAR](NORTHSTAR.md) document contains major story and ending spoilers.** It defines the immutable end goals of the game. This README explains how to build and play. The [immutable core rules](CORE_RULES.md) apply to development.
 
 ## Build and play
 
