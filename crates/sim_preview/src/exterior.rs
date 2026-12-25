@@ -1,8 +1,32 @@
 //! Room-local exterior dimensions shared by the walls, roof and smoke.
-use crate::style::{PAINT, SLATE};
+use crate::cladding::Finish;
 use sim_core::{Content, Id, Room};
 
 pub const TRIM: u32 = 0xece4d2;
+
+// House paints: marine pigments at full strength. The weather, not the
+// palette, takes the edge off them (`cladding.wgsl`).
+const OXIDE: u32 = 0xa5372b;
+const BARN: u32 = 0x7f2a26;
+const COBALT: u32 = 0x2c66a8;
+const SKY: u32 = 0x4a93c4;
+const NAVY: u32 = 0x27496b;
+const PINE: u32 = 0x2d7a52;
+const MINT: u32 = 0x7fbf9f;
+const TEAL: u32 = 0x23908a;
+const YOLK: u32 = 0xe0ac33;
+const TANGERINE: u32 = 0xd46f2a;
+const ROSE: u32 = 0xc2647a;
+const CHALK: u32 = 0xe6e1d2;
+/// Never painted: silvered boards, always board and batten.
+const DRIFT: u32 = 0x8c867b;
+// Roofing: tarred felt, painted sheet, bare and rusted galvanised sheet.
+pub const TAR: u32 = 0x2b2d30;
+const ROOF_RED: u32 = 0x98302a;
+const ROOF_GREEN: u32 = 0x3a6a4f;
+const ROOF_BLUE: u32 = 0x2d5c8c;
+const ZINC: u32 = 0xa3abab;
+const RUSTED: u32 = 0x6b4532;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Role {
@@ -23,89 +47,78 @@ impl Role {
         }
     }
 
-    /// Weathered wall and roof colours belong to a settlement, not to a
-    /// global index into the content file. Keep some variation house to house,
-    /// but let a cluster read as one place when it is seen from the island.
+    /// Wall paint and roofing. Islanders paint inherited wartime buildings in
+    /// strong marine pigments, so each house is told from its neighbour at a
+    /// glance and a town is told from the next by which pigments it favours.
+    /// One building keeps one paint and one roof across all its rooms.
     pub fn finishes(self, j: usize, town: &str, building: &str) -> (u32, u32) {
+        let hash = building.bytes().fold(0_u32, |hash, byte| {
+            hash.wrapping_mul(31).wrapping_add(u32::from(byte))
+        }) as usize;
+        let (walls, roofs): (&[u32; 8], &[u32; 4]) = match town {
+            // Bay: working waterfront in harbour blues and tide teal.
+            "bay" => (
+                &[COBALT, TEAL, CHALK, SKY, YOLK, NAVY, OXIDE, TEAL],
+                &[TAR, ZINC, ROOF_BLUE, ROOF_RED],
+            ),
+            // Light: the white station with its red roofs.
+            "light" => (
+                &[CHALK, CHALK, SKY, OXIDE, CHALK, NAVY, YOLK, CHALK],
+                &[ROOF_RED, ROOF_RED, TAR, ROOF_BLUE],
+            ),
+            // Kittiwake: yolk and tangerine cottages among rock and sea.
+            "kittiwake" => (
+                &[YOLK, TANGERINE, DRIFT, PINE, OXIDE, YOLK, MINT, SKY],
+                &[TAR, RUSTED, ROOF_GREEN, ZINC],
+            ),
+            // Alder Cut: pine green and barn red beside bare boards.
+            "alder-cut" => (
+                &[PINE, BARN, DRIFT, YOLK, MINT, BARN, PINE, CHALK],
+                &[TAR, ROOF_GREEN, RUSTED, TAR],
+            ),
+            // Driftbank: bare driftwood with the odd bold door-colour house.
+            "driftbank" => (
+                &[DRIFT, BARN, CHALK, TEAL, DRIFT, ROSE, NAVY, TANGERINE],
+                &[ZINC, RUSTED, TAR, ROOF_RED],
+            ),
+            // Switchback: bright against the slope so it shows from the road.
+            "switchback" => (
+                &[SKY, TANGERINE, OXIDE, CHALK, COBALT, YOLK, ROSE, PINE],
+                &[TAR, ROOF_RED, ZINC, ROOF_BLUE],
+            ),
+            // Reach: the old centre wears every pigment the island has.
+            _ => (
+                &[OXIDE, YOLK, COBALT, CHALK, PINE, OXIDE, SKY, TANGERINE],
+                &[TAR, TAR, ROOF_RED, ZINC],
+            ),
+        };
         match self {
-            Self::Shop => (0xdcd6c6, 0x9c4a35),
-            Self::Workshop => (0x7d7468, 0x54717b),
-            Self::Home => {
-                // Each palette borrows the same low-chroma pigments used
-                // across the island, but gives a town its own recognizable
-                // balance. Roofs stay salt-faded slate or russet, not a bright
-                // checkerboard. The sequence is stable with content order.
-                let homes: [[(u32, u32); 4]; 7] = [
-                    // Leave most walls quiet. One local paint note and one
-                    // warm roof are enough to make the village recognizable
-                    // without turning it into a row of toy houses.
-                    // Reach: older civic centre, with a brick-red accent.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0xa8503e, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                    // Bay: working waterfront; tide teal and harbour blue.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0x4f7f7c, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                    // Light: fog-station grey and softened blue.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0x5f84a2, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                    // Kittiwake: weathered cottages among rock and sea.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0xc29a52, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                    // Alder Cut: heath greens beside pale, peat-worn boards.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0x66724f, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                    // Driftbank: strand-grey, driftwood and washed clay.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0x84403c, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                    // Switchback: sheltered slope and weathered blue.
-                    [
-                        (0x7d7468, SLATE),
-                        (0xd8cfb4, 0x9c4a35),
-                        (0x5f84a2, SLATE),
-                        (0xd8cfb4, SLATE),
-                    ],
-                ];
-                let palette = match town {
-                    "reach" => &homes[0],
-                    "bay" => &homes[1],
-                    "light" => &homes[2],
-                    "kittiwake" => &homes[3],
-                    "alder-cut" => &homes[4],
-                    "driftbank" => &homes[5],
-                    "switchback" => &homes[6],
-                    _ => &homes[0],
-                };
-                let slot = building.bytes().fold(0_u32, |hash, byte| {
-                    hash.wrapping_mul(31).wrapping_add(u32::from(byte))
-                }) as usize
-                    % palette.len();
-                palette[slot]
+            Self::Shop => (CHALK, ROOF_RED),
+            // Wartime sheet huts: galvanised, army olive, red lead, depot blue.
+            Self::Workshop => (
+                [0x8d9896, 0x6f7657, 0x9a5a3a, 0x55778a][hash % 4],
+                [ZINC, RUSTED, ZINC, 0x5d6650][hash / 4 % 4],
+            ),
+            Self::Home => (walls[hash % 8], roofs[hash / 8 % 4]),
+            Self::Other => (walls[(hash + j) % 8], TAR),
+        }
+    }
+
+    /// How the walls are made and how far the weather has got with them
+    /// (0 freshly painted .. 1 long neglected).
+    pub fn cladding(self, town: &str, building: &str) -> (Finish, f32) {
+        let hash = building.bytes().fold(7_u32, |hash, byte| {
+            hash.wrapping_mul(131).wrapping_add(u32::from(byte))
+        });
+        let worn = (hash % 97) as f32 / 96.;
+        match self {
+            Self::Workshop => (Finish::Sheet, 0.45 + 0.55 * worn),
+            Self::Other => (Finish::Batten, 0.3 + 0.6 * worn),
+            Self::Shop => (Finish::Lapped, 0.1 + 0.3 * worn),
+            Self::Home if self.finishes(0, town, building).0 == DRIFT => {
+                (Finish::Batten, 0.5 + 0.5 * worn)
             }
-            Self::Other => (PAINT[j % PAINT.len()], SLATE),
+            Self::Home => (Finish::Lapped, 0.08 + 0.8 * worn * worn),
         }
     }
 
@@ -122,7 +135,7 @@ impl Role {
             Self::Home if room.key == "alder-sill-house" => 42_f32,
             Self::Home => 35_f32,
             Self::Workshop if room.key == "switch-fuel-shed" => 34.,
-            Self::Workshop => 21.,
+            Self::Workshop => 28.,
             _ => 25.,
         }
         .to_radians()

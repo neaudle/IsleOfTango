@@ -72,7 +72,6 @@ Controls:
   Mouse wheel   zoom
   Click         select a resident to see what they are doing
   R             reset the camera
-  F9            switch the ground between generated and photo detail
   F12           save a screenshot to target/tango-FRAME.png
   C             switch between free camera and overhead
                   W A S D move, Space rises, Ctrl sinks (E / Q too), hold

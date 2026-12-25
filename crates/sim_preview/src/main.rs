@@ -7,8 +7,8 @@ mod boat;
 mod bridge;
 mod cast;
 mod cast_data;
-mod cc0;
 mod chronicle;
+mod cladding;
 mod clouds;
 mod cooking;
 mod dice;
@@ -68,6 +68,7 @@ mod table_game;
 mod tango_models;
 mod target_range;
 mod throwing;
+mod turf;
 mod terrain;
 mod theme;
 mod water;
@@ -498,9 +499,10 @@ fn main() {
         .add_plugins(plugins)
         .insert_resource(Windowless(windowless.then_some(resolution)))
         .add_plugins(water::WaterPlugin)
+        .add_plugins(cladding::CladdingPlugin)
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
-        .add_plugins(cc0::Cc0Plugin)
+        .add_plugins(turf::TurfPlugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
@@ -1201,14 +1203,17 @@ fn control(
         let float = world(g.spot.float).with_y(water::surface_height(feed.view.minute));
         // Look along the bank so the rod and float read side by side.
         // Set the lens once, leaving orbit and zoom in the player's hands.
+        let wide = (v.aim.distance(float) * 0.94 + 5.).max(10.);
         if v.rod_camera.is_none() {
             v.rod_camera = Some(v.selected);
             v.yaw = -1.77;
             v.tilt = 0.39;
-            v.zoom = (v.aim.distance(float) * 0.94 + 5.).max(10.);
+            v.zoom = wide;
         }
-        span = v.zoom;
-        v.aim = v.aim.lerp(float, 0.5);
+        let line = rod::framing(&g, v.rod_game.as_ref());
+        span = (v.zoom * (5. + (wide - 5.) * line) / wide).max(2.5);
+        let close = v.aim + (float - v.aim).with_y(0.).normalize_or_zero() * 0.65;
+        v.aim = close.lerp(v.aim.lerp(float, 0.5), line);
     } else if v.follow
         && v.ferry.is_none()
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =

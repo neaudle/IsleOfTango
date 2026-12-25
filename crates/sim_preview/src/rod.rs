@@ -1,5 +1,7 @@
 //! Shore fishing controls and tackle shared with autonomous anglers.
 
+mod catch;
+use catch::Catches;
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::egui;
 use sim_core::angling::{Angling, Bait, Fish, Kind, Phase, Play, STANDS, Slip, tally};
@@ -117,6 +119,8 @@ pub struct Reel {
     seed: u64,
     start: f32,
     end: f32,
+    runs: u32,
+    end_of_last_run: f32,
 }
 
 const TELL: f32 = 0.55;
@@ -134,6 +138,8 @@ impl Reel {
             seed: fish.seed ^ 0x7ee1,
             start: 0.,
             end: 1.4,
+            runs: 0,
+            end_of_last_run: 0.,
         };
         reel.next_run();
         reel
@@ -161,6 +167,16 @@ impl Reel {
         ((self.t - self.start) / (self.end - self.start)).clamp(0., 1.)
     }
 
+    // The first break for open water is the strongest. Later runs still
+    // threaten the line but cost less ground, even with a big cod.
+    fn strength(&self) -> f32 {
+        self.fight / (1. + 0.45 * self.runs as f32)
+    }
+
+    fn recovering(&self) -> bool {
+        self.runs > 0 && self.t - self.end_of_last_run < 1.15
+    }
+
     fn cue(&self, reeling: bool) -> (&'static str, egui::Color32) {
         // Separate release and resume thresholds keep the cue from flickering.
         let high = if reeling { 0.72 } else { 0.41 };
@@ -179,6 +195,8 @@ impl Reel {
                 Move::Dive => ("Diving! Ease off", BAD),
                 Move::Dart => ("Darting! Ease off", BAD),
             }
+        } else if self.recovering() {
+            ("Tiring! Reel", GOOD)
         } else {
             ("Reel", GOOD)
         }
@@ -196,15 +214,22 @@ impl Reel {
     pub fn step(&mut self, dt: f32, reeling: bool) -> Option<Play> {
         self.t += dt;
         if self.t >= self.end {
+            self.end_of_last_run = self.end;
+            self.runs += 1;
             self.next_run();
         }
-        let f = self.fight;
+        let f = self.strength();
+        // A burst of speed as the fish straightens out, then a glide.
+        // Keeping the crank down brakes the run at the cost of strain.
+        let surge = (self.progress() * std::f32::consts::PI).sin().max(0.);
+        let drag = (0.035 + 0.25 * f) * (0.4 + surge);
         let (line, tension) = match (self.running(), self.movement, reeling) {
             // A jumping char comes toward the bank. Pick up line before it splashes down.
             (true, Move::Leap, true) => (-0.25, 0.04),
             (true, Move::Leap, false) => (0., -0.95),
-            (true, _, true) => (-0.02, 0.1 + 1.02 * f),
-            (true, _, false) => (0.03 + 0.05 * f, -0.3),
+            (true, _, true) => (drag * 0.23, 0.1 + 1.02 * f),
+            (true, _, false) => (drag, -0.3),
+            (false, _, true) if self.recovering() => (-0.24, 0.12),
             (false, _, true) => (-0.16 * (1.1 - 0.4 * f), 0.06 + 0.3 * f),
             (false, _, false) => (0.008, -0.55),
         };
@@ -294,18 +319,10 @@ pub fn bank(
     }
     let n = first(&feed.data.people[i].name);
     let screen = ctx.available_rect();
-    let foot = stand_point(feed, &g);
     let water = world(g.spot.float).with_y(water::surface_height(f.minute));
-    let mut pos = project(foot.lerp(water, 0.5)).unwrap_or(screen.center());
-    pos.y += 75.;
+    // Never chase the framing with the held reel button.
     let width = 280_f32.min(screen.width());
-    pos.x = pos.x.clamp(
-        screen.left() + width / 2.,
-        (screen.right() - width / 2.).max(screen.left() + width / 2.),
-    );
-    pos.y = pos
-        .y
-        .clamp(screen.top(), (screen.bottom() - 154.).max(screen.top()));
+    let pos = egui::pos2(screen.center().x, (screen.bottom() - 162.).max(screen.top()));
     let mut cue = None;
     egui::Area::new(egui::Id::new("shore controls"))
         .pivot(egui::Align2::CENTER_TOP)
@@ -692,9 +709,8 @@ fn log_lines(ui: &mut egui::Ui, n: &str, v: &crate::bridge::FishingView) {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
-    Rod,
-    Tip,
-    Line,
+    Rod(usize),
+    Line(usize),
     Float,
     Cap,
     Catch,
@@ -733,9 +749,10 @@ pub fn build(
         ..default()
     });
     let scales = materials.add(StandardMaterial {
-        base_color: raw(0xaebcc4),
+        cull_mode: None,
+        double_sided: true,
         perceptual_roughness: 0.25,
-        metallic: 0.4,
+        metallic: 0.12,
         ..default()
     });
     let flame = materials.add(StandardMaterial {
@@ -743,17 +760,17 @@ pub fn build(
         emissive: LinearRgba::rgb(9., 5.5, 2.2),
         ..default()
     });
+    let catches = Catches::new(&mut meshes);
     for stand in 0..STANDS {
         for (part, mesh, material) in [
-            (Part::Rod, &stick, &cane),
-            (Part::Tip, &stick, &cane),
             (Part::Cap, &ball, &gut),
-            (Part::Line, &stick, &gut),
             (Part::Float, &ball, &cork),
-            (Part::Catch, &ball, &scales),
-            (Part::Tail, &ball, &cane),
+            (Part::Catch, catches.mesh(Kind::Cod, false), &scales),
+            (Part::Tail, catches.mesh(Kind::Cod, true), &scales),
             (Part::Lantern, &ball, &flame),
-        ] {
+        ].into_iter().chain((0..SECTIONS).flat_map(|i| {
+            [(Part::Rod(i), &stick, &cane), (Part::Line(i), &stick, &gut)]
+        })) {
             let mut e = commands.spawn((
                 Tackle { stand, part },
                 Mesh3d(mesh.clone()),
@@ -778,6 +795,7 @@ pub fn build(
             }
         }
     }
+    commands.insert_resource(catches);
 }
 
 fn span(a: Vec3, b: Vec3, radius: f32) -> Transform {
@@ -790,16 +808,49 @@ fn span(a: Vec3, b: Vec3, radius: f32) -> Transform {
     }
 }
 
+/// Keep the lens on the stretch of water still in play. Use a fraction
+/// of the original framing so manual wheel adjustments survive each run.
+pub(super) fn framing(g: &Angling, game: Option<&Game>) -> f32 {
+    if g.phase == Phase::Landed {
+        return 0.;
+    }
+    if g.phase == Phase::Reel
+        && let Some(game) = game
+        && g.fish.is_some_and(|f| f.seed == game.seed)
+        && let Stage::Reel(r) = &game.stage
+    {
+        // Keep room for the lifted rod until the catch is in hand.
+        return 0.08 + 0.92 * r.line.clamp(0., 1.);
+    }
+    1.
+}
+
 pub fn stand_point(feed: &Feed, g: &Angling) -> Vec3 {
     let at = world(g.spot.stand);
     at.with_y(terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32)
 }
 
+const SECTIONS: usize = 8;
+
+// Integrate the angle along the blank so the bend neither stretches the
+// rod nor moves the handle out of the angler's grip.
+fn blank(hand: Vec3, flat: Vec3, lean: f32, load: f32, size: f32) -> [Vec3; SECTIONS + 1] {
+    let axis = |angle: f32| flat * angle.cos() + Vec3::Y * angle.sin();
+    let mut point = hand;
+    std::array::from_fn(|i| {
+        if i == 0 { return hand - axis(lean) * 0.35 * size; }
+        let t = (i as f32 - 0.5) / (SECTIONS - 1) as f32;
+        if i > 1 {
+            point += axis(lean - load * 1.45 * t * t) * (ROD * size / (SECTIONS - 1) as f32);
+        }
+        point
+    })
+}
+
 #[derive(Clone, Copy)]
 struct Rig {
-    grip: Vec3,
-    joint: Vec3,
-    tip: Vec3,
+    rod: [Vec3; SECTIONS + 1],
+    line: [Vec3; SECTIONS + 1],
     float: Vec3,
     lantern: Vec3,
     fish: Option<Quat>,
@@ -833,20 +884,21 @@ fn tackle(
             } else {
                 0.025
             };
-            1.23 - tension * 0.65 + (r.t * 21.).sin() * nod
+            1.23 - tension * 0.29 + (r.t * 21.).sin() * nod
         }
         // Back over the shoulder, then forward.
         Phase::Cast => 2.2 - 1.5 * crate::style::fade(0.15, 0.6, t),
         Phase::Bite => 0.62 + (now * 9.).sin() * 0.05,
         Phase::Reel => {
             tension = 0.5 + (now * 6.).sin() * 0.25;
-            1.23 - tension * 0.65
+            1.23 - tension * 0.29
         }
         Phase::Landed => 1.35,
         Phase::Rig | Phase::Pack => 1.45,
         Phase::Wait | Phase::Lost => 0.7,
     };
-    let tip = hand + (flat * lean.cos() + Vec3::Y * lean.sin()) * ROD * size;
+    let rod = blank(hand, flat, lean, tension, size);
+    let tip = rod[SECTIONS];
     let bob = (now * 2.1 + g.stand as f32).sin() * 0.03;
     let near = foot + flat * 2.4 * size;
     let float = match g.phase {
@@ -871,36 +923,49 @@ fn tackle(
                 Move::Dart => (1.7, 0.18),
                 Move::Dive => (0.15, -0.48),
             };
-            let lift = crate::style::fade(0.78, 1., 1. - line);
+            // On a falling tide the bank can extend well beyond the rod.
+            // Lift out of the shallows before hauling across the shingle.
+            let at = near.with_y(level).lerp(out, line);
+            let bed = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
+            let lift = crate::style::fade(0.78, 1., 1. - line)
+                .max(crate::style::fade(-0.65, 0., bed - level));
             let sway = (clock * 2.8).sin() * (0.38 + sweep * arc);
             let pitch = if movement == Move::Leap {
-                1.35 - (k * std::f32::consts::TAU).sin() * 0.85
+                1.35 - (k * std:: f32::consts::TAU).sin() * 0.85
             } else {
                 1.35
             };
             let tilt = pitch * (1. - lift);
             let toward = (-flat + side * (clock * 2.8).cos() * sweep).normalize_or_zero();
             let direction = Vec3::Y * tilt.cos() + toward * tilt.sin();
-            fish = Some(Quat::from_rotation_arc(Vec3::Y, direction));
-            near.with_y(level).lerp(out + side * sway, line)
+            let across = toward.cross(Vec3::Y);
+            fish = Some(Quat::from_mat3(&Mat3::from_cols(across, direction, across.cross(direction))));
+            at + side * sway * line * (1. - lift)
                 + Vec3::Y * (bob - 0.09 + height * arc * (1. - lift)
-                    + lift * (near.y - level + 0.75 * size))
+                    + lift * (near.y.max(bed) - level + 1.05 * size))
         }
-        Phase::Landed | Phase::Lost | Phase::Rig | Phase::Pack => {
+        Phase::Landed => hand + flat * 0.52 * size,
+        Phase::Lost | Phase::Rig | Phase::Pack => {
             hand + (flat * 0.25 - Vec3::Y * 0.35) * size
         }
     };
     if g.phase == Phase::Landed {
-        fish = Some(Quat::from_rotation_y(now * 2.));
+        fish = Some(Quat::from_rotation_y((now * 3.).sin() * 0.52));
     }
-    let grip = hand - (tip - hand).normalize_or_zero() * 0.35 * size;
-    let bow = Vec3::Y * lean.cos() - flat * lean.sin();
+    let sag = match stage {
+        Some(Stage::Reel(r)) => (1. - r.tension / 0.25).max(0.) * 0.85,
+        _ if g.phase == Phase::Wait => 0.32,
+        _ => 0.,
+    };
+    let line = std::array::from_fn(|i| {
+        let k = i as f32 / SECTIONS as f32;
+        tip.lerp(float, k) - Vec3::Y * (4. * k * (1. - k) * sag)
+    });
     Rig {
-        grip,
-        tip,
+        rod,
+        line,
         float,
         fish,
-        joint: grip.lerp(tip, 0.59) + bow * tension * 0.36 * size,
         lantern: foot + (side * 0.7 + Vec3::Y * 0.22) * size,
     }
 }
@@ -909,7 +974,8 @@ pub fn update(
     feed: Res<Feed>,
     view: Res<View>,
     time: Res<Time>,
-    mut parts: Query<(&Tackle, &mut Transform, &mut Visibility)>,
+    catches: Res<Catches>,
+    mut parts: Query<(&Tackle, &mut Transform, &mut Visibility, &mut Mesh3d)>,
 ) {
     let f = &feed.view;
     let now = time.elapsed_secs();
@@ -923,26 +989,21 @@ pub fn update(
             *slot = Some((g, tackle(&feed, g, t, now, size, view.rod_game.as_ref())));
         }
     }
-    for (piece, mut transform, mut visibility) in &mut parts {
+    for (piece, mut transform, mut visibility, mut mesh) in &mut parts {
         let Some((g, rig)) = stands[piece.stand] else {
             *visibility = Visibility::Hidden;
             continue;
         };
         let Rig {
-            grip,
-            joint,
-            tip,
+            rod,
+            line,
             float,
             lantern,
             fish,
         } = rig;
         let shown = match piece.part {
-            Part::Rod | Part::Tip => {
-                *transform = if piece.part == Part::Rod {
-                    span(grip, joint, 0.022 * size)
-                } else {
-                    span(joint, tip, 0.014 * size)
-                };
+            Part::Rod(i) => {
+                *transform = span(rod[i], rod[i + 1], size * (0.026 - i as f32 * 0.0025));
                 true
             }
             Part::Cap => {
@@ -950,8 +1011,8 @@ pub fn update(
                     .with_scale(Vec3::new(0.06, 0.081, 0.06) * size);
                 fish.is_none()
             }
-            Part::Line => {
-                *transform = span(tip, float, if g.held { 0.014 } else { 0.006 } * size);
+            Part::Line(i) => {
+                *transform = span(line[i], line[i + 1], if g.held { 0.014 } else { 0.006 } * size);
                 true
             }
             Part::Float => {
@@ -960,19 +1021,20 @@ pub fn update(
                 fish.is_none()
             }
             Part::Catch | Part::Tail => {
-                let grams = g.fish.map_or(500, |fish| fish.grams) as f32;
-                let long = (0.24 + (grams / 7000.).sqrt() * 0.55) * size;
-                let flick = (now * 14.).sin();
-                let turn = fish.unwrap_or_default() * Quat::from_rotation_z(flick * 0.34);
-                let (depth, shape) = if piece.part == Part::Catch {
-                    (0.48, Vec3::new(0.18, 0.48, 0.11))
-                } else {
-                    (0.97, Vec3::new(0.23, 0.14, 0.045))
-                };
-                *transform = Transform::from_translation(float - turn * Vec3::Y * long * depth)
-                    .with_rotation(turn)
-                    .with_scale(shape * long);
-                fish.is_some()
+                if let (Some(fish), Some(pose)) = (g.fish, fish) {
+                    let tail = piece.part == Part::Tail;
+                    let model = catches.mesh(fish.kind, tail);
+                    if &mesh.0 != model { mesh.0 = model.clone(); }
+                    let long = (0.24 + (fish.grams as f32 / 7000.).sqrt() * 0.55) * size;
+                    let beat = now * 14.;
+                    let body = pose * Quat::from_rotation_z(beat.sin() * 0.15);
+                    let (at, rotation) = if tail {
+                        (float - body * Vec3::Y * long * catch::HINGE,
+                         body * Quat::from_rotation_z(beat.cos() * 0.63))
+                    } else { (float, body) };
+                    *transform = Transform::from_translation(at).with_rotation(rotation).with_scale(Vec3::splat(long));
+                    true
+                } else { false }
             }
             Part::Lantern => {
                 *transform = Transform::from_translation(lantern)
@@ -999,6 +1061,40 @@ mod tests {
             fight,
             seed,
         }
+    }
+
+    #[test]
+    fn a_loaded_rod_bends_without_moving_the_hand_or_stretching() {
+        let hand = Vec3::Y;
+        let straight = blank(hand, Vec3::X, 1., 0., 1.);
+        let bent = blank(hand, Vec3::X, 1., 1., 1.);
+        assert_eq!(bent[1], hand);
+        assert_eq!(straight[0], bent[0]);
+        assert!(bent[SECTIONS].y < straight[SECTIONS].y - 0.5);
+        let length: f32 = bent[1..].windows(2).map(|p| p[0].distance(p[1])).sum();
+        assert!((length - ROD).abs() < 0.0001);
+    }
+
+    #[test]
+    fn a_cod_takes_line_then_tires() {
+        let mut r = Reel::new(&fish(80, 77));
+        let mut losses = vec![];
+        for _ in 0..3 {
+            r.t = r.start;
+            r.line = 0.5;
+            r.tension = 0.6;
+            while r.running() {
+                assert_eq!(r.step(1. / 60., false), None);
+            }
+            losses.push(r.line - 0.5);
+            assert!(r.recovering());
+            let before = r.line;
+            for _ in 0..60 {
+                assert_eq!(r.step(1. / 60., true), None);
+            }
+            assert!(before - r.line > 0.23);
+        }
+        assert!(losses[0] > 0.25 && losses[0] > losses[1] && losses[1] > losses[2]);
     }
 
     #[test]

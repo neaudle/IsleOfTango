@@ -1,6 +1,6 @@
 # Devlog | December 25: Refining Feedback
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — From Implementation to Feedback →](../07-from-implementation-to-feedback/README.md)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — What Even Is Software Development Anymore? →](../07-from-implementation-to-feedback/README.md)
 
 ## Art direction
 
@@ -109,4 +109,4 @@ For 2D art, the end result of Tango is on a screen anyway. Instead of trying to 
 
 ---
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — From Implementation to Feedback →](../07-from-implementation-to-feedback/README.md)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — What Even Is Software Development Anymore? →](../07-from-implementation-to-feedback/README.md)

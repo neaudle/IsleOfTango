@@ -217,7 +217,8 @@ pub fn detail_ports(data: &sim_core::Content) {
                     // The ferry turns in east of the pier.
                     [x - 246., x + 120., 300., 880.]
                 } else {
-                    [x - 246., x + 36., 300., 820.]
+                    // Include the angling bank and floats east of the pier.
+                    [x - 246., x + 180., 300., 820.]
                 }
             })
             .collect()
@@ -1158,6 +1159,7 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut turfs: ResMut<Assets<crate::turf::TurfMaterial>>,
     mut images: ResMut<Assets<Image>>,
     feed: Res<Feed>,
 ) {
@@ -1219,13 +1221,17 @@ pub fn build(
     .with_inserted_indices(Indices::U32(idx));
     mesh.compute_smooth_normals();
     let handle = meshes.add(mesh);
-    let material = materials.add(StandardMaterial {
-        // The detail texture stores its multiplier divided by 1.2.
-        base_color: Color::linear_rgb(1.2, 1.2, 1.2),
-        base_color_texture: Some(images.add(detail_texture())),
-        perceptual_roughness: 0.92,
-        ..default()
+    let material = turfs.add(bevy::pbr::ExtendedMaterial {
+        base: StandardMaterial {
+            // The detail texture stores its multiplier divided by 1.2.
+            base_color: Color::linear_rgb(1.2, 1.2, 1.2),
+            base_color_texture: Some(images.add(detail_texture())),
+            perceptual_roughness: 0.92,
+            ..default()
+        },
+        extension: crate::turf::Turf { v: Vec4::ZERO },
     });
+    commands.insert_resource(crate::turf::TurfHandle(material.clone()));
     let forms = catchment.forms(&ground.kernel, nx, &land);
     let mut layers = vec![Layer {
         mesh: handle.clone(),
@@ -1307,7 +1313,7 @@ pub fn build(
     });
     commands.insert_resource(GroundPaint {
         layers,
-        grass: color(0x728769).to_linear(),
+        grass: color(0x7f8a55).to_linear(),
         day: MIDSUMMER,
         wet: 0.,
         snow: [0.; crate::bridge::SNOW_LEVELS],

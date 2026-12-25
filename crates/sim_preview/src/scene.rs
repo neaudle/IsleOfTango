@@ -272,6 +272,32 @@ fn prism() -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
 }
 
+/// The end wall under a vaulted roof: half an ellipse one unit wide and one
+/// unit high, as thick as `prism`, so it scales the same way.
+fn arch() -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::PrimitiveTopology;
+    const STEPS: usize = 16;
+    let rim = |k: usize, z: f32| {
+        let t = k as f32 / STEPS as f32 * std::f32::consts::PI;
+        [0.5 * t.cos(), t.sin(), z]
+    };
+    let mut pos: Vec<[f32; 3]> = vec![];
+    let mut nor: Vec<[f32; 3]> = vec![];
+    for k in 0..STEPS {
+        pos.extend([[0., 0., 0.5], rim(k, 0.5), rim(k + 1, 0.5)]);
+        nor.extend([[0., 0., 1.]; 3]);
+        pos.extend([[0., 0., -0.5], rim(k + 1, -0.5), rim(k, -0.5)]);
+        nor.extend([[0., 0., -1.]; 3]);
+    }
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+}
+
 fn sunbeam_visor() -> Mesh {
     // Cross-sections follow the broad brow into the downturned tip.
     // The face is one continuous shell, not overlapping spheres.
@@ -586,6 +612,7 @@ pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut clads: ResMut<Assets<crate::cladding::CladMaterial>>,
     feed: Res<Feed>,
     server: Res<AssetServer>,
     windowless: Res<crate::Windowless>,
@@ -652,16 +679,33 @@ pub fn setup(
             })
             .clone()
     };
+    // A box built while `finish` is set wears that cladding instead of flat paint.
+    let finish = std::cell::Cell::new(None::<(crate::cladding::Finish, f32)>);
+    let mut clad_palette = HashMap::new();
     let mut make = |mesh: &Handle<Mesh>, c, u: Vec3, q: Quat, size: Vec3, part: Option<Part>| {
         let mut ent = commands.spawn((
             Mesh3d(mesh.clone()),
-            MeshMaterial3d(mat(c)),
             Transform {
                 translation: u,
                 rotation: q,
                 scale: size,
             },
         ));
+        match finish.get() {
+            Some((kind, wear)) => {
+                let key = (c, kind, (wear * 6.) as u8);
+                let h = clad_palette
+                    .entry(key)
+                    .or_insert_with(|| {
+                        clads.add(crate::cladding::material(color(c), kind, key.2 as f32 / 6.))
+                    })
+                    .clone();
+                ent.insert(MeshMaterial3d(h));
+            }
+            None => {
+                ent.insert(MeshMaterial3d(mat(c)));
+            }
+        }
         if let Some(p) = part {
             ent.insert(p);
         }
@@ -1268,6 +1312,7 @@ pub fn setup(
     // from room size and the door the layout already has; roof pieces hide with
     // the roof, the rest with the walls, so the cutaway keeps working.
     let gable = meshes.add(prism());
+    let arch = meshes.add(arch());
     let barrel = meshes.add(Cylinder::new(0.5, 1.));
     for (j, r) in d.rooms.iter().enumerate() {
         if r.building == "outside"
@@ -1283,9 +1328,23 @@ pub fn setup(
         let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
         let role = Role::of(d, j);
         let (paint, roof) = role.finishes(j, &r.town, &r.building);
+        let (walling, wear) = role.cladding(&r.town, &r.building);
+        let roofing = roof;
         let trim = TRIM;
         let mut put =
             |mesh: &Handle<Mesh>, c, p: Vec3, rot: Quat, size: Vec3, roof: bool, wall: bool| {
+                finish.set(if c == roofing {
+                    let roofing = if c == crate::exterior::TAR {
+                        crate::cladding::Finish::Felt
+                    } else {
+                        crate::cladding::Finish::Sheet
+                    };
+                    Some((roofing, wear))
+                } else if c == paint {
+                    Some((walling, wear))
+                } else {
+                    None
+                });
                 make(
                     mesh,
                     c,
@@ -1297,7 +1356,8 @@ pub fn setup(
                         roof,
                         wall,
                     }),
-                )
+                );
+                finish.set(None);
             };
         if matches!(r.key.as_str(), "kitt-wash-house" | "kitt-hall") {
             // The wash-house tank sits under its roof feed. The hall has a
@@ -1368,9 +1428,11 @@ pub fn setup(
             let mut cover = |mesh, c, pos, rot, size| {
                 put(mesh, c, pos - Vec3::Z * (rear / 2.), rot, size, true, false)
             };
+            // Workshops keep the wartime hut's vaulted sheet roof.
+            let vault = role == Role::Workshop;
             for side in [-1., 1.] {
                 cover(
-                    &gable,
+                    if vault { &arch } else { &gable },
                     paint,
                     Vec3::new(side * w / 2., h, 0.),
                     Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
@@ -1387,6 +1449,46 @@ pub fn setup(
                         id,
                         Vec3::new(0.08, 1.13, 0.98),
                     );
+                }
+                if vault {
+                    let rise = ridge + 0.13 - h;
+                    let point = |t: f32| Vec3::new(0., h + rise * t.sin(), side * run * t.cos());
+                    let lie = |along: Vec3| {
+                        let along = if along.z < 0. { -along } else { along };
+                        Quat::from_rotation_x((-along.y).atan2(along.z))
+                    };
+                    const BAYS: usize = 6;
+                    for k in 0..BAYS {
+                        let quarter = std::f32::consts::FRAC_PI_2 / BAYS as f32;
+                        let (a, b) = (point(k as f32 * quarter), point((k + 1) as f32 * quarter));
+                        let (mid, tilt, span) = ((a + b) / 2., lie(b - a), (b - a).length() + 0.08);
+                        cover(&cube, roof, mid, tilt, Vec3::new(w + 0.88, 0.22, span));
+                        for end in [-1., 1.] {
+                            cover(
+                                &cube,
+                                trim,
+                                mid + Vec3::X * end * (w / 2. + 0.45),
+                                tilt,
+                                Vec3::new(0.16, 0.3, span),
+                            );
+                        }
+                    }
+                    // A framed bank high on the sunnier flank.
+                    let cols = ((w * 0.65) / 1.25).min(12.) as i32;
+                    if side == (q * Vec3::Z).z.signum() && cols >= 3 {
+                        let t = 0.62 * std::f32::consts::FRAC_PI_2;
+                        let tilt = lie(Vec3::new(0., rise * t.cos(), -side * run * t.sin()));
+                        let (width, height) = (cols as f32 * 1.25, if run > 7. { 3.4 } else { 1.7 });
+                        let at = point(t) + tilt * Vec3::Y * 0.34;
+                        cover(&cube, 0x8fa4a6, at, tilt, Vec3::new(width + 0.14, 0.13, height + 0.14));
+                        for col in 0..cols {
+                            let x = (col as f32 + 0.5) * 1.25 - width * 0.5;
+                            let glass = [0x233e59, 0x264563, 0x294861][col as usize % 3];
+                            cover(&cube, glass, at + tilt * Vec3::new(x, 0.085, 0.),
+                                tilt, Vec3::new(1.20, 0.06, height));
+                        }
+                    }
+                    continue;
                 }
                 let tilt = Quat::from_rotation_x(side * angle);
                 let mid = Vec3::Y * (ridge + 0.13) + tilt * Vec3::Z * (side * slope / 2.);
@@ -1450,13 +1552,15 @@ pub fn setup(
                     }
                 }
             }
-            cover(
-                &cube,
-                0x30393e,
-                Vec3::Y * (ridge + 0.28),
-                id,
-                Vec3::new(w + 1.12, 0.25, 0.56),
-            );
+            if !vault {
+                cover(
+                    &cube,
+                    0x30393e,
+                    Vec3::Y * (ridge + 0.28),
+                    id,
+                    Vec3::new(w + 1.12, 0.25, 0.56),
+                );
+            }
         }
         let offset = r.door_x as f32;
         if let Some((width, depth)) = crate::exterior::door_canopy(d, j) {
