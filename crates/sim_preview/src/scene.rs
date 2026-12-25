@@ -1988,9 +1988,12 @@ pub fn spawn_residents(
             if crate::cast::is_human(design.key) {
                 pale = crate::cast::hair(p.body_tone_source());
             }
+            let coat_hue = crate::style::COATS[p.id % crate::style::COATS.len()];
+            let cloth = crate::cast::cloth(p.id, coat_hue);
             let dress = crate::cast::Dress {
+                trim: crate::cast::trim(design.key, p.id, coat_hue, cloth),
                 coat: coat.clone(),
-                cloth: mat(crate::figure::CLOTH),
+                cloth: mat(cloth),
                 body: mat(body),
                 pale: mat(pale),
                 ink: mat(0x191619),

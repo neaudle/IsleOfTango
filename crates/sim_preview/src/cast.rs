@@ -236,12 +236,82 @@ pub(crate) struct Dress {
     pub body: Handle<StandardMaterial>,
     pub pale: Handle<StandardMaterial>,
     pub ink: Handle<StandardMaterial>,
+    /// A modelled colour and the one this resident wears instead: `trim`.
+    pub trim: Option<(u32, u32)>,
 }
 
 /// Legs hang from `Limb`, which `animate` moves as if the hip were 0.7 m up
 /// with the limb's centre 0.35 m below it. A mount shifts that frame to the
 /// design's own hip, and the mesh sits 0.35 m above the limb's centre, so the
 /// leg turns about its modelled hip joint whatever its length.
+/// The one garment of a design that each resident owns in a colour of their
+/// own: the scarf, the padded vest or the stripes of the jumper. Given as
+/// the colour it was modelled in and the colours it comes in.
+fn garment(key: &str) -> Option<(u32, &'static [u32])> {
+    const SCARVES: &[u32] = &[
+        0xb0453a, 0xe6dcc6, 0xd2a23c, 0x2f7f86, 0x7a4a6e, 0x6f8a4a, 0x7fa3c2, 0x2f3340,
+    ];
+    const VESTS: &[u32] = &[
+        0x4a4038, 0x3a3d45, 0x6a4a3a, 0x2f4a52, 0x5a3a44, 0x46523a, 0x34405a, 0x8a6a3c,
+        0xb9a27a, 0x9a4a3a, 0x232830,
+    ];
+    const STRIPES: &[u32] = &[
+        0xefe6d2, 0x2b2e36, 0xa8433a, 0x2d5f6b, 0xd9b64e, 0x4d5a3c,
+    ];
+    Some(match key {
+        "wolf" => (0xb0453a, SCARVES),
+        "fox-b" | "human-b" => (0xe6dcc6, SCARVES),
+        "lynx" => (0x4a4038, VESTS),
+        "lynx-c" => (0x6a4a3a, VESTS),
+        "human" => (0x3a3d45, VESTS),
+        "wolf-b" | "human-d" => (0xefe6d2, STRIPES),
+        "lynx-b" => (0x2b2e36, STRIPES),
+        _ => return None,
+    })
+}
+
+/// How far apart two colours look, 0 to about 1.7.
+fn apart(a: u32, b: u32) -> f32 {
+    let part = |c: u32, shift: u32| ((c >> shift) & 0xff) as f32 / 255.;
+    let d = |shift: u32| part(a, shift) - part(b, shift);
+    (d(16) * d(16) + d(8) * d(8) + d(0) * d(0)).sqrt()
+}
+
+/// One of `colours` for resident `id`, stepping on from their own pick until
+/// it stands out from everything in `against`.
+fn pick(colours: &[u32], id: usize, salt: u64, against: &[u32]) -> u32 {
+    let mixed = ((id as u64 ^ salt).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40) as usize;
+    (0..colours.len())
+        .map(|step| colours[(mixed + step) % colours.len()])
+        .find(|c| against.iter().all(|other| apart(*c, *other) > CLEAR))
+        .unwrap_or(colours[mixed % colours.len()])
+}
+
+/// The least distance, by `apart`, between two garments worn together.
+const CLEAR: f32 = 0.22;
+
+/// The trousers, shorts or dungarees resident `id` wears with `coat`.
+pub(crate) fn cloth(id: usize, coat: u32) -> u32 {
+    const CLOTH: [u32; 8] = [
+        crate::figure::CLOTH,
+        0x3b4654,
+        0x5d6b7a,
+        0x5a4a38,
+        0x4d5440,
+        0x6b6258,
+        0x33363c,
+        0x7a5a40,
+    ];
+    pick(&CLOTH, id, 0xc107, &[coat])
+}
+
+/// The modelled colour of the design's own garment and the colour resident
+/// `id` has it in, chosen to show against their coat and trousers.
+pub(crate) fn trim(key: &str, id: usize, coat: u32, cloth: u32) -> Option<(u32, u32)> {
+    let (modelled, colours) = garment(key)?;
+    Some((modelled, pick(colours, id, 0x7a1e, &[coat, cloth])))
+}
+
 const LIMB_HIP: f32 = 0.7;
 const LIMB_REACH: f32 = 0.35;
 
@@ -268,7 +338,10 @@ pub(crate) fn spawn(
         Paint::Slot(Slot::Body) => dress.body.clone(),
         Paint::Slot(Slot::Pale) => dress.pale.clone(),
         Paint::Slot(Slot::Ink) => dress.ink.clone(),
-        Paint::Hex(c) => mat(*c),
+        Paint::Hex(c) => mat(match dress.trim {
+            Some((modelled, own)) if modelled == *c => own,
+            _ => *c,
+        }),
     };
     if let Some(key) = dragon::rigged_key(design.key).filter(|key| on_disk(key)) {
         return dragon::spawn(
@@ -460,4 +533,50 @@ pub(crate) fn spawn(
         net_stitch::spawn(commands, server, root, id, dress);
     }
     (root, right_arm, left_arm)
+}
+
+#[cfg(test)]
+mod dress_tests {
+    use super::*;
+
+    #[test]
+    fn every_garment_is_painted_on_its_design_and_not_on_the_face() {
+        for design in DESIGNS {
+            let Some((modelled, colours)) = garment(design.key) else {
+                continue;
+            };
+            assert!(colours.contains(&modelled), "{}", design.key);
+            let wears = |piece: &Piece| piece.paint.contains(&Paint::Hex(modelled));
+            assert!(design.parts.iter().any(wears), "{}", design.key);
+            let face = design
+                .parts
+                .iter()
+                .filter(|piece| piece.role == Role::Head)
+                .any(wears);
+            assert!(!face, "{} would repaint its face", design.key);
+        }
+    }
+
+    #[test]
+    fn clothes_differ_between_residents_and_show_against_each_other() {
+        let mut seen = std::collections::BTreeSet::new();
+        for id in 0..400 {
+            let coat = crate::style::COATS[id % crate::style::COATS.len()];
+            let cloth = cloth(id, coat);
+            assert!(apart(cloth, coat) > CLEAR, "{id}: {cloth:06x} {coat:06x}");
+            for key in ["wolf", "lynx", "wolf-b", "human-d", "lynx-b"] {
+                let (_, own) = trim(key, id, coat, cloth).unwrap();
+                assert!(apart(own, coat) > CLEAR, "{key} {id}");
+                assert!(apart(own, cloth) > CLEAR, "{key} {id}");
+                seen.insert((key, own));
+            }
+            seen.insert(("cloth", cloth));
+        }
+        let count = |key| seen.iter().filter(|(k, _)| *k == key).count();
+        assert!(count("cloth") >= 6);
+        assert!(count("wolf") >= 6);
+        assert!(count("lynx") >= 5);
+        assert!(count("wolf-b") >= 4);
+        assert!(trim("fox", 3, 0, 0).is_none());
+    }
 }
