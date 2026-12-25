@@ -14,8 +14,8 @@
 # design's own colour). Every design is `whole`: its body is one seamless
 # skin from collar to claws or boots (`seamless`), with each vertex's joints
 # written into two UV layers; its arm and leg pieces are empty and only name
-# the joints. Canines and cats stand on a bent digitigrade leg, humans on a
-# straight one (`human_leg`). Only the deck coats still use the old torso. assets/blender-cast-check.py renders such a
+# the joints. Canines and cats stand on a bent digitigrade leg; humans, the
+# otter and the seal on a straight one (`human_leg`, `straight`). Only the deck coats still use the old torso. assets/blender-cast-check.py renders such a
 # skin bent (stride, seated, reach) before it goes into the game.
 #
 # All shapes are written in figure space: metres, x to the figure's left hand
@@ -406,7 +406,7 @@ class Rigging:
         w[j], w[j + 1] = arm * (1 - elbow), arm * elbow
         shin, heel = smoothstep(KNEE - 0.09, KNEE + 0.09, s), smoothstep(HOCK - 0.07, HOCK + 0.07, s)
         pad = smoothstep(1 - 0.13 / hip, 1 - 0.06 / hip, s)
-        if d.get("human"):
+        if d.get("human") or d.get("straight"):
             # A straight leg: the shin and the boot follow the knee.
             shin, heel, pad = smoothstep(MID - 0.08, MID + 0.08, s), 0.0, 0.0
         j = 3 if side < 0 else 7
@@ -424,7 +424,7 @@ class Rigging:
                                 + 0.105 * smoothstep(HOCK, 1 - PAD / hip, s))
         out = [(0, 0, 0), (0, 0, 0), (0, d["neck"], 0.02)]
         for side in (-1, 1):
-            if d.get("human"):
+            if d.get("human") or d.get("straight"):
                 out += [(side * hx, hip, 0)] + [(side * hx, hip * (1 - MID), 0)] * 3
                 continue
             out += [(side * hx, hip, 0), (side * hx, hip * (1 - KNEE), lean(KNEE)),
@@ -452,6 +452,15 @@ def human_leg(d, s, shorts, leg_hem):
         leg += [((x, hip * 0.5, 0.01), th * 0.62), ((x, hip * 0.34, -0.006), th * 0.6),
                 ((x, 0.2, -0.004), th * 0.6), ((x, 0.166, 0.0), (th * 0.66, 0.02, th * 0.72))]
     lumps += [hull(p, q) for p, q in zip(leg, leg[1:])]
+    if d.get("barefoot"):
+        # A broad webbed foot flat on the ground: an ankle, a wide pad, three toes.
+        g, fx = f * 1.2, x + s * 0.012
+        lumps += [hull(((x, 0.21, -0.008), 0.05), ((x, 0.07, -0.012), 0.056)),
+                  hull(((x, 0.055, -0.03), 0.058), ((fx, 0.036 * g, 0.105 * g), (0.084 * g, 0.034 * g, 0.088 * g)))]
+        for dx in (-0.05, 0.0, 0.05):
+            lumps.append(hull(((fx + dx * g, 0.034 * g, 0.11 * g), 0.034 * g),
+                              ((fx + dx * 1.3 * g, 0.027 * g, (0.2 - abs(dx) * 0.5) * g), 0.029 * g)))
+        return lumps
     # The boot: a shaft, a heel and a round toe cap.
     top = 0.22 if shorts else 0.19
     lumps += [hull(((x, top, -0.008), (0.056, 0.012, 0.06)), ((x, top - 0.02, -0.008), (0.052, 0.02, 0.056)),
@@ -488,10 +497,20 @@ def seamless(key, d, body):
                 (hip + 0.5 * t, 0.002, 0.14 * b, 0.108 * b), (hip + 0.76 * t, 0.012, sx * 0.8, 0.122 * b),
                 (sy - 0.035, 0.006, sx * 0.77, 0.106 * b), (sy + 0.035, 0.0, sx * 0.42, 0.078 * b),
                 (ny - 0.045, 0.0, 0.058, 0.056)]
+    straight = human or d.get("straight", False)
+    barefoot = d.get("barefoot", False)
+    if "belly" in d:
+        # A barrel of a body: the middle swells out and forward.
+        kx, kz = d["belly"]
+        for i, part in ((1, 0.35), (2, 0.7), (3, 1.0), (4, 0.45)):
+            y, cz, rx, rz = prof[i]
+            prof[i] = (y, cz + 0.02 * part * (kz - 1), rx * (1 + (kx - 1) * part), rz * (1 + (kz - 1) * part))
+    neck = d.get("neck_r", 1.0)
+    prof[-1] = (prof[-1][0], prof[-1][1], prof[-1][2] * neck, prof[-1][3] * neck)
     rig = Rigging(d, prof)
     body.weigh = rig.weigh
-    assert th * (0.8 if human else 0.9) < hx - 0.012, "the thighs would grow together"
-    nr = 0.052 if human else 0.072
+    assert th * (0.8 if straight else 0.9) < hx - 0.012, "the thighs would grow together"
+    nr = (0.052 if human else 0.072) * neck
     lumps = [loft([(hem - 0.012, 0, prof[0][1], prof[0][2] * 0.9, prof[0][3] * 0.9)]
                   + [(y, 0, cz, rx, rz) for y, cz, rx, rz in prof]),
              hull(((0, ny - 0.1, 0.0), nr), ((0, ny + 0.05, 0.01), nr * 0.9))]
@@ -511,11 +530,15 @@ def seamless(key, d, body):
     leg_hem = d["hem"] if shorts else 0.178
     # Where the paw, or the boot, begins.
     ankle = 0.2 if human else 0.178
-    if human and not shorts:
+    if straight and not human:
+        ankle = 0.22 if shorts else 0.19
+    if straight and not shorts:
         leg_hem = ankle = 0.15
+    if barefoot:
+        ankle = 0.1
     for s in (-1, 1):
         x = s * hx
-        if human:
+        if straight:
             lumps += human_leg(d, s, shorts, leg_hem)
         # The leg: a broad thigh, a forward knee, a raised hock, a wide hem.
         leg = [((x + s * 0.004, hip - 0.04, -0.016), (th * 0.9, th * 0.9, th * 1.22)),
@@ -524,7 +547,7 @@ def seamless(key, d, body):
                ((x, hip * 0.59, kz * 0.84), (th * 0.64, th * 0.64, th * 0.72)),
                ((x, hip * 0.45, -0.012), (th * 0.58, th * 0.6, th * 0.7)),
                ((x, hip * 0.29, hz * 0.74), th * 0.6)]
-        if human:
+        if straight:
             leg = []
         elif shorts:
             # A wide hem standing off the thigh.
@@ -541,10 +564,10 @@ def seamless(key, d, body):
         # A big paw: a furred ankle, a broad pad and three round toes.
         f = d.get("foot", 1.0) * 1.2
         fx = x + s * 0.014
-        if not human:
+        if not straight:
             lumps += [hull(((x, 0.22, -0.045), 0.05), ((x, 0.075, -0.012), 0.058)),
                       hull(((x, 0.06, -0.025), 0.06), ((fx, 0.048 * f, 0.1 * f), (0.074 * f, 0.048 * f, 0.075 * f)))]
-        for dx in () if human else (-0.046, 0.0, 0.046):
+        for dx in () if straight else (-0.046, 0.0, 0.046):
             lumps.append(hull(((fx + dx * f, 0.042 * f, 0.11 * f), 0.036 * f),
                               ((fx + dx * 1.16 * f, 0.034 * f, (0.19 - abs(dx) * 0.4) * f), 0.032 * f)))
         # The arm, held off the side for now.
@@ -602,7 +625,8 @@ def seamless(key, d, body):
         bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
                                plane_co=to_b(co), plane_no=to_b(no), dist=0.0001)
     paints = ["slot:coat", "slot:cloth", d.get("paw", "slot:pale"), fur,
-              "hex:%06x" % d["shoe"] if human else d.get("paw", "slot:pale"), "hex:%06x" % d.get("sock", 0xe4dccb)]
+              "hex:%06x" % d["shoe"] if straight and not barefoot else d.get("paw", "slot:pale"),
+              "hex:%06x" % d.get("sock", 0xe4dccb)]
     for f in bm.faces:
         p = to_fig(f.calc_center_median())
         side = 1 if p[0] > 0 else -1
@@ -640,7 +664,8 @@ def seamless(key, d, body):
 def figure(key, d):
     if d.get("whole"):
         # Broad thighs need hips wide enough to keep them apart.
-        d = dict(d, hip_x=round(max(d["hip_x"], d["thigh"] * (0.8 if d.get("human") else 0.9) + 0.02), 3))
+        straight = d.get("human") or d.get("straight")
+        d = dict(d, hip_x=round(max(d["hip_x"], d["thigh"] * (0.8 if straight else 0.9) + 0.02), 3))
     hip, hx, sy, sx, ny, r = d["hip"], d["hip_x"], d["shoulder"], d["shoulder_x"], d["neck"], d["skull"]
     bulk, fur, hair = d.get("bulk", 1.0), "slot:body", "hex:%06x" % d["hair"]
     human = d.get("human", False)
@@ -701,9 +726,29 @@ def figure(key, d):
         for s in (-1, 1):
             lumps.append(hull((at(s * 0.20, 0.33, 0.80), 0.15 * r), (at(s * 0.74, 0.44, 0.44), 0.17 * r)))
             lumps.append(hull((at(s * 0.50, -0.30, 0.58), 0.27 * r)))
+    # Otters and seals: a round, low skull, a short broad muzzle with two
+    # big whisker pads and a thick neck. No ruff; the otter has small round
+    # ears low on the sides of the head, the seal none at all.
+    otter, seal = key.startswith("otter"), key.startswith("seal")
+    coast = otter or seal
+    neck_r = d.get("neck_r", 1.0)
+    if coast:
+        lumps[0] = hull((c, ((1.06 if otter else 1.0) * r, (0.86 if otter else 0.93) * r, 0.97 * r)))
+        lumps[1] = hull((at(0, -0.40, 0.48), (0.6 * r * mw, 0.42 * r, 0.44 * r)),
+                        (at(0, -0.56, 0.58 + mz), (0.34 * r * mw, 0.22 * r, 0.22 * r)))
+        lumps[2] = hull(((0, ny - 0.1, 0.0), 0.062 * neck_r), (at(0, -0.5, -0.1), 0.075 * neck_r))
+        for side in (-1, 1):
+            lumps.append(hull((at(side * 0.27 * mw, -0.33, 0.64), (0.38 * r, 0.30 * r, 0.33 * r)),
+                              (at(side * 0.17 * mw, -0.35, 0.69 + mz), (0.25 * mw * r, 0.21 * r, 0.22 * r))))
     ruff = d.get("ruff", 1.0)
     flaps = []
     for s in () if human else (-1, 1):
+        if coast:
+            lumps.append(hull((at(s * 0.6, -0.3, 0.16), (0.42 * r, 0.44 * r, 0.5 * r))))
+            if otter:
+                lumps.append(hull((at(s * 0.93, 0.42, -0.05), (0.2 * r, 0.2 * r, 0.09 * r))))
+                head.put(hull((at(s * 0.95, 0.43, 0.035), (0.115 * r, 0.115 * r, 0.04 * r))), "hex:%06x" % d["ear_in"])
+            continue
         if feline:
             # A lynx's hanging sideburns, a shorthair's unbroken
             # cheek, or a fan of long fur swept back into the mane.
@@ -751,8 +796,12 @@ def figure(key, d):
         if d.get("ear_tuft"):
             head.put(hull((root, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
 
-    def cheek_line(x):
+    def cheek_line(x, z=1.0):
         # A shallow V under the eyes, climbing onto the cheek ruff.
+        if coast:
+            # The pale muzzle and throat: the edge falls away behind the cheek.
+            u = min(abs(x), 1.0)
+            return ((-0.2 + 0.2 * u * u) if otter else (-0.3 + 0.34 * u * u)) - 1.5 * max(0.0, 0.3 - z)
         if feline:
             # Pale bridge tapering down between the eyes.
             u = min(abs(x), 1.0)
@@ -765,7 +814,7 @@ def figure(key, d):
         if human:
             return None
         x, y, z = (p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r
-        if y < cheek_line(x) and z > -0.33:
+        if y < cheek_line(x, z) and z > -0.33:
             return "slot:pale"
         return None
 
@@ -776,11 +825,11 @@ def figure(key, d):
         bm = bmesh.new()
         bm.from_mesh(skin)
         for v in bm.verts:
-            v.co.z -= r * cheek_line(v.co.x / r)
+            v.co.z -= r * cheek_line(v.co.x / r, (-v.co.y - c[2]) / r)
         bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
                                plane_co=(0, 0, c[1]), plane_no=(0, 0, 1), dist=0.0001)
         for v in bm.verts:
-            v.co.z += r * cheek_line(v.co.x / r)
+            v.co.z += r * cheek_line(v.co.x / r, (-v.co.y - c[2]) / r)
         if feline or fox:
             # Return the pale patch cleanly around the back of the jaw.
             bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
@@ -808,8 +857,16 @@ def figure(key, d):
         head.put(hull((at(0, -0.24, 0.72 + mz), (0.20 * r * mw, 0.105 * r, 0.11 * r)),
                       (at(0, -0.37, 0.77 + mz), (0.09 * r, 0.07 * r, 0.07 * r))), "slot:ink")
     else:
-        head.put(hull((at(0, -0.205, 0.86 + mz), (0.15*r, 0.066*r, 0.10*r)),
+        nose = d.get("nose", 1.0)
+        head.put(hull((at(0, -0.205, 0.86 + mz), (0.15*r*nose, 0.066*r*nose, 0.10*r)),
                       (at(0, -0.30, 0.90 + mz), (0.045*r, 0.044*r, 0.05*r))), "slot:ink")
+    if coast:
+        # Three long whiskers from each pad, swept out and back.
+        for s in (-1, 1):
+            for j in range(3):
+                p = onface(s * (0.3 + 0.035 * j), -0.36 - 0.075 * j, 0.0)
+                end = add(p, (s * r * (0.66 - 0.07 * j), r * (0.07 - 0.14 * j), -r * 0.16))
+                head.put(hull((p, 0.0042, 1), (end, 0.0012, 1)), "hex:%06x" % d["whisker"])
     # Eyes: an almond opening drawn on the face.
     for s in (-1, 1):
         ex, ey = s * d.get("eye_x", 0.44) * r, d.get("eye_y", 0.02) * r
@@ -848,7 +905,7 @@ def figure(key, d):
             head.put(hull((outer, 0.0026, 1), (at(s * 0.98, 0.02, 0.0), 0.0026, 1)), wire)
     # Hair: a mop on the crown and locks swept across the brow.
     mop = d.get("mop", 1.0)
-    locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * mop, 0.8 * r)))]
+    locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * max(mop, 0.1), 0.8 * r)))]
     if key == "lynx-b":
         # A close crop following the back of the skull.
         locks = [hull((at(0, 0.51, -0.12), (0.74*r, 0.41*r, 0.71*r), 3))]
@@ -889,7 +946,15 @@ def figure(key, d):
     for x1, y1, z1 in d.get("mane", ()):
         for s in (-1, 1):
             locks.append(hull((at(s * 0.5, 0.3, -0.55), 0.36 * r), (at(s * x1, y1, z1), 0.03)))
-    head.put(melt(locks, 0.007, 1800, smoothing=8) if human else melt(locks, 0.012, 900), hair)
+    if mop > 0:
+        head.put(melt(locks, 0.007, 1800, smoothing=8) if human else melt(locks, 0.012, 900), hair)
+    if "knit" in d:
+        # A knitted cap pulled down to the brows: a puffed crown in the
+        # jumper's colour, a turned-up brim and a bobble.
+        ring = lambda rows: loft([(c[1] + y * r, 0, c[2] - 0.02 * r, a * r, a * 0.98 * r) for y, a in rows])
+        head.put(ring([(0.5, 0.94), (0.56, 1.0), (0.74, 0.9), (0.92, 0.7), (1.05, 0.44), (1.11, 0.16)]), "slot:coat")
+        head.put(ring([(0.4, 0.93), (0.37, 1.03), (0.42, 1.07), (0.56, 1.06), (0.6, 1.01), (0.6, 0.93)]), "hex:%06x" % d["knit"])
+        head.put(hull((at(0, 1.2, -0.02), 0.2 * r)), "hex:%06x" % d["knit"])
 
     # Body: hips in cloth, a loose jumper with a rolled collar, a chest ruff.
     body = pieces["body"] = Piece("body", (0.0, 0.0, 0.0))
@@ -982,7 +1047,7 @@ def figure(key, d):
         end = ny - d.get("scarf_end", 0.3)
         body.put(hull(((0.06, ny - 0.04, 0.13 * k), (0.045, 0.035, 0.03), 1), (on(0.075, (ny + end) / 2, lift=1.12), (0.042, 0.02, 0.014), 1),
                       (on(0.08, end, lift=1.1), (0.046, 0.016, 0.012), 1)), tint)
-    if not human and key not in ("lynx-c", "fox-b") and "deck" not in d:
+    if not human and not coast and key not in ("lynx-c", "fox-b") and "deck" not in d:
         # Carry the tufts over the curve of the sweater, even on the
         # barrel-chested hound. The centre lock hangs lowest.
         tufts = []
@@ -1268,6 +1333,31 @@ DESIGNS = {
         locks=[(0, 0.14, 0.14, 1.02)],
         bands=(0xefe6d2, 4), brow=(0.2, 0.06), smile=0.09, grin=0.22,
         tints=dict(TINTS, body=0xae7351, pale=0x5a3a22, coat=0xb0453a),
+    ),
+    # A long-bodied otter: a broad whiskered face, small round ears, a body
+    # warmer, shorts, bare webbed feet and a heavy rudder of a tail.
+    "otter": dict(
+        straight=True, barefoot=True, belly=(1.08, 1.12),
+        hip=0.7, hip_x=0.1, thigh=0.108, shoulder=1.27, shoulder_x=0.2, neck=1.385, skull=0.205, arm=0.54,
+        muzzle=0.3, muzzle_w=1.3, nose=1.45, ear=0, ear_in=0x4a3026, iris=0x7a4a22, hair=0x512f25,
+        eye=0.28, eye_x=0.47, eye_y=0.1, eye_upper=0.46, eye_lower=0.42, eye_slant=0.06, iris_r=0.8, pupil=0.5, pupil_tall=1.0,
+        bulk=1.05, foot=1.05, hem=0.4, paw="hex:4a3328", mop=0.4,
+        locks=[(-0.1, -0.3, 0.6, 0.86), (0.12, 0.34, 0.62, 0.84)],
+        tail=([0.21, -0.12], [0.43, -0.64], [0.99, -0.56]), tail_r=(0.1, 0.09, 0.04), tail_end="slot:body",
+        vest=0x4a4038, brow=(0.0, 0.1), brow_tint="hex:6b4631", whisker=0xf4efe2,
+        tints=dict(TINTS, body=0x896347, pale=0xd3b993, coat=0x3f7f86),
+    ),
+    # A big, round seal: no ears, large dark eyes, a barrel of a striped
+    # jumper, sea boots and a knitted cap.
+    "seal": dict(
+        straight=True, belly=(1.22, 1.6), neck_r=1.4, mop=0, knit=0xf3ead8,
+        hip=0.68, hip_x=0.125, thigh=0.13, shoulder=1.3, shoulder_x=0.255, neck=1.44, skull=0.23, arm=0.56,
+        muzzle=0.34, muzzle_w=1.3, nose=1.2, ear=0, ear_in=0, iris=0x2f5560, hair=0,
+        eye=0.35, eye_x=0.47, eye_y=0.08, eye_upper=0.4, eye_lower=0.42, eye_slant=0.04, iris_r=0.84, pupil=0.5, pupil_tall=1.0,
+        bulk=1.3, foot=1.12, shoe=0x3a3432, paw="hex:5d6668",
+        locks=[], tail=([0.06, 0.0], [0.12, -0.03], [0.17, -0.07]), tail_r=(0.05, 0.04, 0.02), tail_end="slot:body",
+        bands=(0xefe6d2, 3), brow=(0.18, 0.06), brow_tint="hex:e1e4da", whisker=0xfff6df,
+        tints=dict(TINTS, body=0x80898a, pale=0xbbc1bd, coat=0xb54335),
     ),
 }
 # Everyone wears one seamless skin.

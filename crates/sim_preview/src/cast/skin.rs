@@ -164,7 +164,7 @@ pub(crate) fn applies(design: &str) -> bool {
 /// Designs whose torso, arms and legs are one skin in the GLB, weighed by
 /// `assets/blender-cast.py`. Their arm and leg parts are joints only.
 pub(crate) fn whole(design: &str) -> bool {
-    Paw::applies(design) || super::is_human(design)
+    Paw::applies(design) || super::is_human(design) || super::is_coastal(design)
 }
 
 /// Every joint a seamless body hangs on and where each rests in the figure's
@@ -619,8 +619,8 @@ mod tests {
     fn a_seamless_body_carries_whole_shares_of_known_joints() {
         for design in crate::cast::DESIGNS.iter().filter(|d| whole(d.key)) {
             assert!(applies(design.key));
-            let human = crate::cast::is_human(design.key);
-            assert_ne!(human, Paw::applies(design.key));
+            // Humans, the otter and the seal stand on straight legs.
+            let human = !Paw::applies(design.key);
             let glb = gltf::Gltf::open(format!("assets/{}", crate::cast::path(design.key))).unwrap();
             let body = design.parts.iter().find(|p| p.role == crate::cast::Role::Body).unwrap();
             let model = glb.meshes().nth(body.mesh).unwrap();
