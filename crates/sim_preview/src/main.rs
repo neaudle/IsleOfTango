@@ -679,6 +679,7 @@ fn main() {
                     ambient::dampen,
                     ambient::tint,
                     terrain::repaint,
+                    terrain::woodland::turn_leaves,
                 )
                     .chain(),
                 pip::follow,

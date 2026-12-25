@@ -4,6 +4,8 @@
 //! Presentation only: it reads `sim_core::geography::relief` and never writes.
 #[path = "flora.rs"]
 mod flora;
+#[path = "woodland.rs"]
+pub mod woodland;
 
 use crate::Feed;
 use crate::scene::color;
@@ -1196,6 +1198,21 @@ pub fn build(
         &green,
         &land,
     );
+    woodland::build(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &feed,
+        &heights,
+        woodland::Site {
+            seed: feed.seed,
+            dims: (nx, ny),
+            pos: &pos,
+            gaps: &gaps,
+            green: &green,
+        },
+        &wetness,
+    );
     let uv: Vec<[f32; 2]> = pos.iter().map(|p| [p[0] / TILE, p[2] / TILE]).collect();
     let mut idx = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
     for j in 0..ny - 1 {
@@ -1313,7 +1330,7 @@ pub fn build(
     });
     commands.insert_resource(GroundPaint {
         layers,
-        grass: color(0x7f8a55).to_linear(),
+        grass: color(0x848858).to_linear(),
         day: MIDSUMMER,
         wet: 0.,
         snow: [0.; crate::bridge::SNOW_LEVELS],

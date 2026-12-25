@@ -308,11 +308,11 @@ pub fn tint(
     }
     *seen = Some(day);
     let (t, turning, autumn) = season(minute);
-    let blade = mix(0x7f8a55, 0x6aa544, t);
+    let blade = mix(0x848858, 0x62a242, t);
     let grass = if autumn {
         blade
             .to_linear()
-            .mix(&crate::scene::color(0xb09a4a).to_linear(), turning * 0.8)
+            .mix(&crate::scene::color(0xb3793a).to_linear(), turning * 0.8)
     } else {
         blade
             .to_linear()

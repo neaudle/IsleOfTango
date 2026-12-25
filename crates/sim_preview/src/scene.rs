@@ -834,7 +834,7 @@ pub fn setup(
             {
                 continue;
             }
-            // Treeless tundra: low tussock mounds and scattered basalt boulders.
+            // Open tundra: low tussock mounds and scattered basalt boulders.
             let w = 1.4 + (k % 7) as f32 * 0.45;
             make(
                 &rock,
