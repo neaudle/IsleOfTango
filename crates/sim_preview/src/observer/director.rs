@@ -160,7 +160,7 @@ impl Episode {
             }
             _ if news::turning_point(event)
                 || (event.system == "romance"
-                    && matches!(event.kind.as_str(), "mutual interest" | "declined" | "first evening")) => {
+                    && matches!(event.kind.as_str(), "mutual interest" | "declined" | "first evening" | "confided")) => {
                 let together = event.peer.is_some_and(|peer| {
                     [(event.actor, peer), (peer, event.actor)]
                         .into_iter()
@@ -305,6 +305,9 @@ pub(super) fn rank(cue: Cue) -> (bool, u8, u64) {
 #[derive(Default)]
 pub(super) struct Director {
     episode: Option<Episode>,
+    pub(super) exchange: Option<super::exchange::Exchange>,
+    screened: Vec<u64>,
+    restore_angle: Option<((f32, f32), (f32, f32))>,
     shot: Shot,
     aim: Option<Vec3>,
     pending_jump: Option<(f64, Vec3)>,
@@ -343,6 +346,7 @@ impl Director {
     }
 
     pub(super) fn next(&mut self) {
+        self.exchange = None;
         // A long pause may have expired the wall-clock exclusion.
         if let Some(e) = &self.episode {
             self.aired.push_back((f64::INFINITY, e.event.clone()));
@@ -361,6 +365,9 @@ impl Director {
 
     pub(super) fn target(&self) -> Option<crate::finder::Target> {
         use crate::finder::Target;
+        if let Some(scene) = &self.exchange {
+            return Some(Target::Resident(scene.event.actor));
+        }
         if let Some(e) = &self.episode {
             return Some(match e.subject {
                 Subject::Resident(who) if e.cue.live => Target::Resident(who),
@@ -378,6 +385,26 @@ impl Director {
 
     pub fn frame(&mut self, now: f64, feed: &Feed, view: &mut View) {
         let frame = &feed.view;
+        let requested = frame.found.and_then(|(serial, pursuit, who)| {
+            (view.quiet_ui && !view.join && serial != view.found_seen
+                && pursuit == sim_core::pursuits::Pursuit::Conversation).then_some((serial, who))
+        });
+        let film = view.quiet_ui && view.conversation_cues && frame.seek.is_none();
+        if let Some(scene) = &mut self.exchange {
+            if film && requested.is_none() && scene.advance(feed, now) {
+                scene.frame(feed, view, false);
+                return;
+            }
+            self.next();
+        }
+        if let Some((old, staged)) = self.restore_angle.take()
+            && (view.yaw, view.tilt) == staged
+        {
+            (view.yaw, view.tilt) = old;
+        }
+        if requested.is_some() {
+            self.next();
+        }
         let scan = (frame.total, frame.minute);
         if self.scanned != Some(scan) {
             self.scanned = Some(scan);
@@ -440,10 +467,29 @@ impl Director {
                     AFTERMATH_SECONDS
                 },
             );
+        // Stay with an exchange through the reply. A deliberate Next skips
+        // both speakers, even if the island clock has been paused.
+        if cut && film && let Some(scene) = super::exchange::Exchange::pick(
+            feed, now, &self.screened, requested.map(|(_, who)| who),
+        ) {
+            if let Some((serial, _)) = requested {
+                view.found_seen = serial;
+            }
+            self.next();
+            self.screened.push(scene.event.id);
+            if self.screened.len() > 32 {
+                self.screened.remove(0);
+            }
+            let old = (view.yaw, view.tilt);
+            scene.frame(feed, view, true);
+            self.restore_angle = Some((old, (view.yaw, view.tilt)));
+            self.exchange = Some(scene);
+            return;
+        }
         let best = self
             .candidates
             .iter()
-            .filter(|_| cut)
+            .filter(|e| cut && !self.screened.contains(&e.id))
             .filter_map(|event| {
                 let (cue, subject) = story_subject(feed, event);
                 let fresh_scene = self
@@ -694,19 +740,22 @@ impl Director {
 
     /// Whether the broadcast has anything on screen: a story or a home routine.
     pub fn showing(&self) -> bool {
-        self.episode.is_some() || self.routine.is_some() || self.activity.is_some()
+        self.exchange.is_some() || self.episode.is_some() || self.routine.is_some() || self.activity.is_some()
     }
 
 
     pub fn status(&self) -> Option<(u64, bool)> {
-        self.episode
-            .as_ref()
-            .map(|episode| (episode.event.id, episode.cue.live))
+        self.exchange.as_ref().map(|s| (s.event.id, true)).or_else(|| {
+            self.episode.as_ref().map(|episode| (episode.event.id, episode.cue.live))
+        })
     }
 
     /// The caption's first line. An ended story names when it happened, so
     /// its headline is not read as the activity now on screen.
     pub(super) fn phase(&self) -> Option<String> {
+        if let Some(scene) = &self.exchange {
+            return Some(format!("LIVE · {} of {}", scene.line + 1, scene.event.said.len()));
+        }
         if self.activity.is_some() {
             return Some("LIVE".into());
         }
@@ -729,6 +778,15 @@ impl Director {
     }
 
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
+        if let Some(scene) = &self.exchange {
+            let e = &scene.event;
+            let d = &feed.data;
+            let line = &e.said[scene.line];
+            return Some((
+                format!("{} · {}", d.people[line.who].name, line.text),
+                format!("{} and {} · {}", d.people[e.actor].name, d.people[scene.other].name, d.rooms[e.room].name),
+            ));
+        }
         if let Some(activity) = self.activity {
             return Some((
                 activity.caption(feed),

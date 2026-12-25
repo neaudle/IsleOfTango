@@ -309,6 +309,61 @@ mod tests {
     }
 
     #[test]
+    fn paused_tour_keeps_the_line_until_next_story() {
+        let (feed, _, _) = talking();
+        let mut v = View { quiet_ui: true, cut: true, ..default() };
+        let mut watch = observer::Watch::default();
+        watch.auto = true;
+        watch.direct(0., &feed, &mut v);
+        let id = watch.subtitle().unwrap().0.id;
+        watch.direct(60., &feed, &mut v);
+        assert_eq!(watch.subtitle().map(|(e, at)| (e.id, at)), Some((id, 0)));
+        watch.next_story();
+        watch.direct(61., &feed, &mut v);
+        assert!(watch.subtitle().is_none_or(|(e, _)| e.id != id));
+    }
+
+    #[test]
+    fn filmed_exchange() {
+        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 720);
+        feed.input.send(Cmd::Seek(Pursuit::Conversation)).unwrap();
+        let start = std::time::Instant::now();
+        while feed.view.found.is_none() {
+            assert!(start.elapsed().as_secs() < 30);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            feed.refresh();
+        }
+        let mut v = View { quiet_ui: true, cut: true, ..default() };
+        let mut watch = observer::Watch::default();
+        watch.auto = true;
+        watch.direct(0., &feed, &mut v);
+        join::found(&mut v, &feed, &mut watch);
+        assert!(watch.auto);
+        let (event, at) = watch.subtitle().unwrap();
+        let id = event.id;
+        let n = event.said.len();
+        let peer = event.peer.unwrap();
+        let a = crate::location(&feed, event.actor);
+        let b = crate::location(&feed, peer);
+        assert!((a.lerp(b, 0.5) - v.aim).xz().length() < 0.01);
+        let back = Quat::from_rotation_y(v.yaw) * Vec3::Z;
+        assert!((a - b).dot(back).abs() < 0.01);
+        assert_eq!(at, 0);
+        assert_eq!(v.story_room, Some(event.room));
+        assert_eq!(v.focus, v.aim);
+        assert!(v.zoom < 12.);
+        v.zoom = 5.;
+        v.yaw = 0.9;
+        for line in 1..n {
+            watch.direct(line as f64 * LINE_SECONDS, &feed, &mut v);
+            assert_eq!(watch.subtitle().map(|(e, at)| (e.id, at)), Some((id, line)));
+            assert_eq!((v.zoom, v.yaw), (5., 0.9));
+        }
+        watch.direct(n as f64 * LINE_SECONDS, &feed, &mut v);
+        assert!(watch.subtitle().is_none_or(|(e, _)| e.id != id));
+    }
+
+    #[test]
     fn listening_follows_either_speaker_with_speech_visible() {
         let (feed, i, j) = talking();
         let mut watch = observer::Watch::new(false);

@@ -1164,6 +1164,8 @@ fn control(
         watch.keep_shot_zoom();
         v.zoom = if v.embodiment.is_some() {
             (v.zoom * wheel_factor(wheel)).clamp(2.5, 16.)
+        } else if watch.subtitle().is_some() {
+            (v.zoom * wheel_factor(wheel)).clamp(2.5, 45_000.)
         } else {
             wheel_span(v.zoom, wheel)
         };
@@ -1623,6 +1625,21 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (at, None, false);
     }
     if d.rooms[a.room].key == sim_core::HALL_YARD {
+        // The yard's cardinal places are 4.7–6.6 m apart. Stand beside
+        // the partner at the same table instead of shouting across it.
+        if a.act == Act::Talk
+            && let Some(j) = a.partner
+            && let Some(b) = f.poses.get(j)
+            && b.room == a.room && b.act == Act::Talk && b.partner == Some(i)
+            && let (Some((left, _)), Some((right, _))) = (a.spot, b.spot)
+            && left < sim_core::HALL_YARD_PLACES
+            && left / sim_core::HALL_YARD_OFFSETS.len() == right / sim_core::HALL_YARD_OFFSETS.len()
+        {
+            let lead = spot(i.min(j));
+            let toward = (spot(i.max(j)) - lead).normalize_or_zero();
+            let at = if i < j { lead } else { lead + toward * 1.35 };
+            return (ground_walker(feed, at), None, false);
+        }
         let heading = if a.act == Act::Talk {
             None
         } else {
