@@ -34,6 +34,12 @@ pub(crate) struct FullIntensity(f32);
 
 const INWARD_LUMENS: f32 = 90_000.;
 
+/// 1 for a yard wide enough to lean a corner lamp inward, 0 for a strip so
+/// narrow that the lamp should hang straight down.
+fn base_sign(extent: f32) -> f32 {
+    if extent > 3. { 1. } else { 0. }
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
@@ -176,6 +182,47 @@ pub fn build(
                     .filter(|&(_, width)| width > 0.32)
                     .map(|(x, _)| wall_pose.transform_point(Vec3::new(x, 2.65, -0.4))),
             );
+        }
+    }
+    // An open yard's four corner posts carry lamps: squares, yards and
+    // lookouts stay readable after dark, where people actually gather.
+    for (j, room) in d.rooms.iter().enumerate() {
+        if !room.outdoor || room.building == "outside" || crate::interior::open_station(d, j) {
+            continue;
+        }
+        let (base, turn) = (center(room), facing(d, j));
+        let (w, l) = (room.width as f32, room.depth as f32);
+        let h = crate::interior::wall_height(d, j);
+        let inward = Vec3::new(-base_sign(w), 0., -base_sign(l));
+        for (sx, sz) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
+            let post = Vec3::new(sx * (w / 2. - 0.5), h, sz * (l / 2. - 0.5));
+            commands.spawn((
+                Glow::PublicEntry(None),
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(lamp.clone()),
+                Transform::from_translation(base + turn * (post + Vec3::Y * 0.13))
+                    .with_rotation(turn)
+                    .with_scale(Vec3::new(0.5, 0.26, 0.5)),
+                Visibility::Hidden,
+                NotShadowCaster,
+            ));
+            let lean = Vec3::new(-sx * inward.x.abs(), 0., -sz * inward.z.abs());
+            let intensity = 2_000_000. * (h / 3.5).powi(2);
+            commands.spawn((
+                Glow::PublicEntry(None),
+                FullIntensity(intensity),
+                SpotLight {
+                    color: crate::style::raw(0xffcf8a),
+                    intensity,
+                    range: 22.,
+                    inner_angle: 0.35,
+                    outer_angle: 1.15,
+                    ..default()
+                },
+                Transform::from_translation(base + turn * (post + Vec3::Y * 0.5 + lean * 0.9))
+                    .looking_to(turn * (Vec3::NEG_Y + lean * 0.7), Vec3::Y),
+                Visibility::Hidden,
+            ));
         }
     }
     let Some(shop) = d.rooms.iter().position(|room| room.key == COVERED_SHOP) else {
