@@ -10,6 +10,10 @@
 //! stretches across the hip and shoulder instead of turning as a block, and
 //! a seated or striding leg folds where a leg does. The Icons and the relay
 //! crawler are machines and keep their rigid parts.
+//!
+//! A `whole` design goes further: its body is one seamless skin from collar
+//! to claws in the GLB, and every vertex already knows which of the fifteen
+//! joints it follows (`Frame`). Nothing is cut or weighed here for those.
 pub(crate) mod spine;
 mod paw;
 mod ears;
@@ -154,6 +158,100 @@ pub(crate) fn applies(design: &str) -> bool {
             | "otter"
             | "seal"
     )
+}
+
+/// Designs whose torso, arms and legs are one skin in the GLB, weighed by
+/// `assets/blender-cast.py`. Their arm and leg parts are joints only.
+pub(crate) fn whole(design: &str) -> bool {
+    Paw::applies(design)
+}
+
+/// Every joint a seamless body hangs on and where each rests in the figure's
+/// space: pelvis, chest, head, then thigh, knee, hock and pad of the left
+/// and the right leg, then upper arm and elbow of each arm. The generator's
+/// `Rigging` numbers the joints the same way.
+#[derive(Clone)]
+pub(crate) struct Frame {
+    joints: Vec<Entity>,
+    rest: Vec<Vec3>,
+}
+
+impl Frame {
+    /// Legs and arms are given left (-1) first.
+    pub(crate) fn new(spine: &Rig, legs: [&Rig; 2], arms: [&Rig; 2]) -> Option<Self> {
+        let mut joints = spine.joints.to_vec();
+        let mut rest = vec![Vec3::ZERO, Vec3::ZERO, spine.mid];
+        for leg in legs {
+            let paw = leg.paw?;
+            let [_, heel, pad] = Paw::joints(leg.length);
+            let base = leg.root - Vec3::Y * leg.length;
+            joints.extend([leg.joints[1], leg.joints[2], paw.hock, paw.pad]);
+            rest.extend([leg.upper, leg.mid, base + heel, base + pad]);
+        }
+        for arm in arms {
+            joints.extend([arm.joints[1], arm.joints[2]]);
+            rest.extend([arm.upper, arm.mid]);
+        }
+        Some(Self { joints, rest })
+    }
+
+    pub(crate) fn pending(&self, design: &'static str, mesh: usize, primitive: usize) -> Whole {
+        Whole {
+            key: (design, mesh, primitive),
+            frame: self.clone(),
+        }
+    }
+}
+
+/// A primitive of a seamless body, waiting for its GLB to load.
+#[derive(Component)]
+pub(crate) struct Whole {
+    key: (&'static str, usize, usize),
+    frame: Frame,
+}
+
+/// One of the four numbers a seamless vertex carries in its two UV sets: a
+/// joint's index plus a quarter plus half its share, so rounding in the file
+/// can never tip a whole share into the neighbouring joint.
+pub(crate) fn share(code: f32) -> (u16, f32) {
+    let joint = code.floor();
+    (joint as u16, ((code - joint - 0.25) * 2.).clamp(0., 1.))
+}
+
+/// The loaded body with its shares read out of the UV sets.
+fn seamless(source: &Mesh) -> Option<Mesh> {
+    let pairs = |attribute| match source.attribute(attribute)? {
+        VertexAttributeValues::Float32x2(pairs) => Some(pairs),
+        _ => None,
+    };
+    let (first, second) = (pairs(Mesh::ATTRIBUTE_UV_0)?, pairs(Mesh::ATTRIBUTE_UV_1)?);
+    let (indices, weights): (Vec<_>, Vec<_>) = first
+        .iter()
+        .zip(second)
+        .map(|(a, b)| {
+            let shares = [a[0], a[1], b[0], b[1]].map(share);
+            let total = shares.iter().map(|s| s.1).sum::<f32>().max(1e-6);
+            (shares.map(|s| s.0), shares.map(|s| s.1 / total))
+        })
+        .unzip();
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            source.attribute(Mesh::ATTRIBUTE_POSITION)?.clone(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_NORMAL,
+            source.attribute(Mesh::ATTRIBUTE_NORMAL)?.clone(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_INDEX,
+            VertexAttributeValues::Uint16x4(indices),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights);
+    if let Some(order) = source.indices() {
+        mesh.insert_indices(order.clone());
+    }
+    Some(mesh)
 }
 
 #[derive(Resource, Default)]
@@ -302,8 +400,51 @@ pub(crate) fn bind(
     mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut skins: ResMut<Skins>,
     pending: Query<(Entity, &Pending, &Mesh3d)>,
+    seamless_bodies: Query<(Entity, &Whole, &Mesh3d)>,
     spines: Query<&spine::Spine>,
 ) {
+    for (entity, wait, mesh) in &seamless_bodies {
+        let built = match skins.meshes.get(&wait.key) {
+            Some(built) => built.clone(),
+            None => {
+                let Some(source) = meshes.get(&mesh.0) else {
+                    continue;
+                };
+                let skin = seamless(source);
+                let bounds = skin.as_ref().and_then(bevy::camera::primitives::MeshAabb::compute_aabb);
+                let (Some(skin), Some(mut bounds)) = (skin, bounds) else {
+                    commands.entity(entity).remove::<Whole>();
+                    continue;
+                };
+                // Room for a stride, a kick or a raised arm.
+                bounds.half_extents += bevy::math::Vec3A::splat(0.6);
+                let built = (meshes.add(skin), bounds);
+                skins.meshes.insert(wait.key, built.clone());
+                built
+            }
+        };
+        let inverse = skins
+            .binds
+            .entry((wait.key.0, wait.key.1))
+            .or_insert_with(|| {
+                binds.add(SkinnedMeshInverseBindposes::from(
+                    wait.frame.rest.iter().map(|at| Mat4::from_translation(-*at)).collect::<Vec<_>>(),
+                ))
+            })
+            .clone();
+        commands
+            .entity(entity)
+            .insert((
+                Mesh3d(built.0),
+                built.1,
+                NoAutoAabb,
+                SkinnedMesh {
+                    inverse_bindposes: inverse,
+                    joints: wait.frame.joints.clone(),
+                },
+            ))
+            .remove::<Whole>();
+    }
     for (entity, wait, mesh) in &pending {
         let rig = &wait.rig;
         // Only the head mesh needs the two extra joints.
@@ -466,6 +607,44 @@ pub(crate) fn bend(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seamless_body_carries_whole_shares_of_known_joints() {
+        for design in crate::cast::DESIGNS.iter().filter(|d| whole(d.key)) {
+            assert!(applies(design.key) && Paw::applies(design.key));
+            let glb = gltf::Gltf::open(format!("assets/{}", crate::cast::path(design.key))).unwrap();
+            let body = design.parts.iter().find(|p| p.role == crate::cast::Role::Body).unwrap();
+            let model = glb.meshes().nth(body.mesh).unwrap();
+            assert_eq!(model.primitives().count(), body.paint.len());
+            let mut used = [false; 15];
+            for primitive in model.primitives() {
+                let reader = primitive.reader(|_| glb.blob.as_deref());
+                let first: Vec<_> = reader.read_tex_coords(0).unwrap().into_f32().collect();
+                let second: Vec<_> = reader.read_tex_coords(1).unwrap().into_f32().collect();
+                assert_eq!(first.len(), reader.read_positions().unwrap().count());
+                for (a, b) in first.iter().zip(&second) {
+                    let shares = [a[0], a[1], b[0], b[1]].map(share);
+                    let total: f32 = shares.iter().map(|s| s.1).sum();
+                    assert!((total - 1.).abs() < 1e-3, "{} {total}", design.key);
+                    for (joint, share) in shares {
+                        assert!(joint < 15);
+                        used[joint as usize] |= share > 0.5;
+                    }
+                }
+            }
+            // Every joint leads some part of the body.
+            assert_eq!(used, [true; 15], "{}", design.key);
+            // The limbs are joints only.
+            for part in design.parts {
+                if matches!(part.role, crate::cast::Role::Arm(_) | crate::cast::Role::Leg(_)) {
+                    assert!(part.paint.is_empty());
+                }
+            }
+        }
+        assert_eq!(share(3.25), (3, 0.));
+        assert_eq!(share(3.75), (3, 1.));
+        assert_eq!(share(14.5), (14, 0.5));
+    }
 
     #[test]
     fn each_point_of_a_limb_is_shared_out_whole() {
