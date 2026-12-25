@@ -315,6 +315,30 @@ pub(crate) fn trim(key: &str, id: usize, coat: u32, cloth: u32) -> Option<(u32, 
     Some((modelled, pick(colours, id, 0x7a1e, &[coat, cloth])))
 }
 
+// Alternate torsos in Blender object-name order (including the "-body" suffix).
+const DECK_FILE: &str = "deck-coats";
+const DECK_FITS: [&str; 12] = [
+    "fox-b", "fox", "human-b", "human", "human-c", "human-d",
+    "lynx-b", "lynx", "lynx-c", "wolf-b", "wolf", "wolf-c",
+];
+const DECK_PAINT: &[Paint] = &[
+    Paint::Hex(0xd99a41),
+    Paint::Hex(0xeee0bd),
+    Paint::Slot(Slot::Body),
+    Paint::Slot(Slot::Cloth),
+    Paint::Slot(Slot::Coat),
+];
+
+fn deck_fit(key: &str, id: usize) -> Option<usize> {
+    // A personal choice independent of the family's inherited build.
+    let mixed = (id as u64 ^ 0xdee1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    if mixed >> 62 == 0 {
+        DECK_FITS.iter().position(|&fit| fit == key)
+    } else {
+        None
+    }
+}
+
 const LIMB_HIP: f32 = 0.7;
 const LIMB_REACH: f32 = 0.35;
 
@@ -334,12 +358,12 @@ pub(crate) fn spawn(
 ) -> (Entity, Entity, Option<Entity>, Entity) {
     let mut right_arm = Entity::PLACEHOLDER;
     let mut left_arm = None;
-    let file = path(design.key);
     let brow = match eyes::brow_tint(design.key) {
         Some(tint) => mat(tint),
         None if is_human(design.key) => dress.pale.clone(),
         None => dress.ink.clone(),
     };
+    let deck = deck_fit(design.key, id).filter(|_| on_disk(DECK_FILE));
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
         Paint::Slot(Slot::Cloth) => dress.cloth.clone(),
@@ -359,24 +383,29 @@ pub(crate) fn spawn(
     }
     let mut chest = Entity::PLACEHOLDER;
     let flex = tail::flexible(design.key);
-    let pieces: Vec<(&Piece, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>)> = design
+    let pieces: Vec<_> = design
         .parts
         .iter()
         .filter(|piece| !flex || piece.role != Role::Tail)
         .map(|piece| {
-            let prims = piece
-                .paint
+            // Use the source file and mesh together for the skin cache as well.
+            let (source, mesh, paints) = match (piece.role, deck) {
+                (Role::Body, Some(fit)) => (DECK_FILE, fit, DECK_PAINT),
+                _ => (design.key, piece.mesh, piece.paint),
+            };
+            let file = path(source);
+            let prims: Vec<(Handle<Mesh>, Handle<StandardMaterial>)> = paints
                 .iter()
                 .enumerate()
                 .map(|(primitive, p)| {
                     let label = GltfAssetLabel::Primitive {
-                        mesh: piece.mesh,
+                        mesh,
                         primitive,
                     };
                     (server.load(label.from_asset(file.clone())), paint(p))
                 })
                 .collect();
-            (piece, prims)
+            (piece, source, mesh, prims)
         })
         .collect();
     let root = commands
@@ -398,7 +427,7 @@ pub(crate) fn spawn(
             let skinned = skin::applies(design.key);
             let spine = skinned.then(|| skin::spine::spawn(c, design));
             chest = spine.map_or(figure, |rig| rig.joints[1]);
-            for (piece, prims) in &pieces {
+            for (piece, source, index, prims) in &pieces {
                 let pivot = Vec3::from_array(piece.pivot);
                 let meshes =
                     |parent: &mut ChildSpawnerCommands, at: Vec3, rig: Option<skin::Rig>| {
@@ -412,7 +441,7 @@ pub(crate) fn spawn(
                                 entity.insert(net_stitch::RigidMesh(id));
                             }
                             if let Some(rig) = rig {
-                                entity.insert(rig.pending(design.key, piece.mesh, primitive));
+                                entity.insert(rig.pending(source, *index, primitive));
                             }
                             if piece.role == Role::Head
                                 && skinned
@@ -563,6 +592,31 @@ pub(crate) fn spawn(
 #[cfg(test)]
 mod dress_tests {
     use super::*;
+
+    #[test]
+    fn deck_coats_match_the_spine_rigs_and_paint_order() {
+        let glb = gltf::binary::Glb::from_slice(include_bytes!(
+            "../assets/models/tango/cast/deck-coats.glb"
+        )).unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&glb.json).unwrap();
+        let meshes = doc["meshes"].as_array().unwrap();
+        assert_eq!(meshes.len(), DECK_FITS.len());
+        for (key, mesh) in DECK_FITS.iter().zip(meshes) {
+            assert!(skin::applies(key));
+            assert_eq!(mesh["name"], format!("{key}-body"));
+            let prims = mesh["primitives"].as_array().unwrap();
+            assert_eq!(prims.len(), DECK_PAINT.len());
+            for (prim, paint) in prims.iter().zip(DECK_PAINT) {
+                let i = prim["material"].as_u64().unwrap() as usize;
+                let name = doc["materials"][i]["name"].as_str().unwrap();
+                let expected = match paint {
+                    Paint::Hex(c) => format!("hex:{c:06x}"),
+                    Paint::Slot(slot) => format!("slot:{slot:?}").to_lowercase(),
+                };
+                assert_eq!(name.split('.').next().unwrap(), expected);
+            }
+        }
+    }
 
     #[test]
     fn every_garment_is_painted_on_its_design_and_not_on_the_face() {
