@@ -16,7 +16,7 @@ pub(crate) struct Paw {
 
 impl Paw {
     pub(super) fn applies(key: &str) -> bool {
-        matches!(key, "wolf" | "wolf-b" | "wolf-c" | "fox" | "fox-b" | "lynx" | "lynx-b" | "lynx-c")
+        matches!(key, "wolf" | "wolf-b" | "wolf-c" | "fox" | "fox-b" | "fox-c" | "lynx" | "lynx-b" | "lynx-c")
     }
 
     /// Distance forward of the original straight leg. Keep the toe box

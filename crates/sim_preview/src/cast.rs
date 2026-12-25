@@ -89,6 +89,7 @@ impl Design {
             "human-d" => -0.131,
             "wolf" => -0.116,
             "fox" => -0.145,
+            "fox-c" => -0.163,
             "lynx" => -0.161,
             "wolf-b" => -0.153,
             "lynx-c" => -0.169,
@@ -139,7 +140,7 @@ pub(crate) fn design_for(
         (None, FigureKind::Human) => ["human", "human-b", "human-c", "human-d"][line % 4],
         // Several characters share a kind: which one runs in the family.
         (None, FigureKind::Wolf) => ["wolf", "wolf-b", "wolf-c"][line % 3],
-        (None, FigureKind::Fox) => ["fox", "fox-b"][line % 2],
+        (None, FigureKind::Fox) => ["fox", "fox-c", "fox-b"][line % 3],
         (None, FigureKind::Lynx) => ["lynx", "lynx-b", "lynx-c"][line % 3],
         (None, FigureKind::Otter) => "otter",
         (None, FigureKind::Seal) => "seal",
@@ -170,6 +171,7 @@ pub(crate) fn fur(key: &str, line: usize) -> Option<(u32, u32)> {
         "wolf-b" => (&[0x9a6b42, 0x7a5236, 0xb58a5c], 0xe8d5b0),
         "wolf-c" => (&[0x3a3c42, 0x4a4340], 0xb9bcc0),
         "fox-b" => (&[0x4a4648, 0x5d5148], 0xd8d4cc),
+        "fox-c" => (&[0xb1bac7, 0x939eaf, 0xbfb4ab], 0xfff6e6),
         "lynx-b" => (&[0x2e2d33, 0x6b6f76, 0xc98a4b], 0xe9e4da),
         "lynx-c" => (&[0xd8c7a8, 0xb9a48a, 0x9a9590], 0xf5eee0),
         _ => return None,
@@ -278,7 +280,7 @@ fn garment(key: &str) -> Option<(u32, &'static [u32])> {
         "lynx" => (0x4a4038, VESTS),
         "lynx-c" => (0x6a4a3a, VESTS),
         "human" => (0x3a3d45, VESTS),
-        "wolf-b" | "human-d" => (0xefe6d2, STRIPES),
+        "wolf-b" | "fox-c" | "human-d" => (0xefe6d2, STRIPES),
         "lynx-b" => (0x2b2e36, STRIPES),
         _ => return None,
     })
@@ -618,6 +620,22 @@ pub(crate) fn spawn(
 #[cfg(test)]
 mod dress_tests {
     use super::*;
+
+    #[test]
+    fn all_three_fox_builds_appear_on_the_island() {
+        let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let data = &sim.state().data;
+        let mut builds = std::collections::BTreeSet::new();
+        for person in &data.people {
+            let kind = crate::figure::resident_kind(data, person);
+            if kind == FigureKind::Fox {
+                let (design, _) = design_for(person, kind).unwrap();
+                assert!(skin::applies(design.key) && tail::flexible(design.key));
+                builds.insert(design.key);
+            }
+        }
+        assert_eq!(builds, ["fox", "fox-b", "fox-c"].into());
+    }
 
     #[test]
     fn deck_coats_match_the_spine_rigs_and_paint_order() {

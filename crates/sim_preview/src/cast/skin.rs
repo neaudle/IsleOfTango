@@ -147,6 +147,7 @@ pub(crate) fn applies(design: &str) -> bool {
             | "wolf-c"
             | "fox"
             | "fox-b"
+            | "fox-c"
             | "lynx"
             | "lynx-b"
             | "lynx-c"

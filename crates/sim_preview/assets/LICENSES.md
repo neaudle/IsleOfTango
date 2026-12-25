@@ -95,6 +95,6 @@ project's original armatures and Walk, Turn and Sit animations from
 
 The human residents (`models/tango/cast/human.glb`, `human-b`, `human-c`,
 `human-d`) and the wolf, fox and lynx residents (`models/tango/cast/wolf.glb`, `fox.glb`,
-`lynx.glb` and their variants `wolf-b`, `wolf-c`, `fox-b`, `lynx-b`,
+`lynx.glb` and their variants `wolf-b`, `wolf-c`, `fox-b`, `fox-c`, `lynx-b`,
 `lynx-c`) are original project geometry generated from primitives by
 `assets/blender-cast.py`; no third-party mesh or texture is used.

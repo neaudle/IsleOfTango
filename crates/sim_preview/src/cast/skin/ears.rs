@@ -18,7 +18,7 @@ pub(super) fn ears(key: &str) -> Option<Ears> {
         "wolf" => 0.19,
         "fox-b" => 0.185,
         "lynx-b" => 0.195,
-        "lynx-c" => 0.21,
+        "lynx-c" | "fox-c" => 0.21,
         "fox" | "wolf-c" | "lynx" => 0.2,
         _ => return None,
     };
@@ -172,7 +172,7 @@ mod tests {
                 assert_eq!(weight(Vec3::new(root.x, 0.4, 0.17), pair).1, 0.);
             }
         }
-        assert_eq!(count, 7);
+        assert_eq!(count, 8);
 
     }
 

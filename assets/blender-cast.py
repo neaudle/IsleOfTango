@@ -240,8 +240,9 @@ def figure(key, d):
                               (tip, (0.05, 0.1 * ew, 0.085 * ew))))
             continue
         lumps.append(hull(base, (tip, 0.03)))
-        inner = hull((at(s * 0.57, 0.68, -0.02), (0.23 * r * ew, 0.16 * r, 0.1 * r)),
-                     (at(s * (0.56 + lean * 0.93), 0.7 + ear * 0.86, -0.13), 0.012))
+        lining = d.get("lining", 0.0)
+        inner = hull((at(s * 0.57, 0.68, -0.02 + lining), (0.23 * r * ew, 0.16 * r, 0.1 * r)),
+                     (at(s * (0.56 + lean * 0.93), 0.7 + ear * 0.86, -0.13 + lining), 0.012))
         head.put(inner, "hex:%06x" % d["ear_in"])
         if d.get("ear_tuft"):
             head.put(hull((tip, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
@@ -288,9 +289,12 @@ def figure(key, d):
         w, h = d.get("eye", 0.34) * r, d.get("eye", 0.34) * r * 1.1
         head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
         look = Vector((-s * 0.012, 0, -0.006)) * k
+        # Separate the coloured lenses from the whites on large eyes.
+        inset = d.get("lens", 0.0)
+        look += n * inset
         head.put(shell(e + look, n, (w * 0.7, 0.036 * k, h * 0.74)), "hex:%06x" % d["iris"])
-        head.put(shell(e + look, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
-        head.put(shell(e + look + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
+        head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
+        head.put(shell(e + look + n * inset * 0.7 + Vector((s * 0.014, 0, 0.022)) * k, n, (w * 0.17, 0.045 * k, w * 0.17)), "hex:fff7e4")
         lid = d.get("lid", 0.45)
         head.put(shell(e, n, (w * 1.1, 0.05 * k, h * 1.1), cut=lid), fur)
         head.put(shell(e, n, (w * 1.14, 0.048 * k, h * 1.12), cut=lid - 0.045), "slot:ink")
@@ -592,6 +596,18 @@ DESIGNS = {
         scarf=0xe6dcc6, scarf_end=0.42, brow=(-0.12, 0.0), brow_tint="hex:1d1a1d",
         tints=dict(TINTS, body=0x4a4648, pale=0xd8d4cc, coat=0x2f6f8f),
     ),
+    # Winter fox: a stocky sailor with windblown silver hair and a high brush.
+    "fox-c": dict(
+        hip=0.72, hip_x=0.122, thigh=0.125, shoulder=1.17, shoulder_x=0.235, neck=1.305, skull=0.21, arm=0.555,
+        muzzle=0.55, muzzle_w=1.09, ear=1.12, ear_w=1.28, lining=0.087, ear_lean=0.68, ruff=1.08, ear_in=0x785356, iris=0x30877c,
+        hair=0x727d91, lid=0.42, eye=0.355, bulk=1.18, foot=1.07, eye_y=0.07, eye_x=0.47, lens=0.011,
+        locks=[(-0.44, -0.71, 0.32, 0.84), (-0.32, 0.24, 0.28, 1.02), (0.02, 0.63, 0.42, 0.96),
+               (0.38, 0.87, 0.58, 0.66)],
+        mane=[(0.96, -0.63, -0.53), (0.62, -1.14, -0.76)],
+        tail=([0.34, -0.14], [0.98, 0.08], [0.82, 0.72]), tail_r=(0.077, 0.19, 0.32), tail_tip=0.42,
+        bands=(0xefe6d2, 2), brow=(0.03, 0.0), brow_tint="hex:394154",
+        tints=dict(TINTS, body=0xb1bac7, pale=0xfff6e6, coat=0x285674),
+    ),
     # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.
     "lynx-b": dict(
         hip=0.74, hip_x=0.095, thigh=0.1, shoulder=1.14, shoulder_x=0.18, neck=1.25, skull=0.195, arm=0.52,
@@ -861,7 +877,7 @@ def export_cap():
 if __name__ == "__main__":
     import sys
     if "--deck-coats" in sys.argv:
-        export_coats(DESIGNS)
+        export_coats([key for key in DESIGNS if key != "fox-c"])
     elif "--watch-cap" in sys.argv:
         export_cap()
     else:
