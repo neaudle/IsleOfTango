@@ -58,14 +58,17 @@ impl Room {
     }
 
     /// The name as it reads in a sentence: "the Cafe", "the Co-op shop",
-    /// but a home ("West 2") or a proper name ("Tern Lane") as it stands.
+    /// "the Lantern Beer Hall", but a home ("West 2") or a proper name
+    /// ("Tern Lane") as it stands.
     pub fn spoken(&self) -> String {
         let name = self.name.as_str();
         if let Some(rest) = name.strip_prefix("The ") {
             return format!("the {rest}");
         }
         let last = name.rsplit(' ').next().unwrap_or(name);
-        let common = !name.contains(' ') || last.starts_with(|c: char| c.is_lowercase());
+        let common = !name.contains(' ')
+            || last.starts_with(|c: char| c.is_lowercase())
+            || matches!(last, "Hall" | "Hut" | "Counter");
         if self.private || !self.beds.is_empty() || !common {
             name.to_string()
         } else {
@@ -87,6 +90,18 @@ mod spoken_tests {
         };
         assert_eq!(said("Cafe").as_deref(), Some("the Cafe"));
         assert_eq!(said("Co-op shop").as_deref(), Some("the Co-op shop"));
+        for (name, spoken) in [
+            ("Lantern Beer Hall", "the Lantern Beer Hall"),
+            ("Kittiwake Weather Hut", "the Kittiwake Weather Hut"),
+            ("Tern Lane", "Tern Lane"),
+            ("The rise", "the rise"),
+        ] {
+            for r in sim.s.data.rooms.iter().filter(|r| r.name == name) {
+                if !r.private && r.beds.is_empty() {
+                    assert_eq!(r.spoken(), spoken);
+                }
+            }
+        }
         for r in &sim.s.data.rooms {
             if r.private || !r.beds.is_empty() {
                 assert_eq!(r.spoken(), r.name);
