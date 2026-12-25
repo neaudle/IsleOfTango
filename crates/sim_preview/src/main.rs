@@ -1856,10 +1856,19 @@ fn animate(
             0.
         } else if stitching {
             interior::FLOOR
-        } else if ferry || cast_machine || dragon.is_some() {
+        } else if ferry || cast_machine {
             0.
+        } else if dragon.is_some() {
+            // The rig's soles are at zero. Inside, the room origin is
+            // below the boards, including for the authored sitting clip.
+            let room = &d.rooms[a.room];
+            if room.outdoor || room.building == "outside" {
+                0.
+            } else {
+                interior::FLOOR
+            }
         } else {
-            0.19
+            interior::FLOOR
         } + h;
         if let Some(settle) = settle.filter(|_| !relay && !dragon_seat) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
