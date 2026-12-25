@@ -383,6 +383,7 @@ impl Sim {
             });
         }
         self.s.rover_meal = None;
+        self.rover_good_turn();
         self.s.rover_word = RoverWord {
             serial,
             who: to,

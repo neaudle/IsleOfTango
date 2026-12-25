@@ -9,6 +9,9 @@ impl Rover {
         let stop = f.salt_stops[self.stop];
         let dropped = self.spill.is_some();
         let plating = !dropped && self.plating(feed);
+        if let Some(text) = self.knock_instruction(feed) {
+            return text;
+        }
         if plating {
             if self.lift.is_some() {
                 return if f.rover_meal.is_some() { "Offering the plate…" } else { "Lifting the plate…" }.into();

@@ -53,6 +53,15 @@ impl Sim {
         }) {
             return Err("invalid rover meal history".into());
         }
+        let people = s.data.people.len();
+        if s.rover_knocks.iter().any(|k| k.who >= people || k.last > s.clock.now)
+            || s.rover_bell.is_some_and(|b| b.by >= people || b.deliveries > s.rover_deliveries)
+            || s.rover_dents > crate::BENT
+            || s.rover_bench.is_some_and(|b| b.by.is_some_and(|who| who >= people))
+            || s.rover_grounded.is_some_and(|g| g.by >= people)
+        {
+            return Err("invalid rover knock history".into());
+        }
         RoadRide::validate(&s.road_rides, &s.data, &agents)?;
         crate::walk::RoadPatch::validate(&s.data, &agents)?;
         s.field_games.validate(&s.data, &agents, s.clock.now)?;

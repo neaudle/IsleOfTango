@@ -14,18 +14,19 @@ The North Star defines the destination. [Current playtest feedback (private; aut
 
 [Creative, visual, character and world references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star. They are not another source of direction, and private reference material must remain private.
 
-These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play.
+These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play. Draw on the latest relevant research wherever it can meaningfully improve Tango.
 
 ## A world worth watching
 
 - **Endless, meaningful stories.** No two days need feel the same. The island produces funny, tender, surprising, awkward and moving stories from what really happens to its residents. Small events lead to larger ones; people and places remember their histories. Watching should be rewarding even when the player never intervenes.
-- **A living cinema.** Stories feel like short movies, with expressive actors, distinct voices, convincing movement, conversations and meaningful reactions. Humanoids, beastfolk and Icons feel like themselves. A scene's presentation makes the story satisfying to watch rather than leaving its meaning buried in text.
+- **A living cinema.** Stories feel like short movies, with expressive actors, distinct voices, convincing movement, conversations and meaningful reactions. Humanoids, beastfolk and Icons feel like themselves. Characters respond naturally and expressively to physical forces, maintaining balance, bracing, stumbling and recovering rather than relying entirely on canned animations. Acting emerges from the character’s intentions, surroundings and physical interactions rather than being a predetermined performance. A scene's presentation makes the story satisfying to watch rather than leaving its meaning buried in text.
 - **People worth caring about.** Residents have their own personalities, relationships, hopes, needs, pastimes, skills and histories. They have lives independent of the player, make choices, sometimes disagree, and can change one another's lives. Their community feels complicated and genuinely alive.
 
 ## A world worth participating in
 
 - **Optional participation that matters.** At any moment, the machine spirit can go from watching to helping, playing or exploring, and back again. Helping is rewarding because it genuinely makes someone's day better. Residents can refuse or surprise the player. Mistakes have meaningful, recoverable consequences without allowing the player to kill or permanently ruin people's lives.
 - **Engaging things to actually do.** Ordinary work, hobbies, driving, cooking, fishing and other activities are satisfying in their own right, not shallow diversions or abstract buttons. The activities belong to the resident's real life and have consequences that continue after the player leaves.
+- **Meaningful physical simulation.** Physical objects and interactions should obey physics wherever that matters to the experience; abstract simulation is preferable where it has no meaningful effect on play.
 - **Freedom to explore without friction.** Find what is interesting, understand what is happening, move naturally between people, places and stories, and skip the boring parts without missing the good ones. Important information is clear at a glance; deeper details are there when wanted. No clutter, confusing camera movements or compulsory interaction.
 
 ## A world worth returning to

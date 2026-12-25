@@ -651,7 +651,9 @@ impl Follow {
             // A bowl taken for someone and carried over (`carried.rs`).
             ("kitchen", "took a bowl" | "carried a bowl", _) => detail.to_string(),
             // The delivery bot's plate (`hot_plate.rs`), in their own words.
-            ("kitchen", "bot took a bowl" | "bot brought a bowl", _) => detail.to_string(),
+            ("kitchen", "bot took a bowl" | "bot brought a bowl" | "bot spilled a bowl", _) => detail.to_string(),
+            // What they made of being driven into (`bot_knocks.rs`).
+            ("street", _, _) => detail.to_string(),
             // A bowl given up across the table (`last_bowl.rs`).
             ("kitchen", "gave up a bowl" | "offered a bowl" | "split a bowl", _) => detail.to_string(),
             // How a pot came out, and what was said of it (`stove.rs`).
@@ -925,6 +927,7 @@ impl Follow {
             ) => {
                 e.detail.clone()
             }
+            ("street", _, _) => e.detail.clone(),
             (
                 "kitchen",
                 "pot salty" | "pot caught" | "pot fine" | "praised the pot" | "remarked on the pot",

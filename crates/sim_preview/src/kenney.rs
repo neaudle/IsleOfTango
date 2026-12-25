@@ -52,7 +52,7 @@ fn seasonal_flowers(feed: Res<Feed>, mut flowers: Query<&mut Visibility, With<Fl
 }
 
 /// Bushes and rocks on the crowberry heath, stumps, logs and (in summer only)
-/// flowers among the flowering tufts. The island has no trees. `--no-models`
+/// flowers among the flowering tufts. Trees are `woodland.rs`. `--no-models`
 /// skips it.
 fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<Scatter>>) {
     const HEATH: [&str; 9] = [
@@ -78,7 +78,7 @@ fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<S
     let Some(scatter) = scatter else { return };
     if !std::env::args().any(|a| a == "--no-models") {
         for &(p, form, n, size) in &scatter.0 {
-            // Kit units to metres: about a metre each. Form 0 was trees: none.
+            // Kit units to metres: about a metre each. The kit's trees are not used.
             let (set, scale): (&[&str], f32) = match form {
                 0 => continue,
                 1 => (&HEATH, 5.0),

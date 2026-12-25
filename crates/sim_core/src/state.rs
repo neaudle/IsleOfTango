@@ -1305,6 +1305,20 @@ pub struct State {
     pub rover_meals: Vec<crate::MealFavor>,
     #[serde(skip)]
     pub rover_word: crate::RoverWord,
+    /// Who the bot has driven into lately (`bot_knocks.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rover_knocks: Vec<crate::Knock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rover_bell: Option<crate::Bell>,
+    #[serde(default)]
+    pub rover_dents: u8,
+    /// How many times the depot has patched the bot up.
+    #[serde(default)]
+    pub rover_mends: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rover_bench: Option<crate::Bench>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rover_grounded: Option<crate::Grounded>,
     /// When each batch of perishable food in a home larder came in, keyed by
     /// larder container (`freshness.rs`). The counts stay in
     /// `container_inventory`; older saves start every batch fresh.
