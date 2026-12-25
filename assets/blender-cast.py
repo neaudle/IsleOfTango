@@ -198,7 +198,7 @@ class Piece:
         return ob
 
 
-def cat_ear(head, at, side, height, width, lean, lining):
+def cupped_ear(head, at, side, height, width, lean, lining):
     # Round the corners of a triangular ear. Trace from the back over
     # the rolled rim and down into the bowl, keeping the lining attached.
     bm = bmesh.new()
@@ -256,6 +256,13 @@ def figure(key, d):
         for s in (-1, 1):
             lumps.append(hull((at(s * 0.95, -0.12, -0.02), (0.14 * r, 0.24 * r, 0.17 * r))))
     feline = key.startswith("lynx")
+    canine = key.startswith("wolf")
+    if canine:
+        # Bridge, rounded whisker pads and a shorter, recessed lower jaw.
+        lumps[1] = hull((at(0, -0.29, 0.63), (0.49 * r * mw, 0.44 * r, 0.42 * r)),
+                        (at(0, -0.31, 0.65 + mz), (0.29 * r * mw, 0.24 * r, 0.23 * r)))
+        lumps.append(hull((at(0, -0.52, 0.45), (0.54 * r * mw, 0.36 * r, 0.45 * r)),
+                          (at(0, -0.53, 0.55 + mz), (0.25 * r * mw, 0.16 * r, 0.24 * r))))
     ruff = d.get("ruff", 1.0)
     flaps = []
     for s in () if human else (-1, 1):
@@ -265,6 +272,13 @@ def figure(key, d):
             if ruff < 1:
                 tips = ((1.58, -0.33, 0.08), (1.39, -0.63, 0.20))
             lumps.append(hull((at(s * 0.70, -0.27, 0.17), (0.39 * r, 0.48 * r, 0.46 * r))))
+        if canine:
+            lumps.append(hull((at(s * 0.62, -0.33, 0.12), (0.40 * r, 0.46 * r, 0.49 * r))))
+            tips = ((1.29, -0.17, -0.18), (1.4, -0.54, -0.22), (1.17, -0.95, 0.06))
+            if "ear_tip" in d:
+                tips = ()
+            elif key == "wolf-c":
+                tips = ((1.18, -0.40, -0.26), (1.07, -1.11, -0.10), (0.86, -1.20, 0.31))
         for tx, ty, tz in tips:
             lumps.append(hull((at(s * 0.72, -0.38, 0.2), 0.3 * r),
                               (at(s * (0.72 + (tx - 0.72) * ruff), ty, tz), 0.02)))
@@ -274,12 +288,15 @@ def figure(key, d):
         if "ear_tip" in d:
             # A lop ear: a flap from the crown down beside the cheek.
             tx, ty, tz = d["ear_tip"]
-            tip = at(s * tx, ty, tz)
-            flaps.append(hull(base, (at(s * (tx + 0.56) / 2 * 1.12, (ty + 0.62) / 2 + 0.2, tz), 0.2 * r * ew),
-                              (tip, (0.05, 0.1 * ew, 0.085 * ew))))
+            rings = [(0.74, 0.55, 0, 0.14, 0.16), (0.78, 0.79, 0, 0.19, 0.25),
+                     (0.60, 0.92, 0, 0.23, 0.32), (0.21, 1.03, 0.04, 0.18, 0.36),
+                     (-0.26, 1.11, 0.10, 0.19, 0.43), (ty + 0.12, tx, tz, 0.16, 0.37),
+                     (ty, tx, tz, 0.11, 0.25), (ty - 0.06, tx, tz, 0.04, 0.08)]
+            flaps.append(loft([(c[1] + y * r, s * x * r, c[2] + z * r, w * r, depth * r)
+                               for y, x, z, w, depth in rings]))
             continue
-        if feline:
-            cat_ear(head, at, s, ear, ew, lean, d["ear_in"])
+        if feline or canine:
+            cupped_ear(head, at, s, ear, ew, lean, d["ear_in"])
             # Start the ink brush inside the rounded apex.
             root = at(s * (0.54 + lean * 0.79), 0.56 + ear, -0.18)
             tip = at(s * (0.56 + lean * 0.88), 0.70 + ear, -0.16)
@@ -293,10 +310,18 @@ def figure(key, d):
         if d.get("ear_tuft"):
             head.put(hull((root, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
 
+    def cheek_line(x):
+        # A shallow V under the eyes, climbing onto the cheek ruff.
+        return -0.22 - 0.31 * abs(x) + 0.52 * min(x * x, 1.0)
+
     def face(p):
         if human:
             return None
         x, y, z = (p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r
+        if canine:
+            if y < cheek_line(x) and z > -0.33:
+                return "slot:pale"
+            return None
         if feline and y < -0.41 + 0.38 * abs(x) and z > -0.31:
             return "slot:pale"
         if z > 0.5 and y < -0.3 - 0.1 * abs(x):
@@ -307,7 +332,20 @@ def figure(key, d):
             return "slot:pale"
         return None
 
-    skin = head.put(melt(lumps, 0.011, 1900), fur, face)
+    skin = melt(lumps, 0.011, 2500 if canine else 1900)
+    if canine:
+        # Cut a clean colour boundary through the decimated triangles.
+        # Flatten the curved seam for the plane cut, then restore it.
+        bm = bmesh.new()
+        bm.from_mesh(skin)
+        for v in bm.verts:
+            v.co.z -= r * cheek_line(v.co.x / r)
+        bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                               plane_co=(0, 0, c[1]), plane_no=(0, 0, 1), dist=0.0001)
+        for v in bm.verts:
+            v.co.z += r * cheek_line(v.co.x / r)
+        skin = finish(bm)
+    head.put(skin, fur, face)
     tree = BVHTree.FromPolygons([v.co for v in skin.vertices], [tuple(q.vertices) for q in skin.polygons])
 
     def onface(x, y, out=0.0):
@@ -324,6 +362,9 @@ def figure(key, d):
         line = [onface(grin * t, -0.645 + smile * t * t, 0.003) for t in (-1, -0.55, 0, 0.55, 1)]
         for (a, b), (ra, rb) in zip(zip(line, line[1:]), ((0.004, 0.0065), (0.0065, 0.0075), (0.0075, 0.0065), (0.0065, 0.004))):
             head.put(hull((a, ra, 1), (b, rb, 1)), "hex:%06x" % d.get("lips", 0x7a3f3a))
+    elif canine:
+        head.put(hull((at(0, -0.18, 0.84 + mz), (0.19 * r * mw, 0.10 * r, 0.13 * r)),
+                      (at(0, -0.29, 0.88 + mz), (0.08 * r, 0.055 * r, 0.08 * r))), "slot:ink")
     else:
         head.put(hull((at(0, -0.26, 0.86 + mz), (0.085 * r * 1.7, 0.07 * r * 1.5, 0.06 * r * 1.6))), "slot:ink")
     # Eyes lie on the skull, turned with its surface, under a heavy lid.
@@ -338,7 +379,7 @@ def figure(key, d):
         head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
         look = Vector((-s * 0.012, 0, -0.006)) * k
         # Separate the coloured lenses from the whites on large eyes.
-        inset = d.get("lens", 0.010 if feline else 0.0)
+        inset = d.get("lens", 0.010 if feline or canine else 0.0)
         look += n * inset
         head.put(shell(e + look, n, (w * 0.7, 0.036 * k, h * 0.74)), "hex:%06x" % d["iris"])
         head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
@@ -353,7 +394,7 @@ def figure(key, d):
             # A brow: (tilt, lift) in eye heights; a positive tilt lifts the inner end.
             tilt, lift = d.get("brow", (0.0, 0.0))
             up, out = (1.36, 0.0) if human else (1.02, 0.046)
-            if feline:
+            if feline or canine:
                 out = 0.028
             ends = [to_fig(e + n * out + ux * (s * w * x) + uz * h * (up + lift + y))
                     for x, y in ((-0.8, tilt), (0.1, 0.07), (1.0 if human else 0.78, -tilt - 0.1))]
@@ -586,8 +627,8 @@ DESIGNS = {
     # A tall, lean canine: long snout, high ears, hair over one eye.
     "wolf": dict(
         hip=0.95, hip_x=0.1, thigh=0.108, shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
-        muzzle=1.0, ear=1.45, ear_lean=0.2, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
-        locks=[(-0.5, -1.0, -0.3, 0.8), (-0.15, -0.62, -0.12, 1.04), (0.3, 0.1, 0.38, 1.02), (0.6, 0.9, 0.3, 0.8)],
+        muzzle=0.80, ear=1.18, ear_w=1.32, ear_lean=0.46, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
+        locks=[(-0.5, -1.0, -0.3, 0.8), (0.18, -0.78, -0.31, 1.16), (0.3, 0.1, 0.38, 1.02), (0.6, 0.9, 0.3, 0.8)],
         mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
         tail=([0.32, -0.05], [0.43, -0.86], [1.02, -0.68]), tail_r=(0.085, 0.19, 0.25),
         scarf=0xb0453a, scarf_end=0.36, brow=(0.1, 0.0), brow_tint="hex:8f989d",
@@ -616,9 +657,9 @@ DESIGNS = {
     # A stocky hound: lop ears, a broad blunt snout, heavy brow, short sleeves.
     "wolf-b": dict(
         hip=0.82, hip_x=0.12, thigh=0.125, shoulder=1.3, shoulder_x=0.245, neck=1.42, skull=0.2, arm=0.56,
-        muzzle=0.7, muzzle_w=1.3, ear=0.0, ear_w=1.15, ear_tip=(1.08, -0.5, 0.12), ruff=0.45, ear_in=0x5a3d2b,
+        muzzle=0.48, muzzle_w=1.28, ear=0.0, ear_tip=(1.16, -1.06, 0.16), ear_in=0x5a3d2b,
         iris=0x8a5a26, hair=0x5a3d2b, lid=0.52, eye=0.33, bulk=1.2, foot=1.1, sleeve=0.3, mop=0.7,
-        locks=[(-0.1, -0.2, 0.5, 0.95), (0.15, 0.25, 0.52, 0.95)],
+        locks=[(-0.28, 0.09, 0.39, 0.97), (0.15, 0.58, 0.47, 0.85)],
         tail=([0.2, 0.05], [0.42, 0.22], [0.5, 0.56]), tail_r=(0.07, 0.075, 0.05), tail_tip=0.16,
         bands=(0xefe6d2, 4), brow=(0.2, 0.04), brow_tint="hex:5a3d2c",
         tints=dict(TINTS, body=0x9a6b42, pale=0xe8d5b0, coat=0xb0453a),
@@ -626,7 +667,7 @@ DESIGNS = {
     # A shaggy dark dog: a thick mane, hair over both eyes, a curled plume, shorts.
     "wolf-c": dict(
         hip=0.88, hip_x=0.108, thigh=0.115, shoulder=1.36, shoulder_x=0.22, neck=1.49, skull=0.2, arm=0.58,
-        muzzle=0.82, muzzle_w=1.05, ear=0.95, ear_w=1.15, ear_lean=0.34, ruff=1.15, ear_in=0x6b5560, iris=0xe0b040,
+        muzzle=0.63, muzzle_w=1.05, ear=0.84, ear_w=1.45, ear_lean=0.73, ruff=1.15, ear_in=0x6b5560, iris=0xe0b040,
         hair=0x2b2e36, lid=0.42, eye=0.34, bulk=1.1, hem=0.47,
         locks=[(-0.55, -0.85, -0.1, 0.9), (-0.25, -0.4, -0.05, 1.03), (0.05, 0.0, 0.0, 1.06), (0.3, 0.42, -0.05, 1.03),
                (0.55, 0.85, -0.1, 0.9)],

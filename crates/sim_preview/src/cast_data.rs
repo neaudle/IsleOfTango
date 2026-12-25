@@ -63,8 +63,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf",
-        triangles: 8172,
-        top: 2.175,
+        triangles: 9240,
+        top: 2.082,
         hand: [0.000, -0.600, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xb0453a), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Pale)] },
@@ -108,7 +108,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-b",
-        triangles: 9126,
+        triangles: 9984,
         top: 1.795,
         hand: [0.000, -0.560, 0.030],
         parts: &[
@@ -123,8 +123,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "wolf-c",
-        triangles: 9200,
-        top: 2.026,
+        triangles: 10180,
+        top: 1.970,
         hand: [0.000, -0.580, 0.030],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0xd9b24a), Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Pale)] },
