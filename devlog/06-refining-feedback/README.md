@@ -28,6 +28,10 @@ We hadn't told it that its art direction process itself was kind of ass.
 
 *The same character assets rendered with matching camera settings, about three and a half hours apart. There were real changes to the models, but the underlying aesthetic was much the same.*
 
+<sub>[nudl]</sub>
+
+When I woke up this morning and looked at the images of all the species, I was genuinely confused about whether I was looking at the exact same images on the top and bottom until I looked very closely.
+
 ![The villagers as they actually appeared in the game](figures/villagers-in-game.png)
 
 <sub>[teko]</sub>
