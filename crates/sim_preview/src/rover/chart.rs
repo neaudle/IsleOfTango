@@ -77,7 +77,7 @@ impl Rover {
         let frame = Rect::from_min_size(card.min, vec2(side, side)).shrink(3.);
         let p = painter.with_clip_rect(frame);
         let stops = &feed.view.salt_stops;
-        let depot = dock(feed, stops[self.stop].depot);
+        let depot = self.depot_pad;
         let goal = self.target(feed);
         let mut lo = self.pos.min(goal);
         let mut hi = self.pos.max(goal);

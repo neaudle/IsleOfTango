@@ -31,6 +31,19 @@ fn dock(feed: &Feed, id: usize) -> Vec3 {
 }
 
 const REACH: f32 = 2.2;
+const BAY_LENGTH: f32 = 1.75;
+
+// Reserve the whole strip from the rear wheels to just beyond the sack.
+fn bay_clearance(bot: Vec3, dir: Vec3, people: &[Vec3]) -> f32 {
+    people
+        .iter()
+        .map(|p| {
+            let delta = *p - bot;
+            let along = delta.dot(dir).clamp(-0.5, BAY_LENGTH + 0.6);
+            (delta - dir * along).length()
+        })
+        .fold(f32::INFINITY, f32::min)
+}
 
 #[derive(Default)]
 pub struct Rover {
@@ -40,6 +53,7 @@ pub struct Rover {
     pub requested_stop: Option<usize>,
     calls: calls::Calls,
     initialized: bool,
+    depot_pad: Vec3,
     pos: Vec3,
     yaw: f32,
     speed: f32,
@@ -83,7 +97,39 @@ impl Rover {
                 .with_y(0.)
                 .normalize_or_zero();
             self.yaw = (-dir.x).atan2(-dir.z);
-            self.pos = ground(feed, depot - dir * 1.4);
+            // Keep the approach pointed down the route. Choose the loading
+            // bay once so a passing crowd can't move the pad during a lift.
+            let people: Vec<_> = feed
+                .data
+                .people
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.is_active())
+                .map(|(i, _)| crate::location(feed, i))
+                .filter(|p| p.distance_squared(depot) < 100.)
+                .collect();
+            let side = dir.cross(Vec3::Y);
+            let mut best = -1.;
+            for offset in (0..=9).flat_map(|i| [i as f32 * 0.5, i as f32 * -0.5]) {
+                let pad = ground(feed, depot + side * offset);
+                let bot = ground(feed, pad - dir * BAY_LENGTH);
+                if !self.clear(bot) || !self.clear(pad) || (bot.y - pad.y).abs() > 0.25 {
+                    continue;
+                }
+                let space = bay_clearance(bot, dir, &people);
+                if space > best {
+                    self.pos = bot;
+                    self.depot_pad = pad;
+                    best = space;
+                }
+                if space >= 1.25 {
+                    break;
+                }
+            }
+            if best < 0. {
+                self.depot_pad = depot;
+                self.pos = ground(feed, depot - dir * 1.4);
+            }
             self.initialized = true;
         }
         if let Some(index) = self.requested_stop.take() {
@@ -98,14 +144,11 @@ impl Rover {
             return bag;
         }
         let s = feed.view.salt_stops[self.stop];
-        dock(
-            feed,
-            if feed.view.rover_loaded {
-                s.station
-            } else {
-                s.depot
-            },
-        )
+        if feed.view.rover_loaded {
+            dock(feed, s.station)
+        } else {
+            self.depot_pad
+        }
     }
 
     fn clear(&self, p: Vec3) -> bool {
@@ -908,4 +951,33 @@ fn drive_route(manual: bool) {
     returning.frame(&feed, &ButtonInput::default(), 8.);
     assert!(returning.caption(&feed).is_none());
     assert_eq!(rover.caption(&feed).unwrap().0, who);
+}
+
+#[test]
+#[ignore = "full island"]
+fn depot_sightline() {
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5067);
+    let mut r = Rover::default();
+    r.start(&feed);
+    let camera = r.frame(&feed, &ButtonInput::default(), 0.016);
+    let bag = r.pad_bag(&feed);
+    let eye = camera.translation;
+    let dir = Quat::from_rotation_y(r.yaw) * Vec3::NEG_Z;
+    let people: Vec<_> = feed
+        .data
+        .people
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.is_active())
+        .map(|(i, _)| crate::location(&feed, i))
+        .collect();
+    assert!(bay_clearance(r.pos, dir, &people) >= 1.25);
+    assert!(r.clear(r.pos) && r.clear(r.depot_pad));
+    assert!(r.pos.distance(r.depot_pad) < REACH);
+    let local = camera.rotation.inverse() * (bag - eye);
+    assert!(local.x.abs() < 0.05 && local.y.abs() < -local.z * 0.60);
+    let parked = r.pos;
+    r.start(&feed);
+    assert_eq!(r.pos, parked);
+    assert_eq!(r.pad_bag(&feed), bag);
 }
