@@ -138,9 +138,6 @@ impl Cx<'_> {
     fn p(&self, x: Id) -> &Person {
         &self.sim.s.data.people[x]
     }
-    fn me(&self) -> &str {
-        first(&self.p(self.i).name)
-    }
     fn you(&self) -> &str {
         first(&self.p(self.j).name)
     }
@@ -154,9 +151,14 @@ impl Cx<'_> {
     }
     fn fill(&self, s: &str) -> String {
         let (a, b) = (self.p(self.i), self.p(self.j));
+        // Namesakes can sound like one resident talking to themselves.
+        // Keep the short name for matching memories, but address each
+        // other by full name when both share a given name.
+        let (me, you) = (first(&a.name), first(&b.name));
+        let namesakes = me == you;
         s.replace("{hello}", self.hello())
-            .replace("{me}", self.me())
-            .replace("{you}", self.you())
+            .replace("{me}", if namesakes { &a.name } else { me })
+            .replace("{you}", if namesakes { &b.name } else { you })
             .replace("{task}", &b.task)
             .replace("{mytask}", &a.task)
             .replace("{likes}", &b.likes)
@@ -541,7 +543,7 @@ impl Cx<'_> {
                 },
             ),
             "goal" => (
-                format!("Are you still set on wanting to {}?", lower(&pb.goal)),
+                format!("Do you still want to {}?", lower(&pb.goal)),
                 self.say(
                     13,
                     &[
@@ -820,44 +822,105 @@ self.say(
         (open, reply)
     }
 
+    /// Keep a question and its answer together, including when the listener
+    /// is too shy to take the compliment.
+    fn exchange(&self, salt: u64, pairs: &[(&str, &str)]) -> (String, String) {
+        let (open, reply) = pairs[self.roll(salt, pairs.len())];
+        (self.fill(open), self.fill(reply))
+    }
+
+    // A personal experiment ("try potato bread") isn't a technique to
+    // teach someone else or a regular duty the island depends on.
+    fn routine_task(&self) -> bool {
+        let task = &self.p(self.j).task;
+        !task.is_empty() && !task.starts_with("try ") && !task.starts_with("learn ")
+    }
+
     fn appreciate(&self) -> (String, String) {
         let pb = self.p(self.j);
-        let open = if let Some(deed) = self.old_memory(true) {
-            format!("I haven't forgotten that you {deed}, {}.", self.you())
-        } else if self.t.was[0].owes && self.roll(41, 2) == 0 {
-            self.say(42, &["I still owe you for the other day. I haven't forgotten.", "You got me out of a hole, {you}. I'll make it right."])
+        let quiet = pb.social < 45;
+        if let Some(deed) = self.old_memory(true) {
+            let open = format!("I still remember when you {}.", deed.trim_end_matches('.'));
+            let reply = if self.cool() {
+                "That was a long time ago, {me}."
+            } else if quiet {
+                "You remember that? I didn't think you would."
+            } else {
+                "And I'd do it again, {me}."
+            };
+            return (open, self.fill(reply));
+        }
+        if self.cool() && self.routine_task() && self.roll(44, 4) != 0 {
+            let place = self.sim.s.data.rooms[pb.job].spoken();
+            let open = match self.roll(42, 4) {
+                0 => format!("I hope they know what you're worth at {place}."),
+                1 => format!("What would they do without you at {place}?"),
+                2 => self.fill("I wouldn't know where to start if I had to {task}."),
+                _ => self.fill("I'm glad it's you they trust to {task}, {you}."),
+            };
+            let reply = if self.t.was[1].strain >= 120 {
+                self.say(45, &["Today I'd settle for a chair.", "I could use a day off, {me}."])
+            } else if quiet {
+                self.say(45, &["I'd rather talk about something else.", "It's just a job, {me}.", "Please don't make a fuss."])
+            } else {
+                self.say(45, &["Are you working up to asking me a favor?", "Tell them that, {me}.", "Well, I'm glad somebody thinks so."])
+            };
+            return (open, reply);
+        }
+        let pairs: &[(&str, &str)] = if self.cool() {
+            &[
+                ("I'm glad I caught you, {you}.", "Well, you've got me for a minute."),
+                ("I like talking to you, {you}.", "Even when I'm in a mood like this?"),
+                ("It's good to see you, {you}.", "I wish you'd caught me on a better day."),
+            ]
         } else if self.kin() && self.roll(43, 2) == 0 {
-            self.say(42, &["You keep this house going, {you}. I do notice.", "I don't say it enough. I'm glad you're here."])
-        } else if !pb.task.is_empty() && self.roll(44, 3) > 0 {
-            self.say(
-                42,
+            &[
+                ("I like coming home and hearing your voice, {you}.", "Even when I'm asking whose boots those are?"),
+                ("You keep the place going. I do notice.", "Then you'll know where the broom is, {me}."),
+                ("Sometimes I think how quiet home would be without you.", "I'm taking that as a compliment."),
+            ]
+        } else if self.routine_task() && self.roll(44, 3) > 0 {
+            if self.t.was[1].strain >= 120 {
                 &[
-                    "Nobody else would {task} the way you do.",
-                    "We'd be lost if you didn't {task}, {you}.",
-                    "You make it look easy, and it isn't.",
-                    "I watched you {task} the other day. That's skill, {you}.",
-                    "It can't be easy to {task} day after day. You never grumble.",
-                ],
-            )
+                    ("You make it look easy to {task}.", "Try telling my shoulders that, {me}."),
+                    ("I don't know how you manage to {task}.", "Today? A little at a time."),
+                ]
+            } else if quiet {
+                &[
+                    ("We'd be lost if you didn't {task}, {you}.", "I like doing my bit. That's all."),
+                    ("Nobody else can {task} quite like you.", "You think so? I've been trying."),
+                    ("I'd like to see how you {task} sometime.", "Only if you don't stand over me watching."),
+                ]
+            } else {
+                &[
+                    ("Who taught you to {task} like that?", "Are you after a lesson, {me}?"),
+                    ("We'd be lost if you didn't {task}, {you}.", "Say that a bit louder so everyone can hear."),
+                    ("I wish I could {task} half as well as you.", "Half as well would do. I could have afternoons off."),
+                    ("You make it look easy to {task}.", "Good. That's taken some practice."),
+                ]
+            }
         } else if self.sim.friends(self.i, self.j) {
-            self.say(42, &["I'm glad of you, {you}. That's all.", "You're good company. I wanted to say so."])
+            &[
+                ("You're the one I look for in a crowd, {you}.", "And here I am. You all right, {me}?"),
+                ("I can be quiet with you. I like that.", "We could try it now, if you'd like."),
+                ("Do you know what I like about you? You listen.", "Go on. I'm listening."),
+                ("Seeing you always helps, {you}.", "That goes both ways, {me}."),
+            ]
+        } else if quiet {
+            &[
+                ("I'm glad we got a minute together, {you}.", "Me too. I never know how to start."),
+                ("You're good company, {you}.", "Even when I hardly say a word?"),
+                ("I like the way you listen, {you}.", "I like what you have to say."),
+            ]
         } else {
-            self.say(42, &["You've a good way with people, {you}.", "I meant to say. You did well this week."])
+            &[
+                ("It's easy to talk to you, {you}.", "I've got time for you, {me}."),
+                ("I like running into you, {you}.", "Well, let's keep doing it."),
+                ("You put me in a good mood, {you}.", "And now you've put me in one."),
+                ("You know how to put people at ease.", "You should see how nervous I get, {me}."),
+            ]
         };
-        let reply = if self.cool() {
-            self.say(45, &["Thanks, I suppose.", "If you say so, {me}.", "Kind of you to say."])
-        } else {
-            self.say(
-                45,
-                &[
-                    "That's kind of you, {me}.",
-                    "Oh, stop it.",
-                    "It's nothing. But thank you.",
-                    "You'll make me blush.",
-                ],
-            )
-        };
-        (open, reply)
+        self.exchange(42, pairs)
     }
 
     fn disagree(&self) -> (String, String) {
@@ -1035,78 +1098,151 @@ self.say(
         let Some((helper, recipient, repaying)) = self.t.aid else {
             return self.greet();
         };
-        if self.t.stacking {
-            return (
-                self.say(71, &["Split the rest of those bags with you?", "That's a lot of bags for one. Take an end?"]),
-                self.say(72, &["Gladly. Take the far end.", "I won't say no, {me}."]),
-            );
-        }
         let worn = self.t.was[usize::from(recipient == self.j)].strain;
-        // Ordinary assistance shares the strain. It needn't be a shift at
-        // either person's job, or even something with two ends to lift.
-        let pair = if helper != self.i {
+        let b = self.t.was[1];
+        let quiet = self.p(self.j).social < 45;
+        let friends = self.sim.friends(self.i, self.j);
+        // Sharing the strain takes half an hour. Only a consignment
+        // guarantees there's a physical load for both of them to lift.
+        let pairs: &[(&str, &str)] = if self.t.stacking {
+            &[
+                ("Split the rest of those bags with you?", "Gladly. Take the far end."),
+                ("How many more bags, {you}?", "I stopped counting. Grab an end, will you?"),
+                ("You lift. I'll stack. Deal?", "Deal, {me}. Mind your fingers."),
+            ]
+        } else if helper != self.i {
             if repaying {
-                ("I could use that hand back, {you}. I'm beat.", "You got me out of a hole. Of course I'll help.")
+                &[
+                    ("I could use that hand back, {you}. I'm beat.", "You got me out of a hole. Of course I'll help."),
+                    ("Time to return the favor, {you}?", "Is it my turn already? Come on then."),
+                    ("Can I call in that favor? I'm running on fumes.", "Yes, {me}. Leave the worst of it to me."),
+                ]
             } else if self.cool() {
-                ("I can't finish this alone. Can you spare a minute?", "Half an hour. Then you're on your own.")
-            } else if self.sim.friends(self.i, self.j) {
-                ("How much do you love me, {you}?", "Enough to help. What have you got me into?")
+                &[
+                    ("I can't finish this alone. Can you spare a minute?", "Half an hour. Then you're on your own."),
+                    ("I'm stuck, {you}. I need help.", "All right. Show me where to start."),
+                ]
+            } else if friends {
+                &[
+                    ("How much do you love me, {you}?", "Enough to help. What have you got me into?"),
+                    ("I'm trying to think of a nice way to ask for help.", "That'll do, {me}. I'm in."),
+                    ("I need a friend with a strong back, {you}.", "You'll have to settle for me."),
+                ]
+            } else if worn >= SORE {
+                &[
+                    ("My arms are giving out. Will you help me?", "Of course, {me}. Give yourself a minute."),
+                    ("I hurt all over, {you}. Can you take a turn?", "Yes. Show me what to do."),
+                ]
             } else {
-                [
-                    ("My arms are giving out. Will you help me?", "Of course. Give yourself a minute."),
-                    ("I thought I could do this myself. I was wrong.", "Well, there are two of us now."),
+                &[
+                    ("I thought I could do this myself, {you}. I was wrong.", "Well, there are two of us now."),
                     ("Have you got half an hour, {you}? I'm struggling.", "I'm glad you asked. Where do I start?"),
-                ][self.roll(75, 3)]
+                    ("Could you pitch in, {you}? I'm slowing down.", "All right, {me}. You set the pace."),
+                    ("Is it too late to ask for a hand?", "You're in luck, {me}. I've got half an hour."),
+                ]
             }
         } else if repaying {
+            // Some debts predate play. Don't guess where they began.
             if self.cool() {
-                ("Let me help. Then we're square.", "All right. And that's the end of it.")
+                &[
+                    ("Let me help, {you}. Then we're square.", "All right. And that's the end of it."),
+                    ("I owe you, {you}. Where do I start?", "Here. We can work without talking."),
+                    ("I'd like to get this debt off my back.", "Then give me half an hour, {me}."),
+                ]
             } else if worn >= 120 {
-                ("You took over when I needed it. Let me do the same.", "Thank you. I was running on fumes.")
-            } else {
-                // Some debts predate the start of play. Don't guess where
-                // or how long ago the other person lent a hand.
-                [
-                    ("I owe you a hand, {you}.", "Well, now's a good time to collect."),
+                &[
+                    ("You took over when I needed it, {you}. My turn.", "Thank you. I was running on fumes."),
+                    ("You look about how I felt when you helped me.", "Then you know how glad I am to see you, {me}."),
+                    ("I'm paying you back before you wear yourself out.", "Just in time, {me}."),
+                ]
+            } else if quiet {
+                &[
+                    ("I owe you a hand, {you}.", "I was hoping you'd remember."),
                     ("You got me through it. My turn.", "I won't argue with that, {me}."),
-                    ("Let me pay you back while I've got the chance.", "Only if you stay and talk to me while we work."),
-                    ("You helped me out once. How about I help you?", "I didn't do it to get anything back. But yes, please."),
+                    ("You helped me out once. How about I help you?", "I didn't do it to get anything back. But yes, please, {me}."),
+                ]
+            } else {
+                &[
+                    ("Let me pay you back while I've got the chance, {you}.", "Only if you stay and talk to me while we work."),
                     ("I'm here to settle up, {you}. Put me to work.", "Come on then, let's see what you're worth."),
-                    ("You didn't think I'd let you do this alone after you helped me?", "I was rather hoping you wouldn't."),
-                ][self.roll(74, 6)]
+                    ("You didn't think I'd let you do this alone after you helped me?", "I was rather hoping you wouldn't, {me}."),
+                    ("What would half an hour of my time be worth, {you}?", "Exactly what you owe me. Funny, that."),
+                ]
             }
         } else if self.cool() {
-            [
+            &[
                 ("Can I help, {you}?", "If you like. Just let me show you how first."),
                 ("Need a hand?", "Yes, but spare me the advice, {me}."),
-                ("I can help if you want.", "All right. Let's get it over with."),
-            ][self.roll(74, 3)]
+                ("I can help if you want, {you}.", "All right. Let's get it over with."),
+            ]
         } else if worn >= 120 {
-            [
+            &[
                 ("You look done in, {you}. Let me help.", "Thank you, {me}. I was flagging."),
-                ("Give me the hard part. You've done enough.", "Oh, my shoulders could kiss you."),
-                ("How long were you going to keep that up?", "Until somebody took pity on me. You're it."),
-            ][self.roll(73, 3)]
-        } else if self.t.was[1].owes {
-            ("Want another hand?", "Yes, but at this rate I'll never catch up with you.")
-        } else if self.sim.friends(self.i, self.j) {
-            [
-                ("I can help. I take payment in gossip.", "Deal. You won't believe what I've heard."),
+                ("Give me the hard part, {you}. You've done enough.", "Oh, my shoulders could kiss you."),
+                ("How long were you going to keep that up?", "Until somebody took pity on me. You're it, {me}."),
+            ]
+        } else if b.owes {
+            if let Some(room) = b.favor_room {
+                let place = if room == self.sim.get(self.i).room {
+                    "here".to_owned()
+                } else {
+                    format!("at {}", self.sim.s.data.rooms[room].spoken())
+                };
+                return if quiet {
+                    (self.fill("Can I help again, {you}?"),
+                     format!("Please. I still owe you for helping me {place}."))
+                } else {
+                    (format!("Shall we team up like we did {place}?"),
+                     self.fill("Yes, but let me do the hard part this time, {me}."))
+                };
+            }
+            &[
+                ("Want another hand, {you}?", "Yes, but at this rate I'll never catch up with you."),
+                ("Still room for me, {you}?", "Yes. And I know, I still owe you from last time."),
+                ("Can I help again?", "Are you sure, {me}? I haven't paid you back yet."),
+            ]
+        } else if friends {
+            &[
+                ("I can help. I take payment in gossip.", "Deal, {me}."),
                 ("Move over, {you}. I'm helping.", "I was wondering when you'd turn up."),
-                ("Want a hand or just the company?", "Both, if you're offering."),
-            ][self.roll(73, 3)]
-        } else if self.t.was[1].familiar == 0 && !self.neighbours() {
-            ("I'm {me}. Could you use some help?", "I'm {you}. And yes, please.")
-        } else {
-            [
+                ("Want a hand or just the company?", "Both, if you're offering, {me}."),
+            ]
+        } else if b.familiar == 0 && !self.neighbours() {
+            &[("I'm {me}. Could you use some help?", "I'm {you}. And yes, please.")]
+        } else if b.act == Act::Work && self.routine_task() {
+            &[
+                ("Need a hand, {you}? I've got half an hour.", "Yes, I've still got to {task}. Come here."),
+                ("Can I help, {you}? You'll have to show me how.", "Ever had to {task}? You're about to learn."),
+                ("Is there a bit I can do, {you}?", "Yes. Give me a minute to show you how I {task}."),
+            ]
+        } else if self.kin() {
+            &[
+                ("What needs doing, {you}?", "Pick the bit you like least. I'll do that one."),
+                ("Let's get this done together, {you}.", "All right. No wandering off halfway through."),
+                ("If we split this, we both get a break.", "Sold. You start, {me}."),
+            ]
+        } else if self.outdoor && self.sky().is_some() {
+            &[
+                ("Rather have two of us out in this, {you}?", "Yes. Let's get it done and get inside."),
+                ("Give me a job, {you}. Something to keep me warm.", "Come on then. Keep up with me."),
+            ]
+        } else if quiet {
+            &[
                 ("Could you use a hand, {you}?", "I'd be glad of it, {me}."),
-                ("I've got half an hour. Where do you want me?", "Right here. I'll show you."),
+                ("Mind if I help?", "Mind? I was trying to work up the nerve to ask, {me}."),
+                ("Got a job for me, {you}?", "Yes. Here, it's easier to show you."),
+                ("I'll work alongside you for a bit, if you like.", "I'd like that, {me}."),
+            ]
+        } else {
+            &[
+                ("I've got half an hour. Where do you want me?", "Right here, {me}. I'll show you."),
                 ("How about we split this between us?", "I like your arithmetic, {me}."),
-                ("Mind if I help?", "Mind? I was trying to work up the nerve to ask."),
-                ("Can I do anything to help?", "Yes, come and join me. Thanks."),
-            ][self.roll(73, 5)]
+                ("Can I do anything to help, {you}?", "Yes, come and join me. Thanks."),
+                ("Two of us would be quicker, {you}.", "Depends how much we talk. Let's try it."),
+                ("Which bit do you want me to do, {you}?", "How about we take turns? You go first."),
+            ]
         };
-        (self.fill(pair.0), self.fill(pair.1))
+        self.exchange(73, pairs)
     }
 
     /// Both remember where the roles were reversed. Only expand an ordinary
@@ -1157,7 +1293,28 @@ self.say(
             "appreciate" => self.say(81, &["I wanted to say something, {you}."]),
             "disagree" => self.say(81, &["I've a bone to pick with you, {you}."]),
             "offer help" if self.t.stacking => self.say(81, &["Split those bags with you?"]),
-            "offer help" => self.say(81, &["Want a hand with that, {you}?", "Let me help with that."]),
+            "offer help" if !self.t.cold => {
+                let pairs: &[(&str, &str)] = if self.t.was[0].owes {
+                    &[
+                        ("Can I pay you back now, {you}?", "Save it for when I really need you."),
+                        ("I still owe you a hand. How about now?", "Another day, {me}. I'm nearly done."),
+                    ]
+                } else if b.act == Act::Work && self.routine_task() {
+                    &[
+                        ("Would a second pair of hands help, {you}?", "It's quicker to {task} on my own."),
+                        ("Can I pitch in, {you}?", "I'd have to teach you to {task}. Maybe another day."),
+                    ]
+                } else {
+                    &[
+                        ("Want a hand with that, {you}?", "Thanks, but I'd rather finish it myself."),
+                        ("Let me help with that.", "I can manage, {me}."),
+                        ("Room for two, {you}?", "Barely room for one. Thanks, though."),
+                        ("Can I take a turn, {you}?", "I want to see if I can do it myself."),
+                    ]
+                };
+                return self.exchange(81, pairs);
+            }
+            "offer help" => self.say(81, &["Want a hand with that, {you}?"]),
             "request help" => self.say(81, &["Could you lend me a hand, {you}?"]),
             "make amends" if self.t.aid.is_some() => self.peace_offer(),
             "make amends" | "apologize" => self.say(81, &["Can we talk, {you}? About the other day."]),
@@ -1371,6 +1528,30 @@ self.say(
             add(other(e.actor), self.say(92, &["I'll look after it.", "That'll save me a walk. Thanks."]));
         } else if let Some((teller, story)) = self.gossip(&said) {
             let listener = other(teller);
+            // If the only preamble was small talk, let the news be the
+            // conversation. Keep the initiator first even when the other
+            // person has the story. A visit, favor or apology needs its own
+            // words, as does a first introduction from another settlement.
+            if self.t.nudged.is_none()
+                && matches!(self.t.intent, "chat" | "greet" | "question")
+                && (self.t.was[0].familiar > 0 || self.neighbours())
+            {
+                lines.clear();
+                if teller == self.j {
+                    let prompt = match story.tale {
+                        Tale::Quarrel if teller == story.who || teller == story.other =>
+                            self.say(91, &["Are you all right, {you}?", "What's wrong, {you}?"]),
+                        Tale::Helped | Tale::Repaid if teller == story.other =>
+                            self.say(91, &["How did you get on, {you}?", "Did you manage on your own, {you}?", "How did it go, {you}?"]),
+                        _ => self.say(91, &["Any news, {you}?", "What have I missed, {you}?", "What's new with you, {you}?"]),
+                    };
+                    lines.push(Line { who: self.i, text: prompt });
+                }
+                let [news, reply] = self.sim.say_aloud(teller, listener, story);
+                lines.push(Line { who: teller, text: news });
+                lines.push(Line { who: listener, text: reply });
+                return;
+            }
             let bridge = if story.tale == Tale::Quarrel && (story.who == teller || story.other == teller) {
                 self.say(91, &["There's something I should tell you.", "I don't quite know how to say this."])
             } else if story.who == teller || story.other == teller {
@@ -1950,6 +2131,43 @@ mod tests {
         assert!(tell(0, Tale::Repaid, None, true)[0].starts_with("I owed "));
         assert!(tell(1, Tale::Gift, None, true)[0].contains("gave me"));
         assert!(tell(3, Tale::Friends, None, false)[1].starts_with("I'll believe"));
+    }
+
+    #[test]
+    fn news_can_open_from_either_side_without_displacing_a_favor() {
+        for (teller, listener) in [(0, 1), (1, 0)] {
+            let mut sim = Sim::new(42, VILLAGE);
+            let mut t = Talked {
+                intent: "question",
+                accepted: true,
+                regret: None,
+                before: sim.s.stats.events,
+                was: [sim.bearing(0, 1), sim.bearing(1, 0)],
+                feelings: [1, 1],
+                cold: false,
+                aid: None,
+                stacking: false,
+                nudged: None,
+            };
+            t.was[0].familiar = 1;
+            let talk = sim.log(0, "social", "accepted", Some(1), String::new(), Payload::Failure, vec![]);
+            sim.log(teller, "social", "told", Some(listener), String::new(), Payload::Tell {
+                tale: Tale::Quarrel, who: teller, other: 2, blame: Some(teller),
+                origin: 0, hops: 1, confidence: 60, believed: false, garbled: false, moved: vec![],
+            }, vec![talk]);
+            let lines = sim.spoken(talk, 0, 1, &t, false);
+            assert_eq!(lines.len(), 2 + teller);
+            assert_eq!(lines[0].who, 0);
+            assert_eq!(lines[1].who, 1);
+            assert!(lines[teller].text.contains("My doing"));
+            assert!(lines[teller + 1].text.contains("side of it"));
+
+            t.intent = "offer help";
+            t.aid = Some((0, 1, false));
+            let offer = sim.spoken(talk, 0, 1, &t, false);
+            assert_eq!(offer.len(), 4);
+            assert!(offer[2].text.contains("My doing"));
+        }
     }
 
     #[test]
