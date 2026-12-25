@@ -73,6 +73,12 @@ impl Strike {
         }
     }
 
+    /// How promptly a strike now would go in: 1 as the float vanishes,
+    /// 0 as the fish lets go. A quick strike sets the hook deeper.
+    pub fn set(&self) -> f32 {
+        (1. - (self.t - self.take) / self.window).clamp(0., 1.)
+    }
+
     pub fn under(&self) -> bool {
         self.t >= self.take && self.t <= self.take + self.window
     }
@@ -108,6 +114,13 @@ impl Move {
     }
 }
 
+/// The fight. One hand cranks, the other leans the rod.
+///
+/// A hooked fish runs out and to one side. Cranking against a run strains
+/// the line; letting go gives it line and lets it go where it likes.
+/// Leaning the rod against the run turns the fish: it takes less line,
+/// stays out of the kelp and tires sooner. Between runs a tight line
+/// leads the fish wherever the rod leans.
 #[derive(Clone, Debug)]
 pub struct Reel {
     pub t: f32,
@@ -121,13 +134,55 @@ pub struct Reel {
     end: f32,
     runs: u32,
     end_of_last_run: f32,
+    /// Where the fish is across the water, -1 to 1 along the bank.
+    pub side: f32,
+    /// Which way this run goes.
+    heading: f32,
+    /// 1 fresh, 0 spent.
+    pub stamina: f32,
+    /// Where the rod leans, -1 to 1.
+    pub lean: f32,
+    /// The side the kelp bed lies on.
+    kelp: f32,
+    /// Seconds the line has been in the kelp.
+    fouled: f32,
+    /// How well the hook was set, 0 to 1.
+    set: f32,
+    /// The strain never went into the red and the kelp never had it.
+    clean: bool,
 }
 
 const TELL: f32 = 0.55;
 const SLACK: f32 = 0.1;
+/// Past this the fish is in the weed.
+const KELP: f32 = 0.8;
+/// Close to the bank the bed thins out.
+const KELP_LINE: f32 = 0.25;
+/// Seconds in the kelp before the line is wound round a stalk for good.
+const FOUL: f32 = 2.6;
+const SPENT: f32 = 0.15;
+
+/// What to do just now, in words and as a lean along the bank.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cue {
+    text: &'static str,
+    color: egui::Color32,
+    lean: f32,
+}
+
+impl Cue {
+    fn plain(text: &'static str, color: egui::Color32) -> Self {
+        Cue { text, color, lean: 0. }
+    }
+
+    fn reel(&self) -> bool {
+        self.text.contains("Reel") || self.text.contains("bring")
+    }
+}
 
 impl Reel {
-    pub fn new(fish: &Fish) -> Self {
+    /// `kelp` is the side of the bed, `set` how cleanly the strike went in.
+    pub fn new(fish: &Fish, kelp: f32, set: f32) -> Self {
         let mut reel = Reel {
             t: 0.,
             line: 1.,
@@ -140,6 +195,14 @@ impl Reel {
             end: 1.4,
             runs: 0,
             end_of_last_run: 0.,
+            side: 0.,
+            heading: -kelp.signum(),
+            stamina: 1.,
+            lean: 0.,
+            kelp: kelp.signum(),
+            fouled: 0.,
+            set: set.clamp(0., 1.),
+            clean: true,
         };
         reel.next_run();
         reel
@@ -153,6 +216,20 @@ impl Reel {
         };
         self.start = self.end + rest + roll(&mut self.seed) * 2.;
         self.end = self.start + duration + roll(&mut self.seed) * 0.6 * self.fight;
+        let pick = roll(&mut self.seed);
+        self.heading = match self.movement {
+            // Bottom fish know where the weed is.
+            Move::Dive if pick < 0.8 => self.kelp,
+            Move::Dive => -self.kelp,
+            // A darting fish zigzags.
+            Move::Dart if pick < 0.75 => -self.heading,
+            _ => self.heading,
+        };
+        if self.spent() {
+            // Nothing left: it comes in on its side.
+            self.start += 600.;
+            self.end += 600.;
+        }
     }
 
     fn running(&self) -> bool {
@@ -163,25 +240,94 @@ impl Reel {
         (self.start - TELL..self.start).contains(&self.t)
     }
 
+    /// A run that goes somewhere along the bank. A jump comes straight in.
+    fn lateral(&self) -> bool {
+        self.movement != Move::Leap
+    }
+
+    /// How far the fish has turned away to run, 0 to 1.
+    pub fn bolt(&self) -> f32 {
+        if self.running() {
+            1.
+        } else if self.turning() {
+            (self.t - (self.start - TELL)) / TELL
+        } else if self.runs > 0 {
+            (1. - (self.t - self.end_of_last_run) / 0.35).clamp(0., 1.)
+        } else {
+            0.
+        }
+    }
+
+    /// Which way the fish is going, or about to go, along the bank.
+    pub fn heading(&self) -> f32 {
+        if self.lateral() { self.heading } else { 0. }
+    }
+
     fn progress(&self) -> f32 {
         ((self.t - self.start) / (self.end - self.start)).clamp(0., 1.)
     }
 
     // The first break for open water is the strongest. Later runs still
-    // threaten the line but cost less ground, even with a big cod.
+    // threaten the line but cost less ground, and a fish that has been
+    // made to work for its line has less to give.
     fn strength(&self) -> f32 {
-        self.fight / (1. + 0.45 * self.runs as f32)
+        self.fight * (0.3 + 0.7 * self.stamina) / (1. + 0.3 * self.runs as f32)
     }
 
     fn recovering(&self) -> bool {
         self.runs > 0 && self.t - self.end_of_last_run < 1.15
     }
 
-    fn cue(&self, reeling: bool) -> (&'static str, egui::Color32) {
+    pub fn spent(&self) -> bool {
+        self.stamina < SPENT
+    }
+
+    pub fn in_kelp(&self) -> bool {
+        self.side * self.kelp > KELP && self.line > KELP_LINE
+    }
+
+    /// The side the kelp is on, or 0 once the fish is inside the bed.
+    pub fn kelp(&self) -> f32 {
+        if self.line > KELP_LINE { self.kelp } else { 0. }
+    }
+
+    /// How close the line is to being wound into the kelp, 0 to 1.
+    pub fn fouling(&self) -> f32 {
+        (self.fouled / FOUL).clamp(0., 1.)
+    }
+
+    pub fn clean(&self) -> bool {
+        self.clean
+    }
+
+    pub fn set_words(&self) -> Option<(&'static str, egui::Color32)> {
+        if self.t > 1.6 {
+            None
+        } else if self.set > 0.66 {
+            Some(("Hooked solid!", GOOD))
+        } else if self.set < 0.25 {
+            Some(("Only lightly hooked. Keep it tight.", WARN))
+        } else {
+            None
+        }
+    }
+
+    fn cue(&self, reeling: bool) -> Cue {
         // Separate release and resume thresholds keep the cue from flickering.
         let high = if reeling { 0.72 } else { 0.41 };
         let low = if reeling { 0.36 } else { 0.19 };
-        if self.tension < SLACK {
+        let away = Cue { text: "", color: WARN, lean: -self.kelp };
+        let near_kelp = self.line > KELP_LINE && self.side * self.kelp > 0.3;
+        if self.in_kelp() {
+            return if self.tension < SLACK {
+                Cue { text: "In the kelp! Reel a touch, lead it out", color: BAD, ..away }
+            } else {
+                Cue { text: "In the kelp! Lead it out", color: BAD, ..away }
+            };
+        }
+        let lateral = self.lateral() && (self.turning() || self.running());
+        let against = if lateral { -self.heading } else if near_kelp { -self.kelp } else { 0. };
+        let (text, color) = if self.tension < SLACK {
             ("Slack! Reel", WARN)
         } else if self.running() && self.movement == Move::Leap {
             ("Jump! Reel", GOOD)
@@ -191,19 +337,24 @@ impl Reel {
             match self.movement {
                 Move::Leap => ("Jump coming! Reel", GOOD),
                 _ if self.tension < low => ("Reel", GOOD),
-                _ if self.turning() => ("Run coming! Ease off", WARN),
-                Move::Dive => ("Diving! Ease off", BAD),
-                Move::Dart => ("Darting! Ease off", BAD),
+                _ if self.turning() => ("Run coming! Ease off, lean against it", WARN),
+                Move::Dive => ("Diving! Ease off, turn it", BAD),
+                Move::Dart => ("Darting! Ease off, turn it", BAD),
             }
+        } else if self.spent() {
+            ("Spent! Reel, bring it in", GOOD)
         } else if self.recovering() {
             ("Tiring! Reel", GOOD)
+        } else if near_kelp {
+            ("Reel, and lead it off the kelp", GOOD)
         } else {
             ("Reel", GOOD)
-        }
+        };
+        Cue { text, color, lean: against }
     }
 
     fn grace(&self) -> f32 {
-        2.6 - 1.2 * self.fight
+        (2.6 - 1.2 * self.fight) * (0.7 + 0.6 * self.set)
     }
 
     /// How close the hook is to shaking loose, 0 to 1.
@@ -211,36 +362,74 @@ impl Reel {
         (self.slack / self.grace()).clamp(0., 1.)
     }
 
-    pub fn step(&mut self, dt: f32, reeling: bool) -> Option<Play> {
+    pub fn step(&mut self, dt: f32, reeling: bool, lean: f32) -> Option<Play> {
         self.t += dt;
+        self.lean = lean.clamp(-1., 1.);
         if self.t >= self.end {
             self.end_of_last_run = self.end;
             self.runs += 1;
             self.next_run();
         }
         let f = self.strength();
+        let running = self.running();
+        let lateral = running && self.lateral();
+        // 1 with the rod hard against the run, -1 following it.
+        let against = if lateral { -self.lean * self.heading } else { 0. };
+        let turn = against.max(0.);
+        let tight = ((self.tension - SLACK) / 0.3).clamp(0., 1.);
         // A burst of speed as the fish straightens out, then a glide.
         // Keeping the crank down brakes the run at the cost of strain.
         let surge = (self.progress() * std::f32::consts::PI).sin().max(0.);
-        let drag = (0.035 + 0.25 * f) * (0.4 + surge);
-        let (line, tension) = match (self.running(), self.movement, reeling) {
+        let drag = (0.035 + 0.25 * f) * (0.4 + surge) * (1. - 0.4 * turn * tight);
+        let reel_in = if self.spent() { -0.3 } else { -0.16 * (1.1 - 0.4 * f) };
+        let (mut line, mut tension) = match (running, self.movement, reeling) {
             // A jumping char comes toward the bank. Pick up line before it splashes down.
             (true, Move::Leap, true) => (-0.25, 0.04),
             (true, Move::Leap, false) => (0., -0.95),
             (true, _, true) => (drag * 0.23, 0.1 + 1.02 * f),
-            (true, _, false) => (drag, -0.3),
+            // Side strain holds the line tight without the crank.
+            (true, _, false) => (drag, -0.3 + 0.24 * against),
             (false, _, true) if self.recovering() => (-0.24, 0.12),
-            (false, _, true) => (-0.16 * (1.1 - 0.4 * f), 0.06 + 0.3 * f),
+            (false, _, true) => (reel_in, 0.06 + 0.3 * f),
             (false, _, false) => (0.008, -0.55),
         };
+        let fouled = self.in_kelp();
+        if fouled {
+            self.fouled += dt;
+            self.clean = false;
+            if reeling {
+                // Nothing comes through the weed, and the stalks saw at the line.
+                line = line.max(0.);
+                tension = tension.max(0.4);
+            }
+        } else {
+            self.fouled = (self.fouled - dt * 0.4).max(0.);
+        }
+        // Where the fish goes along the bank.
+        let across = if lateral {
+            self.heading * (0.28 + 0.3 * f) * (0.3 + surge) * (1. - 0.8 * turn * tight.max(0.35))
+                * if against < 0. { 1.25 } else { 1. }
+        } else if running {
+            0.
+        } else {
+            // A tight line leads a resting fish; a slack one leads nothing.
+            self.lean * 0.45 * tight.max(if fouled { 0.6 } else { 0.15 })
+        };
+        self.side = (self.side + across * dt).clamp(-1., 1.);
+        // Work done against the rod is what tires it.
+        let work = if running { 0.1 + 0.32 * turn } else if reeling { 0.05 } else { 0.01 };
+        self.stamina = (self.stamina - dt * work * tight / (0.5 + 1.5 * self.fight)).max(0.);
         self.line = (self.line + line * dt).min(1.);
         self.tension = (self.tension + tension * dt).max(0.);
+        if self.tension > 0.8 {
+            self.clean = false;
+        }
         if self.tension < SLACK {
-            self.slack += dt * if self.running() { 2. } else { 1. };
+            self.slack += dt * if running { 2. } else { 1. };
         } else {
             self.slack = (self.slack - dt * 0.5).max(0.);
         }
-        if self.tension >= 1. {
+        if self.tension >= 1. || self.fouled > FOUL {
             Some(Play::Lost(Slip::Snapped))
         } else if self.slack > self.grace() {
             Some(Play::Lost(Slip::Slack))
@@ -266,7 +455,19 @@ pub(crate) struct Game {
     stage: Stage,
     /// The answer already sent to the island.
     sent: Option<Play>,
+    /// How cleanly the strike went in, kept for the fight.
+    set: f32,
+    /// How it ended, in the player's terms.
+    verdict: Option<(String, egui::Color32)>,
 }
+
+/// The kelp lies east of one stand and west of the next.
+fn kelp_side(stand: u8) -> f32 {
+    if stand % 2 == 0 { 1. } else { -1. }
+}
+
+/// Half the width of water a hooked fish can range over, in metres.
+const REACH: f32 = 4.2;
 
 const SKY: egui::Color32 = egui::Color32::from_rgb(28, 40, 52);
 const GOOD: egui::Color32 = egui::Color32::from_rgb(120, 210, 150);
@@ -322,8 +523,19 @@ pub fn bank(
     let water = world(g.spot.float).with_y(water::surface_height(f.minute));
     // Never chase the framing with the held reel button.
     let width = 280_f32.min(screen.width());
-    let pos = egui::pos2(screen.center().x, (screen.bottom() - 162.).max(screen.top()));
+    let pos = egui::pos2(screen.center().x, (screen.bottom() - 204.).max(screen.top()));
     let mut cue = None;
+    // Left and right are the player's, whichever way the lens looks.
+    let along = (water - stand_point(feed, &g)).with_y(0.).normalize_or_zero().cross(Vec3::Y);
+    // Seen nearly end on, keep the last answer instead of flickering.
+    let key = egui::Id::new("shore mirror");
+    let mut mirror = ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+    if let (Some(a), Some(b)) = (project(water), project(water + along * 4.))
+        && (b.x - a.x).abs() > 6.
+    {
+        mirror = b.x < a.x;
+        ctx.data_mut(|d| d.insert_temp(key, mirror));
+    }
     egui::Area::new(egui::Id::new("shore controls"))
         .pivot(egui::Align2::CENTER_TOP)
         .fixed_pos(pos)
@@ -350,17 +562,27 @@ pub fn bank(
                     if matches!(g.phase, Phase::Bite | Phase::Reel)
                         && let Some(fish) = g.fish
                     {
-                        cue = Some(play(ui, feed, i, &g, fish, &mut v.rod_game));
+                        cue = Some(play(ui, feed, i, &g, fish, &mut v.rod_game, mirror));
                         return;
                     }
-                    v.rod_game = None;
+                    // Keep the finished fight only to say how it went.
+                    let over = matches!(g.phase, Phase::Landed | Phase::Lost);
+                    if !over || v.rod_game.as_ref().is_some_and(|game| game.who != i) {
+                        v.rod_game = None;
+                    }
+                    let verdict = v.rod_game.as_ref().and_then(|game| game.verdict.clone());
                     if f.fishing.skipping {
                         ui.label("Watching for a bite…");
-                    } else if matches!(g.phase, Phase::Landed | Phase::Lost) {
+                    } else if over {
                         if g.phase == Phase::Landed
                             && let Some(fish) = g.fish
                         {
                             ui.colored_label(GOOD, format!("Landed {}!", fish.words()));
+                            if let Some((words, color)) = verdict {
+                                ui.colored_label(color, words);
+                            }
+                        } else if let Some((words, color)) = verdict {
+                            ui.colored_label(color, words);
                         } else {
                             ui.colored_label(
                                 WARN,
@@ -411,7 +633,13 @@ pub fn bank(
                     note(ui, &f.fishing, i);
                 });
         });
-    if let (Some((text, color)), Some(game)) = (cue, &v.rod_game) {
+    if let (Some(cue), Some(game)) = (cue, &v.rod_game) {
+        let color = cue.color;
+        let text = match cue.lean {
+            lean if lean == 0. => cue.text.to_string(),
+            lean if (lean > 0.) != mirror => format!("{}  →", cue.text),
+            _ => format!("←  {}", cue.text),
+        };
         let size = crate::cast::ground_scale(1.24, v.span, false, v.follow);
         let float = tackle(feed, &g, 0., 0., size, Some(game)).float;
         let Some(at) = project(float.with_y(float.y.max(water.y))) else {
@@ -475,6 +703,74 @@ fn reel_holds_through_pointer_drift_until_release() {
     assert!(!frame(1.1, vec![mouse(outside, false)]));
 }
 
+/// The water in front of the angler seen from above: kelp on one side,
+/// the fish, and where the rod leans. Hold it to crank, slide along it to
+/// lean. Returns whether the crank is down and the lean, in screen terms.
+fn pad(ui: &mut egui::Ui, r: &Reel, mirror: bool) -> (bool, Option<f32>) {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(260., 46.), egui::Sense::click_and_drag());
+    let down = response.is_pointer_button_down_on();
+    let lean = (down || response.hovered())
+        .then(|| ui.input(|i| i.pointer.latest_pos()))
+        .flatten()
+        .map(|p| ((p.x - rect.center().x) / (rect.width() * 0.4)).clamp(-1., 1.));
+    let flip = if mirror { -1. } else { 1. };
+    let x = |side: f32| rect.center().x + side * flip * rect.width() * 0.46;
+    let p = ui.painter_at(rect);
+    let sea = if down {
+        egui::Color32::from_rgb(52, 92, 112)
+    } else {
+        egui::Color32::from_rgb(40, 66, 82)
+    };
+    p.rect_filled(rect, 6., sea);
+    let kelp = r.kelp();
+    if kelp != 0. {
+        let (a, b) = (x(kelp * KELP), x(kelp));
+        let bed = egui::Rect::from_x_y_ranges(a.min(b)..=a.max(b), rect.y_range());
+        let colour = if r.in_kelp() {
+            BAD.linear_multiply(0.45 + 0.4 * r.fouling())
+        } else {
+            egui::Color32::from_rgb(78, 84, 38)
+        };
+        p.rect_filled(bed, 4., colour);
+        p.text(
+            bed.center_top() + egui::vec2(0., 2.),
+            egui::Align2::CENTER_TOP,
+            "kelp",
+            egui::FontId::proportional(10.),
+            egui::Color32::from_gray(210),
+        );
+    }
+    // The rod, from the hand at the bottom to where it points.
+    let hand = rect.center_bottom();
+    let tip = egui::pos2(x(r.lean * 0.55), rect.bottom() - 15.);
+    p.line_segment([hand, tip], egui::Stroke::new(3_f32, egui::Color32::from_rgb(196, 150, 96)));
+    // The fish, nose toward where it is going.
+    let at = egui::pos2(x(r.side), rect.top() + 6. + 16. * (1. - r.line.clamp(0., 1.)));
+    p.line_segment([tip, at], egui::Stroke::new(1_f32, egui::Color32::from_gray(230)));
+    let nose = r.heading() * r.bolt() * flip;
+    let body = egui::vec2(7. * nose, -4. * (1. - nose.abs()) - 1.);
+    let colour = if r.spent() { egui::Color32::from_gray(170) } else { egui::Color32::WHITE };
+    p.circle_filled(at, 4.5, colour);
+    p.circle_filled(at + body, 3., colour);
+    p.circle_filled(at - body * 1.3, 2., colour);
+    p.text(
+        rect.left_bottom() + egui::vec2(6., -3.),
+        egui::Align2::LEFT_BOTTOM,
+        "Hold to reel [J]",
+        egui::FontId::proportional(12.),
+        egui::Color32::WHITE,
+    );
+    p.text(
+        rect.right_bottom() + egui::vec2(-6., -3.),
+        egui::Align2::RIGHT_BOTTOM,
+        "lean [H] [K]",
+        egui::FontId::proportional(12.),
+        egui::Color32::WHITE,
+    );
+    (down, lean)
+}
+
 fn play(
     ui: &mut egui::Ui,
     feed: &Feed,
@@ -482,14 +778,18 @@ fn play(
     g: &Angling,
     fish: Fish,
     kept: &mut Option<Game>,
-) -> (&'static str, egui::Color32) {
+    mirror: bool,
+) -> Cue {
     let dt = ui.input(|input| input.stable_dt).min(0.1);
-    let fresh = |stage| Game {
+    let fresh = |stage, set| Game {
         who: i,
         seed: fish.seed,
         stage,
         sent: None,
+        set,
+        verdict: None,
     };
+    let kelp = kelp_side(g.stand);
     let mut game = match kept.take() {
         Some(game)
             if game.who == i
@@ -501,19 +801,23 @@ fn play(
         {
             game
         }
-        _ if g.phase == Phase::Bite => fresh(Stage::Strike(Strike::new(&fish))),
-        _ => fresh(Stage::Reel(Reel::new(&fish))),
+        _ if g.phase == Phase::Bite => fresh(Stage::Strike(Strike::new(&fish)), 0.5),
+        // The strike just made carries into the fight.
+        Some(game) if game.who == i && game.seed == fish.seed => {
+            fresh(Stage::Reel(Reel::new(&fish, kelp, game.set)), game.set)
+        }
+        _ => fresh(Stage::Reel(Reel::new(&fish, kelp, 0.5)), 0.5),
     };
     let keys = !ui.ctx().wants_keyboard_input();
     let (result, cue) = match &mut game.stage {
         Stage::Strike(s) => {
             let mut outcome = s.step(dt);
             let cue = if s.under() {
-                ("Strike!", GOOD)
+                Cue::plain("Strike!", GOOD)
             } else if s.dip() > 0. {
-                ("Nibble…", WARN)
+                Cue::plain("Nibble…", WARN)
             } else {
-                ("Wait…", egui::Color32::WHITE)
+                Cue::plain("Wait…", egui::Color32::WHITE)
             };
             let strike = rod_button(
                 ui,
@@ -527,15 +831,23 @@ fn play(
                 || strike.clicked()
                 || keys && ui.input(|k| k.key_pressed(egui::Key::J))
             {
+                game.set = s.set();
                 outcome = Some(s.strike());
             }
-            ui.label("Wait until the float goes all the way under.");
+            ui.label("Wait until the float goes all the way under. The quicker the strike, the firmer the hook.");
             (outcome, cue)
         }
         Stage::Reel(r) => {
-            let down = rod_button(ui, "Hold to reel   [J]").is_pointer_button_down_on()
-                || keys && ui.input(|k| k.key_down(egui::Key::J));
-            let outcome = r.step(dt, down);
+            let (held, slide) = pad(ui, r, mirror);
+            let down = held || keys && ui.input(|k| k.key_down(egui::Key::J));
+            let key = |key| keys && ui.input(|k| k.key_down(key));
+            let pressed = f32::from(u8::from(key(egui::Key::K))) - f32::from(u8::from(key(egui::Key::H)));
+            // Keys win over a resting pointer; both speak in screen terms.
+            let screen = if pressed != 0. { pressed } else { slide.unwrap_or(0.) };
+            let wanted = if mirror { -screen } else { screen };
+            // A rod swings over, it does not teleport.
+            let lean = r.lean + (wanted - r.lean).clamp(-dt * 5., dt * 5.);
+            let outcome = r.step(dt, down, lean);
             let cue = r.cue(down);
             let color = if r.tension > 0.8 {
                 BAD
@@ -546,11 +858,26 @@ fn play(
             };
             bar(ui, "Strain", r.tension, color, &[SLACK, 0.8]);
             bar(ui, "Line out", r.line, egui::Color32::LIGHT_BLUE, &[]);
+            bar(ui, "Its fight", r.stamina, egui::Color32::from_rgb(214, 150, 220), &[SPENT]);
             if r.loosening() > 0.25 {
                 bar(ui, "Hook", 1. - r.loosening(), WARN, &[]);
+            } else if let Some((words, color)) = r.set_words() {
+                ui.colored_label(color, words);
             } else {
                 ui.label(fish.words());
             }
+            game.verdict = match outcome {
+                Some(Play::Landed) if r.clean() => Some((
+                    format!("A clean fight: {:.0} seconds, never in the red or the weed.", r.t),
+                    GOOD,
+                )),
+                Some(Play::Landed) => Some((format!("Brought in after {:.0} seconds.", r.t), GOOD)),
+                Some(Play::Lost(Slip::Snapped)) if r.fouling() >= 1. => Some((
+                    "It wound the line into the kelp. Lean the rod away to turn it sooner.".into(),
+                    WARN,
+                )),
+                _ => game.verdict.take(),
+            };
             (outcome, cue)
         }
     };
@@ -744,7 +1071,11 @@ enum Part {
     Catch,
     Tail,
     Lantern,
+    Kelp(usize),
 }
+
+/// Floats of bull kelp marking the bed beside each stand.
+const FRONDS: usize = 12;
 
 #[derive(Component)]
 pub struct Tackle {
@@ -788,6 +1119,11 @@ pub fn build(
         emissive: LinearRgba::rgb(9., 5.5, 2.2),
         ..default()
     });
+    let weed = materials.add(StandardMaterial {
+        base_color: raw(0x5a5a22),
+        perceptual_roughness: 0.35,
+        ..default()
+    });
     let catches = Catches::new(&mut meshes);
     for stand in 0..STANDS {
         for (part, mesh, material) in [
@@ -798,7 +1134,7 @@ pub fn build(
             (Part::Lantern, &ball, &flame),
         ].into_iter().chain((0..SECTIONS).flat_map(|i| {
             [(Part::Rod(i), &stick, &cane), (Part::Line(i), &stick, &gut)]
-        })) {
+        })).chain((0..FRONDS).map(|i| (Part::Kelp(i), &ball, &weed))) {
             let mut e = commands.spawn((
                 Tackle { stand, part },
                 Mesh3d(mesh.clone()),
@@ -882,6 +1218,8 @@ struct Rig {
     float: Vec3,
     lantern: Vec3,
     fish: Option<Quat>,
+    /// Where each kelp float rides and which way its blade trails.
+    kelp: [Option<(Vec3, Quat)>; FRONDS],
 }
 
 fn tackle(
@@ -903,6 +1241,12 @@ fn tackle(
         .map(|game| &game.stage);
     let mut tension = 0.;
     let mut fish = None;
+    let fight = stage.and_then(|stage| match stage {
+        Stage::Reel(r) if g.phase == Phase::Reel => Some(r),
+        _ => None,
+    });
+    // The rod swings across the body to put side strain on the fish.
+    let aim = fight.map_or(flat, |r| (flat + side * r.lean * 0.6).normalize_or_zero());
     let lean = match g.phase {
         Phase::Bite if let Some(Stage::Strike(s)) = stage => 0.72 - s.dip() * 0.18,
         Phase::Reel if let Some(Stage::Reel(r)) = stage => {
@@ -925,7 +1269,7 @@ fn tackle(
         Phase::Rig | Phase::Pack => 1.45,
         Phase::Wait | Phase::Lost => 0.7,
     };
-    let rod = blank(hand, flat, lean, tension, size);
+    let rod = blank(hand, aim, lean, tension, size);
     let tip = rod[SECTIONS];
     let bob = (now * 2.1 + g.stand as f32).sin() * 0.03;
     let near = foot + flat * 2.4 * size;
@@ -964,11 +1308,20 @@ fn tackle(
                 1.35
             };
             let tilt = pitch * (1. - lift);
-            let toward = (-flat + side * (clock * 2.8).cos() * sweep).normalize_or_zero();
+            // Dragged, it faces the bank. Running, it turns out and along it.
+            let bolt = fight.map_or(0., |r| r.bolt());
+            let away = fight.map_or(flat, |r| flat * 0.55 + side * r.heading());
+            let toward = (-flat + side * (clock * 2.8).cos() * sweep)
+                .lerp(away, bolt)
+                .normalize_or_zero();
             let direction = Vec3::Y * tilt.cos() + toward * tilt.sin();
             let across = toward.cross(Vec3::Y);
             fish = Some(Quat::from_mat3(&Mat3::from_cols(across, direction, across.cross(direction))));
-            at + side * sway * line * (1. - lift)
+            // In the player's hands the fish is where the fight has put it.
+            let across = fight.map_or(sway * line, |r| {
+                r.side * REACH * crate::style::fade(0.02, 0.4, line) + sway * 0.25 * line
+            });
+            at + side * across * (1. - lift)
                 + Vec3::Y * (bob - 0.09 + height * arc * (1. - lift)
                     + lift * (near.y.max(bed) - level + 1.05 * size))
         }
@@ -980,8 +1333,8 @@ fn tackle(
     if g.phase == Phase::Landed {
         fish = Some(Quat::from_rotation_y((now * 3.).sin() * 0.52));
     }
-    let sag = match stage {
-        Some(Stage::Reel(r)) => (1. - r.tension / 0.25).max(0.) * 0.85,
+    let sag = match fight {
+        Some(r) => (1. - r.tension / 0.25).max(0.) * 0.85,
         _ if g.phase == Phase::Wait => 0.32,
         _ => 0.,
     };
@@ -989,12 +1342,29 @@ fn tackle(
         let k = i as f32 / SECTIONS as f32;
         tip.lerp(float, k) - Vec3::Y * (4. * k * (1. - k) * sag)
     });
+    // The bed runs out along one side of the cast, wherever it is wet.
+    let bed = kelp_side(g.stand);
+    let kelp = std::array::from_fn(|i| {
+        let k = i as f32 / (FRONDS - 1) as f32;
+        let wobble = (i as f32 * 2.4 + f32::from(g.stand)).sin();
+        let at = near.with_y(level).lerp(out, 0.34 + 0.74 * k)
+            + side * bed * (REACH * (1.02 + 0.1 * wobble) + 0.5 + 1.4 * (i % 2) as f32);
+        let floor = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
+        let swell = (now * 1.3 + i as f32 * 1.7).sin();
+        (floor < level - 0.25).then(|| {
+            (
+                at + Vec3::Y * (0.03 * swell - 0.03),
+                Quat::from_rotation_y(wobble * 0.9 + swell * 0.12 + bed),
+            )
+        })
+    });
     Rig {
         rod,
         line,
         float,
         fish,
         lantern: foot + (side * 0.7 + Vec3::Y * 0.22) * size,
+        kelp,
     }
 }
 
@@ -1028,6 +1398,7 @@ pub fn update(
             float,
             lantern,
             fish,
+            kelp,
         } = rig;
         let shown = match piece.part {
             Part::Rod(i) => {
@@ -1063,6 +1434,15 @@ pub fn update(
                     *transform = Transform::from_translation(at).with_rotation(rotation).with_scale(Vec3::splat(long));
                     true
                 } else { false }
+            }
+            Part::Kelp(i) => {
+                if let Some((at, turn)) = kelp[i] {
+                    // A bulb with its blades trailing flat on the surface.
+                    *transform = Transform::from_translation(at)
+                        .with_rotation(turn)
+                        .with_scale(Vec3::new(0.34, 0.07, 1.25));
+                }
+                kelp[i].is_some()
             }
             Part::Lantern => {
                 *transform = Transform::from_translation(lantern)
@@ -1105,20 +1485,22 @@ mod tests {
 
     #[test]
     fn a_cod_takes_line_then_tires() {
-        let mut r = Reel::new(&fish(80, 77));
+        let mut r = Reel::new(&fish(80, 77), 1., 0.5);
         let mut losses = vec![];
         for _ in 0..3 {
             r.t = r.start;
             r.line = 0.5;
             r.tension = 0.6;
+            // Open water: this is about line, not the weed.
+            r.side = -0.9 * r.kelp;
             while r.running() {
-                assert_eq!(r.step(1. / 60., false), None);
+                assert_eq!(r.step(1. / 60., false, 0.), None);
             }
             losses.push(r.line - 0.5);
             assert!(r.recovering());
             let before = r.line;
             for _ in 0..60 {
-                assert_eq!(r.step(1. / 60., true), None);
+                assert_eq!(r.step(1. / 60., true, 0.), None);
             }
             assert!(before - r.line > 0.23);
         }
@@ -1219,6 +1601,24 @@ mod tests {
         panic!("rod still held");
     }
 
+    /// Prints a minute and place with a float on the water, for a still.
+    #[test]
+    #[ignore]
+    fn where_they_fish() {
+        let mut sim = sim_core::Sim::new(42, sim_core::EVERYONE);
+        for minute in 1..8 * 1440 {
+            sim.advance(minute);
+            if let Some(&i) = sim.anglers().first()
+                && let Some(g) = sim.get(i).angling
+                && g.phase == Phase::Wait
+                && minute % 1440 < 19 * 60
+            {
+                println!("minute {minute} stand {} at {:?} float {:?}", g.stand, g.spot.stand, g.spot.float);
+                return;
+            }
+        }
+    }
+
     #[test]
     fn strike_has_one_right_moment() {
         for seed in 0..200 {
@@ -1249,10 +1649,10 @@ mod tests {
     #[test]
     fn holding_through_a_jump_gains_line_but_a_dive_can_snap_it() {
         for kind in [Kind::Char, Kind::Cod] {
-            let mut r = Reel::new(&Fish { kind, ..fish(85, 42) });
+            let mut r = Reel::new(&Fish { kind, ..fish(85, 42) }, 1., 0.5);
             r.t = r.start;
             r.tension = 0.55;
-            let end = (0..36).find_map(|_| r.step(1. / 60., true));
+            let end = (0..36).find_map(|_| r.step(1. / 60., true, 0.));
             if kind == Kind::Char {
                 assert_eq!(end, None);
                 assert!(r.line < 0.86 && r.tension < 0.6);
@@ -1262,33 +1662,178 @@ mod tests {
         }
     }
 
-    #[test]
-    fn following_the_cues_with_a_quarter_second_delay_lands_each_kind() {
-        for kind in [
-            Kind::Cod,
-            Kind::Greenling,
-            Kind::Char,
-            Kind::Rockfish,
-            Kind::Flounder,
-            Kind::Sculpin,
-        ] {
-            for seed in 0..100 {
-                let mut r = Reel::new(&Fish {
-                    kind,
-                    ..fish((seed % 91) as u8 + 5, seed * 7919)
-                });
-                let mut delay = [false; 15];
-                for frame in 0..60 * 75 {
-                    let down = delay[frame % 15];
-                    delay[frame % 15] = r.cue(down).0.contains("Reel");
-                    if let Some(end) = r.step(1. / 60., down) {
-                        assert_eq!(end, Play::Landed, "{kind:?} seed {seed}, {r:?}");
-                        break;
-                    }
-                }
-                assert!(r.line <= 0., "{kind:?} seed {seed} took over 75s");
+    /// Plays by the cue alone, a quarter of a second behind it.
+    fn by_cue(fish: &Fish, steer: bool) -> (Play, Reel) {
+        let mut r = Reel::new(fish, 1., 0.5);
+        let mut delay = [(false, 0.); 15];
+        let mut lean = 0_f32;
+        for frame in 0..60 * 120 {
+            let (down, want) = delay[frame % 15];
+            let cue = r.cue(down);
+            delay[frame % 15] = (cue.reel(), if steer { cue.lean } else { 0. });
+            lean += (want - lean).clamp(-5. / 60., 5. / 60.);
+            if let Some(end) = r.step(1. / 60., down, lean) {
+                return (end, r);
             }
         }
+        panic!("{fish:?} took over two minutes: {r:?}");
+    }
+
+    const KINDS: [Kind; 6] = [
+        Kind::Cod,
+        Kind::Greenling,
+        Kind::Char,
+        Kind::Rockfish,
+        Kind::Flounder,
+        Kind::Sculpin,
+    ];
+
+    #[test]
+    fn following_the_cues_with_a_quarter_second_delay_lands_each_kind() {
+        for kind in KINDS {
+            for seed in 0..100 {
+                let f = Fish { kind, ..fish((seed % 91) as u8 + 5, seed * 7919) };
+                let (end, r) = by_cue(&f, true);
+                assert_eq!(end, Play::Landed, "{kind:?} seed {seed}, {r:?}");
+                assert!(r.t < 75., "{kind:?} seed {seed} took {} s", r.t);
+            }
+        }
+    }
+
+    #[test]
+    fn a_rod_that_never_leans_loses_big_cod_to_the_kelp() {
+        let (mut lost, mut slow, mut quick) = (0, 0., 0.);
+        for seed in 0..100u64 {
+            let f = fish((seed % 30) as u8 + 65, seed * 7919);
+            let (end, r) = by_cue(&f, false);
+            if end != Play::Landed {
+                assert!(r.fouling() >= 1., "seed {seed} lost outside the kelp: {r:?}");
+                lost += 1;
+            }
+            slow += r.t;
+            let (end, r) = by_cue(&f, true);
+            assert_eq!(end, Play::Landed);
+            assert!(r.fouling() == 0., "seed {seed} reached the kelp while steered");
+            quick += r.t;
+        }
+        println!("unsteered: {lost} lost, {slow:.0} s; steered {quick:.0} s");
+        assert!(lost >= 25, "{lost} of 100 lost without steering");
+        // Pan fish still come in for a hand that only cranks.
+        let mut small = 0;
+        for kind in KINDS {
+            for seed in 0..50u64 {
+                let f = Fish { kind, ..fish((seed % 30) as u8 + 5, seed * 104729) };
+                small += usize::from(by_cue(&f, false).0 == Play::Landed);
+            }
+        }
+        println!("small fish landed without steering: {small} of 300");
+        assert!(small >= 255, "{small} of 300");
+    }
+
+    #[test]
+    fn turning_a_run_tires_the_fish_and_keeps_it_from_the_weed() {
+        let run = |lean: f32| {
+            let mut r = Reel::new(&fish(80, 77), 1., 0.5);
+            r.t = r.start;
+            r.tension = 0.6;
+            r.heading = 1.;
+            let line = r.line;
+            while r.running() && r.runs == 0 {
+                assert_eq!(r.step(1. / 60., false, lean), None);
+            }
+            (r.side, 1. - r.stamina, r.line - line, r.tension)
+        };
+        let (free, free_work, ..) = run(0.);
+        let (held, held_work, _, strain) = run(-1.);
+        let (helped, ..) = run(1.);
+        assert!(free > 0.35 && free < 0.8 && held < free * 0.45 && helped > free, "{free} {held} {helped}");
+        assert!(held_work > free_work * 2., "{held_work} {free_work}");
+        // Side strain keeps the line tight without the crank.
+        assert!(strain > 0.4 && strain < 0.8, "{strain}");
+    }
+
+    #[test]
+    fn a_tight_line_leads_a_resting_fish_out_of_the_kelp() {
+        let mut r = Reel::new(&fish(60, 5), 1., 0.5);
+        r.side = 0.95;
+        r.tension = 0.4;
+        assert!(r.in_kelp());
+        assert!(r.cue(false).lean < 0.);
+        // Cranking in the weed gains nothing.
+        let line = r.line;
+        r.step(1. / 60., true, 0.);
+        assert!(r.line >= line);
+        let mut frames = 0;
+        while r.in_kelp() {
+            assert_eq!(r.step(1. / 60., frames % 3 == 0, -1.), None, "{r:?}");
+            frames += 1;
+        }
+        assert!(frames < 90, "{frames} frames to lead it out");
+        assert!(!r.clean());
+    }
+
+    #[test]
+    fn a_quick_strike_sets_the_hook_deeper() {
+        let f = fish(50, 9);
+        let mut s = Strike::new(&f);
+        while !s.under() {
+            s.step(1. / 60.);
+        }
+        let quick = s.set();
+        while s.set() > 0.1 {
+            s.step(1. / 60.);
+        }
+        assert!(quick > 0.9 && s.under() && s.strike() == Play::Hooked);
+        let firm = Reel::new(&f, 1., quick);
+        let light = Reel::new(&f, 1., s.set());
+        assert!(firm.grace() > light.grace() * 1.5);
+        assert!(firm.set_words().is_some_and(|w| w.0.contains("solid")));
+        assert!(light.set_words().is_some_and(|w| w.0.contains("lightly")));
+    }
+
+    #[test]
+    fn a_spent_fish_stops_running() {
+        let mut r = Reel::new(&fish(70, 3), 1., 0.5);
+        r.stamina = 0.05;
+        r.t = r.end;
+        r.tension = 0.4;
+        r.step(1. / 60., true, 0.);
+        assert!(r.spent() && !r.running() && !r.turning());
+        assert!(r.cue(true).text.starts_with("Spent"));
+        for _ in 0..60 * 5 {
+            if r.step(1. / 60., r.tension < 0.6, 0.) == Some(Play::Landed) {
+                return;
+            }
+        }
+        panic!("a spent fish should come in within five seconds: {r:?}");
+    }
+
+    #[test]
+    fn the_pad_cranks_on_a_hold_and_leans_with_a_slide() {
+        use egui::{Event, PointerButton, pos2};
+        let ctx = egui::Context::default();
+        let reel = Reel::new(&fish(50, 1), 1., 0.5);
+        let frame = |time, events| {
+            let mut out = (false, None);
+            let _ = ctx.run(egui::RawInput { time: Some(time), events, ..default() }, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    out = pad(ui, &reel, false);
+                });
+            });
+            out
+        };
+        let mouse = |pos, pressed| Event::PointerButton {
+            pos, button: PointerButton::Primary, pressed, modifiers: default(),
+        };
+        let centre = pos2(138., 31.);
+        assert_eq!(frame(0., vec![Event::PointerMoved(centre)]).0, false);
+        assert!(frame(0.1, vec![mouse(centre, true)]).0);
+        // Sliding well off the pad keeps the crank and pins the lean.
+        let (down, lean) = frame(0.5, vec![Event::PointerMoved(pos2(400., 90.))]);
+        assert!(down && lean == Some(1.));
+        let (down, lean) = frame(0.7, vec![Event::PointerMoved(pos2(60., 31.))]);
+        assert!(down && lean.is_some_and(|l| l < -0.5));
+        assert!(!frame(0.9, vec![mouse(pos2(60., 31.), false)]).0);
     }
 
     #[test]
@@ -1296,16 +1841,16 @@ mod tests {
         let (mut snapped, mut slack) = (0, 0);
         for seed in 0..100u64 {
             let f = fish((seed % 60) as u8 + 35, seed * 104729);
-            let mut r = Reel::new(&f);
+            let mut r = Reel::new(&f, 1., 0.5);
             let end = loop {
-                if let Some(end) = r.step(1. / 60., true) {
+                if let Some(end) = r.step(1. / 60., true, 0.) {
                     break end;
                 }
             };
             snapped += usize::from(end == Play::Lost(Slip::Snapped));
-            let mut r = Reel::new(&f);
+            let mut r = Reel::new(&f, 1., 0.5);
             let end = loop {
-                if let Some(end) = r.step(1. / 60., false) {
+                if let Some(end) = r.step(1. / 60., false, 0.) {
                     break end;
                 }
             };
@@ -1319,9 +1864,9 @@ mod tests {
     fn small_fish_forgive() {
         let mut landed = 0;
         for seed in 0..100u64 {
-            let mut r = Reel::new(&fish(8, seed * 31));
+            let mut r = Reel::new(&fish(8, seed * 31), 1., 0.5);
             let end = loop {
-                if let Some(end) = r.step(1. / 60., true) {
+                if let Some(end) = r.step(1. / 60., true, 0.) {
                     break end;
                 }
             };

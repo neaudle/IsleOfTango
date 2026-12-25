@@ -1250,13 +1250,14 @@ fn control(
         && let Some(g) = feed.view.poses[v.selected].angling
     {
         let float = world(g.spot.float).with_y(water::surface_height(feed.view.minute));
-        // Look along the bank so the rod and float read side by side.
+        // Look out over the angler's shoulder so the line runs away up the
+        // picture and a fish going left or right goes left or right.
         // Set the lens once, leaving orbit and zoom in the player's hands.
         let wide = (v.aim.distance(float) * 0.94 + 5.).max(10.);
         if v.rod_camera.is_none() {
             v.rod_camera = Some(v.selected);
-            v.yaw = -1.77;
-            v.tilt = 0.39;
+            v.yaw = 2.6;
+            v.tilt = 0.5;
             v.zoom = wide;
         }
         let line = rod::framing(&g, v.rod_game.as_ref());
