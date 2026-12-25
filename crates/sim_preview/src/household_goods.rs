@@ -84,7 +84,7 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
         at(broom_x, 0., z - 0.25, PI),
         // A tin basin on the floor between the wash stand and linen line.
         at(left_wall, 0., 0., FRAC_PI_2),
-        at(table.x + 0.9, TABLE_TOP, table.y + 0.25, 0.),
+        at(table.x + 0.62, TABLE_TOP, table.y + 0.27, 0.),
         at(shelf.x, SHELF_TOP, shelf.y - 0.9, -FRAC_PI_2),
         at(wood.x, 0., wood.y, 0.),
         // On the wash stand's free left end, beside its jug and basin.

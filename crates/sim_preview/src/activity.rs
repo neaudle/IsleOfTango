@@ -1186,7 +1186,7 @@ pub(crate) fn seated_pastime(d: &Content, a: &Pose) -> bool {
 
 /// The four chairs around a home's table, as offsets from the table centre in
 /// the room's frame. `furniture.rs` draws them at the same spots.
-pub const STOOLS: [(f32, f32); 4] = [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5)];
+pub const STOOLS: [(f32, f32); 4] = [(-1.8, 0.), (1.8, 0.), (0., -1.5), (0., 1.5)];
 
 /// Whether the resident is reading a borrowed comic right now.
 fn reading(d: &Content, a: &Pose) -> bool {
