@@ -360,12 +360,13 @@ impl Watch {
 
     pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
         let previous = view.story_room.take();
+        // Text focus gates shortcuts. Typing over a shot must not tear down
+        // its dialogue, cutaway or reading clock.
         let blocked = view.follow
             || view.embodiment.is_some()
             || view.room.is_some()
             || view.atlas
             || view.finder.open
-            || view.keyboard
             || self.chronicle.open;
         if !self.auto || blocked {
             self.director = director::Director::default();

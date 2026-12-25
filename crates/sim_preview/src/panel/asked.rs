@@ -657,6 +657,15 @@ pub(super) fn rail(ui: &mut egui::Ui, asked: &mut Asked) {
     }
 }
 
+const QUESTION: &str = "Feedback questions";
+
+pub(super) fn question_rect(ctx: &egui::Context, asked: &Asked) -> Option<egui::Rect> {
+    if !asked.open {
+        return None;
+    }
+    ctx.memory(|m| m.area_rect(egui::Id::new(QUESTION)))
+}
+
 /// The question card, low beside the rail so the scene stays in view.
 pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     // Let the driving system restore the lens before following another scene.
@@ -686,7 +695,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
     let mut save = false;
     let mut turn = None;
     let mut retry = false;
-    egui::Window::new("Feedback questions")
+    egui::Window::new(QUESTION)
         .title_bar(false)
         .resizable(false)
         .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(icons::RAIL + 24., -10.))
@@ -841,6 +850,35 @@ mod tests {
             asked.start(&[Step::Find(name)]);
             asked.travel(&ctx, &mut v, &feed, &mut watch);
             assert!(asked.message.is_empty(), "{}", asked.message);
+        }
+    }
+
+    #[test]
+    fn subtitles_clear_the_open_question() {
+        let feed = Feed::at(1, 600);
+        let mut v = View::default();
+        let mut watch = observer::Watch::new(false);
+        let mut asked = Asked::new(PathBuf::new(), FILE);
+        asked.open = true;
+        let line = "Are you coming down to the harbour after dinner?";
+        for width in [720., 960., 1280.] {
+            let ctx = egui::Context::default();
+            let screen = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 640.));
+            let mut draw = || ctx.run(egui::RawInput { screen_rect: Some(screen), ..default() }, |ctx| {
+                show(ctx, &mut asked, &mut v, &feed, &mut watch);
+                let bounds = subtitle_bounds(ctx, question_rect(ctx, &asked));
+                story_caption(ctx, "Ari", line, CaptionPosition::Film(bounds));
+            });
+            draw();
+            let output = draw();
+            let card = question_rect(&ctx, &asked).unwrap();
+            for text in ["Ari", line] {
+                let words = output.shapes.iter().find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == text => Some(t.visual_bounding_rect()),
+                    _ => None,
+                }).unwrap();
+                assert!(screen.contains_rect(words) && !card.intersects(words), "{card:?} {words:?}");
+            }
         }
     }
 

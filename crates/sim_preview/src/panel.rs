@@ -2016,16 +2016,38 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
         });
 }
 
-/// Keep the words above both actors, with the tip over the speaker. If the
-/// camera crops the speaker, keep the line in frame without a misleading tip.
+/// Keep film dialogue in the lower third, independent of which actor is
+/// cropped or how many lines the reply wraps to. Leave room for the open
+/// question beside it, or use the space above on a narrow screen.
+fn subtitle_bounds(ctx: &egui::Context, question: Option<egui::Rect>) -> egui::Rect {
+    let mut bounds = ctx.available_rect().shrink(10.);
+    if let Some(card) = question {
+        if bounds.right() - card.right() >= 240. || card.top() - bounds.top() < 130. {
+            bounds.min.x = (card.right() + 10.).min(bounds.right() - 160.).max(bounds.left());
+        } else {
+            bounds.max.y = card.top() - 10.;
+        }
+    }
+    bounds
+}
+
+/// A voice in the street can point to its source. The film camera instead
+/// reserves the same space below the actors throughout the exchange.
+enum CaptionPosition {
+    Street(Option<Pos2>),
+    Film(egui::Rect),
+}
+
 fn story_caption(
     ctx: &egui::Context,
     name: &str,
     text: &str,
-    head: Option<Pos2>,
-    partner: Option<Pos2>,
+    position: CaptionPosition,
 ) {
-    let bounds = ctx.available_rect().shrink(10.);
+    let (head, bounds) = match position {
+        CaptionPosition::Street(at) => (at, ctx.available_rect().shrink(10.)),
+        CaptionPosition::Film(bounds) => (None, bounds),
+    };
     let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(bounds);
     let width = (bounds.width() - 24.).clamp(1., 410.);
     let title = painter.layout(name.to_owned(), FontId::proportional(15.), GOLD, width);
@@ -2033,10 +2055,16 @@ fn story_caption(
     let size = egui::vec2(title.size().x.max(words.size().x) + 24.,
         title.size().y + words.size().y + 18.);
     let anchor = head.filter(|p| bounds.contains(*p)).and_then(|p| {
-        let y = partner.filter(|q| bounds.contains(*q)).map_or(p.y, |q| p.y.min(q.y));
+        let y = p.y;
         (y - 14. - size.y >= bounds.top()).then_some(pos2(p.x, y - 14.))
     });
-    let base = anchor.unwrap_or_else(|| bounds.center_bottom());
+    let base = anchor.unwrap_or_else(|| {
+        if matches!(position, CaptionPosition::Street(_)) {
+            return bounds.center_bottom();
+        }
+        let y = ctx.content_rect().top() + ctx.content_rect().height() * 0.76 + size.y * 0.5;
+        pos2(bounds.center().x, y.min(bounds.bottom()).max(bounds.top() + size.y))
+    });
     let x = (base.x - size.x / 2.).max(bounds.left()).min(bounds.right() - size.x);
     let rect = egui::Rect::from_min_size(pos2(x, base.y - size.y), size);
     painter.rect_filled(rect, 9., theme::NIGHT);
@@ -2060,7 +2088,7 @@ fn story_caption_stays_inside_the_shot() {
         let input = egui::RawInput { screen_rect: Some(screen), ..default() };
         let output = ctx.run(input, |ctx| {
             story_caption(ctx, "Ari", "Can you wait until the next boat gets in?",
-                head, Some(pos2(190., 180.)));
+                CaptionPosition::Street(head));
         });
         let words = output.shapes.iter().find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.text().starts_with("Can") => Some(t.visual_bounding_rect()),
@@ -2068,7 +2096,7 @@ fn story_caption_stays_inside_the_shot() {
         }).unwrap();
         assert!(screen.contains_rect(words));
         if head.is_some_and(|p| p.y > 180.) {
-            assert!(words.bottom() < 180.);
+            assert!(words.bottom() < 235.);
         } else {
             assert!(words.top() > screen.center().y);
         }
@@ -2082,7 +2110,6 @@ fn watch_strip(
     watch: &mut observer::Watch,
     v: &mut View,
     feed: &Feed,
-    head: impl Fn(usize) -> Option<Pos2>,
 ) {
     egui::TopBottomPanel::bottom("watch subject and headline")
         .frame(
@@ -2163,16 +2190,20 @@ fn watch_strip(
             });
             watch.story_controls(ui, v, feed);
         });
+}
+
+fn film_dialogue(ctx: &egui::Context, watch: &observer::Watch, feed: &Feed, question: Option<egui::Rect>) {
+    let bounds = subtitle_bounds(ctx, question);
     if let Some((event, at)) = watch.subtitle() {
         let line = &event.said[at];
         let partner = feed.view.poses[line.who].partner;
         // Someone talking to an empty place: say whom the words are for.
         let title = watch.missed_note(feed).filter(|(who, ..)| *who == line.who)
             .map_or_else(|| feed.data.people[line.who].name.clone(), |(_, title, _)| title);
-        story_caption(ctx, &title, &line.text, head(line.who), partner.and_then(head));
+        story_caption(ctx, &title, &line.text, CaptionPosition::Film(bounds));
         mark_line(ctx, event.id, at, line, partner);
-    } else if let Some((who, title, Some(text))) = watch.missed_note(feed) {
-        story_caption(ctx, &title, &text, head(who), None);
+    } else if let Some((_, title, Some(text))) = watch.missed_note(feed) {
+        story_caption(ctx, &title, &text, CaptionPosition::Film(bounds));
     }
 }
 
@@ -2200,7 +2231,8 @@ fn story_opening_strip() {
         };
         ctx.run(input, |ctx| {
             let (headline, subject) = watch.compact_story(&feed, &v);
-            watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed, |_| Some(pos2(270., 240.)));
+            watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed);
+            film_dialogue(ctx, &watch, &feed, None);
         }).shapes.into_iter().filter_map(|s| match s.shape {
             Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
             _ => None,
@@ -2208,7 +2240,7 @@ fn story_opening_strip() {
     };
     draw(vec![]);
     let strip = draw(vec![]);
-    assert!(strip[&line].y < 240.);
+    assert!((360. ..510.).contains(&strip[&line].y));
     assert!(!strip.contains_key("Next story"));
     for (open, close) in [("Explore", "Hide controls"), ("Hide controls", "Explore")] {
         let pos = draw(vec![])[open];
@@ -2283,7 +2315,7 @@ pub fn panel(
                 Some(_) => name.clone(),
                 None => format!("{name} · {}", v.rover.whereabouts(&feed, who)),
             };
-            story_caption(ctx, &name, &text, at, None);
+            story_caption(ctx, &name, &text, CaptionPosition::Street(at));
         }
         if let Some(asked) = asked.as_deref_mut() {
             asked::show(ctx, asked, v, &feed, &mut watch);
@@ -2322,7 +2354,6 @@ pub fn panel(
             &mut watch,
             v,
             &feed,
-            head,
         );
     }
     let heard_at = ctx.input(|input| input.time);
@@ -2332,6 +2363,10 @@ pub fn panel(
         if std::mem::take(&mut asked.fly) && !flight.active() {
             flight.request = Some(true);
         }
+    }
+    if v.quiet_ui && watch.auto && !flight.active() {
+        let question = asked.as_deref().and_then(|a| asked::question_rect(ctx, a));
+        film_dialogue(ctx, &watch, &feed, question);
     }
     if cinema {
         v.pointer = ctx.is_pointer_over_area();

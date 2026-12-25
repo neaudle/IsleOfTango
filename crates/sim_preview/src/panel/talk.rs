@@ -320,6 +320,13 @@ mod tests {
         watch.auto = true;
         watch.direct(0., &feed, &mut v);
         let id = watch.subtitle().unwrap().0.id;
+        let room = v.story_room;
+        v.keyboard = true;
+        watch.direct(30., &feed, &mut v);
+        assert!(watch.has_dialogue_scene());
+        assert_eq!(v.story_room, room);
+        assert_eq!(watch.subtitle().map(|(e, at)| (e.id, at)), Some((id, 0)));
+        v.keyboard = false;
         watch.direct(60., &feed, &mut v);
         assert_eq!(watch.subtitle().map(|(e, at)| (e.id, at)), Some((id, 0)));
         watch.next_story();
@@ -444,9 +451,12 @@ mod tests {
                     if end != End::Kept {
                         if end == End::StoodUp {
                             assert_eq!(watch.subtitle().unwrap().0.id, plan.event);
+                            v.keyboard = true;
                             now += LINE_SECONDS;
                             watch.direct(now, &feed, &mut v);
                             assert_eq!(watch.compact_story(&feed, &v).0, plan.steps.last().unwrap().1);
+                            assert!(watch.has_dialogue_scene());
+                            v.keyboard = false;
                             missed = true;
                             if count > 1 {
                                 action = Promise::Apology(plan.serial);
@@ -507,6 +517,7 @@ mod tests {
         v.zoom = 5.;
         v.yaw = 0.9;
         for line in 1..n {
+            v.keyboard = line % 2 == 1;
             watch.direct(line as f64 * LINE_SECONDS, &feed, &mut v);
             assert_eq!(watch.subtitle().map(|(e, at)| (e.id, at)), Some((id, line)));
             assert_eq!((v.zoom, v.yaw), (5., 0.9));
