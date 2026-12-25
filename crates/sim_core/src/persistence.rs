@@ -27,6 +27,16 @@ impl Sim {
         {
             return Err("incompatible state".into());
         }
+        if s.rover_favors.iter().any(|r| {
+            r.who >= s.data.people.len()
+                || r.station >= s.data.rooms.len()
+                || r.last_minute > s.clock.now
+                || r.runs == 0
+                || r.runs > r.delivery
+                || r.delivery > s.rover_deliveries
+        }) {
+            return Err("invalid rover delivery history".into());
+        }
         RoadRide::validate(&s.road_rides, &s.data, &agents)?;
         crate::walk::RoadPatch::validate(&s.data, &agents)?;
         s.field_games.validate(&s.data, &agents, s.clock.now)?;

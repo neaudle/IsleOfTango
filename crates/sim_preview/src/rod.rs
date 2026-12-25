@@ -441,6 +441,40 @@ pub fn bank(
     }
 }
 
+fn rod_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    ui.add_sized(
+        [260., 32.],
+        // Keep the press when a small movement turns a click into a drag.
+        egui::Button::new(egui::RichText::new(label).size(17.))
+            .sense(egui::Sense::click_and_drag()),
+    )
+}
+
+#[test]
+fn reel_holds_through_pointer_drift_until_release() {
+    use egui::{Event, PointerButton, pos2};
+    let ctx = egui::Context::default();
+    let frame = |time, events| {
+        let mut held = false;
+        let _ = ctx.run(egui::RawInput { time: Some(time), events, ..default() }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                held = rod_button(ui, "Reel").is_pointer_button_down_on();
+            });
+        });
+        held
+    };
+    let start = pos2(50., 22.);
+    let outside = pos2(75., 70.);
+    let mouse = |pos, pressed| Event::PointerButton {
+        pos, button: PointerButton::Primary, pressed, modifiers: default(),
+    };
+    assert!(!frame(0., vec![Event::PointerMoved(start)]));
+    assert!(frame(0.1, vec![mouse(start, true)]));
+    assert!(frame(0.8, vec![]));
+    assert!(frame(1., vec![Event::PointerMoved(outside)]));
+    assert!(!frame(1.1, vec![mouse(outside, false)]));
+}
+
 fn play(
     ui: &mut egui::Ui,
     feed: &Feed,
@@ -471,12 +505,6 @@ fn play(
         _ => fresh(Stage::Reel(Reel::new(&fish))),
     };
     let keys = !ui.ctx().wants_keyboard_input();
-    let button = |ui: &mut egui::Ui, label| {
-        ui.add_sized(
-            [260., 32.],
-            egui::Button::new(egui::RichText::new(label).size(17.)),
-        )
-    };
     let (result, cue) = match &mut game.stage {
         Stage::Strike(s) => {
             let mut outcome = s.step(dt);
@@ -487,7 +515,7 @@ fn play(
             } else {
                 ("Wait…", egui::Color32::WHITE)
             };
-            let strike = button(
+            let strike = rod_button(
                 ui,
                 if s.under() {
                     "Strike now!   [J]"
@@ -505,7 +533,7 @@ fn play(
             (outcome, cue)
         }
         Stage::Reel(r) => {
-            let down = button(ui, "Hold to reel   [J]").is_pointer_button_down_on()
+            let down = rod_button(ui, "Hold to reel   [J]").is_pointer_button_down_on()
                 || keys && ui.input(|k| k.key_down(egui::Key::J));
             let outcome = r.step(dt, down);
             let cue = r.cue(down);

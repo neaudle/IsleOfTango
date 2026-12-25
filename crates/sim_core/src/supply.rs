@@ -1164,6 +1164,14 @@ pub struct SaltStop {
     pub space: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct RoverRequest {
+    pub who: Id,
+    pub station: Id,
+    pub asked: u64,
+    pub bags: usize,
+}
+
 impl Sim {
     pub fn salt_stops(&self) -> Vec<SaltStop> {
         self.shop_run()
@@ -1183,6 +1191,12 @@ impl Sim {
     /// Walkers and trucks draw counted stock at pickup too. Never take from
     /// their hands or close an outstanding crew order on the driver's behalf.
     pub fn rover_transfer(&mut self, station: Id, unload: bool) -> bool {
+        self.rover_run(station, unload, None)
+    }
+
+    /// The driver may have accepted a street request. Check it against
+    /// live stock and time before connecting the receipt to the caller.
+    pub fn rover_run(&mut self, station: Id, unload: bool, request: Option<RoverRequest>) -> bool {
         let Some(run) = self
             .shop_run()
             .into_iter()
@@ -1198,8 +1212,27 @@ impl Sim {
             if !self.container_has_room(run.shelf) {
                 return false;
             }
+            let now = self.s.clock.now;
+            let delivery = self.s.rover_deliveries + 1;
+            if let Some(RoverRequest { who, station: dest, asked, bags }) = request
+                && dest == station
+                && who < self.s.data.people.len()
+                && (asked..asked.saturating_add(180)).contains(&now)
+                && self.stock(run.shelf, run.part) <= bags
+            {
+                let favors = &mut self.s.rover_favors;
+                if let Some(old) = favors.iter_mut().find(|r| r.who == who && r.station == station) {
+                    old.runs += 1;
+                    old.last_minute = now;
+                    old.delivery = delivery;
+                } else {
+                    favors.push(crate::RoverFavor {
+                        who, station, runs: 1, last_minute: now, delivery,
+                    });
+                }
+            }
             self.s.container_inventory[run.shelf][run.part].count += 1;
-            self.s.rover_deliveries += 1;
+            self.s.rover_deliveries = delivery;
             self.s.stats.restocked += 1;
         } else {
             if self.stock(run.cabinet, run.part) == 0 {
@@ -1232,4 +1265,34 @@ fn rover_moves_one_real_bag() {
     assert!(!sim.rover_transfer(i, true));
     assert_eq!(sim.stock(run.shelf, run.part), 1);
     assert_eq!(sim.s.rover_deliveries, 1);
+}
+
+#[test]
+fn only_fulfilled_street_requests_survive_the_round_trip() {
+    let mut sim = Sim::new(42, crate::VILLAGE);
+    let run = sim.shed_run().unwrap();
+    let station = run.station;
+    let request = RoverRequest { who: 0, station, asked: sim.s.clock.now, bags: 0 };
+    sim.s.container_inventory[run.cabinet][run.part].count = 1;
+    assert!(sim.rover_transfer(station, false));
+    sim.s.container_inventory[run.shelf][run.part].count = sim.s.data.containers[run.shelf].capacity;
+    assert!(!sim.rover_run(station, true, Some(request)));
+    assert!(sim.s.rover_favors.is_empty());
+    sim.s.container_inventory[run.shelf][run.part].count = 1;
+    assert!(sim.rover_run(station, true, Some(request)));
+    assert!(sim.s.rover_favors.is_empty());
+    sim.advance(request.asked + 180);
+    let current = RoverRequest { asked: sim.s.clock.now, ..request };
+    let wrong = RoverRequest { station: station + 1, ..current };
+    for job in [request, wrong, current, current] {
+        sim.s.container_inventory[run.cabinet][run.part].count = 1;
+        sim.s.container_inventory[run.shelf][run.part].count = 0;
+        assert!(sim.rover_transfer(station, false));
+        assert!(sim.rover_run(station, true, Some(job)));
+    }
+    let (state, agents) = sim.snapshot();
+    let restored = Sim::restore(state, agents).unwrap();
+    assert_eq!(restored.s.rover_favors, [crate::RoverFavor {
+        who: 0, station, last_minute: current.asked, delivery: 5, runs: 2,
+    }]);
 }

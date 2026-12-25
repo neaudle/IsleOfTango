@@ -3302,6 +3302,12 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         }
         return;
     }
+    for favor in f.rover_favors.iter().filter(|r| r.who == i) {
+        let place = &d.rooms[favor.station].name;
+        let last = crate::chronicle::clock(favor.last_minute);
+        let count = if favor.runs == 1 { "once".into() } else { format!("{} times", favor.runs) };
+        ui.colored_label(GOLD, format!("You brought salt to {place} for {} {count} · Last on {last}", p.name));
+    }
     let resident = crate::spirit::Subject::Resident(i);
     crate::spirit::entry(ui, v, feed, watch, resident);
     if v.embodiment.as_ref().is_some_and(|active| active.subject == resident)

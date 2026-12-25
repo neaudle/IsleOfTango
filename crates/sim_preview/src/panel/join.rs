@@ -206,6 +206,20 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                 v.rover.requested = true;
             }
             ui.weak("Lantern Bay · carry salt from the ferry to the market or kelp shed");
+            if !f.rover_favors.is_empty() {
+                ui.collapsing("People you’ve helped", |ui| {
+                    let mut recent: Vec<_> = f.rover_favors.iter().collect();
+                    recent.sort_by_key(|r| std::cmp::Reverse(r.delivery));
+                    for r in recent {
+                        let name = &feed.data.people[r.who].name;
+                        let place = &feed.data.rooms[r.station].name;
+                        if ui.link(format!("{name} · {place} × {}", r.runs)).clicked() {
+                            v.join = false;
+                            finder::apply(v, feed, watch, finder::Target::Resident(r.who), finder::Action::Follow);
+                        }
+                    }
+                });
+            }
             ui.separator();
         }
         if let Some(seek) = f.seek {

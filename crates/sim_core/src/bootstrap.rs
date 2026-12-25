@@ -634,6 +634,7 @@ impl Sim {
                 reach_aged: 0,
                 rover_loaded: false,
                 rover_deliveries: 0,
+                rover_favors: Vec::new(),
                 larder_lots: BTreeMap::new(),
                 data,
                 stats: Stats::default(),

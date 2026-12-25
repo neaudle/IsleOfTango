@@ -69,7 +69,7 @@ impl WhisperWatch {
 }
 
 pub enum Cmd {
-    Rover { station: Id, unload: bool },
+    Rover { station: Id, unload: bool, request: Option<sim_core::RoverRequest> },
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
     RunUntil(u64),
@@ -599,6 +599,7 @@ pub struct Frame {
     pub salt_stops: Vec<sim_core::SaltStop>,
     pub rover_loaded: bool,
     pub rover_deliveries: u64,
+    pub rover_favors: Vec<sim_core::RoverFavor>,
     pub(crate) whisper: WhisperView,
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
@@ -1724,6 +1725,7 @@ impl Frame {
             salt_stops: s.salt_stops(),
             rover_loaded: s.state().rover_loaded,
             rover_deliveries: s.state().rover_deliveries,
+            rover_favors: s.state().rover_favors.clone(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
                 .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
@@ -2375,8 +2377,8 @@ impl Feed {
                                         }
                                     }
                                 }
-                                Cmd::Rover { station, unload } => {
-                                    sim.rover_transfer(station, unload);
+                                Cmd::Rover { station, unload, request } => {
+                                    sim.rover_run(station, unload, request);
                                 }
                                 Cmd::AdviseTrip(id, advice) => {
                                     if journey == Some(id) {

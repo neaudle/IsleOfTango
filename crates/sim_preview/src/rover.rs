@@ -196,6 +196,7 @@ impl Rover {
             let sent = feed.input.try_send(Cmd::Rover {
                 station: feed.view.salt_stops[self.stop].station,
                 unload,
+                request: self.calls.request(feed, self.stop),
             });
             if sent.is_ok() && unload {
                 self.calls.sent(self.stop, feed.view.rover_deliveries);
@@ -609,6 +610,15 @@ pub fn draw(
     }
     let shoulder = local(Vec3::new(0., 0.64, -0.34));
     let elbow = shoulder.lerp(grip, 0.5) + Vec3::Y * 0.46;
+    let mut fish_pin = false;
+    let mut kelp_pin = false;
+    for favor in &feed.view.rover_favors {
+        if feed.data.rooms[favor.station].key == "bay-kelp-shed" {
+            kelp_pin = true;
+        } else {
+            fish_pin = true;
+        }
+    }
     for (part, mut t, mut vis) in &mut parts {
         use Part::*;
         let mut show = true;
@@ -616,7 +626,7 @@ pub fn draw(
         t.translation = match *part {
             Body(p) => local(p),
             Pin(p, fish, angle) => {
-                show = if fish { r.calls.fish } else { r.calls.sprig };
+                show = if fish { fish_pin } else { kelp_pin };
                 t.rotation *= Quat::from_rotation_z(angle);
                 local(p)
             }
@@ -883,9 +893,19 @@ fn drive_route(manual: bool) {
     assert_eq!(feed.view.rover_deliveries, 1);
     // A second driver who only saw the stock rise gets no credit.
     drive(&mut late, &feed, None);
-    assert!(!late.calls.fish);
+    assert_eq!(late.caption(&feed).unwrap().0, who);
     assert!(late.caption(&feed).unwrap().1.contains("beat us"));
     drive(&mut rover, &feed, None);
-    assert!(rover.calls.fish && !rover.calls.sprig);
+    assert_eq!(feed.view.rover_favors.len(), 1);
+    assert_eq!(feed.view.rover_favors[0].who, who);
+    assert!(rover.caption(&feed).unwrap().1.contains("little fish"));
+    let mut returning = Rover::default();
+    returning.start(&feed);
+    drive(&mut returning, &feed, None);
+    let (familiar, greeting) = returning.caption(&feed).expect("a greeting with stocked shelves");
+    assert_eq!(familiar, who);
+    assert!(greeting.contains("little fish") && !greeting.contains("Y yes"));
+    returning.frame(&feed, &ButtonInput::default(), 8.);
+    assert!(returning.caption(&feed).is_none());
     assert_eq!(rover.caption(&feed).unwrap().0, who);
 }

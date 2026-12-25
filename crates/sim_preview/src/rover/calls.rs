@@ -20,9 +20,7 @@ pub(super) struct Calls {
     line: Option<(usize, String)>,
     seconds: f32,
     scan_in: f32,
-    pub fish: bool,
-    pub sprig: bool,
-    last: Option<usize>,
+    greet_after: u64,
 }
 
 fn wanted(s: SaltStop, loaded: bool) -> bool {
@@ -32,6 +30,19 @@ fn wanted(s: SaltStop, loaded: bool) -> bool {
 }
 
 impl Rover {
+    fn in_earshot(&self, feed: &Feed, who: usize) -> Option<f32> {
+        let pose = &feed.view.poses[who];
+        if !feed.data.people[who].is_active()
+            || !matches!(pose.act, Act::Work | Act::Travel | Act::Wait | Act::Rest)
+            || pose.voyage.is_some()
+            || !(feed.data.rooms[pose.room].outdoor || pose.act == Act::Travel)
+        {
+            return None;
+        }
+        let delta = crate::location(feed, who) - self.pos;
+        (delta.length_squared() <= 64. && delta.y.abs() <= 3.).then_some(delta.length_squared())
+    }
+
     fn caller(&self, feed: &Feed) -> Option<Call> {
         let f = &feed.view;
         let mut best = None;
@@ -42,19 +53,13 @@ impl Rover {
             for (who, pose) in f.poses.iter().enumerate() {
                 let p = &feed.data.people[who];
                 if !(p.job == s.station || p.job == s.depot || pose.dest == s.station)
-                    || !p.is_active() || p.machine.is_some() || p.age < 16
-                    || !matches!(pose.act, Act::Work | Act::Travel | Act::Wait | Act::Rest)
-                    || pose.voyage.is_some()
-                    || !(feed.data.rooms[pose.room].outdoor || pose.act == Act::Travel)
+                    || p.machine.is_some() || p.age < 16
                 {
                     continue;
                 }
-                let delta = crate::location(feed, who) - self.pos;
-                if delta.length_squared() > 64. || delta.y.abs() > 3. {
-                    continue;
-                }
+                let Some(distance_sq) = self.in_earshot(feed, who) else { continue };
                 let rank = (s.bags >= s.low, s.bags, p.job != s.station,
-                    (delta.length_squared() * 100.) as u32);
+                    (distance_sq * 100.) as u32);
                 if best.as_ref().is_none_or(|(key, _)| rank < *key) {
                     best = Some((rank, Call { who, stop, bags: s.bags, minute: f.minute }));
                 }
@@ -76,15 +81,23 @@ impl Rover {
         if let Some(job) = c.job {
             let s = f.salt_stops[job.stop];
             let shed = feed.data.rooms[s.station].key == "bay-kelp-shed";
-            if c.handed_over.is_some_and(|n| f.rover_deliveries > n) {
-                let pin = if shed { &mut c.sprig } else { &mut c.fish };
-                let thanks = match (shed, *pin) {
-                    (_, true) => "You again! I knew I could count on you.",
-                    (true, false) => "That’s the next batch covered. I made you a little kelp pin.",
-                    (false, false) => "Got it! See the little fish on your back? That’s from me.",
+            if let Some(before) = c.handed_over
+                && let Some(receipt) = f.rover_favors.iter().find(|r| {
+                    r.delivery > before && r.who == job.who && r.station == s.station
+                })
+            {
+                let first = !f.rover_favors.iter().any(|r| {
+                    r.station == s.station && (r.who != job.who || r.runs > 1)
+                });
+                let thanks = match (shed, first, receipt.runs) {
+                    (true, true, _) => "That’s the next batch covered. I made you a little kelp pin.",
+                    (false, true, _) => "Got it! See the little fish on your back? That’s from me.",
+                    (true, _, 1) => "Thanks! I see the crew’s already given you a sprig.",
+                    (false, _, 1) => "Thanks! I wondered who earned that fish.",
+                    (true, _, _) => "I saved you a strip of kelp. Still no mouth, eh?",
+                    (false, _, _) => "I knew I could count on you. Same spot by the till as last time.",
                 };
-                *pin = true;
-                c.last = Some(job.who);
+                c.greet_after = f.minute + 60;
                 c.say(job.who, thanks);
             } else if !s.space || s.bags > job.bags || f.minute >= job.minute + 180 {
                 c.say(job.who, if !s.space || s.bags > job.bags {
@@ -116,7 +129,25 @@ impl Rover {
             }
         } else if c.line.is_none() && self.speed.abs() < 5. && c.scan_in <= 0. {
             c.scan_in = 0.25;
-            let Some(call) = self.caller(feed) else { return };
+            let Some(call) = self.caller(feed) else {
+                // A familiar face can just say hello, even with full shelves.
+                if f.minute >= self.calls.greet_after
+                    && let Some(r) = f.rover_favors.iter()
+                        .filter(|r| self.in_earshot(feed, r.who).is_some())
+                        .max_by_key(|r| r.delivery)
+                {
+                    let shed = feed.data.rooms[r.station].key == "bay-kelp-shed";
+                    let greeting = match (shed, r.runs) {
+                        (true, 1) => "You kept the salt dry. More than I can say for my boots.",
+                        (true, _) => "Here comes the fastest set of wheels at the shed!",
+                        (false, 1) => "Look at you, still wearing that little fish!",
+                        (false, _) => "There’s my regular. Just passing through today?",
+                    };
+                    self.calls.say(r.who, greeting);
+                    self.calls.greet_after = f.minute + 180;
+                }
+                return;
+            };
             let c = &mut self.calls;
             c.offer = Some(call);
             c.seconds = 12.;
@@ -134,6 +165,16 @@ impl Calls {
         self.line = Some((who, text.into()));
     }
 
+    pub fn request(&self, feed: &Feed, stop: usize) -> Option<sim_core::RoverRequest> {
+        let call = self.job.filter(|job| job.stop == stop)?;
+        Some(sim_core::RoverRequest {
+            who: call.who,
+            station: feed.view.salt_stops[stop].station,
+            asked: call.minute,
+            bags: call.bags,
+        })
+    }
+
     pub fn sent(&mut self, stop: usize, deliveries: u64) {
         self.handed_over = self.job.filter(|job| job.stop == stop).map(|_| deliveries);
     }
@@ -146,7 +187,7 @@ impl Calls {
             let left = (job.minute + 180).saturating_sub(feed.view.minute);
             ui.colored_label(
                 crate::theme::LAMP,
-                format!("{person} asked for salt at {place} · {left} min left{select}   N cancel"),
+                format!("For {person} · Drop salt at the {place} pad · {left} min left{select}   N cancel"),
             );
         }
     }
@@ -161,7 +202,12 @@ impl Rover {
         let Some(call) = c.offer else { return c.line.clone() };
         let s = feed.view.salt_stops[call.stop];
         let shed = feed.data.rooms[s.station].key == "bay-kelp-shed";
-        let hello = if c.last == Some(call.who) { "There you are again! " } else { "" };
+        let hello = match feed.view.rover_favors.iter().filter(|r| r.who == call.who).max_by_key(|r| r.delivery) {
+            Some(r) if r.station != s.station => "I’ve got a different stop for you. ",
+            Some(_) if shed => "Remember that last batch we cured? ",
+            Some(_) => "There’s my little fish! ",
+            None => "",
+        };
         let reason = match (shed, call.bags) {
             (true, 0) => "We can’t cure another bundle.",
             (false, 0) => "There’s none left to sell.",

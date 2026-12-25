@@ -1208,6 +1208,16 @@ pub struct ResourceStock {
     pub stored: usize,
 }
 
+/// One record per caller and destination, even after many runs.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RoverFavor {
+    pub who: Id,
+    pub station: Id,
+    pub runs: u64,
+    pub last_minute: u64,
+    pub delivery: u64,
+}
+
 pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1273,6 +1283,8 @@ pub struct State {
     pub rover_loaded: bool,
     #[serde(default)]
     pub rover_deliveries: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rover_favors: Vec<RoverFavor>,
     /// When each batch of perishable food in a home larder came in, keyed by
     /// larder container (`freshness.rs`). The counts stay in
     /// `container_inventory`; older saves start every batch fresh.
