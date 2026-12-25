@@ -14,7 +14,7 @@ pub(super) enum Sign {
 
 #[derive(Default)]
 pub(super) struct Signals {
-    reply: Option<(usize, f32)>,
+    pub(super) reply: Option<(usize, f32)>,
 }
 
 /// How far the claw must come back before it counts as having turned.

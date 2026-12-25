@@ -18,9 +18,12 @@ mod hand;
 mod keys;
 mod kit;
 mod knock;
+mod pace;
 mod plate;
 mod traction;
+mod wait;
 pub use camera::sight;
+pub use wait::{Halts, halted};
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
     p.with_y(terrain::surface(&feed.ground, p.x as f64, p.z as f64) as f32)
@@ -87,6 +90,9 @@ pub struct Rover {
     bumps: knock::Bumps,
     signals: gestures::Signals,
     gear: kit::Gear,
+    pace: pace::Pace,
+    /// Who gave up waiting for the bot, and for how many more seconds.
+    snubbed: Vec<(usize, f32)>,
 }
 
 struct Lift {
@@ -313,6 +319,7 @@ impl Rover {
         self.street(feed, sign, dt);
         self.plate_street(feed, sign, dt);
         self.gear_step(feed, keys, dt);
+        self.halt_step(feed, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
         }
@@ -397,6 +404,7 @@ pub fn drive(
         v.peek = None;
         v.quiet_ui = false;
         v.rover.start(feed);
+        v.rover.pace_start(feed);
         v.rover.chase_reset();
         *lens = Projection::Perspective(PerspectiveProjection {
             fov: 1.18,
@@ -417,10 +425,13 @@ pub fn drive(
         *lens = scene::main_projection();
         watch.play_stories(v, feed);
         watch.cinema = v.rover.cinema;
+        v.rover.pace_end(feed);
+        v.rover.halt_end(feed);
         *camera = v.place_overhead(lens, false, 0., crate::free_camera::floor(feed));
         return true;
     }
     let idle = ButtonInput::default();
+    v.rover.pace_step(feed, if v.keyboard { &idle } else { keys }, dt);
     *camera = v.rover.frame(feed, if v.keyboard { &idle } else { keys }, dt);
     v.aim = v.rover.pos;
     v.focus = v.aim;
@@ -440,6 +451,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
             ui.label(format!("{:.1} m/s   ·   {} delivered", r.speed.abs(), f.rover_deliveries));
             ui.label(format!("·   {}   ·   Depot {} bags of salt", r.gear_status(feed), s.available));
         });
+        r.pace_row(ui, feed);
         r.gear_rows(ui, feed);
         r.calls.reminder(ui, feed, r.stop);
         r.plate_rows(ui, feed);

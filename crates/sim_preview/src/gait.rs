@@ -16,6 +16,8 @@ pub(crate) struct Frame {
     pub phase: f32,
     pub hip: f32,
     pub running: bool,
+    /// Extra forward lean the body is balancing with (`balance`), radians.
+    pub lean: f32,
 }
 
 impl Cursor {
@@ -35,9 +37,10 @@ impl Cursor {
                 phase: 0.25,
                 hip,
                 running: false,
+                lean: 0.,
             };
         }
-        let frame = Frame { hip, running, phase: self.phase };
+        let frame = Frame { hip, running, phase: self.phase, lean: 0. };
         let cycle = (frame.stride() * drawn_scale).max(0.01);
         match self.previous.replace(at) {
             Some(last) if at.distance_squared(last) < 10_000.0 => {
@@ -112,7 +115,7 @@ impl Frame {
     }
 
     pub fn pitch(self) -> f32 {
-        if self.running { 0.20 } else { 0. }
+        self.lean + if self.running { 0.20 } else { 0. }
     }
 
     fn rise(self) -> f32 {
@@ -159,7 +162,9 @@ mod tests {
                 let mut airborne = false;
                 for i in 0..=500 {
                     let z = i as f32 * hip * scale * 0.01;
-                    let frame = cursor.observe(Vec2::Y * z, true, hip, scale, running);
+                    let mut frame = cursor.observe(Vec2::Y * z, true, hip, scale, running);
+                    // Balancing into a gust or back down a hill as it goes.
+                    frame.lean = 0.15 * (i as f32 * 0.05).sin();
                     let body = Quat::from_rotation_x(frame.pitch());
                     let root = Vec3::Z * z + frame.body_offset(body) * scale;
                     for (j, side) in [1., -1.].into_iter().enumerate() {
