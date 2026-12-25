@@ -917,14 +917,42 @@ pub fn cups(
     }
 }
 
+/// How fast an arm follows a change of speaker, per second.
+const TALK_EASE: f32 = 7.;
+/// The speaker's leading hand: how far it is held up, and how far it beats.
+const SPEAK_HOLD: f32 = 0.6;
+const SPEAK_BEAT: f32 = 0.28;
+
+/// Shoulder angle of a talker whose line is on screen (`speaking`) or who is
+/// listening to one. Negative raises the hand forward.
+pub(crate) fn talk_arm(speaking: bool, right: bool, phase: f32) -> f32 {
+    if !speaking {
+        // Hands down, almost still: the attention is in the head and ears.
+        let rest: f32 = if right { -0.06 } else { 0. };
+        return rest + 0.025 * (phase * 0.8).sin();
+    }
+    let beat = (phase * 4.1).sin() * (0.6 + 0.4 * (phase * 1.3).sin());
+    if right {
+        -SPEAK_HOLD + SPEAK_BEAT * beat
+    } else {
+        // The other hand joins in for some phrases and hangs for the rest.
+        let join = ((phase * 0.55).sin() * 2.).clamp(0., 1.);
+        -join * (0.42 - 0.2 * beat)
+    }
+}
+
 pub fn swing(
     feed: Res<Feed>,
     mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>), Without<Tool>>,
     mut tools: Query<(&Tool, &mut Visibility, &mut Transform), Without<Arm>>,
     walking: Res<Walking>,
+    time: Res<Time>,
+    mut contexts: bevy_egui::EguiContexts,
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
+    let ctx = contexts.ctx_mut().ok();
+    let ease = (time.delta_secs() * TALK_EASE).min(1.);
     let wash_motion = crate::laundry::motion(&feed.view);
     for (Arm(i, side), mut tr, relay) in &mut arms {
         if let Some(row) = wash_motion.filter(|_| crate::laundry::washing(&feed.view, *i).is_some())
@@ -938,6 +966,7 @@ pub fn swing(
         let a = &feed.view.poses[*i];
         let w = walking.0.get(*i).copied().unwrap_or(false);
         let chore = a.chore.map(|k| d.chores[k].kind.as_str());
+        let mut eased = false;
         let angle = if relay {
             if w {
                 0.0
@@ -996,7 +1025,24 @@ pub fn swing(
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
             walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {
-            arm(d, a, *i, *side, w, now)
+            // A standing or seated talk with free hands follows the line on
+            // screen: the speaker's hands mark the words, the listener's rest.
+            let free = !w
+                && a.act == Act::Talk
+                && d.rooms[a.room].key != sim_core::table_game::VENUE
+                && !crate::cast::is_sunbeam(&d.people[*i])
+                && !(*side > 0. && (a.umbrella_open || grip_pose(d, a, w).is_some()));
+            let cue = ctx
+                .as_deref()
+                .filter(|_| free)
+                .and_then(|ctx| crate::cast::mouth::cue(ctx, *i, a.partner));
+            match cue {
+                Some(speaking) => {
+                    eased = true;
+                    talk_arm(speaking, *side > 0., now + *i as f32 * 0.37)
+                }
+                None => arm(d, a, *i, *side, w, now),
+            }
         };
         let sweep = if !w && chore == Some("sweep") && *side > 0. {
             0.48 * (now * 4.).sin()
@@ -1010,7 +1056,13 @@ pub fn swing(
         } else {
             0.
         };
-        tr.rotation = Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle);
+        let target = Quat::from_rotation_y(sweep) * Quat::from_rotation_x(angle);
+        // Only the change of speaker is eased; every other pose is exact.
+        tr.rotation = if eased {
+            tr.rotation.slerp(target, ease)
+        } else {
+            target
+        };
     }
     for (Tool(i, kind), mut vis, mut tr) in &mut tools {
         let a = &feed.view.poses[*i];
@@ -1204,4 +1256,26 @@ fn mug_stays_level_through_a_bent_wrist() {
         assert!(up.distance(Vec3::Y) < 1e-5);
         assert_eq!(app.world().get::<Children>(cup).unwrap().len(), 4);
     }
+}
+
+#[test]
+fn a_speaker_gestures_and_a_listener_keeps_the_hands_down() {
+    let (mut high, mut low, mut joined, mut still) = (0f32, 0f32, false, 0f32);
+    for k in 0..4000 {
+        let phase = k as f32 * 0.01;
+        let speak = talk_arm(true, true, phase);
+        // Past 0.9 rad the elbow straightens for tools: stay under it.
+        assert!((-0.9..=-0.3).contains(&speak), "{speak}");
+        high = high.min(speak);
+        low = low.max(speak);
+        let other = talk_arm(true, false, phase);
+        assert!((-0.65..=0.).contains(&other), "{other}");
+        joined |= other < -0.4;
+        for right in [true, false] {
+            still = still.max(talk_arm(false, right, phase).abs());
+        }
+    }
+    assert!(low - high > 0.4, "the leading hand marks the words");
+    assert!(joined, "the other hand joins in sometimes");
+    assert!(still < 0.1, "a listener's hands rest");
 }
