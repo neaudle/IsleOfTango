@@ -5,6 +5,7 @@
 #   blender --background --python assets/blender-cast.py
 #
 # Add -- --deck-coats to export deck-coats.glb instead (alternate torsos only).
+# Add -- --watch-cap to export watch-cap.glb in units of one skull radius.
 # Output goes to $BLENDER_MCP_OUTPUT (or the working directory): KEY.glb per
 # design, cast.json (pivots, paints, heights) and cast-sheet.png, a turnaround
 # to judge the shapes by. Every design is the same seven pieces the preview
@@ -822,9 +823,46 @@ def export_coats(keys):
     assert written(path) == [(key+"-body", expected) for key in sorted(keys, key=lambda k: k+"-body")]
 
 
+def watch_cap():
+    cap = Piece("cap", (0, 0, 0))
+    yarn, cream = "slot:coat", "hex:fff0cf"
+    # Folded cuff dipping over the nape, high enough to clear the glasses.
+    cuff = loft([
+        (.30, 0, -.07, 1.06, 1.09), (.31, 0, -.07, 1.17, 1.19),
+        (.37, 0, -.07, 1.23, 1.24), (.55, 0, -.07, 1.22, 1.24),
+        (.63, 0, -.07, 1.20, 1.22), (.70, 0, -.07, 1.19, 1.21),
+        (.75, 0, -.07, 1.15, 1.17), (.76, 0, -.07, 1.05, 1.08),
+    ])
+    cap.put(cuff, yarn, lambda p: cream if .55 < p[1] - .09 * p[2] < .63 else yarn)
+    for v in cuff.vertices:
+        v.co.y = v.co.y * 1.035 - .055
+        v.co.x *= 1.045
+        v.co.z -= .09 * v.co.y
+    # Soft crown gathers to one side behind the head.
+    cap.put(loft([
+        (.44, 0, -.08, 1.12, 1.15), (.84, 0, -.09, 1.10, 1.13),
+        (1.10, .02, -.17, 1.02, 1.02), (1.35, .08, -.31, .83, .84),
+        (1.51, .15, -.47, .56, .61), (1.58, .24, -.66, .30, .35),
+        (1.57, .32, -.82, .14, .17),
+    ]), yarn)
+    cap.put(hull(((.38, 1.62, -.94), .32)), cream)
+    return cap.build("watch", TINTS)
+
+
+def export_cap():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    watch_cap()
+    path = os.path.join(OUT, "watch-cap.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
+                              export_texcoords=False, export_animations=False)
+    assert written(path) == [("watch-cap", ["hex:fff0cf", "slot:coat"])]
+
+
 if __name__ == "__main__":
     import sys
     if "--deck-coats" in sys.argv:
         export_coats(DESIGNS)
+    elif "--watch-cap" in sys.argv:
+        export_cap()
     else:
         main()

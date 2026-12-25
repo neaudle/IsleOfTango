@@ -637,6 +637,7 @@ fn main() {
                         cast::mouth::shape,
                         cast::mouth::speak,
                         cast::muzzle::animate,
+                        cast::watch_cap::show,
                     )
                         .chain(),
                     workbenches::carry_loads,

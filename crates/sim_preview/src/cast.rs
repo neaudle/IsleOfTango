@@ -13,6 +13,7 @@ pub(crate) mod muzzle;
 pub(crate) mod net_stitch;
 pub(crate) mod skin;
 pub(crate) mod tail;
+pub(crate) mod watch_cap;
 
 use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
@@ -362,6 +363,9 @@ pub(crate) fn spawn(
         Some(tint) => Some((Paint::Hex(tint), is_human(design.key))),
         None => None,
     };
+    let cap = watch_cap::fit(design.key, id)
+        .filter(|_| on_disk(watch_cap::FILE))
+        .map(|fit| (fit, mat(0xfff0cf)));
     let deck = deck_fit(design.key, id).filter(|_| on_disk(DECK_FILE));
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
@@ -480,6 +484,9 @@ pub(crate) fn spawn(
                         c.commands().entity(rig.joints[2]).with_children(|head| {
                             meshes(head, Vec3::ZERO, Some(rig));
                             muzzle::spawn(head, id, design.key, piece, prims, &dress.ink);
+                            if let Some((fit, cream)) = &cap {
+                                watch_cap::spawn(head, server, id, *fit, [cream.clone(), dress.coat.clone()]);
+                            }
                         });
                     }
                     Role::Head | Role::Tail => {
