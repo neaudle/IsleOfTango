@@ -1,6 +1,6 @@
 # Research notes: Making subjective taste easier to act on
 
-[← Devlog 6 — Refining Feedback](README.md#what-research-already-tells-us)
+[← Devlog 6 — Ugly Ass](README.md#what-research-already-tells-us)
 
 <sub>[teko]</sub>
 

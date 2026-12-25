@@ -1,4 +1,4 @@
-# Devlog | December 25: Refining Feedback
+# Devlog | December 25: Ugly Ass
 
 [← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — What Even Is Software Development Anymore? →](../07-from-implementation-to-feedback/README.md)
 
