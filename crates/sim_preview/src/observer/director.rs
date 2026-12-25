@@ -160,7 +160,7 @@ impl Episode {
             }
             _ if news::turning_point(event)
                 || (event.system == "romance"
-                    && matches!(event.kind.as_str(), "mutual interest" | "declined" | "first evening" | "confided")) => {
+                    && matches!(event.kind.as_str(), "mutual interest" | "declined" | "first evening" | "confided" | "still friends")) => {
                 let together = event.peer.is_some_and(|peer| {
                     [(event.actor, peer), (peer, event.actor)]
                         .into_iter()
@@ -461,7 +461,7 @@ impl Director {
         if let Some((serial, _)) = requested
             && let Some(plan) = &frame.filmed_plan
             && let Some((_, end)) = plan.end
-            && end != sim_core::meetup::End::Kept
+            && !plan.mended && end != sim_core::meetup::End::Kept
         {
             let goodbye = frame.events.iter()
                 .find(|e| e.id == plan.event && e.kind == "stood up" && !e.said.is_empty())
@@ -857,7 +857,11 @@ impl Director {
         if let Some(missed) = &self.missed {
             let m = &missed.plan;
             let d = &feed.data;
-            let reason = if matches!(m.end, Some((_, sim_core::meetup::End::Off))) {
+            let reason = if let Some((absent, _)) = m.absent
+                && m.end.is_some_and(|(at, _)| feed.view.minute >= at + 2 * 1440)
+            {
+                format!("Two days later, {} still hasn't said sorry.", d.people[absent].name)
+            } else if matches!(m.end, Some((_, sim_core::meetup::End::Off))) {
                 "The meeting was called off.".into()
             } else {
                 m.steps.last()?.1.clone()
@@ -871,7 +875,9 @@ impl Director {
             let line = &e.said[scene.line];
             let mut subject = format!("{} and {} · {}",
                 d.people[e.actor].name, d.people[scene.other].name, d.rooms[e.room].name);
-            if let Some(m) = &feed.view.filmed_plan
+            if e.kind == "said sorry" {
+                subject.push_str(&format!(" · Day {} at {}", e.time / 1440 + 1, super::clock(e.time)));
+            } else if let Some(m) = &feed.view.filmed_plan
                 && m.event == e.id && m.end.is_some()
             {
                 let day = if m.made / 1440 == e.time / 1440 { "Later" } else { "Next day" };
