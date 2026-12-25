@@ -81,6 +81,10 @@ There is an important catch. In [Beyond Thumbs Up/Down (2024)](https://arxiv.org
 
 Our hypothesis is that a small number of relevant, measurable attributes can give the AI a richer understanding of an individual's taste without making it rediscover that taste on every turn. We still need the human to decide whether the result is actually better.
 
+<sub>[nudl]</sub>
+
+I think this is going to be a lot like the Runner experiment. We have to be selective about what we put in, distill as little data as possible with a high level of human review, and then let the AI do the work. I don't want to repeat the mistake I made with Runner by building infrastructure that extracts boatloads of semi-inaccurate data until the whole thing becomes a clusterfuck and we don't even know what to fix.
+
 [Further reading and hypotheses for Tango](research-notes.md)
 
 ## A very simple experiment
