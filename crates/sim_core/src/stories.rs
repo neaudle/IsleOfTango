@@ -40,6 +40,8 @@ pub struct Stories {
     /// Small scenes between two people, told from what was done and said:
     /// each one's events, oldest first, by the event that opened it.
     scenes: BTreeMap<u64, Vec<Event>>,
+    /// The island follows one missing object at a time, until it changes hands.
+    search: Vec<Event>,
     /// Kitchen mishaps awaiting a diner's verdict, by the event that started the batch.
     pots: BTreeMap<u64, Event>,
     /// The scene still open between two people, by its kind.
@@ -402,6 +404,30 @@ impl Stories {
 
     /// One event read for the small scenes it opens or carries on.
     fn scene_event(&mut self, e: &Event) {
+        if let Payload::LostFound { moment, witness, .. } = e.payload {
+            use FindMoment::*;
+            // A new loss (even of the same object) or a gap in observation
+            // breaks the chain. Custody and conversation are separate parents.
+            if moment == LeftBehind {
+                self.search = vec![e.clone()];
+            } else if let Some(last) = self.search.last() {
+                if !e.parents.contains(&last.id) || moment == Recovered {
+                    self.search.clear();
+                } else {
+                    self.search.push(e.clone());
+                    if matches!(moment, Returned | Collected | Kept) {
+                        let chain = std::mem::take(&mut self.search);
+                        // A routine hand-back doesn't make the Chronicle.
+                        if moment == Kept || witness.is_some() || chain.iter().any(|step| {
+                            matches!(step.payload, Payload::LostFound { moment: Asked, .. })
+                        }) {
+                            self.scenes.insert(chain[0].id, chain);
+                        }
+                    }
+                }
+            }
+            return;
+        }
         let (scene, opens, joins) = match (e.system.as_str(), e.kind.as_str()) {
             // A cook can burn two dishes before either is served. The stove
             // records the same "pot on" event on the mishap and the tasting,
@@ -473,15 +499,13 @@ impl Stories {
     /// None when what happened is not worth a story by itself.
     fn scene_story(
         &self,
-        d: &Content,
+        sim: &Sim,
         chain: &[Event],
     ) -> Option<(&'static str, u64, u64, String, String)> {
+        let d = &sim.state().data;
         let name = |i: Id| d.people[i].name.as_str();
         let first = &chain[0];
         let (a, b) = (name(first.actor), first.peer.map_or("", name));
-        if b.is_empty() && !matches!(first.kind.as_str(), "landed a big one" | "pot caught" | "pot salty") {
-            return None;
-        }
         let room = &d.rooms[first.room].name;
         // What was said, at most `n` lines, each given to its speaker.
         let quote = |e: &Event, n: usize| {
@@ -507,6 +531,51 @@ impl Stories {
             3 => "Three days later, ",
             _ => "Some days later, ",
         };
+        if let Payload::LostFound { thing, owner, .. } = first.payload {
+            let end = chain.last()?;
+            let Payload::LostFound { finder: Some(finder), moment, .. } = end.payload else {
+                return None;
+            };
+            let asked = chain.iter().filter(|e| matches!(
+                e.payload, Payload::LostFound { moment: FindMoment::Asked, .. }
+            )).count();
+            let kept = moment == FindMoment::Kept;
+            let what = sim.thing(thing)?.name;
+            let object = if what.ends_with("spectacles") { "them" } else { "it" };
+            let who = name(finder);
+            let headline = if kept {
+                format!("{who} kept {a}’s {what}")
+            } else {
+                format!("How {a} got their {what} back")
+            };
+            let mut story = format!("{a} left their {what} at the {room}. {who} picked {object} up");
+            if asked > 0 {
+                let n = count(asked, "person", "people");
+                write!(story, " and asked {n} about the owner. No luck").unwrap();
+            }
+            story.push('.');
+            let mut previous = first;
+            if let Some(named) = chain.iter().find(|e| matches!(
+                e.payload, Payload::LostFound { moment: FindMoment::Named, .. }
+            )) {
+                let when = after(first, named);
+                previous = named;
+                if named.actor == owner {
+                    write!(story, " {when}{a} recognized {object} in {who}’s hands.").unwrap();
+                } else {
+                    write!(story, " {when}{} told {who} they’d seen {a} set {object} down.", name(named.actor)).unwrap();
+                }
+            }
+            if moment == FindMoment::Returned {
+                write!(story, " {}{who} handed {object} back to {a}.", after(previous, end)).unwrap();
+            } else {
+                write!(story, " {}{}.", after(previous, end), end.detail).unwrap();
+            }
+            return Some(("Lost and found", asked as u64 + 1, u64::from(kept), headline, story));
+        }
+        if b.is_empty() && !matches!(first.kind.as_str(), "landed a big one" | "pot caught" | "pot salty") {
+            return None;
+        }
         let tell = |n: usize| {
             let mut out = String::new();
             for (k, e) in chain.iter().enumerate() {
@@ -1737,7 +1806,7 @@ impl Stories {
         }
         // Small scenes: the fullest of each ending in its week.
         for (&root, chain) in &self.scenes {
-            let Some((category, rank, outcome, headline, story)) = self.scene_story(d, chain)
+            let Some((category, rank, outcome, headline, story)) = self.scene_story(sim, chain)
             else {
                 continue;
             };

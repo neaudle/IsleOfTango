@@ -161,6 +161,12 @@ pub struct LostFind {
     pub named_event: u64,
 }
 
+impl LostFind {
+    fn witness(&self) -> Option<Id> {
+        self.named_by.filter(|&w| w != self.owner && Some(w) != self.finder)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct LostAndFound {
     /// The story in progress, if any.
@@ -292,7 +298,7 @@ impl Sim {
         custody: Option<u64>,
     ) -> u64 {
         let f = self.s.lost.open.clone().expect("an open lost thing");
-        let witness = f.named_by.filter(|&w| w != f.owner && Some(w) != f.finder);
+        let witness = f.witness();
         // Each stage stands on the one before it and on the move or the
         // conversation it happened in; a hand-back the owner was named for by
         // someone who saw the thing set down also stands on that naming.
@@ -310,7 +316,7 @@ impl Sim {
                 _ => Cause::new(c, Why::Custody).thing(f.thing).who(actor),
             });
         }
-        if moment == FindMoment::Returned
+        if matches!(moment, FindMoment::Returned | FindMoment::Collected)
             && let Some(w) = witness
             && f.named_event > 0
         {
@@ -640,7 +646,7 @@ impl Sim {
         }
         let what = self.things.name(f.thing);
         let shelf = self.s.data.containers[c].name.clone();
-        let note = match f.named_by {
+        let mut note = match f.named_by {
             Some(_) => format!(
                 "{} could not find {} and left the {what} in the {shelf} for them",
                 self.who(i),
@@ -651,6 +657,9 @@ impl Sim {
                 self.who(i)
             ),
         };
+        if let Some(w) = f.witness() {
+            note.push_str(&format!(". They credited {} in a note", self.who(w)));
+        }
         self.log_lost(i, None, FindMoment::Shelved, note, custody);
     }
 
@@ -662,11 +671,14 @@ impl Sim {
         let custody = self.last_event();
         let what = self.things.name(f.thing);
         let by = f.finder.map(|j| self.who(j)).unwrap_or_default();
-        let note = format!(
+        let mut note = format!(
             "{} found their {what} waiting in the {}, left there by {by}",
             self.who(i),
             self.s.data.containers[shelf].name
         );
+        if let Some(w) = f.witness() {
+            note.push_str(&format!(". The note also thanked {} for recognizing the {what}", self.who(w)));
+        }
         let origin = self.log_lost(i, f.finder, FindMoment::Collected, note.clone(), custody);
         if let Some(finder) = f.finder {
             self.remember_return(i, finder, origin, note);
@@ -690,6 +702,12 @@ impl Sim {
         bond.trust = (bond.trust + 6).min(100);
         bond.familiar += 1;
         bond.cause = id;
+        // The finder credits their source aloud or in the note at the counter.
+        if let Some(w) = self.s.lost.open.as_ref().and_then(LostFind::witness) {
+            let bond = self.edit(owner).bonds.entry(w).or_default();
+            bond.trust = (bond.trust + 3).min(100);
+            bond.cause = id;
+        }
         self.remember(owner, id, note);
     }
 
@@ -723,7 +741,7 @@ impl Sim {
             ObjectAct::Returned,
             note,
         );
-        let witness = f.named_by.filter(|&w| w != owner && w != finder);
+        let witness = f.witness();
         let note = match witness {
             Some(w) => format!(
                 "{} handed {} their {what}; {} had seen whose they were",
@@ -922,6 +940,89 @@ impl Sim {
 mod tests {
     use super::*;
 
+    fn place(sim: &mut Sim, i: Id, room: Id) {
+        let old = sim.get(i).room;
+        sim.present[old].remove(&i);
+        sim.present[room].insert(i);
+        let a = sim.edit(i);
+        a.room = room;
+        a.target = room;
+        a.act = Personal;
+    }
+
+    #[test]
+    fn a_witness_gets_credit_in_person_and_by_note() {
+        check_witness(false);
+        check_witness(true);
+    }
+
+    fn check_witness(by_note: bool) {
+        let mut sim = Sim::new(42, VILLAGE);
+        let glasses = sim.s.data.item_id("reading-spectacles").unwrap();
+        let owner = (0..sim.s.data.people.len())
+            .find(|&i| sim.own_loose_thing(i).and_then(|t| sim.thing_item(t)) == Some(glasses))
+            .unwrap();
+        let mut others = (0..sim.s.data.people.len())
+            .filter(|&i| i != owner && sim.s.data.people[i].machine.is_none());
+        let finder = others.next().unwrap();
+        let witness = others.next().unwrap();
+        let venue = (0..sim.s.data.rooms.len())
+            .find(|&r| sim.lost_shelf(r, glasses).is_some())
+            .unwrap();
+        let away = (venue + 1) % sim.s.data.rooms.len();
+        place(&mut sim, owner, venue);
+        place(&mut sim, witness, venue);
+        place(&mut sim, finder, away);
+        sim.s.clock.now = (1..1440)
+            .find(|&t| draw(sim.s.seed, owner, t * 3 + 41) % 100 < SET_DOWN_PCT)
+            .unwrap();
+        sim.maybe_set_down(owner, venue);
+        sim.leaving_table(owner, venue);
+        place(&mut sim, owner, away);
+        place(&mut sim, finder, venue);
+        sim.lost_found_here(finder);
+        assert_eq!(sim.lost_find().unwrap().named_by, None);
+        let before = sim.get(owner).bonds.get(&witness).map_or(0, |b| b.trust);
+        let speak = |sim: &mut Sim, peer| {
+            let id = sim.log(finder, "social", "accepted", Some(peer), String::new(),
+                Payload::Exchange { intent: "question".into(), aid: None, trust_delta: [0, 0] }, vec![]);
+            sim.lost_found_talk(finder, peer, id);
+        };
+        speak(&mut sim, witness);
+        let named = sim.lost_find().unwrap().named_event;
+        assert_ne!(named, 0);
+        let outcome = if by_note {
+            sim.s.clock.now += HOLD_FOR_OWNER;
+            sim.lost_found_here(finder);
+            place(&mut sim, owner, venue);
+            sim.lost_found_here(owner);
+            FindEnd::Collected
+        } else {
+            place(&mut sim, finder, away);
+            speak(&mut sim, owner);
+            FindEnd::Returned
+        };
+        let end = sim.lost_find().unwrap();
+        assert_eq!(end.stage, FindStage::Closed(outcome));
+        let bond = &sim.get(owner).bonds[&witness];
+        assert_eq!(bond.trust, (before + 3).min(100));
+        assert_eq!(bond.cause, end.last);
+        let mut stories = crate::stories::Stories::default();
+        let mut gap = crate::stories::Stories::default();
+        for e in &sim.s.events {
+            stories.observe(e);
+            if e.id != named {
+                gap.observe(e);
+            }
+        }
+        assert!(gap.told(&sim, None, 10).is_empty());
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cited, end.events[1..]);
+        assert!(rows[0].story.contains(&sim.who(witness)));
+        assert!(rows[0].story.contains("reading spectacles"));
+    }
+
     #[test]
     fn an_unmet_owner_can_retrace_their_steps_to_the_same_counter() {
         let mut sim = Sim::new(42, VILLAGE);
@@ -940,15 +1041,6 @@ mod tests {
             r != venue && [owner, finder].into_iter()
                 .all(|i| sim.walk_estimate(i, r, venue).is_some_and(|walk| walk <= 90))
         }).unwrap();
-        let place = |sim: &mut Sim, i: Id, room: Id| {
-            let old = sim.get(i).room;
-            sim.present[old].remove(&i);
-            sim.present[room].insert(i);
-            let a = sim.edit(i);
-            a.room = room;
-            a.target = room;
-            a.act = Personal;
-        };
         place(&mut sim, owner, venue);
         place(&mut sim, finder, venue);
         sim.s.clock.now = (1..1440)
