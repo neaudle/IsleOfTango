@@ -404,7 +404,7 @@ pub enum Payload {
         origin: u64,
         available: bool,
     },
-    /// An optional visit to thank the finder of a witnessed hand-return.
+    /// Thanks for a returned item. Older saves also recorded missed visits.
     ReturnThanks {
         origin: u64,
         thanked: bool,

@@ -41,21 +41,18 @@ const QUIET: Minute = 1440;
 /// unclaimed find rather than leaving it at a counter. Read from temperament,
 /// never from who the resident is.
 pub(super) const KEEPS_BELOW: i32 = 60;
-/// A one-shot visit around the return's time and place. It is courtesy, not a debt.
+/// A chance to thank a finder when their paths next cross.
 pub(super) const THANK_FINDER: &str = "thank a finder";
 const THANKS_EXPIRES: Minute = 3 * 1440;
-const THANKS_WINDOW: Minute = 90;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct ThanksVisit {
+struct PendingThanks {
     owner: Id,
     finder: Id,
     room: Id,
     at: Minute,
     origin: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    thing: Option<u32>,
-    set_out: bool,
+    thing: u32,
 }
 
 /// Where the story of one lost thing has got to.
@@ -172,13 +169,15 @@ pub(super) struct LostAndFound {
     last: Option<LostFind>,
     /// No new thing is set down before this minute.
     quiet_until: Minute,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    thanks: Option<ThanksVisit>,
+    // Separate from the current find. Two owners can still be looking
+    // forward to thanking different finders in the same three days.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_thanks: Vec<PendingThanks>,
 }
 
 impl LostAndFound {
     pub(super) fn is_empty(&self) -> bool {
-        self.open.is_none() && self.last.is_none() && self.quiet_until == 0 && self.thanks.is_none()
+        self.open.is_none() && self.last.is_none() && self.quiet_until == 0 && self.pending_thanks.is_empty()
     }
 }
 
@@ -189,140 +188,65 @@ impl Sim {
     }
 
     pub(super) fn expire_lost_thanks(&mut self) {
-        if self
-            .s
-            .lost
-            .thanks
-            .is_some_and(|visit| self.s.clock.now.saturating_sub(visit.at) >= THANKS_EXPIRES)
-        {
-            self.s.lost.thanks = None;
-        }
-    }
-
-    /// The owner knows the public place and time of the hand-back, not where
-    /// the finder is now. A real later need could offer a useful follow-up here;
-    /// a thank-you alone never becomes an outstanding favor or a forced meetup.
-    pub(super) fn lost_thanks_offer(&self, i: Id) -> Option<(Id, Id)> {
-        let visit = self.s.lost.thanks?;
-        let a = self.get(i);
         let now = self.s.clock.now;
-        let age = now.saturating_sub(visit.at);
-        if visit.owner != i
-            || visit.set_out
-            || !(1440..THANKS_EXPIRES).contains(&age)
-            || a.room == visit.room
-            || self.s.data.district(a.room) != self.s.data.district(visit.room)
-            || a.hunger >= 180
-            || a.fatigue >= 750
-            || a.ill_until > now
-            || self.on_shift(i)
-            || self.s.data.route_for(i, a.room, visit.room).is_none()
-        {
-            return None;
-        }
-        let arrival = now + self.travel_minutes(i, a.room, visit.room);
-        let gap = (arrival % 1440).abs_diff(visit.at % 1440);
-        (gap.min(1440 - gap) <= THANKS_WINDOW).then_some((visit.room, visit.finder))
+        self.s.lost.pending_thanks.retain(|v| now.saturating_sub(v.at) < THANKS_EXPIRES);
     }
 
-    fn thanks_matches(visit: ThanksVisit, i: Id, plan: &Plan) -> bool {
-        plan.why
-            .as_ref()
-            .is_some_and(|why| why.provider == THANK_FINDER)
-            && visit.owner == i
-            && plan.peer == Some(visit.finder)
-            && plan.to == visit.room
+    /// A name left at the counter gives no hint of where to find the person.
+    /// Wait until they actually meet, and respect the usual limits on talk.
+    pub(super) fn lost_thanks_offer(&self, i: Id) -> Option<(Id, Id)> {
+        let a = self.get(i);
+        self.s.lost.pending_thanks.iter().find(|v| {
+            v.owner == i
+                && self.s.clock.now >= a.last_chat + 60
+                && self.present[a.room].contains(&v.finder)
+                && self.available(v.finder)
+        }).map(|v| (a.room, v.finder))
     }
 
     pub(super) fn lost_thanks_reason(&self, i: Id, plan: &Plan) -> Option<Cause> {
-        self.s
-            .lost
-            .thanks
-            .filter(|&visit| Self::thanks_matches(visit, i, plan))
-            .map(|visit| {
-                let thing = visit
-                    .thing
-                    .or_else(|| match &self.find(visit.origin)?.payload {
-                        Payload::LostFound { thing, .. } => Some(*thing),
-                        _ => None,
-                    });
-                Cause::new(visit.origin, Why::Answers)
-                    .who(visit.finder)
-                    .place(visit.room)
-                    .thing(thing)
-            })
+        if plan.why.as_ref()?.provider != THANK_FINDER {
+            return None;
+        }
+        let visit = self.s.lost.pending_thanks.iter()
+            .find(|v| v.owner == i && plan.peer == Some(v.finder))?;
+        Some(Cause::new(visit.origin, Why::Answers)
+            .who(visit.finder)
+            .place(visit.room)
+            .thing(visit.thing))
     }
 
-    pub(super) fn begin_lost_thanks(&mut self, i: Id, plan: &Plan) {
-        if let Some(visit) = self.s.lost.thanks.as_mut()
-            && Self::thanks_matches(*visit, i, plan)
-        {
-            visit.set_out = true;
-        }
-    }
-
-    pub(super) fn finish_lost_thanks(&mut self, i: Id, plan: &Plan) -> bool {
-        if !plan
-            .why
-            .as_ref()
-            .is_some_and(|why| why.provider == THANK_FINDER)
-        {
-            return false;
-        }
-        let room = self.get(i).room;
-        let Some(visit) = self
-            .s
-            .lost
-            .thanks
-            .filter(|&visit| Self::thanks_matches(visit, i, plan))
-        else {
-            self.start(i, Wait, room, 5);
-            return true;
+    fn thank_finder(&mut self, i: Id, j: Id, conversation: u64) {
+        let pending = &mut self.s.lost.pending_thanks;
+        let Some(index) = pending.iter().position(|v| {
+            (v.owner, v.finder) == (i, j) || (v.owner, v.finder) == (j, i)
+        }) else {
+            return;
         };
-        self.s.lost.thanks = None;
-        let finder = visit.finder;
-        let thanked = self.present[room].contains(&finder)
-            && matches!(self.get(finder).act, Rest | Personal)
-            && self.available(finder);
-        let (kind, note) = if thanked {
-            (
-                "thanked",
-                format!(
-                    "{} came back to thank {} for returning their lost belongings",
-                    self.who(i),
-                    self.who(finder)
-                ),
-            )
-        } else {
-            (
-                "missed thanks",
-                format!(
-                    "{} came back to thank {}, but couldn't find them free",
-                    self.who(i),
-                    self.who(finder)
-                ),
-            )
-        };
+        let visit = pending.remove(index);
+        let (owner, finder) = (visit.owner, visit.finder);
         let mut answers = Cause::new(visit.origin, Why::Answers)
             .who(finder)
-            .place(visit.room);
+            .place(visit.room)
+            .thing(visit.thing);
         answers.at = Some(visit.at);
+        let what = self.thing(visit.thing)
+            .map_or_else(|| "belongings".into(), |r| r.name);
+        let note = format!(
+            "{} thanked {} for getting their {what} back to them",
+            self.who(owner),
+            self.who(finder)
+        );
         let event = self.log_caused(
-            i,
+            owner,
             "lost",
-            kind,
+            "thanked",
             Some(finder),
             note.clone(),
-            Payload::ReturnThanks {
-                origin: visit.origin,
-                thanked,
-            },
-            vec![answers],
+            Payload::ReturnThanks { origin: visit.origin, thanked: true },
+            vec![answers, Cause::new(conversation, Why::Talk)],
         );
-        self.remember(i, event, note);
-        // A passing thank-you doesn't end or interrupt the other resident's plan.
-        self.start(i, Personal, room, 12);
-        true
+        self.remember(finder, event, note);
     }
 
     fn venue_ok(&self, room: Id) -> bool {
@@ -743,10 +667,31 @@ impl Sim {
             self.who(i),
             self.s.data.containers[shelf].name
         );
-        self.log_lost(i, f.finder, FindMoment::Collected, note, custody);
+        let origin = self.log_lost(i, f.finder, FindMoment::Collected, note.clone(), custody);
+        if let Some(finder) = f.finder {
+            self.remember_return(i, finder, origin, note);
+            let room = self.get(i).room;
+            self.s.lost.pending_thanks.push(PendingThanks {
+                owner: i,
+                finder,
+                room,
+                at: self.s.clock.now,
+                origin,
+                thing: f.thing,
+            });
+        }
         self.close_lost(FindEnd::Collected);
     }
 
+
+    // A signed return earns the same trust as an in-person hand-back.
+    fn remember_return(&mut self, owner: Id, finder: Id, id: u64, note: String) {
+        let bond = self.edit(owner).bonds.entry(finder).or_default();
+        bond.trust = (bond.trust + 6).min(100);
+        bond.familiar += 1;
+        bond.cause = id;
+        self.remember(owner, id, note);
+    }
 
     fn hand_back(&mut self, finder: Id) -> bool {
         let f = self.s.lost.open.clone().unwrap();
@@ -799,29 +744,7 @@ impl Sim {
             note.clone(),
             Some(custody),
         );
-        // Getting a lost thing back warms the owner to the one who brought it.
-        let bond = self.edit(owner).bonds.entry(finder).or_default();
-        bond.trust = (bond.trust + 6).min(100);
-        bond.familiar += 1;
-        bond.cause = id;
-        self.remember(owner, id, note);
-        self.expire_lost_thanks();
-        let room = self.get(owner).room;
-        if witness.is_some()
-            && self.s.lost.thanks.is_none()
-            && self.s.data.rooms[room].rule() == Entry::Public
-            && !self.s.data.rooms[room].private
-        {
-            self.s.lost.thanks = Some(ThanksVisit {
-                owner,
-                finder,
-                room,
-                at: self.s.clock.now,
-                origin: id,
-                thing: Some(f.thing),
-                set_out: false,
-            });
-        }
+        self.remember_return(owner, finder, id, note);
         self.close_lost(FindEnd::Returned);
         true
     }
@@ -830,6 +753,7 @@ impl Sim {
     /// the other saw whose it is; a witness, or the owner, names the owner;
     /// and once named, the owner gets it back.
     pub(super) fn lost_found_talk(&mut self, i: Id, j: Id, conversation: u64) {
+        self.thank_finder(i, j, conversation);
         let Some(f) = self.s.lost.open.clone() else {
             return;
         };
@@ -1053,8 +977,36 @@ mod tests {
         }
         assert_eq!(sim.lost_find_offer(owner).unwrap().1, venue);
         place(&mut sim, owner, venue);
+        let trust = sim.get(owner).bonds.get(&finder).map_or(0, |b| b.trust);
         sim.lost_found_here(owner);
         assert_eq!(sim.thing(thing).unwrap().place, Place::Carried(owner));
         assert_eq!(sim.lost_find().unwrap().stage, FindStage::Closed(FindEnd::Collected));
+        let collected = sim.lost_find().unwrap().last;
+        let bond = &sim.get(owner).bonds[&finder];
+        assert_eq!(bond.trust, (trust + 6).min(100));
+        assert_eq!(bond.cause, collected);
+
+        // No special journey and no interrupting a busy finder.
+        place(&mut sim, finder, other);
+        assert_eq!(sim.lost_thanks_offer(owner), None);
+        place(&mut sim, finder, venue);
+        sim.edit(finder).act = Sleep;
+        assert_eq!(sim.lost_thanks_offer(owner), None);
+        sim.start(finder, Rest, venue, 80);
+        sim.s.clock.now += 20;
+        let a = sim.edit(finder);
+        a.mood = 100;
+        a.hunger = 0;
+        assert_eq!(sim.lost_thanks_offer(owner), Some((venue, finder)));
+        sim.talk(owner, finder);
+        let thanks = sim.s.events.iter().rev()
+            .find(|e| e.system == "lost" && e.kind == "thanked").unwrap();
+        assert_eq!((thanks.actor, thanks.peer), (owner, Some(finder)));
+        assert!(thanks.parents.contains(&collected));
+        let talk = thanks.parents.iter().filter_map(|&id| sim.find(id))
+            .find(|e| e.system == "social").unwrap();
+        assert!(talk.said.iter().any(|line| line.who == owner
+            && line.text.contains("reading spectacles")));
+        assert!(sim.s.lost.pending_thanks.is_empty());
     }
 }

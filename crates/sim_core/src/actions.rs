@@ -830,7 +830,6 @@ impl Sim {
             self.start(i, Wait, self.get(i).room, 1);
             return;
         }
-        self.begin_lost_thanks(i, &plan);
         if plan.act != Fetch {
             // A load promised for a deferred job is only promised while the
             // walk for it is the plan.
@@ -1185,8 +1184,7 @@ impl Sim {
                 return self.land_creel(i, here);
             }
         }
-        if self.finish_lost_thanks(i, &plan)
-            || self.finish_neighbourly_call(i, &plan)
+        if self.finish_neighbourly_call(i, &plan)
             || self.finish_welcome(i, &plan)
         {
             return;

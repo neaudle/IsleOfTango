@@ -1114,6 +1114,15 @@ self.say(
                 _ => return,
             };
             add(other(*finder), reply);
+        } else if let Some(e) = find("lost", "thanked") {
+            let what = e.links.iter().find_map(|link| link.thing)
+                .and_then(|t| self.sim.thing(t))
+                .map_or_else(|| "things".into(), |r| r.name);
+            add(e.actor, format!("{} thanks for getting my {what} back to me.", lead(e.actor)));
+            add(other(e.actor), self.say(98, &[
+                "Oh, good! I was hoping you'd check there.",
+                "Glad to hear it. I'd have wanted someone to do the same for me.",
+            ]));
         } else if find("social", "friends").is_some() {
             add(
                 self.j,

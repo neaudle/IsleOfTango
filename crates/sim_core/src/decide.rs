@@ -563,7 +563,7 @@ impl Sim {
             out.provider = crate::lost_found::THANK_FINDER;
             out.add(
                 Need::Company,
-                Personal,
+                Talk,
                 room,
                 118 + p.community / 3,
                 Some(finder),
