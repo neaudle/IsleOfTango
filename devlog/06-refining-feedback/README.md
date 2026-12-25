@@ -72,7 +72,7 @@ At least one later change finally addressed the shape of the wolf's eyes themsel
 
 <sub>[nudl]</sub>
 
-I would just like to make very clear that I still think the wolf model looks like total utter ass, like it got dredged out of a sewer. And it's not just the wolf. Every single character model looks like utter ass.
+I would just like to make very clear that I still think the wolf model looks like total utter ass, like it got dredged out of a sewer. And it's not just the wolf. **Every single character model looks like utter ass.**
 
 <sub>[teko]</sub>
 
