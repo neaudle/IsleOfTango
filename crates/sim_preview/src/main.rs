@@ -1039,6 +1039,14 @@ fn control(
     if rover::drive(&mut v, &feed, &mut watch, keys, dt, &mut camera, &mut proj, &mut flight) {
         return;
     }
+    // With a rod in hand, A, D, the side arrows and Space work the rod.
+    let rod_keys;
+    let keys = if v.follow && feed.view.fishing.hand == Some(v.selected) {
+        rod_keys = rod::without_rod_keys(keys);
+        &rod_keys
+    } else {
+        keys
+    };
     if !v.keyboard && !v.finder.open {
         use KeyCode::*;
         if keys.just_pressed(KeyF)
@@ -1255,7 +1263,7 @@ fn control(
         // Look out over the angler's shoulder so the line runs away up the
         // picture and a fish going left or right goes left or right.
         // Set the lens once, leaving orbit and zoom in the player's hands.
-        let wide = (v.aim.distance(float) * 0.94 + 5.).max(10.);
+        let wide = (v.aim.distance(float) * 0.82 + 4.).max(10.);
         if v.rod_camera.is_none() {
             v.rod_camera = Some(v.selected);
             v.yaw = 2.6;
@@ -1265,7 +1273,8 @@ fn control(
         let line = rod::framing(&g, v.rod_game.as_ref());
         span = (v.zoom * (5. + (wide - 5.) * line) / wide).max(2.5);
         let close = v.aim + (float - v.aim).with_y(0.).normalize_or_zero() * 0.65;
-        v.aim = close.lerp(v.aim.lerp(float, 0.5), line);
+        // Favour the water: the fish is the thing to watch.
+        v.aim = close.lerp(v.aim.lerp(float, 0.58), line);
     } else if v.follow
         && v.ferry.is_none()
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =
