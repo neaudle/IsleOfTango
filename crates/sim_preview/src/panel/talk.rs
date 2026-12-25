@@ -324,6 +324,52 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "follow an entire overnight trip through the preview"]
+    fn filmed_trip() {
+        use crate::bridge::Promise;
+        use sim_core::trek::{Advice, Gear};
+        let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 720);
+        let mut v = View { quiet_ui: true, cut: true, ..default() };
+        let mut watch = observer::Watch::default();
+        watch.auto = true;
+        let mut after = None;
+        let mut heard = false;
+        for step in 0..35 {
+            feed.input.send(Cmd::Promise(Promise::Trip(after))).unwrap();
+            let start = std::time::Instant::now();
+            while feed.view.found.is_none_or(|(serial, ..)| serial == v.found_seen) {
+                assert!(start.elapsed().as_secs() < 150, "stuck at {}", feed.view.minute);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                feed.refresh();
+            }
+            watch.direct(step as f64, &feed, &mut v);
+            join::found(&mut v, &feed, &mut watch);
+            let j = feed.view.journey.as_ref().unwrap();
+            let t = &j.trip;
+            println!("{} {}", feed.view.minute, t.steps.last().unwrap().1);
+            assert_eq!(watch.story_person(), Some(j.actor));
+            assert_eq!(v.story_room, Some(feed.view.poses[j.actor].room));
+            if let Some((id, n)) = after {
+                assert_eq!(t.serial, id);
+                assert!(t.steps.len() > n);
+                assert!(!t.advice.is_empty());
+            } else {
+                feed.input.send(Cmd::AdviseTrip(t.serial, Advice::Bring(Gear::Rope))).unwrap();
+            }
+            heard |= watch.subtitle().is_some();
+            if t.end.is_some() {
+                assert!(t.packed && heard);
+                assert_eq!(t.has(Gear::Rope), t.advice[0].2);
+                watch.next_story();
+                assert!(watch.story_person().is_none());
+                return;
+            }
+            after = Some((t.serial, t.steps.len() + usize::from(step == 0)));
+        }
+        panic!("trip never ended");
+    }
+
+    #[test]
     fn filmed_promise() {
         follow_promises(1);
     }

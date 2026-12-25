@@ -659,6 +659,7 @@ impl Follow {
                 _,
             ) => detail.to_string(),
             ("meetup", _, _) => detail.to_string(),
+            (crate::trek::SYSTEM, _, _) => detail.to_string(),
             (crate::angling::SYSTEM, _, _) => detail.to_string(),
             (crate::school::SYSTEM, _, _) => detail.to_string(),
             ("kitchen", "thanked the cook", _) => {
@@ -930,6 +931,7 @@ impl Follow {
                 e.detail.split_once(". ").map_or("", |(_, why)| why).trim_end_matches('.')
             ),
             ("meetup", _, _) => e.detail.clone(),
+            (crate::trek::SYSTEM, _, _) => e.detail.clone(),
             (crate::angling::SYSTEM, _, _) => e.detail.clone(),
             (crate::school::SYSTEM, _, _) => e.detail.clone(),
             ("kitchen", "thanked the cook", _) => {
@@ -973,6 +975,7 @@ impl Follow {
             "romance" | "spirit" | "kitchen" | crate::angling::SYSTEM => true,
             crate::target_range::OFFER | crate::cups::OFFER => true,
             "meetup" => e.kind != "made" && e.kind != "said sorry",
+            crate::trek::SYSTEM => true,
             _ => false,
         };
         if e.said.is_empty() || !talk {

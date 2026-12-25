@@ -38,6 +38,9 @@ pub(crate) enum Stay {
 impl State {
     /// The guest room a resident has booked for tonight, where they may sleep.
     pub(super) fn inn_sleep_room(&self, guest: Id) -> Option<Id> {
+        if let Some(camp) = self.camp_sleep_room(guest) {
+            return Some(camp);
+        }
         match self.inn_stays.get(&guest)? {
             Stay::Booked { room, .. } => Some(*room),
             _ => None,

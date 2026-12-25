@@ -351,6 +351,7 @@ pub(super) struct Director {
     pub(super) exchange: Option<super::exchange::Exchange>,
     screened: Vec<u64>,
     restore_angle: Option<((f32, f32), (f32, f32))>,
+    pub(super) trip: Option<usize>,
     shot: Shot,
     aim: Option<Vec3>,
     pending_jump: Option<(f64, Vec3)>,
@@ -389,6 +390,7 @@ impl Director {
     }
 
     pub(super) fn next(&mut self) {
+        self.trip = None;
         self.exchange = None;
         self.missed = None;
         // A long pause may have expired the wall-clock exclusion.
@@ -409,6 +411,9 @@ impl Director {
 
     pub(super) fn target(&self) -> Option<crate::finder::Target> {
         use crate::finder::Target;
+        if let Some(who) = self.trip {
+            return Some(Target::Resident(who));
+        }
         if let Some(missed) = &self.missed {
             return Some(missed.target());
         }
@@ -448,7 +453,11 @@ impl Director {
                 scene.frame(feed, view, false);
                 return;
             }
-            self.next();
+            if self.trip.is_some() {
+                self.exchange = None;
+            } else {
+                self.next();
+            }
         }
         if let Some((old, staged)) = self.restore_angle.take()
             && (view.yaw, view.tilt) == staged
@@ -458,6 +467,30 @@ impl Director {
         if requested.is_some() {
             self.next();
         }
+        if (requested.is_some() || self.trip.is_some()) && film
+            && let Some(j) = &frame.journey
+        {
+            if let Some((serial, _)) = requested {
+                view.found_seen = serial;
+            }
+            self.trip = Some(j.actor);
+            if let Some(e) = &j.line_event
+                && !self.screened.contains(&e.id)
+                && let Some(scene) = super::exchange::Exchange::trip(e, now)
+                && [e.actor, scene.other].iter().all(|&i| frame.poses[i].room == e.room)
+            {
+                self.screened.push(e.id);
+                if self.screened.len() > 32 { self.screened.remove(0); }
+                let old = (view.yaw, view.tilt);
+                scene.frame(feed, view, true);
+                self.restore_angle = Some((old, (view.yaw, view.tilt)));
+                self.exchange = Some(scene);
+                return;
+            }
+            self.frame_resident(feed, view, j.actor, frame.poses[j.actor].room);
+            return;
+        }
+        self.trip = None;
         if let Some((serial, _)) = requested
             && let Some(plan) = &frame.filmed_plan
             && let Some((_, end)) = plan.end
@@ -821,6 +854,9 @@ impl Director {
     /// The caption's first line. An ended story names when it happened, so
     /// its headline is not read as the activity now on screen.
     pub(super) fn phase(&self) -> Option<String> {
+        if self.trip.is_some() {
+            return Some("ON THE TRAIL".into());
+        }
         if self.missed.is_some() {
             return Some("MISSED CONNECTION".into());
         }
@@ -854,6 +890,9 @@ impl Director {
     }
 
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
+        if self.trip.is_some() && let Some(j) = &feed.view.journey {
+            return Some((j.trip.steps.last()?.1.clone(), j.title.clone()));
+        }
         if let Some(missed) = &self.missed {
             let m = &missed.plan;
             let d = &feed.data;

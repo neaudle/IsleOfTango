@@ -104,6 +104,7 @@ mod tides;
 mod tool_checkout;
 mod tool_lesson;
 mod transport;
+pub mod trek;
 mod visits;
 pub mod welcome;
 pub mod whisper;
@@ -447,6 +448,7 @@ impl Sim {
             self.update_carries();
             self.update_creels();
             self.update_meetups();
+            self.update_treks();
             self.update_birthday();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
@@ -462,6 +464,7 @@ impl Sim {
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.limp_home(i));
+            batch.retain(|&i| !self.continue_trek(i));
             batch.retain(|&i| !self.keep_birthday(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));

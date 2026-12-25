@@ -13,6 +13,16 @@ pub(super) struct Exchange {
 }
 
 impl Exchange {
+    pub fn trip(event: &Event, now: f64) -> Option<Self> {
+        Some(Self {
+            event: event.clone(),
+            other: event.peer?,
+            line: 0,
+            last: now,
+            elapsed: 0.,
+        })
+    }
+
     pub fn pick(feed: &Feed, now: f64, seen: &[u64], requested: Option<usize>) -> Option<Self> {
         let f = &feed.view;
         if f.speed > 40 {
@@ -73,7 +83,13 @@ impl Exchange {
     pub fn advance(&mut self, feed: &Feed, now: f64) -> bool {
         let f = &feed.view;
         let e = &self.event;
-        if f.speed > 40
+        if e.system == sim_core::trek::SYSTEM {
+            if !f.journey.as_ref().and_then(|j| j.line_event.as_ref()).is_some_and(|line| line.id == e.id)
+                || [e.actor, self.other].iter().any(|&i| f.poses[i].room != e.room)
+            {
+                return false;
+            }
+        } else if f.speed > 40
             || ![e.actor, self.other].into_iter().all(|i| {
                 f.poses
                     .get(i)

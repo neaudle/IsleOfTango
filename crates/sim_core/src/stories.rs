@@ -210,7 +210,7 @@ impl Told {
 
 /// A full name is given once; after that the first name will do, unless two
 /// of the people in the story share it.
-fn brief(story: &str, names: &[&str]) -> String {
+pub(crate) fn brief(story: &str, names: &[&str]) -> String {
     let first = |n: &str| n.split(' ').next().unwrap_or(n).to_string();
     let mut out = story.to_string();
     for &full in names {
@@ -2237,6 +2237,9 @@ impl Stories {
             told.cited.sort_unstable();
             rows.push(told);
         }
+        // A trip to a far place is told whole, like a storm: there are only
+        // a few in a week, and each is its own account (`trek.rs`).
+        rows.extend(sim.trek_told(&needle));
         rows.sort_by_key(|r| r.last);
         rows
     }

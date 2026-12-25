@@ -830,7 +830,7 @@ impl Sim {
     }
 
     /// How many residents call this settlement home.
-    fn settlement_size(&self, town: Id) -> usize {
+    pub(crate) fn settlement_size(&self, town: Id) -> usize {
         let d = &self.s.data;
         self.active_residents()
             .filter(|p| p.machine.is_none() && d.district(p.home) == town)

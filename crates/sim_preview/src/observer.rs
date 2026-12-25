@@ -155,6 +155,72 @@ impl Watch {
         if !self.auto {
             return;
         }
+        if self.director.trip.is_some() && let Some(j) = &feed.view.journey {
+            use sim_core::trek::{Advice, Stage};
+            let t = &j.trip;
+            if let Some(reason) = &j.refusal { ui.label(reason); }
+            ui.horizontal_wrapped(|ui| {
+                if t.end.is_none() && ui.button("Next on this trip").clicked() {
+                    let _ = feed.input.try_send(Cmd::Promise(Promise::Trip(Some((t.serial, t.steps.len())))));
+                }
+                if !j.others.is_empty() {
+                    ui.menu_button("Other parties", |ui| {
+                        for (id, title) in &j.others {
+                            if ui.button(title).clicked() {
+                                let _ = feed.input.try_send(Cmd::Promise(Promise::Trip(Some((*id, 0)))));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                ui.menu_button("Trip journal", |ui| {
+                    ui.set_max_width(380.);
+                    egui::ScrollArea::vertical().max_height(280.).stick_to_bottom(true).show(ui, |ui| {
+                        for (at, line) in &t.steps {
+                            ui.weak(format!("Day {} · {}", at / 1440 + 1, clock(*at)));
+                            ui.label(line);
+                        }
+                    });
+                });
+                if t.end.is_none() {
+                    ui.menu_button(if t.packed { "In the pack" } else { "Suggest gear" }, |ui| {
+                        if t.packed {
+                            ui.label(format!("{} meals left for the party", t.meals));
+                        } else {
+                            ui.label("Suggest a change · heavy packs leave less room for finds");
+                        }
+                        for &(gear, taking) in &j.gear {
+                            if t.packed && !taking { continue; }
+                            let advice = if taking { Advice::Leave(gear) } else { Advice::Bring(gear) };
+                            let locked = t.packed || t.must.contains(&gear) || t.advice.iter().any(|(_, a, _)| matches!(a, Advice::Bring(g) | Advice::Leave(g) if *g == gear));
+                            if locked {
+                                let status = if t.must.contains(&gear) { "Promised" } else if taking { "Taking" } else { "Leaving" };
+                                ui.label(format!("{status} · {}", gear.label())).on_hover_text(gear.purpose());
+                                continue;
+                            }
+                            let label = format!("{} · {}", if taking { "Leave behind" } else { "Bring along" }, gear.label());
+                            if ui.button(label)
+                                .on_hover_text(format!("Suggest they {} · {}", advice.words(), gear.purpose())).clicked() {
+                                let _ = feed.input.try_send(Cmd::AdviseTrip(t.serial, advice));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                if matches!(t.stage, Stage::Out | Stage::There | Stage::Night) {
+                    ui.menu_button("If trouble comes…", |ui| {
+                        for advice in [Advice::SitTight, Advice::WalkOut, Advice::FetchHelp] {
+                            if ui.button(advice.words()).clicked() {
+                                let _ = feed.input.try_send(Cmd::AdviseTrip(t.serial, advice));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                if ui.button("Back to stories").clicked() { self.next_story(); }
+            });
+            return;
+        }
         if let Some(previous) = self.director.previous() {
             ui.weak(format!("Previously · {previous}"));
         }
@@ -224,6 +290,9 @@ impl Watch {
                     .clicked()
                 {
                     chosen = Some(Promise::LeftWaiting);
+                }
+                if ui.button("Night away").on_hover_text("Join an outing or run the island forward up to two weeks to find one.").clicked() {
+                    chosen = Some(Promise::Trip(None));
                 }
                 if let Some(action) = chosen {
                     view.join = false;
@@ -298,6 +367,8 @@ impl Watch {
         if self.auto && view.quiet_ui {
             if let Some(search) = feed.view.seek {
                 let message = match search.promise {
+                    Some(Promise::Trip(None)) => "Looking for a party planning a night away…".into(),
+                    Some(Promise::Trip(Some(_))) => "Following the party to the next turn of events…".into(),
                     Some(Promise::Invitation) => "Looking for two people making plans…".into(),
                     Some(Promise::LeftWaiting) => "Looking for someone left waiting…".into(),
                     Some(Promise::Apology(_)) => "Waiting to see if they talk it over…".into(),

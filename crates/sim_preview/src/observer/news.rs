@@ -577,6 +577,9 @@ fn stories_for(
             // A plan to meet: the asking and an ordinary meeting are local
             // colour. Someone left waiting, the apology after, and a second
             // try kept are what lead.
+            (sim_core::trek::SYSTEM, "alarm raised" | "found" | "came home") => Highlights,
+            (sim_core::trek::SYSTEM, "idea" | "set out" | "held up") => Local,
+            (sim_core::trek::SYSTEM, _) => continue,
             ("meetup", "stood up" | "said sorry" | "birthday plans" | "birthday outing") => Highlights,
             ("meetup", "met") if e.detail.contains("had promised") => Highlights,
             // The asking is under Coming up; an ordinary meeting kept is routine.
@@ -945,7 +948,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         return e.detail.clone();
     }
     // A plan to meet is written as a whole sentence where it happens.
-    if e.system == "meetup" || e.system == sim_core::angling::SYSTEM {
+    if e.system == sim_core::trek::SYSTEM || e.system == "meetup" || e.system == sim_core::angling::SYSTEM {
         return e.detail.clone();
     }
     // A pot's own sentence already names the cook, the dish and the catch.

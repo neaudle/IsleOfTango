@@ -99,6 +99,7 @@ pub enum Cmd {
     /// by running the island flat out until someone starts.
     Seek(sim_core::pursuits::Pursuit),
     Promise(Promise),
+    AdviseTrip(u32, sim_core::trek::Advice),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
@@ -244,6 +245,8 @@ pub struct Seek {
 /// outcome. A missed meeting need not have a conversation at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Promise {
+    /// Find a live trip, or wait for the next journal entry on a particular one.
+    Trip(Option<(u32, usize)>),
     Invitation,
     Outcome(u32),
     LeftWaiting,
@@ -258,6 +261,13 @@ impl Promise {
             (if waited { m.with } else { m.who }, m.serial)
         };
         match self {
+            Self::Trip(after) => {
+                let t = match after {
+                    None => sim.treks().iter().find(|t| t.end.is_none())?,
+                    Some((id, seen)) => sim.trek(id).filter(|t| t.steps.len() > seen || t.end.is_some())?,
+                };
+                Some((trip_actor(sim, t), t.serial))
+            }
             Self::Invitation => sim.meetups().iter().rev()
                 .take_while(|m| m.made == now)
                 .find(|m| {
@@ -288,6 +298,20 @@ impl Promise {
                 .map(outcome),
         }
     }
+}
+
+fn trip_actor(sim: &Sim, t: &sim_core::trek::Trek) -> Id {
+    t.events.last().and_then(|&id| sim.state().event(id)).map_or(t.leader, |e| e.actor)
+}
+
+pub struct TripView {
+    pub trip: sim_core::trek::Trek,
+    pub others: Vec<(u32, String)>,
+    pub line_event: Option<sim_core::Event>,
+    pub actor: Id,
+    pub title: String,
+    pub gear: Vec<(sim_core::trek::Gear, bool)>,
+    pub refusal: Option<String>,
 }
 
 /// How long a search runs before it gives up.
@@ -581,6 +605,7 @@ pub struct Frame {
     /// A search in progress.
     pub seek: Option<Seek>,
     /// The plan picked by the last story search, through its closing shot.
+    pub journey: Option<TripView>,
     pub filmed_plan: Option<sim_core::meetup::Met>,
     /// The latest search that found someone: a serial, what, and who.
     pub found: Option<(u64, sim_core::pursuits::Pursuit, Id)>,
@@ -1792,6 +1817,7 @@ impl Frame {
             seek: None,
             steady: s.steady_hand(),
             filmed_plan: None,
+            journey: None,
             found: None,
             seek_failed: None,
             fishing: {
@@ -2004,6 +2030,8 @@ impl Feed {
             let mut cups_note: Option<(Id, String)> = None;
             let mut seek: Option<Seek> = None;
             let mut filmed_plan = None;
+            let mut journey = None;
+            let mut refusal = None;
             let mut found: Option<(u64, sim_core::pursuits::Pursuit, Id)> = None;
             let mut seek_failed = None;
             let mut speed = 0;
@@ -2340,6 +2368,12 @@ impl Feed {
                                         }
                                     }
                                 }
+                                Cmd::AdviseTrip(id, advice) => {
+                                    if journey == Some(id) {
+                                        refusal = sim.trek_advise(id, advice).err();
+                                        tales.absorb(&sim);
+                                    }
+                                }
                                 Cmd::JoinTable(_) | Cmd::Promise(_) | Cmd::Seek(_) => {
                                     let promise = if let Cmd::Promise(p) = c { Some(p) } else { None };
                                     if let Some(Promise::Outcome(id)) = promise
@@ -2380,7 +2414,11 @@ impl Feed {
                                         pursuit,
                                         promise,
                                         since: now,
-                                        deadline: now + SEEK_DAYS * 1440,
+                                        deadline: now + match promise {
+                                            Some(Promise::Trip(None)) => 14,
+                                            Some(Promise::Trip(Some(_))) => 5,
+                                            _ => SEEK_DAYS,
+                                        } * 1440,
                                     });
                                     stop_at = None;
                                     activity_watch = None;
@@ -2496,7 +2534,14 @@ impl Feed {
                         None => sim.pursuing(k.pursuit).first().map(|&who| (who, None)),
                     };
                     if let Some((who, plan)) = hit {
-                        filmed_plan = plan.map(|id| (id, now));
+                        refusal = None;
+                        if matches!(k.promise, Some(Promise::Trip(_))) {
+                            journey = plan;
+                            filmed_plan = None;
+                        } else {
+                            journey = None;
+                            filmed_plan = plan.map(|id| (id, now));
+                        }
                         seek = None;
                         selected = who;
                         sim.drop_throws();
@@ -2613,6 +2658,17 @@ impl Feed {
                     f.filmed_plan = filmed_plan.and_then(|(id, found_at)| sim.meetups().iter()
                         .find(|m| m.serial == id && m.end.is_none_or(|(at, _)| at.max(found_at) + 10 >= f.minute))
                         .cloned());
+                    f.journey = journey.and_then(|id| sim.trek(id)).map(|t| TripView {
+                        actor: trip_actor(&sim, t),
+                        line_event: t.events.last().and_then(|&id| sim.state().event(id))
+                            .filter(|e| !e.said.is_empty() && f.minute <= e.time + 3).cloned(),
+                        title: t.summary(&sim),
+                        gear: sim.trek_packing(t.serial),
+                        trip: t.clone(),
+                        others: sim.treks().iter().filter(|other| other.serial != t.serial && other.end.is_none())
+                            .map(|other| (other.serial, other.summary(&sim))).collect(),
+                        refusal: refusal.clone(),
+                    });
                     f.found = found;
                     f.seek_failed = seek_failed;
                     f.speed = speed;

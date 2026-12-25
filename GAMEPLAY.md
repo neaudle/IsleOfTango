@@ -14,6 +14,10 @@ In **Find**, click a result or use the arrow keys and Enter to go there. For an 
 
 **Play stories** hands the camera to a live tour of events and everyday life. With Speech on at up to 40×, the camera brings two speakers into one shot and shows their conversation line by line in the strip below them. Pause holds the current line. Choose **Skip to next talk** to run the island forward to the start of a conversation and turn Speech on. **Next story** changes shots without skipping time. You can still orbit, zoom or follow the resident to leave the tour.
 
+Choose **Night away** in **Play stories** to follow a weekend outing. If nobody has plans yet, the whole island runs ahead for up to two weeks looking for one. **Other parties** switches between trips happening at the same time. **Next on this trip** skips to the next entry in that party’s **Trip journal**, from asking friends to coming home.
+
+Before the leader packs, **Suggest gear** lets you ask them to take something or leave it behind. They may disagree. A tent can save a wet night, but a heavy pack leaves less room for finds. Once they set out, **If trouble comes…** lets you suggest waiting, walking out or fetching help. Watch for the people back home to notice an overdue party. **Back to stories** leaves the trip running.
+
 In **Play stories**, choose **Watch a promise** to skip to an invitation. Listen to the answer, then use the button with both names, such as **Will Niko and Jules meet?** Hover over it for the place and time. The island runs ahead until that particular plan plays out. You might see a first date, a birthday outing, or someone giving up after a long wait. If they miss each other, stay for the reason.
 
 **Left waiting** skips straight to someone giving up on a meeting. Choose the question with the missing person’s name, such as **Will Sam apologize?**, to follow them for up to two days. They might agree to try again, in which case you can follow the next meeting too. Someone who waited twice may have had enough. **Stop searching** pauses the island where it is. Other searches run for up to three island days.

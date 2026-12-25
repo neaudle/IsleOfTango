@@ -595,6 +595,10 @@ pub enum Payload {
     TargetRange,
     Romance,
     InnStay,
+    /// A beat of a trip to a far place (`trek.rs`).
+    Journey {
+        serial: u32,
+    },
     FamilyCare,
     FamilyBirth {
         parents: [Id; 2],
