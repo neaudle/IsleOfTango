@@ -5,6 +5,7 @@
 //! show for a blink now and then and for as long as the resident sleeps.
 //! A second, heavy lid hangs over the top of the eye of someone worn out,
 //! and a lash arched the other way shuts the eyes of someone who is smiling.
+//! A brow lies over each eye all the time, and rises and sinks with the face.
 use crate::bridge::Feed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
@@ -32,7 +33,7 @@ pub(crate) fn iris(key: &str) -> Option<u32> {
     })
 }
 
-/// One of the five pieces that can lie over the eyes of resident `.0`.
+/// One of the six pieces that can lie over the eyes of resident `.0`.
 #[derive(Component)]
 pub(crate) struct Lid(pub usize, pub Part);
 
@@ -46,9 +47,17 @@ pub(crate) enum Part {
     HeavyLash,
     /// The lash of eyes shut in a smile: an arch over the closed lid.
     Smile,
+    /// The brow over the eye, which is always there.
+    Brow,
 }
 
-const PARTS: [Part; 5] = [Part::Lid, Part::Lash, Part::Heavy, Part::HeavyLash, Part::Smile];
+const PARTS: [Part; 6] =
+    [Part::Lid, Part::Lash, Part::Heavy, Part::HeavyLash, Part::Smile, Part::Brow];
+
+/// A shaped brow, and the height of the iris it lies over, which is the
+/// measure of how far it moves.
+#[derive(Component)]
+pub(crate) struct Brow(f32);
 
 /// A lid still waiting for the iris mesh it is shaped from.
 #[derive(Component)]
@@ -60,7 +69,7 @@ pub(crate) struct Unshaped {
 
 /// The meshes of a design, in the order of `PARTS`.
 #[derive(Resource, Default)]
-pub(crate) struct Lids(HashMap<&'static str, [Handle<Mesh>; 5]>);
+pub(crate) struct Lids(HashMap<&'static str, ([Handle<Mesh>; 6], f32)>);
 
 /// Hang the lid and lash of resident `id` on their iris primitive.
 pub(crate) fn spawn(
@@ -102,24 +111,33 @@ const LASH_CURVE: f32 = 0.3;
 const SMILE_DROP: f32 = 0.5;
 const SMILE_ARCH: f32 = 0.85;
 
+/// The brow: as wide as the lid, thin, and as proud of the eye as the lid.
+const BROW: [f32; 3] = [1.75, 0.16, 1.7];
+/// How far over the middle of the eye its ends lie and how far its crown
+/// rises over them, in iris heights.
+const BROW_RISE: f32 = 2.05;
+const BROW_ARCH: f32 = 0.3;
+
 /// How much of the closed lid's height the heavy lid keeps, from the top.
 const HEAVY: f32 = 0.42;
 
 /// Lid and lash positions from the iris vertices of both eyes.
 #[cfg(test)]
 fn closed(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
-    let [lid, lash, _, _, _] = lids(positions, normals);
+    let [lid, lash, ..] = lids(positions, normals).0;
     (lid, lash)
 }
 
-/// Closed lid, its lash, heavy lid, its lash and the smiling lash from the
-/// iris vertices.
-fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
+/// Closed lid, its lash, heavy lid, its lash, the smiling lash and the brow
+/// from the iris vertices, and the height of the iris.
+fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> ([Vec<[f32; 3]>; 6], f32) {
     let mut lid = positions.to_vec();
     let mut lash = positions.to_vec();
     let mut heavy = positions.to_vec();
     let mut heavy_lash = positions.to_vec();
     let mut smile = positions.to_vec();
+    let mut brow = positions.to_vec();
+    let mut height = 0.;
     for side in [-1., 1.] {
         let own: Vec<usize> = (0..positions.len())
             .filter(|i| positions[*i][0] * side > 0.)
@@ -139,6 +157,7 @@ fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
         let reach = |axis: usize| own.iter().map(|i| part(*i)[axis].abs()).fold(1e-4, f32::max);
         let (wide, tall) = (reach(0), reach(1));
         let proud = own.iter().map(|i| part(*i).z).fold(0., f32::max);
+        height = tall;
         // The heavy lid is the closed one pressed up against its top edge,
         // and its lower edge stands as proud of the eye as its middle.
         let (top, front) = (tall * LID[1], proud * LID[2]);
@@ -154,6 +173,7 @@ fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
             lash[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (bend - LASH_DROP * tall));
             let arch = SMILE_ARCH * tall * (1. - (d.x / wide).powi(2));
             smile[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (arch - SMILE_DROP * tall));
+            brow[i] = put(d * Vec3::from_array(BROW) + Vec3::Y * (arch / SMILE_ARCH * BROW_ARCH + BROW_RISE * tall));
             let full = d * Vec3::from_array(LID);
             let low = ((top - full.y) / (2. * top)).clamp(0., 1.);
             heavy[i] = put(Vec3::new(
@@ -169,7 +189,7 @@ fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> [Vec<[f32; 3]>; 5] {
             ));
         }
     }
-    [lid, lash, heavy, heavy_lash, smile]
+    ([lid, lash, heavy, heavy_lash, smile, brow], height)
 }
 
 /// The way an eye faces: the axis its lens is thinnest along, out of the
@@ -186,7 +206,7 @@ fn thin(points: impl Iterator<Item = Vec3>) -> Vec3 {
     if out.z < 0. { -out } else { out }
 }
 
-fn shaped(source: &Mesh) -> Option<[Mesh; 5]> {
+fn shaped(source: &Mesh) -> Option<([Mesh; 6], f32)> {
     let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
     let normals = source
         .attribute(Mesh::ATTRIBUTE_NORMAL)
@@ -201,7 +221,8 @@ fn shaped(source: &Mesh) -> Option<[Mesh; 5]> {
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
             .with_inserted_indices(Indices::U32(order.clone()))
     };
-    Some(lids(positions, normals).map(mesh))
+    let (parts, tall) = lids(positions, normals);
+    Some((parts.map(mesh), tall))
 }
 
 /// Give each waiting lid its mesh once the iris it copies has loaded.
@@ -212,21 +233,24 @@ pub(crate) fn shape(
     waiting: Query<(Entity, &Unshaped)>,
 ) {
     for (entity, wait) in &waiting {
-        let set = match lids.0.get(wait.key) {
+        let (set, tall) = match lids.0.get(wait.key) {
             Some(set) => set.clone(),
             None => {
                 let Some(source) = meshes.get(&wait.iris) else {
                     continue;
                 };
-                let Some(made) = shaped(source) else {
+                let Some((made, tall)) = shaped(source) else {
                     commands.entity(entity).remove::<Unshaped>();
                     continue;
                 };
-                let set = made.map(|mesh| meshes.add(mesh));
+                let set = (made.map(|mesh| meshes.add(mesh)), tall);
                 lids.0.insert(wait.key, set.clone());
                 set
             }
         };
+        if wait.part == Part::Brow {
+            commands.entity(entity).insert(Brow(tall));
+        }
         let mesh = set[PARTS.iter().position(|p| *p == wait.part).unwrap_or(0)].clone();
         commands
             .entity(entity)
@@ -277,6 +301,19 @@ impl Turns {
     }
 }
 
+/// How long the brows stay up at the start of a line of one's own.
+const BROW_HOLD: f32 = 0.7;
+
+impl Turns {
+    /// How long resident `id` has been at their line, or for ever if silent.
+    fn since(&self, id: usize, now: f32) -> f32 {
+        match self.0.get(&id) {
+            Some((true, began)) => now - began,
+            _ => f32::MAX,
+        }
+    }
+}
+
 /// How long eyes stay shut in a smile, in real seconds.
 const SMILE: f32 = 1.5;
 
@@ -296,27 +333,58 @@ fn shows(part: Part, closed: bool, drowsy: bool, smile: bool) -> bool {
         // and for sleep.
         Part::Heavy | Part::HeavyLash => drowsy && !closed && !smile,
         Part::Smile => smile,
+        Part::Brow => true,
     }
 }
+
+/// How high the brows of a face sit over their rest, in iris heights: up as
+/// a line of one's own begins and a little for as long as one speaks or
+/// smiles, a touch up to listen, and low over tired or sleeping eyes.
+fn brow(act: Act, drowsy: bool, smile: bool, cue: Option<bool>, opening: bool) -> f32 {
+    if act == Act::Sleep {
+        return -0.22;
+    }
+    let talk = match cue {
+        Some(true) if opening => 0.45,
+        Some(true) => 0.16,
+        Some(false) => 0.08,
+        None => 0.,
+    };
+    talk + if smile { 0.25 } else { 0. } - if drowsy { 0.3 } else { 0. }
+}
+
+/// How fast a brow goes to where the face wants it, per second.
+const BROW_EASE: f32 = 9.;
 
 pub(crate) fn blink(
     feed: Res<Feed>,
     time: Res<Time<Real>>,
     mut contexts: bevy_egui::EguiContexts,
     mut turns: Local<Turns>,
-    mut lids: Query<(&Lid, &mut Visibility)>,
+    mut lids: Query<(&Lid, &mut Visibility, Option<&Brow>, &mut Transform)>,
 ) {
     let now = time.elapsed_secs();
+    let ease = (BROW_EASE * time.delta_secs()).min(1.);
     let ctx = contexts.ctx_mut().ok();
-    for (&Lid(id, part), mut visibility) in &mut lids {
+    for (&Lid(id, part), mut visibility, lift, mut transform) in &mut lids {
         let Some(pose) = feed.view.poses.get(id) else {
             continue;
         };
         let cue = (pose.act == Act::Talk)
             .then(|| ctx.as_deref().and_then(|ctx| super::mouth::cue(ctx, id, pose.partner)))
             .flatten();
-        let closed = shut(pose.act, pose.drowsy, now, id, cue) || turns.opening(id, cue, now);
+        let opening = turns.opening(id, cue, now);
+        let closed = shut(pose.act, pose.drowsy, now, id, cue) || opening;
         let smile = pose.pleased && pose.act != Act::Sleep && smiling(now, id);
+        if let Some(Brow(tall)) = lift {
+            // The brow stays up a while after the blink that opens a line.
+            let up = turns.since(id, now) < BROW_HOLD;
+            let want = brow(pose.act, pose.drowsy, smile, cue, opening || up) * tall;
+            let y = transform.translation.y;
+            if (want - y).abs() > 1e-6 {
+                transform.translation.y = y + (want - y) * ease;
+            }
+        }
         let want = if shows(part, closed, pose.drowsy, smile) {
             Visibility::Inherited
         } else {
@@ -393,7 +461,7 @@ mod tests {
     #[test]
     fn a_heavy_lid_hangs_over_the_top_of_the_eye_only() {
         let (at, normals) = lens();
-        let [lid, _, heavy, line, _] = lids(&at, &normals);
+        let [lid, _, heavy, line, ..] = lids(&at, &normals).0;
         let bounds = |of: &[[f32; 3]], axis: usize| {
             of.iter()
                 .filter(|p| p[0] > 0.)
@@ -440,7 +508,7 @@ mod tests {
         // The heavy lid of such an eye stands proud of it down to its edge.
         let at: Vec<[f32; 3]> = points.iter().map(|p| (*p + Vec3::new(0.08, 0.1, 0.2)).to_array()).collect();
         let normals: Vec<[f32; 3]> = points.iter().map(|p| p.normalize().to_array()).collect();
-        let [_, _, heavy, _, _] = lids(&at, &normals);
+        let [_, _, heavy, ..] = lids(&at, &normals).0;
         let centre = Vec3::new(0.08, 0.1, 0.2);
         let edge = heavy
             .iter()
@@ -453,7 +521,7 @@ mod tests {
     #[test]
     fn smiling_eyes_shut_under_an_arch_for_a_spell_now_and_then() {
         let (at, normals) = lens();
-        let [lid, lash, _, _, smile] = lids(&at, &normals);
+        let [lid, lash, _, _, smile, _] = lids(&at, &normals).0;
         let right = |of: &[[f32; 3]]| -> Vec<[f32; 3]> {
             of.iter().filter(|p| p[0] > 0.).copied().collect()
         };
@@ -485,6 +553,37 @@ mod tests {
             let on = (0..20_000).filter(|s| smiling(*s as f32 * 0.01, id)).count() as f32 / 20_000.;
             assert!((0.14..0.26).contains(&on), "{id}: {on}");
         }
+    }
+
+    #[test]
+    fn a_brow_lies_over_each_eye_and_moves_with_the_face() {
+        let (at, normals) = lens();
+        let ([lid, .., line], tall) = lids(&at, &normals);
+        assert!((tall - 0.035).abs() < 1e-4);
+        let most = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
+        let least = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MAX, f32::min);
+        // Clear of the closed lid even when lowered, thin, and one per eye.
+        assert!(least(&line, 1) - 0.3 * tall > most(&lid, 1));
+        assert!(most(&line, 1) - least(&line, 1) < 0.6 * tall);
+        assert!(line.iter().zip(&at).all(|(a, b)| a[0] * b[0] > 0.));
+        // Its middle is higher than its ends.
+        let mid = line.iter().filter(|p| (p[0] - 0.08).abs() < 0.01).map(|p| p[1]).sum::<f32>()
+            / line.iter().filter(|p| (p[0] - 0.08).abs() < 0.01).count() as f32;
+        assert!(mid > least(&line, 1) + 0.2 * tall);
+        // Up into a line, a little up while speaking, low when worn out.
+        let rest = brow(Act::Wait, false, false, None, false);
+        assert_eq!(rest, 0.);
+        let speaking = brow(Act::Talk, false, false, Some(true), false);
+        assert!(brow(Act::Talk, false, false, Some(true), true) > speaking + 0.2);
+        assert!(speaking > brow(Act::Talk, false, false, Some(false), false));
+        assert!(brow(Act::Talk, false, false, Some(false), false) > rest);
+        assert!(brow(Act::Wait, true, false, None, false) < -0.2);
+        assert!(brow(Act::Sleep, false, false, None, false) < -0.2);
+        assert!(brow(Act::Wait, false, true, None, false) > 0.2);
+        let mut turns = Turns::default();
+        turns.opening(5, Some(true), 3.);
+        assert!(turns.since(5, 3.4) < BROW_HOLD && turns.since(5, 4.) > BROW_HOLD);
+        assert_eq!(turns.since(6, 4.), f32::MAX);
     }
 
     #[test]
