@@ -67,9 +67,6 @@ impl State {
 
 impl Sim {
     pub fn inn_bed(&self, guest: Id) -> Option<(Id, Id)> {
-        if let Some(trip) = self.s.tourists.trips.get(&guest) {
-            return Some((trip.room, trip.slot));
-        }
         match self.s.inn_stays.get(&guest)? {
             Stay::Booked { room, slot, .. } => Some((*room, *slot)),
             _ => None,
@@ -145,10 +142,7 @@ impl Sim {
             .inn_stays
             .values()
             .any(|stay| matches!(stay, Stay::Seeking { until, .. } if now < *until));
-        let visitor_waiting = self.present[desk]
-            .iter()
-            .any(|&visitor| self.visitor_needs_innkeeper(visitor, i));
-        if !(resident_waiting || visitor_waiting)
+        if !resident_waiting
             || self.s.data.specialty_proprietor(desk) != Some(i)
             || self.get(i).hunger >= 280
             || self.get(i).ill_until > now
@@ -362,16 +356,11 @@ impl Sim {
         true
     }
 
-    /// Whether a resident guest or a visitor holds this bed.
+    /// Whether a guest holds this bed.
     fn inn_bed_taken(&self, room: Id, slot: Id) -> bool {
         self.s.inn_stays.values().any(
             |stay| matches!(stay, Stay::Booked { room: r, slot: s, .. } if (*r, *s) == (room, slot)),
-        ) || self
-            .s
-            .tourists
-            .trips
-            .values()
-            .any(|trip| (trip.room, trip.slot) == (room, slot))
+        )
     }
 
     /// Inn beds nobody holds.

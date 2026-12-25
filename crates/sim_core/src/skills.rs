@@ -175,7 +175,7 @@ impl Sim {
 
     pub(crate) fn on_shift(&self, i: Id) -> bool {
         let p = &self.s.data.people[i];
-        if p.born_at.is_some() || p.is_tourist() || self.free_day() {
+        if p.born_at.is_some() || self.free_day() {
             return false;
         }
         let (open, minutes) = self.workday(i);

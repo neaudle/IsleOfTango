@@ -285,10 +285,9 @@ impl Content {
         }
         let mut next = vec![0; self.rooms.len()];
         let mut beds = vec![None; self.people.len()];
-        // A visitor sleeps in the inn bed their stay holds, not a home bed.
         for p in self
             .active_residents()
-            .filter(|p| p.machine.is_none() && !p.is_tourist())
+            .filter(|p| p.machine.is_none())
         {
             let mut rooms = self.home_bed_rooms(p.home).peekable();
             if rooms.peek().is_none() {

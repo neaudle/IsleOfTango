@@ -100,7 +100,6 @@ impl Mark {
             ("social", "care") => Mark::Kindness,
             ("thanks", "raised a cup") => Mark::Kindness,
             ("welcome", "supper" | "checked in") => Mark::Kindness,
-            ("tourist", "welcomed") => Mark::Kindness,
             _ => match e.outcome {
                 Outcome::Fine => return None,
                 Outcome::Refused => Mark::Refusal,

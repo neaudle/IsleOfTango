@@ -80,15 +80,11 @@ fn here_now(ui: &mut egui::Ui, v: &mut View, feed: &Feed, j: usize) {
         });
     }
     for p in d.active_residents().filter(|p| p.home == j) {
-        if p.is_tourist() {
-            ui.weak(format!("Inn guest: {}, visiting from the mainland", p.name));
-        } else {
-            ui.weak(format!("Home of {}", p.name));
-            // A host's door leads to the neighbours they have fed.
-            let guests = f.welcomes.iter().filter(|w| w.host == p.id && !w.supper_note.is_empty()).count();
-            if guests > 0 && ui.link(format!("Who {} has had to supper", p.name)).clicked() {
-                select(v, feed, p.id);
-            }
+        ui.weak(format!("Home of {}", p.name));
+        // A host's door leads to the neighbours they have fed.
+        let guests = f.welcomes.iter().filter(|w| w.host == p.id && !w.supper_note.is_empty()).count();
+        if guests > 0 && ui.link(format!("Who {} has had to supper", p.name)).clicked() {
+            select(v, feed, p.id);
         }
     }
     ui.separator();

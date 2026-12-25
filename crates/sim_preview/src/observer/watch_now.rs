@@ -148,7 +148,6 @@ impl Activity {
         {
             Kind::Parcel
         } else if pose.family_care.is_some()
-            || pose.visitor_story.is_some()
             || pose.chisel_lesson.is_some()
             || pose.favor_basket.is_some()
             || (pose.act == Act::Assist && pose.partner.is_some())

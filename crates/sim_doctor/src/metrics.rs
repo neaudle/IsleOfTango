@@ -360,8 +360,8 @@ impl Folder {
         }
         for event in sim.state().events.iter().filter(|e| e.id >= next) {
             let i = event.actor;
-            // Tourists are appended after the resident roster. Their events
-            // still advance the cursor but do not enter resident diagnostics.
+            // Anyone added after the starting roster still advances the
+            // cursor but does not enter resident diagnostics.
             let residents = self.home.len();
             if i >= residents {
                 continue;

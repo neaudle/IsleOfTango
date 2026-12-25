@@ -406,23 +406,6 @@ fn hour_at(sim: &Sim, cx: &Ctx, out: &mut Offers, need: Need, room: Id, score: i
     }
 }
 
-/// A visitor from the mainland goes to see the places they came over for,
-/// one at a time, in the daylight hours of their stay.
-pub(super) struct Sightseeing;
-impl Provider for Sightseeing {
-    fn name(&self) -> &'static str {
-        "sightseeing"
-    }
-    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if !cx.p.is_tourist() || cx.bedtime || !(9..19).contains(&cx.hour) {
-            return;
-        }
-        if let Some(sight) = sim.next_sight(cx.i) {
-            out.add(Need::Play, Rest, sight, 240, None);
-        }
-    }
-}
-
 /// The feast evening pulls a free resident to where the town keeps the feast.
 pub(super) struct Festival;
 impl Provider for Festival {

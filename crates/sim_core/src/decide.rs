@@ -37,7 +37,7 @@ use company::{
 use housework::Chores;
 use leanings::{Agenda, Commitment, Memory, Temperament, Urgency, carries_on, is_step};
 use leisure::{
-    Angle, Creel, DiceCups, ExerciseBreak, Festival, FieldFootball, Leisure, Sightseeing, Swim,
+    Angle, Creel, DiceCups, ExerciseBreak, Festival, FieldFootball, Leisure, Swim,
     TableGame, TargetRange,
 };
 use outings::Errands;
@@ -197,9 +197,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &FieldFootball,
     &ExerciseBreak,
     &Festival,
-    &Sightseeing,
     &Company,
-    &company::VisitorStory,
     &NeighbourlyCall,
     &company::Welcoming(crate::welcome::INVITE),
     &company::Welcoming(crate::welcome::FETCH),
@@ -564,17 +562,11 @@ impl Sim {
             options: vec![],
         };
         for provider in PROVIDERS {
-            // A visitor's day has no shifts, chores or errands for a household.
-            if p.is_tourist() && !tourists::PROVIDERS.contains(&provider.name()) {
-                continue;
-            }
             out.provider = provider.name();
             provider.offer(self, &cx, &mut out);
         }
         out.provider = "friend visit";
-        if !p.is_tourist() {
-            self.offer_visit(&cx, &mut out);
-        }
+        self.offer_visit(&cx, &mut out);
         if let Some((peer, room, walk)) = self.harbor_story_partner(i) {
             out.provider = "harbor account";
             // A friend may leave before the sailor gets another chance to tell them.

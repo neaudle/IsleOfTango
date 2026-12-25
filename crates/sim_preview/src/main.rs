@@ -1578,27 +1578,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         at += boat::offshore_offset(v.boat);
         return (at, None, false);
     }
-    if let Some((_, room, slot)) = a.visitor_story {
-        let angle = (slot as f32 - 2.) * 0.8;
-        let center = world(d.anchor(room));
-        let offset = if slot == 0 {
-            Vec3::ZERO
-        } else {
-            Vec3::new(angle.cos(), 0., angle.sin()) * 1.8
-        };
-        let heading = if slot == 0 {
-            0.
-        } else {
-            f64::from(angle + std::f32::consts::PI)
-        };
-        let at = center + offset;
-        let at = if d.rooms[room].outdoor {
-            ground_walker(feed, at)
-        } else {
-            at
-        };
-        return (at, Some(heading), false);
-    }
     if let Some(place) = a.potluck_place {
         // Up to six households sit round the cookout fire.
         let angle = place as f32 * std::f32::consts::TAU / 6.;

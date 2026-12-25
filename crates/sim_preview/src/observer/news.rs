@@ -180,14 +180,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             return format!("{activity} at {}", d.rooms[pose.room].name);
         }
     }
-    if let Some((visitor, room, slot)) = pose.visitor_story {
-        let place = &d.rooms[room].name;
-        return if slot == 0 {
-            format!("is telling their ferry story at {place}")
-        } else {
-            format!("is listening to {} at {place}", d.people[visitor].name)
-        };
-    }
     if let Some(activity) = frame
         .reach_power
         .repair_activity(who)
@@ -535,7 +527,6 @@ fn stories_for(
             ("spirit", "whisper" | "meal") => Highlights,
             ("spirit", _) => Local,
             ("social", "accepted") if welcome_supper(events, e).is_some() => Highlights,
-            ("tourist", "stopped for ferry story" | "heard visitor again") => Local,
             ("social", _) if turning_point(e) => Highlights,
             ("social", "accepted") if matches!(e.payload, Payload::Exchange { aid:Some(_), .. })
                 && lead_in(events,e).is_some() => Highlights,
@@ -1055,7 +1046,7 @@ pub(crate) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
 }
 
 fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
-    if e.system == "tourist" || matches!(e.payload, Payload::Weather { .. }) {
+    if matches!(e.payload, Payload::Weather { .. }) {
         return e.detail.clone();
     }
     // A plan to meet is written as a whole sentence where it happens.
