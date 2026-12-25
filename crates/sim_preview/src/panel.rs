@@ -2185,7 +2185,14 @@ pub fn panel(
     if v.rover.active {
         crate::rover::hud(ctx, &feed, &v.rover, project);
         if let Some((who, text)) = v.rover.caption(&feed) {
-            story_caption(ctx, &feed.data.people[who].name, &text, head(who), None);
+            // Out of the picture, say where the voice is coming from.
+            let at = head(who).filter(|p| ctx.content_rect().shrink(24.).contains(*p));
+            let name = &feed.data.people[who].name;
+            let name = match at {
+                Some(_) => name.clone(),
+                None => format!("{name} · {}", v.rover.whereabouts(&feed, who)),
+            };
+            story_caption(ctx, &name, &text, at, None);
         }
         if let Some(asked) = asked.as_deref_mut() {
             asked::show(ctx, asked, v, &feed, &mut watch);

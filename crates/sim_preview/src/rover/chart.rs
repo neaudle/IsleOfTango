@@ -187,6 +187,14 @@ impl Rover {
                 mark(at, &feed.data.people[who].name, false);
             }
         }
+        // Whoever is speaking to the bot, so a voice can be put to a place.
+        if let Some((who, _)) = self.caption(feed) {
+            let at = map.point(crate::location(feed, who));
+            if at.distance(target) > 12. && at.distance(bot) > 12. {
+                let name = &feed.data.people[who].name;
+                mark(at, name.split(' ').next().unwrap_or(name), false);
+            }
+        }
         for (i, s) in stops.iter().enumerate() {
             if i != self.stop || !loaded || dropped {
                 mark(map.point(dock(feed, s.station)), shop(i), false);
