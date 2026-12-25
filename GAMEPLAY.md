@@ -75,6 +75,8 @@ Choose **Drive delivery bot** from the opening story strip or **Join in**. A lit
 3. Hold **Space** to brake within 2.2 metres of the pad. Press **E** to unload. If the shelf filled up, switch stops with **Tab**. Each of the first five deliveries adds an orange stud to the back of the cooler.
 4. Drive back for another load or press **Esc** to park and return to stories. The bot and its cargo stay where you left them for the rest of the session.
 
+**Manual arm** — Stop within reach and press **R** for an overhead view. Use **WASD** to move the open claw over the bag. The four orange dots grow when you’re lined up. Tap **E** to lower the claw and grab the bag. Once it rises, move it to the marked tray or pad. Ease off and let the load stop swinging before you tap **E** again. If you miss, the claw lifts for another try. **R** cancels and leaves the bag where it started. You can also use the arm to retrieve a spilled bag.
+
 ### Watching a whisper
 
 In **Now**, tick **Follow and pause at each turn** before choosing a suggestion. The camera moves in for the first reaction. If the resident takes the idea to heart, choose **Watch what happens**. The whole island runs quickly while they’re busy, then slows for the walk. **Skip walk** speeds up the rest of the trip. Time pauses at each development, even if the person they wanted to see just left.
