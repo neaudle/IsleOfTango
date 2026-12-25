@@ -85,7 +85,7 @@ The measurements are now available to Guidelamp through the reference documents.
 
 <sub>[nudl]</sub>
 
-If this experiment works, I'd like to do something similar with animation: dissect traditional and 3D animation we like and see what we can bring into Tango. Words are imprecise, but we might be able to give AI better feedback by simplifying and measuring what we like.
+If this experiment works, I'd like to do something similar with animation: dissect traditional and 3D animation we like and see what we can bring into Tango. I'd also like to dissect cinematography and movie scripts, and how the script, acting and camera work interact. Words are imprecise, but we might be able to give AI better feedback by simplifying and measuring what we like.
 
 ---
 
