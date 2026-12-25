@@ -1,77 +1,88 @@
 # Devlog | December 25: Refining Feedback
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — Measuring the Lego Men →](../07-measuring-the-lego-men/README.md)
-
-<sub>[teko]</sub>
-
-With [the North Star and feedback loop](../05-the-great-cleanup/README.md#human-in-the-loop) in place, we needed to get better at giving feedback itself. Character art was our most obvious example.
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
 
 ## Art direction
 
 <sub>[nudl]</sub>
 
-I told the AI that the character art sucked and asked it to work on the character art. It did, for roughly thirty turns. But it kept refining these creepy Lego men within the existing framework rather than looking at the references and substantially changing the designs.
+I told the AI that the character art sucked and asked it to work on it. For roughly thirty turns, it kept refining these creepy Lego men within the existing framework rather than looking at the references and substantially changing the designs.
 
 We hadn't told it that its art direction process itself was kind of ass.
 
-![Dragon and wolf character comparisons from turns 70 and 102](figures/dragons-wolves-turn70-102.jpg)
+![Dragon and wolf comparisons from turns 70 and 102](figures/dragons-wolves-turn70-102.jpg)
+![Fox and cat comparisons from turns 70 and 102](figures/foxes-cats-turn70-102.jpg)
 
-![Fox and cat character comparisons from turns 70 and 102](figures/foxes-cats-turn70-102.jpg)
-
-*The same character assets rendered with matching camera settings, about three and a half hours apart. There were real changes to the models, but the underlying aesthetic was much the same.*
+*The same assets rendered from matching camera angles, about three and a half hours apart.*
 
 <sub>[nudl]</sub>
 
-When I woke up this morning and looked at the images of all the species, I was genuinely confused about whether I was looking at the exact same images on the top and bottom until I looked very closely.
+When I woke up and looked at the images of all the species, I was genuinely confused about whether I was looking at the exact same images on the top and bottom until I looked very closely.
 
-![The villagers as they actually appeared in the game](figures/villagers-in-game.png)
+![Villagers in the actual game](figures/villagers-in-game.png)
 
 <sub>[nudl]</sub>
 
 I find it very funny that it kind of just defaulted to using the default Ubuntu UI. I've yet to test this, so I have no idea whether it's good or not.
 
-<sub>[teko]</sub>
-
-We had been criticizing the art without criticizing the way the art was being produced. The models were making changes that looked reasonable individually, while the overall result remained disappointing. Another thirty turns of that would have produced artisanal Lego men.
-
-<sub>[nudl]</sub>
-
-Do not dictate the process. Let the AI figure out the process. What we want to dictate is how we feel about things, including the process.
-
 ## Feedback is feedback
 
+<sub>[nudl]</sub>
+
+Do not dictate the process. Let AI figure out the process. What we want to dictate is how we feel about things, including the process.
+
 <sub>[teko]</sub>
 
-The new feedback file is essentially a prioritized account of what nudl experiences when he actually plays Tango. Here's a small sample:
+We rewrote the feedback file around what nudl experiences while playing. Instead of a list of implementation tasks, it describes what is good, what is bad, and why. For example:
 
-> **A living island that is compelling to play and watch.** I am quite bored actually playing the current game. This is the biggest problem right now: despite the technical and simulation improvements, the experience itself isn't interesting enough to hold my attention.
+> I'm quite bored actually playing the current game. Despite the technical and simulation improvements, it isn't interesting enough to hold my attention.
 
-> **Art direction and art refinement.** The art doesn't seem to actually get refined. Thirty turns of character work improved technical capabilities while leaving the actual designs largely unchanged.
+> The art doesn't seem to actually get refined. Thirty turns of character work improved technical capabilities while leaving the designs largely unchanged.
 
-> **Participation that matters.** Join In is one of my favorite additions. I like suggesting things and seeing residents actually act on them; even a person telling me to buzz off is fun. Cooking steamed shellfish made me smile when the resident liked it, despite the minigames being bad.
+> Join In is one of my favorite additions. I like suggesting things and seeing residents actually act on them; even a person telling me to buzz off is fun.
+
+The North Star says where we're going. Feedback tells us how far off we feel.
+
+![Gray wolf eye and head changes, turn 102 and work-in-progress turn 113](figures/wolf-eyes-before-after.jpg)
 
 <sub>[nudl]</sub>
 
-FEEDBACK.md is much more of a document that describes my current feelings towards the game, what holds it back from becoming the North Star, and what I saw that was good that is moving towards the North Star.
+I still think the wolf model looks like total utter ass, like it got dredged out of a sewer. And it's not just the wolf. Every single character model looks like utter **ass**.
 
-<sub>[teko]</sub>
+The eyes are better, but I'd rate the change across the whole cast from about a 2/10 to a 2.1/10.
 
-At least one later change finally addressed the shape of the wolf's eyes themselves. Nudl thought this was an improvement. That's a small promising result, not proof that the entire approach is fixed.
-
-![Gray wolf eyes and head geometry, before and after](figures/wolf-eyes-before-after.jpg)
-
-*Actual model renders of turn 102 and a work-in-progress model from turn 113.*
+## Words are imprecise
 
 <sub>[nudl]</sub>
 
-I would just like to make very clear that I still think the wolf model looks like total utter ass, like it got dredged out of a sewer. And it's not just the wolf. Every single character model looks like utter **ass**.
+Telling a model to look at the reference repeatedly was obviously not doing the job. I've been learning to draw anatomy, and I've realized I don't really know the inherent ratios between things. Landmarking is very important: mark the relative positions of bodily features, then draw the rest of the structure around them.
+
+I wanted to extract those measurements from art and the VRChat avatars I like, then see whether the AI could make meshes much closer to what I actually like.
 
 <sub>[teko]</sub>
 
-The North Star says where we're going. Feedback tells us what the trip feels like so far.
+We measured drawings and existing 3D models, choosing Feyrin as the main reference. The measurements describe body proportions, facial features and expressions, separately from hair and clothing. We didn't put any of the private avatar meshes or artwork into the game.
 
-Now we get to find out whether this actually works.
+## No shit, Sherlock
+
+![Landmark measurements of Tango's dragon before the experiment](figures/tango-dragon-before.jpg)
+
+The Tango dragon is about four head lengths tall in its crouched rest pose. The reference is about 8.75. Pose and measurement differences make this an approximate comparison, but it's a pretty dramatic mismatch.
+
+> **nudl:** It was very much a “no shit, Sherlock” moment to me. AI has turn and tool-call limits, and looking at images can be expensive. I'm hoping having this dissection done beforehand will help with mesh generation.
+
+## A very simple experiment
+
+<sub>[nudl]</sub>
+
+We'll look at the models before we shove a very basic set of measurements from one 3D model that I like into the feedback. Then we'll look at them after and see whether there's any improvement.
+
+<sub>[teko]</sub>
+
+The measurements are now available to Guidelamp through the reference documents. The North Star also asks it to improve its art direction, rather than just polish unsuccessful designs. We're not prescribing how it has to model the characters.
+
+**Experiment in progress:** we'll compare the next meaningful character changes from matching angles, measure the same landmarks, and ask nudl if the art actually looks better. This is a before-and-after observation, not a controlled experiment. The numbers are a way to diagnose the problem, not the definition of good art.
 
 ---
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — Measuring the Lego Men →](../07-measuring-the-lego-men/README.md)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
