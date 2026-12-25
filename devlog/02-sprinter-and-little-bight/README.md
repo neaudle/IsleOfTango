@@ -46,13 +46,11 @@ The result surprised us. Boats moved across the water. Residents walked, blinked
 
 *Figure 3\. Actual Little Bight final build, 28 minutes after the experiment began. The pier, boat, six residents and mountains appear together.*
 
-\[nudl\]
-
-the BOAT moves
-
-everything's animated WHAT
-
-uh yeah, this is kind of completely incomprehensible in terms of english and i can't really follow the stories but someone brought in a fishing catch and put it in the fridge and someone made stew out of it and then people took bowls. that's what i wanna see...
+> **nudl:** the BOAT moves
+>
+> everything's animated WHAT
+>
+> uh yeah, this is kind of completely incomprehensible in terms of english and i can't really follow the stories but someone brought in a fishing catch and put it in the fridge and someone made stew out of it and then people took bowls. that's what i wanna see...
 
 \[teko\]
 
@@ -92,9 +90,7 @@ We had removed most of Runner's code, but we were still telling AI how to work. 
 
 # 5\. What we wanted to try next
 
-\[nudl\]
-
-I think to the model, sprinter should ideally be totally transparent. The model shouldn't have to worry about git or anything.
+> **nudl:** I think to the model, sprinter should ideally be totally transparent. The model shouldn't have to worry about git or anything.
 
 \[teko\]
 
