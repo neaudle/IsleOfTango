@@ -1801,7 +1801,6 @@ pub fn panel(
     mut feed: ResMut<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
-    mut feedback: ResMut<feedback::Feedback>,
     mut asked: Option<ResMut<asked::Asked>>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
@@ -1835,7 +1834,7 @@ pub fn panel(
             egui::ScrollArea::vertical()
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
-                    toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
+                    toolbar::bar(ui, v, &feed, &mut watch, arrivals.as_deref(), &mut flight);
                     if let Some(asked) = asked.as_deref_mut() {
                         asked::rail(ui, asked);
                     }

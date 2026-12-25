@@ -2,16 +2,6 @@
 use super::*;
 
 
-fn feedback_button(ui: &mut egui::Ui, feedback: &mut feedback::Feedback) {
-    if ui
-        .button("Feedback")
-        .on_hover_text("Save a private note about this moment")
-        .clicked()
-    {
-        feedback.open();
-    }
-}
-
 fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
     #[cfg(target_os = "macos")]
     {
@@ -69,6 +59,7 @@ fn time_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obser
         // Paused is the lamp-lit Resume button above; this keeps the rate.
         ui, Some(Icon::Speed), Some(&rate_text(if speed == 0 { feed.view.resume_speed } else { speed })), "Speed", "Simulation speed (keys 1 to 9)", false, true, None,
     );
+    asked::summon(ui, &r, asked::RailMenu::Speed);
     menu_beside(&r).show(|ui| {
         for (_, n) in SPEED_KEYS {
             if ui.selectable_label(n == speed, rate_text(n)).clicked() {
@@ -96,6 +87,7 @@ fn time_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obser
         }
     }
     if !busy {
+        asked::summon(ui, &r, asked::RailMenu::Skip);
         menu_beside(&r).show(|ui| run_until::choices(ui, feed, v));
     }
 }
@@ -190,7 +182,6 @@ pub(super) fn bar(
     v: &mut View,
     feed: &Feed,
     watch: &mut crate::observer::Watch,
-    feedback: &mut feedback::Feedback,
     arrivals: Option<&crate::landmark::Arrivals>,
     flight: &mut crate::free_camera::Flight,
 ) {
@@ -204,8 +195,9 @@ pub(super) fn bar(
         story_controls(ui, v, feed, watch);
         gap(ui);
         camera_controls(ui, v, flight);
-        let r = icons::rail(ui, Icon::Eye, "View", "Destinations, display settings, controls and feedback", false);
-        menu_beside(&r).show(|ui| view_menu(ui, v, feed, watch, arrivals, feedback));
+        let r = icons::rail(ui, Icon::Eye, "View", "Destinations, display settings, and controls", false);
+        asked::summon(ui, &r, asked::RailMenu::View);
+        menu_beside(&r).show(|ui| view_menu(ui, v, feed, watch, arrivals));
         if v.embodiment.is_some() {
             gap(ui);
             crate::spirit::toolbar(ui, v, feed, watch);
@@ -266,7 +258,7 @@ fn go_to_menu(
 
 /// Low-use camera and scene switches.
 fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
-    arrivals: Option<&crate::landmark::Arrivals>, feedback: &mut feedback::Feedback) {
+    arrivals: Option<&crate::landmark::Arrivals>) {
     go_to_menu(ui, v, feed, watch, arrivals);
     ui.checkbox(&mut watch.pip, "Follow view").on_hover_text("Keep a second camera on the selected resident");
     ui.separator();
@@ -283,5 +275,4 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
     }
     ui.separator();
     ui.menu_button("Controls", |ui| { ui.label(RichText::new(shortcut_help()).monospace()); });
-    feedback_button(ui, feedback);
 }
