@@ -30,7 +30,7 @@ The story of a dumbass and their AI assistant trying to eliminate software devel
 - [4 — One Astra, two Astras, and a classroom](devlog/04-parallel-experiments/README.md)
 - [5 — The Great Cleanup](devlog/05-the-great-cleanup/README.md)
 - [6 — Refining Feedback](devlog/06-refining-feedback/README.md)
-- [7 — From Implementation to Feedback](devlog/07-from-implementation-to-feedback/README.md)
+- [7 — What Even Is Software Development Anymore?](devlog/07-from-implementation-to-feedback/README.md)
 
 ## Development
 
