@@ -173,6 +173,9 @@ enum Item {
     Stove,
     Range,
     Shelf,
+    /// The household cupboard shelf: narrower and head-high, so an islander
+    /// can reach its top board. Shops and bedrooms keep the tall `Shelf`.
+    HomeShelf,
     Table(f32),
     GameTable,
     DiceTable,
@@ -232,6 +235,12 @@ pub fn home_table(size: Vec2) -> Vec2 {
 pub fn home_shelf(size: Vec2) -> (Vec2, Vec2) {
     (Vec2::new(size.x / 2. - 1.05, 1.5), Vec2::NEG_X)
 }
+
+/// Length of the home shelf along its wall.
+pub const HOME_SHELF_WIDTH: f32 = 2.5;
+/// Top of the home shelf's highest board, which stays empty for
+/// `household_goods`.
+pub const HOME_SHELF_TOP: f32 = 1.9;
 
 pub struct HomeFixture {
     pub model: &'static str,
@@ -676,7 +685,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 );
             }
             let (shelf, front) = home_shelf(size);
-            put(Shelf, shelf, front);
+            put(HomeShelf, shelf, front);
             let table = home_table(size);
             put(Table(HOME_TABLE), table, Vec2::Y);
             for (dx, dz) in STOOLS {
@@ -1147,6 +1156,26 @@ impl Piece {
                         let h = 0.32 + ((i + row) % 3) as f32 * 0.11;
                         block(c, x, y + 0.05 + h / 2., 0.05, 0.49, h, 0.58);
                         block(oak, x, y + 0.09 + h, 0.05, 0.52, 0.08, 0.6);
+                    }
+                }
+            }
+            HomeShelf => {
+                let w = HOME_SHELF_WIDTH;
+                let top = HOME_SHELF_TOP;
+                for s in [-1., 1.] {
+                    block(WOOD, s * (w / 2. - 0.05), top / 2., 0., 0.1, top, 0.62);
+                }
+                for (row, y) in [0.2, 0.75, 1.3, top - 0.05].into_iter().enumerate() {
+                    block(WOOD, 0., y, 0., w, 0.1, 0.65);
+                    if row == 3 {
+                        break;
+                    }
+                    for i in 0..5 {
+                        let c = [teal, CREAM, 0xb67d52, SLATE, 0xc4ac7c][(row * 2 + i) % 5];
+                        let x = (i as f32 - 2.) * 0.46;
+                        let h = 0.22 + ((i + row) % 3) as f32 * 0.08;
+                        block(c, x, y + 0.05 + h / 2., 0.03, 0.3, h, 0.36);
+                        block(oak, x, y + 0.08 + h, 0.03, 0.32, 0.06, 0.38);
                     }
                 }
             }

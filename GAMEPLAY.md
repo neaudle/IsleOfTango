@@ -108,3 +108,5 @@ Everything made on the island comes from a short list of materials, and each has
 - **From the old installation's stores:** reclaimed steel, salvaged cable, radio spares, tarred rope, canvas, linen and paper. The piles are large but slow to renew.
 
 Tools follow from that. A gaff is a driftwood pole with a steel hook, a net is tarred rope with cable and basalt sinkers, a cooking pot is steel, a whetstone is basalt, soap is fish oil and wood ash. Driftwood and steel are stored at the Bay, so a Reach bench that runs short sends someone across for a load.
+
+At the Reach workshop, watch a toolsmith shape a basalt blank, then hand the bench over to an apprentice. The apprentice needs three hours of work with that same mentor, including the 45 minutes spent shaping their own blank. They can build up the time over several days. Once they qualify, they can make chisels, drills and hand sledges and teach the next apprentice.
