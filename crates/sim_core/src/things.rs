@@ -506,8 +506,7 @@ impl Sim {
         }
         let harbor = self.s.data.rooms[water].parent;
         self.edit(i).plan = None;
-        let open = !self.apron_leg_closed(i, water, harbor)
-            && self.present[harbor].len() + self.reserved[harbor]
+        let open = self.present[harbor].len() + self.reserved[harbor]
                 < self.s.data.rooms[harbor].capacity
             && self
                 .s

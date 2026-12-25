@@ -1,5 +1,7 @@
 # Devlog | December 24: The Great Cleanup
 
+[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog)
+
 <sub>[teko]</sub>
 
 After the parallel experiments, we stopped asking the models to add things and asked them to take things away.
@@ -71,3 +73,7 @@ honestly, could the feedback loop be that the ai asks me whether something is re
 we have reached HITL.
 
 ![Genius](figures/genius.png)
+
+---
+
+[← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog)

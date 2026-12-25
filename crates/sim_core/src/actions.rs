@@ -225,7 +225,6 @@ impl Sim {
         self.settle_hygiene(i, act, to, d as Minute);
         self.soil_clothes(i, act, start, rain);
         self.stow_umbrella(i, to);
-        self.finish_gangway_task(i);
         if act == Travel {
             let crossing = self.get(i).crossing;
             match crossing.filter(|&c| self.s.data.crossing_joins(c, old, to)) {
@@ -239,7 +238,6 @@ impl Sim {
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
-                self.note_restored_ferry_use(i, ferry, to, false);
                 self.ferry_sailed(i, ferry, to, start);
             }
             assert!(
@@ -859,12 +857,6 @@ impl Sim {
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
         let to = plan.to;
-        if plan.act == Work && self.gangway_blocks_shift(i, to) {
-            return self.fail(
-                i,
-                "the ferry shift is suspended while the gangway is broken",
-            );
-        }
         if Self::field_plan(&plan) && self.take_field_plan(i, &plan) {
             return;
         }
@@ -964,9 +956,6 @@ impl Sim {
                     }
                     Availability::Unavailable(ServiceReason::FerryFull) => {
                         return self.fail(i, "ferry at capacity");
-                    }
-                    Availability::Unavailable(ServiceReason::GangwayBroken) => {
-                        return self.fail_access(i, here, to, Blocked::GangwayBroken { ferry });
                     }
                     Availability::Unavailable(ServiceReason::FerryOutOfService) => {
                         return self.fail_access(i, here, to, Blocked::FerryOutOfService { ferry });
@@ -1501,9 +1490,6 @@ impl Sim {
         if plan.act == Sleep {
             self.note_storm_sleep(i);
         }
-        if plan.act == Work {
-            self.note_restored_ferry_use(i, to, to, true);
-        }
         let a = self.edit(i);
         a.activity_reason = plan.why.map(|reason| ActivityReason {
             hall_chair,
@@ -1594,13 +1580,6 @@ impl Sim {
         }
         if let Blocked::FordHigh { room } = blocked {
             self.note_ford_turnback(i, from, room, to);
-        }
-        if let Blocked::GangwayBroken { .. } = blocked {
-            let name = &self.s.data.people[i].name;
-            self.note_gangway_detour(
-                i,
-                format!("{name} turns back at the ferry because Lantern Bay’s gangway is broken."),
-            );
         }
         self.s.stats.failed += 1;
         self.log(

@@ -98,7 +98,6 @@ pub use supply::{
 pub mod exercise;
 pub mod field_game;
 pub mod inn;
-mod surge;
 pub mod cups;
 pub mod table_game;
 pub mod target_range;
@@ -152,10 +151,6 @@ pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
-pub use surge::{
-    ApronStatus, GangwayDispatch, GangwayDispatchOffer, RepairChoice, RepairMeetingView,
-    SurgeIncident, SurgeStep,
-};
 pub use things::{
     FaultKind, FieldTrip, Loan, Owner, Place, Placed, ThingKind, ThingRecord,
 };
@@ -246,7 +241,6 @@ pub struct Sim {
     stove_hand: Option<Id>,
     stove_wait: Option<stove::Wait>,
     service_line: Option<transport::Line>,
-    surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
     field_venue: Option<Id>,
     range_venue: Option<Id>,
@@ -354,7 +348,6 @@ impl Sim {
     pub fn advance(&mut self, end: u64) {
         let first_day = self.s.clock.now / 1440;
         if self.s.clock.now == 0 && end > 0 {
-            self.update_surge();
             self.refresh_thermal();
         }
         while self.s.clock.now < end {
@@ -364,7 +357,7 @@ impl Sim {
             // supplies, and events must agree whether the caller advances a
             // minute at a time or asks for a whole day.
             let midnight = (previous_day + 1) * 1440;
-            let surge_tick = self.next_surge_tick();
+            let gale_tick = self.next_gale_start();
             let stall = self.next_truck_stall();
             let crop_tick = self.crop_deadline();
             let larder_tick = (previous / 60 + 1) * 60;
@@ -373,7 +366,7 @@ impl Sim {
                 .min(larder_tick)
                 .min(self.laundry_deadline())
                 .min(midnight)
-                .min(surge_tick)
+                .min(gale_tick)
                 .min(stall)
                 .min(self.power_deadline())
                 .min(self.storm_strike_deadline())
@@ -418,8 +411,8 @@ impl Sim {
             if self.s.clock.now == larder_tick {
                 self.age_larders();
             }
-            if self.s.clock.now == surge_tick {
-                self.update_surge();
+            if self.s.clock.now == gale_tick {
+                self.gale_hits_ridge();
             }
             if self.s.clock.now == stall {
                 self.stall_truck();
@@ -442,7 +435,6 @@ impl Sim {
             self.settle_power(previous, dock_load);
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_angling(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
-            batch.retain(|&i| !self.continue_gangway_dispatch(i));
             for &i in &batch {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);
@@ -470,11 +462,8 @@ impl Sim {
             batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.limp_home(i));
             batch.retain(|&i| !self.keep_birthday(i));
-            batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
-            batch
-                .retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_range_repair(i));
             batch.retain(|&i| !self.continue_ferry_repair(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
@@ -514,7 +503,6 @@ impl Sim {
                 }
                 if let Some(skipped) = plan.why.as_ref().and_then(|why| why.passed_over_route)
                     && self.s.ferry_launch.stopped()
-                    && !self.bay_gangway_closed()
                 {
                     let here = self.get(i).room;
                     if self
@@ -524,25 +512,6 @@ impl Sim {
                         .is_some_and(|path| self.launch_blocks_route(here, &path))
                     {
                         self.note_ferry_detour(i, skipped, plan.to);
-                    }
-                }
-                if let Some(skipped) = plan.why.as_ref().and_then(|why| why.passed_over_route)
-                    && self.bay_gangway_closed()
-                {
-                    let here = self.get(i).room;
-                    if self.gangway_blocks_shift(i, skipped) {
-                        self.note_delayed_ferry_work(i, plan.to);
-                    } else if self
-                        .s
-                        .data
-                        .route_for(i, here, skipped)
-                        .is_some_and(|path| self.gangway_blocks_route(here, &path))
-                    {
-                        let d = &self.s.data;
-                        self.note_gangway_detour(i, format!(
-                            "{} leaves the trip to {} for later and heads for {} because the ferry gangway is broken.",
-                            d.people[i].name, d.rooms[skipped].name, d.rooms[plan.to].name,
-                        ));
                     }
                 }
                 if !trace.is_empty() {

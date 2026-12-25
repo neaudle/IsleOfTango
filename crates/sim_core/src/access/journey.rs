@@ -5,8 +5,8 @@
 //! The answer is built from the systems that already own each part: the
 //! room graph and its rules of entry (`access.rs`), the open-ground lines and
 //! what keeps a walker off them (`walk/open_ground.rs`), and the temporary
-//! closures the surge puts on the working apron and the ferry gangway
-//! (`surge.rs`). Departure, the planner's estimates and Preview's drawn route
+//! closures a flooded stream or a ferry tied up for repair puts on a step.
+//! Departure, the planner's estimates and Preview's drawn route
 //! all read this one answer, so the route a resident is shown taking is the
 //! route they take, and a refusal names the real room or closure.
 //!
@@ -46,10 +46,6 @@ pub enum Blocked {
     Steps {
         room: Id,
     },
-    /// The surge has closed the working apron the next step enters.
-    ApronClosed {
-        room: Id,
-    },
     /// A flash flood is over the crossing on the step into `room`, or has
     /// left it scoured and unfit for wheels (`flash_flood.rs`).
     Flooded {
@@ -59,10 +55,6 @@ pub enum Blocked {
     /// after a wet day (`crossings.rs`).
     FordHigh {
         room: Id,
-    },
-    /// The ferry's gangway is broken, so nobody can board at `ferry`.
-    GangwayBroken {
-        ferry: Id,
     },
     /// The ferry vessel is tied up for repair (`ferry_parts.rs`).
     FerryOutOfService {
@@ -76,10 +68,8 @@ impl Blocked {
         match self {
             Blocked::NoEntry { .. } | Blocked::NoLink => "no permitted route",
             Blocked::Steps { .. } => "the route requires stairs",
-            Blocked::ApronClosed { .. } => "the working apron is closed",
             Blocked::Flooded { .. } => "floodwater has cut the crossing",
             Blocked::FordHigh { .. } => "the ford is running too high to wade",
-            Blocked::GangwayBroken { .. } => "the Lantern Bay ferry gangway is broken",
             Blocked::FerryOutOfService { .. } => "the ferry is tied up for repair",
         }
     }
@@ -109,9 +99,6 @@ impl Blocked {
                 name(room)
             ),
             Blocked::NoLink => format!("No path leads to {}.", name(to)),
-            Blocked::ApronClosed { room } => {
-                format!("{} was closed for the surge.", name(room))
-            }
             Blocked::Flooded { room } => format!(
                 "The way to {} was cut where a flooded stream crossed the road.",
                 name(room)
@@ -119,10 +106,6 @@ impl Blocked {
             Blocked::FordHigh { room } => format!(
                 "The way to {} fords a stream that was running too high to wade.",
                 name(room)
-            ),
-            Blocked::GangwayBroken { ferry } => format!(
-                "The gangway at {} was broken, so nobody could board.",
-                name(ferry)
             ),
             Blocked::FerryOutOfService { ferry } => format!(
                 "The ferry was tied up at {} for repair, so nobody could cross.",
@@ -233,9 +216,6 @@ impl Sim {
 
     /// A temporary closure on the step from `here` to `next`, if one is in force.
     pub(crate) fn closure_on(&self, i: Id, here: Id, next: Id) -> Option<Blocked> {
-        if self.apron_leg_closed(i, here, next) {
-            return Some(Blocked::ApronClosed { room: next });
-        }
         if self.flood_closes_leg(i, here, next) {
             return Some(Blocked::Flooded { room: next });
         }
@@ -243,9 +223,6 @@ impl Sim {
             return Some(Blocked::FordHigh { room: next });
         }
         let ferry = self.s.data.ferry_between(here, next)?;
-        if self.gangway_blocks_leg(here, next) {
-            return Some(Blocked::GangwayBroken { ferry });
-        }
         self.ferry_out_of_service(ferry)
             .then_some(Blocked::FerryOutOfService { ferry })
     }

@@ -742,12 +742,32 @@ impl Sim {
         }
     }
 
-    pub(super) fn storm_hits_ridge(&mut self, spell: storms::Spell, flooded: u64) {
+    /// The minute the next gale near now begins, for the clock to stop at.
+    pub(super) fn next_gale_start(&self) -> Minute {
+        if self.line().is_none() {
+            return Minute::MAX;
+        }
+        let now = self.s.clock.now;
+        storms::nearby_gales(self.s.seed, now)
+            .map(|s| s.starts)
+            .filter(|&t| t > now)
+            .min()
+            .unwrap_or(Minute::MAX)
+    }
+
+    /// A gale that begins this minute may bring the ridge line down.
+    pub(super) fn gale_hits_ridge(&mut self) {
+        let now = self.s.clock.now;
+        if let Some(spell) = storms::nearby_gales(self.s.seed, now).find(|s| s.starts == now) {
+            self.storm_hits_ridge(spell);
+        }
+    }
+
+    fn storm_hits_ridge(&mut self, spell: storms::Spell) {
         let Some(line) = self.line() else { return };
         // A second gale over a line already down keeps the works crew in until
         // it has blown through too: nobody puts up a pole in a force-three
-        // wind. Without this the van went out mid-gale, and the line was up
-        // again before the gangway that gale broke could be argued over.
+        // wind.
         if self.s.transport.closure.is_some() {
             let t = &mut self.s.transport;
             t.repair_after = t.repair_after.max(spell.ends);
@@ -778,7 +798,7 @@ impl Sim {
             None,
             "The storm brings a line down between the Ridge and the Radio. Vehicles have to turn back at the Ridge until the works crew can put up a new pole.".into(),
             Payload::Transport,
-            vec![flooded],
+            vec![],
         );
         self.s.transport.damage_event = Some(event);
     }
@@ -789,7 +809,6 @@ impl Sim {
             && i == line.fitter
             && now >= order.ready
             && let Some(reach) = line.reach_harbor
-            && !self.bay_gangway_closed()
             && self.get(i).ill_until <= now
             && self.get(i).hunger < 350
             && self.get(i).fatigue < 950
@@ -797,7 +816,7 @@ impl Sim {
             let here = self.get(i).room;
             let to = if order.collected { line.yard } else { reach };
             if here != to {
-                // The normal travel action waits for wind, the gangway and ferry capacity.
+                // The normal travel action waits for wind and ferry capacity.
                 self.run_plan(i, Self::plan_to(Wait, to));
                 return true;
             }
@@ -834,54 +853,11 @@ impl Sim {
         {
             return false;
         }
-        // A repair meeting that kept the toolbox for the ferry gangway, or is
-        // still talking, keeps the van in the yard.
-        if self.meeting_holds_works(i) {
-            return false;
-        }
         if !self.dispatch_works(now + 15) {
             return false;
         }
         self.step_run(ServiceRole::Works);
         self.get(i).end > now
-    }
-
-    /// The works crew: the van's driver and the fitter who rides with them.
-    pub(super) fn works_crew(&self) -> Option<[Id; 2]> {
-        let line = self.line()?;
-        Some([line.driver(ServiceRole::Works), line.fitter])
-    }
-
-    /// The Radio, the stop a downed ridge line cuts off from vehicles.
-    pub(super) fn ridge_radio(&self) -> Option<Id> {
-        self.line().map(|line| line.radio)
-    }
-
-    /// Whether the works van could go to the downed line as soon as its crew
-    /// is free: the line is down, the pole and the toolbox are in the depot,
-    /// and no van is out and no pole on order.
-    pub(super) fn line_repair_ready(&self) -> bool {
-        let t = &self.s.transport;
-        t.closure.is_some()
-            && t.pole_order.is_none()
-            && self.run_index(ServiceRole::Works).is_none()
-            && t.depot_gear.contains(&Gear::SparePole)
-            && t.depot_gear.contains(&Gear::Toolbox)
-            && self.s.clock.now >= t.repair_after
-    }
-
-    /// Whether the yard's one toolbox is back in the depot.
-    pub(super) fn yard_toolbox_home(&self) -> bool {
-        self.s.transport.depot_gear.contains(&Gear::Toolbox)
-    }
-
-    /// The event that brought the ridge line down, while it is still down.
-    pub(super) fn line_damage_event(&self) -> Option<u64> {
-        self.s
-            .transport
-            .closure
-            .as_ref()
-            .and(self.s.transport.damage_event)
     }
 
 

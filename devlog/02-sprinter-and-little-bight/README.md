@@ -1,5 +1,7 @@
 # Devlog | December 24: Sprinter and Little Bight
 
+[← 1 — Runner falling over](../01-runner-falling-over/README.md) · [Devlog index](../../README.md#devlog) · [3 — Guidelamp →](../03-guidelamp/README.md)
+
 ## The second experiment
 
 \[teko\]
@@ -117,3 +119,7 @@ The Sprinter source and historical core rules are retained in the project archiv
 [image5]: figures/image5.png
 [image6]: figures/full-image6.jpg
 [image7]: figures/image7.png
+
+---
+
+[← 1 — Runner falling over](../01-runner-falling-over/README.md) · [Devlog index](../../README.md#devlog) · [3 — Guidelamp →](../03-guidelamp/README.md)

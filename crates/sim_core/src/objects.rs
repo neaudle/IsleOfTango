@@ -552,8 +552,6 @@ impl Sim {
         if self.kind_of(serial).class == "fixture"
             || self.kind_of(serial).key == ferry_parts::KIND
             || self.kind_of(serial).key == "delivery-parcel"
-            || self.cargo_is_wet(serial)
-            || self.flood_blocks_entry(room, self.s.clock.now)
             || !self.transfer_thing(serial, Place::Room(room), Place::Carried(i), i)
         {
             return false;

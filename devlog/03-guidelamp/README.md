@@ -1,5 +1,7 @@
 # Devlog | December 24: Guidelamp
 
+[← 2 — Sprinter and Little Bight](../02-sprinter-and-little-bight/README.md) · [Devlog index](../../README.md#devlog) · [4 — One Astra, two Astras, and a classroom →](../04-parallel-experiments/README.md)
+
 ## The fourth attempt
 
 —
@@ -161,3 +163,7 @@ The [next devlog](../04-parallel-experiments/README.md) describes the comparison
 > Keep Guidelamp minimalist. Let the models handle anything they can handle themselves.
 
 </details>
+
+---
+
+[← 2 — Sprinter and Little Bight](../02-sprinter-and-little-bight/README.md) · [Devlog index](../../README.md#devlog) · [4 — One Astra, two Astras, and a classroom →](../04-parallel-experiments/README.md)

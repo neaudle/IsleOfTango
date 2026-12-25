@@ -279,34 +279,17 @@ pub struct DockCrate {
     serial: u32,
     slot: usize,
     model: BayCrateModel,
-    wet_variant: bool,
-    dry: Handle<StandardMaterial>,
-    wet: Handle<StandardMaterial>,
 }
 
 /// Authored variants correspond only to the original, matching placed crates.
 /// Generic or newly spawned cargo keeps the existing robust fallback mesh.
-fn crate_model_path(model: BayCrateModel, wet: bool) -> Option<&'static str> {
-    Some(match (model, wet) {
-        (BayCrateModel::Rope, false) => "models/tango/fungus/bay-rope-crate.glb#Scene0",
-        (BayCrateModel::Rope, true) => "models/tango/fungus/bay-rope-crate-wet.glb#Scene0",
-        (BayCrateModel::Floats, false) => "models/tango/fungus/bay-floats-crate.glb#Scene0",
-        (BayCrateModel::Floats, true) => "models/tango/fungus/bay-floats-crate-wet.glb#Scene0",
-        (BayCrateModel::Fittings, false) => "models/tango/fungus/bay-fittings-crate.glb#Scene0",
-        (BayCrateModel::Fittings, true) => "models/tango/fungus/bay-fittings-crate-wet.glb#Scene0",
-        (BayCrateModel::Generic, _) => return None,
+fn crate_model_path(model: BayCrateModel) -> Option<&'static str> {
+    Some(match model {
+        BayCrateModel::Rope => "models/tango/fungus/bay-rope-crate.glb#Scene0",
+        BayCrateModel::Floats => "models/tango/fungus/bay-floats-crate.glb#Scene0",
+        BayCrateModel::Fittings => "models/tango/fungus/bay-fittings-crate.glb#Scene0",
+        BayCrateModel::Generic => return None,
     })
-}
-
-#[derive(Component)]
-pub enum ApronMarker {
-    Warning,
-    Closed,
-    Water,
-    Gangway { sound: bool },
-    LooseRamp(Vec3),
-    ShoreJack,
-    RampBlocks,
 }
 
 pub fn build_apron(
@@ -316,14 +299,9 @@ pub fn build_apron(
     mut materials: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
 ) {
-    let Some(apron) = feed
-        .data
-        .rooms
-        .iter()
-        .find(|r| r.key == "bay-working-apron")
-    else {
+    if !feed.data.rooms.iter().any(|r| r.key == "bay-working-apron") {
         return;
-    };
+    }
     let mut wood = Soup::default();
     let rgb = color(0x9e6738).to_linear().to_f32_array();
     let trim = color(0xffc575).to_linear().to_f32_array();
@@ -338,7 +316,6 @@ pub fn build_apron(
     }
     let mesh = meshes.add(wood.mesh());
     let dry = materials.add(StandardMaterial::from(Color::WHITE));
-    let wet = materials.add(StandardMaterial::from(color(0x758f9e)));
     let spare = materials.add(StandardMaterial::from(color(0x86c6eb)));
     for (slot, cargo) in feed.view.bay_cargo.iter().enumerate() {
         let dry = if cargo.spare { &spare } else { &dry };
@@ -347,14 +324,11 @@ pub fn build_apron(
                 serial: cargo.serial,
                 slot,
                 model: cargo.model,
-                wet_variant: cargo.wet,
-                dry: dry.clone(),
-                wet: wet.clone(),
             },
             Transform::default(),
             Visibility::Hidden,
         ));
-        if let Some(path) = crate_model_path(cargo.model, cargo.wet) {
+        if let Some(path) = crate_model_path(cargo.model) {
             crate_.insert(SceneRoot(server.load(path)));
         } else {
             crate_.insert((Mesh3d(mesh.clone()), MeshMaterial3d(dry.clone())));
@@ -387,55 +361,6 @@ pub fn build_apron(
             Transform::from_translation(at),
         ));
     }
-
-    let deck = crate::scene::deck_top();
-    let p = crate::scene::center(apron);
-    let mut barrier = Soup::default();
-    for x in [-4.5, 4.5] {
-        barrier.boxed(
-            Vec3::new(x, 0.95, 0.),
-            Vec3::new(0.12, 0.95, 0.12),
-            Quat::IDENTITY,
-            color(0x45474a).to_linear().to_f32_array(),
-        );
-    }
-    for stripe in -4..=4 {
-        barrier.boxed(
-            Vec3::new(stripe as f32, 1.5, 0.),
-            Vec3::new(0.51, 0.26, 0.09),
-            Quat::IDENTITY,
-            color(if stripe % 2 == 0 { 0xce331e } else { 0xf9eacb })
-                .to_linear()
-                .to_f32_array(),
-        );
-    }
-    let barrier = meshes.add(barrier.mesh());
-    commands.spawn((
-        ApronMarker::Closed,
-        Mesh3d(barrier.clone()),
-        MeshMaterial3d(dry.clone()),
-        Transform::from_xyz(p.x, deck, p.z - 5.1),
-        Visibility::Hidden,
-    ));
-    commands.spawn((
-        ApronMarker::Warning,
-        Mesh3d(meshes.add(Cuboid::new(2.8, 1.1, 0.18))),
-        MeshMaterial3d(materials.add(StandardMaterial::from(color(0xffad12)))),
-        Transform::from_xyz(p.x - 6.5, deck + 1.4, p.z - 5.1),
-        Visibility::Hidden,
-    ));
-    commands.spawn((
-        ApronMarker::Water,
-        Mesh3d(meshes.add(Cuboid::new(apron.width as f32, 0.06, apron.depth as f32))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.10, 0.39, 0.53, 0.76),
-            alpha_mode: AlphaMode::Blend,
-            perceptual_roughness: 0.23,
-            ..default()
-        })),
-        Transform::from_xyz(p.x, deck + 0.30, p.z),
-        Visibility::Hidden,
-    ));
 
     if let Some(pier) = feed
         .data
@@ -470,199 +395,28 @@ pub fn build_apron(
                 );
             }
         }
-        let ramp = meshes.add(ramp.mesh());
         commands.spawn((
-            ApronMarker::Gangway { sound: true },
-            Mesh3d(ramp.clone()),
-            MeshMaterial3d(dry.clone()),
+            Mesh3d(meshes.add(ramp.mesh())),
+            MeshMaterial3d(dry),
             Transform::from_translation(head + Vec3::new(5.9, 0.27, 0.))
                 .with_rotation(Quat::from_rotation_z(0.05)),
-            Visibility::Hidden,
-        ));
-        commands.spawn((
-            ApronMarker::LooseRamp(head),
-            Mesh3d(ramp),
-            MeshMaterial3d(dry.clone()),
-            Transform::default(),
-            Visibility::Hidden,
-        ));
-        let mut blocks = Soup::default();
-        for z in [-0.63, 0.63] {
-            blocks.boxed(
-                Vec3::new(0., 0., z),
-                Vec3::new(0.44, 0.24, 0.36),
-                Quat::IDENTITY,
-                timber,
-            );
-        }
-        commands.spawn((
-            ApronMarker::RampBlocks,
-            Mesh3d(meshes.add(blocks.mesh())),
-            MeshMaterial3d(dry.clone()),
-            Transform::from_translation(head + Vec3::new(3.07, -0.10, 0.9)),
-            Visibility::Hidden,
-        ));
-        let mut jack = Soup::default();
-        let metal = color(0xb56e24).to_linear().to_f32_array();
-        jack.boxed(
-            Vec3::ZERO,
-            Vec3::new(0.48, 0.12, 0.46),
-            Quat::IDENTITY,
-            metal,
-        );
-        jack.boxed(
-            Vec3::Y * 0.52,
-            Vec3::new(0.18, 0.52, 0.18),
-            Quat::IDENTITY,
-            metal,
-        );
-        jack.boxed(
-            Vec3::new(-0.58, 0.61, 0.),
-            Vec3::new(0.64, 0.055, 0.055),
-            Quat::from_rotation_z(-0.22),
-            metal,
-        );
-        commands.spawn((
-            ApronMarker::ShoreJack,
-            Mesh3d(meshes.add(jack.mesh())),
-            MeshMaterial3d(dry.clone()),
-            Transform::from_translation(head + Vec3::new(3.3, -0.72, 0.95)),
-            Visibility::Hidden,
-        ));
-        commands.spawn((
-            ApronMarker::Gangway { sound: false },
-            Mesh3d(barrier),
-            MeshMaterial3d(dry),
-            Transform::from_translation(head + Vec3::X * 2.8)
-                .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
-                .with_scale(Vec3::new(0.35, 1., 1.)),
-            Visibility::Hidden,
         ));
     }
-}
-
-// The salvage arms grip the outboard rail as the ramp rises onto the blocks.
-const FALLEN_RAMP: Vec3 = Vec3::new(5.7, -0.65, 1.1);
-const LIFTED_RAMP: Vec3 = Vec3::new(5.7, 0.27, 0.9);
-pub const SALVAGE_ARM_PITCH: f32 = -0.95;
-
-pub fn salvage_at_ramp(feed: &Feed, i: usize) -> Option<f32> {
-    let (worker, _) = feed.view.bay_gangway_lift?;
-    let t = crate::progress(&feed.view, &feed.view.poses[i]) as f32;
-    (worker == i && (0.34..=0.66).contains(&t)).then_some(t)
-}
-
-fn lift_fraction(t: f32) -> f32 {
-    let u = ((t - 0.36) / 0.22).clamp(0., 1.);
-    u * u * (3. - 2. * u)
-}
-
-pub fn salvage_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
-    let (worker, ferry) = feed.view.bay_gangway_lift?;
-    if worker != i {
-        return None;
-    }
-    let a = &feed.view.poses[i];
-    let reach = feed.fleet.piers.room(a.room)?.head();
-    let bay = feed.fleet.piers.room(ferry)?.head();
-    let t = crate::progress(&feed.view, a) as f32;
-    let ramp = FALLEN_RAMP.lerp(LIFTED_RAMP, lift_fraction(t));
-    let (design, scale) =
-        crate::cast::design_for(&feed.data.people[i], crate::figure::FigureKind::Human)?;
-    let grip = scale
-        * (Vec3::from_array(design.shoulder())
-            + Quat::from_rotation_x(SALVAGE_ARM_PITCH) * Vec3::from_array(design.hand));
-    let rail = Vec3::new(0., 0.75, 1.24);
-    let braced = bay + ramp + rail + Vec3::new(0., -grip.y, grip.z);
-    if salvage_at_ramp(feed, i).is_some() {
-        return Some((braced, Some(-std::f64::consts::FRAC_PI_2), false));
-    }
-
-    let waterline = crate::water::LEVEL - 1.4;
-    let reach_water = (reach + Vec3::Z * 22.).with_y(waterline);
-    let bay_water = (bay + Vec3::Z * 22.).with_y(waterline);
-    let passage = [reach, reach_water, bay_water, braced];
-    let outbound = t < 0.34;
-    let u = (if outbound { t } else { 1. - t }) / 0.34;
-    let (segment, phase) = if u < 0.2 {
-        (0, u / 0.2)
-    } else if u < 0.8 {
-        (1, (u - 0.2) / 0.6)
-    } else {
-        (2, ((u - 0.8) / 0.2).min(1.))
-    };
-    let from = passage[segment];
-    let to = passage[segment + 1];
-    let direction = if outbound { to - from } else { from - to };
-    Some((
-        from.lerp(to, phase),
-        Some(f64::from(direction.z.atan2(direction.x))),
-        false,
-    ))
 }
 
 pub fn update_apron(
     feed: Res<Feed>,
-    server: Res<AssetServer>,
     figures: Query<(&crate::Figure, &Transform), Without<DockCrate>>,
-    mut crates: Query<(
-        &mut DockCrate,
-        &mut Transform,
-        Option<&mut MeshMaterial3d<StandardMaterial>>,
-        Option<&mut SceneRoot>,
-        &mut Visibility,
-    )>,
-    mut markers: Query<
-        (&ApronMarker, &mut Transform, &mut Visibility),
-        (Without<DockCrate>, Without<crate::Figure>),
-    >,
+    mut crates: Query<(&DockCrate, &mut Transform, &mut Visibility)>,
 ) {
-    use sim_core::{ApronStatus, Place};
-    let status = feed.view.bay_apron;
-    for (marker, mut transform, mut visibility) in &mut markers {
-        let show = match marker {
-            ApronMarker::Warning => status == ApronStatus::Warned,
-            ApronMarker::Closed => matches!(
-                status,
-                ApronStatus::Flooded | ApronStatus::AwaitingInspection
-            ),
-            ApronMarker::Water => status == ApronStatus::Flooded,
-            ApronMarker::Gangway { sound } => feed.view.bay_gangway_sound == Some(*sound),
-            ApronMarker::RampBlocks => feed.view.bay_gangway_on_blocks,
-            ApronMarker::ShoreJack => feed.view.bay_gangway_jacking.is_some(),
-            ApronMarker::LooseRamp(head) => {
-                let lift = if feed.view.bay_gangway_on_blocks {
-                    1.
-                } else if let Some((worker, _)) = feed.view.bay_gangway_lift {
-                    lift_fraction(crate::progress(&feed.view, &feed.view.poses[worker]) as f32)
-                } else if let Some((_, left)) = feed.view.bay_gangway_jacking {
-                    let elapsed = (feed.view.visual_time() - feed.view.minute as f64).clamp(0., 1.);
-                    (1. - (left as f32 - elapsed as f32) / 8.).clamp(0., 1.)
-                } else if feed.view.bay_gangway_worker.is_some()
-                    && feed.view.bay_gangway_measuring.is_none()
-                {
-                    1.
-                } else {
-                    0.
-                };
-                transform.translation = *head + FALLEN_RAMP.lerp(LIFTED_RAMP, lift);
-                transform.rotation = Quat::from_rotation_z(-0.42 * (1. - lift));
-                feed.view.bay_gangway_sound == Some(false)
-            }
-        };
-        visibility.set_if_neq(if show {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-    }
-    for (mut crate_, mut transform, material, scene, mut visibility) in &mut crates {
+    use sim_core::Place;
+    for (crate_, mut transform, mut visibility) in &mut crates {
         let place = feed
             .view
             .bay_cargo
             .iter()
             .find(|cargo| cargo.serial == crate_.serial);
-        let authored = crate_model_path(crate_.model, crate_.wet_variant).is_some();
+        let authored = crate_model_path(crate_.model).is_some();
         let at =
             match place.map(|cargo| cargo.place) {
                 Some(Place::Room(room)) if feed.data.rooms[room].key == "bay-ferry" => {
@@ -699,22 +453,7 @@ pub fn update_apron(
             Visibility::Hidden
         });
         if let Some(at) = at {
-            let wet = place.is_some_and(|cargo| cargo.wet);
             transform.translation = at;
-            if let Some(mut material) = material {
-                material.0 = if wet {
-                    crate_.wet.clone()
-                } else {
-                    crate_.dry.clone()
-                };
-            }
-            if wet != crate_.wet_variant {
-                if let (Some(path), Some(mut scene)) = (crate_model_path(crate_.model, wet), scene)
-                {
-                    scene.0 = server.load(path);
-                }
-                crate_.wet_variant = wet;
-            }
         }
     }
 }
