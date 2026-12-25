@@ -101,6 +101,10 @@ pub struct Met {
     /// A first date, including another attempt after an apology.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub date: bool,
+    /// Who needed company after being turned down, even if the friend
+    /// is the one who winds up waiting or apologizing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comfort: Option<Id>,
     /// Who asked.
     pub who: Id,
     pub with: Id,
@@ -328,7 +332,7 @@ impl Sim {
 
     /// The plan this resident let the other down over and has not yet
     /// answered for.
-    fn let_down(&self, absent: Id, waited: Id) -> Option<u32> {
+    pub(super) fn let_down(&self, absent: Id, waited: Id) -> Option<u32> {
         self.s
             .meetups
             .made
@@ -372,6 +376,7 @@ impl Sim {
             made: now,
             birthday: false,
             date: false,
+            comfort: None,
             who: i,
             with: j,
             room,
@@ -390,7 +395,7 @@ impl Sim {
         serial
     }
 
-    fn add_said(&mut self, event: u64, lines: &[Line]) {
+    pub(super) fn add_said(&mut self, event: u64, lines: &[Line]) {
         if let Some(e) = self.s.event_mut(event) {
             e.said.extend(lines.iter().cloned());
         }
@@ -405,6 +410,33 @@ impl Sim {
                     end == End::StoodUp && self.s.clock.now < t + 2 * 1440
                 })))
         })
+    }
+
+    /// A friend can offer company, with the same risk of letting someone
+    /// down as any other promise.
+    pub(super) fn offer_company(&mut self, friend: Id, hurt: Id, event: u64, lines: &mut Vec<Line>) {
+        let now = self.s.clock.now;
+        if [friend, hurt].into_iter().any(|x| {
+            let a = self.get(x);
+            a.meetup.is_some() || a.whisper.is_some() || a.ill_until > now
+        }) {
+            return;
+        }
+        let Some((at, room)) = Self::slots(now)
+            .filter(|&t| self.free_at(friend, t) && self.free_at(hurt, t))
+            .find_map(|t| self.meeting_room(friend, hurt, t).map(|r| (t, r)))
+        else { return };
+        let when = when_words(now, at);
+        let (me, you) = self.called(friend, hurt);
+        let place = self.meeting_place(room);
+        let step = format!("{me} made plans to keep {you} company at {place} {when}.");
+        let serial = self.agree(friend, hurt, room, at, event, None, step);
+        lines.push(Line { who: friend, text: format!("Meet me at {place} {when}? We can talk about something else.") });
+        lines.push(Line { who: hurt, text: "Yes, please. Anything else.".into() });
+        if let Some(plan) = self.met_mut(serial) {
+            plan.comfort = Some(hurt);
+            plan.said = lines.clone();
+        }
     }
 
     pub(super) fn plan_date(&mut self, i: Id, j: Id, event: u64) {
@@ -835,6 +867,7 @@ impl Sim {
             let new = self.agree(absent, waited, old.room, at, event, Some((absent, serial)), step);
             if let Some(m) = self.met_mut(new) {
                 m.date = old.date;
+                m.comfort = old.comfort;
                 m.said = lines;
             }
         }
@@ -945,7 +978,11 @@ impl Sim {
                     }
                     _ => format!("{a} and {b} are to meet at {place}."),
                 };
-                let text = if m.date { format!("First date · {text}") } else { text };
+                let text = if m.date {
+                    format!("First date · {text}")
+                } else if m.comfort.is_some() {
+                    format!("Keeping company · {text}")
+                } else { text };
                 (m.at, m.room, m.who, m.with, text)
             })
             .collect();
@@ -1346,6 +1383,32 @@ impl Sim {
             let detail = format!("{} met {} at {place} for {}'s birthday.",
                 self.name(host), self.name(guest), first(&self.name(guest)));
             ("birthday outing", detail, lines)
+        } else if let Some(hurt) = plan.and_then(|p| p.comfort) {
+            let friend = if a == hurt { b } else { a };
+            let mut lines = Vec::new();
+            if let Some(x) = debtor {
+                lines.push(Line { who: x, text: "I made it this time. Sorry about the other day.".into() });
+            }
+            let words = if self.venue(here).is_some_and(|v| v.3 == Kind::View) {
+                ["I thought if I came up here I could pick out everybody's house.",
+                 "I can't even tell which one's mine.",
+                 "It's nice, isn't it? Not knowing which one to look at.",
+                 "Want to stay a while?"]
+            } else if self.s.data.rooms[here].outdoor {
+                ["Right. Something else. How many gulls do you reckon it takes to carry me off?",
+                 "Depends. Are you going willingly?",
+                 "Earlier I might have. Today I'm staying here with you.",
+                 "Good. I haven't got a plan for getting you back."]
+            } else {
+                ["I know I said let's talk about something else.",
+                 "We can talk about it if you like.",
+                 "Actually, could we just sit here a bit?",
+                 "Move over a little."]
+            };
+            lines.extend([hurt, friend, hurt, friend].into_iter().zip(words)
+                .map(|(who, text)| Line { who, text: text.into() }));
+            let detail = format!("{} kept {} company at {place}.", self.name(friend), self.name(hurt));
+            ("met", detail, lines)
         } else if let Some(plan) = date {
             let mut lines = self.date_lines(plan, a, b, late > 10 && peer_first);
             let mut detail = format!("{na} and {nb} had their first date at {place}.");
@@ -1389,6 +1452,9 @@ impl Sim {
         self.close_meetup(m.serial, End::Kept, Some(step));
         if let Some((host, guest)) = present {
             self.give_keepsake(host, guest, event);
+        }
+        if is_date {
+            self.date_to_tell(a, b, here, event);
         }
         // The one already here puts down the waiting; both stay.
         self.account_for_interrupted_chat(peer, now);
@@ -1450,6 +1516,9 @@ impl Sim {
                 "I wish I'd kept my birthday to myself.".into()
             } else if birthday == Some(peer) {
                 format!("Happy birthday, {you}. Wherever you are.")
+            } else if let Some(hurt) = plan.and_then(|r| r.comfort) {
+                if i == hurt { "I just wanted someone to sit with.".into() }
+                else { format!("I hope you're all right, {you}.") }
             } else if plan.is_some_and(|r| r.date) && !second {
                 format!("It was a date, wasn't it, {you}? I didn't imagine that.")
             } else if second {

@@ -399,6 +399,7 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
         })
         .map(|j| {
             let score = 48
+                + if sim.would_confide(i, j) { 36 } else { 0 }
                 + p.social / 2
                 + if a.trial.is_some_and(|t| t.source == j) {
                     22

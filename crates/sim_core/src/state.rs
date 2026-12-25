@@ -649,6 +649,8 @@ pub struct Tiding {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Romance {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<Id>,
     pub invited: Minute,
     pub mutual: bool,
     pub evening: Option<Minute>,
@@ -991,6 +993,8 @@ pub struct Agent {
     /// A time and place agreed with someone, still to be kept (`meetup.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meetup: Option<crate::meetup::Meetup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) confidence: Option<crate::romance::Confidence>,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,

@@ -44,6 +44,9 @@ pub struct Stories {
     /// Small scenes between two people, told from what was done and said:
     /// each one's events, oldest first, by the event that opened it.
     scenes: BTreeMap<u64, Vec<Event>>,
+    /// A courtship can continue with a third person. Index the last
+    /// answer or outing by event so unrelated plans never join it.
+    aftermath: BTreeMap<u64, u64>,
     /// The island follows one missing object at a time, until it changes hands.
     search: Vec<Event>,
     /// Kitchen mishaps awaiting a diner's verdict, by the event that started the batch.
@@ -424,6 +427,24 @@ impl Stories {
 
     /// One event read for the small scenes it opens or carries on.
     fn scene_event(&mut self, e: &Event) {
+        // A confidence changes the pair. Follow the specific answer or
+        // date and then the friend's promise, never just the names.
+        if (e.system == "romance" && e.kind == "confided"
+            || e.system == "meetup" && matches!(e.kind.as_str(), "met" | "stood up" | "said sorry"))
+            && let Some(&parent) = e.parents.first()
+            && let Some(&root) = self.aftermath.get(&parent)
+            && let Some(chain) = self.scenes.get_mut(&root)
+            && let Some(last) = chain.last()
+            && last.id == parent
+            && (e.kind == "confided") == matches!(last.kind.as_str(), "declined" | "first evening")
+        {
+            chain.push(e.clone());
+            self.aftermath.remove(&parent);
+            if e.kind != "met" {
+                self.aftermath.insert(e.id, root);
+            }
+            return;
+        }
         if matches!(&e.payload, Payload::Exchange { intent, .. } if intent == "make amends") {
             self.apology = Some(e.clone());
             return;
@@ -584,6 +605,9 @@ impl Stories {
                 };
                 if closes {
                     self.open.remove(&at);
+                    if at.0 == Scene::Courting {
+                        self.aftermath.insert(e.id, root);
+                    }
                 }
             }
             None if opens => {
@@ -818,7 +842,15 @@ impl Stories {
                 if sim.close_family(first.actor, first.peer?) {
                     return None;
                 }
-                let (ending, headline) = if has("stood up") && has("first evening") {
+                let (ending, headline) = if has("declined") && has("confided") {
+                    let friend = name(chain.iter().find(|e| e.kind == "confided")?.peer?);
+                    match chain.last()?.kind.as_str() {
+                        "met" => (8, format!("{friend} made time for {a} after {b} said no")),
+                        "stood up" => (7, format!("After {b} said no, {} was left waiting", name(chain.last()?.actor))),
+                        "said sorry" => (7, format!("{} apologized for missing a chance to sit together", name(chain.last()?.actor))),
+                        _ => (6, format!("{a} turned to {friend} after {b} said no")),
+                    }
+                } else if has("stood up") && has("first evening") {
                     (5, format!("{a} and {b} got a second chance at a first date"))
                 } else if has("stood up") {
                     let wait = chain.iter().rev().find(|e| e.kind == "stood up")?;
@@ -2297,6 +2329,32 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].cited, [1, 2, 3, 4, 5]);
         assert!(rows[0].headline.contains("second chance"));
+    }
+
+    #[test]
+    fn a_friend_can_pick_up_the_story_after_a_refusal() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        for (id, kind, actor, peer, parent) in [
+            (1, "invited", 0, 3, 0),
+            (2, "declined", 0, 3, 1),
+            (3, "confided", 0, 2, 2),
+            (4, "met", 2, 0, 1), // unrelated outing
+            (5, "stood up", 0, 2, 3),
+            (6, "said sorry", 2, 0, 5),
+            (7, "met", 2, 0, 6),
+        ] {
+            let mut e = event(id, kind, if id < 4 { Payload::Romance } else { Payload::Meetup });
+            e.system = if id < 4 { "romance" } else { "meetup" }.into();
+            (e.actor, e.peer) = (actor, Some(peer));
+            e.parents.push(parent);
+            stories.observe(&e);
+        }
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cited, [1, 2, 3, 5, 6, 7]);
+        assert!(rows[0].involves(2));
+        assert!(rows[0].headline.contains("made time"));
     }
 
     #[test]

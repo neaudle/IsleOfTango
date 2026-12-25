@@ -58,6 +58,10 @@ Click a roof or a wall to open the building. The roof and the walls facing you m
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
+### After the answer
+
+Watch **Courting** in the Chronicle. After a first date, one of the pair may tell a trusted friend when the other is out of earshot. If someone asks a friend out and gets a no, they may turn to another friend instead. Look for **Keeping company** in upcoming plans. Follow either friend to see who shows up and what they say. If one leaves the other waiting, they can still seek them out and apologize.
+
 ### Growing families
 
 A couple who share a home with a spare bed can decide to raise a child. Look for **New residents** in the Chronicle. Both parents stay with the newborn on the first night. After that, one can take the evening turn while the other gets time to themselves. A housemate may save the last helping for a hungry parent on duty. If the larder is bare, a friend in the room can give them a spare portion instead.

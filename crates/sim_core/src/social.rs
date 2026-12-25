@@ -261,6 +261,11 @@ impl Sim {
         assert!(self.s.clock.queue.remove(&(until, j)));
         self.s.stats.interrupted += 1;
         self.s.stats.social += 1;
+        if !helping && !amending && nudged.is_none() && birthday.is_none() && regret.is_none()
+            && self.hear_confidence(i, j)
+        {
+            return;
+        }
         self.confide(i, j);
         if helping {
             self.s.stats.help_outcomes += 1;

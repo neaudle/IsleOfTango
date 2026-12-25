@@ -182,6 +182,7 @@ impl Sim {
             bowl: None,
             carrying: None,
             meetup: None,
+            confidence: None,
             turned_back: None,
             visit_after: 0,
             counts: Default::default(),
