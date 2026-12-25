@@ -202,7 +202,10 @@ impl Sim {
         let mut data = Content::parse(layout::village_toml()).unwrap();
         // Both are pure functions of the seed and the parsed content.
         let (network, ground) = rayon::join(
-            || geography::network::RoadNetwork::new(seed, &data.road_sites()),
+            || {
+                let drainage = geography::Drainage::new(seed);
+                geography::network::RoadNetwork::new(seed, &data.road_sites(), &drainage)
+            },
             || geography::ground::Ground::new(seed, &data),
         );
         data.add_outposts(&network, &ground);

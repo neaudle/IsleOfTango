@@ -1564,17 +1564,10 @@ fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
 }
 
 pub(crate) fn regional_centerline(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
-    // Smooth the lattice's diagonal steps so the ribbon curves.
-    let mut p = points.to_vec();
-    for _ in 0..3 {
-        let q = p.clone();
-        for k in 1..q.len().saturating_sub(1) {
-            for a in 0..3 {
-                p[k][a] = 0.25 * q[k - 1][a] + 0.5 * q[k][a] + 0.25 * q[k + 1][a];
-            }
-        }
-    }
-    // Densify so the straight ribbon follows the ground between points.
+    // The kernel has already curved the route clear of water, and residents
+    // walk that line, so it is drawn as planned. Densify so the straight
+    // ribbon follows the ground between points.
+    let p = points;
     let mut dense = vec![p[0]];
     for w in p.windows(2) {
         let len = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
