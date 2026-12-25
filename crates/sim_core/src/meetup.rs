@@ -115,6 +115,10 @@ pub struct Met {
     /// Who did not come and why, when one waited in vain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub absent: Option<(Id, Excuse)>,
+    /// What the absent one was doing instead, to follow their name:
+    /// "was still at work at the smokehouse".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
     /// Whether the one who did not come has since said sorry.
     #[serde(default)]
     pub mended: bool,
@@ -383,6 +387,7 @@ impl Sim {
             at,
             end: None,
             absent: None,
+            why: String::new(),
             mended: false,
             after: owed.map(|(_, s)| s),
             event,
@@ -1574,6 +1579,7 @@ impl Sim {
         self.add_said(event, &lines);
         if let Some(r) = self.met_mut(m.serial) {
             r.absent = Some((peer, excuse));
+            r.why.clone_from(&why);
             r.event = event;
             r.said.extend(lines);
         }

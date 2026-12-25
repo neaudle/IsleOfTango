@@ -650,6 +650,8 @@ impl Follow {
             }
             // A bowl taken for someone and carried over (`carried.rs`).
             ("kitchen", "took a bowl" | "carried a bowl", _) => detail.to_string(),
+            // The delivery bot's plate (`hot_plate.rs`), in their own words.
+            ("kitchen", "bot took a bowl" | "bot brought a bowl", _) => detail.to_string(),
             // A bowl given up across the table (`last_bowl.rs`).
             ("kitchen", "gave up a bowl" | "offered a bowl" | "split a bowl", _) => detail.to_string(),
             // How a pot came out, and what was said of it (`stove.rs`).
@@ -916,7 +918,11 @@ impl Follow {
                     Self::room(sim, e.room)
                 );
             }
-            ("kitchen", "carried a bowl" | "gave up a bowl" | "offered a bowl" | "split a bowl", _) => {
+            (
+                "kitchen",
+                "carried a bowl" | "gave up a bowl" | "offered a bowl" | "split a bowl" | "bot brought a bowl",
+                _,
+            ) => {
                 e.detail.clone()
             }
             (

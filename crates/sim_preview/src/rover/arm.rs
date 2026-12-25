@@ -15,6 +15,7 @@ pub(super) struct Arm {
     pub unload: bool,
     lowering: bool,
     missed: bool,
+    pub plate: bool,
 }
 
 impl Arm {
@@ -31,6 +32,7 @@ impl Arm {
             carrying: false,
             lowering: false,
             missed: false,
+            plate: false,
             velocity: Vec3::ZERO,
         }
     }
@@ -51,7 +53,7 @@ impl Arm {
         let error = Quat::from_rotation_y(-yaw) * self.error();
         let action = if self.carrying { "set down" } else { "grip" };
         let target = if !self.carrying {
-            "bag"
+            if self.plate { "plate" } else { "bag" }
         } else if self.unload {
             "pad"
         } else {
@@ -64,7 +66,7 @@ impl Arm {
             return if self.missed {
                 "Missed · lifting claw…"
             } else {
-                "Lifting bag…"
+                if self.plate { "Lifting plate…" } else { "Lifting bag…" }
             }
             .into();
         }

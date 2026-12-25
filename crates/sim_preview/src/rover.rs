@@ -12,6 +12,7 @@ mod arm;
 mod calls;
 mod chart;
 mod guide;
+mod plate;
 mod traction;
 use arm::Arm;
 
@@ -52,6 +53,7 @@ pub struct Rover {
     pub park: bool,
     pub requested_stop: Option<usize>,
     calls: calls::Calls,
+    plate: plate::Plates,
     initialized: bool,
     depot_pad: Vec3,
     pos: Vec3,
@@ -143,6 +145,9 @@ impl Rover {
         if let Some(bag) = self.spill {
             return bag;
         }
+        if let Some(at) = self.plate_target(feed) {
+            return at;
+        }
         let s = feed.view.salt_stops[self.stop];
         if feed.view.rover_loaded {
             dock(feed, s.station)
@@ -162,7 +167,8 @@ impl Rover {
     fn roll(&mut self, feed: &Feed, throttle: f32, turn: f32, brake: bool, dt: f32) {
         let old_velocity = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
         self.yaw += turn * dt * 2.0 / (1. + self.speed.abs() * 0.12);
-        let top = if feed.view.rover_loaded { 6. } else { 8. };
+        let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
+        let top = if laden { 6. } else { 8. };
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {
             20.
@@ -207,7 +213,7 @@ impl Rover {
         }
         // A shallow tray and elastic straps. Integrate relative to the
         // cooler so braking sends the load forward and turning banks it.
-        if feed.view.rover_loaded && self.spill.is_none() {
+        if laden && self.spill.is_none() {
             let relative =
                 Quat::from_rotation_y(-self.yaw) * old_velocity - Vec3::NEG_Z * self.speed;
             self.drift += relative;
@@ -225,6 +231,13 @@ impl Rover {
 
     // A crew can take the last bag or fill the shelf while we aim.
     // A spilled bag is already ours, even if the depot has since run out.
+    fn ready(&self, feed: &Feed) -> bool {
+        if self.spill.is_none() && self.plating(feed) {
+            return self.plate_ready(feed);
+        }
+        self.can_transfer(feed.view.salt_stops[self.stop], feed.view.rover_loaded)
+    }
+
     fn can_transfer(&self, stop: sim_core::SaltStop, loaded: bool) -> bool {
         self.spill.is_some()
             || if loaded {
@@ -235,6 +248,9 @@ impl Rover {
     }
 
     fn finish(&mut self, feed: &Feed, unload: bool) {
+        if self.spill.is_none() && self.plating(feed) {
+            return self.plate_finish(feed);
+        }
         if self.spill.take().is_none() {
             let sent = feed.input.try_send(Cmd::Rover {
                 station: feed.view.salt_stops[self.stop].station,
@@ -252,12 +268,21 @@ impl Rover {
     }
 
     fn pad_bag(&self, feed: &Feed) -> Vec3 {
-        self.target(feed) + Vec3::Y * if self.spill.is_some() { 0.16 } else { 0.28 }
+        let lift = if self.spill.is_some() {
+            0.16
+        } else if feed.view.rover_meal.is_some() {
+            // Held up to the hands of whoever it is for.
+            0.9
+        } else {
+            0.28
+        };
+        self.target(feed) + Vec3::Y * lift
     }
 
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
         self.street(feed, keys, dt);
+        self.plate_street(feed, keys, dt);
         if keys.just_pressed(KeyM) && self.arm.is_none() && self.pull.is_none() {
             self.overview = !self.overview;
         }
@@ -274,7 +299,7 @@ impl Rover {
                 self.pull_step(feed, motion, keys.just_pressed(KeyE), dt);
             }
         } else if (self.arm.is_some() || self.lift.is_some())
-            && !self.can_transfer(feed.view.salt_stops[self.stop], feed.view.rover_loaded)
+            && !self.ready(feed)
         {
             self.arm = None;
             self.lift = None;
@@ -295,7 +320,7 @@ impl Rover {
             }
         } else {
             if keys.just_pressed(Tab) {
-                self.stop = (self.stop + 1) % feed.view.salt_stops.len();
+                self.next_destination(feed);
             }
             self.roll(
                 feed,
@@ -304,8 +329,8 @@ impl Rover {
                 keys.pressed(Space),
                 dt,
             );
-            let s = feed.view.salt_stops[self.stop];
-            let unload = feed.view.rover_loaded && self.spill.is_none();
+            let serving = feed.view.rover_meal.is_some() && self.spill.is_none();
+            let unload = (feed.view.rover_loaded || serving) && self.spill.is_none();
             let at = self.target(feed);
             if keys.just_pressed(KeyF)
                 && self.speed.abs() < 0.5
@@ -317,11 +342,14 @@ impl Rover {
             } else if (keys.just_pressed(KeyE) || keys.just_pressed(KeyR))
                 && self.pos.distance(at) <= REACH
                 && self.speed.abs() < 0.5
-                && self.can_transfer(s, feed.view.rover_loaded)
+                && self.ready(feed)
             {
                 self.speed = 0.;
-                if keys.just_pressed(KeyR) {
-                    self.arm = Some(Arm::new(self.pos, self.tray(), self.pad_bag(feed), unload));
+                // A plate is handed over, never set down at someone's feet.
+                if keys.just_pressed(KeyR) && !serving {
+                    let mut arm = Arm::new(self.pos, self.tray(), self.pad_bag(feed), unload);
+                    arm.plate = self.plating(feed);
+                    self.arm = Some(arm);
                 } else {
                     self.lift = Some(Lift {
                         unload,
@@ -454,6 +482,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
             }
         });
         r.calls.reminder(ui, feed, r.stop);
+        r.plate_rows(ui, feed);
         ui.weak("W/S drive   A/D turn   Space brake   E quick lift   R manual arm   F pull   Tab destination   V camera   Esc park & watch");
     });
     r.guide(ctx, feed, project);
@@ -474,6 +503,10 @@ pub enum Part {
     Corner(Vec3),
     Flower(Vec3, u64),
     Pin(Vec3, bool, f32),
+    /// A covered dish: each piece by its height above the dish's middle.
+    Dish(f32),
+    /// The bowl charm earned by the first plate brought to someone.
+    Charm(Vec3),
 }
 
 pub fn build(
@@ -603,6 +636,21 @@ pub fn build(
     spawn(Joint, &ball, &rubber, Vec3::splat(0.15));
     spawn(Sack, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
     spawn(Stripe, &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
+    spawn(Dish(-0.07), &wheel, &rubber, Vec3::new(0.42, 0.19, 0.42));
+    spawn(Dish(0.04), &wheel, &orange, Vec3::new(0.46, 0.04, 0.46));
+    spawn(Dish(0.085), &ball, &cream, Vec3::splat(0.085));
+    spawn(
+        Charm(Vec3::new(0., 0.60, 0.52)),
+        &ball,
+        &cream,
+        Vec3::new(0.13, 0.075, 0.025),
+    );
+    spawn(
+        Charm(Vec3::new(0., 0.627, 0.533)),
+        &ball,
+        &orange,
+        Vec3::new(0.085, 0.022, 0.02),
+    );
     spawn(Pad, &cube, &orange, Vec3::new(0.8, 0.12, 0.8));
     for x in [-0.32, 0.32] {
         for z in [-0.34, 0.34] {
@@ -630,7 +678,9 @@ pub fn draw(
     let local = |offset| r.pos + rotation * offset;
     let pad = r.target(&feed);
     let stowed = r.tray();
-    let mut sack = if r.spill.is_none() && feed.view.rover_loaded {
+    let plating = r.spill.is_none() && r.plating(&feed);
+    let serving = plating && feed.view.rover_meal.is_some();
+    let mut sack = if r.spill.is_none() && (feed.view.rover_loaded || serving) {
         stowed
     } else {
         r.pad_bag(&feed)
@@ -703,8 +753,18 @@ pub fn draw(
                         .map_or(r.pos, |arm| arm.goal() + rotation * offset)
                 }
             }
+            Dish(height) => {
+                show = serving || r.active && plating && r.plate_ready(&feed);
+                t.rotation = Quat::from_rotation_y(r.yaw);
+                sack + Vec3::Y * height
+            }
+            Charm(p) => {
+                show = !feed.view.rover_meals.is_empty();
+                local(p)
+            }
             Pad | Flag => {
                 show = r.active
+                    && !serving
                     && r.pull.is_none()
                     && r.spill.is_none()
                     && !(r.arm.is_some() && matches!(part, Flag));
@@ -715,8 +775,9 @@ pub fn draw(
                 }
             }
             Sack | Stripe => {
-                show = feed.view.rover_loaded
-                    || r.active && feed.view.salt_stops[r.stop].available > 0;
+                show = !plating
+                    && (feed.view.rover_loaded
+                        || r.active && feed.view.salt_stops[r.stop].available > 0);
                 if !feed.view.rover_loaded
                     || r.spill.is_some()
                     || r.lift.is_some()

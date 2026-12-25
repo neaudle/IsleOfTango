@@ -308,12 +308,27 @@ struct Missed {
     goodbye: Option<Event>,
     last: f64,
     elapsed: f64,
+    /// The second shot has begun: the one who did not come, where they are.
+    elsewhere: bool,
 }
+
+/// Real seconds with the one who waited before the cut to the one who did
+/// not come, and how long that second shot lasts.
+const WAITER_SECONDS: f64 = 6.;
+const ELSEWHERE_SECONDS: f64 = 8.;
 
 impl Missed {
     fn target(&self) -> crate::finder::Target {
         use crate::finder::Target;
+        if let Some(absent) = self.elsewhere() {
+            return Target::Resident(absent);
+        }
         self.goodbye.as_ref().map_or(Target::Place(self.plan.room), |e| Target::Resident(e.actor))
+    }
+
+    /// Who the second shot is of, once it is on screen.
+    fn elsewhere(&self) -> Option<usize> {
+        self.elsewhere.then(|| self.plan.absent.map(|(who, _)| who)).flatten()
     }
 
     fn frame(&mut self, feed: &Feed, view: &mut View, now: f64, opening: bool) -> bool {
@@ -322,7 +337,32 @@ impl Missed {
         }
         self.last = now;
         let room = self.plan.room;
-        if self.elapsed >= 12. || feed.view.speed > 40 {
+        if feed.view.speed > 40 {
+            return false;
+        }
+        // Then show why: the other one, wherever they are instead.
+        if self.elapsed >= WAITER_SECONDS
+            && !self.plan.why.is_empty()
+            // Only while it is true: a later look back stays at the place.
+            && self.plan.end.is_some_and(|(at, _)| feed.view.minute < at + 30)
+            && let Some((absent, _)) = self.plan.absent
+            && let Some(pose) = feed.view.poses.get(absent)
+        {
+            if self.elapsed >= WAITER_SECONDS + ELSEWHERE_SECONDS {
+                return false;
+            }
+            view.story_room = Some(pose.room);
+            view.aim = location(feed, absent) + Vec3::Y;
+            if !self.elsewhere {
+                self.elsewhere = true;
+                view.focus = view.aim;
+                view.zoom = 5.;
+                view.span = view.zoom;
+                view.clearance = default();
+            }
+            return true;
+        }
+        if self.elapsed >= 12. {
             return false;
         }
         view.story_room = Some(room);
@@ -499,7 +539,7 @@ impl Director {
             let goodbye = frame.events.iter()
                 .find(|e| e.id == plan.event && e.kind == "stood up" && !e.said.is_empty())
                 .cloned();
-            let mut missed = Missed { plan: plan.clone(), goodbye, last: now, elapsed: 0. };
+            let mut missed = Missed { plan: plan.clone(), goodbye, last: now, elapsed: 0., elsewhere: false };
             view.found_seen = serial;
             if missed.frame(feed, view, now, true) {
                 self.missed = Some(missed);
@@ -889,6 +929,24 @@ impl Director {
         (m.elapsed < crate::panel::LINE_SECONDS).then_some(m.goodbye.as_ref()?)
     }
 
+    /// Who a missed meeting's shot is of and what the scene says of them:
+    /// the one left waiting, then the one who did not come and why.
+    pub(super) fn missed_note(&self, feed: &Feed) -> Option<(usize, String, Option<String>)> {
+        let m = self.missed.as_ref()?;
+        let (absent, _) = m.plan.absent?;
+        let d = &feed.data;
+        let first = |who: usize| d.people[who].name.split_whitespace().next().unwrap_or("").to_owned();
+        if m.elsewhere() == Some(absent) {
+            return Some((
+                absent,
+                format!("Meanwhile · {}", d.people[absent].name),
+                Some(format!("{} {}.", first(absent), m.plan.why)),
+            ));
+        }
+        let waiter = if m.plan.who == absent { m.plan.with } else { m.plan.who };
+        Some((waiter, format!("{} · waited for {}, who never came", d.people[waiter].name, first(absent)), None))
+    }
+
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
         if self.trip.is_some() && let Some(j) = &feed.view.journey {
             return Some((j.trip.steps.last()?.1.clone(), j.title.clone()));
@@ -946,4 +1004,46 @@ impl Director {
             subject.to_owned(),
         ))
     }
+}
+
+#[test]
+fn a_missed_meeting_cuts_to_the_one_who_did_not_come() {
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 600);
+    let minute = feed.view.minute;
+    let room = feed.view.poses[0].room;
+    let b = feed.view.poses.iter().position(|p| p.room != room).unwrap();
+    let plan: sim_core::meetup::Met = serde_json::from_value(serde_json::json!({
+        "serial": 1, "made": minute - 60, "who": 0, "with": b, "room": room, "at": minute - 20,
+        "end": [minute, "StoodUp"], "absent": [b, "Forgot"],
+        "why": "was at the wharf and had forgotten the hour",
+    })).unwrap();
+    let mut director = Director {
+        missed: Some(Missed { plan, goodbye: None, last: 0., elapsed: 0., elsewhere: false }),
+        ..Default::default()
+    };
+    let mut view = View::default();
+    let names = &feed.data.people;
+    let first = |who: usize| names[who].name.split_whitespace().next().unwrap();
+    let missed = director.missed.as_mut().unwrap();
+    assert!(missed.frame(&feed, &mut view, 1., true));
+    assert_eq!(view.story_room, Some(room));
+    let (who, title, text) = director.missed_note(&feed).unwrap();
+    assert_eq!((who, text), (0, None));
+    assert_eq!(title, format!("{} · waited for {}, who never came", names[0].name, first(b)));
+    // The second shot goes to the absent one and says what kept them.
+    // (The test island is paused, which holds a shot: move its clock by hand.)
+    let missed = director.missed.as_mut().unwrap();
+    missed.elapsed = WAITER_SECONDS + 0.5;
+    assert!(missed.frame(&feed, &mut view, 2., false));
+    assert_eq!(view.story_room, Some(feed.view.poses[b].room));
+    assert_eq!(view.focus, view.aim);
+    assert!(view.aim.distance(location(&feed, b)) < 1.5);
+    assert_eq!(director.target(), Some(crate::finder::Target::Resident(b)));
+    let (who, title, text) = director.missed_note(&feed).unwrap();
+    assert_eq!(who, b);
+    assert_eq!(title, format!("Meanwhile · {}", names[b].name));
+    assert_eq!(text, Some(format!("{} was at the wharf and had forgotten the hour.", first(b))));
+    let missed = director.missed.as_mut().unwrap();
+    missed.elapsed = WAITER_SECONDS + ELSEWHERE_SECONDS + 1.;
+    assert!(!missed.frame(&feed, &mut view, 3., false));
 }

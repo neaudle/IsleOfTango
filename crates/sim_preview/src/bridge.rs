@@ -70,6 +70,10 @@ impl WhisperWatch {
 
 pub enum Cmd {
     Rover { station: Id, unload: bool, request: Option<sim_core::RoverRequest> },
+    /// The bot lifts a serving off this pot (`sim_core::hot_plate`).
+    RoverPlate(u32),
+    /// The bot holds its plate out to this resident.
+    RoverServe(Id),
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
     RunUntil(u64),
@@ -600,6 +604,11 @@ pub struct Frame {
     pub rover_loaded: bool,
     pub rover_deliveries: u64,
     pub rover_favors: Vec<sim_core::RoverFavor>,
+    pub open_pots: Vec<sim_core::OpenPot>,
+    pub meal_calls: Vec<sim_core::MealCall>,
+    pub rover_meal: Option<sim_core::RoverMeal>,
+    pub rover_meals: Vec<sim_core::MealFavor>,
+    pub rover_word: sim_core::RoverWord,
     pub(crate) whisper: WhisperView,
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
@@ -1726,6 +1735,11 @@ impl Frame {
             rover_loaded: s.state().rover_loaded,
             rover_deliveries: s.state().rover_deliveries,
             rover_favors: s.state().rover_favors.clone(),
+            open_pots: s.open_pots(),
+            meal_calls: s.meal_calls(),
+            rover_meal: s.state().rover_meal,
+            rover_meals: s.state().rover_meals.clone(),
+            rover_word: s.state().rover_word.clone(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
                 .filter_map(|room| s.retail_open(room).map(|open| (room, open)))
@@ -2379,6 +2393,12 @@ impl Feed {
                                 }
                                 Cmd::Rover { station, unload, request } => {
                                     sim.rover_run(station, unload, request);
+                                }
+                                Cmd::RoverPlate(pot) => {
+                                    sim.rover_meal_take(pot);
+                                }
+                                Cmd::RoverServe(who) => {
+                                    sim.rover_meal_give(who);
                                 }
                                 Cmd::AdviseTrip(id, advice) => {
                                     if journey == Some(id) {

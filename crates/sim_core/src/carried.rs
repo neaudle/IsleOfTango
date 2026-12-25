@@ -321,7 +321,7 @@ impl Sim {
     }
 
     /// One serving off the pot and off the counter, into the carrier's hands.
-    fn take_for_another(&mut self, serial: u32) -> Option<Pot> {
+    pub(crate) fn take_for_another(&mut self, serial: u32) -> Option<Pot> {
         let now = self.s.clock.now;
         let counter = self.s.kitchen.pot(serial)?.counter;
         if self.s.stock[counter] == 0 {
