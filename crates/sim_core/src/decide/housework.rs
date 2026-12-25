@@ -32,10 +32,9 @@ impl Sim {
         if let Some(t) = &a.task {
             let chore = &data.chores[t.chore];
             let kind = chore.kind.as_str();
-            if (kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
-                && (!chore.uses_stove() || self.stove_live(t.room))
+            if (!chore.uses_stove() || self.stove_live(t.room))
                 && (kind != "tend" || self.bed_work_at(i, t.room).is_some())
-                && (!crate::building_care::is_care(kind) || self.care_wanted(i, kind))
+                && (!crate::storm_rebuild::is_storm_work(kind) || self.care_wanted(i, kind))
                 && now < t.started + STALE
                 && minute < CHORE_END
                 && data.route_for(i, a.room, t.room).is_some()
@@ -154,10 +153,9 @@ impl Sim {
                         && matches!(minute / 60, 13..=19)
                         && self.sill_supper_delay(i).is_some();
                     let wanted = (members * 2).saturating_sub(ready);
-                    // Nobody cooks under a dripping roof or on a Reach stove
-                    // the feeder cannot supply; the counter feeds them.
+                    // Nobody cooks on a Reach stove the feeder cannot
+                    // supply; the counter feeds them.
                     if wanted == 0
-                        || self.stove_dripping(home)
                         || (c.uses_stove() && !self.stove_live(home))
                         || up.dishes >= 12
                         || !self.can_supply(home, c)
@@ -209,28 +207,17 @@ impl Sim {
                             + preference.max(local_recipe),
                     )
                 }
-                "clear-gutter" => {
-                    if !self.can_clear_gutter(i, home) {
-                        continue;
-                    }
-                    (home, None, if up.gutter.damp_entry() { 310 } else { 210 })
-                }
-                "ease-door"
-                | "tar-roof"
-                | "patch-roof"
-                | "reroof"
-                | "shore-storm-house"
-                | "fetch-storm-timber"
-                | "reframe-storm-house" => {
-                    let Some(site) = self.care_site(&c.kind) else {
+                "reroof" | "shore-storm-house" | "fetch-storm-timber" | "reframe-storm-house" => {
+                    let Some(site) = self.storm_site(&c.kind) else {
                         continue;
                     };
-                    // Short of oil or twine, the household's shopping list
+                    // Short of boards or twine, the household's shopping list
                     // already names it; the work waits for the purchase.
                     if !self.care_wanted(i, &c.kind) || !self.can_supply(home, c) {
                         continue;
                     }
-                    (site, None, self.care_need(&c.kind))
+                    // A household shut out of its own front room comes first.
+                    (site, None, 320)
                 }
                 "sweep" => {
                     if up.dirt < 40 || !has_gear(self) || !self.can_supply(home, c) {

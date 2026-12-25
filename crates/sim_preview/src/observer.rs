@@ -693,7 +693,7 @@ fn show_incident_target(
 }
 
 fn locate_object(v: &mut View, feed: &Feed, serial: u32) {
-    use crate::chronicle::{Target, storied::current_target};
+    use crate::{chronicle::storied::current_target, finder::Target};
     let Some(thing) = feed.view.story_object(serial) else {
         return;
     };

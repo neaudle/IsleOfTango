@@ -59,7 +59,6 @@ pub mod history;
 mod home_rooms;
 mod house_water;
 mod households;
-mod housing_pressure;
 pub use home_rooms::{HomeRoom, RoomUse};
 pub mod icon_power;
 mod invariants;
@@ -88,7 +87,6 @@ mod production;
 pub mod pursuits;
 mod reservation;
 mod romance;
-mod room_move;
 mod second_trade;
 mod sites;
 mod skills;
@@ -106,10 +104,8 @@ pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter, StoreStack,
 };
 mod air_service;
-mod building_care;
 pub mod exercise;
 pub mod field_game;
-mod gutter;
 pub mod inn;
 mod surge;
 pub mod cups;
@@ -438,8 +434,6 @@ impl Sim {
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
-                self.weather_fixtures(day);
-                self.weather_gutter(day);
                 self.collect_wash_rain(day);
                 self.rain_into_butts(day);
                 self.storm_day(day + 1);
@@ -480,8 +474,6 @@ impl Sim {
                 self.expire_ridge_date(i);
                 self.finish(i);
                 self.finish_clinic(i);
-                self.notice_gutter(i);
-                self.notice_leak(i);
             }
             self.settle_power(previous, dock_load);
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
@@ -538,7 +530,6 @@ impl Sim {
             batch
                 .retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_range_repair(i));
             batch.retain(|&i| !self.continue_ferry_repair(i));
-            batch.retain(|&i| !self.consider_room_move(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
             batch.retain(|&i| !self.continue_tourist(i));

@@ -239,15 +239,6 @@ pub struct Upkeep {
     /// to the room can tell about the last person to care for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<(Id, Minute)>,
-    #[serde(default)]
-    pub gutter: Gutter,
-    /// The front door, worn by the household's comings and goings and
-    /// swollen by damp (`building_care.rs`).
-    #[serde(default)]
-    pub door: Fixture,
-    /// The roof over the stove, worked loose by wind-driven rain.
-    #[serde(default)]
-    pub roof: Fixture,
     /// The front-room roof of an exposed house, stripped by the rare
     /// late-summer storm remnant (`storm_damage.rs`). Broken until a
     /// trades crew re-roofs it.
@@ -268,19 +259,25 @@ pub struct Upkeep {
     pub hearth: u64,
 }
 
-/// One part of a house that use or weather wears until it gives out.
+/// One part of a house that weather can break until a crew mends it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fixture {
     pub wear: u16,
-    /// When it gave out (the door stuck, the roof leaked); None while it works.
+    /// When it gave out; None while it works.
     pub failed: Option<u64>,
     /// The event in which a resident named the fault.
     pub report: Option<u64>,
-    /// When someone last eased, tarred or mended it.
+    /// When someone last mended it.
     pub tended: Option<u64>,
     /// Times care caught it before it gave out, and times it gave out.
     pub saves: u16,
     pub failures: u16,
+}
+
+impl Fixture {
+    pub fn broken(self) -> bool {
+        self.failed.is_some()
+    }
 }
 
 /// The stages of rebuilding a storm-wrecked roof frame, in order. A house
@@ -315,22 +312,6 @@ pub struct Rebuild {
     pub waiting: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Gutter {
-    pub debris: u8,
-    pub wet_days: u8,
-    pub report: Option<u64>,
-}
-
-impl Gutter {
-    pub fn blocked(self) -> bool {
-        self.debris >= 2
-    }
-
-    pub fn damp_entry(self) -> bool {
-        self.wet_days >= 2
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VisitRole {
@@ -1462,14 +1443,6 @@ pub struct State {
     /// kept past the rolling event log so the story can still be told.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visit_pins: BTreeMap<u64, Event>,
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub(super) room_move_decided: BTreeSet<Id>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) bed_shortages: BTreeMap<Id, housing_pressure::BedShortage>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) room_claim: Option<room_move::RoomClaim>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) settling: Option<room_move::Settling>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) surge: Option<surge::Surge>,
     /// The peak minute of the last storm remnant that has struck the houses,

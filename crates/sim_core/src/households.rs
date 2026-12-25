@@ -53,11 +53,6 @@ impl Content {
         let mut homes: Vec<Id> = self.people.iter().map(|p| p.home).collect();
         homes.sort();
         homes.dedup();
-        // Offer the vacant bedroom the same storage as an occupied home.
-        homes.extend(self.rooms.iter().enumerate().filter_map(|(id, room)| {
-            (room.key == room_move::BEDROOM && !self.people.iter().any(|p| p.home == id))
-                .then_some(id)
-        }));
         let mut shops: Vec<Id> = self
             .index
             .towns

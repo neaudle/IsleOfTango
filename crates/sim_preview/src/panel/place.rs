@@ -387,11 +387,6 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     for (_, line, _) in f.storm_mended.iter().filter(|(room, ..)| *room == j) {
         ui.colored_label(MINT, line);
     }
-    if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
-        for (fault, line) in lines {
-            ui.colored_label(if *fault { GOLD } else { MINT }, line);
-        }
-    }
     for line in services::room_lines(d, f, j) {
         ui.label(line);
     }
