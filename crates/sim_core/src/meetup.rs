@@ -13,7 +13,7 @@
 //! hour together. If one does not, the other waits half an hour, goes home
 //! thinking less of them, and the reason is the true one: still at work,
 //! asleep, laid up, kept in by the wind, or simply forgot. The next time the
-//! two talk, the one who did not come says so and offers another day.
+//! two talk, the one who did not come says so. A second chance can be refused.
 //!
 //! Every plan is kept as a [`Met`] in `State::meetups`, with what happened in
 //! plain sentences and the words that were said.
@@ -776,10 +776,13 @@ impl Sim {
             Excuse::Forgot => "I forgot. There's no better excuse than that.",
         };
         // The plan missed was itself the making-up for an earlier one.
-        let again_missed = old.after.is_some();
+        let again_missed = old.after.is_some() && old.who == absent;
+        let reversed = old.after.is_some() && old.with == absent;
         let mut lines = vec![Line {
             who: absent,
-            text: if again_missed {
+            text: if reversed {
+                format!("You came back for me and then I left you waiting. I'm sorry, {you}. {reason}")
+            } else if again_missed {
                 [
                     format!("Twice now, {you}. I know how it looks. {reason}"),
                     format!("I've done it to you again, {you}. {reason} I'm ashamed of it."),
@@ -794,11 +797,15 @@ impl Sim {
             },
         }];
         let warm = self.get(waited).bonds.get(&absent).is_some_and(|b| b.trust >= 0);
+        // They can accept an apology without committing another evening.
+        let refuse = again_missed || (!warm && excuse == Excuse::Forgot);
         lines.push(Line {
             who: waited,
-            text: if again_missed {
+            text: if reversed {
+                "So that's one each. Can we sit here a minute?".into()
+            } else if again_missed {
                 [
-                    format!("You promised to be there first, {me}. I counted the minutes."),
+                    format!("I kept thinking, any minute now. Right up to the end, {me}."),
                     "Once I can laugh off. Twice I start to take personally.".to_string(),
                     format!("I'm running out of ways to say it's all right, {me}."),
                 ][roll(2, 3)]
@@ -822,30 +829,43 @@ impl Sim {
         });
         // Another day, if both have one and neither is already promised.
         let free = |x: Id| self.get(x).meetup.is_none() && self.get(x).ill_until <= now;
-        let again = (free(absent) && free(waited))
+        let again = (!reversed && free(absent) && free(waited))
             .then(|| Self::slots(now).find(|&t| (!old.date || t % 1440 >= 1170) && self.free_at(absent, t) && self.free_at(waited, t)))
             .flatten()
             .filter(|_| {
                 let r = &self.s.data.rooms[old.room];
                 !(self.weather().precip && r.outdoor)
             });
+        let declined = refuse && again.is_some();
         if let Some(at) = again {
             lines.push(Line {
                 who: absent,
-                text: [
-                    format!("Let me make it up. {} at {}, {place}. I'll be there first.", capital(&day_words(now, at)), hour_words(at)),
-                    format!("Give me another chance. {} at {}, same place.", capital(&day_words(now, at)), hour_words(at)),
-                ][roll(3, 2)]
-                .clone(),
+                text: if again_missed {
+                    format!("What if I come and get you {} at {}?", day_words(now, at), hour_words(at))
+                } else {
+                    format!("Could we try again {}? Same place. I'll be there first.", when_words(now, at))
+                },
             });
             lines.push(Line {
                 who: waited,
-                text: ["Then I'll see you there.", "All right. Once more.", "First, you say. I'll hold you to that."][roll(4, 3)]
-                    .to_string(),
+                text: if declined {
+                    if old.date {
+                        "I liked you. I hated standing there wondering if you liked me. No.".into()
+                    } else if again_missed {
+                        "No. Stay a minute, though. You're here now.".into()
+                    } else {
+                        "No, I've got plans. Even if it's just putting my feet up.".into()
+                    }
+                } else {
+                    ["Then I'll see you there.", "All right. Once more.", "First, you say. I'll hold you to that."][roll(4, 3)]
+                        .to_string()
+                },
             });
         }
+        let again = again.filter(|_| !declined);
         let tail = match again {
             Some(at) => format!(", and they agreed to try again {}", when_words(now, at)),
+            None if declined => format!(", but {you} turned down another invitation"),
             None => String::new(),
         };
         let detail = format!("{name} said sorry to {other} for not coming to {place}{tail}.");
@@ -854,14 +874,20 @@ impl Sim {
         self.add_said(event, &lines);
         if let Some(m) = self.met_mut(serial) {
             m.mended = true;
-            m.steps.push((now, format!("{me} said sorry to {you} for it.")));
+            m.steps.push((now, format!("{me} said sorry to {you}{tail}.")));
+            m.said.extend(lines.iter().cloned());
         }
         let bond = self.edit(waited).bonds.entry(absent).or_default();
-        bond.trust = (bond.trust + 3).min(40);
+        bond.trust = (bond.trust + if declined || again_missed { 1 } else { 3 }).min(40);
         bond.cause = event;
         self.s.stats.changes += 1;
-        self.remember(waited, event, format!("{name} said sorry for not coming to {place}."));
-        self.remember(absent, event, format!("I said sorry to {other} for not coming to {place}."));
+        if declined {
+            self.remember(waited, event, format!("{name} asked me back to {place}. I said no."));
+            self.remember(absent, event, format!("I asked {other} for another chance at {place} and got a no."));
+        } else {
+            self.remember(waited, event, format!("{name} said sorry for not coming to {place}."));
+            self.remember(absent, event, format!("I said sorry to {other} for not coming to {place}."));
+        }
         if let Some(at) = again {
             let step = format!("{me} had not come the last time, and promised {you} {place} {}.", when_words(now, at));
             let new = self.agree(absent, waited, old.room, at, event, Some((absent, serial)), step);
@@ -1507,12 +1533,14 @@ impl Sim {
         let waited = now.saturating_sub(m.arrived.unwrap_or(now)).max(5);
         // Left waiting a second time, after the apology and the promise.
         let plan = self.meetups().iter().find(|r| r.serial == m.serial);
-        let second = plan.is_some_and(|r| r.after.is_some());
+        let second = plan.is_some_and(|r| r.after.is_some() && r.who == peer);
         let birthday = plan.filter(|r| r.birthday).map(|r| r.with);
         let roll = |n: usize| (draw(self.s.seed, i * 311 + peer, now + 980) % n as u64) as usize;
         let lines = vec![Line {
             who: i,
-            text: if birthday == Some(i) {
+            text: if m.owed {
+                format!("I was here first, {you}. Like I said I'd be.")
+            } else if birthday == Some(i) {
                 "I wish I'd kept my birthday to myself.".into()
             } else if birthday == Some(peer) {
                 format!("Happy birthday, {you}. Wherever you are.")
@@ -1621,6 +1649,31 @@ mod tests {
                 for e in sim.s.events.iter().filter(|e| e.system == "meetup") {
                     println!("EVENT d{} {} [{}] {}", e.time / 1440, clock(e.time), e.kind, e.detail);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_second_chance_depends_on_who_waited() {
+        for (absent, waited) in [(0, 1), (1, 0)] {
+            let mut sim = Sim::new(42, ISLAND);
+            let room = sim.get(0).room;
+            let id = sim.agree(0, 1, room, 600, 0, Some((0, 0)), "Another try.".into());
+            sim.met_mut(id).unwrap().absent = Some((absent, Excuse::Work));
+            sim.close_meetup(id, End::StoodUp, None);
+            let before = sim.get(waited).bonds.get(&absent).map_or(0, |b| b.trust);
+            sim.say_sorry(absent, waited, id, 0);
+            let m = sim.meetups().back().unwrap();
+            assert!(m.mended && m.serial == id);
+            assert!(sim.get(0).meetup.is_none() && sim.get(1).meetup.is_none());
+            let trust = sim.get(waited).bonds[&absent].trust;
+            if absent == 0 {
+                assert!(m.said.last().unwrap().text.starts_with("No."));
+                assert!(m.steps.last().unwrap().1.contains("turned down"));
+                assert_eq!(trust - before, 1);
+            } else {
+                assert!(m.said.last().unwrap().text.contains("one each"));
+                assert_eq!(trust - before, 3);
             }
         }
     }

@@ -345,8 +345,9 @@ mod tests {
         let mut kept = false;
         let mut missed = false;
         for _ in 0..count {
-            let mut action = Promise::Invitation;
-            for opening in [true, false] {
+            let mut action = if kept { Promise::LeftWaiting } else { Promise::Invitation };
+            loop {
+                let opening = action == Promise::Invitation;
                 feed.input.send(Cmd::Promise(action)).unwrap();
                 let start = std::time::Instant::now();
                 while feed.view.found.is_none_or(|(serial, ..)| serial == v.found_seen) {
@@ -360,12 +361,33 @@ mod tests {
                 assert!(watch.auto);
                 let plan = feed.view.filmed_plan.as_ref().unwrap();
                 println!("{} #{} {:?} {:?}", feed.view.minute, plan.serial, plan.end, plan.steps);
+                if let Promise::Apology(id) = action {
+                    assert!(plan.serial == id || plan.after == Some(id));
+                    if plan.serial == id && !plan.mended {
+                        assert_eq!(feed.view.minute, plan.end.unwrap().0 + 2880);
+                        assert!(watch.compact_story(&feed, &v).0.contains("still hasn't"));
+                        break;
+                    }
+                    let (event, line) = watch.subtitle().unwrap();
+                    assert_eq!(event.kind, "said sorry");
+                    assert_eq!(line, 0);
+                    assert_eq!(v.story_room, Some(event.room));
+                    println!("Apology {:?}", event.said);
+                    if plan.serial == id { break; }
+                    assert_eq!(plan.said, event.said);
+                    action = Promise::Outcome(plan.serial);
+                    continue;
+                }
                 if opening {
                     assert_eq!(plan.made, feed.view.minute);
                     assert!(plan.end.is_none());
                     action = Promise::Outcome(plan.serial);
                 } else {
-                    assert_eq!(action, Promise::Outcome(plan.serial));
+                    if action == Promise::LeftWaiting {
+                        assert_eq!(plan.end.unwrap().1, End::StoodUp);
+                    } else {
+                        assert_eq!(action, Promise::Outcome(plan.serial));
+                    }
                     let (at, end) = plan.end.unwrap();
                     assert_eq!(at, feed.view.minute);
                     assert_eq!(v.story_room, Some(plan.room));
@@ -376,8 +398,12 @@ mod tests {
                             watch.direct(now, &feed, &mut v);
                             assert_eq!(watch.compact_story(&feed, &v).0, plan.steps.last().unwrap().1);
                             missed = true;
+                            if count > 1 {
+                                action = Promise::Apology(plan.serial);
+                                continue;
+                            }
                         }
-                        continue;
+                        break;
                     }
                     kept = true;
                 }
@@ -391,6 +417,7 @@ mod tests {
                 println!("{:?}", event.said);
                 now += event.said.len() as f64 * LINE_SECONDS;
                 watch.direct(now, &feed, &mut v);
+                if !opening { break; }
             }
             if kept && missed { break; }
         }

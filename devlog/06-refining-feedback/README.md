@@ -1,6 +1,6 @@
 # Devlog | December 25: Refining Feedback
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — From Implementation to Feedback →](../07-from-implementation-to-feedback/README.md)
 
 ## Art direction
 
@@ -81,6 +81,12 @@ There is an important catch. In [Beyond Thumbs Up/Down (2024)](https://arxiv.org
 
 Our hypothesis is that a small number of relevant, measurable attributes can give the AI a richer understanding of an individual's taste without making it rediscover that taste on every turn. We still need the human to decide whether the result is actually better.
 
+<sub>[nudl]</sub>
+
+I think this is going to be a lot like the Runner experiment. We have to be selective about what we put in, distill as little data as possible with a high level of human review, and then let the AI do the work. I don't want to repeat the mistake I made with Runner by building infrastructure that extracts boatloads of semi-inaccurate data until the whole thing becomes a clusterfuck and we don't even know what to fix.
+
+For 3D models specifically, I think we can extract that information one question at a time. Show me where the AI thinks the bottom of the foot and the top of the skull are on a standing model. Are those the right points? Once I have confirmed them, it can calculate the ratio itself. Then we move to the next relevant measurement. We can test whether this approach produces a small, accurate representation of my taste. We aren't going to tackle 2D references this way yet.
+
 [Further reading and hypotheses for Tango](research-notes.md)
 
 ## A very simple experiment
@@ -99,6 +105,8 @@ The measurements are now available to Guidelamp through the reference documents.
 
 If this experiment works, I'd like to do something similar with animation: dissect traditional and 3D animation we like and see what we can bring into Tango. I'd also like to dissect cinematography and movie scripts, and how the script, acting and camera work interact. Words are imprecise, but we might be able to give AI better feedback by simplifying and measuring what we like.
 
+For 2D art, the end result of Tango is on a screen anyway. Instead of trying to reconstruct the artist's 3D anatomy, we could compare a game render with a reference at a similar pose and camera angle, measuring the differences on the 2D plane. Ultimately this is in service of the story system, which is meant to generate interesting scenes from the island.
+
 ---
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — From Implementation to Feedback →](../07-from-implementation-to-feedback/README.md)

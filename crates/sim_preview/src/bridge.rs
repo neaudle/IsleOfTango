@@ -246,11 +246,17 @@ pub struct Seek {
 pub enum Promise {
     Invitation,
     Outcome(u32),
+    LeftWaiting,
+    Apology(u32),
 }
 
 impl Promise {
     fn find(self, sim: &Sim) -> Option<(Id, u32)> {
         let now = sim.state().clock.now;
+        let outcome = |m: &sim_core::meetup::Met| {
+            let waited = m.absent.is_some_and(|(absent, _)| absent == m.who);
+            (if waited { m.with } else { m.who }, m.serial)
+        };
         match self {
             Self::Invitation => sim.meetups().iter().rev()
                 .take_while(|m| m.made == now)
@@ -262,12 +268,24 @@ impl Promise {
                         && a.act == b.act
                 })
                 .map(|m| (m.who, m.serial)),
+            Self::LeftWaiting => sim.meetups().iter().rev()
+                .find(|m| m.end == Some((now, sim_core::meetup::End::StoodUp)))
+                .map(outcome),
+            Self::Apology(serial) => {
+                let missed = sim.meetups().iter().find(|m| m.serial == serial)?;
+                let (absent, _) = missed.absent?;
+                if missed.mended {
+                    // Carry the new appointment forward only if it was made
+                    // to repair this particular broken promise.
+                    let retry = sim.meetups().iter().find(|m| m.after == Some(serial));
+                    Some((absent, retry.map_or(serial, |m| m.serial)))
+                } else {
+                    (now >= missed.end?.0 + 2 * 1440).then_some((absent, serial))
+                }
+            }
             Self::Outcome(serial) => sim.meetups().iter()
                 .find(|m| m.serial == serial && m.end.is_some())
-                .map(|m| {
-                    let waited = m.absent.is_some_and(|(absent, _)| absent == m.who);
-                    (if waited { m.with } else { m.who }, serial)
-                }),
+                .map(outcome),
         }
     }
 }
@@ -2329,6 +2347,11 @@ impl Feed {
                                     {
                                         continue;
                                     }
+                                    if let Some(Promise::Apology(id)) = promise
+                                        && !sim.meetups().iter().any(|m| m.serial == id && m.absent.is_some() && !m.mended)
+                                    {
+                                        continue;
+                                    }
                                     let pursuit = match c {
                                         Cmd::Seek(p) => p,
                                         Cmd::Promise(_) => sim_core::pursuits::Pursuit::Conversation,
@@ -2473,7 +2496,7 @@ impl Feed {
                         None => sim.pursuing(k.pursuit).first().map(|&who| (who, None)),
                     };
                     if let Some((who, plan)) = hit {
-                        filmed_plan = plan;
+                        filmed_plan = plan.map(|id| (id, now));
                         seek = None;
                         selected = who;
                         sim.drop_throws();
@@ -2587,8 +2610,8 @@ impl Feed {
                     f.whisper.watching = story.map(|w| w.serial);
                     f.table_hand = table_hand;
                     f.seek = seek;
-                    f.filmed_plan = filmed_plan.and_then(|id| sim.meetups().iter()
-                        .find(|m| m.serial == id && m.end.is_none_or(|(at, _)| at + 10 >= f.minute))
+                    f.filmed_plan = filmed_plan.and_then(|(id, found_at)| sim.meetups().iter()
+                        .find(|m| m.serial == id && m.end.is_none_or(|(at, _)| at.max(found_at) + 10 >= f.minute))
                         .cloned());
                     f.found = found;
                     f.seek_failed = seek_failed;

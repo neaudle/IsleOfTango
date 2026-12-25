@@ -196,19 +196,36 @@ impl Watch {
                 });
                 let pending = feed.view.filmed_plan.as_ref().filter(|m| m.end.is_none());
                 let first = |id: usize| feed.data.people[id].name.split_whitespace().next().unwrap_or("");
-                let (action, label, hint) = match live.or(pending) {
-                    Some(m) => (
+                let (action, label, hint) = if let Some(m) = live.or(pending) {
+                    (
                         Promise::Outcome(m.serial),
                         format!("Will {} and {} meet?", first(m.who), first(m.with)),
                         format!("Skip ahead to see what happens at {} · day {} at {}",
                             feed.data.rooms[m.room].name, m.at / 1440 + 1, clock(m.at)),
-                    ),
-                    _ => (
+                    )
+                } else if let Some(m) = &feed.view.filmed_plan
+                        && let Some((absent, _)) = m.absent
+                        && !m.mended && m.end.is_some_and(|(at, _)| feed.view.minute < at + 2 * 1440)
+                {
+                    (
+                        Promise::Apology(m.serial),
+                        format!("Will {} apologize?", first(absent)),
+                        "Follow these two for up to two days to see if they talk it over.".into(),
+                    )
+                } else {
+                    (
                         Promise::Invitation, "Watch a promise".into(),
                         "Skip to two residents making plans. You can then skip to see if they keep them.".into(),
-                    ),
+                    )
                 };
-                if ui.button(label).on_hover_text(hint).clicked() {
+                let mut chosen = ui.button(label).on_hover_text(hint).clicked().then_some(action);
+                if action == Promise::Invitation && ui.button("Left waiting")
+                    .on_hover_text("Skip to someone giving up on a meeting. You can follow the pair to see if they make up.")
+                    .clicked()
+                {
+                    chosen = Some(Promise::LeftWaiting);
+                }
+                if let Some(action) = chosen {
                     view.join = false;
                     view.conversation_cues = true;
                     let _ = feed.input.try_send(Cmd::Promise(action));
@@ -282,6 +299,8 @@ impl Watch {
             if let Some(search) = feed.view.seek {
                 let message = match search.promise {
                     Some(Promise::Invitation) => "Looking for two people making plans…".into(),
+                    Some(Promise::LeftWaiting) => "Looking for someone left waiting…".into(),
+                    Some(Promise::Apology(_)) => "Waiting to see if they talk it over…".into(),
                     Some(Promise::Outcome(_)) => "Skipping ahead to see if they meet…".into(),
                     None => format!("Searching · {}", search.pursuit.name()),
                 };
