@@ -10,6 +10,7 @@ use bevy_egui::egui;
 
 mod arm;
 mod calls;
+mod chart;
 mod guide;
 mod traction;
 use arm::Arm;
@@ -44,6 +45,7 @@ pub struct Rover {
     speed: f32,
     wheel: f32,
     chase: bool,
+    overview: bool,
     stop: usize,
     walls: Vec<scene::Footprint>,
     lift: Option<Lift>,
@@ -212,6 +214,9 @@ impl Rover {
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
         self.street(feed, keys, dt);
+        if keys.just_pressed(KeyM) && self.arm.is_none() && self.pull.is_none() {
+            self.overview = !self.overview;
+        }
         if keys.just_pressed(KeyV) {
             self.chase = !self.chase;
         }
@@ -337,6 +342,7 @@ pub fn drive(
     }
     if std::mem::take(&mut v.rover.park) || keys.just_pressed(KeyCode::Escape) {
         v.rover.active = false;
+        v.rover.overview = false;
         v.rover.speed = 0.;
         v.rover.lift = None;
         v.rover.arm = None;
@@ -810,6 +816,14 @@ fn drive_route(manual: bool) {
         initial.available
     );
     guide::check_hud(&rover, &feed, "Deliver salt to");
+    drive(&mut rover, &feed, Some(KeyM));
+    assert!(rover.overview);
+    guide::check_hud(&rover, &feed, "Deliver salt to");
+    drive(&mut rover, &feed, Some(KeyM));
+    for _ in &feed.view.salt_stops {
+        drive(&mut rover, &feed, Some(Tab));
+        guide::check_hud(&rover, &feed, "Deliver salt to");
+    }
     // A loaded pull is movement, never a second transfer.
     let start = rover.pos;
     drive(&mut rover, &feed, Some(KeyF));
