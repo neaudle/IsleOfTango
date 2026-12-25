@@ -210,6 +210,19 @@ pub(crate) fn open(act: Act, pleased: bool, seconds: f32, id: usize, with: Optio
     syllable * stress
 }
 
+/// What the lines on screen say of resident `id` in a talk with `partner`:
+/// Some(true) while a line of theirs is being said, Some(false) while they
+/// listen or their own line has run out, None when the player is not
+/// reading this talk.
+pub(crate) fn cue(ctx: &bevy_egui::egui::Context, id: usize, partner: Option<usize>) -> Option<bool> {
+    let theirs = partner.and_then(|other| crate::panel::line_cue(ctx, other));
+    match (crate::panel::line_cue(ctx, id), theirs) {
+        (Some(true), _) => Some(true),
+        (Some(false), _) | (None, Some(_)) => Some(false),
+        (None, None) => None,
+    }
+}
+
 pub(crate) fn speak(
     feed: Res<Feed>,
     time: Res<Time<Real>>,
@@ -233,14 +246,7 @@ pub(crate) fn speak(
         });
         // The line on screen, when the player is reading this talk: theirs
         // to say, or the partner's to listen to.
-        let cue = ctx.as_deref().and_then(|ctx| {
-            let theirs = pose.partner.and_then(|other| crate::panel::line_cue(ctx, other));
-            match (crate::panel::line_cue(ctx, id), theirs) {
-                (Some(true), _) => Some(true),
-                (Some(false), _) | (None, Some(_)) => Some(false),
-                (None, None) => None,
-            }
-        });
+        let cue = ctx.as_deref().and_then(|ctx| cue(ctx, id, pose.partner));
         let open = open(pose.act, pose.pleased, now, id, with, cue);
         let want = if open > SHUT {
             Visibility::Inherited
