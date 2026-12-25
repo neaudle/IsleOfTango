@@ -265,14 +265,12 @@ pub struct FishingView {
 pub struct Pose {
     pub angling: Option<sim_core::angling::Angling>,
     pub icon_charge_caption: Option<&'static str>,
-    pub swim: Option<sim_core::swimming::Swim>,
     pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
     pub roadside_position: Option<[f64; 3]>,
     pub wildwatch: Option<usize>,
     pub follows_sighting: bool,
     pub exercise: Option<sim_core::exercise::Exercise>,
-    pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
     pub warming_up: bool,
     pub springs_soak: bool,
@@ -286,11 +284,6 @@ pub struct Pose {
     /// capacity still belong to the simulation.
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub activity_spot: Option<crate::occupancy::ActivitySpot>,
-    pub potluck_place: Option<usize>,
-    pub potluck_portions: usize,
-    /// The first of the goods this guest is carrying to a cook's door to
-    /// repay a cookout supper, and whether they are taking them home again.
-    pub favor_basket: Option<(Id, bool)>,
     /// Who this resident is taking a bowl to (`sim_core::carried`), and
     /// whether the bowl is in their hands yet or still to be fetched.
     pub carrying_for: Option<(Id, bool)>,
@@ -539,9 +532,6 @@ pub struct Frame {
     pub ferry_launch: sim_core::ferry_parts::Launch,
     /// Suppers older residents shared with neighbours, and who came back.
     pub welcomes: Vec<sim_core::welcome::Welcome>,
-    /// Who took up an island fashion, from whom, who passed and who folded
-    /// theirs away (`sim_core::trends`).
-    pub trends: Vec<sim_core::trends::Take>,
     pub reach_power: sim_core::power::Grid,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
@@ -567,7 +557,6 @@ pub struct Frame {
     /// Houses a crew has put right after storm damage: the panel's history
     /// line, and whether the new boards still look fresh from the street.
     pub storm_mended: Vec<(usize, String, bool)>,
-    pub meadow_hunt: Option<(Id, u32, &'static str)>,
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
@@ -603,14 +592,6 @@ pub struct Frame {
     pub cost: f64,
     pub total: u64,
     pub poses: Vec<Pose>,
-    pub potluck_fire: Option<Id>,
-    /// The meal each place round the cookout brought, while portions remain.
-    pub potluck_dishes: [Option<Id>; 6],
-    /// The Reach holiday currently underway and its actual venue.
-    pub feast: Option<FeastEvening>,
-    /// The Hall yard the morning after a feast cookout: ashes, left bowls and
-    /// the pulled-apart woodpile until a resident clears it.
-    pub yard_after: Option<sim_core::YardAftermath>,
     /// Today's birthday supper: whose it is, its table, who came and who missed it.
     pub birthday: Option<sim_core::BirthdayTable>,
     pub household_hands: Vec<[Option<usize>; 2]>,
@@ -698,40 +679,6 @@ fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
 }
 pub(crate) const SNOW_LEVELS: usize = 16;
 pub(crate) const SNOW_HEIGHT_STEP: f32 = 100.;
-
-/// A Reach feast evening as Preview shows it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FeastEvening {
-    pub name: &'static str,
-    pub lantern_night: bool,
-    pub attendee: Option<Id>,
-    pub yard: Id,
-    pub venue: Id,
-}
-
-fn feast_evening(s: &sim_core::Sim) -> Option<FeastEvening> {
-    let now = s.state().clock.now;
-    let which = s.festival_on(now / 1440)?;
-    if !sim_core::community::festival_hours(which).contains(&(now % 1440 / 60)) {
-        return None;
-    }
-    let d = &s.state().data;
-    let yard = d.rooms.iter().position(|r| r.key == "reach-hall-yard")?;
-    let venue = s.festival_venue(which, d.district(yard))?;
-    let attendee = s
-        .occupants(venue)
-        .iter()
-        .copied()
-        .find(|&i| s.get(i).festival == now / 1440 + 1);
-    Some(FeastEvening {
-        name: sim_core::community::FESTIVALS[which].1,
-        lantern_night: which == sim_core::community::LANTERN_NIGHT,
-        yard,
-        venue,
-        attendee,
-    })
-}
-
 /// Slow-changing values reused across published frames.
 #[derive(Default)]
 pub(crate) struct FrameCache {
@@ -875,19 +822,6 @@ impl Frame {
                 .take_while(|e| e.time >= recent)
                 .filter(|e| {
                     crate::observer::news::cooked_with_favor(e)
-                        || e.system == "potluck"
-                            && matches!(
-                                e.kind.as_str(),
-                                "invited"
-                                    | "served"
-                                    | "postponed"
-                                    | "interrupted"
-                                    | "returned favor"
-                                    | "cleared yard"
-                                    | "called on"
-                                    | "asked to co-host"
-                                    | "counter short"
-                            )
                 })
                 .take(8)
                 .cloned(),
@@ -1198,7 +1132,6 @@ impl Frame {
                                     })
                         })
                 });
-                let potluck_portions = s.potluck_portions(p.id);
                 let road_patch = s.road_patch_view(p.id);
                 Pose {
                     icon_charge_caption: if p.machine.is_some()
@@ -1227,12 +1160,10 @@ impl Frame {
                     } else {
                         None
                     },
-                    swim: a.swim,
                     angling: a.angling,
                     road_patch,
                     clinic: s.clinic_role(p.id),
                     roadside_position: s.roadside_position(p.id),
-                    hunt: s.hunt_stage(p.id),
                     exercise: sim_core::exercise::active(a),
                     follows_sighting: match a.act {
                         Act::Travel => a.plan.as_ref().and_then(|plan| plan.why.as_ref()),
@@ -1254,7 +1185,6 @@ impl Frame {
                     }
                     .filter(|(why, _)| why.provider == sim_core::ecology::WILDWATCH)
                     .map(|(_, room)| room),
-                    potluck_portions,
                     room: a.room,
                     seat: a.seat,
                     hall_chair: a.hall_chair(),
@@ -1287,8 +1217,6 @@ impl Frame {
                             .is_some_and(|wait| d.ferry_between(a.room, wait.next).is_some()),
                     spot: None,
                     activity_spot: None,
-                    potluck_place: s.potluck_place(p.id),
-                    favor_basket: s.favor_basket(p.id),
                     carrying_for: a.carrying.map(|c| (c.to, c.took.is_some())),
                     meeting: s.meeting_whom(p.id),
                     voyage: s.voyage(p.id),
@@ -1347,7 +1275,7 @@ impl Frame {
                         })
                         .map(|c| (c.from, c.to)),
                     tools: held(&s.state().data, &a.inventory, "tool"),
-                    meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,
+                    meals: held(&s.state().data, &a.inventory, "meal"),
                     umbrella_open: s.open_umbrella(p.id).is_some(),
                     trinkets: a
                         .inventory
@@ -1570,12 +1498,6 @@ impl Frame {
                 ferry_availability.extend([(id, answer), (room.parent, answer)]);
             }
         }
-        let mut potluck_dishes = [None; 6];
-        for (i, pose) in poses.iter().enumerate() {
-            if let Some(place) = pose.potluck_place.filter(|&p| p < potluck_dishes.len()) {
-                potluck_dishes[place] = s.potluck_dish(i);
-            }
-        }
         let freight = s.freight_fleet();
         let road_beats = preview_story::incidents::RoadBeats::read(
             &freight,
@@ -1606,7 +1528,6 @@ impl Frame {
                 .collect(),
             ferry_launch: s.state().ferry_launch.clone(),
             welcomes: s.welcomes().to_vec(),
-            trends: s.trend_takes().to_vec(),
             reach_power: s.state().power.clone(),
             field_game: s.field_game(),
             table_hand: None,
@@ -1669,7 +1590,6 @@ impl Frame {
                     })
                     .collect()
             },
-            meadow_hunt: s.meadow_hunt_status(),
             wildlife: s
                 .wildlife_habitats()
                 .iter()
@@ -1686,10 +1606,6 @@ impl Frame {
             cost: 0.,
             total: s.state().stats.events,
             poses,
-            potluck_fire: s.potluck_fire(),
-            potluck_dishes,
-            feast: feast_evening(s),
-            yard_after: s.yard_aftermath(),
             birthday: s.birthday_table(),
             household_hands,
             upkeep: s

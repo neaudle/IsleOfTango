@@ -43,7 +43,7 @@ pub(super) fn read(d: &Content, pose: &Pose, who: usize) -> Option<Routine> {
         return None;
     }
     let kind = match pose.act {
-        Act::Eat if d.is_home(pose.room) && pose.seat.is_none() && pose.potluck_place.is_none() => {
+        Act::Eat if d.is_home(pose.room) && pose.seat.is_none() => {
             Kind::Meal(pose.eating?)
         }
         Act::Sleep

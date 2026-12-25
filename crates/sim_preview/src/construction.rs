@@ -205,7 +205,6 @@ pub fn visitor(feed: &Feed, i: usize) -> Option<Vec3> {
         a.room == site.room
             && a.act == Act::Personal
             && a.chore.is_none()
-            && a.potluck_place.is_none()
     };
     let poses = &feed.view.poses;
     if !visiting(&poses[i]) {

@@ -1142,7 +1142,6 @@ impl Sim {
             && a.carried.is_none()
             && a.partner.is_none()
             && a.errand.is_none()
-            && a.swim.is_none()
             && a.ill_until <= self.s.clock.now
             && self.clinic_role(i).is_none()
             && !self.hauling_freight(i)

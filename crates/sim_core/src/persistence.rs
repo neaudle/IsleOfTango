@@ -89,7 +89,6 @@ impl Sim {
         }
         s.validate_freight(&agents)?;
         s.validate_parcels(&agents)?;
-        s.potluck.validate(&s.data, s.clock.now)?;
         s.birthdays.validate(&s.data, s.clock.now)?;
         s.validate_families(&agents)?;
         s.validate_visits(&agents)?;
@@ -322,7 +321,6 @@ impl Sim {
             built_crossings: Default::default(),
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),
-            swim_venue: swimming::venue(s.seed, &s.data, Self::clinic_nurse(&s.data)),
             angle_venue: angling::venue(s.seed, &s.data),
             rod_hand: None,
             range_hand: None,

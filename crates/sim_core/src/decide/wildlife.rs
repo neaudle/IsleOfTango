@@ -1,5 +1,5 @@
-//! The island's wild stocks: a daylight outing to watch wildlife, a meadow
-//! hunt, and the restraint that thin seas put on harvesting work.
+//! The island's wild stocks: a daylight outing to watch wildlife,
+//! and the restraint that thin seas put on harvesting work.
 
 use super::*;
 
@@ -81,27 +81,6 @@ impl Provider for Wildwatch {
                     ));
                 }
             }
-        }
-    }
-}
-
-pub(super) struct MeadowHunt;
-impl Provider for MeadowHunt {
-    fn name(&self) -> &'static str {
-        ecology::hunting::HUNT
-    }
-
-    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if let Some((room, walk)) = sim.hunt_offer(cx.i) {
-            out.add_walked(
-                Need::Purpose,
-                Personal,
-                room,
-                132,
-                None,
-                WALK,
-                walk as i32 / 3,
-            );
         }
     }
 }

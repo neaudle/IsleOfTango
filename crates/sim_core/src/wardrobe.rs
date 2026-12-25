@@ -133,7 +133,6 @@ impl Sim {
                 .any(|room| matches!(self.s.data.rooms[room].portal, Portal::Sea))
             || a.carried.is_some()
             || a.order.is_some()
-            || a.hunt_cargo.is_some()
             || a.packed.is_some()
             || self
                 .carried_things(i)
@@ -358,7 +357,6 @@ impl Sim {
     }
 
     pub(super) fn worn_outerwear(&self, resident: Id) -> Option<u32> {
-        // A neckerchief is worn too (`trends.rs`); only a coat is outerwear.
         self.things.at(Place::Worn(resident)).find(|&serial| {
             self.item_of(serial)
                 .is_some_and(|item| item.category == "outerwear")

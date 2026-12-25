@@ -130,7 +130,7 @@ pub fn sway(
                 .or_else(|| crate::dining_settle(&feed, pose))
                 .unwrap_or_else(|| {
                     let resting =
-                        matches!(pose.act, Act::Rest | Act::Eat) && pose.potluck_place.is_none();
+                        matches!(pose.act, Act::Rest | Act::Eat);
                     let seated_pastime =
                         pose.act == Act::Personal && crate::activity::seat(&feed, s.id).is_some();
                     let wash_seated = crate::occupancy::wash_house_seat(&feed.data, pose).is_some();
@@ -1952,8 +1952,6 @@ pub fn spawn_residents(
         })
         .collect();
     let canopy_cloth = mat(0x267e83);
-    // Undyed sailcloth, and the darker fold of its knot.
-    let kerchief = server.load("models/tango/clothing/sailcloth_neckerchief.glb#Scene0");
     let shaft = mat(0x293239);
     for p in d.people[first..].iter().filter(|p| p.is_active()) {
         let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
@@ -2009,14 +2007,6 @@ pub fn spawn_residents(
                         *key,
                     ));
                 }
-                // Knotted above any coat's collar so it reads over one.
-                let width = sx * 2.9;
-                children.spawn(neckerchief(
-                    p.id,
-                    Vec3::new(0., sy - 0.24 + width * 0.39 + 0.04, sz),
-                    width * 0.6,
-                    &kerchief,
-                ));
             });
 
             let packs = [
@@ -2458,13 +2448,6 @@ pub fn spawn_residents(
                                 *key,
                             ));
                         }
-                        let width = torso.size[0] * 1.35;
-                        c.spawn(neckerchief(
-                            p.id,
-                            Vec3::from_array(torso.at) + Vec3::Y * (width * 0.39 + 0.04),
-                            width * 0.6,
-                            &kerchief,
-                        ));
                     }
                 }
                 for part in design.parts.iter().filter(|p| p.feature != Feature::Paw) {
@@ -3643,18 +3626,6 @@ fn parka(
                 )),
             ),
         ],
-    )
-}
-
-/// A sailcloth neckerchief (`sim_core::trends`): a band at the collar and
-/// its knot at the front. Shown by `show_rain_gear` only while the resident
-/// wears the real object.
-fn neckerchief(id: usize, at: Vec3, width: f32, scene: &Handle<Scene>) -> impl Bundle {
-    (
-        RainGear(sim_core::Place::Worn(id), sim_core::trends::NECKERCHIEF),
-        SceneRoot(scene.clone()),
-        Transform::from_translation(at).with_scale(Vec3::splat(width)),
-        Visibility::Hidden,
     )
 }
 

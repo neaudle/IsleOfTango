@@ -20,7 +20,6 @@ pub use births::FamilyPlanning;
 mod boat_assist;
 mod bootstrap;
 mod construction;
-pub mod swimming;
 pub mod angling;
 pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
@@ -53,7 +52,6 @@ pub mod plate;
 pub use plate::{Batch, Cooking, Plate, PlateStory};
 pub mod geography;
 pub mod greenhouse;
-mod harbor_help;
 mod harbor_news;
 pub mod history;
 mod home_rooms;
@@ -79,8 +77,6 @@ mod pastimes;
 mod persistence;
 mod pockets;
 mod population;
-mod potluck;
-pub use potluck::{SharedFavorite, YardAftermath};
 mod carving;
 pub mod power;
 mod production;
@@ -110,13 +106,11 @@ mod surge;
 pub mod cups;
 pub mod table_game;
 pub mod target_range;
-pub mod thanks;
 mod things;
 mod tides;
 mod tool_checkout;
 mod tool_lesson;
 mod transport;
-pub mod trends;
 mod visits;
 pub mod welcome;
 pub mod whisper;
@@ -241,7 +235,6 @@ pub struct Sim {
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
     clinic_nurse: Option<Id>,
-    swim_venue: Option<(Id, swimming::SwimSpot)>,
     angle_venue: Option<(Id, Vec<angling::Spot>)>,
     /// Whose rod the observer holds (`angling.rs`). Never saved.
     rod_hand: Option<Id>,
@@ -421,7 +414,6 @@ impl Sim {
                 self.rain_into_butts(day);
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
-                self.settle_cookout_draw(day + 1);
                 self.settle_skills();
                 self.chase_loans();
                 self.write_orders();
@@ -455,7 +447,6 @@ impl Sim {
                 self.finish_clinic(i);
             }
             self.settle_power(previous, dock_load);
-            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_angling(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
             batch.retain(|&i| !self.continue_gangway_dispatch(i));
@@ -470,8 +461,6 @@ impl Sim {
             self.update_carries();
             self.update_creels();
             self.update_meetups();
-            self.update_trends();
-            self.update_potluck();
             self.update_birthday();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
@@ -487,16 +476,7 @@ impl Sim {
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
-            if self.s.potluck.gathering.is_some() {
-                batch.retain(|&i| !self.keep_potluck(i));
-            }
             batch.retain(|&i| !self.keep_birthday(i));
-            if !self.s.potluck.favors.is_empty() {
-                batch.retain(|&i| !self.return_potluck_favor(i));
-            }
-            if self.s.potluck.follow_up_due() {
-                batch.retain(|&i| !self.follow_cookout(i));
-            }
             batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));

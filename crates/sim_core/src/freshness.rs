@@ -108,16 +108,6 @@ impl Sim {
         self.reconcile_lots(container, at, None)
     }
 
-    pub(super) fn record_favor_lot(
-        &mut self,
-        container: Id,
-        item: Id,
-        count: usize,
-        source: causes::Cause,
-    ) {
-        self.reconcile_lots(container, self.s.clock.now, Some((item, count, source)));
-    }
-
     fn reconcile_lots(
         &mut self,
         container: Id,

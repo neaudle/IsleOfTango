@@ -39,7 +39,6 @@ impl State {
         let d = &self.data;
         let mut serials = BTreeSet::new();
         let mut worn_outerwear = BTreeSet::new();
-        let mut worn_neckerchiefs = BTreeSet::new();
         for record in &self.things {
             if record.serial == u32::MAX || !serials.insert(record.serial) {
                 return Err(format!(
@@ -60,9 +59,6 @@ impl State {
                             .and_then(|item| d.items.get(item))
                             .is_some_and(|item| match item.category.as_str() {
                                 "outerwear" => worn_outerwear.insert(who),
-                                "handiwork" if item.key == crate::trends::NECKERCHIEF => {
-                                    worn_neckerchiefs.insert(who)
-                                }
                                 _ => false,
                             })
                 }

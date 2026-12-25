@@ -546,7 +546,7 @@ impl Sim {
             "It is too cold to stand on the shore."
         } else if a.ill_until > now || self.clinic_recovery_pending(i) {
             "They are not well enough."
-        } else if a.boat.is_some() || a.swim.is_some() {
+        } else if a.boat.is_some() {
             "They are out on the water already."
         } else if self.on_shift(i) || self.second_shift_open(i).is_some() {
             "They are at work."
@@ -825,7 +825,6 @@ impl Sim {
                 j != i
                     && self.s.data.people[j].machine.is_none()
                     && b.boat.is_none()
-                    && b.swim.is_none()
                     && b.act != Sleep
                     && b.act != Travel
                     && b.end > now

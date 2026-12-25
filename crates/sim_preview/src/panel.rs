@@ -170,45 +170,6 @@ fn birthday_caption(
     Some((load, leg))
 }
 
-fn harbor_help_caption(
-    d: &sim_core::Content,
-    f: &bridge::Frame,
-    i: usize,
-) -> Option<(String, String)> {
-    let pose = &f.poses[i];
-    if pose.act != Act::Eat {
-        return None;
-    }
-    let handoff = f.events.iter().find(|e| {
-        e.system == "harbor-help"
-            && e.kind == "handoff"
-            && e.peer == Some(i)
-            && e.room == pose.room
-            && e.time == pose.start
-    })?;
-    let sim_core::Payload::HarborHelp { item, .. } = handoff.payload else {
-        return None;
-    };
-    let ask = f.events.iter().find(|e| {
-        handoff.parents.contains(&e.id) && e.system == "harbor-help" && e.kind == "asked"
-    })?;
-    let lead = f
-        .events
-        .iter()
-        .find(|e| ask.parents.contains(&e.id) && e.system == "harbor-help" && e.kind == "refused")
-        .map_or_else(
-            || "The ferry was suspended by wind.".into(),
-            |e| e.detail.clone(),
-        );
-    Some((
-        lead,
-        format!(
-            "{} brought a {} after {} asked.",
-            d.people[handoff.actor].name, d.items[item].name, d.people[ask.actor].name
-        ),
-    ))
-}
-
 /// How long after a lost thing comes home its caption stays over the owner.
 const LOST_AFTERGLOW: u64 = 180;
 
@@ -307,7 +268,7 @@ fn resident_detail(feed: &Feed, v: &View, i: usize, subject: bool) -> Option<(St
         if let Some(child) = a.family_care {
             return Some((format!("Caring for {}", d.people[child].name), d.rooms[a.room].name.clone()));
         }
-        if let Some(caption) = harbor_help_caption(d, f, i).or_else(|| birthday_caption(d, f, i)) {
+        if let Some(caption) = birthday_caption(d, f, i) {
             return Some(caption);
         }
     }
@@ -455,103 +416,6 @@ fn kitchen_circle(
             &w.visit_note
         });
     }
-}
-
-/// A resident's history with the sailcloth neckerchief: where they saw it,
-/// whether they wear it, and who took it up after them.
-fn trend_section(
-    ui: &mut egui::Ui,
-    v: &mut View,
-    feed: &Feed,
-    watch: &mut observer::Watch,
-    i: usize,
-) {
-    use sim_core::trends::{NECKERCHIEF_TREND, Take, Uptake};
-    let (d, f) = (&feed.data, &feed.view);
-    let ours = |t: &&Take| t.trend == NECKERCHIEF_TREND;
-    let mine = f.trends.iter().rev().filter(ours).find(|t| t.who == i);
-    let picked_up: Vec<&Take> = f
-        .trends
-        .iter()
-        .filter(ours)
-        .filter(|t| t.from == Some(i) && t.cut().is_some())
-        .collect();
-    if mine.is_none() && picked_up.is_empty() {
-        return;
-    }
-    ui.separator();
-    ui.colored_label(GOLD, "Sailcloth neckerchief");
-    let mut open = |ui: &mut egui::Ui, id: u64| {
-        if ui
-            .small_button("Log")
-            .on_hover_text("Open in the Chronicle")
-            .clicked()
-        {
-            watch.chronicle.open_page(crate::chronicle::Page::Event(id));
-        }
-    };
-    if let Some(t) = mine {
-        let (status, event) = match t.stage {
-            Uptake::Wearing { event, .. } => ("Wearing one now", Some(event)),
-            Uptake::Wants => ("Wants one; has not cut it yet", None),
-            Uptake::Noticed => ("Has seen it; not made up their mind", None),
-            Uptake::Passed { event } => ("Passed on it", Some(event)),
-            Uptake::LetGo => ("Interest faded", None),
-            Uptake::Folded { event, .. } => ("Wore one; folded it away", Some(event)),
-        };
-        ui.horizontal_wrapped(|ui| {
-            ui.label(status);
-            match t.from {
-                Some(w) => {
-                    ui.weak("· first seen on");
-                    if ui.link(&d.people[w].name).clicked() {
-                        select(v, feed, w);
-                    }
-                }
-                None => {
-                    ui.weak("· cut the first one");
-                }
-            }
-            if let Some(id) = event.or(Some(t.seen))
-                && f.events.iter().any(|e| e.id == id)
-            {
-                open(ui, id);
-            }
-        });
-        if !t.note.is_empty() {
-            ui.weak(&t.note);
-        }
-        if !t.end_note.is_empty() {
-            ui.weak(&t.end_note);
-        }
-    }
-    if !picked_up.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak("Took it up after seeing it on them:");
-            for t in picked_up.iter().take(6) {
-                if ui.link(&d.people[t.who].name).clicked() {
-                    select(v, feed, t.who);
-                }
-                ui.weak(if t.wearing() { "(wearing)" } else { "(folded)" });
-            }
-        });
-    }
-    // Still in fashion? Count each wearer's latest record by home settlement.
-    let mut latest = std::collections::BTreeMap::new();
-    for t in f.trends.iter().filter(ours) {
-        latest.insert(t.who, t);
-    }
-    let mut towns: std::collections::BTreeMap<&str, usize> = Default::default();
-    for t in latest.values().filter(|t| t.wearing()) {
-        let town = &d.settlements[d.district(d.people[t.who].home)].name;
-        *towns.entry(town.as_str()).or_default() += 1;
-    }
-    ui.weak(if towns.is_empty() {
-        "Nobody on the island wears one now.".to_string()
-    } else {
-        let list: Vec<String> = towns.iter().map(|(t, n)| format!("{n} in {t}")).collect();
-        format!("Worn now by {}.", list.join(", "))
-    });
 }
 
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
@@ -2174,11 +2038,6 @@ pub fn panel(
             }
         }
     }
-    if let Some((point, text)) = crate::cookout::caption(&feed)
-        && let Some(at) = project(point)
-    {
-        map_labels.draw(&painter, at, &text, GOLD);
-    }
     let feeder_repair = crate::power::repair(f);
     let plant_normal = f.reach_power.supply() != 0
         && !f.reach_power.workshop_isolated()
@@ -2610,10 +2469,7 @@ pub fn panel(
                 })
             })
         });
-        let swim_caption = a
-            .swim
-            .map(|swim| swim.phase.caption())
-            .or(a.angling.filter(|g| !g.held).map(|g| g.phase.caption()));
+        let swim_caption = a.angling.filter(|g| !g.held).map(|g| g.phase.caption());
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let water_caption = f.wash_house.and_then(|wash| {
             let water = wash.water.filter(|w| w.keeper == Some(i))?;
@@ -3198,7 +3054,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
     }
     plate_section(ui, feed, i);
     kitchen_circle(ui, v, feed, watch, i);
-    trend_section(ui, v, feed, watch, i);
     if f.focus.0 == i {
         life_folds(ui, v, feed, watch, i);
     }
