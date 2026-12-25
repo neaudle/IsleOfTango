@@ -366,7 +366,10 @@ impl Sim {
             Payload::FamilyCare,
             vec![],
         );
+        // A neighbour's plate is an occasional kindness, about one a week for
+        // each child, not a line for every play session without a meal ready.
         if playing
+            && (now / DAY + child as u64) % 7 == 0
             && self.meals_ready(home) == 0
             && self.carried_meal(caregiver).is_none()
             && let Some((neighbour, item)) = self.share_neighbour_meal(caregiver)

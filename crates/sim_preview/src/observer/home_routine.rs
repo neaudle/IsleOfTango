@@ -47,9 +47,8 @@ pub(super) fn read(d: &Content, pose: &Pose, who: usize) -> Option<Routine> {
             Kind::Meal(pose.eating?)
         }
         Act::Sleep
-            if pose.storm_lodging.is_none()
-                && d.bed_location(who)
-                    .is_some_and(|(room, _)| room == pose.room) =>
+            if d.bed_location(who)
+                .is_some_and(|(room, _)| room == pose.room) =>
         {
             Kind::Bed
         }

@@ -85,11 +85,8 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+mod resident_route;
 pub mod stories;
-mod storm_damage;
-mod storm_rebuild;
-pub use storm_rebuild::{RAFTER_KG, storm_chore};
-mod storm_lodging;
 pub mod storms;
 mod supply;
 pub use supply::{
@@ -369,7 +366,6 @@ impl Sim {
                 .min(gale_tick)
                 .min(stall)
                 .min(self.power_deadline())
-                .min(self.storm_strike_deadline())
                 .min(self.flash_flood_deadline())
                 .min(crop_tick);
             let batch = self.s.clock.next_batch(
@@ -386,7 +382,6 @@ impl Sim {
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }
-            self.storm_strike();
             self.update_flash_flood();
             self.update_table_game();
             self.update_field_game();

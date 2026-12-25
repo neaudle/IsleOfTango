@@ -84,7 +84,6 @@ impl Sim {
         s.validate_inn(agents.len())?;
 
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
-        let mut bedrolls = BTreeSet::new();
         for (id, a) in agents.iter().enumerate() {
             if let Some(crate::plate::BerryRyeRecipe::Known { origin, teacher }) =
                 a.berry_rye_recipe
@@ -94,11 +93,6 @@ impl Sim {
                     || teacher.is_none() != (origin == id))
             {
                 return Err(format!("invalid berry rye recipe for resident {id}"));
-            }
-            if let Some(bed) = a.storm_lodging
-                && !bedrolls.insert((bed.room, bed.slot))
-            {
-                return Err(format!("duplicate storm bedroll for resident {id}"));
             }
             if !Self::validate_tool_lesson(&s.data, id, a) {
                 return Err(format!("invalid bench lesson for resident {id}"));
@@ -160,17 +154,7 @@ impl Sim {
             if let Some(plan) = &a.plan
                 && (plan.to >= s.data.rooms.len()
                     || plan.packed.is_some_and(|k| plan.act != Eat || !meal(k))
-                    || {
-                        let room = a.storm_lodging.map(|bed| bed.room);
-                        d.lodging_route(
-                            id,
-                            a.room,
-                            plan.to,
-                            room,
-                            room.filter(|_| plan.act == Sleep),
-                        )
-                        .is_err()
-                    }
+                    || d.route_answer(id, a.room, plan.to).is_err()
                     || plan.chore.is_some_and(|k| k >= s.data.chores.len())
                     || plan.errand.is_some_and(|k| k >= s.data.errands.len()))
             {
