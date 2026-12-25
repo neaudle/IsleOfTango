@@ -1734,10 +1734,9 @@ fn animate(
             .as_ref()
             .and_then(|c| c.1.get(i).copied())
             .unwrap_or(0.7);
-        let mut step = cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn);
-        step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
-            || walking && field_game::player(&feed.view, i).is_some();
-        walk.1.push(step);
+        let running = walking && (feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
+            || field_game::player(&feed.view, i).is_some());
+        walk.1.push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn, running));
     }
     for (Figure(i), mut tr, mut vis, dragon) in &mut people {
         let i = *i;
@@ -1803,7 +1802,7 @@ fn animate(
             }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
-            _ if walk.1[i].running => (0.26, walk.1[i].flight()),
+            _ if walking && dragon.is_none() && !relay => (walk.1[i].pitch(), 0.),
             _ if a.exercise.is_some() => {
                 let bend = activity::squat(now, a.start);
                 (0.3 * bend, -0.22 * bend)
@@ -1852,6 +1851,7 @@ fn animate(
             lift += (0.95 - hip * tr.scale.y - lift) * seated;
         }
         tr.translation = p + Vec3::Y * lift;
+        let striding = walking && dragon.is_none() && !relay;
         let yaw = dragon.map_or(yaw, |mut rig| {
             rig.pose(
                 &mut dragon_players,
@@ -1864,14 +1864,18 @@ fn animate(
         let yaw = yaw + washing.map_or(0., |row| row.turn.to_radians());
         tr.rotation =
             Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+        if striding {
+            let offset = walk.1[i].body_offset(tr.rotation) * tr.scale.y;
+            tr.translation += offset;
+        }
     }
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];
         if poses[l.0].2 {
-            let (angle, lift) = walk.1[l.0].foot(l.1);
-            tr.rotation = Quat::from_rotation_x(angle);
-            tr.translation.y = 0.7 - 0.35 * angle.cos() + lift;
-            tr.translation.z = -0.35 * angle.sin();
+            let step = walk.1[l.0];
+            let relay = cast.as_ref().is_some_and(|c| c.0[l.0].is_some())
+                && cast::is_relay_crawler(&d.people[l.0]);
+            step.place_leg(&mut tr, l.1, relay);
             continue;
         }
         let angle = match a.act {
