@@ -282,7 +282,7 @@ pub fn bid_words(count: u8, face: u8) -> String {
 pub fn tell_words(body: &str) -> &'static str {
     match body {
         "engineered-otter" | "engineered-seal" => "whiskers are twitching",
-        "engineered-wolf" | "engineered-bear" => "ears have gone flat",
+        "engineered-wolf" => "ears have gone flat",
         "engineered-fox" => "tail will not keep still",
         "engineered-lynx" => "ear tufts keep flicking",
         "engineered-dragon" => "tail tip is tapping the floor",

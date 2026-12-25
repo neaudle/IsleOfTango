@@ -88,3 +88,8 @@ The two playable skins in `models/tango/cast/dragon-rigged.glb` and
 weights built by [dragons.py](../tools/dragons.py). They retain the
 project's original armatures and Walk, Turn and Sit animations from
 `scripts/blender-dragon-rigged.py`. Neither uses third-party assets.
+
+The wolf, fox and lynx residents (`models/tango/cast/wolf.glb`, `fox.glb`,
+`lynx.glb` and their variants `wolf-b`, `wolf-c`, `fox-b`, `lynx-b`,
+`lynx-c`) are original project geometry generated from primitives by
+`assets/blender-cast.py`; no third-party mesh or texture is used.

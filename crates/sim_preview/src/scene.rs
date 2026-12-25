@@ -100,10 +100,12 @@ pub fn sway(
         Has<SunbeamHead>,
         Has<RelayDish>,
         Has<DragonTail>,
+        Option<&crate::cast::tail::Tail>,
     )>,
+    mut bones: Query<&mut Transform, Without<Sway>>,
 ) {
     let now = clock.tick(feed.view.visual_time(), feed.view.speed, time.delta_secs());
-    for (s, mut tr, sunbeam, relay, dragon_tail) in &mut parts {
+    for (s, mut tr, sunbeam, relay, dragon_tail, tail) in &mut parts {
         let phase = s.id as f32 * 1.37;
         if relay {
             tr.translation = s.home;
@@ -121,7 +123,7 @@ pub fn sway(
                     * Quat::from_rotation_x((now * 1.12 + phase).sin() * 0.027);
             continue;
         }
-        if dragon_tail {
+        if dragon_tail || tail.is_some() {
             let pose = &feed.view.poses[s.id];
             let walking = walk.0.get(s.id).copied().unwrap_or(false);
             let seated = crate::table_game::seated(&feed, s.id)
@@ -140,6 +142,17 @@ pub fn sway(
                         0.
                     }
                 });
+            if let Some(tail) = tail {
+                let stride = walking.then(|| walk.1[s.id]);
+                let sleeping = matches!(pose.act, Act::Sleep | Act::Wake);
+                let turns = crate::cast::tail::bend(now, phase, stride, seated, sleeping);
+                for (&bone, rotation) in tail.0.iter().zip(turns) {
+                    if let Ok(mut joint) = bones.get_mut(bone) {
+                        joint.rotation = rotation;
+                    }
+                }
+                continue;
+            }
             let sweep = (now * 1.45 + phase).sin() * if walking { 0.10 } else { 0.045 };
             // Swing at the pelvis. When the hip lowers, angle the tail
             // beside the seat and lift the tip clear of the floor.
@@ -1970,11 +1983,13 @@ pub fn spawn_residents(
             .filter(|(design, _)| use_cast && crate::cast::on_disk(design.key))
         {
             let tones = crate::figure::model(kind);
+            let (body, pale) = crate::cast::fur(design.key, p.body_tone_source())
+                .unwrap_or((tones.body_tone(p.body_tone_source()), tones.pale));
             let dress = crate::cast::Dress {
                 coat: coat.clone(),
                 cloth: mat(crate::figure::CLOTH),
-                body: mat(tones.body_tone(p.body_tone_source())),
-                pale: mat(tones.pale),
+                body: mat(body),
+                pale: mat(pale),
                 ink: mat(0x191619),
             };
             let (root, arm, left_arm) = crate::cast::spawn(

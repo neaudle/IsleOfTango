@@ -118,7 +118,6 @@ fn species_rig(feed: &Feed, crew: usize) -> Option<&'static str> {
     Some(
         match crate::figure::resident_kind(&feed.data, &feed.data.people[crew]) {
             FigureKind::Human => "handoff-human",
-            FigureKind::Bear => "handoff-bear",
             FigureKind::Fox => "handoff-fox",
             FigureKind::Lynx => "handoff-lynx",
             FigureKind::Otter => "handoff-otter",

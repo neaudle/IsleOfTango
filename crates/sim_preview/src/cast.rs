@@ -1,13 +1,15 @@
 //! The modelled resident set: one GLB per design under
-//! `assets/models/tango/cast/`, built by `scripts/blender-cast.py` (see
-//! `reference/visual/cast/README.md`). A design is a handful of rigid parts, each
+//! `assets/models/tango/cast/`. The wolf, fox and lynx are built by
+//! `assets/blender-cast.py`, which also prints their `cast_data.rs` blocks. A design is a handful of rigid parts, each
 //! with its origin at its joint, so it hangs on the same entities the block
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
-//! and tail. A resident whose design has no file on disk, or who has no
+//! and tail. Flexible tails replace the corresponding rigid primitives and
+//! keep their hip sockets and colours. A resident whose design has no file on disk, or who has no
 //! design, keeps the block figure from `figure.rs`.
 pub(crate) mod dragon;
 pub(crate) mod net_stitch;
 pub(crate) mod skin;
+pub(crate) mod tail;
 
 use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
@@ -68,9 +70,12 @@ impl Design {
     pub(crate) fn back(&self) -> f32 {
         match self.key {
             "human" => -0.121,
-            "wolf" => -0.233,
-            "fox" => -0.19,
-            "lynx" => -0.157,
+            "wolf" => -0.128,
+            "fox" => -0.131,
+            "lynx" => -0.146,
+            "wolf-b" | "lynx-c" => -0.142,
+            "wolf-c" => -0.129,
+            "fox-b" | "lynx-b" => -0.13,
             _ => self.shoulder()[2] - 0.2,
         }
     }
@@ -104,6 +109,7 @@ pub(crate) fn design_for(
     kind: FigureKind,
 ) -> Option<(&'static Design, f32)> {
     let platform = person.machine.as_ref().map(|m| m.platform.as_str());
+    let line = person.body_tone_source();
     let key = match (platform, kind) {
         (Some(p), _) if p.contains("Sunbeam") => "tanny",
         (Some(p), _) if p.contains("amphibious") => "spindle",
@@ -111,10 +117,10 @@ pub(crate) fn design_for(
         (Some("relay crawler"), _) => "mica",
         (Some(_), _) => return None,
         (None, FigureKind::Human) => "human",
-        (None, FigureKind::Wolf) => "wolf",
-        (None, FigureKind::Fox) => "fox",
-        (None, FigureKind::Lynx) => "lynx",
-        (None, FigureKind::Bear) => "bear",
+        // Several characters share a kind: which one runs in the family.
+        (None, FigureKind::Wolf) => ["wolf", "wolf-b", "wolf-c"][line % 3],
+        (None, FigureKind::Fox) => ["fox", "fox-b"][line % 2],
+        (None, FigureKind::Lynx) => ["lynx", "lynx-b", "lynx-c"][line % 3],
         (None, FigureKind::Otter) => "otter",
         (None, FigureKind::Seal) => "seal",
         (None, FigureKind::Dragon) => {
@@ -135,6 +141,20 @@ pub(crate) fn design_for(
         _ => 1.,
     };
     Some((design, scale))
+}
+
+/// The fur of a design that has its own colouring rather than its kind's:
+/// the natural tones one of which a family line wears, and the pale patch.
+pub(crate) fn fur(key: &str, line: usize) -> Option<(u32, u32)> {
+    let (tones, pale): (&[u32], u32) = match key {
+        "wolf-b" => (&[0x9a6b42, 0x7a5236, 0xb58a5c], 0xe8d5b0),
+        "wolf-c" => (&[0x3a3c42, 0x4a4340], 0xb9bcc0),
+        "fox-b" => (&[0x4a4648, 0x5d5148], 0xd8d4cc),
+        "lynx-b" => (&[0x2e2d33, 0x6b6f76, 0xc98a4b], 0xe9e4da),
+        "lynx-c" => (&[0xd8c7a8, 0xb9a48a, 0x9a9590], 0xf5eee0),
+        _ => return None,
+    };
+    Some((tones[(line / 3) % tones.len()], pale))
 }
 
 /// Follow is a close observation mode even when the user zooms out.
@@ -233,9 +253,11 @@ pub(crate) fn spawn(
             commands, server, base, id, design, scale, dress, key, &mut paint,
         );
     }
+    let flex = tail::flexible(design.key);
     let pieces: Vec<(&Piece, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>)> = design
         .parts
         .iter()
+        .filter(|piece| !flex || piece.role != Role::Tail)
         .map(|piece| {
             let prims = piece
                 .paint
@@ -423,6 +445,12 @@ pub(crate) fn spawn(
             }
         })
         .id();
+    if flex && let Some(part) = design.parts.iter().find(|p| p.role == Role::Tail) {
+        tail::spawn(
+            commands, root, id, design.key, part.pivot.into(),
+            part.paint.iter().map(paint).collect(),
+        );
+    }
     if stitch {
         net_stitch::spawn(commands, server, root, id, dress);
     }

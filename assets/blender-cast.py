@@ -1,0 +1,553 @@
+# Builds the modelled residents (crates/sim_preview/assets/models/tango/cast/KEY.glb)
+# for the designs listed in DESIGNS, and prints the matching `Design` blocks for
+# crates/sim_preview/src/cast_data.rs.
+#
+#   blender --background --python assets/blender-cast.py
+#
+# Output goes to $BLENDER_MCP_OUTPUT (or the working directory): KEY.glb per
+# design, cast.json (pivots, paints, heights) and cast-sheet.png, a turnaround
+# to judge the shapes by. Every design is the same seven pieces the preview
+# animates: arm_n, arm_p, body, head, leg_n, leg_p, tail, each with its origin
+# at its joint, materials named "slot:NAME" (dressed per resident) or
+# "hex:RRGGBB" (the design's own colour).
+#
+# All shapes are written in figure space: metres, x to the figure's left hand
+# side as seen from the front (+x is side 1), y up, z forward.
+import bpy, bmesh, math, os, json, struct
+from mathutils import Vector, Matrix
+
+OUT = os.environ.get("BLENDER_MCP_OUTPUT", ".")
+SEG = 16
+
+
+def to_b(p):
+    return Vector((p[0], -p[2], p[1]))
+
+
+def to_fig(p):
+    return Vector((p[0], p[2], -p[1]))
+
+
+def add(a, b):
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def ball(c, r, sub=2):
+    rr = r if isinstance(r, (tuple, list)) else (r, r, r)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    pts = [(c[0] + v.co.x * rr[0], c[1] + v.co.y * rr[1], c[2] + v.co.z * rr[2]) for v in bm.verts]
+    bm.free()
+    return pts
+
+
+def finish(bm):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("frag")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def hull(*balls):
+    """The smooth shape stretched over a few balls: a snout, an ear, a lock."""
+    bm = bmesh.new()
+    for b in balls:
+        for p in ball(*b):
+            bm.verts.new(to_b(p))
+    r = bmesh.ops.convex_hull(bm, input=bm.verts)
+    junk = {e for e in r["geom_interior"] + r["geom_unused"] if isinstance(e, bmesh.types.BMVert)}
+    bmesh.ops.delete(bm, geom=list(junk), context="VERTS")
+    return finish(bm)
+
+
+def loft(rings):
+    """Rings of (y, cx, cz, rx, rz), bottom to top or top to bottom."""
+    bm = bmesh.new()
+    loops = []
+    for y, cx, cz, rx, rz in rings:
+        loops.append([
+            bm.verts.new(to_b((cx + rx * math.cos(math.tau * k / SEG), y, cz + rz * math.sin(math.tau * k / SEG))))
+            for k in range(SEG)
+        ])
+    for a, b in zip(loops, loops[1:]):
+        for k in range(SEG):
+            bm.faces.new((a[k], a[(k + 1) % SEG], b[(k + 1) % SEG], b[k]))
+    bm.faces.new(loops[0])
+    bm.faces.new(loops[-1])
+    return finish(bm)
+
+
+def shell(center, normal, radii, cut=None, below=False):
+    """A lens on a surface, in Blender space: radii are (across, deep, tall).
+    `cut` keeps only what lies above (or below) that height of the unit ball."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0)
+    if cut is not None:
+        gone = [f for f in bm.faces if (f.calc_center_median().z < cut) != below]
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+    q = Vector((0, -1, 0)).rotation_difference(normal)
+    m = Matrix.Translation(center) @ q.to_matrix().to_4x4() @ Matrix.Diagonal((*radii, 1.0))
+    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
+    me = bpy.data.meshes.new("frag")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def mirrored(me):
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for v in bm.verts:
+        v.co.x = -v.co.x
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    out = bpy.data.meshes.new("frag")
+    bm.to_mesh(out)
+    bm.free()
+    return out
+
+
+def melt(meshes, voxel, tris):
+    """One skin over several overlapping shapes."""
+    bm = bmesh.new()
+    for me in meshes:
+        bm.from_mesh(me)
+    me = bpy.data.meshes.new("melt")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("melt", me)
+    bpy.context.scene.collection.objects.link(ob)
+    m = ob.modifiers.new("r", "REMESH")
+    m.mode = "VOXEL"
+    m.voxel_size = voxel
+    s = ob.modifiers.new("s", "SMOOTH")
+    s.iterations = 4
+    s.factor = 0.5
+    dg = bpy.context.evaluated_depsgraph_get()
+    dense = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    ob.modifiers.clear()
+    ob.data = dense
+    d = ob.modifiers.new("d", "DECIMATE")
+    d.ratio = min(1.0, tris / max(1, 2 * len(dense.polygons)))
+    dg = bpy.context.evaluated_depsgraph_get()
+    out = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob)
+    return out
+
+
+PREVIEW = {}
+
+
+def material(name, tint):
+    key = (name, tint)
+    if key not in PREVIEW:
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        rgb = [((tint >> s) & 255) / 255 for s in (16, 8, 0)]
+        b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (*[c ** 2.2 for c in rgb], 1)
+        b.inputs["Roughness"].default_value = 0.85
+        PREVIEW[key] = m
+    return PREVIEW[key]
+
+
+class Piece:
+    def __init__(self, name, pivot):
+        self.name, self.pivot, self.frags = name, pivot, []
+
+    def put(self, me, paint, painter=None):
+        self.frags.append((me, paint, painter))
+        return me
+
+    def build(self, key, tints):
+        bm = bmesh.new()
+        names = []
+        for me, paint, painter in self.frags:
+            n0 = len(bm.faces)
+            bm.from_mesh(me)
+            bm.faces.ensure_lookup_table()
+            for f in bm.faces[n0:]:
+                name = (painter and painter(to_fig(f.calc_center_median()))) or paint
+                if name not in names:
+                    names.append(name)
+                f.material_index = names.index(name)
+                f.smooth = True
+        # Primitives are written in the order of the paints' names, so the
+        # list below is the piece's `paint` in cast_data.rs.
+        order = sorted(names)
+        for f in bm.faces:
+            f.material_index = order.index(names[f.material_index])
+        bmesh.ops.translate(bm, verts=bm.verts, vec=-to_b(self.pivot))
+        me = bpy.data.meshes.new(f"{key}-{self.name}")
+        bm.to_mesh(me)
+        bm.free()
+        me.shade_smooth()
+        for name in order:
+            tint = int(name[4:], 16) if name.startswith("hex:") else tints[name[5:]]
+            me.materials.append(material(name, tint))
+        ob = bpy.data.objects.new(f"{key}-{self.name}", me)
+        ob.location = to_b(self.pivot)
+        bpy.context.scene.collection.objects.link(ob)
+        self.paints = order
+        self.triangles = sum(len(p.vertices) - 2 for p in me.polygons)
+        return ob
+
+
+def figure(key, d):
+    hip, hx, sy, sx, ny, r = d["hip"], d["hip_x"], d["shoulder"], d["shoulder_x"], d["neck"], d["skull"]
+    bulk, fur, hair = d.get("bulk", 1.0), "slot:body", "hex:%06x" % d["hair"]
+    c = (0.0, ny + 0.9 * r, 0.035)
+    at = lambda x, y, z: (c[0] + x * r, c[1] + y * r, c[2] + z * r)
+    pieces = {}
+
+    # Head: skull, snout, cheek ruff and ears under one skin.
+    head = pieces["head"] = Piece("head", (0.0, ny, 0.02))
+    mz, mw = d["muzzle"], d.get("muzzle_w", 1.0)
+    lumps = [
+        hull((c, (r, 0.9 * r, 0.96 * r))),
+        hull((at(0, -0.28, 0.62), (0.5 * r * mw, 0.4 * r, 0.42 * r)),
+             (at(0, -0.36, 0.72 + mz), (0.2 * r * mw, 0.17 * r, 0.16 * r))),
+        hull(((0, ny - 0.1, 0.0), 0.062), (at(0, -0.5, -0.1), 0.075)),
+    ]
+    ruff = d.get("ruff", 1.0)
+    flaps = []
+    for s in (-1, 1):
+        for tx, ty, tz in ((1.42, -0.62, 0.12), (1.3, -0.92, 0.2), (1.5, -0.3, -0.05)):
+            lumps.append(hull((at(s * 0.72, -0.38, 0.2), 0.3 * r),
+                              (at(s * (0.72 + (tx - 0.72) * ruff), ty, tz), 0.02)))
+        ear, ew, lean = d["ear"], d.get("ear_w", 1.0), d.get("ear_lean", 0.3)
+        base = (at(s * 0.56, 0.62, -0.08), (0.34 * r * ew, 0.24 * r, 0.21 * r))
+        tip = at(s * (0.56 + lean), 0.7 + ear, -0.16)
+        if "ear_tip" in d:
+            # A lop ear: a flap from the crown down beside the cheek.
+            tx, ty, tz = d["ear_tip"]
+            tip = at(s * tx, ty, tz)
+            flaps.append(hull(base, (at(s * (tx + 0.56) / 2 * 1.12, (ty + 0.62) / 2 + 0.2, tz), 0.2 * r * ew),
+                              (tip, (0.05, 0.1 * ew, 0.085 * ew))))
+            continue
+        lumps.append(hull(base, (tip, 0.03)))
+        inner = hull((at(s * 0.57, 0.68, -0.02), (0.23 * r * ew, 0.16 * r, 0.1 * r)),
+                     (at(s * (0.56 + lean * 0.93), 0.7 + ear * 0.86, -0.13), 0.012))
+        head.put(inner, "hex:%06x" % d["ear_in"])
+        if d.get("ear_tuft"):
+            head.put(hull((tip, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
+
+    def face(p):
+        x, y, z = (p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r
+        if z > 0.5 and y < -0.3 - 0.1 * abs(x):
+            return "slot:pale"
+        if abs(x) > 0.92 and y < 0.05:
+            return "slot:pale"
+        if y < -0.62 and z > -0.3:
+            return "slot:pale"
+        return None
+
+    head.put(melt(lumps, 0.011, 1900), fur, face)
+    if flaps:
+        head.put(melt(flaps, 0.011, 420), "hex:%06x" % d["ear_in"])
+    head.put(hull((at(0, -0.26, 0.86 + mz), (0.085 * r * 1.7, 0.07 * r * 1.5, 0.06 * r * 1.6))), "slot:ink")
+    # Eyes lie on the skull, turned with its surface, under a heavy lid.
+    for s in (-1, 1):
+        ex, ey = s * d.get("eye_x", 0.44) * r, d.get("eye_y", 0.02) * r
+        ez = 0.96 * r * math.sqrt(max(0.0, 1 - (ex / r) ** 2 - (ey / (0.9 * r)) ** 2))
+        n = to_b((ex / r ** 2, ey / (0.9 * r) ** 2, ez / (0.96 * r) ** 2)).normalized()
+        n = (n + Vector((0, -0.9, 0))).normalized()
+        e = to_b(add(c, (ex, ey, ez))) - n * 0.012
+        w, h = d.get("eye", 0.34) * r, d.get("eye", 0.34) * r * 1.1
+        head.put(shell(e, n, (w, 0.03, h)), "hex:fff7e4")
+        look = Vector((-s * 0.012, 0, -0.006))
+        head.put(shell(e + look, n, (w * 0.7, 0.036, h * 0.74)), "hex:%06x" % d["iris"])
+        head.put(shell(e + look, n, (w * 0.36, 0.041, h * 0.46)), "slot:ink")
+        head.put(shell(e + look + Vector((s * 0.014, 0, 0.022)), n, (w * 0.17, 0.045, w * 0.17)), "hex:fff7e4")
+        lid = d.get("lid", 0.45)
+        head.put(shell(e, n, (w * 1.1, 0.05, h * 1.1), cut=lid), fur)
+        head.put(shell(e, n, (w * 1.14, 0.048, h * 1.12), cut=lid - 0.045), "slot:ink")
+    # Hair: a mop on the crown and locks swept across the brow.
+    mop = d.get("mop", 1.0)
+    locks = [hull((at(0, 0.62 - 0.2 * (1 - mop), -0.18), (0.78 * r, 0.42 * r * mop, 0.8 * r)))]
+    for x0, x1, y1, z1 in d["locks"]:
+        locks.append(hull((at(x0, 0.78, 0.4), 0.22 * r), (at((x0 + x1) / 2, 0.62, 0.8), 0.13 * r),
+                          (at(x1, y1, z1), 0.012)))
+    for x1, y1, z1 in d.get("mane", ()):
+        for s in (-1, 1):
+            locks.append(hull((at(s * 0.5, 0.3, -0.55), 0.36 * r), (at(s * x1, y1, z1), 0.03)))
+    head.put(melt(locks, 0.012, 900), hair)
+
+    # Body: hips in cloth, a loose jumper with a rolled collar, a chest ruff.
+    body = pieces["body"] = Piece("body", (0.0, 0.0, 0.0))
+    w = lambda v: v * bulk
+    hw = hx + d["thigh"] * 0.85
+    body.put(loft([
+        (hip - 0.13, 0, 0, 0.05, 0.05), (hip - 0.1, 0, 0, hw * 0.72, w(0.1)), (hip - 0.02, 0, -0.01, hw, w(0.125)),
+        (hip + 0.07, 0, -0.005, hw * 0.96, w(0.12)), (hip + 0.11, 0, 0, hw * 0.8, w(0.1)),
+    ]), "slot:cloth")
+    t = sy - hip
+    body.put(loft([
+        (hip + 0.03, 0, 0, hw * 0.9, w(0.11)), (hip + 0.035, 0, 0, hw * 1.06, w(0.14)),
+        (hip + 0.1, 0, 0, hw * 1.03, w(0.137)), (hip + 0.42 * t, 0, 0.0, w(0.15), w(0.112)),
+        (hip + 0.75 * t, 0, 0.012, sx * 0.9, w(0.128)), (sy - 0.01, 0, 0.005, sx * 0.97, w(0.118)),
+        (sy + 0.05, 0, 0, sx * 0.72, w(0.1)), (ny - 0.045, 0, 0, 0.12, 0.105), (ny - 0.005, 0, 0.005, 0.128, 0.118),
+        (ny + 0.02, 0, 0.005, 0.11, 0.1), (ny + 0.02, 0, 0.005, 0.07, 0.066), (ny - 0.03, 0, 0, 0.06, 0.06),
+    ]), "slot:coat")
+    body.put(hull(((0, ny - 0.07, 0), 0.066), ((0, ny + 0.03, 0.01), 0.066)), fur)
+    body.put(melt([hull(((0, ny - 0.02, 0.06), 0.05), ((x, ny - 0.15 - abs(x) * 0.3, 0.135), 0.012))
+                   for x in (-0.06, 0.0, 0.06)], 0.009, 260), "slot:pale")
+
+    # Arms hang straight from the shoulder; the paw holds at `hand`.
+    arm_len = d["arm"]
+    for s, name in ((1, "arm_p"), (-1, "arm_n")):
+        arm = pieces[name] = Piece(name, (s * sx, sy, 0.0))
+        a = w(0.062)
+        cuff = d.get("sleeve", 0.83) * arm_len
+        k = cuff / 0.83
+        sleeve = loft([
+            (sy + 0.062, sx - 0.01, 0, 0.03, 0.03), (sy + 0.03, sx, 0, a * 1.12, a * 1.15), (sy - 0.06, sx + 0.008, 0, a * 1.1, a * 1.12),
+            (sy - max(0.45 * k, 0.09), sx + 0.01, 0.0, a * 0.98, a), (sy - max(0.74 * k, 0.1), sx + 0.01, 0.01, a * 1.02, a * 1.04),
+            (sy - 0.8 * k - 0.03 * (arm_len - k), sx + 0.01, 0.012, a * 1.14, a * 1.16), (sy - cuff, sx + 0.01, 0.012, a * 1.1, a * 1.1),
+            (sy - cuff, sx + 0.01, 0.012, a * 0.6, a * 0.6),
+        ])
+        py = sy - arm_len
+        px = sx + 0.01
+        paw = [hull(((px, py + 0.1, 0.014), a * 0.72), ((px, py, 0.03), (a * 0.72, a * 0.95, a * 1.05)))]
+        for dz, dx in ((-0.03, 0.0), (0.012, 0.012), (0.055, 0.0)):
+            paw.append(hull(((px, py - 0.01, 0.03 + dz * 0.8), a * 0.42),
+                            ((px - 0.012 + dx, py - 0.085, 0.035 + dz), a * 0.3)))
+        paw.append(hull(((px - 0.03, py + 0.02, 0.05), a * 0.4), ((px - 0.05, py - 0.03, 0.085), a * 0.27)))
+        bare = cuff < 0.7 * arm_len
+        if bare:
+            # A short sleeve leaves a furred forearm.
+            paw.append(hull(((px, sy - cuff + 0.03, 0.006), a * 0.86), ((px, sy - 0.6 * arm_len, 0.01), a * 0.9),
+                            ((px, py + 0.09, 0.014), a * 0.74)))
+        paw = melt(paw, 0.008, 420 if bare else 320)
+        if s < 0:
+            sleeve, paw = mirrored(sleeve), mirrored(paw)
+        arm.put(sleeve, "slot:coat")
+        wrist = py + 0.11
+        arm.put(paw, d.get("paw", "slot:pale"), (lambda p: fur if p[1] > wrist else None) if bare else None)
+
+    # Legs: a broad thigh under cloth, a furred ankle and a big paw.
+    th = d["thigh"]
+    for s, name in ((1, "leg_p"), (-1, "leg_n")):
+        leg = pieces[name] = Piece(name, (s * hx, hip, 0.0))
+        hem = d.get("hem", 0.15)
+        shorts = hem > 0.3 * hip
+        cloth = loft([
+            (hip + 0.05, hx - 0.01, -0.005, th * 0.55, th * 0.6), (hip, hx, -0.01, th * 0.98, th * 1.08),
+            (hip - 0.12, hx + 0.004, -0.008, th, th * 1.1), ((hip - 0.12 + hem) / 2, hx, -0.004, th * 0.95, th * 1.03),
+            (hem + 0.012, hx, 0.0, th * 0.93, th), (hem, hx, 0.0, th * 0.88, th * 0.94), (hem, hx, 0, 0.03, 0.03),
+        ]) if shorts else loft([
+            (hip + 0.05, hx - 0.01, -0.005, th * 0.55, th * 0.6), (hip, hx, -0.01, th * 0.98, th * 1.08),
+            (hip - 0.12, hx + 0.004, -0.008, th, th * 1.1), (hip * 0.68, hx, 0.0, th * 0.88, th * 0.95),
+            (hip * 0.5, hx, 0.008, th * 0.7, th * 0.74), (hip * 0.3, hx, 0.0, th * 0.66, th * 0.7),
+            (hem + 0.01, hx, 0.0, th * 0.8, th * 0.84), (hem, hx, 0.0, th * 0.74, th * 0.78), (hem, hx, 0, 0.03, 0.03),
+        ])
+        f = d.get("foot", 1.0)
+        foot = [hull(((hx, hem + 0.03, 0.0), 0.052), ((hx, 0.06, -0.01), 0.056)),
+                hull(((hx, 0.055, -0.025), 0.055), ((hx + 0.004, 0.047 * f, 0.1 * f), (0.078 * f, 0.047 * f, 0.075 * f)))]
+        for dx in (-0.048, 0.0, 0.048):
+            foot.append(hull(((hx + dx, 0.04, 0.11 * f), 0.036), ((hx + dx * 1.15, 0.033, (0.185 - abs(dx) * 0.35) * f), 0.033)))
+        if shorts:
+            foot.append(hull(((hx, hem + 0.04, -0.002), th * 0.74), ((hx, hip * 0.3, -0.012), th * 0.62),
+                             ((hx, 0.16, -0.005), 0.058)))
+        foot = melt(foot, 0.009, 520 if shorts else 380)
+        if s < 0:
+            cloth, foot = mirrored(cloth), mirrored(foot)
+        leg.put(cloth, "slot:cloth")
+        leg.put(foot, d.get("paw", "slot:pale"), (lambda p: fur if p[1] > 0.17 else None) if shorts else None)
+
+    # The rigid tail: only seen where the preview has no flexible one.
+    (a1, b1, c1), rad = d["tail"], d["tail_r"]
+    tp = (0.0, hip - 0.0, -0.11 * bulk)
+    tail = pieces["tail"] = Piece("tail", tp)
+    links, n = [], 9
+    pt = lambda u: tuple(tp[i] + 3 * (1 - u) ** 2 * u * q0 + 3 * (1 - u) * u * u * q1 + u ** 3 * q2
+                         for i, (q0, q1, q2) in enumerate(((0, 0, 0), (a1[1], b1[1], c1[1]), (-a1[0], -b1[0], -c1[0]))))
+    rr = lambda u: (1 - u) ** 3 * rad[0] + 3 * (1 - u) ** 2 * u * rad[1] + 3 * (1 - u) * u * u * rad[2] + 0.02
+    for i in range(n):
+        u0, u1 = i / n, (i + 1) / n
+        links.append(hull((pt(u0), rr(u0)), (pt(u1), rr(u1))))
+    end = pt(1.0)
+    reach = d.get("tail_tip", 0.3)
+    tail.put(melt(links, 0.014, 420), fur,
+             lambda p: d.get("tail_end", "slot:pale") if (Vector(p) - Vector(end)).length < reach else None)
+
+    objects = {name: piece.build(key, d["tints"]) for name, piece in pieces.items()}
+    bpy.context.view_layer.update()
+    top = max((ob.matrix_world @ Vector(co)).z for ob in objects.values() for co in ob.bound_box)
+    low = min((ob.matrix_world @ Vector(co)).z for ob in objects.values() for co in ob.bound_box)
+    back = max((objects["body"].matrix_world @ v.co).y for v in objects["body"].data.vertices
+               if sy - 0.35 < (objects["body"].matrix_world @ v.co).z < sy)
+    return pieces, objects, {"top": round(top, 3), "low": round(low, 3), "hand": [0.0, -round(arm_len, 3), 0.03],
+                             "back": round(-back, 3)}
+
+
+TINTS = {"coat": 0x3f7f86, "cloth": 0x3a3d45, "body": 0x8d949b, "pale": 0xf2ece0, "ink": 0x22242a}
+
+DESIGNS = {
+    # A tall, lean canine: long snout, high ears, hair over one eye.
+    "wolf": dict(
+        hip=0.95, hip_x=0.1, thigh=0.108, shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
+        muzzle=1.0, ear=1.45, ear_lean=0.2, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
+        locks=[(-0.5, -1.0, -0.3, 0.8), (-0.15, -0.62, -0.12, 1.04), (0.3, 0.1, 0.38, 1.02), (0.6, 0.9, 0.3, 0.8)],
+        mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
+        tail=([0.32, -0.05], [0.43, -0.86], [1.02, -0.68]), tail_r=(0.085, 0.19, 0.25),
+        tints=TINTS,
+    ),
+    # A short fox with a wide face, enormous ears and a big ruff.
+    "fox": dict(
+        hip=0.64, hip_x=0.105, thigh=0.112, shoulder=1.06, shoulder_x=0.19, neck=1.18, skull=0.2, arm=0.5,
+        muzzle=0.62, muzzle_w=0.92, ear=1.75, ear_w=1.25, ear_lean=0.42, ruff=1.2, ear_in=0x3b2a26, iris=0xd9a23a,
+        hair=0xb5522a, lid=0.55, eye=0.38, bulk=1.02, paw="slot:ink", foot=0.95,
+        locks=[(-0.35, -0.6, 0.4, 0.98), (0.1, 0.0, 0.34, 1.06), (0.45, 0.65, 0.42, 0.96)],
+        tail=([0.32, -0.36], [0.91, -0.36], [1.12, 0.21]), tail_r=(0.064, 0.17, 0.39), tail_tip=0.36,
+        tints=dict(TINTS, body=0xd9763a, coat=0x6f8f5a),
+    ),
+    # A broad-cheeked cat: short blunt snout, tufted ears, bobbed tail.
+    "lynx": dict(
+        hip=0.78, hip_x=0.115, thigh=0.12, shoulder=1.25, shoulder_x=0.23, neck=1.37, skull=0.2, arm=0.56,
+        muzzle=0.22, muzzle_w=1.25, ear=1.05, ear_w=1.0, ear_lean=0.3, ear_tuft=True, ruff=1.35, ear_in=0xf2ece0,
+        iris=0x8fb04a, hair=0x8a6a45, lid=0.4, eye=0.36, eye_x=0.47, bulk=1.14, foot=1.12,
+        locks=[(-0.2, -0.3, 0.42, 0.98), (0.25, 0.4, 0.4, 0.98)],
+        tail=([0.11, 0.02], [0.30, -0.06], [0.32, -0.06]), tail_r=(0.062, 0.09, 0.15), tail_tip=0.14, tail_end="slot:ink",
+        tints=dict(TINTS, body=0xc7a26c, coat=0x8a5f93),
+    ),
+    # A stocky hound: lop ears, a broad blunt snout, heavy brow, short sleeves.
+    "wolf-b": dict(
+        hip=0.82, hip_x=0.12, thigh=0.125, shoulder=1.3, shoulder_x=0.245, neck=1.42, skull=0.2, arm=0.56,
+        muzzle=0.7, muzzle_w=1.3, ear=0.0, ear_w=1.15, ear_tip=(1.08, -0.5, 0.12), ruff=0.45, ear_in=0x5a3d2b,
+        iris=0x8a5a26, hair=0x5a3d2b, lid=0.52, eye=0.33, bulk=1.2, foot=1.1, sleeve=0.3, mop=0.7,
+        locks=[(-0.1, -0.2, 0.5, 0.95), (0.15, 0.25, 0.52, 0.95)],
+        tail=([0.2, 0.05], [0.42, 0.22], [0.5, 0.56]), tail_r=(0.07, 0.075, 0.05), tail_tip=0.16,
+        tints=dict(TINTS, body=0x9a6b42, pale=0xe8d5b0, coat=0xb0453a),
+    ),
+    # A shaggy dark dog: a thick mane, hair over both eyes, a curled plume, shorts.
+    "wolf-c": dict(
+        hip=0.88, hip_x=0.108, thigh=0.115, shoulder=1.36, shoulder_x=0.22, neck=1.49, skull=0.2, arm=0.58,
+        muzzle=0.82, muzzle_w=1.05, ear=0.95, ear_w=1.15, ear_lean=0.34, ruff=1.15, ear_in=0x6b5560, iris=0xe0b040,
+        hair=0x2b2e36, lid=0.42, eye=0.34, bulk=1.1, hem=0.47,
+        locks=[(-0.55, -0.85, -0.1, 0.9), (-0.25, -0.4, -0.05, 1.03), (0.05, 0.0, 0.0, 1.06), (0.3, 0.42, -0.05, 1.03),
+               (0.55, 0.85, -0.1, 0.9)],
+        mane=[(1.1, -0.7, -0.4), (0.8, -1.2, -0.6), (0.4, -1.35, -0.9)],
+        tail=([0.3, 0.1], [0.62, 0.62], [0.22, 0.8]), tail_r=(0.08, 0.17, 0.2), tail_tip=0.2,
+        tints=dict(TINTS, body=0x3a3c42, pale=0xb9bcc0, coat=0xd9a441),
+    ),
+    # A tall, slender dark fox: narrow snout, long hair down the back, a long brush.
+    "fox-b": dict(
+        hip=0.86, hip_x=0.095, thigh=0.1, shoulder=1.3, shoulder_x=0.185, neck=1.42, skull=0.185, arm=0.56,
+        muzzle=0.85, muzzle_w=0.8, ear=1.6, ear_w=0.95, ear_lean=0.28, ruff=0.95, ear_in=0x1d1a1c, iris=0x6fb7c9,
+        hair=0x2a2628, lid=0.34, eye=0.34, bulk=0.95, paw="slot:ink", foot=0.95,
+        locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.3, -0.2, 1.0), (-0.3, -0.8, -0.1, 0.85)],
+        mane=[(0.7, -1.4, -0.7), (0.3, -1.75, -0.9)],
+        tail=([0.35, -0.2], [1.0, -0.5], [1.25, 0.0]), tail_r=(0.06, 0.16, 0.34), tail_tip=0.36,
+        tints=dict(TINTS, body=0x4a4648, pale=0xd8d4cc, coat=0x2f6f8f),
+    ),
+    # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.
+    "lynx-b": dict(
+        hip=0.74, hip_x=0.095, thigh=0.1, shoulder=1.14, shoulder_x=0.18, neck=1.25, skull=0.195, arm=0.52,
+        muzzle=0.18, muzzle_w=1.0, ear=1.0, ear_w=1.3, ear_lean=0.34, ruff=0.4, ear_in=0xd9a0a0, iris=0xe6c23c,
+        hair=0x26252b, lid=0.5, eye=0.41, eye_x=0.46, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
+        locks=[(-0.05, -0.1, 0.5, 0.95)],
+        tail=([0.3, -0.1], [0.6, -0.7], [0.95, -0.2]), tail_r=(0.045, 0.05, 0.045), tail_tip=0.16,
+        tints=dict(TINTS, body=0x2e2d33, pale=0xe9e4da, coat=0xc75b7a),
+    ),
+    # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
+    "lynx-c": dict(
+        hip=0.84, hip_x=0.118, thigh=0.122, shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
+        muzzle=0.25, muzzle_w=1.2, ear=0.8, ear_w=1.1, ear_lean=0.34, ear_tuft=True, ruff=1.25, ear_in=0xe7b9a5,
+        iris=0x4f9fd0, hair=0xe9dcc2, lid=0.52, eye=0.35, eye_x=0.46, bulk=1.2, foot=1.15,
+        locks=[(-0.4, -0.75, 0.25, 0.92), (0.0, -0.1, 0.38, 1.0), (0.4, 0.75, 0.25, 0.92)],
+        mane=[(1.2, -0.8, -0.2), (1.0, -1.2, -0.4)],
+        tail=([0.3, 0.1], [0.8, 0.3], [0.9, 0.9]), tail_r=(0.08, 0.2, 0.26), tail_tip=0.3,
+        tints=dict(TINTS, body=0xd8c7a8, pale=0xf5eee0, coat=0x4f7a5c),
+    ),
+}
+ONLY = os.environ.get("CAST_ONLY")
+if ONLY:
+    DESIGNS = {k: v for k, v in DESIGNS.items() if k in ONLY.split(",")}
+
+PAINT = {"body": "Body", "coat": "Coat", "cloth": "Cloth", "pale": "Pale", "ink": "Ink"}
+ROLE = {"body": "Body", "head": "Head", "tail": "Tail", "leg_n": "Leg(-1.)", "leg_p": "Leg(1.)",
+        "arm_n": "Arm(-1.)", "arm_p": "Arm(1.)"}
+
+
+def written(path):
+    """Mesh names and each primitive's material, as the file has them."""
+    with open(path, "rb") as f:
+        f.read(12)
+        size, _ = struct.unpack("<II", f.read(8))
+        doc = json.loads(f.read(size))
+    mats = [m["name"] for m in doc["materials"]]
+    return [(m["name"], [mats[p["material"]].split(".")[0] for p in m["primitives"]]) for m in doc["meshes"]]
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    report, x = {}, 0.0
+    for key, d in DESIGNS.items():
+        pieces, objects, facts = figure(key, d)
+        for ob in bpy.data.objects:
+            ob.select_set(ob in objects.values())
+        path = os.path.join(OUT, key + ".glb")
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
+                                  export_texcoords=False, export_animations=False)
+        meshes = written(path)
+        print(f"    Design {{\n        key: \"{key}\",\n        triangles: {sum(p.triangles for p in pieces.values())},")
+        print(f"        // back {facts['back']:.3f}")
+        print(f"        top: {facts['top']:.3f},\n        hand: [{facts['hand'][0]:.3f}, {facts['hand'][1]:.3f}, {facts['hand'][2]:.3f}],\n        parts: &[")
+        for part in ("body", "head", "tail", "leg_n", "leg_p", "arm_n", "arm_p"):
+            index = [m[0] for m in meshes].index(f"{key}-{part}")
+            paints = ", ".join(f"Slot(S::{PAINT[n[5:]]})" if n.startswith("slot:") else f"Hex(0x{n[4:]})"
+                               for n in meshes[index][1])
+            px, py, pz = pieces[part].pivot
+            print(f"            Piece {{ role: {ROLE[part]}, mesh: {index}, pivot: [{px:.3f}, {py:.3f}, {pz:.3f}], paint: &[{paints}] }},")
+        print("        ],\n    },")
+        report[key] = dict(facts, meshes=meshes)
+        # The sheet: front, three-quarter, side and back of each design.
+        x0 = x
+        for turn in (0.0, 0.7, 1.5708, 3.1416):
+            for ob in list(objects.values()):
+                twin = ob.copy()
+                bpy.context.scene.collection.objects.link(twin)
+                twin.matrix_world = Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(turn, 4, "Z") @ ob.matrix_world
+            x += 1.25
+        for ob in objects.values():
+            ob.hide_render = True
+        report[key]["frame"] = (x0, x, facts["top"])
+    with open(os.path.join(OUT, "cast.json"), "w") as f:
+        json.dump(report, f, indent=1)
+    sc = bpy.context.scene
+    cam = bpy.data.cameras.new("c")
+    co = bpy.data.objects.new("c", cam)
+    sc.collection.objects.link(co)
+    cam.type = "ORTHO"
+    cam.ortho_scale = x + 0.3
+    co.location = (x / 2 - 0.6, -12, 1.12)
+    co.rotation_euler = (math.pi / 2, 0, 0)
+    sc.camera = co
+    for rot, energy in (((0.9, 0, 0.6), 3.0), ((1.2, 0, -1.2), 1.0)):
+        sun = bpy.data.lights.new("s", "SUN")
+        sun.energy = energy
+        so = bpy.data.objects.new("s", sun)
+        so.rotation_euler = rot
+        sc.collection.objects.link(so)
+    world = bpy.data.worlds.new("w")
+    sc.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.6, 0.66, 1)
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 24
+    sc.render.resolution_x = 1900
+    sc.render.resolution_y = int(1900 * 2.5 / (x + 0.3))
+    sc.render.filepath = os.path.join(OUT, "cast-sheet.png")
+    bpy.ops.render.render(write_still=True)
+    # And each design's heads close up, where the faces are judged.
+    for key, r in report.items():
+        x0, x1, top = r["frame"]
+        cam.ortho_scale = 2.6
+        co.location = (x0 + 0.62, -12, top - 0.42)
+        sc.render.resolution_x, sc.render.resolution_y = 1300, 500
+        sc.render.filepath = os.path.join(OUT, f"cast-{key}.png")
+        bpy.ops.render.render(write_still=True)
+
+
+main()

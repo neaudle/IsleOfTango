@@ -252,7 +252,6 @@ pub fn update(
             Wolf => "wolf",
             Fox => "fox",
             Lynx => "lynx",
-            Bear => "bear",
             Otter => "otter",
             Seal => "seal",
             _ => continue,
