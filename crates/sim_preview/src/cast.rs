@@ -1,6 +1,8 @@
 //! The modelled resident set: one GLB per design under
 //! `assets/models/tango/cast/`. The humans, wolf, fox and lynx are built by
-//! `assets/blender-cast.py`, which also prints their `cast_data.rs` blocks. A design is a handful of rigid parts, each
+//! `assets/blender-cast.py`, which also prints their `cast_data.rs` blocks.
+//! Canines and cats have one seamless body skin (`skin::whole`); their arm
+//! and leg parts carry no mesh and only place the joints. Otherwise a design is a handful of rigid parts, each
 //! with its origin at its joint, so it hangs on the same entities the block
 //! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
 //! and tail. Flexible tails replace the corresponding rigid primitives and
@@ -87,15 +89,15 @@ impl Design {
             "human-b" => -0.112,
             "human-c" => -0.16,
             "human-d" => -0.131,
-            "wolf" => -0.116,
-            "fox" => -0.145,
-            "fox-c" => -0.173,
-            "lynx" => -0.161,
-            "wolf-b" => -0.153,
-            "lynx-c" => -0.176,
-            "wolf-c" => -0.134,
-            "fox-b" => -0.13,
-            "lynx-b" => -0.131,
+            "wolf" => -0.132,
+            "fox" => -0.159,
+            "fox-c" => -0.166,
+            "lynx" => -0.176,
+            "wolf-b" => -0.17,
+            "lynx-c" => -0.154,
+            "wolf-c" => -0.153,
+            "fox-b" => -0.127,
+            "lynx-b" => -0.147,
             "otter" => -0.133,
             "seal" => -0.182,
             _ => self.shoulder()[2] - 0.2,
@@ -380,7 +382,9 @@ pub(crate) fn spawn(
     let cap = watch_cap::fit(design.key, id)
         .filter(|_| on_disk(watch_cap::FILE))
         .map(|fit| (fit, mat(0xfff0cf)));
-    let deck = deck_fit(design.key, id).filter(|_| on_disk(DECK_FILE));
+    // A deck coat is a torso alone: a seamless body cannot wear one yet.
+    let deck = deck_fit(design.key, id)
+        .filter(|_| on_disk(DECK_FILE) && !skin::whole(design.key));
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
         Paint::Slot(Slot::Cloth) => dress.cloth.clone(),
@@ -444,6 +448,8 @@ pub(crate) fn spawn(
             let skinned = skin::applies(design.key);
             let spine = skinned.then(|| skin::spine::spawn(c, design));
             chest = spine.map_or(figure, |rig| rig.joints[1]);
+            let whole = skinned && skin::whole(design.key);
+            let mut limbs: Vec<(Role, skin::Rig)> = Vec::new();
             for (piece, source, index, prims) in &pieces {
                 let pivot = Vec3::from_array(piece.pivot);
                 let meshes =
@@ -489,6 +495,8 @@ pub(crate) fn spawn(
                         }
                     };
                 match piece.role {
+                    // A seamless body waits for the joints of its limbs.
+                    Role::Body if whole => {}
                     Role::Body => meshes(c, pivot, spine),
                     Role::Head if skinned => {
                         let mut rig = spine.unwrap();
@@ -549,6 +557,7 @@ pub(crate) fn spawn(
                                     let rig = skinned.then(|| skin::Rig::leg(
                                         limb, figure, design.key, pivot, skin::Knee(id, diagonal),
                                     ));
+                                    limbs.extend(rig.map(|rig| (piece.role, rig)));
                                     meshes(limb, Vec3::Y * LIMB_REACH, rig);
                                 });
                         });
@@ -592,6 +601,7 @@ pub(crate) fn spawn(
                                     paw: None,
                                 }
                             });
+                            limbs.extend(rig.map(|rig| (piece.role, rig)));
                             meshes(arm, Vec3::ZERO, rig);
                         });
                         if skinned {
@@ -602,6 +612,25 @@ pub(crate) fn spawn(
                         } else {
                             left_arm = Some(holds);
                         }
+                    }
+                }
+            }
+            let rig = |role| limbs.iter().find(|(r, _)| *r == role).map(|(_, rig)| rig);
+            if whole
+                && let (Some(spine), Some(left), Some(right), Some(arm_left), Some(arm_right)) =
+                    (spine, rig(Role::Leg(-1.)), rig(Role::Leg(1.)), rig(Role::Arm(-1.)), rig(Role::Arm(1.)))
+                && let Some(frame) = skin::Frame::new(&spine, [left, right], [arm_left, arm_right])
+                && let Some((_, source, index, prims)) = pieces.iter().find(|p| p.0.role == Role::Body)
+            {
+                for (primitive, (mesh, material)) in prims.iter().enumerate() {
+                    let mut entity = c.spawn((
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(material.clone()),
+                        Transform::IDENTITY,
+                        frame.pending(source, *index, primitive),
+                    ));
+                    if stitch {
+                        entity.insert(net_stitch::RigidMesh(id));
                     }
                 }
             }

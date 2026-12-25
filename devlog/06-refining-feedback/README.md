@@ -6,7 +6,7 @@
 
 I kept noticing that the AI built systems and proved that the systems existed, but did not actually do anything with those systems. It doesn't really matter if the AI builds what I asked for if it doesn't know why I wanted it.
 
-I wanted tourists to visit the island as a little event. The AI implemented tourism. One tourist technically arrived, but never actually appeared on the island.
+Back when Runner was running, I wanted tourists to visit the island as a little event. The AI implemented tourism. One tourist technically arrived, but never actually appeared on the island. I only noticed this later, when Guidelamp cleaned it up.
 
 We had tourism without the inconvenience of tourists.
 
@@ -28,7 +28,15 @@ We hadn't told it that its art direction process itself was kind of ass.
 
 *The same character assets rendered with matching camera settings, about three and a half hours apart. There were real changes to the models, but the underlying aesthetic was much the same.*
 
+<sub>[nudl]</sub>
+
+When I woke up this morning and looked at the images of all the species, I was genuinely confused about whether I was looking at the exact same images on the top and bottom until I looked very closely.
+
 ![The villagers as they actually appeared in the game](figures/villagers-in-game.png)
+
+<sub>[nudl]</sub>
+
+I find it very funny that it kind of just defaulted to using the default Ubuntu UI. I've yet to test this, so I have no idea whether it's good or not.
 
 <sub>[teko]</sub>
 
@@ -61,6 +69,12 @@ At least one later change finally addressed the shape of the wolf's eyes themsel
 ![Gray wolf eyes and head geometry, before and after](figures/wolf-eyes-before-after.jpg)
 
 *Actual model renders of turn 102 and a work-in-progress model from turn 113.*
+
+<sub>[nudl]</sub>
+
+I would just like to make very clear that I still think the wolf model looks like total utter ass, like it got dredged out of a sewer. And it's not just the wolf. Every single character model looks like utter **ass**.
+
+<sub>[teko]</sub>
 
 The North Star says where we're going. Feedback tells us what the trip feels like so far.
 
