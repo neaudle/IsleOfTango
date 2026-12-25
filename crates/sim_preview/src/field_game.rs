@@ -391,7 +391,7 @@ fn position(game: FieldGame, slot: usize, u: f32) -> (Vec3, bool) {
         2 => receiver(p),
         _ => at(6., 1.5),
     };
-    let finish = |goal| match role {
+    let finish = |goal: bool| match role {
         0 => at(3., -4.),
         1 if !goal => keeper_feet(p),
         1 => missed_save(p),
