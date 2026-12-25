@@ -40,6 +40,8 @@ pub struct Stories {
     /// Small scenes between two people, told from what was done and said:
     /// each one's events, oldest first, by the event that opened it.
     scenes: BTreeMap<u64, Vec<Event>>,
+    /// Kitchen mishaps awaiting a diner's verdict, by the event that started the batch.
+    pots: BTreeMap<u64, Event>,
     /// The scene still open between two people, by its kind.
     open: BTreeMap<(Scene, Id, Id), u64>,
 }
@@ -51,8 +53,6 @@ enum Scene {
     Waiting,
     /// One resident told another how they felt.
     Courting,
-    /// A pot that went wrong, and what a diner said to the cook.
-    Kitchen,
 }
 
 /// How long after it opened a scene can still gain an aftermath.
@@ -387,28 +387,34 @@ impl Stories {
 
     /// One event read for the small scenes it opens or carries on.
     fn scene_event(&mut self, e: &Event) {
-        // A catch is a scene whether or not anyone was there to see it.
-        if (e.system.as_str(), e.kind.as_str()) == ("fishing", "landed a big one") {
-            self.scenes.insert(e.id, vec![e.clone()]);
-            return;
-        }
-        let Some(peer) = e.peer else { return };
-        let pair = (e.actor.min(peer), e.actor.max(peer));
-        let key = |scene| (scene, pair.0, pair.1);
-        // Whether the event may open a scene, and whether it may join one.
-        let (at, opens, joins) = match (e.system.as_str(), e.kind.as_str()) {
-            ("meetup", "stood up") => (key(Scene::Waiting), true, true),
-            ("meetup", "said sorry" | "met") => (key(Scene::Waiting), false, true),
-            ("romance", "invited") => (key(Scene::Courting), true, false),
-            ("romance", "mutual interest" | "declined" | "first evening") => {
-                (key(Scene::Courting), false, true)
-            }
-            // The cook's pot: whoever tasted it, the scene is the cook's.
+        let (scene, opens, joins) = match (e.system.as_str(), e.kind.as_str()) {
+            // A cook can burn two dishes before either is served. The stove
+            // records the same "pot on" event on the mishap and the tasting,
+            // even if nobody was there to witness the mishap.
             ("kitchen", "pot caught" | "pot salty") => {
-                ((Scene::Kitchen, e.actor, e.actor), true, false)
+                self.pots.retain(|_, pot| e.time < pot.time + 1440);
+                if let Some(&batch) = e.parents.first() {
+                    self.pots.insert(batch, e.clone());
+                }
+                return;
             }
-            ("kitchen", "remarked on the pot") => ((Scene::Kitchen, peer, peer), true, true),
-            ("kitchen", "praised the pot" | "gave up a bowl" | "offered a bowl")
+            ("kitchen", "remarked on the pot") => {
+                // The first parent is the meal, the second is its batch.
+                let mishap = e.parents.get(1).and_then(|batch| self.pots.remove(batch))
+                    .filter(|pot| e.time < pot.time + 1440);
+                let mut chain: Vec<_> = mishap.into_iter().collect();
+                chain.push(e.clone());
+                self.scenes.insert(chain[0].id, chain);
+                return;
+            }
+            ("meetup", "stood up") => (Scene::Waiting, true, true),
+            ("meetup", "said sorry" | "met") => (Scene::Waiting, false, true),
+            ("romance", "invited") => (Scene::Courting, true, false),
+            ("romance", "mutual interest" | "declined" | "first evening") => {
+                (Scene::Courting, false, true)
+            }
+            ("fishing", "landed a big one")
+            | ("kitchen", "praised the pot" | "gave up a bowl" | "offered a bowl")
             | ("dice cups", "caught bluffing")
             | ("welcome", "supper") => {
                 self.scenes.insert(e.id, vec![e.clone()]);
@@ -416,23 +422,18 @@ impl Stories {
             }
             _ => return,
         };
+        let Some(peer) = e.peer else { return };
+        let at = (scene, e.actor.min(peer), e.actor.max(peer));
         let live = self.open.get(&at).copied().filter(|root| {
             let first = &self.scenes[root][0];
-            let fresh = if at.0 == Scene::Kitchen {
-                first.time / 1440 == e.time / 1440
-            } else {
-                e.time < first.time + SCENE_OPEN
-            };
-            joins && fresh
+            joins && e.time < first.time + SCENE_OPEN
         });
         match live {
             Some(root) => {
                 self.scenes.get_mut(&root).unwrap().push(e.clone());
-                // A meeting kept, an answer given, a remark made: nothing more follows.
                 let closes = match (at.0, e.kind.as_str()) {
                     (Scene::Waiting, kind) => kind == "met",
                     (Scene::Courting, kind) => kind != "mutual interest",
-                    (Scene::Kitchen, _) => true,
                 };
                 if closes {
                     self.open.remove(&at);
@@ -440,9 +441,7 @@ impl Stories {
             }
             None if opens => {
                 self.scenes.insert(e.id, vec![e.clone()]);
-                if e.kind != "remarked on the pot" {
-                    self.open.insert(at, e.id);
-                }
+                self.open.insert(at, e.id);
             }
             None => {}
         }
@@ -458,7 +457,7 @@ impl Stories {
         let name = |i: Id| d.people[i].name.as_str();
         let first = &chain[0];
         let (a, b) = (name(first.actor), first.peer.map_or("", name));
-        if b.is_empty() && first.system != "fishing" {
+        if b.is_empty() && !matches!(first.kind.as_str(), "landed a big one" | "pot caught" | "pot salty") {
             return None;
         }
         let room = &d.rooms[first.room].name;
@@ -566,8 +565,7 @@ impl Stories {
                 tell(3),
             ),
             ("kitchen", _) => {
-                // A pot that caught with nobody saying a word is only a mishap.
-                let remark = chain.iter().find(|e| e.kind == "remarked on the pot")?;
+                let remark = chain.last()?;
                 let (critic, cook) = (name(remark.actor), name(remark.peer?));
                 let headline = if remark.detail.contains("salty") {
                     format!("{critic} found {cook}'s cooking too salty, and said so")
@@ -1504,16 +1502,36 @@ mod tests {
         assert_eq!(rows[0].cited, [2, 3, 5]);
         assert!(rows[0].headline.contains("made it up"), "{}", rows[0].headline);
         assert!(rows[0].story.contains("The next day, said sorry #3."), "{}", rows[0].story);
-        // A pot that caught is told only once someone says so to the cook.
-        stories.observe(&scene(6, "kitchen", "pot caught", 2, 3));
-        assert_eq!(told(&stories).len(), 1);
-        let mut remark = scene(6, "kitchen", "remarked on the pot", 4, 2);
-        remark.id = 7;
+    }
+
+    #[test]
+    fn a_remark_follows_the_batch_even_when_the_cook_burns_another_dish() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let item = Payload::Item { item: 0, container: None, quantity: 1, used: false };
+        let mut burn = event(6, "pot caught", item.clone());
+        burn.system = "kitchen".into();
+        burn.actor = 2;
+        burn.peer = None;
+        burn.parents = vec![1];
+        stories.observe(&burn);
+        burn.id = 7;
+        burn.peer = Some(3);
+        burn.parents = vec![5];
+        stories.observe(&burn);
+        assert!(stories.told(&sim, None, 10).is_empty());
+
+        let mut remark = event(9, "remarked on the pot", item);
+        remark.system = "kitchen".into();
+        remark.time = burn.time + 90;
+        remark.actor = 4;
+        remark.peer = Some(2);
+        remark.parents = vec![8, 1];
         stories.observe(&remark);
-        let rows = told(&stories);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[1].cited, [6, 7]);
-        assert_eq!(rows[1].category, "From the kitchen");
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cited, [6, 9]);
+        assert_eq!(rows[0].category, "From the kitchen");
     }
 
     #[test]

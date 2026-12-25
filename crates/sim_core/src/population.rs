@@ -35,7 +35,7 @@ impl Content {
             !hobbies.is_empty(),
             "civilian households need authored hobbies"
         );
-        let mut family = 0;
+        let mut house = 0;
         for town in 0..self.settlements.len() {
             let center = self.center(town);
             let templates: Vec<_> = self.people[..VILLAGE]
@@ -51,11 +51,9 @@ impl Content {
             let mut recruits = 0;
             for remaining in (0..count).step_by(PER_HOME) {
                 let occupancy = (count - remaining).min(PER_HOME);
-                let surname = FAMILY_NAMES[family];
-                family += 1;
                 let room_id = self.rooms.len();
                 self.rooms
-                    .push(self.civilian_home(town, center, surname, ground));
+                    .push(self.civilian_home(town, center, FAMILY_NAMES[house], ground));
 
                 let first = self.people.len();
                 for member in 0..occupancy {
@@ -65,10 +63,13 @@ impl Content {
                     recruits += 1;
                     p.id = first + member;
                     p.family = Family::default();
-                    p.name = format!(
-                        "{} {surname}",
-                        GIVEN_NAMES[(first + member) % GIVEN_NAMES.len()]
-                    );
+                    // These are friends sharing a house. Only its first tenant
+                    // gives the house a name. Stagger the other three across
+                    // the list so adjacent houses don't repeat the same cast.
+                    let stride = FAMILY_NAMES.len() / PER_HOME;
+                    let surname = FAMILY_NAMES[(house + member * stride) % FAMILY_NAMES.len()];
+                    let given = GIVEN_NAMES[p.id % GIVEN_NAMES.len()];
+                    p.name = format!("{given} {surname}");
                     p.age = 20 + (draw(seed, p.id, 37) % 58) as u32;
                     p.home = room_id;
                     p.likes = hobbies[draw(seed, p.id, 38) as usize % hobbies.len()].clone();
@@ -102,6 +103,7 @@ impl Content {
                     });
                     self.people.push(p);
                 }
+                house += 1;
             }
         }
         assert_eq!(self.people.len(), ISLAND);
@@ -174,6 +176,26 @@ impl Content {
             street: vec![],
             street_road: false,
             trail: vec![],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn housemates_have_distinct_names() {
+        let sim = Sim::new(4, ISLAND);
+        let mut names = BTreeSet::new();
+        let mut households = BTreeSet::new();
+        for p in &sim.s.data.people {
+            assert!(names.insert(&p.name), "duplicate resident {}", p.name);
+            if p.id >= VILLAGE {
+                let (_, surname) = p.name.split_once(' ').unwrap();
+                assert!(households.insert((p.home, surname)), "duplicate {surname} at home");
+            }
         }
     }
 }
