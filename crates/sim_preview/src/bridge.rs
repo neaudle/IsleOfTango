@@ -363,7 +363,6 @@ impl ChiselLesson {
 pub struct BayCargo {
     pub serial: u32,
     pub place: sim_core::Place,
-    pub wet: bool,
     pub spare: bool,
     /// A visual variant only when this is still the exact authored placed
     /// object at the serial bootstrap assigned it. Replenished cargo that
@@ -636,18 +635,6 @@ pub struct Frame {
     /// Current whereabouts of portable objects and other objects with histories.
     pub(crate) storied_objects: Vec<sim_core::ThingRecord>,
     pub(crate) reserved_objects: BTreeSet<u32>,
-    pub bay_apron: sim_core::ApronStatus,
-    pub bay_gangway_sound: Option<bool>,
-    pub bay_gangway_worker: Option<Id>,
-    pub bay_gangway_measuring: Option<Id>,
-    pub bay_gangway_survey: Option<(Id, Id)>,
-    pub bay_gangway_lift: Option<(Id, Id)>,
-    pub bay_gangway_on_blocks: bool,
-    pub bay_gangway_jacking: Option<(Id, u64)>,
-    /// Lantern Bay's repair meeting, while the gangway it was about is down.
-    pub bay_repair_meeting: Option<sim_core::RepairMeetingView>,
-    /// The people called who are standing in it while it is still talking.
-    pub bay_repair_meeting_present: Vec<Id>,
     pub bay_cargo: Vec<BayCargo>,
     /// Groceries, household supplies and equipment on hand in each
     /// container: (container, item, count), only the stacks that are not
@@ -702,40 +689,6 @@ impl Pose {
 }
 
 impl Frame {
-    pub(crate) fn gangway_activity(&self, who: Id) -> Option<&'static str> {
-        if self
-            .bay_gangway_survey
-            .is_some_and(|(pilot, _)| pilot == who)
-        {
-            Some("flying a hinge survey over Lantern Bay’s gangway")
-        } else if self
-            .bay_gangway_lift
-            .is_some_and(|(worker, _)| worker == who)
-        {
-            Some("recovering Lantern Bay’s fallen ramp from the water with both salvage arms")
-        } else if self
-            .bay_gangway_jacking
-            .is_some_and(|(worker, _)| worker == who)
-        {
-            Some("raising the ramp with the shore jack before fitting the pin")
-        } else if self.bay_gangway_measuring == Some(who) {
-            Some("measuring the broken hinge from shore before fitting the pin")
-        } else if self.bay_repair_meeting_present.contains(&who) {
-            let m = self.bay_repair_meeting.as_ref()?;
-            Some(if who == m.ferry_voice {
-                "arguing at the Pier walk meeting for the ferry gangway to be fixed first"
-            } else if who == m.line_voice {
-                "arguing at the Pier walk meeting for the ridge line to be fixed first"
-            } else if who == m.chair {
-                "chairing the Pier walk meeting on which repair the toolbox goes to first"
-            } else {
-                "at the Pier walk meeting, waiting to hear which repair the crew does first"
-            })
-        } else {
-            None
-        }
-    }
-
     pub(crate) fn salt_server(&self, data: &Content, counter: sim_core::SaltCounter) -> Option<Id> {
         if counter.bags == 0 {
             return None;
@@ -1695,11 +1648,6 @@ impl Frame {
                 .filter_map(|room| s.shop_worker(room).map(|worker| (room, worker)))
                 .collect(),
             resources: s.state().resources.clone(),
-            bay_apron: s.bay_apron_status(),
-            bay_gangway_sound: s.bay_gangway_condition(),
-            bay_gangway_worker: s.bay_gangway_worker(),
-            bay_gangway_measuring: s.bay_gangway_measuring(),
-            bay_gangway_survey: s.bay_gangway_survey(),
             kitchen: KitchenView {
                 tables: tables(s),
                 mine: s.food_lines(selected),
@@ -1811,11 +1759,6 @@ impl Frame {
                 told: s.whispers().iter().cloned().collect(),
                 note: None,
             },
-            bay_gangway_lift: s.bay_gangway_lift(),
-            bay_gangway_on_blocks: s.bay_gangway_on_blocks(),
-            bay_gangway_jacking: s.bay_gangway_jacking(),
-            bay_repair_meeting: s.bay_repair_meeting(),
-            bay_repair_meeting_present: s.bay_repair_meeting_present(),
             bay_cargo: s
                 .things()
                 .iter()
@@ -1828,7 +1771,6 @@ impl Frame {
                     Some(BayCargo {
                         serial: r.serial,
                         place: r.place,
-                        wet: s.cargo_is_wet(r.serial),
                         spare,
                         model: bay_crate_model(&s.state().data, r.serial, r.kind, &r.name),
                     })

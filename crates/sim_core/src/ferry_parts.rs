@@ -144,7 +144,7 @@ impl Sim {
     }
 
     pub(super) fn ferry_blocks_route(&self, here: Id, path: &[Id]) -> bool {
-        self.gangway_blocks_route(here, path) || self.launch_blocks_route(here, path)
+        self.launch_blocks_route(here, path)
     }
 
     pub(super) fn route_during_ferry_outage(
@@ -399,11 +399,7 @@ impl Sim {
 
     pub(super) fn note_ferry_bypass(&mut self, i: Id, to: Id, minutes: Minute) {
         let d = &self.s.data;
-        let reason = if self.s.ferry_launch.stopped() {
-            "the launch is tied up for repair"
-        } else {
-            "the gangway is broken"
-        };
+        let reason = "the launch is tied up for repair";
         self.ferry_news(
             i,
             "went around",

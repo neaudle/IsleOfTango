@@ -1398,15 +1398,10 @@ pub struct State {
     /// kept past the rolling event log so the story can still be told.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visit_pins: BTreeMap<u64, Event>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) surge: Option<surge::Surge>,
     /// The peak minute of the last storm remnant that has struck the houses,
     /// so a reload or a minute-by-minute run strikes each storm once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) storm_struck: Option<Minute>,
-    /// Each Lantern Bay surge told whole, kept after its events leave the log.
-    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
-    pub(super) surge_incidents: VecDeque<surge::SurgeIncident>,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.

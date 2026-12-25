@@ -163,14 +163,7 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             return format!("{activity} at {}", d.rooms[pose.room].name);
         }
     }
-    if let Some(activity) = frame
-        .reach_power
-        .repair_activity(who)
-        .or_else(|| frame.reach_power.kitchen_activity(who))
-    {
-        return format!("is {activity}");
-    }
-    if let Some(activity) = frame.gangway_activity(who) {
+    if let Some(activity) = frame.reach_power.repair_activity(who) {
         return format!("is {activity}");
     }
     if let Some((task, _)) =
@@ -517,7 +510,6 @@ fn stories_for(
             | (sim_core::table_game::OFFER, "won" | "unfinished") => {
                 Highlights
             }
-            ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("weather", "forecast" | "damage" | "aftermath") => {
                 let Payload::Weather { starts, ends, .. } = e.payload else {
                     continue;
@@ -1128,9 +1120,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
                     d.settlements[d.district(to)].name
                 )
             }
-            Payload::Surge { .. } | Payload::LostFound { .. } => {
-                e.detail.clone()
-            }
+            Payload::LostFound { .. } => e.detail.clone(),
             Payload::Duty { .. } => format!("{}.", e.detail),
             Payload::BenchLesson { .. } | Payload::Learned { .. } => e.detail.clone(),
             Payload::Craft { item, .. } => format!("{a} made {}.", d.items[item].name),

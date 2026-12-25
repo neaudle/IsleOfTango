@@ -224,20 +224,6 @@ pub(super) fn window(
                 boat = Some(sailing);
             }
         }
-        if let Some((pilot, ferry)) = feed.view.bay_gangway_survey
-            && let Some(c) = project(location(feed, pilot))
-            && let Some(a) = project(center(&d.rooms[feed.view.poses[pilot].room]))
-            && let Some(b) = project(center(&d.rooms[ferry]))
-        {
-            for dash in 0..24 {
-                let t = dash as f32 / 24.;
-                p.line_segment([a.lerp(b, t), a.lerp(b, t + 0.025)], (1.5, AIR));
-            }
-            p.circle_filled(c, 5., AIR);
-            if clicked.is_some_and(|pt| pt.distance(c) <= 7. || near_line(&[a, b], pt) <= 5.) {
-                follow_resident = Some(pilot);
-            }
-        }
     }
     {
         for (mark, site) in d.landmarks.iter().zip(d.landmark_sites()) {
@@ -336,16 +322,12 @@ const TRAIL: C = C::from_rgb(245, 221, 160);
 const UNWORN: C = C::from_rgb(170, 190, 160);
 const FAINT: C = C::from_rgb(214, 178, 112);
 const DESIRE: C = C::from_rgb(196, 120, 60);
-const AIR: C = C::from_rgb(218, 184, 255);
 const CLOSED: C = C::from_rgb(255, 151, 129);
 
 fn departure_status(d: &sim_core::Content, f: &bridge::Frame, id: usize) -> (C, String) {
     let room = &d.rooms[id];
     if f.ferry_launch.stopped() && id == f.ferry_launch.berth {
         return (CLOSED, "departures suspended · launch repair".into());
-    }
-    if room.key == "bay-ferry" && f.bay_gangway_sound == Some(false) {
-        return (CLOSED, "departures suspended · broken gangway".into());
     }
     let limit = room
         .ferry
