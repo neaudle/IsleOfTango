@@ -1275,7 +1275,7 @@ pub(crate) fn calendar(minute: u64) -> String {
 }
 /// Every keyboard and mouse control, as (key, meaning) pairs: View > Controls
 /// shows them and the README lists the same rows. Keys are read in `control`,
-/// `capture` (main.rs) and `cc0::apply`.
+/// `capture` (main.rs).
 pub const SHORTCUTS: &[(&str, &str)] = &[
     ("T", "Pause or resume the island"),
     (
@@ -1302,7 +1302,6 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Right click", "Choose between overlapping people and places outside flight"),
     ("R", "Reset the camera"),
     ("F12", "Save a screenshot to target/"),
-    ("F9", "Switch the ground to the photo texture and back"),
     (
         "C",
         "Free camera: fly the view yourself; C returns to the overhead map",
