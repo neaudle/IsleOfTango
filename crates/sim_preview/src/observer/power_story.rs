@@ -11,8 +11,8 @@ use crate::{
 use bevy_egui::egui;
 use preview_story::incidents::{PowerStory, Status, power_story};
 
-const GOLD: egui::Color32 = egui::Color32::from_rgb(255, 208, 114);
-const MINT: egui::Color32 = egui::Color32::from_rgb(150, 226, 180);
+const GOLD: egui::Color32 = crate::theme::LAMP;
+const MINT: egui::Color32 = crate::theme::GLASS;
 
 /// The story as the frame has it: the record, the grid's present answer and
 /// whoever is doing repair work right now.

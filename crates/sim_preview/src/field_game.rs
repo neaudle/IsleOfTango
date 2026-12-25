@@ -58,6 +58,23 @@ fn practice_point(slot: usize, u: f32) -> Vec3 {
     Vec3::new(-6. + 12. * u, 0., 2. + weave + slot as f32 * 3.)
 }
 
+/// A real ball is 0.11 m; this one is a little generous so it reads from the touchline.
+const BALL: f32 = 0.22;
+
+/// A struck ball leaves the foot fast and slows as it goes.
+fn struck(t: f32) -> f32 {
+    1. - (1. - t) * (1. - t)
+}
+
+/// Height of a lofted ball that comes down, bounces twice and rolls the rest.
+fn hop(t: f32, height: f32) -> f32 {
+    let arc = |from: f32, to: f32, h: f32| {
+        let s = (t - from) / (to - from);
+        if (0. ..1.).contains(&s) { 4. * h * s * (1. - s) } else { 0. }
+    };
+    arc(0., 0.62, height) + arc(0.62, 0.85, height * 0.28) + arc(0.85, 0.96, height * 0.08)
+}
+
 fn ball(game: FieldGame, u: f32) -> Vec3 {
     let p = game.possession;
     let receive = on_pitch(p, 7.5, 3.6);
@@ -65,7 +82,8 @@ fn ball(game: FieldGame, u: f32) -> Vec3 {
         if goal {
             on_pitch(p, HALF_LENGTH + 0.8, -2.)
         } else {
-            on_pitch(p, 11.8, -1.2)
+            // A save ends in the keeper's hands.
+            on_pitch(p, 12.2, -1.2) + Vec3::Y * 0.9
         }
     };
     match game.phase {
@@ -73,16 +91,25 @@ fn ball(game: FieldGame, u: f32) -> Vec3 {
         FieldPhase::Practice => practice_point(0, u) + Vec3::X * 1.25,
         FieldPhase::Pass => {
             let t = interval(u, PASS, 1.);
-            let loft = if p < 2 { 0.3 } else { 2.4 };
-            kickoff(p).lerp(receive, t) + Vec3::Y * (4. * loft * t * (1. - t))
+            // First attacks go along the ground; the switch of wings is chipped.
+            let loft = if p < 2 { 0. } else { 2.2 };
+            kickoff(p).lerp(receive, struck(t)) + Vec3::Y * hop(t, loft)
         }
         FieldPhase::Shot { goal } => {
             let touch = receive.lerp(on_pitch(p, 9.65, 2.25), interval(u, 0., 0.4));
             let t = interval(u, STRIKE, 1.);
             let bend = if goal { on_pitch(p, 0., -4.) } else { Vec3::ZERO };
-            touch.lerp(target(goal), t) + (bend + Vec3::Y * 3.2) * (t * (1. - t))
+            let s = struck(t);
+            // A saved shot is driven low; a goal curls in under the bar.
+            let rise = if goal { 4.4 } else { 1.6 };
+            touch.lerp(target(goal), s) + bend * (s * (1. - s)) + Vec3::Y * (rise * t * (1. - t))
         }
-        FieldPhase::Restart { goal } => target(goal).lerp(kickoff(p + 1), interval(u, RESTART, 0.84)),
+        FieldPhase::Restart { goal } => {
+            // Thrown or booted back upfield to the centre, where it bounces and settles.
+            let t = interval(u, RESTART, 0.84);
+            let from = target(goal);
+            from.lerp(kickoff(p + 1), struck(t)).with_y(from.y * (1. - t).powi(3)) + Vec3::Y * hop(t, 2.8)
+        }
         FieldPhase::Finished { goal } => target(goal),
         _ => Vec3::ZERO,
     }
@@ -203,6 +230,7 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     feed: Res<Feed>,
 ) {
     let Some(room) = feed.data.rooms.iter().position(|r| r.key == VENUE) else {
@@ -269,13 +297,14 @@ pub fn build(
         Visibility::Hidden,
     ));
     let ball = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.93, 0.74),
-        emissive: LinearRgba::rgb(0.22, 0.17, 0.08),
+        base_color_texture: Some(images.add(patches())),
+        emissive: LinearRgba::rgb(0.1, 0.09, 0.07),
+        perceptual_roughness: 0.7,
         ..default()
     });
     commands.spawn((
         FieldProp::Ball,
-        Mesh3d(meshes.add(Sphere::new(0.55))),
+        Mesh3d(meshes.add(Sphere::new(BALL).mesh().uv(24, 12))),
         MeshMaterial3d(ball),
         Transform::default(),
         Visibility::Hidden,
@@ -292,7 +321,46 @@ pub fn build(
     }
 }
 
-pub fn show(feed: Res<Feed>, mut props: Query<(&FieldProp, &mut Transform, &mut Visibility)>) {
+/// Pale leather with twelve dark patches, so a rolling ball visibly turns.
+fn patches() -> Image {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    const W: u32 = 96;
+    const H: u32 = 48;
+    let phi = (1. + 5f32.sqrt()) / 2.;
+    let mut spots = Vec::new();
+    for a in [-1., 1.] {
+        for b in [-phi, phi] {
+            spots.extend(
+                [Vec3::new(0., a, b), Vec3::new(a, b, 0.), Vec3::new(b, 0., a)].map(Vec3::normalize),
+            );
+        }
+    }
+    let mut data = Vec::with_capacity((W * H * 4) as usize);
+    for y in 0..H {
+        let lat = (y as f32 + 0.5) / H as f32 * std::f32::consts::PI;
+        for x in 0..W {
+            let lon = (x as f32 + 0.5) / W as f32 * std::f32::consts::TAU;
+            let dir = Vec3::new(lat.sin() * lon.cos(), lat.cos(), lat.sin() * lon.sin());
+            let dark = spots.iter().any(|s| s.dot(dir) > 0.93);
+            data.extend(if dark { [52, 44, 40, 255] } else { [244, 234, 208, 255] });
+        }
+    }
+    Image::new(
+        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        default(),
+    )
+}
+
+pub fn show(
+    feed: Res<Feed>,
+    v: Res<crate::View>,
+    mut props: Query<(&FieldProp, &mut Transform, &mut Visibility)>,
+) {
+    // Seen from far off the residents are drawn larger; the ball keeps pace with them.
+    let size = crate::cast::ground_scale(1., v.span, false, v.follow);
     for (prop, mut tr, mut visibility) in &mut props {
         let point = feed.view.field_game.and_then(|game| {
             if matches!(game.phase, FieldPhase::RainedOff | FieldPhase::Interrupted) {
@@ -305,11 +373,22 @@ pub fn show(feed: Res<Feed>, mut props: Query<(&FieldProp, &mut Transform, &mut 
                     player(&feed.view, game.players[slot]?)?;
                     position(game, slot, u).0 + Vec3::Y * 0.11
                 }
-                FieldProp::Ball => ball(game, u) + Vec3::Y * 0.57,
+                FieldProp::Ball => ball(game, u) + Vec3::Y * (BALL * size + 0.03),
                 FieldProp::Light => Vec3::Y * 12.,
             })
         });
         if let Some(point) = point {
+            if matches!(prop, FieldProp::Ball) {
+                // Roll: turn about the axis across the direction of travel.
+                let moved = (point - tr.translation).with_y(0.);
+                let far = moved.length();
+                if far > 1e-4 && far < 6. {
+                    let turn =
+                        Quat::from_axis_angle(Vec3::Y.cross(moved / far), far / (BALL * size));
+                    tr.rotation = (turn * tr.rotation).normalize();
+                }
+                tr.scale = Vec3::splat(size);
+            }
             tr.translation = point;
         }
         visibility.set_if_neq(if point.is_some() {

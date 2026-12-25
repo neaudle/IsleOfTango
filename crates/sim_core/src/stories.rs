@@ -533,7 +533,24 @@ impl Stories {
                 } else {
                     (1, format!("{a} waited at {room} for {b}, who never came"))
                 };
-                ("Kept waiting", ending, ending, headline, tell(2))
+                // The apology was logged on its own day ("this afternoon",
+                // "tomorrow evening"); told afterwards, the day is a past one.
+                let mut story = String::new();
+                for (k, e) in chain.iter().enumerate() {
+                    if k > 0 {
+                        story.push(' ');
+                        story.push_str(after(&chain[k - 1], e));
+                    }
+                    let mut detail = e.detail.clone();
+                    for part in ["morning", "afternoon", "evening"] {
+                        detail = detail
+                            .replace(&format!(" this {part}"), &format!(" that {part}"))
+                            .replace(&format!(" tomorrow {part}"), &format!(" the next {part}"));
+                    }
+                    story.push_str(&detail);
+                    story.push_str(&quote(e, 2));
+                }
+                ("Kept waiting", ending, ending, headline, story)
             }
             ("romance", _) => {
                 // Housemates who share a family name read as kin.
@@ -1166,7 +1183,7 @@ impl Stories {
                     };
                     let (rank, verdict) = if kept && !on_its_own {
                         (4, format!(
-                            "{who} gave it three goes and never quite took to it. But {who} trusts {source}, and that tipped the balance: {} is put away, and it is {new} now.", old.name
+                            "{who} gave it three goes and, left alone with it, would have gone back to {old}. But the idea was {source}'s, and {who} trusts {source}: that tipped the balance. It is {new} now.", old = old.name
                         ))
                     } else if !kept && on_its_own {
                         (5, format!(
@@ -1234,10 +1251,15 @@ impl Stories {
                     }
                     let asked = matches!(&first.payload, Payload::Exchange { intent, .. }
                         if intent == "request help");
+                    // The row and the favor are told as one turn of events:
+                    // the help came in spite of what had been said.
                     if argument.is_some() {
-                        story.push_str("Later, ");
-                    }
-                    if asked {
+                        if asked {
+                            write!(story, "For all that, when {giver} next needed a hand it was {taker} they asked, and {taker} came.").unwrap();
+                        } else {
+                            write!(story, "For all that, {taker} was the one who stepped in, unasked, when {giver} next needed a hand.").unwrap();
+                        }
+                    } else if asked {
                         write!(story, "{giver} asked for help and {taker} pitched in.").unwrap();
                     } else {
                         write!(story, "{taker} volunteered to help {giver}.").unwrap();
@@ -1274,6 +1296,8 @@ impl Stories {
                         story.push_str(" Whatever was said before, the two are easier with each other now.");
                     } else if trust_delta.iter().all(|&v| v < 0) {
                         story.push_str(" It did not help: the two like each other less than before.");
+                    } else if argument.is_some() {
+                        story.push_str(" They are square on favors now, if not yet on the row.");
                     }
                     let headline = if argument.is_none() {
                         format!("{giver} and {taker} settled up with mixed feelings")
@@ -1410,7 +1434,8 @@ impl Stories {
                                 },
                             )
                         }
-                        (_, None) if returned => {
+                        // A welcome returned is told for what was said over it.
+                        (_, None) if returned && !first.said.is_empty() => {
                             outcome = 7;
                             (3, format!("{host} returned {guest}'s welcome across the water"))
                         }

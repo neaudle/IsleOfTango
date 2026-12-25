@@ -16,8 +16,8 @@ use sim_core::narrative::{Beat, hm};
 use sim_core::stories::Told;
 use sim_core::{Content, Id};
 
-const GOLD: Color32 = Color32::from_rgb(255, 208, 114);
-const TROUBLE: Color32 = Color32::from_rgb(232, 150, 132);
+const GOLD: Color32 = crate::theme::LAMP;
+const TROUBLE: Color32 = crate::theme::TROUBLE;
 
 impl Pages for Page {
     fn home() -> Self {
@@ -743,7 +743,7 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     ui.label(RichText::new(&h.text).size(16.).color(match kept {
         Some(m) if m.good() => GOLD,
         Some(_) => TROUBLE,
-        None => Color32::WHITE,
+        None => crate::theme::PARCHMENT,
     }));
     if let Some(spoken) = feed.view.events.iter().find(|row| row.id == id) {
         super::news::show_words(ui, d, &spoken.said);
@@ -786,7 +786,7 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
 }
 
 fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
-    if ui.link(RichText::new(&t.headline).color(GOLD).strong())
+    if ui.link(crate::theme::headline(&t.headline))
         .on_hover_text("Open the story and its recorded events").clicked()
     {
         *go = Some(Go::Page(Page::Story { category: t.category, opening: t.opening }));
@@ -800,7 +800,7 @@ fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
 /// places and recorded events it stands on.
 fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, go: &mut Option<Go>) {
     let d = &feed.data;
-    ui.label(RichText::new(&t.headline).color(GOLD).strong());
+    ui.label(crate::theme::headline(&t.headline));
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
     ui.label(&t.story);
     for &who in &t.people {
@@ -894,7 +894,7 @@ fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut 
         let text = RichText::new(b.title()).color(if b.troubled() {
             TROUBLE
         } else {
-            Color32::WHITE
+            crate::theme::PARCHMENT
         });
         match b.event {
             Some(id) => {
@@ -936,7 +936,7 @@ fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut 
             ui.label(
                 RichText::new(&b.why)
                     .italics()
-                    .color(Color32::LIGHT_GRAY),
+                    .color(crate::theme::FADED),
             );
         }
         if let Some(walk) = b.walk() {
@@ -947,7 +947,7 @@ fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut 
                 let text = RichText::new(n.line()).color(if n.bad {
                     TROUBLE
                 } else {
-                    Color32::LIGHT_GRAY
+                    crate::theme::FADED
                 });
                 if ui
                     .link(text)
@@ -1036,7 +1036,7 @@ fn life(
         ui.weak("That day is not among the days kept; showing the latest.");
     }
     if let Some(note) = t.coverage(shown.index) {
-        ui.label(RichText::new(note).italics().color(Color32::LIGHT_GRAY));
+        ui.label(RichText::new(note).italics().color(crate::theme::FADED));
     }
     if let Some(hours) = shown.hours() {
         ui.label(hours);

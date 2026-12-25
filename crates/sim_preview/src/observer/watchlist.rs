@@ -415,7 +415,7 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
         ui.horizontal_wrapped(|ui| {
             let dot = if r.fresh { "●" } else { "○" };
             let colour = if r.fresh {
-                egui::Color32::from_rgb(255, 208, 114)
+                crate::theme::LAMP
             } else {
                 ui.visuals().weak_text_color()
             };
@@ -435,7 +435,7 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
         ui.horizontal_wrapped(|ui| {
             let mut change = egui::RichText::new(&r.change).size(12.);
             if r.fresh {
-                change = change.color(egui::Color32::from_rgb(255, 208, 114));
+                change = change.color(crate::theme::LAMP);
             } else {
                 change = change.weak();
             }
