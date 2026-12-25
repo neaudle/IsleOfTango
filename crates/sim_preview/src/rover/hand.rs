@@ -1,0 +1,595 @@
+//! The arm, worked directly. The claw goes where the pointer is, as far out
+//! as the arm is run (R out, F in); the left button shuts the jaws and the
+//! right one opens them. Whatever the jaws shut on is held: the cargo, which
+//! then swings, falls and lands where it is let go, or the ground itself,
+//! which the arm can haul the chassis towards. Stock only changes when a
+//! bag leaves its pad or comes to rest on one.
+use super::gestures::Sign;
+use super::*;
+
+pub(super) const SHOULDER: Vec3 = Vec3::new(0., 0.64, -0.34);
+const REST: Vec3 = Vec3::new(0., 0.98, -0.72);
+/// How near the jaws must be to what they shut on.
+pub(super) const GRAB: f32 = 0.42;
+const SHORT: f32 = 0.35;
+/// The arm cannot haul the chassis onto its own claw.
+const TOE: f32 = 0.75;
+/// A bag that comes to rest this near the middle of a shop's pad is delivered.
+pub(super) const PAD: f32 = 0.9;
+/// A plate let go this near someone is theirs to take.
+pub(super) const HANDS: f32 = 1.1;
+/// The cargo hangs this far under the wrist.
+const HANG: f32 = 0.17;
+
+/// What the player's hand on the mouse did since the last frame.
+#[derive(Default)]
+pub(super) struct Pointer {
+    pub ray: Option<Ray3d>,
+    pub close: bool,
+    pub open: bool,
+    pub look: bool,
+    pub delta: Vec2,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Hold {
+    Cargo,
+    Ground(Vec3),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Source {
+    Pad,
+    Tray,
+    Ground,
+}
+
+pub(super) struct Hand {
+    /// How far the arm is run out from the shoulder.
+    pub ext: f32,
+    /// Where the claw is asked to be and where it is, in the body's frame.
+    aim: Vec3,
+    tip: Vec3,
+    vel: Vec3,
+    /// The claw in the world last frame, and how fast it is travelling.
+    last: Option<Vec3>,
+    swing: Vec3,
+    pub shut: bool,
+    pub hold: Option<Hold>,
+    /// Cargo in the air: where and how fast.
+    pub fall: Option<(Vec3, Vec3)>,
+    /// Cargo put where it was wanted, until the island has counted it.
+    pub sent: Option<(Vec3, f32)>,
+    /// Cargo taken off a pad, until the island has counted it.
+    wait: f32,
+    strokes: super::gestures::Strokes,
+    pub note: Option<(&'static str, f32)>,
+}
+
+impl Default for Hand {
+    fn default() -> Self {
+        Self {
+            ext: 1.3,
+            aim: REST,
+            tip: REST,
+            vel: Vec3::ZERO,
+            last: None,
+            swing: Vec3::ZERO,
+            shut: false,
+            hold: None,
+            fall: None,
+            sent: None,
+            wait: 0.,
+            strokes: default(),
+            note: None,
+        }
+    }
+}
+
+impl Hand {
+    /// Nothing in the jaws, in the air or being counted.
+    pub fn idle(&self) -> bool {
+        self.hold.is_none() && self.fall.is_none() && self.sent.is_none()
+    }
+
+    pub fn carrying(&self) -> bool {
+        self.hold == Some(Hold::Cargo)
+    }
+
+    pub fn planted(&self) -> bool {
+        matches!(self.hold, Some(Hold::Ground(_)))
+    }
+}
+
+impl Rover {
+    pub fn point(&mut self, ray: Option<Ray3d>, close: bool, open: bool, look: bool, delta: Vec2) {
+        let p = &mut self.pointer;
+        p.ray = ray;
+        p.close |= close;
+        p.open |= open;
+        p.look = look;
+        p.delta += delta;
+    }
+
+    pub(super) fn to_world(&self, local: Vec3) -> Vec3 {
+        self.pos + self.body * local
+    }
+
+    pub(super) fn to_local(&self, world: Vec3) -> Vec3 {
+        self.body.inverse() * (world - self.pos)
+    }
+
+    /// The wrist, in the world.
+    pub(super) fn claw(&self) -> Vec3 {
+        self.to_world(self.hand.tip)
+    }
+
+    /// Where held, falling or just-delivered cargo is.
+    pub(super) fn cargo_shown(&self) -> Option<Vec3> {
+        let h = &self.hand;
+        h.fall
+            .map(|(p, _)| p)
+            .or(h.sent.map(|(p, _)| p))
+            .or(h.carrying().then(|| self.claw() - Vec3::Y * HANG))
+    }
+
+    /// The chassis and the ground are in the claw's way.
+    fn solid(&self, feed: &Feed, p: Vec3) -> bool {
+        let l = self.to_local(p);
+        p.y < ground(feed, p).y + self.clearance() || (l.x.abs() < 0.39 && l.z.abs() < 0.54 && l.y < 0.66 && l.y > -0.3)
+    }
+
+    fn lifted(&self, feed: &Feed, p: Vec3) -> Vec3 {
+        p.with_y(p.y.max(ground(feed, p).y + self.clearance()))
+    }
+
+    /// The wrist stays this far off the ground: a held load hangs under it.
+    fn clearance(&self) -> f32 {
+        if self.hand.carrying() { 0.4 } else { 0.06 }
+    }
+
+    /// Where along the pointer's line the claw can be: the first thing the
+    /// line meets inside the arm's reach, or the far side of that reach.
+    pub(super) fn reach_point(&self, feed: &Feed, ray: Ray3d) -> Vec3 {
+        let s = self.to_world(SHOULDER);
+        let ext = self.hand.ext;
+        let (o, d) = (ray.origin, *ray.direction);
+        let b = d.dot(o - s);
+        let disc = b * b - (o - s).length_squared() + ext * ext;
+        if disc <= 0. || disc.sqrt() - b <= 0. {
+            // Pointing past the arm's reach: as far that way as it goes.
+            let nearest = o + d * (-b).max(0.);
+            let way = (nearest - s).try_normalize().unwrap_or(self.body * Vec3::NEG_Z);
+            return self.lifted(feed, s + way * ext);
+        }
+        let (t0, t1) = ((-b - disc.sqrt()).max(0.), disc.sqrt() - b);
+        let n = ((t1 - t0) / 0.05).ceil().max(1.) as usize;
+        let mut free = t0;
+        for i in 0..=n {
+            let t = t0 + (t1 - t0) * i as f32 / n as f32;
+            if self.solid(feed, o + d * t) {
+                return self.lifted(feed, o + d * free);
+            }
+            free = t;
+        }
+        o + d * t1
+    }
+
+    /// The cargo the jaws could shut on, and where it lies.
+    pub(super) fn cargo_free(&self, feed: &Feed) -> Option<(Vec3, Source)> {
+        if !self.hand.idle() {
+            return None;
+        }
+        if let Some(p) = self.spill {
+            return Some((p + Vec3::Y * 0.16, Source::Ground));
+        }
+        let f = &feed.view;
+        if f.rover_meal.is_some() || f.rover_loaded || self.hand.wait > 0. {
+            return Some((self.tray(), Source::Tray));
+        }
+        (self.ready(feed) && self.pos.distance(self.target(feed)) <= REACH + 1.2)
+            .then(|| (self.pad_bag(feed), Source::Pad))
+    }
+
+    /// Where a held load would be wanted if let go here.
+    pub(super) fn drop_spot(&self, feed: &Feed) -> Option<&'static str> {
+        if !self.hand.carrying() {
+            return None;
+        }
+        let at = self.claw() - Vec3::Y * HANG;
+        let f = &feed.view;
+        if f.rover_meal.is_some() {
+            if (at - self.target(feed)).xz().length() < HANDS {
+                return Some("hand it over");
+            }
+        } else if (at - dock(feed, f.salt_stops[self.stop].station)).xz().length() < PAD {
+            return Some("drop it on the pad");
+        }
+        let l = self.to_local(at);
+        (l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52).then_some("set it in the tray")
+    }
+
+    fn release(&mut self, feed: &Feed, throw: Vec3) {
+        let at = self.claw() - Vec3::Y * HANG;
+        self.hand.hold = None;
+        self.hand.strokes = default();
+        if feed.view.rover_meal.is_some() && (at - self.target(feed)).xz().length() < HANDS {
+            // Held up to them: whether they take it is theirs to say.
+            self.plate_finish(feed);
+            self.hand.sent = Some((at, 1.5));
+        } else {
+            self.hand.fall = Some((at, throw.clamp_length_max(7.)));
+        }
+    }
+
+    /// Stop work, as on parking or being carried off: a held load goes
+    /// back in the tray, and one in the air comes down where it is.
+    pub(super) fn let_go(&mut self, feed: &Feed) {
+        self.hand.hold = None;
+        self.hand.shut = false;
+        if let Some((at, _)) = self.hand.fall.take() {
+            self.landed(feed, ground(feed, at));
+        }
+    }
+
+    /// A hard knock shakes a held load out of the jaws.
+    pub(super) fn jolted(&mut self, away: Vec3) -> bool {
+        if !self.hand.carrying() {
+            return false;
+        }
+        self.hand.hold = None;
+        self.hand.fall = Some((self.claw() - Vec3::Y * HANG, away.normalize_or_zero() * 1.5 + Vec3::Y));
+        true
+    }
+
+    fn landed(&mut self, feed: &Feed, at: Vec3) {
+        let f = &feed.view;
+        if f.rover_meal.is_some() {
+            self.plate_lost(feed);
+            return;
+        }
+        if !f.rover_loaded && self.hand.wait <= 0. {
+            return;
+        }
+        let stop = f.salt_stops[self.stop];
+        if f.rover_loaded && stop.space && at.distance(dock(feed, stop.station)) < PAD {
+            self.finish(feed, true);
+            self.hand.sent = Some((at + Vec3::Y * 0.16, 1.5));
+        } else {
+            self.spill = Some(at);
+        }
+    }
+
+    fn airborne(&mut self, feed: &Feed, dt: f32) {
+        let Some((p, mut v)) = self.hand.fall else { return };
+        v.y -= 9.8 * dt;
+        let mut next = p + v * dt;
+        if !self.clear(ground(feed, next)) {
+            // Off a wall and straight down, on the side it came from.
+            v = Vec3::Y * v.y.min(0.);
+            next = p + v * dt;
+        }
+        let l = self.to_local(next);
+        let floor = ground(feed, next);
+        if v.y <= 0. && l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52 && l.y <= 0.82 && l.y > 0.3 {
+            self.hand.fall = None;
+        } else if next.y <= floor.y + 0.16 {
+            self.hand.fall = None;
+            self.landed(feed, floor);
+        } else {
+            self.hand.fall = Some((next, v));
+        }
+    }
+
+    /// What the island has made of the last pick-up and the last set-down.
+    fn counted(&mut self, feed: &Feed, dt: f32) {
+        let f = &feed.view;
+        let aboard = f.rover_loaded || f.rover_meal.is_some();
+        let h = &mut self.hand;
+        if h.wait > 0. {
+            h.wait = if aboard { 0. } else { h.wait - dt };
+            if h.wait < 0. {
+                // The crew had the last bag first: nothing was ever lifted.
+                h.wait = 0.;
+                h.fall = None;
+                if h.carrying() {
+                    h.hold = None;
+                }
+                self.spill = None;
+            }
+        }
+        if let Some((at, left)) = &mut self.hand.sent {
+            *left -= dt;
+            if !aboard {
+                self.hand.sent = None;
+            } else if *left <= 0. {
+                // The shelf filled on the way down: the bag is still ours.
+                let at = *at;
+                self.hand.sent = None;
+                if f.rover_loaded {
+                    self.spill = Some(ground(feed, at));
+                }
+            }
+        }
+        if let Some((_, left)) = &mut self.hand.note {
+            *left -= dt;
+            if *left <= 0. {
+                self.hand.note = None;
+            }
+        }
+    }
+
+    /// One frame of the arm. Returns a sign the arm has just made.
+    pub(super) fn hand_step(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Option<Sign> {
+        let p = std::mem::take(&mut self.pointer);
+        self.cam_look(p.look.then_some(p.delta), dt);
+        self.counted(feed, dt);
+        self.airborne(feed, dt);
+        let free = self.lift.is_none()
+            && feed.view.rover_grounded.is_none()
+            && feed.view.rover_bench.is_none()
+            && feed.view.rover_kit.fitting.is_none();
+        let held = |k| u8::from(keys.pressed(k)) as f32;
+        let run = if free { held(KeyCode::KeyR) - held(KeyCode::KeyF) } else { 0. };
+        if let Some(Hold::Ground(anchor)) = self.hand.hold {
+            self.haul(feed, anchor, run, dt);
+            if p.open || !free {
+                self.hand.hold = None;
+                self.hand.shut = false;
+            }
+            return None;
+        }
+        self.hand.ext = (self.hand.ext + run * 1.1 * dt).clamp(SHORT, REACH);
+        if let Some(ray) = p.ray.filter(|_| !p.look && free) {
+            self.hand.aim = self.to_local(self.reach_point(feed, ray));
+        } else if run != 0. {
+            let way = (self.hand.aim - SHOULDER).try_normalize().unwrap_or(Vec3::NEG_Z);
+            self.hand.aim = self.to_local(self.lifted(feed, self.to_world(SHOULDER + way * self.hand.ext)));
+        }
+        // A loaded claw trails where it is sent and swings on arriving.
+        let (spring, damping) = if self.hand.carrying() { (60., 7.) } else { (260., 30.) };
+        let steps = (dt * 120.).ceil().max(1.) as usize;
+        let h = dt / steps as f32;
+        for _ in 0..steps {
+            let a = (self.hand.aim - self.hand.tip) * spring - self.hand.vel * damping;
+            self.hand.vel += a * h;
+            self.hand.tip += self.hand.vel * h;
+        }
+        let out = self.hand.tip - SHOULDER;
+        self.hand.tip = SHOULDER + out.clamp_length_max(REACH);
+        let world = self.lifted(feed, self.claw());
+        self.hand.tip = self.to_local(world);
+        if let Some(last) = self.hand.last
+            && dt > 0.
+        {
+            self.hand.swing = self.hand.swing.lerp((world - last) / dt, 0.5);
+        }
+        self.hand.last = Some(world);
+        if !free {
+            return None;
+        }
+        if p.close {
+            self.hand.shut = true;
+            if self.hand.hold.is_none() {
+                self.grip(feed, world);
+            }
+        }
+        if p.open {
+            self.hand.shut = false;
+            if self.hand.carrying() {
+                self.release(feed, self.hand.swing);
+            }
+        }
+        if self.hand.hold.is_some() || p.ray.is_none() {
+            return None;
+        }
+        self.hand.strokes.read(self.hand.tip, dt)
+    }
+
+    fn grip(&mut self, feed: &Feed, world: Vec3) {
+        if let Some((at, source)) = self.cargo_free(feed)
+            && at.distance(world) < GRAB
+        {
+            match source {
+                Source::Ground => self.spill = None,
+                Source::Tray => {}
+                Source::Pad => {
+                    // Ours from the moment it leaves the pad.
+                    self.finish(feed, false);
+                    self.hand.wait = 4.;
+                }
+            }
+            self.hand.hold = Some(Hold::Cargo);
+            self.hand.vel = Vec3::ZERO;
+            return;
+        }
+        let floor = ground(feed, world);
+        if world.y <= floor.y + 0.14 && self.speed.abs() < 1.5 && self.clear(floor) {
+            self.hand.hold = Some(Hold::Ground(floor + Vec3::Y * 0.06));
+        }
+    }
+
+    /// The claw has the ground: running the arm in or out moves the chassis.
+    fn haul(&mut self, feed: &Feed, anchor: Vec3, run: f32, dt: f32) {
+        let gap = (anchor - self.pos).with_y(0.);
+        let dist = gap.length();
+        let way = gap.normalize_or_zero();
+        if run != 0. && self.lift.is_none() {
+            let step = way * (-run * 0.8 * dt);
+            let next = ground(feed, self.pos + step);
+            let then = (anchor - next).with_y(0.).length();
+            let fits = if run < 0. { then >= TOE } else { then <= REACH - 0.1 };
+            if fits && self.clear(next) && (next.y - self.pos.y).abs() <= step.length() * 1.15 + 0.01 {
+                let forward = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
+                self.wheel -= step.dot(forward) / 0.19;
+                self.pos = next;
+                self.speed = 0.;
+                self.slipping = false;
+                self.blocked = false;
+            }
+        }
+        let _ = dist;
+        self.hand.vel = Vec3::ZERO;
+        self.hand.tip = self.to_local(anchor);
+        self.hand.aim = self.hand.tip;
+        self.hand.last = Some(anchor);
+        self.hand.ext = (anchor - self.to_world(SHOULDER)).length().clamp(SHORT, REACH);
+        if anchor.distance(self.to_world(SHOULDER)) > REACH + 0.25 {
+            // Driven off against it: the jaws drag free.
+            self.hand.hold = None;
+            self.hand.shut = false;
+            self.hand.note = Some(("The claw tore loose.", 3.));
+        }
+    }
+
+    /// The line under the task card while the arm has something to say.
+    pub(super) fn hand_instruction(&self, feed: &Feed) -> Option<String> {
+        if self.lift.is_some() {
+            return None;
+        }
+        if self.hand.planted() {
+            return Some("Claw planted · hold F to haul in, R to push off · right-click lets go".into());
+        }
+        if self.hand.carrying() {
+            let plate = feed.view.rover_meal.is_some() || self.plating(feed);
+            return Some(match self.drop_spot(feed) {
+                Some(does) => format!("Right-click to {does}"),
+                None if plate => "Carrying the plate · keep it level · right-click lets go".into(),
+                None => "Carrying the bag · right-click lets go, even mid-swing".into(),
+            });
+        }
+        self.hand.note.map(|(note, _)| note.into())
+    }
+}
+
+#[cfg(test)]
+impl Rover {
+    /// The pointer over a place in the world, seen from behind and above.
+    pub(super) fn point_at(&mut self, at: Vec3, close: bool, open: bool) {
+        let eye = self.pos + Quat::from_rotation_y(self.yaw) * Vec3::new(0., 3.2, 3.4);
+        let ray = Ray3d::new(eye, Dir3::new(at - eye).unwrap());
+        self.point(Some(ray), close, open, false, Vec2::ZERO);
+    }
+}
+
+#[test]
+#[ignore = "full island"]
+fn claw_carries_throws_and_hauls() {
+    let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5060);
+    let mut r = Rover::default();
+    r.start(&feed);
+    let idle = ButtonInput::<KeyCode>::default();
+    let key = |k| {
+        let mut keys = ButtonInput::default();
+        keys.press(k);
+        keys
+    };
+    let wait = |f: &mut Feed, done: &dyn std::ops::Fn(&Feed) -> bool| {
+        for _ in 0..500 {
+            f.refresh();
+            if done(f) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the island never answered");
+    };
+    let initial = feed.view.salt_stops[r.stop];
+    // Run the arm right out and put the pointer on the bag at the depot.
+    for _ in 0..30 {
+        r.frame(&feed, &key(KeyCode::KeyR), 0.05);
+    }
+    assert_eq!(r.hand.ext, REACH);
+    let bag = r.pad_bag(&feed);
+    for _ in 0..20 {
+        r.point_at(bag, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    assert!(r.claw().distance(bag) < GRAB, "{} m off the bag", r.claw().distance(bag));
+    assert!(r.keys(&feed).iter().any(|(key, _, lit)| *key == "Left click" && *lit));
+    // Shutting the jaws beside nothing holds nothing; on the bag, the bag.
+    r.point_at(bag, true, false);
+    r.frame(&feed, &idle, 0.05);
+    assert!(r.hand.carrying());
+    wait(&mut feed, &|f| f.view.rover_loaded);
+    assert_eq!(feed.view.salt_stops[r.stop].available + 1, initial.available);
+    // Over the tray it is set down; let go anywhere else and it lies there.
+    for _ in 0..40 {
+        r.point_at(r.tray(), false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    assert_eq!(r.drop_spot(&feed), Some("set it in the tray"));
+    r.point_at(r.tray(), false, true);
+    for _ in 0..20 {
+        r.frame(&feed, &idle, 0.05);
+    }
+    assert!(r.hand.idle() && r.spill.is_none() && feed.view.rover_loaded);
+    assert_eq!(r.cargo_free(&feed).unwrap().1, Source::Tray);
+    r.point_at(r.tray(), true, false);
+    r.frame(&feed, &idle, 0.05);
+    assert!(r.hand.carrying());
+    let ahead = Quat::from_rotation_y(r.yaw) * Vec3::NEG_Z;
+    let side = ground(&feed, r.pos + ahead * 1.2 + ahead.cross(Vec3::Y) * 1.3);
+    for _ in 0..40 {
+        r.point_at(side + Vec3::Y * 0.5, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    r.point_at(side + Vec3::Y * 0.5, false, true);
+    for _ in 0..20 {
+        r.frame(&feed, &idle, 0.05);
+    }
+    let lying = r.spill.expect("a bag let go over the road lies in the road");
+    assert!(lying.distance(side) < 0.9 && feed.view.rover_loaded);
+    assert_eq!(feed.view.rover_deliveries, 0);
+    // Pick it up off the road again.
+    for _ in 0..20 {
+        r.point_at(lying + Vec3::Y * 0.16, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    r.point_at(lying + Vec3::Y * 0.16, true, false);
+    r.frame(&feed, &idle, 0.05);
+    assert!(r.hand.carrying() && r.spill.is_none());
+    // Beside the shop, swing it out over the pad and let go: delivered.
+    let pad = dock(&feed, feed.view.salt_stops[r.stop].station);
+    r.pos = (0..16)
+        .map(|i| ground(&feed, pad + Quat::from_rotation_y(i as f32 * 0.4) * Vec3::X * 1.5))
+        .find(|p| r.clear(*p))
+        .unwrap();
+    let to = pad - r.pos;
+    r.yaw = (-to.x).atan2(-to.z);
+    r.frame(&feed, &idle, 0.05);
+    for _ in 0..50 {
+        r.point_at(pad + Vec3::Y * 0.4, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    assert_eq!(r.drop_spot(&feed), Some("drop it on the pad"));
+    r.point_at(pad + Vec3::Y * 0.4, false, true);
+    for _ in 0..20 {
+        r.frame(&feed, &idle, 0.05);
+    }
+    wait(&mut feed, &|f| !f.view.rover_loaded);
+    r.frame(&feed, &idle, 0.05);
+    assert!(r.hand.idle() && r.spill.is_none());
+    assert_eq!(feed.view.salt_stops[r.stop].bags, initial.bags + 1);
+    assert_eq!(feed.view.rover_deliveries, 1);
+    // Bite the ground ahead and haul the chassis up to the claw.
+    let from = r.pos;
+    let ahead = Quat::from_rotation_y(r.yaw) * Vec3::NEG_Z;
+    let bite = ground(&feed, r.pos - ahead * 0.2 + ahead.cross(Vec3::Y) * 1.7);
+    for _ in 0..20 {
+        r.point_at(bite, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    r.point_at(bite, true, false);
+    r.frame(&feed, &idle, 0.05);
+    let Some(Hold::Ground(anchor)) = r.hand.hold else { panic!("no purchase at {bite:?}, claw {:?}", r.claw()) };
+    for _ in 0..30 {
+        r.frame(&feed, &key(KeyCode::KeyF), 0.05);
+    }
+    assert!(r.pos.distance(from) > 0.5, "hauled {} m", r.pos.distance(from));
+    assert!(r.pos.distance(anchor) < from.distance(anchor));
+    assert!((r.claw() - anchor).length() < 0.01);
+    r.point(None, false, true, false, Vec2::ZERO);
+    r.frame(&feed, &idle, 0.05);
+    assert!(r.hand.hold.is_none() && !r.hand.shut);
+}

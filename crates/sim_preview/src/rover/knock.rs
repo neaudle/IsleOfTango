@@ -165,14 +165,18 @@ impl Rover {
     }
 
     /// Whatever is in the tray goes over the side.
+    pub(super) fn plate_lost(&mut self, feed: &Feed) {
+        let _ = feed.input.try_send(Cmd::RoverSpill);
+        self.plate.job = None;
+        self.bumps.note = Some(("The plate went over. Nothing left to deliver.".into(), 6.));
+    }
+
     pub(super) fn drop_load(&mut self, feed: &Feed, away: Vec3) {
-        if self.spill.is_some() {
+        if self.jolted(away) || self.spill.is_some() || !self.hand.idle() {
             return;
         }
         if feed.view.rover_meal.is_some() {
-            let _ = feed.input.try_send(Cmd::RoverSpill);
-            self.plate.job = None;
-            self.bumps.note = Some(("The plate went over. Nothing left to deliver.".into(), 6.));
+            self.plate_lost(feed);
         } else if feed.view.rover_loaded {
             let side = Quat::from_rotation_y(self.yaw) * Vec3::X;
             let back = self.pos + away.normalize_or_zero() * 0.95;
@@ -381,9 +385,8 @@ impl Rover {
             }
             self.bumps.push = Vec3::ZERO;
             self.bumps.staggers.clear();
-            self.arm = None;
             self.lift = None;
-            self.pull = None;
+            self.let_go(feed);
             self.overview = false;
         }
         f.rover_grounded.is_some() || f.rover_bench.is_some() || f.rover_kit.fitting.is_some()

@@ -18,11 +18,12 @@ fn cap(ui: &mut egui::Ui, key: &str, does: &str, lit: bool) {
 
 impl Rover {
     /// What each key would do, with the lift and the claw lit in reach.
-    fn keys(&self, feed: &Feed) -> Vec<(&'static str, String, bool)> {
+    pub(super) fn keys(&self, feed: &Feed) -> Vec<(&'static str, String, bool)> {
         let f = &feed.view;
         let still = self.speed.abs() < 0.5;
         let reach = still && self.pos.distance(self.target(feed)) <= REACH && self.ready(feed);
         let serving = f.rover_meal.is_some() && self.spill.is_none();
+        let _ = serving;
         let lift = if self.spill.is_some() {
             "Pick the bag up"
         } else if serving {
@@ -37,12 +38,17 @@ impl Rover {
         let mut keys = vec![
             ("W A S D", "Drive".to_string(), false),
             ("Space", "Brake".into(), false),
-            ("E", lift.into(), reach),
+            ("E", format!("{lift} for me"), reach && self.hand.idle()),
         ];
-        if !serving {
-            keys.push(("R", "Work the claw by hand".into(), reach));
-        }
-        keys.push(("F", "Winch out of a rut".into(), self.slipping));
+        let h = &self.hand;
+        let near = self.cargo_free(feed).is_some_and(|(at, _)| at.distance(self.claw()) < hand::GRAB);
+        keys.extend([
+            ("Mouse", "Aim the claw".to_string(), false),
+            ("R F", if h.planted() { "Push off, haul in" } else { "Arm out, in" }.into(), h.planted() || self.slipping),
+            ("Left click", "Shut the claw".into(), near && !h.shut),
+            ("Right click", "Open it".into(), h.hold.is_some()),
+            ("Alt", "Look round".into(), false),
+        ]);
         if f.rover_dents > 0 {
             keys.push(("G", "Mend at the depot".into(), self.can_mend(feed)));
         }
@@ -77,7 +83,7 @@ fn the_claw_is_always_named_and_lights_in_reach() {
     let mut said = Vec::new();
     let _ = ctx.run(default(), |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| {
-            cap(ui, "R", "Work the claw by hand", true);
+            cap(ui, "Left click", "Shut the claw", true);
             said = vec![ui.min_rect().width()];
         });
     });

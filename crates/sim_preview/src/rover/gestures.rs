@@ -1,19 +1,84 @@
-//! The driver can catch someone's eye before they are close enough to
+//! The bot has no voice and no gesture keys: it says things by what its arm
+//! does. The driver can catch someone's eye before they are close enough to
 //! call out on their own. A wave never accepts work on the driver's behalf.
 use super::*;
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Sign {
-    Wave,
+pub(super) enum Sign {
+    /// The claw swung from side to side: a wave, or a no to a question.
+    Side,
+    /// The claw dipped and rose: a yes.
     Nod,
-    Shake,
 }
 
 #[derive(Default)]
 pub(super) struct Signals {
-    motion: Option<(Sign, f32)>,
     reply: Option<(usize, f32)>,
+}
+
+/// How far the claw must come back before it counts as having turned.
+const SWING: f32 = 0.18;
+/// Three turns within this long is a sign and not a wobble.
+const SPAN: f32 = 1.6;
+
+#[derive(Default)]
+struct Axis {
+    from: Option<f32>,
+    way: f32,
+    turns: Vec<f32>,
+}
+
+impl Axis {
+    fn read(&mut self, v: f32, now: f32) {
+        let from = *self.from.get_or_insert(v);
+        if self.way == 0. {
+            if (v - from).abs() > SWING {
+                self.way = (v - from).signum();
+                self.from = Some(v);
+            }
+        } else if (v - from) * self.way > 0. {
+            self.from = Some(v);
+        } else if (from - v) * self.way > SWING {
+            self.way = -self.way;
+            self.from = Some(v);
+            self.turns.push(now);
+        }
+        self.turns.retain(|t| now - t < SPAN);
+    }
+}
+
+/// Reads signs out of what the arm is really doing.
+#[derive(Default)]
+pub(super) struct Strokes {
+    side: Axis,
+    rise: Axis,
+    clock: f32,
+    rest: f32,
+}
+
+impl Strokes {
+    /// `tip` is the claw in the body's frame.
+    pub fn read(&mut self, tip: Vec3, dt: f32) -> Option<Sign> {
+        self.clock += dt;
+        if self.clock < self.rest {
+            return None;
+        }
+        self.side.read(tip.x, self.clock);
+        // Up the screen is up or away, whichever the arm has room for.
+        self.rise.read(tip.y - tip.z, self.clock);
+        let sign = match (self.side.turns.len(), self.rise.turns.len()) {
+            (3.., 0 | 1) => Sign::Side,
+            (0 | 1, 3..) => Sign::Nod,
+            _ => return None,
+        };
+        *self = Self {
+            clock: self.clock,
+            rest: self.clock + 0.9,
+            ..default()
+        };
+        Some(sign)
+    }
 }
 
 fn ease(t: f32) -> f32 {
@@ -21,20 +86,8 @@ fn ease(t: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-impl Sign {
-    fn offset(self, t: f32) -> Vec3 {
-        let beat = (TAU * 2. * t).sin();
-        let lift = ease(t * 4.) * ease((1. - t) * 4.);
-        lift * match self {
-            Self::Wave => Vec3::new(0.43 * beat, 0.73 - 0.1 * beat * beat, -0.24),
-            Self::Nod => Vec3::new(0., 0.34 + 0.24 * beat, -0.42 + 0.1 * beat),
-            Self::Shake => Vec3::new(0.39 * beat, 0.27, -0.42),
-        }
-    }
-}
-
 impl Rover {
-    fn pedestrian(&self, feed: &Feed, who: usize) -> bool {
+    pub(super) fn pedestrian(&self, feed: &Feed, who: usize) -> bool {
         feed.data.people[who].machine.is_none()
             && self.street_distance(feed, who).is_some_and(|sq| sq <= 14. * 14.)
             && crate::road_rides::rider(feed, who).is_none()
@@ -88,7 +141,7 @@ impl Rover {
         } else if p.social < 45 {
             "Oh. Me? Hello.".into()
         } else if feed.view.poses[who].act == sim_core::Act::Work {
-            "I’d shake your hand, but I need all my fingers.".into()
+            "I’d shake your claw, but I need all my fingers.".into()
         } else {
             match f.minute % 1440 / 60 {
                 5..=11 => "Morning, little one.",
@@ -99,36 +152,24 @@ impl Rover {
         }
     }
 
-    pub(super) fn signals_step(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) {
-        if self.arm.is_some() || self.lift.is_some() || self.pull.is_some()
-            || feed.view.rover_bench.is_some() || feed.view.rover_grounded.is_some() {
+    /// Residents answer what the arm did. With nothing asked of the bot,
+    /// any sign is a hello to whoever is ahead, and is spent on that.
+    pub(super) fn signals_step(&mut self, feed: &Feed, sign: Option<Sign>, dt: f32) -> Option<Sign> {
+        if self.lift.is_some() || feed.view.rover_bench.is_some() || feed.view.rover_grounded.is_some() {
             self.signals = Signals::default();
-            return;
+            return None;
         }
         if let Some((who, t)) = self.signals.reply {
             self.signals.reply = (t + dt < 2.2 && self.pedestrian(feed, who)).then_some((who, t + dt));
         }
-        if let Some((sign, t)) = self.signals.motion {
-            let t = t + dt / if sign == Sign::Wave { 1.5 } else { 1.05 };
-            self.signals.motion = (t < 1.).then_some((sign, t));
+        let asked = self.salt_offer() || self.plate.offer.is_some();
+        let calling_off = sign == Some(Sign::Side) && self.facing_caller(feed);
+        if sign.is_some() && !asked && !calling_off && self.speed.abs() < 5. && let Some(who) = self.audience(feed) {
+            self.signals.reply = Some((who, 0.));
+            self.hail(feed, who);
+            return None;
         }
-        let offer = self.salt_offer() || self.plate.offer.is_some();
-        if offer && keys.just_pressed(KeyCode::KeyY) {
-            self.signals.motion = Some((Sign::Nod, 0.));
-        } else if offer && keys.just_pressed(KeyCode::KeyN) {
-            self.signals.motion = Some((Sign::Shake, 0.));
-        } else if keys.just_pressed(KeyCode::KeyH) && self.signals.motion.is_none() {
-            self.signals.motion = Some((Sign::Wave, 0.));
-            if self.speed.abs() < 5. && let Some(who) = self.audience(feed) {
-                self.signals.reply = Some((who, 0.));
-                self.hail(feed, who);
-            }
-        }
-    }
-
-    pub(super) fn signal_offset(&self) -> Vec3 {
-        self.signals.motion.filter(|_| self.active)
-            .map_or(Vec3::ZERO, |(sign,t)| sign.offset(t))
+        sign
     }
 
     pub fn wave_back(&self, who: usize) -> Option<(Vec3, f32, f32)> {
@@ -143,40 +184,51 @@ impl Rover {
             return;
         }
         if self.salt_offer() || self.plate.offer.is_some() {
-            ui.label("Y nod to accept   N shake to pass");
-        } else if self.speed.abs() < 5. {
-            ui.label("H wave to someone ahead");
+            ui.label("Answer with the arm: dip it up and down for yes, swing it side to side for no");
+        } else if self.speed.abs() < 5. && self.hand.idle() {
+            ui.label("Swing the arm side to side to wave at someone ahead");
         }
     }
 }
 
 #[test]
-fn signs_are_distinct_and_stow_at_both_ends() {
-    for sign in [Sign::Wave, Sign::Shake, Sign::Nod] {
-        assert_eq!(sign.offset(0.), Vec3::ZERO);
-        assert_eq!(sign.offset(1.), Vec3::ZERO);
-        let a = sign.offset(0.375);
-        let b = sign.offset(0.625);
-        if sign == Sign::Nod {
-            assert!(b.y - a.y > 0.45 && a.x == b.x);
-        } else {
-            assert!(b.x - a.x > 0.7 && (a.y - b.y).abs() < 0.01);
+fn the_arm_itself_makes_the_signs() {
+    // The claw swung across the body, dipped, or poked out and back.
+    for (axis, sign) in [(Vec3::X, Sign::Side), (Vec3::Y, Sign::Nod), (Vec3::NEG_Z, Sign::Nod)] {
+        let mut strokes = Strokes::default();
+        let mut seen = Vec::new();
+        for i in 0..90 {
+            let t = i as f32 / 60.;
+            let tip = Vec3::new(0., 1., -1.) + axis * 0.3 * (TAU * 2.2 * t).sin();
+            seen.extend(strokes.read(tip, 1. / 60.));
         }
+        assert_eq!(seen, [sign], "along {axis}");
     }
-    assert!(Sign::Wave.offset(0.5).y > Sign::Shake.offset(0.5).y + 0.4);
+    // Reaching for a bag and carrying it across, with a wobble, is no sign.
+    let mut strokes = Strokes::default();
+    for i in 0..240 {
+        let t = i as f32 / 60.;
+        let wobble = Vec3::X * 0.25 * (t * 9.).sin() * f32::from(t < 0.5);
+        let tip = Vec3::new((t * 0.8).min(1.2), 1. - (t * 0.5).min(0.7), -1.) + wobble;
+        assert_eq!(strokes.read(tip, 1. / 60.), None);
+    }
+    // Slow sweeps of the arm while positioning are not a wave.
+    let mut strokes = Strokes::default();
+    for i in 0..600 {
+        let t = i as f32 / 60.;
+        assert_eq!(strokes.read(Vec3::X * 0.5 * (TAU * 0.4 * t).sin(), 1. / 60.), None);
+    }
 }
 
 #[test]
 #[ignore = "full island"]
 fn hail_from_across_the_street() {
-    use KeyCode::*;
     let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5060);
     let mut r = Rover::default();
     r.start(&feed);
-    let press = |r: &mut Rover, key| {
-        let mut keys = ButtonInput::default();
-        keys.press(key);
-        r.frame(&feed, &keys, 0.05);
+    let press = |r: &mut Rover, sign| {
+        r.cue = Some(sign);
+        r.frame(&feed, &ButtonInput::default(), 0.05);
     };
     // Find a crew member with work to offer and an open approach,
     // beyond normal calling distance. Some workers stand behind trucks.
@@ -207,13 +259,23 @@ fn hail_from_across_the_street() {
     pass.start(&feed);
     pass.pos = r.pos;
     pass.yaw = r.yaw;
-    press(&mut pass, KeyH);
-    press(&mut pass, KeyN);
-    assert!(matches!(pass.signals.motion, Some((Sign::Shake, _))));
+    press(&mut pass, Sign::Side);
+    assert!(pass.salt_offer());
+    press(&mut pass, Sign::Side);
     assert!(!pass.salt_offer());
     assert!(pass.calls.request(&feed, pass.stop).is_none());
 
-    press(&mut r, KeyH);
+    // A real wave: the pointer swung across in front of the bot.
+    let ahead = Quat::from_rotation_y(r.yaw) * Vec3::NEG_Z;
+    let side = ahead.cross(Vec3::Y);
+    let mut seen = Vec::new();
+    for i in 0..60 {
+        let swing = (TAU * 2.2 * i as f32 / 60.).sin();
+        pass.point_at(pass.pos + ahead * 1.2 + side * 0.6 * swing + Vec3::Y * 1.2, false, false);
+        seen.extend(pass.hand_step(&feed, &ButtonInput::default(), 1. / 60.));
+    }
+    assert_eq!(seen, [Sign::Side]);
+    press(&mut r, Sign::Side);
     assert_eq!(r.caption(&feed).unwrap().0, who);
     assert!(r.salt_offer());
     assert!(r.calls.request(&feed, r.stop).is_none());
@@ -222,17 +284,19 @@ fn hail_from_across_the_street() {
         r.frame(&feed, &ButtonInput::default(), 0.05);
     }
     assert!(r.wave_back(who).unwrap().1 > 0.9);
-    assert!(r.signal_offset().y > 0.45);
-    press(&mut r, KeyY);
+    press(&mut r, Sign::Nod);
     assert_eq!(r.calls.request(&feed, r.stop).unwrap().who, who);
-    assert!(matches!(r.signals.motion, Some((Sign::Nod, _))));
     for _ in 0..32 {
         r.frame(&feed, &ButtonInput::default(), 0.05);
     }
-    press(&mut r, KeyH);
+    // With a job in hand a sign is only a hello.
+    press(&mut r, Sign::Nod);
     assert_eq!(r.calls.request(&feed, r.stop).unwrap().who, who);
-    press(&mut r, KeyF);
-    press(&mut r, KeyH);
-    assert!(r.pull.is_some());
-    assert!(r.signals.motion.is_none());
+    // From across the street a shake does not call the job off. Close by it does.
+    press(&mut r, Sign::Side);
+    assert_eq!(r.calls.request(&feed, r.stop).unwrap().who, who);
+    r.pos = ground(&feed, at + (r.pos - at).normalize() * 3.);
+    press(&mut r, Sign::Side);
+    assert!(r.calls.request(&feed, r.stop).is_none());
+    assert!(r.caption(&feed).unwrap().1.contains("leave it to the crew"));
 }

@@ -105,8 +105,15 @@ impl Rover {
         }
     }
 
-    pub(super) fn street(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) {
+    /// Calling a run off is said to the face of whoever asked for it.
+    pub(super) fn facing_caller(&self, feed: &Feed) -> bool {
+        self.calls.job.is_some_and(|job| self.in_earshot(feed, job.who).is_some())
+    }
+
+    pub(super) fn street(&mut self, feed: &Feed, sign: Option<gestures::Sign>, dt: f32) {
+        use gestures::Sign;
         let f = &feed.view;
+        let facing = self.facing_caller(feed);
         let c = &mut self.calls;
         c.next.resize(f.salt_stops.len(), 0);
         c.seconds -= dt;
@@ -142,7 +149,7 @@ impl Rover {
                 } else {
                     "Leave it with the crew now. Thanks for trying."
                 });
-            } else if keys.just_pressed(KeyCode::KeyN) {
+            } else if sign == Some(Sign::Side) && facing {
                 c.say(job.who, "All right. I’ll leave it to the crew.");
             }
             return;
@@ -151,17 +158,17 @@ impl Rover {
             c.offer = None;
             return;
         }
-        if self.pull.is_some() || self.arm.is_some() || self.lift.is_some() || self.spill.is_some() {
+        if self.lift.is_some() || self.spill.is_some() || !self.hand.idle() {
             return;
         }
         if let Some(call) = c.offer {
             let s = f.salt_stops[call.stop];
             if !wanted(s, f.rover_loaded) || s.bags != call.bags || f.minute >= call.minute + 180 {
                 c.offer = None;
-            } else if keys.just_pressed(KeyCode::KeyY) {
+            } else if sign == Some(Sign::Nod) {
                 self.stop = call.stop;
                 c.job = c.offer.take();
-            } else if keys.just_pressed(KeyCode::KeyN) {
+            } else if sign == Some(Sign::Side) {
                 c.say(call.who, if f.rover_loaded {
                     "Oh, you’ve got a load already. On you go."
                 } else {
@@ -241,7 +248,7 @@ impl Calls {
             let left = (job.minute + 180).saturating_sub(feed.view.minute);
             ui.colored_label(
                 crate::theme::LAMP,
-                format!("For {person} · Drop salt at the {place} pad · {left} min left{select}   N cancel"),
+                format!("For {person} · Drop salt at the {place} pad · {left} min left{select}   shake the arm at them to call it off"),
             );
         }
     }
@@ -249,7 +256,7 @@ impl Calls {
 
 impl Rover {
     pub fn caption(&self, feed: &Feed) -> Option<(usize, String)> {
-        if self.pull.is_some() || self.arm.is_some() || self.lift.is_some() {
+        if self.lift.is_some() {
             return None;
         }
         if let Some(plate) = self.plate_caption(feed) {
@@ -273,7 +280,7 @@ impl Rover {
             (false, _) => "Just a spare for the counter.",
         };
         let place = &feed.data.rooms[s.station].name;
-        Some((call.who, format!("{hello}Could you run a bag of salt to the {place}? {reason}   Y yes   N pass")))
+        Some((call.who, format!("{hello}Could you run a bag of salt to the {place}? {reason}   (dip the arm: yes · swing it: no)")))
     }
 }
 
