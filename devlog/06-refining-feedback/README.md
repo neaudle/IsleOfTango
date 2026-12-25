@@ -107,6 +107,10 @@ If this experiment works, I'd like to do something similar with animation: disse
 
 For 2D art, the end result of Tango is on a screen anyway. Instead of trying to reconstruct the artist's 3D anatomy, we could compare a game render with a reference at a similar pose and camera angle, measuring the differences on the 2D plane. Ultimately this is in service of the story system, which is meant to generate interesting scenes from the island.
 
+## From implementation to feedback
+
+<sub>[nudl]</sub>
+
 It's interesting to me how the development process has changed.
 
 **Traditional software development:**
