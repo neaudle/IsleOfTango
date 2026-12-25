@@ -103,7 +103,6 @@ mod supply;
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter, StoreStack,
 };
-mod air_service;
 pub mod exercise;
 pub mod field_game;
 pub mod inn;
@@ -121,7 +120,6 @@ pub mod trends;
 mod visits;
 pub mod welcome;
 pub mod whisper;
-pub use air_service::{AirDisruption, AirService, AirTrip, TripStage};
 mod road_rides;
 mod voyage;
 pub use road_rides::{
@@ -382,7 +380,6 @@ impl Sim {
             let surge_tick = self.next_surge_tick();
             let stall = self.next_truck_stall();
             let crop_tick = self.crop_deadline();
-            let air_tick = self.air_service_deadline();
             let larder_tick = (previous / 60 + 1) * 60;
             let deadline = end
                 .min(self.thermal_deadline())
@@ -394,8 +391,7 @@ impl Sim {
                 .min(self.power_deadline())
                 .min(self.storm_strike_deadline())
                 .min(self.flash_flood_deadline())
-                .min(crop_tick)
-                .min(air_tick);
+                .min(crop_tick);
             let batch = self.s.clock.next_batch(
                 deadline
                     .min(self.table_deadline())
@@ -407,9 +403,6 @@ impl Sim {
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
             self.settle_refrigeration(previous);
-            if self.s.clock.now == air_tick {
-                self.run_air_service();
-            }
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }
@@ -465,9 +458,6 @@ impl Sim {
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_angling(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
-            // A traveler away on the mainland is held here before any other
-            // system can hand them work or company on the island.
-            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_air_trip(i));
             batch.retain(|&i| !self.continue_gangway_dispatch(i));
             for &i in &batch {
                 if self.get(i).started_talk {
@@ -495,9 +485,6 @@ impl Sim {
             });
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_freight(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
-            // Let the strip crew respond once travel and service commitments
-            // have settled, before routine work can claim their next turn.
-            batch.retain(|&i| !self.continue_air_response(i));
             batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {

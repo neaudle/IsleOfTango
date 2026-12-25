@@ -1093,11 +1093,7 @@ impl Sim {
         if a.icon_battery.returning || icon_power::docked(a, p.home) {
             return Err("Jetty is on a charging turn");
         }
-        if self.air_trip(i).is_some()
-            || self.air_service().is_some_and(|(flight, _)| {
-                flight.disruption() == crate::air_service::AirDisruption::Incident
-            })
-            || self.on_service_run(i)
+        if self.on_service_run(i)
             || a.workshop_task.is_some()
             || a.partner.is_some()
             || a.seat.is_some()

@@ -2,7 +2,7 @@
 //! drawn where the kernel says they are.
 //!
 //! * The shelf on top of each home's peg rail, by the door, holds the
-//!   trinkets its residents own and a postcard someone sent them. A
+//!   trinkets its residents own. A
 //!   beachcombing find appears there when it comes home, and leaves the
 //!   shelf for another home when it is given away.
 //! * The home table shows a real carving project at its current stage: a
@@ -10,7 +10,6 @@
 //!   relief. Each visible stage follows the item the resident actually owns.
 //! * A resident with a backpack or shopping bag of their own wears it while
 //!   away and leaves it on the floor under the coats when home.
-//! * A resident carrying someone's postcard holds it up in their hand.
 //!
 //! The models are true size, as with the household goods.
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -63,7 +62,6 @@ const TRINKETS: [(&str, &str, [f32; 2]); 7] = [
         [0.72, 0.],
     ),
 ];
-const POSTCARD: &str = "models/tango/keepsakes/postcard.glb#Scene0";
 
 /// The home-table carving project, drawn as the actual stage the resident
 /// owns. The split model is one authored scene containing both fragments of
@@ -107,7 +105,6 @@ const SHELF: f32 = 1.9;
 #[derive(Clone, Copy, PartialEq)]
 enum Shown {
     Item(usize),
-    Card,
 }
 
 /// An item displayed in a home, shown only while one of its residents owns it.
@@ -158,10 +155,6 @@ const PACK_HALF_DEPTH: f32 = 0.14;
 
 /// The backpack's height; its top meets the shoulders.
 const PACK_DROP: f32 = 0.57;
-
-/// A postcard in a carrier's hand.
-#[derive(Component)]
-pub struct HeldCard(pub usize);
 
 /// The model of the bag this resident owns, if any, and whether it is the
 /// shopping bag (carried at the side) rather than a backpack.
@@ -256,22 +249,6 @@ pub fn hang(
     }
 }
 
-/// A postcard held upright in the hand, address side out, to spawn under
-/// the resident's grip.
-pub fn held_card(server: &AssetServer, person: usize, figure_scale: f32) -> impl Bundle {
-    (
-        SceneRoot(server.load(POSTCARD)),
-        // Stood on its long edge, its lower outer corner pinched in the
-        // fist and the address side facing forward: the card rises just
-        // in front of the knuckles, so the fist still shows below it.
-        Transform::from_xyz(0.06, 0.1, 0.035)
-            .with_rotation(Quat::from_rotation_x(FRAC_PI_2))
-            .with_scale(Vec3::splat(figure_scale.recip())),
-        Visibility::Hidden,
-        HeldCard(person),
-    )
-}
-
 /// Every home with a peg rail, its residents and the rail's pose.
 fn homes(data: &Content) -> Vec<(usize, Vec<usize>, Transform)> {
     (0..data.rooms.len())
@@ -300,7 +277,6 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
         .iter()
         .filter_map(|&(key, path, at)| Some((data.item_id(key)?, server.load::<Scene>(path), at)))
         .collect();
-    let card = server.load::<Scene>(POSTCARD);
     for (j, residents, rail) in homes(data) {
         let room = &data.rooms[j];
         let q = facing(data, j);
@@ -365,20 +341,6 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 }
             }
         }
-        // Stood up against the wall behind the urchin, stamp top right.
-        put(
-            rail * Transform::from_xyz(0.42, SHELF + 0.05, -0.14)
-                .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
-            card.clone(),
-            (
-                Some(HomeKeepsake {
-                    residents: residents.clone(),
-                    shown: Shown::Card,
-                    room: None,
-                }),
-                None,
-            ),
-        );
         // Bags go on the floor under the coats, clear of the sea boots.
         let mut side = [-0.5, 0.5].into_iter();
         for &owner in &residents {
@@ -407,12 +369,8 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 /// Keepsakes follow ownership; bags follow their owner in and out.
 pub fn show(
     feed: Res<Feed>,
-    mut shelf: Query<(&HomeKeepsake, &mut Visibility), (Without<Bag>, Without<HeldCard>)>,
-    mut bags: Query<
-        (&Bag, &mut Visibility, &mut Transform),
-        (Without<HomeKeepsake>, Without<HeldCard>),
-    >,
-    mut cards: Query<(&HeldCard, &mut Visibility), (Without<HomeKeepsake>, Without<Bag>)>,
+    mut shelf: Query<(&HomeKeepsake, &mut Visibility), Without<Bag>>,
+    mut bags: Query<(&Bag, &mut Visibility, &mut Transform), Without<HomeKeepsake>>,
 ) {
     let poses = &feed.view.poses;
     let data = &feed.data;
@@ -435,7 +393,6 @@ pub fn show(
                     })
                 },
             ),
-            Shown::Card => poses[i].cards > 0,
         });
         v.set_if_neq(vis(owned));
     }
@@ -467,9 +424,6 @@ pub fn show(
                 tr.translation = at;
             }
         }
-    }
-    for (HeldCard(i), mut v) in &mut cards {
-        v.set_if_neq(vis(poses[*i].postcard));
     }
 }
 

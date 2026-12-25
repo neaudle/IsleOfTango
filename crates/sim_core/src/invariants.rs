@@ -17,7 +17,7 @@
 //!   every resident has exactly one pending wake-up in the clock.
 //! * `Stock`: resource stocks, uses left, money and bodily needs stay inside
 //!   their bounds.
-//! * `Claim`: a seat, boat, tool, workshop job, postcard or order that is
+//! * `Claim`: a seat, boat, tool, workshop job or order that is
 //!   claimed is claimed by a live resident who agrees they hold it.
 
 use super::*;
@@ -542,18 +542,6 @@ impl Sim {
                 a.need(user == Some(Some(i)), Claim, &who, || {
                     format!("is out in boat {boat}, whose user is {user:?}")
                 });
-            }
-            if let Some(card) = agent.postcard {
-                let place = self.things.record(card.thing).map(|r| r.place);
-                a.need(place == Some(Place::Carried(i)), Claim, &who, || {
-                    format!("carries postcard {}, which is at {place:?}", card.thing)
-                });
-                a.need(
-                    card.sender < n && card.recipient < n && card.destination < rooms,
-                    Reference,
-                    &who,
-                    || "the postcard's sender, recipient or destination does not exist".into(),
-                );
             }
             if let Some(k) = agent.packed.filter(|&k| k < d.items.len()) {
                 a.need(

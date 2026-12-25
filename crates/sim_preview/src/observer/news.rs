@@ -48,8 +48,7 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Decision(ref plan) => plan.to,
         Payload::GridPower { site, .. } => site,
         Payload::FerryService { ferry, .. } => ferry,
-        Payload::AirService { room }
-        | Payload::FlashFlood { room, .. } => room,
+        Payload::FlashFlood { room, .. } => room,
         Payload::Thanks { venue, .. } => venue,
         Payload::Welcome { venue, .. } => venue,
         Payload::Trend { room, .. } => room,
@@ -623,14 +622,6 @@ fn stories_for(
             // The ridge line's side of a gale, so a repair meeting's choice can
             // be followed in News to the service it reopened first.
             ("transport", "line_down" | "works_dispatched" | "line_restored") => Highlights,
-            // Booking and taking the ordinary shuttle are routine travel
-            // progress, not island-wide headlines. Keep them in Around town;
-            // actual delays, turn-backs, incidents and people needing help
-            // remain Highlights. A normal arrival stays findable with arrivals.
-            ("air service", "booked" | "set off" | "boarded" | "waiting" | "held") => continue,
-            ("air service", "delayed" | "diverted") => Local,
-            ("air service", "arrived") => Arrivals,
-            ("air service", _) => Highlights,
             // The daily wind notice, a soak, a wash and who had which tool
             // are routine.
             ("weather", "ferry outlook") | ("wash house", _) | ("work", "tool duty")
@@ -658,8 +649,7 @@ fn stories_for(
             | ("skills", "demonstrated" | "practiced" | "learned")
             | ("health", "ill")
             | ("vessel", "fault")
-            | ("work", "dark")
-            | ("postcard", "deliver") => Highlights,
+            | ("work", "dark") => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
             ("social", "shared supper") => continue,
@@ -1097,7 +1087,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             _,
             _,
         )
-        | (sim_core::swimming::OFFER | "clinic" | "air service", _, _)
+        | (sim_core::swimming::OFFER | "clinic", _, _)
         | ("resources", "landed catch" | "could not launch" | "rough_seas", _)
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)
@@ -1196,7 +1186,6 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             format!("{}.", e.detail)
         }
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
-        ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
         (
             "tool-checkout" | "housing" | "home",
             _,
