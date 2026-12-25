@@ -1066,6 +1066,54 @@ self.say(
         if find("social", "quarrel").is_some() {
             add(self.j, self.say(91, &["That's enough, {me}. I'll not be spoken to like that.", "You always do this. I'm done listening."]));
             add(self.i, self.say(92, &["Then we've nothing more to say.", "Fine. Have it your way."]));
+        } else if let Some(Payload::LostFound {
+            thing, owner, venue, moment, finder: Some(finder), witness, ..
+        }) = said.iter().find(|e| e.system == "lost").map(|e| &e.payload) {
+            // Read newest first. Recognition and hand-back can happen in
+            // one conversation, in which case the hand-back gets the lines.
+            let what = self.sim.things.name(*thing);
+            let place = &self.sim.s.data.rooms[*venue].name;
+            let lead = lead(*finder);
+            let reply = match moment {
+                FindMoment::Returned => {
+                    let source = match witness {
+                        Some(w) => format!("{} told me the {what} belonged to you", self.sim.name(*w)),
+                        None => format!("I found your {what} at the {place}"),
+                    };
+                    add(*finder, format!("{lead} {source}. Here you go."));
+                    if self.roll(93, 2) == 0 {
+                        format!("Oh, thank goodness. I thought I'd never see my {what} again.")
+                    } else {
+                        "What a relief. Thank you!".to_string()
+                    }
+                }
+                FindMoment::Asked | FindMoment::Named => {
+                    let question = match self.roll(97, 3) {
+                        0 => format!("do you know who left the {what} at the {place}?"),
+                        1 => format!("I picked up the {what} at the {place}. Do you know whose?"),
+                        _ => format!("did you see who had the {what} at the {place}?"),
+                    };
+                    add(*finder, format!("{lead} {question}"));
+                    if *moment == FindMoment::Asked {
+                        // The same finder may ask half the room in succession.
+                        let asked = self.sim.lost_find().map_or(0, |f| f.asked.len());
+                        let replies = [
+                            "Sorry, I couldn't tell you.",
+                            "No idea. Have you asked at the counter?",
+                            "I didn't see who it was.",
+                            "I wish I knew.",
+                            "No, sorry. Good of you to ask around.",
+                        ];
+                        replies[(*thing as usize + asked) % replies.len()].to_string()
+                    } else if *owner == other(*finder) {
+                        format!("My {what}! My hands are full just now.")
+                    } else {
+                        format!("I saw {} set the {what} down.", self.sim.name(*owner))
+                    }
+                }
+                _ => return,
+            };
+            add(other(*finder), reply);
         } else if find("social", "friends").is_some() {
             add(
                 self.j,

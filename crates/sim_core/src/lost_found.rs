@@ -2,8 +2,8 @@
 //! table, found by someone else and brought back to them.
 //!
 //! The owner sets the thing down at a counter's table while they eat; the
-//! residents in the room see them do it. A witness who is still at a
-//! neighbouring table when the owner leaves can call out to remind them.
+//! residents in the room see them do it. A diner who knows the owner
+//! can call out a reminder when they see them leave.
 //! Otherwise it is left lying there, and nobody - not even the owner - knows
 //! where it is (the thing's `handler` is cleared). The next resident with a
 //! hand free who stops in that room picks it up. The finder does not read the
@@ -29,9 +29,9 @@ use crate::things::Handled;
 /// Chance in a hundred that an owner sitting down at a busy table sets their
 /// own thing down beside them.
 const SET_DOWN_PCT: u64 = 12;
-/// How long the finder carries a named owner's thing hoping to meet them
-/// before they leave it at a counter.
-const HOLD_FOR_OWNER: Minute = 240;
+/// Give a breakfast find a chance to outlast the finder's own shift
+/// and come back in person, up to the next day's breakfast.
+const HOLD_FOR_OWNER: Minute = 1440;
 /// How long the finder asks around before leaving an unnamed thing at a
 /// counter for whoever lost it.
 const ASK_AROUND: Minute = 2 * 1440;
@@ -519,9 +519,13 @@ impl Sim {
             return self.close_lost(FindEnd::Gone);
         }
         let caller = f.seen.iter().copied().find(|&j| {
-            // Someone eating nearby is in a position to notice the owner
-            // leaving. Other witnesses can still identify the find later.
-            self.present[room].contains(&j) && self.can_see_table(j) && self.get(j).seat.is_some()
+            // A familiar face getting up catches a diner's attention.
+            // Strangers can still recognise the owner if asked later.
+            self.present[room].contains(&j)
+                && self.can_see_table(j)
+                && self.get(j).seat.is_some()
+                && self.get(j).bonds.get(&i)
+                    .is_some_and(|b| b.familiar > 0 && b.rift.is_none())
         });
         let what = self.things.name(f.thing);
         if let Some(j) = caller
@@ -682,6 +686,17 @@ impl Sim {
         self.close_lost(FindEnd::Kept);
     }
 
+    // Leave it where someone retracing their steps could find it. A full
+    // shelf or a long journey still leaves the local counters as a fallback.
+    fn back_to_counter(&self, i: Id, f: &LostFind, item: Id) -> Option<Minute> {
+        let room = self.get(i).room;
+        if room == f.venue {
+            return None;
+        }
+        self.lost_shelf(f.venue, item)?;
+        self.walk_estimate(i, room, f.venue).filter(|&walk| walk <= 90)
+    }
+
     fn shelve_find(&mut self, i: Id, room: Id) {
         let f = self.s.lost.open.clone().unwrap();
         let Some(item) = self.thing_item(f.thing) else {
@@ -690,7 +705,7 @@ impl Sim {
         let Some(c) = self.lost_shelf(room, item) else {
             return;
         };
-        if !self.put_thing(i, f.thing, c) {
+        if self.back_to_counter(i, &f, item).is_some() || !self.put_thing(i, f.thing, c) {
             return;
         }
         let custody = self.last_event();
@@ -889,23 +904,48 @@ impl Sim {
     /// Returns (act, room, score, peer).
     pub(super) fn lost_find_offer(&self, i: Id) -> Option<(Act, Id, i32, Option<Id>)> {
         let f = self.s.lost.open.as_ref()?;
-        let finder = f.finder.filter(|_| f.stage == FindStage::Found)?;
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let room = a.room;
         let now = self.s.clock.now;
+        if i == f.owner && f.stage == FindStage::Shelved {
+            // The owner remembers the table, not an arbitrary other shelf.
+            if room == f.venue
+                || self.s.data.containers[f.shelf?].room != Some(f.venue)
+                || self.on_shift(i)
+                || !self.can_hold(i, f.thing)
+            {
+                return None;
+            }
+            let walk = self.walk_estimate(i, room, f.venue)?;
+            return (walk <= 90).then_some((Personal, f.venue, 112 - walk as i32 / 6, None));
+        }
+        let finder = f.finder.filter(|_| f.stage == FindStage::Found)?;
         if i != finder {
             // Recognising the owner's thing in someone else's hands.
-            let sees = f.named_by.is_none()
-                && f.seen.contains(&i)
+            let recognises = if i == f.owner {
+                self.can_hold(i, f.thing)
+            } else {
+                f.named_by.is_none() && f.seen.contains(&i)
+            };
+            let sees = recognises
                 && self.present[room].contains(&finder)
                 && self.available(finder)
                 && now >= a.last_chat + 60;
             return sees.then_some((Talk, room, 122 + p.community / 5, Some(finder)));
         }
         if f.named_by.is_some() {
-            if self.present[room].contains(&f.owner) && self.available(f.owner) {
-                return Some((Talk, room, 150 + p.community / 5, Some(f.owner)));
+            if self.get(f.owner).room == room && self.can_see_table(f.owner) {
+                if self.available(f.owner) && self.can_hold(f.owner, f.thing) {
+                    return Some((Talk, room, 150 + p.community / 5, Some(f.owner)));
+                }
+            } else if !self.on_shift(i)
+                && now >= a.last_chat + 60
+                && let Some((job, walk)) = self.walk_to_shift(i, f.owner)
+                && now + walk < f.named_at + HOLD_FOR_OWNER
+            {
+                let score = 122 + p.community / 5 - walk as i32 / 4;
+                return Some((Talk, job, score, Some(f.owner)));
             }
         } else if now >= a.last_chat + 60 {
             let ask = self.present[room].iter().copied().find(|&j| {
@@ -933,6 +973,9 @@ impl Sim {
         }
         let town = self.s.data.district(room);
         let item = self.thing_item(f.thing)?;
+        if let Some(walk) = self.back_to_counter(i, f, item) {
+            return Some((Personal, f.venue, 96 + p.community / 5 - walk as i32 / 6, None));
+        }
         let counter = (0..self.s.data.rooms.len())
             .filter(|&r| {
                 r != room && self.s.data.district(r) == town && self.lost_shelf(r, item).is_some()
@@ -948,5 +991,70 @@ impl Sim {
             96 + p.community / 5 - counter.0 as i32 / 6,
             None,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unmet_owner_can_retrace_their_steps_to_the_same_counter() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let glasses = sim.s.data.item_id("reading-spectacles").unwrap();
+        let owner = (0..sim.s.data.people.len())
+            .find(|&i| sim.own_loose_thing(i).and_then(|t| sim.thing_item(t)) == Some(glasses))
+            .unwrap();
+        let finder = (0..sim.s.data.people.len())
+            .find(|&i| i != owner && sim.s.data.people[i].machine.is_none())
+            .unwrap();
+        let counters: Vec<_> = (0..sim.s.data.rooms.len())
+            .filter(|&r| sim.lost_shelf(r, glasses).is_some())
+            .collect();
+        let venue = counters[0];
+        let other = counters.iter().copied().find(|&r| {
+            r != venue && [owner, finder].into_iter()
+                .all(|i| sim.walk_estimate(i, r, venue).is_some_and(|walk| walk <= 90))
+        }).unwrap();
+        let place = |sim: &mut Sim, i: Id, room: Id| {
+            let old = sim.get(i).room;
+            sim.present[old].remove(&i);
+            sim.present[room].insert(i);
+            let a = sim.edit(i);
+            a.room = room;
+            a.target = room;
+            a.act = Personal;
+        };
+        place(&mut sim, owner, venue);
+        place(&mut sim, finder, venue);
+        sim.s.clock.now = (1..1440)
+            .find(|&t| draw(sim.s.seed, owner, t * 3 + 41) % 100 < SET_DOWN_PCT)
+            .unwrap();
+        sim.maybe_set_down(owner, venue);
+        sim.leaving_table(owner, venue);
+        place(&mut sim, owner, other);
+        sim.lost_found_here(finder);
+        let thing = sim.lost_find().unwrap().thing;
+        assert_eq!(sim.lost_find().unwrap().named_by, Some(finder));
+
+        place(&mut sim, finder, other);
+        sim.s.clock.now += HOLD_FOR_OWNER;
+        sim.lost_found_here(finder);
+        assert_eq!(sim.lost_find().unwrap().stage, FindStage::Found);
+        assert_eq!(sim.lost_find_offer(finder).unwrap().1, venue);
+        place(&mut sim, finder, venue);
+        sim.lost_found_here(finder);
+        assert_eq!(sim.lost_find().unwrap().stage, FindStage::Shelved);
+        for _ in 0..24 {
+            if !sim.on_shift(owner) {
+                break;
+            }
+            sim.s.clock.now += 60;
+        }
+        assert_eq!(sim.lost_find_offer(owner).unwrap().1, venue);
+        place(&mut sim, owner, venue);
+        sim.lost_found_here(owner);
+        assert_eq!(sim.thing(thing).unwrap().place, Place::Carried(owner));
+        assert_eq!(sim.lost_find().unwrap().stage, FindStage::Closed(FindEnd::Collected));
     }
 }

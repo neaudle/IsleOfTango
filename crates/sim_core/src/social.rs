@@ -8,6 +8,25 @@ pub(super) fn offers_help(seed: u64, speaker: Id, now: Minute, friends: bool) ->
 }
 
 impl Sim {
+    /// The public roster gives a visitor somewhere to try, even when the
+    /// person on duty has stepped out. Check their availability on arrival.
+    pub(super) fn walk_to_shift(&self, i: Id, peer: Id) -> Option<(Id, Minute)> {
+        let from = self.get(i).room;
+        let job = self.active_resident(peer)?.job;
+        let data = &self.s.data;
+        if job == from
+            || data.district(job) != data.district(from)
+            || data.rooms[job].rule() != Entry::Public
+            || !self.on_shift(peer)
+        {
+            return None;
+        }
+        let walk = self.walk_estimate(i, from, job)?;
+        let (start, duration) = self.workday(peer);
+        let elapsed = (self.s.clock.now % 1440 + 1440 - start % 1440) % 1440;
+        (walk < duration.saturating_sub(elapsed)).then_some((job, walk))
+    }
+
     pub(super) fn available(&self, j: Id) -> bool {
         self.can_interrupt_routine(j)
             && self.s.clock.now > self.get(j).last_chat + 105

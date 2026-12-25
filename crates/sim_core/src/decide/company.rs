@@ -221,25 +221,9 @@ impl Provider for VisitToMakeAmends {
             if bond.rift.is_none() || !sim.ready(cx.i, peer) {
                 continue;
             }
-            let Some(person) = sim.active_resident(peer) else {
+            let Some((job, walk)) = sim.walk_to_shift(cx.i, peer) else {
                 continue;
             };
-            let job = person.job;
-            if job == a.room
-                || sim.s.data.district(job) != cx.local
-                || sim.s.data.rooms[job].rule() != Entry::Public
-                || !sim.on_shift(peer)
-            {
-                continue;
-            }
-            let Some(walk) = sim.walk_estimate(cx.i, a.room, job) else {
-                continue;
-            };
-            let (start, duration) = sim.workday(peer);
-            let elapsed = (cx.now % 1440 + 1440 - start % 1440) % 1440;
-            if walk >= duration.saturating_sub(elapsed) {
-                continue;
-            }
             out.add_walked(
                 Need::Company,
                 Talk,
