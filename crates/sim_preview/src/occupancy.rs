@@ -27,10 +27,7 @@ const SEARCH: usize = 600;
 /// Whether a resident in this pose is placed by the room's standing spots,
 /// rather than by a seat, a walk or a boat.
 pub fn stands(a: &Pose) -> bool {
-    a.act != Act::Travel
-        && a.seat.is_none()
-        && a.counter_joined.is_none()
-        && a.voyage.is_none()
+    a.act != Act::Travel && a.seat.is_none() && a.counter_joined.is_none() && a.voyage.is_none()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -283,7 +280,8 @@ impl Claims {
         // A reciprocal conversation can share a table if it has room for
         // both people. Never move a bystander to make room for a pair.
         for (i, a) in poses.iter().enumerate() {
-            if d.rooms[a.room].key != HALL_YARD || a.act != Act::Talk {
+            let venue = d.rooms[a.room].key.as_str();
+            if !matches!(venue, HALL_YARD | sim_core::table_game::VENUE) || a.act != Act::Talk {
                 continue;
             }
             let Some(j) = a.partner.filter(|&j| j > i) else {
@@ -300,23 +298,46 @@ impl Claims {
             else {
                 continue;
             };
-            let width = HALL_YARD_OFFSETS.len();
-            if left < HALL_YARD_PLACES && left / width == right / width {
-                continue;
-            }
-            let set = self.taken.entry(a.room).or_default();
-            let open = |k| k == left || k == right || !set.contains(&k);
-            let pair = (0..HALL_YARD_PLACES).find_map(|k| {
-                let next = k / width * width + (k + 1) % width;
-                (open(k) && open(next)).then_some((k, next))
-            });
+            // In the café the two original spots can be across the whole
+            // dining room. Prefer to move just one person into earshot.
+            let pair = if venue == sim_core::table_game::VENUE {
+                let spots = self
+                    .spots
+                    .entry(a.room)
+                    .or_insert_with(|| clear_spots(d, a.room, SEARCH));
+                let taken = &self.taken[&a.room];
+                if spots
+                    .get(left)
+                    .zip(spots.get(right))
+                    .is_some_and(|(a, b)| a.distance(*b) <= 2.)
+                {
+                    continue;
+                }
+                let open = |k: usize| k == left || k == right || !taken.contains(&k);
+                let free: Vec<_> = (0..spots.len()).filter(|&k| open(k)).collect();
+                free.iter()
+                    .flat_map(|&x| free.iter().map(move |&y| (x, y)))
+                    .filter(|&(x, y)| (1.0..=2.).contains(&spots[x].distance(spots[y])))
+                    .min_by_key(|&(x, y)| (usize::from(x != left) + usize::from(y != right), x, y))
+            } else {
+                let width = HALL_YARD_OFFSETS.len();
+                if left < HALL_YARD_PLACES && left / width == right / width {
+                    continue;
+                }
+                let open = |k| k == left || k == right || !self.taken[&a.room].contains(&k);
+                (0..HALL_YARD_PLACES).find_map(|k| {
+                    let next = k / width * width + (k + 1) % width;
+                    (open(k) && open(next)).then_some((k, next))
+                })
+            };
             if let Some((first, second)) = pair {
+                let set = self.taken.get_mut(&a.room).unwrap();
                 set.remove(&left);
                 set.remove(&right);
                 set.insert(first);
                 set.insert(second);
-                self.held.insert(i, (a.room, first, true));
-                self.held.insert(j, (a.room, second, true));
+                self.held.insert(i, (a.room, first, venue == HALL_YARD));
+                self.held.insert(j, (a.room, second, venue == HALL_YARD));
             }
         }
         for (i, a) in poses.iter_mut().enumerate() {

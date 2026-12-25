@@ -12,6 +12,7 @@ use sim_core::Payload;
 pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
+mod exchange;
 mod home_routine;
 pub(crate) mod news;
 pub(crate) mod power_story;
@@ -137,6 +138,11 @@ impl Watch {
         }))
     }
 
+    pub(crate) fn subtitle(&self) -> Option<(&sim_core::Event, usize)> {
+        let scene = self.director.exchange.as_ref().filter(|_| self.auto)?;
+        Some((&scene.event, scene.line))
+    }
+
     pub(crate) fn story_person(&self) -> Option<usize> {
         self.auto.then(|| self.director.target())??.resident()
     }
@@ -163,7 +169,19 @@ impl Watch {
                     self.stay(view, feed);
                 }
             }
-            if ui.button("Next story").clicked() {
+            if feed.view.seek.is_some() {
+                if ui.button("Stop searching").clicked() {
+                    let _ = feed.input.try_send(Cmd::Rate(0));
+                }
+            } else if ui.button("Skip to next talk")
+                .on_hover_text("Run the island forward to a new conversation and watch from the first line")
+                .clicked()
+            {
+                view.join = false;
+                view.conversation_cues = true;
+                let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::Conversation));
+            }
+            if feed.view.seek.is_none() && ui.button("Next story").clicked() {
                 self.next_story();
             }
         });
@@ -180,6 +198,11 @@ impl Watch {
             || self.chronicle.open;
         if !self.auto || blocked {
             self.director = director::Director::default();
+        } else if view.quiet_ui && feed.view.seek.is_some() {
+            // Keep the camera still through the search instead of touring
+            // unrelated scenes while the island runs at maximum speed.
+            self.director.next();
+            view.story_room = previous;
         } else {
             self.director.frame(now, feed, view);
             if view.story_room != previous && view.cut && let Some(room) = view.story_room {
@@ -223,6 +246,9 @@ impl Watch {
 
     pub(crate) fn compact_story(&self, feed: &Feed, view: &View) -> (String, Option<String>) {
         if self.auto && view.quiet_ui {
+            if let Some(search) = feed.view.seek {
+                return (format!("Searching · {}", search.pursuit.name()), Some("Island".into()));
+            }
             return self
                 .director
                 .compact(feed)

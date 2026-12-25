@@ -598,6 +598,15 @@ pub fn hold(
             .filter(|p| p.bench.is_none())
             .and_then(|p| p.work_tool)
     };
+    let carried_pose = |i: usize, hold| {
+        // Set the barrow down beside the carrier when they stop to talk.
+        // Rolling it straight ahead would put its wheel through the listener.
+        if hold == Hold::Pushed && poses[i].act == sim_core::Act::Talk {
+            Transform::from_xyz(0.95, 0., -0.6).with_rotation(Quat::from_rotation_y(-FRAC_PI_2))
+        } else {
+            held_pose(hold, now, working(i))
+        }
+    };
     let mut shown = vec![false; poses.len()];
     for (entity, tool, mut tr) in &mut held {
         if in_hand(tool.person) != Some(tool.item) {
@@ -605,7 +614,7 @@ pub fn hold(
             continue;
         }
         shown[tool.person] = true;
-        tr.set_if_neq(held_pose(tool.hold, now, working(tool.person)));
+        tr.set_if_neq(carried_pose(tool.person, tool.hold));
     }
     for (root, figure) in &figures {
         let i = figure.0;
@@ -621,7 +630,7 @@ pub fn hold(
             continue;
         };
         shown[i] = true;
-        let pose = held_pose(hold, now, working(i));
+        let pose = carried_pose(i, hold);
         let mut tool = commands.spawn((
             SceneRoot(server.load(t.model)),
             pose,

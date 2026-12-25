@@ -563,7 +563,7 @@ fn ancestor_generations(data: &sim_core::Content, id: usize) -> Vec<Vec<usize>> 
 
 
 /// Only link to someone who is actually sharing this action in the live frame.
-fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize)> {
+pub(crate) fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize)> {
     let pose = frame.poses.get(resident)?;
     let label = match pose.act {
         Act::Talk => "Talking with",
@@ -747,14 +747,14 @@ fn conversation_topic(
 /// The spoken conversation `i` is in right now and its span on the clock:
 /// the talk or favor shared with a partner, or the few minutes a resident
 /// stands where they were just turned away.
-fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64, u64)> {
+pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::Event, u64, u64)> {
     let pose = frame.poses.get(i)?;
     if let Some((_, j)) = social_partner(frame, i) {
         let event = frame.events.iter().find(|e| {
             e.time == pose.start
                 && e.room == pose.room
                 && !e.said.is_empty()
-                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "evening together" | "met" | "birthday outing" | "buddy met" | "buddy reunion" | "new partners")
+                && matches!(e.kind.as_str(), "accepted" | "mutual interest" | "declined" | "first evening" | "confided" | "evening together" | "met" | "birthday outing" | "buddy met" | "buddy reunion" | "new partners")
                 && ((e.actor == i && e.peer == Some(j)) || (e.actor == j && e.peer == Some(i)))
         })?;
         return Some((event, pose.start, pose.end.min(frame.poses[j].end)));
@@ -830,7 +830,7 @@ const GAME_WORDS_MINUTES: u64 = 3;
 
 /// Seconds a spoken line stays up when the island runs slowly enough to
 /// read along, and the quiet before the exchange is shown again.
-const LINE_SECONDS: f64 = 4.5;
+pub(crate) const LINE_SECONDS: f64 = 4.5;
 const QUIET_SECONDS: f64 = 14.;
 
 /// Which of a conversation's `lines` is being said. At reading speeds the
@@ -1904,7 +1904,14 @@ fn watch_strip(
                 ui.add(egui::Label::new(RichText::new(subject).strong()).truncate())
                     .on_hover_text(subject);
             });
-            if !headline.is_empty() {
+            if let Some((event, at)) = watch.subtitle() {
+                let line = &event.said[at];
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&feed.data.people[line.who].name).color(GOLD).strong());
+                    ui.label(RichText::new(&line.text).size(19.));
+                });
+                mark_line(ctx, event.id, at, line, feed.view.poses[line.who].partner);
+            } else if !headline.is_empty() {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("NOW").color(GOLD).strong());
                     ui.label(RichText::new(headline).size(16.));
@@ -2058,7 +2065,11 @@ pub fn panel(
     // Read the clock first: egui's memory is locked while the talks are kept.
     let heard_at = ctx.input(|input| input.time);
     talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
-    let cue_hit = conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0);
+    let cue_hit = if watch.subtitle().is_some() {
+        None
+    } else {
+        conversation_cues(ctx, &painter, v, &feed, &figures, project, click, &mut map_labels.0)
+    };
     let outage_hit = map_labels::outage(&painter, &feed, project, click, &mut map_labels);
     let town_hit = if !v.atlas && !flight.active() && v.span >= 650. {
         map_labels::settlements(&painter, &feed, &project, click, &mut map_labels, false)
