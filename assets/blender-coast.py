@@ -42,11 +42,9 @@ def face(neck, seal):
             head.put(hull((at(s*.97, .38, -.056), (.155*r, .155*r, .083*r))), "hex:51332e")
     head.put(melt(skull, .009, 1550), FUR)
     head.put(hull((at(0, -.592, .87), (.483*r, .272*r, .261*r), 3)), CREAM)
-    # Two soft whisker pads, a split smile and a nose narrowing to the lip.
+    # Two soft whisker pads, a fitted smile in the preview and a nose narrowing to the lip.
     for s in (-1, 1):
         head.put(hull((at(s*.197, -.395, 1.00), (.31*r, .232*r, .285*r), 3)), CREAM)
-        head.put(hull((at(0, -.544, 1.195), .007), (at(s*.18, -.60, 1.15), .009),
-                      (at(s*.37, -.48, 1.138), .007)), INK)
         for j in range(3):
             p = at(s*(.32+j*.04), -.35-j*.077, 1.248-j*.034)
             end = at(s*(1.16-j*.075), -.27-j*.22, 1.15-j*.105)
@@ -85,7 +83,7 @@ def face(neck, seal):
         lens(INK, -s*.13, .125, .61, .75, .042)
         lens(WHITE, -.29-s*.1, .42, .207, .18, .056)
         head.put(hull((at(s*.32, .46, .794), .011), (at(s*.5, .52, .68), .015),
-                      (at(s*.68, .46, .57), .005)), CREAM if seal else INK)
+                      (at(s*.69, .44, .61), .006)), "hex:e1e4da" if seal else "hex:34231d")
     if seal:
         # Watch cap, rolled brim, and a folded yellow tag.
         head.put(loft([(cy+y*r, x*r, .024, a*r, a*r) for y, x, a in

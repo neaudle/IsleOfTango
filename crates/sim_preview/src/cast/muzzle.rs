@@ -20,7 +20,8 @@ pub(crate) struct Muzzle {
 }
 
 fn supported(key: &str) -> bool {
-    is_human(key) || matches!(key.split('-').next(), Some("wolf" | "fox" | "lynx"))
+    is_human(key) || super::coast_radius(key).is_some()
+        || matches!(key.split('-').next(), Some("wolf" | "fox" | "lynx"))
 }
 
 pub(super) fn spawn(
@@ -98,7 +99,7 @@ fn human(line: &Mesh, faces: &[[Vec3; 3]], open: f32, look: Expression) -> Optio
         Expression::Rest => smile * 0.6,
         Expression::Happy => smile + 0.009,
     };
-    surface(faces, |t, v| {
+    surface(faces, 0.002, |t, v| {
         let arch = 1. - t * t;
         let gap = 0.004 + 0.007 * arch + open * 0.020 * arch * (1. - 0.5 * t * t);
         let y = centre + rise * t * t + 0.005 - v * gap;
@@ -106,8 +107,27 @@ fn human(line: &Mesh, faces: &[[Vec3; 3]], open: f32, look: Expression) -> Optio
     })
 }
 
+// The whisker pads overlap the chin. Project inward from in front
+// to trace the outer surface of all three, even across their seams.
+// Offsets are in skull radii, as in blender-coast.py.
+fn whiskers(faces: &[[Vec3; 3]], radius: f32, open: f32, look: Expression) -> Option<Mesh> {
+    let lift = match look {
+        Expression::Worried => -0.075,
+        Expression::Rest => 0.015,
+        Expression::Happy => 0.095,
+    };
+    surface(faces, -0.002, |t, v| {
+        let arch = 1. - t * t;
+        let dip = 0.057 * (std::f32::consts::PI * t).sin().abs();
+        let gap = 0.018 + 0.031 * arch + open * 0.155 * arch * arch;
+        let y = 0.31 - dip + lift * t * t - gap * v;
+        let from = Vec3::new(radius * 0.375 * t, radius * y, 0.4);
+        Some(Ray3d::new(from, Dir3::NEG_Z))
+    })
+}
+
 fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expression) -> Option<Mesh> {
-    surface(faces, |t, v| {
+    surface(faces, 0.002, |t, v| {
         // Two soft lobes under the cat's nose, longer smile lines on dogs.
         let yaw = t * if cat { 1.04 } else { 1.82 };
         let arch = if cat { 0.19 * (std::f32::consts::PI * t).sin().abs() } else { 0.08 };
@@ -133,7 +153,7 @@ fn lips(faces: &[[Vec3; 3]], origin: Vec3, cat: bool, open: f32, look: Expressio
     })
 }
 
-fn surface(faces: &[[Vec3; 3]], ray_at: impl Fn(f32, f32) -> Option<Ray3d>) -> Option<Mesh> {
+fn surface(faces: &[[Vec3; 3]], offset: f32, ray_at: impl Fn(f32, f32) -> Option<Ray3d>) -> Option<Mesh> {
     let mut points = Vec::with_capacity((ACROSS + 1) * (DOWN + 1));
     let mut order = Vec::with_capacity(ACROSS * DOWN * 6);
     for i in 0..=ACROSS {
@@ -144,7 +164,7 @@ fn surface(faces: &[[Vec3; 3]], ray_at: impl Fn(f32, f32) -> Option<Ray3d>) -> O
                 .filter_map(|face| crate::scene_pick::triangle(ray, *face))
                 .min_by(f32::total_cmp)?;
             // Leave two millimetres for the chord across each facet.
-            points.push(ray.get_point(distance + 0.002).to_array());
+            points.push(ray.get_point(distance + offset).to_array());
             if i > 0 && j > 0 {
                 let d = points.len() as u32 - 1;
                 let b = d - DOWN as u32 - 1;
@@ -168,6 +188,10 @@ fn fit(muzzle: &Muzzle, meshes: &mut Assets<Mesh>, look: Expression, step: usize
         faces.retain(|tri| tri.iter().any(|p| p.z > 0. && p.x.abs() < 0.1));
         let mesh = human(detail, &faces, open, look)?;
         return Some(meshes.add(mesh));
+    }
+    if let Some(radius) = super::coast_radius(muzzle.key) {
+        let pads: Vec<_> = detail.triangles().ok()?.map(|f| f.vertices).collect();
+        return Some(meshes.add(whiskers(&pads, radius, open, look)?));
     }
     faces.extend(detail.triangles().ok()?.map(|f| f.vertices));
     // Head-local coordinates. The nose pad is ink, so the furthest fur

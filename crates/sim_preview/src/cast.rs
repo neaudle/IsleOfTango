@@ -21,6 +21,15 @@ use crate::scene::{Base, Figure, Limb, Sway};
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 
+// Skull radii in blender-coast.py, shared by the eyelid and mouth fits.
+fn coast_radius(key: &str) -> Option<f32> {
+    match key {
+        "otter" => Some(0.207),
+        "seal" => Some(0.235),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Role {
     Body,
