@@ -6,7 +6,7 @@
 
 I kept noticing that the AI built systems and proved that the systems existed, but did not actually do anything with those systems. It doesn't really matter if the AI builds what I asked for if it doesn't know why I wanted it.
 
-I wanted tourists to visit the island as a little event. The AI implemented tourism. One tourist technically arrived, but never actually appeared on the island.
+Back when Runner was running, I wanted tourists to visit the island as a little event. The AI implemented tourism. One tourist technically arrived, but never actually appeared on the island. I only noticed this later, when Guidelamp cleaned it up.
 
 We had tourism without the inconvenience of tourists.
 
