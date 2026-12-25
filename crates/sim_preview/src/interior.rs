@@ -10,9 +10,46 @@ use crate::{
 use bevy::prelude::*;
 use sim_core::Content;
 
+/// An Icon's bay is built around its tenant (about 4 m, the crawler 4.5 m),
+/// not around a hangar: under a 10 m wall a ten-foot Icon read as tiny.
+pub const BAY_HEIGHT: f32 = 6.;
+/// Sliding bay door; sim_core::walk checks the same gap against the wall.
+pub const BAY_DOOR: f32 = 6.;
+
+fn bay(d: &Content, j: usize) -> bool {
+    d.people.iter().any(|p| p.machine.is_some() && p.home == j)
+}
+
+/// The charging cradle an Icon docks on, in the middle of its bay where
+/// the simulation stands it: a striped floor plate, and behind it a mast
+/// with a feed arm over the tenant and a cabinet with a lit status lamp.
+fn cradle(room: &mut Blocks) {
+    const PLATE: f32 = 3.6;
+    const MAST: f32 = 5.2;
+    const AMBER: u32 = 0xe0a33a;
+    const STEEL: u32 = 0x5c646f;
+    let back = -PLATE / 2. - 0.5;
+    room.add(0x3b4048, 0., FLOOR + 0.04, 0., PLATE, 0.08, PLATE);
+    for side in [-1., 1.] {
+        let edge = side * (PLATE / 2. - 0.14);
+        room.add(AMBER, edge, FLOOR + 0.09, 0., 0.16, 0.03, PLATE);
+        room.add(AMBER, 0., FLOOR + 0.09, edge, PLATE - 0.5, 0.03, 0.16);
+    }
+    // Mast, foot and the arm reaching forward over the plate.
+    room.add(0x4d545e, 0., FLOOR + 0.2, back, 1.5, 0.4, 0.9);
+    room.add(STEEL, 0., MAST / 2., back, 0.42, MAST, 0.42);
+    room.add(STEEL, 0., MAST - 0.15, back + 1.3, 0.3, 0.3, 2.6);
+    room.add(0x2c3036, 0., MAST - 0.55, back + 2.5, 0.55, 0.5, 0.55);
+    // Feed cabinet beside the mast, with its lamp and cable run.
+    room.add(0x6f7a86, 1.35, 1., back, 1.1, 2., 0.7);
+    room.add(0x7fe3c1, 1.35, 1.65, back + 0.37, 0.5, 0.22, 0.04);
+    room.add(AMBER, 1.35, 1.25, back + 0.37, 0.5, 0.1, 0.04);
+    room.add(0x24272c, 0.6, FLOOR + 0.07, back + 0.6, 0.16, 0.1, 1.4);
+}
+
 pub fn wall_height(d: &Content, j: usize) -> f32 {
-    if d.people.iter().any(|p| p.machine.is_some() && p.home == j) {
-        10.
+    if bay(d, j) {
+        BAY_HEIGHT
     } else {
         3.8
     }
@@ -23,8 +60,8 @@ pub fn door_width(d: &Content, j: usize) -> f32 {
         0.
     } else if d.rooms[j].key == "kitt-boatshed" {
         6.
-    } else if wall_height(d, j) > 4. {
-        12.
+    } else if bay(d, j) {
+        BAY_DOOR
     } else {
         3.
     }
@@ -342,6 +379,9 @@ pub fn build(
             }
             room.add(TRIM, r.door_x as f32, 3., z, 3.18, 0.18, 0.46);
             room.add(TRIM, r.door_x as f32, FLOOR, z, 3., 0.06, 0.46);
+        }
+        if bay(d, j) {
+            cradle(&mut room);
         }
         let mut models = Vec::new();
         let fixtures = if r.key == "kitt-boatshed" {

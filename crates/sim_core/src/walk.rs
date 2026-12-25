@@ -119,7 +119,7 @@ impl Content {
                 .iter()
                 .any(|p| p.machine.is_some() && p.home == id)
             {
-                6.
+                3.
             } else {
                 1.5
             };
