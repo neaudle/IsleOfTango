@@ -419,10 +419,10 @@ impl Sim {
             named_event: 0,
         });
         let note = format!(
-            "{} set their {} down on a table at the {}",
+            "{} set their {} down on a table at {}",
             self.who(i),
             self.things.name(thing),
-            self.s.data.rooms[room].name
+            self.s.data.rooms[room].spoken()
         );
         self.log_lost(i, None, FindMoment::SetDown, note, custody);
     }
@@ -473,9 +473,9 @@ impl Sim {
         self.things.set::<Handled>(f.thing, |h| h.0 = None);
         self.s.lost.open.as_mut().unwrap().stage = FindStage::Lost;
         let note = format!(
-            "{} left the {what} behind at the {} without noticing",
+            "{} left the {what} behind at {} without noticing",
             self.who(i),
-            self.s.data.rooms[room].name
+            self.s.data.rooms[room].spoken()
         );
         self.log_lost(i, None, FindMoment::LeftBehind, note, None);
     }
@@ -519,10 +519,10 @@ impl Sim {
                     return;
                 }
                 let custody = self.last_event();
-                let venue = self.s.data.rooms[room].name.clone();
+                let venue = self.s.data.rooms[room].spoken();
                 if i == f.owner {
                     let note = format!(
-                        "{} came back to find their {what} at the {venue}",
+                        "{} came back to find their {what} at {venue}",
                         self.who(i)
                     );
                     self.log_lost(i, None, FindMoment::Recovered, note, custody);
@@ -542,13 +542,13 @@ impl Sim {
                 }
                 let note = if saw {
                     format!(
-                        "{} found the {what} left at the {venue}, and knew {} had set the {what} down there",
+                        "{} found the {what} left at {venue}, and knew {} had set the {what} down there",
                         self.who(i),
                         self.who(f.owner)
                     )
                 } else {
                     format!(
-                        "{} found {what} left on a table at the {venue}, with nobody there to say whose",
+                        "{} found {what} left on a table at {venue}, with nobody there to say whose",
                         self.who(i)
                     )
                 };
@@ -608,9 +608,9 @@ impl Sim {
         let f = self.s.lost.open.clone().unwrap();
         let what = self.things.name(f.thing);
         let note = format!(
-            "{} kept the {what} they had picked up at the {} instead of leaving it at a counter",
+            "{} kept the {what} they had picked up at {} instead of leaving it at a counter",
             self.who(i),
-            self.s.data.rooms[f.venue].name
+            self.s.data.rooms[f.venue].spoken()
         );
         self.log_lost(i, None, FindMoment::Kept, note, None);
         self.close_lost(FindEnd::Kept);
@@ -727,10 +727,10 @@ impl Sim {
         self.handle(f.thing, owner);
         let what = self.things.name(f.thing);
         let note = format!(
-            "{} gave {} back the {what} left at the {}",
+            "{} gave {} back the {what} left at {}",
             self.who(finder),
             self.who(owner),
-            self.s.data.rooms[f.venue].name
+            self.s.data.rooms[f.venue].spoken()
         );
         let custody = self.log_object(
             finder,
@@ -786,7 +786,7 @@ impl Sim {
             return;
         };
         let what = self.things.name(f.thing);
-        let venue = self.s.data.rooms[f.venue].name.clone();
+        let venue = self.s.data.rooms[f.venue].spoken();
         if f.named_by.is_none() {
             if other == f.owner || f.seen.contains(&other) {
                 {
@@ -796,13 +796,13 @@ impl Sim {
                 }
                 let note = if other == f.owner {
                     format!(
-                        "{} knew the {what} in {}'s hands for their own, left at the {venue}",
+                        "{} knew the {what} in {}'s hands for their own, left at {venue}",
                         self.who(other),
                         self.who(finder)
                     )
                 } else {
                     format!(
-                        "{} had seen {} set the {what} down at the {venue}, and told {} whose they were",
+                        "{} had seen {} set the {what} down at {venue}, and told {} whose they were",
                         self.who(other),
                         self.who(f.owner),
                         self.who(finder)
@@ -819,7 +819,7 @@ impl Sim {
             } else if !f.asked.contains(&other) {
                 self.s.lost.open.as_mut().unwrap().asked.push(other);
                 let note = format!(
-                    "{} asked {} who had left the {what} at the {venue}; they had not seen",
+                    "{} asked {} who had left the {what} at {venue}; they had not seen",
                     self.who(finder),
                     self.who(other)
                 );
