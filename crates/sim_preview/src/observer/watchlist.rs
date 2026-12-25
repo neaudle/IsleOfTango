@@ -384,8 +384,11 @@ pub(crate) fn pin_button(ui: &mut egui::Ui, watch: &mut Watch, target: Target) {
         Target::Place(j) => (&mut watch.rooms, j),
     };
     let pinned = list.contains(&id);
-    let label = if pinned { "★ Unpin" } else { "Pin" };
-    if ui.add(egui::Button::new(label).selected(pinned)).clicked() {
+    use crate::icons::{self, Icon};
+    let label = icons::pad(if pinned { "Unpin" } else { "Pin" });
+    let button = ui.add(egui::Button::new(label).selected(pinned));
+    icons::mark(ui, &button, if pinned { Icon::Pinned } else { Icon::Pin }, pinned, None);
+    if button.clicked() {
         if pinned {
             list.retain(|&i| i != id);
             watch.seen.remove(&target);

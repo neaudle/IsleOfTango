@@ -10,6 +10,7 @@ mod whispered;
 
 use super::*;
 use egui::{Color32 as C, FontId, Pos2, RichText, pos2};
+use crate::icons::{self, Icon};
 const GOLD: C = C::from_rgb(255, 208, 114);
 const MINT: C = C::from_rgb(128, 230, 207);
 const BLUE: C = C::from_rgb(120, 200, 255);
@@ -1806,17 +1807,13 @@ fn view_history_buttons(
     feed: &Feed,
     watch: &mut crate::observer::Watch,
 ) {
-    if ui
-        .add_enabled(
-            v.embodiment.is_some() || !v.navigation.is_empty(),
-            egui::Button::new("Back"),
-        )
+    if icons::button_enabled(ui, v.embodiment.is_some() || !v.navigation.is_empty(), Icon::Back, "Back")
         .on_hover_text("Previous view or panel (Backspace)")
         .clicked()
     {
         crate::navigation::back(v, feed, watch);
     }
-    if !v.forward.is_empty() && ui.button("Forward")
+    if !v.forward.is_empty() && icons::button(ui, Icon::Forward, "Forward")
         .on_hover_text("Next view or panel (Shift+Backspace)")
         .clicked()
     {
@@ -1851,8 +1848,7 @@ pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
 
 fn chart_button(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let label = if v.atlas { "Return" } else { "Map" };
-    if ui
-        .button(label)
+    if icons::button(ui, if v.atlas { Icon::Back } else { Icon::Map }, label)
         .on_hover_text("Island overview / Return (M)")
         .clicked()
     {
@@ -2619,7 +2615,6 @@ pub fn panel(
             .map(|swim| swim.phase.caption())
             .or(a.angling.filter(|g| !g.held).map(|g| g.phase.caption()));
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
-        let air_caption = a.air_trip.and_then(sim_core::TripStage::caption);
         let water_caption = f.wash_house.and_then(|wash| {
             let water = wash.water.filter(|w| w.keeper == Some(i))?;
             if water.carrying {
@@ -2635,7 +2630,6 @@ pub fn panel(
             .as_deref()
             .or(a.icon_charge_caption)
             .or(swim_caption)
-            .or(air_caption)
             .or(clinic_caption)
             .or(water_caption)
             .or(lamp_caption)
@@ -3099,10 +3093,10 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
         if d.people[i].is_active() {
             ui.horizontal_wrapped(|ui| {
                 if v.follow && v.ferry.is_none() && v.selected == i {
-                    if ui.button("Stop following").clicked() {
+                    if icons::selectable(ui, true, Icon::Follow, "Stop following").clicked() {
                         v.release_follow();
                     }
-                } else if ui.button("Follow").clicked() {
+                } else if icons::button(ui, Icon::Follow, "Follow").clicked() {
                     finder::apply(v, feed, watch, subject.0, finder::Action::Follow);
                 }
                 observer::watchlist::pin_button(ui, watch, subject.0);
@@ -3111,8 +3105,11 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut page, ResidentPage::Now, "Now");
-                ui.selectable_value(&mut page, ResidentPage::Life, "Life");
+                for (to, icon, title) in [(ResidentPage::Now, Icon::Clock, "Now"), (ResidentPage::Life, Icon::Spiral, "Life")] {
+                    if icons::selectable(ui, page == to, icon, title).clicked() {
+                        page = to;
+                    }
+                }
             });
             ui.data_mut(|data| data.insert_temp(key, (i, page)));
         } else {

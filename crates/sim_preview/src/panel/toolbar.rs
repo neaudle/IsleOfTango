@@ -3,8 +3,8 @@ use super::*;
 
 fn pause_button(ui: &mut egui::Ui, feed: &Feed) {
     let active = feed.view.speed != 0;
-    if ui
-        .button(if active { "Pause" } else { "Resume" })
+    let (icon, label) = if active { (Icon::Pause, "Pause") } else { (Icon::Play, "Resume") };
+    if icons::only(ui, icon, false, label)
         .on_hover_text(if active {
             "Pause the island and cancel any automatic run (T)".to_owned()
         } else {
@@ -18,7 +18,7 @@ fn pause_button(ui: &mut egui::Ui, feed: &Feed) {
 
 fn speed_menu(ui: &mut egui::Ui, feed: &Feed) {
     let speed = feed.view.speed;
-    ui.menu_button(format!("Speed · {}", rate_text(speed)), |ui| {
+    let menu = ui.menu_button(icons::pad(rate_text(speed)), |ui| {
         for (_, n) in SPEED_KEYS {
             if ui.selectable_label(n == speed, rate_text(n)).clicked() {
                 let _ = feed.input.try_send(Cmd::Rate(n));
@@ -34,8 +34,9 @@ fn speed_menu(ui: &mut egui::Ui, feed: &Feed) {
             let _ = feed.input.try_send(Cmd::Step);
         }
     })
-    .response
-    .on_hover_text("Simulation speed (keys 1 to 9)");
+    .response;
+    icons::mark(ui, &menu, Icon::Speed, false, None);
+    menu.on_hover_text("Simulation speed (keys 1 to 9)");
 }
 
 fn play_stories(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
@@ -43,7 +44,7 @@ fn play_stories(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observ
         if ui.button("Stop tour").on_hover_text("Keep this view and let the island run").clicked() {
             watch.stop_tour(v);
         }
-    } else if ui.button(RichText::new("Play stories").color(MINT).strong())
+    } else if icons::tinted(ui, Icon::Play, "Play stories", MINT)
         .on_hover_text("Follow live events and everyday life. Starts time at 10× if paused. Back returns to your view.")
         .clicked() {
         watch.play_stories(v, feed);
@@ -75,23 +76,20 @@ fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
 fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_camera::Flight) {
     if v.embodiment.is_none() {
         let flying = flight.active();
-        if ui.selectable_label(flying, "Free camera (C)")
+        if icons::selectable(ui, flying, Icon::Gull, "Free camera")
             .on_hover_text(if flying {
                 "Return to the previous view (C)"
             } else {
-                "Fly with WASD, Space and Ctrl. Hold right mouse to look."
+                "Fly with WASD, Space and Ctrl. Hold right mouse to look. (C)"
             })
             .clicked()
         {
             flight.request = Some(!flying);
         }
     }
-    ui.toggle_value(&mut v.roofs, "Roofs")
-        .on_hover_text("Show roofs except on the open building");
-    ui.toggle_value(&mut v.cut, "Cutaway")
-        .on_hover_text("Hide the roof and near walls of the selected building");
-    ui.toggle_value(&mut v.show_upper, "Upper floor")
-        .on_hover_text("Turn off to see only the ground floor");
+    icons::switch(ui, &mut v.roofs, Icon::Roof, "Roofs", "show roofs except on the open building");
+    icons::switch(ui, &mut v.cut, Icon::Cutaway, "Cutaway", "hide the roof and near walls of the selected building");
+    icons::switch(ui, &mut v.show_upper, Icon::Stairs, "Upper floor", "turn off to see only the ground floor");
 }
 
 pub(super) fn bar(
@@ -118,19 +116,21 @@ pub(super) fn bar(
         chart_button(ui, v, feed, watch);
         ui.separator();
         join::button(ui, v);
-        ui.menu_button("Stories", |ui| {
+        let stories = ui.menu_button(icons::pad("Stories"), |ui| {
             play_stories(ui, v, feed, watch);
-            for (flag, title, hint) in [
-                (&mut watch.news, "News", "What is happening on the island now"),
-                (&mut watch.chronicle.open, "Chronicle", "Finished stories, diaries and island history"),
+            for (flag, icon, title, hint) in [
+                (&mut watch.news, Icon::News, "News", "What is happening on the island now"),
+                (&mut watch.chronicle.open, Icon::Book, "Chronicle", "Finished stories, diaries and island history"),
             ] {
-                if ui.selectable_label(*flag, title).on_hover_text(hint).clicked() {
+                if icons::selectable(ui, *flag, icon, title).on_hover_text(hint).clicked() {
                     *flag = !*flag;
                     v.quiet_ui = false;
                     ui.close();
                 }
             }
-        });
+        })
+        .response;
+        icons::mark(ui, &stories, Icon::Lamp, false, None);
         let count = watch.marks.len() + watch.rooms.len();
         if count > 0 && ui.selectable_label(watch.list_open, format!("★ {count}"))
             .on_hover_text("Pinned people and places").clicked()
@@ -202,7 +202,7 @@ fn go_to_menu(
 /// Low-use camera and scene switches.
 fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
     arrivals: Option<&crate::landmark::Arrivals>, feedback: &mut feedback::Feedback) {
-    ui.menu_button("View", |ui| {
+    let menu = ui.menu_button(icons::pad("View"), |ui| {
         go_to_menu(ui, v, feed, watch, arrivals);
         ui.checkbox(&mut watch.pip, "Follow view").on_hover_text("Keep a second camera on the selected resident");
         ui.separator();
@@ -221,6 +221,7 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
         ui.menu_button("Controls", |ui| { ui.label(RichText::new(shortcut_help()).monospace()); });
         feedback_button(ui, feedback);
     })
-    .response
-    .on_hover_text("Destinations, display settings, controls and feedback");
+    .response;
+    icons::mark(ui, &menu, Icon::Eye, false, None);
+    menu.on_hover_text("Destinations, display settings, controls and feedback");
 }

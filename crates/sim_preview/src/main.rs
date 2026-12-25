@@ -1,5 +1,4 @@
 mod activity;
-mod air_service;
 mod ambient;
 mod args;
 mod asset_watch;
@@ -31,6 +30,7 @@ mod hand_objects;
 mod hot_springs;
 mod household_goods;
 mod hydroponics;
+mod icons;
 mod infra;
 mod interior;
 mod keepsakes;
@@ -506,8 +506,6 @@ fn main() {
         })
         // After egui, which owns the pass the placeholder notice draws in.
         .add_plugins(asset_watch::AssetWatchPlugin)
-        .add_systems(Startup, air_service::build)
-        .add_systems(Update, air_service::update)
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
@@ -1833,7 +1831,6 @@ fn animate(
         *vis = if !d.people[i].is_active()
             || freight::riding(&feed, i)
             || services::riding(&feed, i)
-            || a.air_trip == Some(sim_core::TripStage::Away)
             || !surveying
                 && !a.springs_soak
                 && p.y > 3.9

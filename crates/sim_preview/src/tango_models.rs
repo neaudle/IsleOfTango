@@ -150,11 +150,10 @@ const HOUSEHOLD: Batch = &[
 /// Batch 4: the Reach repair bench vise.
 const WORKSHOP: Batch = &[("workshop/bench_vise.glb", [0.6, 0.46, 0.69])];
 
-/// Batch 5: two bags, a postcard and seven trinkets, at most 150 triangles each.
+/// Batch 5: two bags and seven trinkets, at most 150 triangles each.
 const KEEPSAKES: Batch = &[
     ("keepsakes/backpack.glb", [0.45, 0.6, 0.3]),
     ("keepsakes/tote.glb", [0.45, 0.5, 0.15]),
-    ("keepsakes/postcard.glb", [0.15, 0.01, 0.1]),
     ("keepsakes/glass_float.glb", [0.3, 0.32, 0.3]),
     ("keepsakes/driftwood_burl.glb", [0.35, 0.2, 0.25]),
     ("keepsakes/urchin_test.glb", [0.12, 0.07, 0.12]),
@@ -201,7 +200,6 @@ const DEPOT_TRUCK: Batch = &[("harbor/depot_truck.glb", [2.1, 2.08, 4.4])];
 /// width (mirror to mirror) x height (destination board, beacon or roof lamp)
 /// x length, origin on the road under the middle, facing +Z.
 const VEHICLES: Batch = &[
-    ("transport/island_freighter.glb", [15.12, 3.94, 9.92]),
     ("transport/cargo_quad.glb", [1.70, 1.145, 2.22]),
     ("transport/trail_bike.glb", [0.94, 1.145, 2.24]),
     ("transport/bay_shuttle.glb", [2.02, 2.5, 5.44]),

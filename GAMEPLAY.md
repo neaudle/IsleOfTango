@@ -6,7 +6,7 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 ### Getting around
 
-The top bar has the clock, **Pause**, **Speed**, **Skip ahead**, **Back**, **Find** (Ctrl/⌘+F), **Map**, **Join in**, **Stories** and **View**. Everything you open shares one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island.
+The top bar has the clock, **Pause** (the two bars; a triangle resumes), the speed (**Paused**, **10×** and so on), **Skip ahead**, **Back**, **Find** (Ctrl/⌘+F), **Map**, **Join in**, **Stories** and **View**. Each has its own picture: a volcano in the sea for the map, a gold spark for Join in, a stone lamp for Stories, a gull for the free camera, a star for Pin. Everything you open shares one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island.
 
 In **Find**, click a result or use the arrow keys and Enter to go there. For an object, you’ll see its location or carrier. If its location is unknown, its history opens instead. **Inspect** opens details without moving the camera. **Follow** keeps a resident in view. **Back** returns to your results. When you click several people or places in the world with the inspector open, **Back** takes you to the view before you opened it.
 
@@ -16,7 +16,7 @@ Under **Stories**, **Play stories** hands the camera to a live tour of events an
 
 In the overhead view, pan with WASD or drag with the middle mouse button. The camera holds its height across hills unless it needs room above the ground. When following a resident, it tilts to see over ridges.
 
-Toggle **Free camera (C)** on the top bar. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Two wheel steps double or halve flight speed. Hold Shift for a temporary 4× boost. The speed beside the pointer is in metres per second and leaves island time alone. P saves a photo.
+Toggle **Free camera** on the top bar, or press C. Fly with WASD, rise with Space, descend with Ctrl and hold the right mouse button to look around. L locks or releases mouse look. Two wheel steps double or halve flight speed. Hold Shift for a temporary 4× boost. The speed beside the pointer is in metres per second and leaves island time alone. P saves a photo.
 
 **View** has destinations, a second camera for following a resident, speech bubbles, sound on Mac, camera reset, controls and feedback.
 
@@ -34,7 +34,7 @@ Step through the conversation over the speakers’ heads with **Next line** and 
 
 ### Looking inside
 
-Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. On the top bar, **Cutaway** opens or closes the selected building. During a story tour it follows the filmed room. Turn off **Upper floor** to see the ground floor alone, or **Roofs** to look into all buildings.
+Click a roof or a wall to open the building. The roof and the walls facing you move out of view. Back restores the previous view. Three small pictures on the top bar switch what you see of buildings, and light up while on. **Cutaway** (open walls with someone inside) opens or closes the selected building. During a story tour it follows the filmed room. Turn off **Upper floor** (the stairs) to see the ground floor alone, or **Roofs** (the house) to look into all buildings. Hover over any of them for its name.
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 

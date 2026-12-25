@@ -130,7 +130,6 @@ impl Sim {
             chores: BTreeMap::new(),
             keepsakes: BTreeMap::new(),
             keepsake_from: BTreeMap::new(),
-            postcard: None,
             tidings: Vec::new(),
             retry_meal: BTreeMap::new(),
             inventory,
@@ -209,19 +208,6 @@ impl Sim {
             || geography::ground::Ground::new(seed, &data),
         );
         data.add_outposts(&network, &ground);
-        let airstrip = Content::outpost_key(geography::landmark_forms::OLD_AIRSTRIP);
-        if data.rooms.iter().any(|room| room.key == airstrip) {
-            data.containers.push(Container {
-                key: "reach-air-freight".into(),
-                name: "Air freight pickup shelf".into(),
-                category: "storage".into(),
-                capacity: 3,
-                location: Some(airstrip),
-                owner: None,
-                room: None,
-                pocket: None,
-            });
-        }
         data.add_sea_rooms(&ground);
         data.add_households();
         assert!(n >= 15);
@@ -615,8 +601,6 @@ impl Sim {
         }
         (
             State {
-                air_service: Default::default(),
-                air_trips: Default::default(),
                 pockets_initialized: false,
                 power: Default::default(),
                 thermal: Default::default(),

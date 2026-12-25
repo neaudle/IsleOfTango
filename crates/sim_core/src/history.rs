@@ -305,8 +305,7 @@ impl Event {
     /// stays in the event log so it cannot crowd out an object's turning points.
     fn remembered_object(&self) -> Option<u32> {
         match &self.payload {
-            Payload::Postcard { thing, .. }
-            | Payload::Workshop { thing, .. }
+            Payload::Workshop { thing, .. }
             | Payload::ToolCheckout { thing, .. }
             | Payload::Voyage { thing, .. }
             | Payload::Fault { thing, .. }
@@ -354,12 +353,9 @@ impl History {
             detail: e.detail.clone(),
         };
         if let Some(serial) = e.remembered_object() {
-            // A postcard or bench piece is remembered for its making, not each handling.
+            // A bench piece is remembered for its making, not each handling.
             if mark.is_some()
-                || !matches!(
-                    e.payload,
-                    Payload::Postcard { .. } | Payload::Workshop { .. }
-                )
+                || !matches!(e.payload, Payload::Workshop { .. })
                 || !self.objects.contains_key(&serial)
             {
                 self.note_object(serial, moment(mark.unwrap_or(Mark::First)));

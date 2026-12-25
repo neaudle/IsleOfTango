@@ -644,9 +644,6 @@ impl Sim {
         if act == Travel && old != to {
             self.receive_parcel_at_home(i, old);
         }
-        if act == Travel && old != to && self.get(i).postcard.is_some() {
-            self.deliver_postcard(i, to);
-        }
         if act == Personal {
             self.attend_festival(i, to);
         }
@@ -1356,14 +1353,7 @@ impl Sim {
                 assert!(p.machine.is_some() && here == p.home);
                 90
             }
-            Sleep => {
-                let rest = self.s.data.bodies[p.body].sleep;
-                // A traveler holding a shuttle seat gets up in time to walk out.
-                match self.air_trip_alarm(i, here) {
-                    Some(alarm) => rest.min(alarm.saturating_sub(self.s.clock.now).max(1)),
-                    None => rest,
-                }
-            }
+            Sleep => self.s.data.bodies[p.body].sleep,
             Work => {
                 assert!(
                     here == p.job

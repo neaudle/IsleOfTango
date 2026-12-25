@@ -2084,10 +2084,6 @@ pub fn spawn_residents(
                 hand.spawn(folded_umbrella(p.id, &server));
                 hand.spawn(crate::activity::open_comic(&server, p.id));
             });
-            let card = commands
-                .spawn(crate::keepsakes::held_card(&server, p.id, scale))
-                .id();
-            commands.entity(grip).add_child(card);
             for (tool, parts) in crate::activity::implements() {
                 let held = commands
                     .spawn((
@@ -2674,7 +2670,6 @@ pub fn spawn_residents(
                                 ));
                                 grip.spawn(folded_umbrella(p.id, &server));
                                 grip.spawn(crate::activity::open_comic(&server, p.id));
-                                grip.spawn(crate::keepsakes::held_card(&server, p.id, scale));
                                 for (kind, parts) in crate::activity::implements() {
                                     grip.spawn((
                                         crate::activity::Tool(p.id, kind),

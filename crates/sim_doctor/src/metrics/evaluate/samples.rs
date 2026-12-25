@@ -33,16 +33,6 @@ impl ResidentSamples {
             self.streak = 0
         }
         self.last = Some(now);
-        // A shuttle traveler on the mainland is held as a chain of Waits at
-        // Old Airstrip until the flight home lands. They are off the island,
-        // not stuck on it, so a day away must not read as four stalls.
-        if sim
-            .air_trip(i)
-            .is_some_and(|trip| trip.stage == sim_core::TripStage::Away)
-        {
-            self.streak = 0;
-            return;
-        }
         if anomaly::stalled(now, self.streak, stall_minutes) {
             let held = self.streak;
             self.streak = 0;

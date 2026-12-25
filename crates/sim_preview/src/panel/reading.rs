@@ -184,7 +184,7 @@ mod tests {
             ..Default::default()
         };
         ctx.run(input, draw).shapes.into_iter().filter_map(|s| match s.shape {
-            Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+            Shape::Text(t) => Some((t.galley.text().trim().to_owned(), t.visual_bounding_rect().center())),
             _ => None,
         }).collect()
     }
@@ -353,11 +353,11 @@ mod tests {
             });
             dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
         }));
-        assert!(click("Pin").contains(&"★ Unpin".into()));
+        assert!(click("Pin").contains(&"Unpin".into()));
         assert!(click("Close").contains(&"★ 1".into()));
         assert!(click("★ 1").contains(&name));
-        assert!(click(&name).contains(&"★ Unpin".into()));
-        assert!(!click("★ Unpin").contains(&"★ 1".into()));
+        assert!(click(&name).contains(&"Unpin".into()));
+        assert!(!click("Unpin").contains(&"★ 1".into()));
         drop(click);
         assert!(v.inspect && watch.marks.is_empty());
     }
@@ -426,13 +426,14 @@ mod tests {
             })
         };
         let labels = frame(vec![]);
-        let y = |name: &str| labels.iter().find(|(s, _)| s == name).unwrap().1.y;
+        let y = |name: &str| labels.iter().find(|(s, _)| s == name)
+            .unwrap_or_else(|| panic!("no {name} in {labels:?}")).1.y;
         assert!((y("Back") - y("View")).abs() < 10., "{labels:?}");
         let mut click = clicks(frame);
         click("Cutaway");
         click("Roofs");
         click("Upper floor");
-        click("Free camera (C)");
+        click("Free camera");
         drop(click);
         assert!(!v.roofs && !v.show_upper && v.cut);
         assert_eq!(flight.request, Some(true));

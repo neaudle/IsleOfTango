@@ -21,8 +21,7 @@ impl Sim {
     /// How many of a kept good the household wants in hand. A larger
     /// household keeps two of each cooking staple, so a pot cooked tonight
     /// does not leave tomorrow's kitchen bare. Every household keeps two
-    /// sticks of stove wood: one for the pot and one for the evening fire
-    /// (`economy.rs`), which is what keeps wood on the list.
+    /// sticks of stove wood, since every cooked meal burns one.
     pub(crate) fn reserve_of(&self, home: Id, key: &str) -> usize {
         match key {
             "stove-wood" => 2,
