@@ -8,6 +8,13 @@ For per-asset author credit see the asset page (CC0 requires none).
 |---|---|---|---|
 | textures/aerial_grass_rock_diff_1k.jpg | https://polyhaven.com/a/aerial_grass_rock | CC0 | terrain ground detail, off by default; F9 toggles (src/cc0.rs) |
 
+## Fonts
+
+`fonts/DejaVuSerif-Bold.ttf` is DejaVu Serif Bold 2.37, copied unmodified from https://dejavu-fonts.github.io/.
+It is under the Bitstream Vera licence with the DejaVu changes in the public domain; the full notice is in
+`fonts/DejaVu-LICENSE.txt` and must stay beside the font. In use: page titles and story headlines (src/theme.rs).
+The body text is egui's bundled Ubuntu Light.
+
 ## Kenney models
 
 CC0 1.0, by Kenney (https://kenney.nl). Credit is not required. GLB files copied unmodified

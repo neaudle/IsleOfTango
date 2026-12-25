@@ -739,7 +739,7 @@ pub(crate) fn show_words(ui: &mut bevy_egui::egui::Ui, d: &Content, said: &[sim_
                 line.text
             ))
             .italics()
-            .color(bevy_egui::egui::Color32::from_rgb(226, 220, 204)),
+            .color(crate::theme::PARCHMENT),
         );
     }
 }

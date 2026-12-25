@@ -11,9 +11,10 @@ mod whispered;
 use super::*;
 use egui::{Color32 as C, FontId, Pos2, RichText, pos2};
 use crate::icons::{self, Icon};
-const GOLD: C = C::from_rgb(255, 208, 114);
-const MINT: C = C::from_rgb(128, 230, 207);
-const BLUE: C = C::from_rgb(120, 200, 255);
+use crate::theme;
+const GOLD: C = theme::LAMP;
+const MINT: C = theme::GLASS;
+const BLUE: C = theme::HARBOUR;
 fn label(p: &egui::Painter, at: Pos2, text: &str, c: C) {
     let font = FontId::proportional(12.);
     let g = p.layout_no_wrap(text.into(), font, c);
@@ -270,7 +271,7 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     let tip = pos2(at.x.clamp(rect.left() + 5., rect.right() - 5.), edge);
     p.line_segment([at + (tip - at).normalized() * 10., tip], (1.5, MINT));
     p.circle_stroke(at, 10., (2., MINT));
-    p.rect_filled(rect, 5., C::from_rgb(18, 35, 43));
+    p.rect_filled(rect, 5., theme::NIGHT);
     p.galley(rect.min + padding, galley, MINT);
 }
 
@@ -992,7 +993,7 @@ fn conversation_cues(
         let elapsed = frame.minute - pose.start.max(other.start);
         let left = pose.end.min(other.end) - frame.minute;
         let opacity = ((elapsed + 1).min(left) as f32 / 3.).min(1.);
-        painter.rect_filled(rect, 6., C::from_rgb(24, 46, 53).gamma_multiply(opacity));
+        painter.rect_filled(rect, 6., theme::PANEL.gamma_multiply(opacity));
         topic.draw(painter, at, MINT.gamma_multiply(opacity));
         placed.push(rect);
         if ctx
@@ -1708,7 +1709,7 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
         let rect = egui::Rect::from_min_size(cursor + egui::vec2(16., 20.), text.size());
         let limit = bounds.max - text.size() - egui::vec2(8., 8.);
         let rect = rect.translate(rect.min.min(limit) - rect.min);
-        painter.rect_filled(rect.expand(6.), 5., C::from_rgb(18, 35, 43));
+        painter.rect_filled(rect.expand(6.), 5., theme::NIGHT);
         painter.galley(rect.min, text, MINT);
     }
     egui::Area::new("free camera hint".into())
@@ -1747,7 +1748,7 @@ fn watch_strip(
     egui::TopBottomPanel::bottom("watch subject and headline")
         .frame(
             egui::Frame::new()
-                .fill(C::from_rgb(18, 35, 43))
+                .fill(theme::NIGHT)
                 .inner_margin(8),
         )
         .show(ctx, |ui| {
@@ -1811,32 +1812,19 @@ pub fn panel(
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
     cabinets: Option<Res<crate::power::Cabinets>>,
-    mut styled: Local<bool>,
+    mut styled: Local<u8>,
     mut reading: Local<reading::Dock>,
     mut choices: Local<Option<crate::scene_pick::Choices>>,
     mut flight: ResMut<crate::free_camera::Flight>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
-    if !*styled {
-        *styled = true;
-        ctx.style_mut(|st| {
-            st.spacing.button_padding = egui::vec2(8., 3.);
-            st.spacing.item_spacing = egui::vec2(7., 5.);
-            let r = egui::CornerRadius::same(4);
-            for w in [
-                &mut st.visuals.widgets.inactive,
-                &mut st.visuals.widgets.hovered,
-                &mut st.visuals.widgets.active,
-                &mut st.visuals.widgets.open,
-            ] {
-                w.corner_radius = r;
-            }
-            st.visuals.widgets.inactive.weak_bg_fill = C::from_rgb(33, 55, 64);
-            st.visuals.widgets.hovered.weak_bg_fill = C::from_rgb(45, 74, 85);
-            st.visuals.selection.bg_fill = C::from_rgb(35, 112, 125);
-            st.visuals.window_corner_radius = egui::CornerRadius::same(6);
-        });
+    // The serif exists from the frame after `apply`; headings wait for it.
+    match *styled {
+        0 => theme::apply(ctx),
+        1 => theme::settle(ctx),
+        _ => {}
     }
+    *styled = styled.saturating_add(1).min(2);
     let v = &mut *view;
     let (cam, transform) = *camera;
     let project = |x: Vec3| {
@@ -1844,15 +1832,19 @@ pub fn panel(
             .ok()
             .map(|p| pos2(p.x, p.y))
     };
-    egui::TopBottomPanel::top("clock")
+    let bar = egui::TopBottomPanel::top("clock")
         .frame(
             egui::Frame::new()
-                .fill(C::from_rgb(18, 35, 43))
-                .inner_margin(9),
+                .fill(theme::NIGHT)
+                .inner_margin(egui::Margin { left: 9, right: 9, top: 8, bottom: 11 }),
         )
+        .show_separator_line(false)
         .show(ctx, |ui| {
             toolbar::bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref(), &mut flight);
-        });
+        })
+        .response
+        .rect;
+    theme::seam_under(ctx, bar);
     if flight.active() && v.embodiment.is_none() {
         free_camera_hint(ctx, &feed, &mut flight);
     }

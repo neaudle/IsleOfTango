@@ -32,7 +32,7 @@ impl Labels {
                 self.0.push(badge);
                 let tip = at + egui::vec2(0., 12.);
                 painter.line_segment([badge.center_bottom(), tip], (1.5, GOLD));
-                painter.rect_filled(badge, 6., C::from_rgb(18, 35, 43));
+                painter.rect_filled(badge, 6., theme::NIGHT);
                 painter.galley(pos2(x, badge.top() + 4.), galley, C::WHITE);
                 return;
             }
@@ -59,7 +59,7 @@ impl Labels {
             return None;
         }
         self.0.push(badge);
-        painter.rect_filled(badge, 4., C::from_rgb(23, 43, 50));
+        painter.rect_filled(badge, 4., theme::PANEL);
         painter.galley(text_rect.min, galley, ink);
         Some(badge)
     }

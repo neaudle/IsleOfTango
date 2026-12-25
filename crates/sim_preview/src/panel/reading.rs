@@ -97,15 +97,17 @@ impl Dock {
         let width = (available * 0.42).min(480.);
         v.reading_width = width / available.max(1.);
         let mut overview_click = false;
-        egui::SidePanel::right("reading dock")
+        let dock = egui::SidePanel::right("reading dock")
             .exact_width(width)
             .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin { left: 14, right: 10, top: 9, bottom: 8 }))
             .show(ctx, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 let title = Tab::ALL.iter().find(|(item, _)| *item == tab).map_or("Cold storage", |(_, title)| *title);
                 let mut close = false;
                 ui.horizontal(|ui| {
-                    ui.heading(RichText::new(title).color(MINT));
+                    ui.heading(RichText::new(title).color(theme::BRIGHT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         close = ui.button("Close").clicked();
                     });
@@ -158,6 +160,7 @@ impl Dock {
                     }
                 }
             });
+        theme::seam_beside(ctx, dock.response.rect);
         overview_click
     }
 }

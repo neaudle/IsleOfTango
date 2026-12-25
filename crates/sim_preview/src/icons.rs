@@ -119,6 +119,13 @@ pub(crate) fn only(ui: &mut Ui, icon: Icon, on: bool, name: &str) -> Response {
     r
 }
 
+/// A framed button that stays lit while the thing it opens is open.
+pub(crate) fn toggle(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str>) -> Response {
+    let r = ui.add(egui::Button::new(pad(text)).selected(on));
+    mark(ui, &r, icon, on, None);
+    r
+}
+
 pub(crate) fn selectable(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str>) -> Response {
     let r = ui.selectable_label(on, pad(text));
     mark(ui, &r, icon, on, None);

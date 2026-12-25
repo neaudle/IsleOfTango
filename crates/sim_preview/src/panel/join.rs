@@ -108,7 +108,7 @@ pub(super) fn resident(
         Pursuit::Fishing => "Fish together",
         _ => return,
     };
-    let button = icons::action(ui, activity_icon(pursuit), title, Some(GOLD), Some(C::from_rgb(23, 58, 64)));
+    let button = icons::action(ui, activity_icon(pursuit), title, Some(GOLD), Some(theme::RAISED));
     if button.on_hover_text(pursuit.blurb()).clicked() {
         if pursuit == Pursuit::BoardGame {
             if let Some(game) = feed.view.table_game {
@@ -320,8 +320,8 @@ fn board(ui: &mut egui::Ui, v: &mut View, feed: &Feed, who: usize) {
                 if playing && owner.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
             let preview = playing && owner.is_none() && response.hovered();
             let fill = if win { C::from_rgb(63, 98, 74) }
-                else if preview { C::from_rgb(54, 78, 90) }
-                else { C::from_rgb(29, 45, 55) };
+                else if preview { theme::HOVER }
+                else { theme::RAISED };
             ui.painter().rect_filled(rect, 6., fill);
             if let Some(mark) = owner.or(preview.then_some(side)) {
                 let color = colors[mark].gamma_multiply(if preview { 0.45 } else { 1. });
@@ -368,7 +368,7 @@ pub(super) fn menu(
         egui::Order::Middle,
         egui::Id::new("quick menu shade"),
     ))
-    .rect_filled(screen, 0., C::from_rgba_unmultiplied(6, 14, 18, 150));
+    .rect_filled(screen, 0., theme::NIGHT.gamma_multiply(0.6));
     let mut close = false;
     egui::Window::new("Paused")
         .title_bar(false)
@@ -522,7 +522,7 @@ mod tests {
         assert_eq!(feed.view.minute, minute);
         render(&mut feed, vec![Event::PointerGone]);
         let cells: Vec<_> = render(&mut feed, vec![]).into_iter().filter_map(|s| match s.shape {
-            Shape::Rect(r) if r.fill == C::from_rgb(29, 45, 55) => Some(r.rect.center()),
+            Shape::Rect(r) if r.fill == theme::RAISED => Some(r.rect.center()),
             _ => None,
         }).collect();
         assert_eq!(cells.len(), 9);
