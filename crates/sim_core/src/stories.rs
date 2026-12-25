@@ -427,6 +427,17 @@ impl Stories {
 
     /// One event read for the small scenes it opens or carries on.
     fn scene_event(&mut self, e: &Event) {
+        // The original pair may talk again while a third friend's outing
+        // is still pending. Keep both branches in chronological order.
+        if e.system == "romance" && e.kind == "still friends" {
+            if let Some(root) = e.parents.first()
+                && let Some(chain) = self.scenes.get_mut(root)
+                && chain.iter().any(|answer| answer.kind == "declined")
+            {
+                chain.push(e.clone());
+            }
+            return;
+        }
         // A confidence changes the pair. Follow the specific answer or
         // date and then the friend's promise, never just the names.
         if (e.system == "romance" && e.kind == "confided"
@@ -434,7 +445,7 @@ impl Stories {
             && let Some(&parent) = e.parents.first()
             && let Some(&root) = self.aftermath.get(&parent)
             && let Some(chain) = self.scenes.get_mut(&root)
-            && let Some(last) = chain.last()
+            && let Some(last) = chain.iter().rev().find(|prior| prior.kind != "still friends")
             && last.id == parent
             && (e.kind == "confided") == matches!(last.kind.as_str(), "declined" | "first evening")
         {
@@ -842,7 +853,9 @@ impl Stories {
                 if sim.close_family(first.actor, first.peer?) {
                     return None;
                 }
-                let (ending, headline) = if has("declined") && has("confided") {
+                let (ending, headline) = if chain.last()?.kind == "still friends" {
+                    (9, format!("{b} said no. Could {a} and {b} still be friends?"))
+                } else if has("declined") && has("confided") {
                     let friend = name(chain.iter().find(|e| e.kind == "confided")?.peer?);
                     match chain.last()?.kind.as_str() {
                         "met" => (8, format!("{friend} made time for {a} after {b} said no")),
@@ -2353,19 +2366,21 @@ mod tests {
             (2, "declined", 0, 3, 1),
             (3, "confided", 0, 2, 2),
             (4, "met", 2, 0, 1), // unrelated outing
-            (5, "stood up", 0, 2, 3),
-            (6, "said sorry", 2, 0, 5),
-            (7, "met", 2, 0, 6),
+            (5, "still friends", 3, 0, 1),
+            (6, "stood up", 0, 2, 3),
+            (7, "said sorry", 2, 0, 6),
+            (8, "met", 2, 0, 7),
         ] {
-            let mut e = event(id, kind, if id < 4 { Payload::Romance } else { Payload::Meetup });
-            e.system = if id < 4 { "romance" } else { "meetup" }.into();
+            let romance = id < 4 || kind == "still friends";
+            let mut e = event(id, kind, if romance { Payload::Romance } else { Payload::Meetup });
+            e.system = if romance { "romance" } else { "meetup" }.into();
             (e.actor, e.peer) = (actor, Some(peer));
             e.parents.push(parent);
             stories.observe(&e);
         }
         let rows = stories.told(&sim, None, 10);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].cited, [1, 2, 3, 5, 6, 7]);
+        assert_eq!(rows[0].cited, [1, 2, 3, 5, 6, 7, 8]);
         assert!(rows[0].involves(2));
         assert!(rows[0].headline.contains("made time"));
     }

@@ -271,7 +271,7 @@ impl Sim {
         self.s.stats.interrupted += 1;
         self.s.stats.social += 1;
         if !helping && !amending && nudged.is_none() && birthday.is_none() && regret.is_none()
-            && self.hear_confidence(i, j)
+            && (self.stay_friends(i, j) || self.hear_confidence(i, j))
         {
             return;
         }

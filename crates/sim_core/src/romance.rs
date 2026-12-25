@@ -177,6 +177,7 @@ impl Sim {
             let accepts = self.interested(j, i) && !self.has_partner(j);
             let romance = Romance {
                 asked_by: Some(i),
+                unfinished: (!accepts).then_some(invite),
                 invited: now,
                 mutual: accepts,
                 evening: None,
@@ -282,6 +283,85 @@ impl Sim {
             })
     }
 
+    // Only an ordinary, mutually accepted conversation can settle this.
+    // The refusal itself stands, even when the friendship grows stronger.
+    pub(super) fn stay_friends(&mut self, i: Id, j: Id) -> bool {
+        use crate::dialogue::Line;
+        let Some(r) = self.get(i).bonds.get(&j).and_then(|b| b.romance) else { return false };
+        let (Some(root), Some(asker)) = (r.unfinished, r.asked_by) else { return false };
+        let now = self.s.clock.now;
+        if r.mutual || now < r.invited + 8 * 60 || now >= r.invited + 7 * DAY
+            || [(i, j), (j, i)].into_iter().any(|(x, y)| {
+                self.let_down(x, y).is_some() || !self.get(x).bonds.get(&y).is_some_and(|b| {
+                    b.friends.is_some() && b.trust > 0 && b.feud.is_none() && b.rift.is_none()
+                        && b.romance.is_some_and(|other| other.unfinished == Some(root))
+                })
+            })
+        {
+            return false;
+        }
+        let other = if asker == i { j } else { i };
+        let quiet = self.get(asker).mood < 0 || self.get(asker).fatigue >= 600;
+        let (a, b) = (self.name(asker), self.name(other));
+        let topic = &self.s.data.people[other].likes;
+        let opening = format!("Tell me something about {topic}.");
+        let (detail, words) = if quiet && self.get(asker).fatigue >= 600 {
+            (format!("{a} wanted to hear {b} talk about {topic} again."),
+             [opening.as_str(),
+              "How long have you got?",
+              "Till I fall asleep. I like listening to you.",
+              "All right. Get comfortable."])
+        } else if quiet {
+            (format!("{a} asked {b} for a little quiet company."),
+             ["Can I stay here with you a bit?",
+              "Of course. Do you want to talk about it?",
+              "No. I miss when we could just be quiet together.",
+              "I can do quiet."])
+        } else if i == asker && self.s.data.people[asker].social < 50 {
+            (format!("{a} found a way back to talking about {topic} with {b}."),
+             [opening.as_str(),
+              "You usually stop me when I get going.",
+              "Yes, well. I tried thinking of something clever to say instead.",
+              "Oh, thank goodness. I can talk about that for hours."])
+        } else if i == asker {
+            (format!("{a} broke the ice with {b}."),
+             ["I thought of something funny and went looking for you.",
+              "Go on, then.",
+              "Then I remembered asking you out and forgot the funny bit.",
+              "Well, you got a laugh out of me anyway."])
+        } else if now < r.invited + 2 * DAY {
+            (format!("{b} checked in on {a} after turning down the date."),
+             ["I meant it when I said I wanted to stay friends.",
+              "I know. I'm just a bit embarrassed.",
+              "Would it help if I did something embarrassing too?",
+              "Depends. How loud can you sing?"])
+        } else {
+            (format!("{b} made sure {a} knew they were still friends."),
+             ["Are we going to do that polite little nod forever?",
+              "That was my plan. I had a wave ready for next week.",
+              "I miss you, you idiot.",
+              "I miss you too. The nod was killing me."])
+        };
+        let first = if quiet { asker } else { i };
+        let second = if first == i { j } else { i };
+        let event = self.log(first, "romance", "still friends", Some(second), detail.clone(),
+            Payload::Romance, vec![root]);
+        let lines = [first, second, first, second].into_iter().zip(words)
+            .map(|(who, text)| Line { who, text: text.into() }).collect::<Vec<_>>();
+        self.add_said(event, &lines);
+        // No need to ask a third friend whether things will be awkward now.
+        if self.get(asker).confidence.is_some_and(|c| c.other == other && c.at == r.invited) {
+            self.edit(asker).confidence = None;
+        }
+        self.account_for_interrupted_chat(j, now);
+        for (x, y) in [(i, j), (j, i)] {
+            self.edit(x).bonds.get_mut(&y).unwrap().romance.as_mut().unwrap().unfinished = None;
+        }
+        let (duration, warmth) = if quiet { (30, 3) } else { (18, 9) };
+        self.friend_talk(first, second, event, detail, duration, [warmth; 2]);
+        true
+    }
+
     // Both have agreed to talk and the interrupted action is off the queue.
     pub(super) fn hear_confidence(&mut self, i: Id, j: Id) -> bool {
         use crate::dialogue::Line;
@@ -344,15 +424,24 @@ impl Sim {
             self.offer_company(friend, who, event, &mut lines);
         }
         self.add_said(event, &lines);
-        let room = self.get(i).room;
-        for (x, y) in [(who, friend), (friend, who)] {
-            self.start(x, Talk, room, 20);
+        let warmth = if news.date.is_some() { 10 } else { 3 };
+        let response = if turned_down_friend { -2 } else { warmth };
+        self.friend_talk(who, friend, event, detail, 20, [warmth, response]);
+        true
+    }
+
+    fn friend_talk(&mut self, who: Id, friend: Id, event: u64, detail: String,
+                   duration: Minute, emotions: [i32; 2]) {
+        let room = self.get(who).room;
+        let now = self.s.clock.now;
+        for ((x, y), emotion) in [(who, friend), (friend, who)].into_iter().zip(emotions) {
+            self.start(x, Talk, room, duration);
             let a = self.edit(x);
             a.last_chat = now;
             a.partner = Some(y);
             a.started_talk = x == who;
             a.cause = event;
-            a.emotion = if turned_down_friend && x == friend { -2 } else if news.date.is_some() { 10 } else { 3 };
+            a.emotion = emotion;
             let bond = a.bonds.get_mut(&y).unwrap();
             bond.trust = (bond.trust + 3).min(40);
             bond.familiar += 1;
@@ -360,11 +449,47 @@ impl Sim {
             self.s.stats.changes += 1;
             self.remember(x, event, detail.clone());
         }
-        true
     }
 }
 
-/// Run a fortnight with the Chronicle listening, including a save between
+#[test]
+fn a_refusal_stands_even_when_the_friendship_recovers() {
+    let mut sim = Sim::new(4, VILLAGE);
+    let (i, j) = (0, 3);
+    let room = sim.get(i).room;
+    sim.edit(j).room = room;
+    let invited = sim.s.clock.now;
+    let root = sim.log(i, "romance", "invited", Some(j), String::new(), Payload::Romance, vec![]);
+    for (x, y) in [(i, j), (j, i)] {
+        let bond = sim.edit(x).bonds.entry(y).or_default();
+        bond.friends = Some(root);
+        bond.trust = 12;
+        bond.romance = Some(Romance {
+            invited, asked_by: Some(i), unfinished: Some(root), mutual: false, evening: None,
+        });
+    }
+    assert!(!sim.stay_friends(i, j));
+    sim.s.clock.now += DAY;
+    sim.edit(i).mood = -5;
+    sim.edit(j).bonds.get_mut(&i).unwrap().trust = 0;
+    assert!(!sim.stay_friends(j, i));
+    sim.edit(j).bonds.get_mut(&i).unwrap().trust = 12;
+    assert!(sim.stay_friends(j, i));
+    let event = sim.s.events.back().unwrap();
+    assert_eq!(event.kind, "still friends");
+    assert_eq!(event.parents, [root]);
+    assert_eq!(event.said[0].who, i);
+    assert_eq!(event.said.len(), 4);
+    for (x, y) in [(i, j), (j, i)] {
+        let bond = &sim.get(x).bonds[&y];
+        assert_eq!(bond.trust, 15);
+        assert!(!bond.romance.unwrap().mutual);
+        assert_eq!(sim.get(x).partner, Some(y));
+    }
+    assert!(!sim.stay_friends(i, j));
+}
+
+/// Run four weeks with the Chronicle listening, including a save between
 /// the refusals and the outing. This is a longer seeded playthrough.
 #[test]
 #[ignore]
@@ -373,11 +498,11 @@ fn a_friend_follows_through_after_a_refusal() {
     let mut stories = crate::stories::Stories::default();
     let mut last = 0;
     let mut outings = Vec::new();
-    for hour in 1..=24 * 14 {
+    for hour in 1..=24 * 28 {
         sim.advance(hour * 60);
         for e in sim.s.events.iter().filter(|e| e.id > last) {
             stories.observe(e);
-            if e.kind == "confided" {
+            if matches!(e.kind.as_str(), "confided" | "still friends") {
                 assert_ne!(e.actor, e.peer.unwrap());
                 assert!(e.said.len() >= 4);
                 println!("{} {} {:?}", e.time, e.detail, e.said);

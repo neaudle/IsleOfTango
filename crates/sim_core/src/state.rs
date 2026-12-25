@@ -651,6 +651,9 @@ pub struct Tiding {
 pub struct Romance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<Id>,
+    /// Invitation still weighing on two friends after a refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unfinished: Option<u64>,
     pub invited: Minute,
     pub mutual: bool,
     pub evening: Option<Minute>,
