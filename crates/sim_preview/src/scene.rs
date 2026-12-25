@@ -1995,7 +1995,7 @@ pub fn spawn_residents(
                 pale: mat(pale),
                 ink: mat(0x191619),
             };
-            let (root, arm, left_arm) = crate::cast::spawn(
+            let (root, arm, left_arm, chest) = crate::cast::spawn(
                 &mut commands,
                 &server,
                 &mut mat,
@@ -2018,7 +2018,7 @@ pub fn spawn_residents(
             // What the resident carries, placed against this design's back
             // and hip, and the tools in its right hand.
             let [sx, sy, sz] = design.shoulder();
-            commands.entity(root).with_children(|children| {
+            commands.entity(chest).with_children(|children| {
                 for (key, cloth, trim, widen, drop, hang) in &worn_cuts {
                     children.spawn(parka(
                         p.id,
@@ -2051,7 +2051,7 @@ pub fn spawn_residents(
                         Visibility::Hidden,
                     ))
                     .id();
-                commands.entity(root).add_child(pack);
+                commands.entity(if slot == 1 { root } else { chest }).add_child(pack);
             }
             // The raincoat's box (`parka`, width 3 x sx) stands 0.48 of its
             // width behind the shoulders.
@@ -2064,7 +2064,7 @@ pub fn spawn_residents(
                 scale,
             ) {
                 let bag = commands.spawn(bag).id();
-                commands.entity(root).add_child(bag);
+                commands.entity(chest).add_child(bag);
             }
             // The left fist, mirrored from the right hand's grip.
             let [_, hy, hz] = design.hand;

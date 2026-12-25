@@ -663,7 +663,7 @@ fn main() {
                 storefront::show,
                 show_activity,
                 bedding::tuck.after(animate),
-                scene::sway.after(animate),
+                (scene::sway, cast::skin::spine::pose).after(animate),
             ),
         )
         .add_systems(
@@ -1683,6 +1683,7 @@ fn animate(
             &mut Transform,
             &mut Visibility,
             Option<&mut cast::dragon::Rig>,
+            Has<cast::skin::spine::Spine>,
         ),
         (Without<Part>, Without<pip::MainCam>),
     >,
@@ -1755,7 +1756,7 @@ fn animate(
             || field_game::player(&feed.view, i).is_some());
         walk.1.push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn, running));
     }
-    for (Figure(i), mut tr, mut vis, dragon) in &mut people {
+    for (Figure(i), mut tr, mut vis, dragon, spine) in &mut people {
         let i = *i;
         let a = &feed.view.poses[i];
         let (p, heading, walking) = poses[i];
@@ -1846,12 +1847,15 @@ fn animate(
             Act::Work | Act::Assist | Act::MendBoat => {
                 (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
             }
+            Act::Talk if spine => (0., 0.),
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
             Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
+            // The spine lifts the chest independently of the feet.
+            _ if spine => (0., 0.),
             // Breathing.
             _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };

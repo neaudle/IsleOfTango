@@ -1,4 +1,6 @@
-//! Knees, elbows and blended hips and shoulders for the modelled residents.
+//! Articulated limbs and spine for the modelled residents.
+//! The torso and head blend from pelvis to chest to skull across both meshes.
+//! The shoulders hang from the chest, while the hips stay on the figure.
 //!
 //! A design's arm or leg is one rigid part in its GLB. Once that part has
 //! loaded it is rebuilt here as a skinned mesh in the figure's own space:
@@ -8,6 +10,7 @@
 //! stretches across the hip and shoulder instead of turning as a block, and
 //! a seated or striding leg folds where a leg does. The Icons and the relay
 //! crawler are machines and keep their rigid parts.
+pub(crate) mod spine;
 mod paw;
 use paw::Paw;
 use crate::activity::{Arm, Walking};
@@ -24,6 +27,7 @@ use bevy::prelude::*;
 pub(crate) enum Chain {
     Leg,
     Arm,
+    Spine,
 }
 
 /// Longest edge left inside a band where two joints share the cloth.
@@ -35,11 +39,11 @@ pub(crate) const MID: f32 = 0.5;
 #[derive(Clone, Copy)]
 pub(crate) struct Rig {
     pub chain: Chain,
-    /// Hip or shoulder.
+    /// Mesh origin (hip, shoulder, body origin or neck).
     pub root: Vec3,
     /// Where the upper joint's entity rests (a `Limb` rests below its hip).
     pub upper: Vec3,
-    /// Knee or elbow.
+    /// Knee, elbow or neck.
     pub mid: Vec3,
     /// Vertical drop from the root to the sole or the grip.
     pub length: f32,
@@ -166,6 +170,7 @@ fn smooth(from: f32, to: f32, x: f32) -> f32 {
 /// knee or elbow.
 fn bands(chain: Chain) -> [(f32, f32); 2] {
     match chain {
+        Chain::Spine => [(0.12, 0.65), (0.86, 1.)],
         Chain::Leg => [(-0.04, 0.12), (MID - 0.08, MID + 0.08)],
         Chain::Arm => [(-0.06, 0.12), (MID - 0.09, MID + 0.09)],
     }
@@ -247,7 +252,11 @@ fn skinned(source: &Mesh, rig: &Rig) -> Option<Mesh> {
         .chunks_exact(3)
         .map(|t| Some([corner(t[0])?, corner(t[1])?, corner(t[2])?]))
         .collect::<Option<Vec<_>>>()?;
-    let along = |at: Vec3| (rig.root.y - at.y) / rig.length;
+    let along = |at: Vec3| match rig.chain {
+        // Body and head use the same weights where they overlap at the neck.
+        Chain::Spine => 1. + (at.y - rig.mid.y) / rig.length,
+        _ => (rig.root.y - at.y) / rig.length,
+    };
     let triangles = refine(triangles, along, rig.chain, rig.paw.is_some());
     let corners = triangles.iter().flatten().copied().map(|corner| {
         if rig.paw.is_some() { Paw::shape(rig.length, corner) } else { corner }
@@ -434,12 +443,15 @@ mod tests {
 
     #[test]
     fn each_point_of_a_limb_is_shared_out_whole() {
-        for chain in [Chain::Leg, Chain::Arm] {
+        for chain in [Chain::Leg, Chain::Arm, Chain::Spine] {
             for i in -20..=120 {
                 let s = i as f32 * 0.01;
                 let shares = shares(chain, s);
                 assert!((shares.iter().sum::<f32>() - 1.).abs() < 1e-6);
                 assert!(shares.iter().all(|w| (0. ..=1.).contains(w)));
+            }
+            if chain == Chain::Spine {
+                continue;
             }
             // The cap stays on the body, the thigh on the hip, the foot on the knee.
             assert_eq!(shares(chain, -0.1), [1., 0., 0.]);

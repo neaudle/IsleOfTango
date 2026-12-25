@@ -247,7 +247,7 @@ const LIMB_REACH: f32 = 0.35;
 
 /// Spawn resident `id` as `design`. Returns the root, the right arm, to
 /// which the caller attaches the tools, and the left arm, if the design has
-/// one, from which a shopping bag hangs.
+/// one, from which a shopping bag hangs, and the chest for worn gear.
 pub(crate) fn spawn(
     commands: &mut Commands,
     server: &AssetServer,
@@ -258,7 +258,7 @@ pub(crate) fn spawn(
     scale: f32,
     dress: &Dress,
     stitch: bool,
-) -> (Entity, Entity, Option<Entity>) {
+) -> (Entity, Entity, Option<Entity>, Entity) {
     let mut right_arm = Entity::PLACEHOLDER;
     let mut left_arm = None;
     let file = path(design.key);
@@ -271,10 +271,12 @@ pub(crate) fn spawn(
         Paint::Hex(c) => mat(*c),
     };
     if let Some(key) = dragon::rigged_key(design.key).filter(|key| on_disk(key)) {
-        return dragon::spawn(
+        let (root, right, left) = dragon::spawn(
             commands, server, base, id, design, scale, dress, key, &mut paint,
         );
+        return (root, right, left, root);
     }
+    let mut chest = Entity::PLACEHOLDER;
     let flex = tail::flexible(design.key);
     let pieces: Vec<(&Piece, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>)> = design
         .parts
@@ -311,25 +313,13 @@ pub(crate) fn spawn(
                 crate::scene::activity_marker_transform(),
                 bevy::light::NotShadowCaster,
             ));
+            let figure = c.target_entity();
+            let skinned = skin::applies(design.key);
+            let spine = skinned.then(|| skin::spine::spawn(c, design));
+            chest = spine.map_or(figure, |rig| rig.joints[1]);
             for (piece, prims) in &pieces {
                 let pivot = Vec3::from_array(piece.pivot);
-                let meshes = |parent: &mut ChildSpawnerCommands, at: Vec3| {
-                    for (mesh, material) in prims {
-                        let mut entity = parent.spawn((
-                            Mesh3d(mesh.clone()),
-                            MeshMaterial3d(material.clone()),
-                            Transform::from_translation(at),
-                        ));
-                        if stitch {
-                            entity.insert(net_stitch::RigidMesh(id));
-                        }
-                    }
-                };
-                // An arm or leg: drawn rigid until its file has loaded, then
-                // skinned over `rig` (see `skin`).
-                let figure = c.target_entity();
-                let skinned = skin::applies(design.key);
-                let limb_meshes =
+                let meshes =
                     |parent: &mut ChildSpawnerCommands, at: Vec3, rig: Option<skin::Rig>| {
                         for (primitive, (mesh, material)) in prims.iter().enumerate() {
                             let mut entity = parent.spawn((
@@ -346,7 +336,14 @@ pub(crate) fn spawn(
                         }
                     };
                 match piece.role {
-                    Role::Body => meshes(c, pivot),
+                    Role::Body => meshes(c, pivot, spine),
+                    Role::Head if skinned => {
+                        let mut rig = spine.unwrap();
+                        rig.root = pivot;
+                        c.commands().entity(rig.joints[2]).with_children(|head| {
+                            meshes(head, Vec3::ZERO, Some(rig));
+                        });
+                    }
                     Role::Head | Role::Tail => {
                         let amp = if piece.role == Role::Tail {
                             [0.03, 0.006]
@@ -372,7 +369,7 @@ pub(crate) fn spawn(
                         {
                             moving.insert(crate::scene::DragonTail);
                         }
-                        moving.with_children(|part| meshes(part, Vec3::ZERO));
+                        moving.with_children(|part| meshes(part, Vec3::ZERO, None));
                     }
                     Role::Leg(side) => {
                         let diagonal = if design.key == "mica" && pivot.z < 0. {
@@ -395,7 +392,7 @@ pub(crate) fn spawn(
                                     let rig = skinned.then(|| skin::Rig::leg(
                                         limb, figure, design.key, pivot, skin::Knee(id, diagonal),
                                     ));
-                                    limb_meshes(limb, Vec3::Y * LIMB_REACH, rig);
+                                    meshes(limb, Vec3::Y * LIMB_REACH, rig);
                                 });
                         });
                     }
@@ -434,12 +431,15 @@ pub(crate) fn spawn(
                                     upper: pivot,
                                     mid: pivot + reach,
                                     length: design.hand[1].abs().max(0.1),
-                                    joints: [figure, arm.target_entity(), elbow],
+                                    joints: [chest, arm.target_entity(), elbow],
                                     paw: None,
                                 }
                             });
-                            limb_meshes(arm, Vec3::ZERO, rig);
+                            meshes(arm, Vec3::ZERO, rig);
                         });
+                        if skinned {
+                            arm.insert(ChildOf(chest));
+                        }
                         if side > 0. {
                             right_arm = holds;
                         } else {
@@ -459,5 +459,5 @@ pub(crate) fn spawn(
     if stitch {
         net_stitch::spawn(commands, server, root, id, dress);
     }
-    (root, right_arm, left_arm)
+    (root, right_arm, left_arm, chest)
 }
