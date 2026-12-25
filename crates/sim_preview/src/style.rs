@@ -71,14 +71,14 @@ pub const RIDGE: u32 = 0xa69c78;
 pub const STREAM_BANK: u32 = 0x35452f;
 /// The washed gravel a burn runs over, showing pale either side of the water.
 pub const STREAM_BED: u32 = 0xa7a395;
-/// Heath through the year as (day of year, colour): brown-olive in January,
-/// olive-green in July, russet in October. All well below lawn-green chroma.
+/// Heath through the year as (day of year, colour): straw-olive in January,
+/// the wet yellow-green of maritime tundra in July, russet-gold in October.
 pub const HEATH: [(u32, u32); 5] = [
-    (15, 0x6b6446),
-    (140, 0x6c6e48),
-    (196, 0x6b7449),
-    (288, 0x86623f),
-    (345, 0x72634a),
+    (15, 0x7b7247),
+    (140, 0x74873f),
+    (196, 0x68923f),
+    (288, 0xa07a3a),
+    (345, 0x84703f),
 ];
 
 /// What a resident is doing, as the colour of the base they stand on:

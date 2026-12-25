@@ -7,8 +7,8 @@ mod boat;
 mod bridge;
 mod cast;
 mod cast_data;
-mod cc0;
 mod chronicle;
+mod cladding;
 mod clouds;
 mod cooking;
 mod dice;
@@ -68,6 +68,7 @@ mod table_game;
 mod tango_models;
 mod target_range;
 mod throwing;
+mod turf;
 mod terrain;
 mod theme;
 mod water;
@@ -498,9 +499,10 @@ fn main() {
         .add_plugins(plugins)
         .insert_resource(Windowless(windowless.then_some(resolution)))
         .add_plugins(water::WaterPlugin)
+        .add_plugins(cladding::CladdingPlugin)
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
-        .add_plugins(cc0::Cc0Plugin)
+        .add_plugins(turf::TurfPlugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {

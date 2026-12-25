@@ -187,10 +187,17 @@ impl Wall {
         panes
     }
 
-    fn mesh(&self, paint: u32, h: f32) -> Mesh {
+    fn mesh(&self, paint: u32, finish: crate::cladding::Finish, h: f32) -> Mesh {
         let mut wall = Blocks::default();
         for (x, w) in self.runs() {
-            wall.add(paint, x, h / 2., 0.04, w, h, 0.32);
+            let mut clad = style::color(paint).to_linear().to_f32_array();
+            clad[3] = finish.tag();
+            wall.0.boxed(
+                Vec3::new(x, h / 2., 0.04),
+                Vec3::new(w, h, 0.32) * 0.5,
+                Quat::IDENTITY,
+                clad,
+            );
             wall.add(0x67655f, x, 0.26, 0.22, w, 0.52, 0.12);
             wall.add(LIMEWASH, x, h / 2., -0.16, w, h, 0.08);
             wall.add(0x897c68, x, 0.32, -0.23, w, 0.34, 0.07);
@@ -304,10 +311,12 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut clads: ResMut<Assets<crate::cladding::CladMaterial>>,
     feed: Res<Feed>,
     assets: Option<Res<AssetServer>>,
 ) {
     let d = &feed.data;
+    let mut cladding = std::collections::HashMap::new();
     let matte = materials.add(StandardMaterial {
         perceptual_roughness: 0.9,
         ..default()
@@ -322,10 +331,22 @@ pub fn build(
             continue;
         }
         let q = facing(d, j);
+        let role = Role::of(d, j);
+        let (finish, wear) = role.cladding(&r.town, &r.building);
+        let step = (wear * 6.) as u8;
+        let clad = cladding
+            .entry(step)
+            .or_insert_with(|| {
+                clads.add(crate::cladding::material(
+                    Color::WHITE,
+                    crate::cladding::Finish::Plain,
+                    step as f32 / 6.,
+                ))
+            })
+            .clone();
         let mut spawn = |mesh: Mesh, at: Vec3, rotation: Quat, wall: Option<Wall>| {
             let mut entity = commands.spawn((
                 Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(matte.clone()),
                 Transform::from_translation(center(r) + q * at).with_rotation(q * rotation),
                 Part {
                     room: j,
@@ -334,11 +355,13 @@ pub fn build(
                 },
             ));
             if let Some(wall) = wall {
-                entity.insert(wall);
+                entity.insert((wall, MeshMaterial3d(clad.clone())));
+            } else {
+                entity.insert(MeshMaterial3d(matte.clone()));
             }
             entity.id()
         };
-        let paint = Role::of(d, j).finishes(j, &r.town, &r.building).0;
+        let paint = role.finishes(j, &r.town, &r.building).0;
         let open = open_station(d, j);
         let mut windows = Vec::new();
         for (_, mut wall) in walls(d, j)
@@ -353,7 +376,7 @@ pub fn build(
                 Vec::new()
             };
             let entity = spawn(
-                wall.mesh(paint, wall_height(d, j)),
+                wall.mesh(paint, finish, wall_height(d, j)),
                 wall.at,
                 wall.rotation,
                 Some(wall),
