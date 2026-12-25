@@ -256,7 +256,8 @@ def figure(key, d):
         for s in (-1, 1):
             lumps.append(hull((at(s * 0.95, -0.12, -0.02), (0.14 * r, 0.24 * r, 0.17 * r))))
     feline = key.startswith("lynx")
-    canine = key.startswith("wolf")
+    fox = key.startswith("fox")
+    canine = fox or key.startswith("wolf")
     if canine:
         # Bridge, rounded whisker pads and a shorter, recessed lower jaw.
         lumps[1] = hull((at(0, -0.29, 0.63), (0.49 * r * mw, 0.44 * r, 0.42 * r)),
@@ -266,13 +267,21 @@ def figure(key, d):
     ruff = d.get("ruff", 1.0)
     flaps = []
     for s in () if human else (-1, 1):
-        tips = ((1.42, -0.62, 0.12), (1.3, -0.92, 0.2), (1.5, -0.3, -0.05))
         if feline:
             tips = ((1.23, -0.42, -0.08), (1.16, -0.76, 0.06), (0.99, -1.02, 0.23))
             if ruff < 1:
                 tips = ((1.58, -0.33, 0.08), (1.39, -0.63, 0.20))
             lumps.append(hull((at(s * 0.70, -0.27, 0.17), (0.39 * r, 0.48 * r, 0.46 * r))))
-        if canine:
+        elif fox:
+            # Sweep the cheek fur back from the jaw, leaving the muzzle narrow.
+            lumps.append(hull((at(s * 0.69, -0.32, 0.14), (0.37 * r, 0.43 * r, 0.47 * r))))
+            if key == "fox":
+                tips = ((1.34, -0.09, -0.04), (1.26, -0.56, -0.12), (1.04, -0.89, 0.14))
+            elif key == "fox-b":
+                tips = ((1.20, -0.40, -0.22), (1.04, -0.99, -0.15))
+            else:
+                tips = ((1.25, -0.21, 0.03), (1.22, -0.73, 0.05), (0.95, -1.10, 0.22))
+        else:
             lumps.append(hull((at(s * 0.62, -0.33, 0.12), (0.40 * r, 0.46 * r, 0.49 * r))))
             tips = ((1.29, -0.17, -0.18), (1.4, -0.54, -0.22), (1.17, -0.95, 0.06))
             if "ear_tip" in d:
@@ -283,8 +292,6 @@ def figure(key, d):
             lumps.append(hull((at(s * 0.72, -0.38, 0.2), 0.3 * r),
                               (at(s * (0.72 + (tx - 0.72) * ruff), ty, tz), 0.02)))
         ear, ew, lean = d["ear"], d.get("ear_w", 1.0), d.get("ear_lean", 0.3)
-        base = (at(s * 0.56, 0.62, -0.08), (0.34 * r * ew, 0.24 * r, 0.21 * r))
-        tip = at(s * (0.56 + lean), 0.7 + ear, -0.16)
         if "ear_tip" in d:
             # A lop ear: a flap from the crown down beside the cheek.
             tx, ty, tz = d["ear_tip"]
@@ -295,23 +302,17 @@ def figure(key, d):
             flaps.append(loft([(c[1] + y * r, s * x * r, c[2] + z * r, w * r, depth * r)
                                for y, x, z, w, depth in rings]))
             continue
-        if feline or canine:
-            cupped_ear(head, at, s, ear, ew, lean, d["ear_in"])
-            # Start the ink brush inside the rounded apex.
-            root = at(s * (0.54 + lean * 0.79), 0.56 + ear, -0.18)
-            tip = at(s * (0.56 + lean * 0.88), 0.70 + ear, -0.16)
-        else:
-            lumps.append(hull(base, (tip, 0.03)))
-            lining = d.get("lining", 0.0)
-            inner = hull((at(s * 0.57, 0.68, -0.02 + lining), (0.23 * r * ew, 0.16 * r, 0.1 * r)),
-                         (at(s * (0.56 + lean * 0.93), 0.7 + ear * 0.86, -0.13 + lining), 0.012))
-            head.put(inner, "hex:%06x" % d["ear_in"])
-            root = tip
+        cupped_ear(head, at, s, ear, ew, lean, d["ear_in"])
+        # Start the ink brush inside the rounded apex.
+        root = at(s * (0.54 + lean * 0.79), 0.56 + ear, -0.18)
+        tip = at(s * (0.56 + lean * 0.88), 0.70 + ear, -0.16)
         if d.get("ear_tuft"):
             head.put(hull((root, 0.02), (add(tip, (s * 0.03, 0.11, -0.01)), 0.006)), "slot:ink")
 
     def cheek_line(x):
         # A shallow V under the eyes, climbing onto the cheek ruff.
+        if fox:
+            return -0.24 + 0.31 * min(abs(x), 1.0) ** 3
         return -0.22 - 0.31 * abs(x) + 0.52 * min(x * x, 1.0)
 
     def face(p):
@@ -379,7 +380,7 @@ def figure(key, d):
         head.put(shell(e, n, (w, 0.03 * k, h)), "hex:fff7e4")
         look = Vector((-s * 0.012, 0, -0.006)) * k
         # Separate the coloured lenses from the whites on large eyes.
-        inset = d.get("lens", 0.010 if feline or canine else 0.0)
+        inset = d.get("lens", 0.0 if human else 0.010)
         look += n * inset
         head.put(shell(e + look, n, (w * 0.7, 0.036 * k, h * 0.74)), "hex:%06x" % d["iris"])
         head.put(shell(e + look + n * inset * 0.4, n, (w * 0.36, 0.041 * k, h * 0.46)), "slot:ink")
@@ -393,9 +394,7 @@ def figure(key, d):
             # Keep brows in their own primitive, separate even from matching hair and ears.
             # A brow: (tilt, lift) in eye heights; a positive tilt lifts the inner end.
             tilt, lift = d.get("brow", (0.0, 0.0))
-            up, out = (1.36, 0.0) if human else (1.02, 0.046)
-            if feline or canine:
-                out = 0.028
+            up, out = (1.36, 0.0) if human else (1.02, 0.028)
             ends = [to_fig(e + n * out + ux * (s * w * x) + uz * h * (up + lift + y))
                     for x, y in ((-0.8, tilt), (0.1, 0.07), (1.0 if human else 0.78, -tilt - 0.1))]
             thick = (0.0075, 0.0085, 0.005) if human else (0.011, 0.012, 0.007)
@@ -637,9 +636,9 @@ DESIGNS = {
     # A short fox with a wide face, enormous ears and a big ruff.
     "fox": dict(
         hip=0.64, hip_x=0.105, thigh=0.112, shoulder=1.06, shoulder_x=0.19, neck=1.18, skull=0.2, arm=0.5,
-        muzzle=0.62, muzzle_w=0.92, ear=1.75, ear_w=1.25, ear_lean=0.42, ruff=1.2, ear_in=0x3b2a26, iris=0xd9a23a,
-        hair=0xb5522a, lid=0.55, eye=0.38, bulk=1.02, paw="slot:ink", foot=0.95,
-        locks=[(-0.35, -0.6, 0.4, 0.98), (0.1, 0.0, 0.34, 1.06), (0.45, 0.65, 0.42, 0.96)],
+        muzzle=0.62, muzzle_w=0.92, ear=1.56, ear_w=1.56, ear_lean=0.61, ruff=1.2, ear_in=0x3b2a26, iris=0xd9a23a,
+        hair=0xb5522a, lid=0.57, eye=0.37, eye_y=0.09, eye_x=0.46, bulk=1.02, paw="slot:ink", foot=0.95,
+        locks=[(-0.35, -0.76, 0.57, 0.83), (0.1, -0.12, 0.47, 0.98), (0.45, 0.70, 0.59, 0.83)],
         tail=([0.32, -0.36], [0.91, -0.36], [1.12, 0.21]), tail_r=(0.064, 0.17, 0.39), tail_tip=0.36,
         bib=True, brow=(0.14, 0.02), brow_tint="hex:8a3c1e",
         tints=dict(TINTS, body=0xd9763a, coat=0x6f8f5a),
@@ -679,9 +678,9 @@ DESIGNS = {
     # A tall, slender dark fox: narrow snout, long hair down the back, a long brush.
     "fox-b": dict(
         hip=0.86, hip_x=0.095, thigh=0.1, shoulder=1.3, shoulder_x=0.185, neck=1.42, skull=0.185, arm=0.56,
-        muzzle=0.85, muzzle_w=0.8, ear=1.6, ear_w=0.95, ear_lean=0.28, ruff=0.95, ear_in=0x1d1a1c, iris=0x6fb7c9,
-        hair=0x2a2628, lid=0.34, eye=0.34, bulk=0.95, paw="slot:ink", foot=0.95,
-        locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.3, -0.2, 1.0), (-0.3, -0.8, -0.1, 0.85)],
+        muzzle=0.85, muzzle_w=0.8, ear=1.49, ear_w=1.26, ear_lean=0.39, ruff=0.95, ear_in=0x976969, iris=0x6fb7c9,
+        hair=0x2a2628, lid=0.31, eye=0.34, eye_y=0.08, eye_x=0.45, bulk=0.95, paw="slot:ink", foot=0.95,
+        locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.18, -0.04, 1.05), (-0.3, -0.8, -0.1, 0.85)],
         mane=[(0.7, -1.4, -0.7), (0.3, -1.75, -0.9)],
         tail=([0.35, -0.2], [1.0, -0.5], [1.25, 0.0]), tail_r=(0.06, 0.16, 0.34), tail_tip=0.36,
         scarf=0xe6dcc6, scarf_end=0.42, brow=(-0.12, 0.0), brow_tint="hex:1d1a1d",
@@ -690,9 +689,9 @@ DESIGNS = {
     # Winter fox: a stocky sailor with windblown silver hair and a high brush.
     "fox-c": dict(
         hip=0.72, hip_x=0.122, thigh=0.125, shoulder=1.17, shoulder_x=0.235, neck=1.305, skull=0.21, arm=0.555,
-        muzzle=0.55, muzzle_w=1.09, ear=1.12, ear_w=1.28, lining=0.087, ear_lean=0.68, ruff=1.08, ear_in=0x785356, iris=0x30877c,
+        muzzle=0.55, muzzle_w=1.09, ear=0.98, ear_w=1.47, ear_lean=0.85, ruff=1.08, ear_in=0x785356, iris=0x30877c,
         hair=0x727d91, lid=0.42, eye=0.355, bulk=1.18, foot=1.07, eye_y=0.07, eye_x=0.47, lens=0.011,
-        locks=[(-0.44, -0.71, 0.32, 0.84), (-0.32, 0.24, 0.28, 1.02), (0.02, 0.63, 0.42, 0.96),
+        locks=[(-0.44, -0.80, 0.53, 0.76), (-0.32, 0.24, 0.28, 1.02), (0.02, 0.63, 0.58, 0.90),
                (0.38, 0.87, 0.58, 0.66)],
         mane=[(0.96, -0.63, -0.53), (0.62, -1.14, -0.76)],
         tail=([0.34, -0.14], [0.98, 0.08], [0.82, 0.72]), tail_r=(0.077, 0.19, 0.32), tail_tip=0.42,
