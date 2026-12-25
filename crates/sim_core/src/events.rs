@@ -41,7 +41,6 @@ impl Outcome {
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
             | ("nature", "scarce")
-            | ("ford", "turned back")
             | ("wash house", "soak postponed")
             | ("birthday", "missed" | "called off")
             | ("roads", "worn") => Outcome::Hindered,
@@ -86,12 +85,6 @@ pub enum Payload {
         site: Id,
         workshop: Id,
         part: Option<u32>,
-    },
-    /// A step in a flash flood at a stream crossing (`flash_flood.rs`): the
-    /// street section the water crossed and the outdoor place it leads from.
-    FlashFlood {
-        section: Id,
-        room: Id,
     },
     /// A step in an older resident's supper for a neighbour (`welcome.rs`):
     /// who asked, who was asked, and where it happened.
@@ -436,10 +429,6 @@ pub enum Payload {
         /// km/h the resident's belief of the wind is off by (retold news drifts).
         #[serde(default)]
         slip: i16,
-    },
-    BulletinChangedTrip {
-        earlier: Id,
-        destination: Id,
     },
     /// A boat put out: which, from where, to where, and the minutes it will take.
     Voyage {

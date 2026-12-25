@@ -621,7 +621,7 @@ impl Follow {
         let text = match (e.system.as_str(), e.kind.as_str(), &e.payload) {
             // Traffic and the wear of the ground are not the walker's story.
             ("route", "yield", _) | ("roads", "worn", _) | ("trail", _, _) => return None,
-            ("objects", "closed umbrella" | "made", _) => return None,
+            ("objects", "made", _) => return None,
             // The chore that did the shopping says what was bought and from whom.
             ("items", "bought", _) | ("economy", "sale", _) => return None,
             ("items", "take", _) if detail.contains(" larder: taken ") => return None,
@@ -736,9 +736,6 @@ impl Follow {
                 }
                 _ => format!("heard the forecast {detail}"),
             },
-            ("weather", "corrected bulletin", _) => {
-                format!("read the corrected forecast {detail}")
-            }
             ("perception", _, Payload::Service { closed: true, cause, .. }) => {
                 let counter = Self::counter(sim, e.room);
                 match cause {

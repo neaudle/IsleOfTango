@@ -46,16 +46,6 @@ pub enum Blocked {
     Steps {
         room: Id,
     },
-    /// A flash flood is over the crossing on the step into `room`, or has
-    /// left it scoured and unfit for wheels (`flash_flood.rs`).
-    Flooded {
-        room: Id,
-    },
-    /// The ford on the step into `room` is running too high to wade
-    /// after a wet day (`crossings.rs`).
-    FordHigh {
-        room: Id,
-    },
     /// The ferry vessel is tied up for repair (`ferry_parts.rs`).
     FerryOutOfService {
         ferry: Id,
@@ -68,8 +58,6 @@ impl Blocked {
         match self {
             Blocked::NoEntry { .. } | Blocked::NoLink => "no permitted route",
             Blocked::Steps { .. } => "the route requires stairs",
-            Blocked::Flooded { .. } => "floodwater has cut the crossing",
-            Blocked::FordHigh { .. } => "the ford is running too high to wade",
             Blocked::FerryOutOfService { .. } => "the ferry is tied up for repair",
         }
     }
@@ -99,14 +87,6 @@ impl Blocked {
                 name(room)
             ),
             Blocked::NoLink => format!("No path leads to {}.", name(to)),
-            Blocked::Flooded { room } => format!(
-                "The way to {} was cut where a flooded stream crossed the road.",
-                name(room)
-            ),
-            Blocked::FordHigh { room } => format!(
-                "The way to {} fords a stream that was running too high to wade.",
-                name(room)
-            ),
             Blocked::FerryOutOfService { ferry } => format!(
                 "The ferry was tied up at {} for repair, so nobody could cross.",
                 name(ferry)
@@ -215,13 +195,7 @@ impl Sim {
     }
 
     /// A temporary closure on the step from `here` to `next`, if one is in force.
-    pub(crate) fn closure_on(&self, i: Id, here: Id, next: Id) -> Option<Blocked> {
-        if self.flood_closes_leg(i, here, next) {
-            return Some(Blocked::Flooded { room: next });
-        }
-        if self.high_ford_on(here, next).is_some() {
-            return Some(Blocked::FordHigh { room: next });
-        }
+    pub(crate) fn closure_on(&self, _i: Id, here: Id, next: Id) -> Option<Blocked> {
         let ferry = self.s.data.ferry_between(here, next)?;
         self.ferry_out_of_service(ferry)
             .then_some(Blocked::FerryOutOfService { ferry })

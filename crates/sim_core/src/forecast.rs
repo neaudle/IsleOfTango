@@ -37,18 +37,24 @@ impl Sim {
     fn learn_bulletin(&mut self, i: Id, channel: u8, slip: i16, teller: Option<Id>) {
         let issued = self.bulletin_issued();
         let previous = self.get(i);
+        // A notice sets right what a retelling got wrong.
         let correction =
-            (previous.heard == issued && previous.wind_slip != 0 && matches!(channel, 1 | 3))
-                .then_some(previous.wind_slip);
+            previous.heard == issued && previous.wind_slip != 0 && matches!(channel, 1 | 3);
         if (previous.heard >= issued
             && (issued > 0 || previous.bulletin_event > 0)
-            && correction.is_none())
+            && !correction)
             || self.s.data.people[i].machine.is_some()
         {
             return;
         }
+        // The radio at home is every morning's routine: believed, not recorded.
+        if channel == 0 {
+            let resident = self.edit(i);
+            resident.heard = issued;
+            resident.wind_slip = slip;
+            return;
+        }
         let source = teller.map(|j| self.get(j).bulletin_event);
-        let corrected = correction.map(|_| previous.bulletin_event);
         let channel_name = [
             "on the radio",
             "at the quay notice",
@@ -58,25 +64,16 @@ impl Sim {
         let event = self.log(
             i,
             "weather",
-            if correction.is_some() {
-                "corrected bulletin"
-            } else {
-                "heard"
-            },
+            "heard",
             teller,
             channel_name.into(),
             Payload::Heard { channel, slip },
-            source
-                .into_iter()
-                .chain(corrected)
-                .filter(|id| *id != 0)
-                .collect(),
+            source.into_iter().filter(|id| *id != 0).collect(),
         );
         let resident = self.edit(i);
         resident.heard = issued;
         resident.wind_slip = slip;
         resident.bulletin_event = event;
-        resident.corrected_wind_slip = correction;
     }
     /// What a resident picks up where they have arrived: the radio at home
     /// (some do not keep it on), the notice at the ferry quay, the board by the

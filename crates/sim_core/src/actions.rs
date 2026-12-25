@@ -231,7 +231,6 @@ impl Sim {
                 Some(c) => self.tread_crossing(c),
                 None => self.traffic(old, to),
             }
-            self.note_ford_resumed(i, to);
             if old != to {
                 self.leave_unlifted_parcels(i, old);
             }
@@ -1560,12 +1559,6 @@ impl Sim {
         if let Blocked::FerryOutOfService { .. } = blocked {
             self.note_ferry_turned_back(i, to);
             self.cancel_visit_journey(i, "the ferry was tied up for repair");
-        }
-        if let Blocked::Flooded { .. } = blocked {
-            self.note_flood_turnback(i, to);
-        }
-        if let Blocked::FordHigh { room } = blocked {
-            self.note_ford_turnback(i, from, room, to);
         }
         self.s.stats.failed += 1;
         self.log(
