@@ -19,7 +19,7 @@ These are the outcomes Tango should work toward, in roughly the order that matte
 ## A world worth watching
 
 - **Endless, meaningful stories.** No two days need feel the same. The island produces funny, tender, surprising, awkward and moving stories from what really happens to its residents. Small events lead to larger ones; people and places remember their histories. Watching should be rewarding even when the player never intervenes.
-- **A living cinema.** Stories feel like short movies, with expressive actors, distinct voices, convincing movement, conversations and meaningful reactions. Humanoids, beastfolk and Icons feel like themselves. A scene's presentation makes the story satisfying to watch rather than leaving its meaning buried in text.
+- **A living cinema.** Stories feel like short movies, with expressive actors, distinct voices, convincing movement, conversations and meaningful reactions. Humanoids, beastfolk and Icons feel like themselves. Characters respond naturally and expressively to physical forces, maintaining balance, bracing, stumbling and recovering rather than relying entirely on canned animations. A scene's presentation makes the story satisfying to watch rather than leaving its meaning buried in text.
 - **People worth caring about.** Residents have their own personalities, relationships, hopes, needs, pastimes, skills and histories. They have lives independent of the player, make choices, sometimes disagree, and can change one another's lives. Their community feels complicated and genuinely alive.
 
 ## A world worth participating in
