@@ -140,6 +140,19 @@ impl Sim {
             && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
         let repaying = helping && owes(helper, recipient);
+        // After cooling off, the one who snapped may bring it up unprompted.
+        // Keep concrete offers, quarrels and the observer's visit intact.
+        let regret = self.get(i).bonds.get(&j).and_then(|bond| {
+            let age = now.checked_sub(bond.sharp_at?)?;
+            let p = &self.s.data.people[i];
+            let willing = ((draw(self.s.seed, i, now + 73) % 100) as i32)
+                < (p.duty + p.community) / 2;
+            (!helping && !cold && !amending && nudged.is_none()
+                && (60..=crate::affairs::SHARP_WINDOW).contains(&age)
+                && (willing || trust < -8))
+                .then_some(bond.sharp_remark.as_deref()?).cloned()
+        });
+        let origin = regret.as_ref().map(|(id, _)| *id).filter(|id| *id != prior);
         let intent = if amending {
             "make amends"
         } else if cold {
@@ -150,7 +163,7 @@ impl Sim {
             } else {
                 "request help"
             }
-        } else if trust < -8 {
+        } else if regret.is_some() || trust < -8 {
             "apologize"
         } else if nudged.is_some() {
             // Nobody crosses town on a kind thought to grumble.
@@ -201,6 +214,7 @@ impl Sim {
                 ),
                 Payload::Failure,
                 std::iter::once(prior)
+                    .chain(origin)
                     .chain(rifts.into_iter().flatten().map(|rift| rift.event).take(1))
                     .collect(),
             );
@@ -211,6 +225,7 @@ impl Sim {
                 &crate::dialogue::Talked {
                     intent,
                     accepted: false,
+                    regret: regret.as_ref().map(|(_, words)| words.as_str()),
                     before,
                     was,
                     feelings: [-3, 0],
@@ -248,7 +263,7 @@ impl Sim {
             let other = &self.s.data.people[y];
             let compatible = p.likes == other.likes;
             let conflict = p.dislikes == other.likes;
-            let feeling = (draw(self.s.seed, x, now + 3) % 13) as i32 - 7
+            let mut feeling = (draw(self.s.seed, x, now + 3) % 13) as i32 - 7
                 + p.community / 25
                 + self.get(x).mood / 4
                 + if helping {
@@ -260,6 +275,11 @@ impl Sim {
                 } else {
                     0
                 };
+            // Hearing an apology out takes the sting out of the remark.
+            // Both sides give the other credit for making the effort.
+            if regret.is_some() {
+                feeling = feeling.max(1);
+            }
             let mut new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
             // A hand that took real strain off is not held against the one
             // who lent it, whatever the mood of the one helped.
@@ -299,6 +319,7 @@ impl Sim {
                 .and_then(|bond| bond.amends_before_help)
         });
         let mut parents = vec![prior];
+        parents.extend(origin);
         if peace_offering && let Some(rift) = rifts[0] && rift.event != prior {
             parents.push(rift.event);
         }
@@ -321,6 +342,8 @@ impl Sim {
         // Concrete help (e.g. a workshop repair) comes from its own event.
         let detail = if let Some(offer) = stack_detail {
             format!("{offer} {} accepted.", self.name(j))
+        } else if regret.is_some() {
+            "apologize about a cutting remark".to_owned()
         } else if helping {
             intent.to_owned()
         } else {
@@ -358,6 +381,10 @@ impl Sim {
             let a = self.edit(x);
             let bond = a.bonds.entry(y).or_default();
             bond.trust = new;
+            if regret.is_some() && x == i {
+                bond.sharp_at = None;
+                bond.sharp_remark = None;
+            }
             bond.familiar += 1;
             if amends.is_some() {
                 bond.amends_before_help = None;
@@ -380,7 +407,13 @@ impl Sim {
                 bond.cause = event;
                 self.s.stats.changes += 1
             }
-            let memory = if helping {
+            let memory = if let Some((_, words)) = &regret {
+                if x == i {
+                    format!("I apologized to {} for saying “{words}”", self.name(y))
+                } else {
+                    format!("{} took back those words. “{words}”", self.name(y))
+                }
+            } else if helping {
                 let action = if repaying {
                     "returned a favor to"
                 } else {
@@ -437,6 +470,7 @@ impl Sim {
             &crate::dialogue::Talked {
                 intent,
                 accepted: true,
+                regret: regret.as_ref().map(|(_, words)| words.as_str()),
                 before,
                 was,
                 feelings: [reactions[0].2, reactions[1].2],

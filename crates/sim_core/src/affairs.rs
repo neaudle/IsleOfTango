@@ -25,7 +25,7 @@ const FRIEND_MET: u32 = 8;
 /// A favor unreturned this long starts to rankle.
 const PATIENCE: Minute = 7 * DAY;
 /// A second sharp exchange this soon after the first opens a rift.
-const SHARP_WINDOW: Minute = 7 * DAY;
+pub(super) const SHARP_WINDOW: Minute = 7 * DAY;
 /// Quarrels can be retold second-hand, with a finite chain of retellings.
 const QUARREL_HOPS: u8 = 2;
 
@@ -297,11 +297,11 @@ impl Sim {
             if roll < (heat * 5).clamp(1, 75) {
                 let prev = bond.sharp_at.max(owed.sharp_at);
                 if prev.is_some_and(|p| now >= p && now - p <= SHARP_WINDOW) {
-                    self.edit(i).bonds.get_mut(&j).unwrap().sharp_at = None;
-                    self.edit(j).bonds.get_mut(&i).unwrap().sharp_at = None;
                     return Some(Over::Words);
                 }
-                self.edit(i).bonds.get_mut(&j).unwrap().sharp_at = Some(now);
+                let speaker = self.edit(i).bonds.get_mut(&j).unwrap();
+                speaker.sharp_at = Some(now);
+                speaker.sharp_remark = None;
             }
         }
         None
@@ -355,6 +355,8 @@ impl Sim {
         self.s.stats.quarrels += 1;
         for (x, y, blame) in [(i, j, bi), (j, i, bj)] {
             let b = self.edit(x).bonds.get_mut(&y).unwrap();
+            b.sharp_at = None;
+            b.sharp_remark = None;
             b.amends_before_help = None;
             b.rift = Some(Rift {
                 event: fell,
@@ -810,6 +812,47 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_apology_heard_out_prevents_a_second_slight_becoming_a_rift() {
+        for accepts in [true, false] {
+            let mut sim = Sim::new(42, VILLAGE);
+            let (i, j) = (0, 1);
+            let room = sim.get(j).room;
+            sim.edit(i).room = room;
+            let words = "I'd get more sense out of a boot.";
+            let origin = sim.log(i, "social", "accepted", Some(j), "disagree".into(),
+                Payload::Exchange { intent: "disagree".into(), aid: None, trust_delta: [-2; 2] },
+                vec![]);
+            let at = sim.s.clock.now;
+            sim.edit(i).bonds.insert(j, Bond {
+                sharp_at: Some(at),
+                sharp_remark: Some(Box::new((origin, words.into()))),
+                ..Bond::default()
+            });
+            sim.edit(j).bonds.insert(i, Bond { trust: -10, ..Bond::default() });
+            let now = (DAY..2 * DAY)
+                .find(|&t| !crate::social::offers_help(sim.s.seed, i, t, false))
+                .unwrap();
+            sim.s.clock.now = now - 15;
+            sim.start(j, Personal, room, 90);
+            sim.s.clock.now = now;
+            sim.edit(j).mood = if accepts { 100 } else { -200 };
+            sim.talk(i, j);
+            let reply = sim.s.events.iter().find(|e| e.id > origin && e.system == "social"
+                && matches!(e.kind.as_str(), "accepted" | "declined")).unwrap();
+            assert_eq!(reply.kind == "accepted", accepts);
+            assert!(reply.parents.contains(&origin));
+            assert!(reply.said[1].text.contains(words));
+            let b = &sim.get(i).bonds[&j];
+            assert_eq!(b.sharp_remark.is_none(), accepts);
+            assert_eq!(b.sharp_at.is_none(), accepts);
+            // The next sharp word can come from either side.
+            sim.s.clock.now = (now + 120..now + DAY)
+                .find(|t| draw(sim.s.seed, j, t + 41) % 100 == 0).unwrap();
+            assert_eq!(sim.falling_out(j, i, "disagree", [-5; 2], false), (!accepts).then_some(Over::Words));
+        }
+    }
 
     #[test]
     fn peace_offering_costs_time_but_never_creates_a_debt() {

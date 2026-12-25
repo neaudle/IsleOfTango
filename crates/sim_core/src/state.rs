@@ -684,6 +684,9 @@ pub struct Bond {
     /// within a week opens a rift; a lone sharp word does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharp_at: Option<Minute>,
+    /// The speaker keeps the actual words even after the event ring rolls over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharp_remark: Option<Box<(u64, String)>>,
     pub familiar: u32,
     pub cause: u64,
     pub owed: i32,

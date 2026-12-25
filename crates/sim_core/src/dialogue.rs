@@ -39,6 +39,7 @@ pub(super) struct Bearing {
 pub(super) struct Talked<'a> {
     pub intent: &'a str,
     pub accepted: bool,
+    pub regret: Option<&'a str>,
     /// The newest event before the conversation began; everything after it
     /// in the same minute between the two is part of what was said.
     pub before: u64,
@@ -922,6 +923,77 @@ self.say(
         (open, reply + &tail)
     }
 
+    /// A remark pointed enough for the listener to remember word for word.
+    fn sharp_word(&self) -> (String, String) {
+        let other = self.p(self.j);
+        let (remark, reply) = match self.roll(71, 6) {
+            0 if !other.task.is_empty() => (
+                "How long can it take to {task}?",
+                "Longer when somebody stands over me counting the minutes.",
+            ),
+            1 if !other.task.is_empty() => (
+                "Even I could {task} with my eyes shut.",
+                "I'd quite like to see you try.",
+            ),
+            2 if !other.likes.is_empty() => (
+                "Please tell me we're going to talk about something besides {likes}.",
+                "I was going to ask how you were.",
+            ),
+            3 if !other.likes.is_empty() => (
+                "Some of us haven't got all day for {likes}.",
+                "It's the one thing I make time for.",
+            ),
+            4 => (
+                "Do you ever listen or do you just wait for your turn?",
+                "Go on. I'm listening. What else is wrong with me?",
+            ),
+            _ => (
+                "I'd get more sense out of a boot.",
+                "Well, there's two at your feet. Take your pick.",
+            ),
+        };
+        (self.fill(remark), reply.into())
+    }
+
+    fn take_back(&self, words: &str) -> Vec<Line> {
+        let open = self.say(74, &[
+            "I keep hearing myself say it, {you}. I'm sorry.",
+            "I was out of line, {you}. I'm sorry.",
+            "I've been hoping I'd see you. I owe you an apology.",
+        ]);
+        let mut lines = vec![Line { who: self.i, text: open }];
+        if !self.t.accepted {
+            lines.push(Line {
+                who: self.j,
+                text: format!("You said, “{words}” I haven't forgotten. Give me a little longer."),
+            });
+            return lines;
+        }
+        let (reply, answer, close) = match self.roll(75, 3) {
+            0 => (
+                format!("You mean when you said, “{words}” Right?"),
+                "That's the one. It sounded funny in my head.",
+                "Well, keep it in there next time.",
+            ),
+            1 => (
+                format!("You said, “{words}” I had a whole speech ready for you."),
+                "I can stand here and take it.",
+                "No, you've gone and spoiled it. Apology accepted.",
+            ),
+            _ => (
+                format!("You said, “{words}” Did you mean it?"),
+                "No. I wanted to hurt your feelings. I'm sorry I did.",
+                "You did. I'm glad you came back.",
+            ),
+        };
+        lines.extend([
+            Line { who: self.j, text: reply },
+            Line { who: self.i, text: answer.into() },
+            Line { who: self.j, text: close.into() },
+        ]);
+        lines
+    }
+
     fn peace_offer(&self) -> String {
         if self.t.aid.is_some_and(|(_, _, repaid)| repaid) {
             self.say(61, &[
@@ -1401,7 +1473,16 @@ impl Sim {
     /// Put words to the conversation `event` between speaker `i` and
     /// listener `j`, and keep them on the event.
     pub(super) fn voice(&mut self, event: u64, i: Id, j: Id, t: &Talked) {
-        let mut lines = self.spoken(event, i, j, t);
+        // Most friction is ordinary grumbling. Only an occasional cutting
+        // remark sticks verbatim and can prompt a personal apology later.
+        let pointed = t.accepted && matches!(t.intent, "complain" | "disagree")
+            && self.get(i).bonds[&j].sharp_at == Some(self.s.clock.now)
+            && draw(self.s.seed, i, self.s.clock.now + 74) % 3 == 0;
+        let mut lines = self.spoken(event, i, j, t, pointed);
+        if pointed {
+            self.edit(i).bonds.get_mut(&j).unwrap().sharp_remark =
+                Some(Box::new((event, lines[0].text.clone())));
+        }
         self.voice_bowl(i, j, t, &mut lines);
         // What came of the talk is told with the words that brought it about.
         let turns: Vec<u64> = self
@@ -1599,7 +1680,7 @@ impl Sim {
         }
     }
 
-    fn spoken(&self, event: u64, i: Id, j: Id, t: &Talked) -> Vec<Line> {
+    fn spoken(&self, event: u64, i: Id, j: Id, t: &Talked, pointed: bool) -> Vec<Line> {
         let now = self.s.clock.now;
         let room = &self.s.data.rooms[self.get(i).room];
         let c = Cx {
@@ -1611,8 +1692,22 @@ impl Sim {
             weather: self.weather(),
             outdoor: room.outdoor,
         };
+        if let Some(words) = t.regret {
+            let mut lines = c.take_back(words);
+            // A separate, unpaid debt can still derail a sincere apology.
+            if t.accepted && self.get(i).bonds[&j].rift.is_some() {
+                lines.truncate(2);
+                lines[1].text = format!("You said, “{words}” Is that what this is about?");
+                lines.push(Line { who: i, text: "Yes. But I'm still waiting for that hand you owe me.".into() });
+                lines.push(Line { who: j, text: "So that's why you're here. Forget it.".into() });
+            }
+            return lines;
+        }
         let (open, reply) = if !t.accepted {
             c.refused()
+        } else if pointed {
+            let (remark, reply) = c.sharp_word();
+            return vec![Line { who: i, text: remark }, Line { who: j, text: reply }];
         } else {
             match t.intent {
                 "offer help" | "request help" => c.help(),
