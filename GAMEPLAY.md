@@ -124,6 +124,8 @@ Choose **Fishing from the shore** in **Join in** to follow an angler at Reach Ha
 
 Watch the float. A twitch is just a nibble. When the float disappears, press **J** or **Strike**. Hold **J** or the reel button to bring the fish in. A nod of the rod warns you what’s coming. Ease off for a quick dart from a greenling or rockfish. Cod, flounder and sculpin dive longer, so give the reel a short turn if the line starts to go slack. **Reel through a char’s jump** to take up line as it comes toward you. Too much strain snaps the line, and too much slack lets the hook shake loose.
 
+A hard run can take back a quarter of the cast. Watch the bend in the rod. Let the fish pull while the tip bends down, then crank when **Tiring!** appears. You gain line fastest just after a run, and each run wears the fish out.
+
 The clock holds after each catch or miss. Cast again with a **scrap** for a quick bite or **whole bait** for a better chance at a big fish. A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
 
 **Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.

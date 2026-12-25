@@ -1201,14 +1201,17 @@ fn control(
         let float = world(g.spot.float).with_y(water::surface_height(feed.view.minute));
         // Look along the bank so the rod and float read side by side.
         // Set the lens once, leaving orbit and zoom in the player's hands.
+        let wide = (v.aim.distance(float) * 0.94 + 5.).max(10.);
         if v.rod_camera.is_none() {
             v.rod_camera = Some(v.selected);
             v.yaw = -1.77;
             v.tilt = 0.39;
-            v.zoom = (v.aim.distance(float) * 0.94 + 5.).max(10.);
+            v.zoom = wide;
         }
-        span = v.zoom;
-        v.aim = v.aim.lerp(float, 0.5);
+        let line = rod::framing(&g, v.rod_game.as_ref());
+        span = (v.zoom * (5. + (wide - 5.) * line) / wide).max(2.5);
+        let close = v.aim + (float - v.aim).with_y(0.).normalize_or_zero() * 0.65;
+        v.aim = close.lerp(v.aim.lerp(float, 0.5), line);
     } else if v.follow
         && v.ferry.is_none()
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =

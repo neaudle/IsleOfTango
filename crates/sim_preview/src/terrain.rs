@@ -217,7 +217,8 @@ pub fn detail_ports(data: &sim_core::Content) {
                     // The ferry turns in east of the pier.
                     [x - 246., x + 120., 300., 880.]
                 } else {
-                    [x - 246., x + 36., 300., 820.]
+                    // Include the angling bank and floats east of the pier.
+                    [x - 246., x + 180., 300., 820.]
                 }
             })
             .collect()
