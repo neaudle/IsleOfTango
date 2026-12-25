@@ -1,5 +1,5 @@
 key = "scale-pans"
 workplace = "bay-market"
-inputs = [{ resource = "reclaimed-steel", kg = 4 }, { resource = "sailcloth", kg = 2 }]
+inputs = [{ resource = "reclaimed-steel", kg = 2 }]
 output = "scale-pans"
 container = "bay-market-cabinet"

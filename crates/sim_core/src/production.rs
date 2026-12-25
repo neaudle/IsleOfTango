@@ -762,7 +762,6 @@ impl Sim {
             .storage_capacity
             .map_or(usize::MAX, |c| {
                 c.saturating_sub(self.s.resources[resource].stored)
-                    .saturating_sub(self.construction_store_in_transit(resource))
             })
     }
 
@@ -1178,7 +1177,6 @@ impl Sim {
     /// already lifted goes back to the room it was lifted from, so a material
     /// is neither lost nor doubled by a walk given up on.
     pub(super) fn drop_ask(&mut self, i: Id) {
-        let construction = self.carrying_for_construction(i);
         let Some(load) = self
             .edit(i)
             .carried
@@ -1187,10 +1185,6 @@ impl Sim {
         else {
             return;
         };
-        if construction {
-            self.s.resources[load.resource].stored += load.kg;
-            return;
-        }
         self.s.resources[load.resource].gathered += load.kg;
         let Some(recipe) = load.recipe else {
             return;
@@ -1338,11 +1332,6 @@ impl Sim {
             );
             return;
         }
-        if self.crop_dormant(j) {
-            // The season is over and the picker has taken a winter trade;
-            // the few kg a storm left above the reserve wait for spring.
-            return;
-        }
         let field = self.s.data.resources[j]
             .field
             .filter(|&room| matches!(self.s.data.rooms[room].portal, Portal::Trail | Portal::Sea));
@@ -1473,6 +1462,5 @@ impl Sim {
                 event,
             });
         }
-        self.note_seasonal_harvest(i, j, event);
     }
 }

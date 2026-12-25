@@ -353,6 +353,11 @@ impl Sim {
         let kind = &self.s.data.thing_kinds[r.kind];
         r.left > 0 && !r.defects.iter().any(|&(k, _)| kind.faults[k].disables)
     }
+    fn boat_crippled(&self, serial: u32) -> bool {
+        let r = self.things.record(serial).unwrap();
+        let kind = &self.s.data.thing_kinds[r.kind];
+        r.defects.iter().any(|&(k, _)| kind.faults[k].disables)
+    }
     fn ready_boats(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
         self.things.at(Place::Room(room)).filter(|&serial| {
             self.kind_of(serial).class == "vessel"
@@ -472,9 +477,6 @@ impl Sim {
             },
             vec![],
         );
-        if fault.disables && !docked {
-            self.stop_offshore(i, to, boat, k, incident);
-        }
         if fault.disables && working {
             self.edit(i).harbor_account = Some(HarborAccount {
                 boat,
@@ -491,6 +493,57 @@ impl Sim {
                 grounded: now,
             });
         }
+    }
+    /// A boat crippled out on the water is rowed back to its harbor at half
+    /// speed, as soon as the slip has room. True while the sailor is held by it.
+    pub(super) fn limp_home(&mut self, i: Id) -> bool {
+        let a = self.get(i);
+        let (Some(boat), water) = (a.boat, a.room) else {
+            return false;
+        };
+        if !matches!(self.s.data.rooms[water].portal, Portal::Sea) || !self.boat_crippled(boat) {
+            return false;
+        }
+        let harbor = self.s.data.rooms[water].parent;
+        self.edit(i).plan = None;
+        let open = !self.apron_leg_closed(i, water, harbor)
+            && self.present[harbor].len() + self.reserved[harbor]
+                < self.s.data.rooms[harbor].capacity
+            && self
+                .s
+                .data
+                .route_for(i, water, harbor)
+                .is_some_and(|path| path.first() == Some(&harbor));
+        if !open {
+            self.start(i, Wait, water, 10);
+            return true;
+        }
+        let record = self.things.record(boat).unwrap();
+        let detail = format!(
+            "{} is rowing {} home from {}.",
+            self.s.data.people[i].name, record.name, self.s.data.rooms[water].name
+        );
+        let left = record.left;
+        let fault = record.defects.first().map_or(0, |d| d.0);
+        self.log(
+            i,
+            "vessel",
+            "rowing home",
+            None,
+            detail,
+            Payload::Fault {
+                thing: boat,
+                fault,
+                left,
+            },
+            vec![],
+        );
+        let minutes = 2 * self
+            .sail_minutes(boat, self.s.data.leg(water, harbor).length())
+            .max(1);
+        self.reserved[harbor] += 1;
+        self.start(i, Travel, harbor, minutes);
+        true
     }
     pub(super) fn mend_boat_fault(&mut self, boat: u32, fault: usize, at: Minute) {
         self.things

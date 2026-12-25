@@ -1,5 +1,5 @@
 key = "splint-set"
 workplace = "reach-clinic"
-inputs = [{ resource = "salvaged-cable", kg = 3 }, { resource = "bandage-linen", kg = 3 }]
+inputs = [{ resource = "driftwood", kg = 2 }, { resource = "bandage-linen", kg = 2 }]
 output = "splint-set"
 container = "reach-clinic-cabinet"

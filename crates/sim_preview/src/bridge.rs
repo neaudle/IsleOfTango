@@ -521,7 +521,6 @@ pub struct Frame {
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
-    pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub cold_stores: Vec<Option<ColdStore>>,
     /// Rooms in Reach homes, whose lamps hang off the Workshop feeder.
@@ -607,7 +606,6 @@ pub struct Frame {
     pub events: Vec<Event>,
     pub lost_story_events: Vec<Event>,
     lost_story_id: Option<u64>,
-    pub boat_assists: Vec<sim_core::BoatAssist>,
     pub focus: (Id, Agent),
     pub needs: [(&'static str, i32); 7],
     /// The wind the current bulletin gives for now, in km/h.
@@ -659,17 +657,10 @@ pub struct Frame {
     /// its bags stand on the stockroom pallet until the last of them goes on
     /// the shelf.
     pub store_stack: Option<sim_core::StoreStack>,
-    pub second_trades: Vec<TradeFrame>,
     /// The lost thing being followed (or the last one returned), its name and
     /// where it is now.
     pub lost: Option<(sim_core::LostFind, String, sim_core::Place)>,
 }
-pub struct TradeFrame {
-    pub trade: sim_core::SecondTrade,
-    /// The host tool worn past half now (name, uses left, uses new).
-    pub gear: Option<(String, i32, i32)>,
-}
-
 fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
     bag.iter()
         .enumerate()
@@ -963,26 +954,6 @@ impl Frame {
                 shown.insert(id);
                 pending.extend(pinned.parents.iter().copied());
                 events.push(pinned.clone());
-            }
-        }
-        for call in s.state().boat_assists.values() {
-            // Keep the cause and recent response with the active call even
-            // after ordinary activity has pushed them out of the frame tail.
-            let mut step = Some(&call.latest);
-            for _ in 0..8 {
-                let Some(event) = step else { break };
-                if !events.iter().any(|shown| shown.id == event.id) {
-                    events.push(event.clone());
-                }
-                if event.id == call.incident {
-                    break;
-                }
-                step = event.parents.first().and_then(|&id| s.state().event(id));
-            }
-            if let Some(cause) = s.state().event(call.incident)
-                && !events.iter().any(|event| event.id == cause.id)
-            {
-                events.push(cause.clone());
             }
         }
         if let Some(miss) = &s.state().missed_freight {
@@ -1508,7 +1479,6 @@ impl Frame {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
                 .collect(),
-            construction: s.construction_view(),
             beds: crate::hydroponics::BedFrame::read(s),
             meal_availability,
             ferry_availability,
@@ -1619,7 +1589,6 @@ impl Frame {
             work_tools,
             workbenches,
             events,
-            boat_assists: s.state().boat_assists.values().cloned().collect(),
             // The newest ordinary events can churn between frames at Max. Recover stages by exact ID
             // from the kernel's own retained event log, without copying or scanning its full history.
             lost_story_id: s
@@ -1914,15 +1883,6 @@ impl Frame {
                 .iter()
                 .filter(|thing| s.state().data.thing_kinds[thing.kind].class == "vessel")
                 .cloned()
-                .collect(),
-            second_trades: s
-                .second_trades()
-                .map(|t| TradeFrame {
-                    trade: t.clone(),
-                    gear: s
-                        .worn_gear(t.host)
-                        .and_then(|g| Some((s.thing(g.serial)?.name, g.left, g.uses))),
-                })
                 .collect(),
             lost: s.lost_find().and_then(|l| {
                 let thing = s.thing(l.thing)?;
@@ -3016,8 +2976,22 @@ mod playback_tests {
     #[test]
     fn football_search_stops_at_kickoff() {
         use sim_core::pursuits::Pursuit;
-        let feed = Feed::at(5, 1102);
-        assert_eq!(feed.view.field_game.unwrap().players.iter().flatten().count(), 1);
+        // Find an evening with one player waiting on the pitch, rather than
+        // a fixed minute that any change to island life would move.
+        let lone = |g: Option<sim_core::field_game::FieldGame>| {
+            g.is_some_and(|g| g.players.iter().flatten().count() == 1)
+        };
+        let mut reference = Sim::new(5, VILLAGE);
+        let first = (600..3 * 1440)
+            .find(|&m| {
+                reference.advance(m);
+                lone(reference.field_game())
+            })
+            .expect("someone waits for a game within three days");
+        let feed = (first..first + 20)
+            .map(|m| Feed::at(5, m))
+            .find(|f| lone(f.view.field_game))
+            .expect("a lone player on the pitch");
         feed.input.send(Cmd::Seek(Pursuit::FieldGame)).unwrap();
         let found = wait_for(&feed, |f| f.found.is_some());
         let game = found.field_game.unwrap();

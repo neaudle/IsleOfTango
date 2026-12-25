@@ -110,24 +110,6 @@ impl Provider for Leisure {
             out.add(Need::Play, Personal, p.home, idle + chore.score / 2, None)
                 .chore = Some(chore.chore);
         }
-        // A covered gathering spot is an option when rain catches someone
-        // walking through the market or already in the yard.
-        if p.machine.is_none()
-            && !cx.bedtime
-            && sim.weather().precip
-            && sim.construction_shelters(town.gather)
-            && (a.room == town.gather || a.room == sim.s.data.rooms[town.gather].parent)
-        {
-            if sim.s.data.rooms[town.gather].key == ISLAND_HALL {
-                if room_for_company(sim, i, town.gather) {
-                    out.provider = "hall rain shelter";
-                    hour_at(sim, cx, out, Need::Company, town.gather, idle + 45);
-                    out.provider = self.name();
-                }
-            } else {
-                hour_at(sim, cx, out, Need::Company, town.gather, idle + 45);
-            }
-        }
         // A gale blowing at dusk makes people want company.
         if sim.weather().wind_kmh >= 45
             && !sim.snowed_in(i)

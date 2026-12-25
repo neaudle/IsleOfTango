@@ -34,7 +34,6 @@ impl Outcome {
             ("visit", "rescheduled")
             | ("social", "stranded")
             | ("resources", "rough_seas")
-            | ("boat-assist", "waiting")
             | ("freight", "delayed" | "shift" | "spoiled")
             | ("work", "dark")
             | ("power", "outage" | "waiting for part")
@@ -126,16 +125,6 @@ pub enum Payload {
         finder: Option<Id>,
         witness: Option<Id>,
         shelf: Option<Id>,
-    },
-    /// A forager's off-season trade: `home` is the gathering workplace, `host`
-    /// the indoor one whose worn tool `thing` is mended with `inputs` (resource,
-    /// kg) taken from the store, leaving it `left` uses.
-    SecondTrade {
-        home: Id,
-        host: Id,
-        thing: Option<u32>,
-        inputs: Vec<(Id, usize)>,
-        left: i32,
     },
     Surge {
         apron: Id,
@@ -471,14 +460,6 @@ pub enum Payload {
         thing: u32,
         fault: usize,
         left: i32,
-    },
-    BoatAssist {
-        incident: u64,
-        boat: u32,
-        occupant: Id,
-        water: Id,
-        craft: Option<u32>,
-        helper: Option<Id>,
     },
     /// A shift spent putting a made thing right.
     Mend {

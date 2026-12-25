@@ -11,11 +11,6 @@ impl Provider for Shift {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let (i, p) = (cx.i, cx.p);
-        // Out of season, a shift open at the second trade comes first.
-        if let Some(host) = sim.second_shift_open(i) {
-            out.add(Need::Purpose, Work, host, cx.work, None);
-            return;
-        }
         // A day at the far site is only for someone who can last it: fed well
         // enough for the walk out, the shift and the walk back, and home
         // before dark. Otherwise the shift is at the workplace.

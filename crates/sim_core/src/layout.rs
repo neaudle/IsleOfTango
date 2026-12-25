@@ -709,7 +709,7 @@ impl Content {
             let own_bench = output.category == "tool"
                 && output.work_room == Some(recipe.work_room)
                 && container.room == Some(recipe.work_room)
-                && recipe.inputs.len() >= 2;
+                && !recipe.inputs.is_empty();
             // A batch of household goods goes onto a shop shelf in the same
             // settlement; a tool hangs in the cabinet of the room that makes it.
             let on_shelf = shelf_batch
@@ -743,9 +743,6 @@ impl Content {
                 if input.kg == 0
                     || (resource.edible && !fresh_ok)
                     || (!resource.edible && resource.storage_capacity.is_none())
-                    || (!resource.edible
-                        && !shelf_batch
-                        && index.districts[resource.work] != workplace_town)
                     || !input_resources.insert(input.resource_id)
                 {
                     return Err(format!("invalid recipe input for {}", recipe.key));

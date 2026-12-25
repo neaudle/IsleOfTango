@@ -1,6 +1,6 @@
 key = "straw-broom-bay"
 workplace = "bay-council"
-inputs = [{ resource = "tarred-rope", kg = 1 }]
+inputs = [{ resource = "driftwood", kg = 1 }, { resource = "tarred-rope", kg = 1 }]
 output = "straw-broom"
 container = "bay-pantry"
 stock_limit = 1

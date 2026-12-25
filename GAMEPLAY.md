@@ -81,3 +81,12 @@ Watch the float. A twitch is just a nibble. When the float disappears, press **J
 The clock holds after each catch or miss. Cast again with a **scrap** for a quick bite or **whole bait** for a better chance at a big fish. A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
 
 **Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.
+
+### What the island is made of
+
+Everything made on the island comes from a short list of materials, and each has one source.
+
+- **From the sea and the land:** groundfish, shellfish and kelp; wild berries; beach rye, cut for grain and milled into rye flour; spring water; sea salt from the pans; driftwood, the island's only timber; basalt from the cut; medicinal lichen.
+- **From the old installation's stores:** reclaimed steel, salvaged cable, radio spares, tarred rope, canvas, linen and paper. The piles are large but slow to renew.
+
+Tools follow from that. A gaff is a driftwood pole with a steel hook, a net is tarred rope with cable and basalt sinkers, a cooking pot is steel, a whetstone is basalt, soap is fish oil and wood ash. Driftwood and steel are stored at the Bay, so a Reach bench that runs short sends someone across for a load.

@@ -614,8 +614,6 @@ impl Sim {
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],
                 road_rides: RoadRide::opening(&data),
-                construction: None,
-                yard_shelter_demand: None,
                 resources: data
                     .resources
                     .iter()
@@ -658,9 +656,7 @@ impl Sim {
                 surge: None,
                 storm_struck: None,
                 surge_incidents: Default::default(),
-                seasonal: Default::default(),
                 lost: Default::default(),
-                boat_assists: Default::default(),
                 kittiwake_posted_issue: None,
                 wash_house: Default::default(),
                 beds: vec![],

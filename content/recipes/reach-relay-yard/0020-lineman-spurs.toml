@@ -1,6 +1,6 @@
 key = "lineman-spurs"
 workplace = "reach-relay-yard"
-inputs = [{ resource = "salvaged-cable", kg = 4 }, { resource = "sea-salt", kg = 3 }]
+inputs = [{ resource = "reclaimed-steel", kg = 3 }, { resource = "tarred-rope", kg = 1 }]
 output = "lineman-spurs"
 container = "reach-relay-cabinet"
 specialty = "splicing"

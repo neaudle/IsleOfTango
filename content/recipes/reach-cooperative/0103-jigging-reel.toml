@@ -1,5 +1,5 @@
 key = "jigging-reel"
 workplace = "reach-cooperative"
-inputs = [{ resource = "salvaged-cable", kg = 4 }, { resource = "basalt", kg = 3 }]
+inputs = [{ resource = "driftwood", kg = 2 }, { resource = "reclaimed-steel", kg = 1 }, { resource = "tarred-rope", kg = 1 }]
 output = "jigging-reel"
 container = "reach-fishery-cabinet"

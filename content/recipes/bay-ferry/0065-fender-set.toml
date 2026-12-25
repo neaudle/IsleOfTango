@@ -1,5 +1,5 @@
 key = "fender-set"
 workplace = "bay-ferry"
-inputs = [{ resource = "tarred-rope", kg = 4 }, { resource = "sailcloth", kg = 3 }]
+inputs = [{ resource = "tarred-rope", kg = 3 }, { resource = "sailcloth", kg = 1 }]
 output = "fender-set"
 container = "bay-ferry-cabinet"

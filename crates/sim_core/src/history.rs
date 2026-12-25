@@ -317,7 +317,7 @@ impl Event {
             | Payload::Fault { thing, .. }
             | Payload::Mend { thing, .. }
             | Payload::RepairAsk { thing, .. } => Some(*thing),
-            Payload::BoatAssist { boat, .. } | Payload::HarborAccount { boat, .. } => Some(*boat),
+            Payload::HarborAccount { boat, .. } => Some(*boat),
             Payload::LostFound { thing, moment, .. }
                 if matches!(
                     moment,
@@ -514,6 +514,7 @@ mod tests {
         let seed = std::env::var("TALLY_SEED").ok().and_then(|d| d.parse().ok()).unwrap_or(42);
         let mut sim = Sim::new(seed, crate::ISLAND);
         let mut seen = 0u64;
+        let mut made: BTreeMap<String, u32> = BTreeMap::new();
         let mut t: BTreeMap<(String, String), (u32, String)> = BTreeMap::new();
         let days = std::env::var("TALLY_DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(7);
         for hour in 1..=days * 24 {
@@ -523,11 +524,23 @@ mod tests {
                 let k = (format!("{}/{}", e.system, e.kind), format!("{m:?}/{:?}", e.outcome));
                 let s = t.entry(k).or_insert((0, e.detail.chars().take(110).collect()));
                 s.0 += 1;
+                if e.system == "production" && e.kind == "crafted" {
+                    let recipe = e.detail.split(':').next().unwrap_or_default().to_string();
+                    *made.entry(recipe).or_insert(0u32) += 1;
+                }
             }
             seen = sim.state().events.back().map_or(seen, |e| e.id);
         }
         for ((w, m), (n, d)) in t {
             println!("{n:5} {w:34} {m:18} {d}");
+        }
+        // What the benches made, and what the island's stores hold at the end.
+        for (recipe, n) in made {
+            println!("made {n:4} {recipe}");
+        }
+        let s = sim.state();
+        for (r, stock) in s.data.resources.iter().zip(&s.resources) {
+            println!("stock {:24} at source {:5} kg, stored {:5} kg", r.name, stock.source, stock.stored);
         }
         println!("{} moments kept", sim.history().total);
     }

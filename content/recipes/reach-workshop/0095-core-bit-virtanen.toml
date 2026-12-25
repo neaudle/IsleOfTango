@@ -1,5 +1,5 @@
 key = "core-bit-virtanen"
 workplace = "reach-workshop"
-inputs = [{ resource = "basalt", kg = 16 }, { resource = "salvaged-cable", kg = 5 }]
+inputs = [{ resource = "reclaimed-steel", kg = 3 }]
 output = "core-bit-virtanen"
 container = "reach-tool-cabinet"

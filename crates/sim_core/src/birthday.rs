@@ -258,12 +258,6 @@ impl Sim {
             || a.plan
                 .as_ref()
                 .is_some_and(|p| matches!(p.act, Work | Assist | Fetch | Supply | MendBoat))
-            || self
-                .s
-                .boat_assists
-                .values()
-                .any(|call| call.responder.is_some_and(|(responder, _)| responder == i))
-            || self.s.boat_assists.contains_key(&i)
     }
 
     /// Runs once per minute in which anyone is due.
