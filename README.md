@@ -2,7 +2,7 @@
 
 Tokenmaxxing a love letter for the internet until the furries inside my computer have more interesting lives than I do.
 
-Isle of Tango is an evolving social simulation set on a little island in the Aleutians. Everyone and everything has a story. Watch the islanders live their lives, discover the things they care about, or step in and help them.
+Somewhere in the northern Pacific Ocean, a little island gets on with its life. People fall in love, fix broken things, make terrible decisions, and change each other's lives. Even a coffee mug has a past. There is no main character, and the island doesn't wait for you. Watch from afar, follow a story, or slip into someone's life as the island's machine spirit.
 
 It's a game and an experiment in making a game with AI. The devlog follows both, including all the bad ideas.
 
