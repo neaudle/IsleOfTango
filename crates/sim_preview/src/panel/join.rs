@@ -209,9 +209,14 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                     }
                     if *pursuit == Pursuit::BoardGame
                         && let Some(g) = f.table_game
-                        && g.status == sim_core::table_game::TableStatus::Waiting
                     {
-                        ui.weak(crate::table_game::caption(&feed.data, g).1);
+                        use sim_core::table_game::TableStatus;
+                        let (title, detail) = crate::table_game::caption(&feed.data, g);
+                        ui.weak(match g.status {
+                            TableStatus::Waiting => format!("{detail} · {} left", elapsed(g.deadline.saturating_sub(f.minute))),
+                            TableStatus::Unfinished => detail,
+                            _ => title,
+                        });
                     } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
                         let (title, detail) = crate::field_game::caption(&feed.data, g);
                         ui.weak(if g.phase == sim_core::field_game::FieldPhase::Gathering { detail } else { title });
@@ -228,9 +233,10 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                         if ui.button("Watch").on_hover_text("Follow the match at 60× · four seconds per turn").clicked() {
                             join(v, feed, watch, *pursuit, people[0]);
                         }
-                        ui.label(format!("{} vs {}", feed.data.people[people[0]].name,
-                            feed.data.people[people[1]].name));
                     });
+                    let (title, detail) = crate::table_game::caption(&feed.data, g);
+                    ui.label(title);
+                    ui.weak(detail);
                 }
             } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
                 ui.horizontal_wrapped(|ui| {

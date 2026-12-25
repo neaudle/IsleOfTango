@@ -118,33 +118,30 @@ pub fn caption(data: &Content, game: TableGame) -> (String, String) {
         .map(|p| p.map_or("", |i| data.people[i].name.as_str()));
     match game.status {
         TableStatus::Waiting => (
-            "Noughts and crosses".into(),
+            "Tic-tac-toe".into(),
             format!("{} is waiting for a player", names[0]),
         ),
         TableStatus::Playing => {
             let next = names[game.turn];
-            let detail = game.last_move.map_or_else(
-                || format!("{next} goes first"),
-                |cell| {
-                    let mark = if game.board[cell] == Some(0) {
-                        'X'
-                    } else {
-                        'O'
-                    };
-                    let square = match cell {
-                        4 => "the centre".into(),
-                        _ => format!("row {}, column {}", cell / 3 + 1, cell % 3 + 1),
-                    };
-                    format!("{mark} took {square} · {next} to move")
-                },
-            );
-            (
-                format!("{} (X) vs {} (O) · 0–0", names[0], names[1]),
-                detail,
-            )
+            let other = names[1 - game.turn];
+            let detail = if game.last_move.is_none() {
+                format!("{next} goes first")
+            } else if (0..9).any(|cell| game.wins_at(game.turn, cell)) {
+                format!("{next} can win this turn")
+            } else {
+                match (0..9)
+                    .filter(|&cell| game.wins_at(1 - game.turn, cell))
+                    .count()
+                {
+                    0 => format!("{next} to move"),
+                    1 => format!("{next} needs to block {other}"),
+                    _ => format!("{next} faces a double threat"),
+                }
+            };
+            (format!("{} (X) vs {} (O)", names[0], names[1]), detail)
         }
         TableStatus::Won { side, .. } => (
-            format!("{} wins 1–0 · Three in a row", names[side]),
+            format!("{} wins · Three in a row", names[side]),
             format!(
                 "{} grins. {} puts the pieces down.",
                 names[side],
@@ -152,11 +149,11 @@ pub fn caption(data: &Content, game: TableGame) -> (String, String) {
             ),
         ),
         TableStatus::Draw => (
-            "Draw 0–0 · Board full".into(),
+            "Draw · Board full".into(),
             format!("{} and {} laugh.", names[0], names[1]),
         ),
         TableStatus::Unfinished => (
-            "Noughts and crosses · Unfinished".into(),
+            "Tic-tac-toe · Unfinished".into(),
             if game.players[1].is_none() {
                 "Nobody joined the table".into()
             } else {
@@ -164,4 +161,45 @@ pub fn caption(data: &Content, game: TableGame) -> (String, String) {
             },
         ),
     }
+}
+
+#[test]
+fn cafe_watch_from_open_chair_through_last_move() {
+    use sim_core::pursuits::Pursuit;
+
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let mut waiting = false;
+    let mut seats = None;
+    let mut predicted_winner = None;
+    for minute in 1..=4320 {
+        sim.advance(minute);
+        let Some(game) = sim.table_game() else { continue };
+        let players = sim.pursuing(Pursuit::BoardGame);
+        let (title, detail) = caption(&sim.state().data, game);
+        match game.status {
+            TableStatus::Waiting => {
+                waiting = true;
+                assert!(players.is_empty());
+                assert!(detail.contains("waiting"));
+            }
+            TableStatus::Playing => {
+                assert_eq!(players.len(), 2);
+                assert_eq!(Some(players[0]), game.players[game.turn]);
+                assert_eq!(seats.get_or_insert_with(|| title.clone()), &title);
+                predicted_winner = detail.contains("can win this turn").then_some(game.turn);
+            }
+            TableStatus::Won { .. } | TableStatus::Draw => {
+                let winner = match game.status {
+                    TableStatus::Won { side, .. } => Some(side),
+                    _ => None,
+                };
+                assert_eq!(predicted_winner, winner);
+                assert!(players.is_empty());
+                assert!(waiting && seats.is_some());
+                return;
+            }
+            TableStatus::Unfinished => seats = None,
+        }
+    }
+    panic!("no completed café match");
 }

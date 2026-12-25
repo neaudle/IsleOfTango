@@ -54,6 +54,15 @@ impl TableGame {
             .find(|line| line.iter().all(|&cell| self.board[cell] == Some(side)))
     }
 
+    /// An empty square that would complete a line for this side.
+    pub fn wins_at(&self, side: usize, cell: usize) -> bool {
+        self.board.get(cell) == Some(&None)
+            && LINES.iter().any(|line| {
+                line.contains(&cell)
+                    && line.iter().all(|&i| i == cell || self.board[i] == Some(side))
+            })
+    }
+
     fn move_piece(&mut self, seed: u64) {
         let side = self.turn;
         let mut best = None;
@@ -61,14 +70,9 @@ impl TableGame {
             if self.board[cell].is_some() {
                 continue;
             }
-            self.board[cell] = Some(side);
-            let wins = self.line(side).is_some();
-            self.board[cell] = Some(1 - side);
-            let blocks = self.line(1 - side).is_some();
-            self.board[cell] = None;
             let worth = (
-                wins,
-                blocks,
+                self.wins_at(side, cell),
+                self.wins_at(1 - side, cell),
                 draw(
                     seed,
                     self.players[side].unwrap(),
