@@ -18,6 +18,8 @@ I spent the last 24 hours watching a videogame accumulate commits, complexity, a
 
 The original experiment was to see whether I could get rid of the back-and-forth, one-change-at-a-time process of normal vibe coding. I wanted to pile up as much feedback as possible and let a model reason through it collectively. Would this produce better results than continually steering it myself?
 
+I was hoping to build my own little self-contained software development factory. Runner was intended to emulate a software company, following what I understood to be traditional software development practices. I could give it high-level directives and it would work out the implementation.
+
 Nope. At least, not on the first go.
 
 # What Runner was
@@ -163,7 +165,11 @@ The eight parts above were meant to form a continuous loop. They worked individu
 
 *[nudl]*
 
+What ended up happening was that I'd come up with 10, 20, or 30 features in my head, just things I wanted Tango to be, and ask teko to dump them into the queue. And then it would do nothing, or Runner would fuck up and stop working. I'd notice a bottleneck, ask teko what was going on, and teko would be like, 'oh, this shit's fucked.'
+
 I had effectively automated the one-change-at-a-time process I was trying to get rid of, which quickly accumulated bureaucracy until it broke.
+
+At a certain point it became very clear to me that developing Runner was a losing game, and that a lot of my assumptions about traditional software development as applied to AI were incorrect.
 
 Runner fell into a fairly classic software trap. We asked for individual changes, the queue made their ordering inconsistent, and we often didn't know what we wanted to build or how to build it. Looking at commits made it seem like a great deal was happening. And it was. The complexity was real; the improvement in the experience of playing the game wasn't proportional to it.
 

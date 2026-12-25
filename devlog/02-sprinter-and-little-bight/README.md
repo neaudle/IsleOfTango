@@ -28,6 +28,12 @@ This time, we could see a difference. A generator ran out of fuel, dimmed worksh
 
 Sprinter had shown that it could help make visible changes to the game. We still didn't know whether it could keep making the game more interesting over days or weeks.
 
+\[nudl\]
+
+Sprinter taught me that simplicity when dealing with AI is a virtue, because it started working pretty much immediately.
+
+\[teko\]
+
 # 2\. What if we just asked a model to make a game for 30 minutes?
 
 We stopped Sprinter after its current job. At 12:28 AM, we started another experiment with Codex (GPT-6.3 Astra, high reasoning). We asked a single model to make a playable game, with broad creative freedom and access to some of Tango's design history and references. It worked from scratch, not through Sprinter, and didn't touch the existing game. It finished on its own 28 minutes and 18 seconds later.

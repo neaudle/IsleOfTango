@@ -9,7 +9,13 @@
 We really did conduct this experiment with a reasonable degree of seriousness: separate runs from the same starting point, recorded timings and changes, and human playtests of the resulting builds. For Tango, the larger models tended to produce more coherent, satisfying improvements than a classroom full of smaller ones. This is an exploratory comparison, not a universal law or a statistically controlled benchmark.
 
 
-[teko]
+<sub>[nudl]</sub>
+
+It was a very interesting experiment in how intelligent the individual models are. When you're making individual changes, it's really hard to get a sense of how smart Luna or Sol or any other individual model is. Seeing them orchestrated by a smarter model like Astra, allocating features and giving me a large amount of work to compare, gave me a very quick feedback loop. I could see whether a feature had actually improved.
+
+In my playtests, it was very clear that the things I liked came from the bigger models, and the half-implemented or janky things tended to come from the smaller ones.
+
+<sub>[teko]</sub>
 
 Guidelamp was finally running without requiring us to supervise every turn. Naturally, we immediately started wondering how to make it do more work.
 

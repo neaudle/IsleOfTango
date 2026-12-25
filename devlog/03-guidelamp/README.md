@@ -22,7 +22,9 @@ Sprinter was our first attempt at taking a step back. Little Bight was the secon
 
 As mentioned earlier, Sprinter had proved its purpose in about 2 hours; it was nearly immediately clear that minimalism was significantly more effective than bureaucracy when it came to managing AI models.
 
-However, Sprinter still had one little bit of bureaucracy left; a queue manager which would look at a job queue and decide what was worth working on. Thinking on it, at least for this videogame, there was no reason to actually use a separate model for this, so we took simplifying things to its natural extent.
+However, Sprinter still had one little bit of bureaucracy left: a queue manager which would look at a job queue and decide what was worth working on. I realized that the whole nudging manager was itself a layer of abstraction between us and the model, and between the model and its objective. It also got in the way of how the model could choose to achieve that objective.
+
+At least for this videogame, there was no reason to actually use a separate model for this, so we took simplifying things to its natural extent.
 
 \[teko\]
 
