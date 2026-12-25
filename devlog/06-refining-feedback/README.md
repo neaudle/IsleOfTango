@@ -85,6 +85,8 @@ Our hypothesis is that a small number of relevant, measurable attributes can giv
 
 I think this is going to be a lot like the Runner experiment. We have to be selective about what we put in, distill as little data as possible with a high level of human review, and then let the AI do the work. I don't want to repeat the mistake I made with Runner by building infrastructure that extracts boatloads of semi-inaccurate data until the whole thing becomes a clusterfuck and we don't even know what to fix.
 
+For 3D models specifically, I think we can extract that information one question at a time. Show me where the AI thinks the bottom of the foot and the top of the skull are on a standing model. Are those the right points? Once I have confirmed them, it can calculate the ratio itself. Then we move to the next relevant measurement. We can test whether this approach produces a small, accurate representation of my taste. We aren't going to tackle 2D references this way yet.
+
 [Further reading and hypotheses for Tango](research-notes.md)
 
 ## A very simple experiment

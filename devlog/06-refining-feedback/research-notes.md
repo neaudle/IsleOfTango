@@ -45,6 +45,8 @@ This was a study of reward models, not a test of feeding measurements to an LLM.
 2. **Measurements and human taste are complementary.** The better result should both address obvious proportional discrepancies and be preferred visually by the creator. Matching the numbers while remaining ugly would falsify the claim that those numbers are sufficient.
 3. **Reusable reference descriptions reduce repeated corrections.** On later characters and potentially other art disciplines, the agent might spend less effort reconstructing preferences. If it simply homogenizes the cast or reproduces the wrong design, the representation needs revision.
 
+4. **Human-verified extraction may improve the accuracy of the reference data.** Start with 3D references only. Present one important landmark choice at a time in a clear image of the standing model; the creator confirms or corrects it, then the computer calculates the measurement from the geometry. Test whether the chosen landmarks and resulting data are more reliable and helpful than unreviewed extraction, accounting for the creator's time. Stop when the useful measurements are sufficient. This is a proposed method, not an established result.
+
 The running before/after observation is the cheapest first test; it cannot establish causation. If it looks promising, a more informative comparison would give the same model and starting asset the same work budget, varying only whether it gets the measurements, then show the resulting renders in randomized order without revealing which is which. Record human preference, geometric differences, creator time spent preparing feedback and making corrections, elapsed time and actual model resource use. No new orchestration system is required.
 
 [← Devlog 6](README.md)
