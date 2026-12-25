@@ -69,6 +69,12 @@ The results are from one sample of each configuration, not a controlled benchmar
 
 For Tango, though, the answer was immediately useful. We care more about coherent, enjoyable improvements than getting the most things done on paper.
 
+<sub>[nudl]</sub>
+
+What I took away from the parallel experiments was that, for Tango, the way to go was to use as little parallelism as possible. I want a model to be focused on making meaningful changes, not distracted by other models making changes at the same time. I'd rather use the biggest model possible, even if it burns quota.
+
+So we settled on Astra 6.3 at medium reasoning and Fable at medium reasoning.
+
 ---
 
 **[Full experiment details](experiment-details.md):** all test results, token usage, task assignments, screenshots, playtest notes, caveats and recorded revisions for reproduction.

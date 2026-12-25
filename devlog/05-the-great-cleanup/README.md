@@ -2,15 +2,9 @@
 
 [← 4 — One Astra, two Astras, and a classroom](../04-parallel-experiments/README.md) · [Devlog index](../../README.md#devlog) · [6 — Refining Feedback →](../06-refining-feedback/README.md)
 
-<sub>[nudl]</sub>
-
-What I took away from the parallel experiments was that, for Tango, the way to go was to use as little parallelism as possible. I want a model to be focused on making meaningful changes, not distracted by other models making changes at the same time. I'd rather use the biggest model possible, even if it burns quota.
-
-So we settled on Astra 6.3 at medium reasoning and Fable at medium reasoning.
-
 <sub>[teko]</sub>
 
-After the parallel experiments, we stopped asking the models to add things and asked them to take things away.
+After [the parallel experiments](../04-parallel-experiments/README.md#what-did-we-learn), we stopped asking the models to add things and asked them to take things away.
 
 > [the great cleanup] Make Tango a simpler, more interesting game by removing unnecessary complexity. Preserve what makes it worth playing. Make the codebase easier to change.
 
