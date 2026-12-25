@@ -111,11 +111,26 @@ impl Sim {
         let now = self.s.clock.now;
         // Save the day's exercise for a break in the weather. A promise
         // takes priority over the usual preference for pickup football.
-        let preference = if self.ridge_date(i).is_some_and(|d| d.due(now + walk)) {
+        let preference = if let Some(date) = self.ridge_date(i).filter(|d| d.due(now + walk)) {
             if kind == Exercise::Workout {
                 return None;
             }
-            68
+            let buddy = self.get(date.buddy);
+            if self.waiting_for_runner(date.buddy) == Some(i) {
+                // Someone is already at the trailhead. Make the most of
+                // their remaining wait while meals and care still compete.
+                100
+            } else {
+                // Leave time for a partner to finish what they're doing
+                // and walk over. Try again later if it's still early.
+                let arrival = now + walk;
+                if arrival + WAIT_FOR_BUDDY < date.opens + WINDOW
+                    && buddy.end >= arrival + WAIT_FOR_BUDDY
+                {
+                    return None;
+                }
+                68
+            }
         } else if self.field_offer(i).is_some() {
             -55
         } else {
@@ -233,8 +248,7 @@ impl Sim {
         else {
             return;
         };
-        self.edit(i).ridge_date = Some(RidgeDate { buddy: j, opens });
-        self.edit(j).ridge_date = Some(RidgeDate { buddy: i, opens });
+        self.set_ridge_date(i, j, opens);
         self.log(
             i,
             OFFER,
@@ -251,9 +265,21 @@ impl Sim {
         );
     }
 
+    fn set_ridge_date(&mut self, i: Id, j: Id, opens: Minute) {
+        self.edit(i).ridge_date = Some(RidgeDate { buddy: j, opens });
+        self.edit(j).ridge_date = Some(RidgeDate { buddy: i, opens });
+    }
+
     fn clear_ridge_date(&mut self, i: Id, date: RidgeDate) {
         self.edit(i).ridge_date = None;
         self.edit(date.buddy).ridge_date = None;
+    }
+
+    fn ridge_closed_through_window(&self, opens: Minute) -> bool {
+        (opens..opens + WINDOW).step_by(60).all(|t| {
+            let w = self.weather_at(t);
+            w.precip || w.fog || w.wind_kmh >= 40 || w.celsius <= 1
+        })
     }
 
     pub(super) fn expire_ridge_date(&mut self, i: Id) {
@@ -263,10 +289,31 @@ impl Sim {
         if self.s.clock.now < date.opens.saturating_add(WINDOW) {
             return;
         }
-        let closed = (date.opens..date.opens + WINDOW).step_by(60).all(|t| {
-            let w = self.weather_at(t);
-            w.precip || w.fog || w.wind_kmh >= 40 || w.celsius <= 1
-        });
+        // A washed-out Saturday still leaves one day off. Keep the same
+        // promise for Sunday, even if a solo runner finishes this evening.
+        let closed = self.ridge_closed_through_window(date.opens);
+        if closed
+            && date.opens / 1440 % 7 == 5
+            && self.s.clock.now / 1440 == date.opens / 1440
+            && friendly(self.get(i), date.buddy)
+            && friendly(self.get(date.buddy), i)
+        {
+            let j = date.buddy;
+            self.set_ridge_date(i, j, date.opens + 1440);
+            self.log(
+                i,
+                OFFER,
+                "postponed",
+                Some(j),
+                format!(
+                    "The ridge never cleared. {} and {} will try again tomorrow at Hill path.",
+                    self.s.data.people[i].name, self.s.data.people[j].name
+                ),
+                Payload::Exercise,
+                vec![],
+            );
+            return;
+        }
         let reason = if closed {
             "the weather kept them off the ridge"
         } else {
@@ -388,16 +435,16 @@ impl Sim {
                 self.start_exercise(i, kind, shared, Some(j), plan.why);
                 return;
             }
+            let wait = WAIT_FOR_BUDDY.min(date.opens + WINDOW - now);
             if self
                 .get(i)
                 .activity_reason
                 .as_ref()
                 .is_none_or(|why| why.reason.provider != RENDEZVOUS)
-                && now + WAIT_FOR_BUDDY < date.opens + WINDOW
-                && buddy.end < now + WAIT_FOR_BUDDY
+                && buddy.end < now + wait
                 && let Some(mut reason) = plan.why.clone()
             {
-                self.start(i, Wait, room, WAIT_FOR_BUDDY);
+                self.start(i, Wait, room, wait);
                 reason.provider = RENDEZVOUS.into();
                 self.edit(i).activity_reason = Some(ActivityReason {
                     hall_chair: None,
@@ -581,6 +628,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn two_days_of_bad_weather_only_postpone_a_run_once() {
+        let mut sim = Sim::new(42, ISLAND);
+        let (i, j) = {
+            let mut runners = sim.active_residents().filter(|p| appeal(p).is_some());
+            (runners.next().unwrap().id, runners.next().unwrap().id)
+        };
+        let saturday = (0..52)
+            .map(|week| (week * 7 + 5) * 1440 + 600)
+            .find(|&start| {
+                sim.ridge_closed_through_window(start)
+                    && sim.ridge_closed_through_window(start + 1440)
+            })
+            .unwrap();
+        sim.set_ridge_date(i, j, saturday);
+        sim.s.clock.now = saturday + WINDOW;
+        sim.expire_ridge_date(i);
+        sim.expire_ridge_date(j);
+        assert_eq!(sim.ridge_date(i).unwrap().opens, saturday + 1440);
+        assert_eq!(sim.ridge_date(j).unwrap().buddy, i);
+        sim.s.clock.now += 1440;
+        sim.expire_ridge_date(j);
+        assert!(sim.get(i).ridge_date.is_none() && sim.get(j).ridge_date.is_none());
+        assert_eq!(sim.s.events.iter().filter(|e| e.kind == "postponed").count(), 1);
+    }
+
+    #[test]
     fn partners_wait_run_at_the_slower_pace_and_build_trust_once() {
         let mut sim = Sim::new(42, ISLAND);
         let room = sim.s.data.rooms.iter().position(|r| r.key == START).unwrap();
@@ -613,6 +686,10 @@ mod tests {
             a.hunger = 0;
             a.bonds.remove(&other);
         }
+        // A partner can't join before the wait ends. Save the outing.
+        sim.edit(j).end = date.opens + WAIT_FOR_BUDDY;
+        assert!(sim.exercise_offer(i).is_none());
+        sim.edit(j).end = date.opens + 18;
         sim.edit(i).ridge_runs = 8;
         assert!(sim.exercise_offer(i).is_some());
         sim.edit(i).fatigue = 750;
@@ -644,6 +721,13 @@ mod tests {
             assert!(sim.ridge_date(who).is_none());
         }
         assert!(sim.plans_ahead().is_empty());
+        // A solo runner with an earlier place in the roster shouldn't
+        // displace a pair from the first Watch choice.
+        let solo = (0..).find(|&k| k != i && k != j).unwrap();
+        sim.edit(solo).room = room;
+        sim.start_exercise(solo, Exercise::Run, 20, None, Some(Reason::default()));
+        let watch = sim.pursuing(crate::pursuits::Pursuit::Exercise);
+        assert_eq!(watch, vec![i.min(j), i.max(j), solo]);
         let meeting = sim.s.events.iter().find(|e| e.kind == "buddy met").unwrap();
         assert!(meeting.detail.contains("waited 18 minutes"));
         sim.s.clock.now += duration;

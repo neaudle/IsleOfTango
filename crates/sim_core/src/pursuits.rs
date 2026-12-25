@@ -148,9 +148,21 @@ impl Sim {
                 openings.sort_by_key(|(lines, _)| std::cmp::Reverse(*lines));
                 openings.into_iter().flat_map(|(_, pair)| pair).collect()
             }
-            Pursuit::Exercise => (0..self.s.data.people.len())
-                .filter(|&i| crate::exercise::active(self.get(i)).is_some())
-                .collect(),
+            Pursuit::Exercise => {
+                use crate::exercise::{Exercise, active};
+                let mut people: Vec<_> = (0..self.s.data.people.len())
+                    .filter(|&i| active(self.get(i)).is_some())
+                    .collect();
+                // The first name is also where Skip to watch lands.
+                people.sort_by_key(|&i| {
+                    let a = self.get(i);
+                    let paired = a.partner.is_some_and(|j| {
+                        self.get(j).partner == Some(i) && active(self.get(j)) == Some(Exercise::Run)
+                    });
+                    (active(a) != Some(Exercise::Run), !paired)
+                });
+                people
+            }
         }
     }
 }

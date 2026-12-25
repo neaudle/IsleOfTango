@@ -64,6 +64,12 @@ If nobody is ready, **Skip to play** or **Skip to watch** runs the island until 
 
 Turn on "Lend everyone a steady hand" to give residents a better chance when they fish, cook or practise at the range on their own.
 
+### Running the ridge
+
+In **Join in**, look under **A run or a workout**. Paired runs come first. Choose **Watch** beside both names to follow them up the ridge and back at the slower runner’s pace. Finishing together builds trust.
+
+Runners can make plans for their next day off. They meet at Hill path between 10:00 and 16:00 and wait up to half an hour for each other. If bad weather keeps the ridge closed throughout that window on Saturday, they can try again on Sunday.
+
 ### Football at Hill path
 
 **Skip to watch** waits for all four players. If too few turn up, the search continues past practice. **Watch** frames both goals at 60×. Each side gets two attacks. The match clock in each player’s inspector runs from kickoff to the last shot.

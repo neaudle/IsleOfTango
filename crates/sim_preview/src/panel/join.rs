@@ -268,6 +268,42 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                     }
                     ui.label(crate::field_game::caption(&feed.data, g).0);
                 });
+            } else if *pursuit == Pursuit::Exercise {
+                use sim_core::exercise::Exercise;
+                // One watch button per run leaves room for other outings.
+                let mut outings = people.iter().filter_map(|&who| {
+                    let pose = &f.poses[who];
+                    let name = &feed.data.people[who].name;
+                    let label = match pose.exercise? {
+                        Exercise::Run => {
+                            if let Some(j) = pose.partner.filter(|&j| {
+                                f.poses[j].partner == Some(who)
+                                    && f.poses[j].exercise == Some(Exercise::Run)
+                            }) {
+                                if j < who {
+                                    return None;
+                                }
+                                format!("{name} and {} · ridge run", feed.data.people[j].name)
+                            } else {
+                                format!("{name} · ridge run")
+                            }
+                        }
+                        Exercise::Workout => format!("{name} · squats"),
+                    };
+                    Some((who, label))
+                });
+                for (who, label) in outings.by_ref().take(4) {
+                    ui.horizontal_wrapped(|ui| {
+                        if icons::button(ui, Icon::Eye, "Watch").clicked() {
+                            join(v, feed, watch, *pursuit, who);
+                        }
+                        ui.label(label);
+                    });
+                }
+                let more = outings.count();
+                if more > 0 {
+                    ui.weak(format!("and {more} more"));
+                }
             } else {
                 ui.horizontal_wrapped(|ui| {
                     for &who in people.iter().take(4) {
