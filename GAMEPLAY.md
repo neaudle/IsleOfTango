@@ -6,6 +6,10 @@ This is the living guide to implemented player-facing gameplay. When adding or c
 
 ### Getting around
 
+The game opens in **Play stories**. Watch the island at 10×, with the people in the shot named below them. Press T to pause on a line. Choose **Stay with them** to keep following the featured resident when the story changes. When they’re doing something you can help with, look for a button like **Take the spoon** in the strip.
+
+Click **Explore** or tap WASD or an arrow key to show the controls without interrupting the shot. Release the keys and press again to move. You can also click a person in the scene or press C to fly. To get the opening view back, choose **Play stories** if you’ve left the tour, then **Hide controls**.
+
 The controls are a rail of large pictures down the left edge. Point at one and its name and what it does open beside it; nothing else moves. From the top: the day and clock, **Pause** (the two bars; a lamp-gold triangle resumes), the speed (**10×** and so on), **Skip ahead**, then **Back**, **Find** (Ctrl/⌘+F) and **Map**, then **Join in**, **Chronicle**, **News** and **Play stories**, then the free camera, the three building switches and **View**. Each has its own picture: a volcano in the sea for the map, a gold spark for Join in, an open book for the Chronicle, a stone lamp for Play stories, a gull for the free camera, a star for Pin. Whatever is open or switched on is painted red. Everything you open shares one side panel. Pick another view to switch, or **Close** to give the whole screen back to the island.
 
 In **Find**, click a result or use the arrow keys and Enter to go there. For an object, you’ll see its location or carrier. If its location is unknown, its history opens instead. **Inspect** opens details without moving the camera. **Follow** keeps a resident in view. **Back** returns to your results. When you click several people or places in the world with the inspector open, **Back** takes you to the view before you opened it.

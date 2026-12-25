@@ -59,6 +59,7 @@ Seed (first argument):
   --FLAG ...    a first argument that is a flag keeps seed 42
 
 Controls:
+  Explore       click Explore or tap WASD or an arrow to show controls during the opening story
   T             start or pause the island
   Escape        let go of what is followed or inspected; otherwise pause
                   and open the quick menu

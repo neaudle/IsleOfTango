@@ -110,7 +110,11 @@ pub(super) fn resident(
     };
     let button = icons::action(ui, activity_icon(pursuit), title, Some(GOLD), Some(theme::RAISED));
     if button.on_hover_text(pursuit.blurb()).clicked() {
+        watch.cinema = false;
         if pursuit == Pursuit::BoardGame {
+            if watch.auto {
+                watch_activity(v, feed, watch, pursuit, i);
+            }
             if let Some(game) = feed.view.table_game {
                 let _ = feed.input.try_send(Cmd::JoinTable(game.started));
             }
@@ -492,17 +496,28 @@ mod tests {
     use egui::{Event, PointerButton, Shape};
     use std::time::{Duration, Instant};
 
+    enum Entry {
+        Dock,
+        Scene,
+        Story,
+    }
+
     #[test]
     fn cafe_click_from_dock_to_first_move() {
-        play_cafe(false);
+        play_cafe(Entry::Dock);
     }
 
     #[test]
     fn cafe_click_from_scene_to_first_move() {
-        play_cafe(true);
+        play_cafe(Entry::Scene);
     }
 
-    fn play_cafe(scene: bool) {
+    #[test]
+    fn cafe_click_from_story_to_first_move() {
+        play_cafe(Entry::Story);
+    }
+
+    fn play_cafe(entry: Entry) {
         let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         for m in 1..=4320 {
             sim.advance(m);
@@ -518,13 +533,21 @@ mod tests {
         let mut feed = Feed::from_sim(42, sim, minute);
         let ctx = egui::Context::default();
         let mut v = View::default();
-        v.join = !scene;
-        if scene {
-            v.selected = feed.view.table_game.unwrap().players[0].unwrap();
-            v.follow = true;
-        }
-        let title = if scene { "Play tic-tac-toe" } else { "Join game" };
         let mut watch = observer::Watch::default();
+        let player = feed.view.table_game.unwrap().players[0].unwrap();
+        match entry {
+            Entry::Dock => v.join = true,
+            Entry::Scene => {
+                v.selected = player;
+                v.follow = true;
+            }
+            Entry::Story => {
+                v.quiet_ui = true;
+                watch.auto = true;
+                watch.cinema = true;
+            }
+        }
+        let title = if v.join { "Join game" } else { "Play tic-tac-toe" };
         let mut dock = reading::Dock::default();
         let mut render = |feed: &mut Feed, events: Vec<Event>| {
             let input = egui::RawInput {
@@ -533,6 +556,12 @@ mod tests {
                 ..Default::default()
             };
             ctx.run(input, |ctx| {
+                if watch.cinema {
+                    egui::TopBottomPanel::bottom("story").show(ctx, |ui| {
+                        resident(ui, &mut v, feed, &mut watch, player);
+                    });
+                    return;
+                }
                 found(&mut v, feed, &mut watch);
                 dock.show(ctx, &mut v, feed, &mut watch, None, None, |_| None);
                 invitation(ctx, &mut v, feed, &mut watch, |_| Some(pos2(500., 340.)));
@@ -582,5 +611,9 @@ mod tests {
         }
         render(&mut feed, vec![]);
         wait(&mut feed, |f| f.table_hand.is_none());
+        if matches!(entry, Entry::Story) {
+            assert!(!watch.auto && !watch.cinema);
+            assert!(v.follow && v.selected == player);
+        }
     }
 }

@@ -9,7 +9,7 @@ cargo build --locked -p sim_preview
 cargo run --locked -p sim_preview -- 42
 ```
 
-Use T to pause/resume, WASD to move, mouse wheel to zoom, C to switch between the free camera and the overhead map, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. In the free camera Space rises and Ctrl sinks, holding the right mouse button looks around (L keeps the mouse looking without it), and Space never pauses. Escape lets go of whatever is followed or inspected; with nothing to let go of (and always in the free camera) it pauses and opens the quick menu, which also lists every control. For all controls and capture flags:
+The game opens on a live story. Click Explore or tap and release WASD or an arrow key to reveal the controls. Use T to pause/resume, WASD to move, mouse wheel to zoom, C to switch between the free camera and the overhead map, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. In the free camera Space rises and Ctrl sinks, holding the right mouse button looks around (L keeps the mouse looking without it), and Space never pauses. Escape lets go of whatever is followed or inspected; with nothing to let go of (and always in the free camera) it pauses and opens the quick menu, which also lists every control. For all controls and capture flags:
 
 ```sh
 cargo run --locked -p sim_preview -- --help

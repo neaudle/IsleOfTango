@@ -31,6 +31,9 @@ pub struct Watch {
     pub marks: Vec<usize>,
     pub rooms: Vec<usize>,
     pub auto: bool,
+    /// Keep just the subject, subtitles and entry points into the live scene.
+    pub(crate) cinema: bool,
+    revealing: bool,
     pub pip: bool,
     director: director::Director,
     /// The headline the viewer last chose to see, and from which side, so the
@@ -52,6 +55,39 @@ pub struct Watch {
 }
 
 impl Watch {
+
+    const DIRECTIONS: [KeyCode; 8] = [
+        KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD,
+        KeyCode::ArrowUp, KeyCode::ArrowLeft, KeyCode::ArrowDown, KeyCode::ArrowRight,
+    ];
+
+    /// Consume the whole first gesture, including held keys. Right arrow
+    /// normally steps time and WASD would otherwise cut the current shot.
+    pub(crate) fn reveal_controls(
+        &mut self, keys: &ButtonInput<KeyCode>, mouse: &ButtonInput<MouseButton>,
+    ) -> bool {
+        self.revealing &= keys.any_pressed(Self::DIRECTIONS);
+        if self.cinema {
+            self.revealing = keys.any_just_pressed(Self::DIRECTIONS);
+            if self.revealing || !self.auto || mouse.just_pressed(MouseButton::Middle)
+                || keys.any_just_pressed([
+                    KeyCode::KeyF, KeyCode::KeyC, KeyCode::KeyM, KeyCode::KeyR,
+                    KeyCode::Escape, KeyCode::Backspace,
+                ])
+            {
+                self.cinema = false;
+            }
+        }
+        self.revealing
+    }
+
+    pub(crate) fn without_directions(&self, keys: &ButtonInput<KeyCode>) -> ButtonInput<KeyCode> {
+        let mut filtered = keys.clone();
+        for key in Self::DIRECTIONS {
+            filtered.reset(key);
+        }
+        filtered
+    }
 
     pub(crate) fn keep_shot_zoom(&mut self) {
         if self.auto {
@@ -76,6 +112,7 @@ impl Watch {
             view.story_room = None;
             view.cut = false;
             self.auto = false;
+            self.cinema = false;
         }
     }
 
@@ -302,6 +339,11 @@ impl Watch {
             }
             if feed.view.seek.is_none() && ui.button("Next story").clicked() {
                 self.next_story();
+            }
+            if feed.view.seek.is_none() && !view.join && view.reading_width == 0.
+                && view.menu.is_none() && ui.link("Hide controls").clicked()
+            {
+                self.cinema = true;
             }
         });
     }

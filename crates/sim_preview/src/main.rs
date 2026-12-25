@@ -309,6 +309,21 @@ fn exact_capture(args: &[String], built: Option<&str>) -> Result<bool, &'static 
     }
 }
 
+fn ordinary_launch(args: &[String]) -> bool {
+    let mut args = args.iter().peekable();
+    if args.peek().is_some_and(|a| *a == "random" || a.parse::<u64>().is_ok()) {
+        args.next();
+    }
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--watch-mode" | "--ambience" => {}
+            "--window-size" if args.next().is_some() && args.next().is_some() => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 fn main() {
     let mut given: Vec<String> = std::env::args().skip(1).collect();
     let isolated = playtest::mailbox::launch(
@@ -473,17 +488,14 @@ fn main() {
         app.insert_resource(playtest::Link::start(session, mailbox))
             .add_systems(Update, playtest::drive.after(control));
     }
-    let watch = observer::Watch::new(!capturing && !playtesting);
-    if free_camera::ordinary_launch(&given)
+    let mut watch = observer::Watch::new(!capturing && !playtesting);
+    if ordinary_launch(&given)
         && !capturing
         && !playtesting
         && !windowless
     {
-        view.quiet_ui = true;
-        app.insert_resource(free_camera::Flight::for_player());
-        if feed.view.speed == 0 {
-            let _ = feed.input.try_send(Cmd::Rate(10));
-        }
+        watch.play_stories(&mut view, &feed);
+        watch.cinema = true;
     }
     // Feedback mode: the ? button on the rail. Scripted runs have none.
     if !capturing && !playtesting && !windowless {
@@ -996,6 +1008,13 @@ fn control(
     mut flight: ResMut<free_camera::Flight>,
 ) {
     feed.refresh();
+    let filtered;
+    let keys = if watch.reveal_controls(&keys, &mouse) {
+        filtered = watch.without_directions(&keys);
+        &filtered
+    } else {
+        &*keys
+    };
     let dt = real.delta_secs().min(0.1);
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
     // Escape belongs to the quick menu while it is open, and is spent once
@@ -1087,25 +1106,22 @@ fn control(
         }
         match asked {
             Some(true) if !flight.active() => {
-                flight.save_preference(true);
                 watch.stop_tour(&mut v);
                 flight.enter(&mut v, &feed, &mut proj);
             }
             Some(false) if flight.active() => {
-                flight.save_preference(false);
                 flight.leave(&mut v, &feed, &mut proj);
                 *camera = v.place_overhead(&mut proj, false, 0., free_camera::floor(&feed));
                 return;
             }
             _ => {}
         }
-        flight.open_player_view(&mut v, &feed, &mut proj);
         if flight.active() && watch.auto {
             flight.hand_over(&mut proj);
         }
         if flight.active() {
             if !typing {
-                sim_keys(&feed, &keys);
+                sim_keys(&feed, keys);
                 if plain && keys.just_pressed(KeyP) {
                     flight.photo_request = true;
                 }
@@ -1116,7 +1132,7 @@ fn control(
             let input = if typing {
                 free_camera::Controls::default()
             } else {
-                free_camera::keys(&keys, flight.looking(), motion.delta, wheel, dt)
+                free_camera::keys(keys, flight.looking(), motion.delta, wheel, dt)
             };
             if let Some(transform) = flight.frame(&mut v, &feed, &mut proj, input, dt) {
                 *camera = transform;
@@ -1131,7 +1147,7 @@ fn control(
     }
     if !v.keyboard && !v.finder.open {
         use KeyCode::*;
-        sim_keys(&feed, &keys);
+        sim_keys(&feed, keys);
         if keys.just_pressed(KeyM) {
             panel::toggle_overview(&mut v, &feed, &mut watch);
         }
@@ -2044,6 +2060,34 @@ fn animate(
         tr.translation.y = 0.7 - 0.35 * angle.cos() + lift;
         tr.translation.z = -0.35 * angle.sin();
     }
+}
+
+#[test]
+fn story_opening_reveals_controls_before_a_pan() {
+    assert!(ordinary_launch(&[]));
+    assert!(ordinary_launch(&["random", "--window-size", "960", "540"].map(String::from)));
+    assert!(!ordinary_launch(&["42", "--minute", "750"].map(String::from)));
+    assert!(!ordinary_launch(&["--capture-harbor".into()]));
+
+    let mut watch = observer::Watch::default();
+    watch.auto = true;
+    watch.cinema = true;
+    let mouse = ButtonInput::default();
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::KeyW);
+    keys.press(KeyCode::ArrowRight);
+    for _ in 0..3 {
+        assert!(watch.reveal_controls(&keys, &mouse));
+        assert!(!watch.cinema && watch.auto);
+        let filtered = watch.without_directions(&keys);
+        assert!(!filtered.pressed(KeyCode::KeyW));
+        assert!(!filtered.just_pressed(KeyCode::ArrowRight));
+        keys.clear();
+    }
+    keys.reset_all();
+    assert!(!watch.reveal_controls(&keys, &mouse));
+    keys.press(KeyCode::KeyW);
+    assert!(!watch.reveal_controls(&keys, &mouse));
 }
 
 #[test]

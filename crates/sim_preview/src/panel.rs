@@ -1929,6 +1929,25 @@ fn watch_strip(
                     ui.label(RichText::new(headline).size(16.));
                 });
             }
+            if watch.cinema {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Explore").clicked() {
+                        watch.cinema = false;
+                    }
+                    ui.weak("WASD or arrows for controls");
+                    if feed.view.speed == 0 && ui.button("Resume").clicked() {
+                        let _ = feed.input.try_send(feed.view.pause_or_resume());
+                    }
+                    if let Some(who) = watch.story_person() {
+                        if ui.link("Stay with them").clicked() {
+                            watch.stay(v, feed);
+                            watch.cinema = false;
+                        }
+                        join::resident(ui, v, feed, watch, who);
+                    }
+                });
+                return;
+            }
             if let Some(who) = watch
                 .story_person()
                 .or_else(|| v.follow.then_some(v.selected))
@@ -1943,6 +1962,9 @@ fn watch_strip(
                     .story_person()
                     .or_else(|| v.follow.then_some(v.selected))
                 {
+                    if watch.auto {
+                        join::resident(ui, v, feed, watch, who);
+                    }
                     if ui.link("Meet them").clicked() {
                         if watch.auto {
                             watch.stay(v, feed);
@@ -1965,6 +1987,52 @@ fn watch_strip(
             });
             watch.story_controls(ui, v, feed);
         });
+}
+
+#[test]
+#[ignore = "advances the full island to the opening shot"]
+fn story_opening_strip() {
+    use egui::{Event, PointerButton, Shape};
+
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5060);
+    let mut v = View::default();
+    let mut watch = observer::Watch::default();
+    watch.play_stories(&mut v, &feed);
+    watch.cinema = true;
+    watch.direct(0., &feed, &mut v);
+    let (event, at) = watch.subtitle().expect("opening conversation");
+    assert_eq!(at, 0);
+    let line = event.said[at].text.clone();
+    let shot = watch.on_air(&feed).unwrap();
+    let ctx = egui::Context::default();
+    let mut draw = |events| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800., 600.))),
+            events,
+            ..default()
+        };
+        ctx.run(input, |ctx| {
+            let (headline, subject) = watch.compact_story(&feed, &v);
+            watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed);
+        }).shapes.into_iter().filter_map(|s| match s.shape {
+            Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<std::collections::HashMap<_, _>>()
+    };
+    draw(vec![]);
+    let strip = draw(vec![]);
+    assert!(strip.contains_key(&line));
+    assert!(!strip.contains_key("Next story"));
+    for (open, close) in [("Explore", "Hide controls"), ("Hide controls", "Explore")] {
+        let pos = draw(vec![])[open];
+        for pressed in [true, false] {
+            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: default(),
+            }]);
+        }
+        assert!(draw(vec![]).contains_key(close));
+    }
+    assert_eq!(watch.on_air(&feed).unwrap(), shot);
 }
 
 pub fn panel(
@@ -1995,22 +2063,25 @@ pub fn panel(
             .ok()
             .map(|p| pos2(p.x, p.y))
     };
-    egui::SidePanel::left("control rail")
-        .exact_width(icons::RAIL + 14.)
-        .resizable(false)
-        .frame(egui::Frame::new().fill(theme::NIGHT).inner_margin(egui::Margin::symmetric(7, 8)))
-        .show_separator_line(false)
-        .show(ctx, |ui| {
-            // A short window scrolls the rail instead of losing its last buttons.
-            egui::ScrollArea::vertical()
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .show(ui, |ui| {
-                    toolbar::bar(ui, v, &feed, &mut watch, arrivals.as_deref(), &mut flight);
-                    if let Some(asked) = asked.as_deref_mut() {
-                        asked::rail(ui, asked);
-                    }
-                });
-        });
+    let cinema = watch.cinema && watch.auto && v.quiet_ui && !flight.active();
+    if !cinema {
+        egui::SidePanel::left("control rail")
+            .exact_width(icons::RAIL + 14.)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(theme::NIGHT).inner_margin(egui::Margin::symmetric(7, 8)))
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                // A short window scrolls the rail instead of losing its last buttons.
+                egui::ScrollArea::vertical()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        toolbar::bar(ui, v, &feed, &mut watch, arrivals.as_deref(), &mut flight);
+                        if let Some(asked) = asked.as_deref_mut() {
+                            asked::rail(ui, asked);
+                        }
+                    });
+            });
+    }
     if flight.active() && v.embodiment.is_none() {
         free_camera_hint(ctx, &feed, &mut flight);
     }
@@ -2024,6 +2095,17 @@ pub fn panel(
             v,
             &feed,
         );
+    }
+    let heard_at = ctx.input(|input| input.time);
+    talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
+    if cinema {
+        v.pointer = ctx.is_pointer_over_area();
+        v.keyboard = false;
+        if v.pointer || !ctx.input(|i| i.pointer.primary_clicked()) {
+            return Ok(());
+        }
+        // Let a click in the shot inspect the person or place immediately.
+        watch.cinema = false;
     }
     join::found(v, &feed, &mut watch);
     if let Some(asked) = asked.as_deref_mut() {
@@ -2074,9 +2156,6 @@ pub fn panel(
         Some(point)
     };
     let mut map_labels = map_labels::Labels::default();
-    // Read the clock first: egui's memory is locked while the talks are kept.
-    let heard_at = ctx.input(|input| input.time);
-    talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
     // The chart owns its labels and clicks, including when zoomed to street level.
     if v.atlas || overview_click {
         return Ok(());
