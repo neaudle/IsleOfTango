@@ -1,0 +1,6 @@
+key = "creamed-cod-pie"
+name = "creamed cod pie"
+category = "meal"
+stack = 2
+hunger = 250
+ingredients = ["cod"]

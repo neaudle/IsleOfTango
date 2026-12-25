@@ -466,7 +466,7 @@ fn a_small_catch_can_tear_the_net_and_send_it_back_for_repair() {
         .data
         .resources
         .iter()
-        .position(|r| r.key == "kitt-groundfish")
+        .position(|r| r.key == "halibut")
         .unwrap();
     let fish = &sim.s.data.resources[resource];
     let (work, field, reserve) = (fish.work, fish.field.unwrap(), fish.limit / 4);

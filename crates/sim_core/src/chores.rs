@@ -332,7 +332,7 @@ impl Sim {
             _ => {}
         }
         // The goods it uses up come from this household's own stores.
-        let supper_delay = (chore.key == "cook-fish-porridge"
+        let supper_delay = (chore.key == "cook-fish-ball-soup"
             && matches!(now % 1440 / 60, 13..=19))
         .then(|| self.sill_supper_delay(i))
         .flatten();
@@ -445,7 +445,7 @@ impl Sim {
             "{} is {}{}{}{}",
             self.s.data.people[i].name,
             if trial {
-                "trying berry preserve in rye porridge in place of smoked fish"
+                "trying berry preserve with the potato flour in place of smoked fish"
             } else {
                 &chore.verb
             },
@@ -519,7 +519,7 @@ impl Sim {
                 "freight",
                 "supper",
                 helper,
-                format!("{text}. The Market's salt shelf was empty after the missed load, so fish porridge is taking the place of kelp pottage."),
+                format!("{text}. The Market's salt shelf was empty after the missed load, so fish ball soup is taking the place of seaweed soup."),
                 Payload::Chore {
                     chore: k,
                     stage: ChoreStage::Begun,
@@ -916,9 +916,9 @@ impl Sim {
         let trial = self.get(i).berry_rye_recipe == Some(BerryRyeRecipe::Tried);
         if trial && (cooking == Cooking::Scorched || draw(self.s.seed, i, task.started) % 5 == 0) {
             *result = if cooking == Cooking::Scorched {
-                "lost the trial batch of berry rye porridge".into()
+                "lost the trial batch of berry kissel".into()
             } else {
-                "discarded the trial batch of berry rye porridge because it turned out gummy".into()
+                "discarded the trial batch of berry kissel because it turned out gluey".into()
             };
             return false;
         }
@@ -927,7 +927,7 @@ impl Sim {
                 origin: i,
                 teacher: None,
             });
-            *result = "made berry rye porridge by using preserve instead of smoked fish and kept the recipe".into();
+            *result = "made berry kissel by using preserve instead of smoked fish and kept the recipe".into();
         } else if let Some(BerryRyeRecipe::Known { origin, .. }) = self.get(i).berry_rye_recipe
             && cooking == Cooking::Even
             && task.broken == 0

@@ -1,7 +1,7 @@
 key = "bay-reserve"
 name = "lunch"
 location = "bay-market"
-meals = ["pantry-bread", "kelp-bowl", "berry-bake", "sunfall-flatbread", "smoked-kelp-ribbons", "berry-compote-toast", "crisped-kelp", "kelp-broth", "berry-porridge", "kelp-berry-leather"]
+meals = ["pantry-fried-rice", "luncheon-rice-roll", "berry-bake", "griddle-flatbread", "luncheon-kelp-slaw", "berry-compote-toast", "crisped-kelp", "kelp-broth", "berry-porridge", "berry-leather"]
 supply = 5
 tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
 slots = 12

@@ -1,0 +1,6 @@
+key = "potato-flatbread"
+name = "potato flatbread"
+category = "meal"
+stack = 2
+hunger = 205
+ingredients = ["potatoes"]

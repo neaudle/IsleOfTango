@@ -824,7 +824,7 @@ mod tests {
         });
         sim.edit(guest).bonds.clear();
         let larder = sim.larder(home).unwrap();
-        let dish = sim.s.data.item_id("pantry-bread").unwrap();
+        let dish = sim.s.data.item_id("pantry-fried-rice").unwrap();
         for slot in &mut sim.s.container_inventory[larder] {
             slot.count = 0;
         }

@@ -1,6 +1,0 @@
-key = "groundfish-chowder"
-name = "smoked groundfish chowder"
-category = "meal"
-stack = 2
-hunger = 220
-ingredients = ["groundfish"]

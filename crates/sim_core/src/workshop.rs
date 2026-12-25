@@ -25,7 +25,7 @@ const REPAIR_WAIT: Minute = 1440;
 const REPAIR_LAPSE: Minute = 7 * 1440;
 
 pub(super) const NET_SHED: &str = "bay-needle-cove-shed";
-pub(super) const ISLAND_NET: &str = "kitt-groundfish-net";
+pub(super) const ISLAND_NET: &str = "halibut-net";
 
 /// First point in a net's working life where the mesh loses its bonus.
 pub(super) fn torn_at(item: &Item) -> Option<i32> {
@@ -54,7 +54,7 @@ impl Sim {
         let shop = self.workshop_room("reach-workshop")?;
         self.workshop_room("reach-prep-room")?;
         self.workshop_room("reach-repair-room")?;
-        if self.s.data.items[item].key == "groundfish-net" {
+        if self.s.data.items[item].key == "cod-net" {
             return Some(shop);
         }
         let recipes = &self.s.data.recipes;
@@ -71,7 +71,7 @@ impl Sim {
             return false;
         };
         self.item_of(thing).is_some_and(|item| {
-            matches!(item.key.as_str(), "groundfish-net" | ISLAND_NET)
+            matches!(item.key.as_str(), "cod-net" | ISLAND_NET)
                 && torn_at(item).is_some_and(|at| r.left <= at)
         })
     }
@@ -962,7 +962,7 @@ fn reach_crew_sets_aside_only_the_torn_net() {
 
     let ask = sim.get(crew).repair_ask.as_ref().unwrap();
     let net = ask.thing;
-    assert_eq!(sim.item_of(net).unwrap().key, "groundfish-net");
+    assert_eq!(sim.item_of(net).unwrap().key, "cod-net");
     assert!(sim.torn_net(net));
     assert_eq!(sim.thing(net).unwrap().place, Place::Carried(crew));
     assert_eq!(

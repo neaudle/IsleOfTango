@@ -224,14 +224,14 @@ pub fn when(now: Minute, at: Minute) -> String {
 pub fn vessel(key: &str) -> &'static str {
     let has = |words: &[&str]| words.iter().any(|w| key.contains(w));
     if has(&[
-        "stew", "chowder", "broth", "porridge", "congee", "pottage", "hotpot", "noodles", "compote",
+        "stew", "chowder", "broth", "porridge", "congee", "soup", "hotpot", "kissel", "compote",
     ]) {
         "a pot of"
     } else if has(&[
-        "bread", "loaf", "pie", "bake", "cake", "roll", "toast", "leather", "crisped", "pilaf",
+        "bread", "loaf", "pie", "bake", "cake", "roll", "toast", "leather", "crisped", "jelly",
     ]) {
         "a tray of"
-    } else if has(&["salad", "bowl", "pickled", "ribbons", "platter", "supper"]) {
+    } else if has(&["salad", "slaw", "pickled", "platter", "supper"]) {
         "a dish of"
     } else {
         "a pan of"
@@ -268,7 +268,7 @@ pub fn dish_name(d: &Content, item: Id) -> String {
     let name = d.items[item].name.as_str();
     let name = name.strip_prefix("a bowl of ").unwrap_or(name);
     name.replace(" with a mug of beer", "")
-        .replace(", bread and a mug of beer", " and bread")
+        .replace(", rice and a mug of beer", " and rice")
 }
 
 impl Pot {
@@ -1338,9 +1338,11 @@ mod tests {
     #[test]
     fn words_for_dishes() {
         assert_eq!(vessel("shellfish-stew"), "a pot of");
-        assert_eq!(serving("groundfish-chowder"), "bowl");
-        assert_eq!(vessel("pantry-bread"), "a tray of");
-        assert_eq!(serving("pan-fried-groundfish"), "plate");
+        assert_eq!(serving("cod-chowder"), "bowl");
+        assert_eq!(vessel("berry-loaf"), "a tray of");
+        assert_eq!(vessel("pantry-fried-rice"), "a pan of");
+        assert_eq!(serving("base-stew"), "bowl");
+        assert_eq!(serving("pan-fried-cod"), "plate");
         assert_eq!(when(1440 + 600, 500), "yesterday morning");
         assert_eq!(when(600, 500), "this morning");
     }

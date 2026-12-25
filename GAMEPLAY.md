@@ -138,9 +138,12 @@ The clock holds after each catch or miss. Cast again with a **scrap** for a quic
 
 Everything made on the island comes from a short list of materials, and each has one source.
 
-- **From the sea and the land:** groundfish, shellfish and kelp; wild berries; beach rye, cut for grain and milled into rye flour; spring water; sea salt from the pans; driftwood, the island's only timber; basalt from the cut; medicinal lichen.
+- **From the sea and the land:** cod off the south shoals and halibut from Kittiwake's outer water; shellfish and kelp; wild berries; potatoes from the terraces, eaten fresh and milled into potato flour; spring water; sea salt from the pans; driftwood, the island's only timber; basalt from the cut; medicinal lichen.
+- **From the mainland:** rice and tinned luncheon meat. A freighter calls at Lantern Bay once a week and every settlement's shop is filled from it. It will not come alongside in a gale: it stands off and tries again each morning, and News says so. Between calls the shelves only go down, so a late boat is a week when a household can run out of rice.
 - **From the old installation's stores:** reclaimed steel, salvaged cable, radio spares, tarred rope, canvas, linen and paper. The piles are large but slow to renew.
 
-Tools follow from that. A gaff is a driftwood pole with a steel hook, a net is tarred rope with cable and basalt sinkers, a cooking pot is steel, a whetstone is basalt, soap is fish oil and wood ash. Driftwood and steel are stored at the Bay, so a Reach bench that runs short sends someone across for a load.
+Food follows from that. The canteens cook what was landed that day: cod chowder, cod and shellfish over two scoops of rice, base stew with luncheon meat, noodles and kelp, potato pies and hash, berry loaf and kissel. When nothing has come in they fall back on luncheon meat fried rice from the pantry. At home a household cooks from its larder: fish ball soup, seaweed soup, potato pancakes with berry preserve, smoked fish over rice, fried rice and base stew, and it shops when a staple runs out. Open a plate to see who cooked it and what went into the pot.
+
+Tools follow too. A gaff is a driftwood pole with a steel hook, a net is tarred rope with cable and basalt sinkers, a cooking pot is steel, a whetstone is basalt, soap is fish oil and wood ash. Driftwood and steel are stored at the Bay, so a Reach bench that runs short sends someone across for a load.
 
 At the Reach workshop, watch a toolsmith shape a basalt blank, then hand the bench over to an apprentice. The apprentice needs three hours of work with that same mentor, including the 45 minutes spent shaping their own blank. They can build up the time over several days. Once they qualify, they can make chisels, drills and hand sledges and teach the next apprentice.

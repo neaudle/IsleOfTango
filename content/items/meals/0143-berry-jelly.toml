@@ -1,0 +1,6 @@
+key = "berry-jelly"
+name = "berry jelly set with kelp"
+category = "meal"
+stack = 3
+hunger = 140
+ingredients = ["kelp", "wild-berries"]

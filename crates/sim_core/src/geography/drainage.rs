@@ -530,7 +530,7 @@ impl Drainage {
     }
 
     pub fn renewal(&self, seed: u64, day: u64, r: &Resource, site: &Landmark) -> usize {
-        if matches!(r.key.as_str(), "wild-berries" | "sea-beet") {
+        if matches!(r.key.as_str(), "wild-berries" | "potatoes") {
             return (r.renew as u128 * land_crop_percent(day % 365) as u128 / 100) as usize;
         }
         if r.key != "spring-water" {
@@ -546,7 +546,7 @@ impl Drainage {
     }
 }
 
-/// Share of the daily renewal that berries and sea beet get on `doy` (day of the
+/// Share of the daily renewal that berries and potatoes get on `doy` (day of the
 /// year, `day % 365`, where day 0 is 1 January as in the ecology code). Nothing
 /// regrows from November (day 334) through May (day 150); it ramps up to full
 /// by day 196, holds to day 243, then ramps down to nothing by day 334.

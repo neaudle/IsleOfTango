@@ -3,4 +3,4 @@ name = "harbor hotpot"
 category = "meal"
 stack = 1
 hunger = 290
-ingredients = ["groundfish", "shellfish", "sea-beet"]
+ingredients = ["cod", "shellfish", "potatoes"]

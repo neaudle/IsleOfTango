@@ -148,7 +148,7 @@ impl Sim {
                     } else {
                         0
                     };
-                    let substitute = c.key == "cook-fish-porridge"
+                    let substitute = c.key == "cook-fish-ball-soup"
                         && matches!(minute / 60, 13..=19)
                         && self.sill_supper_delay(i).is_some();
                     let wanted = (members * 2).saturating_sub(ready);
@@ -190,7 +190,7 @@ impl Sim {
                     } else if self.favorite_cooked_for(i, c).is_some() {
                         // A housemate's favourite weighs less than the cook's
                         // own and less than the pot the household keeps to
-                        // (Alder Sill's kelp pottage, which sends them to the
+                        // (Alder Sill's seaweed soup, which sends them to the
                         // Market for salt); the pot records whose it was.
                         35
                     } else {
@@ -203,7 +203,11 @@ impl Sim {
                             + if near_meal { 18 } else { 0 }
                             + a.hunger / 12
                             + boost
-                            + preference.max(local_recipe),
+                            + preference.max(local_recipe)
+                            // What this kitchen leans to today, so a larder
+                            // that could make several dishes does not make
+                            // the same one every night.
+                            + (crate::draw(self.s.seed, home * 131 + k, now / 1440) % 24) as i32,
                     )
                 }
                 "sweep" => {

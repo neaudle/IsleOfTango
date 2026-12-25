@@ -1,0 +1,6 @@
+key = "pan-fried-cod"
+name = "pan-fried cod on rice"
+category = "meal"
+stack = 2
+hunger = 230
+ingredients = ["cod"]

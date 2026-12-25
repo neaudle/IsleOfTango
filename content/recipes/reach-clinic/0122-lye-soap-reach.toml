@@ -1,6 +1,6 @@
 key = "lye-soap-reach"
 workplace = "reach-clinic"
-inputs = [{ resource = "driftwood", kg = 1 }, { resource = "groundfish", kg = 1 }]
+inputs = [{ resource = "driftwood", kg = 1 }, { resource = "cod", kg = 1 }]
 output = "lye-soap"
 container = "reach-pantry"
 count = 3

@@ -1302,6 +1302,9 @@ pub struct State {
     pub roadside_outcome: Option<Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed_freight: Option<crate::MissedFreight>,
+    /// The mainland freighter's round (`freighter.rs`).
+    #[serde(default)]
+    pub freighter: crate::freighter::Freighter,
     /// A ferry consignment standing in the Island store while a store hand,
     /// and perhaps a neighbour, stacks it (`supply::stack`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

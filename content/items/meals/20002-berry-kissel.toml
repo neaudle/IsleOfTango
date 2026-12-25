@@ -1,0 +1,5 @@
+key = "berry-kissel"
+name = "berry kissel"
+category = "meal"
+stack = 2
+hunger = 200

@@ -1,0 +1,16 @@
+key = "cook-base-stew"
+name = "Cook base stew"
+verb = "cooking base stew"
+line = "sliced a tin of luncheon meat into the pot with kelp and potato noodles and let the stew bubble on the hot plate"
+kind = "cook"
+venue = "home"
+minutes = 40
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "luncheon-meat", count = 1 }, { item = "dried-kelp", count = 1 }, { item = "potato-flour", count = 1 }]
+produces = [{ item = "base-stew", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 9

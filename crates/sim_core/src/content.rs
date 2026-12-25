@@ -302,7 +302,7 @@ pub struct ChoreItem {
 pub struct Chore {
     pub key: String,
     pub name: String,
-    /// What a chronicle says while it is being done: "cooking fish porridge".
+    /// What a chronicle says while it is being done: "cooking fish ball soup".
     pub verb: String,
     /// How it reads when done, after the resident's name.
     pub line: String,

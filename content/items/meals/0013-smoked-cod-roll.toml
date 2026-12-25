@@ -1,0 +1,6 @@
+key = "smoked-cod-roll"
+name = "smoked cod rice roll"
+category = "meal"
+stack = 2
+hunger = 210
+ingredients = ["cod"]

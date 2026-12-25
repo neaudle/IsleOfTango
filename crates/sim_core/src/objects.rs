@@ -405,7 +405,7 @@ impl Sim {
             }
         } else if self
             .item_of(serial)
-            .is_some_and(|item| matches!(item.key.as_str(), "groundfish-net" | "kelp-knife"))
+            .is_some_and(|item| matches!(item.key.as_str(), "cod-net" | "kelp-knife"))
         {
             self.seek_workplace_repair(who, serial);
         }
@@ -429,7 +429,7 @@ impl Sim {
             && self.item_of(thing).is_some_and(|item| {
                 matches!(
                     item.key.as_str(),
-                    "groundfish-net" | "kelp-knife" | crate::workshop::ISLAND_NET
+                    "cod-net" | "kelp-knife" | crate::workshop::ISLAND_NET
                 )
             })
     }

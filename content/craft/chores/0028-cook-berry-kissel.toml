@@ -1,0 +1,16 @@
+key = "cook-berry-kissel"
+name = "Cook berry kissel"
+verb = "cooking berry kissel"
+line = "stirred berry preserve and potato flour over the stove until the kissel thickened"
+kind = "cook"
+venue = "home"
+minutes = 40
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "berry-preserve", count = 1 }, { item = "potato-flour", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "berry-kissel", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 8

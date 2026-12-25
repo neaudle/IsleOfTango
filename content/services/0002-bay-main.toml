@@ -1,7 +1,7 @@
 key = "bay-main"
 name = "bakery"
 location = "bay-bakery"
-meals = ["berry-kelp-loaf", "berry-bake", "pantry-bread"]
+meals = ["berry-loaf", "berry-bake", "pantry-fried-rice"]
 supply = 1
 tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
 slots = 12

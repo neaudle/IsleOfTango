@@ -1,6 +1,0 @@
-key = "kelp-noodles"
-name = "kelp ribbon soup"
-category = "meal"
-stack = 2
-hunger = 230
-ingredients = ["kelp"]

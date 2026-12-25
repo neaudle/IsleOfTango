@@ -1,6 +1,0 @@
-key = "sweet-kelp-pancakes"
-name = "kelp and berry griddle cakes"
-category = "meal"
-stack = 2
-hunger = 175
-ingredients = ["kelp", "wild-berries"]

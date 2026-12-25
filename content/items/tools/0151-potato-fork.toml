@@ -1,0 +1,8 @@
+key = "potato-fork"
+name = "potato fork"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-hall-yard"
+uses = 130
+harvest_bonus = 2

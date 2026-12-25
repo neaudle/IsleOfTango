@@ -1,0 +1,6 @@
+key = "berry-loaf"
+name = "crowberry loaf"
+category = "meal"
+stack = 2
+hunger = 225
+ingredients = ["kelp", "wild-berries"]

@@ -1,0 +1,6 @@
+key = "cod-chowder"
+name = "smoked cod chowder"
+category = "meal"
+stack = 2
+hunger = 220
+ingredients = ["cod"]

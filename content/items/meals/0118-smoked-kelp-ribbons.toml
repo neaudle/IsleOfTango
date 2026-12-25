@@ -1,6 +1,0 @@
-key = "smoked-kelp-ribbons"
-name = "smoked kelp ribbons"
-category = "meal"
-stack = 3
-hunger = 150
-ingredients = ["kelp"]

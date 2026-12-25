@@ -4,8 +4,8 @@
 //! is the model for a meal on that house's menu (bowl, loaf, pie, flatbread,
 //! skillet and the rest), or a plain cylinder for a meal with no shape yet.
 //! In Reach, a served bowl also marks a diner who has reached their chair.
-//! At home, a resident eating a meal from the larder (fish porridge, berry
-//! flatbread and the rest) has that dish in front of their stool.
+//! At home, a resident eating a meal from the larder (fish ball soup, potato
+//! pancakes and the rest) has that dish in front of their stool.
 use crate::{bridge::*, scene::center};
 use bevy::{light::NotShadowCaster, prelude::*};
 
@@ -46,24 +46,24 @@ impl MealModel {
 pub(crate) const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_noodles.glb#Scene0",
-        meals: &["kelp-noodles"],
+        meals: &["base-stew"],
     },
     MealModel {
         path: "models/tango/food/meal_pancakes.glb#Scene0",
-        meals: &["sweet-kelp-pancakes"],
+        meals: &["berry-pancakes"],
     },
     MealModel {
         path: "models/tango/food/meal_platter.glb#Scene0",
-        meals: &["surf-and-turf-platter", "steamed-shellfish"],
+        meals: &["seafood-platter", "steamed-shellfish"],
     },
     MealModel {
         path: "models/tango/food/meal_strips.glb#Scene0",
         meals: &[
             "berry-compote-toast",
             "crisped-kelp",
-            "smoked-kelp-ribbons",
-            "berry-glazed-kelp",
-            "kelp-berry-leather",
+            "luncheon-kelp-slaw",
+            "berry-jelly",
+            "berry-leather",
         ],
     },
     MealModel {
@@ -73,51 +73,50 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_cakes.glb#Scene0",
         meals: &[
-            "groundfish-cakes",
+            "cod-cakes",
             "shellfish-fritters",
             "tidepool-fritters",
         ],
     },
     MealModel {
         path: "models/tango/food/meal_greens.glb#Scene0",
-        meals: &["wilted-beet-greens", "kelp-berry-salad", "green-salad"],
+        meals: &["potato-salad", "kelp-berry-salad", "green-salad"],
     },
     MealModel {
         path: "models/tango/food/meal_roll.glb#Scene0",
-        meals: &["smoked-groundfish-roll", "urchin-kelp-roll"],
+        meals: &["smoked-cod-roll", "urchin-kelp-roll", "luncheon-rice-roll"],
     },
     MealModel {
         path: "models/tango/food/meal_bowl.glb#Scene0",
         meals: &[
-            "groundfish-chowder",
-            "kelp-bowl",
+            "cod-chowder",
             "shellfish-stew",
-            "shellfish-beet-broth",
+            "shellfish-potato-broth",
             "kelp-broth",
             "berry-porridge",
-            "berry-rye-porridge",
+            "berry-kissel",
             "mussel-congee",
             "spiced-seaweed-broth",
             "harbor-hotpot",
-            "fish-porridge",
-            "kelp-pottage",
+            "fish-ball-soup",
+            "seaweed-soup",
             "beer-hall-stew",
         ],
     },
     MealModel {
         path: "models/tango/food/meal_loaf.glb#Scene0",
-        meals: &["pantry-bread", "berry-kelp-loaf"],
+        meals: &["berry-loaf"],
     },
     MealModel {
         path: "models/tango/food/meal_pie.glb#Scene0",
-        meals: &["groundfish-beet-pie", "aurora-fish-pie"],
+        meals: &["cod-potato-pie", "creamed-cod-pie"],
     },
     MealModel {
         path: "models/tango/food/meal_flatbread.glb#Scene0",
         meals: &[
-            "berry-flatbread",
-            "beet-flatbread",
-            "sunfall-flatbread",
+            "berry-potato-pancakes",
+            "potato-flatbread",
+            "griddle-flatbread",
             "beer-hall-supper",
         ],
     },
@@ -125,21 +124,21 @@ pub(crate) const MEAL_MODELS: &[MealModel] = &[
         path: "models/tango/food/meal_skillet.glb#Scene0",
         meals: &[
             "fisherman-skillet",
-            "pan-fried-groundfish",
-            "groundfish-beet-hash",
+            "pan-fried-cod",
+            "cod-potato-hash",
         ],
     },
     MealModel {
         path: "models/tango/food/meal_frittata.glb#Scene0",
-        meals: &["beet-green-frittata"],
+        meals: &["potato-griddle-cake"],
     },
     MealModel {
         path: "models/tango/food/meal_pickles.glb#Scene0",
-        meals: &["brine-pickled-roots"],
+        meals: &["pickled-mussels"],
     },
     MealModel {
         path: "models/tango/food/meal_pilaf.glb#Scene0",
-        meals: &["beet-shellfish-pilaf"],
+        meals: &["shellfish-fried-rice", "pantry-fried-rice", "smoked-fish-rice"],
     },
 ];
 
@@ -159,9 +158,9 @@ enum DishShape {
 
 // Display specialties first so they are visible on partially stocked counters.
 const COUNTER_SPECIALTIES: &[&str] = &[
-    "beet-green-frittata",
-    "beet-shellfish-pilaf",
-    "brine-pickled-roots",
+    "potato-griddle-cake",
+    "shellfish-fried-rice",
+    "pickled-mussels",
 ];
 
 /// The unique dish shapes for a menu, with specialties ahead of other dishes. Meals that
@@ -221,7 +220,7 @@ pub fn build(
             let serving = if r.key == sim_core::BEER_HALL {
                 "beer-hall-supper"
             } else {
-                "groundfish-chowder"
+                "cod-chowder"
             };
             let bowl = MEAL_MODELS
                 .iter()

@@ -1660,7 +1660,7 @@ mod tests {
         );
         assert_eq!(past("is ill"), "fell ill");
         assert_eq!(past("is laid low by the storm"), "was laid low by the storm");
-        assert_eq!(past("consumed kelp pottage"), "ate kelp pottage");
+        assert_eq!(past("consumed seaweed soup"), "ate seaweed soup");
         assert_eq!(past("simmered kelp"), "simmered kelp");
     }
 

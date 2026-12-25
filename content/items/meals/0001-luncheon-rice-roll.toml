@@ -1,0 +1,6 @@
+key = "luncheon-rice-roll"
+name = "luncheon meat and rice roll in kelp"
+category = "meal"
+stack = 2
+hunger = 240
+ingredients = ["kelp"]

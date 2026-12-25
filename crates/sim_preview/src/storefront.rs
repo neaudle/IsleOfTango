@@ -422,7 +422,7 @@ pub fn build(
                     );
                     if let Some(shelf) = d.containers.iter().position(|c| c.key == "bay-pantry") {
                         for (key, path, x) in [
-                            ("rye-flour", "models/tango/food/rye_flour.glb#Scene0", -0.78),
+                            ("potato-flour", "models/tango/food/rye_flour.glb#Scene0", -0.78),
                             ("tool-oil", "models/tango/goods/tool_oil.glb#Scene0", 0.05),
                             (
                                 "smoked-fish",

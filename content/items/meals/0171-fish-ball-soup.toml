@@ -1,0 +1,5 @@
+key = "fish-ball-soup"
+name = "fish ball soup"
+category = "meal"
+stack = 2
+hunger = 210

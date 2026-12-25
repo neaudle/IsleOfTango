@@ -1,0 +1,16 @@
+key = "cook-berry-potato-pancakes"
+name = "Fry potato pancakes"
+verb = "frying potato pancakes"
+line = "fried potato-flour pancakes on the stove plate and spread them with berry preserve"
+kind = "cook"
+venue = "home"
+minutes = 35
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "berry-preserve", count = 1 }, { item = "potato-flour", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "berry-potato-pancakes", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 10

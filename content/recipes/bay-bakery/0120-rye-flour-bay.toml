@@ -1,7 +1,0 @@
-key = "rye-flour-bay"
-workplace = "bay-bakery"
-inputs = [{ resource = "sea-beet", kg = 3 }]
-output = "rye-flour"
-container = "bay-pantry"
-stock_limit = 4
-count = 4

@@ -1,6 +1,0 @@
-key = "aurora-fish-pie"
-name = "halibut pie"
-category = "meal"
-stack = 2
-hunger = 250
-ingredients = ["groundfish"]

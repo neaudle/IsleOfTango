@@ -1,0 +1,16 @@
+key = "cook-fried-rice"
+name = "Fry luncheon meat and rice"
+verb = "frying luncheon meat and rice"
+line = "diced a tin of luncheon meat, crisped it on the hot plate and fried the rice in its fat"
+kind = "cook"
+venue = "home"
+minutes = 35
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "luncheon-meat", count = 1 }, { item = "rice", count = 1 }]
+produces = [{ item = "pantry-fried-rice", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 8

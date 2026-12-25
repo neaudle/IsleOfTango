@@ -27,7 +27,7 @@ use GroceryModel::{Scene, Tomatoes};
 
 const GROCERIES: &[(&str, GroceryModel, [f32; 2])] = &[
     (
-        "rye-flour",
+        "potato-flour",
         Scene("models/tango/food/rye_flour.glb#Scene0"),
         [-0.45, 0.55],
     ),
@@ -64,6 +64,18 @@ const GROCERIES: &[(&str, GroceryModel, [f32; 2])] = &[
         [-1.18, 0.49],
     ),
     ("ripe-tomatoes", Tomatoes, [0.0, 0.92]),
+    // Off the mainland freighter: a sack of rice out in front of the basil,
+    // and tins of luncheon meat between the flour and the salt.
+    (
+        "rice",
+        Scene("models/tango/food/rice.glb#Scene0"),
+        [-1.02, 0.95],
+    ),
+    (
+        "luncheon-meat",
+        Scene("models/tango/food/luncheon_meat.glb#Scene0"),
+        [-0.02, 0.5],
+    ),
 ];
 
 /// Open wooden bins beside the Market pantry for the two goods the depot's
@@ -160,7 +172,7 @@ const STORE_FACINGS: &[StoreFacing] = &[
     StoreFacing {
         bay: 0,
         row: 0,
-        item: "rye-flour",
+        item: "potato-flour",
         model: "models/tango/food/rye_flour.glb#Scene0",
         scale: 1.0,
         first: 0,
@@ -219,6 +231,22 @@ const STORE_FACINGS: &[StoreFacing] = &[
         item: "tool-oil",
         model: "models/tango/goods/tool_oil.glb#Scene0",
         scale: 1.8,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 2,
+        row: 2,
+        item: "luncheon-meat",
+        model: "models/tango/food/luncheon_meat.glb#Scene0",
+        scale: 1.6,
+        first: 0,
+    },
+    StoreFacing {
+        bay: 3,
+        row: 0,
+        item: "rice",
+        model: "models/tango/food/rice.glb#Scene0",
+        scale: 1.0,
         first: 0,
     },
     StoreFacing {

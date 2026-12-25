@@ -1,7 +1,7 @@
 key = "reach-reserve"
 name = "prepared meals"
 location = "reach-co-op-shop"
-meals = ["pantry-bread", "groundfish-chowder", "shellfish-stew", "sunfall-flatbread", "brine-pickled-roots", "smoked-groundfish-roll", "beet-flatbread", "shellfish-fritters", "groundfish-cakes", "fisherman-skillet"]
+meals = ["pantry-fried-rice", "cod-chowder", "shellfish-stew", "griddle-flatbread", "pickled-mussels", "smoked-cod-roll", "potato-flatbread", "shellfish-fritters", "cod-cakes", "fisherman-skillet"]
 supply = 5
 tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
 slots = 6

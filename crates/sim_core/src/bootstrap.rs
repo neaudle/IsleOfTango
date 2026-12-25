@@ -363,9 +363,9 @@ impl Sim {
                     record.left = (record.left / 2 - 1).max(1);
                 }
                 // Both crews inherit a torn net. The landing net stays usable
-                // while the Reach crew arranges a patch for the groundfish net.
+                // while the Reach crew arranges a patch for the cod net.
                 if ((tool.key == crate::workshop::ISLAND_NET && has_net_mender)
-                    || (tool.key == "groundfish-net" && data.rooms[work].key == "reach-cooperative"))
+                    || (tool.key == "cod-net" && data.rooms[work].key == "reach-cooperative"))
                     && let Some(at) = crate::workshop::torn_at(tool)
                 {
                     record.left = at;
@@ -469,7 +469,7 @@ impl Sim {
                 if let Some(item) = data
                     .items
                     .iter()
-                    .position(|item| item.key == "pantry-bread")
+                    .position(|item| item.key == "pantry-fried-rice")
                 {
                     stock[item].count = 6;
                 }
@@ -478,7 +478,7 @@ impl Sim {
                 if let Some(item) = data
                     .items
                     .iter()
-                    .position(|item| item.key == "pantry-bread")
+                    .position(|item| item.key == "pantry-fried-rice")
                 {
                     stock[item].count = 4;
                 }
@@ -640,6 +640,7 @@ impl Sim {
                 road_recovery: None,
                 roadside_outcome: None,
                 missed_freight: None,
+                freighter: Default::default(),
                 store_stack: None,
                 freight_truck_unavailable: false,
                 history: History::default(),

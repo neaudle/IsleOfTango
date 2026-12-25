@@ -13,13 +13,13 @@ pub const SPECIES: [&str; 4] = ["seabirds", "seals", "fish shoals", "shellfish"]
 /// The sea and shore harvests that live on a wild stock, by resource key and
 /// the `SPECIES` index they draw on. Everything else (gardens, berries, grain,
 /// the bakery) grows or is made regardless of how the shoals are doing.
-pub const SEAFOOD: [(&str, usize); 2] = [("groundfish", 2), ("shellfish", 3)];
+pub const SEAFOOD: [(&str, usize); 2] = [("cod", 2), ("shellfish", 3)];
 
 /// Which of `SPECIES` a resource is harvested from, if it is sea or shore food.
 pub fn stock_of(key: &str) -> Option<usize> {
-    // Both grounds draw from the island's groundfish population.
-    let key = if key == "kitt-groundfish" {
-        "groundfish"
+    // Both grounds draw from the island's cod population.
+    let key = if key == "halibut" {
+        "cod"
     } else {
         key
     };

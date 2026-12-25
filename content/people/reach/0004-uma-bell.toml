@@ -17,7 +17,7 @@ community = 32
 trust = 21
 likes = "gardening"
 dislikes = "smoke"
-favorite_meal = "kelp-noodles"
+favorite_meal = "base-stew"
 
 [story]
 task = "plant dill"

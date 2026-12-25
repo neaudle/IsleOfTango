@@ -12,12 +12,14 @@ pub(super) const LARDER: usize = 32;
 pub(super) const CUPBOARD: usize = 24;
 
 /// What every kitchen starts from, in the order stock is drawn.
-const STAPLES: [&str; 5] = [
+const STAPLES: [&str; 7] = [
     "smoked-fish",
     "dried-kelp",
     "berry-preserve",
-    "rye-flour",
+    "potato-flour",
     "coarse-salt",
+    crate::freighter::RICE,
+    crate::freighter::TINNED,
 ];
 const STORES: [&str; 4] = ["stove-wood", "lye-soap", "tarred-twine", "tool-oil"];
 /// Equipment and the chance in a hundred that a household owns one.

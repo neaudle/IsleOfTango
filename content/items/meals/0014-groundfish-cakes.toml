@@ -1,6 +1,0 @@
-key = "groundfish-cakes"
-name = "groundfish cakes"
-category = "meal"
-stack = 2
-hunger = 210
-ingredients = ["groundfish"]
