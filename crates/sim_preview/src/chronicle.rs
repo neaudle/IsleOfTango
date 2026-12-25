@@ -126,31 +126,13 @@ impl Entry {
     pub fn good(&self) -> bool {
         !self.mark.trouble()
     }
-    /// Where its links lead: the people in it, the place, the event itself.
+    /// The page that tells it: the event it remembers.
     pub fn page(&self) -> Page {
-        Page::Moment {
-            day: self.time / DAY,
-            event: self.event,
-        }
-    }
-    pub fn targets(&self) -> Vec<Target> {
-        let mut v = vec![Target::Resident(self.actor)];
-        v.extend(self.peer.filter(|p| *p != self.actor).map(Target::Resident));
-        v.push(Target::Place(self.room));
-        v.push(Target::Event(self.event));
-        v
+        Page::Event(self.event)
     }
     pub fn involves(&self, who: Id) -> bool {
         self.actor == who || self.peer == Some(who)
     }
-}
-
-/// Something a chronicle link opens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    Resident(Id),
-    Place(Id),
-    Event(u64),
 }
 
 /// A page of the chronicle. The browser keeps a trail of these.
@@ -158,17 +140,13 @@ pub enum Target {
 pub enum Page {
     Overview,
     Day(u64),
-    /// One moment, by the day it fell on and its event id.
-    Moment {
-        day: u64,
-        event: u64,
-    },
     /// What two residents have been through together.
     Pair(Id, Id),
     Object(u32),
     /// Search the island's history by resident, place, activity or phrase.
     Search,
-    /// One recorded event with its causes and consequences, by id.
+    /// One event by id: how the chronicle remembers it, who and where, and
+    /// its recorded causes and consequences.
     Event(u64),
     /// The island's longer stories (gifts, favours, feuds, storms...), or
     /// only those one resident is part of.
@@ -262,9 +240,14 @@ impl Book {
     pub fn chain(&self, event: u64, time: Minute) -> Option<&sim_core::history::Chain> {
         self.day(time / DAY)?.record.as_ref()?.chain(event)
     }
-    /// A kept moment by its event id.
+    /// How an event is remembered, by its id: a day's moment, or one an
+    /// object or a place has kept longer than its day did.
     pub fn moment(&self, event: u64) -> Option<&Entry> {
-        self.entries().find(|e| e.event == event)
+        let kept = |e: &&Entry| e.event == event;
+        self.entries().find(kept).or_else(|| {
+            let a = &self.accounts;
+            a.objects.values().chain(a.rooms.values()).flatten().find(kept)
+        })
     }
     /// The moments a resident was part of, oldest first.
     pub fn of_person(&self, who: Id) -> Vec<&Entry> {
@@ -290,12 +273,11 @@ impl Book {
             Page::Search
             | Page::Stories(None)
             | Page::Day(_)
+            | Page::Event(_)
             | Page::Life { .. }
             | Page::Object(_) => Some(Page::Overview),
             Page::Pair(who, _) | Page::Stories(Some(who)) => Some(Page::Life { who, day: None }),
             Page::Story { .. } => Some(Page::Stories(None)),
-            Page::Event(_) => Some(Page::Search),
-            Page::Moment { day, .. } => Some(Page::Day(day)),
         }
     }
 }
@@ -320,10 +302,6 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
     match page {
         Page::Overview => "Chronicle".into(),
         Page::Day(d) => format!("Day {}", day_number(d)),
-        Page::Moment { event, .. } => match book.moment(event) {
-            Some(e) => format!("Moment at {}", short(e.time)),
-            None => "Moment".into(),
-        },
         Page::Pair(a, b) => format!("{} and {}", name(a), name(b)),
         Page::Object(_) => "Object history".into(),
         Page::Search => "Search".into(),

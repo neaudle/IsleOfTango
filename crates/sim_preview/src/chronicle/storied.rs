@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 
 use sim_core::{Content, Id, Place, Sim};
 
-use super::{Entry, Target};
+use super::Entry;
+use crate::finder::Target;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Accounts {

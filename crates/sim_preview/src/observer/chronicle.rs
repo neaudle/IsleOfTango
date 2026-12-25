@@ -4,7 +4,7 @@
 mod people;
 
 use super::browse::{Pages, Trail};
-use crate::chronicle::search::{self as find, Found, Link, Query, Record};
+use crate::chronicle::search::{self as find, Found, Query, Record};
 use crate::chronicle::stories::Tales;
 use crate::chronicle::{self as book, Book, Entry, Page};
 use crate::{
@@ -176,7 +176,6 @@ impl Chronicle {
                 go = match page {
                     Page::Overview => overview(ui, b, &f.tales),
                     Page::Day(n) => day(ui, d, b, n),
-                    Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
                     Page::Pair(a, b) => people::pair_page(ui, feed, a, b),
                     Page::Object(serial) => object(ui, feed, serial),
                     Page::Search => search(ui, d, feed, &mut self.search),
@@ -337,111 +336,6 @@ fn weather_line(names: &[&str]) -> String {
     }
 }
 
-fn moment(
-    ui: &mut egui::Ui,
-    d: &Content,
-    feed: &Feed,
-    b: &Book,
-    day: u64,
-    event: u64,
-) -> Option<Go> {
-    let mut go = None;
-    let Some(e) = b
-        .moment(event)
-        .or_else(|| {
-            b.accounts
-                .objects
-                .values()
-                .flatten()
-                .find(|e| e.event == event)
-        })
-        .or_else(|| {
-            b.accounts
-                .rooms
-                .values()
-                .flatten()
-                .find(|e| e.event == event)
-        })
-    else {
-        ui.weak("This moment is no longer kept in the chronicle.");
-        if ui.link(format!("Day {}", book::day_number(day))).clicked() {
-            go = Some(Go::Page(Page::Day(day)));
-        }
-        return go;
-    };
-    ui.weak(book::clock(e.time));
-    ui.label(
-        RichText::new(&e.sentence)
-            .size(16.)
-            .color(if e.good() { GOLD } else { TROUBLE }),
-    );
-    if !e.detail.is_empty() {
-        ui.label(format!("“{}”", e.detail));
-    }
-    ui.add_space(4.);
-    ui.horizontal_wrapped(|ui| {
-        for t in e.targets() {
-            match t {
-                book::Target::Resident(who) => {
-                    if let Some(p) = d.people.get(who) {
-                        if ui
-                            .small_button(format!("{}'s days", p.name))
-                            .clicked()
-                        {
-                            go = Some(Go::Page(Page::Life { who, day: Some(e.time / book::DAY) }));
-                        }
-                    }
-                }
-                book::Target::Place(room) => {
-                    if room < d.rooms.len()
-                        && ui
-                            .button(room_name(d, room))
-                            .on_hover_text("Go there now")
-                            .clicked()
-                    {
-                        go = Some(Go::Place(room));
-                    }
-                }
-                book::Target::Event(id) => {
-                    if ui
-                        .button("What led to this")
-                        .on_hover_text("Its recorded causes and what came of it")
-                        .clicked()
-                    {
-                        go = Some(Go::Page(Page::Event(id)));
-                    }
-                }
-            }
-        }
-    });
-    ui.add_space(4.);
-    object_links(ui, feed, event, &mut go);
-    let rec = Record::new(b, &feed.view.events);
-    kept_chain(ui, d, b, &rec, e.event, e.time, &mut go);
-    follow_now(ui, feed, e.actor, &mut go);
-    if let Some(peer) = e.peer.filter(|&who| who != e.actor) {
-        follow_now(ui, feed, peer, &mut go);
-    }
-    let others: Vec<&Entry> = b
-        .of_person(e.actor)
-        .into_iter()
-        .filter(|x| x.event != e.event)
-        .rev()
-        .take(4)
-        .collect();
-    if !others.is_empty() {
-        ui.add_space(4.);
-        ui.strong(format!(
-            "Also remembered of {}",
-            d.people.get(e.actor).map_or("them", |p| p.name.as_str())
-        ));
-        for x in others {
-            entry(ui, x, true, &mut go);
-        }
-    }
-    go
-}
-
 fn object_links(ui: &mut egui::Ui, feed: &Feed, event: u64, go: &mut Option<Go>) {
     for (&serial, moments) in &feed.view.chronicle.accounts.objects {
         if moments.iter().any(|e| e.event == event) {
@@ -563,28 +457,8 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
     for (id, (time, actor, room, text)) in moments.into_iter().rev() {
         ui.separator();
         ui.weak(book::clock(time));
-        let target = if accounts
-            .objects
-            .get(&serial)
-            .is_some_and(|rows| rows.iter().any(|e| e.event == id))
-            || f.chronicle.moment(id).is_some()
-        {
-            Some(Page::Moment {
-                day: time / book::DAY,
-                event: id,
-            })
-        } else {
-            f.events
-                .iter()
-                .any(|e| e.id == id)
-                .then_some(Page::Event(id))
-        };
-        if let Some(page) = target {
-            if ui.link(text).clicked() {
-                go = Some(Go::Page(page));
-            }
-        } else {
-            ui.label(text);
+        if ui.link(text).clicked() {
+            go = Some(Go::Page(Page::Event(id)));
         }
         ui.horizontal_wrapped(|ui| {
             if let Some(person) = d.people.get(actor)
@@ -774,8 +648,8 @@ fn kept_step(
     });
 }
 
-/// What led to a moment and what came of it, as its day's record kept them.
-/// Returns false when the day kept no chain for it.
+/// What led to a moment and what came of it, as its day's record kept them
+/// in words. Returns false when the day kept nothing readable for it.
 fn kept_chain(
     ui: &mut egui::Ui,
     d: &Content,
@@ -788,24 +662,23 @@ fn kept_chain(
     let Some(c) = b.chain(event, time) else {
         return false;
     };
-    ui.strong("What led to this");
-    if c.earlier {
-        ui.weak("…after earlier steps the record no longer holds:");
-    }
-    for s in &c.before {
-        kept_step(ui, d, rec, s, go);
-    }
-    if !c.after.is_empty() {
-        ui.add_space(4.);
-        ui.strong("What came of it");
-        for s in &c.after {
-            kept_step(ui, d, rec, s, go);
+    let mut any = false;
+    for (title, steps) in [("What led to this", &c.before), ("What came of it", &c.after)] {
+        let told: Vec<_> = steps.iter().filter(|s| find::worded(&s.said)).collect();
+        if !told.is_empty() {
+            any = true;
+            ui.strong(title);
+            for s in told {
+                kept_step(ui, d, rec, s, go);
+            }
+            ui.add_space(4.);
         }
     }
-    true
+    any
 }
 
-/// One event with its recorded causes and what came of it.
+/// One event: how it is remembered, who and where, then its recorded causes
+/// and what came of it.
 fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Option<Go> {
     let mut go = None;
     let b: &Book = &feed.view.chronicle;
@@ -826,127 +699,61 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
         ui.label(RichText::new(rec.status(id).explain(since)).italics());
         return go;
     };
-    ui.weak(format!("Recorded · {}", book::clock(h.time)));
-    ui.label(
-        RichText::new(&h.text)
-            .size(16.)
-            .color(if h.moment { GOLD } else { Color32::WHITE }),
-    );
+    // How the chronicle remembers it, when it does: its sentence leads.
+    let kept = b.moment(id);
+    ui.weak(book::clock(h.time));
+    ui.label(RichText::new(&h.text).size(16.).color(match kept {
+        Some(m) if m.good() => GOLD,
+        Some(_) => TROUBLE,
+        None => Color32::WHITE,
+    }));
     if let Some(spoken) = feed.view.events.iter().find(|row| row.id == id) {
         super::news::show_words(ui, d, &spoken.said);
     }
-    follow_now(ui, feed, h.actor, &mut go);
-    if let Some(peer) = h.peer.filter(|&who| who != h.actor) {
-        follow_now(ui, feed, peer, &mut go);
+    let people = [Some(h.actor), h.peer.filter(|&who| who != h.actor)];
+    for who in people.into_iter().flatten() {
+        follow_now(ui, feed, who, &mut go);
     }
     ui.horizontal_wrapped(|ui| {
+        for who in people.into_iter().flatten() {
+            if let Some(p) = d.people.get(who)
+                && ui.small_button(format!("{}'s days", p.name)).clicked()
+            {
+                go = Some(Go::Page(Page::Life { who, day: Some(h.time / book::DAY) }));
+            }
+        }
         if h.room < d.rooms.len()
             && ui
-                .button(room_name(d, h.room))
+                .small_button(room_name(d, h.room))
                 .on_hover_text("Go there now")
                 .clicked()
         {
             go = Some(Go::Place(h.room));
         }
         object_links(ui, feed, id, &mut go);
-        if h.moment
-            && ui
-                .small_button("Chronicle moment")
-                .on_hover_text("How the chronicle remembers it")
-                .clicked()
-        {
-            go = Some(Go::Page(Page::Moment {
-                day: h.time / book::DAY,
-                event: id,
-            }));
-        }
     });
     ui.add_space(4.);
-    if rec.causes(id).is_none() && kept_chain(ui, d, b, &rec, id, h.time, &mut go) {
-        // The ring has let it go, but its day kept the chain in words.
-        ui.add_space(2.);
-        ui.weak("These events have left the detailed record; the day's record kept them in words.");
+    if rec.causes(id).is_none() {
+        // The ring has let it go; its day may have kept the chain in words.
+        if !kept_chain(ui, d, b, &rec, id, h.time, &mut go) {
+            ui.weak("It was too long ago for what led to it to be on record.");
+        }
         return go;
     }
-    ui.strong("What led to this");
-    match rec.causes(id) {
-        None => {
-            ui.weak(rec.status(id).explain(since));
-        }
-        Some(c) if c.is_empty() => {
-            ui.weak("No earlier event is recorded as its cause: it started here.");
-        }
-        Some(causes) => {
-            let mut gone = 0;
-            for c in &causes {
-                match c {
-                    Link::Kept(p, c) => {
-                        if let Some(why) = find::because(d, c) {
-                            ui.label(RichText::new(why).small().color(GOLD));
-                        }
-                        linked(ui, d, p, &mut go)
-                    }
-                    Link::Gone(..) => gone += 1,
-                }
+    for (title, rows) in [
+        ("What led to this", rec.told_causes(id)),
+        ("What came of it", rec.told_effects(id)),
+    ] {
+        if !rows.is_empty() {
+            ui.strong(title);
+            for row in &rows {
+                linked(ui, d, row, &mut go);
             }
-            if gone > 0 {
-                let why = causes.iter().find_map(|c| match c {
-                    Link::Gone(_, st) => Some(st.explain(since)),
-                    Link::Kept(..) => None,
-                });
-                ui.label(
-                    RichText::new(format!(
-                        "{gone} earlier cause{} no longer kept. {}",
-                        if gone == 1 { " is" } else { "s are" },
-                        why.unwrap_or_default()
-                    ))
-                    .italics()
-                    .color(Color32::LIGHT_GRAY),
-                );
-            }
-            let (chain, lost) = rec.chain(id);
-            if chain.len() > 2 {
-                egui::CollapsingHeader::new(format!(
-                    "Trace back {} steps to the first kept cause",
-                    chain.len() - 1
-                ))
-                .id_salt(("chain", id))
-                .show(ui, |ui| {
-                    for step in &chain {
-                        if let Some(h) = rec.hit(*step) {
-                            if *step == id {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.weak(book::clock(h.time));
-                                    ui.strong(&h.text);
-                                });
-                            } else {
-                                linked(ui, d, &h, &mut go);
-                            }
-                        }
-                    }
-                    if lost {
-                        ui.weak("Before that, the record has run out.");
-                    }
-                });
-            }
+            ui.add_space(4.);
         }
-    }
-    ui.add_space(4.);
-    ui.strong("What came of it");
-    let effects = rec.effects(id);
-    if effects.is_empty() {
-        ui.weak(if h.traced {
-            "Nothing recorded since lists this as its cause."
-        } else {
-            "Its consequences have left the record with the events around it."
-        });
-    }
-    for e in &effects {
-        linked(ui, d, e, &mut go);
     }
     go
 }
-
 
 fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
     if ui.link(RichText::new(&t.headline).color(GOLD).strong())
