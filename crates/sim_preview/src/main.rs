@@ -51,6 +51,7 @@ mod rod;
 mod roof_cutaway;
 mod room_cutaway;
 mod ruins;
+mod plot;
 mod scene;
 mod scene_pick;
 mod services;
