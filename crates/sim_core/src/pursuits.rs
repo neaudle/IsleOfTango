@@ -1,9 +1,4 @@
-//! The things residents do that are worth dropping in on.
-//!
-//! A [`Pursuit`] is a kind of activity an observer might want to find: who
-//! is at it this minute ([`Sim::pursuing`]), and whether the observer can
-//! take a hand in it. Nothing here makes anyone do anything; it only reads
-//! what each activity's own module already knows.
+//! Activities available to watch or join.
 
 use super::*;
 
@@ -36,7 +31,7 @@ impl Pursuit {
             Pursuit::Cooking => "Cooking for the table",
             Pursuit::Cups => "Dice cups at the Beer Hall",
             Pursuit::BoardGame => "Tic-tac-toe at the café",
-            Pursuit::FieldGame => "A game on the field",
+            Pursuit::FieldGame => "Football at Hill path",
             Pursuit::Exercise => "A run or a workout",
         }
     }
@@ -57,7 +52,7 @@ impl Pursuit {
             Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
             Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
             Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
-            Pursuit::FieldGame => "Watch the two sides play.",
+            Pursuit::FieldGame => "Watch Gold play Blue, two against two.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
         }
     }
@@ -126,7 +121,7 @@ impl Sim {
                 }),
             Pursuit::FieldGame => self
                 .field_game()
-                .filter(|g| g.phase.live())
+                .filter(|g| g.match_clock().is_some())
                 .map_or(vec![], |g| g.players.into_iter().flatten().collect()),
             Pursuit::Exercise => (0..self.s.data.people.len())
                 .filter(|&i| crate::exercise::active(self.get(i)).is_some())

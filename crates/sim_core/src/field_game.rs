@@ -10,7 +10,9 @@ const BEAT: u64 = 4;
 const RESET: u64 = 3;
 const SHOW: u64 = 12;
 const POSSESSIONS: u8 = 4;
-const SESSION: u64 = WAIT + (2 * BEAT + RESET) * POSSESSIONS as u64 + SHOW + 1;
+const MATCH: u64 = (2 * BEAT + RESET) * POSSESSIONS as u64 - RESET;
+// Reserve through the result display, even for the earliest arrival.
+const SESSION: u64 = WAIT + MATCH + RESET + SHOW + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FieldPhase {
@@ -54,6 +56,13 @@ pub struct FieldGame {
 impl FieldGame {
     pub fn attack(self) -> usize {
         usize::from(self.possession % 2)
+    }
+
+    /// All four players share one clock, excluding the wait and final reactions.
+    pub fn match_clock(self) -> Option<std::ops::Range<u64>> {
+        let kickoff = self.started[3];
+        matches!(self.phase, FieldPhase::Pass | FieldPhase::Shot { .. } | FieldPhase::Restart { .. })
+            .then(|| kickoff..kickoff + MATCH)
     }
 
     pub fn winner(self) -> Option<usize> {
@@ -203,8 +212,7 @@ impl Sim {
         ))
     }
 
-    // Recheck at every departure and after the walk. The roster only counts
-    // residents whose personal action actually starts on the field.
+    // A trip reserves a slot, but only arrival fills it.
     pub(super) fn take_field_plan(&mut self, i: Id, plan: &Plan) -> bool {
         let now = self.s.clock.now;
         let Some(room) = self.field_venue.filter(|&room| room == plan.to) else {
@@ -325,10 +333,6 @@ impl Sim {
                     self.field_event(game.players[0].unwrap(), "practice", line, vec![game.event]);
                 game.set_phase(now, FieldPhase::Practice, 3 * BEAT);
                 self.release_field_players(game, None, game.deadline);
-            }
-            FieldPhase::Practice => {
-                self.s.field_games.game = None;
-                return;
             }
             FieldPhase::Pass => {
                 let side = game.attack();

@@ -3302,11 +3302,18 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         if let Some(reason) = why::decision_reason(d, i, a) {
             ui.label(reason);
         }
-        if a.end > a.start && a.end > f.minute {
-            let remaining = a.end - f.minute;
-            ui.add(egui::ProgressBar::new(
-                ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.) as f32
-            ).text(format!("{remaining} min left")));
+        let clock = if let Some((game, _)) = crate::field_game::player(f, i) {
+            let (title, detail) = crate::field_game::caption(d, game);
+            ui.label(format!("{title} · {detail}"));
+            game.match_clock()
+        } else {
+            Some(a.start..a.end)
+        };
+        if let Some(span) = clock.filter(|span| span.contains(&f.minute)) {
+            let remaining = span.end - f.minute;
+            let elapsed = f.visual_time() - span.start as f64;
+            ui.add(egui::ProgressBar::new((elapsed / (span.end - span.start) as f64) as f32)
+                .text(format!("{remaining} min left")));
         }
         join::resident(ui, v, feed, watch, i);
         ui.separator();

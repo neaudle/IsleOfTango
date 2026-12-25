@@ -914,8 +914,7 @@ pub fn swing(
             && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)
         {
             angle
-        } else if let Some(slot) = crate::field_game::slot(&feed, *i)
-            && let Some(game) = feed.view.field_game
+        } else if let Some((game, slot)) = crate::field_game::player(&feed.view, *i)
             && matches!(
                 game.phase,
                 sim_core::field_game::FieldPhase::Finished { .. }

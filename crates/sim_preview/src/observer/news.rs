@@ -158,6 +158,16 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         }
         .into();
     }
+    if let Some((game, slot)) = crate::field_game::player(frame, who) {
+        use sim_core::field_game::{FieldPhase, SIDES};
+        return match game.phase {
+            FieldPhase::Gathering => "is waiting for teammates at Hill path".into(),
+            FieldPhase::Practice => "is practising football at Hill path".into(),
+            FieldPhase::Finished { .. } => format!("played for {}", SIDES[slot % 2]),
+            FieldPhase::Interrupted | FieldPhase::RainedOff => "had a match called off".into(),
+            _ => format!("is playing for {} at Hill path", SIDES[slot % 2]),
+        };
+    }
     if let Some((pursuit, _)) = frame.pursuits.iter().find(|(_, people)| people.contains(&who)) {
         use sim_core::pursuits::Pursuit;
         let activity = match pursuit {
@@ -165,7 +175,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             Pursuit::Cups => Some("is playing dice cups"),
             Pursuit::Range => Some("is practising at the target range"),
             Pursuit::Cooking => Some("is cooking"),
-            Pursuit::FieldGame => Some("is playing a field game"),
             _ => None,
         };
         if let Some(activity) = activity {

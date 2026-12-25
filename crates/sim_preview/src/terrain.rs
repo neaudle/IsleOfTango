@@ -1096,27 +1096,29 @@ fn paint_rows(
 }
 
 
-/// A flat kernel foundation can fit entirely between 40 m samples. Lower
-/// the corners of every cell under the rotated footprint so neither terrain
-/// triangle can pierce the floor. Leave cuts below grade (e.g. slips) alone.
-/// Within fine harbour patches the cell diagonal is already less than the
-/// foundation's 6 m margin. Their borders follow this corrected lattice.
+/// A flat site can fit between 40 m samples. Lower the surrounding corners
+/// so neither terrain triangle pierces the floor.
 fn fit_foundations(data: &sim_core::Content, heights: &mut [f64], nx: usize) {
     let ny = heights.len() / nx;
-    for (j, r) in data.rooms.iter().enumerate() {
-        if r.outdoor || r.building == "outside" || r.z != 0. {
-            continue;
-        }
-        let (s, c) = data.yaw(j).sin_cos();
-        let dx = (c.abs() * r.width + s.abs() * r.depth) * 0.5;
-        let dz = (s.abs() * r.width + c.abs() * r.depth) * 0.5;
+    let mut level = |x: f64, z: f64, dx: f64, dz: f64| {
         let first = |p: f64| (p / CELL).floor() as usize;
         let last = |p: f64| (p / CELL).ceil() as usize;
-        for b in first(r.y - Y0 - dz)..=last(r.y - Y0 + dz).min(ny - 1) {
-            for a in first(r.x - X0 - dx)..=last(r.x - X0 + dx).min(nx - 1) {
+        for b in first(z - Y0 - dz)..=last(z - Y0 + dz).min(ny - 1) {
+            for a in first(x - X0 - dx)..=last(x - X0 + dx).min(nx - 1) {
                 let h = &mut heights[b * nx + a];
                 *h = h.min(0.);
             }
+        }
+    };
+    for (j, r) in data.rooms.iter().enumerate() {
+        if r.key == sim_core::field_game::VENUE {
+            let at = crate::field_game::pitch(data, j);
+            level(at.x.into(), at.z.into(), crate::field_game::HALF_LENGTH.into(), crate::field_game::HALF_WIDTH.into());
+        } else if !r.outdoor && r.building != "outside" && r.z == 0. {
+            let (s, c) = data.yaw(j).sin_cos();
+            let dx = (c.abs() * r.width + s.abs() * r.depth) * 0.5;
+            let dz = (s.abs() * r.width + c.abs() * r.depth) * 0.5;
+            level(r.x, r.y, dx, dz);
         }
     }
 }

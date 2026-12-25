@@ -2641,9 +2641,9 @@ impl Feed {
                     // Check before advancing, then after each simulated minute.
                     if let Some(watch) = activity_watch {
                         steps = u64::from(!watch.finished(&sim));
-                    } else if seek.is_some() {
-                        // Someone may start and finish within a few minutes.
-                        steps = 2;
+                    } else if let Some(search) = seek {
+                        // Land on the first pass, even for an odd-minute kickoff.
+                        steps = if search.pursuit == sim_core::pursuits::Pursuit::FieldGame { 1 } else { 2 };
                     } else if sim.rod_hand().is_some()
                         || sim.range_hand().is_some()
                         || sim.stove_hand().is_some()
@@ -2707,6 +2707,12 @@ impl Feed {
                             }
                             Pursuit::Cooking => {
                                 let _ = sim.take_spoon(who);
+                            }
+                            Pursuit::FieldGame => {
+                                speed = 60;
+                                resume_speed = speed;
+                                fraction = 0.;
+                                last = Instant::now();
                             }
                             Pursuit::BoardGame => {
                                 table_hand = Some(who);
@@ -3208,6 +3214,18 @@ mod playback_tests {
         feed.input.send(Cmd::Rate(0)).unwrap();
         let stopped = wait_for(&feed, |f| f.seek.is_none() && f.speed == 0);
         assert_eq!(stopped.seek_failed, None);
+    }
+
+    #[test]
+    fn football_search_stops_at_kickoff() {
+        use sim_core::pursuits::Pursuit;
+        let feed = Feed::at(5, 1102);
+        assert_eq!(feed.view.field_game.unwrap().players.iter().flatten().count(), 1);
+        feed.input.send(Cmd::Seek(Pursuit::FieldGame)).unwrap();
+        let found = wait_for(&feed, |f| f.found.is_some());
+        let game = found.field_game.unwrap();
+        assert_eq!(game.match_clock().unwrap().start, found.minute);
+        assert_eq!((found.speed, found.resume_speed), (60, 60));
     }
 
     #[test]

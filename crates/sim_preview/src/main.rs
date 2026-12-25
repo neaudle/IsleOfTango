@@ -1835,7 +1835,8 @@ fn animate(
             .and_then(|c| c.1.get(i).copied())
             .unwrap_or(0.7);
         let mut step = cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn);
-        step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run);
+        step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
+            || walking && field_game::player(&feed.view, i).is_some();
         walk.1.push(step);
     }
     for (Figure(i), mut tr, mut vis, dragon) in &mut people {
@@ -2015,6 +2016,7 @@ fn animate(
             _ if a.swim.is_some() => (now * 3. + l.1 * std::f32::consts::PI).sin() * 0.3,
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
+            Act::Personal if l.1 > 0. => field_game::kick(&feed, l.0).unwrap_or(0.),
             _ => 0.,
         };
         tr.rotation = Quat::from_rotation_x(angle);

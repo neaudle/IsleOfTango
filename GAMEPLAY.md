@@ -38,11 +38,15 @@ When people overlap, right-click to choose a name or follow someone. The list ho
 
 ### Join in
 
-Open **Join in** from the top bar or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch a field game or follow a run. Closing the activity panel or switching views hands control back.
+Open **Join in** from the top bar or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football or follow a run. Closing the activity panel or switching views hands control back.
 
 If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 
 Turn on "Lend everyone a steady hand" to give residents a better chance when they fish, cook or practise at the range on their own.
+
+### Football at Hill path
+
+**Skip to watch** waits for all four players. If too few turn up, the search continues past practice. **Watch** frames both goals at 60×. Each side gets two attacks. The match clock in each player’s inspector runs from kickoff to the last shot.
 
 ### Tic-tac-toe at the café
 

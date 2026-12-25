@@ -1,16 +1,8 @@
-//! Two ways in: the list of things to drop in on, and the quick menu.
-//!
-//! "Join in" lists what residents do that is worth finding
-//! (`sim_core::pursuits`). When someone is at one, a button goes to them,
-//! and where the observer can take a hand it is taken at once. When nobody
-//! is, the island can be run on until someone starts.
-//!
-//! Escape opens the quick menu, which pauses the island while it is open.
+//! Join in and the quick menu.
 use super::*;
 use crate::bridge::{CupsCmd, RangeCmd, RodCmd, StoveCmd};
 use sim_core::pursuits::Pursuit;
 
-/// The quick menu while it is open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QuickMenu {
     /// The island was running when the menu opened, and resumes with it.
@@ -19,7 +11,6 @@ pub struct QuickMenu {
     pub controls: bool,
 }
 
-/// Opens the quick menu and pauses the island.
 pub fn open_menu(v: &mut View, feed: &Feed) {
     let running = feed.view.speed != 0;
     if running {
@@ -43,9 +34,7 @@ pub(super) fn button(ui: &mut egui::Ui, v: &mut View) {
         .on_hover_text("Play along with residents or watch them");
 }
 
-/// Goes to a resident at a pursuit and, where there is a hand to take,
-/// takes it.
-fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
+fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
     crate::navigation::go(
         v,
         feed,
@@ -54,8 +43,16 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         crate::navigation::Source::WatchActivity,
     );
     v.quiet_ui = false;
-    v.join = pursuit.playable() && pursuit != Pursuit::BoardGame;
-    v.inspect = !v.join && pursuit != Pursuit::BoardGame;
+    v.join = pursuit.playable();
+    v.inspect = !v.join;
+    if pursuit == Pursuit::FieldGame && let Some(game) = feed.view.field_game {
+        focus(v, crate::field_game::pitch(&feed.data, game.room), 46.);
+        v.inspect = false;
+    }
+}
+
+fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
+    watch_activity(v, feed, watch, pursuit, who);
     match pursuit {
         Pursuit::Fishing => {
             let _ = feed.input.try_send(Cmd::Rod(RodCmd::Take(who)));
@@ -71,7 +68,11 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         Pursuit::Cups => {
             let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Take(who)));
         }
-        _ => {}
+        Pursuit::BoardGame | Pursuit::FieldGame => {
+            v.join = false;
+            let _ = feed.input.try_send(Cmd::Rate(60));
+        }
+        Pursuit::Exercise => {}
     }
 }
 
@@ -143,14 +144,7 @@ pub(super) fn found(v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
         && serial != v.found_seen
     {
         v.found_seen = serial;
-        crate::navigation::go(
-            v, feed, watch,
-            crate::navigation::Destination::Follow(who, None),
-            crate::navigation::Source::WatchActivity,
-        );
-        v.quiet_ui = false;
-        v.join = pursuit.playable();
-        v.inspect = !v.join;
+        watch_activity(v, feed, watch, pursuit, who);
     }
 }
 
@@ -218,6 +212,9 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                         && g.status == sim_core::table_game::TableStatus::Waiting
                     {
                         ui.weak(crate::table_game::caption(&feed.data, g).1);
+                    } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
+                        let (title, detail) = crate::field_game::caption(&feed.data, g);
+                        ui.weak(if g.phase == sim_core::field_game::FieldPhase::Gathering { detail } else { title });
                     } else {
                         ui.weak("Nobody here yet");
                     }
@@ -230,12 +227,18 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                         }
                         if ui.button("Watch").on_hover_text("Follow the match at 60× · four seconds per turn").clicked() {
                             join(v, feed, watch, *pursuit, people[0]);
-                            let _ = feed.input.try_send(Cmd::Rate(60));
                         }
                         ui.label(format!("{} vs {}", feed.data.people[people[0]].name,
                             feed.data.people[people[1]].name));
                     });
                 }
+            } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Watch").on_hover_text("Watch the pitch at 60×").clicked() {
+                        join(v, feed, watch, *pursuit, people[0]);
+                    }
+                    ui.label(crate::field_game::caption(&feed.data, g).0);
+                });
             } else {
                 ui.horizontal_wrapped(|ui| {
                     for &who in people.iter().take(4) {
