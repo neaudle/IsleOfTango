@@ -1325,6 +1325,9 @@ impl Sim {
                 "I've been meaning to ask, {you}. Could we be more than friends?",
                 "{you}, I think about you more than a friend does. I had to say it.",
                 "I'd like to walk out with you, {you}. Properly.",
+                "{you}, I keep finding reasons to be wherever you are. I'd rather just say why.",
+                "Don't laugh, {you}. I've gone soft on you, and I'm tired of hiding it.",
+                "I've rehearsed this all week, {you}, and lost every word of it. Will you have me?",
             ],
         );
         let mut lines = match kind {
@@ -1338,6 +1341,8 @@ impl Sim {
                             "I was hoping you'd ask.",
                             "I feel the same, {me}. I have for a while.",
                             "Yes. I thought you'd never say it.",
+                            "You took your time, {me}. Yes. Of course yes.",
+                            "I'd noticed, {me}. I was only waiting to be sure of it.",
                         ],
                     ),
                 ),

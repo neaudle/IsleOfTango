@@ -1029,8 +1029,8 @@ impl Sim {
         let mut lines = Vec::new();
         let mut say = |who: Id, text: String| lines.push(Line { who, text });
         if debtor == Some(a) {
-            say(a, ["First, as promised.", "I've been here a quarter of an hour. I wasn't risking it."][roll(1, 2)].to_string());
-            say(b, [format!("So you are. That's something, {fa}."), "I half expected to stand here alone again.".to_string()][roll(2, 2)].clone());
+            say(a, ["Here first, as I promised.","I've been here a quarter of an hour. I wasn't risking it."][roll(1, 2)].to_string());
+            say(b, [format!("You kept your word. That's something, {fa}."),"I half expected to stand here alone again.".to_string()][roll(2, 2)].clone());
         } else if debtor == Some(b) {
             say(a, [format!("You came, {fb}."), "I wasn't sure I'd see you.".to_string()][roll(1, 2)].clone());
             say(b, ["I said I would. I wasn't going to miss it twice.", "I'm here. I ran the last of it."][roll(2, 2)].to_string());
