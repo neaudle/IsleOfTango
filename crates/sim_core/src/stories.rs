@@ -283,6 +283,13 @@ impl Stories {
             Payload::Gift {
                 found, giver, item, ..
             } => {
+                // A birthday present belongs to the supper as well as to
+                // the object's history if it ever returns to its finder.
+                if let Some(supper) = e.parents.first().and_then(|id| self.threads.get_mut(id))
+                    && matches!(supper[0].payload, Payload::BirthdayParty { .. })
+                {
+                    supper.push(e.clone());
+                }
                 if let Some(find) = found
                     .and_then(|f| self.finds.get(&f))
                     .filter(|f| {
@@ -329,6 +336,12 @@ impl Stories {
             } => e.id,
             Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
             Payload::BirthdayParty { .. } if e.kind == "held" => e.id,
+            Payload::BirthdayParty { .. } if e.kind == "remembered" => {
+                let Some(&supper) = e.parents.first().filter(|id| self.threads.contains_key(id)) else {
+                    return;
+                };
+                supper
+            }
             // The first to arrive opens the evening's story; the rest are counted.
             Payload::Festival { .. } => {
                 let seen = self.feasts.entry((e.time / 1440, e.room)).or_default();
@@ -660,73 +673,58 @@ impl Stories {
             let day_number = day + 1;
             let who = name(e.actor);
             let at = place(e);
-            let (mut category, mut rank, mut headline, mut story) = match &e.payload {
+            let subject = if matches!(first.payload, Payload::BirthdayParty { .. }) {
+                first
+            } else {
+                e
+            };
+            let mut outcome = 0;
+            let (category, rank, headline, story) = match &subject.payload {
                 Payload::Pastime {
-                    trial: t, hobby, ..
-                } => {
-                    let old = &d.hobby(t.previous).name;
+                    trial: t, hobby, lift, ..
+                } if matches!(e.kind.as_str(), "adopted" | "resumed") => {
+                    let old = d.hobby(t.previous);
                     let new = &d.hobby(*hobby).name;
                     let source = name(t.source);
-                    let start = t.started / 1440 + 1;
-                    let mut story = format!("On day {start}, {source} suggested {new} to {who}");
-                    if first.kind == "suggested" {
-                        write!(story, " at {}", place(first)).unwrap();
-                    }
-                    story.push('.');
-                    let visit = chain
-                        .iter()
-                        .find(|x| matches!(x.kind.as_str(), "practised" | "adopted" | "resumed"));
-                    if let Some(v) = visit {
-                        if v.room == first.room
-                            && first.kind == "suggested"
-                            && v.time / 1440 + 1 == start
-                        {
-                            story.push_str(" The first practice was there that same day.");
-                        } else {
-                            write!(
-                                story,
-                                " {who} tried it at {} on day {}.",
-                                place(v),
-                                v.time / 1440 + 1
-                            )
-                            .unwrap();
-                        }
-                    }
-                    let (headline, ending) = match e.kind.as_str() {
-                        "adopted" => (
-                            format!("{who} gave up {old} for {new}"),
-                            format!("After three days of practice, {who} chose {new} over {old}."),
-                        ),
-                        "resumed" => (
-                            format!("{who} tried {new} and went back to {old}"),
-                            format!(
-                                "Three days of {new} were enough for {who}, who went back to {old}."
-                            ),
-                        ),
-                        "lapsed" => (
-                            format!("{who} let {new} drop"),
-                            format!(
-                                "Ten days passed without three practice days. {who} returned to {old}."
-                            ),
-                        ),
-                        // A pastime still being tried is told once it is decided.
-                        _ => continue,
+                    let kept = e.kind == "adopted";
+                    // Compare the verdict with the same three days of
+                    // enjoyment alone (record_visit). Only then can we say
+                    // that trust in the person suggesting it made the difference.
+                    let on_its_own = t.enjoyment >= old.mood * 2;
+                    let headline = if kept {
+                        format!("{who} traded {} for {new}", old.name)
+                    } else {
+                        format!("{who} tried {new} and went back to {}", old.name)
                     };
+                    let (rank, verdict) = if kept && !on_its_own {
+                        (4, format!(
+                            "Three days of practice alone wouldn't have convinced {who} to switch. Trust in {source} tipped the balance."
+                        ))
+                    } else if !kept && on_its_own {
+                        (5, format!(
+                            "{who} liked {new} enough to keep it up. The trouble was that {who} no longer trusted {source}."
+                        ))
+                    } else if kept && *lift < 0 {
+                        (3, format!(
+                            "The third try dampened {who}'s spirits, but {who} stuck with it."
+                        ))
+                    } else if !kept && *lift > 0 {
+                        (2, format!(
+                            "The third try lifted {who}'s spirits, but {who} still preferred {}.", old.name
+                        ))
+                    } else {
+                        // A straightforward verdict is still in the resident's diary.
+                        continue;
+                    };
+                    outcome = rank;
                     (
                         "After hours",
-                        if e.kind == "adopted" && day / 7 % 3 == 0 {
-                            6
-                        } else if e.kind == "resumed" {
-                            5
-                        } else {
-                            4
-                        },
+                        rank,
                         headline,
-                        format!("{story} {ending}"),
+                        format!("{source} got {who} to try {new}. {verdict}"),
                     )
                 }
-                // One favor, told once: the help, any walk back that found
-                // nobody, and the day it was returned.
+                // A favor and its repayment belong to a single story.
                 Payload::Exchange {
                     aid: Some(a),
                     trust_delta,
@@ -734,74 +732,89 @@ impl Stories {
                 } if a.repayment && a.origin == Some(first.id) => {
                     let giver = name(a.helper);
                     let taker = name(a.recipient);
-                    let then = first.time / 1440;
-                    let task = &d.people[a.helper].task;
-                    let next = &d.people[a.recipient].task;
-                    let asked = matches!(&first.payload, Payload::Exchange { intent, .. } if intent == "request help");
-                    let start = if asked {
-                        format!("{giver} asked {taker} for a hand to {task}")
-                    } else {
-                        format!("{taker} offered {giver} a hand to {task}")
+                    let peer = name(e.peer.unwrap());
+                    let split = match trust_delta.map(i32::signum) {
+                        [1, -1] => Some((who, peer)),
+                        [-1, 1] => Some((peer, who)),
+                        _ => None,
                     };
-                    let (mut found, mut missed) = (false, 0);
-                    for v in chain {
-                        if let Payload::Revisit { available, .. } = v.payload {
-                            found |= available;
-                            missed += u64::from(!available);
-                        }
-                    }
-                    // A favor returned the day it was done, with no walk
-                    // back for it, is an ordinary day.
-                    if day == then && !found && missed == 0 {
+                    let argument = self.prior.get(&first.id);
+                    // Without a row, look for help that brought real relief
+                    // but left the two people further apart.
+                    if argument.is_none() && (split.is_none() || a.relief == 0) {
                         continue;
                     }
-                    let detour = match missed {
-                        0 => String::new(),
-                        1 => format!(" {giver} went back looking for {taker} once and found nobody."),
-                        n => format!(
-                            " {giver} went back looking for {taker} {n} times and found nobody."
-                        ),
-                    };
-                    let venue = if place(first) == at {
-                        "there".to_string()
+                    let mut story = String::new();
+                    if let Some(row) = argument {
+                        if let [open, reply, ..] = row.said.as_slice() {
+                            write!(
+                                story,
+                                "{} said, “{}” {} answered, “{}” ",
+                                name(open.who), open.text, name(reply.who), reply.text
+                            )
+                            .unwrap();
+                        } else {
+                            write!(story, "{giver} and {taker} had fallen out. ").unwrap();
+                        }
+                    }
+                    let asked = matches!(&first.payload, Payload::Exchange { intent, .. }
+                        if intent == "request help");
+                    if argument.is_some() {
+                        story.push_str("Later, ");
+                    }
+                    if asked {
+                        write!(story, "{giver} asked for help and {taker} pitched in.").unwrap();
                     } else {
-                        format!("at {at}")
+                        write!(story, "{taker} volunteered to help {giver}.").unwrap();
+                    }
+                    let missed = chain.iter().any(|v| matches!(
+                        v.payload, Payload::Revisit { available: false, .. }
+                    ));
+                    let delay = day - first.time / 1440;
+                    let when = match delay {
+                        0 => "that same day".to_string(),
+                        1 => "the next day".to_string(),
+                        n => format!("after {n} days"),
                     };
-                    let end = if found {
-                        format!(
-                            "On day {day_number} {giver} went back, found {taker} {venue} and returned the favor, helping to {next}."
-                        )
+                    write!(story, " {giver}").unwrap();
+                    if missed {
+                        write!(story, " missed {taker} at first but").unwrap();
+                    }
+                    write!(story, " returned the favor {when}.").unwrap();
+                    if argument.is_none()
+                        && let Some(line) = e.said.iter().find(|l| l.who == a.helper)
+                    {
+                        write!(story, " {giver} said, “{}”", line.text).unwrap();
+                    }
+                    if a.relief > 0 {
+                        write!(story, " It took some of the strain off {taker}.").unwrap();
+                    }
+                    let both = trust_delta.iter().all(|&v| v > 0);
+                    if let Some((warmer, cooler)) = split {
+                        write!(story, " {warmer} came away trusting {cooler} more, but {cooler} trusted {warmer} less.").unwrap();
+                    } else if both {
+                        story.push_str(" This time each came away trusting the other more.");
+                    } else if trust_delta.iter().all(|&v| v < 0) {
+                        story.push_str(" Even so, each came away trusting the other less.");
+                    }
+                    let headline = if argument.is_none() {
+                        format!("{giver} and {taker} settled up with mixed feelings")
+                    } else if both {
+                        format!("{giver} and {taker} regained trust after a row")
                     } else {
-                        format!(
-                            "On day {day_number} {giver} returned the favor {venue}, helping {taker} to {next}."
-                        )
+                        format!("{giver} and {taker} traded favors after a falling-out")
                     };
-                    let reactions = match trust_delta.map(i32::signum) {
-                        [1, -1] => format!(
-                            " {who} came away more trusting, {} less so.",
-                            name(e.peer.unwrap())
-                        ),
-                        [-1, 1] => format!(
-                            " {} came away more trusting, {who} less so.",
-                            name(e.peer.unwrap())
-                        ),
-                        [-1, -1] => " Even so, both came away trusting each other less.".to_owned(),
-                        _ => String::new(),
+                    outcome = match (argument.is_some(), both, split) {
+                        (false, _, _) => 1,
+                        (_, true, _) => 2,
+                        (_, _, Some(_)) => 3,
+                        _ => 4,
                     };
-                    (
-                        "Favors",
-                        (day - then).min(364) + 365 * missed.min(2) + 365 * u64::from(found),
-                        match day - then {
-                            0 => format!("{giver} went looking for {taker} to repay a favor"),
-                            1 => format!("{giver} repaid {taker} the next day"),
-                            n => format!("{giver} repaid {taker} after {n} days"),
-                        },
-                        format!(
-                            "On day {} at {}, {start}.{detour} {end}{reactions}",
-                            then + 1,
-                            place(first)
-                        ),
-                    )
+                    let score = 8 * u64::from(argument.is_some())
+                        + 4 * u64::from(both || split.is_some())
+                        + 2 * u64::from(a.relief > 0)
+                        + u64::from(missed);
+                    ("Favors", score, headline, story)
                 }
                 Payload::Learned { specialty } if first.id != e.id => {
                     let teacher = name(first.actor);
@@ -840,12 +853,31 @@ impl Stories {
                     format!("A child was born at {}", d.rooms[e.room].name),
                     e.detail.clone(),
                 ),
-                Payload::BirthdayParty { .. } => (
-                    "Birthday suppers",
-                    7,
-                    format!("A birthday supper at the {}", d.rooms[e.room].name),
-                    e.detail.clone(),
-                ),
+                Payload::BirthdayParty { celebrant, .. } => {
+                    let guest = name(*celebrant);
+                    let mut story = first.detail.clone();
+                    let headline = if let Some(Payload::Gift { giver, item, .. }) =
+                        chain.get(1).map(|event| &event.payload)
+                    {
+                        let thing = d.items[*item].name.to_lowercase();
+                        if let Some(housemate) = e.peer.filter(|_| e.kind == "remembered") {
+                            write!(
+                                story,
+                                " Back home, {guest} showed {} the {thing} that {} had brought to the table.",
+                                name(housemate), name(*giver)
+                            )
+                            .unwrap();
+                            format!("{guest} brought a piece of the party home")
+                        } else {
+                            let gift = crate::errands::with_article(&thing);
+                            write!(story, " {} gave {guest} {gift}.", name(*giver)).unwrap();
+                            format!("{guest} got {gift} for their birthday")
+                        }
+                    } else {
+                        format!("{guest}'s birthday supper")
+                    };
+                    ("Birthday suppers", chain.len() as u64, headline, story)
+                }
                 Payload::Visit { moment, .. } => (
                     "Visits between settlements",
                     9,
@@ -1014,30 +1046,14 @@ impl Stories {
                 _ => continue,
             };
             let context = self.prior.get(&first.id);
-            if let Some(argument) = context {
-                let x = name(argument.actor);
-                let y = name(argument.peer.unwrap());
-                let scene = if argument.room == first.room {
-                    String::new()
-                } else {
-                    format!(" at {}", place(argument))
-                };
-                story = format!(
-                    "On day {}, {x} and {y} fell out{scene}, and each lost some trust in the other. {story}",
-                    argument.time / 1440 + 1,
-                );
-                category = "After a disagreement";
-                headline = format!("{x} and {y} fell out, then traded favors");
-                rank = chain.len() as u64;
-            }
             if !story.to_lowercase().contains(&needle)
-                && !chain
-                    .iter()
+                && !headline.to_lowercase().contains(&needle)
+                && !context.into_iter().chain(chain.iter())
                     .any(|e| place(e).to_lowercase().contains(&needle))
             {
                 continue;
             }
-            let key = (day / 7, category, if follow.is_some() { root } else { 0 });
+            let key = (day / 7, category, if follow.is_some() { root } else { outcome });
             let entry = selected.entry(key).or_insert((0, 0, None));
             if (rank, e.id) > (entry.0, entry.1) {
                 let events: Vec<&Event> = context.into_iter().chain(chain.iter()).collect();
@@ -1097,7 +1113,29 @@ impl Stories {
                 *entry = (rank, last.id, Some(told));
             }
         }
-        let mut rows: Vec<Told> = selected.into_values().filter_map(|(_, _, row)| row).collect();
+        // Keep the best candidate for each ending until we know what ran
+        // the previous week. A search still returns every matching thread.
+        let mut rows = Vec::new();
+        let mut previous = BTreeMap::new();
+        let mut candidates = selected.into_iter().peekable();
+        while let Some(((week, category, ending), (rank, id, row))) = candidates.next() {
+            let mut best = (ending, rank, id, row);
+            if follow.is_none() && ending != 0 {
+                let last = previous.get(&category);
+                let score = |ending, rank, id| {
+                    (last != Some(&(week, ending)), rank, id)
+                };
+                while let Some(((_, _, other), (r, i, candidate))) = candidates.next_if(
+                    |((w, c, _), _)| (*w, *c) == (week, category)
+                ) {
+                    if score(other, r, i) > score(best.0, best.1, best.2) {
+                        best = (other, r, i, candidate);
+                    }
+                }
+                previous.insert(category, (week + 1, best.0));
+            }
+            rows.extend(best.3);
+        }
         rows.sort_by_key(|r| r.last);
         rows.drain(..rows.len().saturating_sub(limit));
         // Hard weather is rare and island-wide: every spell is told, outside
@@ -1144,5 +1182,130 @@ impl Stories {
         }
         rows.sort_by_key(|r| r.last);
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(id: u64, kind: &str, payload: Payload) -> Event {
+        Event {
+            id,
+            time: id * 1440,
+            actor: 0,
+            peer: Some(1),
+            room: 0,
+            kind: kind.into(),
+            system: "social".into(),
+            payload,
+            detail: String::new(),
+            parents: vec![],
+            outcome: Outcome::Fine,
+            links: vec![],
+            said: vec![],
+        }
+    }
+
+    #[test]
+    fn a_supper_follows_the_present_home() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut stories = Stories::default();
+        let supper = Payload::BirthdayParty { celebrant: 1, venue: 0 };
+        stories.observe(&event(1, "held", supper.clone()));
+        let mut gift = event(2, "gift", Payload::Gift {
+            giver: 0,
+            receiver: 1,
+            item: 0,
+            found: None,
+        });
+        gift.parents.push(1);
+        stories.observe(&gift);
+        let mut home = event(3, "remembered", supper);
+        home.actor = 1;
+        home.peer = Some(2);
+        home.parents.push(1);
+        stories.observe(&home);
+        let rows = stories.told(&sim, None, 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].opening, 1);
+        assert_eq!(rows[0].cited, [1, 2, 3]);
+        assert_eq!(rows[0].people, [0, 1, 2]);
+        assert!(rows[0].headline.contains(&sim.state().data.people[1].name));
+        assert!(rows[0].story.contains(&sim.state().data.people[2].name));
+    }
+
+    #[test]
+    fn credit_a_recommendation_only_when_it_swung_the_decision() {
+        let sim = Sim::new(4, VILLAGE);
+        let bar = sim.state().data.hobby(0).mood * 2;
+        let mut stories = Stories::default();
+        // A clear win, two close calls decided by trust, and a new
+        // pastime that stuck despite a bad last day.
+        for (id, enjoyment, lift) in [(3, bar, 1), (4, bar - 1, 1), (8, bar - 1, 1), (9, bar, -1)] {
+            let trial = Trial {
+                source: 1,
+                previous: 0,
+                started: 0,
+                last_day: Some(id),
+                visits: 3,
+                enjoyment,
+                root: id,
+                last: id - 1,
+            };
+            stories.observe(&event(id, "adopted", Payload::Pastime {
+                trial,
+                hobby: 1,
+                trust: 4,
+                lift,
+            }));
+        }
+        let ids = |query| stories.told(&sim, query, 10).into_iter()
+            .map(|row| row.last).collect::<Vec<_>>();
+        assert_eq!(ids(None), [4, 9]);
+        assert_eq!(ids(Some("")), [4, 8, 9]);
+        assert_eq!(ids(Some("tipped the balance")), [4, 8]);
+    }
+
+    #[test]
+    fn the_same_help_reads_differently_after_a_row() {
+        let sim = Sim::new(4, VILLAGE);
+        let mut row = event(1, "accepted", Payload::Exchange {
+            intent: "disagree".into(),
+            trust_delta: [-2, -2],
+            aid: None,
+        });
+        for (who, text) in [(0, "Again?"), (1, "Every day.")] {
+            row.said.push(dialogue::Line { who, text: text.into() });
+        }
+        for prior in [false, true] {
+            let mut stories = Stories::default();
+            if prior {
+                stories.observe(&row);
+            }
+            for (id, helper) in [(2, 0), (3, 1)] {
+                let mut offer = event(id, "accepted", Payload::Exchange {
+                    intent: "offer help".into(),
+                    trust_delta: [2, 2],
+                    aid: Some(Aid {
+                        helper,
+                        recipient: 1 - helper,
+                        repayment: id == 3,
+                        origin: (id == 3).then_some(2),
+                        strain_before: 0,
+                        relief: 0,
+                    }),
+                });
+                offer.actor = helper;
+                offer.peer = Some(1 - helper);
+                stories.observe(&offer);
+            }
+            let rows = stories.told(&sim, None, 10);
+            assert_eq!(rows.len(), usize::from(prior));
+            if prior {
+                assert_eq!(rows[0].cited, [1, 2, 3]);
+                assert!(rows[0].story.contains("“Every day.”"));
+            }
+        }
     }
 }
