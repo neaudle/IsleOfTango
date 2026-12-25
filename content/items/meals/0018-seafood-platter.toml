@@ -1,0 +1,6 @@
+key = "seafood-platter"
+name = "cod and shellfish plate with two scoops of rice"
+category = "meal"
+stack = 2
+hunger = 250
+ingredients = ["cod", "shellfish"]

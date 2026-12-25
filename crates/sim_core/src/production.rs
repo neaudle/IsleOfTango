@@ -98,7 +98,7 @@ impl Sim {
         } else if !self.output_vacant(recipe) {
             Some("the store shelf had no room for another batch")
         } else if !self.recipe_ready_except_salt(recipe) {
-            Some("there was too little groundfish available")
+            Some("there was too little cod available")
         } else {
             None
         }
@@ -129,7 +129,7 @@ impl Sim {
             "smokehouse intake",
             None,
             format!(
-                "{} took {} kg of groundfish and one bag of salt to the salting bench.",
+                "{} took {} kg of cod and one bag of salt to the salting bench.",
                 self.s.data.people[i].name,
                 inputs.iter().map(|input| input.kg).sum::<usize>()
             ),
@@ -515,7 +515,7 @@ impl Sim {
             (
                 "smoked fish",
                 format!(
-                    "{} dispatched {count} portions of smoked fish to {} after salting {} kg of groundfish with one bag of salt.",
+                    "{} dispatched {count} portions of smoked fish to {} after salting {} kg of cod with one bag of salt.",
                     self.s.data.people[i].name,
                     self.s.data.containers[container].name,
                     inputs.iter().map(|&(_, kg)| kg).sum::<usize>()
@@ -1221,7 +1221,7 @@ impl Sim {
         let r = &self.s.data.resources[resource];
         let counter = r.service?;
         let output = match r.key.as_str() {
-            "groundfish" => "smoked-fish",
+            "cod" => "smoked-fish",
             "kelp" => "dried-kelp",
             _ => return None,
         };

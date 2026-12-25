@@ -1,0 +1,5 @@
+key = "potato-fork"
+workplace = "reach-hall-yard"
+inputs = [{ resource = "reclaimed-steel", kg = 1 }, { resource = "driftwood", kg = 1 }]
+output = "potato-fork"
+container = "reach-yard-cabinet"

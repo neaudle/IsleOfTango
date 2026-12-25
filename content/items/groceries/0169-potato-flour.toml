@@ -1,0 +1,6 @@
+key = "potato-flour"
+name = "Potato flour"
+category = "grocery"
+stack = 4
+hunger = 0
+price = 1

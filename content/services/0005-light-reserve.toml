@@ -1,7 +1,7 @@
 key = "light-reserve"
 name = "stores lunch"
 location = "light-store"
-meals = ["pantry-bread", "smoked-groundfish-roll", "sunfall-flatbread", "brine-pickled-roots", "beet-flatbread", "berry-bake"]
+meals = ["pantry-fried-rice", "smoked-cod-roll", "griddle-flatbread", "pickled-mussels", "potato-flatbread", "berry-bake"]
 supply = 2
 tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
 slots = 6

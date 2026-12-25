@@ -849,7 +849,7 @@ impl Sim {
                 ][roll(1, 4)]
                 .clone(),
                 (Why::Owed, _) => [
-                    format!("You gave me yours {owed_ago}, {you}, and ate bread. This is {theirs} {dish}. Now sit."),
+                    format!("You gave me yours {owed_ago}, {you}, and ate from the pantry. This is {theirs} {dish}. Now sit."),
                     format!("I said I'd not forget, {you}. It's {theirs} {dish}, {still_hot}."),
                     format!("A {unit} for a {unit}, {you}. You went without for me {owed_ago}."),
                 ][roll(1, 3)]

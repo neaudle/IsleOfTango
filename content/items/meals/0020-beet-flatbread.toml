@@ -1,6 +1,0 @@
-key = "beet-flatbread"
-name = "rye flatbread"
-category = "meal"
-stack = 2
-hunger = 205
-ingredients = ["sea-beet"]

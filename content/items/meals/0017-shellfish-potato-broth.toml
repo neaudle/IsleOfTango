@@ -1,0 +1,6 @@
+key = "shellfish-potato-broth"
+name = "shellfish broth with potato dumplings"
+category = "meal"
+stack = 2
+hunger = 200
+ingredients = ["shellfish", "potatoes"]

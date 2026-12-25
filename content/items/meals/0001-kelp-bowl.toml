@@ -1,6 +1,0 @@
-key = "kelp-bowl"
-name = "pickled kelp bowl"
-category = "meal"
-stack = 2
-hunger = 240
-ingredients = ["kelp"]

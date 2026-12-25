@@ -1,0 +1,6 @@
+key = "berry-leather"
+name = "berry and kelp leather"
+category = "meal"
+stack = 4
+hunger = 115
+ingredients = ["kelp", "wild-berries"]

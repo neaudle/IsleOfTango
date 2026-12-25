@@ -84,7 +84,7 @@ const fn tool(
 /// only the kelp knife is enlarged so it shows on its bench.
 static TOOLS: [Tool; 13] = [
     tool(
-        "groundfish-net",
+        "cod-net",
         "reach-cooperative",
         "models/tango/tools/groundfish_net.glb#Scene0",
         [1.2, 1.5],
@@ -92,7 +92,7 @@ static TOOLS: [Tool; 13] = [
         false,
     ),
     tool(
-        "kitt-groundfish-net",
+        "halibut-net",
         "kitt-boatshed",
         "models/tango/tools/groundfish_net.glb#Scene0",
         [1.2, 1.5],
@@ -485,7 +485,7 @@ fn hold_of(key: &str) -> Option<Hold> {
             stroke: 0.08,
         },
         "wheel-barrow" => Hold::Pushed,
-        "groundfish-net" | "kitt-groundfish-net" => Hold::Arms(0.6),
+        "cod-net" | "halibut-net" => Hold::Arms(0.6),
         "fish-basket" => Hold::Hand(0.3),
         "shell-bucket" => Hold::Hand(0.2),
         "signal-lamp" => Hold::Hand(0.3),

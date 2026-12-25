@@ -1,0 +1,16 @@
+key = "cook-fish-rice"
+name = "Cook smoked fish over rice"
+verb = "cooking smoked fish over rice"
+line = "set the rice cooker going and flaked smoked fish over the rice"
+kind = "cook"
+venue = "home"
+minutes = 30
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "smoked-fish", count = 1 }, { item = "rice", count = 1 }]
+produces = [{ item = "smoked-fish-rice", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 7

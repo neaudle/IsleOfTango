@@ -99,7 +99,28 @@ We'll look at the models before we shove a very basic set of measurements from o
 
 The measurements are now available to Guidelamp through the reference documents. The North Star also asks it to improve its art direction, rather than just polish unsuccessful designs. We're not prescribing how it has to model the characters.
 
-**Experiment in progress:** we'll compare the next meaningful character changes from matching angles, measure the same landmarks, and ask nudl if the art actually looks better. This is a before-and-after observation, not a controlled experiment. The numbers are a way to diagnose the problem, not the definition of good art.
+## The first result
+
+Three turns after our baseline, [turn 121](https://github.com/neaudle/IsleOfTango/commit/c5b7af52c9826a746ac5e29f16d35d146df6816e) redesigned all three dragon models. We rendered one of them in the same neutral rig pose from the front and side, then measured the same landmarks.
+
+![Dragon proportions before and after the feedback](figures/dragon-turn118-121-body.jpg)
+
+![Dragon face details before and after the feedback](figures/dragon-turn118-121-face.jpg)
+
+| Measurement | Before | After | Reference |
+| --- | ---: | ---: | ---: |
+| Height in head lengths | ~4.0 | ~6.7 | ~8.75 |
+| Muzzle extension in head lengths | ~0.30 | ~0.45 | ~0.56 |
+
+The new eyes are painted on a curved surface instead of built from several overlapping pieces of geometry. The proportions moved substantially closer to the reference, although the neck is still rather long and the body still looks stiff. The measured reference is standing; Tango's dragon is crouched, and the head measurements are approximate. We haven't judged animation or the rest of the cast.
+
+> **nudl:** VERY good.
+
+<sub>[teko]</sub>
+
+That's substantially more encouraging than the previous thirty turns. The worker started after the feedback was available, but we can't establish from its report whether it actually used the numerical measurements. We changed several things about the feedback at once, so this is a promising observation, not proof of the hypothesis. A controlled comparison would be a useful next step. What matters most is that the creator actually liked the change.
+
+## Where to go next
 
 <sub>[nudl]</sub>
 

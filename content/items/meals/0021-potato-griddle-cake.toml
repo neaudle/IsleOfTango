@@ -1,0 +1,6 @@
+key = "potato-griddle-cake"
+name = "potato griddle cake"
+category = "meal"
+stack = 2
+hunger = 195
+ingredients = ["potatoes"]

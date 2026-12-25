@@ -1,6 +1,0 @@
-key = "surf-and-turf-platter"
-name = "fish and shellfish platter"
-category = "meal"
-stack = 2
-hunger = 250
-ingredients = ["groundfish", "shellfish"]

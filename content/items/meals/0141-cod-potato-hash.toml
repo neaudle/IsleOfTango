@@ -1,0 +1,6 @@
+key = "cod-potato-hash"
+name = "cod and potato hash"
+category = "meal"
+stack = 2
+hunger = 225
+ingredients = ["cod", "potatoes"]

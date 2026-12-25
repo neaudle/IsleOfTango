@@ -515,6 +515,7 @@ fn stories_for(
             | (sim_core::table_game::OFFER, "won" | "unfinished") => {
                 Highlights
             }
+            (sim_core::freighter::SYSTEM, _) => Highlights,
             ("weather", "forecast" | "damage" | "aftermath") => {
                 let Payload::Weather { starts, ends, .. } = e.payload else {
                     continue;
@@ -778,6 +779,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | (sim_core::cups::OFFER, "won")
         | (sim_core::table_game::OFFER, "won") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
+        (sim_core::freighter::SYSTEM, _) => true,
         _ => false,
     }
 }
@@ -1103,9 +1105,8 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         ("parcel", "round", _) | ("freight", _, _) | ("supply", "drive", _) => {
             format!("{a} {}.", e.detail)
         }
-        ("production", "preserved catch" | "cured kelp" | "curing delayed" | "smoked fish", _) => {
-            e.detail.clone()
-        }
+        ("production", "preserved catch" | "cured kelp" | "curing delayed" | "smoked fish", _)
+        | (sim_core::freighter::SYSTEM, _, _) => e.detail.clone(),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {

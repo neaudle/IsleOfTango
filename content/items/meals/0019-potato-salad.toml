@@ -1,0 +1,6 @@
+key = "potato-salad"
+name = "potato salad with greens"
+category = "meal"
+stack = 2
+hunger = 190
+ingredients = ["potatoes"]

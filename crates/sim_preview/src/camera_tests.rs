@@ -51,6 +51,12 @@ fn orbit_and_zoom_inside_a_story() {
     let room = view.story_room.unwrap();
     assert!(!feed.data.rooms[room].outdoor);
     let zoom = view.zoom;
+    // A talk with its subtitle up may be zoomed closer than other stories.
+    let wanted = if watch.subtitle().is_some() {
+        (zoom * wheel_factor(1.)).clamp(2.5, 45_000.)
+    } else {
+        wheel_span(zoom, 1.)
+    };
     let mut world = camera(feed, view, watch);
     step(&mut world, KeyCode::KeyE, 1.);
     step(&mut world, KeyCode::ArrowDown, 0.);
@@ -59,7 +65,7 @@ fn orbit_and_zoom_inside_a_story() {
         room_cutaway::framed_room(&feed.data, world.resource::<View>(), &feed.view.poses)
     };
     assert!(world.resource::<Watch>().auto);
-    assert_eq!(world.resource::<View>().zoom, wheel_span(zoom, 1.));
+    assert_eq!(world.resource::<View>().zoom, wanted);
     assert_eq!(framed(&world), Some(room));
     world.resource_mut::<View>().cut = false;
     step(&mut world, KeyCode::KeyQ, -1.);

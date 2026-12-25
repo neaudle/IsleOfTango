@@ -17,7 +17,7 @@ community = 64
 trust = 12
 likes = "cooking"
 dislikes = "wet kindling"
-favorite_meal = "beet-green-frittata"
+favorite_meal = "potato-griddle-cake"
 
 [story]
 task = "set the landing table"

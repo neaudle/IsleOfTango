@@ -1,0 +1,7 @@
+key = "potato-flour-bay"
+workplace = "bay-bakery"
+inputs = [{ resource = "potatoes", kg = 3 }]
+output = "potato-flour"
+container = "bay-pantry"
+stock_limit = 4
+count = 4

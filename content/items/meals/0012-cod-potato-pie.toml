@@ -1,0 +1,6 @@
+key = "cod-potato-pie"
+name = "cod and potato pie"
+category = "meal"
+stack = 2
+hunger = 245
+ingredients = ["cod", "potatoes"]

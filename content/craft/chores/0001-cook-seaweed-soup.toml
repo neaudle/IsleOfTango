@@ -1,0 +1,16 @@
+key = "cook-seaweed-soup"
+name = "Cook seaweed soup"
+verb = "cooking seaweed soup"
+line = "soaked dried kelp, salted it and simmered it into a pot of seaweed soup"
+kind = "cook"
+venue = "home"
+minutes = 35
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "dried-kelp", count = 1 }, { item = "coarse-salt", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "seaweed-soup", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 6

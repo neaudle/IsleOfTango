@@ -1,0 +1,11 @@
+key = "potatoes"
+name = "potatoes"
+origin = "natural"
+site = "basalt-cut"
+work = "reach-hall-yard"
+kg = 200
+limit = 350
+renew = 14
+take = 4
+edible = true
+destination = "reach-cafe"

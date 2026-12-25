@@ -1,6 +1,0 @@
-key = "pan-fried-groundfish"
-name = "pan-fried groundfish"
-category = "meal"
-stack = 2
-hunger = 230
-ingredients = ["groundfish"]

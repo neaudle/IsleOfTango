@@ -116,6 +116,8 @@ const FOOD: Batch = &[
     ("food/berry_preserve.glb", [0.14, 0.2, 0.14]),
     ("food/rye_flour.glb", [0.45, 0.6, 0.35]),
     ("food/coarse_salt.glb", [0.25, 0.3, 0.25]),
+    ("food/rice.glb", [0.41, 0.56, 0.29]),
+    ("food/luncheon_meat.glb", [0.21, 0.17, 0.15]),
     ("food/meal_bowl.glb", [0.3, 0.12, 0.3]),
     ("food/meal_loaf.glb", [0.35, 0.18, 0.2]),
     ("food/meal_pie.glb", [0.35, 0.08, 0.35]),

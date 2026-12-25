@@ -1,7 +1,7 @@
 key = "switchback-reserve"
 name = "fuel yard lunch"
 location = "switch-fuel-shed"
-meals = ["pantry-bread", "berry-flatbread"]
+meals = ["pantry-fried-rice", "berry-potato-pancakes"]
 supply = 1
 tables = [[-5.0, -3.0]]
 slots = 6

@@ -1,6 +1,0 @@
-key = "wilted-beet-greens"
-name = "beach greens with rye crumb"
-category = "meal"
-stack = 2
-hunger = 190
-ingredients = ["sea-beet"]

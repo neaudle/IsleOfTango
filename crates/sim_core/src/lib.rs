@@ -42,6 +42,7 @@ mod fabric;
 mod family;
 pub mod ferry_parts;
 mod forecast;
+pub mod freighter;
 mod freshness;
 pub use freshness::{LarderFreshness, Lot};
 pub mod plate;
@@ -394,6 +395,7 @@ impl Sim {
                 self.rain_into_butts(day);
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
+                self.freighter_day(day + 1);
                 self.settle_skills();
                 self.chase_loans();
                 self.write_orders();

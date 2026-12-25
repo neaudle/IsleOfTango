@@ -1,7 +1,7 @@
 key = "light-main"
 name = "mess table"
 location = "light-mess"
-meals = ["groundfish-chowder", "pantry-bread", "smoked-groundfish-roll", "berry-porridge", "kelp-broth", "brine-pickled-roots", "groundfish-cakes"]
+meals = ["cod-chowder", "pantry-fried-rice", "smoked-cod-roll", "berry-porridge", "kelp-broth", "pickled-mussels", "cod-cakes"]
 supply = 1
 tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
 slots = 6

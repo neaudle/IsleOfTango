@@ -1,0 +1,5 @@
+key = "smoked-fish-rice"
+name = "smoked fish over rice"
+category = "meal"
+stack = 2
+hunger = 210

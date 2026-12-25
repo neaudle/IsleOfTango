@@ -10,7 +10,7 @@
 //! it, or will not hear of it, or (between people who are close) the two
 //! split it.
 //!
-//! All of it is real. The one who gives the bowl up eats the pantry loaf
+//! All of it is real. The one who gives the bowl up eats the pantry's fried rice
 //! off the same counter instead, which fills less. The bowl stays in the
 //! pot, held for the one it was given to until they are served. A bowl
 //! given is remembered: the one who took it is far readier to give up
@@ -222,14 +222,14 @@ impl Sim {
             .sum()
     }
 
-    /// What the one who gives up a bowl eats instead: the pantry loaf, or
+    /// What the one who gives up a bowl eats instead: the pantry's fried rice, or
     /// failing that anything else the counter has.
     fn instead_of(&self, i: Id, counter: Id, dish: Id) -> Option<Id> {
         let d = &self.s.data;
         let menu = &d.objects[counter].resolved_meals;
         menu.iter()
             .copied()
-            .find(|&m| m != dish && d.items[m].key == "pantry-bread")
+            .find(|&m| m != dish && d.items[m].key == "pantry-fried-rice")
             .or_else(|| self.counter_dish(i, counter).filter(|&m| m != dish))
             .or_else(|| menu.iter().copied().find(|&m| m != dish))
     }
@@ -519,7 +519,7 @@ impl Sim {
             ][pick(1, 2)]
             .clone(),
             Reason::Elder => [
-                format!("Last {unit}, {you}. You have it. I've young teeth for the loaf."),
+                format!("Last {unit}, {you}. You have it. The fried rice will do me."),
                 format!("You have the last of the {dish}, {you}. I'd not enjoy it with you watching."),
                 format!("After you, {you}. That's the last {unit} and you've waited long enough for it."),
             ][pick(1, 3)]

@@ -1,6 +1,0 @@
-key = "groundfish-beet-pie"
-name = "groundfish pie in rye crust"
-category = "meal"
-stack = 2
-hunger = 245
-ingredients = ["groundfish", "sea-beet"]

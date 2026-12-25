@@ -32,7 +32,7 @@ fn action(feed: &Feed, boat: u32) -> Option<(usize, Action, u64)> {
                         && event.system == "tool-checkout"
                         && event.time <= pose.start
                         && matches!(event.payload, Payload::ToolCheckout { field, resource, .. }
-                            if field == voyage.water && feed.data.resources[resource].key == "kitt-groundfish")
+                            if field == voyage.water && feed.data.resources[resource].key == "halibut")
                 })?;
                 if checkout.kind != "checkout" {
                     return None;
@@ -49,7 +49,7 @@ fn action(feed: &Feed, boat: u32) -> Option<(usize, Action, u64)> {
             && event.system == "resources"
             && feed.data.rooms[event.room].key == if bay { "bay-ferry" } else { "kitt-landing" }
             && matches!(event.payload, Payload::Harvest { boat: Some(serial), kg, resource: Some(resource), .. }
-                if serial == boat && kg > 0 && (bay || feed.data.resources[resource].key == "kitt-groundfish")))
+                if serial == boat && kg > 0 && (bay || feed.data.resources[resource].key == "halibut")))
         .then_some((event.actor, Action::Unload, event.time))
     })
 }

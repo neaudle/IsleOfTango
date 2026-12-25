@@ -1,0 +1,6 @@
+key = "luncheon-meat"
+name = "Tinned luncheon meat"
+category = "grocery"
+stack = 4
+hunger = 0
+price = 1

@@ -1,0 +1,12 @@
+key = "cod"
+name = "cod"
+origin = "natural"
+site = "south-shoals"
+work = "reach-cooperative"
+kg = 420
+limit = 600
+renew = 24
+take = 6
+edible = true
+destination = "reach-cafe"
+expedition = true

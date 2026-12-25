@@ -18,7 +18,7 @@ pub const BROWNS_AFTER: Minute = 5;
 /// Unattended minutes on a lit stove before a pot burns on.
 pub const SCORCHES_AFTER: Minute = 25;
 
-pub const BERRY_RYE_RECIPE: &str = "cook-berry-rye-porridge";
+pub const BERRY_RYE_RECIPE: &str = "cook-berry-kissel";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BerryRyeRecipe {
@@ -120,9 +120,11 @@ fn list(parts: &[String]) -> String {
 fn flavour(data: &Content, item: Id) -> String {
     match data.items[item].key.as_str() {
         "smoked-fish" => "smoky fish".into(),
-        "rye-flour" => "nutty rye".into(),
+        "potato-flour" => "potato".into(),
         "berry-preserve" => "sweet-sharp berry".into(),
         "dried-kelp" => "salty kelp".into(),
+        "rice" => "rice".into(),
+        "luncheon-meat" => "salty luncheon meat".into(),
         "coarse-salt" => "salt".into(),
         _ => data.items[item].name.to_lowercase(),
     }

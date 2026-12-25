@@ -1701,9 +1701,12 @@ mod tests {
     #[test]
     fn a_birthday_invitation_survives_until_both_arrive() {
         let mut sim = Sim::new(42, ISLAND);
-        sim.advance(2200);
-        let plan = sim.meetups().iter().find(|r| r.birthday).unwrap().clone();
-        assert!(plan.end.is_none());
+        // The first open birthday plan of the fortnight, whenever it is made.
+        let open = |sim: &Sim| sim.meetups().iter().find(|r| r.birthday && r.end.is_none()).cloned();
+        while open(&sim).is_none() && sim.s.clock.now < 14 * 1440 {
+            sim.advance(sim.s.clock.now + 20);
+        }
+        let plan = open(&sim).expect("nobody planned a birthday in a fortnight");
         assert_eq!(plan.made / 1440, sim.birthday_of(plan.with));
         assert!(!sim.quiet_birthday(plan.with, plan.who));
         let (state, agents) = sim.snapshot();
@@ -1722,8 +1725,12 @@ mod tests {
     fn a_date_survives_the_night_and_counts_only_when_both_arrive() {
         let mut sim = Sim::new(42, ISLAND);
         assert!(sim.close_family(0, 1));
-        sim.advance(7000);
-        let plan = sim.meetups().iter().find(|m| m.date).unwrap().clone();
+        // The first date still ahead of the pair, whenever it is arranged.
+        let open = |sim: &Sim| sim.meetups().iter().find(|m| m.date && m.end.is_none()).cloned();
+        while open(&sim).is_none() && sim.s.clock.now < 21 * 1440 {
+            sim.advance(sim.s.clock.now + 20);
+        }
+        let plan = open(&sim).expect("nobody arranged a first date in three weeks");
         let (a, b) = (plan.who, plan.with);
         assert!(sim.date_outstanding(b, a));
         assert!(sim.get(a).bonds[&b].romance.unwrap().evening.is_none());

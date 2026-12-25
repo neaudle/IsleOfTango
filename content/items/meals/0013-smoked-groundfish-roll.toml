@@ -1,6 +1,0 @@
-key = "smoked-groundfish-roll"
-name = "smoked groundfish roll"
-category = "meal"
-stack = 2
-hunger = 210
-ingredients = ["groundfish"]

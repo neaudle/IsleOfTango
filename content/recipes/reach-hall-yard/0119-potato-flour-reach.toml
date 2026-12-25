@@ -1,0 +1,6 @@
+key = "potato-flour-reach"
+workplace = "reach-hall-yard"
+inputs = [{ resource = "potatoes", kg = 3 }]
+output = "potato-flour"
+container = "reach-pantry"
+count = 4

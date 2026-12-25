@@ -1,0 +1,16 @@
+key = "cook-fish-ball-soup"
+name = "Cook fish ball soup"
+verb = "cooking fish ball soup"
+line = "pounded smoked fish with potato flour, rolled it into balls and simmered them in the pot"
+kind = "cook"
+venue = "home"
+minutes = 40
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "smoked-fish", count = 1 }, { item = "potato-flour", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "fish-ball-soup", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 8

@@ -1,0 +1,5 @@
+key = "griddle-flatbread"
+name = "griddle flatbread"
+category = "meal"
+stack = 3
+hunger = 190

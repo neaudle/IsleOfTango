@@ -1,6 +1,0 @@
-key = "kelp-berry-leather"
-name = "kelp and berry leather"
-category = "meal"
-stack = 4
-hunger = 115
-ingredients = ["kelp", "wild-berries"]

@@ -1,6 +1,0 @@
-key = "berry-glazed-kelp"
-name = "berry-glazed kelp"
-category = "meal"
-stack = 3
-hunger = 140
-ingredients = ["kelp", "wild-berries"]

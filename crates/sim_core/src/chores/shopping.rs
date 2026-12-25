@@ -5,16 +5,18 @@ use super::*;
 
 /// The stackable goods every household keeps a reserve of, buys when short
 /// and can swap when it has more than the reserve (`barter.rs`).
-pub(crate) const KEPT_STORES: [&str; 9] = [
+pub(crate) const KEPT_STORES: [&str; 11] = [
     "smoked-fish",
     "dried-kelp",
     "berry-preserve",
-    "rye-flour",
+    "potato-flour",
     "stove-wood",
     "lye-soap",
     "tarred-twine",
     "tool-oil",
     "coarse-salt",
+    crate::freighter::RICE,
+    crate::freighter::TINNED,
 ];
 
 impl Sim {
@@ -25,7 +27,7 @@ impl Sim {
     pub(crate) fn reserve_of(&self, home: Id, key: &str) -> usize {
         match key {
             "stove-wood" => 2,
-            "smoked-fish" | "dried-kelp" | "berry-preserve" | "rye-flour"
+            "smoked-fish" | "dried-kelp" | "berry-preserve" | "potato-flour" | "rice"
                 if self.household(home).len() >= 3 =>
             {
                 2
@@ -75,7 +77,7 @@ impl Sim {
                     .data
                     .chores
                     .iter()
-                    .find(|c| c.key == "cook-kelp-pottage")
+                    .find(|c| c.key == "cook-seaweed-soup")
             })
             .flatten()
     }

@@ -1,0 +1,6 @@
+key = "cod-cakes"
+name = "fried cod cakes"
+category = "meal"
+stack = 2
+hunger = 210
+ingredients = ["cod"]
