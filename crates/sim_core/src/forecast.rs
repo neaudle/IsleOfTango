@@ -305,24 +305,46 @@ impl Sim {
             const CAUGHT: [&str; 3] = [
                 "Nobody told me it would blow like this.",
                 "It was flat calm when I set out.",
-                "Is nothing going out? Nothing at all?",
+                "I'd no notion it was this bad.",
             ];
-            const ANSWER: [&str; 4] = [
+            // The answer depends on what the one waiting knew themselves, so
+            // the two lines read as one exchange.
+            const BOTH_KNEW: [&str; 3] = [
                 "Then we're both fools. Walk up with me.",
-                "No crossing's worth it today. Come on, I'll put the kettle on.",
-                "The water will still be there tomorrow. So will we.",
-                "Not till it drops. You can help me carry this back up.",
+                "So did I, and here I stand. Come on, I'll put the kettle on.",
+                "I heard it too. I wanted to see it for myself.",
+            ];
+            const I_KNEW: [&str; 3] = [
+                "It was on the bulletin. I came down all the same, so I can't talk.",
+                "They did say. I didn't believe it either. Walk up with me.",
+                "I'd heard, and I still came. Come on, I'll put the kettle on.",
+            ];
+            const NEITHER_KNEW: [&str; 3] = [
+                "Nor me. Look at it. No crossing's worth that.",
+                "Nobody told me either. The water will still be there tomorrow.",
+                "I only found out when I got here. Come on, walk up with me.",
+            ];
+            const YOU_KNEW: [&str; 3] = [
+                "You knew, and you came? I had no idea, and I feel the wiser of us.",
+                "Nobody told me a thing. Next time, tell me.",
+                "I never heard a word of it. Walk up with me and tell me the rest.",
             ];
             let seed = self.s.seed;
             let pick = |who: Id, lines: &[&'static str]| {
                 lines[(draw(seed, who, now + 5519) % lines.len() as u64) as usize]
+            };
+            let answer: &[&'static str] = match (mine > 0, heeded > mine) {
+                (true, true) => &BOTH_KNEW,
+                (false, true) => &I_KNEW,
+                (false, false) => &NEITHER_KNEW,
+                (true, false) => &YOU_KNEW,
             };
             let said = vec![
                 crate::dialogue::Line {
                     who: i,
                     text: pick(i, if mine > 0 { &WARNED } else { &CAUGHT }).to_string(),
                 },
-                crate::dialogue::Line { who: j, text: pick(j, &ANSWER).to_string() },
+                crate::dialogue::Line { who: j, text: pick(j, answer).to_string() },
             ];
             if let Some(e) = self.s.event_mut(event) {
                 e.said = said;

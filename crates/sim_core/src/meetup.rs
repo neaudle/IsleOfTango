@@ -877,6 +877,9 @@ impl Sim {
             (Excuse::Errand, "was seeing to something for someone else".into())
         } else if w.wind_kmh >= 45 && d.rooms[room].outdoor {
             (Excuse::Wind, "would not go out in the wind".into())
+        } else if a.room == room {
+            // Busy a stone's throw away, and never looked up.
+            (Excuse::Forgot, "was not far off all the while and had lost track of the hour".into())
         } else {
             (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
         }
@@ -1163,22 +1166,38 @@ impl Sim {
         let (me, you) = self.called(i, peer);
         let place = self.meeting_place(here);
         let (excuse, why) = if self.get(peer).meetup.is_some_and(|o| o.serial == m.serial && o.forgot) {
-            let at = self.s.data.rooms[self.get(peer).room].name.clone();
-            (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
+            let room = self.get(peer).room;
+            let at = self.s.data.rooms[room].name.clone();
+            if room == here {
+                (Excuse::Forgot, "was not far off all the while and had lost track of the hour".to_string())
+            } else {
+                (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
+            }
         } else {
             self.excuse(peer, here)
         };
         let waited = now.saturating_sub(m.arrived.unwrap_or(now)).max(5);
+        // Left waiting a second time, after the apology and the promise.
+        let second = self.met_mut(m.serial).is_some_and(|r| r.after.is_some());
         let roll = |n: usize| (draw(self.s.seed, i * 311 + peer, now + 980) % n as u64) as usize;
         let lines = vec![Line {
             who: i,
-            text: [
+            text: if second {
+                [
+                    format!("Twice, {you}. I'll not be asked a third time."),
+                    format!("Not again, {you}. You promised."),
+                    "Fool me twice. That's on me.".to_string(),
+                ][roll(3)]
+                .clone()
+            } else {
+                [
                 format!("{you} isn't coming."),
                 format!("{}. That's long enough.", capital(&minutes_words(waited))),
                 format!("Well, {you}. I was here."),
                 "I'll not stand here till dark.".to_string(),
-            ][roll(4)]
-            .clone(),
+                ][roll(4)]
+                .clone()
+            },
         }];
         let detail = format!(
             "{name} waited {} at {place} for {other}, who did not come. {you} {why}.",

@@ -670,12 +670,17 @@ impl Stories {
                 let (ending, headline) = match (back, tries) {
                     (Some(e), _) => {
                         write!(story, " {}", after(first, e)).unwrap();
-                        if tries > 0 {
-                            write!(story, "{b} called once and found nobody in, and came again: ").unwrap();
-                        }
                         // The record's own sentence, without its day number.
                         let came = e.detail.split(", who shared").next().unwrap_or(&e.detail);
-                        write!(story, "{came}. {a} was the happier for it.").unwrap();
+                        if tries > 0 {
+                            write!(
+                                story,
+                                "{came}. It was the second try: the first time nobody had been in. {a} was the happier for it."
+                            )
+                            .unwrap();
+                        } else {
+                            write!(story, "{came}. {a} was the happier for it.").unwrap();
+                        }
                         (3, format!("{b} came back to look in on {a} after the supper"))
                     }
                     (None, 0) => (1, format!("{a} had {b} round for supper")),
@@ -926,10 +931,18 @@ impl Stories {
                 cited.push(q);
             }
         }
-        if back > 0 {
+        if back > 0 && snubs.is_empty() {
+            let after = if opens.is_some() { "After that " } else { "" };
             write!(
                 s,
-                "{target} had been sent off by {holder} {} too. ",
+                "{after}{target} came to talk {} and {holder} sent them away. ",
+                times(back)
+            )
+            .unwrap();
+        } else if back > 0 {
+            write!(
+                s,
+                "{holder} had sent {target} away {} in turn. ",
                 times(back)
             )
             .unwrap();
@@ -1028,8 +1041,14 @@ impl Stories {
         };
         let pairs = |list: &[(Id, Id)], verb: &str, tail: &str| {
             let mut out = String::new();
-            for (k, i) in g.named(list.len()).enumerate() {
-                let (x, y) = list[i];
+            let picked: Vec<(Id, Id)> = g.named(list.len()).map(|i| list[i]).collect();
+            // One neighbour doing both turns is named once.
+            if let [(x, y), (again, z)] = picked[..]
+                && x == again
+            {
+                return format!(" {} {verb} {} and {}{tail}.", name(x), name(y), name(z));
+            }
+            for (k, (x, y)) in picked.into_iter().enumerate() {
                 if k == 0 {
                     write!(out, " {} {verb} {}{tail}", name(x), name(y)).unwrap();
                 } else {
@@ -1227,18 +1246,21 @@ impl Stories {
                         continue;
                     }
                     let mut story = String::new();
+                    // The chore they were called away from is an aside
+                    // (`dialogue.rs`), not part of what was said.
+                    let trimmed = |text: &'_ str| -> String {
+                        match text.rfind(" I was ") {
+                            Some(at) if text.ends_with("it'll keep.")
+                                || text[at..].starts_with(" I was only ") =>
+                            {
+                                text[..at].to_string()
+                            }
+                            _ => text.to_string(),
+                        }
+                    };
                     if let Some(row) = argument {
                         if let [open, reply, ..] = row.said.as_slice() {
-                            // The chore they were called away from is an
-                            // aside (`dialogue.rs`), not part of the row.
-                            let answer = match reply.text.rfind(" I was ") {
-                                Some(at) if reply.text.ends_with("it'll keep.")
-                                    || reply.text[at..].starts_with(" I was only ") =>
-                                {
-                                    &reply.text[..at]
-                                }
-                                _ => reply.text.as_str(),
-                            };
+                            let answer = trimmed(&reply.text);
                             write!(
                                 story,
                                 "{} said, “{}” {} answered, “{}” ",
@@ -1264,6 +1286,17 @@ impl Stories {
                     } else {
                         write!(story, "{taker} volunteered to help {giver}.").unwrap();
                     }
+                    // What was said over the first favor shows what it was.
+                    if argument.is_some()
+                        && let [open, reply, ..] = first.said.as_slice()
+                    {
+                        write!(
+                            story,
+                            " {} said, “{}” {} answered, “{}”",
+                            name(open.who), open.text, name(reply.who), trimmed(&reply.text)
+                        )
+                        .unwrap();
+                    }
                     let missed = chain.iter().any(|v| matches!(
                         v.payload, Payload::Revisit { available: false, .. }
                     ));
@@ -1281,9 +1314,7 @@ impl Stories {
                         write!(story, " missed {taker} at first but").unwrap();
                     }
                     write!(story, " returned the favor {when}.").unwrap();
-                    if argument.is_none()
-                        && let Some(line) = e.said.iter().find(|l| l.who == a.helper)
-                    {
+                    if let Some(line) = e.said.iter().find(|l| l.who == a.helper) {
                         write!(story, " {giver} said, “{}”", line.text).unwrap();
                     }
                     if a.relief > 0 {
@@ -1357,6 +1388,14 @@ impl Stories {
                 ),
                 Payload::BirthdayParty { celebrant, .. } => {
                     let guest = name(*celebrant);
+                    // A supper is a story for what happened at it: a present,
+                    // a friend's doing, an empty chair. Otherwise it is a meal.
+                    if chain.len() == 1
+                        && first.actor == *celebrant
+                        && !first.detail.contains("could not come")
+                    {
+                        continue;
+                    }
                     let mut story = first.detail.clone();
                     // The friend who asked the others, when it was not the
                     // celebrant's own doing.
@@ -1381,6 +1420,8 @@ impl Stories {
                             write!(story, " {} gave {guest} {gift}.", name(*giver)).unwrap();
                             format!("{guest} got {gift} for their birthday")
                         }
+                    } else if first.actor != *celebrant {
+                        format!("{} put on a birthday supper for {guest}", name(first.actor))
                     } else {
                         format!("{guest}'s birthday supper")
                     };
@@ -1402,7 +1443,7 @@ impl Stories {
                             _ => None,
                         })
                         .max_by_key(|&(tale, teller, _)| (tale, Some(teller) == first.peer));
-                    let returned = first.detail.contains("returning the welcome");
+                    let returned = first.detail.contains("returned the welcome");
                     let (rank, headline) = match (moment, carried) {
                         (crate::VisitMoment::Lapsed { .. }, _) => {
                             outcome = 8;
@@ -1642,18 +1683,19 @@ impl Stories {
                     {
                         let other = name(e.peer.unwrap());
                         let mut story = format!(
-                            "{who} and {other} came down to {at} to cross and found the wind too strong for any boat. {}",
+                            "{who} and {other} each came down to cross at {at}, and found the wind too strong for any boat. {}",
                             match heeded {
                                 0 => "Nobody had warned either of them.",
-                                1 => "One of them had heard the warning and come down anyway.",
+                                1 => "Only one of them had heard the warning.",
                                 _ => "Both had heard the warning and come down anyway.",
                             }
                         );
-                        for l in &e.said {
+                        for (k, l) in e.said.iter().enumerate() {
                             write!(
                                 story,
-                                " {} said, “{}”",
+                                " {} {}, “{}”",
                                 name(l.who),
+                                if k == 0 { "said" } else { "answered" },
                                 l.text
                             )
                             .unwrap();
@@ -2008,7 +2050,11 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].cited, [1, 2, 3]);
         assert!(rows[0].headline.contains("came back to look in"), "{}", rows[0].headline);
-        assert!(rows[0].story.contains("came again: checked in #3."), "{}", rows[0].story);
+        assert!(
+            rows[0].story.contains("checked in #3. It was the second try: the first time nobody had been in."),
+            "{}",
+            rows[0].story
+        );
     }
 
     #[test]

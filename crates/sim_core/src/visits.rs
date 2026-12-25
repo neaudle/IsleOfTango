@@ -696,9 +696,9 @@ impl Sim {
         }
         let detail = match &returned {
             Some(first) => format!(
-                "{} welcomed {} at {label}, returning the welcome at {first}.{talk}",
-                self.name(host),
-                self.name(visitor)
+                "{visitor} had welcomed {host} at {first}, and now {host} returned the welcome at {label}.{talk}",
+                host = self.name(host),
+                visitor = self.name(visitor)
             ),
             None if visit.weather_exchange => format!(
                 "{} welcomed {} at {label}. They compared weather logs and agreed to meet again on Kittiwake.",
