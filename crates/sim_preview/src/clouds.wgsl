@@ -7,7 +7,7 @@
 #import bevy_pbr::{
     forward_io::{Vertex, VertexOutput},
     mesh_view_bindings::view,
-    view_transformations::{frag_coord_to_ndc, position_ndc_to_world},
+    view_transformations::{frag_coord_to_ndc, position_ndc_to_world, position_ndc_to_view, direction_view_to_world},
 }
 #ifdef DEPTH_PREPASS
 #import bevy_pbr::prepass_utils::prepass_depth
@@ -25,7 +25,7 @@ struct Clouds {
     lit: vec4<f32>,
     // rgb shaded colour, w noise octaves
     shade: vec4<f32>,
-    // xyz toward the sun, w 1 to sample light toward it
+    // xyz toward the sun, w light sample count
     sun: vec4<f32>,
     // min x, min z, max x, max z of the field
     bounds: vec4<f32>,
@@ -34,9 +34,12 @@ struct Clouds {
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var terrain_height: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var terrain_sampler: sampler;
 
+@group(#{MATERIAL_BIND_GROUP}) @binding(3) var lattice: texture_3d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var lattice_sampler: sampler;
+
 // Noise period in metres (clouds.rs PERIOD); every octave tiles on it.
 const PERIOD: f32 = 16384.0;
-const MAX_STEPS: i32 = 48;
+const MAX_STEPS: i32 = 96;
 // Fades the field out this far inside its footprint.
 const EDGE: f32 = 3500.0;
 const CAP_HEADROOM: f32 = 320.0;
@@ -51,53 +54,26 @@ fn vertex(v: Vertex) -> VertexOutput {
     return out;
 }
 
-fn hash(c: vec3<i32>) -> f32 {
-    // WGSL needs the brackets: bitwise and arithmetic operators do not mix.
-    var h = ((bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u))
-        ^ (bitcast<u32>(c.z) * 0xcb1ab31fu);
-    h = (h ^ (h >> 16u)) * 0x7feb352du;
-    h = (h ^ (h >> 15u)) * 0x846ca68bu;
-    h = h ^ (h >> 16u);
-    return f32(h & 0xffffffu) / 16777215.0;
+// Integer frequencies keep every scale continuous when the wind wraps.
+// Smooth the interpolation within a cell to round off its corners.
+fn noise(p: vec3<f32>) -> f32 {
+    let q = p * 16.0;
+    let f = fract(q);
+    let uv = (floor(q) + f * f * (3.0 - 2.0 * f) + 0.5) / 16.0;
+    return textureSampleLevel(lattice, lattice_sampler, uv, 0.0).r;
 }
 
-fn wrap(i: i32, n: i32) -> i32 {
-    return ((i % n) + n) % n;
-}
-
-// Value noise on a lattice of `n` cells per PERIOD across x and z.
-fn noise(p: vec3<f32>, n: i32) -> f32 {
-    let cell = PERIOD / f32(n);
-    let q = p / cell;
-    let i = vec3<i32>(floor(q));
-    let f = q - floor(q);
-    let u = f * f * (3.0 - 2.0 * f);
-    let x0 = wrap(i.x, n);
-    let x1 = wrap(i.x + 1, n);
-    let z0 = wrap(i.z, n);
-    let z1 = wrap(i.z + 1, n);
-    let y0 = i.y;
-    let y1 = i.y + 1;
-    let a = mix(hash(vec3(x0, y0, z0)), hash(vec3(x1, y0, z0)), u.x);
-    let b = mix(hash(vec3(x0, y0, z1)), hash(vec3(x1, y0, z1)), u.x);
-    let c = mix(hash(vec3(x0, y1, z0)), hash(vec3(x1, y1, z0)), u.x);
-    let d = mix(hash(vec3(x0, y1, z1)), hash(vec3(x1, y1, z1)), u.x);
-    return mix(mix(a, b, u.z), mix(c, d, u.z), u.y);
-}
-
-fn fbm(p: vec3<f32>) -> f32 {
-    let octaves = i32(clouds.shade.w);
-    var sum = 0.55 * noise(p, 12);
-    var weight = 0.55;
-    if octaves >= 2 {
-        sum += 0.3 * noise(p, 29);
-        weight += 0.3;
+fn billows(p: vec3<f32>) -> f32 {
+    let q = p / PERIOD;
+    let broad = noise(q);
+    let mid = noise(q.zxy * 2.0 + 0.37);
+    // Push the small lobes around the broad forms to break up grid axes.
+    let v = q + vec3<f32>(mid, broad, 1.0 - mid) * 0.018;
+    var detail = 0.20 * noise(v.yzx * 5.0) + 0.11 * noise(v * 11.0);
+    if clouds.shade.w > 4.0 {
+        detail += 0.055 * (noise(v.zxy * 21.0) - 0.5);
     }
-    if octaves >= 3 {
-        sum += 0.15 * noise(p, 67);
-        weight += 0.15;
-    }
-    return sum / weight;
+    return 0.42 * broad + 0.27 * mid + detail;
 }
 
 // Cloud density 0..1 at a world point.
@@ -107,14 +83,17 @@ fn density(p: vec3<f32>) -> f32 {
     let cover = clouds.shape.z;
     // The field moves downwind: sample it where this air came from.
     let q = vec3<f32>(p.x - clouds.drift.x, p.y, p.z - clouds.drift.y);
-    let n = fbm(q);
-    // Flat bases, heaped tops.
-    let h = (p.y - base) / max(top - base, 1.0) + (n - 0.5) * 0.35;
-    let profile = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.4, 1.0, h));
+    let n = billows(q);
+    // A shallow ragged underside, then rounded turrets in the wetter air.
+    // Keep the deepest trough within the ray slab, even in a storm.
+    let h = (p.y - base) / max(top - base, 1.0);
+    let bottom = 0.08 - 0.14 * n;
+    let profile = smoothstep(bottom, bottom + 0.16, h) * (1.0 - smoothstep(0.55, 1.0, h));
+    let threshold = 0.76 - 0.68 * cover + 0.36 * smoothstep(0.26, 1.0, h);
     let b = clouds.bounds;
     let inside = min(min(p.x - b.x, b.z - p.x), min(p.z - b.y, b.w - p.z));
     let edge = smoothstep(0.0, EDGE, inside);
-    let layer = clamp((n - (1.0 - cover)) * 3.0, 0.0, 1.0) * profile * edge;
+    let layer = smoothstep(threshold - 0.09, threshold + 0.21, n) * smoothstep(0.0, 0.14, cover) * profile * edge;
     // Read the height upwind so the cloud trails over the far side of the ridge.
     let cap_strength = clouds.cap.x;
     let upwind = p.xz - clouds.drift.zw * (350.0 + 300.0 * cap_strength);
@@ -133,8 +112,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let ndc = frag_coord_to_ndc(in.position);
     // Reverse depth: 1 is the near plane. Works for both projections.
     let origin = position_ndc_to_world(vec3<f32>(ndc.xy, 1.0));
-    let ahead = position_ndc_to_world(vec3<f32>(ndc.xy, 0.5));
-    let dir = normalize(ahead - origin);
+    // Subtract in view space. At island distances two world positions a
+    // near plane apart lose enough precision to make stars crawl in flight.
+    let start = position_ndc_to_view(vec3<f32>(ndc.xy, 1.0));
+    let ahead = position_ndc_to_view(vec3<f32>(ndc.xy, 0.5));
+    let dir = normalize(direction_view_to_world(ahead - start));
     // Only what lies in front of the camera itself; an orthographic near
     // plane reaches far behind it.
     let t_camera = max(dot(view.world_position - origin, dir), 0.0);
@@ -159,41 +141,52 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let climb = select(dir.y, 1.0e-4, abs(dir.y) < 1.0e-4);
     let ta = (low - origin.y) / climb;
     let tb = (high - origin.y) / climb;
-    let t0 = max(min(ta, tb), t_camera);
-    // The steps are laid out along the slab alone and merely stop at the
-    // scene, so a roof or a ridge behind the cloud leaves no print in it.
-    let t1 = min(max(ta, tb), t0 + 9000.0);
-    if t1 <= t0 || t_scene <= t0 {
+    let entry = max(min(ta, tb), t_camera);
+    let exit_t = max(ta, tb);
+    if exit_t <= entry || t_scene <= entry {
         discard;
     }
+    // Anchor samples on concentric shells around the eye. Tying their
+    // spacing to pitch or the ground behind them prints stripes on slopes.
+    // Radius = 5000u + 7500u², with closer spacing in the foreground.
+    // Invert it to skip straight to the first shell that intersects cloud.
     let steps = clamp(i32(clouds.lit.w), 1, MAX_STEPS);
-    let dt = (t1 - t0) / f32(steps);
-    // Interleaved gradient noise hides the step bands.
-    let jitter = fract(52.9829189 * fract(dot(in.position.xy, vec2<f32>(0.06711056, 0.00583715))));
+    let first = (sqrt(1.0 + 0.0012 * (entry - t_camera)) - 1.0) / 3.0;
+    let start_step = i32(floor(first * f32(steps)));
+    let rim = pow(max(dot(dir, clouds.sun.xyz), 0.0), 8.0);
     let k = clouds.shape.w;
     var transmit = 1.0;
     var colour = vec3<f32>(0.0);
-    for (var i = 0; i < MAX_STEPS; i++) {
-        if i >= steps || transmit < 0.02 {
+    let du = 1.0 / f32(steps);
+    for (var i = start_step; i < steps; i++) {
+        if transmit < 0.02 {
             break;
         }
-        let begin = t0 + f32(i) * dt;
-        let span = min(dt, t_scene - begin);
+        let u = f32(i) * du;
+        let begin = t_camera + u * (5000.0 + 7500.0 * u);
+        let width = du * (5000.0 + 7500.0 * (2.0 * u + du));
+        let end = min(begin + width, min(exit_t, t_scene));
+        let span = end - max(begin, entry);
         if span <= 0.0 {
             break;
         }
-        let t = begin + jitter * span;
+        let t = end - 0.5 * span;
         let p = origin + dir * t;
         // Soften cloud the camera itself stands in, rather than a wall.
-        let d = density(p) * smoothstep(0.0, 300.0, t - t_camera);
+        let fade = 1.0 - smoothstep(8500.0, 12500.0, t - t_camera);
+        let d = density(p) * smoothstep(0.0, 300.0, t - t_camera) * fade;
         if d > 0.003 {
             let a = 1.0 - exp(-d * k * span);
-            let rise = clamp((p.y - low) / max(high - low, 1.0), 0.0, 1.0);
-            var c = mix(clouds.shade.rgb, clouds.lit.rgb, sqrt(rise));
-            if clouds.sun.w > 0.5 {
-                let toward = density(p + clouds.sun.xyz * 180.0);
-                c = mix(clouds.shade.rgb, c, exp(-toward * k * 220.0));
+            // A thin wisp facing the light glows even low in the deck.
+            // The second, longer look on high catches taller neighbours.
+            let rise = smoothstep(low, clouds.shape.y, p.y);
+            var depth = density(p + clouds.sun.xyz * 155.0) * 240.0;
+            if clouds.sun.w > 1.5 {
+                depth += density(p + clouds.sun.xyz * 420.0) * 290.0;
             }
+            let direct = exp(-depth * k);
+            let light = 0.38 * rise + direct * (0.64 + 0.45 * rim);
+            let c = mix(clouds.shade.rgb, clouds.lit.rgb, light);
             colour += transmit * a * c;
             transmit *= 1.0 - a;
         }

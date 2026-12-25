@@ -388,6 +388,18 @@ pub fn day_amount(minute: u64) -> f32 {
     fade(-0.13, 0.22, solar_elevation(minute))
 }
 
+pub fn lamp_direction(minute: u64, elevation: f32, moon: f32) -> Vec3 {
+    let az = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
+    // The lamp is dark between sunset's end and moonrise, so the swap from
+    // the sun's side of the sky to the moon's is never seen.
+    if moon > 0. {
+        let az = az + std::f32::consts::PI;
+        Vec3::new(az.sin(), 0.85_f32.tan(), -az.cos()).normalize()
+    } else {
+        Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize()
+    }
+}
+
 pub fn atmosphere(
     feed: Res<Feed>,
     view: Res<View>,
@@ -412,15 +424,7 @@ pub fn atmosphere(
     *seen = Some(key);
     let elevation = solar_elevation(minute);
     let m = crate::style::mood(elevation, weather);
-    let az = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
-    // The lamp is dark between sunset's end and moonrise, so the swap from
-    // the sun's side of the sky to the moon's is never seen.
-    let direction = if m.moon > 0. {
-        let az = az + std::f32::consts::PI;
-        Vec3::new(az.sin(), 0.85_f32.tan(), -az.cos()).normalize()
-    } else {
-        Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize()
-    };
+    let direction = lamp_direction(minute, elevation, m.moon);
     let (light, transform) = &mut *sun;
     light.illuminance = m.sun_lux;
     light.color = m.sun;
