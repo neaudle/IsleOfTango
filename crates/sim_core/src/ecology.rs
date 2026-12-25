@@ -367,14 +367,14 @@ impl Sim {
                         self.s.data.people[i].name,
                         self.s.data.people[tip.witness].name,
                         site.fauna.name(),
-                        self.s.data.rooms[site.room].name,
+                        self.s.data.rooms[site.room].spoken(),
                     )
                 } else {
                     format!(
                         "{} spotted {} at {}.",
                         self.s.data.people[i].name,
                         site.fauna.name(),
-                        self.s.data.rooms[site.room].name,
+                        self.s.data.rooms[site.room].spoken(),
                     )
                 },
                 Payload::Wildlife {
@@ -399,7 +399,7 @@ impl Sim {
                     "{} took {}’s tip to {}, but couldn’t see {}.",
                     self.s.data.people[i].name,
                     self.s.data.people[tip.witness].name,
-                    self.s.data.rooms[plan.to].name,
+                    self.s.data.rooms[plan.to].spoken(),
                     site.fauna.name()
                 ),
                 Payload::Wildlife {

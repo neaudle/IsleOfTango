@@ -405,14 +405,14 @@ impl Sim {
             None,
             format!(
                 "{} set out by the inland road for {} because {reason}. The road leg will take {minutes} minutes.",
-                d.people[i].name, d.rooms[to].name
+                d.people[i].name, d.rooms[to].spoken()
             ),
         );
     }
 
     pub(super) fn note_ferry_turned_back(&mut self, i: Id, to: Id) {
         let who = &self.s.data.people[i].name;
-        let destination = &self.s.data.rooms[to].name;
+        let destination = self.s.data.rooms[to].spoken();
         self.ferry_news(
             i,
             "turned back",
@@ -431,7 +431,7 @@ impl Sim {
             None,
             format!(
                 "{} chose {} instead of {} while the ferry was tied up.",
-                d.people[i].name, d.rooms[chosen].name, d.rooms[skipped].name
+                d.people[i].name, d.rooms[chosen].spoken(), d.rooms[skipped].spoken()
             ),
         );
     }

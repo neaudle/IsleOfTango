@@ -1053,8 +1053,8 @@ impl Sim {
             return self.fail(
                 i,
                 &format!(
-                    "{name}: nothing lying at the {}",
-                    self.s.data.rooms[here].name
+                    "{name}: nothing lying at {}",
+                    self.s.data.rooms[here].spoken()
                 ),
             );
         }
@@ -1071,8 +1071,8 @@ impl Sim {
             "fetch",
             None,
             format!(
-                "{name}: {kg} kg lifted at the {}, {} kg left where it lay, for the {} to be worked",
-                self.s.data.rooms[here].name,
+                "{name}: {kg} kg lifted at {}, {} kg left where it lay, for the {} to be worked",
+                self.s.data.rooms[here].spoken(),
                 self.s.resources[asked.resource].gathered,
                 self.s.data.recipes[recipe].key
             ),
@@ -1129,8 +1129,8 @@ impl Sim {
                     "haul",
                     None,
                     format!(
-                        "{name}: carried a {kg} kg drum to the {}",
-                        self.s.data.rooms[carried.to].name
+                        "{name}: carried a {kg} kg drum to {}",
+                        self.s.data.rooms[carried.to].spoken()
                     ),
                     Payload::Haul {
                         resource,
@@ -1152,10 +1152,10 @@ impl Sim {
             "deliver",
             None,
             format!(
-                "{name}: {} kg carried from the {} to the {}, {} kg in the store for the {}",
+                "{name}: {} kg carried from {} to {}, {} kg in the store for the {}",
                 kg,
-                self.s.data.rooms[carried.from].name,
-                self.s.data.rooms[carried.to].name,
+                self.s.data.rooms[carried.from].spoken(),
+                self.s.data.rooms[carried.to].spoken(),
                 self.s.resources[resource].stored,
                 self.s.data.recipes[recipe].key
             ),
@@ -1279,8 +1279,8 @@ impl Sim {
                     self.s.data.people[i].name,
                     counter_kg,
                     resource.name,
-                    self.s.data.rooms[harbor].name,
-                    self.s.data.rooms[destination].name,
+                    self.s.data.rooms[harbor].spoken(),
+                    self.s.data.rooms[destination].spoken(),
                 ),
                 Payload::Harvest {
                     site: resource.site,
