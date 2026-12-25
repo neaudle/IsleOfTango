@@ -967,10 +967,10 @@ fn conversation_cues(
             return false;
         };
         let near = social_partner(frame, who).is_some_and(|(_, j)| j == heard.with);
-        let heads: Vec<Pos2> = [Some(who), near.then_some(heard.with)]
+        let heads: Vec<_> = [Some(who), near.then_some(heard.with)]
             .into_iter()
             .flatten()
-            .filter_map(|p| positions.get(p).copied().flatten())
+            .filter_map(|p| positions.get(p).copied().flatten().map(|head| (p, head)))
             .collect();
         positions.get(who).copied().flatten().is_some()
             && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some()

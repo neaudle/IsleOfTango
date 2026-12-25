@@ -3,7 +3,7 @@
 //! after they part; each resident's last talk is kept for their own page;
 //! and the talks going on now can be found from Join in.
 use super::*;
-use sim_core::Line;
+use sim_core::{Line, pursuits::Pursuit};
 use std::collections::HashMap;
 
 /// Real seconds a finished exchange stays over the one who had it.
@@ -104,10 +104,10 @@ pub(super) fn card(
     d: &sim_core::Content,
     heard: &Heard,
     said: usize,
-    heads: &[Pos2],
+    heads: &[(usize, Pos2)],
     placed: &mut Vec<egui::Rect>,
 ) -> Option<egui::Rect> {
-    let (&first, said) = (heads.first()?, said.min(heard.said.len()));
+    let (&(_, first), said) = (heads.first()?, said.min(heard.said.len()));
     if said == 0 {
         return None;
     }
@@ -141,8 +141,8 @@ pub(super) fn card(
     }
     let galley = painter.fonts_mut(|fonts| fonts.layout_job(job));
     let size = galley.size() + egui::vec2(20., 14.);
-    let top = heads.iter().map(|h| h.y).fold(f32::INFINITY, f32::min);
-    let middle = heads.iter().map(|h| h.x).sum::<f32>() / heads.len() as f32;
+    let top = heads.iter().map(|(_, h)| h.y).fold(f32::INFINITY, f32::min);
+    let middle = heads.iter().map(|(_, h)| h.x).sum::<f32>() / heads.len() as f32;
     let clip = painter.clip_rect().shrink(6.);
     if !clip.expand(40.).contains(first) || size.x > clip.width() || size.y > clip.height() {
         return None;
@@ -155,7 +155,8 @@ pub(super) fn card(
     ));
     painter.rect_filled(rect, 8., paper);
     let speaker = heard.said[said - 1].who;
-    let tail = if speaker == opener || heads.len() < 2 { first } else { heads[1] };
+    // Either participant can be the one the camera follows.
+    let tail = heads.iter().find(|(id, _)| *id == speaker).map_or(first, |(_, head)| *head);
     if rect.bottom() < tail.y - 4. {
         let x = tail.x.clamp(rect.left() + 14., rect.right() - 14.);
         painter.add(egui::Shape::convex_polygon(
@@ -214,6 +215,12 @@ pub(super) fn listen_row(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &m
         let color = if talks.is_empty() { ui.visuals().text_color() } else { MINT };
         ConversationTopic::Talk.draw(ui.painter(), rect.center(), color);
         ui.strong("Conversations").on_hover_text("Stand with two residents and read what they say from the first line");
+        if icons::button(ui, Icon::Skip, "Skip to next talk")
+            .on_hover_text("Run ahead to the first line of a new conversation and follow a speaker")
+            .clicked()
+        {
+            let _ = feed.input.try_send(Cmd::Seek(Pursuit::Conversation));
+        }
     });
     if talks.is_empty() {
         ui.weak("Nobody is talking just now.");
@@ -225,16 +232,7 @@ pub(super) fn listen_row(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &m
                 .on_hover_text(format!("{} and {} · about {left} min left", d.people[i].name, d.people[j].name))
                 .clicked()
             {
-                crate::navigation::go(
-                    v,
-                    feed,
-                    watch,
-                    crate::navigation::Destination::Follow(i, None),
-                    crate::navigation::Source::WatchActivity,
-                );
-                v.join = false;
-                v.inspect = false;
-                v.quiet_ui = false;
+                join::watch_activity(v, feed, watch, Pursuit::Conversation, i);
                 if f.speed > 10 {
                     let _ = feed.input.try_send(Cmd::Rate(10));
                 }
@@ -271,6 +269,19 @@ mod tests {
             return (feed, i, j);
         }
         panic!("nobody spoke three lines in two days");
+    }
+
+    #[test]
+    fn listening_follows_either_speaker_with_speech_visible() {
+        let (feed, i, j) = talking();
+        let mut watch = observer::Watch::new(false);
+        for who in [i, j] {
+            let mut v = View { join: true, conversation_cues: false, atlas: true, ..Default::default() };
+            join::watch_activity(&mut v, &feed, &mut watch, Pursuit::Conversation, who);
+            assert_eq!(v.selected, who);
+            assert!(v.follow && v.conversation_cues && v.zoom <= 38.);
+            assert!(!v.join && !v.inspect && !v.atlas);
+        }
     }
 
     #[test]
@@ -317,21 +328,29 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let mut drawn = None;
-        let _ = ctx.run(egui::RawInput {
+        let output = ctx.run(egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1280., 720.))),
             ..Default::default()
         }, |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let mut placed = Vec::new();
-            let all = card(&painter, &feed.data, heard, heard.said.len(), &[pos2(600., 400.), pos2(640., 404.)], &mut placed).unwrap();
-            let one = card(&painter, &feed.data, heard, 1, &[pos2(600., 400.)], &mut placed).unwrap();
+            // Follow the listener, with the last speaker on the right.
+            let speaker = heard.said.last().unwrap().who;
+            let listener = if speaker == i { heard.with } else { i };
+            let heads = [(listener, pos2(600., 400.)), (speaker, pos2(640., 404.))];
+            let all = card(&painter, &feed.data, heard, heard.said.len(), &heads, &mut placed).unwrap();
+            let one = card(&painter, &feed.data, heard, 1, &[(i, pos2(600., 400.))], &mut placed).unwrap();
             // Near the corner the card moves in instead of leaving.
-            let edge = card(&painter, &feed.data, heard, heard.said.len(), &[pos2(8., 30.)], &mut placed).unwrap();
+            let edge = card(&painter, &feed.data, heard, heard.said.len(), &[(i, pos2(8., 30.))], &mut placed).unwrap();
             assert!(ctx.content_rect().contains_rect(edge));
             drawn = Some((all, one));
         });
         let (all, one) = drawn.unwrap();
         assert!(all.height() > one.height());
         assert!(all.bottom() < 400.);
+        let tip = pos2(640., all.bottom() + 8.);
+        assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Path(path) if path.points.contains(&tip)
+        )), "the tail must point to the speaker");
     }
 }

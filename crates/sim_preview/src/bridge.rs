@@ -1707,6 +1707,8 @@ impl Frame {
             },
             pursuits: sim_core::pursuits::Pursuit::ALL
                 .into_iter()
+                // The listening row uses live pairs, including talks already under way.
+                .filter(|p| *p != sim_core::pursuits::Pursuit::Conversation)
                 .map(|p| (p, s.pursuing(p)))
                 .collect(),
             seek: None,
@@ -2294,7 +2296,9 @@ impl Feed {
                                         speed = 0;
                                         steps = 0;
                                     }
-                                    if sim.pursuing(pursuit).is_empty() {
+                                    if pursuit == sim_core::pursuits::Pursuit::Conversation
+                                        || sim.pursuing(pursuit).is_empty()
+                                    {
                                         rod_prev = None;
                                         speed = u32::MAX;
                                     }
@@ -2344,7 +2348,11 @@ impl Feed {
                         steps = u64::from(!watch.finished(&sim));
                     } else if let Some(search) = seek {
                         // Land on the first pass, even for an odd-minute kickoff.
-                        steps = if search.pursuit == sim_core::pursuits::Pursuit::FieldGame { 1 } else { 2 };
+                        use sim_core::pursuits::Pursuit;
+                        steps = match search.pursuit {
+                            Pursuit::FieldGame | Pursuit::Conversation => 1,
+                            _ => 2,
+                        };
                     } else if sim.rod_hand().is_some()
                         || sim.range_hand().is_some()
                         || sim.stove_hand().is_some()
@@ -2581,6 +2589,27 @@ mod playback_tests {
             assert!(start.elapsed() < Duration::from_secs(10),
                 "stuck at minute {} at speed {}", frame.minute, frame.speed);
             thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn seeking_conversations_lands_on_distinct_opening_minutes() {
+        use sim_core::pursuits::Pursuit;
+        let feed = Feed::from_sim(42, Sim::new(42, VILLAGE), 0);
+        let mut previous = 0;
+        for serial in 1..=3 {
+            feed.input.send(Cmd::Seek(Pursuit::Conversation)).unwrap();
+            let f = wait_for(&feed, |f| f.found.is_some_and(|x| x.0 == serial));
+            let (_, pursuit, who) = f.found.unwrap();
+            assert_eq!(pursuit, Pursuit::Conversation);
+            assert!(f.minute > previous);
+            previous = f.minute;
+            assert_eq!(f.poses[who].start, f.minute);
+            assert!((1..=10).contains(&f.speed));
+            assert!(f.seek.is_none());
+            let event = f.events.iter().find(|e| e.actor == who && e.time == f.minute
+                && e.peer == f.poses[who].partner && e.said.len() >= 2).unwrap();
+            println!("{}: {:?}", f.minute, event.said);
         }
     }
 

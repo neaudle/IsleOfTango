@@ -760,7 +760,7 @@ self.say(
             "hunger" => self.say(33, &["I've had nothing to eat for hours, {you}.", "I'm that hungry I can't think straight."]),
             "fatigue" => self.say(33, &["I'm dead on my feet, {you}.", "I could sleep standing up."]),
             "strain" => self.say(33, &["My back's gone after today.", "My arms are finished, {you}. All that lifting."]),
-            "wind" => self.say(33, &["That wind hasn't let up all day.", "I'm sick of this wind, {you}."]),
+            "wind" => self.say(33, &["Listen to that wind.", "I'm sick of this wind, {you}."]),
             "rain" => self.say(33, &["This rain. Nothing dries.", "Rain again. My boots haven't been dry in days."]),
             "snow" => self.say(33, &["More snow. I've had enough of it.", "I'm tired of digging out the step."]),
             "fog" => self.say(33, &["This fog gets into everything.", "I hate this fog. You can't see who's coming."]),
@@ -794,9 +794,27 @@ self.say(
                 "hunger" => self.say(34, &["Go and eat, then. I'll not keep you.", "Then eat something, {me}."]),
                 "fatigue" => self.say(34, &["Then go to bed, {me}.", "Sit down a minute, at least."]),
                 "strain" => self.say(34, &["Sit down a minute, then.", "You should have asked for a hand."]),
-                "wind" | "rain" | "snow" | "fog" | "cold" => {
-                    self.say(34, &["It'll turn. It always does.", "You and me both.", "That's the island for you."])
-                }
+                "wind" => self.say(34, &[
+                    "Mind the door when you open it.",
+                    "I can barely hear you over it.",
+                    "I keep waiting for it to take the roof off.",
+                ]),
+                "rain" => self.say(34, &[
+                    "Stuff some paper in your boots. Draws the damp out.",
+                    "Even my spare socks are wet.",
+                ]),
+                "snow" => self.say(34, &[
+                    "By the time you put the shovel away you need it again.",
+                    "Leave a little on the steps. Better than bare ice.",
+                ]),
+                "fog" => self.say(34, &[
+                    "I knew it was you by the sound of your feet.",
+                    "Makes the whole island feel about six feet across.",
+                ]),
+                "cold" => self.say(34, &[
+                    "Come a bit closer, then.",
+                    "I could do with a hot drink myself.",
+                ]),
                 "task" => self.say(
                     34,
                     &[

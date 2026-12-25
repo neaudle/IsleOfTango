@@ -29,7 +29,7 @@ pub fn close_menu(v: &mut View, feed: &Feed) {
     }
 }
 
-fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
+pub(super) fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
     crate::navigation::go(
         v,
         feed,
@@ -40,6 +40,11 @@ fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursui
     v.quiet_ui = false;
     v.join = pursuit.playable();
     v.inspect = !v.join;
+    if pursuit == Pursuit::Conversation {
+        v.atlas = false;
+        v.inspect = false;
+        v.conversation_cues = true;
+    }
     if pursuit == Pursuit::FieldGame && let Some(game) = feed.view.field_game {
         focus(v, crate::field_game::pitch(&feed.data, game.room), 46.);
         v.inspect = false;
@@ -67,7 +72,7 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
             v.join = false;
             let _ = feed.input.try_send(Cmd::Rate(60));
         }
-        Pursuit::Exercise => {}
+        Pursuit::Exercise | Pursuit::Conversation => {}
     }
 }
 
@@ -80,6 +85,7 @@ fn activity_icon(pursuit: Pursuit) -> Icon {
         Pursuit::BoardGame => Icon::Grid,
         Pursuit::FieldGame => Icon::Ball,
         Pursuit::Exercise => Icon::Runner,
+        Pursuit::Conversation => Icon::Eye,
     }
 }
 
@@ -193,7 +199,12 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
         }
         if let Some(seek) = f.seek {
             ui.heading(seek.pursuit.name());
-            ui.label(format!("Looking for the next turn · {} elapsed",
+            let action = if seek.pursuit == Pursuit::Conversation {
+                "Waiting for the first line"
+            } else {
+                "Looking for the next turn"
+            };
+            ui.label(format!("{action} · {} elapsed",
                 elapsed(f.minute.saturating_sub(seek.since))));
             if icons::button(ui, Icon::Pause, "Stop and pause here").clicked() {
                 let _ = feed.input.try_send(Cmd::Rate(0));
