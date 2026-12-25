@@ -70,6 +70,21 @@ mv "$mailbox/.request-1.tmp" "$mailbox/request-1.json"
 
 Continue with `request-2.json`, `request-3.json`, etc. Each gets a matching `response-N.json`. Useful actions: `{"action":"still"}`, `{"action":"find","query":"NAME"}`, `{"action":"follow","target":"resident:INDEX"}`, `{"action":"watch-now"}`, and `{"action":"observe","speed":"1x","seconds":5}`. The mailbox currently supports observation at `1x` or `MAX`, not 2x/4x. A response marked `unavailable` is not successful evidence. Use `kill "$preview_pid"` to stop your own session when finished. On Windows use the same arguments with `sim_preview.exe` and a fresh absolute mailbox directory; create the numbered JSON request files and stop your own Preview process.
 
+### Repeating a map and Chronicle visit
+
+In the ordinary camera, send each line below as a separate numbered request. Wait for each response and check its PNG before continuing.
+
+```jsonl
+{"action":"map"}
+{"action":"visit-town","town":"Alder Cut"}
+{"action":"chronicle","open":true}
+{"action":"observe","speed":"1x","seconds":10}
+{"action":"chronicle","open":false}
+{"action":"back"}
+```
+
+The town name must match a town on the map, ignoring case. The jump uses the same camera and history as choosing its pin. Check that the map gives way to the town, the book opens over that view, and Back returns to the map. The response includes `presentation.panels.chart` and `presentation.panels.chronicle`. Repeat with another town such as Kittiwake Island and return to Alder Cut to exercise changes in visibility while time runs.
+
 ## Simulation without graphics
 
 ```sh

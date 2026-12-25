@@ -58,6 +58,28 @@ pub(super) fn invitation(feed: &Feed, i: usize) -> String {
     format!("{} {action}", d.people[i].name)
 }
 
+fn leave_map(v: &mut View) {
+    v.ferry = None;
+    v.room = None;
+    v.peek = None;
+    v.peek_ferry = None;
+    v.inspect = false;
+    v.atlas = false;
+}
+
+pub(crate) fn visit_town(
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut observer::Watch,
+    arrivals: Option<&crate::landmark::Arrivals>,
+    town: usize,
+) {
+    navigation::jump(v, watch, |v, _| {
+        frame_settlement(v, feed, arrivals, town);
+        leave_map(v);
+    });
+}
+
 pub(super) fn window(
     ui: &mut egui::Ui,
     v: &mut View,
@@ -446,21 +468,14 @@ pub(super) fn window(
         let h = crate::terrain::surface(&feed.ground, mark.x, mark.y).max(0.);
         crate::world([mark.x, mark.y, h])
     }).or(road_hit.filter(|_| boat.is_none() && landing_jump.is_none()));
-    if site.is_some() || town_jump.is_some() {
+    if let Some(at) = site {
         navigation::jump(v, watch, |v, _| {
-            if let Some(at) = site {
-                focus(v, at, 240.);
-                v.tilt = 0.78;
-            } else if let Some(town) = town_jump {
-                frame_settlement(v, feed, arrivals, town);
-            }
-            v.ferry = None;
-            v.room = None;
-            v.peek = None;
-            v.peek_ferry = None;
-            v.inspect = false;
-            v.atlas = false;
+            focus(v, at, 240.);
+            v.tilt = 0.78;
+            leave_map(v);
         });
+    } else if let Some(town) = town_jump {
+        visit_town(v, feed, watch, arrivals, town);
     } else if let Some(room) = landing_jump {
         navigation::go(v, feed, watch, Destination::Room(room, 72.), Source::Chart);
     } else if let Some(s) = boat {

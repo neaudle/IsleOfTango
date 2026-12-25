@@ -3,6 +3,7 @@ mod asked_sync;
 mod cold_store;
 pub(crate) mod join;
 mod ecosystem;
+pub(crate) use ecosystem::visit_town;
 mod map_labels;
 mod place;
 mod reading;

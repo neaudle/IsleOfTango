@@ -58,6 +58,9 @@ enum Action {
     Follow {
         target: String,
     },
+    Map,
+    VisitTown { town: String },
+    Chronicle { open: bool },
     WatchNow,
     Inspect,
     Back,
@@ -117,7 +120,9 @@ impl Action {
         let action: Self = serde_json::from_value(request).map_err(|_| UNSUPPORTED)?;
         let expected = match action {
             Self::Observe { .. } => 3,
-            Self::Find { .. }
+            Self::VisitTown { .. }
+            | Self::Chronicle { .. }
+            | Self::Find { .. }
             | Self::Follow { .. }
             | Self::Move { .. }
             | Self::Look { .. }
@@ -192,6 +197,19 @@ impl Action {
                 };
                 vec![Command::Speed { rate }, settle(seconds.into()), still()]
             }
+            Self::Map if !flying => vec![
+                Command::Panel { name: PanelName::Chart, open: true },
+                settle(1.),
+                still(),
+            ],
+            Self::VisitTown { town } if !flying => {
+                vec![Command::VisitTown { town }, settle(1.), still()]
+            }
+            Self::Chronicle { open } if !flying => vec![
+                Command::Panel { name: PanelName::Chronicle, open },
+                settle(0.5),
+                still(),
+            ],
             Self::WatchNow => vec![Command::WatchNow, settle(0.2), still()],
             Self::Still => vec![still()],
             Self::Motion {
@@ -371,7 +389,7 @@ impl Mailbox {
                 "viewport": [presentation::VIEWPORT.0, presentation::VIEWPORT.1],
                 "seed": state["seed"], "minute": state["minute"], "clock": state["clock"],
                 "speed": state["speed"], "camera": state["camera"],
-                "following": state["following"],
+                "following": state["following"], "panels": state["panels"],
                 "placeholders": state["placeholders"],
             });
         }
@@ -478,5 +496,59 @@ fn read_request(path: &Path) -> io::Result<Option<Value>> {
         Ok(_) => Ok(Some(Value::Null)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+/// Exercise the same commands as a rendered session, without disk I/O or
+/// starting a session watchdog in the test process.
+#[test]
+fn map_arrival_and_chronicle_preserve_the_way_back() {
+    use crate::landmark::{Arrivals, shot};
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
+    let arrivals = Arrivals(
+        (0..feed.data.settlements.len())
+            .map(|town| {
+                Some((
+                    shot(&feed.data, &feed.ground, town, false)?,
+                    shot(&feed.data, &feed.ground, town, true)?,
+                ))
+            })
+            .collect(),
+    );
+    let mut world = World::new();
+    let mut link = Link::new(
+        Session { token: "test".into(), build: "a".repeat(40) },
+        None,
+        mpsc::channel().1,
+    );
+    let mut v = View::default();
+    let mut watch = Watch::default();
+    let mut act = |request, v: &mut View, watch: &mut Watch| {
+        let steps = Action::parse(request).unwrap().commands(0, false).unwrap();
+        assert!(matches!(steps.as_slice(), [_, Command::Wait { .. }, Command::Capture { .. }]));
+        run(
+            &mut link, &mut world.commands(), &feed, v, watch, &mut None,
+            &mut Projection::default(), Vec3::ZERO, 0., &steps[0], Some(&arrivals),
+            &mut free_camera::Flight::default(),
+        )
+    };
+    let visit = |town: &str| json!({"action":"visit-town","town":town});
+    assert!(act(visit("Alder Cut"), &mut v, &mut watch).is_err());
+    for town in ["Alder Cut", "Kittiwake Island", "Alder Cut"] {
+        act(json!({"action":"map"}), &mut v, &mut watch).unwrap();
+        assert!(v.atlas);
+        assert!(act(visit("Unknown"), &mut v, &mut watch).is_err());
+        assert!(v.atlas);
+        act(visit(town), &mut v, &mut watch).unwrap();
+        let id = feed.data.settlements.iter().position(|s| s.name == town).unwrap();
+        let (close, _) = arrivals.0[id].unwrap();
+        assert!(!v.atlas && close.framed(&v));
+        for open in [true, false] {
+            act(json!({"action":"chronicle","open":open}), &mut v, &mut watch).unwrap();
+            assert_eq!(watch.chronicle.open, open);
+            assert!(close.framed(&v));
+        }
+        act(json!({"action":"back"}), &mut v, &mut watch).unwrap();
+        assert!(v.atlas);
     }
 }

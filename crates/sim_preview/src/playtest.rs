@@ -85,6 +85,7 @@ pub const COMMANDS: &[&str] = &[
     "embody",
     "leave-embodiment",
     "locate",
+    "visit-town",
     "follow",
     "unfollow",
     "back",
@@ -236,6 +237,9 @@ pub enum Command {
         target: String,
     },
     LeaveEmbodiment,
+    VisitTown {
+        town: String,
+    },
     Locate {
         target: String,
     },
@@ -394,6 +398,7 @@ fn check(command: &Command) -> Result<(), String> {
         Command::Find { query: t }
         | Command::Inspect { target: t }
         | Command::Embody { target: t }
+        | Command::VisitTown { town: t }
         | Command::Locate { target: t }
         | Command::Follow { target: t }
         | Command::StageFrame { target: t }
@@ -615,6 +620,7 @@ fn name(command: &Command) -> &'static str {
         Command::Inspect { .. } => "inspect",
         Command::Embody { .. } => "embody",
         Command::LeaveEmbodiment => "leave-embodiment",
+        Command::VisitTown { .. } => "visit-town",
         Command::Locate { .. } => "locate",
         Command::Follow { .. } => "follow",
         Command::Unfollow => "unfollow",
@@ -698,6 +704,14 @@ impl Link {
             eprintln!("Playtest session ran past {SESSION_LIMIT_SECS} seconds; ending it.");
             std::process::exit(2);
         });
+        Self::new(session, mailbox, input)
+    }
+
+    fn new(
+        session: Session,
+        mailbox: Option<mailbox::Mailbox>,
+        input: mpsc::Receiver<Option<String>>,
+    ) -> Self {
         Self {
             mailbox,
             session,
@@ -888,6 +902,7 @@ pub(crate) fn drive(
     cam: Single<(&Transform, &mut Projection), With<pip::MainCam>>,
     mut exit: MessageWriter<AppExit>,
     mut flight: ResMut<free_camera::Flight>,
+    arrivals: Option<Res<crate::landmark::Arrivals>>,
     windowless: Option<Res<presentation::Windowless>>,
 ) {
     let now = real.elapsed_secs_f64();
@@ -1045,6 +1060,7 @@ pub(crate) fn drive(
             camera.translation,
             now,
             &step,
+            arrivals.as_deref(),
             flight,
         );
         link.flying = flight.fly().map(|f| f.pose(free_camera::floor(&feed)));
@@ -1128,6 +1144,7 @@ fn run(
     eye: Vec3,
     now: f64,
     step: &Command,
+    arrivals: Option<&crate::landmark::Arrivals>,
     flight: &mut free_camera::Flight,
 ) -> Result<Value, String> {
     use navigation::{Destination, Source};
@@ -1208,6 +1225,20 @@ fn run(
                 return Err("There is no embodiment to leave".into());
             }
             Ok(Value::Null)
+        }
+        Command::VisitTown { town } => {
+            if !v.atlas || staged.is_some() || flight.active() {
+                return Err("Open the map in the ordinary camera first".into());
+            }
+            let towns = &feed.data.settlements;
+            let id = towns.iter()
+                .position(|s| s.name.eq_ignore_ascii_case(town))
+                .ok_or_else(|| {
+                    let names = towns.iter().map(|s| s.name.as_str()).collect::<Vec<_>>();
+                    format!("No town named {town}. Choose from {}.", names.join(", "))
+                })?;
+            panel::visit_town(v, feed, watch, arrivals, id);
+            Ok(json!({"town": feed.data.settlements[id].name}))
         }
         Command::Locate { target } => {
             let t = resolve(feed, target)?;
@@ -1413,10 +1444,15 @@ fn run(
                         panel::toggle_overview(v, feed, watch);
                     }
                 }
+                PanelName::Chronicle => {
+                    // Like the book on the rail, keep the current camera and Back history.
+                    watch.chronicle.open = open;
+                    v.quiet_ui = false;
+                }
                 PanelName::Finder if open => crate::finder::open(v),
                 _ => navigation::jump(v, watch, |v, watch| match name {
                     PanelName::News => watch.news = open,
-                    PanelName::Chronicle => watch.chronicle.open = open,
+                    PanelName::Chronicle => {}
                     PanelName::Log => {}
                     PanelName::Inspector => v.inspect = open,
                     PanelName::Finder => v.finder.open = false,
