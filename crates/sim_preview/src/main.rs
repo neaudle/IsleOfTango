@@ -2,6 +2,7 @@ mod activity;
 mod ambient;
 mod args;
 mod asset_watch;
+mod balance;
 mod bedding;
 mod boat;
 mod bridge;
@@ -507,6 +508,7 @@ fn main() {
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<activity::Walking>()
+        .init_resource::<balance::Stoop>()
         .init_resource::<cast::skin::Skins>()
         .init_resource::<cast::eyes::Lids>()
         .init_resource::<cast::acting::Stage>()
@@ -1773,6 +1775,8 @@ fn animate(
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
     mut walk: ResMut<activity::Walking>,
     mut cursors: Local<Vec<gait::Cursor>>,
+    mut bodies: Local<(Vec<balance::Body>, Vec<Vec2>, Vec<f32>, f32)>,
+    mut stoops: ResMut<balance::Stoop>,
     v: Res<View>,
     stage: Res<cast::acting::Stage>,
     cast: Option<Res<cast::Scales>>,
@@ -1785,7 +1789,7 @@ fn animate(
             &mut Transform,
             &mut Visibility,
             Option<&mut cast::dragon::Rig>,
-            Has<cast::skin::spine::Spine>,
+            Option<&cast::skin::spine::Spine>,
         ),
         (Without<Part>, Without<pip::MainCam>),
     >,
@@ -1857,6 +1861,57 @@ fn animate(
         let running = walking && (feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
             || field_game::player(&feed.view, i).is_some());
         walk.1.push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn, running));
+    }
+    // What each body has to balance against this frame: the wind the grass
+    // and smoke show, the slope under a walker, and its own change of pace.
+    let (bodies, leans, bends, gust_clock) = &mut *bodies;
+    let rate = if feed.view.speed == u32::MAX { 0. } else { feed.view.speed as f32 };
+    if rate > 0. {
+        *gust_clock += time.delta_secs();
+    }
+    let sector = smoke::sector(&feed);
+    let air = smoke::drift(&feed) * water::wind_kmh(&feed) / 3.6;
+    bodies.resize_with(poses.len(), Default::default);
+    bends.resize(poses.len(), f32::NAN);
+    stoops.0.resize(poses.len(), 0.);
+    leans.clear();
+    for (i, (at, heading, walking)) in poses.iter().copied().enumerate() {
+        let person = &d.people[i];
+        if !person.is_active()
+            || person.machine.is_some()
+            || figure::resident_kind(d, person) == figure::FigureKind::Dragon
+        {
+            leans.push(Vec2::ZERO);
+            continue;
+        }
+        let flat = Vec2::new(at.x, at.z);
+        let ahead = heading.filter(|_| walking).map(|h| Vec2::new(h.cos() as f32, h.sin() as f32));
+        let height = |p: Vec2| terrain::surface(&feed.ground, p.x as f64, p.y as f64) as f32;
+        let on_ground = (at.y - height(flat)).abs() < 0.35;
+        let grade = ahead.filter(|_| on_ground).map_or(0., |ahead| {
+            (height(flat + ahead * 0.6) - height(flat - ahead * 0.6)) / 1.2
+        });
+        let open = bodies[i].exposure(flat, sector, || {
+            if on_ground || feed.fleet.passenger(i).is_some() {
+                wind_grass::exposure(&feed, flat, sector)
+            } else {
+                0.
+            }
+        });
+        let lean = bodies[i].step(balance::Push {
+            at,
+            heading: ahead,
+            grade,
+            wind: air * open,
+            gust: balance::gust(*gust_clock, i),
+            dt: time.delta_secs(),
+            rate,
+        });
+        if let Some(ahead) = ahead {
+            // A walker leans from the hip, and the legs keep the ground.
+            walk.1[i].lean = lean.dot(ahead);
+        }
+        leans.push(lean);
     }
     for (Figure(i), mut tr, mut vis, dragon, spine) in &mut people {
         let i = *i;
@@ -1958,7 +2013,7 @@ fn animate(
             Act::Work | Act::Assist | Act::MendBoat => {
                 (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
             }
-            Act::Talk if spine || dragon.is_some() => (0., 0.),
+            Act::Talk if spine.is_some() || dragon.is_some() => (0., 0.),
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
             Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
@@ -1966,10 +2021,33 @@ fn animate(
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
             // The spine lifts the chest independently of the feet.
-            _ if spine || dragon.is_some() => (0., 0.),
+            _ if spine.is_some() || dragon.is_some() => (0., 0.),
             // Breathing.
             _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };
+        // Someone bent over work on their feet bends at the waist, hips set
+        // back over the feet, rather than tipping forward whole from the
+        // ankles. The bend eases in and out.
+        let on_feet = !lying && settle.is_none() && riding.is_none() && !dragon_seat;
+        let bent = spine.is_some()
+            && on_feet
+            && !walking
+            && washing.is_none()
+            && a.exercise.is_none()
+            && h == 0.
+            && (0.02..0.7).contains(&pitch);
+        let target = if bent { pitch } else { 0. };
+        bends[i] = if bends[i].is_nan() {
+            target
+        } else {
+            bends[i] + (target - bends[i]) * (1. - (-7. * time.delta_secs()).exp())
+        };
+        let hinge = spine.filter(|_| bends[i] > 0.002 && on_feet).map(|spine| {
+            let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+            balance::Hinge::new(bends[i], hip, spine.waist_height())
+        });
+        stoops.0[i] = hinge.map_or(0., |h| h.stoop);
+        let pitch = if bent { 0. } else { pitch };
         let ferry = feed.fleet.passenger(i).is_some();
         tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
@@ -2050,14 +2128,25 @@ fn animate(
             )
         });
         let yaw = yaw + washing.map_or(0., |row| row.turn.to_radians());
-        tr.rotation =
-            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+        // Balance: a walker's forward lean is already in the stride (from
+        // the hip); everyone on their feet sways from the soles.
+        let upright = on_feet && washing.is_none() && pitch.abs() < 0.7 && !ferry;
+        let (sway, roll) = if upright { balance::split(leans[i], yaw) } else { (0., 0.) };
+        let pitch = if striding { pitch } else { pitch + sway };
+        let level = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+        tr.rotation = Quat::from_rotation_y(yaw)
+            * Quat::from_rotation_z(roll)
+            * Quat::from_rotation_x(pitch);
+        if let Some(h) = hinge {
+            let size = tr.scale.y;
+            tr.translation += (Quat::from_rotation_y(yaw) * Vec3::Z * h.step - Vec3::Y * h.drop) * size;
+        }
         if let Some(k) = knocked {
             tr.rotation = k.lean * tr.rotation;
             tr.translation += k.shift;
         }
         if striding {
-            let offset = walk.1[i].body_offset(tr.rotation) * tr.scale.y;
+            let offset = walk.1[i].body_offset(level) * tr.scale.y;
             tr.translation += offset;
         }
     }
@@ -2099,6 +2188,8 @@ fn animate(
                 }),
             _ => 0.,
         };
+        // Standing bent at the waist, the legs tilt back from the feet.
+        let angle = if angle == 0. { -balance::COUNTER * stoops.0[l.0] } else { angle };
         tr.rotation = Quat::from_rotation_x(angle);
         tr.translation.y = 0.7 - 0.35 * angle.cos() + lift;
         tr.translation.z = -0.35 * angle.sin();

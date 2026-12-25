@@ -243,7 +243,7 @@ mod tests {
             assert!(talk(false).z > talk(true).z + 0.04);
             assert!(talk(false).y > talk(true).y);
             let run = |phase| {
-                let step = Frame { phase, running: true, hip: 0.82 };
+                let step = Frame { phase, running: true, hip: 0.82, lean: 0. };
                 lop_rotation(side, 0., Some(step), Act::Travel, Expression::default(), None) * tip
             };
             for n in 0..100 {
@@ -302,7 +302,7 @@ mod tests {
             let idle = |side| rotation(side, phase * 10., None, Act::Wait, Expression::default(), None) * Vec3::Y;
             apart |= (idle(-1.).z - idle(1.).z).abs() > 0.2;
             let run = |phase| {
-                let step = Frame { phase, running: true, hip: 0.8 };
+                let step = Frame { phase, running: true, hip: 0.8, lean: 0. };
                 rotation(1., 0., Some(step), Act::Travel, Expression::default(), None) * Vec3::Y
             };
             assert!(run(phase).distance(run(phase + 0.5)) < 1e-5);

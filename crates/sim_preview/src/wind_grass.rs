@@ -123,13 +123,10 @@ fn shelter_mask(p: Vec2, near: &[Footprint]) -> u32 {
     mask
 }
 
-/// Shelter for something standing tall at `p` (a flag on its pole), as a
-/// mask like the tufts' (two bits per wind sector, 0 open to 3 deep lee).
-/// Only building walls count: porch roofs are too low to steal a flag's wind.
-pub(crate) fn building_shelter(feed: &Feed, p: Vec2) -> u32 {
+/// The building walls close enough to `p` to shelter it.
+fn walls(feed: &Feed, p: Vec2) -> Vec<Footprint> {
     let d = &feed.data;
-    let near: Vec<Footprint> = d
-        .rooms
+    d.rooms
         .iter()
         .enumerate()
         .filter(|(_, r)| r.z == 0. && !r.outdoor && r.building != "outside")
@@ -143,8 +140,26 @@ pub(crate) fn building_shelter(feed: &Feed, p: Vec2) -> u32 {
             }
         })
         .filter(|f| f.at.distance(p) < f.radius() + LEE + 1.)
-        .collect();
+        .collect()
+}
+
+/// Shelter for something standing tall at `p` (a flag on its pole), as a
+/// mask like the tufts' (two bits per wind sector, 0 open to 3 deep lee).
+/// Only building walls count: porch roofs are too low to steal a flag's wind.
+pub(crate) fn building_shelter(feed: &Feed, p: Vec2) -> u32 {
+    let near = walls(feed, p);
     shelter_mask(p, &near)
+}
+
+/// How much of a wind from sector `k` reaches someone standing at `p`:
+/// none of it under a roof, a tenth in the deep lee of a wall, all of it in
+/// the open.
+pub(crate) fn exposure(feed: &Feed, p: Vec2, k: usize) -> f32 {
+    let near = walls(feed, p);
+    if near.iter().any(|b| b.contains(p, 0.)) {
+        return 0.;
+    }
+    [1., 0.6, 0.3, 0.1][shelter_level(shelter_mask(p, &near), k) as usize]
 }
 
 /// The shelter level (0 open to 3 deep lee) a mask gives against a wind

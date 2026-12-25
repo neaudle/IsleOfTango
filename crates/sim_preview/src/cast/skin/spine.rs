@@ -16,6 +16,13 @@ pub(crate) struct Spine {
     eyes: Vec3,
 }
 
+impl Spine {
+    /// The waist, where the chest bends, above the soles in model units.
+    pub(crate) fn waist_height(&self) -> f32 {
+        self.waist.y
+    }
+}
+
 pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
     let pivot = |role| Vec3::from_array(design.parts.iter().find(|p| p.role == role).unwrap().pivot);
     let neck = pivot(Role::Head);
@@ -157,6 +164,7 @@ pub(crate) fn pose(
     mut clock: Local<SwayClock>,
     walk: Res<crate::activity::Walking>,
     stage: Res<crate::cast::acting::Stage>,
+    stoops: Res<crate::balance::Stoop>,
     figures: Query<(&Figure, &Spine, &Transform)>,
     mut dragons: Query<(&Figure, &mut crate::cast::dragon::Rig, &Transform)>,
     mut joints: Query<&mut Transform, Without<Figure>>,
@@ -209,6 +217,13 @@ pub(crate) fn pose(
             .filter(|cue| cue.tone != crate::cast::acting::Tone::Plain)
             .map(|cue| crate::cast::acting::pose(cue, i, phase));
         let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze, cue, acted);
+        if let Some(&stoop) = stoops.0.get(i).filter(|s| **s > 0.) {
+            // Bent over work: the chest turns forward about the waist and
+            // carries head, shoulders and arms with it.
+            let bend = Quat::from_rotation_x(stoop);
+            trunk.translation = spine.waist + bend * (trunk.translation - spine.waist);
+            trunk.rotation = bend * trunk.rotation;
+        }
         if let Some(kick) = crate::field_game::kick(&feed, i) {
             // Turn the opposite shoulder through the strike while keeping
             // the eyes on the ball and the pelvis over the planted foot.
@@ -278,7 +293,7 @@ mod tests {
         let waist = Vec3::Y * 0.94;
         for running in [false, true] {
             for i in 0..1000 {
-                let step = Frame { phase: i as f32 / 1000., hip: 0.82, running };
+                let step = Frame { phase: i as f32 / 1000., hip: 0.82, running, lean: 0. };
                 let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, Quat::IDENTITY, None, None);
                 assert!(trunk.transform_point(waist).distance(waist) < 1e-6);
                 let forward = Quat::from_rotation_x(step.pitch()) * trunk.rotation * head * Vec3::Z;
