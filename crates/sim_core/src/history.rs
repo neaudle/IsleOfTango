@@ -78,6 +78,13 @@ impl Mark {
                 _ => return None,
             },
             ("social", "quarrel" | "feud") => Mark::Quarrel,
+            // The small scenes the Chronicle tells (`stories.rs`).
+            ("meetup", "stood up") | ("romance", "declined") => Mark::Refusal,
+            ("meetup", "said sorry") => Mark::Mended,
+            ("romance", "mutual interest" | "first evening") => Mark::First,
+            ("fishing", "landed a big one") => Mark::First,
+            ("kitchen", "gave up a bowl" | "praised the pot") => Mark::Kindness,
+            ("kitchen", "remarked on the pot") | ("dice cups", "caught bluffing") => Mark::Mishap,
             (_, "shelter" | "mutual_aid") => Mark::Kindness,
             ("inn", _) => Mark::First,
             ("social", "mend" | "amends") => Mark::Mended,
