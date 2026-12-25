@@ -531,10 +531,10 @@ impl Sim {
             return false;
         }
         let note = format!(
-            "{} left {} lying in the {}",
+            "{} left {} lying in {}",
             self.s.data.people[i].name,
             self.describe(serial),
-            self.s.data.rooms[room].name
+            self.s.data.rooms[room].spoken()
         );
         self.log_object(i, None, "set", serial, r.place, ObjectAct::Set, note);
         true
@@ -557,10 +557,10 @@ impl Sim {
             return false;
         }
         let note = format!(
-            "{} picked up {} in the {}",
+            "{} picked up {} in {}",
             self.s.data.people[i].name,
             self.describe(serial),
-            self.s.data.rooms[self.get(i).room].name
+            self.s.data.rooms[self.get(i).room].spoken()
         );
         self.log_object(i, None, "take", serial, r.place, ObjectAct::Took, note);
         true
@@ -775,7 +775,7 @@ impl Sim {
             let was_loan = r.loan.is_some();
             let destination = match cabinet {
                 Some(c) => format!("back in {}", self.s.data.containers[c].name),
-                None => format!("down in {}", self.s.data.rooms[room].name),
+                None => format!("down in {}", self.s.data.rooms[room].spoken()),
             };
             let note = format!(
                 "{} put {} {}",
