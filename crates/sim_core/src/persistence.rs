@@ -263,7 +263,7 @@ impl Sim {
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
             wildlife_habitats: Default::default(),
-            flood_sites: Default::default(),
+            stream_sites: Default::default(),
             built_crossings: Default::default(),
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),

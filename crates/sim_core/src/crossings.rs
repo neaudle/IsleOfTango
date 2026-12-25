@@ -2,32 +2,23 @@
 //! or trail meets a drawn stream, the crossing is fitted to that stream
 //! instead of the water running straight over the way.
 //!
-//! The sites are the flash-flood survey's own (`flash_flood.rs`): a street
-//! section that some room's approach uses, crossed by a channel big enough
-//! for Preview to draw. Nothing is authored. Each site is fitted from the
-//! stream's width and base depth, the angle the way meets it at, and the
-//! grade of the ground either side:
-//! - A shallow stream on gentle ground gets a ford. It is level and cheap,
-//!   but on a wet day the water rises past wading depth and nobody crosses.
+//! Nothing is authored. A site is a street section that some room's approach
+//! uses, crossed by a channel big enough for Preview to draw. Each site is
+//! fitted from the stream's width and base depth, the angle the way meets it
+//! at, and the grade of the ground either side:
+//! - A shallow stream on gentle ground gets a ford: a line of stepping
+//!   stones, which a wet day's spate runs over (shown, never a closure).
 //! - Any other narrow stream gets a short stream bridge from bank to bank.
 //! - A wide or spilling stream, or one met at a slant, gets a longer river
 //!   bridge whose abutments stand back on the banks.
 //!
-//! A bridge deck stands clear of the runoff, so a flash flood no longer cuts
-//! a bridged section. A ford is the corridor crossing that water still
-//! closes, through the same closure check every journey consults at
-//! departure (`access/journey.rs`). A resident refused there is told by
-//! name, and their trip is followed until they reach the place after all.
-//!
 //! The crossings are derived from the seed and the content, rebuilt the same
-//! on restore and never saved. Only the turn-backs are saved, with the flood
-//! record, so they can still be followed after a reload.
+//! on restore and never saved.
 use super::*;
 use geography::ground::Ground;
 
 /// The corridor surveyed and built so far, on the map: Lantern Bay, Alder
-/// Cut and the trail south to Hot Springs. Kettle Reach's crossings keep
-/// the flash-flood behaviour they had.
+/// Cut and the trail south to Hot Springs.
 const CORRIDOR: [[f64; 2]; 2] = [[12_500., -2_600.], [21_500., 2_000.]];
 /// Each abutment stands this far back from the water's edge on its bank.
 const BANK_SETBACK: f64 = 1.5;
@@ -40,14 +31,10 @@ const FORD_DEPTH: f64 = 0.3;
 const FORD_GRADE: f64 = 0.08;
 /// Ground beyond each abutment used to measure the approach grade.
 const APPROACH: f64 = 25.;
-/// A day with at least this much seeded rain runs a ford too high to wade.
-pub const FORD_HIGH_MM: u32 = 14;
+/// A day with at least this much seeded rain runs over a ford's stones.
+const FORD_HIGH_MM: u32 = 14;
 /// Width of the stepped spillway channels, which Preview also draws at 7 m.
 const SPILLWAY_WIDTH: f64 = 7.;
-/// How long after a turn-back the trip is still watched for.
-const RESUME_WATCH: Minute = 2 * 1440;
-/// Turn-backs kept, oldest dropped first.
-const TURNED_BACK_KEPT: usize = 16;
 
 /// Width of the water a stream draining `cells` lattice cells carries, in
 /// metres. Preview draws its stream ribbons at this width.
@@ -109,19 +96,78 @@ pub struct BuiltCrossing {
     pub road: bool,
 }
 
-/// A resident the high water at a ford turned back.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FordTurnBack {
-    pub person: Id,
-    /// Where they were heading.
-    pub to: Id,
-    /// The ford's street section.
+/// Smallest drained channel, in lattice cells, that counts as a stream. It
+/// matches the size Preview draws, so a crossing is always at a stream an
+/// observer can see.
+const STREAM_CELLS: u32 = 28;
+
+/// A place where a stream crosses a street section.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StreamSite {
     pub section: Id,
-    pub at: Minute,
-    pub event: u64,
-    /// The event telling that they got there after all; 0 until they do.
-    #[serde(default)]
-    pub resumed: u64,
+    /// Where the stream crosses the section's line, on the map.
+    pub at: (f64, f64),
+    /// Drained lattice cells above the crossing: the stream's size.
+    pub cells: u32,
+}
+
+pub(crate) fn crosses(
+    a: (f64, f64),
+    b: (f64, f64),
+    p: (f64, f64),
+    q: (f64, f64),
+) -> Option<(f64, f64)> {
+    let r = (b.0 - a.0, b.1 - a.1);
+    let s = (q.0 - p.0, q.1 - p.1);
+    let denom = r.0 * s.1 - r.1 * s.0;
+    if denom.abs() < 1e-9 {
+        return None;
+    }
+    let t = ((p.0 - a.0) * s.1 - (p.1 - a.1) * s.0) / denom;
+    let u = ((p.0 - a.0) * r.1 - (p.1 - a.1) * r.0) / denom;
+    ((0. ..=1.).contains(&t) && (0. ..=1.).contains(&u)).then(|| (a.0 + r.0 * t, a.1 + r.1 * t))
+}
+
+/// Every street section that a drawn stream crosses, on this seed's ground.
+fn survey(sim: &Sim) -> Vec<StreamSite> {
+    let d = &sim.s.data;
+    let streams: Vec<_> = sim
+        .drainage
+        .channels()
+        .filter(|&(_, _, n)| n >= STREAM_CELLS)
+        .collect();
+    // Only a section some room's approach uses is a crossing anyone walks.
+    let mut used = vec![false; d.streets().len()];
+    for door in 0..d.rooms.len() {
+        let hub = d.rooms[door].parent;
+        if hub == door {
+            continue;
+        }
+        for &id in d.approach(door, hub) {
+            if let Some(u) = used.get_mut(id) {
+                *u = true;
+            }
+        }
+    }
+    let mut sites = vec![];
+    for (id, street) in d.streets().iter().enumerate() {
+        if !used[id] {
+            continue;
+        }
+        let (a, b) = ((street.a[0], street.a[1]), (street.b[0], street.b[1]));
+        let best = streams
+            .iter()
+            .filter_map(|&(p, q, n)| crosses(a, b, p, q).map(|at| (n, at)))
+            .max_by_key(|&(n, _)| n);
+        if let Some((cells, at)) = best {
+            sites.push(StreamSite {
+                section: id,
+                at,
+                cells,
+            });
+        }
+    }
+    sites
 }
 
 fn in_corridor(at: (f64, f64)) -> bool {
@@ -139,7 +185,7 @@ fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
     let d = &sim.s.data;
     let ground = Ground::new(sim.s.seed, d);
     let mut out: Vec<BuiltCrossing> = vec![];
-    for site in sim.flood_sites() {
+    for site in sim.stream_sites() {
         if !in_corridor(site.at) {
             continue;
         }
@@ -157,7 +203,7 @@ fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
             .channels()
             .filter(|&(_, _, n)| n == site.cells)
             .find_map(|(p, q, _)| {
-                flash_flood::crosses(a, b, p, q)
+                crosses(a, b, p, q)
                     .filter(|at| (at.0 - site.at.0).hypot(at.1 - site.at.1) < 0.5)
                     .map(|_| (p, q))
             })
@@ -214,6 +260,11 @@ fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
 }
 
 impl Sim {
+    /// The street sections a drawn stream crosses.
+    pub fn stream_sites(&self) -> &[StreamSite] {
+        self.stream_sites.get_or_init(|| survey(self))
+    }
+
     /// Every crossing built in the corridor, in survey order.
     pub fn built_crossings(&self) -> &[BuiltCrossing] {
         self.built_crossings.get_or_init(|| plan(self))
@@ -224,152 +275,10 @@ impl Sim {
         self.built_crossings().iter().find(|c| c.section == section)
     }
 
-    /// Whether a deck carries this section over its stream.
-    pub(crate) fn bridged(&self, section: Id) -> bool {
-        self.built_crossing(section)
-            .is_some_and(|c| c.kind.bridged())
-    }
-
-    /// Whether the ford on this section is running too high to wade today.
+    /// Whether today's rain has the stream running over this ford's stones.
     pub fn ford_high(&self, section: Id) -> bool {
         self.built_crossing(section)
             .is_some_and(|c| c.kind == CrossingKind::Ford)
             && geography::rain_mm(self.s.seed, self.s.clock.now / 1440) >= FORD_HIGH_MM
-    }
-
-    /// Every turn-back at a high ford still remembered, oldest first.
-    pub fn ford_turnbacks(&self) -> &[FordTurnBack] {
-        &self.s.flash_floods.ford_turnbacks
-    }
-
-    /// A plain name for a crossing: its kind and the place its way leads to.
-    fn crossing_name(&self, c: &BuiltCrossing) -> String {
-        let d = &self.s.data;
-        let town = d
-            .settlements
-            .get(d.streets()[c.section].town)
-            .map_or("the island", |t| t.name.as_str());
-        let door = (0..d.rooms.len()).find(|&r| {
-            let parent = d.rooms[r].parent;
-            parent != r
-                && d.rooms[r].rule() != Entry::Household
-                && d.approach(r, parent).contains(&c.section)
-        });
-        match door {
-            Some(r) => format!(
-                "the {} on the way to the {} ({town})",
-                c.kind.name(),
-                d.rooms[r].name
-            ),
-            None => format!("the {} at {town}", c.kind.name()),
-        }
-    }
-
-    /// The high ford on the step from `here` to the adjacent room `next`.
-    pub(crate) fn high_ford_on(&self, here: Id, next: Id) -> Option<Id> {
-        let d = &self.s.data;
-        if d.rooms.get(here).is_none() || d.rooms.get(next).is_none() {
-            return None;
-        }
-        if d.rooms[here].parent != next && d.rooms[next].parent != here {
-            return None;
-        }
-        d.approach(here, next)
-            .iter()
-            .copied()
-            .find(|&s| self.ford_high(s))
-    }
-
-    /// A resident refused at a high ford: told once per ford and day, with
-    /// where they were going, so their trip can be followed to its end.
-    pub(super) fn note_ford_turnback(&mut self, i: Id, here: Id, next: Id, to: Id) {
-        let Some(section) = self.high_ford_on(here, next) else {
-            return;
-        };
-        let now = self.s.clock.now;
-        let day = now / 1440;
-        if self
-            .s
-            .flash_floods
-            .ford_turnbacks
-            .iter()
-            .any(|t| t.person == i && t.section == section && t.at / 1440 == day)
-        {
-            return;
-        }
-        let Some(crossing) = self.built_crossing(section).cloned() else {
-            return;
-        };
-        let rain = geography::rain_mm(self.s.seed, day);
-        let place = self.crossing_name(&crossing);
-        let name = &self.s.data.people[i].name;
-        let dest = self
-            .s
-            .data
-            .rooms
-            .get(to)
-            .map_or("their errand", |r| r.name.as_str());
-        let detail = format!(
-            "{name} turns back at {place} on the way to {dest}: {rain} mm of rain has the stream running too high to wade."
-        );
-        let event = self.log(
-            i,
-            "ford",
-            "turned back",
-            None,
-            detail,
-            Payload::FlashFlood {
-                section,
-                room: here,
-            },
-            vec![],
-        );
-        let kept = &mut self.s.flash_floods.ford_turnbacks;
-        kept.push(FordTurnBack {
-            person: i,
-            to,
-            section,
-            at: now,
-            event,
-            resumed: 0,
-        });
-        if kept.len() > TURNED_BACK_KEPT {
-            kept.remove(0);
-        }
-    }
-
-    /// A resident the ford turned back who reaches the place they set out
-    /// for: the end of that trip's story.
-    pub(super) fn note_ford_resumed(&mut self, i: Id, to: Id) {
-        let now = self.s.clock.now;
-        let Some(k) = self.s.flash_floods.ford_turnbacks.iter().position(|t| {
-            t.person == i && t.to == to && t.resumed == 0 && now <= t.at + RESUME_WATCH
-        }) else {
-            return;
-        };
-        let t = self.s.flash_floods.ford_turnbacks[k].clone();
-        let place = self
-            .built_crossing(t.section)
-            .cloned()
-            .map_or_else(|| "the ford".to_string(), |c| self.crossing_name(&c));
-        let detail = format!(
-            "{} reaches the {} after all, {} minutes after the high water at {place} turned them back.",
-            self.s.data.people[i].name,
-            self.s.data.rooms[to].name,
-            now.saturating_sub(t.at)
-        );
-        let event = self.log_caused(
-            i,
-            "ford",
-            "resumed",
-            None,
-            detail,
-            Payload::FlashFlood {
-                section: t.section,
-                room: to,
-            },
-            vec![Cause::new(t.event, Why::Follows).place(to)],
-        );
-        self.s.flash_floods.ford_turnbacks[k].resumed = event;
     }
 }

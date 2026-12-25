@@ -967,9 +967,6 @@ pub struct Agent {
     pub wind_slip: i16,
     #[serde(default)]
     pub(crate) bulletin_event: u64,
-    /// The slip before reading the current issue. Kept until it changes a choice.
-    #[serde(default)]
-    pub(crate) corrected_wind_slip: Option<i16>,
     /// Until when a cold keeps this resident in.
     #[serde(default)]
     pub ill_until: u64,
@@ -1208,9 +1205,6 @@ pub struct State {
     pub power: power::Grid,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) thermal: BTreeMap<Id, thermal::Zone>,
-    /// Inland flash floods, kept told whole after the water goes down.
-    #[serde(default)]
-    pub flash_floods: flash_flood::Floods,
     /// Neighbours an older resident asked round for supper, and whether
     /// the guest came back to look in on them.
     #[serde(default)]

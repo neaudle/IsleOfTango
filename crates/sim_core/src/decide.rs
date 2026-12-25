@@ -489,19 +489,14 @@ impl Sim {
     }
 
 
-    pub(super) fn choose_with_bulletin_comparison(
-        &self,
-        i: Id,
-        changed_trip: &mut Option<Id>,
-    ) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
-        self.choose_with_company(i, None, changed_trip)
+    pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+        self.choose_with_company(i, None)
     }
 
     fn choose_with_company(
         &self,
         i: Id,
         company: Option<(Id, &[(Id, Id)])>,
-        changed_trip: &mut Option<Id>,
     ) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
         // Standing orders are not weighed: a workshop job in hand and a step
         // already queued are carried out, and say so.
@@ -630,17 +625,6 @@ impl Sim {
             }
         }
         let before: Vec<i32> = options.iter().map(|o| o.score).collect();
-        let earlier_choice = a
-            .corrected_wind_slip
-            .filter(|_| a.heard == self.bulletin_issued())
-            .map(|slip| {
-                let mut earlier = options.clone();
-                let warning = self.weigh_ferry_wind(i, &mut earlier, slip);
-                let best = best_of(&earlier);
-                let choice = self.pass_over_unroutable(i, &mut earlier, best);
-                // Keep the comparison when either forecast affected ferry scores.
-                (earlier.swap_remove(choice), warning.is_some())
-            });
         let outlook = self.heed_bulletin(i, &mut options);
         for (o, &was) in options.iter_mut().zip(&before) {
             if let Some(w) = &mut o.why
@@ -662,12 +646,6 @@ impl Sim {
             }
         }
         let best = options[chosen].clone();
-        if let Some((earlier, warned)) = earlier_choice
-            && (warned || outlook.is_some())
-            && earlier.to != best.to
-        {
-            *changed_trip = Some(earlier.to);
-        }
         let mut trace = format!(
             "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {:?}",
             a.hunger,
