@@ -1,4 +1,4 @@
-# Devlog | December 25: From Implementation to Feedback
+# Devlog | December 25: What Even Is Software Development Anymore?
 
 [← 6 — Refining Feedback](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog)
 
