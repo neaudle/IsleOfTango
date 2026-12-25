@@ -1,6 +1,6 @@
 # Devlog | December 25: Refining Feedback
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — From Implementation to Feedback →](../07-from-implementation-to-feedback/README.md)
 
 ## Art direction
 
@@ -107,27 +107,6 @@ If this experiment works, I'd like to do something similar with animation: disse
 
 For 2D art, the end result of Tango is on a screen anyway. Instead of trying to reconstruct the artist's 3D anatomy, we could compare a game render with a reference at a similar pose and camera angle, measuring the differences on the 2D plane. Ultimately this is in service of the story system, which is meant to generate interesting scenes from the island.
 
-## From implementation to feedback
-
-<sub>[nudl]</sub>
-
-It's interesting to me how the development process has changed.
-
-**Traditional software development:**
-
-1. Gather requirements.
-2. Define features.
-3. Implement them.
-4. Gather feedback.
-
-**AI-driven development, as we're experimenting with it:**
-
-1. Define goals.
-2. Communicate them in a way that a large language model can act upon.
-3. Gather feedback.
-
-The question has become: what is feedback? How can I get my thoughts from something in my brain into something that a large language model can interpret and act upon?
-
 ---
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — From Implementation to Feedback →](../07-from-implementation-to-feedback/README.md)
