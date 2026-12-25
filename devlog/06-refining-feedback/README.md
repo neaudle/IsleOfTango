@@ -1,6 +1,6 @@
 # Devlog | December 25: Refining Feedback
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — Measuring the Lego Men →](../07-measuring-the-lego-men/README.md)
 
 <sub>[teko]</sub>
 
@@ -74,4 +74,4 @@ Now we get to find out whether this actually works.
 
 ---
 
-[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog)
+[← 5 — The Great Cleanup](../05-the-great-cleanup/README.md) · [Devlog index](../../README.md#devlog) · [7 — Measuring the Lego Men →](../07-measuring-the-lego-men/README.md)

@@ -30,6 +30,7 @@ The story of a dumbass and their AI assistant trying to eliminate software devel
 - [4 — One Astra, two Astras, and a classroom](devlog/04-parallel-experiments/README.md)
 - [5 — The Great Cleanup](devlog/05-the-great-cleanup/README.md)
 - [6 — Refining Feedback](devlog/06-refining-feedback/README.md)
+- [7 — Measuring the Lego Men](devlog/07-measuring-the-lego-men/README.md)
 
 ## Development
 
