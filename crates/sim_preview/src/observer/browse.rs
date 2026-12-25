@@ -75,8 +75,7 @@ impl<P: Pages> Trail<P> {
         let mut go = None;
         let mut back = false;
         ui.horizontal_wrapped(|ui| {
-            back = ui
-                .add_enabled(self.can_go_back(), egui::Button::new("◀ Back"))
+            back = crate::icons::button_enabled(ui, self.can_go_back(), crate::icons::Icon::Back, "Back")
                 .clicked();
             let crumbs = self.crumbs();
             let last = crumbs.len() - 1;

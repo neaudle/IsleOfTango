@@ -332,8 +332,7 @@ pub(crate) fn open(v: &mut View) {
 }
 
 pub(crate) fn button(ui: &mut Ui, v: &mut View) {
-    if ui
-        .button("Find")
+    if crate::icons::button(ui, crate::icons::Icon::Find, "Find")
         .on_hover_text("Find people, places, activities, services and objects (Ctrl/⌘+F)")
         .clicked()
     {

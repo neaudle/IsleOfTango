@@ -79,7 +79,7 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
             return;
         }
     }
-    ui.menu_button("Skip ahead", |ui| {
+    let menu = ui.menu_button(icons::pad("Skip ahead"), |ui| {
         ui.weak("The island runs flat out, then pauses.");
         let i = v.selected;
         if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
@@ -113,7 +113,9 @@ pub(super) fn menu(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut obs
                 start(ui, target);
             }
         }
-    });
+    })
+    .response;
+    icons::mark(ui, &menu, Icon::Skip, false, None);
 }
 
 #[cfg(test)]

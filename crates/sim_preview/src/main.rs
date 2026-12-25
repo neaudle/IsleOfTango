@@ -31,6 +31,7 @@ mod hand_objects;
 mod hot_springs;
 mod household_goods;
 mod hydroponics;
+mod icons;
 mod infra;
 mod interior;
 mod keepsakes;
