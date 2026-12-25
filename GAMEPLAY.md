@@ -84,22 +84,36 @@ The keys are listed as caps along the bottom of the screen. The ones that would 
 
 On your first drive the bot faces a loading pad at the ferry depot. It looks for a gap in the crowd and among the parked vans when you start. The pad stays in that spot for the rest of the session. On the street map, the green triangle shows where you are and which way you face. North stays up. The gold circle marks your next stop. The map zooms in as you approach. Press **M** to see the depot and both shops together, then **M** again to return to the local map. The bot keeps rolling while you look.
 
-1. Press **Tab** to choose a stop. Look for a low shelf with room. Press **E** beside the orange pad to swing one bag from the depot onto the cooler.
+1. Choose a job on the **Jobs** board at the top right: click a row or press its number. **Tab** still steps through them. Look for a low shelf with room. Press **E** beside the orange pad to swing one bag from the depot onto the cooler.
 2. Drive with **W/S** and turn with **A/D**. Pick a route around buildings and blue water. Within 12 metres, a pin marks the pad when it’s in view. Its centre turns green within reach. A hard crash can knock the bag off. Find the bag on the map and use **E** to recover it.
-3. Hold **Space** to brake within 2.2 metres of the pad. Press **E** to unload. If the shelf filled up, switch stops with **Tab**. Each of the first five deliveries adds an orange stud to the back of the cooler.
+3. Hold **Space** to brake within 2.2 metres of the pad. Press **E** to unload. If the shelf filled up, pick the other shop on the board. Each of the first five deliveries adds an orange stud to the back of the cooler.
 4. Drive back for another load or press **Esc** to park and return to stories. The bot and its cargo stay where you left them for the rest of the session.
 
-**A hot plate for someone who missed a meal** — Around breakfast, lunch and supper some people in town are still at their work and hungry. The bottom bar lists them under **Missed a meal** and the **M** map shows where each one is. With an empty tray, press **Tab** past the salt stops to choose one of them. The gold circle moves to the nearest kitchen with something still in the pot. Someone hungry may also call out as you pass: **Y** takes the errand, **N** passes.
+**A hot plate for someone who missed a meal** — Around breakfast, lunch and supper some people in town are still at their work and hungry. Each of them is a **Hot plate for** row on the Jobs board, with the dish, the kitchen it would come from and where they are now, and the **M** map shows where each one is. With an empty tray, click a row or press its number. The gold circle moves to the nearest kitchen with something still in the pot. Someone hungry may also call out as you pass: **Y** takes the errand, **N** passes.
 
 1. Park at the kitchen’s orange pad and press **E** (or **R** for the claw) to lift a covered dish. It is a real serving. The pot and the counter each have one fewer.
 2. The gold circle now follows the person. If they are indoors it waits at their door. The bar shows how long the plate stays hot.
-3. Stop within 2.2 metres and press **E** to hold the plate out. They answer in their own words. Someone hungry eats it on the spot and may thank the cook later. Someone busy keeps it for after. Someone who has just eaten sends you on, and the plate stays in your tray. Press **Tab** to offer it to another person nearby.
+3. Stop within 2.2 metres and press **E** to hold the plate out. They answer in their own words. Someone hungry eats it on the spot and may thank the cook later. Someone busy keeps it for after. Someone who has just eaten sends you on, and the plate stays in your tray. Pick another **Plate to** row on the board to offer it to someone else nearby.
 
 The tray holds one thing, so finish a salt run before fetching a plate. The first plate you hand over adds a little bowl charm to the back of the cooler. People you feed appear in **Join in → People you’ve helped**, and their **Life** page and diary remember it. If another resident carries them a bowl first, the errand closes by itself.
 
 **Bumps, dents and a bell** — The cooler is small and light, and everything around it is solid. Parked trucks, vans and the utility cart stop it. Hit one fast and it bounces back, rocks on its wheels and may come away dented. Above about 4 m/s whatever is in the tray goes over the side: a salt bag lands beside you to pick up again, a plate is lost. Each dent costs top speed and drags the steering to one side, and at three the axle is bent and the bot can only limp. Drive back to where you first loaded and press **G**. If someone is working at the depot they beat the dents out and have something to say about it. With nobody in, the cradle does it slowly. Every repair leaves a riveted patch.
 
 People are solid too. Roll gently up to someone and the bot simply stops, and a person walking into a stopped bot shoulders it out of their way. Drive into someone at more than a walking pace and they stagger, turn round and tell you what they think. They remember: a first knock is let off by anyone you have helped, a second is counted, and after a third they tie a bell on the bot. Drive into the same person again and they pick it up, carry it back to the depot and leave it facing the wall for a few minutes. Two deliveries without hitting anybody and whoever tied the bell on takes it off. Knocks are forgiven after half a day each. Icons do not move and do not mind. People standing nearby turn to look at a hard crash. Their diaries and the News record all of it.
+
+**Tips, parts and wear** — People thank the bot out of their own pockets. Someone whose street request you filled tips two (three if their shelf was empty), whoever is minding a shop tips one for a bag nobody asked for, and a plate that gets eaten is worth two or three. Nobody tips money they have not got. A line on the bottom bar says who tipped and how much you now hold. Tips are only ever spent when you choose to.
+
+Stop where you first loaded and press **P** (or click **Parts and charging**) to turn the board over to the depot. Parts are fitted by whoever is working there at the time: the price goes into their pocket, the job takes a couple of island minutes on the bench, and they tell you what they think of it. With nobody in, nothing can be fitted. Every part gives something and takes something:
+
+- **Quad tyres** (5) climb steep ground without spinning, but the bot is a fifth slower and thirstier.
+- **Rewound motor** (8) is half as fast again and quick off the mark, with half the range and tyres that wear twice as fast.
+- **Tray rails** (4) keep the load in through a hard knock, and their weight makes the bot slow to pick up speed.
+- **Skiff fender** (4) takes a crash without a dent, and anyone you bump feels it more.
+- **Second cell** (6) doubles the range, and the bot is slower and worse on a slope.
+
+A fitted part shows on the bot. Having one taken off is free and it stays on the depot shelf with your name on it, so you can set the bot up for the job in hand.
+
+The cell runs down as you drive: about two kilometres on the stock bot. The bottom bar shows what is left. Press **C** at the depot to go on the lead, which is free there, and drive off whenever you like. A flat cell leaves only a crawl on the reserve. Tyres wear with distance. Worn ones stop slowly and let go on slopes; a new set costs two tips at the depot.
 
 **Climbing with the claw** — The cooler leans with the ground. Loaded wheels lose their grip sooner on steep climbs. Try crossing the slope diagonally, reverse to flatter ground, or stop and press **F**. Aim with **WASD** in the overhead view. When the four orange dots grow, press **E** to dig in and pull the cooler toward them. You can pull sideways or backwards, too. **F** stops the pull. Choose a clear stretch of dry ground and pick up any dropped bag within reach first.
 
@@ -175,9 +189,15 @@ Join a round from **Join in** once two archers are shooting. The island runs str
 
 Choose **Fishing from the shore** in **Join in** to follow an angler at Reach Harbor and run to the next bite. To watch at your own pace, select an angler and take the rod from **Life** whenever you like. You can also suggest fishing to a free resident of the Reach.
 
-Watch the float. A twitch is just a nibble. When the float disappears, press **J** or **Strike**. Hold **J** or the reel button to bring the fish in. A nod of the rod warns you what’s coming. Ease off for a quick dart from a greenling or rockfish. Cod, flounder and sculpin dive longer, so give the reel a short turn if the line starts to go slack. **Reel through a char’s jump** to take up line as it comes toward you. Too much strain snaps the line, and too much slack lets the hook shake loose.
+Watch the float. A twitch is just a nibble. When the float disappears, press **J** or **Strike**. The sooner you strike after it vanishes, the deeper the hook sets; a late strike holds only lightly and shakes loose on less slack.
 
-A hard run can take back a quarter of the cast. Watch the bend in the rod. Let the fish pull while the tip bends down, then crank when **Tiring!** appears. You gain line fastest just after a run, and each run wears the fish out.
+The fight takes two hands. Hold **J**, or hold the water pad under the cast, to reel. Lean the rod left or right with **H** and **K**, or by sliding the pointer along the pad. The pad shows the water from above: the fish, the line, your rod and the kelp bed that lies to one side of every stand. The same kelp floats in the scene.
+
+A hooked fish runs out and to one side, and the arrow on the cue shows which way to lean. Leaning against a run turns the fish: it takes less line, the line stays tight without cranking, and the fish tires much faster. Watch **Its fight** drain. A spent fish stops running and comes straight in. Between runs a tight line leads the fish wherever the rod leans, so walk it away from the kelp before the next run. Cod, flounder and sculpin make for the kelp on purpose. In the weed nothing can be reeled and the stalks saw at the line; lead the fish out within a few seconds or it winds the line in and takes the hook. Small fish still come in for a hand that only reels. Big ones don't.
+
+A nod of the rod warns you what’s coming. Ease off for a quick dart from a greenling or rockfish. Cod, flounder and sculpin dive longer, so give the reel a short turn if the line starts to go slack. **Reel through a char’s jump** to take up line as it comes toward you. Too much strain snaps the line, and too much slack lets the hook shake loose.
+
+A hard run can take back a quarter of the cast. Watch the bend in the rod. Let the fish pull while the tip bends down, then crank when **Tiring!** appears. A fight that never goes into the red or the weed is called clean when the fish is on the bank. You gain line fastest just after a run, and each run wears the fish out.
 
 The clock holds after each catch or miss. Cast again with a **scrap** for a quick bite or **whole bait** for a better chance at a big fish. A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
 

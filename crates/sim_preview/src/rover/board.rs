@@ -1,0 +1,358 @@
+//! The board: every job the bot could take, as rows to click or pick by
+//! number. Parked at the depot it turns over to show the lead, the tyres and
+//! the parts whoever is working there will fit.
+use super::*;
+use crate::theme::*;
+use egui::{FontId, Sense, Stroke, vec2};
+use sim_core::{Fit, TREAD, TYRES, kitchen::dish_name};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Pick {
+    Salt(usize),
+    Plate(usize),
+    Part(Fit),
+    Tyres,
+    Plug,
+    Shop(bool),
+}
+
+pub(super) struct Row {
+    pub pick: Pick,
+    pub title: String,
+    pub detail: String,
+    /// The errand in hand, or a part on the bot.
+    pub on: bool,
+    pub enabled: bool,
+}
+
+fn first(name: &str) -> &str {
+    name.split(' ').next().unwrap_or(name)
+}
+
+impl Rover {
+    /// Everything the bot could be doing next.
+    pub(super) fn jobs(&self, feed: &Feed) -> Vec<Row> {
+        let f = &feed.view;
+        let d = &feed.data;
+        let metres = |at: Vec3| format!("{:.0} m", at.distance(self.pos));
+        let plating = self.spill.is_none() && self.plating(feed);
+        let mut rows = vec![];
+        if f.rover_meal.is_none() {
+            for (i, s) in f.salt_stops.iter().enumerate() {
+                let name = &d.rooms[s.station].name;
+                let state = if !s.space {
+                    "shelf full"
+                } else if s.bags == 0 {
+                    "none left"
+                } else if s.bags < s.low {
+                    "running low"
+                } else {
+                    "in stock"
+                };
+                let asked = self
+                    .calls
+                    .asked_by(i)
+                    .map_or(String::new(), |who| format!(" · {} asked", first(&d.people[who].name)));
+                rows.push(Row {
+                    pick: Pick::Salt(i),
+                    title: if f.rover_loaded { format!("Salt to {name}") } else { format!("Salt for {name}") },
+                    detail: format!(
+                        "{} {} · {state}{asked} · {}",
+                        s.bags,
+                        if s.bags == 1 { "bag" } else { "bags" },
+                        metres(dock(feed, s.station))
+                    ),
+                    on: !plating && self.stop == i,
+                    enabled: true,
+                });
+            }
+        }
+        if !f.rover_loaded {
+            for who in self.diners(feed) {
+                let name = &d.people[who].name;
+                let place = &d.rooms[f.poses[who].room].name;
+                let aboard = f.rover_meal.is_some();
+                let job = self.plate_job(feed, who);
+                let detail = if aboard {
+                    format!("{place} · {}", metres(self.meet(feed, who)))
+                } else if let Some((room, dish)) = job {
+                    format!("{} from the {} · at {place}", dish_name(d, dish), d.rooms[room].name)
+                } else {
+                    "No pot open in town".to_string()
+                };
+                rows.push(Row {
+                    pick: Pick::Plate(who),
+                    title: if aboard { format!("Plate to {name}") } else { format!("Hot plate for {name}") },
+                    detail,
+                    on: self.plate.job.is_some_and(|j| j.who == who),
+                    enabled: aboard || job.is_some(),
+                });
+            }
+        }
+        rows
+    }
+
+    /// The lead, the tyres and the shelf of parts at the depot.
+    pub(super) fn parts(&self, feed: &Feed) -> Vec<Row> {
+        let f = &feed.view;
+        let kit = &f.rover_kit;
+        let bench = f.rover_mechanic.is_some()
+            && kit.fitting.is_none()
+            && f.rover_bench.is_none()
+            && f.rover_grounded.is_none();
+        let mut rows = vec![Row {
+            pick: Pick::Plug,
+            title: if kit.plugged { "Unplug".into() } else { "Charge on the depot lead".into() },
+            detail: format!("Cell {}% · {} m left · free here", kit.charge * 100 / kit.cell(), kit.range()),
+            on: kit.plugged,
+            enabled: kit.plugged || kit.charge < kit.cell(),
+        }];
+        if kit.tread * 5 >= TREAD {
+            rows.push(Row {
+                pick: Pick::Tyres,
+                title: format!("New tyres · {TYRES} tips"),
+                detail: format!("These are {}% worn", (kit.tread * 100 / TREAD).min(100)),
+                on: false,
+                enabled: bench && kit.tips >= TYRES,
+            });
+        }
+        for fit in Fit::ALL {
+            let (gain, loss) = fit.trade();
+            let fitted = kit.has(fit);
+            let owned = kit.owned.contains(&fit);
+            let (title, detail) = if fitted {
+                (format!("{} · fitted", fit.name()), format!("Take it off for nothing. {loss}."))
+            } else if owned {
+                (format!("{} · on the shelf", fit.name()), format!("Yours already. {gain}. {loss}."))
+            } else {
+                (format!("{} · {} tips", fit.name(), fit.price()), format!("{gain}. {loss}."))
+            };
+            rows.push(Row {
+                pick: Pick::Part(fit),
+                title,
+                detail,
+                on: fitted,
+                enabled: bench && (fitted || owned || kit.tips >= fit.price()),
+            });
+        }
+        rows
+    }
+
+    pub(super) fn rows(&self, feed: &Feed) -> Vec<Row> {
+        if self.gear.shop { self.parts(feed) } else { self.jobs(feed) }
+    }
+
+    pub(super) fn pick(&mut self, feed: &Feed, pick: Pick) {
+        let f = &feed.view;
+        match pick {
+            Pick::Salt(i) if i < f.salt_stops.len() && f.rover_meal.is_none() => {
+                self.stop = i;
+                self.plate.job = None;
+            }
+            Pick::Plate(who) if !f.rover_loaded => self.plate_pick(feed, who),
+            Pick::Part(fit) => {
+                let _ = feed.input.try_send(Cmd::RoverFit(fit, !f.rover_kit.has(fit)));
+            }
+            Pick::Tyres => {
+                let _ = feed.input.try_send(Cmd::RoverTyres);
+            }
+            Pick::Plug => {
+                let _ = feed.input.try_send(Cmd::RoverPlug(!f.rover_kit.plugged));
+            }
+            Pick::Shop(open) => self.gear.shop = open && self.at_bay(),
+            _ => {}
+        }
+    }
+
+    fn board_title(&self, feed: &Feed) -> (String, String) {
+        let f = &feed.view;
+        let kit = &f.rover_kit;
+        if !self.gear.shop {
+            return ("Jobs".into(), "Click one, or press its number".into());
+        }
+        let who = match (kit.fitting, f.rover_mechanic) {
+            (Some(fitting), _) => format!("{} has you on the bench", first(&feed.data.people[fitting.by].name)),
+            (_, Some(who)) => format!("{} is in and will fit parts", first(&feed.data.people[who].name)),
+            _ => "Nobody is in. Parts need a pair of hands".into(),
+        };
+        (format!("Depot · {} tips in hand", kit.tips), who)
+    }
+
+    /// Draw the board with its top left corner at `at`.
+    pub(super) fn board(&self, ctx: &egui::Context, feed: &Feed, at: egui::Pos2, room: f32) {
+        let rows = self.rows(feed);
+        let bay = self.at_bay();
+        if rows.is_empty() && !bay {
+            return;
+        }
+        let (head, sub) = self.board_title(feed);
+        let mut clicked = None;
+        egui::Area::new(egui::Id::new("rover_board")).fixed_pos(at).show(ctx, |ui| {
+            egui::Frame::new().fill(NIGHT).corner_radius(8).inner_margin(8).show(ui, |ui| {
+                ui.set_width(262.);
+                ui.spacing_mut().item_spacing.y = 4.;
+                ui.label(egui::RichText::new(head).size(16.).color(BRIGHT).strong());
+                ui.label(egui::RichText::new(sub).size(12.5).color(FADED));
+                let mut left = room - 70.;
+                for (i, row) in rows.iter().enumerate() {
+                    let width = ui.available_width();
+                    let ink = if !row.enabled {
+                        FADED
+                    } else if row.on {
+                        LAMP
+                    } else {
+                        BRIGHT
+                    };
+                    let wrap = width - 40.;
+                    let title = ui.painter().layout(row.title.clone(), FontId::proportional(15.), ink, wrap);
+                    let detail = ui.painter().layout(row.detail.clone(), FontId::proportional(12.5), FADED, wrap);
+                    let height = title.size().y + detail.size().y + 11.;
+                    left -= height + 4.;
+                    if left < 0. {
+                        break;
+                    }
+                    let sense = if row.enabled { Sense::click() } else { Sense::hover() };
+                    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
+                    let fill = if row.on {
+                        RAISED
+                    } else if row.enabled && response.hovered() {
+                        HOVER
+                    } else {
+                        PANEL
+                    };
+                    let edge = if row.on { Stroke::new(2_f32, LAMP) } else { Stroke::new(1_f32, EDGE) };
+                    let p = ui.painter();
+                    p.rect(rect, 6., fill, edge, egui::StrokeKind::Inside);
+                    if i < 9 {
+                        let cap = egui::Rect::from_min_size(rect.min + vec2(7., 7.), vec2(20., 20.));
+                        p.rect_filled(cap, 4., if row.on { LAMP } else { PRESSED });
+                        p.text(
+                            cap.center(),
+                            egui::Align2::CENTER_CENTER,
+                            (i + 1).to_string(),
+                            FontId::proportional(13.),
+                            if row.on { NIGHT } else { BRIGHT },
+                        );
+                    }
+                    let x = rect.left() + 34.;
+                    let y = rect.top() + 5.;
+                    let drop = title.size().y;
+                    p.galley(egui::pos2(x, y), title, ink);
+                    p.galley(egui::pos2(x, y + drop + 1.), detail, FADED);
+                    if response.clicked() {
+                        clicked = Some(row.pick);
+                    }
+                }
+                if self.gear.shop {
+                    for tip in feed.view.rover_kit.ledger.iter().rev().take(3) {
+                        let why = match tip.thanks {
+                            sim_core::Thanks::Asked => "salt they asked for",
+                            sim_core::Thanks::Shelf => "a filled shelf",
+                            sim_core::Thanks::Plate => "a hot plate",
+                            sim_core::Thanks::Kept => "a plate to keep",
+                        };
+                        let name = &feed.data.people[tip.who].name;
+                        ui.label(
+                            egui::RichText::new(format!("{name} tipped {} for {why}", tip.amount))
+                                .size(12.5)
+                                .color(FADED),
+                        );
+                    }
+                }
+                if bay {
+                    let text = if self.gear.shop { "P  Back to the jobs" } else { "P  Parts and charging" };
+                    let button = egui::Button::new(egui::RichText::new(text).size(14.).color(LAMP)).fill(PANEL);
+                    if ui.add(button).clicked() {
+                        clicked = Some(Pick::Shop(!self.gear.shop));
+                    }
+                }
+            });
+        });
+        if let Some(pick) = clicked
+            && let Ok(mut slot) = self.gear.picked.lock()
+        {
+            *slot = Some(pick);
+        }
+    }
+}
+
+#[test]
+#[ignore = "full island"]
+fn board() {
+    use KeyCode::*;
+    let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5060);
+    let mut rover = Rover::default();
+    rover.start(&feed);
+    let press = |r: &mut Rover, f: &Feed, key: Option<KeyCode>| {
+        let mut keys = ButtonInput::default();
+        if let Some(k) = key {
+            keys.press(k);
+        }
+        r.frame(f, &keys, 0.05);
+    };
+    press(&mut rover, &feed, None);
+    let rows = rover.jobs(&feed);
+    assert!(rows.len() >= 2 && rows.iter().all(|r| r.title.starts_with("Salt for")));
+    assert_eq!(rows.iter().filter(|r| r.on).count(), 1);
+    let other = (rover.stop + 1) % feed.view.salt_stops.len();
+    press(&mut rover, &feed, Some([Digit1, Digit2][other]));
+    assert_eq!(rover.stop, other);
+    // A click on a row does what its number does.
+    let ctx = egui::Context::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1024., 700.));
+    let run = |r: &Rover, events: Vec<egui::Event>| {
+        ctx.run(egui::RawInput { screen_rect: Some(screen), events, ..default() }, |ctx| hud(ctx, &feed, r, |_| None))
+    };
+    run(&rover, vec![]);
+    let output = run(&rover, vec![]);
+    let wanted = &rover.jobs(&feed)[1 - other].title;
+    let at = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == wanted => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        })
+        .expect("the other job is on the board");
+    assert!(screen.contains(at));
+    let button = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: default(),
+    };
+    run(&rover, vec![egui::Event::PointerMoved(at)]);
+    run(&rover, vec![button(true)]);
+    run(&rover, vec![button(false)]);
+    press(&mut rover, &feed, None);
+    assert_eq!(rover.stop, 1 - other, "the click chose the job");
+    // Parked where it loaded, the board turns over to the depot.
+    assert!(rover.at_bay());
+    press(&mut rover, &feed, Some(KeyP));
+    assert!(rover.gear.shop);
+    let text = plate::shown(&rover, &feed);
+    for part in ["Charge on the depot lead", "Rewound motor · 8 tips", "Quad tyres", "tips in hand"] {
+        assert!(text.contains(part), "missing {part} in {text}");
+    }
+    assert!(rover.parts(&feed).iter().skip(1).all(|r| !r.enabled), "nothing to spend yet");
+    let wait = |f: &mut Feed, done: &dyn std::ops::Fn(&Feed) -> bool| {
+        for _ in 0..500 {
+            f.refresh();
+            if done(f) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the island never answered");
+    };
+    feed.input.try_send(Cmd::RoverRolled(300)).unwrap();
+    wait(&mut feed, &|f| f.view.rover_kit.charge < sim_core::CELL);
+    assert!(rover.gear_status(&feed).contains("Cell 85%"), "{}", rover.gear_status(&feed));
+    press(&mut rover, &feed, Some(KeyC));
+    wait(&mut feed, &|f| f.view.rover_kit.plugged);
+    assert!(plate::shown(&rover, &feed).contains("On the depot lead"));
+    // Driving off leaves the board for the jobs again.
+    rover.pos += Vec3::X * 30.;
+    press(&mut rover, &feed, None);
+    assert!(!rover.gear.shop);
+}

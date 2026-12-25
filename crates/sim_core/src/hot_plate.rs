@@ -363,6 +363,14 @@ impl Sim {
                 format!("The delivery bot brought me a {unit} of {cook}’s {dish}, and I kept it for later.")
             },
         );
+        if meal.cook != to {
+            let (tip, thanks) = match (eats, hunger >= 330) {
+                (true, true) => (3, crate::Thanks::Plate),
+                (true, _) => (2, crate::Thanks::Plate),
+                _ => (1, crate::Thanks::Kept),
+            };
+            self.rover_tip(to, tip, thanks);
+        }
         let delivery = self.s.rover_deliveries + 1;
         self.s.rover_deliveries = delivery;
         let favors = &mut self.s.rover_meals;

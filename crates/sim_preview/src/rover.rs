@@ -10,11 +10,13 @@ use bevy_egui::egui;
 
 mod gestures;
 mod arm;
+mod board;
 mod calls;
 mod camera;
 mod chart;
 mod guide;
 mod keys;
+mod kit;
 mod knock;
 mod plate;
 mod traction;
@@ -83,6 +85,7 @@ pub struct Rover {
     cinema: bool,
     bumps: knock::Bumps,
     signals: gestures::Signals,
+    gear: kit::Gear,
 }
 
 struct Lift {
@@ -192,15 +195,16 @@ impl Rover {
         let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
         // Every dent costs speed and drags the steering to one side.
         let dents = feed.view.rover_dents.min(sim_core::BENT);
-        let top = if laden { 6. } else { 8. } * [1., 0.85, 0.7, 0.3][dents as usize];
+        let h = self.handling(feed);
+        let top = if laden { h.top * 0.75 } else { h.top } * [1., 0.85, 0.7, 0.3][dents as usize];
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {
-            20.
+            h.brake
         } else if throttle == 0. {
             6.
         } else {
-            4.
+            h.pick_up
         };
         self.speed += (wanted - self.speed).clamp(-acceleration * dt, acceleration * dt);
         let step = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * (self.speed * dt);
@@ -210,7 +214,7 @@ impl Rover {
         let run = step.length().max(0.33);
         let rise = ground(feed, self.pos + step.normalize_or_zero() * run).y - self.pos.y;
         let grade = rise / run;
-        let limit = if feed.view.rover_loaded { 0.30 } else { 0.38 };
+        let limit = if feed.view.rover_loaded { h.grade - 0.08 } else { h.grade };
         self.blocked = !self.clear(next) || grade.abs() > 1.15;
         if self.speed != 0. {
             self.slipping = !self.blocked && grade > limit;
@@ -229,6 +233,7 @@ impl Rover {
         } else {
             self.wheel -= self.speed * dt / 0.19;
             self.pos = next;
+            self.odometer(feed, step.length());
         }
         self.contact(feed, dt);
         // A shallow tray and elastic straps. Integrate relative to the
@@ -237,11 +242,12 @@ impl Rover {
             let relative =
                 Quat::from_rotation_y(-self.yaw) * old_velocity - Vec3::NEG_Z * self.speed;
             self.drift += relative;
+            let sway = h.sway;
             let steps = (dt * 100.).ceil().max(1.) as u32;
             let h = dt / steps as f32;
             for _ in 0..steps {
                 self.drift -= (self.shift * 95. + self.drift * 10.) * h;
-                self.shift = (self.shift + self.drift * h).clamp_length_max(0.14);
+                self.shift = (self.shift + self.drift * h).clamp_length_max(sway);
             }
         } else {
             self.shift = Vec3::ZERO;
@@ -304,6 +310,7 @@ impl Rover {
         self.signals_step(feed, keys, dt);
         self.street(feed, keys, dt);
         self.plate_street(feed, keys, dt);
+        self.gear_step(feed, keys, dt);
         if keys.just_pressed(KeyM) && self.arm.is_none() && self.pull.is_none() {
             self.overview = !self.overview;
         }
@@ -489,24 +496,9 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
     egui::TopBottomPanel::bottom("rover").frame(frame).show(ctx, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("{:.1} m/s   ·   {} delivered", r.speed.abs(), f.rover_deliveries));
-            ui.label(format!("Depot   {} bags", s.available));
-            for (i, stop) in f.salt_stops.iter().enumerate() {
-                let name = &feed.data.rooms[stop.station].name;
-                let status = if !stop.space {
-                    "full"
-                } else if stop.bags < stop.low {
-                    "low"
-                } else {
-                    "in stock"
-                };
-                let text = format!("{name}   {} bags · {status}", stop.bags);
-                if i == r.stop {
-                    ui.colored_label(crate::theme::LAMP, format!("▸ {text}"));
-                } else {
-                    ui.label(text);
-                }
-            }
+            ui.label(format!("·   {}   ·   Depot {} bags of salt", r.gear_status(feed), s.available));
         });
+        r.gear_rows(ui, feed);
         r.calls.reminder(ui, feed, r.stop);
         r.plate_rows(ui, feed);
         r.signal_hint(ui, feed);
@@ -541,6 +533,9 @@ pub enum Part {
     Dent(Vec3, u8),
     /// A riveted patch, one for each of the first repairs.
     Patch(Vec3, u32),
+    /// A piece of a fitted part; the flag is set for one that turns with
+    /// the wheels.
+    Fitted(sim_core::Fit, Vec3, bool),
 }
 
 pub fn build(
@@ -702,6 +697,90 @@ pub fn build(
     spawn(Patch(Vec3::new(-0.347, 0.38, 0.12), 1), &cube, &rust, Vec3::new(0.012, 0.17, 0.24));
     spawn(Patch(Vec3::new(0.347, 0.33, -0.2), 2), &cube, &cream, Vec3::new(0.012, 0.14, 0.2));
     spawn(Patch(Vec3::new(0.12, 0.637, -0.2), 3), &cube, &rust, Vec3::new(0.22, 0.012, 0.18));
+    // Parts the depot can bolt on (`sim_core::bot_kit`).
+    use sim_core::Fit;
+    for side in [-1., 1.] {
+        for z in [-0.33, 0.33] {
+            spawn(
+                Fitted(Fit::Knobbly, Vec3::new(side * 0.43, 0.22, z), true),
+                &wheel,
+                &rubber,
+                Vec3::new(0.5, 0.2, 0.5),
+            );
+            for turn in 0..3 {
+                spawn(
+                    Fitted(Fit::Knobbly, Vec3::new(side * 0.43, 0.22, z), true),
+                    &cube,
+                    &soot,
+                    Vec3::new(0.56, 0.22, 0.07 + 0.001 * turn as f32),
+                );
+            }
+        }
+        spawn(
+            Fitted(Fit::Rails, Vec3::new(side * 0.33, 0.74, 0.18), false),
+            &cube,
+            &orange,
+            Vec3::new(0.03, 0.03, 0.62),
+        );
+        spawn(
+            Fitted(Fit::Rails, Vec3::new(0., 0.74, 0.18 + side * 0.31), false),
+            &cube,
+            &orange,
+            Vec3::new(0.69, 0.03, 0.03),
+        );
+        for z in [-0.13, 0.49] {
+            spawn(
+                Fitted(Fit::Rails, Vec3::new(side * 0.33, 0.69, z), false),
+                &cube,
+                &rubber,
+                Vec3::new(0.03, 0.12, 0.03),
+            );
+        }
+        spawn(
+            Fitted(Fit::Fender, Vec3::new(side * 0.3, 0.3, -0.5), false),
+            &cube,
+            &rubber,
+            Vec3::new(0.03, 0.03, 0.14),
+        );
+    }
+    spawn(
+        Fitted(Fit::Fender, Vec3::new(0., 0.3, -0.6), false),
+        &ball,
+        &cream,
+        Vec3::new(0.9, 0.2, 0.2),
+    );
+    spawn(
+        Fitted(Fit::Fender, Vec3::new(0., 0.3, -0.6), false),
+        &ball,
+        &orange,
+        Vec3::new(0.2, 0.215, 0.215),
+    );
+    spawn(
+        Fitted(Fit::Overwound, Vec3::new(0., 0.24, 0.53), false),
+        &cube,
+        &rust,
+        Vec3::new(0.36, 0.2, 0.14),
+    );
+    for x in [-0.12, 0., 0.12] {
+        spawn(
+            Fitted(Fit::Overwound, Vec3::new(x, 0.24, 0.6), false),
+            &cube,
+            &brass,
+            Vec3::new(0.035, 0.24, 0.05),
+        );
+    }
+    spawn(
+        Fitted(Fit::SecondCell, Vec3::new(0.4, 0.44, 0.12), false),
+        &cube,
+        &soot,
+        Vec3::new(0.12, 0.2, 0.42),
+    );
+    spawn(
+        Fitted(Fit::SecondCell, Vec3::new(0.465, 0.47, 0.12), false),
+        &cube,
+        &brass,
+        Vec3::new(0.012, 0.06, 0.3),
+    );
     spawn(Pad, &cube, &orange, Vec3::new(0.8, 0.12, 0.8));
     for x in [-0.32, 0.32] {
         for z in [-0.34, 0.34] {
@@ -823,6 +902,21 @@ pub fn draw(
             }
             Patch(p, n) => {
                 show = feed.view.rover_mends >= n;
+                local(p)
+            }
+            Fitted(fit, p, turns) => {
+                show = feed.view.rover_kit.has(fit);
+                if turns {
+                    // Lugs are bars across the tread, a third of a turn apart.
+                    let lug = if t.scale.y > 0.21 {
+                        (t.scale.z - 0.07) * 1000. * std::f32::consts::FRAC_PI_3
+                    } else {
+                        0.
+                    };
+                    t.rotation = rotation
+                        * Quat::from_rotation_x(r.wheel + lug)
+                        * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                }
                 local(p)
             }
             Pad | Flag => {
@@ -1036,13 +1130,18 @@ fn drive_route(manual: bool) {
     assert!(rover.cockpit);
     // Join the open line across the quay first: straight from a bay chosen
     // clear of the parked vans, the way to the shop clips a corner.
-    let mut quay = Some(Vec3::new(20046.064, 0., 374.891).lerp(rover.target(&feed), 0.2));
+    // Pass seaward of the van parked on the quay, then join the open line
+    // across it: straight from the bay the way to the shop clips both.
+    let mut marks = vec![
+        Vec3::new(20046.064, 0., 374.891).lerp(rover.target(&feed), 0.2),
+        Vec3::new(20051.5, 0., 386.),
+    ];
     for _ in 0..2400 {
-        if quay.is_some_and(|q| q.distance(rover.pos) < 3.) {
-            quay = None;
+        if marks.last().is_some_and(|q| q.distance(rover.pos) < 3.) {
+            marks.pop();
         }
-        let delta = quay.unwrap_or(rover.target(&feed)) - rover.pos;
-        if quay.is_none() && delta.length() < 2.05 {
+        let delta = marks.last().copied().unwrap_or(rover.target(&feed)) - rover.pos;
+        if marks.is_empty() && delta.length() < 2.05 {
             break;
         }
         let local = Quat::from_rotation_y(-rover.yaw) * delta;
@@ -1058,6 +1157,7 @@ fn drive_route(manual: bool) {
         drive(&mut rover, &feed, Some(key));
         assert!(!rover.blocked, "blocked at {:?}", rover.pos);
     }
+    assert!(rover.spill.is_none(), "nothing on the road knocked the bag off");
     for _ in 0..8 {
         drive(&mut rover, &feed, Some(Space));
     }
@@ -1072,13 +1172,20 @@ fn drive_route(manual: bool) {
     drive(&mut rover, &feed, None);
     assert_eq!(feed.view.rover_favors.len(), 1);
     assert_eq!(feed.view.rover_favors[0].who, who);
-    assert!(rover.caption(&feed).unwrap().1.contains("little fish"));
+    let shed = feed.data.rooms[feed.view.salt_stops[rover.stop].station].key == "bay-kelp-shed";
+    let thanks = rover.caption(&feed).unwrap().1;
+    assert!(thanks.contains(if shed { "kelp pin" } else { "little fish" }), "{thanks}");
+    // Thanks that cost them something: the tip came out of their pocket.
+    let kit = &feed.view.rover_kit;
+    assert_eq!(kit.tips, kit.ledger.iter().map(|t| t.amount).sum::<u64>());
+    assert!(kit.ledger.iter().all(|t| t.who == who && t.thanks == sim_core::Thanks::Asked));
+    println!("tips {} from {}", kit.tips, feed.data.people[who].name);
     let mut returning = Rover::default();
     returning.start(&feed);
     drive(&mut returning, &feed, None);
     let (familiar, greeting) = returning.caption(&feed).expect("a greeting with stocked shelves");
     assert_eq!(familiar, who);
-    assert!(greeting.contains("little fish") && !greeting.contains("Y yes"));
+    assert!(greeting.contains(if shed { "salt dry" } else { "little fish" }) && !greeting.contains("Y yes"));
     returning.frame(&feed, &ButtonInput::default(), 8.);
     assert!(returning.caption(&feed).is_none());
     assert_eq!(rover.caption(&feed).unwrap().0, who);

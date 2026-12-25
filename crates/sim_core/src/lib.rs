@@ -62,6 +62,8 @@ mod inventory;
 pub mod carried;
 mod bot_knocks;
 pub use bot_knocks::{BENT, Bell, Bench, Grounded, Knock};
+mod bot_kit;
+pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, Tip};
 mod hot_plate;
 pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;
@@ -400,6 +402,7 @@ impl Sim {
             self.update_stove();
             self.expire_lost_thanks();
             self.update_rover_bench();
+            self.update_rover_kit();
             self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();

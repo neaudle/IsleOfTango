@@ -1,0 +1,166 @@
+//! What the bot has earned, what is bolted to it and how worn it is, as the
+//! driver feels and reads it. The simulation owns all of it (`bot_kit`).
+use super::*;
+use sim_core::{Handling, Job, TREAD};
+
+#[derive(Default)]
+pub(super) struct Gear {
+    /// Metres driven that the island has not been told about yet.
+    rolled: f32,
+    seen_tip: Option<u32>,
+    flash: Option<(String, f32)>,
+    /// The depot's parts are on the board instead of the jobs.
+    pub shop: bool,
+    /// A row clicked on the board, waiting for the next frame.
+    pub picked: std::sync::Mutex<Option<board::Pick>>,
+}
+
+fn first(name: &str) -> &str {
+    name.split(' ').next().unwrap_or(name)
+}
+
+const DIGITS: [KeyCode; 9] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
+impl Rover {
+    pub(super) fn handling(&self, feed: &Feed) -> Handling {
+        feed.view.rover_kit.handling()
+    }
+
+    /// Stopped where it first loaded: the depot's lead and bench are in reach.
+    pub(super) fn at_bay(&self) -> bool {
+        self.speed.abs() < 0.5 && self.bumps.home.is_some_and(|(home, _)| home.distance(self.pos) < 6.)
+    }
+
+    /// Tell the island how far the wheels have turned, ten metres at a time.
+    pub(super) fn odometer(&mut self, feed: &Feed, metres: f32) {
+        self.gear.rolled += metres;
+        if self.gear.rolled >= 10. {
+            let whole = self.gear.rolled as u32;
+            self.gear.rolled -= whole as f32;
+            let _ = feed.input.try_send(Cmd::RoverRolled(whole));
+        }
+    }
+
+    pub(super) fn gear_step(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) {
+        let kit = &feed.view.rover_kit;
+        let last = kit.ledger.last();
+        if let (Some(seen), Some(tip)) = (self.gear.seen_tip, last)
+            && tip.serial > seen
+        {
+            let name = first(&feed.data.people[tip.who].name);
+            self.gear.flash = Some((format!("{name} tipped you {} · {} in hand", tip.amount, kit.tips), 8.));
+        }
+        self.gear.seen_tip = Some(last.map_or(0, |t| t.serial));
+        if let Some((_, left)) = &mut self.gear.flash {
+            *left -= dt;
+            if *left <= 0. {
+                self.gear.flash = None;
+            }
+        }
+        let bay = self.at_bay();
+        if !bay {
+            self.gear.shop = false;
+        }
+        let mut pick = self.gear.picked.lock().ok().and_then(|mut p| p.take());
+        if self.arm.is_some() || self.lift.is_some() || self.pull.is_some() {
+            return;
+        }
+        if bay && keys.just_pressed(KeyCode::KeyP) {
+            pick = Some(board::Pick::Shop(!self.gear.shop));
+        }
+        if bay && keys.just_pressed(KeyCode::KeyC) {
+            pick = Some(board::Pick::Plug);
+        }
+        let rows = self.rows(feed);
+        for (i, key) in DIGITS.into_iter().enumerate() {
+            if keys.just_pressed(key)
+                && let Some(row) = rows.get(i).filter(|r| r.enabled)
+            {
+                pick = Some(row.pick);
+            }
+        }
+        if let Some(pick) = pick {
+            self.pick(feed, pick);
+        }
+    }
+
+    /// One line for the bottom bar: money, range and rubber.
+    pub(super) fn gear_status(&self, feed: &Feed) -> String {
+        let kit = &feed.view.rover_kit;
+        let cell = kit.charge * 100 / kit.cell();
+        let worn = (kit.tread * 100 / TREAD).min(100);
+        let tyres = match worn {
+            0..60 => format!("Tyres {worn}% worn"),
+            60..100 => format!("Tyres {worn}% worn · losing grip"),
+            _ => "Tyres bald".to_string(),
+        };
+        format!("Tips {}   ·   Cell {cell}% · {} m   ·   {tyres}", kit.tips, kit.range())
+    }
+
+    pub(super) fn gear_rows(&self, ui: &mut egui::Ui, feed: &Feed) {
+        let kit = &feed.view.rover_kit;
+        if let Some((text, _)) = &self.gear.flash {
+            ui.colored_label(crate::theme::LAMP, text);
+        }
+        if kit.flat() {
+            ui.colored_label(
+                crate::theme::TROUBLE,
+                "Cell flat · crawling home on the reserve · C at the depot to charge",
+            );
+        } else if kit.charge * 5 < kit.cell() && !kit.plugged {
+            ui.colored_label(
+                crate::theme::LAMP,
+                format!("Cell low · {} m left · C at the depot to charge", kit.range()),
+            );
+        }
+        if kit.bald() {
+            ui.colored_label(
+                crate::theme::LAMP,
+                "Tyres bald · long stops, no grip on a slope · new ones at the depot",
+            );
+        }
+    }
+
+    /// What the bench or the lead is doing, ahead of any driving advice.
+    pub(super) fn gear_instruction(&self, feed: &Feed) -> Option<String> {
+        let f = &feed.view;
+        let kit = &f.rover_kit;
+        if let Some(fitting) = kit.fitting {
+            let who = first(&feed.data.people[fitting.by].name);
+            let left = fitting.until.saturating_sub(f.minute).max(1);
+            let work = match fitting.job {
+                Job::On(fit) => format!("fitting the {}", fit.name().to_lowercase()),
+                Job::Off(fit) => format!("taking the {} off", fit.name().to_lowercase()),
+                Job::Tyres => "changing the tyres".to_string(),
+            };
+            return Some(format!("On the bench · {who} is {work} · {left} min"));
+        }
+        if kit.plugged {
+            return Some(format!(
+                "On the depot lead · {}% · drive off when you like",
+                kit.charge * 100 / kit.cell()
+            ));
+        }
+        None
+    }
+}
+
+#[test]
+fn a_flat_cell_crawls_and_a_rewound_motor_flies() {
+    let mut kit = sim_core::Kit::default();
+    let stock = kit.handling();
+    kit.fitted.push(sim_core::Fit::Overwound);
+    assert!(kit.handling().top >= stock.top * 1.5);
+    kit.charge = 0;
+    assert!(kit.handling().top < 2.);
+}
