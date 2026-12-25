@@ -7,6 +7,7 @@
 //! design, keeps the block figure from `figure.rs`.
 pub(crate) mod dragon;
 pub(crate) mod net_stitch;
+pub(crate) mod skin;
 
 use crate::figure::{FigureKind, Slot};
 use crate::scene::{Base, Figure, Limb, Sway};
@@ -280,6 +281,26 @@ pub(crate) fn spawn(
                         }
                     }
                 };
+                // An arm or leg: drawn rigid until its file has loaded, then
+                // skinned over `rig` (see `skin`).
+                let figure = c.target_entity();
+                let skinned = skin::applies(design.key);
+                let limb_meshes =
+                    |parent: &mut ChildSpawnerCommands, at: Vec3, rig: Option<skin::Rig>| {
+                        for (primitive, (mesh, material)) in prims.iter().enumerate() {
+                            let mut entity = parent.spawn((
+                                Mesh3d(mesh.clone()),
+                                MeshMaterial3d(material.clone()),
+                                Transform::from_translation(at),
+                            ));
+                            if stitch {
+                                entity.insert(net_stitch::RigidMesh(id));
+                            }
+                            if let Some(rig) = rig {
+                                entity.insert(rig.pending(design.key, piece.mesh, primitive));
+                            }
+                        }
+                    };
                 match piece.role {
                     Role::Body => meshes(c, pivot),
                     Role::Head | Role::Tail => {
@@ -326,7 +347,30 @@ pub(crate) fn spawn(
                                     Transform::from_xyz(pivot.x, LIMB_HIP - LIMB_REACH, 0.),
                                     Visibility::default(),
                                 ))
-                                .with_children(|limb| meshes(limb, Vec3::Y * LIMB_REACH));
+                                .with_children(|limb| {
+                                    // The knee, halfway down to the sole.
+                                    let drop = Vec3::Y * pivot.y * skin::MID;
+                                    let rig = skinned.then(|| skin::Rig {
+                                        chain: skin::Chain::Leg,
+                                        root: pivot,
+                                        upper: pivot - Vec3::Y * LIMB_REACH,
+                                        mid: pivot - drop,
+                                        length: pivot.y,
+                                        joints: [
+                                            figure,
+                                            limb.target_entity(),
+                                            limb.spawn((
+                                                skin::Knee(id, diagonal),
+                                                Transform::from_translation(
+                                                    Vec3::Y * LIMB_REACH - drop,
+                                                ),
+                                                Visibility::default(),
+                                            ))
+                                            .id(),
+                                        ],
+                                    });
+                                    limb_meshes(limb, Vec3::Y * LIMB_REACH, rig);
+                                });
                         });
                     }
                     Role::Arm(side) => {
@@ -338,11 +382,41 @@ pub(crate) fn spawn(
                         if design.key == "mica" {
                             arm.insert(crate::activity::RelayArm);
                         }
-                        arm.with_children(|arm| meshes(arm, Vec3::ZERO));
+                        // Whatever the hand holds hangs from the forearm, on a
+                        // mount that rests in the arm's own frame.
+                        let mut holds = arm.id();
+                        arm.with_children(|arm| {
+                            let reach = Vec3::from_array(design.hand) * skin::MID;
+                            let rig = skinned.then(|| {
+                                let mut elbow = arm.spawn((
+                                    skin::Elbow,
+                                    Transform::from_translation(reach),
+                                    Visibility::default(),
+                                ));
+                                elbow.with_children(|forearm| {
+                                    holds = forearm
+                                        .spawn((
+                                            Transform::from_translation(-reach),
+                                            Visibility::default(),
+                                        ))
+                                        .id();
+                                });
+                                let elbow = elbow.id();
+                                skin::Rig {
+                                    chain: skin::Chain::Arm,
+                                    root: pivot,
+                                    upper: pivot,
+                                    mid: pivot + reach,
+                                    length: design.hand[1].abs().max(0.1),
+                                    joints: [figure, arm.target_entity(), elbow],
+                                }
+                            });
+                            limb_meshes(arm, Vec3::ZERO, rig);
+                        });
                         if side > 0. {
-                            right_arm = arm.id();
+                            right_arm = holds;
                         } else {
-                            left_arm = Some(arm.id());
+                            left_arm = Some(holds);
                         }
                     }
                 }

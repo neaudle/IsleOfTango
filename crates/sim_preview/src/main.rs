@@ -488,6 +488,7 @@ fn main() {
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<activity::Walking>()
+        .init_resource::<cast::skin::Skins>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
@@ -616,6 +617,8 @@ fn main() {
                     work_tools::show_wear,
                     workbenches::show,
                     cast::net_stitch::show,
+                    cast::skin::bind,
+                    cast::skin::bend,
                     workbenches::carry_loads,
                 )
                     .chain(),

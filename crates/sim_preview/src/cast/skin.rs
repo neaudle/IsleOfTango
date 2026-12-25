@@ -1,0 +1,402 @@
+//! Knees, elbows and blended hips and shoulders for the modelled residents.
+//!
+//! A design's arm or leg is one rigid part in its GLB. Once that part has
+//! loaded it is rebuilt here as a skinned mesh in the figure's own space:
+//! its top follows the body, the upper half the swinging `Limb` or `Arm`,
+//! and the lower half a knee or elbow joint that `bend` folds. The cloth
+//! stretches across the hip and shoulder instead of turning as a block, and
+//! a seated or striding leg folds where a leg does. The Icons and the relay
+//! crawler are machines and keep their rigid parts.
+use crate::activity::{Arm, Walking};
+use crate::scene::Limb;
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::primitives::Aabb;
+use bevy::camera::visibility::NoAutoAabb;
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{PrimitiveTopology, VertexAttributeValues};
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Chain {
+    Leg,
+    Arm,
+}
+
+/// Longest edge left inside a band where two joints share the cloth.
+const MAX_EDGE: f32 = 0.045;
+/// Where along a limb the knee or elbow sits.
+pub(crate) const MID: f32 = 0.5;
+
+/// The joints one limb hangs on, in the figure's space at rest.
+#[derive(Clone, Copy)]
+pub(crate) struct Rig {
+    pub chain: Chain,
+    /// Hip or shoulder.
+    pub root: Vec3,
+    /// Where the upper joint's entity rests (a `Limb` rests below its hip).
+    pub upper: Vec3,
+    /// Knee or elbow.
+    pub mid: Vec3,
+    /// Vertical drop from the root to the sole or the grip.
+    pub length: f32,
+    /// Body, upper joint, lower joint.
+    pub joints: [Entity; 3],
+}
+
+/// A limb part still drawn rigid, waiting for its GLB to load.
+#[derive(Component)]
+pub(crate) struct Pending {
+    key: (&'static str, usize, usize),
+    rig: Rig,
+}
+
+impl Rig {
+    pub(crate) fn pending(&self, design: &'static str, mesh: usize, primitive: usize) -> Pending {
+        Pending {
+            key: (design, mesh, primitive),
+            rig: *self,
+        }
+    }
+}
+
+/// Resident and side, as for `Limb`.
+#[derive(Component)]
+pub(crate) struct Knee(pub usize, pub f32);
+
+#[derive(Component)]
+pub(crate) struct Elbow;
+
+/// Machines keep rigid parts; the dragons have their own rig.
+pub(crate) fn applies(design: &str) -> bool {
+    matches!(
+        design,
+        "human" | "wolf" | "fox" | "lynx" | "bear" | "otter" | "seal"
+    )
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct Skins {
+    meshes: HashMap<(&'static str, usize, usize), (Handle<Mesh>, Aabb)>,
+    binds: HashMap<(&'static str, usize), Handle<SkinnedMeshInverseBindposes>>,
+}
+
+fn smooth(from: f32, to: f32, x: f32) -> f32 {
+    let t = ((x - from) / (to - from)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+/// The stretch of a limb, from its root joint (0) to its end (1), over
+/// which two joints share the cloth: first the hip or shoulder, then the
+/// knee or elbow.
+fn bands(chain: Chain) -> [(f32, f32); 2] {
+    match chain {
+        Chain::Leg => [(-0.04, 0.12), (MID - 0.08, MID + 0.08)],
+        Chain::Arm => [(-0.06, 0.12), (MID - 0.09, MID + 0.09)],
+    }
+}
+
+/// How much of a point `s` of the way down a limb follows the body, the
+/// upper joint and the lower joint.
+pub(crate) fn shares(chain: Chain, s: f32) -> [f32; 3] {
+    let [root, mid] = bands(chain);
+    let limb = smooth(root.0, root.1, s);
+    let lower = smooth(mid.0, mid.1, s);
+    [1. - limb, limb * (1. - lower), limb * lower]
+}
+
+type Corner = (Vec3, Vec3);
+
+/// Cuts triangles until no edge inside a shared band is longer than
+/// `MAX_EDGE`. The choice depends on the edge alone, so both triangles on an
+/// edge cut it at the same point and the surface stays closed.
+fn refine(triangles: Vec<[Corner; 3]>, along: impl Fn(Vec3) -> f32, chain: Chain) -> Vec<[Corner; 3]> {
+    let cut = |a: Vec3, b: Vec3| {
+        let length = a.distance(b);
+        let (low, high) = (along(a).min(along(b)), along(a).max(along(b)));
+        (length > MAX_EDGE
+            && bands(chain)
+                .iter()
+                .any(|band| high > band.0 - 0.02 && low < band.1 + 0.02))
+        .then_some(length)
+    };
+    let mut out = Vec::with_capacity(triangles.len() * 2);
+    let mut stack = triangles;
+    while let Some(t) = stack.pop() {
+        let longest = (0..3)
+            .filter_map(|i| cut(t[i].0, t[(i + 1) % 3].0).map(|length| (i, length)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        match longest {
+            Some((i, _)) if out.len() + stack.len() < 40_000 => {
+                let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+                let middle = (
+                    (t[i].0 + t[j].0) * 0.5,
+                    (t[i].1 + t[j].1).normalize_or(t[i].1),
+                );
+                stack.push([t[i], middle, t[k]]);
+                stack.push([middle, t[j], t[k]]);
+            }
+            _ => out.push(t),
+        }
+    }
+    out
+}
+
+/// The rigid part `source`, whose origin is the joint `rig.root`, as a
+/// skinned mesh in the figure's space.
+fn skinned(source: &Mesh, rig: &Rig) -> Option<Mesh> {
+    if source.primitive_topology() != PrimitiveTopology::TriangleList {
+        return None;
+    }
+    let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+    let normals = source
+        .attribute(Mesh::ATTRIBUTE_NORMAL)
+        .and_then(VertexAttributeValues::as_float3);
+    let corner = |i: usize| -> Option<Corner> {
+        let at = Vec3::from_array(*positions.get(i)?) + rig.root;
+        let normal = normals
+            .and_then(|n| n.get(i))
+            .map_or(Vec3::Y, |n| Vec3::from_array(*n));
+        Some((at, normal))
+    };
+    let order: Vec<usize> = match source.indices() {
+        Some(indices) => indices.iter().collect(),
+        None => (0..positions.len()).collect(),
+    };
+    let triangles = order
+        .chunks_exact(3)
+        .map(|t| Some([corner(t[0])?, corner(t[1])?, corner(t[2])?]))
+        .collect::<Option<Vec<_>>>()?;
+    let along = |at: Vec3| (rig.root.y - at.y) / rig.length;
+    let triangles = refine(triangles, along, rig.chain);
+    let corners = triangles.iter().flatten();
+    let weights: Vec<[f32; 4]> = corners
+        .clone()
+        .map(|(at, _)| {
+            let [body, upper, lower] = shares(rig.chain, along(*at));
+            [body, upper, lower, 0.]
+        })
+        .collect();
+    Some(
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            .with_inserted_attribute(
+                Mesh::ATTRIBUTE_POSITION,
+                corners.clone().map(|c| c.0.to_array()).collect::<Vec<_>>(),
+            )
+            .with_inserted_attribute(
+                Mesh::ATTRIBUTE_NORMAL,
+                corners.clone().map(|c| c.1.to_array()).collect::<Vec<_>>(),
+            )
+            .with_inserted_attribute(
+                Mesh::ATTRIBUTE_JOINT_INDEX,
+                VertexAttributeValues::Uint16x4(vec![[0, 1, 2, 0]; weights.len()]),
+            )
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights),
+    )
+}
+
+/// Swaps each loaded rigid limb part for its skinned form. Residents of one
+/// design share the meshes; only the joints are their own.
+pub(crate) fn bind(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut skins: ResMut<Skins>,
+    pending: Query<(Entity, &Pending, &Mesh3d)>,
+) {
+    for (entity, wait, mesh) in &pending {
+        let rig = &wait.rig;
+        let built = match skins.meshes.get(&wait.key) {
+            Some(built) => built.clone(),
+            None => {
+                let Some(source) = meshes.get(&mesh.0) else {
+                    continue;
+                };
+                let Some(skin) = skinned(source, rig) else {
+                    commands.entity(entity).remove::<Pending>();
+                    continue;
+                };
+                // Bounds in the part's own frame, with room to fold.
+                let Some(mut bounds) = bevy::camera::primitives::MeshAabb::compute_aabb(&skin) else {
+                    commands.entity(entity).remove::<Pending>();
+                    continue;
+                };
+                bounds.center -= bevy::math::Vec3A::from(rig.root);
+                bounds.half_extents += bevy::math::Vec3A::splat(0.35);
+                let built = (meshes.add(skin), bounds);
+                skins.meshes.insert(wait.key, built.clone());
+                built
+            }
+        };
+        let inverse = skins
+            .binds
+            .entry((wait.key.0, wait.key.1))
+            .or_insert_with(|| {
+                binds.add(SkinnedMeshInverseBindposes::from(vec![
+                    Mat4::IDENTITY,
+                    Mat4::from_translation(-rig.upper),
+                    Mat4::from_translation(-rig.mid),
+                ]))
+            })
+            .clone();
+        commands
+            .entity(entity)
+            .insert((
+                Mesh3d(built.0),
+                built.1,
+                NoAutoAabb,
+                SkinnedMesh {
+                    inverse_bindposes: inverse,
+                    joints: rig.joints.to_vec(),
+                },
+            ))
+            .remove::<Pending>();
+    }
+}
+
+/// How far a standing or seated knee folds for a hip turned `hip` radians
+/// (negative lifts the thigh forward). A raised thigh lets the shin hang, so
+/// a sitter's feet come down in front of the seat; `drop` is how far the
+/// foot may fall below the knee, in shin lengths, before it meets the floor.
+pub(crate) fn seated_knee(hip: f32, drop: f32) -> f32 {
+    if hip > 0. {
+        // A leg drawn back for a kick lifts its heel.
+        return (hip * 0.8).min(1.2);
+    }
+    let fold = ((-hip - 0.35) * 1.36).clamp(0., 1.7);
+    // Shin angle from straight down, forward negative.
+    let hang = hip + fold;
+    let limit = -drop.clamp(0., 1.).acos();
+    (hang.min(limit) - hip).max(0.)
+}
+
+/// The elbow's fold for a shoulder turned `shoulder` radians (negative
+/// raises the arm forward): a loose bend at rest that deepens as the hand
+/// comes forward and fades out in a long reach, where a held tool was set
+/// against a straight arm.
+pub(crate) fn elbow(shoulder: f32) -> f32 {
+    let fade = 1. - smooth(0.5, 0.9, shoulder.abs());
+    -(0.18 + 0.3 * (-shoulder).clamp(-0.45, 1.)) * fade
+}
+
+fn pitch(rotation: Quat) -> f32 {
+    let up = rotation * Vec3::Y;
+    up.z.atan2(up.y)
+}
+
+pub(crate) fn bend(
+    walking: Res<Walking>,
+    limbs: Query<&Transform, (With<Limb>, Without<Knee>, Without<Elbow>)>,
+    arms: Query<&Transform, (With<Arm>, Without<Knee>, Without<Elbow>)>,
+    scales: Option<Res<super::Scales>>,
+    mut knees: Query<(&Knee, &ChildOf, &mut Transform), Without<Elbow>>,
+    mut elbows: Query<(&ChildOf, &mut Transform), (With<Elbow>, Without<Knee>)>,
+) {
+    for (Knee(id, side), parent, mut knee) in &mut knees {
+        let Ok(limb) = limbs.get(parent.parent()) else {
+            continue;
+        };
+        let fold = if walking.0.get(*id).copied().unwrap_or(false)
+            && let Some(step) = walking.1.get(*id)
+        {
+            step.knee(*side)
+        } else {
+            // A sitter is lowered 0.35 m at most; keep the feet over that floor.
+            let hip_height = scales
+                .as_ref()
+                .and_then(|s| s.1.get(*id).copied())
+                .unwrap_or(0.9);
+            let angle = pitch(limb.rotation);
+            let shin = hip_height * (1. - MID);
+            let knee_height = hip_height - 0.35 - hip_height * MID * angle.cos();
+            seated_knee(angle, knee_height / shin)
+        };
+        knee.rotation = Quat::from_rotation_x(fold);
+    }
+    for (parent, mut joint) in &mut elbows {
+        if let Ok(arm) = arms.get(parent.parent()) {
+            joint.rotation = Quat::from_rotation_x(elbow(pitch(arm.rotation)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_point_of_a_limb_is_shared_out_whole() {
+        for chain in [Chain::Leg, Chain::Arm] {
+            for i in -20..=120 {
+                let s = i as f32 * 0.01;
+                let shares = shares(chain, s);
+                assert!((shares.iter().sum::<f32>() - 1.).abs() < 1e-6);
+                assert!(shares.iter().all(|w| (0. ..=1.).contains(w)));
+            }
+            // The cap stays on the body, the thigh on the hip, the foot on the knee.
+            assert_eq!(shares(chain, -0.1), [1., 0., 0.]);
+            assert_eq!(shares(chain, 0.3), [0., 1., 0.]);
+            assert_eq!(shares(chain, 0.9), [0., 0., 1.]);
+        }
+    }
+
+    #[test]
+    fn cutting_keeps_the_surface_and_leaves_short_edges_at_the_joints() {
+        // A strip down a leg one metre long, as two triangles.
+        let n = Vec3::Z;
+        let p = |x: f32, y: f32| (Vec3::new(x, y, 0.), n);
+        let strip = vec![
+            [p(0., 1.), p(0., 0.), p(0.1, 0.)],
+            [p(0., 1.), p(0.1, 0.), p(0.1, 1.)],
+        ];
+        let along = |at: Vec3| 1. - at.y;
+        let cut = refine(strip, along, Chain::Leg);
+        let area: f32 = cut
+            .iter()
+            .map(|t| (t[1].0 - t[0].0).cross(t[2].0 - t[0].0).length() * 0.5)
+            .sum();
+        assert!((area - 0.1).abs() < 1e-5);
+        assert!(cut.len() > 20);
+        for t in &cut {
+            for i in 0..3 {
+                let (a, b) = (t[i].0, t[(i + 1) % 3].0);
+                let s = (along(a) + along(b)) * 0.5;
+                if (MID - 0.06..MID + 0.06).contains(&s) {
+                    assert!(a.distance(b) <= MAX_EDGE + 1e-6);
+                }
+            }
+        }
+        // Every cut point on the shared diagonal is used by both sides.
+        let on_diagonal = |at: Vec3| (at.x - (1. - at.y) * 0.1).abs() < 1e-6;
+        let mut sides = [Vec::new(), Vec::new()];
+        for t in &cut {
+            let centre = (t[0].0 + t[1].0 + t[2].0) / 3.;
+            let side = usize::from(centre.x > (1. - centre.y) * 0.1);
+            for c in t {
+                if on_diagonal(c.0) {
+                    sides[side].push((c.0.y * 1e5).round() as i64);
+                }
+            }
+        }
+        for side in &mut sides {
+            side.sort();
+            side.dedup();
+        }
+        assert_eq!(sides[0], sides[1]);
+    }
+
+    #[test]
+    fn a_sitter_folds_the_knee_and_keeps_the_feet_above_the_floor() {
+        // Standing: straight. Seated with room below the knee: shin hangs.
+        assert_eq!(seated_knee(0., 1.), 0.);
+        assert!((seated_knee(-1.32, 1.) - 1.32).abs() < 0.01);
+        // A short-legged sitter on the floor keeps the legs out in front.
+        let low = seated_knee(-1.32, 0.5);
+        assert!(low < 0.4);
+        let hang = -1.32 + low;
+        assert!(hang.cos() <= 0.5 + 1e-4);
+        // The elbow is loose at rest and straight in a long reach.
+        assert!(elbow(0.) < -0.1);
+        assert_eq!(elbow(-1.2), 0.);
+    }
+}

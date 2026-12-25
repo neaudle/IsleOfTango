@@ -85,6 +85,22 @@ impl Frame {
         (angle, self.hip * height)
     }
 
+    /// How far the knee folds through the stride, the shin swinging back:
+    /// a little give under the weight, then a fold that carries the foot
+    /// clear and opens again before it lands.
+    pub fn knee(self, side: f32) -> f32 {
+        let p = (self.phase + if side < 0. { 0.5 } else { 0. }).fract();
+        let stance = self.stance();
+        if p < stance {
+            let give = if self.running { 0.15 } else { 0.06 };
+            give * (PI * p / stance).sin()
+        } else {
+            let u = (p - stance) / (1. - stance);
+            let fold = if self.running { 1.35 } else { 0.8 };
+            fold * (PI * u.powf(0.8)).sin()
+        }
+    }
+
     pub fn arm(self, side: f32) -> f32 {
         if self.running {
             -0.28 - self.foot(side).0 * 1.15
