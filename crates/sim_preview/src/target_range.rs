@@ -5,8 +5,13 @@ use sim_core::{
     target_range::{RangeVisit, VENUE},
 };
 
+/// Half extents of the ground the range stands on.
+pub const HALF: Vec3 = Vec3::new(7., 0., 8.);
+
 pub fn point(data: &Content, room: Id) -> Vec3 {
-    center(&data.rooms[room])
+    // The room's own centre is on the hill road. The range stands beside it,
+    // and the butts back onto open ground so nobody shoots toward the road.
+    center(&data.rooms[room]) + Vec3::new(9., 0., 13.)
 }
 
 pub fn build(
