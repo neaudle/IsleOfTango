@@ -41,6 +41,7 @@ mod legend_mug;
 mod kenney;
 mod landmark;
 mod school;
+mod labour;
 mod laundry;
 mod lights;
 mod navigation;
@@ -592,6 +593,7 @@ fn main() {
         .init_resource::<cast::eyes::Lids>()
         .init_resource::<cast::acting::Stage>()
         .init_resource::<cast::acting::Folds>()
+        .init_resource::<labour::Labours>()
         .init_resource::<cast::stance::Stances>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
@@ -720,6 +722,7 @@ fn main() {
                 control,
                 roadbed::refresh,
                 terrain::narrow_roads,
+                (labour::act, labour::equip).chain(),
                 (
                     spawn_residents.after(control),
                     tumble::run,
@@ -1996,7 +1999,7 @@ fn animate(
     mut stoops: ResMut<balance::Stoop>,
     v: Res<View>,
     mut acting: Acting,
-    (cast, time): (Option<Res<cast::Scales>>, Res<Time>),
+    (cast, time, labours): (Option<Res<cast::Scales>>, Res<Time>, Res<labour::Labours>),
     #[cfg(target_os = "macos")] mut sounds: Option<ResMut<soundscape::Actions>>,
     mut dragon_players: Query<&mut AnimationPlayer>,
     mut people: Query<
@@ -2258,6 +2261,10 @@ fn animate(
             }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
+            // The work their duty's line names, bent to it with the stroke.
+            _ if let Some(work) = labours.get(i).filter(|_| dragon.is_none() && !walking) => {
+                (work.stoop, 0.)
+            }
             // Bent to the bag the bot has set down for them.
             _ if let Some(stoop) = v.rover.stooping(i) => (stoop, 0.),
             // Bent over the grow bed, shifting as the hands move along it.
@@ -2433,6 +2440,7 @@ fn animate(
             )
         });
         let yaw = yaw + washing.map_or(0., |row| row.turn.to_radians());
+        let yaw = yaw + labours.get(i).filter(|_| !walking && !lying).map_or(0., |work| work.twist);
         // Balance: a walker's forward lean is already in the stride (from
         // the hip); everyone on their feet sways from the soles.
         let upright = on_feet && washing.is_none() && pitch.abs() < 0.7 && !ferry;

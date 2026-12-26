@@ -1041,6 +1041,7 @@ pub fn swing(
     mut contexts: bevy_egui::EguiContexts,
     stage: Res<crate::cast::acting::Stage>,
     mut folds: ResMut<crate::cast::acting::Folds>,
+    labours: Res<crate::labour::Labours>,
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
@@ -1061,6 +1062,16 @@ pub fn swing(
             let ease = (time.delta_secs() * 14.).min(1.);
             let from = tr.rotation;
             tr.rotation = from.slerp(Quat::from_rotation_x(angle), ease);
+            continue;
+        }
+        // At bodily work both arms go where the stroke puts the hands.
+        if let Some(work) = labours.get(*i).filter(|_| !relay) {
+            let limb = work.arms[(*side > 0.) as usize];
+            let ease = 1. - (-20. * time.delta_secs()).exp();
+            tr.rotation = tr.rotation.slerp(limb.shoulder, ease);
+            let slot = folds.slot(*i, *side);
+            slot.0 += (limb.fold - slot.0) * if slot.1 < 0.01 { 1. } else { ease };
+            slot.1 += (1. - slot.1) * ease;
             continue;
         }
         let a = &feed.view.poses[*i];
@@ -1226,7 +1237,9 @@ pub fn swing(
     }
     for (Tool(i, kind), mut vis, mut tr) in &mut tools {
         let a = &feed.view.poses[*i];
+        // Work the duty's own line names has its own implement (`labour`).
         let show = held(d, a) == Some(*kind)
+            && labours.get(*i).is_none()
             && (*kind == Kind::ServingTray || !walking.0.get(*i).copied().unwrap_or(false));
         if show && *kind != Kind::Cup {
             let pitch = match kind {
