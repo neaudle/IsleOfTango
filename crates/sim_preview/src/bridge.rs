@@ -2016,6 +2016,8 @@ pub struct Feed {
     pub halts: crate::rover::Halts,
     /// People pushed off their balance, by resident.
     pub tumbles: crate::tumble::Tumbles,
+    /// The built roads, once laid: what wheels and feet stand on there.
+    pub roads: Arc<std::sync::OnceLock<Arc<crate::roadbed::RoadBed>>>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
 }
@@ -2833,6 +2835,7 @@ impl Feed {
             service_arrivals: Default::default(),
             halts: Default::default(),
             tumbles: Default::default(),
+            roads: Default::default(),
         }
     }
 }

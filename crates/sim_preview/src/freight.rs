@@ -279,7 +279,7 @@ pub(crate) fn build(
         commands
             .spawn((
                 RouteFlag(route),
-                Transform::from_translation(at + side - Vec3::Y * 0.37),
+                Transform::from_translation(at + side),
                 Visibility::Hidden,
             ))
             .with_children(|flag| {
@@ -301,7 +301,7 @@ pub(crate) fn build(
 fn road_pose(feed: &Feed, from: Id, to: Id, t: f64) -> (Vec3, f64) {
     let (point, heading) = feed.data.leg(from, to).sample(t);
     let mut position = world(point);
-    position.y = crate::terrain::surface(&feed.ground, point[0], point[1]).max(0.) as f32 + 0.37;
+    position.y = crate::roadbed::ground(feed, point[0], point[1]).max(0.);
     (position, heading)
 }
 

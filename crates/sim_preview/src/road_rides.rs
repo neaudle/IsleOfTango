@@ -86,7 +86,7 @@ pub(crate) fn rider(feed: &Feed, i: Id) -> Option<(Vec3, f64, f32, bool)> {
     let pose = rider_pose(feed, i)?;
     let walking = matches!(pose.phase, RidePhase::Walking | RidePhase::Wheeling);
     Some((
-        ground_walker(feed, world(pose.person)),
+        crate::roadbed::stand(feed, ground_walker(feed, world(pose.person))),
         pose.facing,
         pose.seated as f32,
         walking,
@@ -148,7 +148,7 @@ pub(crate) fn update(
         } else {
             ride.bay(&feed.data, *slot, ride.parked)
         };
-        tr.translation = ground_walker(&feed, world(point));
+        tr.translation = crate::roadbed::stand(&feed, ground_walker(&feed, world(point)));
         tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
         *visibility = Visibility::Inherited;
         for child in children.iter() {

@@ -172,7 +172,7 @@ pub(crate) fn build(
 }
 
 fn ground(feed: &Feed, at: Vec3) -> Vec3 {
-    let y = crate::terrain::surface(&feed.ground, at.x as f64, at.z as f64).max(0.) as f32;
+    let y = crate::roadbed::ground(feed, at.x as f64, at.z as f64).max(0.);
     Vec3::new(at.x, y, at.z)
 }
 

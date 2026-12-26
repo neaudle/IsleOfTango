@@ -48,7 +48,7 @@ pub struct Seen {
 pub struct Shown([Seen; BODIES]);
 
 fn ground(feed: &Feed, at: Vec3) -> Vec3 {
-    crate::ground_walker(feed, at)
+    crate::roadbed::stand(feed, crate::ground_walker(feed, at))
 }
 
 fn ahead(heading: f64) -> Vec3 {

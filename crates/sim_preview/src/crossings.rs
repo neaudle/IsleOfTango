@@ -19,8 +19,8 @@ pub struct FordMark {
 
 /// Height the stream ribbon is laid above its resting ground (`streams.rs`).
 const WATER_LIFT: f64 = 0.55;
-/// Top of a regional road ribbon above its ground (`terrain.rs`).
-const ROAD_LIFT: f64 = 0.65;
+/// Top of a road's gravel above its ground (`roadbed.rs`).
+const ROAD_LIFT: f64 = 0.12;
 const DECK: f32 = 0.28;
 /// Steepest ramp from the road up onto a deck raised over the water.
 const RAMP_GRADE: f64 = 0.12;
@@ -83,6 +83,23 @@ fn drawn_site(feed: &Feed, lines: &[Vec<[f64; 3]>], c: &BuiltCrossing) -> (DVec2
         Some((_, hit, dir)) if dir != DVec2::ZERO => (hit, dir),
         _ => (at, DVec2::new(c.along.0, c.along.1)),
     }
+}
+
+/// Where a bridge stands as drawn, and half its span: the road bed stops at
+/// each abutment and the deck carries the way over.
+pub(crate) fn bridged(feed: &Feed) -> Vec<(DVec2, f64)> {
+    let lines: Vec<Vec<[f64; 3]>> = feed
+        .network
+        .routes
+        .iter()
+        .map(|r| crate::terrain::regional_centerline(&r.points))
+        .collect();
+    feed.view
+        .built_crossings
+        .iter()
+        .filter(|c| c.kind != CrossingKind::Ford)
+        .map(|c| (drawn_site(feed, &lines, c).0, c.span_m / 2.))
+        .collect()
 }
 
 fn put(
@@ -148,7 +165,15 @@ pub fn build(
         let water = resting(hit) + WATER_LIFT;
         let half = c.span_m / 2.;
         let ends = [(-1., hit - dir * half), (1., hit + dir * half)];
-        let width = if c.road { 4.2 } else { 2.6 };
+        // As wide as the way it carries.
+        let before = hit - dir * (half + 3.);
+        let carries = feed.roads.get().and_then(|bed| bed.hit(before.x, before.y));
+        let width = match carries {
+            Some(way) if way.kind == crate::roadbed::Kind::Road => 5.,
+            Some(_) => 3.,
+            None if c.road => 4.2,
+            None => 2.6,
+        };
         if c.kind == CrossingKind::Ford {
             // Stepping stones just proud of the base flow, staggered a little.
             let n = (c.span_m / 0.85).ceil().max(2.) as usize;

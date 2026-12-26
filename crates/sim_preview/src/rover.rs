@@ -26,7 +26,9 @@ pub use camera::sight;
 pub use wait::{Halts, halted};
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
-    p.with_y(terrain::surface(&feed.ground, p.x as f64, p.z as f64) as f32)
+    // The road bed where there is one: the bot rides the gravel, not the
+    // turf under it.
+    p.with_y(crate::roadbed::ground(feed, p.x as f64, p.z as f64))
 }
 
 fn dock(feed: &Feed, id: usize) -> Vec3 {
@@ -204,6 +206,8 @@ impl Rover {
         let dents = feed.view.rover_dents.min(sim_core::BENT);
         let h = self.handling(feed);
         let top = if laden { h.top * 0.75 } else { h.top } * [1., 0.85, 0.7, 0.3][dents as usize];
+        // Gravel rolls easily; open turf drags at the wheels.
+        let top = if crate::roadbed::soft(feed, self.pos) { top * 0.8 } else { top };
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {

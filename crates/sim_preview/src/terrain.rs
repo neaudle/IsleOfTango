@@ -1446,10 +1446,9 @@ impl HillsideGround {
     }
 }
 
-/// The kernel's road network as ribbons laid on the one ground. Far out their
-/// width is exaggerated so a 20 km road still reads; close in they shrink to a
-/// real road's width. Streets inside a settlement and trails far from one are
-/// drawn by the same code (`scene::build_roads`) and widen the same way.
+/// The kernel's road network as ribbons laid on the one ground, for the far
+/// view: their width is exaggerated so a 20 km road still reads. Close in
+/// they are hidden and the roads themselves are drawn (`roadbed.rs`).
 /// Presentation only: the network comes from `sim_core::geography::network`.
 #[derive(Component)]
 pub struct Ribbon(sim_core::geography::network::Class);
@@ -1632,63 +1631,6 @@ fn lay_regional_span(points: &[[f64; 3]], ground: &Surface, drawn: &HillsideGrou
     })
 }
 
-/// The runs of a laid route outside every junction square, each cut exactly at
-/// the square's gravel rim. A town square is where the route meets the
-/// streets, so it ends there rather than lying across the paving.
-fn outside_squares(pts: Vec<Pt>, squares: &[([f64; 2], f64)]) -> Vec<Vec<Pt>> {
-    if squares.is_empty() {
-        return vec![pts];
-    }
-    let inside = |p: &Pt| {
-        squares
-            .iter()
-            .copied()
-            .find(|([x, z], r)| (p.pos[0] - x).hypot(p.pos[1] - z) < *r)
-    };
-    // The point on `out`-`within` at the rim, with the outer point's side
-    // normal and cross slope.
-    let rim = |out: &Pt, within: &Pt, ([x, z], r): ([f64; 2], f64)| {
-        let (mut lo, mut hi) = (0f64, 1f64);
-        for _ in 0..24 {
-            let t = (lo + hi) / 2.;
-            let px = out.pos[0] + (within.pos[0] - out.pos[0]) * t;
-            let pz = out.pos[1] + (within.pos[1] - out.pos[1]) * t;
-            if (px - x).hypot(pz - z) < r {
-                hi = t;
-            } else {
-                lo = t;
-            }
-        }
-        let mut p = *out;
-        for a in 0..3 {
-            p.pos[a] += (within.pos[a] - out.pos[a]) * lo;
-        }
-        p
-    };
-    let mut runs = vec![];
-    let mut run: Vec<Pt> = vec![];
-    for k in 0..pts.len() {
-        let here = inside(&pts[k]);
-        if k > 0 {
-            let before = inside(&pts[k - 1]);
-            match (before, here) {
-                (None, Some(sq)) => {
-                    run.push(rim(&pts[k - 1], &pts[k], sq));
-                    runs.push(std::mem::take(&mut run));
-                }
-                (Some(sq), None) => run.push(rim(&pts[k], &pts[k - 1], sq)),
-                _ => {}
-            }
-        }
-        if here.is_none() {
-            run.push(pts[k]);
-        }
-    }
-    runs.push(run);
-    runs.retain(|r| r.len() >= 2);
-    runs
-}
-
 // The regional ribbons used to ignore the same walls that local streets
 // already avoid. Index the occupied cells once, not every room per kilometre.
 #[derive(Default)]
@@ -1765,39 +1707,17 @@ pub fn build_roads(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
-    local: Res<crate::scene::ReachTrailSurfaces>,
-    squares: Option<Res<crate::scene::JunctionSquares>>,
     drawn: Res<HillsideGround>,
 ) {
     let buildings = BuildingIndex::new(&crate::scene::ground_footprints(&feed.data));
-    let squares = squares.as_deref().map_or(&[][..], |s| &s.0[..]);
     let mut all = vec![];
     for (class, _, _) in CLASSES {
-        let mut routes = vec![];
-        for r in feed.network.routes.iter().filter(|r| r.class == class) {
-            // Shared walking segments already have a ground-fitted surface.
-            // Start each remaining ribbon at its original node so smoothing
-            // cannot pull it away from the shared segment at the handoff.
-            let mut start = 0;
-            for (i, w) in r.points.windows(2).enumerate() {
-                if local.covers(w[0], w[1]) {
-                    if i > start {
-                        routes.push(lay_regional_span(
-                            &r.points[start..=i],
-                            &feed.ground,
-                            &drawn,
-                        ));
-                    }
-                    start = i + 1;
-                }
-            }
-            if r.points.len() - start >= 2 {
-                routes.push(lay_regional_span(&r.points[start..], &feed.ground, &drawn));
-            }
-        }
-        let routes = routes
-            .into_iter()
-            .flat_map(|pts| outside_squares(pts, squares))
+        let routes = feed
+            .network
+            .routes
+            .iter()
+            .filter(|r| r.class == class)
+            .map(|r| lay_regional_span(&r.points, &feed.ground, &drawn))
             .flat_map(|pts| buildings.outside(pts))
             .collect();
         all.push((class, routes));
@@ -1817,6 +1737,7 @@ pub fn build_roads(
             Transform::default(),
             NotShadowCaster,
             NotShadowReceiver,
+            Visibility::Hidden,
             Ribbon(class),
         ));
     }
@@ -1828,18 +1749,28 @@ pub fn narrow_roads(
     view: Res<crate::View>,
     paths: Option<Res<Paths>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut ribbons: Query<(&Ribbon, &mut Mesh3d)>,
+    mut ribbons: Query<(&Ribbon, &mut Mesh3d, &mut Visibility)>,
     mut cache: Local<RoadMeshes>,
     mut cut: Local<Option<i32>>,
 ) {
     let Some(paths) = paths else { return };
+    // Close in the roads themselves are drawn (`roadbed.rs`); the ribbons
+    // are the map-like lines that stand for them from far out.
+    let shown = if view.span > crate::roadbed::FAR_SPAN {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for (_, _, mut visible) in &mut ribbons {
+        visible.set_if_neq(shown);
+    }
     let width = road_width(view.span).max(2.);
     let step = (width.ln() / 1.12f32.ln()).round() as i32;
     if *cut == Some(step) {
         return;
     }
     *cut = Some(step);
-    for (Ribbon(class), mut mesh) in &mut ribbons {
+    for (Ribbon(class), mut mesh, _) in &mut ribbons {
         if let Some(h) = cache.get(&paths, &mut meshes, *class, step) {
             if mesh.0 != h {
                 mesh.0 = h;

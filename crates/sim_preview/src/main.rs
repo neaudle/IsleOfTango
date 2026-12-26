@@ -49,6 +49,7 @@ mod ports;
 mod power;
 mod props;
 mod road_rides;
+mod roadbed;
 mod render_guard;
 mod rod;
 mod rover;
@@ -527,6 +528,7 @@ fn main() {
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
+        .add_plugins(roadbed::RoadPlugin)
         .add_plugins(render_guard::RenderGuardPlugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
@@ -590,7 +592,7 @@ fn main() {
                     storage_scenes::build,
                     boat::build,
                     ferry::build,
-                    build_roads.after(terrain::build),
+                    roadbed::build.after(terrain::build),
                     smoke::build,
                     occupancy::build_yard_tables,
                     lights::build.after(interior::build),
@@ -611,9 +613,9 @@ fn main() {
                     props::build,
                     props::build_apron,
                     streams::build.after(terrain::build),
-                    crossings::build.after(streams::build),
+                    crossings::build.after(streams::build).after(roadbed::build),
                     water::build,
-                    terrain::build_roads.after(build_roads),
+                    terrain::build_roads.after(terrain::build),
                     wild::build,
                 ),
             ),
@@ -622,7 +624,7 @@ fn main() {
             Update,
             (
                 control,
-                refresh_roads,
+                roadbed::refresh,
                 terrain::narrow_roads,
                 (
                     spawn_residents.after(control),
@@ -1443,7 +1445,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
 
 /// Where someone is while nothing has pushed them off it.
 fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
-    let pose = island_pose(feed, i);
+    let mut pose = island_pose(feed, i);
+    // Feet go on the road where one is built, not in it.
+    pose.0 = roadbed::stand(feed, pose.0);
     if let Some(helping) = town_bots::helper_pose(feed, i, pose) {
         return helping;
     }
