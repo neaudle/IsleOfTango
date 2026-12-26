@@ -205,6 +205,9 @@ impl Sim {
         let mut found = vec![];
         // Most things are put away: look only at the few lying about.
         for (t, room) in self.things.lying_about() {
+            if room != home && self.things.handler(t) != Some(i) {
+                continue;
+            }
             let Some(r) = self.thing(t) else { continue };
             let Some(item) = self.item_of(t) else {
                 continue;

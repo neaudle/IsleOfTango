@@ -313,6 +313,9 @@ impl Things {
     pub(super) fn owner(&self, serial: u32) -> Option<Owner> {
         Some(self.world.get::<Owned>(*self.index.get(&serial)?)?.0)
     }
+    pub(super) fn handler(&self, serial: u32) -> Option<Id> {
+        self.world.get::<Handled>(*self.index.get(&serial)?)?.0
+    }
     pub(super) fn loan(&self, serial: u32) -> Option<Loan> {
         self.world.get::<Lent>(*self.index.get(&serial)?)?.0
     }
