@@ -12,7 +12,7 @@
 //! Whoever is first waits. If both come they spend the better part of an
 //! hour together. If one does not, the other waits half an hour, goes home
 //! thinking less of them, and the reason is the true one: still at work,
-//! asleep, laid up, kept in by the wind, or simply forgot. The next time the
+//! asleep, laid up, still on the way, or simply forgot. The next time the
 //! two talk, the one who did not come says so. A second chance can be refused.
 //!
 //! Every plan is kept as a [`Met`] in `State::meetups`, with what happened in
@@ -64,6 +64,16 @@ pub enum Excuse {
     Errand,
     Wind,
     Forgot,
+    OnWay,
+    Talking,
+    Elsewhere,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Delay {
+    reason: Excuse,
+    room: Id,
+    dish: Option<Id>,
 }
 
 /// The promise one of the two is carrying.
@@ -79,6 +89,10 @@ pub struct Meetup {
     /// When they got to the place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arrived: Option<Minute>,
+    /// What occupied them at the agreed hour, before a wait or a walk
+    /// can overwrite the very thing that held them up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    delay: Option<Delay>,
     /// Whether the hour has been remembered: they put down what they were at.
     #[serde(default)]
     pub stirred: bool,
@@ -381,6 +395,7 @@ impl Sim {
                 at,
                 event,
                 arrived: None,
+                delay: None,
                 stirred: false,
                 forgot,
                 owed: promised,
@@ -847,14 +862,12 @@ impl Sim {
         let (me, you) = self.called(absent, waited);
         let place = self.meeting_place(old.room);
         let roll = |salt: u64, n: usize| (draw(self.s.seed, absent * 311 + waited, now + 940 + salt) % n as u64) as usize;
-        let reason = match excuse {
-            Excuse::Ill => "I was in bed with that cold and couldn't send word.",
-            Excuse::Asleep => "I sat down for a minute and slept straight through it.",
-            Excuse::Work => "The work ran on and I couldn't get away.",
-            Excuse::Meal => "I sat down to eat and the time got away from me.",
-            Excuse::Errand => "Something came up that wouldn't wait. I should have sent word.",
-            Excuse::Wind => "I wasn't going out in that wind. I thought you'd know.",
-            Excuse::Forgot => "I forgot. There's no better excuse than that.",
+        // Use the same account the other half of the story showed, even
+        // if the pair only meet again days later.
+        let reason = if old.why.is_empty() {
+            format!("I missed our time at {place}.")
+        } else {
+            format!("I {}.", old.why)
         };
         // The plan missed was itself the making-up for an earlier one.
         let again_missed = old.after.is_some() && old.who == absent;
@@ -891,6 +904,10 @@ impl Sim {
                     format!("I'm running out of ways to say it's all right, {me}."),
                 ][roll(2, 3)]
                 .clone()
+            } else if excuse == Excuse::Ill {
+                format!("How are you feeling now, {me}?")
+            } else if excuse == Excuse::OnWay {
+                "If only I'd stayed a little longer.".into()
             } else if old.date {
                 "I thought you'd changed your mind about us.".into()
             } else if warm {
@@ -959,7 +976,13 @@ impl Sim {
             m.said.extend(lines.iter().cloned());
         }
         let bond = self.edit(waited).bonds.entry(absent).or_default();
-        bond.trust = (bond.trust + if declined || again_missed { 1 } else { 3 }).min(40);
+        let repair = match excuse {
+            _ if declined || again_missed => 1,
+            Excuse::Ill | Excuse::OnWay => 4,
+            Excuse::Forgot if !warm => 2,
+            _ => 3,
+        };
+        bond.trust = (bond.trust + repair).min(40);
         bond.cause = event;
         self.s.stats.changes += 1;
         if declined {
@@ -1093,31 +1116,68 @@ impl Sim {
         }
     }
 
-    /// Why `x` is not where they said they would be.
-    fn excuse(&self, x: Id, room: Id) -> (Excuse, String) {
-        let now = self.s.clock.now;
+    fn delay_at_hour(&self, x: Id, m: Meetup) -> Delay {
         let a = self.get(x);
-        let d = &self.s.data;
-        let at = d.rooms[a.room].spoken();
-        let w = self.weather();
-        if a.ill_until > now {
-            (Excuse::Ill, "was laid up with a cold".into())
-        } else if a.act == Sleep {
-            (Excuse::Asleep, "had fallen asleep".into())
-        } else if a.act == Work {
-            (Excuse::Work, format!("was still at work at {at}"))
-        } else if a.act == Eat {
-            (Excuse::Meal, format!("was still at the table at {at}"))
-        } else if a.whisper.is_some() || a.carrying.is_some() || a.act == Assist {
-            (Excuse::Errand, "was seeing to something for someone else".into())
-        } else if w.wind_kmh >= 45 && d.rooms[room].outdoor {
-            (Excuse::Wind, "would not go out in the wind".into())
-        } else if a.room == room {
-            // Busy a stone's throw away, and never looked up.
-            (Excuse::Forgot, "was not far off all the while and had lost track of the hour".into())
+        let reason = if a.ill_until > self.s.clock.now {
+            Excuse::Ill
+        } else if a.act == Travel && a.target == m.room && a.plan.as_ref().is_some_and(Plan::is_meetup) {
+            Excuse::OnWay
         } else {
-            (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
+            match a.act {
+                Sleep => Excuse::Asleep,
+                Work | MendBoat => Excuse::Work,
+                Eat => Excuse::Meal,
+                Assist | Fetch | Supply => Excuse::Errand,
+                Talk => Excuse::Talking,
+                _ if a.carrying.is_some() => Excuse::Errand,
+                _ => Excuse::Elsewhere,
+            }
+        };
+        Delay { reason, room: a.room, dish: a.plate.map(|p| p.item) }
+    }
+
+    /// The verb phrase follows either a name in the account or "I" in speech.
+    fn excuse(&self, x: Id, room: Id) -> (Excuse, String) {
+        let a = self.get(x);
+        let Some(m) = a.meetup else {
+            return (Excuse::Elsewhere, "missed the meeting".into());
+        };
+        let current = self.delay_at_hour(x, m);
+        let mut delay = m.delay.unwrap_or(current);
+        // Starting late is still an attempt. Don't call a traveller forgetful.
+        if current.reason == Excuse::OnWay && delay.reason != Excuse::OnWay {
+            delay = current;
         }
+        let Delay { reason, room: origin, dish } = delay;
+        let at = self.s.data.rooms.get(origin).map_or_else(|| "another place".into(), |r| r.spoken());
+        let hour = hour_words(m.at);
+        if m.forgot && !matches!(reason, Excuse::Ill | Excuse::OnWay) {
+            let why = match reason {
+                Excuse::Meal => format!("sat down to eat at {at} and forgot the time"),
+                Excuse::Talking => format!("got talking at {at} and forgot the time"),
+                Excuse::Work => format!("got wrapped up in work at {at} and forgot the time"),
+                _ if origin == room => "was right there and forgot the time".into(),
+                _ => format!("lost track of time at {at}"),
+            };
+            return (Excuse::Forgot, why);
+        }
+        let why = match reason {
+            Excuse::Forgot => format!("lost track of time at {at}"),
+            Excuse::Ill => "was laid up with a cold".into(),
+            Excuse::Asleep => format!("slept through {hour}"),
+            Excuse::Work => format!("was still working at {at} come {hour}"),
+            Excuse::Meal => match dish.and_then(|id| self.s.data.items.get(id)) {
+                Some(food) => format!("was still eating {} at {at}", food.name.to_lowercase()),
+                None => format!("was still at the table at {at}"),
+            },
+            Excuse::Errand => format!("was out on an errand at {hour}"),
+            Excuse::Talking => format!("got caught up in a conversation at {at}"),
+            Excuse::OnWay => format!("was on the way from {at}"),
+            Excuse::Wind => "stayed in out of the wind".into(),
+            Excuse::Elsewhere if origin == room => "was there but lost track of the time".into(),
+            Excuse::Elsewhere => format!("was still at {at} come {hour}"),
+        };
+        (reason, why)
     }
 
     /// Near the hour, those with a plan put down what they are at. Plans
@@ -1139,13 +1199,20 @@ impl Sim {
             }
             for x in [who, with] {
                 let a = self.get(x);
-                let Some(m) = a.meetup.filter(|m| m.serial == serial && !m.stirred) else {
+                let Some(m) = a.meetup.filter(|m| m.serial == serial) else {
                     continue;
                 };
-                if a.room == room {
+                if m.arrived.is_some() {
                     continue;
                 }
-                let Some(walk) = self.walk_estimate(x, a.room, room) else {
+                if now >= at && m.delay.is_none() {
+                    let delay = self.delay_at_hour(x, m);
+                    self.edit(x).meetup.as_mut().unwrap().delay = Some(delay);
+                }
+                if m.stirred || self.get(x).room == room {
+                    continue;
+                }
+                let Some(walk) = self.walk_estimate(x, self.get(x).room, room) else {
                     continue;
                 };
                 let early = if m.owed { 16 } else { 8 };
@@ -1181,13 +1248,9 @@ impl Sim {
             let (a, b) = self.called(who, with);
             let step = match (came(who), came(with)) {
                 (false, false) => {
-                    let (ea, wa) = self.excuse(who, room);
-                    let (eb, wb) = self.excuse(with, room);
-                    if ea == Excuse::Wind && eb == Excuse::Wind {
-                        "The wind kept them both in.".to_string()
-                    } else {
-                        format!("Neither went. {a} {wa}; {b} {wb}.")
-                    }
+                    let (_, wa) = self.excuse(who, room);
+                    let (_, wb) = self.excuse(with, room);
+                    format!("Neither went. {a} {wa}. {b} {wb}.")
                 }
                 _ => format!("{a} and {b} missed each other."),
             };
@@ -1195,7 +1258,7 @@ impl Sim {
         }
     }
 
-    fn meeting_lines(&self, a: Id, b: Id, late: Minute, debtor: Option<Id>, helped_at: Option<Id>) -> Vec<Line> {
+    fn meeting_lines(&self, a: Id, b: Id, waited: Minute, debtor: Option<Id>, helped_at: Option<Id>) -> Vec<Line> {
         let now = self.s.clock.now;
         let here = self.get(a).room;
         let (fa, fb) = self.called(a, b);
@@ -1203,15 +1266,45 @@ impl Sim {
         let roll = |salt: u64, n: usize| (draw(self.s.seed, a * 311 + b, now + 960 + salt) % n as u64) as usize;
         let mut lines = Vec::new();
         let mut say = |who: Id, text: String| lines.push(Line { who, text });
-        if debtor == Some(a) {
-            say(a, ["Here first, as I promised.","I've been here a quarter of an hour. I wasn't risking it."][roll(1, 2)].to_string());
-            say(b, [format!("You kept your word. That's something, {fa}."),"I half expected to stand here alone again.".to_string()][roll(2, 2)].clone());
-        } else if debtor == Some(b) {
-            say(a, [format!("You came, {fb}."), "I wasn't sure I'd see you.".to_string()][roll(1, 2)].clone());
-            say(b, ["I said I would. I wasn't going to miss it twice.", "I'm here. I ran the last of it."][roll(2, 2)].to_string());
-        } else if late > 10 {
-            say(a, [format!("I'd begun to think you'd forgotten, {fb}."), format!("There you are. I'd given you five more minutes, {fb}.")][roll(1, 2)].clone());
-            say(b, [format!("I lost track of the time. I'm here now, {fa}."), format!("Sorry, {fa}. The day ran on."), "I ran most of the way.".to_string()][roll(2, 3)].clone());
+        let due = self.get(b).meetup.map_or(now, |m| m.at);
+        if debtor == Some(a) && waited > 0 {
+            say(a, format!("Here first, as I promised. By {}.", minutes_words(waited)));
+            say(b, format!("You kept your word, {fa}."));
+        } else if let Some(d) = debtor {
+            say(a, if d == b && waited > 0 { "You said you'd be first.".into() } else { "We both made it.".into() });
+            say(b, if d == b { "I wasn't missing this twice.".into() } else { "I'm glad we tried again.".into() });
+        } else if now > due + 10 && waited > 3 {
+            let (reason, why) = self.excuse(b, here);
+            let time = minutes_words(waited);
+            let (remark, reply) = match reason {
+                Excuse::Meal if self.get(a).hunger >= 140 =>
+                    ("Did you bring me anything?", "Oh. I didn't think. Hungry?"),
+                Excuse::Meal if waited >= 30 =>
+                    ("Next time we meet at the table.", "Make room for two, then."),
+                Excuse::Meal => {
+                    let pairs = [
+                        ("You could've asked me along.", "I thought I'd be through in time."),
+                        ("Was it worth the wait?", "Mine or yours?"),
+                        ("Well, at least you ate.", "I was hoping you'd see it that way."),
+                        ("I'd have waited somewhere warm if I'd known.", "I should've sent word."),
+                    ];
+                    let n = if self.s.data.rooms[here].outdoor { pairs.len() } else { pairs.len() - 1 };
+                    pairs[self.fresh_words(n, roll(2, n), |i| pairs[i].0)]
+                }
+                Excuse::Work | Excuse::Errand =>
+                    ("All done now?", "Done enough. I'm yours."),
+                _ => ("I nearly went home.", "I'm glad you stayed."),
+            };
+            say(a, match roll(1, 3) {
+                0 => format!("There you are, {fb}. I've been here {time}."),
+                1 => format!("{}. I was beginning to wonder, {fb}.", capital(&time)),
+                _ => format!("I got here {time} ago. Where were you?"),
+            });
+            say(b, format!("Sorry, {fa}. I {why}."));
+            say(a, remark.into());
+            say(b, reply.into());
+            // Let the apology land instead of immediately asking about a hobby.
+            return lines;
         } else {
             say(a, [format!("You came, {fb}."), format!("There you are, {fb}."), format!("Good timing, {fb}."), format!("{fb}. I kept you a place."), "I half thought I'd dreamt this.".to_string()][roll(1, 5)].clone());
             say(b, ["Said I would.", "I've looked forward to it all day.", "I wasn't going to miss it.", "I nearly came an hour ago.", "You asked. Here I am."][roll(2, 5)].to_string());
@@ -1427,7 +1520,10 @@ impl Sim {
         let here = self.get(i).room;
         let theirs = self.get(peer).meetup;
         // The one who was here first, and the one who has just come.
-        let peer_first = theirs.and_then(|o| o.arrived).is_some_and(|t| t < now);
+        let mine_at = m.arrived.unwrap_or(now);
+        let peer_at = theirs.and_then(|o| o.arrived).unwrap_or(now);
+        let peer_first = peer_at < mine_at;
+        let waited = mine_at.abs_diff(peer_at);
         let (a, b) = if peer_first { (peer, i) } else { (i, peer) };
         if let Some(mine) = &mut self.edit(peer).meetup
             && mine.arrived.is_none()
@@ -1437,7 +1533,7 @@ impl Sim {
         let (na, nb) = (self.name(a), self.name(b));
         let (fa, fb) = self.called(a, b);
         let place = self.meeting_place(here);
-        let late = now.saturating_sub(m.at);
+        let late = mine_at.max(peer_at).saturating_sub(m.at);
         let debtor = [i, peer]
             .into_iter()
             .find(|&x| self.get(x).meetup.is_some_and(|o| o.owed));
@@ -1456,7 +1552,7 @@ impl Sim {
         let (kind, detail, lines) = if let Some((host, guest, made)) = birthday {
             let mut lines = Vec::new();
             let mut say = |who, text: String| lines.push(Line { who, text });
-            if late > 10 && peer_first {
+            if late > 10 && waited > 3 {
                 say(a, "I was just about to go.".into());
                 say(b, "I'm sorry. Can you stay a little longer?".into());
             }
@@ -1501,7 +1597,7 @@ impl Sim {
             let detail = format!("{} kept {} company at {place}.", self.name(friend), self.name(hurt));
             ("met", detail, lines)
         } else if let Some(plan) = date {
-            let mut lines = self.date_lines(plan, a, b, late > 10 && peer_first);
+            let mut lines = self.date_lines(plan, a, b, late > 10 && waited > 3);
             let mut detail = format!("{na} and {nb} had their first date at {place}.");
             for (giver, receiver) in [(a, b), (b, a)] {
                 if let Some(item) = self.keepsake_to_give(giver, receiver) {
@@ -1517,6 +1613,8 @@ impl Sim {
         } else {
             let how = if let Some(d) = debtor {
                 format!(", as {} had promised after missing the last time", first(&self.name(d)))
+            } else if late > 10 && waited <= 3 {
+                format!(", both running late by about {}", minutes_words(late))
             } else if late > 10 {
                 format!(" as they had agreed, {fb} {} late", minutes_words(late))
             } else {
@@ -1526,14 +1624,13 @@ impl Sim {
             if let Some(room) = helped_at {
                 detail.push_str(&format!(" They'd enjoyed working together at {}.", self.s.data.rooms[room].spoken()));
             }
-            ("met", detail, self.meeting_lines(a, b, late, debtor, helped_at))
+            ("met", detail, self.meeting_lines(a, b, waited, debtor, helped_at))
         };
         let is_date = date.is_some();
         let (system, payload) = if is_date { ("romance", Payload::Romance) } else { ("meetup", Payload::Meetup) };
         let (speaker, listener) = if is_date { (lines[0].who, lines[1].who) } else { (a, b) };
         let event = self.log(speaker, system, kind, Some(listener), detail, payload, vec![m.event]);
         self.add_said(event, &lines);
-        let waited = theirs.and_then(|o| o.arrived).map_or(0, |t| now.saturating_sub(t));
         let step = if waited > 3 {
             format!("{fb} came at {}. {fa} had waited {}. They stayed {}.", clock(now), minutes_words(waited), minutes_words(TOGETHER))
         } else {
@@ -1590,17 +1687,7 @@ impl Sim {
         let (name, other) = (self.name(i), self.name(peer));
         let (me, you) = self.called(i, peer);
         let place = self.meeting_place(here);
-        let (excuse, why) = if self.get(peer).meetup.is_some_and(|o| o.serial == m.serial && o.forgot) {
-            let room = self.get(peer).room;
-            let at = self.s.data.rooms[room].spoken();
-            if room == here {
-                (Excuse::Forgot, "was not far off all the while and had lost track of the hour".to_string())
-            } else {
-                (Excuse::Forgot, format!("was at {at} and had forgotten the hour"))
-            }
-        } else {
-            self.excuse(peer, here)
-        };
+        let (excuse, why) = self.excuse(peer, here);
         let waited = now.saturating_sub(m.arrived.unwrap_or(now)).max(5);
         // Left waiting a second time, after the apology and the promise.
         let plan = self.meetups().iter().find(|r| r.serial == m.serial);
@@ -1663,7 +1750,7 @@ impl Sim {
         ag.emotion = (ag.emotion - 10).max(-1000);
         self.s.stats.changes += 1;
         self.remember(i, event, format!("I waited at {place} for {other}, who did not come."));
-        self.remember(peer, event, format!("I was to meet {name} at {place} and did not go."));
+        self.remember(peer, event, format!("I was to meet {name} at {place}. I {why}."));
         self.start(i, Wait, here, 3);
     }
 }
@@ -1725,6 +1812,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_apology_remembers_the_hour_not_the_end_of_the_wait() {
+        let mut sim = Sim::new(42, ISLAND);
+        let here = sim.get(0).room;
+        let away = (here + 1) % sim.s.data.rooms.len();
+        let now = sim.s.clock.now;
+        let id = sim.agree(0, 1, here, now, 0, None, "Meet here.".into());
+        let other = sim.edit(1);
+        other.room = away;
+        other.act = Work;
+        other.meetup.as_mut().unwrap().forgot = false;
+        sim.update_meetups();
+        let saved = toml::to_string(&sim.get(1).meetup.unwrap()).unwrap();
+        sim.edit(1).meetup = Some(toml::from_str(&saved).unwrap());
+        sim.edit(1).act = Eat;
+        sim.stood_up(0, 1, sim.get(0).meetup.unwrap());
+        sim.say_sorry(1, 0, id, 0);
+        let plan = sim.meetups().iter().find(|m| m.serial == id).unwrap();
+        assert_eq!(plan.absent, Some((1, Excuse::Work)));
+        assert!(plan.why.contains(&sim.s.data.rooms[away].spoken()));
+        assert!(plan.said.iter().any(|l| l.who == 1 && l.text.contains(&plan.why)));
     }
 
     #[test]
