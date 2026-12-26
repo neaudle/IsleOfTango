@@ -388,6 +388,7 @@ pub fn build(
         mesh.compute_flat_normals();
         commands.spawn((
             GrassBatch,
+            crate::snow::Sinks,
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
             Transform::default(),

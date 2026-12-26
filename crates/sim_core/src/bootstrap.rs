@@ -663,6 +663,7 @@ impl Sim {
                 town_bots: vec![],
                 rover_shift: None,
                 larder_lots: BTreeMap::new(),
+                snow_figures: vec![],
                 data,
                 stats: Stats::default(),
                 thing_next: things.len() as u32,

@@ -230,6 +230,9 @@ pub struct Upkeep {
     /// to the room can tell about the last person to care for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<(Id, Minute)>,
+    /// Who last dug the door out of the snow, and when (`snow.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dug: Option<(Id, Minute)>,
 }
 
 
@@ -1356,6 +1359,9 @@ pub struct State {
     /// Floors and dishes in each home, by room.
     #[serde(default)]
     pub upkeep: BTreeMap<Id, Upkeep>,
+    /// Figures standing in the snow by people's doors (`snow.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snow_figures: Vec<crate::snow::SnowFigure>,
     /// The order book: one line per part a station has asked a depot for, kept
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]

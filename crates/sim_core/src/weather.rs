@@ -32,7 +32,12 @@ impl Sim {
             // The wet hours come round with the weather systems, which turn a
             // good deal slower than the wind does: a wet day is not a wet
             // minute, and the island's people can plan around the rain.
-            precip: draw(self.s.seed, 8804, now / 240) % 100 < 34 || gale > 0,
+            // A cold snap is a snowstorm: it comes in bands with lulls between,
+            // and the harder the snap the fewer the lulls.
+            precip: draw(self.s.seed, 8804, now / 240) % 100 < 34
+                || gale > 0
+                || (chill > 0
+                    && draw(self.s.seed, 8806, now / 240) % 100 < 40 + 15 * chill as u64),
         }
     }
     /// A severe cold snap with snow still falling at the resident's home.

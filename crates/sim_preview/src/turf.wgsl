@@ -13,9 +13,21 @@
 struct Turf {
     // x: bloom 0 (no flowers) .. 1 (midsummer).
     // y: chart 0 (the ground itself) .. 1 (the island map's drawn sheet).
+    // z: the height of the sea, which snow is measured above.
     v: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> turf: Turf;
+// Centimetres of lying snow at every 100 m of height, sea level first
+// (snow.rs). Keep in sync with bridge::SNOW_LEVELS.
+@group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> snow_levels: array<vec4<f32>, 4>;
+
+fn snow_depth(h: f32) -> f32 {
+    let l = clamp(h / 100.0, 0.0, 14.999);
+    let i = u32(floor(l));
+    let a = snow_levels[i / 4u][i % 4u];
+    let b = snow_levels[(i + 1u) / 4u][(i + 1u) % 4u];
+    return mix(a, b, fract(l));
+}
 
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(p * vec2<f32>(123.34, 456.21));
@@ -200,13 +212,46 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var col = mix(base, g, growing);
     col = mix(col, s, stone);
 
+    // Lying snow. It needs a few centimetres before the turf is hidden, it
+    // goes first from steep ground and wind-scoured patches and last from
+    // the hollows, and the tide keeps the foreshore bare. Thin snow lets the
+    // straw stand through it; deep snow is drifted across the wind.
+    let land_h = in.world_position.y - turf.v.z;
+    let depth = snow_depth(max(land_h - 2.7, 0.0));
+    var chart_base = base;
+    if depth > 0.3 {
+        let steep = 1.0 - clamp(in.world_normal.y, 0.0, 1.0);
+        // Warped and summed over turned lattices, like the heath: one lattice
+        // alone thaws in squares.
+        let scour = vnoise(sp * 0.029 + 61.0) * 0.36 + vnoise(turned2 * 0.047 + 5.0) * 0.3
+            + vnoise(turned * 0.13 + 9.0) * 0.22 + n2 * 0.12;
+        // Only real slopes shed it: the small tilt of each ground facet would
+        // otherwise show through a thaw as squares.
+        let need = 13.0 * scour - 0.5 + smoothstep(0.12, 0.4, steep) * 60.0;
+        // Just the wet strand: the towns stand barely a metre above the sea.
+        let tide = smoothstep(0.08, 0.4, land_h + (n2 - 0.5) * 0.15);
+        let cover = smoothstep(0.0, 1.0, (depth - need) / (2.0 + depth * 0.12)) * tide;
+        let across = vec2<f32>(dot(p, vec2<f32>(0.8, 0.6)), dot(p, vec2<f32>(-0.6, 0.8)));
+        let drift = vnoise(vec2<f32>(across.x * 0.16, across.y * 0.55) + n1 * 1.5);
+        let ripple = vnoise(vec2<f32>(across.x * 1.1, across.y * 4.2) + n2);
+        var white = vec3<f32>(0.76, 0.83, 0.90)
+            * (0.94 + 0.07 * drift + (ripple - 0.5) * 0.08 * mid + (n3 - 0.5) * 0.05 * near);
+        // Blue in the lee of each drift.
+        white = mix(white, white * vec3<f32>(0.93, 0.96, 1.01), smoothstep(0.55, 0.3, drift));
+        let tips = (1.0 - smoothstep(5.0, 24.0, depth)) * streak * growing
+            * (0.25 + 0.45 * near) * smoothstep(0.35, 0.75, n2 * 0.6 + n3 * 0.4);
+        let lying = cover * (1.0 - tips);
+        col = mix(col, white, lying);
+        chart_base = mix(base, white, lying);
+    }
+
     pbr_input.material.base_color = vec4<f32>(col, 1.0);
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     // After tone mapping: a sheet is printed in its own colours, not lit.
     if turf.v.y > 0.0 {
-        let sheet = chart_land(in.world_position.y, in.world_normal, base);
+        let sheet = chart_land(in.world_position.y, in.world_normal, chart_base);
         out.color = vec4<f32>(mix(out.color.rgb, sheet, turf.v.y), 1.0);
     }
     return out;

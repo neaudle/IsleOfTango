@@ -238,7 +238,7 @@ pub fn dampen(
     let cold = freezing(f);
     if let Some(mut p) = paint_map {
         let wet = (damp.level * 12.).round() / 40.;
-        p.weather(wet, f.snow);
+        p.weather(wet);
     }
     // Drops only show the light there is to catch: dim them at night so the
     // rain never outshines the lamps.

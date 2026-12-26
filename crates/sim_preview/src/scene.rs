@@ -812,6 +812,16 @@ pub fn setup(
                 ent.insert(MeshMaterial3d(mat(c)));
             }
         }
+        // Roofing lies under whatever snow has fallen (`snow.rs`).
+        if part.as_ref().is_some_and(|p| p.roof)
+            && mesh.id() == cube.id()
+            && matches!(
+                finish.get(),
+                Some((crate::cladding::Finish::Sheet | crate::cladding::Finish::Felt, _))
+            )
+        {
+            ent.insert(crate::snow::Holds);
+        }
         if let Some(p) = part {
             ent.insert(p);
         }

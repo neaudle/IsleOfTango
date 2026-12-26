@@ -257,6 +257,8 @@ impl Rover {
             && !crate::ramp::steel(feed, self.pos)
             && !self.find_floats(feed);
         let top = if soft { top * 0.8 } else { top };
+        // Lying snow drags at the wheels anywhere nobody has dug.
+        let top = top * crate::snow::rover_drag(feed, self.pos);
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {

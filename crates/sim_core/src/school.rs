@@ -41,7 +41,7 @@ const LATE_AFTER: Minute = 25;
 /// The noon break in the yard.
 const RECESS_FROM: Minute = 720;
 const RECESS_UNTIL: Minute = 770;
-const HOME_TIME: Minute = BELL_MINUTE + 360;
+pub(crate) const HOME_TIME: Minute = BELL_MINUTE + 360;
 /// When an evening at home is looked at for something to show.
 const SHOW_FROM: Minute = 1080;
 const SHOW_UNTIL: Minute = 1230;
@@ -57,6 +57,7 @@ pub(crate) const CHILD_PROVIDERS: &[&str] = &[
     "stormwatch",
     crate::field_game::OFFER,
     crate::exercise::OFFER,
+    crate::snow::PLAY,
     OFFER,
 ];
 

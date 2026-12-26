@@ -9,6 +9,14 @@
     forward_io::{VertexOutput, FragmentOutput},
 }
 
+// Keep in sync with roadbed.rs's RoadSurface uniform.
+struct RoadSnow {
+    // x: centimetres of snow lying at sea level; y: more per 100 m of height;
+    // z: how much of the roadway has been dug out, 0..1; w: the sea's height.
+    v: vec4<f32>,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> snow: RoadSnow;
+
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(p * vec2<f32>(123.34, 456.21));
     let r = q + dot(q, q + 45.32);
@@ -137,6 +145,35 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         }
     }
     col *= 1.06 + grain;
+
+    // Snow on the way. Until it is dug out a road is two packed wheel tracks
+    // in the white and a path one trodden line; a cleared road is wet gravel
+    // between the banks thrown up on either side.
+    let depth = snow.v.x + snow.v.y * max(in.world_position.y - snow.v.w, 0.0) / 100.0;
+    if depth > 0.5 {
+        let lying = smoothstep(1.0, 7.0, depth + (n1 - 0.5) * 3.0);
+        let white = vec3<f32>(0.76, 0.83, 0.90) * (0.93 + 0.1 * n1 + (n2 - 0.5) * 0.08 * mid);
+        let packed = vec3<f32>(0.52, 0.56, 0.6) * (0.9 + 0.2 * n2);
+        if path {
+            let trodden = 1.0 - smoothstep(0.25, 0.95, abs(in.uv.x) / half);
+            col = mix(col, mix(white, packed, trodden * 0.85), lying);
+        } else {
+            // The digging goes along the way a stretch at a time.
+            let reach = vnoise(p * 0.03 + 17.0) * 0.8 + n1 * 0.2;
+            let dug = smoothstep(reach - 0.08, reach + 0.08, snow.v.z * 1.16 - 0.08);
+            var wheels = 0.95;
+            if track {
+                wheels = 0.62;
+            }
+            let rut = exp(-pow((abs(across) - wheels) / 0.38, 2.0));
+            let buried = mix(white, packed, rut * 0.8);
+            // Cleared: bare and wet inside, with the windrow just past the edge.
+            let inside = 1.0 - smoothstep(-0.35, 0.1, edge + (n2 - 0.5) * 0.3);
+            let windrow = white * (1.02 + 0.1 * n2);
+            let cleared = mix(windrow, col * vec3<f32>(0.62, 0.64, 0.68), inside);
+            col = mix(col, mix(buried, cleared, dug), lying);
+        }
+    }
 
     pbr_input.material.base_color = vec4<f32>(col, 1.0);
     var out: FragmentOutput;

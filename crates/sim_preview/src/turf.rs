@@ -12,8 +12,12 @@ use bevy::shader::ShaderRef;
 pub struct Turf {
     /// x: bloom, 0 (no flowers) to 1 (midsummer).
     /// y: chart, 0 (the ground itself) to 1 (the island map's drawn sheet).
+    /// z: the height of the sea.
     #[uniform(100)]
     pub v: Vec4,
+    /// Centimetres of lying snow at every 100 m of height (`snow.rs`).
+    #[uniform(101)]
+    pub snow: [Vec4; 4],
 }
 impl MaterialExtension for Turf {
     fn fragment_shader() -> ShaderRef {

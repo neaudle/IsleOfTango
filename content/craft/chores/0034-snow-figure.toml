@@ -1,0 +1,12 @@
+key = "snow-figure"
+name = "Build a snow figure"
+verb = "rolling up a snow figure by the door"
+line = "built a snow figure"
+kind = "snow-figure"
+venue = "home"
+minutes = 30
+domain = "social"
+wear = 0
+mood = 6
+from = 480
+until = 1020

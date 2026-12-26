@@ -422,6 +422,20 @@ impl Provider for Festival {
     }
 }
 
+/// A figure rolled out of lying snow by one's own door (`snow.rs`).
+pub(super) struct SnowPlay;
+impl Provider for SnowPlay {
+    fn name(&self) -> &'static str {
+        crate::snow::PLAY
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((chore, score)) = sim.figure_offer(cx.i) {
+            out.add(Need::Play, Personal, cx.p.home, score, None)
+                .chore = Some(chore);
+        }
+    }
+}
+
 /// The school yard at the noon break and after the last lesson (`school.rs`).
 pub(super) struct SchoolYard;
 impl Provider for SchoolYard {

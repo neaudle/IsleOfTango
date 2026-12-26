@@ -405,6 +405,7 @@ pub(super) fn build(
                 MeshMaterial3d(mats[part].clone()),
                 Transform::default(),
                 NotShadowCaster,
+                crate::snow::Sinks,
             ));
             if part == Part::Petal as usize {
                 e.insert((Petals, Visibility::Hidden));
