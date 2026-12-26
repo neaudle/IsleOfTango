@@ -18,6 +18,9 @@ impl Rover {
         if let Some(text) = self.hand_instruction(feed) {
             return text;
         }
+        if let Some(text) = self.pile_instruction(feed) {
+            return text;
+        }
         if self.hand.fall.is_some() {
             return if f.rover_meal.is_some() { "Plate loose!" } else { "Watch where the bag lands" }.into();
         }
@@ -101,6 +104,8 @@ impl Rover {
             "Dropped bag".to_string()
         } else if let Some(title) = self.plate_title(feed) {
             title
+        } else if feed.view.rover_loaded && self.pile_aboard(feed) > 1 {
+            format!("Deliver {} bags of salt to {shop}", self.pile_aboard(feed))
         } else if feed.view.rover_loaded {
             format!("Deliver salt to {shop}")
         } else {

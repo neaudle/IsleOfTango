@@ -18,9 +18,9 @@ use crate::{
     bridge::{Cmd, CupsCmd},
 };
 
-const GOOD: egui::Color32 = egui::Color32::from_rgb(120, 210, 150);
-const WARN: egui::Color32 = egui::Color32::from_rgb(255, 208, 114);
-const BAD: egui::Color32 = egui::Color32::from_rgb(235, 110, 95);
+const GOOD: egui::Color32 = crate::theme::GLASS;
+const WARN: egui::Color32 = crate::theme::LAMP;
+const BAD: egui::Color32 = crate::theme::TROUBLE;
 const BONE: egui::Color32 = egui::Color32::from_rgb(238, 232, 214);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 32, 38);
 const CUP: egui::Color32 = egui::Color32::from_rgb(92, 62, 44);

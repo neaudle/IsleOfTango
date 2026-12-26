@@ -665,6 +665,7 @@ fn main() {
                 ),
                 lights::shine,
                 lights::light_rooms,
+                lights::carry_lamps,
                 hydroponics::show,
                 (
                     goods::stock,
@@ -1814,7 +1815,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             return (lead, None, false);
         }
         let t = i.min(j) as f32 * 1.13;
-        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 0.75, None, false);
+        // Far enough that two snouts, two pairs of big feet and a step
+        // taken in anger all fit between them.
+        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 1.0, None, false);
     }
     (spot(i), None, false)
 }

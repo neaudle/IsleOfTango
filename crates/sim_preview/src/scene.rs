@@ -471,7 +471,7 @@ pub fn atmosphere(
         image.data = Some(skylight_pixels(m.fill.to_linear()));
     }
     for mut pier in &mut pier_lights {
-        pier.intensity = (1. - m.day) * 35_000.;
+        pier.intensity = (1. - m.day) * 420_000.;
     }
     // Weather changes the island lighting, not the camera's depth layers.
     // Camera-distance fog painted a band across the old orthographic pans,

@@ -89,12 +89,12 @@ pub fn build(
                 fixture.insert(ChildOf(entity));
             }
         };
-        let canopy = wall.canopy_x().filter(|_| {
-            ground
-                && d.rooms
-                    .get(room.parent)
-                    .is_none_or(|parent| parent.building != room.building)
-        });
+        // A door that opens to the outside, not into another room of the house.
+        let outward = d
+            .rooms
+            .get(room.parent)
+            .is_none_or(|parent| parent.building != room.building);
+        let canopy = wall.canopy_x().filter(|_| ground && outward);
         // A public step remains findable even when the room itself is dark,
         // as long as its feeder (if any) is live; an outage darkens it too.
         let porch = if room.private || d.people.iter().any(|p| p.home == part.room) {
@@ -102,8 +102,13 @@ pub fn build(
         } else {
             Glow::PublicEntry(sim_core::power::dependent_room(&room.key).then_some(part.room))
         };
+        let stoop = wall
+            .door_x()
+            .filter(|_| ground && canopy.is_none() && !wall.is_partition() && outward);
         if let Some(x) = canopy {
             fixture(porch, Vec3::new(x, 3.07, 1.1), Vec3::new(0.56, 0.20, 0.46));
+        } else if let Some(x) = stoop {
+            fixture(occupied, Vec3::new(x, 2.55, 0.36), Vec3::new(0.22, 0.16, 0.12));
         }
         let windows = wall.windows();
         for &(x, width) in &windows {
@@ -160,7 +165,11 @@ pub fn build(
             }
         };
         if let Some(x) = canopy {
-            beam(porch, Vec3::new(x, 2.94, 1.1), 0.25, 68_000., 5., 0.70);
+            beam(porch, Vec3::new(x, 2.94, 1.1), 0.25, 110_000., 9., 1.05);
+        } else if let Some(x) = stoop {
+            // A home's door lamp: on while someone is up, so a street of
+            // cottages shows who is still awake and where the doors are.
+            beam(occupied, Vec3::new(x, 2.45, 0.55), 0.45, 60_000., 8., 1.1);
         }
         for &(x, width) in &windows {
             if width > 0.32 {
@@ -168,10 +177,12 @@ pub fn build(
                 beam(
                     occupied,
                     Vec3::new(x, 1.31, 0.47),
-                    0.55,
-                    12_000. * (width / 3.2),
-                    2.65,
-                    0.62,
+                    0.9,
+                    // The lit room thrown out across the yard, not a
+                    // patch under the sill.
+                    70_000. * (width / 3.2).max(0.4),
+                    7.5,
+                    1.0,
                 );
             }
         }
@@ -444,5 +455,111 @@ pub(crate) fn shine(
         } else {
             Visibility::Hidden
         });
+    }
+}
+
+/// A hand lamp for whoever is out of doors after dark. The unlit island is
+/// dark now, so someone walking home between two street lamps would vanish;
+/// instead each carries a small warm pool with them, and from far off a
+/// lane shows its walkers as lights going along it.
+#[derive(Component)]
+pub(crate) struct HandLamp(usize);
+
+const HAND_LAMP_LUMENS: f32 = 34_000.;
+
+pub(crate) fn carry_lamps(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    view: Res<crate::View>,
+    hands: Query<(&crate::household_goods::LeftHouseholdGrip, &GlobalTransform)>,
+    figures: Query<(&crate::scene::Figure, &InheritedVisibility)>,
+    mut lamps: Query<(&HandLamp, &mut Transform, &mut Visibility, &mut PointLight)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut made: Local<Vec<bool>>,
+) {
+    let f = &feed.view;
+    let d = &feed.data;
+    let dark = view.atmosphere && !view.atlas && solar_elevation(f.minute) < 0.02;
+    made.resize(d.people.len(), false);
+    let mut shown = vec![true; d.people.len()];
+    for (&crate::scene::Figure(i), seen) in &figures {
+        if let Some(shown) = shown.get_mut(i) {
+            *shown = seen.get();
+        }
+    }
+    let out = |i: usize| {
+        dark && shown[i]
+            && f.poses.get(i).is_some_and(|pose| {
+                pose.act != Act::Sleep
+                    && !pose.springs_soak
+                    && pose.voyage.is_none()
+                    && (pose.act == Act::Travel || d.rooms.get(pose.room).is_some_and(|r| r.outdoor))
+            })
+    };
+    let mut at = vec![None; d.people.len()];
+    for (hand, pose) in &hands {
+        if let Some(slot) = at.get_mut(hand.0) {
+            *slot = Some(pose.translation());
+        }
+    }
+    let mut parts = None;
+    for i in 0..d.people.len() {
+        if made[i] || !out(i) || at[i].is_none() {
+            continue;
+        }
+        made[i] = true;
+        let (cube, glass, cap) = parts.get_or_insert_with(|| {
+            (
+                meshes.add(Cuboid::default()),
+                materials.add(StandardMaterial {
+                    base_color: crate::style::raw(0xffe2a0),
+                    unlit: true,
+                    ..default()
+                }),
+                materials.add(crate::style::raw(0x2b2f35)),
+            )
+        });
+        commands
+            .spawn((
+                HandLamp(i),
+                PointLight {
+                    color: crate::style::raw(crate::style::LAMP),
+                    intensity: 0.,
+                    range: 7.5,
+                    radius: 0.05,
+                    shadows_enabled: false,
+                    ..default()
+                },
+                Transform::default(),
+                Visibility::Hidden,
+            ))
+            .with_children(|lamp| {
+                for (material, y, size) in [
+                    (glass.clone(), 0., Vec3::new(0.085, 0.12, 0.085)),
+                    (cap.clone(), 0.075, Vec3::new(0.11, 0.03, 0.11)),
+                    (cap.clone(), -0.07, Vec3::new(0.10, 0.02, 0.10)),
+                    (cap.clone(), 0.14, Vec3::new(0.015, 0.10, 0.015)),
+                ] {
+                    lamp.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(material),
+                        Transform::from_xyz(0., y, 0.).with_scale(size),
+                        NotShadowCaster,
+                    ));
+                }
+            });
+    }
+    for (&HandLamp(i), mut pose, mut vis, mut light) in &mut lamps {
+        let on = out(i);
+        if let (true, Some(hand)) = (on, at.get(i).copied().flatten()) {
+            // It hangs plumb from the fist however the arm swings.
+            pose.translation = hand - Vec3::Y * 0.2;
+        }
+        let target = if on { HAND_LAMP_LUMENS } else { 0. };
+        if light.intensity != target {
+            light.intensity = target;
+        }
+        vis.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
     }
 }

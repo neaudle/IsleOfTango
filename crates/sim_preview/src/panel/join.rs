@@ -105,15 +105,8 @@ pub(super) fn resident(
     ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize,
 ) {
     let Some(pursuit) = available(feed, i) else { return };
-    let title = match pursuit {
-        Pursuit::BoardGame => "Play tic-tac-toe",
-        Pursuit::Range => "Take the bow",
-        Pursuit::Cooking => "Take the spoon",
-        Pursuit::Cups => "Play dice cups",
-        Pursuit::Fishing => "Fish together",
-        _ => return,
-    };
-    let button = icons::action(ui, activity_icon(pursuit), title, Some(GOLD), Some(theme::RAISED));
+    let Some(title) = invitation_words(pursuit) else { return };
+    let button = icons::action(ui, activity_icon(pursuit), title, Some(theme::ON_LAMP), Some(theme::LAMP));
     if button.on_hover_text(pursuit.blurb()).clicked() {
         watch.cinema = false;
         if pursuit == Pursuit::BoardGame {
@@ -127,6 +120,59 @@ pub(super) fn resident(
             join(v, feed, watch, pursuit, i);
         }
     }
+}
+
+/// What a player's hand is for in each kind of play.
+fn invitation_words(pursuit: Pursuit) -> Option<&'static str> {
+    Some(match pursuit {
+        Pursuit::BoardGame => "Play tic-tac-toe",
+        Pursuit::Range => "Take the bow",
+        Pursuit::Cooking => "Take the spoon",
+        Pursuit::Cups => "Play dice cups",
+        Pursuit::Fishing => "Fish together",
+        _ => return None,
+    })
+}
+
+/// The one thing worth doing right now: something `prefer` is in the middle
+/// of, else the first thing anyone on the island is doing that a visitor can
+/// take a hand in.
+pub(super) fn opportunity(feed: &Feed, prefer: Option<usize>) -> Option<(Pursuit, usize)> {
+    if feed.view.seek.is_some() {
+        return None;
+    }
+    let playable = |p: &Pursuit| p.playable() && invitation_words(*p).is_some();
+    prefer
+        .and_then(|who| available(feed, who).filter(playable).map(|p| (p, who)))
+        .or_else(|| {
+            feed.view.pursuits.iter().find_map(|(p, people)| {
+                people.first().filter(|_| playable(p)).map(|&who| (*p, who))
+            })
+        })
+}
+
+/// The lit button for [`opportunity`]: goes to whoever it is and takes a
+/// hand. Returns whether there was anything to offer.
+pub(super) fn offer(
+    ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, prefer: Option<usize>,
+) -> bool {
+    let Some((pursuit, who)) = opportunity(feed, prefer) else { return false };
+    let Some(words) = invitation_words(pursuit) else { return false };
+    let name = feed.data.people[who].name.split_whitespace().next().unwrap_or_default();
+    let title = if prefer == Some(who) { words.to_owned() } else { format!("{words} with {name}") };
+    let button = icons::action(ui, activity_icon(pursuit), &title, Some(theme::ON_LAMP), Some(theme::LAMP));
+    if button.on_hover_text(pursuit.blurb()).clicked() {
+        watch.cinema = false;
+        if pursuit == Pursuit::BoardGame {
+            watch_activity(v, feed, watch, pursuit, who);
+            if let Some(game) = feed.view.table_game {
+                let _ = feed.input.try_send(Cmd::JoinTable(game.started));
+            }
+        } else {
+            join(v, feed, watch, pursuit, who);
+        }
+    }
+    true
 }
 
 /// A follower can enter play from the scene even with the inspector closed.
@@ -207,7 +253,11 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             return;
         }
         if f.seek.is_none() && !f.salt_stops.is_empty() {
-            if ui.button("Drive delivery bot").clicked() {
+            ui.label(theme::headline("Your delivery bot"));
+            // Lit unless something to take a hand in is lit further down.
+            let quiet = opportunity(feed, None).is_some();
+            let drive = if quiet { egui::Button::new("Drive delivery bot") } else { theme::primary("Drive delivery bot") };
+            if ui.add(drive).clicked() {
                 v.rover.requested = true;
             }
             ui.weak("Lantern Bay · carry salt to the shops, or a hot plate to someone who missed a meal");
@@ -235,7 +285,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                     }
                 });
             }
-            ui.separator();
+            ui.add_space(8.);
         }
         if let Some(seek) = f.seek {
             ui.heading(seek.pursuit.name());
@@ -256,7 +306,18 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                 crate::bridge::SEEK_DAYS, p.name()));
         }
         talk::listen_row(ui, v, feed, watch);
-        for (pursuit, people) in &f.pursuits {
+        // What is on right now comes first, under its own heading; the rest
+        // are searches that run the island forward.
+        let mut rows: Vec<_> = f.pursuits.iter().collect();
+        rows.sort_by_key(|(_, people)| people.is_empty());
+        let mut heading = None;
+        for (pursuit, people) in rows {
+            let live = !people.is_empty();
+            if heading != Some(live) {
+                heading = Some(live);
+                ui.add_space(8.);
+                ui.label(theme::headline(if live { "Happening now" } else { "Skip ahead to" }));
+            }
             ui.horizontal_wrapped(|ui| {
                 let side = ui.text_style_height(&egui::TextStyle::Button);
                 let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
@@ -348,8 +409,14 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                 ui.horizontal_wrapped(|ui| {
                     for &who in people.iter().take(4) {
                         let (verb, icon) = if pursuit.playable() { ("Join", Icon::Spirit) } else { ("Watch", Icon::Eye) };
-                        if icons::button(ui, icon, format!("{verb} {}", feed.data.people[who].name))
-                            .on_hover_text(pursuit.blurb()).clicked()
+                        let text = format!("{verb} {}", feed.data.people[who].name);
+                        // Something to take a hand in is lit; watching is quiet.
+                        let button = if pursuit.playable() {
+                            icons::action(ui, icon, &text, Some(theme::ON_LAMP), Some(theme::LAMP))
+                        } else {
+                            icons::button(ui, icon, &text)
+                        };
+                        if button.on_hover_text(pursuit.blurb()).clicked()
                         {
                             join(v, feed, watch, *pursuit, who);
                         }
@@ -359,10 +426,11 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                     }
                 });
             }
-            ui.separator();
+            ui.add_space(3.);
         }
+        ui.add_space(10.);
         let mut steady = f.steady;
-        if ui.checkbox(&mut steady, "Lend everyone a steady hand")
+        if theme::tick(ui, &mut steady, "Lend everyone a steady hand")
             .on_hover_text("Help residents fish, cook and aim when they play by themselves").changed()
         {
             let _ = feed.input.try_send(Cmd::Steady(steady));
@@ -401,7 +469,7 @@ fn board(ui: &mut egui::Ui, v: &mut View, feed: &Feed, who: usize) {
             let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size),
                 if playing && owner.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
             let preview = playing && owner.is_none() && response.hovered();
-            let fill = if win { C::from_rgb(63, 98, 74) }
+            let fill = if win { theme::MADDER }
                 else if preview { theme::HOVER }
                 else { theme::RAISED };
             ui.painter().rect_filled(rect, 6., fill);

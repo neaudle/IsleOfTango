@@ -140,10 +140,14 @@ pub struct Mood {
 }
 
 pub const CLEAR_SUN_LUX: f32 = 8600.;
-/// The night key light. Far brighter than a real moon against this sun: a
-/// night has to stay watchable, with roofs, walls and people given shape and
-/// shadow instead of one flat dark wash.
-pub const MOON_LUX: f32 = 2300.;
+/// The night key light: enough moon to give roofs, walls and people a cool
+/// edge and a shadow, and no more. The unlit island is meant to be dark, so
+/// that lamps, windows and fires are what the eye finds after dusk.
+pub const MOON_LUX: f32 = 420.;
+/// The sky's fill on a clear day.
+pub const DAY_FILL: f32 = 585.;
+/// The sky's fill once the twilight has gone.
+const NIGHT_FILL: f32 = 46.;
 
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let day = fade(-0.13, 0.22, elevation);
@@ -166,7 +170,7 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         0.55 * gale
     };
 
-    let mut sky = raw(0x121a34)
+    let mut sky = raw(0x070b18)
         .mix(&raw(0x6fb4dc), day)
         .mix(&raw(0xf0a070), low * 0.55);
     // The sun is gone at -0.13; the moon takes the same lamp over after it.
@@ -183,9 +187,10 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     // Twilight: the sun grazes the ground and lights nothing flat, and the
     // moon lamp is not in yet. The glowing sky carries the hour, or dusk and
     // dawn are darker than midnight.
-    let twilight = fade(-0.2, -0.06, elevation) * (1. - fade(0.04, 0.24, elevation));
-    let mut fill_brightness = 285. + 300. * day + 95. * moon + 1250. * twilight;
-    let mut sea_tint = raw(0x778ba8)
+    let twilight = fade(-0.26, -0.06, elevation) * (1. - fade(0.04, 0.24, elevation));
+    let mut fill_brightness =
+        NIGHT_FILL + (DAY_FILL - NIGHT_FILL) * day + 16. * moon + 1250. * twilight * (1. - moon);
+    let mut sea_tint = raw(0x2a3550)
         .mix(&Color::WHITE, day)
         .mix(&raw(0xffd2b0), low * 0.5);
     let mut sea_mirror = 0.22 + 0.25 * low;
@@ -197,17 +202,15 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         } else {
             raw(0x6f7d88).mix(&raw(0x39434f), gale)
         };
-        let lid = raw(0x1a2030).mix(&lid, day);
+        let lid = raw(0x0c1018).mix(&lid, day);
         sky = sky.mix(&lid, murk * 0.9);
         sun = sun.mix(&raw(0xdde6ee).mix(&raw(0xa9b6d2), moon), murk);
-        // Cloud takes less of the moon than of the sun: a wet night must not
-        // go back to black.
-        sun_lux *= 1. - (0.68 - 0.3 * moon) * murk;
+        sun_lux *= 1. - 0.68 * murk;
         // Keep the overcast sky from adding noon-coloured light after dusk.
         let cloud_fill = raw(0x78869e).mix(&raw(0xc3ccd6), day);
         fill = fill.mix(&cloud_fill, murk * 0.7);
         // A moonlit overcast glows a little of what it hides.
-        fill_brightness += 185. * murk * day + 70. * murk * moon;
+        fill_brightness += 185. * murk * day + 10. * murk * moon;
         sea_tint = sea_tint.mix(&raw(0x8f9aa0), murk * 0.75);
         sea_mirror += (0.5 + 0.15 * gale - sea_mirror) * murk;
     }
@@ -225,5 +228,35 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         fill_brightness,
         sea_tint,
         sea_mirror,
+    }
+}
+
+#[cfg(test)]
+mod night_tests {
+    use super::*;
+
+    /// The unlit island at night is dark enough for a lamp to be the
+    /// brightest thing in view, in clear weather and under cloud, and the
+    /// hours either side of it are never darker than midnight.
+    #[test]
+    fn night_is_dark_and_dusk_does_not_dip_below_it() {
+        let noon = mood(0.6, None);
+        let night = mood(-0.6, None);
+        assert!(night.sun_lux < noon.sun_lux * 0.06, "{}", night.sun_lux);
+        assert!(night.fill_brightness < noon.fill_brightness * 0.12);
+        let wet = Weather {
+            celsius: 6,
+            wind_kmh: 60,
+            fog: false,
+            precip: true,
+        };
+        let wet_night = mood(-0.6, Some(&wet));
+        assert!(wet_night.sun_lux <= night.sun_lux);
+        assert!(wet_night.fill_brightness < noon.fill_brightness * 0.15);
+        let floor = (night.sun_lux + night.fill_brightness) * 0.9;
+        for k in 0..60 {
+            let m = mood(0.1 - k as f32 * 0.01, None);
+            assert!(m.sun_lux + m.fill_brightness >= floor, "dip at step {k}");
+        }
     }
 }

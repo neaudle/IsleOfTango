@@ -568,7 +568,7 @@ impl Sim {
             let cook = self.name(m.cook);
             format!(" {}’s {} was going cold in its tray.", first(&cook), dish_name(d, m.dish))
         } else if self.s.rover_loaded {
-            " It had a bag of salt aboard.".to_string()
+            if self.s.rover_pile > 0 { " It had a pile of salt aboard." } else { " It had a bag of salt aboard." }.to_string()
         } else {
             String::new()
         };

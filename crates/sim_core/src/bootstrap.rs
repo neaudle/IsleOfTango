@@ -643,6 +643,8 @@ impl Sim {
                 stock: data.supplies(n),
                 reach_aged: 0,
                 rover_loaded: false,
+                rover_pile: 0,
+                rover_pile_praised: 0,
                 rover_deliveries: 0,
                 rover_favors: Vec::new(),
                 rover_meal: None,

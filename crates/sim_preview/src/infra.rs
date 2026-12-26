@@ -24,7 +24,7 @@ fn select_lamps(poles: &[Vec2], doors: &[Vec2], junctions: &[Vec2]) -> Vec<usize
             continue;
         };
         if pole.distance(*target) <= LAMP_REACH
-            && chosen.iter().all(|&j| poles[j].distance(*pole) >= 60.)
+            && chosen.iter().all(|&j| poles[j].distance(*pole) >= 30.)
         {
             chosen.push(i);
         }
@@ -172,12 +172,13 @@ pub struct StreetLight;
 fn street_light(on: f32) -> SpotLight {
     SpotLight {
         color: crate::style::raw(0xffcf8a),
-        // The head hangs 7 m up: a wide cone and a long reach lay a pool about
-        // 8 m across the road and its verges instead of a faint spot under the pole.
-        intensity: 3_600_000. * on,
-        range: 20.,
-        inner_angle: 0.30,
-        outer_angle: 0.85,
+        // The head hangs 7 m up: a wide cone with a long soft edge lays a pool
+        // some 20 m across the road, its verges and the nearest house fronts,
+        // bright under the pole and dying away, not a disc with a rim.
+        intensity: 2_300_000. * on,
+        range: 30.,
+        inner_angle: 0.12,
+        outer_angle: 1.12,
         ..default()
     }
 }

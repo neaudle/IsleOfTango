@@ -364,7 +364,7 @@ impl Sim {
     }
     /// How many of a part lie in one of the island's own containers: things in
     /// the registry for a part that is one thing, the counted stack otherwise.
-    fn stock(&self, container: Id, part: Id) -> usize {
+    pub(super) fn stock(&self, container: Id, part: Id) -> usize {
         if self.s.data.items[part].is_individual() {
             self.parts_in(container, part).len()
         } else {
@@ -1245,8 +1245,11 @@ impl Sim {
                 return false;
             }
             self.s.container_inventory[run.cabinet][run.part].count -= 1;
+            self.s.rover_loaded = true;
         }
-        self.s.rover_loaded = !unload;
+        if unload {
+            self.rover_pile_unloaded(station);
+        }
         true
     }
 }

@@ -37,6 +37,9 @@ impl Sim {
         }) {
             return Err("invalid rover delivery history".into());
         }
+        if s.rover_pile > crate::PILE || (s.rover_pile > 0 && !s.rover_loaded) {
+            return Err("invalid rover pile".into());
+        }
         if s.rover_meals.iter().any(|r| {
             r.who >= s.data.people.len()
                 || r.dish >= s.data.items.len()

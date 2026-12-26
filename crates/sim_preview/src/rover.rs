@@ -21,6 +21,7 @@ mod keys;
 mod kit;
 mod knock;
 mod pace;
+mod pile;
 mod plate;
 mod traction;
 mod wait;
@@ -100,6 +101,7 @@ pub struct Rover {
     pace: pace::Pace,
     alone: alone::Alone,
     direct: direct::Direct,
+    pile: pile::Pile,
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
 }
@@ -219,6 +221,8 @@ impl Rover {
         let dents = feed.view.rover_dents.min(sim_core::BENT);
         let h = self.handling(feed);
         let top = if laden { h.top * 0.75 } else { h.top } * [1., 0.85, 0.7, 0.3][dents as usize];
+        // Every bag on top is more for the motor to shift.
+        let top = top * (1. - 0.04 * f32::from(feed.view.rover_pile));
         // Gravel rolls easily; open turf drags at the wheels.
         let top = if crate::roadbed::soft(feed, self.pos) { top * 0.8 } else { top };
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
@@ -337,6 +341,7 @@ impl Rover {
         self.plate_street(feed, sign, dt);
         self.gear_step(feed, keys, dt);
         self.halt_step(feed, dt);
+        self.pile_step(feed, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
         }
@@ -345,7 +350,7 @@ impl Rover {
             self.chase_reset();
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
-        if self.held(feed) {
+        if self.held(feed) || self.pile_working() {
             self.speed = 0.;
         } else if self.lift.is_some() && !self.ready(feed) {
             self.lift = None;
@@ -373,6 +378,8 @@ impl Rover {
             if keys.just_pressed(KeyG) && self.can_mend(feed) {
                 self.speed = 0.;
                 let _ = feed.input.try_send(Cmd::RoverMend);
+            } else if keys.just_pressed(KeyE) && self.pile_key(feed) {
+                // One more on top, or one back on from the road.
             } else if keys.just_pressed(KeyE)
                 && self.pos.distance(at) <= REACH
                 && self.speed.abs() < 0.5
@@ -452,6 +459,7 @@ pub fn drive(
         v.rover.speed = 0.;
         v.rover.lift = None;
         v.rover.let_go(feed);
+        v.rover.pile_leave(feed);
         *lens = scene::main_projection();
         watch.play_stories(v, feed);
         watch.cinema = v.rover.cinema;
@@ -503,6 +511,8 @@ pub enum Part {
     Claw(f32),
     Sack,
     Stripe,
+    /// A piece of one of the bags piled on the tray's own.
+    Piled(usize),
     Pad,
     Flag,
     Corner(Vec3),
@@ -655,6 +665,10 @@ pub fn build(
     spawn(Joint, &ball, &rubber, Vec3::splat(0.15));
     spawn(Sack, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
     spawn(Stripe, &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
+    for slot in 0..=sim_core::PILE as usize {
+        spawn(Piled(slot), &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
+        spawn(Piled(slot), &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
+    }
     spawn(Dish(-0.07), &wheel, &rubber, Vec3::new(0.42, 0.19, 0.42));
     spawn(Dish(0.04), &wheel, &orange, Vec3::new(0.46, 0.04, 0.46));
     spawn(Dish(0.085), &ball, &cream, Vec3::splat(0.085));
@@ -1024,7 +1038,7 @@ pub fn draw(
                 show = feed.view.rover_looks.wears(kind);
                 t.rotation = rotation * Quat::from_rotation_z(lean);
                 // The hat rides on top of whatever is in the tray.
-                let lift = if kind == sim_core::Trim::Hat && (feed.view.rover_loaded || serving) { 0.31 } else { 0. };
+                let lift = if kind == sim_core::Trim::Hat && (feed.view.rover_loaded || serving) { 0.31 + r.pile_height(&feed) } else { 0. };
                 local(p + Vec3::Y * lift)
             }
             Fitted(fit, p, turns) => {
@@ -1064,6 +1078,16 @@ pub fn draw(
                 }
                 sack
             }
+            Piled(slot) => match r.pile_shown(&feed, slot) {
+                Some((at, turn)) => {
+                    t.rotation = turn;
+                    at
+                }
+                None => {
+                    show = false;
+                    r.pos
+                }
+            },
             Joint => elbow,
             Link(upper) => {
                 let end = if upper { grip } else { shoulder };

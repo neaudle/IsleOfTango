@@ -469,10 +469,10 @@ fn kelp_side(stand: u8) -> f32 {
 /// Half the width of water a hooked fish can range over, in metres.
 const REACH: f32 = 4.2;
 
-const SKY: egui::Color32 = egui::Color32::from_rgb(28, 40, 52);
-const GOOD: egui::Color32 = egui::Color32::from_rgb(120, 210, 150);
-const WARN: egui::Color32 = egui::Color32::from_rgb(255, 208, 114);
-const BAD: egui::Color32 = egui::Color32::from_rgb(235, 100, 90);
+const SKY: egui::Color32 = crate::theme::PANEL;
+const GOOD: egui::Color32 = crate::theme::GLASS;
+const WARN: egui::Color32 = crate::theme::LAMP;
+const BAD: egui::Color32 = crate::theme::TROUBLE;
 
 fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)

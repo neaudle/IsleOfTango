@@ -70,6 +70,12 @@ impl WhisperWatch {
 
 pub enum Cmd {
     Rover { station: Id, unload: bool, request: Option<sim_core::RoverRequest> },
+    /// One more bag off the depot onto the bot's pile (`sim_core::bot_pile`).
+    RoverPile(Id),
+    /// This many of the pile's bags were left in the road, near this resident.
+    RoverPileLeft(u8, Option<Id>),
+    /// This resident saw a bag slide off; how many are still on top.
+    RoverPileFell(Id, u8),
     /// The bot lifts a serving off this pot (`sim_core::hot_plate`).
     RoverPlate(u32),
     /// The bot holds its plate out to this resident.
@@ -630,6 +636,7 @@ pub struct KitchenView {
 pub struct Frame {
     pub salt_stops: Vec<sim_core::SaltStop>,
     pub rover_loaded: bool,
+    pub rover_pile: u8,
     pub rover_deliveries: u64,
     pub rover_favors: Vec<sim_core::RoverFavor>,
     pub open_pots: Vec<sim_core::OpenPot>,
@@ -1773,6 +1780,7 @@ impl Frame {
             tales: Default::default(),
             salt_stops: s.salt_stops(),
             rover_loaded: s.state().rover_loaded,
+            rover_pile: s.state().rover_pile,
             rover_deliveries: s.state().rover_deliveries,
             rover_favors: s.state().rover_favors.clone(),
             open_pots: s.open_pots(),
@@ -2444,6 +2452,15 @@ impl Feed {
                                 }
                                 Cmd::Rover { station, unload, request } => {
                                     sim.rover_run(station, unload, request);
+                                }
+                                Cmd::RoverPile(station) => {
+                                    sim.rover_pile_take(station);
+                                }
+                                Cmd::RoverPileLeft(bags, by) => {
+                                    sim.rover_pile_left(bags, by);
+                                }
+                                Cmd::RoverPileFell(who, aboard) => {
+                                    sim.rover_pile_fell(who, aboard);
                                 }
                                 Cmd::RoverPlate(pot) => {
                                     sim.rover_meal_take(pot);
