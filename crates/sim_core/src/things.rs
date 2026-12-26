@@ -191,6 +191,10 @@ pub(super) struct Things {
     by_place: BTreeMap<Place, BTreeSet<u32>>,
     // Derived from Lent: the few things signed out for a trip to a far site.
     trips: BTreeSet<u32>,
+    // What the saved records have not caught up with: the things changed
+    // since they were last written out, and whether any came or went.
+    changed: BTreeSet<u32>,
+    reshaped: bool,
     // Derived from Owned: what each workplace owns.
     workplace: BTreeMap<Id, BTreeSet<u32>>,
     /// The next serial to hand out. Serials are never reused.
@@ -227,6 +231,7 @@ impl Things {
             self.world.entity_mut(e).insert(GarmentMended);
         }
         self.index.insert(r.serial, e);
+        self.reshaped = true;
         self.by_place.entry(r.place).or_default().insert(r.serial);
         if r.loan.is_some_and(|l| l.trip.is_some()) {
             self.trips.insert(r.serial);
@@ -244,6 +249,7 @@ impl Things {
     }
     pub(super) fn remove(&mut self, serial: u32) {
         if let Some(e) = self.index.remove(&serial) {
+            self.reshaped = true;
             let place = self.world.get::<Whereabouts>(e).unwrap().0;
             self.remove_from_place(serial, place);
             self.trips.remove(&serial);
@@ -359,6 +365,7 @@ impl Things {
         })
     }
     pub(super) fn mark_garment_mended(&mut self, serial: u32) {
+        self.changed.insert(serial);
         self.world
             .entity_mut(self.index[&serial])
             .insert(GarmentMended);
@@ -376,7 +383,30 @@ impl Things {
         f: impl FnOnce(&mut C),
     ) {
         let e = self.index[&serial];
+        self.changed.insert(serial);
         f(&mut *self.world.get_mut::<C>(e).expect("component"));
+    }
+
+    /// Bring saved records up to date: only the changed ones where nothing
+    /// came or went, all of them otherwise.
+    fn write_out(&mut self, saved: &mut Vec<ThingRecord>) {
+        let whole = self.reshaped || saved.len() != self.index.len();
+        let changed = std::mem::take(&mut self.changed);
+        self.reshaped = false;
+        if !whole
+            && changed.iter().all(|&serial| {
+                let (Ok(k), Some(r)) =
+                    (saved.binary_search_by_key(&serial, |r| r.serial), self.record(serial))
+                else {
+                    return false;
+                };
+                saved[k] = r;
+                true
+            })
+        {
+            return;
+        }
+        *saved = self.records();
     }
 }
 
@@ -388,7 +418,7 @@ impl Sim {
         &self.s.things
     }
     pub(super) fn sync_things(&mut self) {
-        self.s.things = self.things.records();
+        self.things.write_out(&mut self.s.things);
         self.s.thing_next = self.things.next;
     }
     pub(crate) fn kind_of(&self, serial: u32) -> &ThingKind {

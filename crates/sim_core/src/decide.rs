@@ -660,7 +660,7 @@ impl Sim {
         }
         let best = options[chosen].clone();
         let mut trace = format!(
-            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {:?}",
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?}",
             a.hunger,
             a.fatigue,
             a.strain,
@@ -669,7 +669,6 @@ impl Sim {
             cx.noise,
             cx.avoid,
             self.s.data.index.counters[a.room].map(|k| self.s.stock[k]),
-            options
         );
         for (&k, &until) in &a.retry_meal {
             if until > now
