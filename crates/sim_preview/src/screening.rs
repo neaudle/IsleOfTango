@@ -119,21 +119,33 @@ const NEAR: f32 = 1.5;
 /// Whether someone could stand at `at` in `room`: inside its walls and
 /// clear of everything on its floor. Open ground is always free.
 fn floor_free(d: &sim_core::Content, room: usize, at: Vec3) -> bool {
+    clear_floor(d, room)(at)
+}
+
+/// The same test for many places in one room: its furniture is laid out
+/// once.
+pub(crate) fn clear_floor(d: &sim_core::Content, room: usize) -> impl Fn(Vec3) -> bool {
     let r = &d.rooms[room];
-    if r.outdoor || r.building == "outside" {
-        return true;
-    }
-    let local = crate::scene::facing(d, room).inverse() * (at - crate::scene::center(r));
-    let p = Vec2::new(local.x, local.z);
+    let open = r.outdoor || r.building == "outside";
+    let solids = if open { Vec::new() } else { crate::furniture::solids(d, room) };
+    let turn = crate::scene::facing(d, room).inverse();
+    let middle = crate::scene::center(r);
     let half = Vec2::new(r.width as f32, r.depth as f32) / 2. - Vec2::splat(0.45);
-    if p.x.abs() > half.x || p.y.abs() > half.y {
-        return false;
+    move |at: Vec3| {
+        if open {
+            return true;
+        }
+        let local = turn * (at - middle);
+        let p = Vec2::new(local.x, local.z);
+        if p.x.abs() > half.x || p.y.abs() > half.y {
+            return false;
+        }
+        solids.iter().all(|(foot, _)| {
+            let reach = foot.half_size() + Vec2::splat(0.32);
+            let off = (p - foot.center()).abs();
+            off.x > reach.x || off.y > reach.y
+        })
     }
-    crate::furniture::solids(d, room).iter().all(|(foot, _)| {
-        let reach = foot.half_size() + Vec2::splat(0.32);
-        let off = (p - foot.center()).abs();
-        off.x > reach.x || off.y > reach.y
-    })
 }
 
 /// Clear floor a couple of steps from `other`, as near as can be to the

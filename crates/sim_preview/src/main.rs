@@ -7,6 +7,7 @@ mod bedding;
 mod belongings;
 mod boat;
 mod bridge;
+mod business;
 mod cast;
 mod cast_data;
 mod chronicle;
@@ -42,6 +43,7 @@ mod kenney;
 mod landmark;
 mod school;
 mod labour;
+mod tempo;
 mod laundry;
 mod lights;
 mod navigation;
@@ -595,6 +597,7 @@ fn main() {
         .init_resource::<cast::acting::Stage>()
         .init_resource::<cast::acting::Folds>()
         .init_resource::<labour::Labours>()
+        .add_systems(First, tempo::tick)
         .init_resource::<cast::stance::Stances>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
@@ -1943,8 +1946,30 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         }
         let t = i.min(j) as f32 * 1.13;
         // Far enough that two snouts, two pairs of big feet and a step
-        // taken in anger all fit between them.
-        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 1.0, None, false);
+        // taken in anger all fit between them. The side is theirs, turned
+        // only as far as it takes to stand on clear floor and not inside
+        // a neighbour who was there before the talk began.
+        let others: Vec<Vec3> = f
+            .poses
+            .iter()
+            .enumerate()
+            .filter(|&(k, b)| {
+                k != i && k != j && b.room == a.room && b.start <= a.start && b.act != Act::Travel
+            })
+            .map(|(k, _)| spot(k))
+            .collect();
+        let stand = |turn: f32| lead + Vec3::new((t + turn).cos(), 0., (t + turn).sin()) * 1.0;
+        let floor = screening::clear_floor(d, a.room);
+        let clear = |at: Vec3| {
+            floor(at)
+                && others.iter().all(|other| other.distance_squared(at) > 0.85 * 0.85)
+        };
+        let at = (0..7)
+            .flat_map(|k| [k as f32 * 0.45, -(k as f32) * 0.45])
+            .map(stand)
+            .find(|&at| clear(at))
+            .unwrap_or_else(|| stand(0.));
+        return (at, None, false);
     }
     (spot(i), None, false)
 }
@@ -2021,7 +2046,7 @@ fn animate(
     >,
 ) {
     let d = &feed.data;
-    let now = feed.view.visual_time() as f32;
+    let now = tempo::beat();
     let framed_room = room_cutaway::framed_room(d, &v, &feed.view.poses);
     poses.clear();
     poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));

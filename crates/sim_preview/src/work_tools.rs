@@ -586,7 +586,7 @@ pub fn hold(
     mut held: Query<(Entity, &HeldTool, &mut Transform)>,
 ) {
     let poses = &feed.view.poses;
-    let now = feed.view.visual_time() as f32;
+    let now = crate::tempo::beat();
     let working = |i: usize| {
         matches!(poses[i].act, sim_core::Act::Work | sim_core::Act::Assist)
             && !walking.0.get(i).copied().unwrap_or(false)

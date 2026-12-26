@@ -625,7 +625,7 @@ pub fn act(
     mut labours: ResMut<Labours>,
 ) {
     let d = &feed.data;
-    let now = feed.view.visual_time();
+    let now = crate::tempo::seconds();
     labours.0.clear();
     labours.0.extend(feed.view.poses.iter().enumerate().map(|(i, a)| {
         let person = &d.people[i];

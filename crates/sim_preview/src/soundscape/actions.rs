@@ -83,7 +83,7 @@ impl Actions {
             .map(|trade| {
                 (
                     trade,
-                    crate::workbenches::arm(trade, 1., feed.view.visual_time() as f32),
+                    crate::workbenches::arm(trade, 1., crate::tempo::beat()),
                 )
             });
         let previous = std::mem::replace(
