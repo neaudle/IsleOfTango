@@ -155,6 +155,7 @@ pub struct Surface {
 
 impl Surface {
     pub fn new(seed: u64, data: &sim_core::Content, drainage: &Arc<Drainage>) -> Self {
+        crate::streams::install(drainage);
         Self {
             drainage: drainage.clone(),
             haul_out: None,

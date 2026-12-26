@@ -8,6 +8,10 @@ pub(super) struct Gear {
     /// Metres driven that the island has not been told about yet.
     rolled: f32,
     seen_tip: Option<u32>,
+    /// How many keepsakes it wore, and when it was last cleaned, at the
+    /// last look: a new one is said once.
+    seen_worn: Option<usize>,
+    seen_clean: Option<Option<u64>>,
     flash: Option<(String, f32)>,
     /// The depot's parts are on the board instead of the jobs.
     pub shop: bool,
@@ -61,6 +65,25 @@ impl Rover {
             self.gear.flash = Some((format!("{name} tipped you {} · {} in hand", tip.amount, kit.tips), 8.));
         }
         self.gear.seen_tip = Some(last.map_or(0, |t| t.serial));
+        // Somebody wiped it down, or left something on it.
+        let looks = &feed.view.rover_looks;
+        let clean = looks.cleaned.map(|c| c.at);
+        if let (Some(seen), Some(c)) = (self.gear.seen_clean, looks.cleaned)
+            && seen != clean
+            && !c.hose
+        {
+            let name = first(&feed.data.people[c.by].name);
+            self.gear.flash = Some((format!("{name} wiped the mud off you"), 8.));
+        }
+        self.gear.seen_clean = Some(clean);
+        if let (Some(seen), Some(k)) = (self.gear.seen_worn, looks.worn.last())
+            && looks.worn.len() > seen
+        {
+            let name = first(&feed.data.people[k.by].name);
+            let what = sim_core::keepsake_name(k.kind).to_lowercase();
+            self.gear.flash = Some((format!("{name} left a {what} on you · it stays on"), 10.));
+        }
+        self.gear.seen_worn = Some(looks.worn.len());
         if let Some((_, left)) = &mut self.gear.flash {
             *left -= dt;
             if *left <= 0. {
@@ -129,6 +152,12 @@ impl Rover {
                 "Tyres bald · long stops, no grip on a slope · new ones at the depot",
             );
         }
+        if sim_core::Grime::of(kit.soil) == sim_core::Grime::Caked {
+            ui.colored_label(
+                crate::theme::LAMP,
+                "Caked in mud · slower, worse on a slope · the depot will hose it off",
+            );
+        }
     }
 
     /// What the bench or the lead is doing, ahead of any driving advice.
@@ -142,6 +171,7 @@ impl Rover {
                 Job::On(fit) => format!("fitting the {}", fit.name().to_lowercase()),
                 Job::Off(fit) => format!("taking the {} off", fit.name().to_lowercase()),
                 Job::Tyres => "changing the tyres".to_string(),
+                Job::Wash => "hosing you down".to_string(),
             };
             return Some(format!("On the bench · {who} is {work} · {left} min"));
         }

@@ -108,7 +108,8 @@ Feedback mode (opt-in):
 Capture flags (save one PNG under target/ and exit):
   --windowless-capture SHA   render a town, harbor or free-camera still offscreen (see README)
   --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
-                             a SPAN of 90000 or more opens the island map instead
+                             a SPAN of 90000 or more opens the island map instead;
+                             90000 + S (S under 10000) is the map S metres across at X,Z
   --capture-harbor           the harbour (target/harbor.png)
   --capture-pose EX EY EZ at TX TY TZ FOV
   --capture-pose EX EY EZ angles YAW PITCH FOV

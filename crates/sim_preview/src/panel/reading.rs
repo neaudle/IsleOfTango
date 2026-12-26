@@ -15,7 +15,7 @@ impl Tab {
     const ALL: [(Self, &'static str); 6] = [
         (Self::Chronicle, "Chronicle"),
         (Self::Inspector, "Looking at"),
-        (Self::Overview, "Island overview"),
+        (Self::Overview, "Island map"),
         (Self::Watchlist, "Pinned"),
         (Self::Join, "Join in"),
         (Self::Find, "Find on the island"),
@@ -293,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn island_chart_switches_layers_and_follows_a_live_scene() {
+    fn island_chart_is_one_sheet_and_follows_a_live_scene() {
         let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 750);
         let mut watch = observer::Watch::default();
         let mut v = View::default();
@@ -307,9 +307,11 @@ mod tests {
         });
         frame(vec![]);
         let mut click = clicks(frame);
-        assert!(click("Routes").iter().any(|label| label == "Ferry route"));
-        assert!(click("Nature").iter().any(|label| label == "Wildlife"));
-        assert!(click("Towns").contains(&caption));
+        // One sheet: the key, the wildlife and every town's scene together.
+        let shown = click("KEY");
+        assert!(shown.iter().any(|label| label == "Ferry route"));
+        assert!(shown.iter().any(|label| label == "WILDLIFE"));
+        assert!(shown.contains(&caption));
         click(&caption);
         drop(click);
         assert!(v.follow && !v.atlas && !v.inspect);

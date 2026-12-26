@@ -121,6 +121,9 @@ pub struct Sea {
     pub rocks: [Vec4; crate::surf::MAX_ROCKS],
     #[uniform(100)]
     pub rock_sea: [Vec4; crate::surf::MAX_ROCKS],
+    /// x: how far the sea is drawn as the island map's sheet, 0..1.
+    #[uniform(100)]
+    pub chart: Vec4,
 }
 impl MaterialExtension for Sea {
     fn fragment_shader() -> ShaderRef {
@@ -192,6 +195,7 @@ pub fn build(
             cape,
             rocks: rock_at,
             rock_sea,
+            chart: Vec4::ZERO,
         },
     });
     commands.insert_resource(SeaHandle(handle.clone()));
@@ -398,6 +402,7 @@ pub fn wind_kmh(feed: &Feed) -> f32 {
 pub fn update(
     feed: Res<Feed>,
     view: Res<View>,
+    sheet: Res<crate::turf::Sheet>,
     sea: Option<Res<SeaHandle>>,
     breakers: Option<Res<crate::surf::Breakers>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
@@ -433,6 +438,9 @@ pub fn update(
     }
     if m.extension.params != p {
         m.extension.params = p;
+    }
+    if m.extension.chart.x != sheet.0 {
+        m.extension.chart.x = sheet.0;
     }
     if let Some(breakers) = breakers {
         let (rocks, rock_sea, cape) = crate::surf::uniforms(&breakers.0, wind, down);

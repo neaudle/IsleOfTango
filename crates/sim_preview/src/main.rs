@@ -609,6 +609,7 @@ fn main() {
                     smoke::build,
                     hall_yard::build,
                     lights::build.after(interior::build),
+                    lights::hang_lamps,
                     storefront::build.after(interior::build),
                     ambient::build,
                     clouds::build,
@@ -663,6 +664,7 @@ fn main() {
                     crossings::show_fords,
                 ),
                 lights::shine,
+                lights::light_rooms,
                 hydroponics::show,
                 (
                     goods::stock,
@@ -724,6 +726,7 @@ fn main() {
                 water::update,
                 clouds::drift,
                 falls::flow,
+                streams::flow,
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
@@ -985,6 +988,13 @@ fn capture(
             // A span wider than any island asks for the island map instead.
             if span >= 90000. {
                 panel::frame_overview(&mut v, &feed);
+                // 90000 + S: the map itself, S metres across at X,Z.
+                if span > 90000. && span < 100000. {
+                    v.aim = Vec3::new(x, 0., z);
+                    v.focus = v.aim;
+                    v.zoom = span - 90000.;
+                    v.span = v.zoom;
+                }
             }
         }
         "target/town.png"

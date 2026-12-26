@@ -133,8 +133,10 @@ pub(super) fn settlements(
 
 /// A settlement's dot on the island map.
 pub(super) fn town_mark(painter: &egui::Painter, at: Pos2) {
-    painter.circle_filled(at, 6.5, C::from_rgb(22, 28, 38));
-    painter.circle_filled(at, 4.5, MINT);
+    painter.circle_filled(at, 7., C::from_rgb(246, 240, 220));
+    painter.circle_filled(at, 5.6, C::from_rgb(36, 30, 28));
+    painter.circle_filled(at, 3.6, C::from_rgb(246, 240, 220));
+    painter.circle_filled(at, 1.5, C::from_rgb(36, 30, 28));
 }
 
 fn inside_zone(corners: &[Pos2], point: Pos2) -> bool {
