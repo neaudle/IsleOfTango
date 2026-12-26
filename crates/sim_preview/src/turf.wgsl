@@ -29,10 +29,17 @@ fn snow_depth(h: f32) -> f32 {
     return mix(a, b, fract(l));
 }
 
+// A whole-number hash of a lattice cell (eighths are kept, for the salts
+// added to a cell's id). The usual fract(p * 123.34) runs out of float
+// precision a few kilometres from the origin: on the far islands every
+// noise built on it collapsed into ruled stripes.
 fn hash(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(123.34, 456.21));
-    let r = q + dot(q, q + 45.32);
-    return fract(r.x * r.y);
+    let q = bitcast<vec2<u32>>(vec2<i32>(floor(p * 8.0 + 0.5)));
+    var h = q.x * 0x27d4eb2du + q.y * 0x165667b1u + 0x9e3779b9u;
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    h = h ^ (h >> 15u);
+    return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 fn hash2(p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(hash(p), hash(p + vec2<f32>(17.3, 91.7)));
@@ -166,7 +173,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let comb = vnoise(vec2<f32>(dot(w, vec2<f32>(0.8, 0.6)) * 3.6, dot(w, vec2<f32>(-0.6, 0.8)) * 15.0));
     let fleck = vnoise(w * 23.0);
     let streak = smoothstep(0.3, 0.7, comb);
-    g *= 1.0 + ((streak - 0.5) * 0.3 + (fleck - 0.5) * 0.25) * near;
+    // Blades are finger-width: once a pixel is wider than two of them they
+    // would beat against the screen in ruled rows, like a ploughed field,
+    // so they give way to the broader lie of the grass.
+    let fine = clamp(1.5 - px * 48.0, 0.0, 1.0);
+    let lie_at = p + vec2<f32>(n1, n2) * 2.6;
+    let lie = vnoise(vec2<f32>(dot(lie_at, vec2<f32>(0.74, 0.67)) * 0.55, dot(lie_at, vec2<f32>(-0.67, 0.74)) * 1.9) + n3);
+    g *= 1.0 + ((streak - 0.5) * 0.3 + (fleck - 0.5) * 0.25) * fine
+        + (lie - 0.5) * 0.2 * near * (1.0 - 0.6 * fine);
     // Flowers keep to their own patches: lupin, buttercup, yarrow.
     // Warped and summed over two lattices, so a drift has no square corner.
     let fp = p + bend * 34.0;
