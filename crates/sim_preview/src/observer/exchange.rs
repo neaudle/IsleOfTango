@@ -10,7 +10,18 @@ pub(super) struct Exchange {
     pub line: usize,
     last: f64,
     elapsed: f64,
+    /// The words are said and the two have set to the job they were about
+    /// (`haul`): the shot stays for it.
+    working: bool,
+    /// The camera has yet to come round for the work.
+    turn: std::sync::atomic::AtomicBool,
 }
+
+/// How long the shot stays with two people shifting crates once the talk is
+/// over: the walk to the stack, the first heave and a carry or two.
+const WORK_SECONDS: f64 = 34.;
+/// And the longest it will wait there for a handle to get away.
+const WORK_LONGEST: f64 = 62.;
 
 impl Exchange {
     pub fn trip(event: &Event, now: f64) -> Option<Self> {
@@ -20,6 +31,8 @@ impl Exchange {
             line: 0,
             last: now,
             elapsed: 0.,
+            working: false,
+            turn: default(),
         })
     }
 
@@ -77,6 +90,8 @@ impl Exchange {
             line: 0,
             last: now,
             elapsed: 0.,
+            working: false,
+            turn: default(),
         })
     }
 
@@ -104,10 +119,38 @@ impl Exchange {
         }
         self.last = now;
         self.line = (self.elapsed / panel::LINE_SECONDS) as usize;
-        self.line < e.said.len()
+        if self.line < e.said.len() {
+            return true;
+        }
+        // An offer of help that was taken ends in the help itself.
+        let after = self.elapsed - e.said.len() as f64 * panel::LINE_SECONDS;
+        // Nobody leaves just before the handle gets away: the shot outstays
+        // its time, within reason, for the first drop and the look after it.
+        let stays = |job: &crate::haul::Plan| {
+            after < WORK_SECONDS
+                || after < WORK_LONGEST && job.first_slip().is_some_and(|slip| job.clock < slip + 7.)
+        };
+        if crate::haul::plan(feed, e.actor).is_some_and(|job| job.unfinished() && stays(&job)) {
+            if !self.working {
+                self.working = true;
+                self.turn.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            self.line = e.said.len() - 1;
+            return true;
+        }
+        false
+    }
+
+    /// The talk is over and the shot is on the work that came of it.
+    pub fn working(&self) -> bool {
+        self.working
     }
 
     pub fn frame(&self, feed: &Feed, view: &mut View, opening: bool) {
+        if opening {
+            // Help that was offered begins when the offer has been heard.
+            crate::haul::open(feed, self.event.actor, self.event.said.len() as f64 * panel::LINE_SECONDS + 0.6);
+        }
         let a = location(feed, self.event.actor);
         let b = location(feed, self.other);
         let delta = b - a;
@@ -118,6 +161,39 @@ impl Exchange {
             .iter()
             .any(|&i| feed.data.people[i].machine.is_some());
         view.aim = a.lerp(b, 0.5) + Vec3::Y * if tall { 2.5 } else { 1.3 };
+        if self.working {
+            // Lower, to take in the crate and the hands on it.
+            view.aim.y -= 0.35;
+            let plan = crate::haul::plan(feed, self.event.actor);
+            if let Some(plan) = &plan {
+                // Hold on the lane and let them cross the picture, rather
+                // than backing away ahead of them into whatever is behind.
+                let middle = plan.middle();
+                view.aim = Vec3::new(middle.x, view.aim.y, middle.z);
+            }
+            if self.turn.swap(false, std::sync::atomic::Ordering::Relaxed)
+                && let Some(plan) = plan
+            {
+                // From ahead of them and a little to one side, so neither
+                // carrier hides the other and the crate comes toward the
+                // lens; from whichever side has the clearer floor.
+                let (along, reach) = plan.lane();
+                // The middle of the lane, not of where they stand now.
+                let middle = plan.middle() + Vec3::Y * 0.9;
+                let out = [0.62_f32, -0.62, 0.3, -0.3, 0.95, -0.95, 2.4, -2.4]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, turn)| (n, Quat::from_rotation_y(turn) * along))
+                    .min_by_key(|&(n, out)| 4 * crate::haul::hidden(feed, &plan, middle, middle + out * 10.) + n)
+                    .map_or(along, |(_, out)| out);
+                view.yaw = out.x.atan2(out.z);
+                // Low and close enough to stay under a yard's roof.
+                view.tilt = 0.29;
+                view.zoom = reach + 2.1;
+                view.clearance = default();
+            }
+            return;
+        }
         if opening {
             view.focus = view.aim;
             view.zoom = (delta.length() * 0.95 + 1.6).max(if tall { 7. } else { 3.45 });
@@ -136,10 +212,15 @@ impl Exchange {
                     }
                     let offset = location(feed, i) - view.aim;
                     let depth = offset.dot(back);
-                    if (0.15..4.5).contains(&depth.abs())
-                        && offset.dot(back.cross(Vec3::Y)).abs() < delta.length() * 0.5 + 0.55
+                    // An Icon is ten feet tall and as long again: it hides
+                    // far more of the picture than a neighbour does, from
+                    // further off.
+                    let (far, wide, weight) =
+                        if feed.data.people[i].machine.is_some() { (9., 3.2, 4) } else { (4.5, 0.55, 1) };
+                    if (0.15..far).contains(&depth.abs())
+                        && offset.dot(back.cross(Vec3::Y)).abs() < delta.length() * 0.5 + wide
                     {
-                        balance += depth.signum() as i32;
+                        balance += weight * depth.signum() as i32;
                     }
                 }
                 // A counter or a table between the lens and the pair hides

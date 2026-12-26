@@ -614,6 +614,21 @@ pub fn acted(motion: Motion, id: usize, now: f64) -> Acted {
     }
 }
 
+/// A body put where something other than a stroke wants it (`haul`): the
+/// back bent by `stoop`, turned by `twist`, and a hand at each place.
+pub fn posed(stoop: f32, twist: f32, left: Vec3, right: Vec3) -> Acted {
+    let lean = Quat::from_rotation_x(-stoop);
+    let chest = |p: Vec3| lean * (p - WAIST) + WAIST;
+    let arm = |p: Vec3, side: f32| limb(chest(p) - Vec3::X * side * SHOULDER);
+    Acted {
+        motion: Motion::Haul,
+        stoop,
+        twist,
+        arms: [arm(left, -1.), arm(right, 1.)],
+        held: Quat::IDENTITY,
+    }
+}
+
 /// The work each resident's body is doing, for the systems that pose it.
 #[derive(Resource, Default)]
 pub struct Labours(pub Vec<Option<Acted>>);
@@ -635,6 +650,10 @@ pub fn act(
     labours.0.clear();
     labours.0.extend(feed.view.poses.iter().enumerate().map(|(i, a)| {
         let person = &d.people[i];
+        // A crate carried between two people has their arms, walking or not.
+        if let Some(carrying) = crate::haul::body(&feed, i) {
+            return Some(carrying);
+        }
         if walking.0.get(i).copied().unwrap_or(false)
             || !busy(d, a)
             // The Icons and the dragons have bodies of their own making.

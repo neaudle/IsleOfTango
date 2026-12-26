@@ -179,7 +179,9 @@ impl Watch {
         if let Some(event) = self.director.farewell() {
             return Some((event, 0));
         }
-        let scene = self.director.exchange.as_ref()?;
+        // Once the talk has turned into the work it was about, the words are
+        // over and the picture carries it.
+        let scene = self.director.exchange.as_ref().filter(|scene| !scene.working())?;
         Some((&scene.event, scene.line))
     }
 

@@ -260,6 +260,14 @@ The Kettle Reach Workshop and the Lantern Bay Forge are working repair shops, no
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
+### Lending a hand
+
+When someone says "I've come to lend a hand" or "Let me help" and the other takes them up on it, you can now watch the help itself. If neither of them is on a shift, the two walk to a stack of six rope-handled crates, take a handle each, heave, and carry the crates one at a time across the floor to a new stack. They catch their breath after each one and walk back for the next. The crate hangs between their two hands, so it tips toward the shorter carrier.
+
+Now and then a handle gets away from someone. That end hits the boards, the other carrier is left bent over holding theirs, and the one who let go shakes out a paw before they take it up again. It happens at least once in every job, in one of the first few carries.
+
+In **Stories**, the camera no longer leaves when the offer has been made. It comes round to the front of the two, drops the speech bubbles, and stays for about half a minute of carrying, or a little longer if a handle is about to slip. The line under the picture keeps count ("Two across, four to go.") and says who lost the handle. **Next story** moves on at any time. Help given during someone's shift is still shown at their workplace as before.
+
 ### Returning a favor
 
 When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.
