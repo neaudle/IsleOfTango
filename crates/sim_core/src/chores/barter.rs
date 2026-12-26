@@ -50,26 +50,43 @@ impl Sim {
     /// The swap this resident's household could make with one neighbouring
     /// household, if both sides want what the other has spare.
     pub(crate) fn swap_with(&self, i: Id, their_home: Id, cash_tight: bool) -> Option<(Id, Id)> {
+        self.swap_match(i, &self.swap_wants(i, cash_tight), their_home)
+    }
+
+    /// The kept goods this resident's household is short of, and those it
+    /// could part with, in the order the stores are kept. One who can pay
+    /// gives only a real surplus, never the last spare.
+    fn swap_wants(&self, i: Id, cash_tight: bool) -> (Vec<(&'static str, Id)>, Vec<(&'static str, Id)>) {
         let home = self.s.data.people[i].home;
-        if their_home == home {
+        let enough = if cash_tight { 1 } else { 2 };
+        let (mut short, mut spare) = (vec![], vec![]);
+        for key in KEPT_STORES {
+            let Some(k) = self.s.data.item_id(key) else { continue };
+            if self.stores_of(home, k) + self.carried_count(i, k) < self.reserve_of(home, key) {
+                short.push((key, k));
+            }
+            if self.spare_stores(home, key) >= enough {
+                spare.push((key, k));
+            }
+        }
+        (short, spare)
+    }
+
+    /// What would change hands with one other household, given what this
+    /// one wants and can spare.
+    fn swap_match(
+        &self,
+        i: Id,
+        (short, spare): &(Vec<(&'static str, Id)>, Vec<(&'static str, Id)>),
+        their_home: Id,
+    ) -> Option<(Id, Id)> {
+        if their_home == self.s.data.people[i].home {
             return None;
         }
-        // One who can pay gives only a real surplus, never the last spare.
-        let enough = if cash_tight { 1 } else { 2 };
-        let item = |key: &str| self.s.data.item_id(key);
-        let take = KEPT_STORES.iter().find_map(|&key| {
-            let k = item(key)?;
-            (self.stores_of(home, k) + self.carried_count(i, k) < self.reserve_of(home, key)
-                && self.spare_stores(their_home, key) >= 1)
-                .then_some(k)
-        })?;
-        let give = KEPT_STORES.iter().find_map(|&key| {
-            let k = item(key)?;
-            (k != take
-                && self.spare_stores(home, key) >= enough
-                && self.stores_of(their_home, k) < self.reserve_of(their_home, key))
-            .then_some(k)
-        })?;
+        let &(_, take) = short.iter().find(|&&(key, _)| self.spare_stores(their_home, key) >= 1)?;
+        let &(_, give) = spare
+            .iter()
+            .find(|&&(key, k)| k != take && self.stores_of(their_home, k) < self.reserve_of(their_home, key))?;
         Some((give, take))
     }
 
@@ -96,6 +113,11 @@ impl Sim {
         }
         let local = self.s.data.district(mine);
         let cash_tight = self.cash_tight(i);
+        // Most households want for nothing or have nothing over: no door to try.
+        let wants = self.swap_wants(i, cash_tight);
+        if wants.0.is_empty() || wants.1.is_empty() {
+            return None;
+        }
         a.bonds
             .iter()
             .filter(|&(&j, b)| {
@@ -105,7 +127,7 @@ impl Sim {
             })
             .filter_map(|(&j, b)| {
                 let home = self.s.data.people[j].home;
-                let (give, take) = self.swap_with(i, home, cash_tight)?;
+                let (give, take) = self.swap_match(i, &wants, home)?;
                 let doorstep = self.s.data.rooms[home].parent;
                 self.s.data.route_for(i, a.room, doorstep)?;
                 // An occupied door is a better bet than a closer friend who is out.
