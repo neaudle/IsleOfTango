@@ -14,7 +14,7 @@ The following outcomes are in roughly the order that matters most, not a feature
 - **[World wiki](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/world/README.md)** defines the setting Tango should faithfully embody. Consult relevant canon when changing its world or inhabitants.
 - **[Creative and visual references](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md)** and **[short stories](https://github.com/neaudle/IsleOfTango-private/tree/main/refs/stories)** illustrate what Tango should look and feel like. Consult the relevant examples when designing characters, objects, places or stories; create original work rather than reproducing them.
 
-Read current feedback and the world wiki overview before choosing work. Feedback identifies current gaps; the wiki and references show what success looks and feels like. Consult the relevant canon and visual or story references while doing the work. All linked material is private, for authorized collaborators only. The [private index](https://github.com/neaudle/IsleOfTango-private) is the entry point; historical material is not active direction.
+Read the world wiki overview, current player feedback, and creative and visual reference guide before choosing work. Feedback identifies current gaps; the wiki and references show what success looks and feels like. Consult the relevant canon and visual or story references while doing the work. All linked material is private, for authorized collaborators only. The [private index](https://github.com/neaudle/IsleOfTango-private) is the entry point; historical material is not active direction.
 
 ## A world worth watching
 
