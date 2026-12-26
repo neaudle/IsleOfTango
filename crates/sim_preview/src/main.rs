@@ -4,6 +4,7 @@ mod args;
 mod asset_watch;
 mod balance;
 mod bedding;
+mod belongings;
 mod boat;
 mod bridge;
 mod cast;
@@ -523,6 +524,7 @@ fn main() {
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<activity::Walking>()
+        .init_resource::<belongings::Kept>()
         .init_resource::<balance::Stoop>()
         .init_resource::<cast::skin::Skins>()
         .init_resource::<cast::eyes::Lids>()
@@ -750,6 +752,7 @@ fn main() {
                 panel::panel,
                 observer::ui,
                 town_bots::labels,
+                belongings::labels,
             )
                 .chain(),
         );

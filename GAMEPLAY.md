@@ -82,6 +82,12 @@ In Reach, inspect the **Relay yard** to see what’s powering the café and work
 
 Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. Under **On the table**, click a dish to see who cooked it, where the ingredients came from and who ate it. Click it again to fold the history away. Check the greenhouse or a grower’s home to see how the crops are doing. The hall yard shows who asked for shelter and who is using it in the rain. Open **Upkeep and supply** for materials, supplies, heating, power, fuel and deliveries. Click the fridge or cold store there to see inside.
 
+### At home
+
+Open a home (click it, or follow someone indoors) and it is dressed for the people who live there. Each resident's pastime has left one thing of theirs in the house, in the colour of the coat they wear: crossed oars on the wall for a rower, a chess table with a game half played, a loom with cloth on it, an easel, a bicycle, a kite, a crate of comics, a shelf of pots. There are some forty kinds. Point at one and a line says whose it is and what they like. A blanket in the same colour lies folded at the foot of their bed, and by the door there is a coat on the rail and a pair of boots under it for each of the household, smaller for a child.
+
+The house itself is a refuge from the weather: curtains drawn back at every window in the household's own cloth, jars, a plant or a candle end along the sills, a carpet in the bedroom, a mat inside the door and a few pictures where there is wall left. Seats at the table and by the stove are backless stools, so a tail has somewhere to go. On the posts of the bedroom doorway and the jambs of the front door the paint is worn away at tail height. Whatever hangs on a wall goes with it when the view cuts that wall away.
+
 ### Drive a delivery bot
 
 Choose **Drive delivery bot** from the opening story strip or **Join in**. A little wheeled cooler waits at the Lantern Bay ferry depot. The market sells coarse salt and the kelp shed needs it for curing. The counts on screen come from their shelves. Other deliveries can beat you there. If a salt delivery was missed and the market is running low, you can offer a bag there while the crew handles the scheduled load.

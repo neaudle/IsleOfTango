@@ -129,6 +129,25 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
     })
 }
 
+/// The four walls of room `j` as `belongings` places things against them.
+pub fn faces(d: &Content, j: usize) -> [crate::belongings::Face; 4] {
+    let open = open_station(d, j);
+    let key = &d.rooms[j].key;
+    let mut side = 0;
+    walls(d, j).map(|wall| {
+        let built = !open && wall_built(key, side);
+        side += 1;
+        crate::belongings::Face {
+            at: wall.at,
+            rotation: wall.rotation,
+            length: wall.length,
+            windows: wall.windows(),
+            door: wall.door,
+            built,
+        }
+    })
+}
+
 impl Wall {
     /// Only the standard three-metre entrance has a canopy in scene::setup.
     pub fn canopy_x(&self) -> Option<f32> {
@@ -196,8 +215,12 @@ impl Wall {
         panes
     }
 
-    fn mesh(&self, paint: u32, finish: crate::cladding::Finish, h: f32) -> Mesh {
+    fn mesh(&self, paint: u32, finish: crate::cladding::Finish, h: f32, hung: Option<Soup>) -> Mesh {
         let mut wall = Blocks::default();
+        // Whatever the household has hung on this wall leaves with it.
+        if let Some(hung) = hung {
+            wall.0.append(hung, Vec3::ZERO, Quat::IDENTITY);
+        }
         for (x, w) in self.runs() {
             let mut clad = style::color(paint).to_linear().to_f32_array();
             clad[3] = finish.tag();
@@ -335,11 +358,23 @@ pub fn build(
         perceptual_roughness: 0.6,
         ..default()
     });
+    let mut kept = Vec::new();
     for (j, r) in d.rooms.iter().enumerate() {
         if r.outdoor || r.building == "outside" {
             continue;
         }
         let q = facing(d, j);
+        // A home is dressed for the people who live in it.
+        let faces = faces(d, j);
+        let mut order = [0, 1, 2, 3];
+        let seen = |side: usize| (q * faces[side].rotation * Vec3::Z).dot(crate::belongings::VIEW);
+        order.sort_by(|&a, &b| seen(b).total_cmp(&seen(a)));
+        let decor = crate::belongings::furnish(d, j, &faces, order);
+        kept.extend(decor.things.into_iter().map(|mut thing| {
+            thing.at = center(r) + q * thing.at;
+            (j, thing)
+        }));
+        let mut hung = decor.walls.map(Some);
         let role = Role::of(d, j);
         let (finish, wear) = role.cladding(&r.town, &r.building);
         let step = (wear * 6.) as u8;
@@ -373,7 +408,7 @@ pub fn build(
         let paint = role.finishes(j, &r.town, &r.building).0;
         let open = open_station(d, j);
         let mut windows = Vec::new();
-        for (_, mut wall) in walls(d, j)
+        for (side, mut wall) in walls(d, j)
             .into_iter()
             .enumerate()
             .filter(|(side, _)| !open && wall_built(&r.key, *side))
@@ -385,7 +420,7 @@ pub fn build(
                 Vec::new()
             };
             let entity = spawn(
-                wall.mesh(paint, finish, wall_height(d, j)),
+                wall.mesh(paint, finish, wall_height(d, j), hung[side].take()),
                 wall.at,
                 wall.rotation,
                 Some(wall),
@@ -481,6 +516,7 @@ pub fn build(
                 room.add(c, p.x, p.y, p.z, size.x, size.y, size.z);
             });
         }
+        room.0.append(decor.floor, Vec3::ZERO, Quat::IDENTITY);
         spawn(room.0.mesh(), Vec3::ZERO, Quat::IDENTITY, None);
         if let Some(server) = &assets {
             let window = server.load("models/tango/home/home_window.glb#Scene0");
@@ -553,4 +589,5 @@ pub fn build(
                 });
         }
     }
+    commands.insert_resource(crate::belongings::Kept(kept));
 }
