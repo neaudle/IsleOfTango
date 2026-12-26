@@ -1921,6 +1921,7 @@ fn animate(
     walk.0.clear();
     walk.0.extend(poses.iter().map(|p| p.2));
     walk.1.clear();
+    walk.2.resize(poses.len(), activity::Sitting::default());
     cursors.resize(poses.len(), gait::Cursor::default());
     for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
         // Stride follows the size the figure is drawn at, not its literal
@@ -2165,7 +2166,7 @@ fn animate(
         } else {
             interior::FLOOR
         } + h;
-        if let Some(settle) = settle.filter(|_| !relay && !dragon_seat) {
+        let seat_drop = if let Some(settle) = settle.filter(|_| !relay && !dragon_seat) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             let cushion = wash_seat
                 .map(|seat| interior::FLOOR + seat)
@@ -2183,8 +2184,13 @@ fn animate(
                 .or(bench.then_some(interior::FLOOR + hall_yard::BENCH))
                 .unwrap_or(furniture::CHAIR_CUSHION);
             let seated_lift = cushion - hip * tr.scale.y;
-            lift += (seated_lift - lift) * settle;
-        }
+            Some((seated_lift - lift) * settle)
+        } else {
+            None
+        };
+        // Lowered onto the seat and raised off it over a moment, not a frame.
+        walk.2[i].step(seat_drop, time.delta_secs());
+        lift += walk.2[i].lowered();
         if let Some(seated) = riding {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             lift += (0.95 - hip * tr.scale.y - lift) * seated;
@@ -2303,7 +2309,7 @@ fn animate(
             continue;
         }
         let mut lift = 0.;
-        let angle = match a.act {
+        let asked = match a.act {
             _ if cast.as_ref().is_some_and(|c| c.0[l.0].is_some())
                 && cast::is_relay_crawler(&d.people[l.0]) =>
             {
@@ -2336,6 +2342,9 @@ fn animate(
                 }),
             _ => 0.,
         };
+        // The knees fold as the hips go down to a seat, and unfold on the
+        // way up, in step with the body.
+        let angle = walk.2.get(l.0).map_or(asked, |sit| sit.thigh(asked));
         // Standing bent at the waist, the legs tilt back from the feet.
         let angle = if angle == 0. { -balance::COUNTER * stoops.0[l.0] } else { angle };
         tr.rotation = Quat::from_rotation_x(angle);

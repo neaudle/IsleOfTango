@@ -1229,7 +1229,69 @@ pub fn swing(
 
 /// Which residents the movement system found walking this frame.
 #[derive(Resource, Default)]
-pub struct Walking(pub Vec<bool>, pub(crate) Vec<crate::gait::Frame>);
+pub struct Walking(
+    pub Vec<bool>,
+    pub(crate) Vec<crate::gait::Frame>,
+    /// How far each resident is into sitting down (see [`Sitting`]).
+    pub(crate) Vec<Sitting>,
+);
+
+/// Sitting down and standing up take time: nobody goes from standing to
+/// seated between two frames. Whatever seat it is (a bench, a stool, a bed's
+/// edge, a camp log), the hips are lowered to it and the knees fold as this
+/// runs from 0 to 1, and it runs back as they rise.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Sitting {
+    /// 0 standing, 1 seated; linear in time.
+    pub blend: f32,
+    /// Whether a seat is under them now.
+    pub seated: bool,
+    /// How far the hips were lowered when last seated, to rise from.
+    pub drop: f32,
+}
+
+impl Sitting {
+    /// Real seconds to sit down, and to get up.
+    const DOWN: f32 = 0.7;
+    const UP: f32 = 0.55;
+
+    /// One frame: `seat` is how far the seat would lower the hips, if one
+    /// is under them.
+    pub fn step(&mut self, seat: Option<f32>, dt: f32) {
+        self.seated = seat.is_some();
+        if let Some(drop) = seat {
+            self.drop = drop;
+            self.blend = (self.blend + dt / Self::DOWN).min(1.);
+        } else {
+            self.blend = (self.blend - dt / Self::UP).max(0.);
+        }
+    }
+
+    /// Eased progress: slow away from standing, slow onto the seat.
+    pub fn ease(&self) -> f32 {
+        let t = self.blend;
+        t * t * (3. - 2. * t)
+    }
+
+    /// How far the hips are lowered this frame.
+    pub fn lowered(&self) -> f32 {
+        self.drop * self.ease()
+    }
+
+    /// The thigh angle this frame, given what the pose asks for: folded
+    /// knees on a seat, or a standing pose's angle.
+    pub fn thigh(&self, asked: f32) -> f32 {
+        let e = self.ease();
+        if self.seated {
+            asked * e
+        } else {
+            asked + (SEATED_THIGH - asked) * e
+        }
+    }
+}
+
+/// The thigh angle of someone sitting.
+pub const SEATED_THIGH: f32 = -1.32;
 
 pub fn squat(now: f32, start: u64) -> f32 {
     (1. - ((now - start as f32) * std::f32::consts::TAU * 0.65).cos()) * 0.5
@@ -1431,4 +1493,38 @@ fn a_speaker_gestures_and_a_listener_keeps_the_hands_down() {
     assert!(low - high > 0.4, "the leading hand marks the words");
     assert!(joined, "the other hand joins in sometimes");
     assert!(still < 0.1, "a listener's hands rest");
+}
+
+#[cfg(test)]
+mod sitting_tests {
+    use super::*;
+
+    #[test]
+    fn sitting_down_and_getting_up_take_time_and_never_jump() {
+        let mut sit = Sitting::default();
+        let dt = 1. / 60.;
+        let (mut last_drop, mut last_thigh) = (0f32, 0f32);
+        let mut frames = 0;
+        // Sit: the hips go down and the knees fold a little each frame.
+        while sit.blend < 1. {
+            sit.step(Some(-0.4), dt);
+            let (drop, thigh) = (sit.lowered(), sit.thigh(SEATED_THIGH));
+            assert!((drop - last_drop).abs() < 0.02 && (thigh - last_thigh).abs() < 0.06);
+            (last_drop, last_thigh) = (drop, thigh);
+            frames += 1;
+        }
+        assert!((30..60).contains(&frames));
+        assert_eq!((sit.lowered(), sit.thigh(SEATED_THIGH)), (-0.4, SEATED_THIGH));
+        // Stand: the seat is gone at once, the body is not.
+        frames = 0;
+        while sit.blend > 0. {
+            sit.step(None, dt);
+            let (drop, thigh) = (sit.lowered(), sit.thigh(0.));
+            assert!((drop - last_drop).abs() < 0.02 && (thigh - last_thigh).abs() < 0.07);
+            (last_drop, last_thigh) = (drop, thigh);
+            frames += 1;
+        }
+        assert!((25..45).contains(&frames));
+        assert_eq!((sit.lowered(), sit.thigh(0.)), (0., 0.));
+    }
 }
