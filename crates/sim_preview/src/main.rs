@@ -73,6 +73,7 @@ mod table_game;
 mod tango_models;
 mod target_range;
 mod throwing;
+mod tumble;
 mod turf;
 mod terrain;
 mod theme;
@@ -623,6 +624,7 @@ fn main() {
                 terrain::narrow_roads,
                 (
                     spawn_residents.after(control),
+                    tumble::run,
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -1433,6 +1435,11 @@ fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
 }
 
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
+    tumble::pose(feed, i, base_pose(feed, i))
+}
+
+/// Where someone is while nothing has pushed them off it.
+fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let pose = island_pose(feed, i);
     match rover::halted(feed, i) {
         Some(halt) => halt.pose(feed, pose),
@@ -2002,7 +2009,10 @@ fn animate(
             && (settle.is_some() || activity::seat(&feed, i).is_some());
         let stitching = workbenches::stitching(d, a);
         let washing = laundry::washing(&feed.view, i).and_then(|_| laundry::motion(&feed.view));
+        let thrown = tumble::busy(&feed, i);
         let (pitch, h) = match a.act {
+            // Fighting for balance or on the ground: nothing else is acted.
+            _ if thrown && dragon.is_none() => (0., 0.),
             _ if let Some(row) = washing => {
                 let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
                 (row.trunk_pitch.to_radians(), -row.hip_drop * hip)
@@ -2120,14 +2130,21 @@ fn animate(
         let striding = walking && dragon.is_none() && !relay;
         // Driven into by the delivery bot, they reel and then turn on it;
         // a crash nearby turns the heads of whoever is standing about.
-        let knocked = v.rover.stagger(i);
+        let knocked = tumble::shown(&feed, i);
         let free = !walking && !lying && settle.is_none() && riding.is_none();
-        let yaw = knocked
-            .as_ref()
-            .and_then(|k| k.face)
-            .or_else(|| v.rover.bang(p))
-            .filter(|_| free)
+        let yaw = v
+            .rover
+            .bang(p)
+            .filter(|_| free && knocked.is_none())
             .map_or(yaw, |to| (to.x - p.x).atan2(to.z - p.z));
+        // On their feet again, they come round to look at what hit them.
+        let yaw = match knocked.as_ref().and_then(|k| k.face) {
+            Some((to, weight)) if !lying && settle.is_none() => {
+                let turn = (to.x - p.x).atan2(to.z - p.z) - yaw;
+                yaw + turn.sin().atan2(turn.cos()) * weight
+            }
+            _ => yaw,
+        };
         let yaw = if free && knocked.is_none() && v.rover.bang(p).is_none()
             && let Some((bot, weight, _)) = v.rover.wave_back(i)
         {
@@ -2184,6 +2201,8 @@ fn animate(
             {
                 0.
             }
+            // Getting up off the ground, the legs fold under and push.
+            _ if let Some(fold) = tumble::fold(&feed, l.0) => -1.25 * fold,
             Act::Travel => road_rides::rider(&feed, l.0)
                 .zip(road_rides::rider_phase(&feed, l.0))
                 .map_or(0., |((_, _, seated, _), (phase, _))| {

@@ -44,6 +44,12 @@ pub(super) enum Source {
     Ground,
 }
 
+/// A person, to the arm: a column this wide and this tall.
+const TORSO: f32 = 0.3;
+const TALL: f32 = 1.7;
+/// What the arm itself weighs at the claw, kilograms.
+const ARM: f32 = 6.;
+
 pub(super) struct Hand {
     /// How far the arm is run out from the shoulder.
     pub ext: f32,
@@ -269,6 +275,29 @@ impl Rover {
             v = Vec3::Y * v.y.min(0.);
             next = p + v * dt;
         }
+        // A thrown bag that meets someone gives them what it was carrying
+        // and drops at their feet.
+        let met = self.near().iter().copied().find(|&(who, at)| {
+            feed.data.people[who].machine.is_none()
+                && !crate::tumble::floored(feed, who)
+                && (next - at).xz().length() < TORSO - 0.03
+                && next.y < at.y + TALL
+                && next.y > at.y
+        });
+        if let Some((who, at)) = met {
+            let flat = v.with_y(0.);
+            if flat.length() > 0.5 {
+                let weight = if feed.view.rover_meal.is_some() { 1. } else { knock::LOAD };
+                let dv = flat * 1.3 * weight / (weight + crate::tumble::mass(feed, who));
+                let hard = crate::tumble::would_fall(feed, who, dv);
+                crate::tumble::push(feed, who, dv, self.pos);
+                if dv.length() > 0.5 {
+                    self.struck(feed, who, hard, at);
+                }
+            }
+            v = Vec3::Y * v.y.min(0.);
+            next = p + v * dt;
+        }
         let l = self.to_local(next);
         let floor = ground(feed, next);
         if v.y <= 0. && l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52 && l.y <= 0.82 && l.y > 0.3 {
@@ -362,9 +391,12 @@ impl Rover {
         if let Some(last) = self.hand.last
             && dt > 0.
         {
-            self.hand.swing = self.hand.swing.lerp((world - last) / dt, 0.5);
+            // Set down somewhere else entirely, the claw did not fly there.
+            let moved = (world - last) / dt;
+            self.hand.swing = if moved.length() > 25. { Vec3::ZERO } else { self.hand.swing.lerp(moved, 0.5) };
         }
         self.hand.last = Some(world);
+        let world = self.prod(feed, world);
         if !free {
             return None;
         }
@@ -384,6 +416,39 @@ impl Rover {
             return None;
         }
         self.hand.strokes.read(self.hand.tip, dt)
+    }
+
+    /// People are solid to the arm. The claw stops at them, and they feel
+    /// it by how fast it came and what it was carrying: a touch makes them
+    /// look round, a swung bag makes them step.
+    fn prod(&mut self, feed: &Feed, mut world: Vec3) -> Vec3 {
+        for (who, at) in self.near().to_vec() {
+            if feed.data.people[who].machine.is_some() || crate::tumble::floored(feed, who) {
+                continue;
+            }
+            let gap = (world - at).with_y(0.);
+            let dist = gap.length();
+            if dist >= TORSO || world.y > at.y + TALL || world.y < at.y {
+                continue;
+            }
+            let n = if dist > 1e-3 { gap / dist } else { self.body * Vec3::Z };
+            let closing = -self.hand.swing.dot(n);
+            // A plate held out is offered, not swung.
+            let offering = self.hand.carrying() && feed.view.rover_meal.is_some();
+            if closing > 0.3 && !offering {
+                let weight = ARM + if self.hand.carrying() { knock::LOAD } else { 0. };
+                let dv = -n * 1.3 * closing * weight / (weight + crate::tumble::mass(feed, who));
+                let hard = crate::tumble::would_fall(feed, who, dv);
+                crate::tumble::push(feed, who, dv, self.pos);
+                if dv.length() > 0.6 {
+                    self.struck(feed, who, hard, at);
+                }
+            }
+            world = (at + n * TORSO).with_y(world.y);
+            self.hand.tip = self.to_local(world);
+            self.hand.vel = Vec3::ZERO;
+        }
+        world
     }
 
     fn grip(&mut self, feed: &Feed, world: Vec3) {

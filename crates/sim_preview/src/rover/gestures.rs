@@ -92,7 +92,7 @@ impl Rover {
             && self.street_distance(feed, who).is_some_and(|sq| sq <= 14. * 14.)
             && crate::road_rides::rider(feed, who).is_none()
             && crate::services::rider_pose(feed, who).is_none()
-            && self.stagger(who).is_none()
+            && !crate::tumble::busy(feed, who)
     }
 
     fn audience(&self, feed: &Feed) -> Option<usize> {
