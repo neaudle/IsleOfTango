@@ -43,8 +43,9 @@ pub const COATS: [u32; 7] = [
 /// Light that people make: window panes, the spill under them, pier lamps.
 /// The only warm things left on the island after dark.
 pub const LAMP: u32 = 0xffc866;
-/// Fresh water shares the sea's shallow teal so streams and coves read as one.
-pub const FRESH_WATER: u32 = 0x3fa3a0;
+/// Fresh water: peat-stained, darker and browner than the sea, so a burn
+/// reads as water in a channel and not as a pale painted strip.
+pub const FRESH_WATER: u32 = 0x2c4f55;
 
 /// The sea (`water.wgsl`). Shallow water at the shoreline is a dark, greyed
 /// teal that fades into the open-sea slate within about 20 m of depth; the
@@ -59,30 +60,28 @@ pub const SEABED: u32 = 0x50594f;
 /// Ground cover on the open moor (`terrain::ground_cover`). Peat, rock and
 /// shingle keep one colour all year; only the heath follows the season.
 /// Dark wet peat in hollows and along streams.
-pub const PEAT: u32 = 0x45402f;
+pub const PEAT: u32 = 0x5b5539;
 /// Grey scree and bare basalt on steep and high ground.
 pub const ROCK: u32 = 0x67655f;
 /// Pale weathered shingle along the shore.
 pub const SHINGLE: u32 = 0x8b877c;
 /// Landform tints inside a shaded catchment (`terrain::tint`): damp moss in
 /// the gullies, dry pale grass on the ridges, rushes along the stream.
-pub const GULLY: u32 = 0x3f4630;
+pub const GULLY: u32 = 0x4b5636;
 pub const RIDGE: u32 = 0xa69c78;
-pub const STREAM_BANK: u32 = 0x35452f;
-/// The washed gravel a burn runs over, showing pale either side of the water.
-pub const STREAM_BED: u32 = 0xa7a395;
-/// Heath through the year as (day of year, colour): bleached straw from
-/// December to March, a yellow-green flush in May, the deep wet green of
-/// maritime tundra in July, crowberry and blueberry russet in October.
+pub const STREAM_BANK: u32 = 0x46563a;
+/// Heath through the year as (day of year, colour): winter-green turf under
+/// old straw from December to March (the winters are mild and wet), a
+/// yellow-green flush in May, the deep wet green of maritime tundra in July, crowberry and blueberry russet in October.
 pub const HEATH: [(u32, u32); 8] = [
-    (15, 0x827b50),
-    (92, 0x7f7b4a),
+    (15, 0x74804e),
+    (92, 0x73824a),
     (140, 0x7e9140),
     (196, 0x5c9440),
     (246, 0x6e8b3b),
     (288, 0xa66e36),
     (322, 0x98703a),
-    (345, 0x837a4b),
+    (345, 0x7a7f4c),
 ];
 
 /// What a resident is doing, as the colour of the base they stand on:
@@ -149,9 +148,10 @@ pub const MOON_LUX: f32 = 2300.;
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let day = fade(-0.13, 0.22, elevation);
     let low = fade(-0.18, -0.025, elevation) * (1. - fade(0.0, 0.2, elevation));
-    // Wide on purpose: winter noon (about 0.24 rad here) stays warm and only
-    // high summer sun turns white.
-    let high = fade(0.05, 0.7, elevation);
+    // A winter noon (about 0.24 rad here) is a low cream sun with long
+    // shadows; the orange belongs to the hour either side of the horizon.
+    // Kept orange all day, the whole winter island read as a desert at dusk.
+    let high = fade(-0.02, 0.36, elevation);
     let fog = w.is_some_and(|w| w.fog);
     let rain = w.is_some_and(|w| w.precip);
     let cold = w.is_some_and(|w| w.celsius <= 1);
@@ -178,7 +178,13 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let mut fill = raw(0x7488be)
         .mix(&raw(0xb4c8f6), day)
         .mix(&raw(0xc7a4d8), low * 0.4);
-    let mut fill_brightness = 285. + 135. * day + 95. * moon;
+    // Enough sky light by day that the long winter shadow of a ridge or a
+    // gable is blue shade with the ground still readable in it, not a hole.
+    // Twilight: the sun grazes the ground and lights nothing flat, and the
+    // moon lamp is not in yet. The glowing sky carries the hour, or dusk and
+    // dawn are darker than midnight.
+    let twilight = fade(-0.2, -0.06, elevation) * (1. - fade(0.04, 0.24, elevation));
+    let mut fill_brightness = 285. + 300. * day + 95. * moon + 1250. * twilight;
     let mut sea_tint = raw(0x778ba8)
         .mix(&Color::WHITE, day)
         .mix(&raw(0xffd2b0), low * 0.5);

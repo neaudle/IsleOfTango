@@ -1,6 +1,7 @@
 //! Catchment-fed stream ribbons and standing water clipped to the terrain.
 //! Falls and cascades interrupt steep reaches at their lips and pools.
-//! The broad Kettle Reach burn keeps its gravel bed and shaded banks.
+//! Banks are feathered: a hard-edged ribbon, or a gravel strip beside it,
+//! reads from above as a kerbed road.
 use crate::Feed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -12,10 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Drainage cells a channel must gather before it is drawn as a stream.
 pub const MIN_CELLS: u32 = 28;
-/// Extra water width, and the gravel showing beyond the water on both sides
-/// together, of a stream drawn to be followed from afar (metres).
+/// Extra water width of a stream drawn to be followed from afar (metres).
 const BROAD_WATER: f64 = 3.5;
-const BROAD_BED: f64 = 9.;
+/// Share of a ribbon's width, on each side, over which it fades into the land.
+const FEATHER: f32 = 0.22;
 
 fn wobble(x: f64, z: f64) -> f64 {
     ((x * 0.043).sin() + (z * 0.037 + 1.3).sin() + (x * 0.011 + z * 0.017).sin()) * 0.5
@@ -75,6 +76,9 @@ pub(crate) fn spillway_row(bed: &Spillway, t: f64, height: f64) -> [[f64; 3]; 2]
 #[derive(Default)]
 struct Strip {
     pos: Vec<[f32; 3]>,
+    /// Opacity of each vertex: a ribbon fades out over its outer `FEATHER`
+    /// on each side, so a bank is a soft uneven edge, not a painted kerb.
+    alpha: Vec<f32>,
     idx: Vec<u32>,
     ends: BTreeMap<(i32, i32), Vec<u32>>,
 }
@@ -149,17 +153,25 @@ impl Strip {
                 continue;
             };
             let index = self.pos.len() as u32;
-            self.pos.extend(row.map(|edge| edge.map(|v| v as f32)));
+            let [l, r] = row.map(|edge| Vec3::from(edge.map(|v| v as f32)));
+            // The bank wanders in and out along the stream.
+            let f = FEATHER * (1. + 0.45 * wobble(f64::from(l.x) * 9., f64::from(l.z) * 9.) as f32);
+            self.pos.extend([l, l.lerp(r, f), r.lerp(l, f), r].map(|p| p.to_array()));
+            self.alpha.extend([0., 1., 1., 0.]);
             if let Some(i) = previous {
-                self.idx.extend([i, index, i + 1, i + 1, index, index + 1]);
+                for k in 0..3 {
+                    let (i, j) = (i + k, index + k);
+                    self.idx.extend([i, j, i + 1, i + 1, j, j + 1]);
+                }
             }
             previous = Some(index);
             if t == 0. || t == 1. {
                 let (x, z) = if t == 0. { a } else { b };
+                // Joins are closed between the solid inner edges.
                 self.ends
                     .entry((x as i32, z as i32))
                     .or_default()
-                    .extend([index, index + 1]);
+                    .extend([index + 1, index + 2]);
             }
         }
     }
@@ -189,7 +201,8 @@ impl Strip {
                 let start = self.pos.len() as u32;
                 let mut push = |x: f64, z: f64| {
                     self.pos
-                        .push([x as f32, (pool.level + 0.06) as f32, z as f32])
+                        .push([x as f32, (pool.level + 0.06) as f32, z as f32]);
+                    self.alpha.push(1.);
                 };
                 for k in 0..3 {
                     let (a, b) = (tri[k], tri[(k + 1) % 3]);
@@ -230,6 +243,7 @@ impl Strip {
             return None;
         }
         let normals = vec![[0., 1., 0.]; self.pos.len()];
+        let colors: Vec<[f32; 4]> = self.alpha.iter().map(|&a| [1., 1., 1., a]).collect();
         Some(
             Mesh::new(
                 PrimitiveTopology::TriangleList,
@@ -237,6 +251,7 @@ impl Strip {
             )
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
             .with_inserted_indices(Indices::U32(self.idx)),
         )
     }
@@ -264,7 +279,7 @@ pub fn build(
     // or falling, meets its neighbours at the same height.
     let resting = |x: f64, z: f64| surface(x, z).max(drawn.height(x, z));
     let burn = &g.reach_burn;
-    let (mut water, mut bed) = (Strip::default(), Strip::default());
+    let mut water = Strip::default();
     // Falls and cascades: found on the drawn ground along each channel that
     // is not the broad burn, kept off roads and away from buildings.
     let pools: Vec<_> = feed.view.drainage.pools().collect();
@@ -338,9 +353,7 @@ pub fn build(
         }
         let width = width(cells);
         if burn.carries(x, y) {
-            let width = width + BROAD_WATER;
-            bed.lay(&resting, (x, y), (u, w), width + BROAD_BED, 0.3);
-            water.lay(&resting, (x, y), (u, w), width, 0.6);
+            water.lay(&resting, (x, y), (u, w), width + BROAD_WATER, 0.6);
         } else if let Some(reach) = plan.iter().find(|r| r.a == (x, y)) {
             water.lay_reach(&resting, reach, crate::falls::LIFT);
         } else {
@@ -377,31 +390,16 @@ pub fn build(
                 .max(sim_core::geography::relief(feed.seed, x, z))
         });
     }
-    if let Some(mesh) = bed.mesh() {
-        commands.spawn((
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: crate::scene::color(crate::style::STREAM_BED),
-                perceptual_roughness: 1.,
-                double_sided: true,
-                cull_mode: None,
-                ..default()
-            })),
-            Transform::default(),
-            NotShadowCaster,
-        ));
-    }
     let Some(mesh) = water.mesh() else {
         return;
     };
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: crate::style::raw(crate::style::FRESH_WATER).with_alpha(0.92),
-            perceptual_roughness: 0.12,
-            reflectance: 0.6,
+            base_color: crate::style::raw(crate::style::FRESH_WATER).with_alpha(0.9),
+            perceptual_roughness: 0.22,
+            reflectance: 0.45,
             alpha_mode: AlphaMode::Blend,
-            double_sided: true,
             cull_mode: None,
             ..default()
         })),

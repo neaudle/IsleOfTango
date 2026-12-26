@@ -63,6 +63,32 @@ fn wave(q: vec2<f32>, t: f32, k: vec2<f32>, rate: f32,
     return weight * vec3<f32>(sin(phase), cos(phase) * gradient);
 }
 
+// Finite-difference gradient of a drifting noise height, in wind coordinates.
+// Quintic interpolation: the slope of the cubic kind creases at cell edges.
+fn qnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+fn noise_slope(a: vec2<f32>, e: f32) -> vec2<f32> {
+    return vec2<f32>(qnoise(a + vec2<f32>(e, 0.0)) - qnoise(a - vec2<f32>(e, 0.0)),
+                     qnoise(a + vec2<f32>(0.0, e)) - qnoise(a - vec2<f32>(0.0, e)));
+}
+// Crests a few metres apart and several times longer across the wind.
+fn crests(q: vec2<f32>, t: f32) -> vec2<f32> {
+    let a = vec2<f32>(q.x * 0.26, q.y * 0.075) - vec2<f32>(t * 0.33, t * 0.02);
+    let b = vec2<f32>(q.x * 0.11 + q.y * 0.03, q.y * 0.05 - q.x * 0.02) - vec2<f32>(t * 0.17, -t * 0.03);
+    return noise_slope(a, 0.5) * vec2<f32>(0.26, 0.075) * 0.55
+        + noise_slope(b, 0.5) * vec2<f32>(0.11, 0.05) * 1.3;
+}
+fn fine(q: vec2<f32>, t: f32) -> vec2<f32> {
+    let a = q * 0.9 + vec2<f32>(-t * 0.7, t * 0.31);
+    let b = vec2<f32>(q.x * 1.7 - q.y * 0.6, q.y * 1.5 + q.x * 0.5) + vec2<f32>(-t * 0.9, -t * 0.44);
+    return noise_slope(a, 0.5) * 0.11 + noise_slope(b, 0.5) * 0.08;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -91,9 +117,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let chop_wave = wave(q, t, vec2<f32>(0.21, -0.09), 1.48, vec2<f32>(0.036, 0.11), 0.39, wander * 1.7);
     let ripple = wave(q, t, vec2<f32>(0.47, 0.19), 2.72, vec2<f32>(0.12, -0.17), 0.62, wander * 2.3);
     let far_chop = 1.0 - 0.85 * smoothstep(0.15, 1.1, length(fwidth(p)));
-    let surface = swell * 0.65 + chop_wave * ((0.15 + 0.55 * chop) * far_chop) + ripple * (0.19 * chop);
+    // Irregular water between the trains: short crests lying across the
+    // wind and a finer cross ripple, both from drifting noise, so no two
+    // patches of sea repeat and the sine trains never show as a lattice.
+    let px = length(fwidth(p));
+    let crest_w = 1.0 - smoothstep(1.2, 5.0, px);
+    let fine_w = (1.0 - smoothstep(0.25, 1.4, px)) * (0.35 + 0.65 * chop);
+    let rough = vec3<f32>(0.0, crests(q, t) * crest_w + fine(q, t) * fine_w);
+    let surface = swell * 0.16 + chop_wave * ((0.12 + 0.5 * chop) * far_chop) + ripple * (0.15 * chop)
+        + rough;
     let gradient = surface.y * dw + surface.z * crosswind;
-    let slope = gradient * (0.66 + 1.5 * chop);
+    // Gentle: under a low sun a steep facet falls wholly into shade, and the
+    // sea broke into teal and navy blotches.
+    let slope = gradient * (0.3 + 0.9 * chop);
     pbr_input.N = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
 
     // Depth colour: a dark, greyed shallow tint at the waterline easing into
@@ -184,7 +220,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
     col = mix(col, sea.foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
-    let alpha = max(smoothstep(0.0, 5.0, depth), foam);
+    // Clear over the first half metre, then the water's own colour: a long
+    // fade smeared wet sand far out into the bays.
+    let alpha = max(0.35 + 0.65 * smoothstep(0.0, 2.2, depth), foam) * step(0.001, depth);
     pbr_input.material.base_color = vec4<f32>(col, alpha);
     pbr_input.material.perceptual_roughness = mix(0.08, 0.7, foam);
     pbr_input.material.reflectance = vec3<f32>(0.5);

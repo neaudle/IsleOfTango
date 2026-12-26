@@ -26,7 +26,8 @@ fn hash2(p: vec2<f32>) -> vec2<f32> {
 fn vnoise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
+    // Quintic: the cubic kind creases along cell edges once thresholded.
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     return mix(
         mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x),
         mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x),
@@ -88,8 +89,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let turned = vec2<f32>(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
     let straw = smoothstep(0.42, 0.74, n1 * 0.4 + vnoise(turned * 0.23 + 31.0) * 0.35 + n2 * 0.25);
     let moss = smoothstep(0.5, 0.82, vnoise(p * 0.07 + 20.0) * 0.5 + n3 * 0.5);
-    g = mix(g, g * vec3<f32>(1.5, 1.28, 0.55), straw * 0.7);
+    g = mix(g, g * vec3<f32>(1.3, 1.2, 0.62), straw * 0.7);
     g = mix(g, g * vec3<f32>(0.5, 0.82, 0.6), moss * 0.6);
+    // Seen from a hill or the air: dark crowberry and heather in sweeps a
+    // hundred metres across, pale bent grass between them. Without these the
+    // whole island was one even green.
+    // Warped and summed across turned lattices, so no cell edge shows.
+    let bend = vec2<f32>(vnoise(p * 0.013 + 5.0), vnoise(p * 0.013 + 23.0)) - 0.5;
+    let sp = p + bend * 42.0;
+    let turned2 = vec2<f32>(sp.x * 0.47 + sp.y * 0.88, -sp.x * 0.88 + sp.y * 0.47);
+    let sweep = vnoise(sp * 0.0083 + 50.0) * 0.4 + vnoise(turned2 * 0.0127 + 11.0) * 0.35
+        + vnoise(turned * 0.031 + 3.0) * 0.25;
+    // Ragged at the edge: the patch boundary follows the small drifts.
+    let ragged = sweep + (n2 - 0.5) * 0.09 + (n1 - 0.5) * 0.07;
+    let heather = smoothstep(0.47, 0.7, ragged);
+    let bent = smoothstep(0.5, 0.3, ragged) * smoothstep(0.35, 0.7, vnoise(turned2 * 0.019 + 77.0));
+    g = mix(g, g * vec3<f32>(0.66, 0.7, 0.68) + vec3<f32>(0.012, 0.0, 0.008), heather * 0.7);
+    g = mix(g, g * vec3<f32>(1.2, 1.15, 0.92), bent * 0.55);
     // Tussocks: a pale crown with a shaded skirt on the lee side.
     let warp = vec2<f32>(n2, n3) * 0.5;
     let lit = tussock(p / 0.95 + warp);
