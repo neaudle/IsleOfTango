@@ -1,10 +1,15 @@
-//! Small procedural silhouettes at the kernel's wildlife habitats.
+//! The island's animals, at the kernel's wildlife habitats and wherever
+//! else they would be: seals on the haul-out, gulls on every pier and
+//! strand and over the nesting stack, shoals under the surface.
+mod gull;
+mod loft;
+mod seal;
 use crate::{
     bridge::{Feed, Frame},
     scene::world,
     terrain, water,
 };
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{light::NotShadowCaster, mesh::skinning::SkinnedMeshInverseBindposes, prelude::*};
 use sim_core::{
     Act,
     ecology::{Fauna, Habitat, Visibility as Sighting},
@@ -14,12 +19,6 @@ use sim_core::{
 pub struct Animal {
     site: usize,
     member: u8,
-}
-
-#[derive(Component)]
-pub struct Wing {
-    side: f32,
-    phase: f32,
 }
 
 pub fn center(site: Habitat) -> Vec3 {
@@ -60,12 +59,66 @@ pub fn outing(data: &sim_core::Content, frame: &Frame, who: usize) -> Option<Str
 }
 
 
+/// How close a watcher goes to the animals they came to see, in metres.
+/// Outside the distance at which a seal lifts its head.
+const WATCH_FROM: f32 = 13.;
+/// Walking pace out to the watching place and back, metres a second.
+const STROLL: f32 = 1.3;
+
+/// Someone who came to watch seals walks out to where they can see them,
+/// stands there, and walks back before they leave. `at` is where the island
+/// has them: the middle of the strand.
+pub fn watcher_pose(feed: &Feed, who: usize, at: Vec3) -> Option<(Vec3, Option<f64>, bool)> {
+    let f = &feed.view;
+    let (site, seen) = observed(f, who)?;
+    if site.fauna != Fauna::Seals || !matches!(seen, Sighting::Visible(_)) {
+        return None;
+    }
+    let seals = center(site);
+    let apart = (at - seals).with_y(0.);
+    let far = apart.length();
+    if far <= WATCH_FROM || far > 400. {
+        return None;
+    }
+    let back = apart / far;
+    // Dry ground at the watching distance, further back if the tide is in.
+    let dry = |p: Vec3| {
+        terrain::surface(&feed.ground, f64::from(p.x), f64::from(p.z)) as f32
+            > water::surface_height(f.minute) + 0.4
+    };
+    let stand = (0..8)
+        .map(|k| seals + back * (WATCH_FROM + 3. * k as f32).min(far))
+        .find(|p| dry(*p))?;
+    let way = (stand - at).with_y(0.);
+    let length = way.length().max(0.01);
+    let pose = &f.poses[who];
+    let now = f.visual_time();
+    let walked = (now - pose.start as f64) * 60. * f64::from(STROLL);
+    let left = (pose.end as f64 - now) * 60. * f64::from(STROLL);
+    // Stay at least a moment between arriving and turning back.
+    let out = (walked.min(left) as f32 / length).clamp(0., 1.);
+    let mut here = at + way * out;
+    here.y = feed.ground.reach_walk_height(here.x.into(), here.z.into(), here.y);
+    let walking = out < 1.;
+    let toward = if !walking || walked <= left { -back } else { back };
+    Some((here, Some(f64::from(toward.z.atan2(toward.x))), walking))
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
 ) {
+    let seals = seal::Art::new(&mut meshes, &mut materials, &mut binds);
+    let gulls = gull::Art::new(&mut meshes, &mut materials);
+    let flocks = gull::Flocks::find(&feed);
+    for (flock, group) in flocks.0.iter().enumerate() {
+        for index in 0..group.birds {
+            gull::spawn(&mut commands, &gulls, flock, index);
+        }
+    }
     let round = meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap());
     let mut paint = |r, g, b| {
         materials.add(StandardMaterial {
@@ -74,91 +127,59 @@ pub fn build(
             ..default()
         })
     };
-    let feather = paint(0.93, 0.92, 0.88);
-    let wing = paint(0.42, 0.47, 0.5);
-    let seal = paint(0.29, 0.25, 0.21);
     let fish = paint(0.25, 0.45, 0.48);
     let glint = paint(0.64, 0.78, 0.77);
     for (site, (habitat, _)) in feed.view.wildlife.iter().enumerate() {
-        for member in 0..habitat.fauna.members() {
-            commands
-                .spawn((
-                    Animal { site, member },
-                    Transform::from_translation(center(*habitat)),
-                    Visibility::Hidden,
-                ))
-                .with_children(|animal| {
-                    let mut part = |material: &Handle<StandardMaterial>, at: Vec3, size: Vec3| {
-                        animal.spawn((
-                            Mesh3d(round.clone()),
-                            MeshMaterial3d(material.clone()),
-                            Transform::from_translation(at).with_scale(size),
-                            NotShadowCaster,
-                        ));
-                    };
-                    match habitat.fauna {
-                        Fauna::Seabirds => {
-                            part(&feather, Vec3::ZERO, Vec3::new(0.19, 0.19, 0.51));
-                            part(&feather, Vec3::new(0., 0.035, 0.26), Vec3::splat(0.14));
-                            for side in [-1., 1.] {
-                                animal
-                                    .spawn((
-                                        Wing {
-                                            side,
-                                            phase: f32::from(member) * 1.7,
-                                        },
-                                        Transform::from_xyz(side * 0.07, 0., 0.02),
-                                        Visibility::Inherited,
-                                    ))
-                                    .with_children(|joint| {
-                                        joint.spawn((
-                                            Mesh3d(round.clone()),
-                                            MeshMaterial3d(wing.clone()),
-                                            Transform::from_xyz(side * 0.31, 0., -0.06)
-                                                .with_rotation(Quat::from_rotation_y(side * 0.21))
-                                                .with_scale(Vec3::new(0.71, 0.043, 0.23)),
-                                            NotShadowCaster,
-                                        ));
-                                    });
+        match habitat.fauna {
+            // The colony is a flock like any other.
+            Fauna::Seabirds => {}
+            Fauna::Seals => {
+                let (grown, pups) = seal::most(habitat.fauna);
+                for index in 0..grown {
+                    seal::spawn(&mut commands, &seals, site, index, false);
+                }
+                for index in 0..pups {
+                    seal::spawn(&mut commands, &seals, site, index, true);
+                }
+            }
+            Fauna::Shoals => {
+                for member in 0..habitat.fauna.members() {
+                    commands
+                        .spawn((
+                            Animal { site, member },
+                            Transform::from_translation(center(*habitat)),
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|animal| {
+                            for (material, at, size) in [
+                                (&fish, Vec3::ZERO, Vec3::new(0.16, 0.08, 0.56)),
+                                (
+                                    &glint,
+                                    Vec3::new(0.03, 0.028, 0.03),
+                                    Vec3::new(0.09, 0.02, 0.3),
+                                ),
+                            ] {
+                                animal.spawn((
+                                    Mesh3d(round.clone()),
+                                    MeshMaterial3d(material.clone()),
+                                    Transform::from_translation(at).with_scale(size),
+                                    NotShadowCaster,
+                                ));
                             }
-                        }
-                        Fauna::Seals => {
-                            part(&seal, Vec3::new(0., 0.19, 0.), Vec3::new(0.68, 0.46, 1.65));
-                            part(
-                                &seal,
-                                Vec3::new(0., 0.30, 0.72),
-                                Vec3::new(0.34, 0.36, 0.52),
-                            );
-                            for side in [-1., 1.] {
-                                part(
-                                    &seal,
-                                    Vec3::new(side * 0.19, 0.075, -0.8),
-                                    Vec3::new(0.27, 0.13, 0.54),
-                                );
-                            }
-                        }
-                        Fauna::Shoals => {
-                            part(&fish, Vec3::ZERO, Vec3::new(0.16, 0.08, 0.56));
-                            part(
-                                &glint,
-                                Vec3::new(0.03, 0.028, 0.03),
-                                Vec3::new(0.09, 0.02, 0.3),
-                            );
-                        }
-                    }
-                });
+                        });
+                }
+            }
         }
     }
+    commands.insert_resource(flocks);
 }
 
+/// The shoals circle under the surface on the island's own clock, so going
+/// back to a minute shows the same water.
 pub fn animate(
     feed: Res<Feed>,
-    drawn: Option<Res<terrain::HillsideGround>>,
-    mut animals: Query<(&Animal, &mut Transform, &mut Visibility), Without<Wing>>,
-    mut wings: Query<(&Wing, &mut Transform), Without<Animal>>,
+    mut animals: Query<(&Animal, &mut Transform, &mut Visibility)>,
 ) {
-    // Use simulation time so seeking back or loading the same minute gives
-    // the same pose. Fractional minutes smooth motion between published frames.
     let seconds = (feed.view.visual_time() % 120.) as f32 * 60.;
     for (animal, mut transform, mut visibility) in &mut animals {
         let (site, condition) = feed.view.wildlife[animal.site];
@@ -172,49 +193,17 @@ pub fn animate(
             continue;
         }
         let k = f32::from(animal.member);
-        let phase = k * 2.39996;
-        let mut at = center(site);
-        let yaw = match site.fauna {
-            Fauna::Seabirds => {
-                let orbit = seconds * std::f32::consts::TAU / 40. + phase;
-                let radius = 7. + 1.3 * k;
-                at += Vec3::new(
-                    orbit.cos() * radius,
-                    0.8 * k + 1.4 * (2. * orbit).sin(),
-                    orbit.sin() * radius,
-                );
-                at.y =
-                    at.y.max(terrain::surface(&feed.ground, at.x as f64, at.z as f64) as f32 + 3.);
-                -orbit
-            }
-            Fauna::Seals => {
-                let radius = k.sqrt() * 1.4;
-                at += Vec3::new(phase.cos() * radius, 0., phase.sin() * radius);
-                // Lie on the sand as drawn, not under the coarse triangles.
-                let (x, z) = (f64::from(at.x), f64::from(at.z));
-                at.y = match drawn.as_deref() {
-                    Some(drawn) => terrain::drawn_surface(&feed.ground, drawn, x, z),
-                    None => terrain::surface(&feed.ground, x, z),
-                } as f32;
-                phase
-            }
-            Fauna::Shoals => {
-                let orbit = seconds * std::f32::consts::TAU / 24. + k * 0.24;
-                let radius = 1.8 + k * 0.44;
-                at += Vec3::new(
-                    radius * orbit.cos(),
-                    0.17 * (2. * orbit).sin(),
-                    radius * orbit.sin(),
-                );
-                -orbit
-            }
-        };
-        transform.translation = at;
-        transform.rotation = Quat::from_rotation_y(yaw);
-    }
-    for (wing, mut transform) in &mut wings {
-        transform.rotation = Quat::from_rotation_z(
-            wing.side * (seconds * std::f32::consts::TAU * 2. + wing.phase).sin() * 0.58,
-        );
+        let orbit = seconds * std::f32::consts::TAU / 24. + k * 0.24;
+        let radius = 1.8 + k * 0.44;
+        transform.translation = center(site)
+            + Vec3::new(
+                radius * orbit.cos(),
+                0.17 * (2. * orbit).sin(),
+                radius * orbit.sin(),
+            );
+        transform.rotation = Quat::from_rotation_y(-orbit);
     }
 }
+
+pub(crate) use gull::animate as animate_gulls;
+pub(crate) use seal::animate as animate_seals;
