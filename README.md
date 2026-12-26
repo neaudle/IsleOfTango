@@ -19,6 +19,8 @@ A rolling list of lessons from the experiment, in roughly descending order of im
 7. **Use the most capable models you can, with as little parallelism as necessary to use the quota you have paid for.** For Tango, fewer capable models produced more coherent improvements than a larger team of cheaper ones. [What we learned from the parallel experiments.](devlog/04-parallel-experiments/README.md#what-did-we-learn)
 8. **Priority is scarce attention.** Making character art the highest priority got it worked on, but about thirty turns of small revisions barely changed the overall design. Reassess priorities when the work stops producing meaningful results. [Devlog: Art direction](devlog/06-refining-feedback/README.md#art-direction).
 
+9. **Test the whole publication path at the scale you intend to use.** In a ten-worker trial, five writers finished their changes but couldn't publish because freshly provisioned checkouts lacked Git author identities. That is an infrastructure failure, not evidence that those models failed or that parallelism itself was inefficient.
+
 ## Devlog
 
 The story of a dumbass and their AI assistant trying to eliminate software development, only to independently invent every software development problem in chronological order.
