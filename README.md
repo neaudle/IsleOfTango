@@ -12,11 +12,11 @@ What we've learned from making Tango, roughly in order of importance. This is wh
 
 1. **Four files.** Tell the AI what you want, what it must never do, and what you like or dislike about its work. Give it somewhere to ask questions, and let it choose what to do next. Putting feedback in the game lets me give notes while playing instead of stopping to write reports. [Devlog: Four Files](devlog/08-four-files/README.md).
 2. **Tell the AI what you want to end up with.** A thousand finished features can still make a boring game. A clear goal and honest feedback give the AI room to figure out better ways to get there. [Devlog: One North Star](devlog/05-the-great-cleanup/README.md#one-north-star).
-3. **Let the AI do the coding. You decide what feels good.** Tell it what feels wrong, what makes you smile, and what makes you want to keep playing. Praise matters as much as criticism. [Devlog: Feedback is feedback](devlog/06-refining-feedback/README.md#feedback-is-feedback).
-4. **Measure what you actually care about.** Passing tests, writing more code and finishing features don't tell you if a game is fun. Play it, look at it, and watch what happens. [Devlog: The classroom](devlog/04-parallel-experiments/README.md#the-classroom).
-5. **Watch the workers.** Look at what they actually read, how they choose their work, and what they do, even when everything seems to be running fine. A reliable pipeline can hide bad decisions.
-6. **Use good models, not just more models.** For Tango, fewer capable models made better coordinated changes than a big group of cheaper ones. Run enough workers to use the subscriptions you're paying for, without making them get in each other's way. [Parallel experiments](devlog/04-parallel-experiments/README.md#what-did-we-learn).
-7. **Just because you have the four files doesn’t mean your documentation can’t become a hidden nightmare for the AI.** Keep the path from the four files to the relevant information short and obvious.
+3. **Just because you have the four files doesn’t mean your documentation can’t become a hidden nightmare for the AI.** Keep the path from the four files to the relevant information short and obvious.
+4. **Let the AI do the coding. You decide what feels good.** Tell it what feels wrong, what makes you smile, and what makes you want to keep playing. Praise matters as much as criticism. [Devlog: Feedback is feedback](devlog/06-refining-feedback/README.md#feedback-is-feedback).
+5. **Measure what you actually care about.** Passing tests, writing more code and finishing features don't tell you if a game is fun. Play it, look at it, and watch what happens. [Devlog: The classroom](devlog/04-parallel-experiments/README.md#the-classroom).
+6. **Watch the workers.** Look at what they actually read, how they choose their work, and what they do, even when everything seems to be running fine. A reliable pipeline can hide bad decisions.
+7. **Use good models, not just more models.** For Tango, fewer capable models made better coordinated changes than a big group of cheaper ones. Run enough workers to use the subscriptions you're paying for, without making them get in each other's way. [Parallel experiments](devlog/04-parallel-experiments/README.md#what-did-we-learn).
 
 ## Devlog
 
