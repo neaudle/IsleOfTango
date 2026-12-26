@@ -99,6 +99,19 @@ pub enum Cmd {
     RoverJump(u32, [f64; 2], bool, sim_core::Landing, Option<Id>),
     /// A crash tipped the plate out of the tray.
     RoverSpill,
+    /// The driver took the wheel: depot talk about parts lying out
+    /// on the island (`sim_core::bot_finds`).
+    RoverHearsay,
+    /// The bot is beside this part in its wreck.
+    RoverFindSeen(sim_core::Fit),
+    /// The bot got this part onto its tray.
+    RoverFindLift(sim_core::Fit),
+    /// The part came off the tray and lies here.
+    RoverFindDrop([f64; 2]),
+    /// The bot handed the part on its tray in at the depot.
+    RoverFindHome,
+    /// A blast from the start-cart bottle.
+    RoverHop,
     /// The bot asks the depot to beat its dents out.
     RoverMend,
     /// The wheels turned this many metres (`sim_core::bot_kit`).
@@ -663,6 +676,8 @@ pub struct Frame {
     pub rover_bench: Option<sim_core::Bench>,
     pub rover_grounded: Option<sim_core::Grounded>,
     pub rover_kit: sim_core::Kit,
+    /// Old parts lying out on the island and what became of them.
+    pub rover_finds: sim_core::Finds,
     /// What people have left on the bot and who last cleaned it.
     pub rover_looks: sim_core::Looks,
     /// One line for each thing it wears: what, who and why.
@@ -1801,6 +1816,7 @@ impl Frame {
             rover_bench: s.state().rover_bench,
             rover_grounded: s.state().rover_grounded,
             rover_kit: s.state().rover_kit.clone(),
+            rover_finds: s.state().rover_finds.clone(),
             rover_looks: s.state().rover_looks.clone(),
             rover_wear: s.state().rover_looks.worn.iter().map(|k| s.keepsake_line(k)).collect(),
             town_bots: s.town_bots().to_vec(),
@@ -2520,6 +2536,24 @@ impl Feed {
                                 }
                                 Cmd::RoverSpill => {
                                     sim.rover_spill();
+                                }
+                                Cmd::RoverHearsay => {
+                                    sim.rover_hearsay(None);
+                                }
+                                Cmd::RoverFindSeen(fit) => {
+                                    sim.rover_find_seen(fit);
+                                }
+                                Cmd::RoverFindLift(fit) => {
+                                    sim.rover_find_lift(fit);
+                                }
+                                Cmd::RoverFindDrop(at) => {
+                                    sim.rover_find_drop(at);
+                                }
+                                Cmd::RoverFindHome => {
+                                    sim.rover_find_home();
+                                }
+                                Cmd::RoverHop => {
+                                    sim.rover_hop();
                                 }
                                 Cmd::RoverMend => {
                                     sim.rover_mend();

@@ -1239,7 +1239,9 @@ impl Plugin for RoadPlugin {
 /// The height to stand at on or beside a road: the bed where it is built,
 /// the plain surface elsewhere and before the bed is laid.
 pub fn ground(feed: &Feed, x: f64, z: f64) -> f32 {
-    let surface = crate::terrain::surface(&feed.ground, x, z) as f32;
+    // The ground as drawn: out on the coarse moor the turf stands above
+    // every hollow, and wheels set in a hollow would be under it.
+    let surface = crate::terrain::standing_surface(&feed.ground, x, z) as f32;
     match feed.roads.get() {
         Some(bed) => bed.ground(surface, x, z),
         None => surface,

@@ -38,11 +38,15 @@ impl Rover {
         let mut keys = vec![
             ("W A S D", "Drive".to_string(), false),
             ("Space", "Brake".into(), false),
-            match self.pile_cap(feed) {
-                Some(does) => ("E", does.to_string(), true),
-                None => ("E", format!("{lift} for me"), reach && self.hand.idle()),
+            match (self.find_cap(feed), self.pile_cap(feed)) {
+                (Some(does), _) => ("E", does, true),
+                (_, Some(does)) => ("E", does.to_string(), true),
+                _ => ("E", format!("{lift} for me"), reach && self.hand.idle()),
             },
         ];
+        if let Some((does, lit)) = self.find_blast_cap(feed) {
+            keys.push(("J", does, lit));
+        }
         let h = &self.hand;
         let near = self.cargo_free(feed).is_some_and(|(at, _)| at.distance(self.claw()) < hand::GRAB);
         keys.extend([

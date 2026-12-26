@@ -62,6 +62,7 @@ mod roof_cutaway;
 mod room_cutaway;
 mod mast_landing;
 mod ramp;
+mod wrecks;
 mod ruins;
 mod plot;
 mod scene;
@@ -587,7 +588,8 @@ fn main() {
         )
         .add_systems(Startup, (rover::build, town_bots::build))
         .add_systems(Update, town_bots::update.after(control))
-        .add_systems(Update, (rover::draw, rover::sight, ramp::stake).after(control))
+        .add_systems(Update, (rover::draw, rover::sight, ramp::stake, rover::relics, rover::beam).after(control))
+        .add_systems(Startup, (wrecks::build.after(roadbed::build), rover::beam_build))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,

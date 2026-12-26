@@ -85,7 +85,8 @@ impl Soup {
                 self.nor.push([0., 1., 0.]);
                 self.col.push(rgb);
             }
-            self.idx.extend([top, l + 1, l]);
+            // Wound to face up: a lid is looked at from above.
+            self.idx.extend([top, l, l + 1]);
         }
     }
     /// The same soup, `k` times the size about its own origin.

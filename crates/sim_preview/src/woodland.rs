@@ -564,7 +564,9 @@ fn grow(feed: &crate::Feed, heights: &[f64], site: &Site, wetness: &super::Wetne
     for &(c, r) in &rooms {
         yards.add(c, c, r);
     }
-    let keep = |p: Vec2| lines.clear(p) && yards.clear(p);
+    // Surveyed here, before the rows are planted side by side.
+    let wrecks = crate::wrecks::sites(feed);
+    let keep = |p: Vec2| lines.clear(p) && yards.clear(p) && crate::wrecks::open_ground(wrecks, p);
     let ground = &feed.ground;
     let root = |x: f64, z: f64, y: [f32; 4], u: f32, v: f32| {
         let h = if super::in_patch(ground, x, z) {

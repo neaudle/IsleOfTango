@@ -42,9 +42,27 @@ pub enum Fit {
     /// A lidded hot box: left alone it carries plates as well as salt.
     /// It sits high.
     HotBox,
+    /// Found, never sold (`bot_finds.rs`): the air bottle off an aircraft
+    /// start cart, plumbed to blow straight down. A blast throws the bot
+    /// into the air and costs a slice of the cell.
+    Bottle,
+    /// Found: four fat low-pressure aircraft tyres. They float over soft
+    /// ground and take a landing; they are slow and steer like a barge.
+    Balloons,
+    /// Found: the lamp out of a coast searchlight. It lights the way and
+    /// eats the cell.
+    Searchlight,
 }
 
 impl Fit {
+    /// Parts that lie out on the island and are never for sale.
+    pub const FOUND: [Fit; 3] = [Fit::Bottle, Fit::Balloons, Fit::Searchlight];
+
+    pub fn found(self) -> bool {
+        Fit::FOUND.contains(&self)
+    }
+
+    /// What the depot will sell.
     pub const ALL: [Fit; 8] = [
         Fit::Feelers,
         Fit::Homing,
@@ -66,6 +84,9 @@ impl Fit {
             Fit::Feelers => "Kerb feelers",
             Fit::Homing => "Homing lamp",
             Fit::HotBox => "Hot box",
+            Fit::Bottle => "Start-cart bottle",
+            Fit::Balloons => "Aircraft tyres",
+            Fit::Searchlight => "Searchlight lamp",
         }
     }
 
@@ -89,6 +110,15 @@ impl Fit {
                 "Left working alone, it carries hot plates as well as salt",
                 "It sits high: worse on a slope",
             ),
+            Fit::Bottle => (
+                "J fires a blast of air that throws it a man’s height off the ground",
+                "Each blast costs a twenty-fifth of the cell, and it comes down like anything else",
+            ),
+            Fit::Balloons => (
+                "Rolls over turf and bog like road, climbs better, lands soft",
+                "A sixth slower, thirstier, and slow to turn",
+            ),
+            Fit::Searchlight => ("Lights the way ahead after dark", "It eats the cell: a fifth less range"),
         }
     }
 
@@ -102,6 +132,8 @@ impl Fit {
             Fit::Feelers => 4,
             Fit::Homing => 5,
             Fit::HotBox => 5,
+            // Not for sale at any price.
+            Fit::Bottle | Fit::Balloons | Fit::Searchlight => 0,
         }
     }
 }
@@ -225,6 +257,12 @@ impl Kit {
         if self.has(Fit::Homing) {
             t = t * 5 / 4;
         }
+        if self.has(Fit::Balloons) {
+            t = t * 6 / 5;
+        }
+        if self.has(Fit::Searchlight) {
+            t = t * 5 / 4;
+        }
         t
     }
 
@@ -278,6 +316,13 @@ impl Kit {
                 Fit::Feelers => h.spill *= 0.8,
                 Fit::Homing => {}
                 Fit::HotBox => h.grade -= 0.04,
+                Fit::Balloons => {
+                    h.top *= 0.85;
+                    h.grade += 0.12;
+                    h.spill *= 1.5;
+                    h.dent *= 1.5;
+                }
+                Fit::Bottle | Fit::Searchlight => {}
             }
         }
         // Worn tyres let go sooner and take longer to stop.
@@ -327,6 +372,8 @@ impl Sim {
         if kit.ledger.len() > KEPT {
             kit.ledger.remove(0);
         }
+        // Someone who has just thanked it may tell it what they know.
+        self.rover_hearsay(Some(who));
         amount
     }
 
@@ -382,6 +429,10 @@ impl Sim {
             return false;
         }
         let owned = kit.owned.contains(&fit);
+        if !owned && fit.found() {
+            // Nobody has one to sell. It has to be fetched.
+            return false;
+        }
         if !owned {
             if kit.tips < fit.price() {
                 return false;
@@ -400,6 +451,9 @@ impl Sim {
             Fit::Feelers => "Whiskers, off a crab pot. It’ll feel the step before it hits it. Mostly.",
             Fit::Homing => "This lamp knows where the lead is. When it gets hungry it’ll come home by itself.",
             Fit::HotBox => "Lid off my mother’s stew pot. Now it can do the supper round without you.",
+            Fit::Bottle => "Pointing straight down, on a lever. I am not standing near you when you try it.",
+            Fit::Balloons => "Four of them, and I had to cut the arches. You’ll float. Steering is your problem.",
+            Fit::Searchlight => "It ran a whole battery once. Don’t point it in anyone’s window.",
         };
         self.rover_to_bench(by, Job::On(fit), text);
         true
@@ -459,18 +513,34 @@ impl Sim {
         kit.fitting = None;
         let (did, memory) = match f.job {
             Job::On(fit) => {
+                // One set of tyres on the axles at a time.
+                let other = match fit {
+                    Fit::Knobbly => Some(Fit::Balloons),
+                    Fit::Balloons => Some(Fit::Knobbly),
+                    _ => None,
+                };
+                kit.fitted.retain(|&x| Some(x) != other);
                 kit.fitted.push(fit);
                 let what = fit.name().to_lowercase();
                 let (gain, loss) = fit.trade();
                 (
                     format!(
-                        "fitted {} to the delivery bot at the depot, paid for out of its tips. {gain}. {loss}.",
+                        "fitted {} to the delivery bot at the depot, {}. {gain}. {loss}.",
                         match fit {
-                            Fit::Knobbly | Fit::Rails | Fit::Feelers => what.clone(),
+                            Fit::Knobbly | Fit::Rails | Fit::Feelers | Fit::Balloons => what.clone(),
                             _ => format!("a {what}"),
+                        },
+                        if fit.found() {
+                            "which it had hauled in off the open ground itself"
+                        } else {
+                            "paid for out of its tips"
                         }
                     ),
-                    format!("I fitted the delivery bot with {what}. It paid me from its own tips."),
+                    if fit.found() {
+                        format!("I fitted the delivery bot with {what} it found and carried home itself.")
+                    } else {
+                        format!("I fitted the delivery bot with {what}. It paid me from its own tips.")
+                    },
                 )
             }
             Job::Off(fit) => {

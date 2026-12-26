@@ -112,6 +112,14 @@ impl Rover {
                 );
             }
         }
+        // A way over open ground that the wheels will hold, when the
+        // errand is a part no road goes to.
+        for dash in self.find_way(feed).windows(2).step_by(2) {
+            let (a, b) = (map.point(dash[0]), map.point(dash[1]));
+            if frame.contains(a) || frame.contains(b) {
+                p.line_segment([a, b], Stroke::new(2_f32, LAMP));
+            }
+        }
         for wall in &self.walls {
             let h = wall.half;
             if !frame

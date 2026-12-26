@@ -1363,6 +1363,8 @@ pub fn build(
             forms: vec![],
         });
     }
+    let heights = std::sync::Arc::new(heights);
+    let _ = DRAWN.set(HillsideGround { heights: heights.clone(), columns: nx });
     commands.insert_resource(HillsideGround {
         heights,
         columns: nx,
@@ -1388,8 +1390,20 @@ pub fn build(
 /// the foundation adjustments made before the terrain mesh is built.
 #[derive(Resource)]
 pub struct HillsideGround {
-    heights: Vec<f64>,
+    heights: std::sync::Arc<Vec<f64>>,
     columns: usize,
+}
+
+/// The drawn lattice again, for things that have only the feed to hand.
+static DRAWN: std::sync::OnceLock<HillsideGround> = std::sync::OnceLock::new();
+
+/// The ground a wheel or a wreck stands on so as to be seen standing on
+/// it: the drawn ground once the island is built, `surface` before that.
+pub fn standing_surface(g: &Surface, x: f64, z: f64) -> f64 {
+    match DRAWN.get() {
+        Some(drawn) => drawn_surface(g, drawn, x, z),
+        None => surface(g, x, z),
+    }
 }
 
 fn ground_triangle(columns: usize, len: usize, x: f64, z: f64) -> ([usize; 3], [f64; 3]) {

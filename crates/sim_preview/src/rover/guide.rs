@@ -18,6 +18,9 @@ impl Rover {
         if let Some(text) = self.air_instruction(feed) {
             return text;
         }
+        if let Some(text) = self.find_instruction(feed) {
+            return text;
+        }
         if let Some(text) = self.hand_instruction(feed) {
             return text;
         }
@@ -105,6 +108,8 @@ impl Rover {
         let shop = &feed.data.rooms[stop.station].name;
         let title = if self.spill.is_some() {
             "Dropped bag".to_string()
+        } else if let Some(title) = self.find_title(feed) {
+            title
         } else if let Some(title) = self.plate_title(feed) {
             title
         } else if feed.view.rover_loaded && self.pile_aboard(feed) > 1 {
