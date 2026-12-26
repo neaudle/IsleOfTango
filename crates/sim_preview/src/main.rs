@@ -81,6 +81,7 @@ mod storage_scenes;
 mod storefront;
 mod streams;
 mod style;
+mod shore;
 mod surf;
 mod table_game;
 mod tango_models;
@@ -604,6 +605,7 @@ fn main() {
         .add_systems(Update, town_bots::update.after(control))
         .add_systems(Update, (rover::draw, rover::sight, ramp::stake, rover::relics, rover::beam).after(control))
         .add_systems(Startup, (wrecks::build.after(roadbed::build), rover::beam_build))
+        .add_systems(Startup, shore::build.after(terrain::build))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
