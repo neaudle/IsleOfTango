@@ -1224,17 +1224,10 @@ impl Frame {
                     icon_charge_caption: if p.machine.is_some()
                         && sim_core::icon_power::feeder(&d.rooms[p.home].key).is_some()
                     {
-                        if sim_core::icon_power::charging(
-                            a,
-                            p.home,
-                            &d.rooms[p.home].key,
-                            &s.state().power,
-                        ) {
+                        if sim_core::icon_power::charging(d, p, a, &s.state().power) {
                             Some("Charging")
-                        } else if sim_core::icon_power::docked(a, p.home) {
-                            let powered = sim_core::icon_power::feeder(&d.rooms[p.home].key)
-                                .is_some_and(|key| s.state().power.dock_powered(key));
-                            if powered {
+                        } else if let Some(key) = sim_core::icon_power::docked(d, p, a) {
+                            if s.state().power.dock_powered(key) {
                                 Some("Docked")
                             } else {
                                 Some("Docked · waiting for power")

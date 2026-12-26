@@ -1,5 +1,5 @@
 key = "reach-airstrip"
-name = "Airstrip"
+name = "Landing ground"
 town = "reach"
 building = "annex-18"
 parent = "reach-hill-path"

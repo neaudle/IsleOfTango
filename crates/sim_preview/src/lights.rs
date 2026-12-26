@@ -201,6 +201,10 @@ pub fn build(
         if !room.outdoor || room.building == "outside" || crate::interior::open_station(d, j) {
             continue;
         }
+        // The Icons' two places on the hill have no posts and light themselves.
+        if matches!(room.key.as_str(), crate::icon_places::LOOKOUT | crate::icon_places::STRIP) {
+            continue;
+        }
         let (base, turn) = (center(room), facing(d, j));
         let (w, l) = (room.width as f32, room.depth as f32);
         let h = crate::interior::wall_height(d, j);

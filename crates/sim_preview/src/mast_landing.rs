@@ -472,7 +472,7 @@ fn hill(s: &mut Site, at: [f64; 2]) {
 
 /// A lamp that burns from dusk, in fog, and not by day.
 #[derive(Component)]
-pub struct DuskLamp(f32);
+pub struct DuskLamp(pub f32);
 
 pub fn build(
     mut commands: Commands,

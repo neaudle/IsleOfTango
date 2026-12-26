@@ -282,6 +282,16 @@ Find it on the **Map** (it is in the town list) and choose it to fly there. It i
 
 Above the towns, **Radar Mast Hill** now has what its name promised: the mast lies where it fell, beside a roofless hut with the cable still hung on its wall.
 
+### The Lookout and the landing ground
+
+Up the hill path east of Kettle Reach are the two places where the Reach's Icons work.
+
+The **Lookout** is an old gun ring. The gun is long gone and its pivot is a round garden bed; more beds stand in ammunition crates in the lee of the wall. Tanny keeps watch here most of the day, and where Tanny stands says what the watch is doing: at the long rangefinder looking out, at either end of it with a cloth, at the tall desk in the hut writing the report, walking the wall, or going round the beds from the watering can. The short desk and the steps beside the rangefinder are for everyone else. Anybody who comes up for the view leans on the wall or stands by the bench. The mast carries a red lamp after dark and the hut a warm one.
+
+The **landing ground** below it is Jetty's: a pad of steel planking with a painted ring, a windsock, a gear locker, the readiness board and a line of cones. Jetty walks the planks for debris, checks the locker, chalks the board and sets the cones out.
+
+Each place has a **charging post**. An Icon that runs low plugs in where it works and goes back to the job, where it used to walk home and back three times a shift. Hover either of them to see *Charging*.
+
 ### What the island is made of
 
 Everything made on the island comes from a short list of materials, and each has one source.

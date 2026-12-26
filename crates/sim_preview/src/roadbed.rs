@@ -1108,7 +1108,6 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<RoadMaterial>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
     drawn: Res<crate::terrain::HillsideGround>,
 ) {
@@ -1126,26 +1125,6 @@ pub fn build(
         extension: RoadSurface { v: Vec4::ZERO },
     });
     let d = &feed.data;
-    if let Some((id, room)) = d.rooms.iter().enumerate().find(|(_, r)| r.key == "reach-lookout") {
-        // The lookout's paved floor, fitted to the terrain triangles under it.
-        let footprint = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)].map(|(x, z)| {
-            let local = Vec3::new(x * room.width as f32 / 2., 0., z * room.depth as f32 / 2.);
-            (crate::scene::center(room) + crate::scene::facing(d, id) * local)
-                .xz()
-                .as_dvec2()
-        });
-        let mut positions = vec![];
-        drawn.pave(&footprint, 0.12, &mut positions);
-        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-        mesh.compute_flat_normals();
-        commands.spawn((
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(plain.add(color(0xcfa978))),
-            Transform::default(),
-            bevy::light::NotShadowCaster,
-        ));
-    }
     if let Some(room) = d.rooms.iter().find(|r| r.key == "bay-pier-walk") {
         // Shingle laid where the shuttle stands.
         let at = crate::scene::center(room) + crate::services::SHUTTLE_STAND_OFFSET;

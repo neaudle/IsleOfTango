@@ -51,6 +51,7 @@ mod ports;
 mod power;
 mod props;
 mod road_rides;
+mod icon_places;
 mod rehearse;
 mod render_guard;
 mod roadbed;
@@ -627,6 +628,7 @@ fn main() {
                     (hot_springs::build, rod::build),
                     ruins::build,
                     mast_landing::build,
+                    icon_places::build.after(terrain::build),
                     props::build,
                     props::build_apron,
                     streams::build.after(terrain::build),
@@ -1521,6 +1523,7 @@ fn island_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     if let Some(pose) = landmark::keeper_pose(feed, i)
         .or_else(|| landmark::weather_round_pose(feed, i))
+        .or_else(|| icon_places::pose(feed, i))
         .or_else(|| services::rider_pose(feed, i))
     {
         return pose;

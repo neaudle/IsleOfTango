@@ -2077,7 +2077,11 @@ pub fn setup(
             )
         };
         let h = interior::wall_height(d, j);
-        let fitted_lookout = r.key == "reach-lookout";
+        // The Icons' two places on the hill are built by `icon_places`.
+        if matches!(r.key.as_str(), crate::icon_places::LOOKOUT | crate::icon_places::STRIP) {
+            continue;
+        }
+        let fitted_lookout = false;
         if r.z == 0. && !fitted_lookout {
             block(
                 0x596069,

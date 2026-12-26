@@ -39,6 +39,29 @@ pub fn feeder(home: &str) -> Option<&'static str> {
     }
 }
 
+/// The feeder of a dock at an Icon's place of work. The pole line up the
+/// hill path carries the café feeder to the Lookout and the landing ground,
+/// so a watch need not be broken by a walk home to charge.
+pub fn work_feeder(job: &str) -> Option<&'static str> {
+    match job {
+        "reach-lookout" | "reach-airstrip" => Some(power::CAFE),
+        _ => None,
+    }
+}
+
+/// The feeder of the dock this Icon can use in `room`: the one at home, or
+/// the one where they work. Only Icons with a fitted home dock use either.
+pub fn dock_feeder(d: &Content, p: &Person, room: Id) -> Option<&'static str> {
+    let home = feeder(&d.rooms[p.home].key)?;
+    if room == p.home {
+        Some(home)
+    } else if room == p.job {
+        work_feeder(&d.rooms[room].key)
+    } else {
+        None
+    }
+}
+
 pub fn draw(act: Act, returning: bool) -> u64 {
     match act {
         Travel if returning => 2,
@@ -49,14 +72,16 @@ pub fn draw(act: Act, returning: bool) -> u64 {
     }
 }
 
-pub fn docked(agent: &Agent, home: Id) -> bool {
-    agent.room == home && agent.act == Service
+/// Standing at a dock they can use, plugged in: the dock's feeder.
+pub fn docked(d: &Content, p: &Person, agent: &Agent) -> Option<&'static str> {
+    (agent.act == Service)
+        .then(|| dock_feeder(d, p, agent.room))
+        .flatten()
 }
 
-pub fn charging(agent: &Agent, home: Id, key: &str, grid: &power::Grid) -> bool {
-    docked(agent, home)
-        && agent.icon_battery.charge < READY_CHARGE
-        && feeder(key).is_some_and(|key| grid.dock_powered(key))
+pub fn charging(d: &Content, p: &Person, agent: &Agent, grid: &power::Grid) -> bool {
+    agent.icon_battery.charge < READY_CHARGE
+        && docked(d, p, agent).is_some_and(|key| grid.dock_powered(key))
 }
 
 impl Sim {
@@ -84,7 +109,11 @@ impl Sim {
             return minutes;
         }
         let a = self.get(i);
-        let back = self.walk_estimate(i, a.room, p.home).unwrap_or_default();
+        let back = if dock_feeder(&self.s.data, p, a.room).is_some() {
+            0
+        } else {
+            self.walk_estimate(i, a.room, p.home).unwrap_or_default()
+        };
         let budget = a
             .icon_battery
             .charge
@@ -97,13 +126,7 @@ impl Sim {
             .data
             .active_residents()
             .filter(|p| {
-                p.machine.is_some()
-                    && charging(
-                        self.get(p.id),
-                        p.home,
-                        &self.s.data.rooms[p.home].key,
-                        &self.s.power,
-                    )
+                p.machine.is_some() && charging(&self.s.data, p, self.get(p.id), &self.s.power)
             })
             .count() as u64
     }
@@ -123,10 +146,11 @@ impl Sim {
             if feeder(key).is_none() {
                 continue;
             }
+            let dock = docked(&self.s.data, p, &self.agents[p.id]);
             let a = &mut self.agents[p.id];
             let battery = &mut a.icon_battery;
-            if a.room == p.home && a.act == Service {
-                if feeder(key).is_some_and(|key| self.s.power.dock_powered(key)) {
+            if let Some(dock) = dock {
+                if self.s.power.dock_powered(dock) {
                     let minutes = READY_CHARGE
                         .saturating_sub(battery.charge)
                         .div_ceil(CHARGE_RATE)
@@ -151,6 +175,9 @@ impl Sim {
         }
         let a = self.get(i);
         let (here, battery) = (a.room, a.icon_battery);
+        // At work with a dock on the spot, plug in there and stay.
+        let at_work = here != home && dock_feeder(&self.s.data, p, here).is_some();
+        let home = if at_work { here } else { home };
         if battery.returning && battery.charge >= READY_CHARGE {
             let detail = format!("{} is charged and available again.", p.name);
             self.log(
@@ -186,6 +213,11 @@ impl Sim {
                         "{name} needs to charge at {dock} before calling on {}.",
                         self.s.data.people[intro.member].name
                     ),
+                ),
+                None if at_work => (
+                    "return to charge",
+                    None,
+                    format!("{name} is low on charge and is plugging in at the {dock}."),
                 ),
                 None => (
                     "return to charge",
@@ -224,5 +256,34 @@ impl Sim {
             );
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The watch is not broken by walks home to charge: an Icon whose work
+    /// has a dock plugs in there, and is at its post through the day.
+    #[test]
+    fn an_icon_on_watch_plugs_in_at_the_lookout() {
+        let mut sim = Sim::new(42, crate::VILLAGE);
+        let tanny = sim.s.data.people.iter().position(|p| p.name == "Tanny").unwrap();
+        let (home, job) = (sim.s.data.people[tanny].home, sim.s.data.people[tanny].job);
+        assert!(dock_feeder(&sim.s.data, &sim.s.data.people[tanny], job).is_some());
+        let (mut at_post, mut plugged_in, mut walked_home) = (0, 0, 0);
+        for minute in 1..=1440 {
+            sim.advance(minute);
+            let a = sim.get(tanny);
+            if !(8 * 60..17 * 60).contains(&minute) {
+                continue;
+            }
+            at_post += usize::from(a.room == job);
+            plugged_in += usize::from(a.room == job && a.act == Service);
+            walked_home += usize::from(a.room == home);
+        }
+        assert!(plugged_in >= 30, "charged at the Lookout for {plugged_in} minutes");
+        assert!(at_post >= 8 * 60, "at the Lookout for {at_post} of 540 minutes");
+        assert_eq!(walked_home, 0, "went home to charge in the middle of the watch");
     }
 }

@@ -1,0 +1,7 @@
+key = "reach-lookout-garden"
+room = "reach-lookout"
+name = "Tending the beds"
+line = "watered and weeded the beds in the old gun ring"
+stance = "rounds"
+minutes = 70
+effort = 70
