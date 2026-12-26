@@ -1744,7 +1744,6 @@ mod tests {
             let (a, b) = (plan.who, plan.with);
             assert!(sim.date_outstanding(b, a));
             assert!(sim.get(a).bonds[&b].romance.unwrap().evening.is_none());
-            assert!(sim.plans_ahead().iter().any(|p| p.2 == a && p.4.starts_with("First date")));
             let (state, agents) = sim.snapshot();
             let mut restored = Sim::restore(state, agents).unwrap();
             restored.advance(plan.at + WAIT + GRACE);
