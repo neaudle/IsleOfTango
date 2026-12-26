@@ -10,12 +10,17 @@ It's a game and an experiment in making a game with AI. The devlog follows both,
 
 What we've learned from making Tango, roughly in order of importance. This is what worked for us, not a set of rules for every project.
 
-1. **Four files.** Tell the AI what you want, what it must never do, and what you like or dislike about its work. Give it somewhere to ask questions, and let it choose what to do next. Putting feedback in the game lets me give notes while playing instead of stopping to write reports. [Devlog: Four Files](devlog/08-four-files/README.md).
-2. **Just because you have the four files doesn’t mean your documentation can’t become a hidden nightmare for the AI.** Write documentation for how the AI actually reads it, not how you think it should read it. Make the reading order explicit, link to the relevant information where workers need it, and test whether a fresh worker actually follows that path.
-3. **Let the AI do the coding. You decide what feels good.** Tell it what feels wrong, what makes you smile, and what makes you want to keep playing. Praise matters as much as criticism. [Devlog: Feedback is feedback](devlog/06-refining-feedback/README.md#feedback-is-feedback).
-4. **Measure what you actually care about.** Passing tests, writing more code and finishing features don't tell you if a game is fun. Play it, look at it, and watch what happens. [Devlog: The classroom](devlog/04-parallel-experiments/README.md#the-classroom).
-5. **Watch the workers.** Look at what they actually read, how they choose their work, and what they do, even when everything seems to be running fine. A reliable pipeline can hide bad decisions.
-6. **Use good models, not just more models.** For Tango, fewer capable models made better coordinated changes than a big group of cheaper ones. Run enough workers to use the subscriptions you're paying for, without making them get in each other's way. [Parallel experiments](devlog/04-parallel-experiments/README.md#what-did-we-learn).
+1. **Four files.**
+   - `CORE_RULES.md`: what the AI must never do.
+   - `NORTHSTAR.md`: what you want the project to become.
+   - `FEEDBACK.md`: what you like and dislike about its work.
+   - `FEEDBACK-REQUESTS.md`: what the AI wants you to judge or decide.
+
+   Give the AI those four files and let it choose what to do next. [Devlog: Four Files](devlog/08-four-files/README.md).
+2. **Make sure the workers actually have the information they need.** Having useful information doesn't mean the AI is reading it. It's remarkably good at filling gaps with plausible assumptions. If its work seems reasonable but generic, watch what it reads and how it chooses its work. Test that with mock workers. [Devlog: We Made Runner 2](devlog/09-we-made-runner-2/README.md#mock-workers).
+3. **Give feedback, not implementation plans.** Tell the AI how you feel about what it made. Criticize or praise its plans and results rather than planning the work for it. [Devlog: Feedback is feedback](devlog/06-refining-feedback/README.md#feedback-is-feedback).
+4. **Don't mistake creation for improvement.** AI is very good at creating things, and it's easy to mistake that for progress. Just because a feature exists doesn't mean it makes the game more interesting. Play it and find out. [Devlog: The classroom](devlog/04-parallel-experiments/README.md#the-classroom).
+5. **Use good models, not just more models.** For Tango, fewer capable models made better coordinated changes than a big group of cheaper ones. Run enough workers to make good use of your subscriptions without making them get in each other's way. [Parallel experiments](devlog/04-parallel-experiments/README.md#what-did-we-learn).
 
 ## Devlog
 
@@ -31,6 +36,7 @@ The story of a dumbass and their AI assistant trying to eliminate software devel
 - [7 — What Even Is Software Development Anymore?](devlog/07-from-implementation-to-feedback/README.md)
 - [8 — Four Files.](devlog/08-four-files/README.md)
 - [9 — We Made Runner 2](devlog/09-we-made-runner-2/README.md)
+- [10 — I Want to Want to Play This Game](devlog/10-i-want-to-want-to-play-this-game/README.md)
 
 ## Development
 
