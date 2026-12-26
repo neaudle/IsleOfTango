@@ -4,6 +4,7 @@
 //! Presentation only: it reads `sim_core::geography::relief` and never writes.
 #[path = "flora.rs"]
 mod flora;
+pub use flora::{Petals as HeathPetals, Seasonal as HeathMaterials};
 #[path = "woodland.rs"]
 pub mod woodland;
 
@@ -407,7 +408,8 @@ pub fn drawn_surface(g: &Surface, drawn: &HillsideGround, x: f64, z: f64) -> f64
 /// What covers a patch of open moor. See `ground_cover`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cover {
-    /// Crowberry, sedge and grass: the only cover whose colour follows the season.
+    /// Grass and sedge with crowberry among them: the cover that turns with the
+    /// season, the grass one way and the shrubs another (`paint`).
     Heath,
     /// Dark wet peat in hollows and along streams.
     Peat,
@@ -437,7 +439,7 @@ const MIDSUMMER: u32 = 196;
 /// and `day`, the day of the year (0 = 1 January).
 ///
 /// Order of the rules: shore shingle, then rock on steep or high ground, then
-/// peat where it is wet and low, else heath. Only the heath colour depends on
+/// peat where it is wet and low, else heath. Only the heath's (grass) colour depends on
 /// `day`. Pure: the same inputs always give the same answer.
 pub fn ground_cover(h: f64, slope: f64, wet: Option<f64>, day: u32) -> (Cover, LinearRgba) {
     let cover = if h < SHINGLE_TOP && slope < ROCK_SLOPE {
@@ -454,7 +456,7 @@ pub fn ground_cover(h: f64, slope: f64, wet: Option<f64>, day: u32) -> (Cover, L
         }
     };
     let c = match cover {
-        Cover::Heath => heath(day),
+        Cover::Heath => grass(day),
         Cover::Peat => color(crate::style::PEAT).to_linear(),
         Cover::Rock => color(crate::style::ROCK).to_linear(),
         Cover::Shingle => color(crate::style::SHINGLE).to_linear(),
@@ -462,10 +464,19 @@ pub fn ground_cover(h: f64, slope: f64, wet: Option<f64>, day: u32) -> (Cover, L
     (cover, c)
 }
 
-/// The heath's colour on `day` of the year, eased between the keyframes in
-/// `style::HEATH` (which wrap round from December into January).
-pub fn heath(day: u32) -> LinearRgba {
-    let k = &crate::style::HEATH;
+/// Grass and sedge on `day` of the year (`style::GRASS`).
+pub fn grass(day: u32) -> LinearRgba {
+    through_year(&crate::style::GRASS, day)
+}
+
+/// Crowberry and blueberry heath on `day` of the year (`style::SHRUB`).
+pub fn shrub(day: u32) -> LinearRgba {
+    through_year(&crate::style::SHRUB, day)
+}
+
+/// The colour on `day` of the year from keyframes of (day, colour), eased
+/// between them and wrapping round from December into January.
+fn through_year(k: &[(u32, u32)], day: u32) -> LinearRgba {
     let first = k[0].0;
     let d = day % 365;
     let d = if d < first { d + 365 } else { d };
@@ -789,22 +800,24 @@ fn tint(c: [f32; 3], f: &Form) -> [f32; 3] {
 }
 
 /// A vertex's colour split so the season can repaint it: `rest` is all of it
-/// except the heath, `heath` the weight the heath colour of the day adds.
+/// that keeps its colour; `heath` and `shrub` are the weights the day's grass
+/// and shrub-heath colours add.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Tone {
     rest: [f32; 4],
     heath: f32,
+    shrub: f32,
     elevation: f32,
     snow_threshold: f32,
 }
 
 impl Tone {
-    fn on(&self, heath: [f32; 3]) -> [f32; 4] {
+    fn on(&self, grass: [f32; 3], shrub: [f32; 3]) -> [f32; 4] {
         let r = self.rest;
         [
-            r[0] + heath[0] * self.heath,
-            r[1] + heath[1] * self.heath,
-            r[2] + heath[2] * self.heath,
+            r[0] + grass[0] * self.heath + shrub[0] * self.shrub,
+            r[1] + grass[1] * self.heath + shrub[1] * self.shrub,
+            r[2] + grass[2] * self.heath + shrub[2] * self.shrub,
             1.,
         ]
     }
@@ -829,6 +842,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
                 rest: mix(wet_sand, lin(crate::style::SEA_DEEP), smooth(0.5, 14., -h))
                     .to_f32_array(),
                 heath: 0.,
+                shrub: 0.,
                 elevation: 0.,
                 snow_threshold: 0.,
             },
@@ -857,17 +871,30 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let tuft = vnoise(x / 31. + patch, z / 19. - broad);
     let damp = wet.unwrap_or(0.);
     let shade = (0.88 + 0.24 * field + 0.12 * (tuft - 0.5)) as f32;
-    let (mut rest, mut heath) = if cover == Cover::Heath {
+    let (mut rest, mut heath, mut shrub) = if cover == Cover::Heath {
+        // Wet flushes hold a little green turf all year; the rest is grass or
+        // shrub heath, and those two turn with the season, each its own way.
         let turf = smooth(0.40, 0.74, field * 0.7 + damp * 0.3) * (1. - smooth(0.22, 0.55, slope));
         let straw = smooth(0.49, 0.81, patch * 0.55 + tuft * 0.45) * (1. - damp);
         let accent = mix(lin(0x55704a), lin(0x9a855a), straw);
-        let weight = (0.48 * turf + 0.16 * straw) as f32;
+        let weight = (0.26 * turf + 0.12 * straw) as f32;
         let [r, g, b] = rgb(accent).map(|v| v * shade * weight);
-        ([r, g, b, 1.], shade * (1. - weight))
+        // Crowberry and blueberry keep to drier, higher and steeper ground,
+        // in sweeps a couple of hundred metres across with ragged edges.
+        let sweep = vnoise(x / 210. - broad * 1.5 + 9., z / 150. + 31.);
+        let liking = sweep * 0.5
+            + (patch - 0.5) * 0.24
+            + (tuft - 0.5) * 0.12
+            + 0.3 * smooth(25., 260., h)
+            + 0.3 * smooth(0.06, 0.4, slope)
+            - 0.3 * damp;
+        let share = smooth(0.3, 0.62, liking) as f32 * 0.8;
+        let living = shade * (1. - weight);
+        ([r, g, b, 1.], living * (1. - share), living * share)
     } else {
         let exposed = smooth(0.25, 0.62, slope) * smooth(0.4, 0.8, field);
         let [r, g, b] = rgb(mix(base, lin(0x797c79), exposed * 0.43)).map(|v| v * shade);
-        ([r, g, b, 1.], 0.)
+        ([r, g, b, 1.], 0., 0.)
     };
     // Foundations flatten the centre of every settlement to exactly zero.
     // Elevation alone made even the inland streets look like bare foreshore.
@@ -882,6 +909,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
         *channel += (sand * shade - *channel) * beach as f32;
     }
     heath *= 1. - beach as f32;
+    shrub *= 1. - beach as f32;
     // Shingle and steep exposed slopes need more snow before they turn white.
     let elevation = (h - 2.7).max(0.) as f32;
     let snow_threshold =
@@ -890,6 +918,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
         Tone {
             rest,
             heath,
+            shrub,
             elevation,
             snow_threshold,
         },
@@ -950,10 +979,10 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     let want = [g.red, g.green, g.blue];
     let wet = rgb(color(0x121a29).to_linear());
     let snow = rgb(color(0xe4edf0).to_linear());
-    let heath_now = rgb(heath(p.day));
+    let (grass_now, shrub_now) = (rgb(grass(p.day)), rgb(shrub(p.day)));
     for layer in &p.layers {
         let pixel = |i: usize, form: Option<&Form>| {
-            let (f, n) = (layer.tone[i].on(heath_now), layer.near[i]);
+            let (f, n) = (layer.tone[i].on(grass_now, shrub_now), layer.near[i]);
             let (wet_alpha, snow_alpha) = if layer.land[i] {
                 let tone = &layer.tone[i];
                 let level = (tone.elevation / crate::bridge::SNOW_HEIGHT_STEP)
@@ -1196,8 +1225,8 @@ pub fn build(
         land,
         green,
     } = paint_rows(&heights, &gaps, nx, ny, &holes, Some(&wetness));
-    let summer = rgb(heath(MIDSUMMER));
-    let col: Vec<[f32; 4]> = tone.iter().map(|t| t.on(summer)).collect();
+    let summer = (rgb(grass(MIDSUMMER)), rgb(shrub(MIDSUMMER)));
+    let col: Vec<[f32; 4]> = tone.iter().map(|t| t.on(summer.0, summer.1)).collect();
     flora::build(
         &mut commands,
         &mut meshes,
@@ -1291,7 +1320,7 @@ pub fn build(
                     ground.kernel.gap(x, z),
                     Some(wetness.at(x, z)),
                 );
-                col.push(t.on(summer));
+                col.push(t.on(summer.0, summer.1));
                 tone.push(t);
                 near.push(n);
                 land.push(h > f64::from(crate::water::LEVEL));
@@ -1723,5 +1752,31 @@ pub fn narrow_roads(
                 mesh.0 = h;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod season_tests {
+    use super::{grass, shrub};
+
+    /// How much greener than red a colour is.
+    fn green(c: bevy::prelude::LinearRgba) -> f32 {
+        c.green - c.red
+    }
+
+    #[test]
+    fn the_land_is_straw_in_winter_green_in_summer_and_red_on_the_fells_in_autumn() {
+        let (january, july, october) = (15, 196, 288);
+        assert!(green(grass(january)) < 0.01, "winter grass is straw");
+        assert!(green(grass(july)) > 0.15, "summer grass is green");
+        assert!(green(shrub(july)) > 0.08, "summer heath is green");
+        assert!(green(shrub(october)) < -0.15, "autumn heath is red");
+        // The two covers differ most when the year turns, so the land changes
+        // pattern and not only hue.
+        let apart = |d| (green(grass(d)) - green(shrub(d))).abs();
+        assert!(apart(october) > apart(july));
+        // The year wraps without a jump.
+        assert_eq!(grass(365), grass(0));
+        assert_eq!(shrub(365), shrub(0));
     }
 }

@@ -725,7 +725,7 @@ pub fn turn_leaves(
 ) {
     let Some(leafy) = leafy else { return };
     let day = if view.atmosphere {
-        (feed.view.minute / 1440 % 365) as u32
+        crate::style::year_day(feed.view.minute)
     } else {
         172
     };

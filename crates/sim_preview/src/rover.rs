@@ -8,6 +8,7 @@ use crate::{
 use bevy::prelude::*;
 use bevy_egui::egui;
 
+mod air;
 mod alone;
 mod gestures;
 mod board;
@@ -37,7 +38,8 @@ pub use handoff::{Takers, taking};
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
     // The road bed where there is one: the bot rides the gravel, not the
     // turf under it.
-    p.with_y(crate::roadbed::ground(feed, p.x as f64, p.z as f64))
+    // The deck of the old loading ramp is ground too, where it stands.
+    crate::ramp::over(feed, p.with_y(crate::roadbed::ground(feed, p.x as f64, p.z as f64)))
 }
 
 fn dock(feed: &Feed, id: usize) -> Vec3 {
@@ -64,6 +66,13 @@ fn bay_clearance(bot: Vec3, dir: Vec3, people: &[Vec3]) -> f32 {
             (delta - dir * along).length()
         })
         .fold(f32::INFINITY, f32::min)
+}
+
+impl Rover {
+    /// Where the bot stands in the world, once it has been put there.
+    pub(crate) fn standing_at(&self) -> Option<Vec3> {
+        self.initialized.then_some(self.pos)
+    }
 }
 
 #[derive(Default)]
@@ -109,6 +118,7 @@ pub struct Rover {
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
     handoff: handoff::Handoff,
+    air: air::Air,
 }
 
 struct Lift {
@@ -122,6 +132,7 @@ impl Rover {
         if let Some(index) = self.requested_stop.take() {
             self.stop = index;
         }
+        self.air_ground(feed);
         self.settle(feed);
         self.active = true;
     }
@@ -219,6 +230,10 @@ impl Rover {
     }
 
     fn roll(&mut self, feed: &Feed, throttle: f32, turn: f32, brake: bool, dt: f32) {
+        if self.flying() {
+            // Nothing under the wheels to steer, drive or brake with.
+            return self.fly(feed, dt);
+        }
         let old_velocity = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
         self.yaw += turn * dt * 2.0 / (1. + self.speed.abs() * 0.12);
         let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
@@ -229,7 +244,8 @@ impl Rover {
         // Every bag on top is more for the motor to shift.
         let top = top * (1. - 0.04 * f32::from(feed.view.rover_pile));
         // Gravel rolls easily; open turf drags at the wheels.
-        let top = if crate::roadbed::soft(feed, self.pos) { top * 0.8 } else { top };
+        let soft = crate::roadbed::soft(feed, self.pos) && !crate::ramp::steel(feed, self.pos);
+        let top = if soft { top * 0.8 } else { top };
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {
@@ -248,9 +264,17 @@ impl Rover {
         let rise = ground(feed, self.pos + step.normalize_or_zero() * run).y - self.pos.y;
         let grade = rise / run;
         let limit = if feed.view.rover_loaded { h.grade - 0.08 } else { h.grade };
-        self.blocked = !self.clear(next) || grade.abs() > 1.15;
+        // A wall stops it. A drop does not: it goes off the edge (`air`).
+        self.blocked = !self.clear(next) || grade > 1.15;
         if self.speed != 0. {
-            self.slipping = !self.blocked && grade > limit;
+            // Wheels that have lost their grip still have the bot's own
+            // way on: it coasts up a short steep pitch, losing speed to
+            // the climb, and only stops and spins when that runs out.
+            let steep = !self.blocked && grade > limit;
+            if steep && self.speed > 1.5 {
+                self.speed -= ((9.81 * grade + acceleration) * dt).min(self.speed);
+            }
+            self.slipping = steep && self.speed <= 1.5;
         }
         if self.slipping && !self.blocked {
             self.wheel -= throttle * dt * 14.;
@@ -265,7 +289,7 @@ impl Rover {
             self.wall(feed, step);
         } else {
             self.wheel -= self.speed * dt / 0.19;
-            self.pos = next;
+            self.pos = self.ride(feed, next, dt);
             self.odometer(feed, step.length());
         }
         self.contact(feed, dt);
@@ -349,6 +373,7 @@ impl Rover {
         self.handoff_step(feed, dt);
         self.pile_step(feed, dt);
         self.plate_ride(feed, dt);
+        self.air_step(dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
         }
@@ -468,6 +493,8 @@ pub fn drive(
         v.rover.overview = false;
         v.rover.speed = 0.;
         v.rover.lift = None;
+        // Let go of the wheel in mid-air and it is on the ground under it.
+        v.rover.air_ground(feed);
         v.rover.let_go(feed);
         v.rover.pile_leave(feed);
         *lens = scene::main_projection();
@@ -960,7 +987,7 @@ pub fn draw(
         return;
     }
     let rotation = r.body;
-    let local = |offset| r.pos + rotation * offset;
+    let local = |offset: Vec3| r.pos + rotation * offset;
     // Keep the destination visible for a second shot with the bumper.
     let pad = if r.spill.is_some() {
         dock(&feed, feed.view.salt_stops[r.stop].station)

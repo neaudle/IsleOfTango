@@ -52,7 +52,7 @@ impl MaterialExtension for Gust {
 pub type GrassMaterial = ExtendedMaterial<StandardMaterial, Gust>;
 
 #[derive(Resource)]
-pub struct WindGrass(Handle<GrassMaterial>);
+pub struct WindGrass(pub Handle<GrassMaterial>);
 #[derive(Component)]
 pub struct GrassBatch;
 
@@ -300,7 +300,7 @@ pub(crate) fn tufts(feed: &Feed) -> BTreeMap<String, Vec<Tuft>> {
 
 /// Blades of one tuft: positions, colours and (shelter mask, height above root).
 fn blades(t: &Tuft, p: &mut Vec<[f32; 3]>, c: &mut Vec<[f32; 4]>, uv: &mut Vec<[f32; 2]>) {
-    let rgb = |hex| crate::scene::color(hex).to_linear().to_f32_array();
+    let grey = |v: f32| [v, v, v, 1.];
     let mask = t.mask as f32;
     for j in 0..5 {
         let a = t.turn + 2.39996 * j as f32;
@@ -313,8 +313,9 @@ fn blades(t: &Tuft, p: &mut Vec<[f32; 3]>, c: &mut Vec<[f32; 4]>, uv: &mut Vec<[
         let mid = root + Vec3::Y * mid_h + axis * 0.04;
         let tip = root + Vec3::Y * tall + axis * 0.1;
         let w = cross * 0.09;
-        let base = rgb(if j % 2 == 0 { 0x5f7240 } else { 0x4c6036 });
-        let top = rgb(if j % 2 == 0 { 0x7f9150 } else { 0x6d8046 });
+        // Light and shade only: the material carries the day's grass colour.
+        let base = grey(if j % 2 == 0 { 0.7 } else { 0.58 });
+        let top = grey(if j % 2 == 0 { 1. } else { 0.86 });
         let mut tri = |v: [(Vec3, f32); 3], col: [[f32; 4]; 3]| {
             for ((at, h), col) in v.into_iter().zip(col) {
                 p.push(at.to_array());

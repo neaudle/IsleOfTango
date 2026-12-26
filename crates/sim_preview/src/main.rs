@@ -61,6 +61,7 @@ mod town_bots;
 mod roof_cutaway;
 mod room_cutaway;
 mod mast_landing;
+mod ramp;
 mod ruins;
 mod plot;
 mod scene;
@@ -586,7 +587,7 @@ fn main() {
         )
         .add_systems(Startup, (rover::build, town_bots::build))
         .add_systems(Update, town_bots::update.after(control))
-        .add_systems(Update, (rover::draw, rover::sight).after(control))
+        .add_systems(Update, (rover::draw, rover::sight, ramp::stake).after(control))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
@@ -635,6 +636,7 @@ fn main() {
                     school::build,
                     (hot_springs::build, rod::build),
                     ruins::build,
+                    ramp::build,
                     mast_landing::build,
                     icon_places::build.after(terrain::build),
                     props::build,
@@ -712,7 +714,7 @@ fn main() {
                     workbenches::carry_loads,
                 )
                     .chain(),
-                wildlife::animate,
+                (wildlife::animate, wildlife::animate_seals, wildlife::animate_gulls),
                 (
                     ambient::rain,
                     ambient::surge,
@@ -1548,6 +1550,9 @@ fn island_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return pose;
     }
     let (at, heading, walking) = sample_resident_pose(feed, i);
+    if let Some(pose) = wildlife::watcher_pose(feed, i, at) {
+        return pose;
+    }
     if let Some(arrival) = feed.service_arrivals.get(&i) {
         let t = ((feed.view.visual_time() - arrival.minute as f64) / 2.).clamp(0., 1.) as f32;
         let direction = at - arrival.curb;

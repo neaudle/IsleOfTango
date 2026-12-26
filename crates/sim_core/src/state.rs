@@ -1299,6 +1299,9 @@ pub struct State {
     pub rover_pile: u8,
     #[serde(default)]
     pub rover_pile_praised: Minute,
+    /// The longest jump anybody has watched the bot land (`bot_jump`).
+    #[serde(default)]
+    pub rover_jump: Option<crate::Jump>,
     #[serde(default)]
     pub rover_deliveries: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
