@@ -290,7 +290,7 @@ mod tests {
                 mesh.attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT) else { panic!() };
             for frame in 0..32 {
                 let phase = frame as f32 / 32.;
-                let walk = crate::gait::Frame { phase, hip: piece.pivot[1], running: false, lean: 0. };
+                let walk = crate::gait::Frame { phase, hip: piece.pivot[1], running: false, lean: 0., gain: 1. };
                 for (stride, seat) in [
                     (None, 0.),
                     (Some(walk), 0.),

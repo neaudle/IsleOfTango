@@ -56,6 +56,8 @@ Kettle Reach and Lantern Bay are built along their water. Homes are small cottag
 
 Reach has children and a school. On weekdays they gather in the fenced yard beside the blue Schoolhouse before the nine o'clock bell, sit two to a desk for lessons, run out again at noon and go home after three. Find **Schoolhouse** and open its roof to watch a lesson. A child's Life page tells what they put a hand up for and what they showed the grown-up at home that evening.
 
+Watch someone arrive and stop. A walk begins with a short first step that lengthens, and ends with the feet where the last stride left them: the foot in the air comes down, and the other is brought up beside it. Anyone left standing rests on one leg and changes legs now and then. Someone turning to face a friend picks their feet up and puts them down round the turn, and a tail swings out behind the turn and settles.
+
 In the rain, watch a resident walking with an umbrella. They tuck one elbow in and keep the canopy upright as they walk.
 
 Watch two residents talking side by side on a settle. They turn their heads to meet each other’s gaze, nodding as they listen even while their knees point into the room.
