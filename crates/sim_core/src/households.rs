@@ -45,9 +45,6 @@ impl Content {
             })
     }
 
-    pub fn item_id(&self, key: &str) -> Option<Id> {
-        self.items.iter().position(|i| i.key == key)
-    }
 
     /// Give every home a larder and a cupboard, and every settlement's shop a
     /// shelf. Keys are `<room>-larder`, `<room>-cupboard`, `<room>-stand`.

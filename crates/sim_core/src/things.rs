@@ -191,6 +191,8 @@ pub(super) struct Things {
     by_place: BTreeMap<Place, BTreeSet<u32>>,
     // Derived from Lent: the few things signed out for a trip to a far site.
     trips: BTreeSet<u32>,
+    // Derived from Owned: what each workplace owns.
+    workplace: BTreeMap<Id, BTreeSet<u32>>,
     /// The next serial to hand out. Serials are never reused.
     pub(super) next: u32,
 }
@@ -229,6 +231,9 @@ impl Things {
         if r.loan.is_some_and(|l| l.trip.is_some()) {
             self.trips.insert(r.serial);
         }
+        if let Owner::Workplace(room) = r.owner {
+            self.workplace.entry(room).or_default().insert(r.serial);
+        }
         self.next = self.next.max(r.serial + 1);
     }
     /// A new thing: it takes the next serial.
@@ -242,6 +247,11 @@ impl Things {
             let place = self.world.get::<Whereabouts>(e).unwrap().0;
             self.remove_from_place(serial, place);
             self.trips.remove(&serial);
+            if let Some(Owner::Workplace(room)) = self.world.get::<Owned>(e).map(|o| o.0)
+                && let Some(owned) = self.workplace.get_mut(&room)
+            {
+                owned.remove(&serial);
+            }
             self.world.despawn(e);
         }
     }
@@ -260,6 +270,37 @@ impl Things {
             self.trips.remove(&serial);
         }
         self.set::<Lent>(serial, |l| l.0 = loan);
+    }
+    fn disown(&mut self, serial: u32) {
+        if let Some(Owner::Workplace(room)) = self.owner(serial)
+            && let Some(owned) = self.workplace.get_mut(&room)
+        {
+            owned.remove(&serial);
+        }
+    }
+    pub(super) fn set_owner(&mut self, serial: u32, owner: Owner) {
+        self.disown(serial);
+        if let Owner::Workplace(room) = owner {
+            self.workplace.entry(room).or_default().insert(serial);
+        }
+        self.set::<Owned>(serial, |o| o.0 = owner);
+    }
+    /// What a workplace owns, wherever it is, in serial order.
+    pub(super) fn owned_by_workplace(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
+        self.workplace.get(&room).into_iter().flatten().copied()
+    }
+    /// Everything lying in a room, with the room, in serial order.
+    pub(super) fn lying_about(&self) -> Vec<(u32, Id)> {
+        let mut out: Vec<(u32, Id)> = self
+            .by_place
+            .range(Place::Room(0)..=Place::Room(Id::MAX))
+            .flat_map(|(place, serials)| {
+                let Place::Room(room) = *place else { unreachable!() };
+                serials.iter().map(move |&t| (t, room))
+            })
+            .collect();
+        out.sort_unstable();
+        out
     }
     /// Things signed out for a trip, in serial order.
     pub(super) fn on_trips(&self) -> impl Iterator<Item = u32> + '_ {

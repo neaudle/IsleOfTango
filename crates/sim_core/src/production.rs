@@ -255,11 +255,9 @@ impl Sim {
             // or at the repair bench.
             let away = self
                 .things
-                .index
-                .keys()
-                .filter(|&&serial| {
-                    self.things.owner(serial) == Some(Owner::Workplace(recipe.work_room))
-                        && self.things.place(serial) != Some(Place::Stored(container))
+                .owned_by_workplace(recipe.work_room)
+                .filter(|&serial| {
+                    self.things.place(serial) != Some(Place::Stored(container))
                         && self.item_of(serial).is_some_and(|item| {
                             item.category == "tool" && item.work_room == Some(recipe.work_room)
                         })

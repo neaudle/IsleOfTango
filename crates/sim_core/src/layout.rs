@@ -34,7 +34,8 @@ pub struct Index {
 /// containers have changed size is searched for the old way.
 #[derive(Default, Clone, Debug)]
 struct Owners {
-    sizes: (usize, usize),
+    sizes: (usize, usize, usize),
+    items: BTreeMap<String, Id>,
     homes: BTreeMap<Id, Vec<Id>>,
     bags: Vec<Vec<Id>>,
     pockets: BTreeMap<Id, Vec<Id>>,
@@ -43,7 +44,10 @@ struct Owners {
 
 impl Content {
     pub(super) fn index_owners(&mut self) {
-        let mut o = Owners { sizes: (self.people.len(), self.containers.len()), ..Default::default() };
+        let mut o = Owners { sizes: self.sizes(), ..Default::default() };
+        for (k, item) in self.items.iter().enumerate() {
+            o.items.entry(item.key.clone()).or_insert(k);
+        }
         o.bags = vec![vec![]; self.people.len()];
         for p in self.active_residents().filter(|p| p.machine.is_none()) {
             o.homes.entry(p.home).or_default().push(p.id);
@@ -72,7 +76,18 @@ impl Content {
 
     fn owners(&self) -> Option<&Owners> {
         let o = &self.index.owners;
-        (o.sizes == (self.people.len(), self.containers.len())).then_some(o)
+        (o.sizes == self.sizes()).then_some(o)
+    }
+
+    fn sizes(&self) -> (usize, usize, usize) {
+        (self.people.len(), self.containers.len(), self.items.len())
+    }
+
+    pub fn item_id(&self, key: &str) -> Option<Id> {
+        match self.owners() {
+            Some(o) => o.items.get(key).copied(),
+            None => self.items.iter().position(|i| i.key == key),
+        }
     }
 
     /// The people who live in a home room, in resident order.
