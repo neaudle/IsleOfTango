@@ -61,7 +61,17 @@ pub struct Takes {
 /// everyday kind (`true`): a favour asked, a cook thanked, a bot let past.
 pub(crate) fn take_worthy(e: &Event) -> Option<bool> {
     if e.said.is_empty() {
-        return None;
+        // Stories also stand on a few kinds of moment nobody spoke in: the
+        // film tells those over the picture of whoever it happened to.
+        return match (e.system.as_str(), e.kind.as_str()) {
+            ("pastime", "adopted" | "practised")
+            | ("romance", _)
+            | ("social", "care")
+            | ("street", "decorated the bot")
+            | ("weather", "damage" | "mutual_aid" | "shelter" | "aftermath")
+            | ("welcome", _) => Some(false),
+            _ => None,
+        };
     }
     Some(match (e.system.as_str(), e.kind.as_str()) {
         ("social", "accepted" | "declined") | ("street", _) => true,

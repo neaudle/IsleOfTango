@@ -168,6 +168,28 @@ pub(crate) fn pair(feed: &Feed, who: usize, other: usize) -> Option<Framing> {
     })
 }
 
+/// Close on the face of `who` while they speak or listen to `other`: from
+/// the other's side, where the face is turned, whatever their work has
+/// them standing at. None when the two are not in one place.
+pub(crate) fn toward(feed: &Feed, who: usize, other: usize) -> Option<Framing> {
+    let pose = &feed.view.poses[who];
+    if feed.view.poses.get(other)?.room != pose.room {
+        return None;
+    }
+    let (at, there) = (sample_pose(feed, who).0, location(feed, other));
+    let forward = (there - at).with_y(0.).try_normalize()?;
+    let tall = feed.data.people[who].machine.is_some();
+    let head = Vec3::Y * if tall { 3.2 } else { 1.05 };
+    let indoors = !feed.data.rooms[pose.room].outdoor;
+    let shot = Framing {
+        aim: at + head * 1.3,
+        span: 2.6 * if tall { 2.4 } else { 1. },
+        yaw: 0.,
+        tilt: if indoors { 0.3 } else { 0.1 },
+    };
+    Some(clearest(feed, pose.room, &[who], shot, yaw_along(-forward), &[0.5, 0.95]))
+}
+
 /// The shot for one resident, from what they are doing this minute.
 ///
 /// `beat` counts the shots already spent on them in this scene. The first
