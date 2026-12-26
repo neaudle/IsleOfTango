@@ -251,7 +251,7 @@ use crate::{
 };
 /// Piers, sheds and scattered trees are laid out by hand for the two towns
 /// first built. A station or island has only its rooms and its ground.
-fn hand_placed(key: &str) -> bool {
+pub(crate) fn hand_placed(key: &str) -> bool {
     matches!(key, "reach" | "bay")
 }
 
@@ -926,51 +926,9 @@ pub fn setup(
             }
         }
     }
+    // The open tundra round these two towns is grown by `terrain::flora`.
     for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
         let x = town.origin_x as f32;
-        for k in 0..390 {
-            let p = Vec3::new(
-                x + 15. + (k * 281 % 961) as f32,
-                0.,
-                (k * k * 7 % 983) as f32 - 85.,
-            );
-            let p = Vec3::new(
-                p.x,
-                feed.ground.kernel.height(p.x as f64, p.z as f64) as f32,
-                p.z,
-            );
-            if p.y < 2.
-                || d.rooms.iter().any(|r| p.distance(center(r)) < 32.)
-                || d.streets().iter().any(|edge| {
-                    let a = world(edge.a);
-                    let v = world(edge.b) - a;
-                    p.distance(a + v * ((p - a).dot(v) / v.length_squared().max(1.)).clamp(0., 1.))
-                        < 6.
-                })
-            {
-                continue;
-            }
-            // Open tundra: low tussock mounds and scattered basalt boulders.
-            let w = 1.4 + (k % 7) as f32 * 0.45;
-            make(
-                &rock,
-                0x70834b,
-                p + Vec3::Y * 0.2 * w,
-                Quat::from_rotation_y(k as f32),
-                Vec3::new(w * 1.6, w * 0.55, w * 1.3),
-                None,
-            );
-            if k % 4 == 0 {
-                make(
-                    &rock,
-                    [0x55575a, 0x68645c, 0x4a4c50][k % 3],
-                    p + Vec3::new(3., 0.3, 2.),
-                    Quat::from_rotation_y(k as f32 * 1.7),
-                    Vec3::new(2.2 + (k % 5) as f32 * 0.5, 1.1, 1.8),
-                    None,
-                );
-            }
-        }
         let Some(port) = feed.fleet.piers.origin(x) else {
             continue;
         };

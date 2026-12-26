@@ -385,6 +385,35 @@ fn plant(parts: &mut [Geometry; 4], plant: Plant) {
     }
 }
 
+/// One mat of heath as a mesh of its own, about three metres across and
+/// ankle high, for a place that grows its own (a berry patch). Its vertex
+/// colour is light and shade; the material gives the leaf colour.
+pub fn bush(roll: f32) -> Mesh {
+    let mut parts: [Geometry; 4] = Default::default();
+    plant(&mut parts, Plant { p: Vec3::ZERO, form: 1, roll, scale: 1.3, rich: true });
+    let [shrub, ..] = parts;
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, shrub.p)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, shrub.n)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, shrub.c)
+}
+
+/// One basalt boulder a metre through, centred on the origin, for things
+/// built of stone (a cairn, a dry-stone windbreak). Its vertex colour is
+/// light and shade; the material gives the stone its colour.
+pub fn stone(roll: f32) -> Mesh {
+    let mut g = Geometry::default();
+    boulder(&mut g, Vec3::new(0., -0.21, 0.), Vec3::splat(0.5), roll);
+    for (k, c) in g.c.chunks_mut(3).enumerate() {
+        let v = 0.8 + 0.34 * g.n[k * 3][1] - 0.1 * fleck(roll, 90 + k);
+        c.fill([v, v, v, 1.]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, g.p)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, g.n)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, g.c)
+}
+
 /// The heath's two living materials, recoloured as the year turns.
 #[derive(Resource)]
 pub struct Seasonal {
@@ -555,6 +584,45 @@ pub(super) fn build(
                         rich: true,
                     });
                 }
+            }
+        }
+    }
+    // The open tundra beyond the two first towns' own ground: stands of
+    // heath a few hundred metres out, each with its tussocks and now and
+    // then a boulder, where the regional lattice alone would leave a lawn.
+    for town in d.settlements.iter().filter(|t| crate::scene::hand_placed(&t.key)) {
+        let x0 = town.origin_x as f32;
+        for k in 0..390usize {
+            let at = Vec2::new(x0 + 15. + (k * 281 % 961) as f32, (k * k * 7 % 983) as f32 - 85.);
+            let y = super::surface(&feed.ground, at.x as f64, at.y as f64) as f32;
+            if y < 2.
+                || rooms.iter().any(|(c, _, _)| at.distance(*c) < 32.)
+                || lanes.iter().any(|&(a, b, _)| {
+                    let v = b - a;
+                    at.distance(a + v * ((at - a).dot(v) / v.length_squared().max(1.)).clamp(0., 1.)) < 6.
+                })
+            {
+                continue;
+            }
+            let turn = k as f32 * 1.7;
+            let size = 1.05 + (k % 7) as f32 * 0.09;
+            for j in 0..7usize {
+                let a = turn + j as f32 * 2.4;
+                let offset = Vec2::new(a.cos(), a.sin()) * (j as f32 * 0.55);
+                let form = match j {
+                    0..=2 => 1,
+                    6 if k % 4 == 0 => 3,
+                    _ => 0,
+                };
+                let p = at + offset * if form == 3 { 1.4 } else { 1. };
+                let y = super::surface(&feed.ground, p.x as f64, p.y as f64) as f32;
+                plants.push(Plant {
+                    p: Vec3::new(p.x, y - if form == 3 { 0.14 } else { 0.05 }, p.y),
+                    form,
+                    roll: a,
+                    scale: size * if form == 3 { 1.5 } else { 1. - 0.08 * j as f32 },
+                    rich: true,
+                });
             }
         }
     }

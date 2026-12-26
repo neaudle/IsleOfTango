@@ -60,7 +60,11 @@ pub fn build(
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let log = meshes.add(Cylinder::new(0.5, 1.0));
     let mut paint = |c: u32| materials.add(color(c));
-    let (leaf, fruit) = (paint(0x3f6b3a), paint(0xb23a3a));
+    // Crowberry keeps its leaves all winter: a dull dark green, not a lawn's.
+    let (leaf, fruit) = (paint(0x4c5f3a), paint(0xb23a3a));
+    let bushes = [0.4, 1.9, 3.3, 4.6].map(|roll| meshes.add(crate::terrain::heath_bush(roll)));
+    // Stones somebody carried here and set down, each a different lump.
+    let boulders = [0.7, 2.2, 3.9, 5.1].map(|roll| meshes.add(crate::terrain::basalt_stone(roll)));
     let (wood, stone, drift, post) = (
         paint(0x8b6b4a),
         paint(0x7b8078),
@@ -167,13 +171,13 @@ pub fn build(
                         Vec3::new(0.5 + k as f32 * 0.1, 5. + k as f32, 0.5),
                     );
                 }
-                for (x, z) in [(-14., -2.), (12., 2.), (6., 11.)] {
+                for (k, (x, z)) in [(-14., -2.), (12., 2.), (6., 11.)].into_iter().enumerate() {
                     put(
-                        &rock,
+                        &boulders[k],
                         &stone,
                         Vec3::new(x, 0.3, z),
-                        id,
-                        Vec3::new(2.4, 1.0, 1.8),
+                        Quat::from_rotation_y(k as f32 * 1.3),
+                        Vec3::new(2.4, 1.2, 1.8),
                     );
                 }
             } else {
@@ -193,7 +197,7 @@ pub fn build(
                         let z = 11.2 - if i == 0 || i == 5 { 0.48 } else { 0. };
                         let a = (i * 7 + course * 3) as f32 * 0.53;
                         put(
-                            &rock,
+                            &boulders[(i + course) % boulders.len()],
                             if course == 0 { &stone } else { &wall_cap },
                             Vec3::new(x, 0.25 + course as f32 * 0.43, z),
                             Quat::from_rotation_y(a),
@@ -204,7 +208,7 @@ pub fn build(
                 // A cairn on the high ground.
                 for (k, s) in [2.6, 1.9, 1.2].into_iter().enumerate() {
                     put(
-                        &rock,
+                        &boulders[k],
                         &stone,
                         Vec3::new(0., 0.5 + k as f32 * 1.1, -4.),
                         Quat::from_rotation_y(k as f32),
@@ -226,19 +230,21 @@ pub fn build(
                     .map_or(0, |stock| visible_markers(stock.source, berries.limit));
                 for k in 0..9 {
                     let (a, rad) = (k as f32 * 2.4, 8. + (k % 3) as f32 * 4.);
-                    let p = Vec3::new(a.cos() * rad * 1.5, 0.7, a.sin() * rad * 0.9 - 3.);
+                    let p = Vec3::new(a.cos() * rad * 1.5, 0.02, a.sin() * rad * 0.9 - 3.);
+                    // A low, spreading berry mat like the heath round it,
+                    // a little taller: it is picked from stooping.
                     commands.spawn((
-                        Mesh3d(rock.clone()),
+                        Mesh3d(bushes[k % bushes.len()].clone()),
                         MeshMaterial3d(leaf.clone()),
                         Transform::from_translation(place(p))
                             .with_rotation(yaw * Quat::from_rotation_y(a))
-                            .with_scale(Vec3::new(3.0, 1.45, 2.6)),
+                            .with_scale(Vec3::new(1., 1.7, 1.)),
                     ));
                     for f in 0..4 {
                         let rank = (k * 4 + f) * 13 % FRUIT_MARKERS;
                         let o = Vec3::new(
                             ((f * 3 + k) % 5) as f32 * 0.5 - 1.,
-                            0.79,
+                            0.36,
                             ((f + k * 2) % 4) as f32 * 0.5 - 0.7,
                         );
                         let visibility = if rank < count {
