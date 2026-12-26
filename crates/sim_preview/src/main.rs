@@ -291,6 +291,25 @@ impl View {
 }
 const WINDOWLESS_CAPTURE: &str = "--windowless-capture";
 
+// Each entry is a town [x, z, span] or null for the harbor. No caller paths.
+const VIEWS: &str = "--capture-views";
+
+#[derive(Resource)]
+struct Views(Vec<Option<[f32; 3]>>);
+
+fn capture_views(raw: &str) -> Result<Views, &'static str> {
+    let views: Vec<Option<[f32; 3]>> =
+        serde_json::from_str(raw).map_err(|_| "invalid capture views")?;
+    if views.is_empty()
+        || views.iter().flatten().any(|[x, z, span]| {
+            x.abs() > 100_000. || z.abs() > 100_000. || !(10.0..=100_000.).contains(span)
+        })
+    {
+        return Err("invalid capture coordinates");
+    }
+    Ok(Views(views))
+}
+
 fn exact_capture(args: &[String], built: Option<&str>) -> Result<bool, &'static str> {
     let Some(index) = args.iter().position(|arg| arg == WINDOWLESS_CAPTURE) else {
         return Ok(false);
@@ -305,6 +324,10 @@ fn exact_capture(args: &[String], built: Option<&str>) -> Result<bool, &'static 
         return Err("windowless capture requires SEED --minute MINUTE and a still camera");
     };
     let camera_fields = match camera.as_str() {
+        VIEWS => {
+            capture_views(rest.first().ok_or("missing capture views")?)?;
+            1
+        }
         "--capture-town" => 3,
         "--capture-harbor" => 0,
         "--capture-pose" => 8,
@@ -377,6 +400,15 @@ fn main() {
             std::process::exit(2);
         });
     let windowless = exact_capture || mailbox.as_ref().is_some_and(|mailbox| mailbox.windowless);
+    let batch = if given.iter().any(|a| a == VIEWS) {
+        if !exact_capture || given.get(3).is_none_or(|a| a != VIEWS) {
+            eprintln!("capture views require a verified windowless launch");
+            std::process::exit(2);
+        }
+        Some(capture_views(&given[4]).expect("validated capture views"))
+    } else {
+        None
+    };
     let requested_seed = match args::parse_launch(&given) {
         args::Launch::Run(args::Seed::Fixed(seed)) => seed,
         args::Launch::Run(args::Seed::Random) => rand::random_range(1..=999_999_999),
@@ -478,10 +510,20 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
+    if let Some(views) = batch {
+        app.insert_resource(views);
+    }
     // A still needs no past; a game opens with yesterday's stories on film.
+    let opening = std::time::Instant::now();
     let world = sim_core::Sim::new(seed, sim_core::EVERYONE);
     let feed = if capturing { Feed::from_sim(seed, world, minute) } else { Feed::from_sim_filmed(seed, world, minute) };
     if capturing {
+        if exact_capture {
+            eprintln!(
+                "Capture simulation and feed ready in {} ms",
+                opening.elapsed().as_millis()
+            );
+        }
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
         start_capture_watchdog(CAPTURE_LIMIT_SECS + CAPTURE_WATCHDOG_SLACK_SECS);
@@ -905,6 +947,8 @@ fn capture(
     real: Res<Time<Real>>,
     mut commands: Commands,
     mut frame: Local<u32>,
+    views: Option<Res<Views>>,
+    mut index: Local<usize>,
     mut capture_began: Local<Option<std::time::Duration>>,
     mut claimed: Local<std::collections::HashSet<String>>,
     mut v: ResMut<View>,
@@ -955,13 +999,21 @@ fn capture(
     }
     *frame += 1;
     let args: Vec<String> = std::env::args().collect();
-    let town: Vec<f32> = args
-        .iter()
-        .skip_while(|s| *s != "--capture-town")
-        .skip(1)
-        .take(3)
-        .filter_map(|s| s.parse().ok())
-        .collect();
+    let camera = views.as_ref().map(|list| list.0[*index]);
+    let town: Vec<f32> = if let Some(entry) = camera {
+        if *frame == 1 {
+            // Reset map, room cutaway, yaw and zoom without advancing the world.
+            *v = View::default();
+        }
+        entry.map(Vec::from).unwrap_or_default()
+    } else {
+        args.iter()
+            .skip_while(|s| *s != "--capture-town")
+            .skip(1)
+            .take(3)
+            .filter_map(|s| s.parse().ok())
+            .collect()
+    };
     let resident = arg_after(&args, "--capture-resident")
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
@@ -1037,7 +1089,7 @@ fn capture(
             }
         }
         "target/town.png"
-    } else if args.iter().any(|s| s == "--capture-harbor") {
+    } else if camera == Some(None) || args.iter().any(|s| s == "--capture-harbor") {
         if *frame == 1 {
             v.harbor(&feed);
         }
@@ -1073,9 +1125,18 @@ fn capture(
     if *frame == 35 {
         commands
             .spawn(playtest::presentation::screenshot(offscreen.is_some()))
-            .observe(save_to_disk(image));
+            .observe(save_to_disk(if views.is_some() {
+                format!("target/view-{}.png", *index)
+            } else {
+                image.to_owned()
+            }));
     }
     if *frame == 65 {
+        if views.as_ref().is_some_and(|list| *index + 1 < list.0.len()) {
+            *index += 1;
+            *frame = 0;
+            return;
+        }
         exit.write(AppExit::Success);
     }
 }
@@ -2610,3 +2671,23 @@ fn follow_tilts_over_a_ridge_and_releasing_holds_the_angle() {
 
 #[cfg(test)]
 mod camera_tests;
+
+#[cfg(test)]
+mod capture_views_tests {
+    use super::*;
+
+    #[test]
+    fn only_verified_views_with_finite_geometry() {
+        let sha = "a".repeat(40);
+        let launch = |raw: &str| {
+            let args = ["42", "--minute", "5060", VIEWS, raw, WINDOWLESS_CAPTURE, &sha]
+                .map(str::to_owned);
+            assert!(exact_capture(&args, Some(&"b".repeat(40))).is_err());
+            exact_capture(&args, Some(&sha))
+        };
+        assert_eq!(launch("[[86,347,165],null]"), Ok(true));
+        for raw in ["[]", "[[1,2]]", "[[1,2,9]]", "[[1e99,0,10]]", "[--watch-mode]"] {
+            assert!(launch(raw).is_err());
+        }
+    }
+}
