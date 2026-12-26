@@ -760,7 +760,12 @@ pub fn draw(
     }
     let rotation = r.body;
     let local = |offset| r.pos + rotation * offset;
-    let pad = r.target(&feed);
+    // Keep the destination visible for a second shot with the bumper.
+    let pad = if r.spill.is_some() {
+        dock(&feed, feed.view.salt_stops[r.stop].station)
+    } else {
+        r.target(&feed)
+    };
     let stowed = r.tray();
     let plating = r.spill.is_none() && r.plating(&feed);
     let serving = plating && feed.view.rover_meal.is_some();
@@ -867,9 +872,7 @@ pub fn draw(
                 local(p)
             }
             Pad | Flag => {
-                show = r.active
-                    && !serving
-                    && r.spill.is_none();
+                show = r.active && !serving;
                 pad + if matches!(part, Flag) {
                     Vec3::new(0.38, 0.825, 0.38)
                 } else {
@@ -880,8 +883,9 @@ pub fn draw(
                 show = !plating
                     && (feed.view.rover_loaded
                         || r.active && feed.view.salt_stops[r.stop].available > 0);
-                if !feed.view.rover_loaded
-                    || r.spill.is_some()
+                if r.lift.is_none() && (r.hand.fall.is_some() || r.spill.is_some() || r.hand.sent.is_some()) {
+                    t.rotation = r.hand.loose_rotation;
+                } else if !feed.view.rover_loaded
                     || r.lift.is_some()
                     || !r.hand.idle()
                 {
@@ -1058,8 +1062,12 @@ fn drive_route(manual: bool) {
         half: Vec2::splat(1.),
     });
     drive(&mut crash, &feed, Some(KeyW));
-    assert!(crash.spill.is_some());
+    assert!(crash.hand.fall.is_some());
     crash.speed = 0.;
+    for _ in 0..40 {
+        drive(&mut crash, &feed, None);
+    }
+    assert!(crash.spill.is_some());
     guide::check_hud(&crash, &feed, "E recover bag");
     drive(&mut crash, &feed, Some(KeyE));
     for _ in 0..26 {
