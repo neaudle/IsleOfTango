@@ -1,6 +1,6 @@
 # Devlog | December 25: Four Files.
 
-[← 7 — What Even Is Software Development Anymore?](../07-from-implementation-to-feedback/README.md) · [Devlog index](../../README.md#devlog)
+[← 7 — What Even Is Software Development Anymore?](../07-from-implementation-to-feedback/README.md) · [Devlog index](../../README.md#devlog) · [9 — We Made Runner 2 →](../09-we-made-runner-2/README.md)
 
 <sub>[nudl]</sub>
 
@@ -45,4 +45,4 @@ Keep the files short, current and readable. Let the model work out how to improv
 
 ---
 
-[← 7 — What Even Is Software Development Anymore?](../07-from-implementation-to-feedback/README.md) · [Devlog index](../../README.md#devlog)
+[← 7 — What Even Is Software Development Anymore?](../07-from-implementation-to-feedback/README.md) · [Devlog index](../../README.md#devlog) · [9 — We Made Runner 2 →](../09-we-made-runner-2/README.md)

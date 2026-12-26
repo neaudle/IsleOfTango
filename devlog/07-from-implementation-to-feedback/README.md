@@ -29,6 +29,10 @@ The question has become: what is feedback? How can I get my thoughts from someth
 
 Traditional software development has always had to solve this problem. But for Tango, implementation is becoming less of a bottleneck than articulating what a good result actually is. Turning taste into information that a model can act on is starting to look like a discipline in itself.
 
+<sub>[nudl, December 26 update]</sub>
+
+Oh fuck, our workers weren't actually looking at the docs. [See Devlog 9.](../09-we-made-runner-2/README.md)
+
 ---
 
 [← 6 — Ugly Ass](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Four Files. →](../08-four-files/README.md)
