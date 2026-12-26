@@ -1690,6 +1690,38 @@ fn life(p: &sim_core::Person) -> Vec<String> {
     lines
 }
 
+/// What they are hoping for this month, how it is going and what set it
+/// off; and the last wish of theirs the island granted.
+fn wish(ui: &mut egui::Ui, d: &sim_core::Content, f: &bridge::Frame, i: usize) {
+    use sim_core::wishes;
+    if let Some(w) = f.wishes.get(i).and_then(Option::as_ref) {
+        let mut line = format!("Hoping to {}.", wishes::words(d, i, w));
+        if let Some(p) = wishes::progress(w) {
+            line.push_str(&format!(" {p}."));
+        }
+        ui.label(line);
+        if let Some((at, what)) = &w.origin {
+            ui.weak(format!("It began on day {}: {}", at / 1440 + 1, what));
+        }
+        if w.want.pursuit().is_some_and(|p| p.playable()) {
+            ui.weak("You can help: join them at it.");
+        }
+    }
+    if let Some(g) = f.granted.iter().rev().find(|g| g.who == i) {
+        let name = d.people[i].name.split(' ').next().unwrap_or_default();
+        let ago = (f.minute / 1440).saturating_sub(g.at / 1440);
+        let when = match ago {
+            0 => "Today".to_string(),
+            1 => "Yesterday".to_string(),
+            _ => format!("On day {}", g.at / 1440 + 1),
+        };
+        ui.label(
+            egui::RichText::new(format!("{when} {name} {}.", wishes::did(d, g)))
+                .color(crate::theme::GLASS),
+        );
+    }
+}
+
 fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize) {
     let (d, f) = (&feed.data, &feed.view);
     let a = &f.focus.1;
@@ -1700,6 +1732,7 @@ fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
     for line in life(p) {
         ui.label(line);
     }
+    wish(ui, d, f, i);
     let carried = d
         .items
         .iter()

@@ -75,7 +75,7 @@ fn draw(
 
     // The words, where the people are.
     let upto = match beat {
-        _ if ended || show.aside.is_some() => None,
+        _ if ended || show.aside.is_some() || show.parting.is_some() => None,
         Beat::Slug | Beat::Over => None,
         Beat::Line(at, _) => Some(at),
         Beat::Held => event.said.len().checked_sub(1),
@@ -104,9 +104,11 @@ fn draw(
     );
     let strength = if clock < screening::SLUG { 1. } else { (1. - (clock - screening::SLUG) / 0.8).clamp(0., 1.) } as f32;
     let at = pos2(screen.left() + 56., screen.bottom() - 120.);
-    if let Some(other) = show.aside.filter(|_| !ended) {
-        // The same minute, somewhere else: who, and what they were doing.
-        let frame = &show.scene().frame;
+    let apart = show.parting.map(|who| (who, "Afterwards")).or(show.aside.map(|who| (who, "Meanwhile")));
+    if let Some((other, heading)) = apart.filter(|_| !ended) {
+        // The same minute somewhere else, or this place a few minutes on:
+        // who, and what they were doing.
+        let frame = if show.parting.is_some() { &feed.view } else { &show.scene().frame };
         let doing = format!(
             "{} {}",
             feed.data.people[other].name,
@@ -120,7 +122,7 @@ fn draw(
             10.,
             theme::scrim(150),
         );
-        painter.text(pos2(at.x, top - 6.), Align2::LEFT_BOTTOM, "Meanwhile", FontId::proportional(20.), theme::LAMP);
+        painter.text(pos2(at.x, top - 6.), Align2::LEFT_BOTTOM, heading, FontId::proportional(20.), theme::LAMP);
         painter.galley(pos2(at.x, top), words, theme::BRIGHT);
     } else if strength > 0. && !ended {
         let ink = |c: C| c.gamma_multiply(strength);

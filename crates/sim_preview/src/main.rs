@@ -1540,6 +1540,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
 
 /// Where someone is while nothing has pushed them off it.
 fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
+    // Walking into a scene being shown again: the film has them.
+    if let Some(step) = screening::entering(feed, i) {
+        return (step.at, step.heading, step.walking);
+    }
     let mut pose = island_pose(feed, i);
     // Feet go on the road where one is built, not in it.
     pose.0 = roadbed::stand(feed, pose.0);

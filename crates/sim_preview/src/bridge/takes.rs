@@ -17,6 +17,22 @@ pub struct Take {
     pub event: Event,
     pub frame: Arc<Frame>,
     pub data: Arc<Content>,
+    /// The island a little later, at the minute one of them turned to
+    /// something else: who walked off and who stayed. None when the two
+    /// were still at it a quarter of an hour on, or it was never filmed.
+    pub after: Option<Arc<Frame>>,
+}
+
+/// How long a spoken moment waits for its people to part.
+pub(super) const PARTING_WAIT: u64 = 15;
+/// Moments waiting at once for their parting.
+const WAITING: usize = 12;
+
+/// A take whose people have not yet turned to anything else.
+struct Parting {
+    events: Vec<u64>,
+    cast: Vec<sim_core::Id>,
+    made: u64,
 }
 
 /// Everyday asking and thanking is kept this long.
@@ -62,11 +78,13 @@ pub(super) struct Filming {
     pub seen: u64,
     /// When the last take of a fast run was made.
     last: u64,
+    /// Takes still waiting to see how their people parted.
+    partings: Vec<Parting>,
 }
 
 impl Filming {
     pub(super) fn from(sim: &Sim) -> Self {
-        Self { seen: sim.state().events.back().map_or(0, |e| e.id), last: 0 }
+        Self { seen: sim.state().events.back().map_or(0, |e| e.id), last: 0, partings: vec![] }
     }
 
     /// Live the island on to `end` a minute at a time and keep a take of
@@ -87,6 +105,7 @@ impl Filming {
     ) {
         while sim.state().clock.now < end {
             sim.advance(sim.state().clock.now + 1);
+            self.part(sim, selected, cache, claims, store);
             let newest = sim.state().events.back().map_or(self.seen, |e| e.id);
             if newest == self.seen {
                 continue;
@@ -116,11 +135,73 @@ impl Filming {
                 *data = Arc::new(sim.state().data.clone());
             }
             let frame = Arc::new(f);
-            if let Ok(mut store) = store.lock() {
-                for (event, routine) in spoken {
-                    store.add(Take { event, frame: frame.clone(), data: data.clone() }, routine);
+            // Each pair parts in its own time.
+            for (event, _) in &spoken {
+                let mut cast = vec![event.actor];
+                cast.extend(event.peer.filter(|&peer| peer != event.actor));
+                match self.partings.iter_mut().find(|p| p.made == now && p.cast == cast) {
+                    Some(waiting) => waiting.events.push(event.id),
+                    None => self.partings.push(Parting { events: vec![event.id], cast, made: now }),
                 }
             }
+            if self.partings.len() > WAITING {
+                let extra = self.partings.len() - WAITING;
+                self.partings.drain(..extra);
+            }
+            if let Ok(mut store) = store.lock() {
+                for (event, routine) in spoken {
+                    store.add(Take { event, frame: frame.clone(), data: data.clone(), after: None }, routine);
+                }
+            }
+        }
+    }
+
+    /// Film the minute the people of a waiting take part: the first of
+    /// them to set off somewhere, or failing that to turn to other work.
+    fn part(
+        &mut self,
+        sim: &Sim,
+        selected: sim_core::Id,
+        cache: &mut super::FrameCache,
+        claims: &mut crate::occupancy::Claims,
+        store: &Mutex<Takes>,
+    ) {
+        if self.partings.is_empty() {
+            return;
+        }
+        let now = sim.state().clock.now;
+        let people = sim.state().data.people.len();
+        let turned = |p: &Parting, walking: bool| {
+            p.cast.iter().any(|&who| {
+                who < people && {
+                    let a = sim.get(who);
+                    a.start > p.made
+                        && a.act != sim_core::Act::Talk
+                        && (!walking || a.act == sim_core::Act::Travel)
+                }
+            })
+        };
+        let mut due = vec![];
+        self.partings.retain(|p| {
+            let last = now >= p.made + PARTING_WAIT;
+            if now > p.made && (turned(p, true) || (last && turned(p, false))) {
+                due.extend(p.events.iter().copied());
+                false
+            } else {
+                !last
+            }
+        });
+        if due.is_empty() {
+            return;
+        }
+        let mut f = Frame::read_cached(sim, selected, cache);
+        claims.assign(&sim.state().data, &mut f.poses);
+        (f.speed, f.resume_speed) = (1, 1);
+        f.take_clock = Some(Mutex::new(std::time::Instant::now()));
+        f.events.retain(|e| e.time + 30 >= now);
+        let frame = Arc::new(f);
+        if let Ok(mut store) = store.lock() {
+            store.parted(&due, &frame);
         }
     }
 
@@ -154,6 +235,15 @@ impl Takes {
         self.kept.make_contiguous().sort_by_key(|take| take.event.id);
         while self.kept.len() > KEPT {
             self.kept.pop_front();
+        }
+    }
+
+    /// The takes of these events have their parting.
+    fn parted(&mut self, events: &[u64], after: &Arc<Frame>) {
+        for ring in [&mut self.routine, &mut self.scenes, &mut self.kept] {
+            for take in ring.iter_mut().filter(|take| events.contains(&take.event.id)) {
+                take.after = Some(after.clone());
+            }
         }
     }
 
@@ -194,6 +284,7 @@ mod tests {
             event: said(id, system, kind),
             frame: feed.view.clone(),
             data: feed.data.clone(),
+            after: None,
         };
         let quarrel = said(3, "social", "quarrel");
         assert_eq!(take_worthy(&quarrel), Some(false));
