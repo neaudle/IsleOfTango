@@ -281,6 +281,7 @@ pub(crate) fn speak(
     flight: Res<crate::free_camera::Flight>,
     time: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
+    screening: Res<crate::screening::Screening>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     if presence.silent {
@@ -304,7 +305,7 @@ pub(crate) fn speak(
             }
         })
         .filter(|&who| !driving && who < people && feed.data.people[who].is_active());
-    let busy = v.menu.is_some() || v.atlas || watch.chronicle.open;
+    let busy = v.menu.is_some() || v.atlas || watch.chronicle.open || screening.showing().is_some();
     let mut ask = !busy && !driving && !ctx.wants_keyboard_input() && keys.just_pressed(KeyCode::KeyY);
     let mut go = None;
 
