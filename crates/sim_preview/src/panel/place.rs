@@ -60,10 +60,33 @@ pub(super) fn show(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
     }
 
     here_now(ui, v, feed, j);
+    kept_here(ui, v, feed, j);
     offerings(ui, v, feed, watch, j);
     egui::CollapsingHeader::new("Upkeep and supply")
         .id_salt(("upkeep", j))
         .show(ui, |ui| upkeep(ui, v, feed, watch, j));
+}
+
+/// The household's own things in this room (`belongings`), each with the
+/// way to whoever it belongs to.
+fn kept_here(ui: &mut egui::Ui, v: &mut View, feed: &Feed, j: usize) {
+    let d = &feed.data;
+    let kept = crate::belongings::kept_in(j);
+    if kept.is_empty() {
+        return;
+    }
+    ui.strong("Kept here");
+    for (owner, what) in kept {
+        let Some(p) = d.people.get(owner) else { continue };
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.;
+            if ui.link(&p.name).clicked() {
+                select(v, feed, owner);
+            }
+            ui.label(format!("’s {what}"));
+            ui.weak(format!(" · likes {}", p.likes));
+        });
+    }
 }
 
 fn here_now(ui: &mut egui::Ui, v: &mut View, feed: &Feed, j: usize) {

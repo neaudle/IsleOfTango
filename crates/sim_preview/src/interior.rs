@@ -589,5 +589,6 @@ pub fn build(
                 });
         }
     }
+    crate::belongings::list(&kept);
     commands.insert_resource(crate::belongings::Kept(kept));
 }

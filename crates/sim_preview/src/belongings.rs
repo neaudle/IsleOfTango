@@ -62,6 +62,7 @@ pub struct Thing {
     /// In the room's frame; `interior::build` turns it to the world.
     pub at: Vec3,
     pub owner: usize,
+    pub what: &'static str,
     pub label: String,
 }
 
@@ -75,6 +76,31 @@ pub(crate) struct Decor {
 /// Every placed thing on the island, in world coordinates.
 #[derive(Resource, Default)]
 pub struct Kept(pub Vec<(usize, Thing)>);
+
+/// The same list for the place page, which is drawn without the world:
+/// room, owner and what the thing is.
+static LISTED: std::sync::Mutex<Vec<(usize, usize, &'static str)>> = std::sync::Mutex::new(Vec::new());
+
+/// Remember what was placed, once the rooms are built.
+pub fn list(kept: &[(usize, Thing)]) {
+    if let Ok(mut listed) = LISTED.lock() {
+        *listed = kept.iter().map(|(room, t)| (*room, t.owner, t.what)).collect();
+    }
+}
+
+/// Whose things are kept in room `j`, and what each is.
+pub fn kept_in(j: usize) -> Vec<(usize, &'static str)> {
+    LISTED.lock().map_or_else(
+        |_| Vec::new(),
+        |listed| {
+            listed
+                .iter()
+                .filter(|(room, ..)| *room == j)
+                .map(|&(_, owner, what)| (owner, what))
+                .collect()
+        },
+    )
+}
 
 fn rgb(c: u32) -> [f32; 4] {
     style::color(c).to_linear().to_f32_array()
@@ -1419,6 +1445,7 @@ pub(crate) fn furnish(d: &Content, j: usize, faces: &[Face; 4], order: [usize; 4
         decor.things.push(Thing {
             at,
             owner: i,
+            what: spec.name,
             label: format!("{}’s {} · likes {}", p.name, spec.name, p.likes),
         });
     }
