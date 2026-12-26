@@ -59,6 +59,7 @@ mod roadbed;
 mod rod;
 mod rover;
 mod town_bots;
+mod tracks;
 mod roof_cutaway;
 mod room_cutaway;
 mod mast_landing;
@@ -559,6 +560,7 @@ fn main() {
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
         .add_plugins(snow::SnowPlugin)
+        .add_plugins(tracks::TracksPlugin)
         .add_plugins(roadbed::RoadPlugin)
         .add_plugins(render_guard::RenderGuardPlugin)
         .add_plugins(kenney::KenneyPlugin)
@@ -1873,10 +1875,15 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
 /// overview can enlarge small silhouettes; Follow stays literal. `animate`
 /// sizes the figure and its stride from this one value so feet stay planted.
 fn drawn_scale(feed: &Feed, v: &View, cast: Option<&cast::Scales>, i: usize) -> f32 {
-    let (d, a, p) = (&feed.data, &feed.view.poses[i], &feed.data.people[i]);
+    let (a, p) = (&feed.view.poses[i], &feed.data.people[i]);
     if a.voyage.is_some() || feed.fleet.passenger(i).is_some() {
         return 1.;
     }
+    cast::ground_scale(true_scale(feed, cast, i), v.span, p.machine.is_some(), v.follow)
+}
+/// The size someone really is, before the overview enlarges them.
+fn true_scale(feed: &Feed, cast: Option<&cast::Scales>, i: usize) -> f32 {
+    let (d, p) = (&feed.data, &feed.data.people[i]);
     let base = cast
         .and_then(|c| c.0.get(i).copied().flatten())
         .unwrap_or_else(|| {
@@ -1895,7 +1902,7 @@ fn drawn_scale(feed: &Feed, v: &View, cast: Option<&cast::Scales>, i: usize) -> 
     } else {
         1.
     };
-    cast::ground_scale(base * age, v.span, p.machine.is_some(), v.follow)
+    base * age
 }
 /// The lines being acted, and how their speakers stand.
 #[derive(bevy::ecs::system::SystemParam)]
@@ -1903,6 +1910,7 @@ struct Acting<'w> {
     stage: Res<'w, cast::acting::Stage>,
     stances: ResMut<'w, cast::stance::Stances>,
     rehearsal: Option<Res<'w, rehearse::Rehearsal>>,
+    tracks: ResMut<'w, tracks::Tracks>,
 }
 
 fn animate(
@@ -1990,7 +1998,30 @@ fn animate(
     walk.2.resize(poses.len(), activity::Sitting::default());
     cursors.resize(poses.len(), gait::Cursor::default());
     stops.clear();
+    // Whoever is on their own feet in lying snow is sunk in it, and leaves
+    // prints (`tracks`).
+    let legs = |i: usize| {
+        let (person, a) = (&d.people[i], &feed.view.poses[i]);
+        let room = &d.rooms[a.room];
+        let afoot = person.is_active()
+            && person.machine.is_none()
+            && (room.outdoor || room.building == "outside" || poses[i].2)
+            && a.voyage.is_none()
+            && feed.fleet.passenger(i).is_none()
+            && !freight::riding(&feed, i)
+            && !services::riding(&feed, i)
+            && road_rides::rider(&feed, i).is_none()
+            && !tumble::busy(&feed, i);
+        afoot.then(|| {
+            let hip = cast.as_ref().and_then(|c| c.1.get(i).copied()).unwrap_or(0.7);
+            hip * true_scale(&feed, cast.as_deref(), i)
+        })
+    };
+    let still = acting.rehearsal.as_deref().is_some_and(rehearse::held);
+    acting.tracks.tread(&feed, v.atmosphere, &poses, legs, if still { 0. } else { time.delta_secs() });
+    acting.tracks.roll(&feed, v.atmosphere && v.rover.exists(), v.rover.place(), 0.3);
     for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
+        cursors[i].deep = acting.tracks.deep(i);
         // Stride follows the size the figure is drawn at, not its literal
         // size: the overview enlarges silhouettes, and a literal stride under
         // a 2.5x body cycles the legs 2.5x too often for the ground covered,
@@ -2276,6 +2307,11 @@ fn animate(
             lift = bedding::lie_height(tr.scale.y);
         }
         tr.translation = p + Vec3::Y * lift;
+        // Sunk in the snow they stand in.
+        if on_feet && !lying {
+            let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+            tr.translation.y -= acting.tracks.deep(i) * hip * tr.scale.y;
+        }
         if lying && !on_bedroll {
             // Up the mattress until the head is on the pillow.
             let slide = bedding::to_pillow(tr.scale.y);

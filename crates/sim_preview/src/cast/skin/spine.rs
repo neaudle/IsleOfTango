@@ -306,7 +306,7 @@ mod tests {
         let waist = Vec3::Y * 0.94;
         for running in [false, true] {
             for i in 0..1000 {
-                let step = Frame { phase: i as f32 / 1000., hip: 0.82, running, lean: 0., gain: 1. };
+                let step = Frame { phase: i as f32 / 1000., hip: 0.82, running, lean: 0., gain: 1., deep: 0. };
                 let (trunk, head) = motion(waist, 0., Some(step), Act::Talk, Quat::IDENTITY, None, None);
                 assert!(trunk.transform_point(waist).distance(waist) < 1e-6);
                 let forward = Quat::from_rotation_x(step.pitch()) * trunk.rotation * head * Vec3::Z;

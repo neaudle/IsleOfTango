@@ -632,7 +632,7 @@ mod tests {
     #[test]
     fn a_walk_ends_in_a_last_step_and_a_turn_is_stepped_round() {
         // Mid-stride: one foot ahead on the ground, the other in the air.
-        let stride = crate::gait::Frame { phase: 0.1, hip: 0.9, running: false, lean: 0., gain: 1. };
+        let stride = crate::gait::Frame { phase: 0.1, hip: 0.9, running: false, lean: 0., gain: 1., deep: 0. };
         let mut body = Body::default();
         body.carried(0., Vec3::ZERO, 0.9);
         body.land(stride);
