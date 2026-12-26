@@ -120,7 +120,7 @@ pub(crate) fn own_past(history: &str) -> Option<String> {
         "Grew" | "Raised" | "Worked" | "Returned" | "Apprenticed" | "Moved" | "Came"
         | "Trained" | "Left" | "Learned" | "Was" | "Used" | "Turned" | "Transferred" | "Took"
         | "Serviced" | "Served" | "Opened" | "Once" | "Married" | "Inherited" | "Fished"
-        | "Cooked" | "Converted" => format!("I {} {rest}.", lower(word)),
+        | "Cooked" | "Converted" | "Tried" | "Started" | "Taught" | "Spent" | "Brought" | "Carried" => format!("I {} {rest}.", lower(word)),
         _ => return None,
     })
 }

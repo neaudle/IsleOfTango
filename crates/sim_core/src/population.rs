@@ -21,10 +21,21 @@ const STEP: f64 = 8.;
 /// just above the beach.
 const SHORE: f64 = 3.;
 
-pub(super) const GIVEN_NAMES: [&str; 24] = [
-    "Alba", "Amir", "Anya", "Bex", "Cato", "Cora", "Dina", "Eli", "Etta", "Hana", "Ivo", "Juno",
-    "Kira", "Lena", "Mako", "Mara", "Mika", "Niko", "Oona", "Pavel", "Remy", "Sora", "Tali",
-    "Yuri",
+/// Ninety-six, so a given name turns up two or three times on the island
+/// rather than a dozen, and never twice in a house.
+pub(super) const GIVEN_NAMES: [&str; 96] = [
+    "Alba", "Sven", "Hoshi", "Petra", "Amir", "Lumi", "Goro", "Tamsin",
+    "Anya", "Olek", "Kaede", "Bram", "Bex", "Idun", "Jiro", "Vesna",
+    "Cora", "Arvo", "Umi", "Galen", "Etta", "Kolya", "Rika", "Wim",
+    "Hana", "Esko", "Zora", "Daichi", "Ivo", "Signe", "Taro", "Nadia",
+    "Juno", "Ilya", "Chiyo", "Sten", "Kira", "Quin", "Asta", "Haru",
+    "Mako", "Greta", "Vanya", "Emi", "Mika", "Osk", "Fenya", "Kenji",
+    "Niko", "Halla", "Pim", "Yara", "Oona", "Anton", "Fumi", "Vigo",
+    "Pavel", "Inga", "Jun", "Brisa", "Remy", "Ulla", "Shura", "Thea",
+    "Sora", "Eero", "Masha", "Kell", "Tali", "Isak", "Yuki", "Odile",
+    "Aki", "Hilde", "Mirek", "Runa", "Bodil", "Zenya", "Nori", "Liv",
+    "Edda", "Ove", "Sanna", "Rasa", "Aino", "Darya", "Lotte", "Nika",
+    "Maren", "Orla", "Saga", "Yana", "Beryl", "Ilse", "Fennel", "Torsten",
 ];
 pub(super) const FAMILY_NAMES: [&str; 49] = [
     "Aalto", "Arlen", "Ash", "Baird", "Barrow", "Beck", "Brant", "Brynn", "Chen", "Cole", "Cove",
@@ -81,6 +92,8 @@ impl Content {
                 .map(|p| (*p).clone())
                 .collect();
             let mut recruits = 0;
+            let mut trainers = Vec::new();
+            let town_first = self.people.len();
             let lots = self.housing_lots(center, ground);
             for remaining in (0..count).step_by(PER_HOME) {
                 let occupancy = (count - remaining).min(PER_HOME);
@@ -93,6 +106,7 @@ impl Content {
                     // Preserve the local mix of trades and shift schedules. Every
                     // newcomer has a real home and workplace, not a copied story.
                     let mut p = jobs[recruits % jobs.len()].clone();
+                    trainers.push(p.id);
                     recruits += 1;
                     p.id = first + member;
                     p.family = Family::default();
@@ -139,6 +153,7 @@ impl Content {
                 self.settle_family(seed, first);
                 house += 1;
             }
+            self.write_lives(seed, town, town_first, &trainers);
         }
         assert_eq!(self.people.len(), ISLAND);
     }
@@ -160,11 +175,8 @@ impl Content {
             return;
         }
         let (parent, child) = pairs[draw(seed, first, 40) as usize % pairs.len()];
+        // What each makes of it is theirs to tell (`lives`).
         self.people[child].family.parents.push(parent);
-        let older = self.people[parent].name.clone();
-        let younger = self.people[child].name.clone();
-        self.people[child].history = format!("Shares a house with their parent, {older}");
-        self.people[parent].history = format!("Shares a kitchen with their grown child, {younger}");
     }
 
     /// Where a town could put a house, best first. People here build along

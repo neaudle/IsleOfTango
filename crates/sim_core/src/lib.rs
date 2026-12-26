@@ -88,6 +88,7 @@ pub mod stove;
 pub mod last_bowl;
 mod knowledge;
 mod layout;
+mod lives;
 mod lost_found;
 pub mod narrative;
 mod neighbourly;
