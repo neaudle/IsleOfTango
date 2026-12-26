@@ -7,6 +7,12 @@ use bevy::prelude::*;
 pub(super) const KNEE: f32 = 0.41;
 const HOCK: f32 = 0.71;
 const PAD: f32 = 0.075;
+/// How far the knee stands forward of the hip and the hock behind the pad,
+/// in hip heights: the leg of something that walks on its toes. The
+/// generator (`assets/blender-cast.py` `FORE`, `AFT`) shapes the skin on
+/// the same two numbers.
+const FORE: f32 = 0.12;
+const AFT: f32 = 0.17;
 
 #[derive(Component, Clone, Copy)]
 pub(crate) struct Paw {
@@ -23,9 +29,9 @@ impl Paw {
     /// intact and leave the uppermost cloth stitched to the pelvis.
     fn profile(h: f32, y: f32) -> f32 {
         let s = 1. - y / h;
-        h * (0.085 * smooth(0.04, KNEE, s)
-            - 0.19 * smooth(KNEE, HOCK, s)
-            + 0.105 * smooth(HOCK, 1. - PAD / h, s))
+        h * (FORE * smooth(0.04, KNEE, s)
+            - (FORE + AFT) * smooth(KNEE, HOCK, s)
+            + AFT * smooth(HOCK, 1. - PAD / h, s))
     }
 
     pub(super) fn joints(h: f32) -> [Vec3; 3] {
@@ -33,13 +39,13 @@ impl Paw {
             .map(|y| Vec3::new(0., y, Self::profile(h, y)))
     }
 
-    pub(super) fn shape(h: f32, (mut p, mut n): Corner) -> Corner {
+    pub(super) fn shape(h: f32, (mut p, mut n, tone): Corner) -> Corner {
         // Inverse transpose of the shear, including on the divided
         // triangles along the trouser seam.
         let slope = (Self::profile(h, p.y + 0.001) - Self::profile(h, p.y - 0.001)) / 0.002;
         n.y -= slope * n.z;
         p.z += Self::profile(h, p.y);
-        (p, n.normalize_or_zero())
+        (p, n.normalize_or_zero(), tone)
     }
 
     pub(super) fn weights(h: f32, s: f32) -> ([u16; 4], [f32; 4]) {

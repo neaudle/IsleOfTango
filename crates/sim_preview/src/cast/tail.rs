@@ -9,7 +9,7 @@ use std::f32::consts::TAU;
 
 const BONES: usize = 5;
 const RINGS: usize = 20;
-const SIDES: usize = 12;
+const SIDES: usize = 16;
 
 #[derive(Clone, Copy)]
 struct Shape {
@@ -95,6 +95,10 @@ impl Shape {
         let mut weights = Vec::new();
         let mut joints = Vec::new();
         let mut faces = vec![];
+        let mut end = vec![];
+        let mut tones = Vec::new();
+        // A rudder is broader than it is deep; a brush is round.
+        let (wide, deep) = if self.tip == RINGS { (1.22, 0.84) } else { (1., 1.) };
         for i in 0..=RINGS {
             let t = i as f32 / RINGS as f32;
             let (center, up, radius) = self.section(t);
@@ -104,16 +108,27 @@ impl Shape {
             let w = bone.fract();
             for k in 0..SIDES {
                 let (sin, cos) = (TAU * k as f32 / SIDES as f32).sin_cos();
-                positions.push((center + radius * (cos * Vec3::X + sin * up)).to_array());
+                positions.push((center + radius * (wide * cos * Vec3::X + deep * sin * up)).to_array());
                 joints.push([j, (j + 1).min(BONES as u16 - 1), 0, 0]);
                 weights.push([1. - w, w, 0., 0.]);
+                // Painted like the body it grows from: darker along the
+                // top where the weather falls, and in the coat's shadow at
+                // the root.
+                let root = 1. - 0.3 * (1. - (t / 0.12).min(1.));
+                tones.push(root * (1. - 0.14 * sin.max(0.) - 0.05 * (1. - t)));
                 if i < RINGS {
                     let a = (i * SIDES + k) as u16;
                     let b = (i * SIDES + (k + 1) % SIDES) as u16;
                     let n = SIDES as u16;
-                    faces.extend([a, a + n, b]);
+                    // The dyed tip begins in points, as fur does, and not
+                    // at a ruled line round the brush.
+                    // Half of each panel of the ring where the colour turns
+                    // is one and half the other: a row of teeth.
+                    let first = if i > self.tip { &mut end } else { &mut faces };
+                    first.extend([a, a + n, b]);
                     if i + 1 < RINGS {
-                        faces.extend([b, a + n, b + n]);
+                        let second = if i >= self.tip { &mut end } else { &mut faces };
+                        second.extend([b, a + n, b + n]);
                     }
                 }
             }
@@ -123,15 +138,18 @@ impl Shape {
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
             .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(joints))
             .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights)
-            .with_inserted_indices(Indices::U16(faces));
+            .with_inserted_attribute(
+                Mesh::ATTRIBUTE_COLOR,
+                tones.into_iter().map(|t| [t, t, t, 1.]).collect::<Vec<_>>(),
+            )
+            .with_inserted_indices(Indices::U16(faces.iter().chain(&end).copied().collect()));
         mesh.compute_area_weighted_normals();
         if self.tip == RINGS {
             return vec![mesh];
         }
-        let Some(Indices::U16(indices)) = mesh.indices_mut() else { unreachable!() };
-        let tip = indices.split_off(self.tip * SIDES * 6);
-        let end = mesh.clone().with_inserted_indices(Indices::U16(tip));
-        vec![mesh, end]
+        let tip = mesh.clone().with_inserted_indices(Indices::U16(end));
+        mesh.insert_indices(Indices::U16(faces));
+        vec![mesh, tip]
     }
 }
 

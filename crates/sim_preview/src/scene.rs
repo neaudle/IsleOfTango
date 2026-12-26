@@ -438,6 +438,9 @@ pub fn atmosphere(
     mut ambient: ResMut<GlobalAmbientLight>,
     mut clear: ResMut<ClearColor>,
     mut seen: Local<Option<(u64, bool, bool, bool, bool, u64)>>,
+    skylight: Res<Skylight>,
+    mut images: ResMut<Assets<Image>>,
+    mut dome: Single<&mut bevy::light::EnvironmentMapLight, With<MainCam>>,
 ) {
     let (minute, weather) = lighting_inputs(&feed, &view);
     let key = (
@@ -460,8 +463,13 @@ pub fn atmosphere(
     light.color = m.sun;
     light.shadows_enabled = m.shadows;
     **transform = Transform::from_translation(direction * 500.).looking_at(Vec3::ZERO, Vec3::Y);
+    // Part of the fill arrives evenly; the rest comes down from the sky.
     ambient.color = m.fill;
-    ambient.brightness = m.fill_brightness;
+    ambient.brightness = m.fill_brightness * SKY_EVEN;
+    dome.intensity = m.fill_brightness * (1. - SKY_EVEN) * SKY_ZENITH;
+    if let Some(image) = images.get_mut(&skylight.0) {
+        image.data = Some(skylight_pixels(m.fill.to_linear()));
+    }
     for mut pier in &mut pier_lights {
         pier.intensity = (1. - m.day) * 35_000.;
     }
@@ -485,6 +493,82 @@ pub(crate) fn lighting_inputs<'a>(
 
 
 pub const OVERHEAD_FOV: f32 = std::f32::consts::FRAC_PI_6;
+
+/// The sky's share of the fill light, as a tiny cube the renderer looks up
+/// by the way a surface faces: most from overhead, less from the horizon and
+/// a little, warmed by the ground, from below. An even fill lights the
+/// underside of a chin as brightly as a roof, so everything out of the sun
+/// was one flat colour; this gives shade a top and a bottom.
+#[derive(Resource)]
+pub struct Skylight(pub Handle<Image>);
+
+/// How much of the fill still arrives evenly from everywhere.
+const SKY_EVEN: f32 = 0.35;
+const SKY_ZENITH: f32 = 1.15;
+const SKY_HORIZON: f32 = 0.8;
+const SKY_GROUND: f32 = 0.2;
+const SKY_FACE: usize = 16;
+
+/// The fill a surface facing `up` (1 the sky, -1 the ground) receives, as a
+/// share of what the old even fill gave it.
+pub fn sky_share(up: f32) -> f32 {
+    let dome = if up >= 0. {
+        SKY_HORIZON + (SKY_ZENITH - SKY_HORIZON) * up.powf(0.8)
+    } else {
+        SKY_HORIZON + (SKY_GROUND - SKY_HORIZON) * (-up).powf(0.7)
+    };
+    SKY_EVEN + (1. - SKY_EVEN) * dome
+}
+
+fn skylight_pixels(fill: LinearRgba) -> Vec<u8> {
+    let mut data = Vec::with_capacity(SKY_FACE * SKY_FACE * 6 * 4);
+    for face in 0..6 {
+        for row in 0..SKY_FACE {
+            for column in 0..SKY_FACE {
+                let u = (column as f32 + 0.5) / SKY_FACE as f32 * 2. - 1.;
+                let v = (row as f32 + 0.5) / SKY_FACE as f32 * 2. - 1.;
+                let up = match face {
+                    2 => Vec3::new(u, 1., v),
+                    3 => Vec3::new(u, -1., -v),
+                    _ => Vec3::new(1., -v, u),
+                }
+                .normalize()
+                .y;
+                let share = (sky_share(up) - SKY_EVEN) / (1. - SKY_EVEN) / SKY_ZENITH;
+                // What comes up off the ground has the ground's warmth.
+                let below = (-up).clamp(0., 1.);
+                let tint = Vec3::ONE.lerp(Vec3::new(1., 0.9, 0.72), below);
+                for (channel, warm) in [(fill.red, tint.x), (fill.green, tint.y), (fill.blue, tint.z)] {
+                    data.push((channel * warm * share * 255.).round().clamp(0., 255.) as u8);
+                }
+                data.push(255);
+            }
+        }
+    }
+    data
+}
+
+fn skylight_image() -> Image {
+    use bevy::render::render_resource::{
+        Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+    };
+    let mut image = Image::new(
+        Extent3d {
+            width: SKY_FACE as u32,
+            height: SKY_FACE as u32,
+            depth_or_array_layers: 6,
+        },
+        TextureDimension::D2,
+        skylight_pixels(LinearRgba::WHITE),
+        TextureFormat::Rgba8Unorm,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    image.texture_view_descriptor = Some(TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::Cube),
+        ..default()
+    });
+    image
+}
 
 pub fn main_projection() -> Projection {
     Projection::Perspective(PerspectiveProjection {
@@ -619,9 +703,18 @@ pub fn setup(
     feed: Res<Feed>,
     server: Res<AssetServer>,
     windowless: Res<crate::Windowless>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let d = &feed.data;
+    let skylight = images.add(skylight_image());
+    commands.insert_resource(Skylight(skylight.clone()));
     commands.spawn((
+        bevy::light::EnvironmentMapLight {
+            diffuse_map: skylight.clone(),
+            specular_map: skylight,
+            intensity: 310. * (1. - SKY_EVEN) * SKY_ZENITH,
+            ..default()
+        },
         Camera3d::default(),
         crate::playtest::presentation::camera_target(windowless.0.is_some()),
         MainCam,
@@ -632,7 +725,7 @@ pub fn setup(
     ));
     commands.insert_resource(GlobalAmbientLight {
         color: color(0xe3f1ff),
-        brightness: 310.,
+        brightness: 310. * SKY_EVEN,
         ..default()
     });
     commands.spawn((
@@ -2297,6 +2390,7 @@ pub fn spawn_residents(
             let dress = crate::cast::Dress {
                 body_line: p.body_tone_source(),
                 trim: crate::cast::trim(design.key, p.id, coat_hue, cloth),
+                seam: crate::cast::seam(p.id, coat_hue, cloth),
                 coat: coat.clone(),
                 cloth: mat(cloth),
                 body: mat(body),
