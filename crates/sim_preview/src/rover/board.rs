@@ -12,6 +12,7 @@ pub(super) enum Pick {
     Plate(usize),
     Part(Fit),
     Tyres,
+    Wash,
     Plug,
     Shop(bool),
 }
@@ -116,6 +117,19 @@ impl Rover {
                 enabled: bench && kit.tips >= TYRES,
             });
         }
+        let grime = sim_core::Grime::of(kit.soil);
+        if grime != sim_core::Grime::Clean {
+            rows.push(Row {
+                pick: Pick::Wash,
+                title: "Hose it down · free".into(),
+                detail: match grime {
+                    sim_core::Grime::Caked => "Caked in mud: poor grip, and it loses its way alone".into(),
+                    _ => format!("{} from the road. Rain only takes the loose dirt off", grime.words()),
+                },
+                on: false,
+                enabled: bench,
+            });
+        }
         for fit in Fit::ALL {
             let (gain, loss) = fit.trade();
             let fitted = kit.has(fit);
@@ -155,6 +169,9 @@ impl Rover {
             }
             Pick::Tyres => {
                 let _ = feed.input.try_send(Cmd::RoverTyres);
+            }
+            Pick::Wash => {
+                let _ = feed.input.try_send(Cmd::RoverWash);
             }
             Pick::Plug => {
                 let _ = feed.input.try_send(Cmd::RoverPlug(!f.rover_kit.plugged));

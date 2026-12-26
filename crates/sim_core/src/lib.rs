@@ -69,6 +69,8 @@ mod bot_kit;
 pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, Tip};
 mod hot_plate;
 mod town_bots;
+mod bot_looks;
+pub use bot_looks::{Cleaned, FILTH, Fond, Grime, Keepsake, Earned, Looks, keepsake_name};
 mod bot_shift;
 pub use bot_shift::{Shift, ShiftEnd, ShiftNote, shift_berth, shift_pose, shift_route};
 pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, Struck, TownBot, Trim, Trip, PUSH, town_bot_pose, trip_pose};
@@ -412,6 +414,7 @@ impl Sim {
             self.expire_lost_thanks();
             self.update_rover_bench();
             self.update_rover_kit();
+            self.update_rover_looks();
             self.update_town_bots();
             self.update_rover_shift();
             self.tell_health_news();

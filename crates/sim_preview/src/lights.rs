@@ -259,6 +259,117 @@ pub fn build(
     }
 }
 
+/// The light inside a room: daylight from its windows while the sun is up
+/// and its lamp while someone is awake in it after dark. Without one a room
+/// had only the island's even fill, so every interior was a grey box at
+/// noon and its people flat shapes.
+#[derive(Component)]
+pub(crate) struct RoomLamp {
+    room: usize,
+    lumens: f32,
+    /// False until it has first been set, which happens at once.
+    begun: bool,
+}
+
+const DAYLIGHT: u32 = 0xfff0dc;
+/// How near the eye must be for a room's light to be worth drawing.
+const LAMP_SIGHT: f32 = 160.;
+
+pub fn hang_lamps(mut commands: Commands, feed: Res<Feed>) {
+    let d = &feed.data;
+    for (j, room) in d.rooms.iter().enumerate() {
+        if room.outdoor || room.building == "outside" || crate::interior::open_station(d, j) {
+            continue;
+        }
+        let (width, depth) = (room.width as f32, room.depth as f32);
+        let height = crate::interior::wall_height(d, j);
+        let turn = facing(d, j);
+        // A long room has a row of them, each over its own stretch of floor.
+        let (across, along) = ((width / 7.).ceil().max(1.), (depth / 7.).ceil().max(1.));
+        let cell = (width / across).max(depth / along);
+        for (i, k) in (0..across as usize).flat_map(|i| (0..along as usize).map(move |k| (i, k))) {
+            let at = Vec3::new(
+                width * ((i as f32 + 0.5) / across - 0.5),
+                height - 0.8,
+                depth * ((k as f32 + 0.5) / along - 0.5),
+            );
+            commands.spawn((
+                RoomLamp {
+                    room: j,
+                    lumens: 70_000. * (cell / 4.5).clamp(0.7, 1.6).powi(2) * (height / 2.8).powi(2),
+                    begun: false,
+                },
+                PointLight {
+                    color: crate::style::raw(DAYLIGHT),
+                    intensity: 0.,
+                    // It dies away about where the walls are.
+                    range: (cell * 0.75 + 1.2).max(height + 0.5),
+                    radius: 0.25,
+                    shadows_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(center(room) + turn * at),
+                Visibility::Hidden,
+            ));
+        }
+    }
+}
+
+pub(crate) fn light_rooms(
+    feed: Res<Feed>,
+    view: Res<crate::View>,
+    time: Option<Res<Time>>,
+    eye: Query<&GlobalTransform, With<crate::scene::MainCam>>,
+    mut lamps: Query<(&mut RoomLamp, &mut PointLight, &mut Visibility, &Transform)>,
+) {
+    let f = &feed.view;
+    let elevation = solar_elevation(f.minute);
+    let day = if view.atmosphere {
+        let t = (elevation / 0.2).clamp(0., 1.);
+        t * t * (3. - 2. * t) * if f.weather.fog { 0.6 } else { 1. }
+    } else {
+        1.
+    };
+    let mut awake = vec![false; feed.data.rooms.len()];
+    for a in &f.poses {
+        if a.act != Act::Travel && a.act != Act::Sleep {
+            awake[a.room] = true;
+        }
+    }
+    let eye = eye.iter().next().map(GlobalTransform::translation);
+    let step = time.as_ref().map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
+    for (mut lamp, mut light, mut vis, at) in &mut lamps {
+        let j = lamp.room;
+        let service = if f.home_circuit.get(j).copied().unwrap_or(false) {
+            f.reach_power.home_service()
+        } else {
+            f.reach_power.room_service(&feed.data.rooms[j].key)
+        };
+        let lit = match service {
+            _ if !awake[j] => 0.,
+            sim_core::power::Service::Unavailable => 0.,
+            sim_core::power::Service::Reduced => 0.3,
+            _ => 1.,
+        };
+        // The lamp matters less the more daylight there is.
+        let lamp_share = lit * (1. - 0.7 * day);
+        let window_share = 0.62 * day;
+        let near = eye.is_none_or(|eye| eye.distance_squared(at.translation) < LAMP_SIGHT * LAMP_SIGHT);
+        let target = if near { lamp.lumens * (lamp_share + window_share) } else { 0. };
+        if lamp.begun {
+            light.intensity += (target - light.intensity).clamp(-lamp.lumens * step, lamp.lumens * step);
+        } else {
+            light.intensity = target;
+            lamp.begun = true;
+        }
+        if lamp_share + window_share > 0. {
+            let warm = lamp_share / (lamp_share + window_share);
+            light.color = crate::style::raw(DAYLIGHT).mix(&crate::style::raw(crate::style::LAMP), warm);
+        }
+        vis.set_if_neq(if light.intensity > 0. { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
 pub(crate) fn shine(
     feed: Res<Feed>,
     view: Res<crate::View>,

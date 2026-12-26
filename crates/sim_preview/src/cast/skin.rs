@@ -230,6 +230,20 @@ pub(crate) fn share(code: f32) -> (u16, f32) {
     (joint as u16, ((code - joint - 0.25) * 2.).clamp(0., 1.))
 }
 
+/// The tone painted on each vertex of a design's mesh: a grey that
+/// multiplies the resident's own colours, so a crease is darker and fur is
+/// not one flat colour whatever they wear.
+fn tones(source: &Mesh) -> Option<Vec<f32>> {
+    Some(match source.attribute(Mesh::ATTRIBUTE_COLOR)? {
+        VertexAttributeValues::Float32x4(c) => c.iter().map(|c| c[1]).collect(),
+        VertexAttributeValues::Uint16x4(c) => c.iter().map(|c| c[1] as f32 / 65535.).collect(),
+        VertexAttributeValues::Unorm16x4(c) => c.iter().map(|c| c[1] as f32 / 65535.).collect(),
+        VertexAttributeValues::Unorm8x4(c) => c.iter().map(|c| c[1] as f32 / 255.).collect(),
+        VertexAttributeValues::Float32x3(c) => c.iter().map(|c| c[1]).collect(),
+        _ => return None,
+    })
+}
+
 /// The loaded body with its shares read out of the UV sets.
 fn seamless(source: &Mesh) -> Option<Mesh> {
     let pairs = |attribute| match source.attribute(attribute)? {
@@ -260,6 +274,12 @@ fn seamless(source: &Mesh) -> Option<Mesh> {
             VertexAttributeValues::Uint16x4(indices),
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights);
+    if let Some(tones) = tones(source) {
+        mesh.insert_attribute(
+            Mesh::ATTRIBUTE_COLOR,
+            tones.into_iter().map(|t| [t, t, t, 1.]).collect::<Vec<_>>(),
+        );
+    }
     if let Some(order) = source.indices() {
         mesh.insert_indices(order.clone());
     }
@@ -297,7 +317,9 @@ pub(crate) fn shares(chain: Chain, s: f32) -> [f32; 3] {
     [1. - limb, limb * (1. - lower), limb * lower]
 }
 
-type Corner = (Vec3, Vec3);
+/// Where a corner is, which way it faces and the tone painted on it
+/// (`assets/blender-cast.py` `shade`), 1 where nothing is.
+type Corner = (Vec3, Vec3, f32);
 
 /// Cuts triangles until no edge inside a shared band is longer than
 /// `MAX_EDGE`. The choice depends on the edge alone, so both triangles on an
@@ -329,6 +351,7 @@ fn refine(
                 let middle = (
                     (t[i].0 + t[j].0) * 0.5,
                     (t[i].1 + t[j].1).normalize_or(t[i].1),
+                    (t[i].2 + t[j].2) * 0.5,
                 );
                 stack.push([t[i], middle, t[k]]);
                 stack.push([middle, t[j], t[k]]);
@@ -350,12 +373,14 @@ fn skinned(source: &Mesh, rig: &Rig, ears: Option<ears::Ears>) -> Option<Mesh> {
     let normals = source
         .attribute(Mesh::ATTRIBUTE_NORMAL)
         .and_then(VertexAttributeValues::as_float3);
+    let tones = tones(source);
+    let tones = tones.as_deref();
     let corner = |i: usize| -> Option<Corner> {
         let at = Vec3::from_array(*positions.get(i)?) + rig.root;
         let normal = normals
             .and_then(|n| n.get(i))
             .map_or(Vec3::Y, |n| Vec3::from_array(*n));
-        Some((at, normal))
+        Some((at, normal, tones.map_or(1., |t| t[i])))
     };
     let order: Vec<usize> = match source.indices() {
         Some(indices) => indices.iter().collect(),
@@ -374,7 +399,7 @@ fn skinned(source: &Mesh, rig: &Rig, ears: Option<ears::Ears>) -> Option<Mesh> {
     let corners = triangles.iter().flatten().copied().map(|corner| {
         if rig.paw.is_some() { Paw::shape(rig.length, corner) } else { corner }
     });
-    let (indices, weights): (Vec<_>, Vec<_>) = triangles.iter().flatten().map(|(at, _)| {
+    let (indices, weights): (Vec<_>, Vec<_>) = triangles.iter().flatten().map(|(at, ..)| {
         let s = along(*at);
         if rig.paw.is_some() {
             Paw::weights(rig.length, s)
@@ -395,6 +420,10 @@ fn skinned(source: &Mesh, rig: &Rig, ears: Option<ears::Ears>) -> Option<Mesh> {
             .with_inserted_attribute(
                 Mesh::ATTRIBUTE_NORMAL,
                 corners.clone().map(|c| c.1.to_array()).collect::<Vec<_>>(),
+            )
+            .with_inserted_attribute(
+                Mesh::ATTRIBUTE_COLOR,
+                corners.clone().map(|c| [c.2, c.2, c.2, 1.]).collect::<Vec<_>>(),
             )
             .with_inserted_attribute(
                 Mesh::ATTRIBUTE_JOINT_INDEX,
@@ -720,7 +749,7 @@ mod tests {
     fn cutting_keeps_the_surface_and_leaves_short_edges_at_the_joints() {
         // A strip down a leg one metre long, as two triangles.
         let n = Vec3::Z;
-        let p = |x: f32, y: f32| (Vec3::new(x, y, 0.), n);
+        let p = |x: f32, y: f32| (Vec3::new(x, y, 0.), n, 1.);
         let strip = vec![
             [p(0., 1.), p(0., 0.), p(0.1, 0.)],
             [p(0., 1.), p(0.1, 0.), p(0.1, 1.)],

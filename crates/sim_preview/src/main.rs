@@ -609,6 +609,7 @@ fn main() {
                     smoke::build,
                     hall_yard::build,
                     lights::build.after(interior::build),
+                    lights::hang_lamps,
                     storefront::build.after(interior::build),
                     ambient::build,
                     clouds::build,
@@ -663,6 +664,7 @@ fn main() {
                     crossings::show_fords,
                 ),
                 lights::shine,
+                lights::light_rooms,
                 hydroponics::show,
                 (
                     goods::stock,
