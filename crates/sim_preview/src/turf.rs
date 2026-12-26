@@ -81,7 +81,7 @@ fn flower(
     }
     *seen = Some(day);
     if let Some(material) = materials.get_mut(&handle.0) {
-        material.extension.v.x = bloom((day % 365) as u32);
+        material.extension.v.x = bloom(crate::style::year_day(feed.view.minute));
     }
 }
 

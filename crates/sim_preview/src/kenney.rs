@@ -34,7 +34,7 @@ struct Flower;
 
 /// True when the flowers are out on the given simulation minute.
 pub(crate) fn flowers_out(minute: u64) -> bool {
-    FLOWER_DAYS.contains(&(minute / 1440 % 365))
+    FLOWER_DAYS.contains(&u64::from(crate::style::year_day(minute)))
 }
 
 /// Shows or hides the flowers by the preview's current minute.

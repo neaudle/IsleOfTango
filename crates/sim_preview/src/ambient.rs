@@ -277,52 +277,54 @@ pub fn drop_light(m: &crate::style::Mood) -> f32 {
 }
 
 
-fn mix(a: u32, b: u32, t: f32) -> Color {
-    Color::LinearRgba(
-        crate::scene::color(a)
-            .to_linear()
-            .mix(&crate::scene::color(b).to_linear(), t.clamp(0., 1.)),
-    )
-}
-/// Warmth 0 (midwinter) to 1 (midsummer) with the kernel's climate curve, and
-/// how far the year is into a turning season (peaks at the equinoxes).
-fn season(minute: u64) -> (f32, f32, bool) {
-    let day = (minute / 1440 % 365) as i32;
-    let t = (182 - (day - 182).abs()) as f32 / 182.;
-    (t, 4. * t * (1. - t), day > 182)
-}
+/// Turn the open ground and what grows on it with the day of the year: the
+/// regional ground and the grass beside a settlement, the heath's mounds and
+/// fans, the beach rye and the petals. Everything takes the same two colours
+/// (`terrain::grass`, `terrain::shrub`), so no plant is left in last season.
+#[allow(clippy::too_many_arguments)]
 pub fn tint(
     feed: Res<crate::Feed>,
     view: Res<crate::View>,
     paint_map: Option<ResMut<crate::terrain::GroundPaint>>,
-    mut seen: Local<Option<u64>>,
+    heath: Option<Res<crate::terrain::HeathMaterials>>,
+    rye: Option<Res<crate::wind_grass::WindGrass>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut blown: ResMut<Assets<crate::wind_grass::GrassMaterial>>,
+    mut petals: Query<&mut Visibility, With<crate::terrain::HeathPetals>>,
+    mut seen: Local<Option<u32>>,
 ) {
-    let minute = if view.atmosphere {
-        feed.view.minute
+    let day = if view.atmosphere {
+        crate::style::year_day(feed.view.minute)
     } else {
-        172 * 1440 + 660
+        172
     };
-    let day = minute / 1440;
     if *seen == Some(day) {
         return;
     }
-    *seen = Some(day);
-    let (t, turning, autumn) = season(minute);
-    let blade = mix(0x7a8552, 0x62a242, t);
-    let grass = if autumn {
-        blade
-            .to_linear()
-            .mix(&crate::scene::color(0xb3793a).to_linear(), turning * 0.8)
-    } else {
-        blade
-            .to_linear()
-            .mix(&crate::scene::color(0x8fbf55).to_linear(), turning * 0.5)
+    let (Some(mut paint), Some(heath)) = (paint_map, heath) else {
+        return;
     };
-    // The regional ground's heath takes the day of the year's colour
-    // (`terrain::ground_cover`); peat, rock and shingle keep theirs. Beside a
-    // settlement it is repainted to the plate's own grass, so no seam shows
-    // where the detailed village meets the island.
-    if let Some(mut p) = paint_map {
-        p.season(grass, (day % 365) as u32);
+    *seen = Some(day);
+    let grass = crate::terrain::grass(day);
+    let shrub = crate::terrain::shrub(day);
+    // Beside a settlement the ground is all grass, so no seam shows where the
+    // detailed village meets the island.
+    paint.season(grass, day);
+    if let Some(m) = plain.get_mut(&heath.shrub) {
+        m.base_color = (shrub * 1.05).with_alpha(1.).into();
+    }
+    if let Some(m) = plain.get_mut(&heath.blade) {
+        m.base_color = (grass * 1.2).with_alpha(1.).into();
+    }
+    if let Some(m) = rye.and_then(|r| blown.get_mut(&r.0)) {
+        m.base.base_color = (grass * 1.3).with_alpha(1.).into();
+    }
+    let out = if crate::kenney::FLOWER_DAYS.contains(&u64::from(day)) {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut v in &mut petals {
+        v.set_if_neq(out);
     }
 }

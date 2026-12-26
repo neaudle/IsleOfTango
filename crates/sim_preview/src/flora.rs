@@ -103,6 +103,21 @@ fn scatter(
     plants
 }
 
+/// What a triangle of the heath is, which decides how the year colours it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    /// Crowberry mounds: vertex colour is light and shade, the material the
+    /// day's shrub colour.
+    Shrub,
+    /// Grass fans, likewise with the day's grass colour.
+    Blade,
+    /// Basalt, the same all year.
+    Stone,
+    /// Petals above some fans, shown only while the flowers are out.
+    Petal,
+}
+
+#[derive(Default)]
 struct Geometry {
     p: Vec<[f32; 3]>,
     c: Vec<[f32; 4]>,
@@ -113,99 +128,92 @@ impl Geometry {
         self.p.extend([a.to_array(), b.to_array(), c.to_array()]);
         self.c.extend([rgb; 3]);
     }
+}
 
-    fn plant(&mut self, plant: Plant, day: u32) {
-        let Plant {
-            p,
-            form,
-            roll,
-            scale,
-        } = plant;
-        let rgb = |hex| crate::scene::color(hex).to_linear().to_f32_array();
-        let season = day % 365;
-        let heath_leaf = if (60..120).contains(&season) {
-            0x68724a
-        } else if (120..240).contains(&season) {
-            0x687b48
-        } else if (240..320).contains(&season) {
-            0x8b6846
+fn grey(v: f32) -> [f32; 4] {
+    [v, v, v, 1.]
+}
+
+/// Add one plant's triangles to the batches of its tile, by part.
+fn plant(parts: &mut [Geometry; 4], plant: Plant) {
+    let Plant {
+        p,
+        form,
+        roll,
+        scale,
+    } = plant;
+    let rgb = |hex| crate::scene::color(hex).to_linear().to_f32_array();
+    if form == 1 || form == 3 {
+        // Low crowberry mound (or a basalt knuckle): dark facets beside lit ones.
+        let top = p + if form == 3 {
+            Vec3::new(roll.cos() * 0.28, 0.94, roll.sin() * 0.28)
         } else {
-            0x847654
-        };
-        if form == 1 || form == 3 {
-            // Low crowberry mound, dark underneath and olive on the sunward facets.
-            let top = p + if form == 3 {
-                Vec3::new(roll.cos() * 0.28, 0.94, roll.sin() * 0.28)
-            } else {
-                Vec3::Y * 0.76
-            } * scale;
-            for j in 0..6 {
-                let a = roll + std::f32::consts::TAU * j as f32 / 6.;
-                let b = a + std::f32::consts::TAU / 6.;
-                let rim = |v: f32| p + Vec3::new(v.cos() * 1.15, 0.13, v.sin() * 0.83) * scale;
-                self.tri(
-                    rim(a),
-                    top,
-                    rim(b),
-                    rgb(if form == 3 {
-                        [0x565359, 0x686569, 0x827c71][j % 3]
-                    } else if j % 2 == 0 {
-                        // Crowberry holds its dark, wet underside in winter;
-                        // the exposed facets follow the island's season.
-                        heath_leaf
-                    } else {
-                        if season < 60 || season >= 320 {
-                            0x685e43
-                        } else if season >= 240 {
-                            0x786047
-                        } else {
-                            0x657b41
-                        }
-                    }),
-                );
-            }
-            return;
-        }
-        let petals = form == 2 && crate::kenney::flowers_out(u64::from(day) * 1440);
+            Vec3::Y * 0.76
+        } * scale;
         for j in 0..6 {
-            let a = roll + 2.39996 * j as f32;
-            let axis = Vec3::new(a.cos(), 0., a.sin());
-            let cross = Vec3::new(-axis.z, 0., axis.x);
-            let root = p + axis * (0.08 + (j % 3) as f32 * 0.11) * scale;
-            let bend = roll + j as f32 * 1.73;
-            let lean = Vec3::new(bend.cos() * 0.12, 0., bend.sin() * 0.12);
-            let mid =
-                root + (Vec3::Y * (0.34 + (j % 3) as f32 * 0.08) + axis * 0.12 + lean) * scale;
-            let tip = root
-                + (Vec3::Y * (0.62 + (j % 3) as f32 * 0.13)
-                    + axis * (0.38 + (j % 2) as f32 * 0.12)
-                    + lean)
-                    * scale;
-            let w = cross * (0.09 + roll.sin().abs() * 0.045) * scale;
-            let green = rgb(if j % 3 == 0 { 0x829055 } else { 0x667943 });
-            // Two overlapping, bent leaves make a fan rather than a ring of
-            // identical arrowheads. Separate facets catch the existing light.
-            self.tri(root - w, root + w, mid + w * 0.55, green);
-            self.tri(root - w, mid + w * 0.55, mid - w * 0.55, green);
-            self.tri(mid - w * 0.55, mid + w * 0.55, tip, green);
-            if petals && j < 3 {
-                // Small, softly lobed petals: a seasonal fleck above the
-                // blades, never a year-round pink triangle on the heath.
-                let side = cross * 0.085 * scale;
-                let centre = tip + Vec3::Y * 0.02 * scale;
-                let outer = tip + Vec3::Y * 0.16 * scale + axis * 0.02 * scale;
-                let petal = if season < 195 { 0xd9c79b } else { 0xd3acc5 };
-                self.tri(centre - side, centre + side, outer, rgb(petal));
-                self.tri(
-                    centre + side,
-                    centre - side,
-                    centre + Vec3::Y * 0.09 * scale,
-                    rgb(petal),
-                );
+            let a = roll + std::f32::consts::TAU * j as f32 / 6.;
+            let b = a + std::f32::consts::TAU / 6.;
+            let rim = |v: f32| p + Vec3::new(v.cos() * 1.15, 0.13, v.sin() * 0.83) * scale;
+            if form == 3 {
+                let c = rgb([0x565359, 0x686569, 0x827c71][j % 3]);
+                parts[Part::Stone as usize].tri(rim(a), top, rim(b), c);
+            } else {
+                let c = grey([0.78, 1., 0.88][j % 3]);
+                parts[Part::Shrub as usize].tri(rim(a), top, rim(b), c);
             }
+        }
+        return;
+    }
+    for j in 0..6 {
+        let a = roll + 2.39996 * j as f32;
+        let axis = Vec3::new(a.cos(), 0., a.sin());
+        let cross = Vec3::new(-axis.z, 0., axis.x);
+        let root = p + axis * (0.08 + (j % 3) as f32 * 0.11) * scale;
+        let bend = roll + j as f32 * 1.73;
+        let lean = Vec3::new(bend.cos() * 0.12, 0., bend.sin() * 0.12);
+        let mid = root + (Vec3::Y * (0.34 + (j % 3) as f32 * 0.08) + axis * 0.12 + lean) * scale;
+        let tip = root
+            + (Vec3::Y * (0.62 + (j % 3) as f32 * 0.13)
+                + axis * (0.38 + (j % 2) as f32 * 0.12)
+                + lean)
+                * scale;
+        let w = cross * (0.09 + roll.sin().abs() * 0.045) * scale;
+        let green = grey(if j % 3 == 0 { 1. } else { 0.8 });
+        // Two overlapping, bent leaves make a fan rather than a ring of
+        // identical arrowheads. Separate facets catch the existing light.
+        let blade = &mut parts[Part::Blade as usize];
+        blade.tri(root - w, root + w, mid + w * 0.55, green);
+        blade.tri(root - w, mid + w * 0.55, mid - w * 0.55, green);
+        blade.tri(mid - w * 0.55, mid + w * 0.55, tip, green);
+        if form == 2 && j < 3 {
+            // Small, softly lobed petals: a seasonal fleck above the
+            // blades, never a year-round pink triangle on the heath.
+            let side = cross * 0.085 * scale;
+            let centre = tip + Vec3::Y * 0.02 * scale;
+            let outer = tip + Vec3::Y * 0.16 * scale + axis * 0.02 * scale;
+            let petal = rgb([0xd9c79b, 0xd3acc5, 0x7d6cc4, 0xe0b53a][(roll * 7.3) as usize % 4]);
+            let petals = &mut parts[Part::Petal as usize];
+            petals.tri(centre - side, centre + side, outer, petal);
+            petals.tri(
+                centre + side,
+                centre - side,
+                centre + Vec3::Y * 0.09 * scale,
+                petal,
+            );
         }
     }
 }
+
+/// The heath's two living materials, recoloured as the year turns.
+#[derive(Resource)]
+pub struct Seasonal {
+    pub shrub: Handle<StandardMaterial>,
+    pub blade: Handle<StandardMaterial>,
+}
+
+/// Marks the petal batches, shown only while the flowers are out.
+#[derive(Component)]
+pub struct Petals;
 
 /// Share the rendered ground triangles for rooting, without altering relief or
 /// road generation. World-space batches avoid an entity per tuft.
@@ -364,39 +372,45 @@ pub(super) fn build(
         }
     }
     commands.insert_resource(crate::kenney::Scatter(models));
-    let day = (feed.view.minute / 1440 % 365) as u32;
-    let mut tiles = std::collections::BTreeMap::new();
+    let mut tiles: std::collections::BTreeMap<(i32, i32), [Geometry; 4]> = Default::default();
     for p in plants {
         let key = (
             ((p.p.x as f64 - X0) / 1400.) as i32,
             ((p.p.z as f64 - Y0) / 1400.) as i32,
         );
-        tiles
-            .entry(key)
-            .or_insert_with(|| Geometry {
-                p: Vec::new(),
-                c: Vec::new(),
-            })
-            .plant(p, day);
+        plant(tiles.entry(key).or_default(), p);
     }
-    let mat = materials.add(StandardMaterial {
-        cull_mode: None,
-        perceptual_roughness: 0.96,
-        ..default()
-    });
-    for batch in tiles.into_values() {
-        let mut mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::default(),
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, batch.p)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, batch.c);
-        mesh.compute_flat_normals();
-        commands.spawn((
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(mat.clone()),
-            Transform::default(),
-            NotShadowCaster,
-        ));
+    let mut material = || {
+        materials.add(StandardMaterial {
+            cull_mode: None,
+            perceptual_roughness: 0.96,
+            ..default()
+        })
+    };
+    let mats = [material(), material(), material(), material()];
+    for parts in tiles.into_values() {
+        for (part, batch) in parts.into_iter().enumerate() {
+            if batch.p.is_empty() {
+                continue;
+            }
+            let mut mesh = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            )
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, batch.p)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, batch.c);
+            mesh.compute_flat_normals();
+            let mut e = commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(mats[part].clone()),
+                Transform::default(),
+                NotShadowCaster,
+            ));
+            if part == Part::Petal as usize {
+                e.insert((Petals, Visibility::Hidden));
+            }
+        }
     }
+    let [shrub, blade, _, _] = mats;
+    commands.insert_resource(Seasonal { shrub, blade });
 }
