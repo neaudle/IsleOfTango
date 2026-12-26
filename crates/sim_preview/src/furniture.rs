@@ -43,6 +43,10 @@ pub enum Kind<'a> {
     School,
     Inspection,
     Repair,
+    /// A town's repair shop: the benches of a public workroom, and the
+    /// machines of `workshop_floor` round them. Where the door is, and
+    /// whether it is the Lantern Bay smithy.
+    Workshop(f32, bool),
     Clinic,
     /// Kittiwake's wash house: the copper, two tubs and the waiting bench.
     WashHouse,
@@ -92,6 +96,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Smokehouse
     } else if r.key == WEATHER_HUT {
         Kind::WeatherStation
+    } else if crate::workshop_floor::is_workshop(&r.key) {
+        Kind::Workshop(r.door_x as f32, crate::workshop_floor::is_forge(&r.key))
     } else {
         Kind::Public
     }
@@ -1067,6 +1073,14 @@ pub fn solids(d: &Content, room: usize) -> Vec<(Rect, f32)> {
             (p.footprint(), top)
         })
         .collect();
+    if let Kind::Workshop(door_x, forge) = kind {
+        found.extend(
+            crate::workshop_floor::props(size, door_x, forge)
+                .iter()
+                .filter(|p| p.lift == 0.)
+                .map(|p| (p.footprint(), p.top)),
+        );
+    }
     if let Some(beds) = home {
         for wall_z in left_wall(size) {
             found.push((
@@ -1456,7 +1470,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             put(StoreShelf, SMOKE_DISPATCH - Vec2::Y * 1.6, Vec2::Y);
         }
         Kind::School => {}
-        Kind::Public | Kind::Repair => {
+        Kind::Public | Kind::Repair | Kind::Workshop(..) => {
             // Small inspection rooms only have space for a single bench.
             if x < 10. {
                 let bench = if matches!(kind, Kind::Repair) {
@@ -1466,12 +1480,19 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 };
                 put(bench, Vec2::new(0., -z + 1.5), Vec2::Y);
             } else {
+                // A repair shop's benches are not all alike: every other
+                // one has the tool rail and the vise.
+                let shop = matches!(kind, Kind::Workshop(..));
                 for i in 0..BENCHES {
-                    put(Bench, Vec2::new(bench_x(i), -size.y * 0.38), Vec2::Y);
+                    let bench = if shop && i % 2 == 0 { RepairBench } else { Bench };
+                    put(bench, Vec2::new(bench_x(i), -size.y * 0.38), Vec2::Y);
                 }
                 put(Shelf, Vec2::new(x - 1.05, -z * 0.35), Vec2::NEG_X);
-                for i in 0..4 {
-                    put(Crate, Vec2::new(x - 1.3, 0.5 + i as f32 * 1.65), Vec2::Y);
+                // The shop's right wall belongs to its lathe and drill.
+                if !shop {
+                    for i in 0..4 {
+                        put(Crate, Vec2::new(x - 1.3, 0.5 + i as f32 * 1.65), Vec2::Y);
+                    }
                 }
             }
         }
@@ -1755,12 +1776,16 @@ impl Piece {
                 }
             }
             Chair => {
+                // An everyday seat has no back: a tail needs the room. Two
+                // plank ends, a stretcher, and a cushion worn pale in the
+                // middle.
                 for s in [-1., 1.] {
-                    block(oak, s * 0.29, 0.23, 0., 0.11, 0.46, 0.63);
-                    block(oak, s * 0.29, 0.81, 0.35, 0.1, 0.67, 0.1);
+                    block(oak, s * 0.31, 0.23, 0., 0.09, 0.46, 0.66);
                 }
-                block(teal, 0., CHAIR_CUSHION - 0.065, 0., 0.8, 0.13, 0.8);
-                block(teal, 0., 1.06, 0.35, 0.8, 0.22, 0.12);
+                block(oak, 0., 0.2, 0., 0.62, 0.07, 0.09);
+                block(oak, 0., 0.475, 0., 0.78, 0.05, 0.74);
+                block(teal, 0., CHAIR_CUSHION - 0.04, 0., 0.8, 0.08, 0.78);
+                block(0x6f9690, 0., CHAIR_CUSHION - 0.035, 0., 0.5, 0.082, 0.5);
             }
             Stool => {
                 // Four splayed legs under a thick round-cornered seat pad.

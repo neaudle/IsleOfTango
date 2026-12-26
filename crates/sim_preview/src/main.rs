@@ -97,6 +97,7 @@ mod wildlife;
 mod wind_grass;
 mod work_tools;
 mod workbenches;
+mod workshop_floor;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     prelude::*,

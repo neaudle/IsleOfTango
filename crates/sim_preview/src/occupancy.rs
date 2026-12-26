@@ -634,6 +634,14 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
             });
         }
     }
+    // Nobody stands in a repair shop's machines.
+    if crate::workshop_floor::is_workshop(&r.key) {
+        furniture.extend(
+            crate::workshop_floor::props(size, r.door_x as f32, crate::workshop_floor::is_forge(&r.key))
+                .iter()
+                .map(|p| (p.footprint().center(), p.footprint().half_size())),
+        );
+    }
     // A home's bedroom partition and fridge are not places to stand.
     furniture.extend(crate::furniture::home_obstacles(d, room));
     let circle = if r.key == HALL_YARD {

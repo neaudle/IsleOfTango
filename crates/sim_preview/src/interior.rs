@@ -289,6 +289,28 @@ pub fn home_door(d: &Content, j: usize) -> bool {
     Role::of(d, j) == Role::Home && door_width(d, j) == 3.
 }
 
+/// A repair shop's floor: a poured slab in bays, trowelled smooth and
+/// long since stained, with the pour joints showing.
+fn slab(room: &mut Blocks, size: Vec2) {
+    const SLABS: [u32; 5] = [0x8f8d86, 0x959289, 0x8a8880, 0x98958d, 0x908c82];
+    room.add(0x5f5d58, 0., 0.09, 0., size.x, 0.14, size.y);
+    let (nx, nz) = ((size.x / 4.).round() as usize, (size.y / 3.6).round() as usize);
+    let (px, pz) = (size.x / nx as f32, size.y / nz as f32);
+    for i in 0..nx {
+        for k in 0..nz {
+            room.add(
+                SLABS[(i * 7 + k * 3 + i * k) % SLABS.len()],
+                -size.x / 2. + (i as f32 + 0.5) * px,
+                FLOOR - 0.02,
+                -size.y / 2. + (k as f32 + 0.5) * pz,
+                px - 0.04,
+                0.04,
+                pz - 0.04,
+            );
+        }
+    }
+}
+
 /// Unbroken dark decking under staggered courses. Only the loft leaves
 /// an opening, directly above the 2 m staircase in scene::setup.
 fn floor(room: &mut Blocks, size: Vec2, loft: bool, home: bool) {
@@ -447,12 +469,16 @@ pub fn build(
         let size = Vec2::new(r.width as f32, r.depth as f32);
         let mut room = Blocks::default();
         if !open {
-            floor(
-                &mut room,
-                size,
-                r.z > 0.,
-                matches!(kind, furniture::Kind::Home(..)),
-            );
+            if matches!(kind, furniture::Kind::Workshop(..)) {
+                slab(&mut room, size);
+            } else {
+                floor(
+                    &mut room,
+                    size,
+                    r.z > 0.,
+                    matches!(kind, furniture::Kind::Home(..)),
+                );
+            }
         }
         if light_cottage_annex(&r.key) {
             // Keep the jambs and threshold visible when the wall cuts away.
@@ -531,6 +557,17 @@ pub fn build(
                 let p = at + FLOOR * Vec3::Y;
                 room.add(c, p.x, p.y, p.z, size.x, size.y, size.z);
             });
+        }
+        if let furniture::Kind::Workshop(door_x, forge) = kind {
+            crate::workshop_floor::marks(size, |c, at, size| {
+                room.add(c, at.x, at.y + FLOOR, at.z, size.x, size.y, size.z);
+            });
+            if let Some(server) = &assets {
+                for prop in crate::workshop_floor::props(size, door_x, forge) {
+                    let (path, local) = prop.scene();
+                    models.push((server.load(path), local));
+                }
+            }
         }
         room.0.append(decor.floor, Vec3::ZERO, Quat::IDENTITY);
         spawn(room.0.mesh(), Vec3::ZERO, Quat::IDENTITY, None);
