@@ -590,6 +590,7 @@ fn main() {
         .init_resource::<balance::Stoop>()
         .init_resource::<cast::skin::Skins>()
         .init_resource::<cast::eyes::Lids>()
+        .init_resource::<cast::face::Faces>()
         .init_resource::<cast::acting::Stage>()
         .init_resource::<cast::acting::Folds>()
         .init_resource::<cast::stance::Stances>()
@@ -768,10 +769,10 @@ fn main() {
                     cast::skin::bend,
                     cast::skin::stand.after(animate),
                     (
+                        cast::face::update,
                         cast::brows::split,
                         cast::brows::animate,
-                        cast::eyes::shape,
-                        cast::eyes::blink,
+                        cast::eyes::animate,
                         cast::muzzle::animate,
                         cast::watch_cap::show,
                     )

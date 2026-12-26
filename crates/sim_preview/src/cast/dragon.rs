@@ -667,6 +667,7 @@ pub(crate) fn act(
     feed: Res<crate::bridge::Feed>,
     time: Res<Time<Real>>,
     walking: Res<crate::activity::Walking>,
+    faces: Res<super::face::Faces>,
 ) {
     let ctx = contexts.ctx_mut().ok();
     for (figure, mut rig) in &mut rigs {
@@ -685,10 +686,13 @@ pub(crate) fn act(
         let theirs = partner.and_then(line);
         let cue = mine.or(theirs.map(|_| false));
         let act = if pose.act == Act::Assist && cue.is_some() { Act::Talk } else { pose.act };
-        let target = super::mouth::open(act, pose.pleased, now, i, partner, cue);
+        // The jaw, lids and brows take the one face every resident has
+        // (`face::Look`): a laugh, a glare and a mouthful all reach a dragon.
+        let look = faces.of(i);
+        let target = look.open;
         let step = time.delta_secs().min(0.25) * 14.;
         rig.delivery += (target - rig.delivery).clamp(-step, step);
-        let laugh = pose.pleased && super::eyes::smiling(now, i);
+        let laugh = look.cheek > 0.5 && look.lid[0] > 0.8;
         rig.laugh += (laugh as u8 as f32 - rig.laugh).clamp(-step * 0.28, step * 0.45);
         rig.fatigue += (pose.drowsy as u8 as f32 - rig.fatigue).clamp(-step * 0.15, step * 0.15);
         let mut expression = Expression::sample(t, rig.still, rig.sit, act, rig.delivery);
@@ -708,8 +712,12 @@ pub(crate) fn act(
             expression.nod += rig.still * angles.x;
             expression.tilt += rig.still * angles.y;
             expression.react(t, rig.still, rig.fatigue, rig.laugh);
+            expression.lids = expression.lids.min(1. - 0.5 * (look.lid[0] + look.lid[1]));
         }
         rig.attention.convey(time.delta_secs(), act, pose.spirits, &mut expression);
+        if act != Act::Sleep {
+            expression.slope = look.brow_tilt;
+        }
         let moving = walking.0.get(i).copied().unwrap_or(false);
         let held = crate::activity::held(&feed.data, pose);
         use crate::activity::{Kind, arm, grip_pose};

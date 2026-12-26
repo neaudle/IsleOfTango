@@ -233,7 +233,7 @@ fn swell(age: f32, span: f32) -> f32 {
 }
 
 /// How long a listener takes to answer what they hear with their body.
-const TAKE_IN: f32 = 0.35;
+pub(crate) const TAKE_IN: f32 = 0.35;
 
 fn speak(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
     // The stress of the words, and the slower travel of a phrase.

@@ -483,6 +483,37 @@ pub fn pose(feed: &Feed, who: usize, base: (Vec3, Option<f64>, bool)) -> (Vec3, 
     }
 }
 
+/// What being knocked about does to a face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Jolt {
+    /// Fighting for balance or going over, by how much.
+    Reeling(f32),
+    /// On the ground.
+    Down,
+    /// Steady again, and looking at whoever did it; whether they went over.
+    Glaring(bool),
+}
+
+/// Everyone the bot has off their errand, and what their face makes of it.
+pub fn jolts(feed: &Feed) -> Vec<(usize, Jolt)> {
+    let Ok(store) = feed.tumbles.lock() else { return Vec::new() };
+    store
+        .bodies
+        .iter()
+        .filter_map(|(who, b)| {
+            let jolt = match b.state {
+                State::Up if b.turned > 0. => Jolt::Glaring(b.falls > 0),
+                State::Up => Jolt::Reeling((b.tilt().1 / 0.35).min(1.)),
+                State::Falling { .. } => Jolt::Reeling(1.),
+                State::Down { .. } => Jolt::Down,
+                State::Rising { .. } => Jolt::Glaring(true),
+                State::Back => return None,
+            };
+            Some((*who, jolt))
+        })
+        .collect()
+}
+
 /// How the figure is thrown about its feet.
 pub fn shown(feed: &Feed, who: usize) -> Option<Shown> {
     let store = feed.tumbles.lock().ok()?;
