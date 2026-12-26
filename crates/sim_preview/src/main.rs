@@ -1854,6 +1854,7 @@ fn drawn_scale(feed: &Feed, v: &View, cast: Option<&cast::Scales>, i: usize) -> 
 struct Acting<'w> {
     stage: Res<'w, cast::acting::Stage>,
     stances: ResMut<'w, cast::stance::Stances>,
+    rehearsal: Option<Res<'w, rehearse::Rehearsal>>,
 }
 
 fn animate(
@@ -1861,6 +1862,7 @@ fn animate(
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
     mut walk: ResMut<activity::Walking>,
     mut cursors: Local<Vec<gait::Cursor>>,
+    mut stops: Local<Vec<Option<gait::Frame>>>,
     mut bodies: Local<(Vec<balance::Body>, Vec<Vec2>, Vec<f32>, f32, Vec<balance::Facing>)>,
     mut stoops: ResMut<balance::Stoop>,
     v: Res<View>,
@@ -1891,6 +1893,9 @@ fn animate(
     let framed_room = room_cutaway::framed_room(d, &v, &feed.view.poses);
     poses.clear();
     poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
+    if let Some((i, pose)) = acting.rehearsal.as_deref().and_then(|r| rehearse::walker(r, |i| poses[i].0)) {
+        poses[i] = pose;
+    }
     #[cfg(target_os = "macos")]
     if let Some(sounds) = sounds.as_deref_mut() {
         sounds.begin(v.ambience, poses.len());
@@ -1936,6 +1941,7 @@ fn animate(
     walk.1.clear();
     walk.2.resize(poses.len(), activity::Sitting::default());
     cursors.resize(poses.len(), gait::Cursor::default());
+    stops.clear();
     for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
         // Stride follows the size the figure is drawn at, not its literal
         // size: the overview enlarges silhouettes, and a literal stride under
@@ -1949,6 +1955,7 @@ fn animate(
         let running = walking && (feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
             || field_game::player(&feed.view, i).is_some());
         walk.1.push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn, running));
+        stops.push(cursors[i].take_stop());
     }
     // What each body has to balance against this frame: the wind the grass
     // and smoke show, the slope under a walker, and its own change of pace.
@@ -2003,6 +2010,9 @@ fn animate(
         }
         leans.push(lean);
     }
+    // A rehearsed moment holds still once it is reached.
+    let held = acting.rehearsal.as_deref().is_some_and(rehearse::held);
+    let feet_dt = if held { 0. } else { time.delta_secs() };
     for (Figure(i), mut tr, mut vis, dragon, spine) in &mut people {
         let i = *i;
         let a = &feed.view.poses[i];
@@ -2062,7 +2072,9 @@ fn animate(
             dir.x.atan2(dir.z)
         } else {
             // Standing about, a resident glances around rather than staring one way.
-            i as f32 * 1.71 + (now * 0.35 + i as f32 * 2.3).sin() * 0.55
+            // They face one way for a while and then come round to another,
+            // on their feet, instead of swivelling to and fro like a lamp.
+            i as f32 * 1.71 + ((now * 0.35 + i as f32 * 2.3).sin() * 2.5).clamp(-1., 1.) * 0.45
         };
         let p_ = &d.people[i];
         let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
@@ -2248,7 +2260,7 @@ fn animate(
         // People come round to face someone; the dragons' rig turns itself.
         let yaw = if dragon.is_none() {
             let cut = lying || *vis == Visibility::Hidden || rate > 120.;
-            facings[i].turn(yaw, p, walking, cut, time.delta_secs())
+            facings[i].turn(yaw, p, walking, cut, feet_dt)
         } else {
             yaw
         };
@@ -2275,8 +2287,10 @@ fn animate(
             let size = tr.scale.y;
             tr.translation += (Quat::from_rotation_y(yaw) * Vec3::Z * h.step - Vec3::Y * h.drop) * size;
         }
-        // Standing in talk, the legs take the weight and the steps the line
-        // asks for; the hips, and so the whole figure, travel over the feet.
+        // Standing on their own feet, the legs take the weight: the last
+        // step of a walk, the steps a turn or a line of talk asks for, and
+        // the shift from one leg to the other of anyone left standing. The
+        // hips, and so the whole figure, travel over the feet.
         let standing = plain_stand
             && free
             && on_feet
@@ -2290,16 +2304,21 @@ fn animate(
             && !ferry
             && !matches!(a.act, Act::Sleep | Act::Wake)
             && !bench
-            && (a.act == Act::Talk || acting.stage.cue(i).is_some())
             && field_game::player(&feed.view, i).is_none();
         let want = standing.then(|| {
             cast::stance::target(acting.stage.cue(i), i, cast::acting::hand(i), acting.stances.clock)
         });
+        let leg = tr.scale.y * cast.as_ref().map_or(0.7, |c| c.1[i]);
         let body = acting.stances.body(i);
-        body.step(want, time.delta_secs());
+        if let Some(stride) = stops[i].filter(|_| standing) {
+            // The walk ends where its feet were: the last step is taken
+            // from there, not from a pose with the feet already together.
+            body.land(stride);
+        }
+        body.carried(yaw, p, leg);
+        body.step(want, feet_dt);
         let hips = body.root();
         if hips != Vec3::ZERO {
-            let leg = tr.scale.y * cast.as_ref().map_or(0.7, |c| c.1[i]);
             tr.translation += Quat::from_rotation_y(yaw) * hips * leg;
         }
         if let Some(k) = knocked {
