@@ -547,8 +547,11 @@ pub fn drift(
     };
     let (steps, octaves, light) = clouds.quality.settings();
     let wet = f.weather.precip || crate::ambient::raining(f);
-    let sunlit =
-        lin(mood.fill) * 0.3 + lin(mood.sun) * (0.95 * mood.sun_lux / crate::style::CLEAR_SUN_LUX);
+    // Cloud has no light of its own: what the sky and the key lamp give it
+    // falls with them, so a night cloud is a dark shape, not a grey one.
+    let sky_share = (mood.fill_brightness / crate::style::DAY_FILL).min(1.);
+    let sunlit = lin(mood.fill) * (0.3 * sky_share)
+        + lin(mood.sun) * (0.95 * mood.sun_lux / crate::style::CLEAR_SUN_LUX);
     let sunlit = sunlit.min(Vec3::splat(1.)) * if wet { 0.78 } else { 1. };
     let under = sunlit * if wet { 0.42 } else { 0.6 } + lin(mood.sky) * 0.12;
     m.shape = Vec4::new(now.base, now.top, now.cover, DENSITY);

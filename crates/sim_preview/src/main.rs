@@ -665,6 +665,7 @@ fn main() {
                 ),
                 lights::shine,
                 lights::light_rooms,
+                lights::carry_lamps,
                 hydroponics::show,
                 (
                     goods::stock,

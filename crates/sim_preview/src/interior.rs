@@ -135,6 +135,15 @@ impl Wall {
         self.door.filter(|&(_, gap)| gap == 3.).map(|(x, _)| x)
     }
 
+    /// Where along the wall its door is, if it has one.
+    pub fn door_x(&self) -> Option<f32> {
+        self.door.map(|(x, _)| x)
+    }
+
+    pub fn is_partition(&self) -> bool {
+        self.partition
+    }
+
     pub fn length(&self) -> f32 {
         self.length
     }
