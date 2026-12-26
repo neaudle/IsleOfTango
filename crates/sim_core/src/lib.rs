@@ -25,6 +25,7 @@ pub mod angling;
 pub mod causes;
 pub use causes::{Causal, Cause, Lookup, Why};
 pub use house_water::{BUTT_FULL, PAIL};
+pub use snow::{SnowFigure, SnowScene};
 pub use supply::ParcelView;
 mod chores;
 mod clinic;
@@ -103,6 +104,7 @@ mod romance;
 mod sites;
 mod skills;
 mod sky;
+pub mod snow;
 mod social;
 mod state;
 mod resident_route;
@@ -268,6 +270,8 @@ pub struct Sim {
     field_venue: Option<Id>,
     range_venue: Option<Id>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
+    /// What the recent weather left lying (`snow.rs`); derived, never saved.
+    snow_memo: std::sync::Mutex<Option<snow::Memo>>,
     /// Street sections a drawn stream crosses; derived from the ground, never saved.
     stream_sites: std::sync::OnceLock<Vec<crossings::StreamSite>>,
     /// Crossings fitted to the corridor's streams; derived, never saved.
@@ -427,6 +431,7 @@ impl Sim {
                 self.weather_streets(day);
                 self.collect_wash_rain(day);
                 self.rain_into_butts(day);
+                self.thaw_figures();
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
                 self.freighter_day(day + 1);

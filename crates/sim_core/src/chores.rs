@@ -317,6 +317,11 @@ impl Sim {
         {
             return self.fail_chore(i, k, &why, None);
         }
+        if chore.kind == crate::snow::DIG_KIND
+            && let Some(why) = self.begin_dig(here)
+        {
+            return self.fail_chore(i, k, &why, None);
+        }
         // Wet washing waits for water in the butt; it is drawn below, once
         // the tools are in hand, so a missing basin does not waste it.
         if chore.water > 0 && self.house_water(home) < chore.water {
@@ -805,6 +810,8 @@ impl Sim {
             }
             "shop" => result = self.shop(i, &chore),
             crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),
+            crate::snow::DIG_KIND => result = self.settle_dig(i, here),
+            crate::snow::FIGURE_KIND => result = self.settle_figure(i),
             "discard" => result = self.discard_spoiled(i),
             "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i),

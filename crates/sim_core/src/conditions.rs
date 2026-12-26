@@ -8,7 +8,10 @@ use super::*;
 
 /// Temperature lapse with height, degrees C per metre.
 const LAPSE: f64 = 0.0065;
-const SNOW_CELSIUS: f64 = -0.5;
+/// Wet snow falls, and lies, a little above freezing.
+const SNOW_CELSIUS: f64 = 1.0;
+/// The most that lies anywhere: about three feet and a bit.
+pub const SNOW_DEEPEST_CM: f64 = 100.0;
 /// Samples are taken every four hours over this many days.
 const MEMORY_DAYS: u64 = 30;
 /// Interval between changes to the historical snow depth.
@@ -121,7 +124,7 @@ impl Sim {
         }
         match self.celsius_at(t, elevation_m) {
             c if c <= SNOW_CELSIUS => Precip::Snow,
-            c if c <= 2.0 => Precip::Sleet,
+            c if c <= 2.5 => Precip::Sleet,
             // Hail needs warm-air updraughts: rare, short-lived summer cells.
             c if c >= 12.0 && draw(self.s.seed, 8805, t / 60) % 25 == 0 => Precip::Hail,
             _ => Precip::Rain,
@@ -129,7 +132,23 @@ impl Sim {
     }
     /// Snow depth in centimetres at the current minute.
     pub fn snow_cm(&self, elevation_m: f64) -> f64 {
-        let now = self.s.clock.now;
+        self.snow_cm_at(self.s.clock.now, elevation_m)
+    }
+    /// Snow lying at a given minute and elevation. An ordinary winter shower
+    /// leaves a centimetre or two; a cold snap is a snowstorm, and the worst
+    /// of them leaves three feet in the streets. It thaws by degree-hours, so
+    /// a big fall is still about a week later.
+    pub fn snow_cm_at(&self, now: Minute, elevation_m: f64) -> f64 {
+        self.snow_walk(now, elevation_m, |_, _| {})
+    }
+    /// Walk the last month of weather to the depth lying at `now`, telling
+    /// `fell` each sample that added snow and how many centimetres.
+    pub(crate) fn snow_walk(
+        &self,
+        now: Minute,
+        elevation_m: f64,
+        mut fell: impl FnMut(Minute, f64),
+    ) -> f64 {
         let mut depth = 0.0f64;
         let start =
             now.saturating_sub(MEMORY_DAYS * 1440) / SNOW_SAMPLE_MINUTES * SNOW_SAMPLE_MINUTES;
@@ -137,12 +156,20 @@ impl Sim {
         while t <= now {
             let c = self.celsius_at(t, elevation_m);
             if self.precip_kind(t, elevation_m) == Precip::Snow {
-                depth += 1.5;
+                let add = match storms::spell_at(self.s.seed, t) {
+                    Some(s) if s.kind == storms::SpellKind::ColdSnap => {
+                        [3.0, 6.5, 10.0][(s.severity.clamp(1, 3) - 1) as usize]
+                    }
+                    _ => 1.5,
+                };
+                depth += add;
+                fell(t, add);
             } else if c > 0.0 {
-                // Degree-hour melt, four-hour step.
-                depth -= 0.25 * c;
+                // Degree-hour melt, four-hour step; deep snow has settled
+                // and goes more slowly than a dusting.
+                depth -= if depth > 20.0 { 0.17 } else { 0.25 } * c;
             }
-            depth = depth.max(0.0);
+            depth = depth.clamp(0.0, SNOW_DEEPEST_CM);
             t += SNOW_SAMPLE_MINUTES;
         }
         depth

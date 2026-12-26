@@ -807,8 +807,6 @@ struct Tone {
     rest: [f32; 4],
     heath: f32,
     shrub: f32,
-    elevation: f32,
-    snow_threshold: f32,
 }
 
 impl Tone {
@@ -843,8 +841,6 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
                     .to_f32_array(),
                 heath: 0.,
                 shrub: 0.,
-                elevation: 0.,
-                snow_threshold: 0.,
             },
             0.,
         );
@@ -910,17 +906,11 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     }
     heath *= 1. - beach as f32;
     shrub *= 1. - beach as f32;
-    // Shingle and steep exposed slopes need more snow before they turn white.
-    let elevation = (h - 2.7).max(0.) as f32;
-    let snow_threshold =
-        (2. * (1. - smooth(3., 45., h)) + slope.clamp(0., 1.) * 3. + patch * 2.) as f32;
     (
         Tone {
             rest,
             heath,
             shrub,
-            elevation,
-            snow_threshold,
         },
         (1. - smooth(0., 210., gap) as f32)
             * (1. - beach as f32)
@@ -930,7 +920,8 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
 
 /// Per-vertex inputs kept so the ground can be repainted when the season or
 /// the weather moves: beside a settlement it must equal the plate's own grass
-/// and wear the same wet or snow sheet, so the village never reads as a patch.
+/// and wear the same wet sheet, so the village never reads as a patch. Lying
+/// snow is not painted here: `turf.wgsl` lays it per pixel (`snow.rs`).
 #[derive(Resource)]
 pub struct GroundPaint {
     layers: Vec<Layer>,
@@ -938,7 +929,6 @@ pub struct GroundPaint {
     /// Day of the year the heath is painted for.
     day: u32,
     wet: f32,
-    snow: [f32; crate::bridge::SNOW_LEVELS],
     dirty: bool,
 }
 
@@ -959,10 +949,9 @@ impl GroundPaint {
         self.day = day % 365;
         self.dirty = true;
     }
-    pub fn weather(&mut self, wet: f32, snow: [f32; crate::bridge::SNOW_LEVELS]) {
-        if wet != self.wet || snow != self.snow {
+    pub fn weather(&mut self, wet: f32) {
+        if wet != self.wet {
             self.wet = wet;
-            self.snow = snow;
             self.dirty = true;
         }
     }
@@ -978,23 +967,11 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     let (g, w) = (p.grass, p.wet);
     let want = [g.red, g.green, g.blue];
     let wet = rgb(color(0x121a29).to_linear());
-    let snow = rgb(color(0xe4edf0).to_linear());
     let (grass_now, shrub_now) = (rgb(grass(p.day)), rgb(shrub(p.day)));
     for layer in &p.layers {
         let pixel = |i: usize, form: Option<&Form>| {
             let (f, n) = (layer.tone[i].on(grass_now, shrub_now), layer.near[i]);
-            let (wet_alpha, snow_alpha) = if layer.land[i] {
-                let tone = &layer.tone[i];
-                let level = (tone.elevation / crate::bridge::SNOW_HEIGHT_STEP)
-                    .min((p.snow.len() - 1) as f32);
-                let lower = level as usize;
-                let upper = (lower + 1).min(p.snow.len() - 1);
-                let depth = p.snow[lower] + (p.snow[upper] - p.snow[lower]) * level.fract();
-                let cover = ((depth - tone.snow_threshold) / 8.).clamp(0., 1.);
-                (w, cover)
-            } else {
-                (0., 0.)
-            };
+            let wet_alpha = if layer.land[i] { w } else { 0. };
             // Beside a settlement the ground meets the plate's grass.
             let mut v = [0, 1, 2].map(|k| f[k] + (want[k] - f[k]) * n);
             if let Some(form) = form {
@@ -1002,8 +979,7 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
             }
             let mut c = [0.; 4];
             for k in 0..3 {
-                let damp = v[k] + (wet[k] - v[k]) * wet_alpha;
-                c[k] = damp + (snow[k] - damp) * snow_alpha;
+                c[k] = v[k] + (wet[k] - v[k]) * wet_alpha;
             }
             c[3] = 1.;
             c
@@ -1285,7 +1261,10 @@ pub fn build(
             perceptual_roughness: 0.92,
             ..default()
         },
-        extension: crate::turf::Turf { v: Vec4::ZERO },
+        extension: crate::turf::Turf {
+            v: Vec4::new(0., 0., crate::water::LEVEL, 0.),
+            snow: [Vec4::ZERO; 4],
+        },
     });
     commands.insert_resource(crate::turf::TurfHandle(material.clone()));
     let forms = catchment.forms(&ground.kernel, nx, &land);
@@ -1372,7 +1351,6 @@ pub fn build(
         grass: color(0x848858).to_linear(),
         day: MIDSUMMER,
         wet: 0.,
-        snow: [0.; crate::bridge::SNOW_LEVELS],
         dirty: true,
     });
     commands.spawn((

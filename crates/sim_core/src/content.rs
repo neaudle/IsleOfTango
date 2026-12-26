@@ -311,7 +311,8 @@ pub struct Chore {
     /// food out of the larder, `freshness.rs`), `fetch-water` (a pail from
     /// the town's water point to the home's butt, `house_water.rs`), the
     /// pottering kinds `straighten` and `keepsake` (`chores/pottering.rs`),
-    /// and `tend` (a grow bed, `greenhouse.rs`).
+    /// `tend` (a grow bed, `greenhouse.rs`), and `dig-out` and `snow-figure`
+    /// (a door and a figure in lying snow, `snow.rs`).
     pub kind: String,
     /// A meal prepared without using the stove.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -379,7 +380,9 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 17] = [
+    pub const KINDS: [&'static str; 19] = [
+        "dig-out",
+        "snow-figure",
         "cook",
         "sweep",
         "wash",

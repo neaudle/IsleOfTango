@@ -68,6 +68,7 @@ mod scene;
 mod scene_pick;
 mod services;
 mod smoke;
+mod snow;
 #[cfg(target_os = "macos")]
 mod soundscape;
 mod speed_keys;
@@ -546,6 +547,7 @@ fn main() {
         .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
+        .add_plugins(snow::SnowPlugin)
         .add_plugins(roadbed::RoadPlugin)
         .add_plugins(render_guard::RenderGuardPlugin)
         .add_plugins(kenney::KenneyPlugin)
@@ -767,6 +769,7 @@ fn main() {
                 observer::ui,
                 town_bots::labels,
                 belongings::labels,
+                snow::labels,
             )
                 .chain(),
         );

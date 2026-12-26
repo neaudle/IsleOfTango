@@ -724,6 +724,8 @@ pub struct Frame {
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
     pub(crate) snow: [f32; SNOW_LEVELS],
+    /// Doors dug or buried and the figures standing in the snow (`snow.rs`).
+    pub snow_scene: sim_core::SnowScene,
     pub(crate) air: [sim_core::AirConditions; sim_core::AIR_HEIGHTS.len()],
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
@@ -1634,6 +1636,7 @@ impl Frame {
             weather: s.weather(),
             air: s.air_column(),
             snow: cache.snow(s),
+            snow_scene: s.snow_scene(),
             freight,
             parcels: s.parcels().collect(),
             road_rides: s.road_rides().to_vec(),

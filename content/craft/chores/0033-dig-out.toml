@@ -1,0 +1,11 @@
+key = "dig-out"
+name = "Dig the door out"
+verb = "digging the door out of the snow"
+line = "dug the door out"
+kind = "dig-out"
+venue = "home"
+minutes = 25
+domain = "land"
+wear = 0
+from = 420
+until = 1050

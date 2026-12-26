@@ -234,6 +234,12 @@ impl Sim {
                     };
                     (room, None, need)
                 }
+                crate::snow::DIG_KIND => {
+                    let Some((room, peer, need)) = self.dig_offer(i) else {
+                        continue;
+                    };
+                    (room, peer, need)
+                }
                 "discard" => {
                     // Food gone off in the larder is cleared before it is
                     // forgotten; the more of it, the sooner.

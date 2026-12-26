@@ -265,6 +265,10 @@ const FRIDGE_WALK_PACE: f32 = 60.;
 pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
+    // Snow work is done outside the door, not in the room behind it.
+    if let Some(at) = crate::snow::stand(feed, i) {
+        return Some(at);
+    }
     let recipe_at_stove = |pose: &Pose| {
         pose.chore
             .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
@@ -1100,6 +1104,8 @@ pub fn swing(
                 }
                 _ => -0.38,
             }
+        } else if !w && let Some(angle) = crate::snow::arm(&feed, *i, *side, now) {
+            angle
         } else if !w && chore == Some("sweep") && *side > 0. {
             -0.3 + 0.15 * (now * 4.).sin()
         } else if !w && chore == Some("wash") {

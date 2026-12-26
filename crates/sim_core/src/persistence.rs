@@ -313,6 +313,7 @@ impl Sim {
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
             wildlife_habitats: Default::default(),
+            snow_memo: Default::default(),
             stream_sites: Default::default(),
             built_crossings: Default::default(),
             fetch,

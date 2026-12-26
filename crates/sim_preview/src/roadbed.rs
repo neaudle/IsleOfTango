@@ -1073,9 +1073,15 @@ impl RoadBed {
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct RoadSurface {
+    /// x: centimetres of snow at sea level, y: more per 100 m of height,
+    /// z: how much of the roadway is dug out, w: the sea's height (`snow.rs`).
     #[uniform(100)]
     pub v: Vec4,
 }
+
+/// The one road material, kept so the snow can reach it.
+#[derive(Resource)]
+pub struct RoadHandle(pub Handle<RoadMaterial>);
 impl MaterialExtension for RoadSurface {
     fn fragment_shader() -> ShaderRef {
         "embedded://sim_preview/road.wgsl".into()
@@ -1122,8 +1128,11 @@ pub fn build(
             double_sided: true,
             ..default()
         },
-        extension: RoadSurface { v: Vec4::ZERO },
+        extension: RoadSurface {
+            v: Vec4::new(0., 0., 0., crate::water::LEVEL),
+        },
     });
+    commands.insert_resource(RoadHandle(material.clone()));
     let d = &feed.data;
     if let Some(room) = d.rooms.iter().find(|r| r.key == "bay-pier-walk") {
         // Shingle laid where the shuttle stands.
