@@ -1,18 +1,16 @@
-//! Eyelids for the generated cast. The modelled eyes are always open, so a
-//! closed lid and its lash line are made here from the iris of each design
-//! once its mesh has loaded: the same lens, grown to cover the whole eye.
-//! They hang on the iris primitive, are hidden while the eye is open, and
-//! show for a blink now and then and for as long as the resident sleeps.
-//! A second, heavy lid hangs over the top of the eye of someone worn out,
-//! and a lash arched the other way shuts the eyes of someone who is smiling.
-//! A brow lies over each eye all the time, and rises and sinks with the face.
-use crate::bridge::Feed;
+//! Eyelids for the generated cast. The modelled eyes are always open: an
+//! almond of white laid on the face with the iris on it. The lids are made
+//! here from that almond once its mesh has loaded. An upper lid comes down
+//! over each eye as far as the face asks (`face::Look`), its edge sloped in
+//! for a glare or out for sorrow and a lash along it; the cheek pushes a
+//! lower lid up to meet it, and an eye shut on a raised cheek is the arch of
+//! a smile. Each eye has its own lids, so a face can be lopsided.
+use super::face::Faces;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use sim_core::Act;
 
 /// The iris colour a design was modelled with, which names its eye primitive.
 pub(crate) fn iris(key: &str) -> Option<u32> {
@@ -36,81 +34,8 @@ pub(crate) fn iris(key: &str) -> Option<u32> {
     })
 }
 
-/// One of the six pieces that can lie over the eyes of resident `.0`.
-#[derive(Component)]
-pub(crate) struct Lid(pub usize, pub Part);
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Part {
-    /// The closed lid, and the lash line that lies low across it.
-    Lid,
-    Lash,
-    /// The half lid of a tired face, and the lash along its edge.
-    Heavy,
-    HeavyLash,
-    /// The lash of eyes shut in a smile: an arch over the closed lid.
-    Smile,
-    /// The brow over the eye, which is always there.
-    Brow(&'static str),
-}
-
-const PARTS: [Part; 5] =
-    [Part::Lid, Part::Lash, Part::Heavy, Part::HeavyLash, Part::Smile];
-
-/// A lid still waiting for the iris mesh it is shaped from.
-#[derive(Component)]
-pub(crate) struct Unshaped {
-    key: &'static str,
-    iris: Handle<Mesh>,
-    part: Part,
-}
-
-/// The meshes of a design, in the order of `PARTS`.
-#[derive(Resource, Default)]
-pub(crate) struct Lids(HashMap<&'static str, ([Handle<Mesh>; 5], f32)>);
-
-/// Hang the lid and lash of resident `id` on their iris primitive.
-pub(crate) fn spawn(
-    eye: &mut ChildSpawnerCommands,
-    id: usize,
-    key: &'static str,
-    iris: &Handle<Mesh>,
-    skin: &Handle<StandardMaterial>,
-    ink: &Handle<StandardMaterial>,
-) {
-    for part in PARTS {
-        let material = match part {
-            Part::Lid | Part::Heavy => skin,
-            _ => ink,
-        };
-        eye.spawn((
-            Lid(id, part),
-            Unshaped {
-                key,
-                iris: iris.clone(),
-                part,
-            },
-            MeshMaterial3d(material.clone()),
-            Transform::IDENTITY,
-            Visibility::Hidden,
-            NotShadowCaster,
-        ));
-    }
-}
-
-/// How the iris lens grows into the lid: across, up and out of the face.
-const LID: [f32; 3] = [1.85, 1.52, 1.7];
-/// The lash line: as wide as the lid where it lies, thin, and proud of it.
-const LASH: [f32; 3] = [1.7, 0.11, 1.95];
-/// How far under the middle of the eye the lash lies, in iris heights, and
-/// how much its ends rise.
-const LASH_DROP: f32 = 0.42;
-const LASH_CURVE: f32 = 0.3;
-
-/// The smiling lash: how far its ends lie under the middle of the eye and
-/// how far its crown rises over them, in iris heights.
-const SMILE_DROP: f32 = 0.5;
-const SMILE_ARCH: f32 = 0.85;
+/// The white every design's eyes were modelled with.
+pub(crate) const WHITE: u32 = 0xfff7e4;
 
 /// The generator gives each pair its own primitive. Humans recolour
 /// this primitive to match their hair when dressed.
@@ -132,76 +57,104 @@ pub(crate) fn brow_tint(key: &str) -> Option<u32> {
     })
 }
 
-/// How much of the closed lid's height the heavy lid keeps, from the top.
-const HEAVY: f32 = 0.42;
+/// The brow primitive of resident `.0`, of design `.1`, before it is split.
+#[derive(Component)]
+pub(crate) struct BrowMesh(pub usize, pub &'static str);
 
-/// Lid and lash positions from the iris vertices of both eyes.
-#[cfg(test)]
-fn closed(positions: &[[f32; 3]], normals: &[[f32; 3]]) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
-    let [lid, lash, ..] = lids(positions, normals).0;
-    (lid, lash)
+/// The lid of one eye of a resident: the skin of it, or the lash line.
+#[derive(Component)]
+pub(crate) struct Lid {
+    id: usize,
+    key: &'static str,
+    /// 0 for the eye on the -x side.
+    side: usize,
+    ink: bool,
+    iris: Handle<Mesh>,
+    white: Handle<Mesh>,
+    /// The fur of the head the eyes lie on.
+    fur: Handle<Mesh>,
+    shown: Option<Shape>,
 }
 
-/// Closed lid, its lash, heavy lid, its lash and the smiling lash
-/// from the iris vertices, and the height of the iris.
-fn lids(positions: &[[f32; 3]], _normals: &[[f32; 3]]) -> ([Vec<[f32; 3]>; 5], f32) {
-    let mut lid = positions.to_vec();
-    let mut lash = positions.to_vec();
-    let mut heavy = positions.to_vec();
-    let mut heavy_lash = positions.to_vec();
-    let mut smile = positions.to_vec();
-    let mut height = 0.;
-    for side in [-1., 1.] {
-        let own: Vec<usize> = (0..positions.len())
-            .filter(|i| positions[*i][0] * side > 0.)
-            .collect();
-        if own.is_empty() {
-            continue;
-        }
-        let sum = |of: &[[f32; 3]]| own.iter().map(|i| Vec3::from_array(of[*i])).sum::<Vec3>();
-        let centre = sum(positions) / own.len() as f32;
-        let out = thin(own.iter().map(|i| Vec3::from_array(positions[*i]) - centre));
-        let up = (Vec3::Y - out * out.y).try_normalize().unwrap_or(Vec3::Y);
-        let across = up.cross(out);
-        let part = |i: usize| {
-            let d = Vec3::from_array(positions[i]) - centre;
-            Vec3::new(d.dot(across), d.dot(up), d.dot(out))
-        };
-        let reach = |axis: usize| own.iter().map(|i| part(*i)[axis].abs()).fold(1e-4, f32::max);
-        let (wide, tall) = (reach(0), reach(1));
-        let proud = own.iter().map(|i| part(*i).z).fold(0., f32::max);
-        height = tall;
-        // The heavy lid is the closed one pressed up against its top edge,
-        // and its lower edge stands as proud of the eye as its middle.
-        let (top, front) = (tall * LID[1], proud * LID[2]);
-        let edge = |x: f32| {
-            let round = (1. - (x / (wide * LID[0])).powi(2)).max(0.).sqrt();
-            top - HEAVY * top * (1. + round)
-        };
-        for &i in &own {
-            let d = part(i);
-            let put = |v: Vec3| (centre + across * v.x + up * v.y + out * v.z).to_array();
-            lid[i] = put(d * Vec3::from_array(LID));
-            let bend = LASH_CURVE * tall * ((d.x / wide).powi(2) - 0.5);
-            lash[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (bend - LASH_DROP * tall));
-            let arch = SMILE_ARCH * tall * (1. - (d.x / wide).powi(2));
-            smile[i] = put(d * Vec3::from_array(LASH) + Vec3::Y * (arch - SMILE_DROP * tall));
-            let full = d * Vec3::from_array(LID);
-            let low = ((top - full.y) / (2. * top)).clamp(0., 1.);
-            heavy[i] = put(Vec3::new(
-                full.x,
-                top - (top - full.y) * HEAVY,
-                full.z + (front - full.z) * low,
-            ));
-            let line = d * Vec3::from_array(LASH);
-            heavy_lash[i] = put(Vec3::new(
-                line.x,
-                edge(line.x) + line.y,
-                line.z.max(front * 1.04),
+/// Hang the lids of resident `id` on their iris primitive.
+pub(crate) fn spawn(
+    eye: &mut ChildSpawnerCommands,
+    id: usize,
+    key: &'static str,
+    iris: &Handle<Mesh>,
+    white: &Handle<Mesh>,
+    fur: &Handle<Mesh>,
+    skin: &Handle<StandardMaterial>,
+    ink: &Handle<StandardMaterial>,
+) {
+    for side in 0..2 {
+        for (inked, material) in [(false, skin), (true, ink)] {
+            eye.spawn((
+                Lid {
+                    id,
+                    key,
+                    side,
+                    ink: inked,
+                    iris: iris.clone(),
+                    white: white.clone(),
+                    fur: fur.clone(),
+                    shown: None,
+                },
+                MeshMaterial3d(material.clone()),
+                Transform::IDENTITY,
+                Visibility::Hidden,
+                NotShadowCaster,
             ));
         }
     }
-    ([lid, lash, heavy, heavy_lash, smile], height)
+}
+
+/// The almond is modelled in this many columns from corner to corner.
+const COLUMNS: usize = 17;
+
+/// One eye as modelled: its frame on the face and the outline of its
+/// opening, from the inner corner to the outer.
+#[derive(Clone, Debug)]
+pub(crate) struct Eye {
+    out: Vec3,
+    up: Vec3,
+    /// Half the width of the opening, and the height of its middle.
+    wide: f32,
+    tall: f32,
+    /// Top and bottom of each column, and where it lies from -1 (the inner
+    /// corner) to 1.
+    columns: Vec<(f32, Vec3, Vec3)>,
+    /// The way the skin faces at the top and bottom of each column, so a
+    /// lid takes the light as the fur around it does.
+    facing: Vec<(Vec3, Vec3)>,
+    /// The tone painted on the fur there (`skin::tones`).
+    tones: Vec<(f32, f32)>,
+}
+
+impl Eye {
+    /// Take the skin's own normals and painted tones from the vertices of
+    /// the head nearest each end of each column.
+    pub(crate) fn lit_by(&mut self, skin: &[[f32; 3]], normals: &[[f32; 3]], tones: Option<&[f32]>) {
+        // The mean over a patch of fur: one vertex in the crease under
+        // the modelled lash would streak the lid.
+        let reach = (self.wide * 0.6).powi(2);
+        let nearest = |p: Vec3| {
+            let (mut facing, mut tone, mut weight) = (Vec3::ZERO, 0., 0.);
+            for i in 0..skin.len().min(normals.len()) {
+                let apart = Vec3::from_array(skin[i]).distance_squared(p);
+                if apart < reach {
+                    let w = 1. - apart / reach;
+                    facing += Vec3::from_array(normals[i]) * w;
+                    tone += tones.and_then(|t| t.get(i).copied()).unwrap_or(1.) * w;
+                    weight += w;
+                }
+            }
+            if weight > 0. { (facing.normalize_or(self.out), tone / weight) } else { (self.out, 1.) }
+        };
+        let ends: Vec<_> = self.columns.iter().map(|(_, top, bottom)| (nearest(*top), nearest(*bottom))).collect();
+        self.facing = ends.iter().map(|(top, bottom)| (top.0, bottom.0)).collect();
+        self.tones = ends.iter().map(|(top, bottom)| (top.1, bottom.1)).collect();
+    }
 }
 
 /// The way an eye faces: the axis its lens is thinnest along, out of the
@@ -218,66 +171,218 @@ fn thin(points: impl Iterator<Item = Vec3>) -> Vec3 {
     if out.z < 0. { -out } else { out }
 }
 
-fn shaped(source: &Mesh) -> Option<([Mesh; 5], f32)> {
-    let positions = source.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
-    let normals = source
-        .attribute(Mesh::ATTRIBUTE_NORMAL)
-        .and_then(VertexAttributeValues::as_float3)?;
-    let order: Vec<u32> = match source.indices() {
-        Some(indices) => indices.iter().map(|i| i as u32).collect(),
-        None => (0..positions.len() as u32).collect(),
+/// Both eyes of a design from the vertices of its iris and of its whites.
+/// The whites share their primitive with the glints, which lie inside the
+/// outline and so never stand for it.
+pub(crate) fn outline(iris: &[[f32; 3]], white: &[[f32; 3]]) -> Option<[Eye; 2]> {
+    let eye = |side: f32| -> Option<Eye> {
+        let own: Vec<Vec3> = iris.iter().filter(|p| p[0] * side > 0.).map(|p| Vec3::from_array(*p)).collect();
+        if own.is_empty() {
+            return None;
+        }
+        let centre = own.iter().sum::<Vec3>() / own.len() as f32;
+        let out = thin(own.iter().map(|p| *p - centre));
+        // The frame the generator lays the almond out in.
+        let across = (Vec3::X - out * out.x).try_normalize()?;
+        let up = out.cross(across);
+        let up = if up.y < 0. { -up } else { up };
+        let reach = own.iter().map(|p| (*p - centre).dot(across).abs()).fold(0., f32::max);
+        let near: Vec<Vec3> = white
+            .iter()
+            .map(|p| Vec3::from_array(*p))
+            .filter(|p| p.x * side > 0. && p.distance(centre) < reach * 3.2)
+            .collect();
+        let along = |p: &Vec3| (*p - centre).dot(across);
+        let (low, high) = near.iter().map(along).fold((f32::MAX, f32::MIN), |(l, h), x| (l.min(x), h.max(x)));
+        if near.is_empty() || high - low < reach {
+            return None;
+        }
+        let mut columns: Vec<Option<(Vec3, Vec3)>> = vec![None; COLUMNS];
+        for p in &near {
+            let at = ((along(p) - low) / (high - low) * (COLUMNS - 1) as f32).round() as usize;
+            let height = |q: &Vec3| (*q - centre).dot(up);
+            let slot = columns[at].get_or_insert((*p, *p));
+            if height(p) > height(&slot.0) {
+                slot.0 = *p;
+            }
+            if height(p) < height(&slot.1) {
+                slot.1 = *p;
+            }
+        }
+        let mut columns: Vec<(f32, Vec3, Vec3)> = columns
+            .into_iter()
+            .enumerate()
+            .map(|(i, column)| {
+                let (top, bottom) = column?;
+                // The outer corner is the one away from the nose.
+                let a = (i as f32 / (COLUMNS - 1) as f32 * 2. - 1.) * side;
+                Some((a, top, bottom))
+            })
+            .collect::<Option<_>>()?;
+        columns.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let tall = columns.iter().map(|(_, top, bottom)| (*top - *bottom).dot(up)).fold(0., f32::max);
+        let facing = vec![(out, out); columns.len()];
+        let tones = vec![(1., 1.); columns.len()];
+        Some(Eye { out, up, wide: (high - low) * 0.5, tall, columns, facing, tones })
     };
-    let mesh = |at: Vec<[f32; 3]>| {
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, at)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
-            .with_inserted_indices(Indices::U32(order.clone()))
-    };
-    let (parts, tall) = lids(positions, normals);
-    Some((parts.map(mesh), tall))
+    Some([eye(-1.)?, eye(1.)?])
 }
 
-/// Give each waiting lid its mesh once the iris it copies has loaded.
-pub(crate) fn shape(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut lids: ResMut<Lids>,
-    waiting: Query<(Entity, &Unshaped)>,
-) {
-    for (entity, wait) in &waiting {
-        let (set, _) = match lids.0.get(wait.key) {
-            Some(set) => set.clone(),
-            None => {
-                let Some(source) = meshes.get(&wait.iris) else {
-                    continue;
-                };
-                let Some((made, tall)) = shaped(source) else {
-                    commands.entity(entity).remove::<Unshaped>();
-                    continue;
-                };
-                let set = (made.map(|mesh| meshes.add(mesh)), tall);
-                lids.0.insert(wait.key, set.clone());
-                set
+/// A lid's position, in the steps it is drawn in: how far the upper lid is
+/// down, the slope of its edge, and how far the cheek is up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Shape {
+    down: u8,
+    slant: i8,
+    cheek: u8,
+}
+
+const DOWN: f32 = 12.;
+const SLANT: f32 = 8.;
+const CHEEK: f32 = 8.;
+
+impl Shape {
+    pub(crate) fn of(down: f32, slant: f32, cheek: f32) -> Shape {
+        Shape {
+            down: (down.clamp(0., 1.) * DOWN).round() as u8,
+            slant: (slant.clamp(-0.75, 0.75) * SLANT).round() as i8,
+            cheek: (cheek.clamp(0., 0.75) * CHEEK).round() as u8,
+        }
+    }
+
+    /// Nothing lies over the eye.
+    fn bare(self) -> bool {
+        self.down == 0 && self.cheek == 0
+    }
+}
+
+/// How proud of the face the lid stands at the middle of an eye `wide`
+/// across: clear of the iris dome, its glint and the modelled lash.
+fn proud(wide: f32) -> f32 {
+    0.0088 + 0.06 * wide
+}
+
+/// The skin of the lids of `eye` at `shape`, and the lash lines on them.
+pub(crate) fn lids(eye: &Eye, shape: Shape) -> (Mesh, Mesh) {
+    let (down, slant, cheek) =
+        (shape.down as f32 / DOWN, shape.slant as f32 / SLANT, shape.cheek as f32 / CHEEK);
+    let (mut skin, mut ink) = (Sheet::default(), Sheet::default());
+    let n = eye.columns.len();
+    // Each column: the upper lid's edge and the lower lid's, as shares of
+    // the way from the top of the opening to the bottom.
+    let edges: Vec<(f32, f32)> = eye
+        .columns
+        .iter()
+        .map(|(a, ..)| {
+            let lower = 1. - cheek * (1. - 0.55 * a * a);
+            let upper = if down >= 1. { 1. } else { (down - slant * a * 0.5).clamp(0., 1.) };
+            (upper.min(lower), lower)
+        })
+        .collect();
+    let at = |i: usize, share: f32, lift: f32, stand: f32| {
+        let (a, top, bottom) = eye.columns[i];
+        let round = (1. - a * a).max(0.).sqrt();
+        top.lerp(bottom, share) + eye.up * lift + eye.out * (proud(eye.wide) * (0.74 + 0.26 * round) * stand)
+    };
+    let lash = |a: f32| eye.wide * 0.062 * (0.4 + 0.6 * (1. - a * a).max(0.));
+    if shape.down > 0 {
+        // From over the modelled lash down to the edge.
+        skin.strip(n, eye, |i| [0., 0., edges[i].0], |i| {
+            let (upper, _) = edges[i];
+            [at(i, 0., eye.wide * 0.2, 0.55), at(i, 0., eye.wide * 0.07, 1.), at(i, upper, 0., 1.)]
+        });
+        ink.strip(n, eye, |i| [edges[i].0; 3], |i| {
+            let ((upper, _), half) = (edges[i], lash(eye.columns[i].0));
+            [at(i, upper, half, 1.1), at(i, upper, 0., 1.16), at(i, upper, -half, 1.1)]
+        });
+    }
+    if shape.cheek > 0 {
+        skin.strip(n, eye, |i| [edges[i].1, 1., 1.], |i| {
+            let (_, lower) = edges[i];
+            [at(i, lower, 0., 0.9), at(i, 1., -eye.wide * 0.03, 0.9), at(i, 1., -eye.wide * 0.12, 0.45)]
+        });
+        // A fine line where the cheek meets the eye, unless the lash lies there.
+        ink.strip(n, eye, |i| [edges[i].1; 3], |i| {
+            let (upper, lower) = edges[i];
+            let half = if upper >= lower { 0. } else { eye.wide * 0.014 };
+            [at(i, lower, half, 0.98), at(i, lower, 0., 1.02), at(i, lower, -half, 0.98)]
+        });
+    }
+    (skin.mesh(), ink.mesh())
+}
+
+#[derive(Default)]
+struct Sheet {
+    points: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    tones: Vec<[f32; 4]>,
+    order: Vec<u32>,
+}
+
+impl Sheet {
+    /// A band of three rows, top to bottom, over `n` columns. `shares`
+    /// says how far down its column each row lies, for the light.
+    fn strip(
+        &mut self,
+        n: usize,
+        eye: &Eye,
+        shares: impl Fn(usize) -> [f32; 3],
+        rows: impl Fn(usize) -> [Vec3; 3],
+    ) {
+        let base = self.points.len() as u32;
+        for i in 0..n {
+            self.points.extend(rows(i).map(|p| p.to_array()));
+            let (top, bottom) = eye.facing[i];
+            self.normals.extend(shares(i).map(|share| top.lerp(bottom, share).normalize_or(eye.out).to_array()));
+            let (light, dark) = eye.tones[i];
+            self.tones.extend(shares(i).map(|share| {
+                let tone = light + (dark - light) * share;
+                [tone, tone, tone, 1.]
+            }));
+        }
+        // Columns run from the inner corner outward, which is toward +x in
+        // one eye and -x in the other: wind each to face out of the head.
+        let step = Vec3::from_array(self.points[base as usize + 3]) - Vec3::from_array(self.points[base as usize]);
+        let flip = step.cross(-eye.up).dot(eye.out) < 0.;
+        for i in 0..n as u32 - 1 {
+            for row in 0..2 {
+                let (a, b) = (base + i * 3 + row, base + (i + 1) * 3 + row);
+                let quad = if flip { [a, a + 1, b + 1, b + 1, b, a] } else { [a, b, b + 1, b + 1, a + 1, a] };
+                self.order.extend(quad);
             }
-        };
-        let mesh = set[PARTS.iter().position(|p| *p == wait.part).unwrap_or(0)].clone();
-        commands
-            .entity(entity)
-            .insert(Mesh3d(mesh))
-            .remove::<Unshaped>();
+        }
+    }
+
+    fn mesh(self) -> Mesh {
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.points)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.tones)
+            .with_inserted_indices(Indices::U32(self.order))
+    }
+}
+
+/// The eyes of each design, once measured, and the lid meshes made so far.
+#[derive(Resource, Default)]
+pub(crate) struct Lids {
+    eyes: HashMap<&'static str, Option<[Eye; 2]>>,
+    made: HashMap<(&'static str, usize, Shape), [Handle<Mesh>; 2]>,
+}
+
+impl Lids {
+    /// The height of an iris of design `key`, which the brows move by.
+    pub(crate) fn tall(&self, key: &str) -> Option<f32> {
+        Some(self.eyes.get(key)?.as_ref()?[0].tall * 0.5)
     }
 }
 
 /// How long a blink keeps the eye shut, in real seconds.
-const BLINK: f32 = 0.13;
+const BLINK: f32 = 0.11;
 
-/// Whether resident `id` has their eyes shut at real time `seconds`. A
-/// drowsy blink is slow. `cue` is what the lines on screen say of them
-/// (see mouth::cue): someone listening holds the gaze and blinks less often.
-fn shut(act: Act, drowsy: bool, seconds: f32, id: usize, cue: Option<bool>) -> bool {
-    if act == Act::Sleep {
-        return true;
-    }
+/// Whether resident `id` is in a blink at real time `seconds`. A drowsy
+/// blink is slow. `cue` is what the lines on screen say of them (see
+/// mouth::cue): someone listening holds the gaze and blinks less often.
+pub(crate) fn shut(drowsy: bool, seconds: f32, id: usize, cue: Option<bool>) -> bool {
     // Everyone blinks at their own pace, and not in step.
     let every = 2.9 + 0.47 * (id % 7) as f32;
     let every = if cue == Some(false) { every * LISTEN_HOLD } else { every };
@@ -288,125 +393,62 @@ fn shut(act: Act, drowsy: bool, seconds: f32, id: usize, cue: Option<bool>) -> b
 /// How much longer a listener goes between blinks.
 const LISTEN_HOLD: f32 = 1.7;
 
-/// How long the blink lasts that someone starts their own line with.
-const TURN_BLINK: f32 = 0.17;
-
-/// When each resident last began a line of their own: whether they are
-/// speaking now, and the real time the line began.
-#[derive(Default)]
-pub(crate) struct Turns(HashMap<usize, (bool, f32)>);
-
-impl Turns {
-    /// Notes the cue of resident `id` at `now` and says whether they are in
-    /// the blink that opens a line: people blink as they take their turn.
-    fn opening(&mut self, id: usize, cue: Option<bool>, now: f32) -> bool {
-        let speaking = cue == Some(true);
-        let entry = self.0.entry(id).or_insert((false, f32::MIN));
-        if speaking && !entry.0 {
-            entry.1 = now;
-        }
-        entry.0 = speaking;
-        speaking && now - entry.1 < TURN_BLINK
-    }
-}
-
-/// How long the brows stay up at the start of a line of one's own.
-const BROW_HOLD: f32 = 0.7;
-
-impl Turns {
-    /// How long resident `id` has been at their line, or for ever if silent.
-    fn since(&self, id: usize, now: f32) -> f32 {
-        match self.0.get(&id) {
-            Some((true, began)) => now - began,
-            _ => f32::MAX,
-        }
-    }
-}
-
-/// How long eyes stay shut in a smile, in real seconds.
+/// How long a spell of laughing lasts, in real seconds.
 const SMILE: f32 = 1.5;
 
-/// Whether a pleased resident `id` is smiling with their eyes at real time
-/// `seconds`: a spell now and then, each at their own pace.
+/// Whether a pleased resident `id` is laughing at real time `seconds`: a
+/// spell now and then, each at their own pace.
 pub(crate) fn smiling(seconds: f32, id: usize) -> bool {
     let every = 6.1 + 0.83 * (id % 5) as f32;
     (seconds + id as f32 * 2.71).rem_euclid(every) < SMILE
 }
 
-/// Whether `part` shows on a face.
-fn shows(part: Part, closed: bool, drowsy: bool, smile: bool) -> bool {
-    match part {
-        Part::Lid => closed || smile,
-        Part::Lash => closed && !smile,
-        // The heavy lid gives way to the closed one for a blink, a smile
-        // and for sleep.
-        Part::Heavy | Part::HeavyLash => drowsy && !closed && !smile,
-        Part::Smile => smile,
-        Part::Brow(_) => true,
-    }
-}
-
-/// How high the brows of a face sit over their rest, in iris heights: up as
-/// a line of one's own begins and a little for as long as one speaks or
-/// smiles, a touch up to listen, and low over tired or sleeping eyes.
-fn brow(act: Act, drowsy: bool, smile: bool, cue: Option<bool>, opening: bool) -> f32 {
-    if act == Act::Sleep {
-        return -0.22;
-    }
-    let talk = match cue {
-        Some(true) if opening => 0.45,
-        Some(true) => 0.16,
-        Some(false) => 0.08,
-        None => 0.,
-    };
-    talk + if smile { 0.25 } else { 0. } - if drowsy { 0.3 } else { 0. }
-}
-
-/// How fast a brow goes to where the face wants it, per second.
-const BROW_EASE: f32 = 9.;
-
-pub(crate) fn blink(
-    feed: Res<Feed>,
-    time: Res<Time<Real>>,
-    mut contexts: bevy_egui::EguiContexts,
-    mut turns: Local<Turns>,
-    shapes: Res<Lids>,
-    stage: Res<super::acting::Stage>,
-    mut lids: Query<(&Lid, &mut Visibility, &mut Transform)>,
+/// Draw each eye's lids where the face has them.
+pub(crate) fn animate(
+    mut commands: Commands,
+    faces: Res<Faces>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut made: ResMut<Lids>,
+    mut lids: Query<(Entity, &mut Lid, &mut Visibility)>,
 ) {
-    let now = time.elapsed_secs();
-    let ease = (BROW_EASE * time.delta_secs()).min(1.);
-    let ctx = contexts.ctx_mut().ok();
-    for (&Lid(id, part), mut visibility, mut transform) in &mut lids {
-        let Some(pose) = feed.view.poses.get(id) else {
+    for (entity, mut lid, mut visibility) in &mut lids {
+        let look = faces.of(lid.id);
+        let shape = Shape::of(look.lid[lid.side], look.slant, look.cheek);
+        if lid.shown == Some(shape) {
             continue;
-        };
-        let cue = (pose.act == Act::Talk)
-            .then(|| ctx.as_deref().and_then(|ctx| super::mouth::cue(ctx, id, pose.partner)))
-            .flatten();
-        let opening = turns.opening(id, cue, now);
-        let closed = shut(pose.act, pose.drowsy, now, id, cue) || opening;
-        // A warm or merry line smiles with the eyes whatever the mood.
-        let figure = stage.acted(id).map(|cue| super::acting::pose(cue, id, 0.));
-        let smile = pose.act != Act::Sleep
-            && (pose.pleased && smiling(now, id) || figure.is_some_and(|f| f.smile));
-        if let Part::Brow(key) = part {
-            let Some(&(_, tall)) = shapes.0.get(key) else { continue };
-            // The brow stays up a while after the blink that opens a line.
-            let up = turns.since(id, now) < BROW_HOLD;
-            let (_, lift) = super::brows::expression(pose.act, pose.spirits);
-            let lift = lift + figure.map_or(0., |f| f.brow_lift);
-            let want = (brow(pose.act, pose.drowsy, smile, cue, opening || up) + lift) * tall;
-            let y = transform.translation.y;
-            if (want - y).abs() > 1e-6 {
-                transform.translation.y = y + (want - y) * ease;
-            }
         }
-        let want = if shows(part, closed, pose.drowsy, smile) {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+        let want = if shape.bare() { Visibility::Hidden } else { Visibility::Inherited };
+        if !shape.bare() {
+            let key = (lid.key, lid.side, shape);
+            if !made.made.contains_key(&key) {
+                if !made.eyes.contains_key(lid.key) {
+                    let (Some(iris), Some(white), Some(fur)) =
+                        (meshes.get(&lid.iris), meshes.get(&lid.white), meshes.get(&lid.fur))
+                    else {
+                        continue;
+                    };
+                    let read = |mesh: &Mesh, of| mesh.attribute(of).and_then(|a| a.as_float3()).map(<[_]>::to_vec);
+                    let points = |mesh: &Mesh| read(mesh, Mesh::ATTRIBUTE_POSITION);
+                    let mut eyes = points(iris).zip(points(white)).and_then(|(i, w)| outline(&i, &w));
+                    if let (Some(eyes), Some(skin), Some(normals)) =
+                        (eyes.as_mut(), points(fur), read(fur, Mesh::ATTRIBUTE_NORMAL))
+                    {
+                        let tones = super::skin::tones(fur);
+                        eyes.iter_mut().for_each(|eye| eye.lit_by(&skin, &normals, tones.as_deref()));
+                    }
+                    made.eyes.insert(lid.key, eyes);
+                }
+                let Some(Some(eyes)) = made.eyes.get(lid.key) else {
+                    lid.shown = Some(shape);
+                    continue;
+                };
+                let (skin, ink) = self::lids(&eyes[lid.side], shape);
+                let pair = [meshes.add(skin), meshes.add(ink)];
+                made.made.insert(key, pair);
+            }
+            commands.entity(entity).insert(Mesh3d(made.made[&key][lid.ink as usize].clone()));
+        }
+        lid.shown = Some(shape);
         if *visibility != want {
             *visibility = want;
         }
@@ -419,295 +461,148 @@ mod tests {
     use crate::cast::{DESIGNS, Paint, Role};
 
     #[test]
-    fn every_generated_design_has_one_iris_on_its_head() {
+    fn every_generated_design_has_one_iris_and_one_white_on_its_head() {
         for design in DESIGNS {
             let Some(colour) = iris(design.key) else {
                 continue;
             };
             let head = design.parts.iter().find(|p| p.role == Role::Head).unwrap();
-            let count = head.paint.iter().filter(|p| **p == Paint::Hex(colour)).count();
-            assert_eq!(count, 1, "{}", design.key);
+            for colour in [colour, WHITE] {
+                let count = head.paint.iter().filter(|p| **p == Paint::Hex(colour)).count();
+                assert_eq!(count, 1, "{}", design.key);
+            }
             assert!(crate::cast::skin::applies(design.key));
         }
         assert!(iris("tanny").is_none());
     }
 
-    /// A flat lens facing +Z at each eye, like the modelled iris.
-    fn lens() -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
-        let mut at = Vec::new();
+    /// An almond of white on each side of a flat face, with a round iris
+    /// and a glint on it, as the generator lays them out.
+    fn modelled() -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
+        let (mut iris, mut white) = (Vec::new(), Vec::new());
         for side in [-1., 1.] {
+            let centre = Vec3::new(side * 0.08, 0.1, 0.2);
+            for i in 0..COLUMNS {
+                let a = i as f32 / (COLUMNS - 1) as f32 * 2. - 1.;
+                let (top, bottom) = (0.25 * a + 0.3 * (1. - a * a), 0.25 * a - 0.37 * (1. - a * a));
+                for row in 0..5 {
+                    let y = bottom + (top - bottom) * row as f32 / 4.;
+                    white.push((centre + Vec3::new(side * a * 0.04, y * 0.04, 0.002)).to_array());
+                }
+            }
             for i in 0..24 {
-                let a = i as f32 / 24. * std::f32::consts::TAU;
-                for (ring, z) in [(1., 0.), (0.6, 0.008), (0., 0.012)] {
-                    at.push([side * 0.08 + 0.03 * ring * a.cos(), 0.1 + 0.035 * ring * a.sin(), 0.2 + z]);
+                let turn = i as f32 / 24. * std::f32::consts::TAU;
+                for (ring, z) in [(1., 0.003), (0.5, 0.006), (0., 0.008)] {
+                    iris.push((centre + Vec3::new(0.022 * ring * turn.cos(), 0.012 * ring * turn.sin(), z)).to_array());
                 }
+                white.push((centre + Vec3::new(0.004 * turn.cos() - side * 0.008, 0.004 * turn.sin() + 0.003, 0.009)).to_array());
             }
         }
-        let normals = vec![[0., 0., 1.]; at.len()];
-        (at, normals)
+        (iris, white)
+    }
+
+    fn bounds(mesh: &Mesh, axis: usize) -> (f32, f32) {
+        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+        points.iter().fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p[axis]), h.max(p[axis])))
     }
 
     #[test]
-    fn a_closed_lid_covers_the_eye_and_the_lash_lies_low_across_it() {
-        let (at, normals) = lens();
-        let (lid, lash) = closed(&at, &normals);
-        let span = |of: &[[f32; 3]], axis: usize, right: bool| {
-            let side = of.iter().filter(|p| (p[0] > 0.) == right);
-            let (low, high) = side.fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p[axis]), h.max(p[axis])));
-            (low, high)
-        };
-        for right in [false, true] {
-            let x = if right { 0.08 } else { -0.08 };
-            // The white of the eye is 1 / 0.7 as wide as the iris.
-            let (l, h) = span(&lid, 0, right);
-            assert!(l < x - 0.03 / 0.7 && h > x + 0.03 / 0.7);
-            let (l, h) = span(&lid, 1, right);
-            assert!(l < 0.1 - 0.035 / 0.74 && h > 0.1 + 0.035 / 0.74);
-            // Proud of the highlight, which is 1.25 as deep as the iris.
-            assert!(span(&lid, 2, right).1 > 0.2 + 0.012 * 1.25);
-            let (low, high) = span(&lash, 1, right);
-            assert!(high < 0.1 && high - low < 0.03, "{low} {high}");
-            assert!(span(&lash, 2, right).1 > span(&lid, 2, right).1);
-            let (l, h) = span(&lash, 0, right);
-            assert!(h - l > 0.09);
+    fn the_outline_of_an_eye_is_read_from_its_white() {
+        let (iris, white) = modelled();
+        let eyes = outline(&iris, &white).unwrap();
+        for (eye, side) in eyes.iter().zip([-1., 1.]) {
+            assert!(eye.out.z > 0.99 && eye.up.y > 0.99, "{eye:?}");
+            assert!((eye.wide - 0.04).abs() < 1e-4 && (eye.tall - 0.67 * 0.04).abs() < 1e-3, "{eye:?}");
+            assert_eq!(eye.columns.len(), COLUMNS);
+            // Inner corner first, outer last, which is higher: the eye slants up.
+            let (first, last) = (eye.columns[0], eye.columns[COLUMNS - 1]);
+            assert!(first.0 == -1. && last.0 == 1.);
+            assert!(first.1.x * side < last.1.x * side && last.1.y > first.1.y + 0.015);
+            // The corners close; the middle is open.
+            assert!(first.1.distance(first.2) < 1e-5);
+            let middle = eye.columns[COLUMNS / 2];
+            assert!(middle.1.y - middle.2.y > 0.02);
         }
-        // Nothing crosses to the other eye.
-        assert!(lid.iter().zip(&at).all(|(a, b)| a[0] * b[0] > 0.));
+        assert!(outline(&iris, &[]).is_none() && outline(&[], &white).is_none());
     }
 
     #[test]
-    fn a_heavy_lid_hangs_over_the_top_of_the_eye_only() {
-        let (at, normals) = lens();
-        let [lid, _, heavy, line, ..] = lids(&at, &normals).0;
-        let bounds = |of: &[[f32; 3]], axis: usize| {
-            of.iter()
-                .filter(|p| p[0] > 0.)
-                .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p[axis]), h.max(p[axis])))
-        };
-        // Same top and width as the closed lid, but it stops above the
-        // middle of the iris and leaves the pupil free.
-        assert!((bounds(&heavy, 1).1 - bounds(&lid, 1).1).abs() < 1e-5);
-        assert_eq!(bounds(&heavy, 0), bounds(&lid, 0));
-        let low = bounds(&heavy, 1).0;
-        assert!(low > 0.1 && low < 0.1 + 0.035 * 0.5, "{low}");
-        // Its lower edge is proud of the highlight, and the lash runs along it.
-        let edge = heavy.iter().filter(|p| p[0] > 0. && p[1] < low + 0.002);
-        assert!(edge.fold(f32::MAX, |z, p| z.min(p[2])) > 0.2 + 0.012 * 1.25);
-        let (l, h) = bounds(&line, 1);
-        assert!(l > low - 0.006 && h < bounds(&lid, 1).1, "{l} {h}");
-        assert!(bounds(&line, 2).0 > bounds(&heavy, 2).1);
-        // A drowsy blink lasts longer.
-        let count =
-            |drowsy| (0..20_000).filter(|s| shut(Act::Wait, drowsy, *s as f32 * 0.01, 5, None)).count();
-        assert!(count(true) > 2 * count(false));
-    }
-
-    #[test]
-    fn a_closed_lens_turned_on_the_skull_still_knows_which_way_it_faces() {
-        // A whole ellipsoid, as modelled: thin along a normal that leans
-        // outward and down. Its normals sum to nothing.
-        let out = Vec3::new(0.35, -0.3, 0.89).normalize();
-        let up = (Vec3::Y - out * out.y).normalize();
-        let across = up.cross(out);
-        let mut points = Vec::new();
-        for ring in 0..=6 {
-            let tilt = ring as f32 / 6. * std::f32::consts::PI;
-            for step in 0..10 {
-                let turn = step as f32 / 10. * std::f32::consts::TAU;
-                points.push(
-                    across * 0.026 * tilt.sin() * turn.cos()
-                        + out * 0.02 * tilt.sin() * turn.sin()
-                        + up * 0.03 * tilt.cos(),
-                );
+    fn a_lid_comes_down_by_degrees_and_covers_the_eye_when_shut() {
+        let (iris, white) = modelled();
+        let eyes = outline(&iris, &white).unwrap();
+        let eye = &eyes[1];
+        let mut last = f32::MAX;
+        for step in 1..=12 {
+            let (skin, ink) = lids(eye, Shape::of(step as f32 / 12., 0., 0.));
+            // The lowest point of the lid goes on down, with the lash on it.
+            let low = bounds(&skin, 1).0;
+            assert!(low < last + 1e-6, "{step}");
+            last = low;
+            let lash = bounds(&ink, 1);
+            assert!(lash.0 <= low + 1e-6 && lash.1 - lash.0 < 0.04);
+            // Proud of the iris and its glint, and the lash proud of the lid.
+            assert!(bounds(&skin, 2).1 > 0.2 + 0.0095 && bounds(&ink, 2).1 > bounds(&skin, 2).1);
+            // Nothing crosses to the other eye.
+            assert!(bounds(&skin, 0).0 > 0.);
+        }
+        // Shut, it reaches the bottom of the opening and over the top of it.
+        let (shut, _) = lids(eye, Shape::of(1., 0., 0.));
+        let (low, high) = bounds(&shut, 1);
+        assert!(low < 0.1 - 0.36 * 0.04 && high > 0.1 + 0.3 * 0.04 + 0.25 * 0.04, "{low} {high}");
+        // Every triangle faces out of the head.
+        for mesh in [&shut, &lids(&eyes[0], Shape::of(0.5, 0.3, 0.3)).0] {
+            for face in mesh.triangles().unwrap() {
+                let [a, b, c] = face.vertices;
+                assert!((b - a).cross(c - a).z >= -1e-9);
             }
         }
-        assert!(thin(points.iter().copied()).dot(out) > 0.999);
-        // The heavy lid of such an eye stands proud of it down to its edge.
-        let at: Vec<[f32; 3]> = points.iter().map(|p| (*p + Vec3::new(0.08, 0.1, 0.2)).to_array()).collect();
-        let normals: Vec<[f32; 3]> = points.iter().map(|p| p.normalize().to_array()).collect();
-        let [_, _, heavy, ..] = lids(&at, &normals).0;
-        let centre = Vec3::new(0.08, 0.1, 0.2);
-        let edge = heavy
-            .iter()
-            .map(|p| Vec3::from_array(*p) - centre)
-            .min_by(|a, b| a.dot(up).total_cmp(&b.dot(up)))
-            .unwrap();
-        assert!(edge.dot(out) > 0.02 * 1.5, "{}", edge.dot(out));
     }
 
     #[test]
-    fn smiling_eyes_shut_under_an_arch_for_a_spell_now_and_then() {
-        let (at, normals) = lens();
-        let [lid, lash, _, _, smile] = lids(&at, &normals).0;
-        let right = |of: &[[f32; 3]]| -> Vec<[f32; 3]> {
-            of.iter().filter(|p| p[0] > 0.).copied().collect()
-        };
-        let (smile, lash, lid) = (right(&smile), right(&lash), right(&lid));
-        // The crown of the arch is over the middle of the eye and its ends
-        // hang below it: the other way up from the sleeping lash.
-        let height = |of: &[[f32; 3]], inner: bool| {
-            let part = of.iter().filter(|p| ((p[0] - 0.08).abs() < 0.012) == inner);
-            let (sum, n) = part.fold((0., 0.), |(s, n), p| (s + p[1], n + 1.));
-            sum / n
-        };
-        assert!(height(&smile, true) > 0.1 && height(&smile, true) > height(&smile, false) + 0.01);
-        assert!(height(&lash, true) < height(&lash, false));
-        // It lies on the closed lid, proud of it, and inside its outline.
-        let most = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
-        let least = |of: &[[f32; 3]], axis: usize| of.iter().map(|p| p[axis]).fold(f32::MAX, f32::min);
-        assert!(most(&smile, 2) > most(&lid, 2));
-        assert!(most(&smile, 1) < most(&lid, 1) && least(&smile, 1) > least(&lid, 1));
-        // The lid shows under one lash or the other, never both, and a
-        // smile takes the heavy lid's place.
-        for (closed, drowsy, smile) in [(false, true, true), (true, false, true), (true, true, false)] {
-            assert!(shows(Part::Lid, closed, drowsy, smile));
-            assert!(shows(Part::Lash, closed, drowsy, smile) != shows(Part::Smile, closed, drowsy, smile));
-            assert!(!shows(Part::Heavy, closed, drowsy, smile));
-        }
-        assert!(shows(Part::Heavy, false, true, false) && !shows(Part::Lid, false, true, false));
-        // A fifth to a quarter of the time, in spells of about SMILE.
-        for id in 0..40 {
-            let on = (0..20_000).filter(|s| smiling(*s as f32 * 0.01, id)).count() as f32 / 20_000.;
-            assert!((0.14..0.26).contains(&on), "{id}: {on}");
-        }
-    }
-
-    #[test]
-    fn shut_human_and_coastal_lids_hide_the_eye_highlights() {
-        for key in ["otter", "seal", "human", "human-b", "human-c", "human-d"] {
-            let design = DESIGNS.iter().find(|d| d.key == key).unwrap();
-            let head = design.parts.iter().find(|p| p.role == Role::Head).unwrap();
-            let glb = gltf::Gltf::open(format!("assets/{}", crate::cast::path(key))).unwrap();
-            let model = glb.meshes().nth(head.mesh).unwrap();
-            let primitive = |colour| {
-                let i = head.paint.iter().position(|p| *p == Paint::Hex(colour)).unwrap();
-                model.primitives().nth(i).unwrap()
+    fn a_glare_slopes_in_and_sorrow_out_and_a_smile_is_an_arch() {
+        let (iris, white) = modelled();
+        let eyes = outline(&iris, &white).unwrap();
+        for (eye, side) in eyes.iter().zip([-1., 1.]) {
+            // Where the lash lies at the inner and outer thirds, against
+            // the open eye's own top there.
+            let drop = |shape: Shape, inner: bool| {
+                let (_, ink) = lids(eye, shape);
+                let points = ink.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap().to_vec();
+                let mid = side * 0.08;
+                let part: Vec<&[f32; 3]> = points
+                    .iter()
+                    .filter(|p| ((p[0] - mid) * side < -0.015) == inner && ((p[0] - mid) * side).abs() > 0.015)
+                    .collect();
+                part.iter().map(|p| p[1]).sum::<f32>() / part.len() as f32
             };
-            let eye = primitive(iris(key).unwrap());
-            let reader = eye.reader(|_| glb.blob.as_deref());
-            let points: Vec<_> = reader.read_positions().unwrap().collect();
-            let order: Vec<_> = reader.read_indices().unwrap().into_u32().collect();
-            let (lid, white) = (closed(&points, &[]).0, primitive(0xfff7e4));
-            let reader = white.reader(|_| glb.blob.as_deref());
-            let mut checked = 0;
-            for p in reader.read_positions().unwrap() {
-                let ray = Ray3d::new(Vec3::from(p), Dir3::Z);
-                assert!(order.chunks_exact(3).any(|f| {
-                    let tri = std::array::from_fn(|i| Vec3::from(lid[f[i] as usize]));
-                    crate::scene_pick::triangle(ray, tri).is_some()
-                }), "{key} {p:?}");
-                checked += 1;
-            }
-            assert!(checked > 0);
+            let level = Shape::of(0.45, 0., 0.);
+            let glare = Shape::of(0.45, 0.6, 0.);
+            let sorrow = Shape::of(0.45, -0.6, 0.);
+            assert!(drop(glare, true) < drop(level, true) - 0.002 && drop(glare, false) > drop(level, false) + 0.002);
+            assert!(drop(sorrow, true) > drop(level, true) + 0.002 && drop(sorrow, false) < drop(level, false) - 0.002);
         }
-    }
-
-    #[test]
-    fn shipped_brows_move_without_hair_or_ears() {
-        for design in DESIGNS.iter().filter(|d| iris(d.key).is_some()) {
-            let key = design.key;
-            let head = design.parts.iter().find(|p| p.role == Role::Head).unwrap();
-            let glb = gltf::Gltf::open(format!("assets/{}", crate::cast::path(key))).unwrap();
-            let model = glb.meshes().nth(head.mesh).unwrap();
-            let bounds = |tint| {
-                let paint = Paint::Hex(tint);
-                let index = head.paint.iter().position(|p| *p == paint).unwrap();
-                let prim = model.primitives().nth(index).unwrap();
-                prim.bounding_box()
-            };
-            let eyes = bounds(iris(key).unwrap());
-            let line = bounds(brow_tint(key).unwrap());
-            let height = eyes.max[1] - eyes.min[1];
-            let centre = (eyes.min[1] + eyes.max[1]) * 0.5;
-            // A narrow strip above both eyes, entirely on the front of
-            // the head. A shared hair or ear material extends behind them.
-            assert!(line.min[0] < eyes.min[0] && line.max[0] > eyes.max[0], "{key}");
-            assert!(line.min[1] > centre && line.max[1] - line.min[1] < height, "{key}");
-            if crate::cast::is_human(key) {
-                // These brows follow the forehead around the temples. Check
-                // their distance from the actual skin at every vertex.
-                let primitive = |paint| {
-                    let i = head.paint.iter().position(|p| *p == paint).unwrap();
-                    model.primitives().nth(i).unwrap()
-                };
-                let skin = primitive(Paint::Slot(crate::figure::Slot::Body));
-                let reader = skin.reader(|_| glb.blob.as_deref());
-                let points: Vec<_> = reader.read_positions().unwrap().map(Vec3::from).collect();
-                let order: Vec<_> = reader.read_indices().unwrap().into_u32().collect();
-                let brow = primitive(Paint::Hex(brow_tint(key).unwrap()));
-                for p in brow.reader(|_| glb.blob.as_deref()).read_positions().unwrap() {
-                    let ray = Ray3d::new(Vec3::from(p) + Vec3::Z * 0.1, Dir3::NEG_Z);
-                    let depth = order.chunks_exact(3).filter_map(|f| {
-                        let tri = std::array::from_fn(|i| points[f[i] as usize]);
-                        crate::scene_pick::triangle(ray, tri)
-                    }).fold(f32::INFINITY, f32::min);
-                    assert!((depth - 0.1).abs() < 0.018, "{key} {p:?} {depth}");
-                }
-                continue;
-            }
-            // A drawn iris is a thin sheet on the face: a brow that wraps
-            // onto the temple may end a little behind it.
-            assert!(line.min[2] > eyes.min[2] - 0.03, "{key}");
-        }
-    }
-
-    #[test]
-    fn a_brow_lies_over_each_eye_and_moves_with_the_face() {
-        let (at, normals) = lens();
-        let (_, tall) = lids(&at, &normals);
-        assert!((tall - 0.035).abs() < 1e-4);
-        // Up into a line, a little up while speaking, low when worn out.
-        let rest = brow(Act::Wait, false, false, None, false);
-        assert_eq!(rest, 0.);
-        let speaking = brow(Act::Talk, false, false, Some(true), false);
-        assert!(brow(Act::Talk, false, false, Some(true), true) > speaking + 0.2);
-        assert!(speaking > brow(Act::Talk, false, false, Some(false), false));
-        assert!(brow(Act::Talk, false, false, Some(false), false) > rest);
-        assert!(brow(Act::Wait, true, false, None, false) < -0.2);
-        assert!(brow(Act::Sleep, false, false, None, false) < -0.2);
-        assert!(brow(Act::Wait, false, true, None, false) > 0.2);
-        let mut turns = Turns::default();
-        turns.opening(5, Some(true), 3.);
-        assert!(turns.since(5, 3.4) < BROW_HOLD && turns.since(5, 4.) > BROW_HOLD);
-        assert_eq!(turns.since(6, 4.), f32::MAX);
-    }
-
-    #[test]
-    fn sleepers_keep_their_eyes_shut_and_the_awake_only_blink() {
-        for id in 0..40 {
-            let samples = 20_000;
-            let closed = (0..samples)
-                .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, id, None))
-                .count() as f32
-                / samples as f32;
-            assert!((0.015..0.06).contains(&closed), "{id}: {closed}");
-            assert!((0..100).all(|s| shut(Act::Sleep, false, s as f32, id, None)));
-        }
-        // Two neighbours do not blink together all the time.
-        let together = (0..20_000)
-            .filter(|s| shut(Act::Wait, false, *s as f32 * 0.01, 3, None) && shut(Act::Wait, false, *s as f32 * 0.01, 4, None))
-            .count();
-        assert!(together < 200);
-    }
-
-    #[test]
-    fn a_listener_holds_the_gaze_and_a_speaker_blinks_into_the_line() {
-        let share = |cue| {
-            (0..40_000).filter(|s| shut(Act::Talk, false, *s as f32 * 0.01, 5, cue)).count()
+        // Shut on a raised cheek, the lash is higher in the middle than a
+        // sleeping one, which follows the bottom of the eye.
+        let eye = &eyes[1];
+        let middle = |shape: Shape| {
+            let (_, ink) = lids(eye, shape);
+            let points = ink.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap().to_vec();
+            let part: Vec<f32> = points.iter().filter(|p| (p[0] - 0.08).abs() < 0.006).map(|p| p[1]).collect();
+            part.iter().sum::<f32>() / part.len() as f32
         };
-        // Listening, the eyes are shut clearly less of the time.
-        assert!(share(Some(false)) * 3 < share(Some(true)) * 2);
-        assert_eq!(share(Some(true)), share(None));
-        // A line of one's own opens with one short blink, and only once.
-        let mut turns = Turns::default();
-        assert!(!turns.opening(5, Some(false), 10.));
-        assert!(turns.opening(5, Some(true), 10.2));
-        assert!(turns.opening(5, Some(true), 10.3));
-        assert!(!turns.opening(5, Some(true), 10.5));
-        assert!(!turns.opening(5, Some(false), 12.));
-        assert!(!turns.opening(5, None, 12.1));
-        assert!(turns.opening(5, Some(true), 14.));
-        // The partner, who only listens, does not blink with them.
-        assert!(!turns.opening(6, Some(false), 14.));
+        assert!(middle(Shape::of(1., 0., 0.62)) > middle(Shape::of(1., 0., 0.)) + 0.008);
+        // An open eye has nothing over it.
+        assert!(Shape::of(0.03, 0.4, 0.).bare() && !Shape::of(0.1, 0., 0.).bare() && !Shape::of(0., 0., 0.3).bare());
+    }
+
+    #[test]
+    fn blinks_are_short_and_a_drowsy_one_is_slow() {
+        let count = |drowsy| (0..20_000).filter(|s| shut(drowsy, *s as f32 * 0.01, 5, None)).count();
+        assert!(count(true) > 2 * count(false) && count(false) > 300 && count(false) < 1_200);
+        let listening = (0..20_000).filter(|s| shut(false, *s as f32 * 0.01, 5, Some(false))).count();
+        assert!(listening < count(false));
+        // Laughing comes in spells.
+        let spells = (0..20_000).filter(|s| smiling(*s as f32 * 0.01, 5)).count();
+        assert!((2_000..6_000).contains(&spells));
     }
 }

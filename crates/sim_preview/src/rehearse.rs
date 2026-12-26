@@ -12,7 +12,10 @@
 //! `pair` counts outward from the aim, `swap=1` lets the other one speak,
 //! `around` swings the camera in degrees round the pair, `settle` is how
 //! many real seconds they get to step into the pose, and `part=spoke` shows
-//! the pose held after the words. `walk=1.5` rehearses the feet instead:
+//! the pose held after the words. `close=1` is a portrait of the speaker's
+//! face from where the listener stands and `close=2` of the listener's
+//! (`height` is then the height of the face; capture with a small `span`,
+//! since the overview draws people larger than life). `walk=1.5` rehearses the feet instead:
 //! the speaker walks away for that many seconds, stops and turns back, and
 //! `settle` picks the moment (the walk begins at 0.4). `handoff=1` stages
 //! the delivery bot instead: it stands loaded at a shop with someone in,
@@ -57,6 +60,11 @@ pub struct Rehearsal {
     /// (0 for never).
     pub handoff: bool,
     pub deliver: f32,
+    /// A portrait instead of the two-shot: 1 looks at the speaker's face
+    /// from where the listener stands, 2 at the listener's. `height` is
+    /// then the height of the face and `around` swings off the line
+    /// between them.
+    pub close: u8,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -84,6 +92,7 @@ impl Default for Rehearsal {
             walk: 0.,
             handoff: false,
             deliver: 0.,
+            close: 0,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -124,6 +133,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "walk" => r.walk = number()?.clamp(0., 10.),
             "handoff" => r.handoff = number()? != 0.,
             "deliver" => r.deliver = number()?.clamp(0., 60.),
+            "close" => r.close = number()? as u8,
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -153,6 +163,22 @@ pub fn camera(r: &Rehearsal, a: Vec3, b: Vec3) -> crate::free_camera::Pose {
     let out = Quat::from_rotation_y(r.around.to_radians() * r.side) * across;
     let target = mid + Vec3::Y * r.height;
     let eye = target + out * r.dist + Vec3::Y * 0.25;
+    crate::free_camera::Pose {
+        eye,
+        forward: (target - eye).normalize(),
+        target,
+        fov_deg: r.fov,
+        form: "at",
+    }
+}
+
+/// Where the camera stands to look into the face of someone at `face` who
+/// is turned toward `other`.
+pub fn portrait(r: &Rehearsal, face: Vec3, other: Vec3) -> crate::free_camera::Pose {
+    let toward = (other - face).with_y(0.).normalize_or(Vec3::X);
+    let out = Quat::from_rotation_y(r.around.to_radians() * r.side) * toward;
+    let target = face + Vec3::Y * r.height;
+    let eye = target + out * r.dist + Vec3::Y * 0.05;
     crate::free_camera::Pose {
         eye,
         forward: (target - eye).normalize(),
@@ -235,6 +261,9 @@ pub fn frame(
         r.away = (from - to).with_y(0.).normalize_or(Vec3::X);
         let stop = from + r.away * (PACE * r.walk);
         commands.insert_resource(camera(&r, stop + r.away * 0.5, stop - r.away * 0.5));
+    } else if r.close > 0 {
+        let (face, other) = if r.close == 1 { (from, to) } else { (to, from) };
+        commands.insert_resource(portrait(&r, face, other));
     } else {
         // The camera keeps its side whoever speaks.
         commands.insert_resource(camera(&r, p, q));

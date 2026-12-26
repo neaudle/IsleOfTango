@@ -1,7 +1,7 @@
 //! The two brows share a material and arrive in one mesh. Keep their
 //! common lift on the parent and let each turn about its own centre.
-use super::eyes::{Lid, Part};
-use crate::bridge::Feed;
+use super::eyes::{BrowMesh, Lids};
+use super::face::Faces;
 use bevy::mesh::Indices;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -10,7 +10,11 @@ use sim_core::Act;
 #[derive(Component)]
 pub(crate) struct Brow {
     id: usize,
+    key: &'static str,
+    /// 0 for the brow on the -x side.
+    side: usize,
     axis: Vec3,
+    rest: Vec3,
 }
 
 type Pair = [(Handle<Mesh>, Vec3); 2];
@@ -50,10 +54,9 @@ pub(crate) fn split(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut cache: Local<HashMap<&'static str, Pair>>,
-    faces: Query<(Entity, &Lid, &Mesh3d, &MeshMaterial3d<StandardMaterial>)>,
+    faces: Query<(Entity, &BrowMesh, &Mesh3d, &MeshMaterial3d<StandardMaterial>)>,
 ) {
-    for (entity, &Lid(id, part), mesh, paint) in &faces {
-        let Part::Brow(key) = part else { continue };
+    for (entity, &BrowMesh(id, key), mesh, paint) in &faces {
         if !cache.contains_key(key) {
             let Some(parts) = meshes.get(mesh).and_then(separate) else { continue };
             cache.insert(key, parts.map(|(m, c)| (meshes.add(m), c)));
@@ -65,7 +68,7 @@ pub(crate) fn split(
                     // Mirror the rotation and follow the outward turn of the eyes.
                     let axis = axis(*centre);
                     parent.spawn((
-                        Brow { id, axis },
+                        Brow { id, key, side: (centre.x > 0.) as usize, axis, rest: *centre },
                         Mesh3d(mesh.clone()),
                         paint.clone(),
                         Transform::from_translation(*centre),
@@ -84,22 +87,26 @@ pub(super) fn expression(act: Act, spirits: f32) -> (f32, f32) {
     (spirits.min(0.) * 0.36 - spirits.max(0.) * 0.09, spirits.max(0.) * 0.18)
 }
 
+/// How far a brow rises for one unit of lift when its eye has not been
+/// measured yet.
+const TALL: f32 = 0.012;
+
+/// Put each brow where the face has it. The face is already eased.
 pub(crate) fn animate(
-    feed: Res<Feed>,
-    time: Res<Time<Real>>,
-    stage: Res<super::acting::Stage>,
+    faces: Res<Faces>,
+    lids: Res<Lids>,
     mut brows: Query<(&Brow, &mut Transform)>,
 ) {
-    let ease = 1. - (-7. * time.delta_secs()).exp();
     for (brow, mut transform) in &mut brows {
-        let Some(pose) = feed.view.poses.get(brow.id) else { continue };
-        let (angle, _) = expression(pose.act, pose.spirits);
-        // The line on screen knits or lifts them further.
-        let said = stage.acted(brow.id).map_or(0., |cue| super::acting::pose(cue, brow.id, 0.).brow);
-        let angle = (angle + said).clamp(-0.45, 0.4);
-        let target = Quat::from_axis_angle(brow.axis, angle);
+        let look = faces.of(brow.id);
+        let target = Quat::from_axis_angle(brow.axis, look.brow_tilt.clamp(-0.45, 0.4));
         if !transform.rotation.abs_diff_eq(target, 1e-5) {
-            transform.rotation = transform.rotation.slerp(target, ease);
+            transform.rotation = target;
+        }
+        let tall = lids.tall(brow.key).unwrap_or(TALL);
+        let at = brow.rest + Vec3::Y * (look.brow_lift[brow.side].clamp(-0.5, 1.2) * tall);
+        if !transform.translation.abs_diff_eq(at, 1e-6) {
+            transform.translation = at;
         }
     }
 }

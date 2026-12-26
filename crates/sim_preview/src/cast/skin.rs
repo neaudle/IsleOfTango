@@ -233,7 +233,7 @@ pub(crate) fn share(code: f32) -> (u16, f32) {
 /// The tone painted on each vertex of a design's mesh: a grey that
 /// multiplies the resident's own colours, so a crease is darker and fur is
 /// not one flat colour whatever they wear.
-fn tones(source: &Mesh) -> Option<Vec<f32>> {
+pub(crate) fn tones(source: &Mesh) -> Option<Vec<f32>> {
     Some(match source.attribute(Mesh::ATTRIBUTE_COLOR)? {
         VertexAttributeValues::Float32x4(c) => c.iter().map(|c| c[1]).collect(),
         VertexAttributeValues::Uint16x4(c) => c.iter().map(|c| c[1] as f32 / 65535.).collect(),

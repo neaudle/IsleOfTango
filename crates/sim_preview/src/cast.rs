@@ -12,6 +12,7 @@ pub(crate) mod acting;
 pub(crate) mod brows;
 pub(crate) mod dragon;
 pub(crate) mod eyes;
+pub(crate) mod face;
 pub(crate) mod mouth;
 pub(crate) mod muzzle;
 pub(crate) mod net_stitch;
@@ -409,6 +410,8 @@ pub(crate) fn spawn(
     // A deck coat is a torso alone: a seamless body cannot wear one yet.
     let deck = deck_fit(design.key, id)
         .filter(|_| on_disk(DECK_FILE) && !skin::whole(design.key));
+    // The inside of a mouth, its teeth and its tongue.
+    let mouth_paint = [mat(0x4a1c26), mat(0xf6efdc), mat(0xd9707c)];
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
         Paint::Slot(Slot::Cloth) => dress.cloth.clone(),
@@ -497,7 +500,7 @@ pub(crate) fn spawn(
                                 && let Some((paint, human)) = brow
                                 && piece.paint[primitive] == paint
                             {
-                                entity.insert(eyes::Lid(id, eyes::Part::Brow(design.key)));
+                                entity.insert(eyes::BrowMesh(id, design.key));
                                 if human {
                                     entity.insert(MeshMaterial3d(dress.pale.clone()));
                                 }
@@ -513,9 +516,17 @@ pub(crate) fn spawn(
                                 && skinned
                                 && eyes::iris(design.key).map(Paint::Hex) == Some(piece.paint[primitive])
                             {
-                                entity.with_children(|eye| {
-                                    eyes::spawn(eye, id, design.key, mesh, &dress.body, &dress.ink);
-                                });
+                                let white = piece.paint.iter()
+                                    .position(|p| *p == Paint::Hex(eyes::WHITE))
+                                    .map(|i| prims[i].0.clone());
+                                let fur = piece.paint.iter()
+                                    .position(|p| *p == Paint::Slot(Slot::Body))
+                                    .map(|i| prims[i].0.clone());
+                                if let (Some(white), Some(fur)) = (white, fur) {
+                                    entity.with_children(|eye| {
+                                        eyes::spawn(eye, id, design.key, mesh, &white, &fur, &dress.body, &dress.ink);
+                                    });
+                                }
                             }
                         }
                     };
@@ -528,7 +539,7 @@ pub(crate) fn spawn(
                         rig.root = pivot;
                         c.commands().entity(rig.joints[2]).with_children(|head| {
                             meshes(head, Vec3::ZERO, Some(rig));
-                            muzzle::spawn(head, id, design.key, piece, prims, &dress.ink);
+                            muzzle::spawn(head, id, design.key, piece, prims, &dress.ink, &mouth_paint);
                             if let Some((fit, cream)) = &cap {
                                 watch_cap::spawn(head, server, id, *fit, [cream.clone(), dress.coat.clone()]);
                             }
