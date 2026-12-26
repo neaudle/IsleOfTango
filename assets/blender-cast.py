@@ -27,6 +27,13 @@
 # CAST_HEADS=0 skips the head close-ups (two minutes for the whole cast) and
 # CAST_SHEET=0 every render.
 #
+# Garments have room in them and differ by design: `loose` (how far the
+# jumper hangs clear of the waist), `tunic` (how far its hem falls below the
+# hips, arched behind over the tail), `bell` (how wide the sleeve opens),
+# `collar`, `hood`, `pocket`, and `hand` (the size of the paw). Legs keep the
+# thigh's weight down to the knee. Seams from collar to armpit are worked in
+# the SEAM yarn.
+#
 # Each mesh also carries a painted tone in COLOR_0 (`shade`): a grey that
 # multiplies whatever colours the resident wears. Garments end in a band of
 # the SEAM colour, which the game swaps for the resident's own.
@@ -455,7 +462,7 @@ class Rigging:
             return 0.0, down
         cz, rx, rz = self.girth(p[1])
         inside = math.hypot(p[0] / rx, (p[2] - cz) / rz)
-        share = smoothstep(-0.25, 0.25, inside - off / 0.068) * smoothstep(-0.036, 0.072, down)
+        share = smoothstep(-0.25, 0.25, inside - off / self.d.get("arm_r", 0.068)) * smoothstep(-0.036, 0.072, down)
         if down > 0.6 * self.d["arm"]:
             # A thumb stands as far off the arm's line as a haunch comes
             # near it: below the elbow, whatever lies outside a line drawn
@@ -559,27 +566,36 @@ def seamless(key, d, body):
     b, th, fur = d.get("bulk", 1.0), d["thigh"], "slot:body"
     t = sy - hip
     hw = hx + th * 0.85
-    hem = hip + 0.035
-    # A slim chest over broad haunches: the jumper blouses over a gathered
-    # hem at the hips and the trousers swell out below it.
-    # In profile the back hollows above the rump and the chest rides forward.
+    # A slim chest over broad haunches, under a garment with room in it:
+    # `loose` is how far the jumper hangs clear of the waist (0 fitted, 1
+    # straight down from the chest) and `tunic` how far its hem falls below
+    # the hips (0 at the hip, 1 over the seat). In profile the back hollows
+    # above the rump and the chest rides forward.
     hs = d.get("head_scale", 1.0)
-    prof = [(hem, -0.014, hw * 0.88, 0.134 * b), (hem + 0.03, -0.014, hw * 0.95, 0.146 * b),
-            (hip + 0.2 * t, -0.006, hw * 0.84, 0.134 * b),
-            (hip + 0.42 * t, 0.008, 0.130 * b, 0.102 * b), (hip + 0.64 * t, 0.022, sx * 0.74, 0.124 * b),
-            (hip + 0.82 * t, 0.024, sx * 0.84, 0.134 * b),
-            (sy - 0.03, 0.012, sx * 0.8, 0.112 * b), (sy + 0.04, 0.0, sx * 0.42, 0.08 * b),
-            (ny - 0.045, 0.0, 0.074 * hs, 0.07 * hs)]
     human = d.get("human", False)
+    straight = human or d.get("straight", False)
+    e = d.get("loose", 0.3 if human else 0.6)
+    tunic = 0.0 if d.get("bib") else d.get("tunic", 0.35 if human else 0.7)
+    top_hem = hip + 0.035
+    hem = top_hem - 0.16 * tunic
+    prof = [(top_hem, -0.014, hw * (0.9 + 0.16 * e), (0.136 + 0.03 * e) * b),
+            (top_hem + 0.03, -0.014, hw * (0.96 + 0.12 * e), (0.146 + 0.026 * e) * b),
+            (hip + 0.2 * t, -0.006, hw * (0.84 + 0.16 * e), (0.134 + 0.03 * e) * b),
+            (hip + 0.42 * t, 0.008, (0.130 + 0.07 * e) * b, (0.102 + 0.04 * e) * b),
+            (hip + 0.64 * t, 0.022, sx * (0.74 + 0.2 * e), (0.124 + 0.026 * e) * b),
+            (hip + 0.82 * t, 0.024, sx * (0.84 + 0.14 * e), (0.134 + 0.02 * e) * b),
+            (sy - 0.03, 0.012, sx * (0.8 + 0.1 * e), (0.112 + 0.016 * e) * b), (sy + 0.04, 0.0, sx * 0.46, 0.084 * b),
+            (ny - 0.045, 0.0, 0.074 * hs, 0.07 * hs)]
     if human:
         # Narrower hips than a beast's haunches, a slender neck.
-        prof = [(hem, -0.008, hw * 0.8, 0.116 * b), (hem + 0.03, -0.008, hw * 0.87, 0.126 * b),
-                (hip + 0.2 * t, -0.004, hw * 0.82, 0.12 * b),
-                (hip + 0.42 * t, 0.004, 0.128 * b, 0.098 * b), (hip + 0.64 * t, 0.014, sx * 0.76, 0.114 * b),
-                (hip + 0.82 * t, 0.016, sx * 0.85, 0.122 * b),
-                (sy - 0.03, 0.008, sx * 0.8, 0.104 * b), (sy + 0.04, 0.0, sx * 0.4, 0.072 * b),
+        prof = [(top_hem, -0.008, hw * (0.8 + 0.2 * e), (0.116 + 0.03 * e) * b),
+                (top_hem + 0.03, -0.008, hw * (0.87 + 0.16 * e), (0.126 + 0.026 * e) * b),
+                (hip + 0.2 * t, -0.004, hw * (0.82 + 0.18 * e), (0.12 + 0.03 * e) * b),
+                (hip + 0.42 * t, 0.004, (0.128 + 0.06 * e) * b, (0.098 + 0.04 * e) * b),
+                (hip + 0.64 * t, 0.014, sx * (0.76 + 0.18 * e), (0.114 + 0.026 * e) * b),
+                (hip + 0.82 * t, 0.016, sx * (0.85 + 0.12 * e), (0.122 + 0.02 * e) * b),
+                (sy - 0.03, 0.008, sx * (0.8 + 0.1 * e), (0.104 + 0.016 * e) * b), (sy + 0.04, 0.0, sx * 0.42, 0.074 * b),
                 (ny - 0.045, 0.0, 0.056 * hs, 0.054 * hs)]
-    straight = human or d.get("straight", False)
     barefoot = d.get("barefoot", False)
     if "belly" in d:
         # A barrel of a body: the middle swells out and forward.
@@ -593,9 +609,59 @@ def seamless(key, d, body):
     body.weigh = rig.weigh
     assert th * (0.8 if straight else 1.0) < hx - 0.012, "the thighs would grow together"
     nr = (0.05 if human else 0.068) * neck * hs
-    lumps = [loft([(hem - 0.012, 0, prof[0][1], prof[0][2] * 0.9, prof[0][3] * 0.9)]
+    lumps = [loft([(top_hem - 0.012, 0, prof[0][1], prof[0][2] * 0.9, prof[0][3] * 0.9)]
                   + [(y, 0, cz, rx, rz) for y, cz, rx, rz in prof]),
              hull(((0, ny - 0.1, 0.0), nr), ((0, ny + 0.05, 0.01), nr * 0.9))]
+    kz, hz = FORE * hip, -AFT * hip
+    # The skirt of a tunic: it hangs clear of the thighs all round and is
+    # cut away in an arch behind, where the tail comes out.
+    vent = not human and tunic > 0.05
+    skirt = []
+    for i in range(7):
+        v = i / 6
+        y = top_hem - v * (top_hem - hem)
+        if straight:
+            front, rear = th * 1.05, -th * 1.08
+        else:
+            u = min(1.0, max(0.0, (hip - 0.03 - y) / (0.16 * hip - 0.03)))
+            front = -0.024 + (0.3 * kz + 0.024) * u + th * 1.5
+            rear = min(-0.024 + (0.3 * kz + 0.024) * u - th * 1.5, -0.155 * b)
+        front, rear = front + 0.014 + 0.02 * e, rear - 0.012
+        m = smoothstep(0.0, 0.6, v)
+        skirt.append((y, prof[0][1] + ((front + rear) / 2 - prof[0][1]) * m,
+                      prof[0][2] + (max(prof[0][2], hx + th + 0.024) * (1 + 0.05 * e * v) - prof[0][2]) * m,
+                      prof[0][3] + (0.56 * (front - rear) - prof[0][3]) * m))
+
+    def hem_y(p):
+        """Where the tunic ends above `p`: higher in the arch over the tail."""
+        if not vent:
+            return hem
+        _, cz, rx, rz = skirt[-1]
+        nx, nz = p[0] / rx, (p[2] - cz) / rz
+        return hem + (top_hem + 0.03 - hem) * smoothstep(0.84, 0.985, -nz / max(1e-6, math.hypot(nx, nz)))
+
+    if tunic > 0.05:
+        bm, loops, around = bmesh.new(), [], 48
+        for y, cz, rx, rz in skirt:
+            loop = []
+            for k in range(around):
+                p = (rx * math.cos(math.tau * k / around), y, cz + rz * math.sin(math.tau * k / around))
+                loop.append(bm.verts.new(to_b((p[0], y + (hem_y(p) - hem) * (top_hem + 0.03 - y) / (top_hem + 0.03 - hem), p[2]))))
+            loops.append(loop)
+        for la, lb in zip(loops, loops[1:]):
+            for k in range(around):
+                bm.faces.new((la[k], la[(k + 1) % around], lb[(k + 1) % around], lb[k]))
+        for loop, y in ((loops[0], top_hem), (loops[-1], hem)):
+            mid = bm.verts.new(to_b((0, y, skirt[-1][1])))
+            for k in range(around):
+                bm.faces.new((loop[k], loop[(k + 1) % around], mid))
+        lumps.append(finish(bm))
+    # A soft rolled collar standing round the neck.
+    collar = d.get("collar", 0.25 if "scarf" in d else 0.3 if human else 0.8)
+    ntop = ny - 0.03 + 0.04 * collar
+    cr = nr + 0.012 + 0.036 * collar
+    lumps.append(loft([(ny - 0.09, 0, 0.0, cr * 0.9, cr * 0.86), (ny - 0.05, 0, 0.004, cr * 1.08, cr * 1.02),
+                       (ntop - 0.012, 0, 0.006, cr * 1.06, cr), (ntop + 0.004, 0, 0.006, cr * 0.9, cr * 0.86)]))
     if human:
         lumps += [hull(((0, hip + 0.0, -0.008), (hw * 0.86, 0.08, 0.122 * b))),
                   hull(((0, hip - 0.055, -0.014), (hw * 0.6, 0.07, 0.1 * b)))]
@@ -603,9 +669,12 @@ def seamless(key, d, body):
         # The pelvis: wide hips, deep behind for the tail's root.
         lumps += [hull(((0, hip + 0.0, -0.012), (hw * 0.9, 0.085, 0.138 * b))),
                   hull(((0, hip - 0.065, -0.06), (hw * 0.6, 0.07, 0.092 * b)))]
-    kz, hz = FORE * hip, -AFT * hip
     cuff = d.get("sleeve", 0.83) * arm_len
-    a = (0.054 if human else 0.058) * b
+    a = (0.054 if human else 0.064) * b
+    # How far the sleeve widens to its cuff, and the size of the hand.
+    bell = d.get("bell", 0.25 if human else 0.8)
+    d["arm_r"] = 0.068 * a * (1.1 + 0.3 * bell) / 0.058
+    rig.d = d
     # A short sleeve leaves a furred forearm, shorts a furred shin.
     bare, wrist = cuff < 0.7 * arm_len, arm_len - 0.1
     shorts = d.get("hem", 0.15) > 0.3 * hip
@@ -629,14 +698,16 @@ def seamless(key, d, body):
         # well off the ground, and a slim cannon down to the paw.
         hock_y = hip * (1 - HOCK)
         cannon = lambda y: hz * 0.86 * (y - PAD) / (hock_y - PAD)
-        leg = [((x + s * 0.006, hip - 0.03, -0.024), (th * 1.0, th * 0.9, th * 1.42)),
-               ((x + s * 0.006, hip * 0.84, 0.3 * kz), (th * 1.0, th * 0.8, th * 1.36)),
-               ((x + s * 0.003, hip * 0.72, 0.66 * kz), (th * 0.86, th * 0.7, th * 1.12)),
-               ((x, hip * 0.59, kz * 0.93), (th * 0.6, th * 0.58, th * 0.72)),
-               ((x, hip * 0.47, 0.1 * kz), (th * 0.5, th * 0.56, th * 0.7)),
-               ((x, hip * 0.38, hz * 0.5), (th * 0.42, th * 0.5, th * 0.56)),
-               ((x, hock_y, hz * 0.86), th * 0.4),
-               ((x, 0.2, cannon(0.2)), th * 0.34)]
+        # The thigh keeps its weight all the way to the knee and stands
+        # out at the hip; the shank and cannon are a limb, not a stick.
+        leg = [((x + s * 0.012, hip - 0.03, -0.024), (th * 1.04, th * 0.9, th * 1.5)),
+               ((x + s * 0.014, hip * 0.84, 0.3 * kz), (th * 1.06, th * 0.8, th * 1.46)),
+               ((x + s * 0.008, hip * 0.72, 0.62 * kz), (th * 0.98, th * 0.72, th * 1.3)),
+               ((x + s * 0.002, hip * 0.6, kz * 0.86), (th * 0.8, th * 0.62, th * 0.98)),
+               ((x, hip * 0.47, 0.1 * kz), (th * 0.66, th * 0.6, th * 0.9)),
+               ((x, hip * 0.38, hz * 0.5), (th * 0.56, th * 0.52, th * 0.72)),
+               ((x, hock_y, hz * 0.86), th * 0.5),
+               ((x, 0.2, cannon(0.2)), th * 0.44)]
         if straight:
             leg = []
         else:
@@ -656,7 +727,7 @@ def seamless(key, d, body):
         f = d.get("foot", 1.0) * 1.2
         fx = x + s * 0.014
         if not straight:
-            lumps += [hull(((x, 0.22, cannon(0.22)), 0.04), ((x, 0.1, -0.03), 0.05)),
+            lumps += [hull(((x, 0.22, cannon(0.22)), th * 0.42), ((x, 0.1, -0.03), 0.054)),
                       hull(((x, 0.09, -0.024), 0.046), ((fx, 0.05 * f, 0.062 * f), (0.08 * f, 0.05 * f, 0.062 * f)))]
         for dx in () if straight else (-0.05, 0.0, 0.05):
             tz = (0.15 - abs(dx) * 0.4) * f
@@ -673,21 +744,23 @@ def seamless(key, d, body):
             return (s * sx + px * c - py * sn, sy + px * sn + py * c, dz)
 
         # A round shoulder, a lean elbow, a fuller forearm and a soft cuff.
-        arm = [(P(-0.012, 0.012, 0), a * 1.14), (P(-0.002, 0.2 * arm_len, -0.004), a * 1.02),
-               (P(0, 0.47 * arm_len, -0.004), a * 0.84), (P(0, 0.62 * arm_len, 0.006), a * 0.92),
-               (P(0, cuff - 0.09, 0.01), a * 0.94), (P(0, cuff - 0.03, 0.012), a * 1.1),
-               (P(0, cuff - 0.008, 0.012), (a * 1.02, 0.014, a * 1.02))]
+        # The sleeve widens from the elbow and hangs a little behind the wrist.
+        w = bell
+        arm = [(P(-0.012, 0.012, 0), a * 1.14), (P(-0.002, 0.2 * arm_len, -0.004), a * (1.02 + 0.08 * w)),
+               (P(0, 0.47 * arm_len, -0.006), a * (0.86 + 0.26 * w)), (P(0, 0.62 * arm_len, 0.0), a * (0.92 + 0.34 * w)),
+               (P(0, cuff - 0.09, 0.004 - 0.012 * w), a * (0.94 + 0.44 * w)), (P(0, cuff - 0.03, 0.008 - 0.016 * w), a * (1.1 + 0.4 * w)),
+               (P(0, cuff - 0.008, 0.008 - 0.016 * w), (a * (1.04 + 0.4 * w), 0.014, a * (1.04 + 0.4 * w)))]
         if bare:
-            arm = [(P(-0.012, 0.012, 0), a * 1.14), (P(0, cuff - 0.07, 0), a * 1.1), (P(0, cuff - 0.025, 0.002), a * 1.18),
-                   (P(0, cuff - 0.008, 0.002), (a * 1.16, 0.014, a * 1.16))]
-            fore = [(P(0, cuff - 0.04, 0), a * 0.92), (P(0, 0.47 * arm_len, -0.004), a * 0.78), (P(0, 0.62 * arm_len, 0.006), a * 0.88),
-                    (P(0, arm_len - 0.12, 0.012), a * 0.66)]
+            arm = [(P(-0.012, 0.012, 0), a * 1.14), (P(0, cuff - 0.07, 0), a * (1.1 + 0.16 * w)), (P(0, cuff - 0.025, 0.002), a * (1.18 + 0.2 * w)),
+                   (P(0, cuff - 0.008, 0.002), (a * (1.16 + 0.2 * w), 0.014, a * (1.16 + 0.2 * w)))]
+            fore = [(P(0, cuff - 0.04, 0), a * 0.94), (P(0, 0.47 * arm_len, -0.004), a * 0.82), (P(0, 0.62 * arm_len, 0.006), a * 0.94),
+                    (P(0, arm_len - 0.12, 0.012), a * 0.72)]
             lumps += [hull(p, q) for p, q in zip(fore, fore[1:])]
         lumps += [hull(p, q) for p, q in zip(arm, arm[1:])]
         # A sloping shoulder from the collar out to the sleeve.
         lumps.append(hull(((s * 0.05, sy + 0.05, 0), 0.058 * b), (P(-0.014, 0.01, 0), a * 1.08)))
         # A paw of a hand: a broad palm, three fingers and a thumb.
-        g = 1.06
+        g = d.get("hand", 1.22)
         if human:
             # A hand: a flat palm, four fingers held together and a thumb.
             lumps += [hull((P(0, max(cuff - 0.03, arm_len - 0.13), 0.012), a * 0.62),
@@ -698,21 +771,32 @@ def seamless(key, d, body):
                                   (P(-0.008, arm_len + reach, 0.034 + dz), a * 0.21)))
             lumps.append(hull((P(-0.02, arm_len - 0.03, 0.05), a * 0.36), (P(-0.04, arm_len + 0.03, 0.085), a * 0.23)))
             continue
-        lumps += [hull((P(0, max(cuff - 0.03, arm_len - 0.13), 0.012), a * 0.66),
-                       (P(0, arm_len - 0.01, 0.03), (a * 0.76 * g, a * 0.95 * g, a * 1.1 * g)))]
-        for dz, dx in ((-0.036, 0.0), (0.012, 0.012), (0.06, 0.0)):
-            lumps.append(hull((P(0, arm_len + 0.012, 0.03 + dz * 0.8 * g), a * 0.46 * g),
-                              (P(-0.014 + dx, arm_len + 0.105, 0.036 + dz * g), a * 0.2 * g)))
-            claws.append(hull((P(-0.014 + dx, arm_len + 0.105, 0.036 + dz * g), a * 0.15 * g, 1),
-                              (P(-0.022 + dx, arm_len + 0.136, 0.04 + dz * 1.05 * g), 0.003, 1)))
-        lumps.append(hull((P(-0.032, arm_len - 0.02, 0.055), a * 0.44 * g), (P(-0.055, arm_len + 0.04, 0.1), a * 0.27 * g)))
+        # A broad mitt of a palm; the middle finger is the longest and each
+        # ends in a claw of its own length.
+        lumps += [hull((P(0, max(cuff - 0.03, arm_len - 0.13), 0.012), a * 0.7),
+                       (P(0, arm_len - 0.01, 0.03), (a * 0.7 * g, a * 0.95 * g, a * 1.1 * g)))]
+        for dz, dx, reach in ((-0.036, 0.0, 0.092), (0.012, 0.012, 0.112), (0.06, 0.0, 0.1)):
+            end = arm_len + reach * g
+            lumps.append(hull((P(0, arm_len + 0.012, 0.03 + dz * 0.8 * g), a * 0.42 * g),
+                              (P(-0.014 + dx, end, 0.036 + dz * g), a * 0.21 * g)))
+            claws.append(hull((P(-0.014 + dx, end, 0.036 + dz * g), a * 0.16 * g, 1),
+                              (P(-0.024 + dx, end + 0.034 * g, 0.04 + dz * 1.05 * g), 0.003, 1)))
+        lumps.append(hull((P(-0.032, arm_len - 0.02, 0.055), a * 0.42 * g), (P(-0.058, arm_len + 0.045, 0.104), a * 0.26 * g)))
     skin = melt(lumps, 0.007, d.get("skin_tris", 7600), smoothing=5)
     # Clean seams where one garment ends: the jumper's hem, the collar, the
     # trouser hems and the cuffs.
     bm = bmesh.new()
     bm.from_mesh(skin)
-    cuts = [((0, hem - 0.004, 0), (0, 1, 0)), ((0, ny - 0.03, 0), (0, 1, 0)), ((0, ankle, 0), (0, 1, 0))]
-    cuts += [((0, hem - 0.004 + BAND, 0), (0, 1, 0)), ((0, ny - 0.03 - BAND, 0), (0, 1, 0))]
+    # The hem is cut flat: straighten the arch over the tail, cut, and put
+    # it back.
+    for v in bm.verts:
+        v.co.z -= hem_y(to_fig(v.co)) - hem
+    for y in (hem - 0.004, hem - 0.004 + BAND):
+        bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                               plane_co=to_b((0, y, 0)), plane_no=to_b((0, 1, 0)), dist=0.0001)
+    for v in bm.verts:
+        v.co.z += hem_y(to_fig(v.co)) - hem
+    cuts = [((0, ntop, 0), (0, 1, 0)), ((0, ankle, 0), (0, 1, 0)), ((0, ntop - BAND, 0), (0, 1, 0))]
     banded = leg_hem > ankle + 0.01
     if banded:
         cuts += [((0, leg_hem, 0), (0, 1, 0)), ((0, leg_hem + BAND, 0), (0, 1, 0))]
@@ -752,10 +836,10 @@ def seamless(key, d, body):
         share, down = rig.arm_share(p, side, SPREAD)
         if share > 0.5:
             f.material_index = 0 if down < cuff - BAND else 6 if down < cuff else 3 if bare and down < wrist else 2
-        elif p[1] > ny - 0.03:
+        elif p[1] > ntop:
             f.material_index = 3
-        elif p[1] > hem - 0.004:
-            f.material_index = 6 if p[1] > ny - 0.03 - BAND or p[1] < hem - 0.004 + BAND else 0
+        elif p[1] > hem_y(p) - 0.004:
+            f.material_index = 6 if p[1] > ntop - BAND or p[1] < hem_y(p) - 0.004 + BAND else 0
         elif banded and leg_hem < p[1] < leg_hem + BAND:
             f.material_index = 6
         else:
@@ -782,7 +866,7 @@ def seamless(key, d, body):
                     m = sum(share for j, share in w if j in joints)
                     n = to_fig(Vector(layer.data[v.index].vector))
                     if m > 0 and n.length > 0.5:
-                        hang = SPREAD - math.radians(d.get("arm_out", 2.5 if human else 4.5))
+                        hang = SPREAD - math.radians(d.get("arm_out", 3.5 if human else 8.0))
                         c, sn = math.cos(side * hang), math.sin(side * hang)
                         q = Vector((n[0] * c + n[1] * sn, -n[0] * sn + n[1] * c, n[2]))
                         layer.data[v.index].vector = to_b(n.lerp(q, m).normalized())
@@ -791,7 +875,7 @@ def seamless(key, d, body):
                 if m > 0:
                     x, y = p[0] - side * sx, p[1] - sy
                     # Not quite straight: the hands clear the haunches.
-                    hang = SPREAD - math.radians(d.get("arm_out", 2.5 if human else 4.5))
+                    hang = SPREAD - math.radians(d.get("arm_out", 3.5 if human else 8.0))
                     c, sn = math.cos(side * hang), math.sin(side * hang)
                     q = (side * sx + x * c + y * sn, sy - x * sn + y * c, p[2])
                     v.co = to_b(tuple(u + (v_ - u) * m for u, v_ in zip(p, q)))
@@ -1005,7 +1089,8 @@ def figure(key, d):
         for side in (-1, 1):
             lumps.append(hull((at(side * 0.27 * mw, -0.33, 0.64), (0.38 * r, 0.30 * r, 0.33 * r)),
                               (at(side * 0.17 * mw, -0.35, 0.69 + mz), (0.25 * mw * r, 0.21 * r, 0.22 * r))))
-    ruff = d.get("ruff", 1.0)
+    # Cheek fur is a few swept points, not a collar as wide as the shoulders.
+    ruff = d.get("ruff", 1.0) * 0.86
     flaps = []
     for s in () if human else (-1, 1):
         if coast:
@@ -1307,6 +1392,33 @@ def figure(key, d):
             if whole:
                 y = hip + 0.12 + (sy - 0.1 - hip - 0.12) * i / max(1, count - 1)
             body.put(wrap(y - 0.022, y + 0.022, 1.02, 1.025, 0.006), "hex:%06x" % tint)
+    if whole and "deck" not in d:
+        # Coloured yarn worked into the seams: a raglan line from the
+        # collar to each armpit, front and back.
+        for s in (-1, 1):
+            for side in (1, -1):
+                if side > 0 and ("vest" in d or d.get("bib")):
+                    continue
+                path = [on(s * (0.06 + (sx * 0.78 - 0.06) * u), ny - 0.065 - (ny - 0.065 - sy + 0.11) * u ** 1.25, side, 1.035)
+                        for u in (0, 0.2, 0.4, 0.6, 0.8, 1)]
+                for p0, p1 in zip(path, path[1:]):
+                    body.put(hull((p0, 0.0075, 1), (p1, 0.0075, 1)), SEAM)
+    if d.get("hood"):
+        # A hood lying on the shoulders, its point hanging down the back.
+        back = lambda x, y, out: add(on(x, y, -1, 1.0), (0, 0, -out))
+        body.put(melt([hull(((0, ny - 0.03, -0.085 * bulk), (0.125, 0.05, 0.075)), (back(0, sy - 0.02, 0.05), (0.14, 0.06, 0.06)),
+                            (back(0, sy - 0.15, 0.035), (0.085, 0.05, 0.04)), (back(0, sy - 0.25, 0.012), 0.022)),
+                       *[hull(((s * 0.1, ny - 0.035, 0.0), (0.05, 0.036, 0.085)), ((s * 0.075, ny - 0.07, 0.1), (0.035, 0.03, 0.03)))
+                         for s in (-1, 1)]], 0.008, 520), "slot:coat")
+    if d.get("pocket"):
+        # A pouch across the front of the tunic, its top edge sewn in yarn.
+        y0, y1 = hip + 0.07, hip + 0.34 * t
+        pw = 0.62 * girth(y0)[1]
+        body.put(hull(*[(on(x * pw * (1 - 0.25 * v), y0 + (y1 - y0) * v, lift=1.04), (0.02, 0.02, 0.012), 1)
+                        for x in (-1, -0.5, 0, 0.5, 1) for v in (0, 0.5, 1)]), "slot:coat")
+        edge = [on(x * pw * 0.75, y1 + 0.004, lift=1.075) for x in (-1, -0.5, 0, 0.5, 1)]
+        for p0, p1 in zip(edge, edge[1:]):
+            body.put(hull((p0, 0.0075, 1), (p1, 0.0075, 1)), SEAM)
     if "vest" in d:
         # A padded body warmer, zipped down the front.
         body.put(wrap(hip + 0.3 * t, sy + 0.035, 1.035, 1.12), "hex:%06x" % d["vest"])
@@ -1485,7 +1597,8 @@ DESIGNS = {
     # A tall, lean canine: long snout, high ears, hair over one eye.
     "wolf": dict(
         patch=[("knee", -1)],
-        hip=0.95, hip_x=0.1, thigh=0.108, shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
+        tunic=0.95, loose=0.7, pocket=True,
+        hip=0.95, hip_x=0.1, thigh=0.108,shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
         muzzle=0.80, ear=1.18, ear_w=1.32, ear_lean=0.46, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
         locks=[(-0.55, -1.02, -0.28, 0.67), (-0.12, -0.86, 0.15, 0.78), (0.29, -0.17, 0.26, 1.05), (0.55, 0.91, 0.18, 0.65)],
         mane=[(0.95, -0.9, -0.5), (0.6, -1.15, -0.75)],
@@ -1497,7 +1610,8 @@ DESIGNS = {
     # A short fox with a wide face, enormous ears and a big ruff.
     "fox": dict(
         patch=[("elbow", 1)],
-        hip=0.64, hip_x=0.105, thigh=0.112, shoulder=1.06, shoulder_x=0.19, neck=1.18, skull=0.2, arm=0.5,
+        hood=True, loose=0.7,
+        hip=0.64, hip_x=0.105, thigh=0.112,shoulder=1.06, shoulder_x=0.19, neck=1.18, skull=0.2, arm=0.5,
         muzzle=0.62, muzzle_w=0.92, ear=1.56, ear_w=1.56, ear_lean=0.61, ruff=1.2, ear_in=0x3b2a26, iris=0xd9a23a,
         hair=0xb5522a, lid=0.57, eye=0.37, eye_y=0.09, eye_x=0.46, bulk=1.02, paw="slot:ink", foot=0.95,
         locks=[(-0.35, -0.76, 0.57, 0.83), (0.1, -0.12, 0.47, 0.98), (0.45, 0.70, 0.59, 0.83)],
@@ -1508,7 +1622,8 @@ DESIGNS = {
     # A broad-cheeked cat: short blunt snout, tufted ears, bobbed tail.
     "lynx": dict(
         patch=[("knee", -1)],
-        hip=0.78, hip_x=0.115, thigh=0.12, shoulder=1.25, shoulder_x=0.23, neck=1.37, skull=0.2, arm=0.56,
+        tunic=0.75, loose=0.6,
+        hip=0.78, hip_x=0.115, thigh=0.12,shoulder=1.25, shoulder_x=0.23, neck=1.37, skull=0.2, arm=0.56,
         muzzle=0.22, muzzle_w=1.25, ear=1.01, ear_w=1.25, ear_lean=0.41, ear_tuft=True, ruff=1.15, ear_in=0xf2ece0,
         iris=0x8fb04a, hair=0x8a6a45, lid=0.46, eye=0.38, eye_x=0.47, eye_y=0.06, bulk=1.14, foot=1.12,
         locks=[(-0.42, -0.86, 0.36, 0.74), (0.20, -0.18, 0.36, 1.02), (0.48, 0.17, 0.61, 0.87)],
@@ -1518,7 +1633,8 @@ DESIGNS = {
     ),
     # A stocky hound: lop ears, a broad blunt snout, heavy brow, short sleeves.
     "wolf-b": dict(
-        hip=0.82, hip_x=0.12, thigh=0.125, shoulder=1.3, shoulder_x=0.245, neck=1.42, skull=0.2, arm=0.56,
+        tunic=0.3, loose=0.45, bell=0.5,
+        hip=0.82, hip_x=0.12, thigh=0.125,shoulder=1.3, shoulder_x=0.245, neck=1.42, skull=0.2, arm=0.56,
         muzzle=0.48, muzzle_w=1.28, ear=0.0, ear_tip=(1.16, -1.06, 0.16), ear_in=0x5a3d2b,
         iris=0x8a5a26, hair=0x5a3d2b, lid=0.52, eye=0.33, bulk=1.2, foot=1.1, sleeve=0.3, mop=0.7,
         locks=[(-0.28, 0.09, 0.39, 0.97), (0.15, 0.58, 0.47, 0.85)],
@@ -1528,7 +1644,8 @@ DESIGNS = {
     ),
     # A shaggy dark dog: a thick mane, hair over both eyes, a curled plume, shorts.
     "wolf-c": dict(
-        hip=0.88, hip_x=0.108, thigh=0.115, shoulder=1.36, shoulder_x=0.22, neck=1.49, skull=0.2, arm=0.58,
+        hood=True, loose=0.8,
+        hip=0.88, hip_x=0.108, thigh=0.115,shoulder=1.36, shoulder_x=0.22, neck=1.49, skull=0.2, arm=0.58,
         muzzle=0.63, muzzle_w=1.05, ear=0.84, ear_w=1.45, ear_lean=0.73, ruff=1.15, ear_in=0x6b5560, iris=0xe0b040,
         hair=0x2b2e36, lid=0.42, eye=0.34, bulk=1.1, hem=0.47,
         locks=[(-0.55, -0.85, -0.1, 0.9), (-0.25, -0.62, 0.16, 1.02), (0.05, 0.0, 0.0, 1.06), (0.3, 0.55, 0.22, 1.02),
@@ -1541,7 +1658,8 @@ DESIGNS = {
     # A tall, slender dark fox: narrow snout, long hair down the back, a long brush.
     "fox-b": dict(
         patch=[("elbow", -1)],
-        hip=0.86, hip_x=0.095, thigh=0.1, shoulder=1.3, shoulder_x=0.185, neck=1.42, skull=0.185, arm=0.56,
+        tunic=1.25, loose=0.4, bell=1.0,
+        hip=0.86, hip_x=0.095, thigh=0.1,shoulder=1.3, shoulder_x=0.185, neck=1.42, skull=0.185, arm=0.56,
         muzzle=0.85, muzzle_w=0.8, ear=1.49, ear_w=1.26, ear_lean=0.39, ruff=0.95, ear_in=0x976969, iris=0x6fb7c9,
         hair=0x2a2628, lid=0.31, eye=0.34, eye_y=0.08, eye_x=0.45, bulk=0.95, paw="slot:ink", foot=0.95,
         locks=[(0.5, 0.2, 0.1, 1.04), (0.2, -0.12, 0.16, 1.05), (-0.3, -0.88, 0.12, 0.78)],
@@ -1553,7 +1671,8 @@ DESIGNS = {
     # Winter fox: a stocky sailor with windblown silver hair and a high brush.
     "fox-c": dict(
         patch=[("knee", 1)],
-        hip=0.72, hip_x=0.122, thigh=0.125, shoulder=1.17, shoulder_x=0.235, neck=1.305, skull=0.21, arm=0.555,
+        tunic=0.6, loose=0.7, hood=True,
+        hip=0.72, hip_x=0.122, thigh=0.125,shoulder=1.17, shoulder_x=0.235, neck=1.305, skull=0.21, arm=0.555,
         muzzle=0.55, muzzle_w=1.09, ear=0.98, ear_w=1.47, ear_lean=0.85, ruff=1.08, ear_in=0x785356, iris=0x30877c,
         hair=0x727d91, lid=0.42, eye=0.355, bulk=1.18, foot=1.07, eye_y=0.07, eye_x=0.47,
         locks=[(-0.44, -0.80, 0.53, 0.76), (-0.32, 0.24, 0.28, 1.02), (0.02, 0.63, 0.58, 0.90),
@@ -1565,7 +1684,8 @@ DESIGNS = {
     ),
     # A slim short-haired cat: big eyes, wide ears, a long thin tail, short sleeves.
     "lynx-b": dict(
-        hip=0.74, hip_x=0.095, thigh=0.1, shoulder=1.14, shoulder_x=0.18, neck=1.25, skull=0.195, arm=0.52,
+        tunic=0.2, loose=0.3, bell=0.4,
+        hip=0.74, hip_x=0.095, thigh=0.1,shoulder=1.14, shoulder_x=0.18, neck=1.25, skull=0.195, arm=0.52,
         muzzle=0.18, muzzle_w=1.0, ear=0.86, ear_w=1.39, ear_lean=0.79, ear_in=0xd9a0a0, iris=0xe6c23c,
         hair=0x26252b, lid=0.65, eye=0.38, eye_x=0.46, eye_y=0.055, bulk=0.95, foot=0.9, sleeve=0.3, mop=0.55,
         locks=[(-0.12, 0.43, 0.47, 0.93)],
@@ -1576,7 +1696,8 @@ DESIGNS = {
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
     "lynx-c": dict(
         patch=[("knee", 1), ("elbow", -1)],
-        hip=0.84, hip_x=0.118, thigh=0.122, shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
+        tunic=1.05, loose=0.9, pocket=True,
+        hip=0.84, hip_x=0.118, thigh=0.122,shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
         muzzle=0.25, muzzle_w=1.2, ear=0.86, ear_w=1.53, ear_lean=0.92, ruff=1.06, ear_in=0xe7b9a5,
         iris=0x4f9fd0, hair=0xe9dcc2, lid=0.32, eye=0.39, eye_x=0.46, eye_y=0.04, mop=1.24, bulk=1.2, foot=1.15,
         locks=[(-0.46, -0.99, -0.11, 0.67), (-0.3, -0.15, 0.39, 0.98), (-0.03, 0.83, 0.44, 0.76), (0.52, 0.98, 0.04, 0.7)],
@@ -1601,7 +1722,8 @@ DESIGNS = {
     # Tall and slender, long hair down the back, parted in the middle.
     "human-b": dict(
         patch=[("knee", 1)],
-        human=True, hip=0.9, hip_x=0.082, thigh=0.09, shoulder=1.33, shoulder_x=0.17, neck=1.445, skull=0.152,
+        tunic=0.9, loose=0.45, bell=0.6,
+        human=True, hip=0.9, hip_x=0.082,thigh=0.09, shoulder=1.33, shoulder_x=0.17, neck=1.445, skull=0.152,
         arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, temple=-0.68, eye=0.30, eye_x=0.42, eye_y=-0.08, bulk=0.82,
         eye_upper=0.30, eye_lower=0.38, eye_slant=0.2, iris_r=0.64, pupil=0.42, pupil_tall=1.15,
         jaw=0.92, paw="slot:body", shoe=0x2f3138, cap=(0.1, 1.0), mop=0.85, lips=0x9a4a48,
@@ -1623,7 +1745,8 @@ DESIGNS = {
     ),
     # A big cloud of curls, shorts and boots.
     "human-d": dict(
-        human=True, hip=0.86, hip_x=0.09, thigh=0.102, shoulder=1.29, shoulder_x=0.19, neck=1.405, skull=0.16,
+        hood=True, loose=0.5,
+        human=True, hip=0.86, hip_x=0.09,thigh=0.102, shoulder=1.29, shoulder_x=0.19, neck=1.405, skull=0.16,
         arm=0.55, muzzle=0, ear=0, iris=0x5a8fb0, hair=0, temple=-0.38, eye=0.31, eye_x=0.43, eye_y=-0.08, bulk=0.95,
         eye_upper=0.40, eye_lower=0.44, eye_slant=0.14, iris_r=0.70, pupil=0.42, pupil_tall=1.1, lash=0.055,
         paw="slot:body", shoe=0x6a3a2c, cap=(0.4, 0.95), mop=1.3, hem=0.44,
@@ -1639,7 +1762,8 @@ DESIGNS = {
     # warmer, shorts, bare webbed feet and a heavy rudder of a tail.
     "otter": dict(
         straight=True, barefoot=True, belly=(1.08, 1.12),
-        hip=0.7, hip_x=0.1, thigh=0.108, shoulder=1.27, shoulder_x=0.2, neck=1.385, skull=0.205, arm=0.54,
+        tunic=0.5, loose=0.5, hand=1.0,
+        hip=0.7, hip_x=0.1, thigh=0.108,shoulder=1.27, shoulder_x=0.2, neck=1.385, skull=0.205, arm=0.54,
         muzzle=0.3, muzzle_w=1.3, nose=1.45, ear=0, ear_in=0x4a3026, iris=0x7a4a22, hair=0x512f25,
         eye=0.28, eye_x=0.47, eye_y=0.1, eye_upper=0.46, eye_lower=0.42, eye_slant=0.06, iris_r=0.8, pupil=0.5, pupil_tall=1.0,
         bulk=1.05, foot=1.05, hem=0.4, paw="hex:4a3328", mop=0.4,
@@ -1652,7 +1776,8 @@ DESIGNS = {
     # jumper, sea boots and a knitted cap.
     "seal": dict(
         straight=True, belly=(1.22, 1.6), neck_r=1.4, mop=0, knit=0xf3ead8,
-        hip=0.68, hip_x=0.125, thigh=0.13, shoulder=1.3, shoulder_x=0.255, neck=1.44, skull=0.23, arm=0.56,
+        tunic=0.45, loose=0.3,
+        hip=0.68, hip_x=0.125, thigh=0.13,shoulder=1.3, shoulder_x=0.255, neck=1.44, skull=0.23, arm=0.56,
         muzzle=0.34, muzzle_w=1.3, nose=1.2, ear=0, ear_in=0, iris=0x2f5560, hair=0,
         eye=0.35, eye_x=0.47, eye_y=0.08, eye_upper=0.4, eye_lower=0.42, eye_slant=0.04, iris_r=0.84, pupil=0.5, pupil_tall=1.0,
         bulk=1.3, foot=1.12, shoe=0x3a3432, paw="hex:5d6668",
@@ -1690,6 +1815,13 @@ def refit(d):
         r = ny / ((heads - 1) * 1.8)
     out["skull"] = round(min(d["skull"], r), 4)
     out["head_scale"] = round(0.5 + 0.5 * out["skull"] / d["skull"], 3)
+    if d["ear"] and "ear_tip" not in d:
+        # Ears are half the silhouette of a head: tall, broad at the root.
+        out["ear"] = round(d["ear"] * 1.2 + 0.1, 3)
+        out["ear_w"] = round(d.get("ear_w", 1.0) * 1.1, 3)
+    if d["muzzle"] > 0.45:
+        # A long snout stays long on the smaller skull.
+        out["muzzle"] = round(d["muzzle"] * 1.14, 3)
     return out
 
 
