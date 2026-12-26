@@ -1,6 +1,7 @@
 //! Shore fishing controls and tackle shared with autonomous anglers.
 
 mod catch;
+use crate::console::Keys as _;
 use catch::Catches;
 use bevy::{light::NotShadowCaster, prelude::*};
 use bevy_egui::egui;
@@ -679,7 +680,7 @@ pub fn bank(
                         }
                     } else {
                         ui.label(watching(n, &g));
-                        if g.phase != Phase::Pack && ui.button("Skip to the bite").clicked() {
+                        if g.phase != Phase::Pack && ui.key("Skip to the bite").clicked() {
                             let _ = feed.input.try_send(Cmd::Rod(RodCmd::Skip));
                         }
                     }
@@ -1080,14 +1081,14 @@ pub fn section(
     let held = g.held && v.hand == Some(i);
     if held {
         ui.colored_label(WARN, format!("You have {n}'s rod."));
-        if ui.button(format!("Give the rod back to {n}")).clicked() {
+        if ui.key(format!("Give the rod back to {n}")).clicked() {
             let _ = feed.input.try_send(Cmd::Rod(RodCmd::Drop(i)));
         }
     } else {
         ui.label(watching(name, &g));
         ui.weak(water_words(&v.water));
         if g.phase != Phase::Pack {
-            if ui.button(format!("Take {n}'s rod")).clicked() {
+            if ui.key(format!("Take {n}'s rod")).clicked() {
                 crate::navigation::go(
                     view,
                     feed,

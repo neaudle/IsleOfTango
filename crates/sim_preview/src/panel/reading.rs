@@ -1,3 +1,4 @@
+use crate::console::Keys as _;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -107,7 +108,7 @@ impl Dock {
                 ui.horizontal(|ui| {
                     ui.heading(RichText::new(title).color(theme::BRIGHT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        close = ui.button("Close").clicked();
+                        close = ui.key("Close").clicked();
                     });
                 });
                 if close {

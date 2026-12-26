@@ -218,21 +218,17 @@ impl Rover {
         ui.painter().circle(coin.center(), 7., LAMP, Stroke::new(1.5_f32, ON_LAMP));
         ui.label(egui::RichText::new(kit.tips.to_string()).size(15.).color(BRIGHT)).on_hover_text(&all);
         ui.add_space(8.);
+        // Two instruments: how fast it is going and what is left in the cell.
+        // The needles have weight: they lag the throttle and tremble while
+        // the wheels spin.
         let part = kit.charge as f32 / kit.cell().max(1) as f32;
-        let ink = if kit.flat() || part < 0.2 { TROUBLE } else { GLASS };
-        let (bar, response) = ui.allocate_exact_size(vec2(52., 22.), egui::Sense::hover());
-        let cell = egui::Rect::from_center_size(bar.center(), vec2(46., 12.));
-        ui.painter().rect(cell, 3., PANEL, Stroke::new(1.5_f32, FADED), egui::StrokeKind::Outside);
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(cell.min, vec2(cell.width() * part.clamp(0., 1.), cell.height())),
-            2.,
-            ink,
+        let (dial, _) = ui.allocate_exact_size(vec2(54., 54.), egui::Sense::hover());
+        crate::console::gauge(
+            ui, egui::Id::new("rover speed"), dial, self.speed.abs() * 3.6 / 60., None,
+            if self.slipping { 1. } else { 0. }, 7, "km/h",
         );
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(egui::pos2(cell.right() + 1.5, cell.center().y - 3.), vec2(3., 6.)),
-            1.,
-            FADED,
-        );
+        let (dial, response) = ui.allocate_exact_size(vec2(54., 54.), egui::Sense::hover());
+        crate::console::gauge(ui, egui::Id::new("rover cell"), dial, part, Some((0., 0.2)), 0., 5, "cell");
         response.on_hover_text(&all);
         let range = kit.range();
         let far = if range >= 1000 { format!("{:.1} km", range as f32 / 1000.) } else { format!("{range} m") };

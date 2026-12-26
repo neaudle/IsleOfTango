@@ -25,6 +25,8 @@ pub(crate) const PANEL: C = C::from_rgb(0x1C, 0x2C, 0x27);
 pub(crate) const RAISED: C = C::from_rgb(46, 69, 61);
 pub(crate) const HOVER: C = C::from_rgb(58, 86, 76);
 pub(crate) const PRESSED: C = C::from_rgb(66, 97, 86);
+/// A held button seen in the shadow of its own well.
+pub(crate) const PUSHED: C = C::from_rgb(30, 46, 41);
 /// Hairlines: a separator is a breath darker than a control, no more.
 pub(crate) const EDGE: C = C::from_rgb(40, 60, 53);
 /// Writing, and writing that matters less.
@@ -47,16 +49,16 @@ pub(crate) const TROUBLE: C = C::from_rgb(255, 150, 130);
 /// A warning short of trouble: amber, warmer than the lamp.
 pub(crate) const WARN: C = C::from_rgb(255, 170, 92);
 
-/// A switch with its words: a square that is plainly a square while off and
-/// a lit lamp with a dark tick while on. Stands in for egui's checkbox,
-/// whose box all but vanishes on a rimless dark panel.
+/// A switch with its words: a slide switch in a slot. The knob is thrown
+/// across and settles; the slot behind it is lit while on. Stands in for
+/// egui's checkbox, whose box all but vanishes on a rimless dark panel.
 pub(crate) fn tick(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
     let font = TextStyle::Body.resolve(ui.style());
-    let side = 19.;
-    // In a narrow panel the words wrap beside the square, never past it.
-    let room = (ui.available_width() - side - 9.).max(40.);
+    let (wide, high) = (34_f32, 19_f32);
+    // In a narrow panel the words wrap beside the switch, never past it.
+    let room = (ui.available_width() - wide - 9.).max(40.);
     let words = ui.painter().layout(text.to_owned(), font, PARCHMENT, room);
-    let size = vec2(side + 9. + words.size().x, side.max(words.size().y) + 4.);
+    let size = vec2(wide + 9. + words.size().x, high.max(words.size().y) + 4.);
     let (rect, mut r) = ui.allocate_exact_size(size, egui::Sense::click());
     if r.clicked() {
         *on = !*on;
@@ -64,18 +66,21 @@ pub(crate) fn tick(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     }
     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *on, text));
     if ui.is_rect_visible(rect) {
+        let slot = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.center().y - high / 2.), vec2(wide, high));
+        let at = crate::console::throw(ui, r.id.with("throw"), *on);
         let p = ui.painter();
-        let b = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.center().y - side / 2.), vec2(side, side));
-        let fill = if *on { LAMP } else if r.hovered() { PRESSED } else { HOVER };
-        p.rect_filled(b, 5., fill);
-        if *on {
-            let c = b.center();
-            let ink = Stroke::new(2.2_f32, ON_LAMP);
-            p.line_segment([c + vec2(-5., 0.), c + vec2(-1.5, 3.8)], ink);
-            p.line_segment([c + vec2(-1.5, 3.8), c + vec2(5., -4.)], ink);
-        }
+        p.rect_filled(slot, high / 2., C::from_rgb(7, 11, 10));
+        // The lamp behind the knob shows as far as the knob has uncovered it.
+        let lit = egui::Rect::from_min_max(slot.min, egui::pos2(slot.left() + high / 2. + (wide - high) * at.clamp(0., 1.), slot.bottom()));
+        p.rect_filled(lit.shrink(2.), high / 2., MADDER.gamma_multiply(at.clamp(0., 1.)));
+        let x = slot.left() + high / 2. + (wide - high) * at.clamp(-0.08, 1.08);
+        let c = egui::pos2(x, slot.center().y);
+        let knob = if *on { LAMP } else if r.hovered() { FADED } else { C::from_rgb(120, 140, 130) };
+        p.circle_filled(c + vec2(0., 1.2), high / 2. - 1.5, C::from_black_alpha(120));
+        p.circle_filled(c, high / 2. - 2.5, knob);
+        p.circle_filled(c - vec2(0., 1.), high / 2. - 4.5, C::from_white_alpha(38));
         let ink = if r.hovered() { BRIGHT } else { PARCHMENT };
-        p.galley(egui::pos2(b.right() + 9., rect.center().y - words.size().y / 2.), words, ink);
+        p.galley(egui::pos2(slot.right() + 9., rect.center().y - words.size().y / 2.), words, ink);
     }
     r
 }
@@ -166,6 +171,12 @@ pub(crate) fn apply(ctx: &egui::Context) {
             state.corner_radius = r;
             state.expansion = 0.;
         }
+        // An ordinary button answers the hand: it swells a little under the
+        // pointer and is pushed in, into shadow, while held.
+        w.hovered.expansion = 1.;
+        w.active.expansion = -1.5;
+        w.active.bg_fill = PUSHED;
+        w.active.weak_bg_fill = PUSHED;
     });
 }
 
@@ -176,8 +187,8 @@ pub(crate) fn headline(text: impl Into<String>) -> RichText {
 
 /// The one button that matters most where it stands: a lit lamp, dark ink.
 /// Use it once in a view, for the thing worth doing next.
-pub(crate) fn primary(text: impl Into<String>) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text).color(ON_LAMP).size(15.5)).fill(LAMP)
+pub(crate) fn primary(text: impl Into<String>) -> crate::console::Key {
+    crate::console::Key::lit(text)
 }
 
 
@@ -200,7 +211,7 @@ mod tests {
 
     #[test]
     fn writing_is_readable_on_every_surface() {
-        for surface in [NIGHT, PANEL, RAISED, HOVER, PRESSED, MADDER] {
+        for surface in [NIGHT, PANEL, RAISED, HOVER, PRESSED, PUSHED, MADDER] {
             for ink in [PARCHMENT, BRIGHT, LAMP] {
                 assert!(contrast(ink, surface) >= 4.5, "{ink:?} on {surface:?}: {}", contrast(ink, surface));
             }

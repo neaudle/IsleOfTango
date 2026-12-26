@@ -11,7 +11,6 @@ use bevy_egui::egui::{self, Color32, Pos2, Rect, Response, RichText, Shape, Stro
 pub(crate) enum Icon {
     Pause,
     Play,
-    Speed,
     Skip,
     Back,
     Forward,
@@ -59,32 +58,22 @@ pub(crate) fn button(ui: &mut Ui, icon: Icon, text: impl AsRef<str>) -> Response
     action(ui, icon, text.as_ref(), None, None)
 }
 
-/// Reserve a column for the picture so even a long, wrapped suggestion
-/// keeps every line clear of it. Both parts share one click target.
+/// A key with a pictogram before its words; `tint` colours both and
+/// `fill` gives the key a face of its own.
 pub(crate) fn action(ui: &mut Ui, icon: Icon, text: &str, tint: Option<Color32>, fill: Option<Color32>) -> Response {
-    let id = egui::Id::new("pictogram");
-    let side = ui.text_style_height(&egui::TextStyle::Button);
-    let picture = egui::Atom::custom(id, vec2(side, side));
     let mut label = RichText::new(text);
     if let Some(color) = tint {
         label = label.color(color).strong();
     }
-    let mut button = egui::Button::new((picture, label));
+    let mut key = crate::console::Key::new(label).icon(icon, tint);
     if let Some(color) = fill {
-        button = button.fill(color).corner_radius(8.);
+        key = key.fill(color);
     }
-    let layout = button.atom_ui(ui);
-    if let Some(rect) = layout.rect(id) {
-        let color = tint.unwrap_or_else(|| ui.style().interact(&layout.response).text_color());
-        ui.painter().extend(shapes(icon, rect, color));
-    }
-    layout.response
+    ui.add(key)
 }
 
 pub(crate) fn button_enabled(ui: &mut Ui, enabled: bool, icon: Icon, text: impl AsRef<str>) -> Response {
-    let r = ui.add_enabled(enabled, egui::Button::new(pad(text)));
-    mark(ui, &r, icon, false, None);
-    r
+    ui.add_enabled(enabled, crate::console::Key::new(text.as_ref()).icon(icon, None))
 }
 
 /// A button whose label and pictogram share one accent colour.
@@ -94,9 +83,12 @@ pub(crate) fn tinted(ui: &mut Ui, icon: Icon, text: impl AsRef<str>, color: Colo
 
 
 pub(crate) fn selectable(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str>) -> Response {
-    let r = ui.selectable_label(on, pad(text));
-    mark(ui, &r, icon, on, None);
-    r
+    if egui::containers::menu::is_in_menu(ui) {
+        let r = ui.selectable_label(on, pad(text));
+        mark(ui, &r, icon, on, None);
+        return r;
+    }
+    ui.add(crate::console::Key::new(text.as_ref()).icon(icon, None).on(on))
 }
 
 /// Width and height of a button on the control rail.
@@ -136,7 +128,29 @@ pub(crate) fn rail_button(
     enabled: bool,
     tint: Option<Color32>,
 ) -> Response {
-    use crate::theme;
+    rail_key(ui, caption, name, hint, on, enabled, tint, |p, rect, ink| {
+        if let Some(icon) = icon {
+            p.extend(shapes(icon, rect, ink));
+        }
+        icon.is_some()
+    })
+}
+
+/// A key of the rail: it stands on the plate, travels under the pointer and
+/// stays down, lit, while `on`. `picture` draws in the square it is given
+/// and says whether it drew; without a picture the word fills the key.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rail_key(
+    ui: &mut Ui,
+    caption: Option<&str>,
+    name: &str,
+    hint: &str,
+    on: bool,
+    enabled: bool,
+    tint: Option<Color32>,
+    picture: impl FnOnce(&egui::Painter, Rect, Color32) -> bool,
+) -> Response {
+    use crate::{console, theme};
     let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
     // A short window gets a closer rail, so its last button is never lost.
     let roomy = ui.ctx().content_rect().height() >= 800.;
@@ -144,41 +158,30 @@ pub(crate) fn rail_button(
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
     let lit = enabled && (r.hovered() || r.has_focus());
     if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        // Fill alone tells the states apart: lit while on, lifted under the
-        // pointer and nothing at rest, so the rail is a column of signs with
-        // their names and not a column of boxes.
-        let fill = if on {
-            theme::MADDER
-        } else if enabled && r.is_pointer_button_down_on() {
-            theme::PRESSED
-        } else if lit {
-            theme::HOVER
-        } else {
-            Color32::TRANSPARENT
+        let look = console::Look {
+            on,
+            enabled,
+            hovered: r.hovered(),
+            held: r.is_pointer_button_down_on(),
+            focus: r.has_focus(),
+            fill: None,
         };
-        let plate = rect.shrink2(vec2(2., 0.));
-        p.rect_filled(plate, 10., fill);
-        if r.has_focus() {
-            p.rect_stroke(plate, 10., Stroke::new(1.5_f32, theme::LAMP), egui::StrokeKind::Inside);
-        }
+        let depth = if roomy { 4. } else { 3. };
+        let face = console::key(ui, r.id.with("travel"), rect.shrink2(vec2(2., 1.)), depth, 9., look);
+        let p = ui.painter();
         let mut ink = tint.unwrap_or(if on { theme::LAMP } else if lit { theme::BRIGHT } else { theme::PARCHMENT });
         let mut word_ink = if on || lit || tint.is_some() { ink } else { theme::FADED };
         if !enabled {
             ink = ink.gamma_multiply(0.3);
             word_ink = word_ink.gamma_multiply(0.4);
         }
-        let c = rect.center();
+        let c = face.center();
         let word = caption.unwrap_or_else(|| rail_word(name));
-        match icon {
-            Some(icon) => {
-                let (side, top, drop) = if roomy { (22., 16., 3.) } else { (19., 11.5, 1.) };
-                p.extend(shapes(icon, Rect::from_center_size(pos2(c.x, rect.top() + top), vec2(side, side)), ink));
-                p.text(pos2(c.x, rect.bottom() - drop), egui::Align2::CENTER_BOTTOM, word, egui::FontId::proportional(11.), word_ink);
-            }
-            None => {
-                p.text(c, egui::Align2::CENTER_CENTER, word, egui::FontId::proportional(14.), ink);
-            }
+        let (side, top, drop) = if roomy { (20., 14., 2.5) } else { (17., 10.5, 1.) };
+        if picture(p, Rect::from_center_size(pos2(c.x, face.top() + top), vec2(side, side)), ink) {
+            p.text(pos2(c.x, face.bottom() - drop), egui::Align2::CENTER_BOTTOM, word, egui::FontId::proportional(11.), word_ink);
+        } else {
+            p.text(c, egui::Align2::CENTER_CENTER, word, egui::FontId::proportional(14.), ink);
         }
         // Headless UI tests find controls by their text.
         #[cfg(test)]
@@ -319,10 +322,6 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
             fill(&[(0.59, 0.14), (0.8, 0.14), (0.8, 0.86), (0.59, 0.86)]),
         ],
         Icon::Play => vec![fill(&[(0.22, 0.1), (0.9, 0.5), (0.22, 0.9)])],
-        Icon::Speed => vec![
-            line(&[(0.1, 0.18), (0.44, 0.5), (0.1, 0.82)]),
-            line(&[(0.54, 0.18), (0.88, 0.5), (0.54, 0.82)]),
-        ],
         Icon::Skip => vec![
             fill(&[(0.1, 0.12), (0.64, 0.5), (0.1, 0.88)]),
             fill(&[(0.74, 0.12), (0.9, 0.12), (0.9, 0.88), (0.74, 0.88)]),
@@ -437,9 +436,9 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 34] = [
+    const ALL: [Icon; 33] = [
         Icon::Bot,
-        Icon::Pause, Icon::Play, Icon::Speed, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
+        Icon::Pause, Icon::Play, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
         Icon::Map, Icon::Spirit, Icon::Lamp, Icon::Book, Icon::Gull, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,
         Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Die, Icon::Grid, Icon::Ball, Icon::Runner, Icon::Visit, Icon::Help, Icon::Amends, Icon::Meal, Icon::Share,

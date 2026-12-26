@@ -9,6 +9,7 @@
 //! panel. [`build`] and [`update`] show where the latest three throws
 //! landed on the middle board in the world.
 
+use crate::console::Keys as _;
 use bevy::prelude::*;
 use bevy_egui::egui;
 use sim_core::target_range::{BOARD, BULL, Mark, RED, RangeVisit, THROWS, ring, ring_word, turn_words};
@@ -391,17 +392,17 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
             }
             if v.skipping {
                 ui.weak(format!("Running on to {n}'s turn..."));
-            } else if ui.button(format!("Skip to {n}'s turn")).clicked() {
+            } else if ui.key(format!("Skip to {n}'s turn")).clicked() {
                 let _ = feed.input.try_send(Cmd::Range(RangeCmd::Skip));
             }
         }
     }
     if held {
-        if ui.button(format!("Give the bow back to {n}")).clicked() {
+        if ui.key(format!("Give the bow back to {n}")).clicked() {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Drop));
         }
     } else {
-        if ui.button(format!("Take {n}'s bow")).clicked() {
+        if ui.key(format!("Take {n}'s bow")).clicked() {
             let _ = feed.input.try_send(Cmd::Range(RangeCmd::Take(i)));
         }
         ui.weak(format!(

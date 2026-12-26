@@ -1,4 +1,5 @@
 //! Search current island state and hand recorded searches off to Chronicle.
+use crate::console::Keys as _;
 use crate::egui::{self, Context, Key, Modifiers, Ui};
 use crate::{View, bridge::Feed, falls, observer::Watch};
 use std::borrow::Cow;
@@ -361,11 +362,11 @@ fn result_row(ui: &mut Ui, row: &Match<'_>, height: f32, selected: bool) -> Opti
     ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if !matches!(row.target, ResultTarget::Waterfall(_)) {
             let label = if row.category == Filter::Objects { "History" } else { "Inspect" };
-            if ui.button(label).clicked() {
+            if ui.key(label).clicked() {
                 action = Some(Action::Inspect);
             }
         }
-        if row.category == Filter::People && ui.button("Follow").clicked() {
+        if row.category == Filter::People && ui.key("Follow").clicked() {
             action = Some(Action::Follow);
         }
         let (rect, response) = ui.allocate_exact_size(
@@ -452,7 +453,7 @@ pub(crate) fn show(
             index = index.saturating_sub(1);
         }
         if !state.query.trim().is_empty() {
-            history = ui.button("Search past events").clicked();
+            history = ui.key("Search past events").clicked();
         }
         if results.is_empty() {
             state.selected = None;

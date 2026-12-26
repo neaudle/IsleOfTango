@@ -1,6 +1,7 @@
 //! Close-up of the cook's real batch. Season the pieces, then tend the heat.
 //! The island owns the clock, handoff and consequences.
 
+use crate::console::Keys as _;
 use bevy_egui::egui;
 use sim_core::stove::{CookLog, DISH, Fire, STEPS};
 
@@ -169,7 +170,7 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
             } else {
                 format!("Make the {} instead", choice.name)
             };
-            if ui.button(text).clicked() {
+            if ui.key(text).clicked() {
                 let dish = (!choice.on).then_some(choice.dish);
                 let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Choose(i, dish)));
             }
@@ -190,7 +191,7 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
             ));
             if v.skipping {
                 ui.weak(format!("Running on to {what}..."));
-            } else if ui.button(format!("Skip to {what}")).clicked() {
+            } else if ui.key(format!("Skip to {what}")).clicked() {
                 let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Skip));
             }
         } else {
@@ -198,11 +199,11 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         }
     }
     if held {
-        if ui.button(format!("Give the spoon back to {n}")).clicked() {
+        if ui.key(format!("Give the spoon back to {n}")).clicked() {
             let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Drop));
         }
     } else {
-        if ui.button(format!("Take {n}'s spoon")).clicked() {
+        if ui.key(format!("Take {n}'s spoon")).clicked() {
             let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Take(i)));
         }
         let action = if board::uses_stock(pot) {

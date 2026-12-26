@@ -1,3 +1,4 @@
+use crate::console::Keys as _;
 use super::*;
 use crate::chronicle::DAY;
 
@@ -132,7 +133,7 @@ pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
     let i = v.selected;
     if let Some(person) = feed.data.people.get(i).filter(|p| p.is_active()) {
         let from = feed.view.poses[i].act;
-        if ui.button(format!("Until {} does something else", person.name))
+        if ui.key(format!("Until {} does something else", person.name))
             .on_hover_text(format!("{} now. Gives up after one day.", activity(from)))
             .clicked()
         {
@@ -144,7 +145,7 @@ pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
         ui.separator();
     }
     let run = |ui: &mut egui::Ui, label: String, hint: &str, target: u64| {
-        let mut button = ui.button(label);
+        let mut button = ui.key(label);
         if !hint.is_empty() {
             button = button.on_hover_text(hint);
         }
