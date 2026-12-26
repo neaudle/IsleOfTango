@@ -962,6 +962,8 @@ pub struct Agent {
     /// The start of the spell of hard weather this resident last made ready for.
     #[serde(default)]
     pub storm_ready: Minute,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) storm_call: Option<Box<storms::Call>>,
     pub cold: i32,
     pub mood: i32,
     pub emotion: i32,

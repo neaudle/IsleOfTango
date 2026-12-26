@@ -190,6 +190,7 @@ impl Sim {
             bulletin_event: 0,
             ill_until: 0,
             storm_ready: 0,
+            storm_call: None,
             festival: 0,
             lantern_guest: None,
             whisper: None,

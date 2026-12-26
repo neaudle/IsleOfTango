@@ -54,6 +54,7 @@ pub(super) struct Talked<'a> {
     pub cold: bool,
     /// Helper, recipient, and whether the help returns an earlier favor.
     pub aid: Option<(Id, Id, bool)>,
+    pub cleanup: Option<storms::SpellKind>,
     pub stacking: bool,
     /// The observer's whisper that sent the speaker here (`whisper.rs`).
     pub nudged: Option<crate::whisper::Nudge>,
@@ -2016,7 +2017,27 @@ impl Sim {
         let pointed = t.accepted && matches!(t.intent, "complain" | "disagree")
             && self.get(i).bonds[&j].sharp_at == Some(self.s.clock.now)
             && draw(self.s.seed, i, self.s.clock.now + 74) % 3 == 0;
-        let mut lines = self.spoken(event, i, j, t, pointed);
+        let mut lines = if let Some(kind) = t.cleanup {
+            let offer = match (kind, t.was[0].owes, t.was[0].favor_room) {
+                (_, true, Some(room)) => format!("Remember when you helped me at {}? My turn.",
+                    self.s.data.rooms[room].name),
+                (_, true, _) => "You covered for me. My turn. Half an hour?".into(),
+                (storms::SpellKind::Gale, _, _) => "Did you sleep through that wind? Let me help.".into(),
+                (storms::SpellKind::ColdSnap, _, _) => "Still freezing? Here, let me give you a hand.".into(),
+            };
+            let answer = if !t.accepted {
+                "I'd sooner finish it myself."
+            } else if t.was[1].strain >= 120 {
+                "I was beginning to think I'd be here all night."
+            } else if t.was[0].familiar > 0 {
+                "Half an hour. Then I'm coming to check your work."
+            } else {
+                "Here. I'll show you how far I got."
+            };
+            vec![Line { who: i, text: offer }, Line { who: j, text: answer.into() }]
+        } else {
+            self.spoken(event, i, j, t, pointed)
+        };
         if let Some((id, over)) = self.new_quarrel(i, j, t.before) {
             // An apology that went wrong turned on the third line.
             let at = if t.regret.is_some() { 2 } else { 0 };
@@ -2457,6 +2478,7 @@ mod tests {
                 feelings: [1, 1],
                 cold: false,
                 aid: None,
+                cleanup: None,
                 stacking: false,
                 nudged: None,
             };

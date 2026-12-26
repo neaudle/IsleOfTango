@@ -100,17 +100,15 @@ struct Gust {
     broke: Option<Event>,
     sick: usize,
     shelter: Vec<(Id, Id)>,
-    /// The events that wrote each shelter and each clearing-up, in step with
-    /// `shelter` and `aid`, so the ones the story names can be cited.
     shelter_ids: Vec<u64>,
-    aid_ids: Vec<u64>,
+    /// First and most recent visits, including the rooms where help happened.
+    aid: Vec<Event>,
     /// The aftermath, written at the first dawn after the spell ended.
     passed: Option<Event>,
-    aid: Vec<(Id, Id)>,
     /// Every event of the spell, to find the history moments it left.
     ids: Vec<u64>,
     /// The events the story names: the forecast, the onset, the first two
-    /// shelters, the aftermath and the first two helpers. The sick and the
+    /// shelters, the aftermath and the first and last helpers. The sick and the
     /// rest of the sheltered are only counted.
     cited: Vec<u64>,
 }
@@ -237,7 +235,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 impl Gust {
-    /// Which two of `n` shelters or clearings-up the story names. The pair
+    /// Which two of `n` shelters the story names. The pair
     /// turns with the spell, so the same two residents do not stand for
     /// every storm of the year; only the named ones are cited.
     fn named(&self, n: usize) -> impl Iterator<Item = usize> + use<> {
@@ -1059,7 +1057,6 @@ impl Stories {
             sick: 0,
             shelter: vec![],
             shelter_ids: vec![],
-            aid_ids: vec![],
             passed: None,
             aid: vec![],
             ids: vec![],
@@ -1087,10 +1084,10 @@ impl Stories {
                 g.passed = Some(e.clone());
                 g.cited.push(e.id);
             }
-            "mutual_aid" if g.passed.as_ref().is_some_and(|p| e.parents.contains(&p.id)) => {
-                if let Some(helped) = e.peer {
-                    g.aid_ids.push(e.id);
-                    g.aid.push((e.actor, helped));
+            "mutual_aid" | "aid_declined" if g.passed.as_ref().is_some_and(|p| e.parents.contains(&p.id)) => {
+                if e.peer.is_some() {
+                    g.aid.truncate(1);
+                    g.aid.push(e.clone());
                 }
             }
             _ => {}
@@ -1431,7 +1428,8 @@ impl Stories {
             }
             write!(
                 s,
-                "It {} the island {}",
+                "{} {} the island {}",
+                if g.forecast.is_some() { "It" } else if gale { "A storm" } else { "A cold snap" },
                 if gale { "broke over" } else { "settled on" },
                 hour(g.spell.starts),
             )
@@ -1470,15 +1468,10 @@ impl Stories {
                         if gale { "blew" } else { "held" },
                     )
                     .unwrap();
-                    let after = pairs(
-                        &g.aid,
-                        "helped",
-                        if gale { " clear up" } else { " set things right" },
-                    );
-                    if !after.is_empty() {
-                        write!(s, " Afterwards{after}").unwrap();
+                    for visit in &g.aid {
+                        write!(s, " {}.", visit.detail).unwrap();
                     }
-                    last = Some(p);
+                    last = Some(g.aid.last().unwrap_or(p));
                 }
                 None => s.push_str(" It has not passed yet."),
             }
@@ -2337,28 +2330,27 @@ impl Stories {
             let Some((last, story)) = self.storm_story(sim, g) else {
                 continue;
             };
-            let near = [&g.forecast, &g.broke, &g.passed]
-                .into_iter()
-                .flatten()
-                .any(|e| place(e).to_lowercase().contains(&needle));
-            if !near && !story.to_lowercase().contains(&needle) {
-                continue;
-            }
             let events: Vec<&Event> = [&g.forecast, &g.broke, &g.passed]
                 .into_iter()
                 .flatten()
-                .collect();
-            let pairs: Vec<Id> = g
-                .shelter
-                .iter()
                 .chain(&g.aid)
-                .flat_map(|&(a, b)| [a, b])
                 .collect();
+            let near = events.iter().any(|e| place(e).to_lowercase().contains(&needle));
+            if !near && !story.to_lowercase().contains(&needle) {
+                continue;
+            }
+            let pairs: Vec<Id> = g.shelter.iter().flat_map(|&(a, b)| [a, b]).collect();
             let what = g.spell.name();
             let headline = match (&g.broke, &g.passed) {
                 (None, _) => format!("A {what} is on its way"),
                 (_, None) => format!("A {what} is over the island"),
-                _ => format!("The island came through a {what}"),
+                _ => match g.aid.last().and_then(|e| Some((e, e.peer?))) {
+                    Some((e, j)) if e.kind == "aid_declined" => {
+                        format!("After the {what}, {} turned down {}’s help", name(j), name(e.actor))
+                    }
+                    Some((e, j)) => format!("After the {what}, {} came to help {}", name(e.actor), name(j)),
+                    None => format!("The island came through a {what}"),
+                },
             };
             let day = last.time / 1440;
             let mut told = Told::of(d, last.id, day, "Storms", headline, story, &events, &pairs);
@@ -2366,9 +2358,11 @@ impl Stories {
             told.cited = g.cited.clone();
             told.cited
                 .extend(g.named(g.shelter.len()).map(|i| g.shelter_ids[i]));
-            if g.passed.is_some() {
-                told.cited
-                    .extend(g.named(g.aid.len()).map(|i| g.aid_ids[i]));
+            for visit in &g.aid {
+                told.cited.push(visit.id);
+                told.cited.extend(visit.links.iter()
+                    .filter(|c| c.why == Why::Talk)
+                    .map(|c| c.event));
             }
             told.cited.sort_unstable();
             rows.push(told);

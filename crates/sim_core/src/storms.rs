@@ -1,7 +1,7 @@
 //! Storms and cold snaps: the weather that ties the village together.
 //!
-//! A spell is a pure function of the seed and the clock, so nothing here is
-//! saved and a run is the same every time. The day before a spell the village
+//! Spells follow the seed and clock. Residents keep their own intentions
+//! to visit afterwards. The day before a spell the village
 //! hears the forecast and prepares; when it breaks it tears at roads and
 //! trails, keeps people in, sickens the ones caught out, and the neighbours
 //! take in and look after whoever is least able to ride it out alone.
@@ -167,6 +167,11 @@ impl Sim {
         let folk = self.weather_folk();
         if folk.is_empty() {
             return;
+        }
+        for &i in &folk {
+            if self.get(i).storm_call.as_ref().is_some_and(|c| c.until <= self.s.clock.now) {
+                self.edit(i).storm_call = None;
+            }
         }
         // The forecast for tomorrow: heard today, prepared for today.
         if let Some(sp) = [day / WINDOW, (day + 1) / WINDOW]
@@ -517,41 +522,134 @@ impl Sim {
             what.clone(),
             vec![],
         );
-        // Mutual aid: the able turn out for whoever came off worst.
-        let mut worst: Vec<Id> = folk
-            .iter()
-            .copied()
-            .filter(|&j| self.get(j).strain > 0)
+        // A rough night gives someone a reason to check back. It takes
+        // a real visit to get any relief, and a neighbour can say no.
+        let mut worst: Vec<_> = folk.iter().copied()
+            .filter(|&j| self.get(j).strain > 0 && self.s.data.people[j].age >= 13)
             .collect();
         worst.sort_by_key(|&j| (std::cmp::Reverse(self.get(j).strain), j));
-        for &j in worst.iter().take(1 + sp.severity as usize) {
-            let helper = folk
-                .iter()
-                .copied()
-                .filter(|&i| i != j && self.get(i).ill_until <= self.s.clock.now)
-                .min_by_key(|&i| (self.get(i).strain, draw(seed, 8910 + i * 131 + j, day)));
+        let mut left = 1 + sp.severity;
+        for j in worst {
+            let helper = folk.iter().copied()
+                .filter(|&i| {
+                    let a = self.get(i);
+                    self.s.data.people[i].age >= 18
+                        && !self.vulnerable(i)
+                        && a.storm_call.is_none()
+                        && self.within_reach(i, j)
+                        && !self.feuding(i, j) && !self.feuding(j, i)
+                })
+                .max_by_key(|&i| {
+                    let a = self.get(i);
+                    let owes = a.bonds.get(&j).is_some_and(|b| b.owed > 0);
+                    let score = self.regard(i, j) + self.regard(j, i) / 2
+                        + 24 * i32::from(owes) + self.s.data.people[i].community / 4
+                        - a.strain / 12;
+                    (score, draw(seed, 8910 + i * 131 + j, day))
+                });
             let Some(i) = helper else { continue };
-            let (a, b) = (
-                self.s.data.people[i].name.clone(),
-                self.s.data.people[j].name.clone(),
-            );
-            let event = self.log(
-                i,
-                "weather",
-                "mutual_aid",
-                Some(j),
-                format!("{a} helps {b} clear up after the {}", sp.name()),
-                what.clone(),
-                vec![root],
-            );
-            self.fabric_owe(j, i, 4);
-            let s = self.edit(j);
-            s.strain = (s.strain - 40).max(0);
-            self.remember(
-                j,
-                event,
-                format!("{a} helped me clear up after the {}", sp.name()),
-            );
+            self.edit(i).storm_call = Some(Box::new(Call {
+                peer: j, spell: sp, aftermath: root, until: (day + 2) * 1440,
+            }));
+            left -= 1;
+            if left == 0 { break; }
         }
     }
+
+    pub(super) fn storm_visit(&self, i: Id) -> Option<Call> {
+        let a = self.get(i);
+        let call = **a.storm_call.as_ref()?;
+        let now = self.s.clock.now;
+        let j = call.peer;
+        if now >= call.until || a.whisper.is_some() || a.carrying.is_some()
+            || a.ill_until > now || !self.within_reach(i, j)
+            || self.feuding(i, j) || self.feuding(j, i)
+            || !self.can_interrupt_routine(j) || self.stacking_alone(j)
+        {
+            return None;
+        }
+        let b = self.get(j);
+        let load = b.strain + if b.act == Work { (now - b.start) as i32 } else { 0 };
+        (load >= 45 && a.strain < load).then_some(call)
+    }
+
+    pub(super) fn record_storm_visit(&mut self, i: Id, call: Call, talk: u64) {
+        let j = call.peer;
+        let sp = call.spell;
+        let Some(exchange) = self.s.event(talk) else { return };
+        let room = &self.s.data.rooms[exchange.room].name;
+        let a = self.name(i);
+        let b = self.name(j);
+        let (kind, detail) = match &exchange.payload {
+            Payload::Exchange { aid: Some(aid), .. } if aid.repayment => (
+                "mutual_aid", format!("At {room}, {a} paid {b} back with half an hour of work"),
+            ),
+            Payload::Exchange { aid: Some(_), .. } => (
+                "mutual_aid", format!("{a} found {b} at {room} and stayed half an hour to help"),
+            ),
+            Payload::Failure => (
+                "aid_declined", format!("{a} offered a hand at {room}, but {b} turned it down"),
+            ),
+            _ => return,
+        };
+        let conversation = Cause::new(talk, Why::Talk).who(j).place(exchange.room);
+        let event = self.log_caused(
+            i, "weather", kind, Some(j), detail,
+            Payload::Weather {
+                spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends,
+            },
+            vec![Cause::new(call.aftermath, Why::Follows), conversation],
+        );
+        if kind == "aid_declined" { return; }
+        self.fabric_owe(j, i, 4);
+        self.remember(j, event, format!("{} gave me a break after the {}", self.name(i), sp.name()));
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Call {
+    pub peer: Id,
+    pub spell: Spell,
+    pub aftermath: u64,
+    pub until: Minute,
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "play the island through a cold snap and read the visits with --nocapture"]
+fn after_the_weather() {
+    let mut sim = Sim::new(39, ISLAND);
+    let sp = spell_in(39, 0).unwrap();
+    let mut stories = stories::Stories::default();
+    let mut cursor = 0;
+    let mut visits = vec![];
+    for hour in 1..=(sp.ends / 1440 + 3) * 24 {
+        sim.advance(hour * 60);
+        for e in sim.s.events.iter().filter(|e| e.id > cursor && e.system == "weather") {
+            stories.observe(e);
+            if !matches!(e.kind.as_str(), "mutual_aid" | "aid_declined") {
+                continue;
+            }
+            let link = e.links.iter().find(|c| c.why == Why::Talk).unwrap();
+            let talk = sim.s.event(link.event).unwrap();
+            println!("{} {:?}", e.detail, talk.said);
+            assert_eq!((talk.room, talk.time, talk.peer), (e.room, e.time, e.peer));
+            assert_eq!(talk.actor, e.actor);
+            if e.kind == "mutual_aid" {
+                assert!(matches!(&talk.payload,
+                    Payload::Exchange { aid: Some(a), .. } if a.relief >= 45));
+            } else {
+                assert_eq!(talk.kind, "declined");
+            }
+            visits.push((e.id, e.room, talk.id));
+        }
+        cursor = sim.s.stats.events;
+    }
+    let &(last, room, talk) = visits.last().expect("no visits in this playthrough");
+    let rows = stories.told(&sim, None, 20);
+    let row = rows.iter().find(|r| r.opening == sp.starts).unwrap();
+    println!("{} — {}", row.headline, row.story);
+    assert_eq!(row.last, last);
+    assert!(row.rooms.contains(&room));
+    assert!(row.cited.contains(&last) && row.cited.contains(&talk));
 }

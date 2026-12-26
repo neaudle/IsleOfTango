@@ -20,6 +20,16 @@ impl Provider for Company {
             out.add_walked(Need::Company, Talk, room, 120 + p.community / 2 + p.duty / 4,
                 Some(peer), "a belated birthday", (walk / 4) as i32);
         }
+        if !cx.bedtime && (7..21).contains(&cx.hour) && a.hunger < 260 && a.fatigue < 900
+            && now >= a.last_chat + 60 && a.storm_call.is_some()
+            && let Some(call) = sim.storm_visit(i)
+        {
+            let room = sim.get(call.peer).room;
+            if let Some(walk) = sim.walk_estimate(i, a.room, room) {
+                out.add_walked(Need::Company, Talk, room, 205 + p.community / 3,
+                    Some(call.peer), "lend a hand after the weather", (walk / 4) as i32);
+            }
+        }
         // Return close to when the favor happened, using only the debtor's own
         // memory of the time and place. The creditor may be elsewhere.
         if a.hunger < 230

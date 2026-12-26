@@ -81,7 +81,9 @@ impl Sim {
         let room = self.get(i).room;
         // Someone who crossed town on a whispered thought is heard out even
         // by a listener who has only just finished another conversation.
-        let sought = self.get(i).whisper.is_some_and(|w| w.peer == j) && self.can_interrupt_routine(j);
+        let visit = self.get(i).storm_call.as_ref().filter(|c| c.peer == j)
+            .and_then(|_| self.storm_visit(i));
+        let sought = visit.is_some() || self.get(i).whisper.is_some_and(|w| w.peer == j) && self.can_interrupt_routine(j);
         if !(self.available(j) || sought || self.can_return_find(i, j)) || room != self.get(j).room {
             return self.fail(i, "partner busy");
         }
@@ -129,7 +131,8 @@ impl Sim {
             && self.get(i).fatigue < 900
             && self.get(i).hunger < 300
             && (returning || self.get(i).strain < strain);
-        let birthday = if !amending && !cold && !stacking && !returning
+        let cleanup = visit.filter(|_| !amending && !cold);
+        let birthday = if cleanup.is_none() && !amending && !cold && !stacking && !returning
             && nudged.is_none_or(|w| w.nudge == crate::whisper::Nudge::Visit)
         {
             self.belated_index(i, j)
@@ -138,7 +141,7 @@ impl Sim {
         };
         let helping = if birthday.is_some() {
             false
-        } else if peace_offering {
+        } else if peace_offering || cleanup.is_some() {
             true
         } else if stacking {
             self.can_offer_stacking(i, j)
@@ -150,7 +153,7 @@ impl Sim {
                     || offers_help(self.s.seed, i, now, self.friends(i, j)))
         };
         // A strained initiator may ask; approaching a visible stack is an offer.
-        let requesting = helping
+        let requesting = helping && cleanup.is_none()
             && !amending
             && !stacking
             && !returning
@@ -203,6 +206,9 @@ impl Sim {
         if stacking && !helping {
             return self.fail(i, "partner busy stacking freight");
         }
+        if visit.is_some() {
+            self.edit(i).storm_call = None;
+        }
         self.edit(i).last_chat = now;
         self.pass_bulletin(i, j);
         let stack_detail = stacking.then(|| {
@@ -234,6 +240,7 @@ impl Sim {
                 ),
                 Payload::Failure,
                 std::iter::once(prior)
+                    .chain(cleanup.map(|c| c.aftermath))
                     .chain(origin)
                     .chain(rifts.into_iter().flatten().map(|rift| rift.event).take(1))
                     .collect(),
@@ -245,6 +252,7 @@ impl Sim {
                 &crate::dialogue::Talked {
                     intent,
                     accepted: false,
+                    cleanup: cleanup.map(|c| c.spell.kind),
                     regret: regret.as_ref().map(|(_, words)| words.as_str()),
                     before,
                     was,
@@ -255,6 +263,9 @@ impl Sim {
                     nudged: nudged.map(|w| w.nudge),
                 },
             );
+            if let Some(call) = cleanup {
+                self.record_storm_visit(i, call, refusal);
+            }
             self.edit(i).emotion = -3;
             self.snub(i, j);
             if amending {
@@ -347,6 +358,9 @@ impl Sim {
         parents.extend(origin);
         if peace_offering && let Some(rift) = rifts[0] && rift.event != prior {
             parents.push(rift.event);
+        }
+        if let Some(c) = cleanup {
+            parents.push(c.aftermath);
         }
         if let Some(w) = nudged {
             parents.push(w.event);
@@ -500,6 +514,7 @@ impl Sim {
             &crate::dialogue::Talked {
                 intent,
                 accepted: true,
+                cleanup: cleanup.map(|c| c.spell.kind),
                 regret: regret.as_ref().map(|(_, words)| words.as_str()),
                 before,
                 was,
@@ -510,6 +525,9 @@ impl Sim {
                 nudged: nudged.map(|w| w.nudge),
             },
         );
+        if let Some(call) = cleanup {
+            self.record_storm_visit(i, call, event);
+        }
         // Let a good half hour turn into a reason to meet off duty. The
         // person who got the break asks, even when they initiated the work.
         if helping && !stacking && !amending && reactions.iter().all(|r| r.2 > 0) {
