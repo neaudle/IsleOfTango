@@ -894,6 +894,14 @@ impl Sim {
                     });
                 }
                 steps.push(line);
+                // A plan made over the work belongs after the help in the
+                // player's account, even when the recipient did the asking.
+                if w.nudge == Nudge::Help
+                    && let Some(plan) = self.s.events.iter().rev().take_while(|p| p.id > e.id)
+                        .find(|p| p.system == "meetup" && p.parents.contains(&e.id))
+                {
+                    steps.push(plan.detail.clone());
+                }
                 said = e.said;
             }
             None if steps.is_empty() => {

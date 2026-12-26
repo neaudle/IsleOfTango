@@ -510,6 +510,11 @@ impl Sim {
                 nudged: nudged.map(|w| w.nudge),
             },
         );
+        // Let a good half hour turn into a reason to meet off duty. The
+        // person who got the break asks, even when they initiated the work.
+        if helping && !stacking && !amending && reactions.iter().all(|r| r.2 > 0) {
+            self.invite_after_help(recipient, helper, event);
+        }
         // A whisper to look in on someone can end in a plan to meet again.
         if !helping && nudged.is_none_or(|w| w.nudge == crate::whisper::Nudge::Visit) {
             self.talk_of_meeting(

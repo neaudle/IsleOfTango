@@ -385,7 +385,7 @@ impl Sim {
     }
 
     /// Two who trust each other and have often met come to count as friends.
-    fn befriend(&mut self, i: Id, j: Id, cause: u64) {
+    pub(super) fn befriend(&mut self, i: Id, j: Id, cause: u64) {
         let ok = |sim: &Sim, x: Id, y: Id| {
             sim.get(x).bonds.get(&y).is_some_and(|b| {
                 b.trust >= FRIEND_TRUST
