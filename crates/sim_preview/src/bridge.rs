@@ -469,6 +469,9 @@ pub struct Pose {
     pub visit_peer: Option<Id>,
     pub hobby: Option<Id>,
     pub chore: Option<Id>,
+    /// What the resident has taken out of doors at home
+    /// (`sim_core::Doorstep`): the yard, not the room, is where they are.
+    pub yard: Option<sim_core::Doorstep>,
     /// The meal item the resident is eating right now, from the kernel's
     /// reserved serving (`packed`). Set for home and carried meals, not for a
     /// counter meal served at a dining-room seat.
@@ -1245,6 +1248,7 @@ impl Frame {
         }
         events.dedup_by_key(|event| event.id);
         let d = &s.state().data;
+        let yards = s.doorsteps();
         let mut poses: Vec<Pose> = d
             .people
             .iter()
@@ -1370,6 +1374,7 @@ impl Frame {
                         s.state().data.hobby(h).key != "comics" || s.reading_book(p.id).is_some()
                     }),
                     chore: a.chore_run,
+                    yard: yards.get(p.id).copied().flatten(),
                     eating: a.packed.filter(|_| a.act == Act::Eat),
                     plate: a
                         .plate

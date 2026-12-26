@@ -103,6 +103,7 @@ mod wind_grass;
 mod work_tools;
 mod workbenches;
 mod workshop_floor;
+mod yard;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     prelude::*,
@@ -2197,7 +2198,8 @@ fn animate(
         let on_bedroll = camped == Some(camp::Posture::Lie);
         let lying = bedding::lying(&feed, i, walking) || on_bedroll;
         let perch = !walking && bedding::perch(&feed, i).is_some();
-        let bench = !walking && (hall_yard::seat(d, a) || icon_places::seated(&feed, i));
+        let bench = !walking
+            && (hall_yard::seat(d, a) || icon_places::seated(&feed, i) || yard::seated(&feed, i));
         let yaw = if on_bedroll && let Some(h) = heading {
             (std::f64::consts::FRAC_PI_2 - h) as f32
         } else if lying {
@@ -2528,7 +2530,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
-            _ if hall_yard::seat(d, a) || icon_places::seated(&feed, l.0) => -1.32,
+            _ if hall_yard::seat(d, a) || icon_places::seated(&feed, l.0) || yard::seated(&feed, l.0) => -1.32,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,

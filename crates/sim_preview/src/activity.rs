@@ -273,6 +273,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(at) = crate::cords::stand(feed, i) {
         return Some(at);
     }
+    // And whatever else a dry day takes out to the step and the yard.
+    if let Some(at) = crate::yard::stand(feed, i) {
+        return Some(at);
+    }
     let recipe_at_stove = |pose: &Pose| {
         pose.chore
             .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
@@ -729,6 +733,9 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     }
     if a.chisel_lesson.is_some_and(|lesson| !lesson.working()) {
         return -0.25;
+    }
+    if let Some(arm) = crate::yard::arm(a, phase, side).filter(|_| crate::yard::outdoors(d, a)) {
+        return arm;
     }
     match a.act {
         Act::Work | Act::Assist => match (tool, right) {
