@@ -151,7 +151,11 @@ impl Sim {
                     let substitute = c.key == "cook-fish-ball-soup"
                         && matches!(minute / 60, 13..=19)
                         && self.sill_supper_delay(i).is_some();
-                    let wanted = (members * 2).saturating_sub(ready);
+                    // A warm fridge wants emptying into a pot whether or
+                    // not the larder already holds supper (`cords.rs`).
+                    let wanted = (members * 2)
+                        .saturating_sub(ready)
+                        .max(usize::from(self.using_up(home)));
                     // Nobody cooks on a Reach stove the feeder cannot
                     // supply; the counter feeds them.
                     if wanted == 0
@@ -173,7 +177,10 @@ impl Sim {
                         (true, 0) => EMPTY_LARDER_BOOST,
                         (true, 1) => EMPTY_LARDER_BOOST / 2,
                         _ => 0,
-                    };
+                    }
+                    // A fridge that stood warm behind a tripped breaker:
+                    // what will not keep goes in a pot now (`cords.rs`).
+                    + if self.using_up(home) { 260 } else { 0 };
                     let preferred =
                         self.sill_pottage(i).is_some_and(|pot| pot.key == c.key) || substitute;
                     let preference = if c.key == "toss-a-green-salad" {

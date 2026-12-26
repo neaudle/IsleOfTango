@@ -113,7 +113,7 @@ impl Sim {
         self.draw_stores(home, item, count).is_some()
     }
 
-    fn draw_stores(&mut self, home: Id, item: Id, mut count: usize) -> Option<Vec<causes::Cause>> {
+    pub(crate) fn draw_stores(&mut self, home: Id, item: Id, mut count: usize) -> Option<Vec<causes::Cause>> {
         if self.stores_of(home, item) < count {
             return None;
         }
@@ -302,6 +302,9 @@ impl Sim {
             );
             return self.run_chore(i, k, here, left);
         }
+        if chore.kind == crate::cords::BREAKER_KIND {
+            self.set_aside_for_breaker(i, k);
+        }
         if self.get(i).task.is_some() {
             return self.fail_chore(i, k, "another chore is unfinished", None);
         }
@@ -319,6 +322,16 @@ impl Sim {
         }
         if chore.kind == crate::snow::DIG_KIND
             && let Some(why) = self.begin_dig(here)
+        {
+            return self.fail_chore(i, k, &why, None);
+        }
+        if chore.kind == crate::cords::BENCH_KIND
+            && let Some(why) = self.begin_bench(i)
+        {
+            return self.fail_chore(i, k, &why, None);
+        }
+        if chore.kind == crate::cords::CALL_KIND
+            && let Some(why) = self.begin_call(i, plan.peer)
         {
             return self.fail_chore(i, k, &why, None);
         }
@@ -762,6 +775,13 @@ impl Sim {
                         "{result}; the larder was full and {spilled} portions went to the pigs"
                     );
                 }
+                if made_meal {
+                    let made: Vec<(Id, usize)> =
+                        chore.produces.iter().map(|c| (c.item_id, c.count)).collect();
+                    if let Some(tail) = self.stew_after_outage(i, &made) {
+                        result = format!("{result}{tail}");
+                    }
+                }
                 // How it came off the stove and whom it was for go in the
                 // pot's own event, so the Log tells it before anyone eats.
                 match cooking {
@@ -812,6 +832,9 @@ impl Sim {
             crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),
             crate::snow::DIG_KIND => result = self.settle_dig(i, here),
             crate::snow::FIGURE_KIND => result = self.settle_figure(i),
+            crate::cords::BENCH_KIND => result = self.settle_bench(i),
+            crate::cords::CALL_KIND => result = self.settle_call(i, task.with),
+            crate::cords::BREAKER_KIND => result = self.settle_breaker(i),
             "discard" => result = self.discard_spoiled(i),
             "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i),

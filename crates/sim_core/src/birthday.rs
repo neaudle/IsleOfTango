@@ -1089,8 +1089,12 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
             .any(|choice| choice.label.contains("belated birthday"))
     );
     stories.observe(last);
-    // The mug has a day of its own to tell (`legends.rs`).
-    let rows: Vec<_> = stories.told(&sim, None, 10).into_iter().filter(|r| r.category != "Legends").collect();
+    // The mug has a day of its own to tell (`legends.rs`), and so may a house breaker (`cords.rs`).
+    let rows: Vec<_> = stories
+        .told(&sim, None, 10)
+        .into_iter()
+        .filter(|r| r.category != "Legends" && r.category != "Households")
+        .collect();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].cited, [root, last.id]);
     assert!(rows[0].story.contains(&lines[3].text));

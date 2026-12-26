@@ -2380,6 +2380,8 @@ impl Stories {
         rows.extend(sim.wish_told(&needle));
         // And what was said of a thing with a name (`legends.rs`).
         rows.extend(sim.legend_told(&needle));
+        // And a house breaker that went, with what was on it (`cords.rs`).
+        rows.extend(sim.cord_told(&needle));
         rows.sort_by_key(|r| r.last);
         rows
     }

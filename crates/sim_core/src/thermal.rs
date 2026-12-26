@@ -242,6 +242,7 @@ impl Sim {
             return None;
         }
         Some(match self.s.power.home_service() {
+            _ if self.breaker_off(room) => Disconnected,
             power::Service::Unavailable => Disconnected,
             _ if outside >= power::HEAT_BELOW => Idle,
             power::Service::Reduced => LoadShed,

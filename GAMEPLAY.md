@@ -120,6 +120,14 @@ Open a home (click it, or follow someone indoors) and it is dressed for the peop
 
 The house itself is a refuge from the weather: curtains drawn back at every window in the household's own cloth, jars, a plant or a candle end along the sills, a carpet in the bedroom, a mat inside the door and a few pictures where there is wall left. Seats at the table and by the stove are backless stools, so a tail has somewhere to go. On the posts of the bedroom doorway and the jambs of the front door the paint is worn away at tail height. Whatever hangs on a wall goes with it when the view cuts that wall away.
 
+### The long extension cord
+
+Every house in Kettle Reach has a breaker box by its front corner, and about a third of the households keep an orange cord reel under it. On a day off somebody carries the yard bench out past that corner, runs the cord to it and potters there; when it is cold a small heater glows beside the bench, and after dark a work lamp. A household without a reel borrows the nearest neighbour's, and then the cord lies across the lane from their box.
+
+A breaker carries 4,000 W and no more. The stove, the house heater, the fridge and the lamps share it with whatever is on the cord, so the bench heater plus a kettle plugged in for a neighbour who has stopped by can be the watt too many. The lever drops with a spark, the house goes dark among its lit neighbours, the stove dies under the pot and the fridge starts to warm. A line over the house says which loads were on and whose they were. Somebody at home walks out to the box and puts the lever back up; if the same loads are still on it drops again and they pull the kettle, or the whole cord, before it holds. When nobody is home the fridge stands warm until they are, and whatever in it will not keep is carried next door to be eaten that night. A household that has been tripped leaves the kettle off the cord for a couple of weeks. The Chronicle files each of these under **Households**.
+
+You can throw a breaker yourself: point at a box and click the lever. Down is dark at once; up holds only if the house can carry what is plugged in. Drive a delivery bot across a cord lying in a yard and it drags the plug out.
+
 ### Drive a delivery bot
 
 Choose **Drive delivery bot** from the opening story strip or **Join in**. A little wheeled cooler waits at the Lantern Bay ferry depot. The market sells coarse salt and the kelp shed needs it for curing. The counts on screen come from their shelves. Other deliveries can beat you there. If a salt delivery was missed and the market is running low, you can offer a bag there while the crew handles the scheduled load.

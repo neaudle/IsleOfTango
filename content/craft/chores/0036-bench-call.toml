@@ -1,0 +1,12 @@
+key = "bench-call"
+name = "Call at a friend's bench"
+verb = "keeping a friend company at their bench"
+line = "had tea at the bench"
+kind = "bench-call"
+venue = "neighbour"
+minutes = 20
+domain = "social"
+wear = 0
+mood = 6
+from = 480
+until = 1260

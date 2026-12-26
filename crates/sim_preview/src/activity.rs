@@ -269,6 +269,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(at) = crate::snow::stand(feed, i) {
         return Some(at);
     }
+    // So is an hour at the yard bench, and a hand on the breaker box.
+    if let Some(at) = crate::cords::stand(feed, i) {
+        return Some(at);
+    }
     let recipe_at_stove = |pose: &Pose| {
         pose.chore
             .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
@@ -1107,6 +1111,8 @@ pub fn swing(
                 _ => -0.38,
             }
         } else if !w && let Some(angle) = crate::snow::arm(&feed, *i, *side, now) {
+            angle
+        } else if !w && let Some(angle) = crate::cords::arm(&feed, *i, *side, now) {
             angle
         } else if !w && chore == Some("sweep") && *side > 0. {
             -0.3 + 0.15 * (now * 4.).sin()

@@ -75,6 +75,7 @@ mod screening;
 mod services;
 mod smoke;
 mod snow;
+mod cords;
 #[cfg(target_os = "macos")]
 mod soundscape;
 mod speed_keys;
@@ -606,6 +607,7 @@ fn main() {
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
         .add_plugins(snow::SnowPlugin)
+        .add_plugins(cords::CordsPlugin)
         .add_plugins(tracks::TracksPlugin)
         .add_plugins(roadbed::RoadPlugin)
         .add_plugins(render_guard::RenderGuardPlugin)
@@ -832,6 +834,7 @@ fn main() {
                 belongings::labels,
                 presence::speak,
                 snow::labels,
+                cords::hand,
             )
                 .chain(),
         );
