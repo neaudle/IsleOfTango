@@ -84,6 +84,8 @@ pub enum Cmd {
     RoverSlop(u8),
     /// The bot drove into this resident, hard or not (`sim_core::bot_knocks`).
     RoverKnock(Id, bool),
+    /// The bot put the seals in the water in front of this watcher.
+    RoverScaredSeals(Id),
     /// The bot drove up against this stuck town bot (`sim_core::town_bots`).
     TownBotShunt(usize),
     /// Something really knocked this town bot onto its side.
@@ -2491,6 +2493,9 @@ impl Feed {
                                 }
                                 Cmd::RoverKnock(who, hard) => {
                                     sim.rover_knock(who, hard);
+                                }
+                                Cmd::RoverScaredSeals(who) => {
+                                    sim.rover_scared_seals(who);
                                 }
                                 Cmd::TownBotShunt(k) => {
                                     sim.town_bot_shunt(k);
