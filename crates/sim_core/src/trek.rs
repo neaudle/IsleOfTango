@@ -26,6 +26,9 @@ use crate::dialogue::Line;
 use crate::kitchen::clock;
 use std::fmt::Write;
 
+mod camp;
+pub use camp::{Camp, Cover, PITCHING, Scene};
+
 /// Every event of a trip is logged under this system.
 pub const SYSTEM: &str = "journey";
 /// How many trips the island remembers.
@@ -2189,7 +2192,7 @@ impl Sim {
             let text = if w.wind_kmh >= 55 && t.has(Gear::Tent) && !s.roof {
                 self.trek_mut(serial).unwrap().trouble += 1;
                 self.trek_cheer(&party, -6, -10);
-                Some("The wind got up in the small hours and took the tent off its pegs. They slept the rest of the night lying on it.".to_string())
+                Some(format!("The wind got up in the small hours and {}. They slept the rest of the night lying on it.", camp::BLOWN))
             } else if (w.precip || w.wind_kmh >= 45) && !sheltered {
                 self.trek_mut(serial).unwrap().trouble += 1;
                 self.trek_cheer(&party, -10, -20);

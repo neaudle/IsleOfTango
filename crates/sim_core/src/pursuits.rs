@@ -55,7 +55,7 @@ impl Pursuit {
             Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
             Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
             Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
-            Pursuit::FieldGame => "Watch Gold play Blue, two against two.",
+            Pursuit::FieldGame => "Watch Gold play Blue. Real sides, a real ball, nothing rehearsed.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
             Pursuit::Conversation => "Listen from the first line.",
         }

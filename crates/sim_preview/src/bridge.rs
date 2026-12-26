@@ -684,6 +684,8 @@ pub struct Frame {
     pub charging_docks: u64,
     pub reach_power: sim_core::power::Grid,
     pub field_game: Option<sim_core::field_game::FieldGame>,
+    /// Camps of trips out on the island, and the cold rings of old ones.
+    pub camps: Vec<sim_core::trek::Camp>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
     pub table_game: Option<sim_core::table_game::TableGame>,
@@ -1602,6 +1604,7 @@ impl Frame {
             charging_docks: s.icon_dock_load(),
             reach_power: s.state().power.clone(),
             field_game: s.field_game(),
+            camps: s.camps(),
             table_hand: None,
             table_game: s.table_game(),
             range_visit: s.range_visit(),
@@ -2700,7 +2703,8 @@ impl Feed {
                                 let _ = sim.take_spoon(who);
                             }
                             Pursuit::FieldGame => {
-                                speed = 60;
+                                // Football is watched as it is played.
+                                speed = 1;
                                 resume_speed = speed;
                                 fraction = 0.;
                                 last = Instant::now();
@@ -3286,7 +3290,7 @@ mod playback_tests {
         let found = wait_for(&feed, |f| f.found.is_some());
         let game = found.field_game.unwrap();
         assert_eq!(game.match_clock().unwrap().start, found.minute);
-        assert_eq!((found.speed, found.resume_speed), (60, 60));
+        assert_eq!((found.speed, found.resume_speed), (1, 1));
     }
 
     /// Measures a jump of several days on the full island, as the Skip ahead

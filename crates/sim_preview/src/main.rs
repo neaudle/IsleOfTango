@@ -17,6 +17,7 @@ mod crossings;
 mod exterior;
 mod falls;
 mod ferry;
+mod camp;
 mod field_game;
 mod figure;
 mod finder;
@@ -49,8 +50,9 @@ mod ports;
 mod power;
 mod props;
 mod road_rides;
-mod roadbed;
+mod rehearse;
 mod render_guard;
+mod roadbed;
 mod rod;
 mod rover;
 mod town_bots;
@@ -201,6 +203,13 @@ impl Default for View {
     }
 }
 impl View {
+    /// Whether upper storeys are drawn and can be clicked. The floor switch
+    /// decides, except that a storey over a yard the lens is close on lifts
+    /// by itself (`roof_cutaway::over_yard`).
+    pub(crate) fn upper(&self, d: &sim_core::Content) -> bool {
+        self.show_upper && !roof_cutaway::over_yard(d, self.focus, self.span)
+    }
+
     fn hold_camera(&mut self) {
         self.tilt = self.camera_tilt();
         self.clearance.tilt = 0.;
@@ -471,6 +480,9 @@ fn main() {
     if given.iter().any(|a| a == free_camera::GAME_ONLY_FLAG) {
         app.insert_resource(free_camera::GameOnly);
     }
+    if let Some(rehearsal) = rehearse::load(&given) {
+        app.insert_resource(rehearsal).add_systems(Update, rehearse::frame.before(capture));
+    }
     app.init_resource::<free_camera::Flight>()
         .add_systems(
             Update,
@@ -516,6 +528,7 @@ fn main() {
         .init_resource::<cast::eyes::Lids>()
         .init_resource::<cast::acting::Stage>()
         .init_resource::<cast::acting::Folds>()
+        .init_resource::<cast::stance::Stances>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
@@ -670,6 +683,7 @@ fn main() {
                     cast::net_stitch::show,
                     cast::skin::bind,
                     cast::skin::bend,
+                    cast::skin::stand.after(animate),
                     (
                         cast::brows::split,
                         cast::brows::animate,
@@ -705,6 +719,7 @@ fn main() {
                 (table_game::show, field_game::show).after(control),
             ),
         )
+        .add_systems(Update, camp::show.after(control))
         .add_systems(
             Update,
             (
@@ -852,6 +867,7 @@ fn capture(
     feed: Res<Feed>,
     free_pose: Option<Res<free_camera::Pose>>,
     offscreen: Option<Res<playtest::presentation::Windowless>>,
+    rehearsal: Option<Res<rehearse::Rehearsal>>,
 ) {
     if keys.just_pressed(KeyCode::F12) {
         // A shot is written a frame or two after it is asked for, so names
@@ -886,6 +902,11 @@ fn capture(
     {
         return;
     }
+    // A rehearsal aims the town view first, so that the people there are
+    // drawn, and holds the shot until its own camera stands beside them.
+    if *frame >= 1 && rehearsal.is_some_and(|r| !r.ready) {
+        return;
+    }
     *frame += 1;
     let args: Vec<String> = std::env::args().collect();
     let town: Vec<f32> = args
@@ -907,7 +928,7 @@ fn capture(
     // `--capture-pose`: hold the paused world at the requested minute, load the
     // scenery around the target, then save one perspective frame and print the
     // pose actually used.
-    let image = if let Some(pose) = free_pose {
+    let image = if let Some(pose) = free_pose.filter(|_| *frame > 1 || town.is_empty()) {
         let ground = terrain::surface(&feed.ground, pose.eye.x as f64, pose.eye.z as f64) as f32;
         if *frame == 1 && pose.eye.y < ground + free_camera::MIN_CLEARANCE {
             // Never move the eye: a buried camera is a bad request, not a
@@ -932,10 +953,13 @@ fn capture(
             let report = pose.report(feed.seed, feed.view.minute, Some(ground));
             println!("{}{report}", free_camera::REPORT_PREFIX);
         }
-        "target/pose.png"
+        if town.is_empty() { "target/pose.png" } else { "target/town.png" }
     } else if let [x, z, span] = town[..] {
         if *frame == 1 {
-            v.aim = Vec3::new(x, 0., z);
+            // Towns are framed from sea level; on high ground the view is
+            // aimed at the ground itself, or it would look under the hill.
+            let ground = terrain::surface(&feed.ground, x as f64, z as f64) as f32;
+            v.aim = Vec3::new(x, if ground > 8. { ground } else { 0. }, z);
             v.focus = v.aim;
             v.span = span;
             v.zoom = span;
@@ -1470,6 +1494,9 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
 
 /// Where the island has someone, before anyone stops for the bot.
 fn island_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
+    if let Some(pose) = camp::pose(feed, i) {
+        return pose;
+    }
     if let Some(pose) = landmark::keeper_pose(feed, i)
         .or_else(|| landmark::weather_round_pose(feed, i))
         .or_else(|| services::rider_pose(feed, i))
@@ -1816,6 +1843,13 @@ fn drawn_scale(feed: &Feed, v: &View, cast: Option<&cast::Scales>, i: usize) -> 
     };
     cast::ground_scale(base * age, v.span, p.machine.is_some(), v.follow)
 }
+/// The lines being acted, and how their speakers stand.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Acting<'w> {
+    stage: Res<'w, cast::acting::Stage>,
+    stances: ResMut<'w, cast::stance::Stances>,
+}
+
 fn animate(
     feed: Res<Feed>,
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
@@ -1824,7 +1858,7 @@ fn animate(
     mut bodies: Local<(Vec<balance::Body>, Vec<Vec2>, Vec<f32>, f32, Vec<balance::Facing>)>,
     mut stoops: ResMut<balance::Stoop>,
     v: Res<View>,
-    stage: Res<cast::acting::Stage>,
+    mut acting: Acting,
     cast: Option<Res<cast::Scales>>,
     #[cfg(target_os = "macos")] mut sounds: Option<ResMut<soundscape::Actions>>,
     time: Res<Time>,
@@ -1856,12 +1890,13 @@ fn animate(
         sounds.begin(v.ambience, poses.len());
     }
     let camera_back = -camera.forward().as_vec3().with_y(0.);
+    let upper = v.upper(d);
     for (part, wall_pose, mut vis, home_door) in &mut parts {
         let r = &d.rooms[part.room];
         let inspecting = roof_cutaway::same_building(d, framed_room, part.room);
         let hide_roof = roof_cutaway::roof_hidden(
             (r.z as f32) > 0.,
-            !v.show_upper,
+            !upper,
             part.roof,
             v.roofs,
             inspecting,
@@ -1915,6 +1950,7 @@ fn animate(
     let rate = if feed.view.speed == u32::MAX { 0. } else { feed.view.speed as f32 };
     if rate > 0. {
         *gust_clock += time.delta_secs();
+        acting.stances.clock += time.delta_secs();
     }
     let sector = smoke::sector(&feed);
     let air = smoke::drift(&feed) * water::wind_kmh(&feed) / 3.6;
@@ -1969,7 +2005,8 @@ fn animate(
             || services::riding(&feed, i)
             || !a.springs_soak
                 && p.y > 3.9
-                && !v.show_upper
+                && !upper
+                && !(d.rooms[a.room].outdoor || d.rooms[a.room].building == "outside")
                 && !landmark::tending_lamp(d, a, i)
         {
             Visibility::Hidden
@@ -1982,9 +2019,14 @@ fn animate(
         }
         let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room)
             || a.act == Act::Sleep && feed.view.inn_beds[i].is_some_and(|(room, _)| room == a.room);
-        let lying = bedding::lying(&feed, i, walking);
+        // In a trip's camp the camp says how they hold themselves.
+        let camped = camp::posture(&feed, i).filter(|_| !walking && dragon.is_none());
+        let on_bedroll = camped == Some(camp::Posture::Lie);
+        let lying = bedding::lying(&feed, i, walking) || on_bedroll;
         let perch = !walking && bedding::perch(&feed, i).is_some();
-        let yaw = if lying {
+        let yaw = if on_bedroll && let Some(h) = heading {
+            (std::f64::consts::FRAC_PI_2 - h) as f32
+        } else if lying {
             d.yaw(a.room) as f32 + bedding::turn(i)
         } else if !walking && matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed {
             d.yaw(a.room) as f32
@@ -2001,7 +2043,8 @@ fn animate(
         } else if let Some(j) = a.partner {
             let dir = poses[j].0 - p;
             dir.x.atan2(dir.z)
-        } else if let Some(j) = stage
+        } else if let Some(j) = acting
+            .stage
             .cue(i)
             .and_then(|cue| cue.with)
             .filter(|&j| j != i && feed.view.poses[j].room == a.room && poses[j].0.distance(p) > 0.2)
@@ -2024,7 +2067,8 @@ fn animate(
             .or_else(|| dining_settle(&feed, a))
             .or_else(|| wash_seat.map(|_| 1.))
             .or_else(|| perch.then_some(1.))
-            .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.));
+            .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.))
+            .or_else(|| matches!(camped, Some(camp::Posture::Sit(_))).then_some(1.));
         let riding = road_rides::rider(&feed, i).map(|(_, _, seated, _)| seated);
         let dragon_seat = dragon.is_some()
             && !walking
@@ -2051,6 +2095,7 @@ fn animate(
                 (0.3 * bend, -0.22 * bend)
             }
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
+            _ if camped == Some(camp::Posture::Stand) => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             Act::Sleep if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
             Act::Personal if p_.born_at.is_some() => (0.22 + 0.18 * (now * 2.).sin(), 0.),
@@ -2097,12 +2142,16 @@ fn animate(
             balance::Hinge::new(bends[i], hip, spine.waist_height())
         });
         stoops.0[i] = hinge.map_or(0., |h| h.stoop);
+        // Upright on both feet with nothing else to do with the legs.
+        let plain_stand = pitch == 0. && h == 0. && spine.is_some() && dragon.is_none();
         let pitch = if bent { 0. } else { pitch };
         let ferry = feed.fleet.passenger(i).is_some();
         tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
         let mut lift = if washing.is_some() {
             0.
+        } else if camped.is_some() {
+            0.02
         } else if field_game::player(&feed.view, i).is_some() {
             field_game::TURF
         } else if stitching {
@@ -2132,6 +2181,10 @@ fn animate(
                         bedding::TOP
                     }
                 }))
+                .or(match camped {
+                    Some(camp::Posture::Sit(seat)) => Some(seat),
+                    _ => None,
+                })
                 .unwrap_or(furniture::CHAIR_CUSHION);
             let seated_lift = cushion - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
@@ -2140,11 +2193,13 @@ fn animate(
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             lift += (0.95 - hip * tr.scale.y - lift) * seated;
         }
-        if lying {
+        if on_bedroll {
+            lift = 0.07 + 0.24 * tr.scale.y;
+        } else if lying {
             lift = bedding::lie_height(tr.scale.y);
         }
         tr.translation = p + Vec3::Y * lift;
-        if lying {
+        if lying && !on_bedroll {
             // Up the mattress until the head is on the pillow.
             let slide = bedding::to_pillow(tr.scale.y);
             tr.translation += Quat::from_rotation_y(d.yaw(a.room) as f32) * Vec3::NEG_Z * slide;
@@ -2205,6 +2260,32 @@ fn animate(
             let size = tr.scale.y;
             tr.translation += (Quat::from_rotation_y(yaw) * Vec3::Z * h.step - Vec3::Y * h.drop) * size;
         }
+        // Standing in talk, the legs take the weight and the steps the line
+        // asks for; the hips, and so the whole figure, travel over the feet.
+        let standing = plain_stand
+            && free
+            && on_feet
+            && !relay
+            && !thrown
+            && knocked.is_none()
+            && washing.is_none()
+            && a.exercise.is_none()
+            && hinge.is_none()
+            && !stitching
+            && !ferry
+            && !matches!(a.act, Act::Sleep | Act::Wake)
+            && (a.act == Act::Talk || acting.stage.cue(i).is_some())
+            && field_game::player(&feed.view, i).is_none();
+        let want = standing.then(|| {
+            cast::stance::target(acting.stage.cue(i), i, cast::acting::hand(i), acting.stances.clock)
+        });
+        let body = acting.stances.body(i);
+        body.step(want, time.delta_secs());
+        let hips = body.root();
+        if hips != Vec3::ZERO {
+            let leg = tr.scale.y * cast.as_ref().map_or(0.7, |c| c.1[i]);
+            tr.translation += Quat::from_rotation_y(yaw) * hips * leg;
+        }
         if let Some(k) = knocked {
             tr.rotation = k.lean * tr.rotation;
             tr.translation += k.shift;
@@ -2232,6 +2313,10 @@ fn animate(
             }
             // Getting up off the ground, the legs fold under and push.
             _ if let Some(fold) = tumble::fold(&feed, l.0) => -1.25 * fold,
+            _ if let Some(held) = camp::posture(&feed, l.0) => match held {
+                camp::Posture::Sit(_) => -1.32,
+                _ => 0.,
+            },
             Act::Travel => road_rides::rider(&feed, l.0)
                 .zip(road_rides::rider_phase(&feed, l.0))
                 .map_or(0., |((_, _, seated, _), (phase, _))| {

@@ -614,6 +614,38 @@ pub(crate) fn bend(
     }
 }
 
+/// Someone standing in talk has their legs solved from hips to planted
+/// feet (`stance`): the hip turns, the knee folds, and the leg goes back to
+/// hanging straight when they walk off.
+pub(crate) fn stand(
+    stances: Res<super::stance::Stances>,
+    mut rest: Local<HashMap<Entity, f32>>,
+    mut limbs: Query<(Entity, &mut Transform), (With<Limb>, Without<Knee>)>,
+    mut knees: Query<(&Knee, &ChildOf, Has<Paw>, &mut Transform), Without<Limb>>,
+) {
+    use super::stance::Bones;
+    for (Knee(id, side), parent, paw, mut knee) in &mut knees {
+        let Ok((entity, mut limb)) = limbs.get_mut(parent.parent()) else {
+            continue;
+        };
+        // Nothing else ever moves a leg sideways, so the first sight of it
+        // is where it hangs.
+        let home = *rest.entry(entity).or_insert(limb.translation.x);
+        let bones = if paw { Bones::DIGITIGRADE } else { Bones::PLANTIGRADE };
+        match stances.leg(*id, *side, bones) {
+            Some(leg) => {
+                let turn = leg.rotation();
+                let centre = turn * Vec3::NEG_Y * super::LIMB_REACH;
+                limb.rotation = turn;
+                limb.translation = Vec3::new(home + centre.x, super::LIMB_HIP + centre.y, centre.z);
+                knee.rotation = Quat::from_rotation_x(leg.knee);
+            }
+            None if limb.translation.x != home => limb.translation.x = home,
+            None => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -24,6 +24,13 @@ pub(crate) enum Tone {
     Worry,
 }
 
+impl Tone {
+    pub(crate) const ALL: [Tone; 10] = [
+        Tone::Plain, Tone::Ask, Tone::Warm, Tone::Merry, Tone::Weary, Tone::Gripe, Tone::Cross,
+        Tone::Sorry, Tone::Refuse, Tone::Worry,
+    ];
+}
+
 fn any(text: &str, words: &[&str]) -> bool {
     words.iter().any(|w| text.contains(w))
 }
@@ -138,12 +145,16 @@ pub(crate) fn read(
     feed: Res<crate::bridge::Feed>,
     mut contexts: bevy_egui::EguiContexts,
     mut stage: ResMut<Stage>,
+    rehearsal: Option<Res<crate::rehearse::Rehearsal>>,
 ) {
     stage.0.clear();
     stage.0.resize(feed.view.poses.len(), None);
     let Ok(ctx) = contexts.ctx_mut() else { return };
     for (id, cue) in stage.0.iter_mut().enumerate() {
         *cue = crate::panel::line_act(ctx, id, feed.view.poses[id].partner);
+    }
+    if let Some(rehearsal) = rehearsal {
+        crate::rehearse::cues(&rehearsal, &mut stage.0);
     }
 }
 

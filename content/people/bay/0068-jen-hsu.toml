@@ -3,7 +3,7 @@ key = "jen-hsu"
 [identity]
 name = "Jen Hsu"
 age = 55
-body = "human"
+body = "engineered-otter"
 role = "shopkeeper"
 
 [place]

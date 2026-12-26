@@ -62,9 +62,9 @@ pub fn show_activity(
         }
         marker.set_if_neq(at);
         // Use the existing ring for the team so the feet stay visible.
-        let c = field_game::player(&feed.view, *i).map_or_else(
+        let c = field_game::side(&feed.view, *i).map_or_else(
             || crate::style::activity(p.act),
-            |(_, slot)| field_game::TEAM_COLORS[slot % 2],
+            |side| field_game::TEAM_COLORS[side],
         );
         let h = inks
             .entry(c)

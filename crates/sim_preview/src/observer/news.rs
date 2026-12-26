@@ -142,11 +142,11 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some((game, slot)) = crate::field_game::player(frame, who) {
         use sim_core::field_game::{FieldPhase, SIDES};
         return match game.phase {
-            FieldPhase::Gathering => "is waiting for teammates at Hill path".into(),
-            FieldPhase::Practice => "is practising football at Hill path".into(),
-            FieldPhase::Finished { .. } => format!("played for {}", SIDES[slot % 2]),
+            FieldPhase::Gathering => "is kicking a ball about at Hill path, hoping for a game".into(),
+            FieldPhase::Practice => "had a kick-about at Hill path".into(),
+            FieldPhase::Finished => format!("played for {}", SIDES[game.side(slot)]),
             FieldPhase::Interrupted | FieldPhase::RainedOff => "had a match called off".into(),
-            _ => format!("is playing for {} at Hill path", SIDES[slot % 2]),
+            FieldPhase::Play => format!("is playing for {} at Hill path", SIDES[game.side(slot)]),
         };
     }
     if let Some((pursuit, _)) = frame.pursuits.iter().find(|(_, people)| people.contains(&who)) {
@@ -511,6 +511,9 @@ fn stories_for(
             // are for whoever is watching the table.
             (sim_core::cups::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
+            (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
+            // Each goal is for whoever is watching the pitch.
+            (sim_core::field_game::OFFER, _) => continue,
             ("supply", "drive")
             | (sim_core::table_game::OFFER, "won" | "unfinished") => {
                 Highlights

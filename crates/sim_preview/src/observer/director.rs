@@ -402,6 +402,9 @@ pub(super) struct Director {
     screened: Vec<u64>,
     restore_angle: Option<((f32, f32), (f32, f32))>,
     pub(super) trip: Option<usize>,
+    /// The camp scene the lens last cut to, so it turns once and then
+    /// leaves the angle to the player.
+    camp_cut: Option<(u32, sim_core::trek::Scene)>,
     shot: Shot,
     aim: Option<Vec3>,
     pending_jump: Option<(f64, Vec3)>,
@@ -537,10 +540,32 @@ impl Director {
                 self.exchange = Some(scene);
                 return;
             }
-            self.frame_resident(feed, view, j.actor, frame.poses[j.actor].room);
+            let room = frame.poses[j.actor].room;
+            if let Some((aim, yaw, span, scene)) = crate::camp::shot(feed, j.trip.serial, j.actor) {
+                // The whole camp from its open side, not one camper's back.
+                view.story_room = Some(room);
+                let cut = self.camp_cut != Some((j.trip.serial, scene));
+                if cut {
+                    self.camp_cut = Some((j.trip.serial, scene));
+                    self.shot.manual_zoom = false;
+                    (view.yaw, view.tilt) = (yaw, 0.5);
+                }
+                if cut || self.aim.is_none_or(|old| old.distance(aim) > span) {
+                    view.focus = aim;
+                }
+                self.aim = Some(aim);
+                view.aim = aim;
+                if !self.shot.manual_zoom {
+                    view.zoom = span;
+                }
+                return;
+            }
+            self.camp_cut = None;
+            self.frame_resident(feed, view, j.actor, room);
             return;
         }
         self.trip = None;
+        self.camp_cut = None;
         if let Some((serial, _)) = requested
             && let Some(plan) = &frame.filmed_plan
             && let Some((_, end)) = plan.end
@@ -905,7 +930,22 @@ impl Director {
     /// its headline is not read as the activity now on screen.
     pub(super) fn phase(&self) -> Option<String> {
         if self.trip.is_some() {
-            return Some("ON THE TRAIL".into());
+            use sim_core::trek::Scene;
+            return Some(
+                match self.camp_cut.map(|(_, scene)| scene) {
+                    Some(Scene::Arrived) => "THERE AT LAST",
+                    Some(Scene::Exploring) => "LOOKING ROUND",
+                    Some(Scene::Pitching) => "MAKING CAMP",
+                    Some(Scene::Settled) => "IN CAMP",
+                    Some(Scene::Supper) => "SUPPER IN CAMP",
+                    Some(Scene::Evening) => "ROUND THE FIRE",
+                    Some(Scene::Asleep) => "THE NIGHT",
+                    Some(Scene::Dawn) => "MORNING IN CAMP",
+                    Some(Scene::Held) => "HELD UP",
+                    Some(Scene::Left) | None => "ON THE TRAIL",
+                }
+                .into(),
+            );
         }
         if self.missed.is_some() {
             return Some("MISSED CONNECTION".into());

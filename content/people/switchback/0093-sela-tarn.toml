@@ -3,7 +3,7 @@ key = "sela-tarn"
 [identity]
 name = "Sela Tarn"
 age = 36
-body = "human"
+body = "engineered-lynx"
 role = "stove wood splitter"
 
 [place]

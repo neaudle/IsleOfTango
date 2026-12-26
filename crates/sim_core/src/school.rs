@@ -18,6 +18,7 @@
 //! lesson, the game at noon, and what was shown at home that evening.
 
 use super::*;
+mod homework;
 
 pub const SCHOOLHOUSE: &str = "reach-schoolhouse";
 pub const SCHOOL_YARD: &str = "reach-school-yard";
@@ -89,6 +90,8 @@ pub struct PupilDay {
     pub shown: bool,
     #[serde(default)]
     pub hand_up: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    homework: Option<homework::Homework>,
     /// Late mornings since the last note home.
     #[serde(default)]
     pub late: u32,
@@ -136,11 +139,15 @@ impl Content {
         for p in self.people.iter().filter(|p| {
             p.is_active()
                 && p.machine.is_none()
-                && (26..=54).contains(&p.age)
+                && (28..=54).contains(&p.age)
                 && self.rooms[p.home].town == town_key
         }) {
-            if !homes.iter().any(|&(_, home, _)| home == p.home) && self.cot_place(p.home).is_some()
-            {
+            // Prefer a household with three generations round the table.
+            if let Some((_, _, parent)) = homes.iter_mut().find(|(_, home, _)| *home == p.home) {
+                if p.family.parents.iter().any(|&g| self.people[g].home == p.home) {
+                    *parent = p.id;
+                }
+            } else if self.spare_bed(p.home) || self.cot_place(p.home).is_some() {
                 homes.push((draw(seed, p.home, 91), p.home, p.id));
             }
         }
@@ -156,23 +163,27 @@ impl Content {
             // The second pass gives some houses a younger sibling.
             let sibling = house >= homes.len();
             house += 1;
-            let Some(bed) = self.cot_place(home) else {
-                continue;
-            };
+            if !self.spare_bed(home) {
+                let Some((room, at)) = self.cot_place(home) else { continue };
+                self.rooms[room].beds.push(at);
+                self.rooms[home].capacity += 1;
+            }
             let id = first + made;
             let mut p = self.people[parent].clone();
             let surname = p.name.rsplit(' ').next().unwrap_or("").to_string();
             let mut pick = draw(seed, id, 92) as usize % CHILD_NAMES.len();
             // No two children share a name, and none has a housemate's.
             while self.people.iter().any(|q| {
-                (q.id >= first || q.home == home)
-                    && q.name.split(' ').next() == Some(CHILD_NAMES[pick])
+                q.name.split(' ').next() == Some(CHILD_NAMES[pick])
+                    && (q.id >= first || q.home == home || q.name.rsplit(' ').next() == Some(surname.as_str()))
             }) {
                 pick = (pick + 1) % CHILD_NAMES.len();
             }
             p.id = id;
             p.name = format!("{} {surname}", CHILD_NAMES[pick]);
-            p.age = if sibling { 6 } else { 8 } + (draw(seed, id, 93) % 7) as u32;
+            let youngest = if sibling { 6 } else { 8 };
+            let oldest = (p.age - 20).min(youngest + 6);
+            p.age = youngest + (draw(seed, id, 93) % u64::from(oldest - youngest + 1)) as u32;
             p.role = ROLE.into();
             p.job = school;
             p.hours = hours;
@@ -203,7 +214,7 @@ impl Content {
             p.history = format!("Growing up in {} with {given}", self.settlements[town].name);
             p.memory.clear();
             p.family = Family {
-                parents: vec![],
+                parents: vec![parent],
                 caregivers: self
                     .people
                     .iter()
@@ -212,12 +223,18 @@ impl Content {
                     .take(2)
                     .collect(),
             };
+            // A grandparent under the same roof can hear about the
+            // school day even when the parent is away on shift.
+            if let Some(&grandparent) = self.people[parent].family.parents.iter()
+                .find(|&&g| self.people[g].home == home)
+            {
+                p.family.caregivers.retain(|&q| q != grandparent);
+                p.family.caregivers.insert(0, grandparent);
+            }
             // The parent comes first among those who look after them.
             p.family.caregivers.retain(|&q| q != parent);
             p.family.caregivers.insert(0, parent);
             p.friend = parent;
-            self.rooms[bed.0].beds.push(bed.1);
-            self.rooms[home].capacity += 1;
             self.containers.push(Container {
                 key: format!("resident-{id}-satchel"),
                 name: format!("{}'s satchel", p.name),
@@ -235,6 +252,13 @@ impl Content {
         for k in 0..made {
             self.people[first + k].friend = first + (k + 1 + k % 2 * 2) % made;
         }
+    }
+
+    /// Cottages built for four adults already have a spare fifth bed.
+    fn spare_bed(&self, home: Id) -> bool {
+        let beds: usize = self.home_bed_rooms(home).map(|r| self.rooms[r].beds.len()).sum();
+        let residents = self.people.iter().filter(|p| p.home == home).count();
+        residents < beds.min(self.rooms[home].capacity)
     }
 
     /// Where one more bed fits in a home: the room and the bed's place.
@@ -361,6 +385,7 @@ impl Sim {
             *record = PupilDay {
                 day,
                 late,
+                homework: record.homework.filter(|w| day <= w.day + 7),
                 ..Default::default()
             };
         }
@@ -372,6 +397,8 @@ impl Sim {
         if first {
             record.arrived = Some(now);
         }
+        let homework = record.homework;
+        let recall = homework.filter(|work| Some(work.duty) == duty).zip(teacher);
         let name = self.given(i);
         if first && self.s.school.bell_day != Some(day) && minute < BELL_MINUTE + LATE_AFTER {
             self.s.school.bell_day = Some(day);
@@ -432,14 +459,30 @@ impl Sim {
                 );
                 self.warm(teacher, parent, 1);
             }
-        } else if !first
+        }
+        if (!first || recall.is_some())
             && let Some(duty) = duty
             && !self.s.data.duties[duty].key.ends_with("tidy")
             && !self.s.school.pupils[&i].hand_up
             && self.s.school.hands != Some((day, 2))
-            && draw(self.s.seed, i, now + 5) % 4 == 0
+            // Leave room for a story from home. Otherwise both hands
+            // usually go up before the afternoon lessons even start.
+            && (recall.is_some()
+                || (homework.is_none()
+                    && (minute >= RECESS_UNTIL || self.s.school.hands != Some((day, 1)))
+                    && draw(self.s.seed, i, now + 5) % 4 == 0))
             && let Some(&parent) = self.s.data.people[i].family.caregivers.first()
         {
+            self.s.school.pupils.get_mut(&i).unwrap().hand_up = true;
+            self.s.school.hands = Some(match self.s.school.hands {
+                Some((d, n)) if d == day => (d, n + 1),
+                _ => (day, 1),
+            });
+            if let Some((work, teacher)) = recall {
+                self.recall_lesson(i, teacher, work);
+                self.edit(i).mood += 5;
+                return;
+            }
             // A lesson touches what the house at home does for a living.
             let full = self.s.data.people[i].name.clone();
             let grown = self.given(parent);
@@ -459,11 +502,6 @@ impl Sim {
             } else {
                 format!("read the page about {a} {trade} and said it was nothing like {grown}'s day at {place}")
             };
-            self.s.school.pupils.get_mut(&i).unwrap().hand_up = true;
-            self.s.school.hands = Some(match self.s.school.hands {
-                Some((d, n)) if d == day => (d, n + 1),
-                _ => (day, 1),
-            });
             self.log(
                 i,
                 SYSTEM,
@@ -556,12 +594,12 @@ impl Sim {
             let p = &self.s.data.people[i];
             let a = self.get(i);
             let home = p.home;
-            if self.s.data.household_room(a.room) != home || matches!(a.act, Sleep | Travel) {
+            if self.s.data.household_room(a.room) != home || matches!(a.act, Sleep | Travel | Talk) {
                 continue;
             }
             let Some(grown) = p.family.caregivers.iter().copied().find(|&g| {
                 let b = self.get(g);
-                self.s.data.household_room(b.room) == home && !matches!(b.act, Sleep | Travel)
+                b.room == a.room && !matches!(b.act, Sleep | Travel | Talk)
             }) else {
                 continue;
             };
@@ -572,36 +610,16 @@ impl Sim {
                 continue;
             }
             let duty = record.lesson.unwrap();
-            let late = record.arrived.is_some_and(|at| at % 1440 >= BELL_MINUTE + LATE_AFTER);
-            let key = self.s.data.duties[duty].key.clone();
-            let full = self.s.data.people[i].name.clone();
-            let to = self.given(grown);
-            let told = if key.ends_with("chart") {
-                format!("unrolled the day's island chart for {to} at home. The capes were in the wrong order and {to} pinned it up anyway")
-            } else if key.ends_with("knots") {
-                format!("tied a bowline round the table leg to show {to}, who could not get it undone")
-            } else if key.ends_with("sums") {
-                format!("showed {to} a slate of sums, nine right out of twelve")
-            } else if key.ends_with("history") {
-                format!("told {to} over supper how the island was settled, with several ships that were not in the lesson")
-            } else if key.ends_with("reading") {
-                format!("read {to} the page from school twice, the second time with voices")
-            } else {
-                format!("told {to} about wiping the board at school")
-            };
-            let tail = if late { " Nobody mentioned the late bell." } else { "" };
-            self.log(
-                i,
-                SYSTEM,
-                SHOWN,
-                Some(grown),
-                format!("{full} {told}.{tail}"),
-                Payload::School,
-                vec![],
-            );
-            self.edit(i).mood += 6;
-            self.edit(grown).mood += 6;
-            self.warm(i, grown, 1);
+            // Give a pupil time to tell the class. Avoid sending the same
+            // story home to several families on a single evening.
+            if record.homework.is_some_and(|w| day < w.day + 4)
+                || self.s.school.pupils.values().any(|r| {
+                    r.homework.is_some_and(|w| w.day == day && w.duty == duty)
+                })
+            {
+                continue;
+            }
+            self.show_lesson(i, grown, duty);
         }
     }
 }
@@ -622,6 +640,17 @@ mod tests {
             let grown = p.family.caregivers[0];
             let g = &sim.s.data.people[grown];
             assert_eq!(g.home, p.home);
+            assert_eq!(p.body_parent(), Some(grown));
+            assert_eq!(sim.get(i).bonds[&grown].familiar, 24);
+            assert_eq!(sim.get(grown).bonds[&i].familiar, 24);
+            assert_eq!(p.body, g.body);
+            assert_eq!(p.body_tone_source(), g.body_tone_source());
+            assert!(g.age >= p.age + 20);
+            for &grandparent in &g.family.parents {
+                if sim.s.data.people[grandparent].home == p.home {
+                    assert_eq!(p.family.caregivers[1], grandparent);
+                }
+            }
             assert_eq!(g.name.rsplit(' ').next(), p.name.rsplit(' ').next());
             assert!(sim.is_child(p.friend));
         }
@@ -638,11 +667,21 @@ mod tests {
         let mut sim = Sim::new(42, EVERYONE);
         let pupils = sim.pupils();
         let mut seen = 0;
+        let mut mix = BTreeMap::new();
+        for p in &sim.s.data.people {
+            *mix.entry(&sim.s.data.bodies[p.body].key).or_insert(0) += 1;
+        }
+        println!("Roster {mix:?}");
+        for &i in &pupils {
+            let child = &sim.s.data.people[i];
+            println!("{} parent {} line {}", child.name, sim.name(child.body_parent().unwrap()), sim.name(child.body_tone_source()));
+        }
         for step in 0..(8 * 1440 / 15) {
             sim.advance(step * 15);
             for e in sim.s.events.iter().filter(|e| e.id > seen) {
-                if e.system == SYSTEM || pupils.contains(&e.actor) && e.system != "decision" {
+                if e.system == SYSTEM || pupils.contains(&e.actor) && !matches!(e.system.as_str(), "decision" | "utility" | "activity") {
                     println!("d{} {:02}:{:02} [{}/{}] {}", e.time / 1440, e.time % 1440 / 60, e.time % 60, e.system, e.kind, e.detail);
+                    for line in &e.said { println!("  {}: {}", sim.given(line.who), line.text); }
                 }
             }
             seen = sim.s.events.back().map_or(seen, |e| e.id);
