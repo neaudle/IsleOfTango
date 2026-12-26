@@ -399,7 +399,7 @@ impl Sim {
             );
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
-            self.settle_refrigeration(previous);
+            self.settle_grid_interval(previous);
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }

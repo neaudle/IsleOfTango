@@ -1,11 +1,34 @@
 //! Place inspection in the reading dock.
 use super::*;
 
-fn grid_status(ui: &mut egui::Ui, frame: &crate::bridge::Frame) {
+fn grid_status(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    let frame = &feed.view;
     let grid = &frame.reach_power;
     let (water, fuel) = grid.reserves_percent();
     ui.strong(grid.source(frame.charging_docks));
     ui.label(format!("Reservoir {water}%  ·  Biodiesel {fuel}%"));
+    let duration = |minutes: u64| format!("{}h {:02}m", minutes / 60, minutes % 60);
+    ui.label(format!("{} left at full load without sun", duration(grid.reserve_minutes())));
+    egui::CollapsingHeader::new(grid.works_status()).id_salt("works").show(ui, |ui| {
+        ui.label(format!("Kelp and scrap vat · {}% full", grid.vat_percent()));
+        let (ready, sent) = grid.fuel_runs();
+        ui.label(format!("Fuel at the works · {}", duration(ready)));
+        if let Some(sent) = sent {
+            ui.label(format!("Last top-up · {}", duration(sent)));
+        }
+        ui.weak("The 06:00 run tops up the yard tank. Times assume both buildings at full load.");
+        for (source, delivery) in grid.fuel_sources() {
+            if let Some((i, at)) = delivery && let Some(person) = feed.data.people.get(i) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(source);
+                    if ui.link(&person.name).clicked() {
+                        crate::spirit::related(v, feed, watch, finder::Target::Resident(i));
+                    }
+                    ui.weak(crate::chronicle::clock(at));
+                });
+            }
+        }
+    });
     if frame.charging_docks > 0 {
         ui.label(format!("Icons drawing power at the docks · {}", frame.charging_docks));
     }
@@ -17,7 +40,7 @@ pub(super) fn show(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
     ui.heading(&r.name);
     observer::watchlist::pin_button(ui, watch, finder::Target::Place(j));
     if r.key == sim_core::power::SITE {
-        grid_status(ui, &feed.view);
+        grid_status(ui, v, feed, watch);
         crate::spirit::entry(ui, v, feed, watch, crate::spirit::Subject::Generator);
         if v.embodiment.as_ref().is_some_and(|active| active.subject == crate::spirit::Subject::Generator) {
             crate::spirit::generator(ui, v, feed, watch);
@@ -355,7 +378,7 @@ fn upkeep(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Wa
     let repair = crate::power::repair(f);
     if let Some(state) = crate::power::room_state(feed, j, repair.is_some()) {
         if sim_core::power::dependent_room(&r.key) {
-            grid_status(ui, f);
+            grid_status(ui, v, feed, watch);
         }
         let status = crate::power::room_label(feed, j, state);
         ui.colored_label(

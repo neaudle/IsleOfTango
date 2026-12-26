@@ -201,6 +201,7 @@ impl Sim {
             if object.key == "reach-main" {
                 // Reach starts with the configured opening supply. After that
                 // only routed harvests replenish it. Discard two-dawn leftovers.
+                self.s.power.works.scraps(None, self.s.clock.now, self.s.reach_aged);
                 self.s.stock[k] = self.s.stock[k].saturating_sub(self.s.reach_aged);
                 self.s.reach_aged = self.s.stock[k];
                 self.s.power.cafe_warm_age = 0;
@@ -464,6 +465,11 @@ impl Sim {
                 } else {
                     self.s.resources[resource].stored -= kg;
                 }
+            }
+        }
+        for &(resource, kg) in &inputs {
+            if self.s.data.resources[resource].key == "kelp" {
+                self.s.power.works.trim(i, self.s.clock.now, kg);
             }
         }
         let count = recipe.count;
@@ -1259,7 +1265,7 @@ impl Sim {
         for load in std::mem::take(&mut self.edit(i).boat_catch) {
             let preservation = self.surplus_preservation(i, load.resource, load.kg);
             let counter_kg = load.kg - preservation.map_or(0, |(_, kg)| kg);
-            self.receive_harvest(load.resource, counter_kg);
+            self.receive_harvest(i, load.resource, counter_kg);
             let resource = &self.s.data.resources[load.resource];
             let destination = resource.destination_room.unwrap_or(harbor);
             let boat = self.s.events.iter().rev().find_map(|event| {
@@ -1301,7 +1307,10 @@ impl Sim {
         }
     }
 
-    fn receive_harvest(&mut self, resource: Id, kg: usize) {
+    fn receive_harvest(&mut self, i: Id, resource: Id, kg: usize) {
+        if self.s.data.resources[resource].key == "kelp" {
+            self.s.power.works.trim(i, self.s.clock.now, kg);
+        }
         if let Some(service) = self.s.data.resources[resource].service {
             self.s.stock[service] += kg;
         } else {
@@ -1425,7 +1434,7 @@ impl Sim {
             (None, None, None, None)
         };
         if offshore.is_none() {
-            self.receive_harvest(j, kg);
+            self.receive_harvest(i, j, kg);
         }
         self.s.stats.harvested[j] += kg;
         let handoff = offshore.map_or_else(

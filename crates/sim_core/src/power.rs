@@ -3,6 +3,7 @@
 
 mod appliances;
 mod repair;
+mod works;
 pub use appliances::{Appliance, HEAT_BELOW, Reading, Running};
 pub(super) use repair::{PART, SPARES};
 
@@ -21,9 +22,6 @@ const DELIVERY: Minute = 6 * 60;
 const SAMPLE: Minute = 15;
 const RESERVOIR: u64 = 18 * 60 * CAPACITY;
 const TANK: u64 = 36 * 60 * CAPACITY;
-// Local works supply a limited batch of processed biodiesel each morning.
-// The works and their feedstock are outside the two modeled circuits.
-const BATCH: u64 = 16 * 60 * CAPACITY;
 // The yard's delivery also carries a separate petrol allowance for road machines.
 fn road_fuel_delivery() -> u32 {
     8_000
@@ -59,6 +57,8 @@ pub struct Grid {
     #[serde(default)]
     water: u64,
     fuel: u64,
+    #[serde(default)]
+    pub(super) works: works::Works,
     #[serde(default = "road_fuel_delivery")]
     road_fuel_grams: u32,
     #[serde(default)]
@@ -80,6 +80,7 @@ impl Default for Grid {
             solar: 0,
             water: RESERVOIR / 2,
             fuel: TANK,
+            works: Default::default(),
             road_fuel_grams: road_fuel_delivery(),
             cafe_warmth: 0,
             home_warmth: 0,
@@ -252,9 +253,11 @@ fn settle_temperature(warmth: &mut Minute, powered: bool, elapsed: Minute) -> Mi
 }
 
 impl Sim {
-    pub(super) fn settle_refrigeration(&mut self, previous: Minute) {
+    pub(super) fn settle_grid_interval(&mut self, previous: Minute) {
         let elapsed = self.s.clock.now - previous;
         let grid = &mut self.s.power;
+        // Process before today's landings or discarded meals enter the vat.
+        grid.works.process(elapsed * grid.solar);
         let cafe_powered = grid.room_powered(CAFE);
         let homes_powered = grid.room_powered(WORKSHOP);
         let cafe_warm = settle_temperature(&mut grid.cafe_warmth, cafe_powered, elapsed);
@@ -272,6 +275,7 @@ impl Sim {
                     .iter()
                     .position(|o| o.key == "reach-main")
             {
+                self.s.power.works.scraps(None, self.s.clock.now, self.s.reach_aged);
                 self.s.stock[counter] = self.s.stock[counter].saturating_sub(self.s.reach_aged);
                 self.s.reach_aged = 0;
             }
@@ -332,7 +336,7 @@ impl Sim {
         if now != previous && now % SAMPLE == 0 {
             self.s.power.solar = self.rooftop_output();
             if now % 1440 == DELIVERY {
-                self.s.power.fuel = (self.s.power.fuel + BATCH).min(TANK);
+                self.s.power.works.deliver(&mut self.s.power.fuel);
                 self.s.power.road_fuel_grams = road_fuel_delivery();
             }
         }
@@ -362,12 +366,24 @@ impl Sim {
                     "Reach ran through its stored water and biodiesel. The café cold store began warming and powered machinery stopped.",
                 ),
             };
+            let detail = if !has_power {
+                let next = if self.s.power.fuel_runs().0 > 0 {
+                    "The works has fuel for the 06:00 run."
+                } else {
+                    "The fuel store at the works is empty too."
+                };
+                format!("{detail} {next}")
+            } else if now % 1440 == DELIVERY && self.s.power.solar == 0 {
+                format!("The morning biodiesel delivery got the generator running. {detail}")
+            } else {
+                format!("The roof panels caught enough sun to restart the grid. {detail}")
+            };
             self.log(
                 operator,
                 "power",
                 kind,
                 None,
-                detail.into(),
+                detail,
                 Payload::GridPower {
                     site,
                     serving: has_power,

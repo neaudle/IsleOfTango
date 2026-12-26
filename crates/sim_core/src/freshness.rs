@@ -343,10 +343,15 @@ impl Sim {
             } else {
                 format!("{n} × {name}")
             };
-            let note = format!(
+            let mut note = format!(
                 "{} threw out {what} that had gone off in the {}",
                 self.s.data.people[i].name, self.s.data.containers[l].name
             );
+            if self.s.data.rooms[home].town == "reach"
+                && self.s.power.works.scraps(Some(i), now, n)
+            {
+                note.push_str(". The fuel works took scraps for biodiesel");
+            }
             self.log(
                 i,
                 "items",
