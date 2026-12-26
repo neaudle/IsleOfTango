@@ -1271,17 +1271,28 @@ fn control(
         // picture and a fish going left or right goes left or right.
         // Set the lens once, leaving orbit and zoom in the player's hands.
         let wide = (v.aim.distance(float) * 0.82 + 4.).max(10.);
+        let out = (float - v.aim).with_y(0.).normalize_or_zero();
         if v.rod_camera.is_none() {
             v.rod_camera = Some(v.selected);
-            v.yaw = 2.6;
-            v.tilt = 0.5;
+            // Stand behind the angler's shoulder, whichever way this bank
+            // faces, far enough round that the catch comes in beside them.
+            v.yaw = (-out.x).atan2(-out.z) + 0.5;
+            v.tilt = 0.32;
             v.zoom = wide;
         }
-        let line = rod::framing(&g, v.rod_game.as_ref());
-        span = (v.zoom * (5. + (wide - 5.) * line) / wide).max(2.5);
-        let close = v.aim + (float - v.aim).with_y(0.).normalize_or_zero() * 0.65;
-        // Favour the water: the fish is the thing to watch.
-        v.aim = close.lerp(v.aim.lerp(float, 0.58), line);
+        let size = cast::ground_scale(1.24, v.span, false, v.follow);
+        let close = v.aim + out * 0.65;
+        if let Some((at, frame)) = rod::shot(&feed, &g, v.rod_game.as_ref(), size) {
+            // A bite or a fight: the lens goes out to the fish and stays
+            // on it, coming back to the bank as the fish does.
+            span = (v.zoom / wide * frame).max(2.5);
+            v.aim = at;
+        } else {
+            let line = rod::framing(&g, v.rod_game.as_ref());
+            span = (v.zoom * (5. + (wide - 5.) * line) / wide).max(2.5);
+            // Favour the water: the float is the thing to watch.
+            v.aim = close.lerp(v.aim.lerp(float, 0.58), line);
+        }
     } else if v.follow
         && v.ferry.is_none()
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =
