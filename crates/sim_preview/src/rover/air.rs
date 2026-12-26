@@ -95,6 +95,17 @@ impl Rover {
         next
     }
 
+    /// Thrown straight up off its wheels at `speed`, keeping whatever way it
+    /// had on. From here it is a flight like any other.
+    pub(super) fn air_kick(&mut self, speed: f32) {
+        self.air.from = Some((self.pos, 0.));
+        self.air.ramp = false;
+        self.air.pitch = 0.08 * self.speed.signum();
+        self.air.vy = self.air.vy.max(0.) + speed;
+        self.air.clearance = CLEAR + 0.02;
+        self.pos.y += CLEAR + 0.02;
+    }
+
     /// A frame with no ground under the wheels: nothing steers, drives or
     /// brakes. It keeps the speed it left with and falls.
     pub(super) fn fly(&mut self, feed: &Feed, dt: f32) {
@@ -147,7 +158,10 @@ impl Rover {
         self.air.clearance = 0.;
         let h = self.handling(feed);
         let laden = self.spill.is_none()
-            && (feed.view.rover_loaded || feed.view.rover_meal.is_some() || self.hand.carrying());
+            && (feed.view.rover_loaded
+                || feed.view.rover_meal.is_some()
+                || self.hand.carrying()
+                || self.find_aboard(feed).is_some());
         // The nose goes down onto the springs and comes back.
         self.bumps.jolt_v.x -= (closing * 0.9).min(6.);
         let mut how = sim_core::Landing::Clean;

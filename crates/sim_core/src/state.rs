@@ -1330,6 +1330,9 @@ pub struct State {
     /// Tips, fitted parts, charge and tyre wear (`bot_kit.rs`).
     #[serde(default)]
     pub rover_kit: crate::Kit,
+    /// Old parts lying out on the island and what became of them (`bot_finds.rs`).
+    #[serde(default)]
+    pub rover_finds: crate::Finds,
     /// What people have left on it and who cleans it (`bot_looks.rs`).
     #[serde(default)]
     pub rover_looks: crate::Looks,

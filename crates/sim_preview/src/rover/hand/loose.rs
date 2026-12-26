@@ -39,7 +39,9 @@ impl Rover {
     }
 
     pub(in crate::rover) fn drop_load(&mut self, feed: &Feed, away: Vec3) {
-        if self.hand.carrying() {
+        if self.find_shed(feed, away.with_y(0.).normalize_or_zero(), 1.8) {
+            // The found part went over the side instead.
+        } else if self.hand.carrying() {
             self.hand.hold = None;
             self.launch(self.claw() - Vec3::Y * HANG, self.hand.swing + away * 1.5 + Vec3::Y);
         } else if self.spill.is_none() && self.hand.idle()

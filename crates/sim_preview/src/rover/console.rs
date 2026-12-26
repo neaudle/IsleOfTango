@@ -81,6 +81,9 @@ impl Rover {
         if self.spill.is_some() {
             return None;
         }
+        if let Some(why) = self.find_why(feed) {
+            return Some(why);
+        }
         if self.plating(feed) {
             return self.plate_why(feed);
         }

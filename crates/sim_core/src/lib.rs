@@ -71,6 +71,8 @@ mod hot_plate;
 mod town_bots;
 mod bot_pile;
 pub use bot_pile::PILE;
+mod bot_finds;
+pub use bot_finds::{Finds, Haul, Hearsay, HOP};
 mod bot_jump;
 pub use bot_jump::{Jump, Landing};
 mod bot_looks;

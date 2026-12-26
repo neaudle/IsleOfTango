@@ -17,6 +17,7 @@ mod camera;
 mod chart;
 mod console;
 mod direct;
+mod finds;
 mod guide;
 mod hand;
 mod handoff;
@@ -30,6 +31,7 @@ mod traction;
 mod wait;
 pub use alone::{menu, status};
 pub use direct::{direct, direct_begin};
+pub use finds::{beam, beam_build, relics};
 pub use camera::sight;
 pub(crate) use knock::{cars, into};
 pub use wait::{Halts, halted};
@@ -119,6 +121,7 @@ pub struct Rover {
     snubbed: Vec<(usize, f32)>,
     handoff: handoff::Handoff,
     air: air::Air,
+    finds: finds::Finds,
 }
 
 struct Lift {
@@ -210,6 +213,9 @@ impl Rover {
         if let Some(bag) = self.spill {
             return bag;
         }
+        if let Some(at) = self.find_target(feed) {
+            return at;
+        }
         if let Some(at) = self.plate_target(feed) {
             return at;
         }
@@ -235,8 +241,11 @@ impl Rover {
             return self.fly(feed, dt);
         }
         let old_velocity = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
-        self.yaw += turn * dt * 2.0 / (1. + self.speed.abs() * 0.12);
-        let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
+        // Fat tyres scrub: it comes round like a barge.
+        let helm = if self.find_floats(feed) { 0.62 } else { 1. };
+        self.yaw += turn * dt * 2.0 * helm / (1. + self.speed.abs() * 0.12);
+        let found = self.find_aboard(feed).is_some();
+        let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some() || found;
         // Every dent costs speed and drags the steering to one side.
         let dents = feed.view.rover_dents.min(sim_core::BENT);
         let h = self.handling(feed);
@@ -244,7 +253,9 @@ impl Rover {
         // Every bag on top is more for the motor to shift.
         let top = top * (1. - 0.04 * f32::from(feed.view.rover_pile));
         // Gravel rolls easily; open turf drags at the wheels.
-        let soft = crate::roadbed::soft(feed, self.pos) && !crate::ramp::steel(feed, self.pos);
+        let soft = crate::roadbed::soft(feed, self.pos)
+            && !crate::ramp::steel(feed, self.pos)
+            && !self.find_floats(feed);
         let top = if soft { top * 0.8 } else { top };
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
@@ -263,7 +274,7 @@ impl Rover {
         let run = step.length().max(0.33);
         let rise = ground(feed, self.pos + step.normalize_or_zero() * run).y - self.pos.y;
         let grade = rise / run;
-        let limit = if feed.view.rover_loaded { h.grade - 0.08 } else { h.grade };
+        let limit = if feed.view.rover_loaded || found { h.grade - 0.08 } else { h.grade };
         // A wall stops it. A drop does not: it goes off the edge (`air`).
         self.blocked = !self.clear(next) || grade > 1.15;
         if self.speed != 0. {
@@ -315,6 +326,10 @@ impl Rover {
     // A crew can take the last bag or fill the shelf while we aim.
     // A spilled bag is already ours, even if the depot has since run out.
     fn ready(&self, feed: &Feed) -> bool {
+        // A part on the tray, or one being fetched, is the errand: no salt.
+        if self.spill.is_none() && (self.find_busy(feed) || self.find_target(feed).is_some()) {
+            return false;
+        }
         if self.spill.is_none() && self.plating(feed) {
             return self.plate_ready(feed);
         }
@@ -374,6 +389,7 @@ impl Rover {
         self.pile_step(feed, dt);
         self.plate_ride(feed, dt);
         self.air_step(dt);
+        self.finds_step(feed, keys, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
         }
@@ -413,6 +429,8 @@ impl Rover {
             if keys.just_pressed(KeyG) && self.can_mend(feed) {
                 self.speed = 0.;
                 let _ = feed.input.try_send(Cmd::RoverMend);
+            } else if keys.just_pressed(KeyE) && self.find_key(feed) {
+                // A part off the ground, or handed in at the depot.
             } else if keys.just_pressed(KeyE) && self.pile_key(feed) {
                 // One more on top, or one back on from the road.
             } else if keys.just_pressed(KeyE)
@@ -582,6 +600,8 @@ pub enum Part {
     Mud(Vec3, u8, bool),
     /// A piece of something a resident left on it, and how it leans.
     Worn(sim_core::Trim, Vec3, f32),
+    /// Dust blown out from under it by the start-cart bottle.
+    Puff,
 }
 
 pub fn build(
@@ -748,6 +768,8 @@ pub fn build(
     let rust = paint([168, 92, 58]);
     let soot = paint([16, 62, 72]);
     let lamp = paint([255, 214, 120]);
+    let olive = paint([92, 98, 72]);
+    let glass = paint([207, 224, 220]);
     spawn(Bell(Vec3::new(-0.3, 0.70, -0.42)), &cube, &rubber, Vec3::new(0.02, 0.18, 0.02));
     spawn(Bell(Vec3::new(-0.3, 0.82, -0.42)), &ball, &brass, Vec3::new(0.13, 0.14, 0.13));
     spawn(Bell(Vec3::new(-0.3, 0.76, -0.42)), &ball, &rubber, Vec3::splat(0.035));
@@ -922,6 +944,70 @@ pub fn build(
         &brass,
         Vec3::new(0.012, 0.06, 0.3),
     );
+    // Found parts (`sim_core::bot_finds`). Four fat aircraft tyres with
+    // pale alloy hubs, standing well out from the body.
+    for side in [-1., 1.] {
+        for z in [-0.33, 0.33] {
+            spawn(
+                Fitted(Fit::Balloons, Vec3::new(side * 0.5, 0.27, z), true),
+                &wheel,
+                &rubber,
+                Vec3::new(0.6, 0.3, 0.6),
+            );
+            spawn(
+                Fitted(Fit::Balloons, Vec3::new(side * 0.5, 0.27, z), true),
+                &wheel,
+                &cream,
+                Vec3::new(0.24, 0.31, 0.24),
+            );
+        }
+    }
+    // The start-cart bottle slung under the tail, nozzle down, with its
+    // yellow band and the lever that fires it.
+    spawn(
+        Fitted(Fit::Bottle, Vec3::new(0., 0.4, 0.62), false),
+        &wheel,
+        &olive,
+        Vec3::new(0.24, 0.5, 0.24),
+    );
+    spawn(
+        Fitted(Fit::Bottle, Vec3::new(0., 0.5, 0.62), false),
+        &wheel,
+        &lamp,
+        Vec3::new(0.25, 0.05, 0.25),
+    );
+    spawn(
+        Fitted(Fit::Bottle, Vec3::new(0., 0.12, 0.62), false),
+        &wheel,
+        &brass,
+        Vec3::new(0.09, 0.1, 0.09),
+    );
+    spawn(
+        Fitted(Fit::Bottle, Vec3::new(0., 0.68, 0.62), false),
+        &cube,
+        &brass,
+        Vec3::new(0.2, 0.03, 0.03),
+    );
+    // The searchlight lamp on a stub of its yoke at the front corner.
+    spawn(
+        Fitted(Fit::Searchlight, Vec3::new(0.3, 0.84, -0.3), false),
+        &cube,
+        &rust,
+        Vec3::new(0.04, 0.2, 0.04),
+    );
+    spawn(
+        Fitted(Fit::Searchlight, Vec3::new(0.3, 0.98, -0.3), false),
+        &ball,
+        &olive,
+        Vec3::new(0.26, 0.26, 0.3),
+    );
+    spawn(
+        Fitted(Fit::Searchlight, Vec3::new(0.3, 0.98, -0.42), false),
+        &ball,
+        &glass,
+        Vec3::new(0.2, 0.2, 0.08),
+    );
+    spawn(Puff, &wheel, &cream, Vec3::new(1., 0.02, 1.));
     // Crab-pot wire feelers out past the front corners, a bead on each.
     for side in [-1., 1.] {
         spawn(
@@ -1158,10 +1244,22 @@ pub fn draw(
                     Vec3::Y * 0.06
                 }
             }
+            Puff => match r.find_puff() {
+                Some(wide) => {
+                    t.rotation = Quat::IDENTITY;
+                    t.scale = Vec3::new(wide, 0.02, wide);
+                    ground(&feed, r.pos) + Vec3::Y * 0.03
+                }
+                None => {
+                    show = false;
+                    r.pos
+                }
+            },
             Sack | Stripe => {
+                // Fetching a part, there is no bag waiting where it lies.
                 show = !plating
                     && (feed.view.rover_loaded
-                        || r.active && feed.view.salt_stops[r.stop].available > 0);
+                        || r.active && feed.view.salt_stops[r.stop].available > 0 && r.find_target(&feed).is_none());
                 if r.lift.is_none() && (r.hand.fall.is_some() || r.spill.is_some() || r.hand.sent.is_some()) {
                     t.rotation = r.hand.loose_rotation;
                 } else if !feed.view.rover_loaded

@@ -11,6 +11,8 @@ pub(super) enum Pick {
     Salt(usize),
     Plate(usize),
     Part(Fit),
+    /// Go and get a part that lies out on the island.
+    Find(Fit),
     Tyres,
     Wash,
     Plug,
@@ -71,7 +73,7 @@ impl Rover {
                         },
                         metres(dock(feed, s.station))
                     ),
-                    on: !plating && self.stop == i,
+                    on: !plating && self.stop == i && self.find_target(feed).is_none(),
                     enabled: true,
                 });
             }
@@ -97,6 +99,13 @@ impl Rover {
                     enabled: aboard || job.is_some(),
                 });
             }
+        }
+        // One aboard is the errand in hand: it heads the board.
+        let finds = self.find_rows(feed);
+        if self.find_aboard(feed).is_some() {
+            rows.splice(0..0, finds);
+        } else {
+            rows.extend(finds);
         }
         rows
     }
@@ -138,14 +147,23 @@ impl Rover {
                 enabled: bench,
             });
         }
-        for fit in Fit::ALL {
+        // What it brought home itself comes first; nobody sells those.
+        let found = Fit::FOUND.into_iter().filter(|f| kit.owned.contains(f) || kit.has(*f));
+        for fit in found.chain(Fit::ALL) {
             let (gain, loss) = fit.trade();
             let fitted = kit.has(fit);
             let owned = kit.owned.contains(&fit);
             let (title, detail) = if fitted {
                 (format!("{} · fitted", fit.name()), format!("Take it off for nothing. {loss}."))
             } else if owned {
-                (format!("{} · on the shelf", fit.name()), format!("Yours already. {gain}. {loss}."))
+                (
+                    format!("{} · on the shelf", fit.name()),
+                    if fit.found() {
+                        format!("You hauled it home: fitted for nothing. {gain}. {loss}.")
+                    } else {
+                        format!("Yours already. {gain}. {loss}.")
+                    },
+                )
             } else {
                 (format!("{} · {} tips", fit.name(), fit.price()), format!("{gain}. {loss}."))
             };
@@ -170,8 +188,16 @@ impl Rover {
             Pick::Salt(i) if i < f.salt_stops.len() && f.rover_meal.is_none() => {
                 self.stop = i;
                 self.plate.job = None;
+                self.finds.seek = None;
             }
-            Pick::Plate(who) if !f.rover_loaded => self.plate_pick(feed, who),
+            Pick::Plate(who) if !f.rover_loaded => {
+                self.finds.seek = None;
+                self.plate_pick(feed, who)
+            }
+            Pick::Find(fit) if f.rover_meal.is_none() => {
+                self.plate.job = None;
+                self.find_pick(feed, fit);
+            }
             Pick::Part(fit) => {
                 let _ = feed.input.try_send(Cmd::RoverFit(fit, !f.rover_kit.has(fit)));
             }
