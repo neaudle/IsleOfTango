@@ -1148,51 +1148,6 @@ impl Sim {
         }
     }
 
-    /// Who is on the bank with a rod this minute, as one row for the
-    /// observer's "Coming up": the minute, the place, whom to follow (the
-    /// one with a fish on, else the first), a second angler, and a sentence.
-    /// Shaped like `plans_ahead`.
-    pub fn fishing_now(&self) -> Vec<(Minute, Id, Id, Id, String)> {
-        let who = self.anglers();
-        let Some((room, _)) = self.angle_venue.as_ref() else {
-            return vec![];
-        };
-        let Some(&lead) = who
-            .iter()
-            .find(|&&i| {
-                self.get(i)
-                    .angling
-                    .is_some_and(|g| matches!(g.phase, Phase::Bite | Phase::Reel))
-            })
-            .or(who.first())
-        else {
-            return vec![];
-        };
-        let names: Vec<String> = who.iter().map(|&i| self.name(i)).collect();
-        let list = match names.len() {
-            1 => names[0].clone(),
-            n => format!("{} and {}", names[..n - 1].join(", "), names[n - 1]),
-        };
-        let verb = if names.len() == 1 { "is" } else { "are" };
-        let creels: usize = who.iter().map(|&i| self.get(i).creel.len()).sum();
-        let so_far = match creels {
-            0 => "Nothing landed yet".to_string(),
-            1 => "One fish landed so far".to_string(),
-            n => format!("{} fish landed so far", capital(&count(n))),
-        };
-        let lead_name = self.name(lead);
-        vec![(
-            self.s.clock.now,
-            *room,
-            lead,
-            *who.iter().find(|&&i| i != lead).unwrap_or(&lead),
-            format!(
-                "{list} {verb} fishing from the shore beside Reach Harbor. {so_far}. Follow {} to watch, or to take the rod yourself.",
-                first(&lead_name)
-            ),
-        )]
-    }
-
     /// Whose rod the observer holds, if any.
     pub fn rod_hand(&self) -> Option<Id> {
         self.rod_hand

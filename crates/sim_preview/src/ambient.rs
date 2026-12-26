@@ -77,8 +77,8 @@ pub fn rain(
     feed: Res<Feed>,
     time: Res<Time>,
     view: Res<crate::View>,
-    camera: Single<&Transform, With<crate::pip::MainCam>>,
-    mut drops: Query<(&Drop, &mut Transform, &mut Visibility), Without<crate::pip::MainCam>>,
+    camera: Single<&Transform, With<crate::scene::MainCam>>,
+    mut drops: Query<(&Drop, &mut Transform, &mut Visibility), Without<crate::scene::MainCam>>,
 ) {
     let f = &feed.view;
     let plain = std::env::args().any(|a| a == "--plain");

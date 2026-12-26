@@ -53,19 +53,6 @@ impl Tales {
         self.every.iter().rev().chain(self.island.iter().rev())
     }
 
-    pub fn about_event(&self, event: &sim_core::Event) -> Option<&Told> {
-        let category = match (&event.payload, event.system.as_str(), event.kind.as_str()) {
-            (sim_core::Payload::Weather { .. }, _, _) => Some("Storms"),
-            (_, "social", "feud" | "mend") => Some("Feuds"),
-            _ => None,
-        };
-        self.published()
-            .filter(|t| {
-                category.is_none_or(|kind| kind == t.category) && t.cited.contains(&event.id)
-            })
-            .max_by_key(|t| (t.opening == event.id, t.last == event.id, t.last))
-    }
-
     /// The stories a resident is part of, oldest first.
     pub fn of_person(&self, who: Id) -> Vec<&Told> {
         self.every.iter().filter(|t| t.involves(who)).collect()

@@ -44,7 +44,6 @@ mod observer;
 mod occupancy;
 mod panel;
 mod parcels;
-mod pip;
 mod playtest;
 mod ports;
 mod power;
@@ -616,7 +615,6 @@ fn main() {
                 ),
                 (
                     goods::build,
-                    pip::build,
                     terrain::build,
                     infra::build,
                     landmark::build,
@@ -706,7 +704,6 @@ fn main() {
                     terrain::woodland::turn_leaves,
                 )
                     .chain(),
-                pip::follow,
                 atmosphere,
                 capture,
             )
@@ -771,7 +768,7 @@ fn main() {
 // Last sees the camera and projection that will be extracted for this shot.
 fn report_windowless_capture(
     shots: Query<&Screenshot, Added<Screenshot>>,
-    main: Single<(&Camera, &Transform, &Projection), With<pip::MainCam>>,
+    main: Single<(&Camera, &Transform, &Projection), With<scene::MainCam>>,
     view: Res<View>,
     feed: Res<Feed>,
     pose: Option<Res<free_camera::Pose>>,
@@ -1049,7 +1046,7 @@ fn control(
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
-    cam: Single<(&mut Transform, &mut Projection), With<pip::MainCam>>,
+    cam: Single<(&mut Transform, &mut Projection), With<scene::MainCam>>,
     free_pose: Option<Res<free_camera::Pose>>,
     staged: Option<Res<playtest::Staged>>,
     mut flight: ResMut<free_camera::Flight>,
@@ -1221,8 +1218,10 @@ fn control(
                 || v.peek.is_some()
                 || v.peek_ferry.is_some()
                 || v.ferry.is_some()
-                || v.room.is_some();
+                || v.room.is_some()
+                || v.rover.directing();
             if busy {
+                v.rover.stop_directing();
                 watch.stop_tour(&mut v);
                 v.release_follow();
                 v.inspect = false;
@@ -1877,10 +1876,10 @@ fn animate(
             Option<&mut cast::dragon::Rig>,
             Option<&cast::skin::spine::Spine>,
         ),
-        (Without<Part>, Without<pip::MainCam>),
+        (Without<Part>, Without<scene::MainCam>),
     >,
-    mut limbs: Query<(&Limb, &mut Transform), (Without<Figure>, Without<pip::MainCam>)>,
-    camera: Single<&Transform, With<pip::MainCam>>,
+    mut limbs: Query<(&Limb, &mut Transform), (Without<Figure>, Without<scene::MainCam>)>,
+    camera: Single<&Transform, With<scene::MainCam>>,
     mut parts: Query<
         (&Part, &Transform, &mut Visibility, Has<HomeDoor>),
         (Without<Figure>, Without<Limb>),
@@ -2403,7 +2402,7 @@ fn overhead_pan_holds_height_across_island_relief() {
     });
     let world = app.world_mut();
     let cam = world
-        .spawn((pip::MainCam, Transform::default(), scene::main_projection()))
+        .spawn((scene::MainCam, Transform::default(), scene::main_projection()))
         .id();
     world
         .resource_mut::<Time<Real>>()

@@ -203,7 +203,7 @@ fn story_since(d: &Content, f: &Frame, pin: Target, seen: &Seen) -> Option<Strin
         })
         .map(|(_, e)| {
             format!(
-                "News {}: {}",
+                "At {}: {}",
                 clock(e.time),
                 news::headline(d, &f.events, e, &f.vessels)
             )

@@ -42,7 +42,6 @@ const LOOKS: u32 = 96;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Screen {
     Chronicle,
-    News,
     Stories,
     Bot,
     Join,
@@ -213,7 +212,6 @@ fn step(word: &str) -> Option<Step> {
         }),
         ("open", s) => Step::Open(match s {
             "chronicle" => Screen::Chronicle,
-            "news" => Screen::News,
             "bot" => Screen::Bot,
             "stories" => Screen::Stories,
             "join" => Screen::Join,
@@ -312,7 +310,6 @@ fn plan(steps: &[Step]) -> String {
             Step::Story(_) => "starts Play stories and searches for this scene".into(),
             Step::Seek(p) => format!("finds {}, running ahead until it starts", p.name().to_lowercase()),
             Step::Open(Screen::Chronicle) => "opens the Chronicle".to_owned(),
-            Step::Open(Screen::News) => "opens the News".to_owned(),
             Step::Open(Screen::Stories) => "starts Play stories".to_owned(),
             Step::Open(Screen::Join) => "opens Join in".to_owned(),
             Step::Open(Screen::Map) => "opens the map".to_owned(),
@@ -559,10 +556,6 @@ impl Asked {
                 }
                 Step::Open(Screen::Chronicle) => {
                     watch.chronicle.open = true;
-                    v.quiet_ui = false;
-                }
-                Step::Open(Screen::News) => {
-                    watch.news = true;
                     v.quiet_ui = false;
                 }
                 Step::Open(Screen::Stories) if !watch.auto => watch.play_stories(v, feed),
@@ -1067,23 +1060,24 @@ mod tests {
         let mut watch = observer::Watch::new(false);
         let mut asked = Asked::new(PathBuf::new(), FILE);
         let ctx = egui::Context::default();
-        asked.start(&[Step::Clock(11 * 60), Step::Open(Screen::News)]);
+        asked.start(&[Step::Clock(11 * 60), Step::Open(Screen::Chronicle)]);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert!(!asked.open);
         // The run was asked for and the rest waits for it.
         assert_eq!(asked.trip.wait, Some((660, false)));
-        assert!(!watch.news);
+        assert!(!watch.chronicle.open);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
-        assert!(!watch.news);
+        assert!(!watch.chronicle.open);
         // On arrival the remaining steps happen.
         let feed = Feed::at(1, 660);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
-        assert!(watch.news && asked.trip.wait.is_none() && asked.trip.steps.is_empty());
+        assert!(watch.chronicle.open && asked.trip.wait.is_none() && asked.trip.steps.is_empty());
 
         let name = feed.data.people[3].name.clone();
         asked.start(&[Step::Find(name)]);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert_eq!((v.selected, v.follow), (3, true));
+        watch.chronicle.open = false;
         asked.start(&[Step::Find("Nobody Atall Zzz".into()), Step::Open(Screen::Chronicle)]);
         asked.travel(&ctx, &mut v, &feed, &mut watch);
         assert!(asked.open && asked.message.contains("Nobody Atall Zzz") && !watch.chronicle.open);

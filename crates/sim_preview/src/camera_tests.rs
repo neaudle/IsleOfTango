@@ -5,7 +5,7 @@ use observer::Watch;
 
 fn camera(feed: Feed, view: View, watch: Watch) -> World {
     let mut world = World::new();
-    world.spawn((pip::MainCam, Transform::default(), scene::main_projection()));
+    world.spawn((scene::MainCam, Transform::default(), scene::main_projection()));
     world.insert_resource(view);
     world.insert_resource(feed);
     world.insert_resource(watch);

@@ -208,7 +208,7 @@ pub fn sight(
             Without<bevy::mesh::skinning::SkinnedMesh>,
         ),
     >,
-    mut camera: Single<&mut Transform, With<crate::pip::MainCam>>,
+    mut camera: Single<&mut Transform, With<crate::scene::MainCam>>,
 ) {
     let r = &mut v.rover;
     let behind_the_bot = !r.cockpit || r.lift.is_some();

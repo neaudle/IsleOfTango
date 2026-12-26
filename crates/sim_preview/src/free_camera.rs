@@ -743,7 +743,7 @@ pub fn photo_name(seed: u64, minute: u64, taken: impl Fn(&str) -> bool) -> Strin
 pub fn hide_ui(
     flight: Res<Flight>,
     game_only: Option<Res<GameOnly>>,
-    mut outputs: Query<&mut bevy_egui::EguiRenderOutput, With<crate::pip::MainCam>>,
+    mut outputs: Query<&mut bevy_egui::EguiRenderOutput, With<crate::scene::MainCam>>,
 ) {
     if !(flight.hiding_ui() || game_only.is_some()) {
         return;

@@ -4,6 +4,10 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
 };
 use std::collections::HashMap;
+/// The one camera the island is seen through.
+#[derive(Component)]
+pub struct MainCam;
+
 #[derive(Component)]
 pub struct Part {
     pub room: usize,
@@ -566,7 +570,7 @@ pub fn default_cascades() -> bevy::light::CascadeShadowConfig {
 /// overhead lens, and puts the fixed ones back for any other lens.
 pub fn overhead_shadows(
     view: Res<View>,
-    camera: Single<(&Transform, &Projection), With<crate::pip::MainCam>>,
+    camera: Single<(&Transform, &Projection), With<MainCam>>,
     mut sun: Single<&mut bevy::light::CascadeShadowConfig, With<IslandSun>>,
     mut fitted: Local<Option<f32>>,
 ) {
@@ -620,7 +624,7 @@ pub fn setup(
     commands.spawn((
         Camera3d::default(),
         crate::playtest::presentation::camera_target(windowless.0.is_some()),
-        crate::pip::MainCam,
+        MainCam,
         bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,
         main_projection(),

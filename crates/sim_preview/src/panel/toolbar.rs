@@ -118,8 +118,6 @@ fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
     ).clicked() {
         v.join = !v.join;
     }
-    // The News feed is off the rail (it reads as routine chatter); it is
-    // still under View.
     if icons::rail(ui, Icon::Book, "Chronicle", "Finished stories, diaries and island history", watch.chronicle.open).clicked() {
         watch.chronicle.open = !watch.chronicle.open;
         v.quiet_ui = false;
@@ -153,7 +151,7 @@ fn bot_control(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observe
     let trouble = status.as_ref().is_some_and(|s| s.1);
     let hint = match &status {
         Some((text, _)) => format!("Your delivery bot · {text}"),
-        None => "Your delivery bot: find it, drive it, or leave it working".to_string(),
+        None => "Your delivery bot: find it, drive it, direct it from above, or leave it working".to_string(),
     };
     let tint = if trouble { Some(theme::TROUBLE) } else { status.is_some().then_some(theme::GLASS) };
     let r = icons::rail_button(ui, Some(Icon::Bot), None, "Bot", &hint, v.rover.active, true, tint);
@@ -278,10 +276,6 @@ fn go_to_menu(
 fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
     arrivals: Option<&crate::landmark::Arrivals>) {
     go_to_menu(ui, v, feed, watch, arrivals);
-    if ui.checkbox(&mut watch.news, "News feed").on_hover_text("What is happening on the island now").changed() {
-        v.quiet_ui = false;
-    }
-    ui.checkbox(&mut watch.pip, "Follow view").on_hover_text("Keep a second camera on the selected resident");
     ui.separator();
     ambience_toggle(ui, v);
     ui.checkbox(&mut v.conversation_cues, "Speech");

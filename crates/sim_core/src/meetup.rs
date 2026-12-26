@@ -986,53 +986,6 @@ impl Sim {
         self.get(i).meetup.map(|m| m.with)
     }
 
-    /// The plans still to be kept, soonest first: the hour, the place, the
-    /// two, and one sentence on where it stands.
-    pub fn plans_ahead(&self) -> Vec<(Minute, Id, Id, Id, String)> {
-        let now = self.s.clock.now;
-        let mut ahead: Vec<_> = self
-            .s
-            .meetups
-            .made
-            .iter()
-            .filter(|m| m.end.is_none())
-            .map(|m| {
-                let (a, b) = (self.name(m.who), self.name(m.with));
-                let place = self.meeting_place(m.room);
-                let here = |x: Id| self.meeting_whom(x).is_some_and(|(_, waiting)| waiting);
-                let text = match (here(m.who), here(m.with)) {
-                    (true, false) => format!("{a} is waiting at {place} for {b}."),
-                    (false, true) => format!("{b} is waiting at {place} for {a}."),
-                    _ if now > m.at => format!("{a} and {b} were to meet at {place}. Neither is there yet."),
-                    _ if m.after.is_some() => {
-                        format!("{a} missed the last time and has promised {b} to be at {place} first.")
-                    }
-                    _ => format!("{a} and {b} are to meet at {place}."),
-                };
-                let text = if m.date {
-                    format!("First date · {text}")
-                } else if m.comfort.is_some() {
-                    format!("Keeping company · {text}")
-                } else { text };
-                (m.at, m.room, m.who, m.with, text)
-            })
-            .collect();
-        // Only surface a run once someone has arrived. Several pairs can
-        // have the same morning free, and the weather can keep them all home.
-        for p in self.active_residents() {
-            if let Some(j) = self.waiting_for_runner(p.id) {
-                let a = self.get(p.id);
-                let text = format!(
-                    "{} is waiting at Hill path for a ridge run with {}.",
-                    self.name(p.id), self.name(j)
-                );
-                ahead.push((a.start, a.room, p.id, j, text));
-            }
-        }
-        ahead.sort_by_key(|x| x.0);
-        ahead
-    }
-
     /// Whom the resident is waiting for at a meeting place, or walking to meet.
     pub fn meeting_whom(&self, i: Id) -> Option<(Id, bool)> {
         let a = self.get(i);

@@ -2236,7 +2236,7 @@ pub fn panel(
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     mut asked: Option<ResMut<asked::Asked>>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::scene::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
@@ -2366,8 +2366,14 @@ pub fn panel(
             *choices = None;
         }
     }
+    // While the bot is being directed, a click on the world is an order.
+    let directing = crate::rover::direct(
+        ctx, v, &feed, &watch, v.pointer || overview_click || flight.active(),
+        |at| cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok(),
+        project,
+    );
     let click = ctx.input(|i| {
-        if !overview_click && !v.pointer && i.pointer.primary_clicked() {
+        if !directing && !overview_click && !v.pointer && i.pointer.primary_clicked() {
             i.pointer.interact_pos()
         } else {
             None

@@ -812,52 +812,6 @@ impl Sim {
             .collect()
     }
 
-    /// Tables where a whisper could matter this minute: the minute, the
-    /// room, someone who is in line for a bowl and would hear a whisper,
-    /// someone who will miss out, and a sentence. Shaped like
-    /// `plans_ahead` so the observer's "Coming up" can show both.
-    pub fn bowls_short(&self) -> Vec<(Minute, Id, Id, Id, String)> {
-        let now = self.s.clock.now;
-        let d = &self.s.data;
-        let mut out = vec![];
-        for (counter, o) in d.objects.iter().enumerate() {
-            if d.index.counters[o.room] != Some(counter) {
-                continue;
-            }
-            let line = self.line_at(counter);
-            let left = self.free_bowls(counter);
-            if left == 0 || line.len() <= left {
-                continue;
-            }
-            let Some((who, other)) = line[..left].iter().find_map(|&i| {
-                if self.whisper_block(i).is_some() {
-                    return None;
-                }
-                self.could_yield_to(i).first().map(|&(j, _, _)| (i, j))
-            }) else {
-                continue;
-            };
-            let Some((dish, unit)) = self.bowl_in_line(who) else {
-                continue;
-            };
-            let (a, b) = (self.name(who), self.name(other));
-            out.push((
-                now,
-                o.room,
-                who,
-                other,
-                format!(
-                    "{} of {dish} left at {} and {} waiting. {a} will get one and {b} will not, unless {} hears a whisper.",
-                    capital(&bowls(left, unit)),
-                    d.rooms[o.room].name,
-                    line.len(),
-                    first(&a)
-                ),
-            ));
-        }
-        out
-    }
-
     /// A line for the table when there are fewer bowls ready than people
     /// waiting: the moment a whisper could matter.
     pub fn table_short_line(&self, counter: Id) -> Option<String> {
@@ -1008,17 +962,6 @@ mod tests {
             }
         }
         println!("{fits} fitting moments at ten-minute looks, {made} whispered, {heeded} heeded");
-        let mut shown = 0;
-        for step in 1..=144 {
-            sim.advance(4 * 1440 + 120 + step * 10);
-            for (_, _, _, _, text) in sim.bowls_short() {
-                if shown < 12 {
-                    println!("SHORT {} {text}", crate::kitchen::clock(sim.state().clock.now));
-                }
-                shown += 1;
-            }
-        }
-        println!("{shown} short tables at ten-minute looks in one day");
         assert!(sim.audit().is_empty(), "clean island");
     }
 

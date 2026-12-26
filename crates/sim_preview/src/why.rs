@@ -48,17 +48,6 @@ pub(crate) fn favor_origin<'a>(
         })
 }
 
-pub(crate) fn favor_caption(d: &Content, origin: &sim_core::Event, helper: usize) -> String {
-    format!(
-        "{} helped at {} on day {} at {:02}:{:02}",
-        d.people[helper].name,
-        d.rooms[origin.room].name,
-        origin.time / 1440 + 1,
-        origin.time % 1440 / 60,
-        origin.time % 60
-    )
-}
-
 pub(crate) fn live_favor_choice(pose: &crate::bridge::Pose, choice: &sim_core::Event) -> bool {
     pose.act == Act::Travel
         && pose.decided == choice.time

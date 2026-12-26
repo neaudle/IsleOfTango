@@ -483,7 +483,7 @@ pub fn labels(
     feed: Res<Feed>,
     view: Res<crate::View>,
     shown: Res<Shown>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::scene::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let (cam, transform) = *camera;

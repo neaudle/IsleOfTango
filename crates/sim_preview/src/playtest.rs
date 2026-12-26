@@ -33,7 +33,7 @@ use crate::{
     finder::Target,
     free_camera, navigation,
     observer::Watch,
-    panel, pip,
+    panel, scene,
     speed_keys::SPEED_KEYS,
 };
 use bevy::{
@@ -63,13 +63,12 @@ const QUEUE_LIMIT: usize = 64;
 
 /// Flags a session may combine with: the ones that leave the island's own
 /// behaviour alone. Pairs are (flag, number of values it takes).
-const ALLOWED_FLAGS: [(&str, usize); 6] = [
+const ALLOWED_FLAGS: [(&str, usize); 5] = [
     (FLAG, 1),
     (BUILD_FLAG, 1),
     ("--minute", 1),
     ("--window-size", 2),
     ("--watch-mode", 0),
-    ("--pip", 0),
 ];
 
 /// Every command name, so an unknown one gets its own error rather than a
@@ -193,7 +192,6 @@ pub enum Rate {
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum PanelName {
-    News,
     Chronicle,
     Chart,
     Log,
@@ -872,7 +870,6 @@ fn state(
         "selected": resident_brief(feed, v.selected),
         "room": v.room.map(|r| json!({"id": format!("place:{r}"), "name": feed.data.rooms[r].name})),
         "panels": {
-            "news": watch.news, 
             "chronicle": watch.chronicle.open, "chart": v.atlas,
             "inspector": v.inspect, "finder": v.finder.open,
         },
@@ -899,7 +896,7 @@ pub(crate) fn drive(
     mut watch: ResMut<Watch>,
     real: Res<Time<Real>>,
     staged: Option<Res<Staged>>,
-    cam: Single<(&Transform, &mut Projection), With<pip::MainCam>>,
+    cam: Single<(&Transform, &mut Projection), With<scene::MainCam>>,
     mut exit: MessageWriter<AppExit>,
     mut flight: ResMut<free_camera::Flight>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
@@ -1450,8 +1447,7 @@ fn run(
                     v.quiet_ui = false;
                 }
                 PanelName::Finder if open => crate::finder::open(v),
-                _ => navigation::jump(v, watch, |v, watch| match name {
-                    PanelName::News => watch.news = open,
+                _ => navigation::jump(v, watch, |v, _| match name {
                     PanelName::Chronicle => {}
                     PanelName::Log => {}
                     PanelName::Inspector => v.inspect = open,

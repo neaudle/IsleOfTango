@@ -14,6 +14,7 @@ mod board;
 mod calls;
 mod camera;
 mod chart;
+mod direct;
 mod guide;
 mod hand;
 mod keys;
@@ -24,6 +25,7 @@ mod plate;
 mod traction;
 mod wait;
 pub use alone::{menu, status};
+pub use direct::{direct, direct_begin};
 pub use camera::sight;
 pub(crate) use knock::{cars, into};
 pub use wait::{Halts, halted};
@@ -97,6 +99,7 @@ pub struct Rover {
     gear: kit::Gear,
     pace: pace::Pace,
     alone: alone::Alone,
+    direct: direct::Direct,
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
 }

@@ -204,7 +204,7 @@ impl Rover {
 
     /// A line to draw over the bot while it is out by itself.
     pub fn alone_label(&self, feed: &Feed) -> Option<(Vec3, String, bool)> {
-        if self.active || !self.initialized {
+        if self.active || !self.initialized || self.direct.on {
             return None;
         }
         let (text, trouble) = status(feed)?;
@@ -310,6 +310,17 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
             v.span = 45.;
             v.zoom = 45.;
         });
+        shut = true;
+    }
+    if !v.rover.active
+        && !f.salt_stops.is_empty()
+        && !v.rover.directing()
+        && ui
+            .button("Direct it from above")
+            .on_hover_text("The camera stays over the bot. Click a building, or the ground by one, to send it there")
+            .clicked()
+    {
+        direct_begin(v, feed, watch);
         shut = true;
     }
     if !v.rover.active && !f.salt_stops.is_empty() && ui.button("Drive it").on_hover_text("Take the wheel where it stands").clicked() {
