@@ -18,6 +18,9 @@ impl Rover {
         if let Some(text) = self.hand_instruction(feed) {
             return text;
         }
+        if self.hand.fall.is_some() {
+            return if f.rover_meal.is_some() { "Plate loose!" } else { "Watch where the bag lands" }.into();
+        }
         if plating {
             if self.lift.is_some() {
                 return if f.rover_meal.is_some() { "Offering the plate…" } else { "Lifting the plate…" }.into();
@@ -53,7 +56,11 @@ impl Rover {
             return if speed >= 0.5 {
                 "Hold Space to stop"
             } else if dropped {
-                "E recover bag   ·   or grip it with the claw"
+                if stop.space && self.pos.distance(dock(feed, stop.station)) < 5. {
+                    "E recover bag   ·   or nudge it onto the pad"
+                } else {
+                    "E recover bag   ·   or grip it with the claw"
+                }
             } else if f.rover_loaded {
                 "E unload salt   ·   or set it down with the claw"
             } else {

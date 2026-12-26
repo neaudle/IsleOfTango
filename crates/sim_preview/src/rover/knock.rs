@@ -52,7 +52,7 @@ pub(super) struct Bumps {
     jolt_v: Vec2,
     staggers: Vec<Stagger>,
     seen: Vec<(usize, Vec3)>,
-    cars: Vec<Vec3>,
+    pub(super) cars: Vec<Vec3>,
     cool: f32,
     /// A crash everyone nearby turns to look at.
     bang: Option<(Vec3, Instant)>,
@@ -101,7 +101,7 @@ pub(super) fn cars(feed: &Feed) -> Vec<scene::Footprint> {
 }
 
 /// How far a circle at `p` is inside a box, and the way out.
-fn into(f: &scene::Footprint, p: Vec3, radius: f32) -> Option<(Vec3, f32)> {
+pub(super) fn into(f: &scene::Footprint, p: Vec3, radius: f32) -> Option<(Vec3, f32)> {
     let q = Quat::from_rotation_y(-f.yaw) * (p - f.centre);
     let q = Vec2::new(q.x, q.z);
     let near = q.clamp(-f.half, f.half);
@@ -169,22 +169,6 @@ impl Rover {
         let _ = feed.input.try_send(Cmd::RoverSpill);
         self.plate.job = None;
         self.bumps.note = Some(("The plate went over. Nothing left to deliver.".into(), 6.));
-    }
-
-    pub(super) fn drop_load(&mut self, feed: &Feed, away: Vec3) {
-        if self.jolted(away) || self.spill.is_some() || !self.hand.idle() {
-            return;
-        }
-        if feed.view.rover_meal.is_some() {
-            self.plate_lost(feed);
-        } else if feed.view.rover_loaded {
-            let side = Quat::from_rotation_y(self.yaw) * Vec3::X;
-            let back = self.pos + away.normalize_or_zero() * 0.95;
-            self.spill = [back + side * 0.85, back - side * 0.85, back, self.pos]
-                .into_iter()
-                .map(|p| ground(feed, p))
-                .find(|p| self.clear(*p) && p.distance(self.pos) < REACH);
-        }
     }
 
     fn dent(&mut self, feed: &Feed, at: Vec3) {
