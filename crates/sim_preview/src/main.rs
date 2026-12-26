@@ -27,6 +27,7 @@ mod furniture;
 mod gait;
 mod goods;
 mod hand_objects;
+mod hall_yard;
 mod hot_springs;
 mod household_goods;
 mod hydroponics;
@@ -606,7 +607,7 @@ fn main() {
                     ferry::build,
                     roadbed::build.after(terrain::build),
                     smoke::build,
-                    occupancy::build_yard_tables,
+                    hall_yard::build,
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
@@ -1762,25 +1763,12 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (at, None, false);
     }
     if d.rooms[a.room].key == sim_core::HALL_YARD {
-        // The yard's cardinal places are 4.7–6.6 m apart. Stand beside
-        // the partner at the same table instead of shouting across it.
-        if a.act == Act::Talk
-            && let Some(j) = a.partner
-            && let Some(b) = f.poses.get(j)
-            && b.room == a.room && b.act == Act::Talk && b.partner == Some(i)
-            && let (Some((left, _)), Some((right, _))) = (a.spot, b.spot)
-            && left < sim_core::HALL_YARD_PLACES
-            && left / sim_core::HALL_YARD_OFFSETS.len() == right / sim_core::HALL_YARD_OFFSETS.len()
-        {
-            let lead = spot(i.min(j));
-            let toward = (spot(i.max(j)) - lead).normalize_or_zero();
-            let at = if i < j { lead } else { lead + toward * 1.35 };
-            return (ground_walker(feed, at), None, false);
-        }
-        let heading = if a.act == Act::Talk {
-            None
+        // A bench seat is sat on square to the table; anyone else in the
+        // yard turns to whoever they are with.
+        let heading = if hall_yard::seat(d, a) {
+            hall_yard::heading(d, a)
         } else {
-            occupancy::yard_heading(d, a)
+            None
         };
         return (ground_walker(feed, spot(i)), heading, false);
     }
@@ -2029,6 +2017,7 @@ fn animate(
         let on_bedroll = camped == Some(camp::Posture::Lie);
         let lying = bedding::lying(&feed, i, walking) || on_bedroll;
         let perch = !walking && bedding::perch(&feed, i).is_some();
+        let bench = !walking && hall_yard::seat(d, a);
         let yaw = if on_bedroll && let Some(h) = heading {
             (std::f64::consts::FRAC_PI_2 - h) as f32
         } else if lying {
@@ -2073,6 +2062,7 @@ fn animate(
             .or_else(|| wash_seat.map(|_| 1.))
             .or_else(|| perch.then_some(1.))
             .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.))
+            .or_else(|| bench.then_some(1.))
             .or_else(|| matches!(camped, Some(camp::Posture::Sit(_))).then_some(1.));
         let riding = road_rides::rider(&feed, i).map(|(_, _, seated, _)| seated);
         let dragon_seat = dragon.is_some()
@@ -2190,6 +2180,7 @@ fn animate(
                     Some(camp::Posture::Sit(seat)) => Some(seat),
                     _ => None,
                 })
+                .or(bench.then_some(interior::FLOOR + hall_yard::BENCH))
                 .unwrap_or(furniture::CHAIR_CUSHION);
             let seated_lift = cushion - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
@@ -2279,6 +2270,7 @@ fn animate(
             && !stitching
             && !ferry
             && !matches!(a.act, Act::Sleep | Act::Wake)
+            && !bench
             && (a.act == Act::Talk || acting.stage.cue(i).is_some())
             && field_game::player(&feed.view, i).is_none();
         let want = standing.then(|| {
@@ -2329,6 +2321,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
+            _ if hall_yard::seat(d, a) => -1.32,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,

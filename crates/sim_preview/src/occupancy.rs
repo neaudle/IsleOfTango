@@ -10,8 +10,8 @@
 use crate::bridge::Pose;
 use bevy::prelude::{Vec2, Vec3};
 use sim_core::{
-    Act, COUNTER_QUEUE_PLACES, Content, HALL_YARD, HALL_YARD_OFFSETS, HALL_YARD_PLACES,
-    HALL_YARD_TABLES, Id, hall_yard_downtime,
+    Act, COUNTER_QUEUE_PLACES, Content, HALL_YARD, HALL_YARD_OFFSETS, HALL_YARD_PLACES, Id,
+    hall_yard_downtime,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -325,10 +325,10 @@ impl Claims {
                     continue;
                 }
                 let open = |k| k == left || k == right || !self.taken[&a.room].contains(&k);
-                (0..HALL_YARD_PLACES).find_map(|k| {
-                    let next = k / width * width + (k + 1) % width;
-                    (open(k) && open(next)).then_some((k, next))
-                })
+                // Two free seats facing each other across a table.
+                (0..HALL_YARD_PLACES)
+                    .step_by(2)
+                    .find_map(|k| (open(k) && open(k + 1)).then_some((k, k + 1)))
             };
             if let Some((first, second)) = pair {
                 let set = self.taken.get_mut(&a.room).unwrap();
@@ -483,7 +483,7 @@ impl Claims {
     /// World position of spot `k` in `room`.
     fn place(&mut self, d: &Content, room: Id, k: usize) -> Vec3 {
         let k = if d.rooms[room].key == HALL_YARD {
-            if let Some(([x, y], [dx, dy])) = yard_place(k) {
+            if let Some(([x, y], [dx, dy])) = crate::hall_yard::place(k) {
                 return to_world(d, room, x + dx, y + dy);
             }
             k - HALL_YARD_PLACES
@@ -560,44 +560,6 @@ fn to_world(d: &Content, room: Id, x: f64, y: f64) -> Vec3 {
 /// Whether a room-local point is a sensible place to stand: inside the walls,
 /// off the café tables and their chairs, behind nobody's counter and out of
 /// the doorway. Open ground has no walls to keep to.
-fn yard_place(slot: usize) -> Option<([f64; 2], [f64; 2])> {
-    let table = *HALL_YARD_TABLES.get(slot / HALL_YARD_OFFSETS.len())?;
-    Some((table, HALL_YARD_OFFSETS[slot % HALL_YARD_OFFSETS.len()]))
-}
-
-pub fn yard_heading(d: &Content, a: &Pose) -> Option<f64> {
-    let ([x, _], [dx, dy]) = yard_place(a.spot?.0)?;
-    let yaw = d.yaw(a.room)
-        + if a.act == Act::Personal && a.hobby.is_none() {
-            -x.signum() * std::f64::consts::FRAC_PI_2
-        } else {
-            (-dx).atan2(-dy)
-        };
-    Some(std::f64::consts::FRAC_PI_2 - yaw)
-}
-
-pub fn build_yard_tables(
-    mut commands: bevy::prelude::Commands,
-    feed: bevy::prelude::Res<crate::bridge::Feed>,
-    server: bevy::prelude::Res<bevy::prelude::AssetServer>,
-) {
-    use bevy::prelude::{Quat, SceneRoot, Transform};
-
-    let d = &feed.data;
-    let Some(room) = d.rooms.iter().position(|r| r.key == HALL_YARD) else {
-        return;
-    };
-    let model = server.load("models/tango/table.glb#Scene0");
-    for [x, y] in HALL_YARD_TABLES {
-        let at = crate::ground_walker(&feed, to_world(d, room, x, y));
-        commands.spawn((
-            SceneRoot(model.clone()),
-            Transform::from_translation(at)
-                .with_rotation(Quat::from_rotation_y(d.yaw(room) as f32)),
-        ));
-    }
-}
-
 fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
     let r = &d.rooms[room];
     if d.settlements
@@ -610,11 +572,8 @@ fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
         }
     }
     if r.key == HALL_YARD {
-        // Keep the approach and the furnished bays clear of overflow.
-        return x.abs() > 5.5
-            && HALL_YARD_TABLES
-                .iter()
-                .all(|&[tx, ty]| (x - tx).hypot(y - ty) > 6.2);
+        // Keep the approach, the tables and the posts clear of overflow.
+        return x.abs() > 5.5 && !crate::hall_yard::blocked(x, y);
     }
     if r.building == "outside" || r.outdoor {
         return true;

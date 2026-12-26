@@ -6,10 +6,13 @@ mod availability;
 mod birthday;
 mod births;
 pub const HALL_YARD: &str = "reach-hall-yard";
-/// Standing tables, on the two sides of the yard's central approach.
-pub const HALL_YARD_TABLES: [[f64; 2]; 5] =
-    [[-12., 8.], [12., 8.], [-12., -3.], [12., -3.], [-12., 19.]];
-pub const HALL_YARD_OFFSETS: [[f64; 2]; 4] = [[-3.3, 0.], [0., -3.3], [3.3, 0.], [0., 3.3]];
+/// Long tables, on the two sides of the yard's central approach.
+pub const HALL_YARD_TABLES: [[f64; 2]; 6] =
+    [[-11.5, 6.], [11.5, 6.], [-11.5, -5.5], [11.5, -5.5], [-11.5, 17.5], [11.5, 17.5]];
+/// Seats on the two benches of a table, from its centre. Each even seat
+/// faces the next one across the board.
+pub const HALL_YARD_OFFSETS: [[f64; 2]; 6] =
+    [[-1.45, -0.82], [-1.45, 0.82], [0., -0.82], [0., 0.82], [1.45, -0.82], [1.45, 0.82]];
 pub const HALL_YARD_PLACES: usize = HALL_YARD_TABLES.len() * HALL_YARD_OFFSETS.len();
 
 pub fn hall_yard_downtime(act: Act) -> bool {

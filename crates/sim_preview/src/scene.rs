@@ -1994,7 +1994,9 @@ pub fn setup(
         }
         if r.outdoor {
             if !fitted_lookout {
-                block(0xcfa978, 0., 0.11, 0., w, 0.15, l, 0., false, false);
+                // The hall yard is trodden gravel round its boarded floor.
+                let ground = if r.key == sim_core::HALL_YARD { 0x9b9484 } else { 0xcfa978 };
+                block(ground, 0., 0.11, 0., w, 0.15, l, 0., false, false);
             }
             for sign in [-1., 1.] {
                 for t in [-1., 1.] {

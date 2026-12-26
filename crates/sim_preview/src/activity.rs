@@ -749,7 +749,7 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             (None, _) if hobby_domain(d, a) == Some("land") => 0.3 * side * (phase * 2.).sin(),
             // Hands in the lap when seated; otherwise the arms hang at the
             // sides with a slow shift of weight, not held out in front.
-            _ if a.seat.is_some() => -0.35,
+            _ if a.seat.is_some() || crate::hall_yard::seat(d, a) => -0.35,
             _ => idle_arm(phase, side),
         },
         Act::Eat
@@ -1261,9 +1261,11 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
     }
 }
 
-/// Eating at a counter seat the kernel assigned, or at the household table.
+/// Eating at a counter seat the kernel assigned, at the household table or
+/// on a bench in the hall yard.
 pub fn at_table(d: &Content, a: &Pose) -> bool {
-    a.seat.is_some() || (a.act == Act::Eat && d.is_home(a.room))
+    a.seat.is_some()
+        || (a.act == Act::Eat && (d.is_home(a.room) || crate::hall_yard::seat(d, a)))
 }
 
 /// Whether the resident is at home doing something done sitting at the
