@@ -1,5 +1,8 @@
-//! News reads events newest first. Keep the original event
-//! for navigation, even when the sentence starts with the person who replied.
+//! How events are worded, and which of them are worth the story camera.
+//! There is no News panel any more: these sentences caption the camera's
+//! shots, the pinned list, the Chronicle and what a resident is doing.
+//! Events are read newest first. Keep the original event for navigation,
+//! even when the sentence starts with the person who replied.
 use sim_core::{Act, Catch, Content, Event, Payload};
 use std::collections::HashSet;
 
@@ -41,8 +44,19 @@ pub(crate) fn witnessed_return(event: &Event) -> bool {
 }
 
 pub(super) fn place(event: &Event) -> usize {
-    if let Some(room) = super::travel_story::site(event) {
-        return room;
+    // A ferry interruption is told at the ferry; what a rider did about it,
+    // where the rider was.
+    let interruption = match event.payload {
+        Payload::FerryService { .. } if event.kind == "out of service" => true,
+        Payload::FerryService { .. } => !event.parents.is_empty(),
+        _ => false,
+    };
+    if interruption {
+        return match event.payload {
+            Payload::FerryService { ferry, .. }
+                if !matches!(event.kind.as_str(), "changed plans" | "turned back" | "went around") => ferry,
+            _ => event.room,
+        };
     }
     match event.payload {
         Payload::Decision(ref plan) => plan.to,
@@ -64,59 +78,6 @@ pub(super) fn place(event: &Event) -> usize {
         // A birthday supper is told at its table; a gift shown later, at home.
         Payload::BirthdayParty { venue, .. } => venue,
         _ => event.room,
-    }
-}
-
-/// The two honest ways to show a headline: the place it was recorded, as that
-/// place looks now, and a resident from the story, as they are now. Neither is
-/// a replay. `live` names the resident only while the story's own action is
-/// still under way (the help being shared, the boat call being answered).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Angles {
-    pub then: Option<usize>,
-    pub now: Option<usize>,
-    pub other: Option<usize>,
-    pub live: bool,
-}
-
-/// The resident a story is about: the one helped, rescued or stranded, rather
-/// than whoever happened to start the exchange.
-fn story_subject(e: &Event) -> usize {
-    match &e.payload {
-        Payload::Exchange { aid: Some(aid), .. } => aid.recipient,
-        _ => e.actor,
-    }
-}
-
-pub(super) fn angles(d: &Content, frame: &crate::bridge::Frame, e: &Event) -> Angles {
-    let present = |i: &usize| *i < d.people.len() && *i < frame.poses.len();
-    let then = Some(place(e)).filter(|&room| room < d.rooms.len());
-    let named = [Some(story_subject(e)), Some(e.actor), e.peer];
-    // Live detection reads the payload's residents, so it needs them all.
-    let live = if e.system == "clinic"
-        && matches!(
-            e.kind.as_str(),
-            "rider call" | "rider response" | "rider transfer"
-        )
-        && frame
-            .poses
-            .get(e.actor)
-            .is_some_and(|pose| pose.roadside_position.is_some())
-    {
-        Some(e.actor)
-    } else if named.iter().flatten().all(present) {
-        super::director::live_resident(frame, e).filter(present)
-    } else {
-        None
-    };
-    let mut people = live.into_iter().chain(named.into_iter().flatten());
-    let now = people.by_ref().find(present);
-    let other = people.find(|i| present(i) && Some(*i) != now);
-    Angles {
-        then,
-        now,
-        other,
-        live: live.is_some(),
     }
 }
 
@@ -633,52 +594,6 @@ fn stories_for(
     });
     rows.truncate(limit);
     rows
-}
-
-/// The visit story either side of `e`: the earlier invitation or welcome it
-/// answers, and the later invitation or return welcome that answered it. Both
-/// come from the kernel's cause links, never from names or minutes.
-pub(super) fn visit_links<'a>(
-    events: &'a [Event],
-    e: &Event,
-) -> (Option<&'a Event>, Option<&'a Event>) {
-    if e.system != "visit" {
-        return (None, None);
-    }
-    let linked =
-        |x: &Event| x.system == "visit" && matches!(x.kind.as_str(), "invited" | "welcomed");
-    let cause = events
-        .iter()
-        .find(|x| linked(x) && x.id != e.id && e.parents.contains(&x.id));
-    let answer = matches!(e.kind.as_str(), "invited" | "welcomed")
-        .then(|| {
-            events
-                .iter()
-                .filter(|x| linked(x) && x.kind != e.kind && x.parents.contains(&e.id))
-                .min_by_key(|x| x.id)
-        })
-        .flatten();
-    (cause, answer)
-}
-
-pub(super) fn clinic_links<'a>(
-    events: &'a [Event],
-    e: &Event,
-) -> (Option<&'a Event>, Option<&'a Event>) {
-    if e.system != "clinic" {
-        return (None, None);
-    }
-    let related = |other: &&Event| other.system == "clinic" && other.actor == e.actor;
-    let cause = events
-        .iter()
-        .filter(related)
-        .find(|other| e.parents.contains(&other.id));
-    let answer = events
-        .iter()
-        .filter(related)
-        .filter(|other| other.parents.contains(&e.id))
-        .min_by_key(|other| other.id);
-    (cause, answer)
 }
 
 fn exchange(e: &Event, a: &str, b: &str) -> String {

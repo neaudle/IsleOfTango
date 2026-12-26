@@ -904,9 +904,7 @@ mod tests {
         let duration = sim.exercise_session(i, room).unwrap().1
             .max(sim.exercise_session(j, room).unwrap().1);
         sim.begin_exercise(i, plan.clone());
-        let plans = sim.plans_ahead();
-        assert_eq!(plans.len(), 1);
-        assert_eq!((plans[0].1, plans[0].2, plans[0].3), (room, i, j));
+        assert_eq!(sim.waiting_for_runner(i), Some(j));
         sim.s.clock.now += 18;
         sim.begin_exercise(j, plan);
         for (who, other) in [(i, j), (j, i)] {
@@ -915,7 +913,7 @@ mod tests {
             assert_eq!(sim.get(who).end, sim.s.clock.now + duration);
             assert!(sim.ridge_date(who).is_none());
         }
-        assert!(sim.plans_ahead().is_empty());
+        assert!(sim.waiting_for_runner(i).is_none());
         // A solo runner with an earlier place in the roster shouldn't
         // displace a pair from the first Watch choice.
         let solo = (0..).find(|&k| k != i && k != j).unwrap();

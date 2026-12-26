@@ -5,7 +5,6 @@ enum Tab {
     Fridge,
     Find,
     Join,
-    News,
     Chronicle,
     Inspector,
     Overview,
@@ -13,8 +12,7 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 7] = [
-        (Self::News, "News"),
+    const ALL: [(Self, &'static str); 6] = [
         (Self::Chronicle, "Chronicle"),
         (Self::Inspector, "Looking at"),
         (Self::Overview, "Island overview"),
@@ -28,7 +26,6 @@ impl Tab {
             Self::Fridge => unreachable!("cold storage tracks its room directly"),
             Self::Find => &mut v.finder.open,
             Self::Join => &mut v.join,
-            Self::News => &mut watch.news,
             Self::Chronicle => &mut watch.chronicle.open,
             Self::Inspector => &mut v.inspect,
             Self::Overview => &mut v.atlas,
@@ -140,12 +137,8 @@ impl Dock {
                     Tab::Join => join::read(ui, v, feed, watch),
                     Tab::Chronicle => follow = watch.chronicle.read(ui, feed, v),
                     Tab::Inspector => inspect(ui, v, feed, watch),
-                    Tab::News | Tab::Watchlist => {
-                        egui::ScrollArea::vertical().show(ui, |ui| match tab {
-                            Tab::News => observer::read_news(ui, feed, v, watch),
-                            Tab::Watchlist => observer::watchlist::read(ui, feed, v, watch),
-                            _ => unreachable!(),
-                        });
+                    Tab::Watchlist => {
+                        egui::ScrollArea::vertical().show(ui, |ui| observer::watchlist::read(ui, feed, v, watch));
                     }
                     Tab::Overview => unreachable!(),
                 });
@@ -283,8 +276,6 @@ mod tests {
             }
         }
         watch.chronicle.open = false;
-        watch.news = true;
-        show("NEWS", &mut v, &mut watch, &mut feed, None);
     }
 
     fn clicks(mut frame: impl FnMut(Vec<Event>) -> Vec<(String, Pos2)>) -> impl FnMut(&str) -> Vec<String> {

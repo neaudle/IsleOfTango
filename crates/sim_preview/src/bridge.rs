@@ -580,9 +580,6 @@ pub struct PlansView {
     pub(crate) ahead: Option<(String, Id)>,
     /// The selected resident's latest plans, newest first.
     pub(crate) mine: Vec<sim_core::meetup::Met>,
-    /// Every plan on the island still to be kept, soonest first: the hour,
-    /// the place, the two and a sentence.
-    pub(crate) soon: Vec<(u64, Id, Id, Id, String)>,
 }
 
 #[derive(Default)]
@@ -700,7 +697,6 @@ pub struct Frame {
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
     pub parcels: Vec<sim_core::ParcelView>,
-    pub road_beats: preview_story::incidents::RoadBeats,
     /// Each shop's road from the depot and who is serving it.
     pub road_rides: Vec<sim_core::RoadRide>,
     pub freight_routes: Vec<sim_core::FreightRoute>,
@@ -1567,11 +1563,6 @@ impl Frame {
             }
         }
         let freight = s.freight_fleet();
-        let road_beats = preview_story::incidents::RoadBeats::read(
-            &freight,
-            &s.state().events,
-            s.state().roadside_outcome.as_ref(),
-        );
         Self {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
@@ -1619,7 +1610,6 @@ impl Frame {
             snow: cache.snow(s),
             freight,
             parcels: s.parcels().collect(),
-            road_beats,
             road_rides: s.road_rides().to_vec(),
             freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),
@@ -1818,14 +1808,6 @@ impl Frame {
                     .filter(|m| m.who == selected || m.with == selected)
                     .take(3)
                     .cloned()
-                    .collect(),
-                // A table with fewer bowls than people waiting is happening
-                // now, so it leads the plans still to come.
-                soon: s
-                    .bowls_short()
-                    .into_iter()
-                    .chain(s.fishing_now())
-                    .chain(s.plans_ahead())
                     .collect(),
             },
             range: RangeView {

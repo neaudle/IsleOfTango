@@ -14,7 +14,7 @@
 //!   (cold shader compilation can take minutes), and that wait has its own
 //!   deadline, separate from the short per-action capture deadline.
 
-use crate::pip;
+use crate::scene;
 use bevy::{
     asset::{RecursiveDependencyLoadState, uuid_handle},
     camera::{ImageRenderTarget, RenderTarget},
@@ -150,7 +150,7 @@ fn watch_ready(
     // must not hold the opening back.
     scenes: Query<&SceneRoot, Without<crate::asset_watch::GaveUp>>,
     ui: Query<&bevy_egui::EguiRenderOutput, With<bevy_egui::PrimaryEguiContext>>,
-    main: Query<&Camera, With<pip::MainCam>>,
+    main: Query<&Camera, With<scene::MainCam>>,
     viewport: Res<crate::Windowless>,
     game_only: Option<Res<crate::free_camera::GameOnly>>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,

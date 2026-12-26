@@ -5,7 +5,7 @@ use crate::{
     chronicle::Page,
     ferry::Crossing,
     finder::{Finder, Target},
-    observer::{PanelContext, Shown, Watch},
+    observer::{PanelContext, Watch},
     panel,
 };
 use bevy::prelude::Vec3;
@@ -176,7 +176,6 @@ fn relinquish_if_reframed(v: &mut View, before: &Stop) {
 pub(crate) enum Source {
     Scene,
     Find,
-    News(Shown),
     WatchActivity,
     Chronicle,
     Chart,
@@ -255,10 +254,6 @@ pub(crate) fn go(
             watch.stop_tour(v);
         }
         show(v, feed, watch, target);
-        if let Source::News(headline) = source {
-            headline.frame_site(v, feed);
-            watch.show_headline(headline);
-        }
         if watching {
             v.inspect = false;
             v.atlas = false;

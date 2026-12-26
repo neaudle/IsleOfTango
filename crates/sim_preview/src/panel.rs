@@ -2236,7 +2236,7 @@ pub fn panel(
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     mut asked: Option<ResMut<asked::Asked>>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::scene::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
