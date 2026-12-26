@@ -73,7 +73,7 @@ const GRUDGE: [&str; 9] = [
     "lost the house key in the kelp",
     "broke the blue cup",
     "left the door open all one January night",
-    "forgot the lamp oil the week of the storm",
+    "lost the lamp oil money at dice",
     "dropped the wireless down the stairs",
     "stained the one good shirt",
     "missed the boat with both tickets",
@@ -87,6 +87,13 @@ const TAUGHT: [&str; 6] = [
     "lent tools and never counted them back",
     "covered the first mistake and kept quiet about the second",
 ];
+
+/// Whether what this resident remembers of their friend is one of the
+/// grudges written here. Their bond starts out sour (`bootstrap`), so it is
+/// the two of them who quarrel, and who have something to make up.
+pub(crate) fn holds_it_against(p: &Person) -> bool {
+    GRUDGE.iter().any(|deed| p.memory.ends_with(deed))
+}
 
 fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
@@ -156,6 +163,7 @@ impl Content {
             let p = &self.people[id];
             let roll = |salt: u64, n: usize| (draw(seed, id, 700 + salt) % n.max(1) as u64) as usize;
             let here = &towns[town];
+            let in_here = place(here);
             let job = self.rooms[p.job].spoken();
             let house = &self.rooms[p.home];
             let surname = p.name.split(' ').nth(1).unwrap_or("");
@@ -206,12 +214,12 @@ impl Content {
                 let m = first(&self.people[parent].name);
                 told.push((3, format!("Learned to walk in {m}'s boots")));
                 told.push((3, format!("Left {m}'s house at eighteen and was back by the first frost")));
-                told.push((2, format!("Grew up in {here} with {m} one room away, then and now")));
+                told.push((2, format!("Grew up {in_here} with {m} one room away, then and now")));
             }
             if let Some(young) = grown {
                 let c = first(&self.people[young].name);
-                told.push((3, format!("Brought {c} up in {here} and still sets the place")));
-                told.push((3, format!("Taught {c} to swim off the slip at {here}")));
+                told.push((3, format!("Brought {c} up {in_here} and still sets the place")));
+                told.push((3, format!("Taught {c} to swim off the slip {in_here}")));
                 told.push((2, format!("Has shared a kitchen with {c} since {c} could reach the kettle")));
                 told.push((2, format!("Carried {c} home from {job} on one shoulder, once")));
             }
@@ -239,10 +247,10 @@ impl Content {
                 told.push((3, format!("Worked at {w} until {job} was short a hand{role}")));
                 told.push((2, format!("Worked nights at {w} before the days at {job}")));
             }
-            told.push((2, format!("Raised in {here} on cod and other people's advice")));
-            told.push((2, format!("Grew up in {here}, three to a bed in winter")));
-            told.push((2, format!("Raised in {here}, mostly out of doors")));
-            told.push((2, format!("Born in {here} in a winter people still measure the others against")));
+            told.push((2, format!("Raised {in_here} on cod and other people's advice")));
+            told.push((2, format!("Grew up {in_here}, three to a bed in winter")));
+            told.push((2, format!("Raised {in_here}, mostly out of doors")));
+            told.push((2, format!("Born {in_here} in a winter people still measure the others against")));
             // The telling least heard on the island so far, for how readily
             // it comes; never the one a housemate already tells.
             let mut names: Vec<&str> = vec![&role, &job];
@@ -311,7 +319,7 @@ impl Content {
             if senior {
                 wants.push((3, format!("be left to run {job} the day {t} finally sits down")));
             }
-            wants.push((2, "spend a whole summer in {O}".into()));
+            wants.push((2, "spend a whole summer {IN_O}".into()));
             wants.push((1, "see {O} once without it raining".into()));
             for plain in [
                 "buy a pair of mainland boots off the freighter",
@@ -326,7 +334,7 @@ impl Content {
                 wants.push((1, plain.into()));
             }
             let n = pick(seed, id, 710, &mut heard, &wants, &[job.as_str(), t.as_str()], |_| true);
-            let goal = wants[n].1.replace("{F}", &f).replace("{O}", elsewhere);
+            let goal = wants[n].1.replace("{F}", &f).replace("{IN_O}", &place(elsewhere)).replace("{O}", elsewhere);
 
             let p = &mut self.people[id];
             p.history = history;
@@ -362,6 +370,18 @@ fn pick(
         .expect("something to tell");
     *heard.entry(shape(&options[n].1)).or_default() += 1;
     n
+}
+
+/// "in Kettle Reach", but "on Kittiwake Island" and "at Storm Cape Light".
+fn place(town: &str) -> String {
+    let word = if town.ends_with("Island") {
+        "on"
+    } else if town.ends_with("Light") {
+        "at"
+    } else {
+        "in"
+    };
+    format!("{word} {town}")
 }
 
 fn article(noun: &str) -> String {

@@ -504,6 +504,22 @@ mod tests {
         }
     }
 
+    /// A reading aid: what Tanny has to say of a dozen people nobody wrote.
+    /// `cargo test -p sim_preview presence::tests::roll_call -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a reading aid, not a check"]
+    fn roll_call() {
+        let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let feed = Feed::from_sim(42, sim, 1440 + 13 * 60);
+        let tanny = voice::tanny(&feed.data).unwrap();
+        for who in (sim_core::VILLAGE..sim_core::ISLAND).step_by(19) {
+            println!("== {}", feed.data.people[who].name);
+            for f in voice::about(&feed, tanny, who).1 {
+                println!("   {}", f.text);
+            }
+        }
+    }
+
     #[test]
     fn an_icon_you_follow_speaks_for_itself_and_tanny_knows_itself() {
         let feed = feed();

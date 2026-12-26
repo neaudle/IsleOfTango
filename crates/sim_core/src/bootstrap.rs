@@ -36,7 +36,11 @@ impl Sim {
                 bonds.insert(
                     q.id,
                     Bond {
-                        trust: if q.id == p.friend {
+                        // Something still held against the friend (`lives`)
+                        // is where the two of them start from.
+                        trust: if q.id == p.friend && lives::holds_it_against(p) {
+                            -3
+                        } else if q.id == p.friend {
                             p.trust
                         } else if family || carer {
                             12
@@ -44,7 +48,7 @@ impl Sim {
                             3
                         },
                         familiar: if family || carer { 24 } else { 6 },
-                        owed: if q.id == p.friend && p.trust > 8 {
+                        owed: if q.id == p.friend && p.trust > 8 && !lives::holds_it_against(p) {
                             1
                         } else {
                             0

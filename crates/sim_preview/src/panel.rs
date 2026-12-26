@@ -1666,6 +1666,30 @@ fn food_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
     ui.separator();
 }
 
+/// Who this is, in at most four short lines: where they come from, what
+/// they mean to do, what they cannot stand and what they have not forgotten.
+fn life(p: &sim_core::Person) -> Vec<String> {
+    let lower = |s: &str| {
+        let mut c = s.chars();
+        c.next().map_or(String::new(), |f| f.to_lowercase().chain(c).collect())
+    };
+    let sentence = |s: &str| format!("{}.", s.trim().trim_end_matches('.'));
+    let mut lines = Vec::new();
+    if !p.history.trim().is_empty() {
+        lines.push(sentence(&p.history));
+    }
+    if !p.goal.trim().is_empty() {
+        lines.push(sentence(&format!("Wants to {}", lower(p.goal.trim()))));
+    }
+    if !p.dislikes.trim().is_empty() {
+        lines.push(sentence(&format!("Can’t stand {}", p.dislikes.trim())));
+    }
+    if !p.memory.trim().is_empty() {
+        lines.push(sentence(&format!("Has not forgotten: {}", lower(p.memory.trim()))));
+    }
+    lines
+}
+
 fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch, i: usize) {
     let (d, f) = (&feed.data, &feed.view);
     let a = &f.focus.1;
@@ -1673,8 +1697,8 @@ fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
     if let Some(reason) = why::decision_reason(d, i, a) {
         ui.label(reason);
     }
-    if !p.goal.trim().is_empty() {
-        ui.label(format!("Goal · {}", p.goal));
+    for line in life(p) {
+        ui.label(line);
     }
     let carried = d
         .items

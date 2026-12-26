@@ -115,7 +115,11 @@ impl Content {
                     // gives the house a name. Stagger the other three across
                     // the list so adjacent houses don't repeat the same cast.
                     let surname = house_name(house, member);
-                    let given = GIVEN_NAMES[p.id % GIVEN_NAMES.len()];
+                    // Stepped through the list so four housemates never
+                    // share a name, and shifted each time round it so the
+                    // same four do not turn up together in another town.
+                    let n = GIVEN_NAMES.len();
+                    let given = GIVEN_NAMES[(p.id * 37 + p.id / n * 11) % n];
                     p.name = format!("{given} {surname}");
                     p.age = 20 + (draw(seed, p.id, 37) % 58) as u32;
                     p.home = room_id;

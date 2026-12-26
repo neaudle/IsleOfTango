@@ -102,6 +102,7 @@ pub(crate) fn own_past(history: &str) -> Option<String> {
             .replace(" her ", " my ")
             .replace(" his ", " my ")
             .replace(" their ", " my ")
+            .replace(" and has ", " and have ")
             .trim()
             .to_string()
     };
@@ -110,7 +111,7 @@ pub(crate) fn own_past(history: &str) -> Option<String> {
         "Former" => format!("I was {} before this.", a(&rest)),
         "Veteran" | "Longtime" => format!("{} {rest}, that's me.", upper(&a(&lower(word)))),
         "Born" => format!("I was born {rest}."),
-        "Raised" if ["near ", "in ", "on ", "by ", "above "].iter().any(|p| rest.starts_with(p)) => {
+        "Raised" if ["near ", "in ", "on ", "at ", "by ", "above "].iter().any(|p| rest.starts_with(p)) => {
             format!("I was raised {rest}.")
         }
         "Shares" | "Works" | "Rents" | "Keeps" | "Spends" => {
@@ -744,11 +745,19 @@ impl Cx<'_> {
                         "Tell me something that stuck with you, {you}.",
                     ],
                 ),
-                format!(
-                    "{}. {}",
-                    pb.memory.trim_end_matches('.'),
-                    ["I still think about that.", "Funny what stays with you."][self.roll(23, 2)]
-                ),
+                {
+                    // A memory of the very person asking is told to their face.
+                    let told = pb.memory.trim_end_matches('.');
+                    let asker = first(&self.p(self.i).name);
+                    let told = match told.strip_prefix(asker).and_then(|rest| rest.strip_prefix(' ')) {
+                        Some(deed) => format!("You {deed}"),
+                        None => told.to_string(),
+                    };
+                    format!(
+                        "{told}. {}",
+                        ["I still think about that.", "Funny what stays with you."][self.roll(23, 2)]
+                    )
+                },
             ),
             _ => (
 self.say(
