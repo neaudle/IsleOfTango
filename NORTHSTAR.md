@@ -10,11 +10,15 @@
 
 The following outcomes are in roughly the order that matters most, not a feature checklist or architecture specification. Favor changes that make Tango more worth spending time with. Judge them through actual play and draw on the latest relevant research.
 
-- **[Current player feedback](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md)** identifies the gap between the game and these goals. Keep partly resolved feedback active; retire thoroughly addressed feedback. Use [feedback requests](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK-REQUESTS.md) for questions requiring human judgment, and review and clear answered requests.
-- **[World wiki](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/world/README.md)** defines the setting Tango should faithfully embody. Consult relevant canon when changing its world or inhabitants.
-- **[Creative and visual references](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md)** and **[short stories](https://github.com/neaudle/IsleOfTango-private/tree/main/refs/stories)** illustrate what Tango should look and feel like. Consult the relevant examples when designing characters, objects, places or stories; create original work rather than reproducing them.
+**Before choosing work, you MUST follow this reading order:**
 
-You **MUST** consult the world wiki and current player feedback before choosing work, as well as the creative and visual references unless visual references are irrelevant to the task. Read the relevant pages and examples, not just their indexes. Feedback identifies current gaps; the wiki and references show what success looks and feels like. All linked material is private, for authorized collaborators only. The [private index](https://github.com/neaudle/IsleOfTango-private) is the entry point; historical material is not active direction.
+1. **[Current player feedback](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK.md)** — identify the most useful opportunities to improve the game.
+2. **[World wiki](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/world/README.md)** — consult the relevant canon to understand what those parts of Tango should actually be.
+3. **[Creative and visual references](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md)** and [short stories](https://github.com/neaudle/IsleOfTango-private/tree/main/refs/stories) — understand what they should look and feel like. Skip visual references only if irrelevant to the task; create original work rather than reproducing examples.
+
+Read the relevant pages and examples, not just their indexes. Then choose work that advances the North Star. Keep partly resolved feedback active; retire thoroughly addressed feedback. Use [feedback requests](https://github.com/neaudle/IsleOfTango-private/blob/main/FEEDBACK-REQUESTS.md) for questions requiring human judgment, and review and clear answered requests.
+
+All linked material is private, for authorized collaborators only. The [private index](https://github.com/neaudle/IsleOfTango-private) is the entry point; historical material is not active direction.
 
 ## A world worth watching
 
