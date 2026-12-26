@@ -68,6 +68,9 @@ impl Rover {
         if let Some((who, _)) = self.signals.reply {
             list.push(who);
         }
+        if let Some((who, _)) = self.thanking() {
+            list.push(who);
+        }
         list
     }
 

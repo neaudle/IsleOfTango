@@ -20,6 +20,37 @@ pub(super) struct Plates {
     seconds: f32,
     scan_in: f32,
     asked: Vec<(usize, u64)>,
+    /// How much of the plate in the tray is on the road, 0 to 1.
+    pub(super) lost: f32,
+    told: u8,
+    last: Option<Vec3>,
+    /// What the food feels, across and along the tray, in m/s².
+    pub(super) slosh: Vec2,
+    pub(super) drops: Vec<Drop>,
+    next_drop: f32,
+}
+
+/// A spoonful that has left the plate.
+#[derive(Clone, Copy)]
+pub(super) struct Drop {
+    pub p: Vec3,
+    v: Vec3,
+    /// Lying on the ground, and for how long.
+    pub lain: Option<f32>,
+}
+
+/// The sideways pull an open plate holds its food against, in m/s². Rolling
+/// to a stop off the throttle is just inside it; the brake, a fast corner,
+/// a slope or a knock are not.
+const RIM: f32 = 6.6;
+/// How much of the plate goes each second for every m/s² past the rim.
+const SLOP: f32 = 0.09;
+/// Drops drawn at once; older ones give way.
+pub(super) const DROPS: usize = 14;
+
+/// The share of the plate lost in `dt` under a pull of `pull` m/s².
+pub(super) fn slop(pull: f32, rim: f32, dt: f32) -> f32 {
+    ((pull - rim).max(0.) * SLOP * dt).min(0.35)
 }
 
 fn first(name: &str) -> &str {
@@ -152,6 +183,83 @@ impl Rover {
                 }
             }
         }
+    }
+
+    /// The plate is open. What keeps the food on it is how the bot is
+    /// driven: the tray's own speeding up, slowing, turning and tilting.
+    pub(super) fn plate_ride(&mut self, feed: &Feed, dt: f32) {
+        let now = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed + self.bumps.push;
+        let last = self.plate.last.replace(now).unwrap_or(now);
+        for d in &mut self.plate.drops {
+            match &mut d.lain {
+                Some(t) => *t += dt,
+                None => {
+                    d.v.y -= 9.81 * dt;
+                    d.p += d.v * dt;
+                    let floor = ground(feed, d.p).y + 0.012;
+                    if d.p.y <= floor {
+                        d.p.y = floor;
+                        d.lain = Some(0.);
+                    }
+                }
+            }
+        }
+        self.plate.drops.retain(|d| d.lain.is_none_or(|t| t < 40.));
+        let Some(meal) = feed.view.rover_meal else {
+            self.plate.lost = 0.;
+            self.plate.told = 0;
+            self.plate.slosh = Vec2::ZERO;
+            return;
+        };
+        self.plate.lost = self.plate.lost.max(f32::from(meal.spilt) / 100.);
+        if dt <= 0. || self.spill.is_some() || self.lift.is_some() || !self.hand.idle() {
+            self.plate.slosh = Vec2::ZERO;
+            return;
+        }
+        let inv = self.body.inverse();
+        let turn = |v: Vec3| {
+            let l = inv * v;
+            Vec2::new(l.x, l.z)
+        };
+        let pull = turn((now - last) / dt).clamp_length_max(400.) - turn(Vec3::NEG_Y * 9.81);
+        // The food lags the tray a little, so a single jolt is a splash
+        // and a held brake is a flood.
+        self.plate.slosh += (pull - self.plate.slosh) * (1. - (-dt / 0.1).exp());
+        let rim = if feed.view.rover_kit.has(sim_core::Fit::Rails) { RIM + 1.5 } else { RIM };
+        let out = slop(self.plate.slosh.length(), rim, dt) * (1. - self.plate.lost).max(0.15);
+        if out <= 0. || self.plate.lost >= 1. {
+            return;
+        }
+        self.plate.lost = (self.plate.lost + out).min(1.);
+        // It leaves the way the tray was pulled out from under it.
+        self.plate.next_drop -= out;
+        while self.plate.next_drop <= 0. {
+            self.plate.next_drop += 0.025;
+            let n = self.plate.drops.len() as f32;
+            let fling = self.body * Vec3::new(-self.plate.slosh.x, 0., -self.plate.slosh.y).normalize_or_zero();
+            let side = fling.cross(Vec3::Y) * ((n * 2.4).sin() * 0.5);
+            if self.plate.drops.len() >= DROPS {
+                self.plate.drops.remove(0);
+            }
+            self.plate.drops.push(Drop {
+                p: self.tray() + Vec3::Y * 0.1 + fling * 0.2,
+                v: now * 0.6 + (fling + side) * (0.9 + 0.3 * (n * 1.7).cos()) + Vec3::Y * 1.4,
+                lain: None,
+            });
+        }
+        let hundredths = (self.plate.lost * 100.) as u8;
+        if hundredths >= self.plate.told.saturating_add(5) || hundredths == 100 && self.plate.told < 100 {
+            self.plate.told = hundredths;
+            let _ = feed.input.try_send(Cmd::RoverSlop(hundredths));
+        }
+    }
+
+    /// How the food sits on the plate: how much is left, and the way its
+    /// surface leans against the pull.
+    pub(super) fn plate_surface(&self) -> (f32, Quat) {
+        let s = self.plate.slosh.clamp_length_max(3.);
+        let lean = Quat::from_rotation_arc(Vec3::Y, Vec3::new(s.x, 9.81, s.y).normalize());
+        (1. - self.plate.lost, lean)
     }
 
     pub(super) fn plate_target(&self, feed: &Feed) -> Option<Vec3> {
@@ -347,17 +455,9 @@ impl Rover {
         let d = &feed.data;
         if let Some(note) = &self.plate.note {
             ui.colored_label(crate::theme::LAMP, note);
-        } else if let (Some(job), Some(meal)) = (self.plate.job, f.rover_meal) {
-            let age = f.minute.saturating_sub(meal.took);
-            let heat = match age {
-                0..40 => "hot".to_string(),
-                40..100 => format!("cooling · {} min until cold", 100 - age),
-                _ => "gone cold".to_string(),
-            };
-            ui.colored_label(
-                crate::theme::LAMP,
-                format!("Plate for {} · {heat}   pick someone else on the board", d.people[job.who].name),
-            );
+        } else if self.plate.slosh.length() > RIM && f.rover_meal.is_some() {
+            let _ = d;
+            ui.colored_label(crate::theme::TROUBLE, "It’s slopping over · ease off, coast to a stop, take corners slowly");
         }
     }
 }

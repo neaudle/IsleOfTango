@@ -188,6 +188,9 @@ enum Item {
     GameTable,
     DiceTable,
     Chair,
+    /// A home's seat: backless, as the island sits, so a tail has
+    /// somewhere to go.
+    Stool,
     Counter,
     Bench,
     RepairBench,
@@ -968,6 +971,43 @@ pub fn home_obstacles(d: &Content, room: usize) -> Vec<(Vec2, Vec2)> {
     found
 }
 
+/// Everything that stands on a home's or a bedroom's floor, with the height
+/// each piece reaches, so `belongings` can put a household's own things only
+/// where there is floor and wall left for them. Rugs are flat and left out.
+pub fn home_solids(d: &Content, room: usize) -> Vec<(Rect, f32)> {
+    let r = &d.rooms[room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let kind = kind(d, room);
+    let home = match kind {
+        Kind::Home(beds, _) => Some(beds),
+        Kind::Annex(_) => None,
+        _ => return Vec::new(),
+    };
+    let mut found: Vec<(Rect, f32)> = layout(kind, size)
+        .into_iter()
+        .filter(|p| p.item != Item::Rug)
+        .map(|p| {
+            let mut top = 0f32;
+            p.blocks(|_, at, size| top = top.max(at.y + size.y / 2.));
+            // The authored stove's flue goes on up to the ceiling.
+            if p.item == Item::Stove {
+                top = 4.;
+            }
+            (p.footprint(), top)
+        })
+        .collect();
+    if let Some(beds) = home {
+        for wall_z in left_wall(size) {
+            found.push((
+                Rect::from_center_size(Vec2::new(-size.x / 2. + 0.9, wall_z), Vec2::new(1.8, 1.9)),
+                2.2,
+            ));
+        }
+        found.push((Rect::from_center_size(wood_stack(size, beds), Vec2::new(1.4, 1.2)), 0.9));
+    }
+    found
+}
+
 /// Where a home's settle stands and the way it faces, in the room's frame;
 /// `None` for a home too small to have one. Remembered per room, since
 /// resting residents ask every frame.
@@ -1014,7 +1054,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             for [x, z] in sim_core::thermal::STOVE_SEATS {
                 let offset = Vec2::new(x as f32, z as f32);
                 put(
-                    Chair,
+                    Stool,
                     Vec2::new(stove_x as f32, stove_z as f32) + offset,
                     offset.normalize(),
                 );
@@ -1025,7 +1065,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             put(Table(HOME_TABLE), table, Vec2::Y);
             for (dx, dz) in STOOLS {
                 let offset = Vec2::new(dx, dz);
-                put(Chair, table + offset, offset.normalize());
+                put(Stool, table + offset, offset.normalize());
             }
             // Bedside tables and a rug, clear of everything above and of
             // the wash stand and linen line on the left wall.
@@ -1650,6 +1690,18 @@ impl Piece {
                 }
                 block(teal, 0., CHAIR_CUSHION - 0.065, 0., 0.8, 0.13, 0.8);
                 block(teal, 0., 1.06, 0.35, 0.8, 0.22, 0.12);
+            }
+            Stool => {
+                // Four splayed legs under a thick round-cornered seat pad.
+                for sx in [-1., 1.] {
+                    for sz in [-1., 1.] {
+                        block(oak, sx * 0.27, 0.22, sz * 0.27, 0.09, 0.44, 0.09);
+                    }
+                    block(oak, sx * 0.27, 0.16, 0., 0.05, 0.05, 0.5);
+                }
+                block(oak, 0., 0.47, 0., 0.74, 0.07, 0.74);
+                block(teal, 0., CHAIR_CUSHION - 0.04, 0., 0.66, 0.08, 0.66);
+                block(0x96b1a2, 0., CHAIR_CUSHION - 0.035, 0., 0.5, 0.082, 0.5);
             }
             Counter => {
                 block(oak, 0., 0.56, 0., 8.8, 1.12, 1.35);

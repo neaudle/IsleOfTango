@@ -710,7 +710,7 @@ impl Sim {
             vec![p.event],
         );
         let b = &mut self.s.town_bots[k];
-        b.plate = Some(RoverMeal { pot: p.serial, counter: p.counter, cook: p.cook, dish: p.dish, took: now, event });
+        b.plate = Some(RoverMeal { pot: p.serial, counter: p.counter, cook: p.cook, dish: p.dish, took: now, spilt: 0, event });
         b.rescue = None;
         true
     }

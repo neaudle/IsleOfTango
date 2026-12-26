@@ -179,7 +179,7 @@ pub(crate) struct Facing {
 
 impl Facing {
     /// Fastest turn on the spot and in stride, radians a second.
-    const STANDING: f32 = 4.4;
+    const STANDING: f32 = 3.0;
     const WALKING: f32 = 10.;
 
     /// Turn towards `want` for `dt` seconds and say where to face now.
@@ -190,7 +190,7 @@ impl Facing {
         if cut || !self.seen || moved || !(0. ..0.5).contains(&dt) {
             self.yaw = want;
         } else {
-            let (pull, limit) = if walking { (16., Self::WALKING) } else { (9., Self::STANDING) };
+            let (pull, limit) = if walking { (16., Self::WALKING) } else { (6., Self::STANDING) };
             let turn = want - self.yaw;
             let turn = turn.sin().atan2(turn.cos());
             let step = (turn * (1. - (-dt * pull).exp())).clamp(-limit * dt, limit * dt);
@@ -211,10 +211,11 @@ fn bodies_come_round_instead_of_snapping() {
     // Asked to face the other way, the first frame barely moves them...
     let first = facing.turn(0.3 + PI * 0.9, Vec3::ZERO, false, false, 0.016);
     assert!((first - 0.3).abs() < 0.1, "{first}");
-    // ...and well under a second later they are round, the short way.
+    // ...and about a second later they are round, the short way: time
+    // enough for the feet to be picked up and put down under them.
     let mut last = first;
     let mut most = 0_f32;
-    for _ in 0..55 {
+    for _ in 0..75 {
         let now = facing.turn(0.3 + PI * 0.9, Vec3::ZERO, false, false, 0.016);
         most = most.max((now - last).abs());
         last = now;

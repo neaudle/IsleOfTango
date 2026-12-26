@@ -13,6 +13,7 @@ const COOK_DUTIES: &[&str] = &[
     "alder-crew-lunch",
     "drift-galley-broth",
     "switch-kitchen-stew",
+    "mast-kitchen-stew",
 ];
 /// The duties that are making up portions for a shop's shelf of prepared
 /// meals. Nothing here is a counter duty with rules of its own.

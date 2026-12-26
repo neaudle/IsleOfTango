@@ -61,8 +61,10 @@ impl Rover {
         if let (Some(seen), Some(tip)) = (self.gear.seen_tip, last)
             && tip.serial > seen
         {
-            let name = first(&feed.data.people[tip.who].name);
-            self.gear.flash = Some((format!("{name} tipped you {} · {} in hand", tip.amount, kit.tips), 8.));
+            // They say so themselves (`console.rs`).
+            self.console_step(feed, Some(*tip), dt);
+        } else {
+            self.console_step(feed, None, dt);
         }
         self.gear.seen_tip = Some(last.map_or(0, |t| t.serial));
         // Somebody wiped it down, or left something on it.
@@ -117,7 +119,12 @@ impl Rover {
         }
     }
 
-    /// One line for the bottom bar: money, range and rubber.
+    /// Something the driver should read once, on the strip.
+    pub(super) fn gear_flash(&mut self, text: String) {
+        self.gear.flash = Some((text, 8.));
+    }
+
+    /// Money, range and rubber in words, for whoever hovers the gauges.
     pub(super) fn gear_status(&self, feed: &Feed) -> String {
         let kit = &feed.view.rover_kit;
         let cell = kit.charge * 100 / kit.cell();

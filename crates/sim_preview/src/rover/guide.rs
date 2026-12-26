@@ -84,7 +84,7 @@ impl Rover {
         {
             return "Slow down · Space to brake".into();
         }
-        "You’re the green triangle   ·   Find the gold circle".into()
+        if self.overview { "Gold circle: your stop   ·   M closes the map" } else { "Follow the arrow to the gold circle" }.into()
     }
 
     pub(super) fn guide(
@@ -119,11 +119,16 @@ impl Rover {
             .layer_painter(egui::LayerId::background())
             .with_clip_rect(area);
         let text = p.layout(
-            format!("{title}   {distance:.1} m"),
+            format!("{title}   {distance:.0} m"),
             FontId::proportional(16.),
             theme::BRIGHT,
-            area.width() - 28.,
+            area.width() - 64.,
         );
+        // Who it is for and what it means to them.
+        let why = self.why(feed).map(|why| {
+            p.layout(why, FontId::proportional(14.5), theme::FADED, (area.width() - 28.).min(620.))
+        });
+        let why_size = why.as_ref().map_or(egui::Vec2::ZERO, |w| w.size() + vec2(0., 5.));
         let action = p.layout(
             self.instruction(feed, distance, angle),
             FontId::proportional(21.),
@@ -131,18 +136,38 @@ impl Rover {
             area.width() - 28.,
         );
         let size = vec2(
-            text.size().x.max(action.size().x) + 28.,
-            text.size().y + action.size().y + 17.,
+            (text.size().x + 36.).max(action.size().x).max(why_size.x) + 28.,
+            text.size().y + action.size().y + why_size.y + 17.,
         );
         let card = Align2::CENTER_TOP.anchor_size(area.center_top(), size);
         p.rect_filled(card, 10., theme::NIGHT);
         let line = |width, y| pos2(card.center().x - width / 2., card.top() + y);
+        let below = 10. + text.size().y + action.size().y;
         p.galley(
             line(action.size().x, 7. + text.size().y),
             action,
             theme::LAMP,
         );
-        p.galley(line(text.size().x, 6.), text, theme::BRIGHT);
+        if let Some(why) = why {
+            p.galley(line(why.size().x, below), why, theme::FADED);
+        }
+        // An arrow beside the title: which way the stop lies from the nose.
+        let heading = line(text.size().x + 30., 6.);
+        let hub = heading + vec2(10., text.size().y / 2.);
+        let turn = angle.to_radians();
+        let along = vec2(turn.sin(), -turn.cos());
+        let across = vec2(along.y, -along.x);
+        let ink = if distance <= REACH { theme::GLASS } else { theme::LAMP };
+        if distance <= REACH {
+            p.circle_filled(hub, 5., ink);
+        } else {
+            p.add(egui::Shape::convex_polygon(
+                vec![hub + along * 9., hub - along * 6. + across * 6.5, hub - along * 2.5, hub - along * 6. - across * 6.5],
+                ink,
+                Stroke::NONE,
+            ));
+        }
+        p.galley(heading + vec2(30., 0.), text, theme::BRIGHT);
 
         let mut free = area;
         free.min.y = card.bottom() + 8.;

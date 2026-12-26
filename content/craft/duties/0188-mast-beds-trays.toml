@@ -1,0 +1,7 @@
+key = "mast-beds-trays"
+room = "mast-bunker-beds"
+name = "Carrying trays between bays"
+line = "carried seed trays from the cold bay to the lit one"
+stance = "carry"
+minutes = 100
+effort = 100

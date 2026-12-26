@@ -1,0 +1,16 @@
+key = "mast-relay-hut"
+name = "Relay hut"
+town = "mast-landing"
+building = "mast-relay-hut"
+parent = "mast-yard"
+outdoor = false
+width = 22.0
+depth = 18.0
+portal = "door"
+private = false
+x = -5980.0
+y = -3454.0
+z = 0.0
+capacity = 12
+temperature = 19
+domain = "craft"

@@ -213,6 +213,19 @@ impl Calls {
         self.job.filter(|job| job.stop == stop).map(|job| job.who)
     }
 
+    /// Who asked for the run to this stop, and when.
+    pub fn asked(&self, stop: usize) -> Option<(usize, u64)> {
+        self.job.filter(|job| job.stop == stop).map(|job| (job.who, job.minute))
+    }
+
+    /// Thanks for something nobody asked for. Never talks over a request.
+    pub fn thank(&mut self, who: usize, text: &str) {
+        if self.offer.is_none() && self.job.is_none() {
+            self.seconds = 6.;
+            self.line = Some((who, text.into()));
+        }
+    }
+
     /// Nothing being asked, answered or run for.
     pub fn idle(&self) -> bool {
         self.offer.is_none() && self.job.is_none() && self.line.is_none()
@@ -248,7 +261,7 @@ impl Calls {
             let left = (job.minute + 180).saturating_sub(feed.view.minute);
             ui.colored_label(
                 crate::theme::LAMP,
-                format!("For {person} · Drop salt at the {place} pad · {left} min left{select}   shake the arm at them to call it off"),
+                format!("For {person} · Drop salt at the {place} pad · {left} min left{select}"),
             );
         }
     }

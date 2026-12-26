@@ -1,0 +1,7 @@
+key = "mast-salad-greens"
+workplace = "mast-bunker-beds"
+inputs = [{ resource = "bunker-greens", kg = 2 }]
+output = "salad-greens"
+container = "mast-bunker-stand"
+stock_limit = 6
+count = 2

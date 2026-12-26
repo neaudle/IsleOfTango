@@ -50,10 +50,12 @@ impl Rover {
                 } else {
                     "in stock"
                 };
-                let asked = self
-                    .calls
-                    .asked_by(i)
-                    .map_or(String::new(), |who| format!(" · {} asked", first(&d.people[who].name)));
+                // Whoever asked, or whoever is in to see it arrive.
+                let asked = match (self.calls.asked_by(i), self.keeper(feed, s.station)) {
+                    (Some(who), _) => format!(" · {} asked", first(&d.people[who].name)),
+                    (_, Some(who)) => format!(" · {} is in", first(&d.people[who].name)),
+                    _ => " · nobody in".to_string(),
+                };
                 rows.push(Row {
                     pick: Pick::Salt(i),
                     title: if f.rover_loaded { format!("Salt to {name}") } else { format!("Salt for {name}") },
@@ -191,7 +193,7 @@ impl Rover {
         let f = &feed.view;
         let kit = &f.rover_kit;
         if !self.gear.shop {
-            return ("Jobs".into(), "Click one, or press its number".into());
+            return ("Who needs something".into(), "Click one, or press its number".into());
         }
         let who = match (kit.fitting, f.rover_mechanic) {
             (Some(fitting), _) => format!("{} has you on the bench", first(&feed.data.people[fitting.by].name)),

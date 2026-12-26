@@ -1,0 +1,7 @@
+key = "mast-relay-log"
+room = "mast-relay-hut"
+name = "Writing the freighter sighting"
+line = "logged the hour the freighter showed off the west coast"
+stance = "desk"
+minutes = 60
+effort = 80

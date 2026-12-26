@@ -232,7 +232,13 @@ impl Content {
             if let Some((_, _, road)) =
                 network.path(&self.town_sites()[a].name, &self.town_sites()[b].name)
             {
-                trail.extend(road);
+                // A road ends where a cart can turn, which may be past the
+                // station: leave it at the point nearest the yard.
+                let gap = |p: &[f64; 3]| (p[0] - room.x).hypot(p[1] - room.y);
+                let near = (0..road.len())
+                    .min_by(|&i, &j| gap(&road[i]).total_cmp(&gap(&road[j])))
+                    .map_or(0, |i| i + 1);
+                trail.extend(road.into_iter().take(near));
             }
             trail.push([room.x, room.y, 0.]);
             for p in trail.iter_mut().skip(1) {

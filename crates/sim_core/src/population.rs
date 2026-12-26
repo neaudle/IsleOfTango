@@ -33,6 +33,19 @@ pub(super) const FAMILY_NAMES: [&str; 49] = [
     "Nash", "Neri", "Oda", "Park", "Pike", "Quill", "Reed", "Rook", "Sato", "Shore", "Song",
     "Tern", "Venn", "Wren", "Vale",
 ];
+/// Houses built after the first forty-nine take their names from here, so a
+/// new settlement renames nobody who was already on the island.
+const LATER_NAMES: [&str; 6] = ["Skerry", "Holm", "Wick", "Garth", "Ness", "Voe"];
+
+fn house_name(house: usize, member: usize) -> &'static str {
+    let n = FAMILY_NAMES.len();
+    if house < n {
+        FAMILY_NAMES[(house + member * (n / PER_HOME)) % n]
+    } else {
+        LATER_NAMES[(house - n + member) % LATER_NAMES.len()]
+    }
+}
+
 impl Content {
     pub(super) fn add_civilian_households(&mut self, seed: u64, ground: &Ground) {
         assert_eq!(
@@ -73,7 +86,7 @@ impl Content {
                 let occupancy = (count - remaining).min(PER_HOME);
                 let room_id = self.rooms.len();
                 self.rooms
-                    .push(self.civilian_home(town, center, FAMILY_NAMES[house], ground, &lots));
+                    .push(self.civilian_home(town, center, house_name(house, 0), ground, &lots));
 
                 let first = self.people.len();
                 for member in 0..occupancy {
@@ -87,8 +100,7 @@ impl Content {
                     // Everyone keeps their own name. Only the first tenant
                     // gives the house a name. Stagger the other three across
                     // the list so adjacent houses don't repeat the same cast.
-                    let stride = FAMILY_NAMES.len() / PER_HOME;
-                    let surname = FAMILY_NAMES[(house + member * stride) % FAMILY_NAMES.len()];
+                    let surname = house_name(house, member);
                     let given = GIVEN_NAMES[p.id % GIVEN_NAMES.len()];
                     p.name = format!("{given} {surname}");
                     p.age = 20 + (draw(seed, p.id, 37) % 58) as u32;

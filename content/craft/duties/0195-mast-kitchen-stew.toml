@@ -1,0 +1,7 @@
+key = "mast-kitchen-stew"
+room = "mast-kitchen"
+name = "Keeping the pot on"
+line = "kept the pot going for whoever came down off the hill"
+stance = "bench"
+minutes = 100
+effort = 100

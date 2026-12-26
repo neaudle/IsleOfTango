@@ -1,0 +1,38 @@
+key = "odo-tray"
+
+[identity]
+name = "Odo Tray"
+age = 41
+body = "engineered-dragon"
+role = "bunker grower"
+
+[place]
+home = "mast-tray-house"
+job = "mast-bunker-beds"
+
+[personality]
+social = 38
+duty = 70
+community = 66
+trust = 12
+likes = "pottery"
+dislikes = "a lamp left burning over an empty tray"
+favorite_meal = "green-salad"
+
+[story]
+task = "cut greens under the lamps in the old magazine"
+goal = "send green leaves over the hill to Kettle Reach all winter"
+history = "Came out from Kettle Reach to see the empty magazine and stayed to light it"
+memory = "Ragna let him run his first lamp off the relay cells"
+
+[relations]
+friend = "ragna-stay"
+
+[craft]
+skill = "fruit"
+hours = ["day", "day", "off"]
+
+[style]
+favorite_colour = "moss"
+favorite_fabric = "canvas"
+favorite_brand = "Fogbank"
