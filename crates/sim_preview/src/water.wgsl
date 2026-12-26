@@ -65,12 +65,19 @@ fn wave(q: vec2<f32>, t: f32, k: vec2<f32>, rate: f32,
 
 // Finite-difference gradient of a drifting noise height, in wind coordinates.
 // Quintic interpolation: the slope of the cubic kind creases at cell edges.
+// A lattice hash that stays random on cell numbers in the thousands, where
+// `hash` above runs out of float precision and speckles.
+fn cell(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
 fn qnoise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = fract(p);
     let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+    return mix(mix(cell(i), cell(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(cell(i + vec2<f32>(0.0, 1.0)), cell(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
 fn noise_slope(a: vec2<f32>, e: f32) -> vec2<f32> {
     return vec2<f32>(qnoise(a + vec2<f32>(e, 0.0)) - qnoise(a - vec2<f32>(e, 0.0)),
