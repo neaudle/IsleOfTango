@@ -288,7 +288,7 @@ fn local_hour(sim: &Sim, cx: &Ctx) -> Id {
 /// Leave room for a small gathering during an unplanned hour. People
 /// already there can stay, and a queued Personal trip counts before arrival.
 /// Meals, games and weather gatherings have their own reason to draw a crowd.
-fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
+pub(super) fn room_for_company(sim: &Sim, i: Id, room: Id) -> bool {
     if sim.s.data.rooms[room].key == ISLAND_HALL {
         return sim.free_hall_chair(i, room).is_some();
     }

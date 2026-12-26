@@ -366,6 +366,7 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 /// Keepsakes follow ownership; bags follow their owner in and out.
 pub fn show(
     feed: Res<Feed>,
+    walk: Res<crate::activity::Walking>,
     mut shelf: Query<(&HomeKeepsake, &mut Visibility), Without<Bag>>,
     mut bags: Query<(&Bag, &mut Visibility, &mut Transform), Without<HomeKeepsake>>,
 ) {
@@ -413,10 +414,22 @@ pub fn show(
         let playing = crate::field_game::player(&feed.view, bag.owner).is_some();
         v.set_if_neq(vis(at_home != bag.worn && !playing));
         if let Some((bare, over)) = bag.over_coat {
-            let at = if coated.contains(&bag.owner) {
+            let worn = if coated.contains(&bag.owner) {
                 over
             } else {
                 bare
+            };
+            // Nobody eats lunch with a pack on. On a yard bench it comes off
+            // as they sit and stands on the boards behind them, and goes
+            // back on as they rise.
+            let lowered = walk.2.get(bag.owner).map_or(0., |s| -s.lowered()).max(0.);
+            let at = if lowered > 0. && crate::hall_yard::seat(data, &poses[bag.owner]) {
+                // Metres to the figure's own units.
+                let k = tr.scale.x;
+                let down = Vec3::new(0.3 * k, lowered * k, worn.z - 0.42 * k);
+                worn.lerp(down, (lowered / 0.2).min(1.))
+            } else {
+                worn
             };
             if tr.translation != at {
                 tr.translation = at;

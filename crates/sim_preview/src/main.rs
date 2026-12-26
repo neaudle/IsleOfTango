@@ -666,7 +666,7 @@ fn main() {
                 hydroponics::show,
                 (
                     goods::stock,
-                    goods::home_plates,
+                    (goods::home_plates, hall_yard::serve),
                     storage_scenes::groceries,
                     storage_scenes::stock_bins,
                     storage_scenes::pallet_bags,

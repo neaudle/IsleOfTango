@@ -45,6 +45,10 @@ fn eating_out(hour: u64, workday: bool) -> i32 {
     }
 }
 
+/// The longest walk, scored as a third of its minutes, someone takes to
+/// eat a packed meal at a hall-yard table.
+const YARD_LUNCH_WALK: i32 = 5;
+
 /// Sleep and meals; a machine's servicing.
 pub(super) struct Body;
 impl Provider for Body {
@@ -99,6 +103,26 @@ impl Provider for Body {
                 },
                 None,
             );
+            // A pail is better opened at a table in company than standing
+            // where the hunger caught them: by day, someone out of the house
+            // and a short walk from the hall yard carries it to a bench.
+            let yard = sim.s.data.index.towns[cx.local].gather;
+            if due
+                && !bedtime
+                && a.room != p.home
+                && a.room != yard
+                // Someone with a plan to keep eats where they are.
+                && a.meetup.is_none()
+                && sim.s.data.rooms[yard].key == crate::HALL_YARD
+                && !sim.snowed_in(cx.i)
+                && super::leisure::room_for_company(sim, cx.i, yard)
+                && sim.resident_route(cx.i, a.room, yard, Some(Eat)).is_ok()
+            {
+                let walk = (sim.travel_minutes(cx.i, a.room, yard) / 3).max(1) as i32;
+                if walk <= YARD_LUNCH_WALK {
+                    out.add_walked(Need::Food, Eat, yard, score + 6 + p.social / 8, None, WALK, walk);
+                }
+            }
         } else {
             let counter = &sim.s.data.objects[cx.service];
             // Each meal pays its real walk, a third of the minutes.
@@ -294,5 +318,31 @@ impl Provider for Repose {
         if let Some(why) = &mut o.why {
             why.room_choice = pick.why;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn a_packed_lunch_is_carried_to_a_bench_in_the_hall_yard() {
+        let mut sim = Sim::new(42, crate::EVERYONE);
+        let yard = sim.s.data.rooms.iter().position(|r| r.key == HALL_YARD).unwrap();
+        let mut diners = std::collections::BTreeSet::<Id>::new();
+        for minute in (5..=3 * 1440).step_by(5) {
+            sim.advance(minute);
+            let hour = minute / 60 % 24;
+            diners.extend(
+                sim.present[yard]
+                    .iter()
+                    .copied()
+                    .filter(|&i| sim.get(i).act == Act::Eat && (10..16).contains(&hour)),
+            );
+        }
+        // Not the whole town: only those out of the house and close by.
+        let town = sim.active_residents().count();
+        assert!(diners.len() >= 3, "{} ate lunch in the yard", diners.len());
+        assert!(diners.len() < town / 2, "{} of {town} ate in the yard", diners.len());
     }
 }

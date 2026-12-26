@@ -68,9 +68,30 @@ pub fn blocked(x: f64, y: f64) -> bool {
         })
 }
 
+/// The bowl in front of a bench seat, shown while whoever sits there eats.
+#[derive(Component)]
+pub struct Serving(usize);
+
+/// A meal eaten in the yard is on the table: a bowl at every place where
+/// someone is sitting over one. Portions are an islander's, so the bowls
+/// are big.
+pub fn serve(feed: Res<Feed>, mut bowls: Query<(&Serving, &mut Visibility)>) {
+    let d = &feed.data;
+    let mut eating = [false; HALL_YARD_PLACES];
+    for a in &feed.view.poses {
+        if a.act == sim_core::Act::Eat && seat(d, a) && let Some((k, _)) = a.spot {
+            eating[k] = true;
+        }
+    }
+    for (Serving(k), mut v) in &mut bowls {
+        v.set_if_neq(if eating[*k] { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -197,6 +218,21 @@ pub fn build(
             flat,
             FLOORING[(n * 7 / 3) % 2],
         );
+    }
+    let bowl: Handle<Scene> = server.load("models/tango/food/meal_bowl.glb#Scene0");
+    for k in 0..HALL_YARD_PLACES {
+        let Some(([tx, ty], [ox, oy])) = place(k) else { continue };
+        let base = surface(tx as f32, ty as f32);
+        // On the near board, in front of the sitter.
+        let at = Vec3::new(ox as f32, TABLE, oy.signum() as f32 * 0.24);
+        commands.spawn((
+            Serving(k),
+            SceneRoot(bowl.clone()),
+            Transform::from_translation(base + turn * at)
+                .with_rotation(turn * Quat::from_rotation_y(k as f32 * 1.7))
+                .with_scale(Vec3::splat(1.3)),
+            Visibility::Hidden,
+        ));
     }
 }
 
