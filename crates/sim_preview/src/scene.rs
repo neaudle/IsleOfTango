@@ -24,6 +24,7 @@ pub struct Base(pub usize);
 /// Paint each resident's ring in the style module's colour for their current
 /// act, so work, meals, talk, rest and sleep read from across the village.
 pub fn show_activity(
+    view: Res<crate::View>,
     watch: Res<observer::Watch>,
     feed: Res<Feed>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -49,7 +50,9 @@ pub fn show_activity(
         let upright = figures
             .get(parent.parent())
             .map_or(true, |at| ring_lies_flat(at.up().y));
-        seen.set_if_neq(if upright && watch.subtitle().is_none() {
+        // The ring says what someone is doing from across the village. Up
+        // close they can be seen doing it, and the ring is only in the way.
+        seen.set_if_neq(if upright && watch.subtitle().is_none() && view.span >= 14. {
             Visibility::Inherited
         } else {
             Visibility::Hidden
