@@ -18,10 +18,14 @@ struct Clad {
 
 const TAU: f32 = 6.2831853;
 
+// A whole-number hash of a lattice cell; see turf.wgsl for why not fract().
 fn hash(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(123.34, 456.21));
-    let r = q + dot(q, q + 45.32);
-    return fract(r.x * r.y);
+    let q = bitcast<vec2<u32>>(vec2<i32>(floor(p * 8.0 + 0.5)));
+    var h = q.x * 0x27d4eb2du + q.y * 0x165667b1u + 0x9e3779b9u;
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    h = h ^ (h >> 15u);
+    return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 fn vnoise(p: vec2<f32>) -> f32 {
     let i = floor(p);
