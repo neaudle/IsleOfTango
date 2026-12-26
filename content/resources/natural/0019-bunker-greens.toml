@@ -1,0 +1,12 @@
+key = "bunker-greens"
+name = "bunker greens"
+origin = "natural"
+site = "mast-landing-beds"
+work = "mast-bunker-beds"
+destination = "mast-bunker-beds"
+kg = 40
+limit = 60
+renew = 6
+take = 2
+edible = false
+storage_capacity = 6

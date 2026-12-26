@@ -1,0 +1,15 @@
+key = "mast-yard"
+name = "Landing yard"
+town = "mast-landing"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 41.0
+depth = 34.0
+portal = "trail"
+private = false
+x = -5930.0
+y = -3420.0
+z = 0.0
+capacity = 18
+temperature = 10

@@ -260,6 +260,14 @@ A broken line costs a hook and five minutes. After a late miss the angler may st
 
 **Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.
 
+### Mast Landing and the hill above it
+
+The north-west coast of the main island is a long way from anywhere. A road leaves Kettle Reach and ends eleven kilometres later at **Mast Landing**: three people, a kitchen, a relay mast with a red light, and three old magazines dug into the hill. One is lit violet and grows the station's greens, one is shut, and one was bricked up before anyone now living arrived. Rusted rails run from the yard down to the strand where the stores used to come ashore.
+
+Find it on the **Map** (it is in the town list) and choose it to fly there. It is best at dusk. Residents of Kettle Reach sometimes walk out for the day and come back with a crate of greens and something they were told about the place.
+
+Above the towns, **Radar Mast Hill** now has what its name promised: the mast lies where it fell, beside a roofless hut with the cable still hung on its wall.
+
 ### What the island is made of
 
 Everything made on the island comes from a short list of materials, and each has one source.

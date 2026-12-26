@@ -1,0 +1,7 @@
+key = "mast-relay-watch"
+room = "mast-relay-hut"
+name = "Keeping the relay watch"
+line = "sat the relay watch and passed the traffic on"
+stance = "desk"
+minutes = 100
+effort = 100

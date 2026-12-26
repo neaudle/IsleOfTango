@@ -88,6 +88,13 @@ impl Soup {
             self.idx.extend([top, l + 1, l]);
         }
     }
+    /// The same soup, `k` times the size about its own origin.
+    pub(crate) fn scaled(mut self, k: f32) -> Self {
+        for p in &mut self.pos {
+            *p = [p[0] * k, p[1] * k, p[2] * k];
+        }
+        self
+    }
     /// Add another soup, turned by `rot` and then moved to `at`.
     pub(crate) fn append(&mut self, other: Soup, at: Vec3, rot: Quat) {
         let base = self.pos.len() as u32;

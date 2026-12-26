@@ -1,0 +1,10 @@
+key = "mast-landing"
+name = "Mast Landing"
+origin_x = -5930.0
+center = "mast-yard"
+gather = "mast-kitchen"
+visit = "reach"
+primary = "mast-landing-main"
+backup = "mast-landing-reserve"
+full_slots = 6
+trail = "mast-yard"

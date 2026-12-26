@@ -24,7 +24,9 @@ pub fn trade(d: &Content, room: Id) -> Option<Trade> {
         | "kitt-wash-house"
         | "alder-grader-shed"
         | "drift-sorting-shed"
-        | "switch-fuel-shed" => Some(Trade::Workshop),
+        | "switch-fuel-shed"
+        | "mast-bunker-beds"
+        | "mast-relay-hut" => Some(Trade::Workshop),
         "reach-cafe" | "reach-co-op-shop" | "reach-cooperative" | "bay-market" | "bay-bakery"
         | "light-store" | "kitt-store" | "alder-pantry" | "alder-kitchen" => Some(Trade::Shop),
         _ => None,

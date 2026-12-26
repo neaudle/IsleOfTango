@@ -58,6 +58,7 @@ mod rover;
 mod town_bots;
 mod roof_cutaway;
 mod room_cutaway;
+mod mast_landing;
 mod ruins;
 mod plot;
 mod scene;
@@ -623,6 +624,7 @@ fn main() {
                     school::build,
                     (hot_springs::build, rod::build),
                     ruins::build,
+                    mast_landing::build,
                     props::build,
                     props::build_apron,
                     streams::build.after(terrain::build),
@@ -731,7 +733,7 @@ fn main() {
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
-                (landmark::shine, hot_springs::steam, rod::update, throwing::update, quit),
+                (landmark::shine, mast_landing::shine, hot_springs::steam, rod::update, throwing::update, quit),
                 storefront::show,
                 show_activity.after(animate),
                 bedding::tuck.after(animate),

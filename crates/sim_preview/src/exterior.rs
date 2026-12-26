@@ -126,6 +126,11 @@ impl Role {
                 &[SKY, TANGERINE, OXIDE, CHALK, COBALT, YOLK, ROSE, PINE],
                 &[TAR, ROOF_RED, ZINC, ROOF_BLUE],
             ),
+            // Mast Landing: tarred boards and chalk under the hill, one yolk door.
+            "mast-landing" => (
+                &[DRIFT, CHALK, NAVY, DRIFT, YOLK, PINE, CHALK, OXIDE],
+                &[TAR, ZINC, RUSTED, TAR],
+            ),
             // Reach: the old centre wears every pigment the island has.
             _ => (
                 &[OXIDE, YOLK, COBALT, CHALK, PINE, OXIDE, SKY, TANGERINE],

@@ -1,0 +1,7 @@
+key = "mast-beds-cut"
+room = "mast-bunker-beds"
+name = "Cutting greens under the lamps"
+line = "cut a tray of greens under the grow lamps"
+stance = "bench"
+minutes = 100
+effort = 100

@@ -405,7 +405,7 @@ pub fn shot(d: &Content, ground: &Surface, town: usize, wide: bool) -> Option<Sh
             tilt: 0.52,
             span: if wide { 550. } else { 220. },
         }),
-        "alder-cut" | "switchback" => {
+        "alder-cut" | "switchback" | "mast-landing" => {
             let road = &d.rooms[d.center(town)];
             let approach = center(&d.rooms[road.parent]) - yard;
             Some(Shot {

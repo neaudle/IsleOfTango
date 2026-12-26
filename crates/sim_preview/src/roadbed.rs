@@ -1313,7 +1313,8 @@ mod tests {
                     let ground = crate::terrain::surface(&feed.ground, p.x, p.y) as f32;
                     let top = s.top + s.tilt * (o as f32 * s.half);
                     assert!(
-                        ground < 0. || top >= ground,
+                        // To the centimetre: both are single precision.
+                        ground < 0. || top >= ground - 0.01,
                         "the bed is under the ground at {p:?}: {top} against {ground}"
                     );
                     let hit = bed.hit(p.x, p.y).expect("a road is where it was laid");
