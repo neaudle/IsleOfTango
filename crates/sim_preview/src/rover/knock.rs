@@ -43,7 +43,7 @@ pub(super) struct Bumps {
     spin: f32,
     /// Pitch and roll of the body on its springs after a hit.
     pub jolt: Vec2,
-    jolt_v: Vec2,
+    pub(super) jolt_v: Vec2,
     recent: Vec<(usize, f32)>,
     seen: Vec<(usize, Vec3)>,
     pub(super) cars: Vec<Vec3>,
@@ -123,7 +123,7 @@ impl Rover {
         &self.bumps.seen
     }
 
-    fn heading(&self) -> Vec3 {
+    pub(super) fn heading(&self) -> Vec3 {
         Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z
     }
 
@@ -159,7 +159,7 @@ impl Rover {
         self.bumps.note = Some(("The plate went over. Nothing left to deliver.".into(), 6.));
     }
 
-    fn dent(&mut self, feed: &Feed, at: Vec3) {
+    pub(super) fn dent(&mut self, feed: &Feed, at: Vec3) {
         self.bumps.bang = Some((at, Instant::now()));
         if self.bumps.cool > 0. {
             return;
@@ -449,6 +449,7 @@ impl Rover {
                 self.pos = home;
                 self.yaw = yaw + std::f32::consts::PI;
             }
+            self.air_ground(feed);
             self.bumps.push = Vec3::ZERO;
             self.lift = None;
             self.let_go(feed);
@@ -514,6 +515,9 @@ impl Rover {
 
     /// A crash close by that someone standing at `p` would turn to.
     pub fn bang(&self, p: Vec3) -> Option<Vec3> {
+        if let Some(at) = self.air_show(p) {
+            return Some(at);
+        }
         let (at, when) = self.bumps.bang?;
         let t = when.elapsed().as_secs_f32();
         ((0.25..3.).contains(&t) && (1.5..144.).contains(&at.distance_squared(p))).then_some(at)

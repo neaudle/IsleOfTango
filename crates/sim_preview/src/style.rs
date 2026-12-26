@@ -58,7 +58,7 @@ pub const SEA_FOAM: u32 = 0xd9e2e1;
 pub const SEABED: u32 = 0x50594f;
 
 /// Ground cover on the open moor (`terrain::ground_cover`). Peat, rock and
-/// shingle keep one colour all year; only the heath follows the season.
+/// shingle keep one colour all year; grass and shrub heath follow the season.
 /// Dark wet peat in hollows and along streams.
 pub const PEAT: u32 = 0x5b5539;
 /// Grey scree and bare basalt on steep and high ground.
@@ -70,19 +70,39 @@ pub const SHINGLE: u32 = 0x8b877c;
 pub const GULLY: u32 = 0x4b5636;
 pub const RIDGE: u32 = 0xa69c78;
 pub const STREAM_BANK: u32 = 0x46563a;
-/// Heath through the year as (day of year, colour): winter-green turf under
-/// old straw from December to March (the winters are mild and wet), a
-/// yellow-green flush in May, the deep wet green of maritime tundra in July, crowberry and blueberry russet in October.
-pub const HEATH: [(u32, u32); 8] = [
-    (15, 0x74804e),
-    (92, 0x73824a),
-    (140, 0x7e9140),
-    (196, 0x5c9440),
-    (246, 0x6e8b3b),
-    (288, 0xa66e36),
-    (322, 0x98703a),
-    (345, 0x7a7f4c),
+/// The open ground through the year as (day of year, colour), in two covers
+/// that turn differently, so the land changes pattern and not only hue.
+/// Grass and sedge: bleached straw from November to April, a yellow-green
+/// flush in May, the deep wet green of maritime tundra in July, gold by
+/// late September.
+pub const GRASS: [(u32, u32); 9] = [
+    (15, 0x9b9a60),
+    (79, 0x999a5e),
+    (115, 0x8f9c54),
+    (138, 0x7fa83e),
+    (196, 0x4f9540),
+    (237, 0x6a933c),
+    (268, 0xa89c48),
+    (293, 0xb39050),
+    (324, 0xa3965c),
 ];
+/// Crowberry, blueberry and dwarf willow: evergreen but bronzed dark in
+/// winter, dull green in summer, russet in September and crimson in October.
+pub const SHRUB: [(u32, u32); 9] = [
+    (15, 0x6c5c49),
+    (79, 0x6a5f4b),
+    (140, 0x5f7140),
+    (196, 0x4a7a3c),
+    (240, 0x5f733a),
+    (265, 0x96583a),
+    (288, 0x9c4432),
+    (315, 0x7c4a37),
+    (345, 0x6c5a48),
+];
+/// The day of the year (0 = 1 January) the scenery is drawn for.
+pub fn year_day(minute: u64) -> u32 {
+    (minute / 1440 % 365) as u32
+}
 
 /// What a resident is doing, as the colour of the base they stand on:
 /// amber work, green meals, rose company, indigo sleep, pale rest, white on

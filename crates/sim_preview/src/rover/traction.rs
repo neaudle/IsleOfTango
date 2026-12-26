@@ -13,6 +13,11 @@ impl Rover {
         let lb = height(-0.41, 0.33);
         let rb = height(0.41, 0.33);
         let normal = Vec3::new((lf + lb - rf - rb) / 1.64, 1., (lf + rf - lb - rb) / 1.32);
+        // In the air it keeps the attitude it left with and noses over.
+        let normal = match self.air_pitch() {
+            Some(pitch) => Vec3::new(0., pitch.cos(), pitch.sin()),
+            None => normal,
+        };
         // A hit rocks the body on its springs. A dented one never runs true.
         let wobble = self.wheel.sin() * 0.022 * f32::from(feed.view.rover_dents);
         self.body = yaw

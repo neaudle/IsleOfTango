@@ -17,6 +17,7 @@ pub(crate) mod lens;
 pub(crate) mod news;
 pub(crate) mod power_story;
 mod shot;
+mod sight;
 pub(crate) mod watch_now;
 pub(crate) mod watchlist;
 
@@ -31,6 +32,8 @@ pub struct Watch {
     pub(crate) cinema: bool,
     revealing: bool,
     director: director::Director,
+    /// Keeps a close shot on someone it can see.
+    guard: sight::Guard,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
     /// capture runs, so a capture never depends on or changes the file.
     persist: bool,
@@ -357,6 +360,24 @@ impl Watch {
     }
 
     pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
+        self.frame_story(now, feed, view);
+        // A close shot of a person, the director's or the player's own
+        // follow, keeps that person in sight.
+        let filmed = self.director.filmed().filter(|_| self.auto && view.quiet_ui);
+        let followed = (view.follow
+            && view.embodiment.is_none()
+            && view.ferry.is_none()
+            && !view.atlas
+            && view.selected < feed.view.poses.len()
+            && feed.view.poses[view.selected].voyage.is_none()
+            && feed.fleet.passenger(view.selected).is_none())
+        .then_some((view.selected, 0));
+        // Paused, nobody moves and the player is looking: leave the lens be.
+        let subject = filmed.or(followed).filter(|_| feed.view.speed != 0);
+        self.guard.watch(now, feed, view, subject.map(|s| s.0), filmed.is_some(), subject.map_or(0, |s| s.1));
+    }
+
+    fn frame_story(&mut self, now: f64, feed: &Feed, view: &mut View) {
         let previous = view.story_room.take();
         // Text focus gates shortcuts. Typing over a shot must not tear down
         // its dialogue, cutaway or reading clock.

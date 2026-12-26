@@ -84,6 +84,8 @@ pub enum Cmd {
     RoverSlop(u8),
     /// The bot drove into this resident, hard or not (`sim_core::bot_knocks`).
     RoverKnock(Id, bool),
+    /// The bot put the seals in the water in front of this watcher.
+    RoverScaredSeals(Id),
     /// The bot drove up against this stuck town bot (`sim_core::town_bots`).
     TownBotShunt(usize),
     /// Something really knocked this town bot onto its side.
@@ -92,6 +94,9 @@ pub enum Cmd {
     TownBotBump(usize, Id, bool),
     /// The bot hit something solid hard enough to dent.
     RoverCrash,
+    /// The bot flew this many tenths of a metre and came down here; whether
+    /// it left the old ramp, how it landed and who was near enough to see.
+    RoverJump(u32, [f64; 2], bool, sim_core::Landing, Option<Id>),
     /// A crash tipped the plate out of the tray.
     RoverSpill,
     /// The bot asks the depot to beat its dents out.
@@ -643,6 +648,8 @@ pub struct Frame {
     pub salt_stops: Vec<sim_core::SaltStop>,
     pub rover_loaded: bool,
     pub rover_pile: u8,
+    /// The longest jump anybody has watched the bot land.
+    pub rover_jump: Option<sim_core::Jump>,
     pub rover_deliveries: u64,
     pub rover_favors: Vec<sim_core::RoverFavor>,
     pub open_pots: Vec<sim_core::OpenPot>,
@@ -1780,6 +1787,7 @@ impl Frame {
             salt_stops: s.salt_stops(),
             rover_loaded: s.state().rover_loaded,
             rover_pile: s.state().rover_pile,
+            rover_jump: s.state().rover_jump.clone(),
             rover_deliveries: s.state().rover_deliveries,
             rover_favors: s.state().rover_favors.clone(),
             open_pots: s.open_pots(),
@@ -2492,6 +2500,9 @@ impl Feed {
                                 Cmd::RoverKnock(who, hard) => {
                                     sim.rover_knock(who, hard);
                                 }
+                                Cmd::RoverScaredSeals(who) => {
+                                    sim.rover_scared_seals(who);
+                                }
                                 Cmd::TownBotShunt(k) => {
                                     sim.town_bot_shunt(k);
                                 }
@@ -2500,6 +2511,9 @@ impl Feed {
                                 }
                                 Cmd::TownBotBump(k, who, hard) => {
                                     sim.town_bot_bump(k, who, hard);
+                                }
+                                Cmd::RoverJump(far, landed, ramp, how, seen_by) => {
+                                    sim.rover_jump(far, landed, ramp, how, seen_by);
                                 }
                                 Cmd::RoverCrash => {
                                     sim.rover_crash();

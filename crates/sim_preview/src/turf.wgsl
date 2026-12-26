@@ -6,6 +6,7 @@
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::view,
 }
 
 // Keep in sync with turf.rs's Turf uniform.
@@ -155,10 +156,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let streak = smoothstep(0.3, 0.7, comb);
     g *= 1.0 + ((streak - 0.5) * 0.3 + (fleck - 0.5) * 0.25) * near;
     // Flowers keep to their own patches: lupin, buttercup, yarrow.
-    let patches = smoothstep(0.5, 0.72, vnoise(p * 0.045 + 3.0));
+    // Warped and summed over two lattices, so a drift has no square corner.
+    let fp = p + bend * 34.0;
+    let patches = smoothstep(0.55, 0.7, vnoise(fp * 0.045 + 3.0) * 0.6 + vnoise(turned * 0.07 + 13.0) * 0.4);
     let fl = nearest(p / 0.42);
     let fid = vec2<f32>(fl.y, fl.z);
-    let kind = vnoise(p * 0.021 + 9.0) + (hash(fid + 5.0) - 0.5) * 0.3;
+    let kind = vnoise(fp * 0.021 + 9.0) + (hash(fid + 5.0) - 0.5) * 0.3;
     var petal = vec3<f32>(0.2, 0.13, 0.55);
     if kind > 0.6 {
         petal = vec3<f32>(0.9, 0.62, 0.05);
@@ -169,6 +172,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let dot_r = 0.035 + 0.03 * hash(fid + 2.0);
     let flower = blooms * (1.0 - smoothstep(dot_r * 0.6, dot_r, fl.x * 0.42)) * near;
     g = mix(g, petal, flower);
+    // From further off the single flowers merge into drifts of their colour:
+    // a lupin haze on one bank, buttercups along another.
+    let sort = vnoise(fp * 0.021 + 9.0);
+    var drift = mix(vec3<f32>(0.3, 0.2, 0.62), vec3<f32>(0.72, 0.74, 0.62), smoothstep(0.38, 0.46, sort));
+    drift = mix(drift, vec3<f32>(0.8, 0.6, 0.1), smoothstep(0.56, 0.64, sort));
+    let flecked = smoothstep(0.3, 0.8, n3 * 0.5 + vnoise(p * 3.3 + 2.0) * 0.5);
+    // Faded by distance, not by pixel size: that differs from one ground
+    // triangle to the next and drew their edges through the drifts.
+    let away = distance(view.world_position.xyz, in.world_position.xyz);
+    let haze = patches * flecked * turf.v.x * smoothstep(35.0, 115.0, away)
+        * (1.0 - smoothstep(1500.0, 4000.0, away));
+    g = mix(g, drift, haze * 0.36);
 
     // Stone: bedding, cracks and lichen; pebbles where it lies flat.
     var s = base;

@@ -1038,13 +1038,21 @@ pub fn home_obstacles(d: &Content, room: usize) -> Vec<(Vec2, Vec2)> {
 /// each piece reaches, so `belongings` can put a household's own things only
 /// where there is floor and wall left for them. Rugs are flat and left out.
 pub fn home_solids(d: &Content, room: usize) -> Vec<(Rect, f32)> {
+    if !matches!(kind(d, room), Kind::Home(..) | Kind::Annex(_)) {
+        return Vec::new();
+    }
+    solids(d, room)
+}
+
+/// The same for any furnished room: what stands on its floor and how high,
+/// in the room's frame. A lens asks this to know what it cannot see through.
+pub fn solids(d: &Content, room: usize) -> Vec<(Rect, f32)> {
     let r = &d.rooms[room];
     let size = Vec2::new(r.width as f32, r.depth as f32);
     let kind = kind(d, room);
     let home = match kind {
         Kind::Home(beds, _) => Some(beds),
-        Kind::Annex(_) => None,
-        _ => return Vec::new(),
+        _ => None,
     };
     let mut found: Vec<(Rect, f32)> = layout(kind, size)
         .into_iter()

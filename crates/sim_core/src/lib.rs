@@ -71,6 +71,8 @@ mod hot_plate;
 mod town_bots;
 mod bot_pile;
 pub use bot_pile::PILE;
+mod bot_jump;
+pub use bot_jump::{Jump, Landing};
 mod bot_looks;
 pub use bot_looks::{Cleaned, FILTH, Fond, Grime, Keepsake, Earned, Looks, keepsake_name};
 mod bot_shift;
