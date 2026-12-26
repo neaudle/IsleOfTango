@@ -191,6 +191,7 @@ fn sign(e: &Event) -> Option<(bool, Id)> {
         ("dice cups", "caught bluffing" | "called wrong") => (true, a),
         ("field football", "knock") => (true, e.peer.unwrap_or(a)),
         ("power", "outage") => (true, a),
+        ("household", "trip") => (true, a),
         ("meetup", "stood up" | "waited in vain") => (true, a),
         ("social", "quarrel") => (true, a),
         ("lost", "left behind") => (true, a),

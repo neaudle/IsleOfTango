@@ -2382,6 +2382,8 @@ impl Stories {
         rows.extend(sim.legend_told(&needle));
         // And a house breaker that went, with what was on it (`cords.rs`).
         rows.extend(sim.cord_told(&needle));
+        // And each time somebody kept the old custom (`custom.rs`).
+        rows.extend(sim.custom_told(&needle));
         rows.sort_by_key(|r| r.last);
         rows
     }

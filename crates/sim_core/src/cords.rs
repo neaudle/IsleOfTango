@@ -419,7 +419,7 @@ impl Sim {
         .flatten()
     }
 
-    fn wary(&self, i: Id, reel: Id) -> bool {
+    fn cord_wary(&self, i: Id, reel: Id) -> bool {
         let now = self.s.clock.now;
         self.s.cords.breakers.get(&reel).is_some_and(|b| {
             b.wary.iter().any(|&(j, until)| j == i && now < until)
@@ -520,9 +520,9 @@ impl Sim {
                     let supper = matches!(now % 1440 / 60, 16..=19);
                     let no = self.feuding(m, i)
                         || self.regard(m, i) < -8
-                        || (supper && self.wary(m, reel));
+                        || (supper && self.cord_wary(m, reel));
                     if no {
-                        let why = if supper && self.wary(m, reel) {
+                        let why = if supper && self.cord_wary(m, reel) {
                             "not at supper time, not after last time"
                         } else {
                             "they would rather not"
@@ -673,7 +673,7 @@ impl Sim {
         let me = self.s.data.people[i].name.clone();
         let them = self.s.data.people[w].name.clone();
         // Somebody who saw this breaker go keeps the kettle in the house.
-        let warned = self.wary(i, reel) || self.wary(w, reel);
+        let warned = self.cord_wary(i, reel) || self.cord_wary(w, reel);
         let run = &mut self.s.cords.runs[at];
         run.caller = Some(i);
         let detail = if warned || !run.plugged() {
@@ -1316,7 +1316,7 @@ impl Sim {
                 && run.kettle.is_none()
                 && run.caller.is_none()
                 && run.heater
-                && !self.wary(w, run.reel)
+                && !self.cord_wary(w, run.reel)
                 && now == self.get(w).start + 22
                 && draw(self.s.seed, w, now / 1440 ^ 0x7ea) % 100 < 30
             {

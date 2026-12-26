@@ -28,6 +28,9 @@ use sim_core::Act;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
+mod homes;
+pub use homes::{APRON, PERCH, seated};
+
 pub const LOOKOUT: &str = "reach-lookout";
 pub const STRIP: &str = "reach-airstrip";
 
@@ -111,6 +114,8 @@ impl Frame {
 struct Plan {
     lookout: Option<Frame>,
     strip: Option<Frame>,
+    perch: Option<Frame>,
+    apron: Option<Frame>,
 }
 
 fn plan(feed: &Feed) -> &'static Plan {
@@ -133,6 +138,8 @@ fn plan(feed: &Feed) -> &'static Plan {
             lookout: frame(LOOKOUT, Vec3::ZERO),
             // The track ends at the pad's north edge.
             strip: frame(STRIP, Vec3::new(0., 0., PAD.y + 1.5)),
+            perch: homes::frame(feed, PERCH),
+            apron: homes::frame(feed, APRON),
         }
     })
 }
@@ -202,6 +209,9 @@ pub fn pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
     let a = feed.view.poses.get(i)?;
     if a.activity_spot.is_some() || a.seat.is_some() {
         return None;
+    }
+    if let Some(home) = homes::pose(feed, i) {
+        return Some(home);
     }
     if a.act == Act::Service && d.people[i].machine.is_some() {
         return docked(feed, i);
@@ -1166,10 +1176,11 @@ pub fn build(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let plan = plan(&feed);
-    let places: [(&str, Option<Frame>, fn(&mut Site)); 2] = [
+    let hill: [(&str, Option<Frame>, fn(&mut Site)); 2] = [
         ("Lookout", plan.lookout, lookout),
         ("Landing ground", plan.strip, strip),
     ];
+    let places = hill.into_iter().chain(homes::places(plan));
     let solid = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 0.92,

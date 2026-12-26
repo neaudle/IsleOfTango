@@ -709,6 +709,10 @@ pub struct Frame {
     /// What is said of particular things (`sim_core::legends`), and the mug's serial.
     pub legends: Vec<sim_core::legends::Legend>,
     pub mug: Option<u32>,
+    /// Icons that have stood down for want of company, with when
+    /// (`sim_core::custom`), and the latest time somebody went and sat.
+    pub quiet: Vec<(Id, sim_core::Minute)>,
+    pub sat: Option<sim_core::custom::Sat>,
     /// A search in progress.
     pub seek: Option<Seek>,
     /// The plan picked by the last story search, through its closing shot.
@@ -1267,7 +1271,10 @@ impl Frame {
                 let road_patch = s.road_patch_view(p.id);
                 let spirits = spirits(a.mood, a.emotion);
                 Pose {
-                    icon_charge_caption: if p.machine.is_some()
+                    icon_charge_caption: if p.machine.is_some() && s.icon_quiet(p.id).is_some() {
+                        // Stood down for want of company (`sim_core::custom`).
+                        Some("Gone quiet")
+                    } else if p.machine.is_some()
                         && sim_core::icon_power::feeder(&d.rooms[p.home].key).is_some()
                     {
                         if sim_core::icon_power::charging(d, p, a, &s.state().power) {
@@ -1960,6 +1967,8 @@ impl Frame {
             granted: s.wishes_granted().cloned().collect(),
             legends: s.legends().iter().filter(|l| l.name.is_some()).cloned().collect(),
             mug: s.world_mug(),
+            quiet: s.quiet_icons().map(|(i, q)| (i, q.noticed)).collect(),
+            sat: s.sittings().last().cloned(),
             seek: None,
             steady: s.steady_hand(),
             filmed_plan: None,

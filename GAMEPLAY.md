@@ -362,6 +362,10 @@ The **landing ground** below it is Jetty's: a pad of steel planking with a paint
 
 Each place has a **charging post**. An Icon that runs low plugs in where it works and goes back to the job, where it used to walk home and back three times a shift. Hover either of them to see *Charging*.
 
+Down in the town, on the lane east of the Hall, are the two places where they live. Neither is a house. Tanny's **Perch** is a roost under a roof of sun panels, with kale beds, a barrow carrying a power pack and a table where the pot goes out. Jetty's **Apron** is a horseshoe of banked turf floored with landing planks, with a bed made from an old raft, a chewed buoy and a windsock. Both have a bench beside where the Icon stands.
+
+**The old custom.** An Icon that has gone about nineteen hours without a word with anyone stops work, goes home and stands down; its label reads *Gone quiet* and Tanny tells you. Nobody is sent. Somebody who is free and in the same settlement walks over and sits with it for forty minutes, and it is itself again. If six hours pass and nobody has come, another Icon goes to look. Anyone may walk into an Icon's home now. Each sitting is a story under **Icons** in the Chronicle, with what the two said.
+
 ### What the island is made of
 
 Everything made on the island comes from a short list of materials, and each has one source.

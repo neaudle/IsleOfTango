@@ -585,6 +585,12 @@ pub enum Payload {
     FieldGame,
     /// Something a resident had been after came true (`wishes.rs`).
     Wish,
+    /// An Icon stood down for want of company, or somebody came and sat
+    /// with it (`custom.rs`). `last_word` is its last conversation before.
+    IconCompany {
+        icon: Id,
+        last_word: Minute,
+    },
     Exercise,
     /// A departure the access answer refused (`access/journey.rs`): where
     /// they stood, where they meant to go, and the typed reason. The event's

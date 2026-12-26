@@ -1206,6 +1206,7 @@ impl Sim {
             }
         }
         if self.finish_neighbourly_call(i, &plan)
+            || self.finish_custom(i, &plan)
             || self.finish_welcome(i, &plan)
         {
             return;

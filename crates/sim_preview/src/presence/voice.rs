@@ -396,6 +396,11 @@ fn myself(feed: &Feed, tanny: usize) -> Vec<Fact> {
 /// and sit with one who seems withdrawn; a whisper can send somebody.
 fn low(feed: &Feed, who: usize) -> Option<String> {
     let pose = feed.view.poses.get(who)?;
+    if feed.view.quiet.iter().any(|&(i, _)| i == who) {
+        return Some(
+            "I've stood down for a bit. Nobody's fault. It has been a day without a word in it, and I don't do well on those. Somebody will come. Somebody always does.".into(),
+        );
+    }
     (pose.spirits < -0.35 && pose.partner.is_none()).then(|| {
         "I'm a little low today, if I'm honest. It passes. Somebody usually comes up and sits a while; you might put the thought in a head.".into()
     })
@@ -407,7 +412,7 @@ fn myself_lines(feed: &Feed, tanny: usize) -> Vec<Fact> {
         "I was built to settle arguments from a very long way off. These days I grow kale. I prefer the kale.".into(),
         "I don't eat. I cook anyway. People are polite about it, which is how I know it needs salt.".into(),
         "You come in through me, so I see what you look at. I try not to have opinions. I have opinions.".into(),
-        "If I ever go quiet, come up to the Lookout. People here do that for one of us who seems low. Old custom. It works, I'm sorry to say.".into(),
+        "If I ever go quiet, come and sit at the Perch. People here do that for one of us who has gone a day without a word. Old custom. It works, I'm sorry to say.".into(),
     ];
     lines.into_iter().enumerate().map(|(n, text)| fact(tanny, "myself", n as u64, text)).collect()
 }
@@ -692,6 +697,32 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
             Some(Go::Person(one)),
         ));
         break;
+    }
+    // Somebody sitting with an Icon that had gone quiet, or one still alone.
+    if let Some(s) = v.sat.as_ref().filter(|s| s.at + 40 > v.minute && s.who < people && s.icon < people) {
+        let text = if s.icon == tanny {
+            format!("{} has come to sit with me. Nobody sent them. Come and look, if you like; I'm told I'm better company already.", first(d, s.who))
+        } else if d.people[s.who].machine.is_some() {
+            format!("{} dropped off the net, so {} has gone over to look. We do that for one another.", first(d, s.icon), first(d, s.who))
+        } else {
+            format!(
+                "{} had gone quiet, and {} has walked over to sit with them. Nobody asked. That's the oldest custom we have; go and see it.",
+                first(d, s.icon),
+                first(d, s.who)
+            )
+        };
+        facts.push(island("sat with", s.event, text, Some(Go::Person(s.icon))));
+    } else if let Some(&(icon, since)) = v.quiet.iter().find(|&&(i, _)| i != tanny && i < people) {
+        facts.push(island(
+            "gone quiet",
+            icon as u64 * 4099 + since,
+            format!(
+                "{} has gone quiet and stood down at {}. A day without a word does that to us. Somebody will go and sit. Somebody always does.",
+                first(d, icon),
+                d.rooms[d.people[icon].home].spoken()
+            ),
+            Some(Go::Person(icon)),
+        ));
     }
     // A wish that came true in the last few hours.
     if let Some(g) = v.granted.iter().rev().find(|g| g.at + 240 > v.minute && g.who < people) {

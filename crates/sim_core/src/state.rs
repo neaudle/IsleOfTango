@@ -1424,6 +1424,9 @@ pub struct State {
     /// What is said of particular things, and the mug (`legends.rs`).
     #[serde(default)]
     pub(super) legends: legends::Legends,
+    /// Icons that have stood down for want of company, and who came (`custom.rs`).
+    #[serde(default, skip_serializing_if = "custom::Custom::is_empty")]
+    pub(super) custom: custom::Custom,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

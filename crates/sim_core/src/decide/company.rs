@@ -160,6 +160,55 @@ impl Provider for NeighbourlyCall {
     }
 }
 
+/// The old custom (`custom.rs`): somebody free walks over and sits with an
+/// Icon that has stood down for want of company.
+pub(super) struct SittingWith;
+impl Provider for SittingWith {
+    fn name(&self) -> &'static str {
+        crate::custom::SIT
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.bedtime
+            || !(8..21).contains(&cx.hour)
+            || cx.a.hunger >= 230
+            || cx.a.fatigue >= 850
+            || cx.a.ill_until > cx.now
+            || cx.a.meetup.is_some()
+            || cx.a.carrying.is_some()
+        {
+            return;
+        }
+        let Some((icon, dock, walk, score)) = sim.quiet_icon_for(cx.i) else {
+            return;
+        };
+        out.add_walked(
+            Need::Company,
+            Personal,
+            dock,
+            score,
+            Some(icon),
+            "walk over to sit with them",
+            (walk / 4) as i32,
+        );
+    }
+}
+
+/// An Icon too long without a word stops what it is doing and stands down
+/// at its own dock until somebody comes (`custom.rs`). Servicing still wins.
+pub(super) struct StandingDown;
+impl Provider for StandingDown {
+    fn name(&self) -> &'static str {
+        crate::custom::STAND_DOWN
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.p.machine.is_some() && sim.icon_quiet(cx.i).is_some() {
+            out.add(Need::Ease, Rest, cx.p.home, 320, None);
+        }
+    }
+}
+
 /// An older resident's supper for a neighbour, one step per provider
 /// (`welcome.rs`): the walk to ask them, home for the portions, to the café
 /// to eat, and the guest's walk back days later to look in on the host.

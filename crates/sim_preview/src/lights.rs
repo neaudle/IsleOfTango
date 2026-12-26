@@ -202,7 +202,10 @@ pub fn build(
             continue;
         }
         // The Icons' two places on the hill have no posts and light themselves.
-        if matches!(room.key.as_str(), crate::icon_places::LOOKOUT | crate::icon_places::STRIP) {
+        if matches!(
+            room.key.as_str(),
+            crate::icon_places::LOOKOUT | crate::icon_places::STRIP | crate::icon_places::PERCH | crate::icon_places::APRON
+        ) {
             continue;
         }
         let (base, turn) = (center(room), facing(d, j));
