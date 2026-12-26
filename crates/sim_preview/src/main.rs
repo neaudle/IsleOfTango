@@ -1930,9 +1930,8 @@ fn animate(
     mut stoops: ResMut<balance::Stoop>,
     v: Res<View>,
     mut acting: Acting,
-    cast: Option<Res<cast::Scales>>,
+    (cast, time): (Option<Res<cast::Scales>>, Res<Time>),
     #[cfg(target_os = "macos")] mut sounds: Option<ResMut<soundscape::Actions>>,
-    time: Res<Time>,
     mut dragon_players: Query<&mut AnimationPlayer>,
     mut people: Query<
         (
