@@ -435,6 +435,9 @@ impl Stories {
             // was carrying and anything its rescuer leaves on it carry it on
             // (`town_bots.rs`).
             Payload::Bot if e.kind == "pushed the bot free" => e.id,
+            // The longest jump anyone has seen the delivery bot land is a
+            // story by itself (`bot_jump.rs`).
+            Payload::Bot if e.kind == "saw the bot jump" => e.id,
             Payload::Bot if e.kind == "decorated the bot" => {
                 match e.parents.iter().find(|id| self.threads.contains_key(id)) {
                     Some(&rescue) => rescue,
@@ -1574,6 +1577,24 @@ impl Stories {
                     }
                     outcome = kind;
                     ("Football", 3 + goals.len().min(4) as u64, headline, story)
+                }
+                // Somebody watched the delivery bot leave the ground and
+                // land it, further than anyone had seen before.
+                _ if matches!(first.payload, Payload::Bot) && first.kind == "saw the bot jump" => {
+                    let witness = name(first.actor).split(' ').next().unwrap_or_default();
+                    let far = first
+                        .detail
+                        .split(" jumped ")
+                        .nth(1)
+                        .and_then(|rest| rest.split(" m ").next())
+                        .unwrap_or("a long way");
+                    let headline = if first.detail.contains("loading ramp") {
+                        format!("The delivery bot went off the old loading ramp: {far} m, and {witness} saw it")
+                    } else {
+                        format!("The delivery bot flew {far} m, and {witness} saw it")
+                    };
+                    outcome = 5;
+                    ("The bots", 5, headline, first.detail.clone())
                 }
                 // One of the island's own bots, stuck and helped on its way.
                 _ if matches!(first.payload, Payload::Bot) => {

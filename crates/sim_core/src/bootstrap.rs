@@ -645,6 +645,7 @@ impl Sim {
                 rover_loaded: false,
                 rover_pile: 0,
                 rover_pile_praised: 0,
+                rover_jump: None,
                 rover_deliveries: 0,
                 rover_favors: Vec::new(),
                 rover_meal: None,
