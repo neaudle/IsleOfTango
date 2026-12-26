@@ -7,6 +7,9 @@
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 
+mod rite;
+pub use rite::{Act, Beat, End, Rite, HANDS, HELD};
+
 pub const TICKS: u32 = 30;
 /// Ticks in one island minute.
 pub const MINUTE: u32 = 60 * TICKS;
@@ -133,6 +136,11 @@ pub struct Man {
     pub touches: u16,
     target: P2,
     sprint: bool,
+    /// How far off the ground other people's hands have them.
+    #[serde(default)]
+    pub air: f32,
+    #[serde(default)]
+    climb: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +187,9 @@ pub struct Play {
     /// The last thing worth saying, and when.
     pub said: Option<(u32, Happening)>,
     rng: u64,
+    /// What the players are doing to one of their own after the whistle.
+    #[serde(default)]
+    pub rite: Option<Rite>,
 }
 
 pub fn dir(side: u8) -> f32 {
@@ -216,6 +227,7 @@ impl Play {
             wind: P2::default(),
             said: None,
             rng: seed | 1,
+            rite: None,
         }
     }
 
@@ -405,6 +417,9 @@ impl Play {
         let d = dir(m.side);
         let own_goal = P2::new(-d * HALF_LENGTH, 0.);
         if self.over {
+            if let Some(r) = &self.rite {
+                return self.rite_plan(i, r);
+            }
             let a = i as f32 * std::f32::consts::TAU / MOST as f32;
             return (P2::new(a.cos(), a.sin()) * 2.6, false);
         }
@@ -930,6 +945,7 @@ impl Play {
                 }
             }
             let ball = self.ball;
+            let look_at = self.rite.as_ref().filter(|_| self.over).map(|r| self.rite_look(i, r));
             // Nobody runs as fast with a ball at their feet.
             let carrying = self.last == Some(i as u8) && (ball - self.men[i].at).len() < 3.;
             let top = self.top(i) * if carrying { 0.8 } else { 1. };
@@ -963,6 +979,8 @@ impl Play {
                 (m.aim - m.at).angle()
             } else if speed > 1.2 {
                 m.vel.angle()
+            } else if let Some(at) = look_at {
+                (at - m.at).angle()
             } else {
                 (ball - m.at).angle()
             };
@@ -1108,6 +1126,10 @@ impl Play {
 
     /// The ball has left the pitch: the side that did not put it out plays it.
     fn dead(&mut self, end: f32, goal_line: bool) {
+        if self.over {
+            self.rite_ball(End::Missed);
+            return;
+        }
         let side = match self.last {
             _ if self.kickabout => 0,
             Some(l) => 1 - self.men[l as usize].side,
@@ -1120,6 +1142,10 @@ impl Play {
     }
 
     fn goal(&mut self, side: u8) -> Option<Happening> {
+        if self.over {
+            self.rite_ball(End::Scored);
+            return None;
+        }
         let last = self.last?;
         let on_side = |k: u8| self.men[k as usize].side == side;
         let (scorer, own) = if self.kickabout || on_side(last) {
@@ -1160,6 +1186,9 @@ impl Play {
                 self.stage = Stage::Live;
             }
             _ => {}
+        }
+        if self.over {
+            self.rite_step();
         }
         let chasers = self.chasers();
         let knock = self.bodies(chasers);

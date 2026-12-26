@@ -2293,6 +2293,11 @@ fn animate(
         let (pitch, h) = match a.act {
             // Fighting for balance or on the ground: nothing else is acted.
             _ if thrown && dragon.is_none() => (0., 0.),
+            // Up on other people's hands after the whistle, and in the air.
+            _ if let Some((air, flat)) = field_game::aloft(&feed, i) => {
+                let size = drawn_scale(&feed, &v, cast.as_deref(), i);
+                (-std::f32::consts::FRAC_PI_2 * flat * 0.92, air * size)
+            }
             _ if let Some(row) = washing => {
                 let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
                 (row.trunk_pitch.to_radians(), -row.hip_drop * hip)

@@ -114,6 +114,17 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         return match game.phase {
             FieldPhase::Gathering => "is kicking a ball about at Hill path, hoping for a game".into(),
             FieldPhase::Practice => "had a kick-about at Hill path".into(),
+            // Whatever Hill path does to someone after the whistle.
+            FieldPhase::Finished if game.called.is_some_and(|c| c.subject == who) => {
+                use sim_core::field_game::play::Act as Rite;
+                match game.called.unwrap().act {
+                    Rite::Toss => "is being thrown in the air at Hill path",
+                    Rite::Heap => "is being chased round the pitch at Hill path",
+                    Rite::LastKick => "has one last kick at goal, with everybody watching",
+                    Rite::Tunnel => "is being clapped off the pitch at Hill path",
+                }
+                .into()
+            }
             FieldPhase::Finished => format!("played for {}", SIDES[game.side(slot)]),
             FieldPhase::Interrupted | FieldPhase::RainedOff => "had a match called off".into(),
             FieldPhase::Play => format!("is playing for {} at Hill path", SIDES[game.side(slot)]),
@@ -485,6 +496,12 @@ fn stories_for(
             (sim_core::cups::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
+            // What Hill path does after the whistle: a first, a change or
+            // somebody dropped is news; the custom kept is for the pitch.
+            (sim_core::field_game::OFFER, "rite born" | "rite changed" | "rite dropped" | "rite away") => {
+                Highlights
+            }
+            (sim_core::field_game::OFFER, kind) if kind.starts_with("rite") => Local,
             // Each goal is for whoever is watching the pitch.
             (sim_core::field_game::OFFER, _) => continue,
             ("supply", "drive")

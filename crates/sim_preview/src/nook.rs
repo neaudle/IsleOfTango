@@ -709,9 +709,9 @@ mod tests {
     /// back is at the corner, on dry ground clear of the pitch.
     #[test]
     fn the_one_at_work_is_at_the_corner() {
-        const FIRST_TURN: u64 = 2320;
+        const FIRST_TURN: u64 = 2200;
         // Found with `sim_core`'s `nook::tests::roll_call`: on the roster the
-        // game opens on, the first turn of work is on the second morning.
+        // game opens on, the first turn of work starts at 12:19 on the second day.
         let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), FIRST_TURN);
         assert!(!feed.view.nooks.is_empty(), "no corner begun on the first day");
         let mut at_work = 0;
@@ -734,7 +734,7 @@ mod tests {
             assert_eq!(crate::labour::read(script(&feed.view.poses[n.by]).unwrap())[0], Some(crate::labour::Motion::Rake));
             assert!(doing(&feed.data, &feed.view, n.by).unwrap().starts_with("is cutting back the growth"));
         }
-        assert!(at_work > 0, "nobody was at work on the second afternoon");
+        assert!(at_work > 0, "nobody was at work at the second midday");
     }
 
     #[test]

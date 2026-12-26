@@ -5,8 +5,11 @@
 //! who came, how long it lasts and what the island remembers of it.
 use super::*;
 
+pub mod customs;
 pub mod play;
+pub use customs::{Called, Change, Custom, Occasion};
 use play::{Happening, Legs, MINUTE, MOST, P2, Play};
+use std::fmt::Write;
 
 pub const VENUE: &str = "reach-hill-path";
 pub const OFFER: &str = "field football";
@@ -62,6 +65,14 @@ pub struct FieldGame {
     pub play: Play,
     knocks: u8,
     event: u64,
+    /// Who last put it in their own net, and who scored last.
+    #[serde(default)]
+    own: Option<u8>,
+    #[serde(default)]
+    last_scorer: Option<u8>,
+    /// What somebody called for after the whistle (`customs.rs`).
+    #[serde(default)]
+    pub called: Option<Called>,
 }
 
 impl FieldGame {
@@ -105,6 +116,9 @@ pub(super) struct FieldGames {
     fixture_day: Option<u64>,
     // A win encourages a return. A loss makes the next fixture less inviting.
     form: BTreeMap<Id, (u64, i32)>,
+    /// What Hill path has come to do after a match.
+    #[serde(default)]
+    customs: Vec<Custom>,
 }
 
 pub(super) fn venue(data: &Content) -> Option<Id> {
@@ -389,6 +403,9 @@ impl Sim {
             play,
             knocks: 0,
             event,
+            own: None,
+            last_scorer: None,
+            called: None,
         });
     }
 
@@ -482,6 +499,7 @@ impl Sim {
                 return;
             }
             _ => {
+                self.settle_field_rite(&mut game);
                 self.s.field_games.game = None;
                 return;
             }
@@ -509,6 +527,11 @@ impl Sim {
                     format!("{name} scores for {team}. {score}")
                 };
                 game.event = self.field_event(i, "goal", line, vec![game.event]);
+                if own {
+                    game.own = Some(scorer);
+                } else {
+                    game.last_scorer = Some(scorer);
+                }
                 let a = self.edit(i);
                 a.emotion = (a.emotion + if own { -8 } else { 8 }).clamp(-1000, 1000);
                 // A goal made together is remembered by both.
@@ -604,6 +627,7 @@ impl Sim {
                 a.fatigue = (a.fatigue + 30 + spent).min(1000);
                 self.s.field_games.form.insert(i, (now / 1440 + 1, appeal));
             }
+            self.call_field_rite(&mut game);
         }
         self.release_field_players(game, game.deadline);
         self.s.field_games.game = Some(game);
