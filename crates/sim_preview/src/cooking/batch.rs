@@ -18,19 +18,19 @@ struct Piece {
 #[derive(Clone)]
 pub(super) struct Batch {
     pub key: (usize, u32, usize),
-    pieces: [Piece; N],
+    pieces: Vec<Piece>,
     tolerance: f32,
     elapsed: f32,
     shown: f32,
     pub sent: bool,
 }
 
-fn spot(i: usize) -> Vec2 {
-    Vec2::angled(TAU * (i as f32 + 0.5) / N as f32) * 0.205
+fn spot(i: usize, count: usize) -> Vec2 {
+    Vec2::angled(TAU * (i as f32 + 0.5) / count as f32) * if count == N { 0.205 } else { 0.235 }
 }
 
 impl Batch {
-    pub fn new(who: usize, serial: u32, step: usize, skill: u32, fire: Fire) -> Self {
+    pub fn new(who: usize, serial: u32, step: usize, skill: u32, fire: Fire, large: bool) -> Self {
         let mut seed = ((who as u64) << 32) ^ serial as u64;
         let heat = step == 1;
         let first = match fire {
@@ -40,16 +40,18 @@ impl Batch {
         };
         // Stagger the centres before shuffling so even a novice has time
         // to cross the vessel between two consecutive pieces.
-        let mut pieces = std::array::from_fn(|i| Piece {
+        let count = if large { 8 } else { N };
+        let spacing = if large { 0.84 } else { 1.06 };
+        let mut pieces: Vec<_> = (0..count).map(|i| Piece {
             target: if heat {
-                first + i as f32 * 1.06 + roll(&mut seed) * 0.7
+                first + i as f32 * spacing + roll(&mut seed) * 0.7
             } else {
                 0.48 + roll(&mut seed) * 0.45
             },
             progress: 0.,
             lifted: false,
-        });
-        for i in (1..N).rev() {
+        }).collect();
+        for i in (1..count).rev() {
             pieces.swap(i, (roll(&mut seed) * (i + 1) as f32) as usize);
         }
         Self {
@@ -60,6 +62,10 @@ impl Batch {
             shown: 0.,
             sent: false,
         }
+    }
+
+    pub fn large(&self) -> bool {
+        self.pieces.len() > N
     }
 
     fn heat(&self) -> bool {
@@ -76,17 +82,24 @@ impl Batch {
     }
 
     fn mark(&self) -> u8 {
-        let grades = self.pieces.map(|p| self.grade(p));
-        let count = |g| grades.iter().filter(|&&x| x == g).count();
+        let grades = self.pieces.iter().map(|&p| self.grade(p));
+        let count = |g| grades.clone().filter(|&x| x == g).count();
         if count(0) >= 2 {
             0
-        } else if count(3) >= 4 && count(1) + count(0) == 0 {
+        } else if count(3) >= self.pieces.len() - 2 && count(1) + count(0) == 0 {
             3
-        } else if count(2) + count(3) >= 4 {
+        } else if count(2) + count(3) >= self.pieces.len() - 2 {
             2
         } else {
             1
         }
+    }
+
+    fn can_hurry(&self, dt: f32) -> bool {
+        self.heat() && self.pieces.iter().all(|p| {
+            p.lifted || p.progress > p.target + self.tolerance
+                || p.progress + dt * 3. < p.target - self.tolerance
+        })
     }
 
     fn advance(&mut self, dt: f32, contact: Option<Vec2>) {
@@ -95,17 +108,21 @@ impl Batch {
             return;
         }
         let heat = self.heat();
-        let touching = |i| contact.is_some_and(|v| (v - spot(i)).length() < 0.101);
+        let count = self.pieces.len();
+        let touching = |i| contact.is_some_and(|v| (v - spot(i, count)).length() < if count == N { 0.101 } else { 0.089 });
         if self.elapsed == 0. {
             let start = if heat {
                 contact.is_some_and(|v| v.length() < 0.10)
             } else {
-                (0..N).any(touching)
+                (0..count).any(touching)
             };
             if !start {
                 return;
             }
         }
+        // Hold the burner to hurry the wait, never the window for lifting.
+        let boost = contact.is_some_and(|v| v.length() < 0.1) && self.can_hurry(dt);
+        let dt = if boost { dt * 3. } else { dt };
         self.elapsed += dt;
         for (i, p) in self.pieces.iter_mut().enumerate() {
             if heat {
@@ -119,7 +136,7 @@ impl Batch {
         }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, size: f32, pot: &crate::bridge::StovePot) -> Option<u8> {
+    pub fn show(&mut self, ui: &mut egui::Ui, size: f32, pot: &crate::bridge::StovePot) -> Option<StoveCmd> {
         let (r, response) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click_and_drag());
         let c = r.center();
         let contact = response.interact_pointer_pos()
@@ -134,7 +151,10 @@ impl Batch {
         let heat = self.heat();
         let oven = pot.fire == Fire::Oven;
         let label = |y: f32, text: &str, color: Ink, scale: f32| {
-            p.text(c + vec2(0., y * size), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(scale * size), color);
+            let font = egui::FontId::proportional(scale * size);
+            let width = p.layout_no_wrap(text.to_owned(), font.clone(), color).size().x;
+            let fitted = egui::FontId::proportional(font.size * (0.9 * size / width).min(1.));
+            p.text(c + vec2(0., y * size), egui::Align2::CENTER_CENTER, text, fitted, color);
         };
         p.rect_filled(r, 22., DARK);
         label(-0.435, &capital(&pot.dish), CREAM, 0.047);
@@ -154,7 +174,7 @@ impl Batch {
         body(0.328, Ink::from_rgb(39, 43, 42));
         if pot.fire == Fire::Pot { body(0.308, Ink::from_rgb(142, 75, 40)); }
         for (i, piece) in self.pieces.iter().copied().enumerate() {
-            let at = c + spot(i) * size;
+            let at = c + spot(i, self.pieces.len()) * size;
             let grade = self.grade(piece);
             let color = match grade { 0 => BAD, 1 => CREAM, 2 => GOOD, _ => WARN };
             let t = piece.progress / piece.target;
@@ -196,22 +216,61 @@ impl Batch {
         if self.done() {
             let mark = self.mark();
             label(0.42, &capital(pot.fire.mark_words(self.key.2, mark)), if mark < 2 { BAD } else { GOOD }, 0.039);
-            return (self.shown >= 1.3 && !self.sent).then_some(mark)
+            return (self.shown >= 1.3 && !self.sent).then_some(StoveCmd::Play(self.key.0, mark))
         }
 
-        if !heat && self.elapsed > 0. {
+        if heat {
+            let held = contact.is_some_and(|v| v.length() < 0.1);
+            let hurry = self.can_hurry(0.);
+            let rim = if !hurry { GOOD } else if held { WARN } else { metal };
+            p.circle_filled(c, 0.092 * size, DARK);
+            p.circle_stroke(c, 0.092 * size, Stroke::new(0.005 * size, rim));
+            if held && hurry {
+                for i in 0..16 {
+                    let angle = TAU * i as f32 / 16.;
+                    let flame = 0.104 + 0.012 * (angle * 5. + self.elapsed * 6.).sin();
+                    p.line_segment([c + Vec2::angled(angle) * size * 0.094,
+                        c + Vec2::angled(angle + 0.04) * size * flame],
+                        Stroke::new(0.008 * size, WARN));
+                }
+            }
+            if self.elapsed == 0. {
+                label(0., "Start", WARN, 0.041);
+            } else {
+                let cue = if !hurry { "Lift!" } else if held { "Fast" } else { "Heat" };
+                label(-0.022, cue, if !hurry { GOOD } else { WARN }, 0.037);
+                label(0.024, &format!("{:.0}s", (TIME - self.elapsed).ceil()), CREAM, 0.032);
+            }
+        } else if self.elapsed > 0. {
             label(-0.025, "Finish", CREAM, 0.033);
             label(0.023, &format!("{:.0}s", (TIME - self.elapsed).ceil()), WARN, 0.031);
-        } else if self.elapsed == 0. {
-            label(0., if heat { "Start" } else { "Salt" }, CREAM, 0.035);
         } else {
-            label(0., &format!("{:.0}s", (TIME - self.elapsed).ceil()), CREAM, 0.034);
+            label(0., "Salt", CREAM, 0.035);
+        }
+        if heat && self.elapsed == 0. {
+            let salty = pot.marks.first() == Some(&0);
+            if let Some((extra, ingredient)) = &pot.extra {
+                let button = Rect::from_center_size(c + vec2(0., 0.415 * size), vec2(0.93, 0.138) * size);
+                let over = response.hover_pos().is_some_and(|pos| button.contains(pos));
+                let ink = if salty { GOOD } else { WARN };
+                p.rect_filled(button, 12., ink.gamma_multiply(if over { 1. } else { 0.86 }));
+                label(0.389, &format!("Mix in {ingredient}  +{extra} servings"), DARK, 0.038);
+                label(0.444, if salty { "Fix the salt • lift eight instead of six" } else { "Milder seasoning • lift eight instead of six" }, DARK, 0.034);
+                label(-0.373, "Tap Start or hold to heat faster", CREAM, 0.034);
+                return (response.clicked() && over && !self.sent)
+                    .then_some(StoveCmd::Stretch(self.key.0, pot.serial));
+            }
+            if salty {
+                label(0.4, "Too salty • no spare food to mix in", WARN, 0.039);
+                label(0.45, "Tap Start to cook it anyway", CREAM, 0.038);
+                return None;
+            }
         }
         let (action, tip) = if heat {
             let action = if self.elapsed > 0. {
                 "Watch the rings close"
             } else {
-                "Tap the centre to start cooking"
+                "Tap Start or hold to heat faster"
             };
             (action, "Lift each with a tap on green or gold")
         } else {
@@ -262,9 +321,75 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pointer_can_hold_salt_stretch_and_lift_a_full_tray() {
+        use egui::{Event, PointerButton, RawInput};
+        let ctx = egui::Context::default();
+        let mut pot = crate::bridge::StovePot {
+            serial: 3, dish: "cod and potato pie".into(), place: String::new(),
+            fire: Fire::Oven, on: 0, bowls: 12, marks: vec![], extra: None, stretch: None,
+        };
+        let mut time = 0.;
+        let mut centre = Pos2::ZERO;
+        let mut frame = |batch: &mut Batch, pot: &crate::bridge::StovePot, press: Option<(Vec2, bool)>| {
+            time += 1. / 60.;
+            let mut input = RawInput { time: Some(time), ..Default::default() };
+            if let Some((at, pressed)) = press {
+                let pos = centre + at * 400.;
+                input.events.push(Event::PointerMoved(pos));
+                input.events.push(Event::PointerButton { pos, button: PointerButton::Primary,
+                    pressed, modifiers: Default::default() });
+            }
+            let mut cmd = None;
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    centre = ui.available_rect_before_wrap().min + Vec2::splat(200.);
+                    cmd = batch.show(ui, 400., pot);
+                });
+            });
+            cmd
+        };
+        let mut salt = Batch::new(2, 3, 0, 15, pot.fire, false);
+        frame(&mut salt, &pot, None);
+        for i in 0..2 {
+            let at = spot(i, N);
+            frame(&mut salt, &pot, Some((at, true)));
+            for _ in 0..80 { frame(&mut salt, &pot, None); }
+            frame(&mut salt, &pot, Some((at, false)));
+        }
+        assert_eq!(salt.mark(), 0);
+        pot.marks.push(0);
+        pot.extra = Some((4, "cod and potatoes".into()));
+        let mut heat = Batch::new(2, 3, 1, 15, pot.fire, false);
+        let mix = vec2(0., 0.415);
+        frame(&mut heat, &pot, Some((mix, true)));
+        assert!(matches!(frame(&mut heat, &pot, Some((mix, false))), Some(StoveCmd::Stretch(2, 3))));
+        pot.stretch = Some((4, 0));
+        pot.extra = None;
+        pot.marks[0] = 2;
+        pot.bowls += 4;
+        let mut full = Batch::new(2, 3, 1, 15, pot.fire, true);
+        frame(&mut full, &pot, Some((Vec2::ZERO, true)));
+        for _ in 0..60 { frame(&mut full, &pot, None); }
+        frame(&mut full, &pot, Some((Vec2::ZERO, false)));
+        assert!(full.elapsed > 2.8);
+        for _ in 0..600 {
+            if full.done() { break; }
+            if let Some(i) = full.pieces.iter().position(|p| !p.lifted && full.grade(*p) == 3) {
+                let at = spot(i, 8);
+                frame(&mut full, &pot, Some((at, true)));
+                frame(&mut full, &pot, Some((at, false)));
+            } else {
+                frame(&mut full, &pot, None);
+            }
+        }
+        assert!(full.done());
+        assert_eq!(full.mark(), 3);
+    }
+
+    #[test]
     fn one_ruined_piece_is_recoverable() {
         for step in [0, 1] {
-            let mut batch = Batch::new(0, 0, step, 30, Fire::Pot);
+            let mut batch = Batch::new(0, 0, step, 30, Fire::Pot, false);
             for p in &mut batch.pieces {
                 p.progress = p.target;
             }
@@ -281,11 +406,11 @@ mod tests {
         for skill in [15, 90] {
             for serial in 0..40 {
                 for step in [0, 1] {
-                    let mut batch = Batch::new(1, serial, step, skill, Fire::Pan);
+                    let mut batch = Batch::new(1, serial, step, skill, Fire::Pan, false);
                     batch.advance(1., None);
                     assert_eq!(batch.elapsed, 0.);
                     let mut ignored = batch.clone();
-                    ignored.advance(0.02, Some(if step == 1 { Vec2::ZERO } else { spot(0) }));
+                    ignored.advance(0.02, Some(if step == 1 { Vec2::ZERO } else { spot(0, N) }));
                     for _ in 0..610 {
                         ignored.advance(0.02, None);
                     }
@@ -302,7 +427,7 @@ mod tests {
                                 p.progress >= p.target - batch.tolerance + 0.35
                             }
                         });
-                        batch.advance(0.02, contact.map(spot));
+                        batch.advance(0.02, contact.map(|i| spot(i, N)));
                     }
                     assert!(batch.done());
                     assert!(batch.mark() >= 2);

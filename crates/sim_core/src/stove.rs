@@ -208,7 +208,7 @@ impl Pot {
         };
         let cook = first(&d.people[self.cook].name);
         let unit = crate::kitchen::serving(&d.items[self.dish].key);
-        match self.marks[..] {
+        let mut lines = match self.marks[..] {
             [] => vec![],
             [a] => vec![format!("{cook} has seasoned it: {}.", fire.mark_words(0, a))],
             [a, b, ..] => vec![match self.taste {
@@ -232,7 +232,12 @@ impl Pot {
                     fire.mark_words(1, b)
                 ),
             }],
+        };
+        if let Some((extra, salt)) = self.stretch {
+            let why = if salt == 0 { "to save it from too much salt" } else { "to make it go further" };
+            lines.insert(0, format!("{cook} mixed in {extra} more unseasoned servings {why}."));
         }
+        lines
     }
 }
 
@@ -450,6 +455,15 @@ impl Sim {
         Ok(())
     }
 
+    pub fn stove_stretch(&mut self, cook: Id, serial: u32) -> Result<(), String> {
+        if self.stove_hand != Some(cook)
+            || !self.stove_wait.is_some_and(|w| w.serial == serial && w.step == 1)
+        {
+            return Err("The food is already on the heat.".into());
+        }
+        self.stretch_batch(serial).ok_or_else(|| "No more to spare in this kitchen.".into())
+    }
+
     /// The observer steps back from the stove.
     pub fn drop_spoon(&mut self) {
         self.stove_hand = None;
@@ -539,6 +553,12 @@ impl Sim {
                 continue;
             };
             let mark = self.own_mark(&pot, step);
+            // A practiced cook tastes before heating, even after a handoff.
+            if step == 1 && pot.taste == Taste::Salty && self.at_stove(&pot)
+                && self.cook_skill(cook) >= 40
+            {
+                self.stretch_batch(serial);
+            }
             self.mind_step(serial, step, mark);
         }
     }
@@ -980,6 +1000,76 @@ mod tests {
         sim.advance(m + 1);
         assert_eq!(sim.stove_hand(), None, "nothing left to mind");
         assert!(sim.stove_play(cook, 3).is_err());
+        assert!(sim.audit().is_empty());
+    }
+
+    #[test]
+    fn experienced_cook_tastes_after_a_handoff() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let (cook, mut m) = first_cook(&mut sim);
+        let serial = sim.stove_pot(cook).unwrap().serial;
+        sim.s.kitchen.cooks.entry(cook).or_default().pots = 20;
+        sim.take_spoon(cook).unwrap();
+        if sim.stove_waiting() == Some((cook, DISH)) {
+            sim.stove_choose(cook, None).unwrap();
+        }
+        while sim.stove_waiting().is_none() {
+            m += 1;
+            assert!(m <= sim.kitchens().pot(serial).unwrap().on + STEPS[0]);
+            sim.advance(m);
+        }
+        sim.stove_play(cook, 0).unwrap();
+        sim.drop_spoon();
+        sim.advance(m + STEPS[1]);
+        let pot = sim.kitchens().pot(serial).unwrap();
+        assert!(matches!(pot.stretch, Some((_, 0))));
+        assert_eq!(pot.marks.len(), 2);
+        assert_ne!(pot.taste, Taste::Salty);
+    }
+
+    #[test]
+    fn rescue_a_salty_batch() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let (cook, mut m) = first_cook(&mut sim);
+        let original = sim.stove_pot(cook).unwrap().clone();
+        let serial = original.serial;
+        sim.take_spoon(cook).unwrap();
+        if sim.stove_waiting() == Some((cook, DISH)) {
+            sim.stove_choose(cook, None).unwrap();
+        }
+        for step in 0..2 {
+            while sim.stove_waiting().is_none() {
+                m += 1;
+                assert!(m < original.ready);
+                sim.advance(m);
+            }
+            assert_eq!(sim.stove_waiting(), Some((cook, step)));
+            if step == 0 {
+                assert!(sim.stove_stretch(cook, serial).is_err());
+                sim.stove_play(cook, 0).unwrap();
+            }
+        }
+        let counter = original.counter;
+        let stock = sim.s.stock[counter];
+        let reserved = sim.kitchens().table(counter).map(|p| p.left).sum::<usize>();
+        let proposal = sim.stove_extra(serial);
+        println!("{} making {} at {m}, {} servings, {reserved} reserved of {stock}, extra {proposal:?}",
+            sim.name(cook), dish_name(&sim.s.data, original.dish), original.bowls);
+        sim.s.stock[counter] = reserved;
+        assert!(sim.stove_stretch(cook, serial).is_err());
+        sim.s.stock[counter] = stock;
+        let (extra, _) = proposal.unwrap();
+        sim.stove_stretch(cook, serial).unwrap();
+        assert!(sim.stove_stretch(cook, serial).is_err());
+        sim.stove_play(cook, 3).unwrap();
+        let pot = sim.kitchens().pot(serial).unwrap();
+        assert_eq!(pot.taste, Taste::Good);
+        assert_eq!(pot.left, original.left + extra);
+        assert_eq!(pot.bowls, pot.left);
+        assert_eq!(sim.s.stock[counter], stock);
+        sim.advance(m + 180);
+        let pot = sim.kitchens().pot(serial).unwrap();
+        println!("After three hours: {:?}", pot.story(&sim.s.data, sim.s.clock.now));
         assert!(sim.audit().is_empty());
     }
 

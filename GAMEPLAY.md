@@ -230,7 +230,11 @@ Use "Skip to" to reach your turn. Give the cup back at any time to let the resid
 
 ### Cooking for the table
 
-Take the cook's spoon. If several dishes are available and the pot hasn't been seasoned yet, you can change the menu. Hold over each piece to season it until its ring turns green or gold. Tap Finish in the centre. At the heat step, tap Start and lift each piece as its ring closes. Gold gives the best result. Red means too much salt or heat. You can still save the batch after one mistake. A burnt dish costs servings, and diners can tell the cook what they thought.
+Take the cook's spoon. If several dishes are available and the pot hasn't been seasoned yet, you can change the menu. Hold over each piece to season it until its ring turns green or gold. Tap Finish in the centre.
+
+Before heating, mix in more food if the kitchen has enough to spare. This can save an oversalted dish. A larger batch feeds more people, tastes milder and gives you eight pieces to lift instead of six. If you hand back the spoon, a practiced cook can spot too much salt and rescue the dish too.
+
+Tap Start or hold it to heat faster. Lift each piece as its ring closes. Gold gives the best result. Red means too much salt or heat. You can still save the batch after one mistake. A burnt dish costs servings, and diners can tell the cook what they thought.
 
 ### The target range
 

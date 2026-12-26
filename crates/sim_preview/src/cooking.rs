@@ -42,8 +42,8 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, pot: &crate::bridge::StovePot,
     let ctx = ui.ctx();
     let id = egui::Id::new("stove-game");
     let mut batch: Batch = ctx.data(|d| d.get_temp(id))
-        .filter(|b: &Batch| b.key == (i, pot.serial, step))
-        .unwrap_or_else(|| Batch::new(i, pot.serial, step, feed.view.stove.skill, pot.fire));
+        .filter(|b: &Batch| b.key == (i, pot.serial, step) && b.large() == pot.stretch.is_some())
+        .unwrap_or_else(|| Batch::new(i, pot.serial, step, feed.view.stove.skill, pot.fire, pot.stretch.is_some()));
     let mut space = ctx.available_rect();
     space.max.x = space.right().min(ui.clip_rect().left());
     let size = (space.width() - 16.).min(space.height() - 16.).clamp(180., 440.);
@@ -52,8 +52,8 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, pot: &crate::bridge::StovePot,
         .movable(false)
         .fixed_pos(space.center() - egui::Vec2::splat(size / 2.))
         .show(ctx, |ui| {
-            if let Some(mark) = batch.show(ui, size, pot)
-                && feed.input.try_send(Cmd::Stove(StoveCmd::Play(i, mark))).is_ok()
+            if let Some(command) = batch.show(ui, size, pot)
+                && feed.input.try_send(Cmd::Stove(command)).is_ok()
             {
                 batch.sent = true;
             }
@@ -132,6 +132,9 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
             {
                 ui.weak(format!("The last was the {dish}: {aside}."));
             }
+            if let Some(report) = &v.table && !report.is_empty() {
+                ui.label(report);
+            }
             ui.separator();
         }
         return;
@@ -144,7 +147,10 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         "{n} has the {} on at {}: {} servings for the table.",
         pot.dish, pot.place, pot.bowls
     ));
-    if let Some(&mark) = pot.marks.first() {
+    if let Some((extra, salt)) = pot.stretch {
+        let result = if salt == 0 { "The salt is in balance again." } else { "The seasoning is milder." };
+        ui.colored_label(GOOD, format!("{extra} more servings. {result}"));
+    } else if let Some(&mark) = pot.marks.first() {
         ui.label(format!("{}.", capital(pot.fire.mark_words(0, mark))));
     }
     let waiting = held && v.waiting == Some(step);

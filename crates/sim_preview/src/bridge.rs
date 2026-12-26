@@ -214,6 +214,7 @@ pub enum StoveCmd {
     Take(Id),
     /// Step back.
     Drop,
+    Stretch(Id, u32),
     /// How the observer's seasoning or minding went, 0 to 3.
     Play(Id, u8),
     /// What the observer would have the cook make: another dish off the
@@ -226,6 +227,8 @@ pub enum StoveCmd {
 /// The pot the selected resident is standing over.
 #[derive(Clone, Debug)]
 pub struct StovePot {
+    pub(crate) extra: Option<(usize, String)>,
+    pub(crate) stretch: Option<(usize, u8)>,
     pub(crate) serial: u32,
     pub(crate) dish: String,
     pub(crate) place: String,
@@ -247,6 +250,7 @@ pub struct StoveView {
     pub(crate) menu: Vec<sim_core::stove::Choice>,
     /// The selected resident's newest dish and how it came out.
     pub(crate) last: Option<(String, sim_core::stove::Taste)>,
+    pub(crate) table: Option<String>,
     pub(crate) skill: u32,
     pub(crate) log: sim_core::stove::CookLog,
     /// Why the last stove command was refused, and for whom.
@@ -1851,6 +1855,8 @@ impl Frame {
                     waiting: s.stove_waiting().map(|w| w.1),
                     pot: s.stove_pot(selected).and_then(|p| {
                         Some(StovePot {
+                            extra: s.stove_extra(p.serial),
+                            stretch: p.stretch,
                             serial: p.serial,
                             dish: dish(p),
                             place: d.rooms[d.objects[p.counter].room].name.clone(),
@@ -1866,6 +1872,18 @@ impl Frame {
                         vec![]
                     },
                     last: s.last_pot(selected).map(|p| (dish(p), p.taste)),
+                    table: s.last_pot(selected).filter(|p| p.marks.len() == 2).map(|p| {
+                        let outcome = match p.stretch {
+                            Some((extra, 0)) => format!("Balanced the salt with {extra} more servings. "),
+                            Some((extra, _)) => format!("Made {extra} extra servings. "),
+                            None => String::new(),
+                        };
+                        let mut report = outcome + &p.table_report(d, s.state().clock.now).unwrap_or_default();
+                        if let Some(i) = p.last_served {
+                            report.push_str(&format!(" {} took the last serving.", d.people[i].name));
+                        }
+                        report
+                    }),
                     skill: s.cook_skill(selected),
                     log: s.cook_log(selected),
                     note: None,
@@ -2349,6 +2367,9 @@ impl Feed {
                                             if let Some(v) = rod_prev.take() {
                                                 speed = v;
                                             }
+                                        }
+                                        StoveCmd::Stretch(i, serial) => {
+                                            stove_note = sim.stove_stretch(i, serial).err().map(|why| (i, why));
                                         }
                                         StoveCmd::Play(i, mark) => {
                                             stove_note =
