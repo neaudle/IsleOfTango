@@ -1,10 +1,13 @@
 //! A story from the Chronicle shown again as a short film.
 //!
-//! Each spoken moment a told story stands on was kept whole when it
-//! happened (`bridge::takes`). A showing puts those moments back on screen
-//! one after another: the island as it stood that minute, the camera where
-//! a film would stand for the people in it, their own words in order. The
-//! live island waits meanwhile and is given back untouched at the end.
+//! Each moment a told story stands on was kept whole when it happened
+//! (`bridge::takes`). A showing puts those moments back on screen one after
+//! another: the island as it stood that minute, the camera where a film
+//! would stand for the people in it, their own words in order. The told
+//! story itself is laid over the picture a sentence at a time (`Script`):
+//! what led to a scene while the lens closes on the place, how it came out
+//! while it draws back. Then the next story begins by itself. The live
+//! island waits meanwhile and is given back untouched at the end.
 use crate::{
     View,
     bridge::{Cmd, Feed, Take},
@@ -72,6 +75,18 @@ impl Arrival {
         let outdoor = take.data.rooms.get(a.room)?.outdoor;
         let back = if outdoor { 4. } else { 1.4 };
         let from = to + gap / apart * back;
+        // Whoever walks up to someone to speak stops beside them, not
+        // three paces off.
+        let mut to = to;
+        if apart > NEAR + 0.6
+            && let Some(mut near) = beside(&take.data, a.room, other, to)
+        {
+            near.y = to.y;
+            if outdoor {
+                near = crate::ground_walker(feed, near);
+            }
+            to = near;
+        }
         floor_free(&take.data, a.room, from).then_some(Self { who, from, to, outdoor })
     }
 
@@ -89,6 +104,12 @@ impl Arrival {
         }
         let step = self.to - self.from;
         Some(Entrance { at, heading: Some(f64::from(step.z.atan2(step.x))), walking: true })
+    }
+
+    /// Where they stand once they have come up, turned the way they came.
+    fn stood(&self) -> Entrance {
+        let step = self.to - self.from;
+        Entrance { at: self.to, heading: Some(f64::from(step.z.atan2(step.x))), walking: false }
     }
 }
 
@@ -175,7 +196,7 @@ fn stays(feed: &Feed, take: &Take) -> Vec<(usize, Entrance)> {
                 // Words are said beside the one they are for, not from the
                 // door: a couple of steps off, on the side they left by,
                 // where there is floor to stand on.
-                if afoot
+                if (afoot || (waiting && n == 0))
                     && apart > NEAR + 0.6
                     && let Some(mut near) = beside(&take.data, pose.room, other, at)
                 {
@@ -192,6 +213,139 @@ fn stays(feed: &Feed, take: &Take) -> Vec<(usize, Entrance)> {
     }
     held
 }
+/// Seconds the place stands alone before the story begins to be told.
+pub(crate) const LEAD_IN: f64 = 2.2;
+
+/// Seconds a sentence of the story stays up: time to read it.
+pub(crate) fn read_seconds(text: &str) -> f64 {
+    (1.6 + text.chars().count() as f64 * 0.055).clamp(3.2, 9.)
+}
+
+/// Seconds a run of told sentences takes.
+pub(crate) fn told_seconds(lines: &[String]) -> f64 {
+    lines.iter().map(|line| read_seconds(line)).sum()
+}
+
+/// The sentence being told `t` seconds into a run of them, and how far
+/// through its own time it is (0 to 1).
+pub(crate) fn telling(lines: &[String], t: f64) -> Option<(&str, f64)> {
+    let mut from = 0.;
+    for line in lines {
+        let long = read_seconds(line);
+        if t >= from && t < from + long {
+            return Some((line, (t - from) / long));
+        }
+        from += long;
+    }
+    None
+}
+
+/// The told story cut for the film: what is told over the picture before
+/// each scene, and what is told after the last. Sentences that only quote
+/// what a kept scene says aloud are left to the people in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Script {
+    pub leads: Vec<Vec<String>>,
+    pub tail: Vec<String>,
+}
+
+/// `story` in sentences. Words being quoted are never split.
+fn sentences(story: &str) -> Vec<String> {
+    let chars: Vec<char> = story.chars().collect();
+    let (mut out, mut from, mut quoted) = (vec![], 0, false);
+    for (at, &c) in chars.iter().enumerate() {
+        match c {
+            '“' => quoted = true,
+            '”' => quoted = false,
+            _ => {}
+        }
+        let stop = matches!(c, '.' | '!' | '?') && !quoted
+            || c == '”' && at > 0 && matches!(chars[at - 1], '.' | '!' | '?');
+        let last = at + 1 == chars.len();
+        if last || stop && chars[at + 1].is_whitespace() {
+            let sentence: String = chars[from..=at].iter().collect();
+            let sentence = sentence.trim();
+            if !sentence.is_empty() {
+                out.push(sentence.to_string());
+            }
+            from = at + 1;
+        }
+    }
+    out
+}
+
+impl Script {
+    /// Cut `story` round scenes that say these lines.
+    pub(crate) fn of(story: &str, scenes: &[&[sim_core::Line]]) -> Self {
+        let mut script = Self { leads: vec![vec![]; scenes.len()], tail: vec![] };
+        let quotes = |k: usize, sentence: &str| {
+            scenes[k].iter().any(|line| line.text.chars().count() > 3 && sentence.contains(line.text.as_str()))
+        };
+        // Told sentences wait here for the next scene one of them quotes.
+        let mut waiting: Vec<String> = vec![];
+        let mut next = 0;
+        for sentence in sentences(story) {
+            if next > 0 && quotes(next - 1, &sentence) {
+                // Said aloud in the scene just shown.
+                continue;
+            }
+            match (next..scenes.len()).find(|&k| quotes(k, &sentence)) {
+                Some(k) => {
+                    script.leads[k].append(&mut waiting);
+                    next = k + 1;
+                }
+                None => waiting.push(sentence),
+            }
+        }
+        script.tail = waiting;
+        // A story that quotes nobody is still told round its scenes: all
+        // but its last sentence before them, the last one after.
+        if next == 0 && !scenes.is_empty() {
+            let keep = usize::from(script.tail.len() > 1);
+            let cut = script.tail.len() - keep;
+            script.leads[0] = script.tail.drain(..cut).collect();
+        }
+        script
+    }
+}
+
+/// Out of doors a shot across two people can stand on either side of them.
+/// Take the side that looks out over falling ground: the water beyond a
+/// quay, the town below a hill, rather than the bank behind.
+fn outlook(feed: &Feed, v: &mut View, cast: &[usize]) {
+    let ground = crate::free_camera::floor(feed);
+    let beyond = |yaw: f32| {
+        let along = -(Quat::from_rotation_y(yaw) * Vec3::Z);
+        [20f32, 45., 80., 130., 200.]
+            .iter()
+            .map(|far| {
+                let at = v.aim + along * *far;
+                ground(at.x, at.z)
+            })
+            .sum::<f32>()
+            / 5.
+    };
+    let round = v.yaw + std::f32::consts::PI;
+    let room = feed.view.poses[v.selected].room;
+    let eye = crate::observer::sight::eye(v.aim, v.zoom, round, v.tilt);
+    if beyond(round) + 1.5 < beyond(v.yaw) && crate::observer::sight::lost(feed, room, cast, eye) == 0 {
+        v.yaw = round;
+    }
+}
+
+/// A slow move of the lens: in on a place while its story begins, back
+/// from the people as it ends.
+#[derive(Clone, Copy, Debug)]
+struct Dolly {
+    from: f32,
+    to: f32,
+    start: f64,
+    seconds: f64,
+}
+
+/// Seconds the finished film stands before the next one begins by itself.
+pub(crate) const ROLL: f64 = 9.;
+
 /// Seconds a scene is held after its last line.
 pub(crate) const TAIL: f64 = 2.8;
 /// Seconds a cut takes to come up out of the dark.
@@ -260,8 +414,19 @@ pub(crate) struct Showing {
     /// The line the camera last cut for; one past the last line is the
     /// listener's reaction.
     framed: Option<usize>,
-    /// Every scene has been shown: the story stands on screen in words.
+    /// Every scene has been shown: the film stands on its last picture.
     pub ended: bool,
+    /// The told story, cut round the scenes.
+    pub script: Script,
+    /// The place stands on screen while the story is told up to this scene.
+    pub opening: bool,
+    /// The last of the story is being told over the last picture.
+    pub closing: bool,
+    /// This part of the film went on from the last without a cut.
+    pub seamless: bool,
+    /// How much the settled shot of this scene takes in.
+    lens: f32,
+    dolly: Option<Dolly>,
     /// The island's pace before the showing, to give back.
     resume: u32,
     /// Play stories was running: it goes on afterwards.
@@ -293,8 +458,15 @@ impl Showing {
     }
 
     pub fn beat(&self, now: f64) -> Beat {
+        let told = |lines: &[String], lead: f64| {
+            if self.clock(now) < lead + told_seconds(lines) { Beat::Held } else { Beat::Over }
+        };
         if self.ended {
             Beat::Held
+        } else if self.opening {
+            told(&self.script.leads[self.at], LEAD_IN)
+        } else if self.closing {
+            told(&self.script.tail, 0.)
         } else if self.parting.is_some() {
             if self.clock(now) < PARTING { Beat::Held } else { Beat::Over }
         } else if self.aside.is_some() {
@@ -308,7 +480,7 @@ impl Showing {
     /// is said in the opening shot of the place, each later one close on
     /// whoever says it, and the scene is held on the one who heard the last.
     fn close_up(&self, beat: Beat) -> Option<(usize, usize)> {
-        if self.aside.is_some() || self.parting.is_some() {
+        if self.aside.is_some() || self.parting.is_some() || self.opening || self.closing {
             return None;
         }
         let take = self.scene();
@@ -332,6 +504,11 @@ impl Showing {
     fn elsewhere(&self) -> Option<usize> {
         let take = self.scene();
         let (actor, peer) = (take.event.actor, take.event.peer?);
+        // Only someone who was spoken of or to: a silent moment stays
+        // with the one it is filmed on.
+        if take.event.said.is_empty() {
+            return None;
+        }
         let poses = &take.frame.poses;
         let (a, b) = (poses.get(actor)?, poses.get(peer)?);
         let apart = a.room != b.room && take.data.people.get(peer)?.is_active();
@@ -430,9 +607,12 @@ impl Screening {
         if scenes.is_empty() {
             return false;
         }
+        let said: Vec<&[sim_core::Line]> = scenes.iter().map(|take| take.event.said.as_slice()).collect();
+        let script = Script::of(&told.story, &said);
         self.0 = Some(Showing {
             told, scenes, missing, at: 0, since: now, seen: now, held: false, aside: None, parting: None, arrival: None,
-            stays: vec![], framed: None, ended: false, resume, touring, tales,
+            stays: vec![], framed: None, ended: false, script, opening: false, closing: false, seamless: false,
+            lens: 0., dolly: None, resume, touring, tales,
         });
         self.cut(feed, v, now);
         true
@@ -449,6 +629,10 @@ impl Screening {
         show.arrival = None;
         show.stays.clear();
         show.framed = None;
+        show.opening = false;
+        show.closing = false;
+        show.seamless = false;
+        show.dolly = None;
         let take = show.scene().clone();
         if let Some(clock) = &take.frame.take_clock
             && let Ok(mut clock) = clock.lock()
@@ -465,8 +649,28 @@ impl Screening {
         feed.refresh();
         show.stays = stays(feed, &take);
         Self::walk_in(show, feed, now);
+        // The shot is set for where they end up standing.
+        let arrival = Arrival::of(feed, &take);
+        if let Some(arrival) = &arrival {
+            show.stays.push((arrival.who, arrival.stood()));
+            Self::walk_in(show, feed, now);
+        }
         navigation::film_pair(v, feed, who, with);
-        show.arrival = Arrival::of(feed, &take);
+        if take.data.rooms.get(take.event.room).is_some_and(|r| r.outdoor) {
+            outlook(feed, v, &show.cast());
+        }
+        show.arrival = arrival;
+        show.lens = v.zoom;
+        // The story so far is told over the place, from further off.
+        let told = told_seconds(&show.script.leads[show.at]);
+        if told > 0. {
+            show.opening = true;
+            let wide = if take.data.rooms.get(take.event.room).is_some_and(|r| r.outdoor) { 3.4 } else { 1.7 };
+            let seconds = LEAD_IN + told;
+            show.dolly = Some(Dolly { from: show.lens * wide, to: show.lens * 1.5, start: show.since, seconds });
+            v.zoom = show.lens * wide;
+            v.span = v.zoom;
+        }
         Self::walk_in(show, feed, now);
     }
 
@@ -479,11 +683,13 @@ impl Screening {
             return;
         }
         entering.extend(show.stays.iter().copied());
-        if show.ended || show.aside.is_some() {
+        if show.ended || show.aside.is_some() || show.closing {
             return;
         }
+        // Nobody sets off until the story has been told up to here.
+        let clock = if show.opening { 0. } else { show.clock(now) };
         if let Some(arrival) = &show.arrival
-            && let Some(step) = arrival.at(feed, show.clock(now))
+            && let Some(step) = arrival.at(feed, clock)
         {
             entering.insert(arrival.who, step);
         }
@@ -497,12 +703,25 @@ impl Screening {
             self.freeze(t);
         }
         let Some(show) = &mut self.0 else { return };
-        if show.held || show.ended {
+        if show.held {
             // A held scene does not lose its place.
             show.since += now - show.seen;
+            if let Some(dolly) = &mut show.dolly {
+                dolly.start += now - show.seen;
+            }
         }
         show.seen = now;
         Self::walk_in(show, feed, now);
+        if let Some(dolly) = show.dolly {
+            let k = ((now - dolly.start) / dolly.seconds).clamp(0., 1.) as f32;
+            // Steady, easing to rest.
+            let eased = 1. - (1. - k) * (1. - k);
+            v.zoom = dolly.from * (dolly.to / dolly.from).powf(eased);
+            v.span = v.zoom;
+            if k >= 1. {
+                show.dolly = None;
+            }
+        }
         if show.ended {
             return;
         }
@@ -511,7 +730,9 @@ impl Screening {
             self.next(feed, v, now);
         } else if let Some((line, who)) = show.close_up(beat) {
             show.framed = Some(line);
-            navigation::film_beat(v, feed, who, 1);
+            let event = &show.scene().event;
+            let other = if who == event.actor { event.peer } else { Some(event.actor) };
+            navigation::film_face(v, feed, who, other);
         }
     }
 
@@ -523,7 +744,7 @@ impl Screening {
         }
         let lines = &show.scene().event.said;
         let upcoming = match show.beat(now) {
-            _ if show.aside.is_some() || show.parting.is_some() => None,
+            _ if show.aside.is_some() || show.parting.is_some() || show.opening || show.closing => None,
             Beat::Slug => Some(0),
             Beat::Line(at, _) => Some(at + 1),
             Beat::Held | Beat::Over => None,
@@ -536,11 +757,27 @@ impl Screening {
 
     fn next(&mut self, feed: &mut Feed, v: &mut View, now: f64) {
         let Some(show) = &mut self.0 else { return };
+        if show.opening {
+            // The story has been told up to here: now it happens. The lens
+            // closes the rest of the way while whoever comes up walks in.
+            show.opening = false;
+            show.seamless = true;
+            show.since = now;
+            show.dolly = Some(Dolly { from: v.zoom, to: show.lens, start: now, seconds: 1.6 });
+            return;
+        }
+        if show.closing {
+            show.ended = true;
+            show.since = now;
+            return;
+        }
         if show.parting.is_none()
             && let Some(other) = show.elsewhere()
         {
             // Meanwhile: the same minute, where the other one was.
             show.aside = Some(other);
+            show.seamless = false;
+            show.dolly = None;
             // A held showing is not left standing in the dark of the cut.
             show.since = if show.held { now - 2. * FADE } else { now };
             navigation::film(v, feed, other);
@@ -553,6 +790,8 @@ impl Screening {
             // away. Either runs on in its own time, so a walker walks.
             show.parting = Some(who);
             show.aside = None;
+            show.seamless = false;
+            show.dolly = None;
             show.since = if show.held { now - 2. * FADE } else { now };
             let mut take = show.scene().clone();
             if show.afoot().is_none()
@@ -574,8 +813,31 @@ impl Screening {
         } else if show.at + 1 < show.scenes.len() {
             show.at += 1;
             self.cut(feed, v, now);
+        } else if !show.script.tail.is_empty() {
+            // How it came out, told while the lens draws back: from whoever
+            // is walking away if the parting was filmed, else from the two
+            // of them where they stood.
+            show.closing = true;
+            show.seamless = show.parting.is_some();
+            if show.parting.is_none() {
+                let (who, with) = (show.scene().event.actor, show.scene().event.peer);
+                show.aside = None;
+                show.since = if show.held { now - 2. * FADE } else { now };
+                navigation::film_pair(v, feed, who, with);
+            } else {
+                show.since = now;
+            }
+            let outdoor = show.scene().data.rooms.get(show.scene().event.room).is_some_and(|r| r.outdoor);
+            if outdoor && show.parting.is_none() {
+                outlook(feed, v, &show.cast());
+            }
+            let seconds = told_seconds(&show.script.tail) + 1.;
+            let from = v.zoom;
+            show.dolly = Some(Dolly { from, to: from * if outdoor { 2.6 } else { 1.5 }, start: now, seconds });
+            v.span = from;
         } else {
             show.ended = true;
+            show.since = now;
         }
     }
 
@@ -583,25 +845,35 @@ impl Screening {
     /// and round to the newest again.
     pub(crate) fn another(&self, feed: &Feed) -> Option<Told> {
         let show = self.0.as_ref()?;
-        let filmed = feed.takes.lock().ok()?.filmed();
-        // Two stories told from the same kept moments are one film: the
-        // crowd turned back at the quay is told once per pair.
-        let shots = |t: &Told| -> Vec<u64> {
-            t.cited.iter().copied().filter(|id| filmed.contains(id)).collect()
+        let store = feed.takes.lock().ok()?;
+        let filmed = store.filmed();
+        // Two stories of a kind told from the same minutes in the same
+        // places are one film: the crowd turned back at the quay is told
+        // once per pair of them, and looks the same every time.
+        let shots = |t: &Told| -> Vec<(u64, usize)> {
+            t.cited.iter().filter_map(|&id| store.get(id)).map(|take| (take.event.time, take.event.room)).collect()
         };
         let mine = shots(&show.told);
-        let mut kept: Vec<(&Told, Vec<u64>)> = vec![];
+        let mut kept: Vec<(&Told, Vec<(u64, usize)>)> = vec![];
         for told in show.tales.published().filter(|t| Self::filmed(t, &filmed)) {
             let its = shots(told);
             let same = told.category == show.told.category && told.opening == show.told.opening;
-            if !same && its == mine {
+            if !same && told.category == show.told.category && its == mine {
                 continue;
             }
-            if !kept.iter().any(|(_, k)| *k == its) {
+            if !kept.iter().any(|(k, shots)| k.category == told.category && *shots == its) {
                 kept.push((told, its));
             }
         }
-        let kept: Vec<&Told> = kept.into_iter().map(|(told, _)| told).collect();
+        // A reel is mixed: two of a kind (two crowds turned back at two
+        // quays) are not shown back to back while anything else is left.
+        let mut left: Vec<&Told> = kept.into_iter().map(|(told, _)| told).collect();
+        let mut kept: Vec<&Told> = vec![];
+        while !left.is_empty() {
+            let last = kept.last().map(|told| told.category);
+            let at = left.iter().position(|told| Some(told.category) != last).unwrap_or(0);
+            kept.push(left.remove(at));
+        }
         let here = kept
             .iter()
             .position(|k| k.category == show.told.category && k.opening == show.told.opening);
@@ -654,6 +926,9 @@ impl Screening {
 /// which cannot click. While `screening.txt` exists in the working
 /// directory (git ignores it), each change of its one line is an order:
 /// `show N` shows the Nth newest story that was kept (0 is the newest),
+/// `find WORD` the newest whose headline has that word in it, `list`
+/// writes every story and the lines of its kept scenes to
+/// `target/screening-list.txt`,
 /// `skip`, `hold`, `again`, `another` and `leave` do what the buttons do,
 /// and `at 4.5` (alone, or after `show N`) holds the scene that many
 /// seconds in. Add any
@@ -675,22 +950,34 @@ pub(crate) fn rig(
     }
     *last = order.clone();
     let mut words = order.split_whitespace();
+    // The Chronicle as it stands now: while a film is on, the frame on
+    // screen is an old one.
+    let tales = screening.showing().map_or_else(|| feed.view.tales.clone(), |show| show.tales.clone());
+    let filmed = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
     match words.next() {
         Some("show") => {
             let nth = words.next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(0);
-            let filmed = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
-            let mut kept: Vec<Told> =
-                feed.view.tales.published().filter(|t| Screening::filmed(t, &filmed)).cloned().collect();
+            let mut kept: Vec<Told> = tales.published().filter(|t| Screening::filmed(t, &filmed)).cloned().collect();
             kept.dedup_by(|a, b| a.opening == b.opening && a.category == b.category);
-            println!("screening: {} of {} stories can be shown ({} takes)", kept.len(),
-                feed.view.tales.published().count(), filmed.len());
-            match kept.into_iter().nth(nth) {
-                Some(told) => {
-                    println!("screening: {} ({:?})", told.headline, told.cited);
-                    view.screen = Some(told);
+            view.screen = kept.into_iter().nth(nth);
+        }
+        Some("find") => {
+            let word = words.next().unwrap_or_default().to_lowercase();
+            view.screen = tales
+                .published()
+                .find(|t| Screening::filmed(t, &filmed) && t.headline.to_lowercase().contains(&word))
+                .cloned();
+        }
+        Some("list") => {
+            let mut out = String::new();
+            if let Ok(store) = feed.takes.lock() {
+                for t in tales.published() {
+                    let said: Vec<usize> =
+                        t.cited.iter().filter_map(|&id| store.get(id)).map(|take| take.event.said.len()).collect();
+                    out += &format!("{:?} of {} day {} [{}] {}\n", said, t.cited.len(), t.day + 1, t.category, t.headline);
                 }
-                None => println!("screening: no such story"),
             }
+            let _ = std::fs::write("target/screening-list.txt", out);
         }
         Some("skip") => screening.1 = Some(Order::Skip),
         Some("hold") => screening.1 = Some(Order::Hold),
@@ -701,9 +988,33 @@ pub(crate) fn rig(
         _ => {}
     }
     // `show 2 at 7.5` in one order: the playtest is slow between looks.
-    if words.next() == Some("at") {
+    if words.find(|word| *word == "at").is_some() {
         screening.2 = words.next().and_then(|t| t.parse().ok());
     }
+}
+
+/// A moment nobody spoke in is written down wherever its doer happened to
+/// be, and a meal left at a door may be logged while the giver is out at
+/// the nets. Film whoever of the two is on land; open sea is no picture.
+fn ashore(feed: &Feed, mut take: Take) -> Option<Take> {
+    if !take.event.said.is_empty() {
+        return Some(take);
+    }
+    let afloat = |who: usize| {
+        take.frame.poses.get(who).is_none_or(|pose| {
+            let at = crate::scene::center(&take.data.rooms[pose.room]);
+            pose.voyage.is_some()
+                || (crate::terrain::surface(&feed.ground, f64::from(at.x), f64::from(at.z)) as f32) < crate::water::LEVEL
+        })
+    };
+    if !afloat(take.event.actor) {
+        return Some(take);
+    }
+    let other = take.event.peer.filter(|&peer| peer != take.event.actor && !afloat(peer))?;
+    take.event.peer = Some(take.event.actor);
+    take.event.actor = other;
+    take.event.room = take.frame.poses[other].room;
+    Some(take)
 }
 
 /// The kept moments of `told`, oldest first, and how many it cites that
@@ -715,6 +1026,7 @@ fn scenes(told: &Told, feed: &Feed, people: usize) -> (Vec<Take>, usize) {
         .iter()
         .filter_map(|&id| store.get(id))
         .filter(|take| take.frame.poses.len() >= people && take.data.people.len() >= people)
+        .filter_map(|take| ashore(feed, take))
         .collect();
     let missing = told.cited.len() - scenes.len();
     (scenes, missing)
@@ -743,6 +1055,33 @@ mod tests {
         assert_eq!(line_start(&said, 1), SLUG + short);
         // Nothing said: the place, a breath, and on.
         assert_eq!(beat(&[], SLUG + 0.1), Beat::Held);
+    }
+
+    #[test]
+    fn the_story_is_told_round_what_its_people_say_aloud() {
+        let said = lines(&["They said it would blow. I thought I'd beat it.", "I heard it too."]);
+        let story = "Rika and Len each came down to cross, and found the wind too strong. Both had heard \
+            the warning. Rika said, “They said it would blow. I thought I'd beat it.” Len answered, \
+            “I heard it too.” They walked back up together, a little better friends for it.";
+        let script = Script::of(story, &[&said]);
+        assert_eq!(script.leads[0].len(), 2);
+        assert!(script.leads[0][1].starts_with("Both had heard"));
+        assert_eq!(script.tail, ["They walked back up together, a little better friends for it."]);
+        // A second scene takes what is told between the two.
+        let later = lines(&["Sorry about the quay."]);
+        let story = format!("{story} Next morning Len came round. Len said, “Sorry about the quay.” That was that.");
+        let script = Script::of(&story, &[&said, &later]);
+        assert_eq!(script.leads[1].len(), 2);
+        assert_eq!(script.tail, ["That was that."]);
+        // Nobody quoted: told before the scene, the last sentence after.
+        let script = Script::of("Ivo waited an hour. Nobody came. He went home.", &[&said]);
+        assert_eq!((script.leads[0].len(), script.tail.len()), (2, 1));
+        let script = Script::of("Ivo waited an hour.", &[&said]);
+        assert_eq!((script.leads[0].len(), script.tail.len()), (1, 0));
+        // Each sentence has its time, one after another.
+        let told = &script.leads[0];
+        assert_eq!(telling(told, 0.5).map(|(text, _)| text), Some("Ivo waited an hour."));
+        assert_eq!(telling(told, told_seconds(told) + 0.1), None);
     }
 
     #[test]

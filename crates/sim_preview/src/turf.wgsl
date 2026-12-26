@@ -226,6 +226,74 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var col = mix(base, g, growing);
     col = mix(col, s, stone);
 
+    // The shore, drawn from the real height of each pixel above the sea so
+    // the tide has a line to keep. From the water up: dark wet sand or
+    // cobbles as far as the tide stands now, rockweed on the stones the tide
+    // covers, a damp band to the last high water, the wrack the sea left
+    // there, then dry beach under a ragged edge of turf. Vertex alpha says
+    // where there is a beach at all; elsewhere the turf comes down to high
+    // water and only the tidal band below it is bare.
+    let sea_h = in.world_position.y - turf.v.z;
+    let tide_now = turf.v.w;
+    var rough = 0.92;
+    // Vertex alpha: 1 turf, 0.5 an ordinary beach, 0 a town's sandy strand.
+    let beachy = 1.0 - in.color.a;
+    let may = smoothstep(0.12, 0.3, beachy + (vnoise(p * 0.031 + 40.0) - 0.5) * 0.17);
+    let strand = smoothstep(0.6, 0.85, beachy + (n1 - 0.5) * 0.1);
+    // Ragged where there is a beach; nearly level where streets come close.
+    let hr = sea_h + ((n2 - 0.5) * 0.3 + (n1 - 0.5) * 0.45) * (0.35 + 0.65 * may);
+    let reach = vnoise(p * 0.017 + 91.0) * 0.6 + vnoise(turned * 0.006 + 51.0) * 0.4;
+    let beach_top = 0.72 + may * (0.25 + 3.4 * reach * reach) + strand * 6.0;
+    // The fall of the beach, so lines a hand wide in height keep a width on
+    // the ground whatever the slope.
+    let fall = clamp(length(vec2<f32>(dpdx(sea_h), dpdy(sea_h))) / max(px, 1e-4), 0.03, 1.0);
+    let shore = (1.0 - smoothstep(beach_top - 0.1, beach_top + 0.1, hr))
+        * (1.0 - smoothstep(2.0, 7.0, -sea_h));
+    if shore > 0.0 {
+        let steep = 1.0 - clamp(in.world_normal.y, 0.0, 1.0);
+        let cobbled = smoothstep(0.42, 0.6,
+            vnoise(p * 0.043 + 12.0) * 0.55 + vnoise(turned * 0.11 + 3.0) * 0.3 + n2 * 0.15 + steep * 2.5
+                - strand * 0.16);
+        // Dark volcanic sand, rippled along the shore.
+        var sand = vec3<f32>(0.2, 0.175, 0.14);
+        let ripple = vnoise(vec2<f32>(dot(p, vec2<f32>(0.8, 0.6)) * 0.6, dot(p, vec2<f32>(-0.6, 0.8)) * 3.4) + n2 * 2.0);
+        sand *= 0.93 + 0.14 * ripple * mid + (fleck - 0.5) * 0.14 * fine + (n1 - 0.5) * 0.16;
+        // Cobbles: hand-sized stones among head-sized ones, each its own grey.
+        let big = nearest(p / 0.6 + warp);
+        let bid = vec2<f32>(big.y, big.z);
+        var cobble = vec3<f32>(0.23, 0.225, 0.21) * (0.74 + 0.5 * hash(bid + 4.0));
+        cobble = mix(cobble, cobble * vec3<f32>(1.12, 0.96, 0.84), step(0.7, hash(bid + 6.0)));
+        cobble *= 1.0 - smoothstep(0.3, 0.52, big.x) * 0.5 * mid;
+        cobble *= 1.0 + ((hash(pid) - 0.5) * 0.4 - smoothstep(0.25, 0.5, peb.x) * 0.2) * near;
+        cobble = mix(vec3<f32>(0.2, 0.196, 0.185) * (0.9 + 0.2 * n2), cobble, mid);
+        var b = mix(sand, cobble, cobbled);
+        // Rockweed where the tide covers and uncovers the stones.
+        let tidal = smoothstep(-1.1, -0.5, sea_h) * (1.0 - smoothstep(0.3, 0.62, hr));
+        let weed = tidal * smoothstep(0.42, 0.62, vnoise(p * 0.37 + 3.0) * 0.6 + n3 * 0.4)
+            * (0.25 + 0.75 * cobbled);
+        b = mix(b, vec3<f32>(0.06, 0.05, 0.014) * (0.7 + 0.6 * fleck), weed * 0.85);
+        // Wet as far as the water stands, damp as far as it last came.
+        let wet = 1.0 - smoothstep(tide_now + 0.06, tide_now + 0.3, hr);
+        let damp = 1.0 - smoothstep(0.5, 0.74, hr);
+        b *= mix(1.0, 0.52, max(wet, damp * 0.5));
+        // The wrack line at high water, and an older one from the last gale.
+        let hw = sea_h + (vnoise(p * 0.19 + 70.0) - 0.5) * 0.34 + (n3 - 0.5) * 0.08;
+        // Heaps where the last tide dropped them, not a ruled line.
+        let heap = vnoise(p * 0.23 + 5.0) * 0.6 + n3 * 0.4;
+        let wrack = (1.0 - smoothstep(0.1, 0.3 + 0.9 * heap, abs(hw - 0.76) / fall))
+            * smoothstep(0.4, 0.58, heap);
+        let gale = (1.0 - smoothstep(0.1, 0.45, abs(hw - 1.4) / fall))
+            * smoothstep(0.56, 0.7, vnoise(p * 0.27 + 25.0) * 0.7 + n3 * 0.3) * may;
+        let strand = 0.7 + 0.8 * vnoise(vec2<f32>(dot(p, vec2<f32>(0.6, -0.8)) * 9.0, dot(p, vec2<f32>(0.8, 0.6)) * 2.2)) * fine;
+        b = mix(b, vec3<f32>(0.085, 0.062, 0.028) * strand, clamp(wrack + gale * 0.7, 0.0, 1.0) * 0.8);
+        // Bleached shell and driftwood chips on the dry beach.
+        let chip = step(0.985, hash(pid + 13.0)) * (1.0 - smoothstep(0.1, 0.2, peb.x))
+            * smoothstep(0.8, 1.1, hr) * near;
+        b = mix(b, vec3<f32>(0.5, 0.47, 0.4), chip * 0.6);
+        col = mix(col, b, shore);
+        rough = mix(rough, mix(0.34, 0.6, cobbled), wet * shore);
+    }
+
     // Lying snow. It needs a few centimetres before the turf is hidden, it
     // goes first from steep ground and wind-scoured patches and last from
     // the hollows, and the tide keeps the foreshore bare. Thin snow lets the
@@ -243,7 +311,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // otherwise show through a thaw as squares.
         let need = 13.0 * scour - 0.5 + smoothstep(0.12, 0.4, steep) * 60.0;
         // Just the wet strand: the towns stand barely a metre above the sea.
-        let tide = smoothstep(0.08, 0.4, land_h + (n2 - 0.5) * 0.15);
+        let tide = smoothstep(0.6, 0.8, hr);
         let cover = smoothstep(0.0, 1.0, (depth - need) / (2.0 + depth * 0.12)) * tide;
         let across = vec2<f32>(dot(p, vec2<f32>(0.8, 0.6)), dot(p, vec2<f32>(-0.6, 0.8)));
         let drift = vnoise(vec2<f32>(across.x * 0.16, across.y * 0.55) + n1 * 1.5);
@@ -260,6 +328,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     pbr_input.material.base_color = vec4<f32>(col, 1.0);
+    pbr_input.material.perceptual_roughness = rough;
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);

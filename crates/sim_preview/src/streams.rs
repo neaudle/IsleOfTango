@@ -21,9 +21,14 @@ pub const MIN_CELLS: u32 = sim_core::geography::STREAM_CELLS;
 const BROAD_WATER: f64 = 2.;
 /// Share of a ribbon's half width over which it thins out onto the bank.
 const FEATHER: f64 = 0.22;
+/// Mean sea level. A river keeps its water all the way down the strand to
+/// here, whatever the tide is doing.
+const SEA: f64 = sim_core::geography::ground::SEA_LEVEL;
 /// Seabed height down to which a river's brown water still shows, thinning
-/// all the way, as it runs out over the strand into the tide (metres).
-const SEAWARD: f64 = -2.5;
+/// from the tide line, as it runs out into the sea (metres): below the
+/// lowest spring tide, so a river reaches the water at any hour and stains
+/// it a little way out.
+const SEAWARD: f64 = SEA - 1.;
 /// Metres between cross-sections of a watercourse.
 const ROW: f64 = 5.;
 /// Cross-sections a river may run on past its last drainage node to reach
@@ -184,7 +189,7 @@ fn sections(ground: &dyn Fn(f64, f64) -> f64, r: Reach<'_>) -> Vec<Section> {
                 height,
                 slope: 0.,
                 level,
-                merge: fade(SEAWARD, 0.4, height),
+                merge: fade(SEAWARD, SEA - 0.1, height),
             }
         })
         .collect();
@@ -227,12 +232,12 @@ fn sections(ground: &dyn Fn(f64, f64) -> f64, r: Reach<'_>) -> Vec<Section> {
                 height,
                 slope: 0.,
                 level: None,
-                merge: fade(SEAWARD, 0.4, height) * sinks,
+                merge: fade(SEAWARD, SEA - 0.1, height) * sinks,
             });
         }
         // A river opens out over its last strides, where it meets the tide.
-        let end = out.iter().rposition(|s| s.height >= 0.).unwrap_or(0);
-        if out[end].height < 1.5 {
+        let end = out.iter().rposition(|s| s.height >= SEA + 0.3).unwrap_or(0);
+        if out[end].height < SEA + 1.8 {
             for (k, s) in out.iter_mut().enumerate() {
                 let to_go = end.abs_diff(k) as f64 * ROW;
                 s.width *= 1. + 1.4 * (1. - fade(0., 70., to_go));
@@ -353,7 +358,11 @@ impl Strip {
             );
             let index = self.pos.len() as u32;
             let m = s.merge as f32;
-            let (deep, shallow) = (linear(DEEP, 0.95 * m), linear(SHALLOW, 0.72 * m));
+            // Over the strand it spreads thin: the bed shows through and the
+            // dark thread goes the colour of the shallows.
+            let strand = 1. - fade(SEA + 0.2, SEA + 2.2, s.height);
+            let shallow = linear(SHALLOW, (0.72 - 0.2 * strand as f32) * m);
+            let deep = mix(linear(DEEP, 0.95 * m), shallow, 0.8 * strand);
             let rows = [
                 (-1., 0.12, [shallow[0], shallow[1], shallow[2], 0.]),
                 (-(1. - f), 0.42, shallow),
