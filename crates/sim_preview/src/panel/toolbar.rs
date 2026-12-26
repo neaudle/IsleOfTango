@@ -151,7 +151,7 @@ fn bot_control(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observe
     let trouble = status.as_ref().is_some_and(|s| s.1);
     let hint = match &status {
         Some((text, _)) => format!("Your delivery bot · {text}"),
-        None => "Your delivery bot: find it, drive it, or leave it working".to_string(),
+        None => "Your delivery bot: find it, drive it, direct it from above, or leave it working".to_string(),
     };
     let tint = if trouble { Some(theme::TROUBLE) } else { status.is_some().then_some(theme::GLASS) };
     let r = icons::rail_button(ui, Some(Icon::Bot), None, "Bot", &hint, v.rover.active, true, tint);
