@@ -14,7 +14,10 @@
 //! many real seconds they get to step into the pose, and `part=spoke` shows
 //! the pose held after the words. `walk=1.5` rehearses the feet instead:
 //! the speaker walks away for that many seconds, stops and turns back, and
-//! `settle` picks the moment (the walk begins at 0.4). The file is `rehearse.txt` in the working
+//! `settle` picks the moment (the walk begins at 0.4). `handoff=1` stages
+//! the delivery bot instead: it stands loaded at a shop with someone in,
+//! `deliver=8` sets its bag down eight seconds in, and `settle` picks the
+//! moment (the run prints where the pad is, to aim the capture at). The file is `rehearse.txt` in the working
 //! directory (git ignores it; the render sandbox does not see `target`) or
 //! `target/rehearse.txt`. Nothing reads it outside a town capture, and with
 //! no file a capture is what it always was.
@@ -49,6 +52,11 @@ pub struct Rehearsal {
     /// Seconds the speaker walks away before stopping and turning back to
     /// the listener; 0 for a line said standing. The shot follows them.
     pub walk: f32,
+    /// Stage the delivery bot handing a bag over at a shop instead of a
+    /// talk (`handoff=1`), with the bag set down `deliver` seconds in
+    /// (0 for never).
+    pub handoff: bool,
+    pub deliver: f32,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -74,6 +82,8 @@ impl Default for Rehearsal {
             pair: None,
             settle: 1.8,
             walk: 0.,
+            handoff: false,
+            deliver: 0.,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -110,8 +120,10 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "height" => r.height = number()?,
             "fov" => r.fov = number()?.clamp(5., 90.),
             "ui" => r.ui = number()? != 0.,
-            "settle" => r.settle = number()?.clamp(0., 20.),
+            "settle" => r.settle = number()?.clamp(0., 60.),
             "walk" => r.walk = number()?.clamp(0., 10.),
+            "handoff" => r.handoff = number()? != 0.,
+            "deliver" => r.deliver = number()?.clamp(0., 60.),
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -155,11 +167,28 @@ pub fn frame(
     mut commands: Commands,
     mut r: ResMut<Rehearsal>,
     feed: Res<Feed>,
-    view: Res<crate::View>,
+    mut view: ResMut<crate::View>,
     figures: Query<(&Figure, &GlobalTransform)>,
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    if r.handoff {
+        let dt = if r.held < r.settle { time.delta_secs().min(0.1) } else { 0. };
+        let deliver = r.deliver > 0. && r.held >= r.deliver;
+        if let Some((bot, pad)) = view.rover.stage_handoff(&feed, deliver, dt) {
+            if r.pair.is_none() {
+                println!("rehearsal: the bot is at the pad at x {:.1} z {:.1}", pad.x, pad.z);
+                r.pair = Some((usize::MAX, usize::MAX));
+                commands.insert_resource(camera(&r, bot, pad));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            r.held += dt;
+            r.ready = r.held >= r.settle;
+        }
+        return;
+    }
     if r.pair.is_some() {
         // The clock the bodies move by, so a slow frame skips nothing.
         // It stops at the moment asked for, however long the shot then takes.

@@ -1508,6 +1508,9 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(helping) = town_bots::helper_pose(feed, i, pose) {
         return helping;
     }
+    if let Some(out) = rover::taking(feed, i) {
+        return (out.at, Some(out.heading), out.walking);
+    }
     match rover::halted(feed, i) {
         Some(halt) => halt.pose(feed, pose),
         None => pose,
@@ -2111,6 +2114,8 @@ fn animate(
             }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
+            // Bent to the bag the bot has set down for them.
+            _ if let Some(stoop) = v.rover.stooping(i) => (stoop, 0.),
             // Bent over the grow bed, shifting as the hands move along it.
             _ if !walking && hydroponics::tending(&feed, i).is_some() => {
                 (0.30 + (now * 0.9 + i as f32).sin() * 0.07, 0.)

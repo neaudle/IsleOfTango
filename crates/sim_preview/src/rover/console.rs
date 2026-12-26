@@ -64,6 +64,9 @@ impl Rover {
         };
         let name = |who: usize| first(&feed.data.people[who].name).to_string();
         let who = match (self.calls.asked(i), self.keeper(feed, s.station)) {
+            _ if self.taker_out(i).is_some() => {
+                format!("{} has come out for it: hold it out to them, or set it on the pad", name(self.taker_out(i).unwrap()))
+            }
             (Some((who, minute)), _) => {
                 format!("{} asked you · {} min left", name(who), (minute + 180).saturating_sub(f.minute))
             }
@@ -164,7 +167,11 @@ impl Rover {
             *t += dt;
             if *t > UNSEEN {
                 let shop = &feed.data.rooms[*station].name;
-                self.gear_flash(format!("On the shelf at the {shop} · nobody was in to see it arrive"));
+                let note = match self.taken_in_by() {
+                    Some(who) => format!("{} took it in to the {shop} for them", first(&feed.data.people[who].name)),
+                    None => format!("On the shelf at the {shop} · nobody was in to see it arrive"),
+                };
+                self.gear_flash(note);
                 self.console.unseen = None;
             }
         }

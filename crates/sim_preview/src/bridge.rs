@@ -2049,6 +2049,8 @@ pub struct Feed {
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     /// People standing still for the delivery bot, by resident.
     pub halts: crate::rover::Halts,
+    /// People out at a shop's pad for what the bot is bringing, by resident.
+    pub takers: crate::rover::Takers,
     /// People pushed off their balance, by resident.
     pub tumbles: crate::tumble::Tumbles,
     /// The island's own delivery bots as bodies in the street.
@@ -2908,6 +2910,7 @@ impl Feed {
             latest,
             service_arrivals: Default::default(),
             halts: Default::default(),
+            takers: Default::default(),
             tumbles: Default::default(),
             bots: Default::default(),
             roads: Default::default(),

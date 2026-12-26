@@ -18,6 +18,7 @@ mod console;
 mod direct;
 mod guide;
 mod hand;
+mod handoff;
 mod keys;
 mod kit;
 mod knock;
@@ -31,6 +32,7 @@ pub use direct::{direct, direct_begin};
 pub use camera::sight;
 pub(crate) use knock::{cars, into};
 pub use wait::{Halts, halted};
+pub use handoff::{Takers, taking};
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {
     // The road bed where there is one: the bot rides the gravel, not the
@@ -106,6 +108,7 @@ pub struct Rover {
     console: console::Console,
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
+    handoff: handoff::Handoff,
 }
 
 struct Lift {
@@ -343,6 +346,7 @@ impl Rover {
         self.plate_street(feed, sign, dt);
         self.gear_step(feed, keys, dt);
         self.halt_step(feed, dt);
+        self.handoff_step(feed, dt);
         self.pile_step(feed, dt);
         self.plate_ride(feed, dt);
         if keys.just_pressed(KeyM) {
@@ -471,6 +475,7 @@ pub fn drive(
         watch.cinema = v.rover.cinema;
         v.rover.pace_end(feed);
         v.rover.halt_end(feed);
+        v.rover.handoff_end(feed);
         *camera = v.place_overhead(lens, false, 0., crate::free_camera::floor(feed));
         return true;
     }
@@ -516,6 +521,9 @@ pub enum Part {
     Claw(f32),
     Sack,
     Stripe,
+    /// The bag once someone has come out for it: on the ground, then in
+    /// their arms.
+    Handed,
     /// A piece of one of the bags piled on the tray's own.
     Piled(usize),
     Pad,
@@ -676,6 +684,8 @@ pub fn build(
     spawn(Joint, &ball, &rubber, Vec3::splat(0.15));
     spawn(Sack, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
     spawn(Stripe, &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
+    spawn(Handed, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
+    spawn(Handed, &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
     for slot in 0..=sim_core::PILE as usize {
         spawn(Piled(slot), &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
         spawn(Piled(slot), &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
@@ -1135,6 +1145,16 @@ pub fn draw(
                 }
                 sack
             }
+            Handed => match r.handed_bag() {
+                Some((at, turn)) => {
+                    t.rotation = turn;
+                    at
+                }
+                None => {
+                    show = false;
+                    r.pos
+                }
+            },
             Piled(slot) => match r.pile_shown(&feed, slot) {
                 Some((at, turn)) => {
                     t.rotation = turn;

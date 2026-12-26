@@ -226,6 +226,14 @@ impl Calls {
         }
     }
 
+    /// A word in passing that leaves a run in hand as it is.
+    pub fn aside(&mut self, who: usize, text: &str) {
+        if self.offer.is_none() {
+            self.seconds = 6.;
+            self.line = Some((who, text.into()));
+        }
+    }
+
     /// Nothing being asked, answered or run for.
     pub fn idle(&self) -> bool {
         self.offer.is_none() && self.job.is_none() && self.line.is_none()
