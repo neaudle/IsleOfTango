@@ -1,4 +1,5 @@
 //! Follow a suggestion from the first thought through each attempt.
+use crate::console::Keys as _;
 use super::*;
 use sim_core::whisper::Told;
 
@@ -99,13 +100,13 @@ pub(super) fn scene(
                             } else {
                                 "Next line"
                             };
-                            if ui.button(RichText::new(next).color(GOLD)).clicked() {
+                            if ui.key(RichText::new(next).color(GOLD)).clicked() {
                                 ctx.data_mut(|data| data.insert_temp(cursor, index + 1));
                             }
-                            if index > 0 && ui.button("Previous").clicked() {
+                            if index > 0 && ui.key("Previous").clicked() {
                                 ctx.data_mut(|data| data.insert_temp(cursor, index - 1));
                             }
-                            if ui.button("Close").clicked() {
+                            if ui.key("Close").clicked() {
                                 let _ = feed.input.try_send(Cmd::EndWhisper(t.serial));
                             }
                         });

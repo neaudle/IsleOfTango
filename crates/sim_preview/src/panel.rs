@@ -14,6 +14,7 @@ mod screened;
 mod voices;
 mod whispered;
 
+use crate::console::Keys as _;
 use super::*;
 use egui::{Color32 as C, FontId, Pos2, RichText, pos2};
 use crate::icons::{self, Icon};
@@ -2030,7 +2031,7 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
                     } else {
                         "Z slower · X faster · Shift boost · L mouse look"
                     }).on_hover_text("WASD move · Space up · Ctrl down · hold right mouse to look · Esc menu");
-                    if ui.button("Photo (P)").on_hover_text("Save this view without the interface").clicked() {
+                    if ui.key("Photo (P)").on_hover_text("Save this view without the interface").clicked() {
                         flight.photo_request = true;
                     }
                     if let Some(path) = &flight.last_photo {
@@ -2143,16 +2144,16 @@ fn watch_strip(
                     if bot && !offered && ui.add(theme::primary("Drive delivery bot")).clicked() {
                         v.rover.requested = true;
                     }
-                    if ui.button("Explore").clicked() {
+                    if ui.key("Explore").clicked() {
                         watch.cinema = false;
                     }
-                    if bot && offered && ui.button("Drive delivery bot").clicked() {
+                    if bot && offered && ui.key("Drive delivery bot").clicked() {
                         v.rover.requested = true;
                     }
-                    if feed.view.speed == 0 && ui.button("Resume").clicked() {
+                    if feed.view.speed == 0 && ui.key("Resume").clicked() {
                         let _ = feed.input.try_send(feed.view.pause_or_resume());
                     }
-                    if watch.story_person().is_some() && ui.button("Stay with them").clicked() {
+                    if watch.story_person().is_some() && ui.key("Stay with them").clicked() {
                         watch.stay(v, feed);
                         watch.cinema = false;
                     }
@@ -2183,7 +2184,7 @@ fn watch_strip(
                     v.rover.requested = true;
                 }
                 if let Some(who) = person {
-                    if ui.button("Meet them").on_hover_text("Open their page: who they are and what they are doing").clicked() {
+                    if ui.key("Meet them").on_hover_text("Open their page: who they are and what they are doing").clicked() {
                         if watch.auto {
                             watch.stay(v, feed);
                         }
@@ -2191,7 +2192,7 @@ fn watch_strip(
                         v.inspect = true;
                     }
                     if !feed.view.tales.of_person(who).is_empty()
-                        && ui.button("Their stories").on_hover_text("What the Chronicle has told about them").clicked()
+                        && ui.key("Their stories").on_hover_text("What the Chronicle has told about them").clicked()
                     {
                         if watch.auto {
                             watch.stay(v, feed);
@@ -2379,6 +2380,7 @@ pub fn panel(
             .frame(egui::Frame::new().fill(theme::NIGHT).inner_margin(egui::Margin::symmetric(7, 8)))
             .show_separator_line(false)
             .show(ctx, |ui| {
+                crate::console::plate(ui.painter(), ui.max_rect().expand2(egui::vec2(7., 8.)));
                 // A short window scrolls the rail instead of losing its last buttons.
                 egui::ScrollArea::vertical()
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -3370,11 +3372,11 @@ fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailin
             .text(format!("{phase} · {} min left", id.end - feed.view.minute)),
     );
     if v.follow && v.ferry == Some(id) {
-        if ui.button("Stop following ferry").clicked() {
+        if ui.key("Stop following ferry").clicked() {
             v.release_follow();
             v.peek_ferry = Some(id);
         }
-    } else if ui.button("Follow ferry").clicked() {
+    } else if ui.key("Follow ferry").clicked() {
         follow_ferry(v, feed, s);
     }
     ui.separator();
@@ -3472,7 +3474,7 @@ fn inspect(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::W
                     finder::apply(v, feed, watch, subject.0, finder::Action::Follow);
                 }
                 observer::watchlist::pin_button(ui, watch, subject.0);
-                if let Some((s, _)) = feed.fleet.passenger(i) && ui.button("Inspect ferry").clicked() {
+                if let Some((s, _)) = feed.fleet.passenger(i) && ui.key("Inspect ferry").clicked() {
                     follow_ferry(v, feed, s);
                 }
             });

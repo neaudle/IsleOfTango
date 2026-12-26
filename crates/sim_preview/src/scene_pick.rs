@@ -8,6 +8,7 @@ use bevy::{
     math::bounding::{Aabb3d, RayCast3d},
     prelude::*,
 };
+use crate::console::Keys as _;
 use bevy_egui::egui::Pos2;
 use sim_core::Content;
 
@@ -440,7 +441,7 @@ impl Choices {
                         .show(ui, |ui| {
                             for &(_, i) in &self.people {
                                 ui.horizontal(|ui| {
-                                    if ui.button(&d.people[i].name).clicked() {
+                                    if ui.key(&d.people[i].name).clicked() {
                                         destination =
                                             Some(Destination::Inspect(Target::Resident(i)));
                                     }
@@ -455,11 +456,11 @@ impl Choices {
                                 } else {
                                     "Inspect fridge"
                                 };
-                                if ui.button(text).clicked() {
+                                if ui.key(text).clicked() {
                                     fridge = Some(j);
                                 }
                             }
-                            if self.generator && ui.button("Inspect generator").clicked() {
+                            if self.generator && ui.key("Inspect generator").clicked() {
                                 destination = Some(Destination::Inspect(
                                     crate::spirit::Subject::Generator.inspector(feed),
                                 ));
@@ -470,7 +471,7 @@ impl Choices {
                                 }
                                 let r = &d.rooms[j];
                                 let verb = if r.outdoor { "Inspect" } else { "Look inside" };
-                                if ui.button(format!("{verb} · {}", r.name)).clicked() {
+                                if ui.key(format!("{verb} · {}", r.name)).clicked() {
                                     destination = Some(Destination::Inspect(Target::Place(j)));
                                 }
                             }

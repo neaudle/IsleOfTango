@@ -1,4 +1,5 @@
 //! Shared controls for the island and the story tour.
+use crate::console::Keys as _;
 use super::*;
 
 
@@ -22,10 +23,11 @@ fn menu_beside<'a>(r: &'a egui::Response) -> egui::Popup<'a> {
 fn clock(ui: &mut egui::Ui, feed: &Feed) {
     let f = &feed.view;
     let day = format!("Day {}", crate::chronicle::day_number(f.minute / crate::chronicle::DAY));
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(icons::RAIL, 40.), egui::Sense::hover());
-    let p = ui.painter();
-    p.text(rect.center_top(), egui::Align2::CENTER_TOP, &day, egui::FontId::proportional(11.5), theme::FADED);
-    p.text(rect.center_bottom(), egui::Align2::CENTER_BOTTOM, time_of_day(f.minute), egui::FontId::proportional(17.5), theme::BRIGHT);
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(icons::RAIL, 50.), egui::Sense::hover());
+    ui.painter().text(rect.center_top(), egui::Align2::CENTER_TOP, &day, egui::FontId::proportional(11.5), theme::FADED);
+    // The hour on falling cards, like a station clock.
+    let cards = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + 17.), egui::pos2(rect.right(), rect.bottom() - 4.));
+    crate::console::flap_clock(ui, egui::Id::new("rail clock"), cards, &time_of_day(f.minute));
     if r.hovered() {
         let date = calendar(f.minute);
         icons::flyout(
@@ -50,25 +52,42 @@ fn time_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obser
     } else {
         (Icon::Play, "Resume", format!("Resume at {} (T)", rate_text(feed.view.resume_speed)))
     };
-    if icons::rail_button(ui, Some(icon), None, name, &hint, false, true, (!running).then_some(theme::LAMP)).clicked() {
+    // Like the pause key of a tape deck: down and lit while the island is held.
+    if icons::rail_button(ui, Some(icon), None, name, &hint, !running, true, None).clicked() {
         let _ = feed.input.try_send(feed.view.pause_or_resume());
     }
 
     let speed = feed.view.speed;
-    let r = icons::rail_button(
-        // Paused is the lamp-lit Resume button above; this keeps the rate.
-        ui, Some(Icon::Speed), Some(&rate_text(if speed == 0 { feed.view.resume_speed } else { speed })), "Speed", "Simulation speed (keys 1 to 9)", false, true, None,
+    // Paused is the latched Resume key above; the dial keeps the rate.
+    let shown = if speed == 0 { feed.view.resume_speed } else { speed };
+    let stop = SPEED_KEYS.iter().position(|(_, n)| *n == shown);
+    let ctx = ui.ctx().clone();
+    let r = icons::rail_key(
+        ui, Some(&rate_text(shown)), "Speed", "Simulation speed (keys 1 to 9, or turn it with the mouse wheel)", false, true, None,
+        |p, rect, ink| {
+            crate::console::dial(&ctx, p, egui::Id::new("speed dial"), rect.expand(2.5).translate(egui::vec2(0., 1.)), SPEED_KEYS.len(), stop.unwrap_or(0), running && stop.is_some(), ink);
+            true
+        },
     );
+    // The wheel turns the dial a stop at a time.
+    if r.hovered() && running {
+        let turn = ui.input(|i| i.raw_scroll_delta.y);
+        let at = stop.unwrap_or(0) as i32;
+        let to = (at + turn.signum() as i32).clamp(0, SPEED_KEYS.len() as i32 - 1);
+        if turn != 0. && to != at {
+            let _ = feed.input.try_send(Cmd::Rate(SPEED_KEYS[to as usize].1));
+        }
+    }
     asked::summon(ui, &r, asked::RailMenu::Speed);
     menu_beside(&r).show(|ui| {
         for (_, n) in SPEED_KEYS {
-            if ui.selectable_label(n == speed, rate_text(n)).clicked() {
+            if ui.latch(n == speed, rate_text(n)).clicked() {
                 let _ = feed.input.try_send(Cmd::Rate(n));
                 ui.close();
             }
         }
         ui.separator();
-        if ui.button("Step one minute").on_hover_text("Advance one simulated minute (Right arrow)").clicked() {
+        if ui.key("Step one minute").on_hover_text("Advance one simulated minute (Right arrow)").clicked() {
             let _ = feed.input.try_send(Cmd::Step);
         }
     });
@@ -234,7 +253,7 @@ fn go_to_menu(
     ui.menu_button("Go to", |ui| {
         for (id, town) in feed.data.settlements.iter().enumerate() {
             let arrival = arrivals.and_then(|a| a.0.get(id).copied().flatten());
-            let button = ui.button(&town.name);
+            let button = ui.key(&town.name);
             let button = if arrival.is_some() {
                 button.on_hover_text("Frame the station; pick again for the wider view")
             } else {
@@ -280,7 +299,7 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
     ui.separator();
     ambience_toggle(ui, v);
     theme::tick(ui, &mut v.conversation_cues, "Speech");
-    if ui.button("Reset camera angle").clicked() {
+    if ui.key("Reset camera angle").clicked() {
         crate::navigation::jump(v, watch, |v, watch| {
             watch.stop_tour(v);
             v.release_follow();

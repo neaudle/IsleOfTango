@@ -2,6 +2,7 @@
 //! it is and what it is about (`sim_core::bot_shift`); this draws it there,
 //! words what it is doing, and reads back what happened when the driver
 //! returns. The rail's bot button finds it, drives it, and directs it.
+use crate::console::Keys as _;
 use super::*;
 use crate::theme::*;
 use sim_core::{BotErrand, Fit, Shift, ShiftEnd, Snagged, shift_pose};
@@ -325,7 +326,7 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
     );
     looks(ui, feed);
     ui.separator();
-    if v.rover.exists() && !v.rover.active && ui.button("Find it").on_hover_text("Bring the camera over the bot").clicked() {
+    if v.rover.exists() && !v.rover.active && ui.key("Find it").on_hover_text("Bring the camera over the bot").clicked() {
         let at = v.rover.place();
         crate::navigation::jump(v, watch, |v, _| {
             v.release_follow();
@@ -349,21 +350,21 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
         direct_begin(v, feed, watch);
         shut = true;
     }
-    if !v.rover.active && !f.salt_stops.is_empty() && ui.button("Drive it").on_hover_text("Take the wheel where it stands").clicked() {
+    if !v.rover.active && !f.salt_stops.is_empty() && ui.key("Drive it").on_hover_text("Take the wheel where it stands").clicked() {
         v.rover.requested = true;
         shut = true;
     }
     if let Some(s) = working {
-        if ui.button("Stop it here").on_hover_text("End its round. It parks where it is").clicked() {
+        if ui.key("Stop it here").on_hover_text("End its round. It parks where it is").clicked() {
             let _ = feed.input.try_send(Cmd::RoverShift(None));
             shut = true;
         }
         if s.hold {
-            if ui.button("Carry on with the round").clicked() {
+            if ui.key("Carry on with the round").clicked() {
                 let _ = feed.input.try_send(Cmd::RoverSend(None));
                 shut = true;
             }
-        } else if ui.button("Wait where you are").clicked() {
+        } else if ui.key("Wait where you are").clicked() {
             let _ = feed.input.try_send(Cmd::RoverSend(Some(s.trip.as_ref().map_or(s.room, |t| t.to))));
             shut = true;
         }
@@ -379,7 +380,7 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
             for room in places {
                 let name = &d.rooms[room].name;
                 let label = if Some(room) == v.room { format!("{name} (selected)") } else { name.clone() };
-                if ui.button(label).clicked() {
+                if ui.key(label).clicked() {
                     let _ = feed.input.try_send(Cmd::RoverSend(Some(room)));
                     shut = true;
                 }
@@ -393,7 +394,7 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
         } else {
             "It works by itself, badly: it sticks, bumps people and runs flat. Parts at the depot cure that"
         };
-        if ui.button("Leave it working").on_hover_text(hint).clicked() {
+        if ui.key("Leave it working").on_hover_text(hint).clicked() {
             if !v.rover.exists() {
                 v.rover.init(feed);
             }

@@ -5,6 +5,7 @@ use crate::{
     bridge::*,
     navigation::{self, Source},
 };
+use crate::console::Keys as _;
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 
@@ -201,13 +202,13 @@ impl Watch {
             let t = &j.trip;
             if let Some(reason) = &j.refusal { ui.label(reason); }
             ui.horizontal_wrapped(|ui| {
-                if t.end.is_none() && ui.button("Next on this trip").clicked() {
+                if t.end.is_none() && ui.key("Next on this trip").clicked() {
                     let _ = feed.input.try_send(Cmd::Promise(Promise::Trip(Some((t.serial, t.steps.len())))));
                 }
                 if !j.others.is_empty() {
                     ui.menu_button("Other parties", |ui| {
                         for (id, title) in &j.others {
-                            if ui.button(title).clicked() {
+                            if ui.key(title).clicked() {
                                 let _ = feed.input.try_send(Cmd::Promise(Promise::Trip(Some((*id, 0)))));
                                 ui.close();
                             }
@@ -240,7 +241,7 @@ impl Watch {
                                 continue;
                             }
                             let label = format!("{} · {}", if taking { "Leave behind" } else { "Bring along" }, gear.label());
-                            if ui.button(label)
+                            if ui.key(label)
                                 .on_hover_text(format!("Suggest they {} · {}", advice.words(), gear.purpose())).clicked() {
                                 let _ = feed.input.try_send(Cmd::AdviseTrip(t.serial, advice));
                                 ui.close();
@@ -251,14 +252,14 @@ impl Watch {
                 if matches!(t.stage, Stage::Out | Stage::There | Stage::Night) {
                     ui.menu_button("If trouble comes…", |ui| {
                         for advice in [Advice::SitTight, Advice::WalkOut, Advice::FetchHelp] {
-                            if ui.button(advice.words()).clicked() {
+                            if ui.key(advice.words()).clicked() {
                                 let _ = feed.input.try_send(Cmd::AdviseTrip(t.serial, advice));
                                 ui.close();
                             }
                         }
                     });
                 }
-                if ui.button("Back to stories").clicked() { self.next_story(); }
+                if ui.key("Back to stories").clicked() { self.next_story(); }
             });
             return;
         }
@@ -276,23 +277,23 @@ impl Watch {
                     crate::finder::Target::Resident(_) => "Follow this resident",
                     crate::finder::Target::Place(_) => "Stay here",
                 };
-                if ui.button(label).clicked() {
+                if ui.key(label).clicked() {
                     self.stay(view, feed);
                 }
             }
             if feed.view.seek.is_some() {
-                if ui.button("Stop searching").clicked() {
+                if ui.key("Stop searching").clicked() {
                     let _ = feed.input.try_send(Cmd::Rate(0));
                 }
             } else {
-                if ui.button("Next story").on_hover_text("Cut to something else happening now").clicked() {
+                if ui.key("Next story").on_hover_text("Cut to something else happening now").clicked() {
                     self.next_story();
                 }
                 // The searches read as one group: each runs the island
                 // forward until that kind of story begins.
                 ui.add_space(10.);
                 ui.label(egui::RichText::new("Skip ahead to").color(crate::theme::FADED));
-                if ui.button("Next talk")
+                if ui.key("Next talk")
                     .on_hover_text("Run the island forward to a new conversation and watch from the first line")
                     .clicked()
                 {
@@ -334,14 +335,14 @@ impl Watch {
                         "Skip to two residents making plans. You can then skip to see if they keep them.".into(),
                     )
                 };
-                let mut chosen = ui.button(label).on_hover_text(hint).clicked().then_some(action);
-                if action == Promise::Invitation && ui.button("Left waiting")
+                let mut chosen = ui.key(label).on_hover_text(hint).clicked().then_some(action);
+                if action == Promise::Invitation && ui.key("Left waiting")
                     .on_hover_text("Skip to someone giving up on a meeting. You can follow the pair to see if they make up.")
                     .clicked()
                 {
                     chosen = Some(Promise::LeftWaiting);
                 }
-                if ui.button("Night away").on_hover_text("Join an outing or run the island forward up to two weeks to find one.").clicked() {
+                if ui.key("Night away").on_hover_text("Join an outing or run the island forward up to two weeks to find one.").clicked() {
                     chosen = Some(Promise::Trip(None));
                 }
                 if let Some(action) = chosen {

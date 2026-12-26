@@ -1,4 +1,5 @@
 //! Join in and the quick menu.
+use crate::console::Keys as _;
 use super::*;
 use crate::bridge::{CupsCmd, RangeCmd, RodCmd, StoveCmd};
 use sim_core::pursuits::Pursuit;
@@ -284,7 +285,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             ui.label(theme::headline("Your delivery bot"));
             // Lit unless something to take a hand in is lit further down.
             let quiet = opportunity(feed, None).is_some();
-            let drive = if quiet { egui::Button::new("Drive delivery bot") } else { theme::primary("Drive delivery bot") };
+            let drive = if quiet { crate::console::Key::new("Drive delivery bot") } else { theme::primary("Drive delivery bot") };
             if ui.add(drive).clicked() {
                 v.rover.requested = true;
             }
@@ -522,7 +523,7 @@ fn board(ui: &mut egui::Ui, v: &mut View, feed: &Feed, who: usize) {
         }
     });
     ui.add_space(10.);
-    if ui.button(if playing { "Hand back and watch" } else { "Continue" }).clicked() {
+    if ui.key(if playing { "Hand back and watch" } else { "Continue" }).clicked() {
         v.join = false;
         leave(feed);
         if playing {

@@ -3,6 +3,7 @@
 //! frame and formats only the page on screen.
 mod people;
 
+use crate::console::Keys as _;
 use super::browse::{Pages, Trail};
 use crate::chronicle::search::{self as find, Found, Query, Record};
 use crate::chronicle::stories::Tales;
@@ -279,7 +280,7 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales, filmed: &Filmed) -> Opti
             go = Some(Go::Screen(Box::new(newest.clone())));
         }
         if ui
-            .add_enabled(b.day(today).is_some(), egui::Button::new("Today"))
+            .add_enabled(b.day(today).is_some(), crate::console::Key::new("Today"))
             .on_hover_text("What the island has remembered of today")
             .clicked()
         {
@@ -576,7 +577,7 @@ fn dates(ui: &mut egui::Ui, query: &mut Query, today: u64) {
         ui.weak("When:");
         for (label, from, to) in spans(today) {
             let on = (query.from_day, query.to_day) == (from, to);
-            if ui.selectable_label(on, label).clicked() {
+            if ui.latch(on, label).clicked() {
                 query.from_day = from;
                 query.to_day = to;
             }
@@ -924,10 +925,10 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>, filmed: &
         }
         Some(w) => {
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("{}'s days", name(w))).clicked() {
+                if ui.key(format!("{}'s days", name(w))).clicked() {
                     go = Some(Go::Page(Page::Life { who: w, day: None }));
                 }
-                if ui.button("Everyone's stories").clicked() {
+                if ui.key("Everyone's stories").clicked() {
                     go = Some(Go::Page(Page::Stories(None)));
                 }
             });
@@ -1056,7 +1057,7 @@ fn life(
     ui.horizontal_wrapped(|ui| {
         let n = t.of_person(who).len();
         if ui
-            .add_enabled(n > 0, egui::Button::new(format!("Stories ({n})")))
+            .add_enabled(n > 0, crate::console::Key::new(format!("Stories ({n})")))
             .on_hover_text("The longer stories they are part of")
             .clicked()
         {
@@ -1087,7 +1088,7 @@ fn life(
             } else {
                 format!("Day {}", book::day_number(x.index))
             };
-            if ui.selectable_label(x.index == shown.index, label).clicked() {
+            if ui.latch(x.index == shown.index, label).clicked() {
                 go = Some(Go::Page(Page::Life {
                     who,
                     day: Some(x.index),

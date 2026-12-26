@@ -30,6 +30,7 @@
 //! `story=talk|promise|waiting|trip` starts the corresponding story search.
 //! A seed and a `day=` step together name a moment anyone can reach again:
 //! the island of a seed always lives the same days until the player acts.
+use crate::console::Keys as _;
 use super::*;
 use sim_core::pursuits::Pursuit;
 use std::{collections::VecDeque, path::PathBuf};
@@ -676,7 +677,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
         egui::Area::new(egui::Id::new("return to question"))
             .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12., 12.))
             .show(ctx, |ui| {
-                if ui.button(format!("Answer question {}", asked.at + 1)).clicked() {
+                if ui.key(format!("Answer question {}", asked.at + 1)).clicked() {
                     asked.open = true;
                 }
             });
@@ -703,15 +704,15 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
                     ui.label(RichText::new(format!("question {} of {count}", asked.at + 1)).color(theme::FADED));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Hide").on_hover_text("The ? button on the rail brings it back").clicked() {
+                    if ui.key("Hide").on_hover_text("The ? button on the rail brings it back").clicked() {
                         asked.open = false;
                         asked.answering = false;
                     }
                     if count > 1 {
-                        if ui.button("Next ›").clicked() {
+                        if ui.key("Next ›").clicked() {
                             turn = Some((asked.at + 1) % count);
                         }
-                        if ui.button("‹").on_hover_text("Previous question").clicked() {
+                        if ui.key("‹").on_hover_text("Previous question").clicked() {
                             turn = Some((asked.at + count - 1) % count);
                         }
                     }
@@ -723,7 +724,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
                 } else if !asked.status.is_empty() {
                     ui.label(RichText::new(&asked.status).color(theme::BRIGHT));
                     ui.label(RichText::new("The questions are the developers' list for playtesters, read with the Git access this computer already has.").small().color(theme::FADED));
-                    retry = asked.path.is_none() && ui.button("Try again").clicked();
+                    retry = asked.path.is_none() && ui.key("Try again").clicked();
                 } else {
                     ui.label("No questions are waiting.");
                 }
@@ -760,7 +761,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
                     .desired_width(f32::INFINITY),
             );
             ui.horizontal_wrapped(|ui| {
-                if !asked.note.trim().is_empty() && ui.button("Save note only").clicked() {
+                if !asked.note.trim().is_empty() && ui.key("Save note only").clicked() {
                     asked.verdict = None;
                     save = true;
                 }
@@ -773,7 +774,7 @@ pub(super) fn show(ctx: &egui::Context, asked: &mut Asked, v: &mut View, feed: &
             ui.label(if row.answer.is_empty() { "Choose to save" } else { "Choose to replace your answer" });
             ui.horizontal_wrapped(|ui| {
                 for verdict in Verdict::ALL {
-                    if ui.button(verdict.words()).clicked() {
+                    if ui.key(verdict.words()).clicked() {
                         asked.verdict = Some(verdict);
                         save = true;
                     }

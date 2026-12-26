@@ -7,6 +7,7 @@
 //! can be tested without a window. [`caption`] is the line over the table in
 //! the world.
 
+use crate::console::Keys as _;
 use bevy_egui::egui;
 use sim_core::{
     Content,
@@ -296,11 +297,11 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &CupsGame, mine: &[u8]) {
         ui.label(format!("{n} opens the round. Say how many of one face are under all the cups together."));
     }
     ui.horizontal(|ui| {
-        if ui.button("−").clicked() {
+        if ui.key("−").clicked() {
             pick.step(-1, total);
         }
         ui.label(egui::RichText::new(pick.count.to_string()).size(18.).strong());
-        if ui.button("+").clicked() {
+        if ui.key("+").clicked() {
             pick.step(1, total);
         }
         ui.label("of");
@@ -323,7 +324,7 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &CupsGame, mine: &[u8]) {
         total.saturating_sub(mine.len() as u8),
         odds_words(pick.odds(mine, total))
     ));
-    if ui.add_enabled(ok, egui::Button::new(format!("Bid {words}"))).clicked() {
+    if ui.add_enabled(ok, crate::console::Key::new(format!("Bid {words}"))).clicked() {
         let _ = feed
             .input
             .try_send(Cmd::Cups(CupsCmd::Play(i, Move::Bid(pick.count, pick.face))));
@@ -416,16 +417,16 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         }
         if v.skipping {
             ui.weak(format!("Running on to {n}'s turn..."));
-        } else if !mine.is_empty() && ui.button(format!("Skip to {n}'s turn")).clicked() {
+        } else if !mine.is_empty() && ui.key(format!("Skip to {n}'s turn")).clicked() {
             let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Skip));
         }
     }
     if held {
-        if ui.button(format!("Give the cup back to {n}")).clicked() {
+        if ui.key(format!("Give the cup back to {n}")).clicked() {
             let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Drop));
         }
     } else if !mine.is_empty() || g.phase != Phase::Bidding {
-        if ui.button(format!("Take {n}'s cup")).clicked() {
+        if ui.key(format!("Take {n}'s cup")).clicked() {
             let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Take(i)));
         }
         ui.weak(format!(

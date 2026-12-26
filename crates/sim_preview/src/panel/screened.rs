@@ -1,6 +1,7 @@
 //! What is drawn over a story being shown again (`screening`): where and
 //! when each scene is, the words over the speakers' heads, and the story
 //! in full once the last scene has played.
+use crate::console::Keys as _;
 use super::*;
 use crate::screening::{self, Beat, Order, Screening};
 use egui::Align2;
@@ -253,15 +254,15 @@ fn draw(
                         if ui.add(theme::primary("Back to the island")).on_hover_text("Esc").clicked() {
                             *order = Some(Order::Leave);
                         }
-                        if ui.button("Watch again").on_hover_text("Left arrow").clicked() {
+                        if ui.key("Watch again").on_hover_text("Left arrow").clicked() {
                             *order = Some(Order::Again);
                         }
                         if let Some(next) = next {
-                            if ui.button("Next story").on_hover_text(format!("Space · {}", next.headline)).clicked() {
+                            if ui.key("Next story").on_hover_text(format!("Space · {}", next.headline)).clicked() {
                                 *order = Some(Order::Another);
                             }
                             let stay = if show.held { "Let it roll" } else { "Stay here" };
-                            if ui.button(stay).on_hover_text("T").clicked() {
+                            if ui.key(stay).on_hover_text("T").clicked() {
                                 *order = Some(Order::Hold);
                             }
                         }
@@ -274,13 +275,13 @@ fn draw(
             .show(ctx, |ui| {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button(if show.held { "Go on" } else { "Hold" }).on_hover_text("T").clicked() {
+                        if ui.key(if show.held { "Go on" } else { "Hold" }).on_hover_text("T").clicked() {
                             *order = Some(Order::Hold);
                         }
-                        if ui.button("Skip on").on_hover_text("Space: the next line, then the next scene").clicked() {
+                        if ui.key("Skip on").on_hover_text("Space: the next line, then the next scene").clicked() {
                             *order = Some(Order::Skip);
                         }
-                        if ui.button("Back to the island").on_hover_text("Esc").clicked() {
+                        if ui.key("Back to the island").on_hover_text("Esc").clicked() {
                             *order = Some(Order::Leave);
                         }
                     });

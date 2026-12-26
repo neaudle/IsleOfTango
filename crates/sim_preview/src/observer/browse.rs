@@ -1,5 +1,6 @@
 //! Paging for the Chronicle: a trail of pages with Back, crumbs to each
 //! ancestor and Previous / Next between siblings.
+use crate::console::Keys as _;
 use bevy_egui::egui;
 
 /// How a window's pages fit together.
@@ -107,12 +108,12 @@ impl<P: Pages> Trail<P> {
         let mut go = None;
         ui.horizontal(|ui| {
             if let Some(p) = prev {
-                if ui.button(format!("◀ {}", title(p))).clicked() {
+                if ui.key(format!("◀ {}", title(p))).clicked() {
                     go = Some(p);
                 }
             }
             if let Some(n) = next {
-                if ui.button(format!("{} ▶", title(n))).clicked() {
+                if ui.key(format!("{} ▶", title(n))).clicked() {
                     go = Some(n);
                 }
             }

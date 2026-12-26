@@ -2,16 +2,45 @@
 //! right now are lit; the rest stay readable but quiet.
 use super::*;
 use crate::theme::*;
-use egui::{FontId, Sense, Stroke, vec2};
+use egui::{FontId, Sense, vec2};
 
+/// Whether the key a cap stands for is down this moment.
+fn held(ui: &egui::Ui, key: &str) -> bool {
+    ui.input(|i| match key {
+        "Left click" => i.pointer.primary_down(),
+        "Right click" => i.pointer.secondary_down(),
+        "Alt" => i.modifiers.alt,
+        "Esc" => i.key_down(egui::Key::Escape),
+        "Space" => i.key_down(egui::Key::Space),
+        _ => egui::Key::from_name(key).is_some_and(|k| i.key_down(k)),
+    })
+}
+
+/// The caps a label stands for: "W A S D" is four keys, "Left click" one.
+fn caps(key: &str) -> Vec<&str> {
+    if key.len() > 1 && key.split(' ').all(|k| k.len() == 1) { key.split(' ').collect() } else { vec![key] }
+}
+
+/// A key cap with what it does. It goes down with the real key, so the
+/// strip shows the hand on the controls.
 pub(super) fn cap(ui: &mut egui::Ui, key: &str, does: &str, lit: bool) {
     let ink = if lit { NIGHT } else { BRIGHT };
-    let face = if lit { LAMP } else { PRESSED };
-    let text = ui.painter().layout_no_wrap(key.into(), FontId::proportional(14.), ink);
-    let size = vec2((text.size().x + 12.).max(24.), 22.);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect(rect, 5., face, Stroke::new(1_f32, NIGHT), egui::StrokeKind::Inside);
-    ui.painter().galley(rect.center() - text.size() / 2., text, ink);
+    let spacing = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = 2.;
+    for k in caps(key) {
+        let text = ui.painter().layout_no_wrap(k.into(), FontId::proportional(14.), ink);
+        let size = vec2((text.size().x + 12.).max(24.), 25.);
+        let (rect, r) = ui.allocate_exact_size(size, Sense::hover());
+        let look = crate::console::Look {
+            enabled: true,
+            held: held(ui, k),
+            fill: lit.then_some(LAMP),
+            ..Default::default()
+        };
+        let face = crate::console::key(ui, r.id.with("cap"), rect, 3., 5., look);
+        ui.painter().galley(face.center() - text.size() / 2., text, ink);
+    }
+    ui.spacing_mut().item_spacing.x = spacing;
     ui.label(egui::RichText::new(does).size(14.).color(if lit { LAMP } else { BRIGHT }));
     ui.add_space(8.);
 }
@@ -106,4 +135,16 @@ fn the_claw_is_always_named_and_lights_in_reach() {
         });
     });
     assert!(said[0] > 60.);
+}
+
+#[test]
+fn a_label_of_single_letters_is_a_cap_each() {
+    assert_eq!(caps("W A S D"), ["W", "A", "S", "D"]);
+    assert_eq!(caps("R F"), ["R", "F"]);
+    assert_eq!(caps("Left click"), ["Left click"]);
+    assert_eq!(caps("E"), ["E"]);
+    assert_eq!(caps("1–9"), ["1–9"]);
+    for k in ["W", "A", "S", "D", "E", "J", "R", "F", "G", "C", "P", "T", "M", "V", "L", "H"] {
+        assert!(egui::Key::from_name(k).is_some(), "{k}");
+    }
 }

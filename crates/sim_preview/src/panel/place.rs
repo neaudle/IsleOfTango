@@ -1,4 +1,5 @@
 //! Place inspection in the reading dock.
+use crate::console::Keys as _;
 use super::*;
 
 fn grid_status(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
@@ -268,7 +269,7 @@ fn offerings(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
     }
     remembered(ui, v, feed, watch, j);
     let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
-    if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
+    if ui.key(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
         finder::apply(v, feed, watch, finder::Target::Place(j), finder::Action::Locate);
     }
     if trail {
