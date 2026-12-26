@@ -17,7 +17,7 @@ pub(crate) mod lens;
 pub(crate) mod news;
 pub(crate) mod power_story;
 mod shot;
-mod sight;
+pub(crate) mod sight;
 pub(crate) mod watch_now;
 pub(crate) mod watchlist;
 
