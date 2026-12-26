@@ -123,7 +123,9 @@ impl Habitat {
         let k = self.fauna as usize;
         let threshold = match self.fauna {
             Fauna::Seabirds => 420,
-            Fauna::Seals => 77,
+            // Harbour seals keep to their beach all year: a few in spring,
+            // the whole sand in autumn when they come ashore to pup.
+            Fauna::Seals => 30,
             Fauna::Shoals => 500,
         };
         if capacity(k, doy) < threshold {
@@ -144,7 +146,13 @@ impl Habitat {
             return Visibility::Obscured;
         }
         let limit = u32::from(self.fauna.members());
-        let mut members = (stock.saturating_mul(limit) / capacity(k, doy)).clamp(2, limit);
+        // Seals are counted against the autumn beach, so a spring one is thin.
+        let full = if self.fauna == Fauna::Seals {
+            capacity(k, 300)
+        } else {
+            capacity(k, doy)
+        };
+        let mut members = stock.saturating_mul(limit).div_ceil(full).clamp(2, limit);
         if self.fauna == Fauna::Seabirds && weather.precip {
             members = members.div_ceil(2);
         }
@@ -312,6 +320,41 @@ impl Sim {
                 self.edit(listener).wildlife_tip = Some(tip);
             }
         }
+    }
+
+    /// The delivery bot drove onto the sand and put the seals in the water
+    /// while `who` was out there watching them. They say so, and the island
+    /// has it on record. Nothing else is taken from the bot: the seals come
+    /// back when the beach is quiet.
+    pub fn rover_scared_seals(&mut self, who: Id) -> bool {
+        let watching = self.active_resident(who).is_some()
+            && self.get(who).act == Personal
+            && self
+                .wildlife_habitats()
+                .iter()
+                .any(|site| site.fauna == Fauna::Seals && site.room == self.get(who).room);
+        if !watching || self.s.data.people[who].machine.is_some() {
+            return false;
+        }
+        let now = self.s.clock.now;
+        let serial = self.s.rover_word.serial + 1;
+        let text = [
+            "Oh, there they all go. I walked out here for those, little one.",
+            "Shh! …Too late. That was the whole beach.",
+            "And into the water with the lot of them. Thank you very much.",
+            "They were just getting used to me. Go round next time!",
+        ][(draw(self.s.seed, who * 173 + 29, now + serial * 41) % 4) as usize];
+        let detail = format!(
+            "The delivery bot drove onto the sand at {} and sent the seals into the water while {} was watching them.",
+            self.s.data.rooms[self.get(who).room].spoken(),
+            self.name(who),
+        );
+        let event = self.log(who, "street", "bot scared the seals", None, detail, Payload::Bot, vec![]);
+        if let Some(e) = self.s.event_mut(event) {
+            e.said = vec![Line { who, text: text.into() }];
+        }
+        self.s.rover_word = RoverWord { serial, who, text: text.into(), took: false };
+        true
     }
 
     pub fn wildlife_habitats(&self) -> &[Habitat] {
@@ -537,5 +580,75 @@ impl Sim {
             Payload::Wildlife { species: k, count },
             vec![],
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seals_keep_their_beach_all_year_and_fill_it_in_autumn() {
+        let site = Habitat {
+            fauna: Fauna::Seals,
+            room: 0,
+            center: [0.; 3],
+        };
+        let calm = Weather {
+            celsius: 8,
+            wind_kmh: 10,
+            fog: false,
+            precip: false,
+        };
+        let mut least = u8::MAX;
+        let mut most = 0;
+        for doy in 0..365 {
+            // A stock that follows what the season carries.
+            let counts = [0, capacity(1, doy), 0, 0];
+            let Visibility::Visible(groups) = site.visibility(&counts, doy, Light::Day, calm.clone())
+            else {
+                panic!("no seals on day {doy}");
+            };
+            least = least.min(groups);
+            most = most.max(groups);
+        }
+        assert_eq!((least, most), (2, Fauna::Seals.members()));
+    }
+
+    #[test]
+    fn a_watcher_has_a_word_for_the_bot_that_empties_the_beach() {
+        let mut sim = Sim::new(42, crate::EVERYONE);
+        let beach = sim
+            .wildlife_habitats()
+            .iter()
+            .find(|site| site.fauna == Fauna::Seals)
+            .expect("a haul-out")
+            .room;
+        let watcher = (0..14 * 144).find_map(|step| {
+            sim.advance(step * 10);
+            sim.active_residents().map(|p| p.id).find(|&who| {
+                let a = sim.get(who);
+                a.act == Personal && a.room == beach && sim.s.data.people[who].machine.is_none()
+            })
+        });
+        let who = watcher.expect("someone goes to watch the seals within a fortnight");
+        assert!(sim.rover_scared_seals(who));
+        let said = &sim
+            .s
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.kind == "bot scared the seals")
+            .expect("on record")
+            .said;
+        assert_eq!(said.len(), 1);
+        assert_eq!(sim.s.rover_word.who, who);
+        // Nobody who is not out there watching has anything to say about it.
+        let elsewhere = sim
+            .active_residents()
+            .map(|p| p.id)
+            .find(|&j| sim.get(j).room != beach)
+            .unwrap();
+        assert!(!sim.rover_scared_seals(elsewhere));
     }
 }

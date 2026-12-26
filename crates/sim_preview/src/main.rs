@@ -706,7 +706,7 @@ fn main() {
                     workbenches::carry_loads,
                 )
                     .chain(),
-                wildlife::animate,
+                (wildlife::animate, wildlife::animate_seals, wildlife::animate_gulls),
                 (
                     ambient::rain,
                     ambient::surge,
@@ -1542,6 +1542,9 @@ fn island_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return pose;
     }
     let (at, heading, walking) = sample_resident_pose(feed, i);
+    if let Some(pose) = wildlife::watcher_pose(feed, i, at) {
+        return pose;
+    }
     if let Some(arrival) = feed.service_arrivals.get(&i) {
         let t = ((feed.view.visual_time() - arrival.minute as f64) / 2.).clamp(0., 1.) as f32;
         let direction = at - arrival.curb;

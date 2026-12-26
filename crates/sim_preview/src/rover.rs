@@ -68,6 +68,13 @@ fn bay_clearance(bot: Vec3, dir: Vec3, people: &[Vec3]) -> f32 {
         .fold(f32::INFINITY, f32::min)
 }
 
+impl Rover {
+    /// Where the bot stands in the world, once it has been put there.
+    pub(crate) fn standing_at(&self) -> Option<Vec3> {
+        self.initialized.then_some(self.pos)
+    }
+}
+
 #[derive(Default)]
 pub struct Rover {
     pub active: bool,

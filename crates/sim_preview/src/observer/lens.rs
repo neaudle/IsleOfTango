@@ -160,10 +160,10 @@ pub(crate) fn person(feed: &Feed, who: usize, beat: u8) -> Framing {
 
     // Looking at something far off: over the shoulder, the person large in
     // the near corner and what they came to see beyond them.
-    let sight = wildlife::observed(f, who)
-        .and_then(|(site, seen)| {
-            matches!(seen, sim_core::ecology::Visibility::Visible(_)).then(|| wildlife::center(site))
-        })
+    let animals = wildlife::observed(f, who).and_then(|(site, seen)| {
+        matches!(seen, sim_core::ecology::Visibility::Visible(_)).then(|| wildlife::center(site))
+    });
+    let sight = animals
         .or_else(|| {
             pose.angling
                 .map(|g| world(g.spot.float).with_y(water::surface_height(f.minute)))
@@ -173,9 +173,15 @@ pub(crate) fn person(feed: &Feed, who: usize, beat: u8) -> Framing {
         if out.length() > 3. {
             let out_far = out.length();
             let out = out.normalize();
+            // Animals are the picture: the watcher stands to one side of it.
+            let (lead, span) = if animals.is_some() {
+                ((out_far * 0.4).clamp(1.6, 5.5), 6.8)
+            } else {
+                ((out_far * 0.12).clamp(1.6, 3.5), 5.6)
+            };
             let shot = Framing {
-                aim: at + head * 1.1 + out * (out_far * 0.12).clamp(1.6, 3.5),
-                span: 5.6 * scale,
+                aim: at + head * 1.1 + out * lead,
+                span: span * scale,
                 yaw: 0.,
                 tilt: 0.2,
             };
