@@ -188,7 +188,11 @@ pub(super) fn felt(kind: Ears, lead: f32, side: f32, cue: crate::cast::acting::C
         (Part::Hearing, Tone::Refuse) => (0.3, -0.2),
         (Part::Hearing, Tone::Sorry) => (0.1, -0.05),
         (Part::Hearing, Tone::Warm | Tone::Merry | Tone::Greet) => (-0.05, 0.1),
+        // Both ears hard forward for news of somebody else.
+        (Part::Hearing, Tone::Confide) => (-0.1, 0.26),
         (Part::Hearing, _) => (0., 0.),
+        (_, Tone::Confide) => if near { (-0.06, 0.16) } else { (0.2, -0.05) },
+        (_, Tone::Doubt) => (0.24, -0.3),
         (_, Tone::Cross) => (0.3, -0.45),
         (_, Tone::Gripe) => (0.2, -0.2),
         (_, Tone::Sorry) => (0.5, -0.25),

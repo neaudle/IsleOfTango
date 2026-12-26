@@ -6,6 +6,8 @@ use crate::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+mod word;
+
 #[derive(Default)]
 pub struct Stories {
     disagreements: BTreeMap<(Id, Id), Event>,
@@ -55,6 +57,8 @@ pub struct Stories {
     open: BTreeMap<(Scene, Id, Id), u64>,
     /// The evening's football, by the event of the first to bring a ball.
     fixture: Option<u64>,
+    /// Falling-outs and every passing-on of them (`word.rs`).
+    word: word::Word,
 }
 
 /// The kinds of small scene that can gain an aftermath.
@@ -248,6 +252,7 @@ impl Gust {
 
 impl Stories {
     pub fn observe(&mut self, e: &Event) {
+        self.word.observe(e);
         if e.system == "social" {
             self.feud_event(e);
         }
@@ -2384,6 +2389,8 @@ impl Stories {
         rows.extend(sim.cord_told(&needle));
         // And each time somebody kept the old custom (`custom.rs`).
         rows.extend(sim.custom_told(&needle));
+        // And a falling-out as it went from mouth to mouth (`word.rs`).
+        rows.extend(self.word.told(sim, &needle, follow.is_some()));
         rows.sort_by_key(|r| r.last);
         rows
     }

@@ -2180,11 +2180,13 @@ impl Feed {
         // not fall out of the event ring before the observer can record them.
         while sim.state().clock.now < minute {
             let end = minute.min(sim.state().clock.now + 60);
-            if film && end + takes::OPENING_REACH > minute {
+            if film {
                 if filming.seen == 0 {
                     filming = takes::Filming::from(&sim);
                 }
-                let gap = Some(takes::OPENING_GAP);
+                // Before the last day only word going round is kept.
+                let near = end + takes::OPENING_REACH > minute;
+                let gap = Some(if near { takes::OPENING_GAP } else { takes::WORD_ONLY });
                 filming.advance(&mut sim, end, gap, 0, &mut cache, &mut claims, &mut data, &takes);
             } else {
                 sim.advance(end);
@@ -2829,11 +2831,14 @@ impl Feed {
                     let end = sim.state().clock.now + steps;
                     let fast = speed == u32::MAX;
                     // A long skip is lived through, not filmed, until its last days.
-                    if fast && stop_at.is_some_and(|target| target > end + takes::FAST_REACH) {
+                    let far = fast && stop_at.is_some_and(|target| target > end + takes::FAST_REACH);
+                    // A long skip is lived through, not filmed, until its last
+                    // days; in its last week word going round is kept.
+                    if far && stop_at.is_some_and(|target| target > end + takes::WORD_REACH) {
                         sim.advance(end);
                         filming.skipped(&sim);
                     } else {
-                        let gap = fast.then_some(takes::FAST_GAP);
+                        let gap = if far { Some(takes::WORD_ONLY) } else { fast.then_some(takes::FAST_GAP) };
                         filming.advance(
                             &mut sim, end, gap, selected, &mut cache, &mut claims, &mut live_data, &filmed,
                         );

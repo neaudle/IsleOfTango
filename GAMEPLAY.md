@@ -264,6 +264,10 @@ When people overlap, right-click to choose a name or follow someone. The list ho
 
 When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.
 
+### Word going round
+
+When two people fall out, each tells it their own way, and whoever hears it may pass it on. Look for **Word going round** in the Chronicle: who told whom, whose fault it was by the time it reached each person, who would not believe it, and who still holds the old version after the two have made it up. Nobody on the island has the whole of it; the account only says what each one was told. **Watch it** shows the row and then each telling where it was said. The teller leans in with a paw up beside the mouth, and the listener's ears go forward until the news lands.
+
 ### After the answer
 
 Watch **Courting** in the Chronicle. After a first date, one of the pair may tell a trusted friend when the other is out of earshot. If someone asks a friend out and gets a no, they may turn to another friend instead. Follow either friend to see who shows up and what they say. If one leaves the other waiting, they can still seek them out and apologize.

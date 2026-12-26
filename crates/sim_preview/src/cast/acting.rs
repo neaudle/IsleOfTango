@@ -36,13 +36,17 @@ pub(crate) enum Tone {
     Point,
     /// Numbers and turns, told off on the fingers.
     Count,
+    /// Passing on news of somebody else, close and low.
+    Confide,
+    /// Not having it: arms folded, chin up, a look down the nose.
+    Doubt,
 }
 
 impl Tone {
-    pub(crate) const ALL: [Tone; 17] = [
+    pub(crate) const ALL: [Tone; 19] = [
         Tone::Plain, Tone::Ask, Tone::Warm, Tone::Merry, Tone::Weary, Tone::Gripe, Tone::Cross,
         Tone::Sorry, Tone::Refuse, Tone::Worry, Tone::Greet, Tone::Yes, Tone::No, Tone::Shrug,
-        Tone::Think, Tone::Point, Tone::Count,
+        Tone::Think, Tone::Point, Tone::Count, Tone::Confide, Tone::Doubt,
     ];
 
     /// A line that is said with a gesture more than with a feeling: the
@@ -72,8 +76,24 @@ pub(crate) fn tone(line: &str) -> Tone {
     if any(text, &["apology accepted", "it's forgotten", "let's leave it there"]) {
         return Tone::Warm;
     }
+    // A falling-out told by one of the two: indignant, or owning it.
+    if text.contains("not the one who owes") {
+        return Tone::Gripe;
+    }
+    // News of other people, and the answer of somebody who will not have it.
     if any(text, &[
-        "sorry", "apolog", "my fault", "out of line", "i forgot", "forgive", "decent excuse",
+        "i'll believe that when", "is that so. i'd want to hear", "so they say", "if you say so",
+    ]) {
+        return Tone::Doubt;
+    }
+    if any(text, &[
+        "did you hear", "by all accounts", "have fallen out. nobody can say", "have made it up at last",
+        "between you and me", "all over the island by",
+    ]) {
+        return Tone::Confide;
+    }
+    if any(text, &[
+        "sorry", "apolog", "my fault", "my doing", "out of line", "i forgot", "forgive", "decent excuse",
         "it was cruel", "left you waiting", "kept you waiting", "i still owe you",
     ]) {
         return Tone::Sorry;
@@ -653,6 +673,43 @@ fn speak(tone: Tone, age: f32, phase: f32, hand: f32, habit: Habit) -> Pose {
                 ..default()
             }
         }
+        // Close and low: a glance round first, then the head down toward
+        // the other and a hand up beside the mouth to keep it between them.
+        Tone::Confide => {
+            let glance = swell(age, 0.9);
+            let close = ((age - 0.5) / 0.6).clamp(0., 1.);
+            Pose {
+                lean: 0.05 + 0.13 * close,
+                twist: 0.06 * hand * close,
+                nod: 0.1 * close - 0.03 * beat.max(0.),
+                tilt: 0.1 * hand * close,
+                turn: -0.42 * hand * glance,
+                lead: rest_lead.towards(
+                    Limb { raise: -0.95, out: 0.16, twist: 0.7, fold: -1.95 + 0.06 * beat },
+                    close,
+                ),
+                off: rest_off,
+                brow: 0.06,
+                brow_lift: 0.2 + 0.15 * glance,
+                ..default()
+            }
+        }
+        // Drawn up and back with the arms folded, the head on one side and
+        // the chin lifted, looking down the nose at what was said.
+        Tone::Doubt => {
+            let set = (age / 0.7).clamp(0., 1.);
+            Pose {
+                lean: -0.09 * set,
+                nod: -0.09 * set,
+                tilt: 0.16 * hand * set,
+                turn: -0.12 * hand * set,
+                lead: rest_lead.towards(Limb { raise: -0.44, out: 0.05, twist: 1.3, fold: -1.62 }, set),
+                off: rest_off.towards(Limb { raise: -0.3, out: 0.05, twist: 1.32, fold: -1.5 }, set),
+                brow: 0.14,
+                brow_lift: 0.3,
+                ..default()
+            }
+        }
         // Hands working at each other in front, the head on one side.
         Tone::Worry => {
             let wring = 0.1 * (phase * 3.).sin();
@@ -741,6 +798,33 @@ fn hear(tone: Tone, age: f32, phase: f32, hand: f32, habit: Habit, from: f32) ->
         },
         // Takes the no with a small drop of the head and shoulders.
         Tone::Refuse => Pose { lean: 0.06, lift: -0.012, nod: 0.15, brow: -0.2, ..rest },
+        // Leans in to catch it, ear first; then it lands, and the head
+        // comes up and back with the brows gone high.
+        Tone::Confide => {
+            let landed = ((age - 2.2) / 0.35).clamp(0., 1.);
+            let settle = 1. - 0.5 * ((age - 3.2) / 1.2).clamp(0., 1.);
+            Pose {
+                lean: 0.11 * (1. - landed) - 0.07 * landed * settle,
+                tilt: -0.16 * hand * (1. - landed),
+                turn: 0.14 * hand * (1. - landed),
+                nod: 0.04 * (1. - landed) - 0.1 * landed * settle,
+                lift: 0.014 * landed * settle,
+                brow_lift: 0.1 + 0.4 * landed * settle,
+                ..rest
+            }
+        }
+        // Told they are not believed: the palms come up and the head goes
+        // over, as much as to say it is only what was heard.
+        Tone::Doubt => {
+            let up = swell(age - 0.6, 2.4);
+            Pose {
+                lift: 0.012 * up,
+                tilt: -0.1 * hand,
+                lead: rest.lead.towards(Limb { raise: -0.16, out: 0.3, twist: -1.0, fold: -1.25 }, up),
+                brow_lift: 0.25 * up,
+                ..rest
+            }
+        }
     }
 }
 

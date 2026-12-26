@@ -304,6 +304,31 @@ fn said(l: &mut Look, n: &Nature, id: usize, tone: Tone, age: f32, t: f32, aloud
                 l.lid = [1.; 2];
             }
         }
+        // Relishing it: one lid well down, the other eye bright, a brow up
+        // and half a smile. Wide for the glance round first.
+        Tone::Confide => {
+            if aloud && age < 0.8 {
+                l.lid = [0.05; 2];
+                l.brow_lift = l.brow_lift.map(|b| b + 0.3);
+            } else {
+                l.lid[lead] = 0.55;
+                l.lid[off] = 0.22;
+                l.slant = 0.1;
+                l.cheek = 0.25;
+                l.curve = 0.5;
+                l.brow_lift[off] += 0.38;
+                l.brow_lift[lead] -= 0.05;
+            }
+        }
+        // Down the nose: both lids low and level, one brow high, a flat mouth.
+        Tone::Doubt => {
+            l.lid = [0.5; 2];
+            l.slant = 0.08;
+            l.curve = -0.4;
+            l.brow_tilt = 0.1;
+            l.brow_lift[lead] += 0.5;
+            l.brow_lift[off] -= 0.1;
+        }
         // Wide eyes under brows drawn up in the middle, the mouth not quite shut.
         Tone::Worry => {
             l.lid = [0.03; 2];
@@ -380,6 +405,28 @@ fn heard(l: &mut Look, n: &Nature, id: usize, tone: Tone, age: f32, t: f32) {
                 l.cheek = 0.2;
                 l.curve = l.curve.max(0.45);
             }
+        }
+        // Narrowed to catch it; then it lands, and the eyes and mouth open.
+        Tone::Confide => {
+            if age < 2.2 {
+                l.lid = l.lid.map(|lid| lid.max(0.3));
+                l.brow_tilt += 0.1;
+            } else if age < 4.2 {
+                l.lid = [0.; 2];
+                l.cheek = 0.;
+                l.brow_lift = l.brow_lift.map(|b| b + 0.5);
+                l.brow_tilt = -0.08;
+                l.open = 0.3;
+            } else {
+                l.lid = l.lid.map(|lid| lid * 0.5);
+                l.brow_lift = l.brow_lift.map(|b| b + 0.2);
+            }
+        }
+        // Not believed: the brows go up and the mouth goes wry.
+        Tone::Doubt => {
+            l.brow_lift = l.brow_lift.map(|b| b + 0.3);
+            l.curve = l.curve.min(-0.2);
+            l.lid[off] = l.lid[off].max(0.3);
         }
         // Let down: one long blink, and the face falls.
         Tone::Refuse => {
