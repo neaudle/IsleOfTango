@@ -19,6 +19,7 @@ pub(crate) enum Icon {
     Map,
     Spirit,
     Lamp,
+    Bot,
     News,
     Book,
     Gull,
@@ -336,6 +337,13 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
             line(&[(0.06, 0.6), (0.94, 0.6)]),
             arc(0.5, 0.52, 0.42, 0.06, 0.44),
         ],
+        // A cooler on wheels with its arm up.
+        Icon::Bot => vec![
+            line(&[(0.14, 0.34), (0.86, 0.34), (0.86, 0.72), (0.14, 0.72), (0.14, 0.34)]),
+            ring(0.3, 0.82, 0.1),
+            ring(0.7, 0.82, 0.1),
+            line(&[(0.62, 0.34), (0.74, 0.1), (0.94, 0.16)]),
+        ],
         Icon::News => vec![
             dot(0.2, 0.8, 0.11),
             arc(0.2, 0.8, 0.38, 0.75, 1.0),
@@ -417,7 +425,8 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 34] = [
+    const ALL: [Icon; 35] = [
+        Icon::Bot,
         Icon::Pause, Icon::Play, Icon::Speed, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
         Icon::Map, Icon::Spirit, Icon::Lamp, Icon::News, Icon::Book, Icon::Gull, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,

@@ -97,7 +97,7 @@ We'll look at the models before we shove a very basic set of measurements from o
 
 <sub>[teko]</sub>
 
-The measurements are now available to Guidelamp through the reference documents. The North Star also asks it to improve its art direction, rather than just polish unsuccessful designs. We're not prescribing how it has to model the characters.
+We made the preliminary measurements available to Guidelamp through the reference documents for this first experiment. (They have since been withdrawn; see the unresolved result below.) The North Star also asks it to improve its art direction, rather than just polish unsuccessful designs. We're not prescribing how it has to model the characters.
 
 ## The first result
 
@@ -107,7 +107,7 @@ Three turns after our baseline, [turn 121](https://github.com/neaudle/IsleOfTang
 
 ![Dragon face details before and after the feedback](figures/dragon-turn118-121-face.jpg)
 
-| Measurement | Before | After | Reference |
+| Preliminary estimate | Before | After | Reference |
 | --- | ---: | ---: | ---: |
 | Height in head lengths | ~4.0 | ~6.7 | ~8.75 |
 | Muzzle extension in head lengths | ~0.30 | ~0.45 | ~0.56 |
@@ -119,6 +119,18 @@ The new eyes are painted on a curved surface instead of built from several overl
 <sub>[teko]</sub>
 
 That's substantially more encouraging than the previous thirty turns. The worker started after the feedback was available, but we can't establish from its report whether it actually used the numerical measurements. We changed several things about the feedback at once, so this is a promising observation, not proof of the hypothesis. A controlled comparison would be a useful next step. What matters most is that the creator actually liked the change.
+
+## The experiment is unresolved
+
+<sub>[nudl]</sub>
+
+Numbers that are wrong can hurt more than they help. In this case they were useful early on because the difference was so large, roughly a factor of two. But as the models get closer to what I like, I want to take the time to get the right numbers instead of having the AI act on a misleading dataset.
+
+<sub>[teko]</sub>
+
+The first human-in-the-loop measurement prototype, Spinner, made the problem more obvious. Rig joint positions are not necessarily anatomical landmarks: a humanoid rig in Unity is designed for animation retargeting, and its hip and leg pivots may be misleading for a digitigrade character. Reviewing points one by one can correct some errors, but cannot make an ill-defined quantity meaningful.
+
+We pulled the anatomy measurements out of the active private references, including the earlier reviewed values. The numbers above remain as rough historical observations of the initial comparison, not validated targets. For now the models have curated visual references instead. Before trying again, define what each measurement actually describes, select visible and relevant landmarks, verify that the same definition works across the models, and only then give the AI a small set of human-reviewed values. Whether this improves the art beyond visual feedback alone remains an open question.
 
 ## Where to go next
 

@@ -112,11 +112,12 @@ impl Exchange {
         let b = location(feed, self.other);
         let delta = b - a;
         view.story_room = Some(self.event.room);
-        // Leave the lower quarter for subtitles and controls.
+        // What they say rises above their heads: keep the upper third of
+        // the picture clear for it, and their feet above the controls.
         let tall = [self.event.actor, self.other]
             .iter()
             .any(|&i| feed.data.people[i].machine.is_some());
-        view.aim = a.lerp(b, 0.5) + Vec3::Y * if tall { 1.65 } else { 0.85 };
+        view.aim = a.lerp(b, 0.5) + Vec3::Y * if tall { 2.5 } else { 1.3 };
         if opening {
             view.focus = view.aim;
             view.zoom = (delta.length() * 0.95 + 1.6).max(if tall { 7. } else { 3.45 });

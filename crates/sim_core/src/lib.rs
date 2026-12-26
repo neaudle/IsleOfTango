@@ -66,7 +66,9 @@ mod bot_kit;
 pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, Tip};
 mod hot_plate;
 mod town_bots;
-pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, TownBot, Trim, Trip, PUSH, town_bot_pose};
+mod bot_shift;
+pub use bot_shift::{Shift, ShiftEnd, ShiftNote, shift_pose};
+pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, TownBot, Trim, Trip, PUSH, town_bot_pose, trip_pose};
 pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;
 pub mod kitchen;
@@ -389,7 +391,8 @@ impl Sim {
                     .min(self.range_deadline())
                     .min(self.cups_deadline())
                     .min(self.stove_deadline())
-                    .min(self.town_bot_deadline()),
+                    .min(self.town_bot_deadline())
+                    .min(self.rover_shift_deadline()),
             );
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
@@ -407,6 +410,7 @@ impl Sim {
             self.update_rover_bench();
             self.update_rover_kit();
             self.update_town_bots();
+            self.update_rover_shift();
             self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();

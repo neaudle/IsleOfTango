@@ -1,6 +1,5 @@
-//! A conversation read whole. The pair the player is with gets one card
-//! over their heads holding every line from the first, which stays a little
-//! after they part; each resident's last talk is kept for their own page;
+//! A conversation read whole. The pair the player is with keep their lines
+//! over their heads (see `voices`) a little after they part; each resident's last talk is kept for their own page;
 //! and the talks going on now can be found from Join in.
 use super::*;
 use sim_core::{Line, pursuits::Pursuit};
@@ -8,8 +7,6 @@ use std::collections::HashMap;
 
 /// Real seconds a finished exchange stays over the one who had it.
 const LINGER_SECONDS: f64 = 9.;
-/// The widest a line of the card runs before it wraps.
-const CARD_WIDTH: f32 = 300.;
 
 /// The newest spoken exchange a resident was seen in.
 #[derive(Clone, Debug, PartialEq)]
@@ -108,108 +105,7 @@ pub(super) fn memory<R>(ctx: &egui::Context, read: impl FnOnce(&mut Memory) -> R
     ctx.data_mut(|data| read(data.get_temp_mut_or_default::<Memory>(egui::Id::new("talks heard"))))
 }
 
-fn first_name(d: &sim_core::Content, who: usize) -> &str {
-    d.people.get(who).map_or("Someone", |p| p.name.split(' ').next().unwrap_or(&p.name))
-}
-
-/// The whole exchange so far on one card above the speakers. The newest
-/// line is inked darkest; a row of dots says more is coming.
-pub(super) fn card(
-    painter: &egui::Painter,
-    d: &sim_core::Content,
-    heard: &Heard,
-    said: usize,
-    heads: &[(usize, Pos2)],
-    placed: &mut Vec<egui::Rect>,
-) -> Option<egui::Rect> {
-    let said = said.min(heard.said.len());
-    if said == 0 {
-        return None;
-    }
-    let clip = painter.clip_rect().shrink(6.);
-    // With no head in the shot the card rests at the foot of the scene.
-    let foot = [(usize::MAX, clip.center_bottom() + egui::vec2(0., 14.))];
-    let heads = if heads.is_empty() { &foot[..] } else { heads };
-    let first = heads[0].1;
-    let ink = C::from_rgb(30, 38, 42);
-    let paper = C::from_rgb(247, 241, 226);
-    let opener = heard.said[0].who;
-    let mut job = egui::text::LayoutJob::default();
-    if !clip.expand(40.).contains(first) || clip.width() <= 20. {
-        return None;
-    }
-    job.wrap.max_width = CARD_WIDTH.min(clip.width() - 20.);
-    let font = FontId::proportional(13.5);
-    for (n, line) in heard.said[..said].iter().enumerate() {
-        let newest = n + 1 == said;
-        let name = if line.who == opener { C::from_rgb(16, 98, 92) } else { C::from_rgb(150, 66, 28) };
-        let fade = if newest { 1. } else { 0.72 };
-        let format = |color: C| egui::TextFormat {
-            font_id: font.clone(),
-            color: color.gamma_multiply(fade),
-            ..Default::default()
-        };
-        if n > 0 {
-            job.append("\n", 0., format(ink));
-        }
-        job.append(&format!("{}  ", first_name(d, line.who)), 0., format(name));
-        job.append(&line.text, 0., format(ink));
-    }
-    if said < heard.said.len() {
-        job.append("\n· · ·", 0., egui::TextFormat {
-            font_id: font.clone(),
-            color: ink.gamma_multiply(0.45),
-            ..Default::default()
-        });
-    }
-    let galley = painter.fonts_mut(|fonts| fonts.layout_job(job));
-    let size = galley.size() + egui::vec2(20., 14.);
-    let top = heads.iter().map(|(_, h)| h.y).fold(f32::INFINITY, f32::min);
-    let middle = heads.iter().map(|(_, h)| h.x).sum::<f32>() / heads.len() as f32;
-    if size.x > clip.width() || size.y > clip.height() {
-        return None;
-    }
-    let mut rect = egui::Rect::from_center_size(pos2(middle, top - 14. - size.y / 2.), size);
-    // At the top edge, sliding straight down hides the actors' faces.
-    // Prefer the roomier side of the pair, independent of who's speaking.
-    if rect.top() < clip.top() {
-        let left = heads.iter().map(|(_, h)| h.x).fold(f32::INFINITY, f32::min);
-        let right = heads.iter().map(|(_, h)| h.x).fold(f32::NEG_INFINITY, f32::max);
-        let room_left = left - clip.left();
-        let room_right = clip.right() - right;
-        if room_left.max(room_right) >= size.x + 28. {
-            let x = if room_left > room_right { left - 28. - size.x } else { right + 28. };
-            rect = egui::Rect::from_min_size(pos2(x, top - size.y / 2.), size);
-        }
-    }
-    rect = rect.translate(egui::vec2(
-        (clip.left() - rect.left()).max(0.) - (rect.right() - clip.right()).max(0.),
-        (clip.top() - rect.top()).max(0.) - (rect.bottom() - clip.bottom()).max(0.),
-    ));
-    painter.rect_filled(rect, 8., paper);
-    let speaker = heard.said[said - 1].who;
-    // Either participant can be the one the camera follows.
-    let tail = heads.iter().find(|(id, _)| *id == speaker).map_or(first, |(_, head)| *head);
-    if tail.x < rect.left() - 8. || tail.x > rect.right() + 8. {
-        let y = tail.y.clamp(rect.top() + 10., rect.bottom() - 10.);
-        let (x, sign) = if tail.x < rect.left() { (rect.left(), -1.) } else { (rect.right(), 1.) };
-        painter.add(egui::Shape::convex_polygon(
-            vec![pos2(x, y - 6.), pos2(x, y + 6.), pos2(x + sign * 8., y)],
-            paper,
-            egui::Stroke::NONE,
-        ));
-    } else if rect.bottom() < tail.y - 4. && clip.contains(tail) {
-        let x = tail.x.clamp(rect.left() + 14., rect.right() - 14.);
-        painter.add(egui::Shape::convex_polygon(
-            vec![pos2(x - 6., rect.bottom() - 1.), pos2(x + 6., rect.bottom() - 1.), pos2(x, rect.bottom() + 8.)],
-            paper,
-            egui::Stroke::NONE,
-        ));
-    }
-    painter.galley(rect.min + egui::vec2(10., 7.), galley, ink);
-    placed.push(rect);
-    Some(rect)
-}
+use super::voices::first_name;
 
 /// A resident's last talk on their own page, every line, with the way to
 /// the other speaker.
@@ -594,11 +490,12 @@ mod tests {
         };
         for selected in [a.0, b.1] {
             let words = draw(View { follow: true, selected, ..Default::default() });
-            assert_eq!(words.len(), 1, "{words:?}");
+            // One line up: the speaker's name and what they said.
+            assert_eq!(words.len(), 2, "{words:?}");
             let first = &live_words(&feed.view, selected).unwrap().0.said[0];
-            assert!(words[0].contains(&first.text));
+            assert!(words.contains(&first.text));
         }
-        assert_eq!(draw(View::default()).len(), 2);
+        assert_eq!(draw(View::default()).len(), 4);
     }
 
     /// In a close shot the heads can be far apart or cropped. The words stay.
@@ -623,7 +520,7 @@ mod tests {
             output.shapes.iter().filter_map(|s| match &s.shape {
                 egui::Shape::Text(t) => Some(t.visual_bounding_rect()),
                 _ => None,
-            }).inspect(|rect| assert!(screen.contains_rect(*rect))).count()
+            }).inspect(|rect| assert!(screen.contains_rect(*rect))).count() / 2
         };
         // Following one speaker whose head the close shot crops.
         let follow = View { follow: true, selected: i, ..Default::default() };
@@ -689,45 +586,5 @@ mod tests {
         }
         assert_eq!(memory.showing(i, 1, feed.view.minute + 30, 60.).unwrap().1, lines);
         assert!(memory.showing(i, 1, feed.view.minute + 30, 70.).is_none());
-    }
-
-    #[test]
-    fn the_card_holds_every_line_said_so_far() {
-        let (feed, i, _) = talking();
-        let mut memory = Memory::default();
-        memory.listen(&feed.view, 0.);
-        let heard = memory.last(i).unwrap();
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let mut drawn = None;
-        let output = ctx.run(egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1280., 720.))),
-            ..Default::default()
-        }, |ctx| {
-            let painter = ctx.layer_painter(egui::LayerId::background());
-            let mut placed = Vec::new();
-            // Follow the listener, with the last speaker on the right.
-            let speaker = heard.said.last().unwrap().who;
-            let listener = if speaker == i { heard.with } else { i };
-            let heads = [(listener, pos2(600., 400.)), (speaker, pos2(640., 404.))];
-            let all = card(&painter, &feed.data, heard, heard.said.len(), &heads, &mut placed).unwrap();
-            let one = card(&painter, &feed.data, heard, 1, &[(i, pos2(600., 400.))], &mut placed).unwrap();
-            // Near the corner the card moves in instead of leaving.
-            let edge = card(&painter, &feed.data, heard, heard.said.len(), &[(i, pos2(8., 30.))], &mut placed).unwrap();
-            assert!(ctx.content_rect().contains_rect(edge));
-            assert!(edge.left() > 30.);
-            let pair = [(listener, pos2(1100., 30.)), (speaker, pos2(1190., 32.))];
-            let other = card(&painter, &feed.data, heard, heard.said.len(), &pair, &mut placed).unwrap();
-            assert!(other.right() < 1080.);
-            assert!(ctx.content_rect().contains_rect(other));
-            drawn = Some((all, one));
-        });
-        let (all, one) = drawn.unwrap();
-        assert!(all.height() > one.height());
-        assert!(all.bottom() < 400.);
-        let tip = pos2(640., all.bottom() + 8.);
-        assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
-            egui::Shape::Path(path) if path.points.contains(&tip)
-        )), "the tail must point to the speaker");
     }
 }

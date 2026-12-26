@@ -66,8 +66,11 @@ pub(super) fn scene(
         let painter = ctx
             .layer_painter(egui::LayerId::new(egui::Order::Foreground, id))
             .with_clip_rect(bounds);
-        let fade = ctx.animate_bool_with_time(id, true, 0.18);
-        spoken = speech_bubble(&painter, head, &line.text, fade, &mut vec![]).is_some();
+        // The lines stepped through so far stay above the one being read.
+        let said = voices::of_event(d, &t.said[..=index]);
+        let heads = [(line.who, head)];
+        spoken = painter.clip_rect().contains(head)
+            && voices::stack(ctx, &painter, ("whisper", t.serial), &said, &heads, voices::NEAR, 1., None).is_some();
     }
     egui::Area::new(egui::Id::new(("whisper scene", t.serial)))
         .movable(false)

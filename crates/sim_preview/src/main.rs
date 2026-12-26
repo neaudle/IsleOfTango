@@ -1817,7 +1817,7 @@ fn animate(
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
     mut walk: ResMut<activity::Walking>,
     mut cursors: Local<Vec<gait::Cursor>>,
-    mut bodies: Local<(Vec<balance::Body>, Vec<Vec2>, Vec<f32>, f32)>,
+    mut bodies: Local<(Vec<balance::Body>, Vec<Vec2>, Vec<f32>, f32, Vec<balance::Facing>)>,
     mut stoops: ResMut<balance::Stoop>,
     v: Res<View>,
     stage: Res<cast::acting::Stage>,
@@ -1906,7 +1906,8 @@ fn animate(
     }
     // What each body has to balance against this frame: the wind the grass
     // and smoke show, the slope under a walker, and its own change of pace.
-    let (bodies, leans, bends, gust_clock) = &mut *bodies;
+    let (bodies, leans, bends, gust_clock, facings) = &mut *bodies;
+    facings.resize_with(poses.len(), Default::default);
     let rate = if feed.view.speed == u32::MAX { 0. } else { feed.view.speed as f32 };
     if rate > 0. {
         *gust_clock += time.delta_secs();
@@ -2167,6 +2168,13 @@ fn animate(
         {
             let turn = (bot.x - p.x).atan2(bot.z - p.z) - yaw;
             yaw + turn.sin().atan2(turn.cos()) * weight
+        } else {
+            yaw
+        };
+        // People come round to face someone; the dragons' rig turns itself.
+        let yaw = if dragon.is_none() {
+            let cut = lying || *vis == Visibility::Hidden || rate > 120.;
+            facings[i].turn(yaw, p, walking, cut, time.delta_secs())
         } else {
             yaw
         };

@@ -10,6 +10,7 @@ mod reading;
 mod run_until;
 mod talk;
 mod toolbar;
+mod voices;
 mod whispered;
 
 use super::*;
@@ -804,7 +805,11 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
         e.actor == i
             && (e.system == "kitchen"
                 || e.system == sim_core::angling::SYSTEM
-                || (e.system == "meetup" && e.kind == "stood up"))
+                || (e.system == "meetup" && e.kind == "stood up")
+                // What is said in class is heard while both are still in the room.
+                || (e.system == sim_core::school::SYSTEM
+                    && e.room == pose.room
+                    && e.peer.is_some_and(|j| frame.poses.get(j).is_some_and(|p| p.room == pose.room))))
             && !e.said.is_empty()
             && frame.minute < e.time + THOUGHT_MINUTES
             && frame.minute >= e.time
@@ -871,42 +876,8 @@ pub(crate) fn line_now(
     (at < lines).then_some(at)
 }
 
-/// A line of speech over a resident's head. Returns nothing, and draws
-/// nothing, when it would leave the view or cover another bubble.
-fn speech_bubble(
-    painter: &egui::Painter,
-    head: Pos2,
-    text: &str,
-    opacity: f32,
-    placed: &mut Vec<egui::Rect>,
-) -> Option<egui::Rect> {
-    let ink = C::from_rgb(30, 38, 42).gamma_multiply(opacity);
-    let paper = C::from_rgb(247, 241, 226).gamma_multiply(opacity);
-    let galley = painter.layout(text.to_owned(), FontId::proportional(13.5), ink, 220.);
-    let size = galley.size() + egui::vec2(18., 12.);
-    let rect = egui::Rect::from_center_size(head - egui::vec2(0., 12. + size.y / 2.), size);
-    if !painter.clip_rect().contains_rect(rect)
-        || placed.iter().any(|other| other.expand(3.).intersects(rect))
-    {
-        return None;
-    }
-    painter.rect_filled(rect, 8., paper);
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            pos2(head.x - 6., rect.bottom() - 1.),
-            pos2(head.x + 6., rect.bottom() - 1.),
-            pos2(head.x, rect.bottom() + 8.),
-        ],
-        paper,
-        egui::Stroke::NONE,
-    ));
-    painter.galley(rect.min + egui::vec2(9., 6.), galley, ink);
-    placed.push(rect);
-    Some(rect)
-}
-
-// Let actors follow the actual line on screen. The card and individual
-// bubbles have different clocks, and a finished card can linger for ages.
+// Let actors follow the actual line on screen. A followed pair and people
+// in passing have different clocks, and finished lines can linger for ages.
 #[derive(Clone, Default)]
 struct Delivery {
     line: (u64, usize),
@@ -1040,7 +1011,7 @@ fn a_line_on_screen_gives_both_bodies_its_feeling() {
 fn speak(
     ctx: &egui::Context,
     painter: &egui::Painter,
-    frame: &bridge::Frame,
+    (data, frame): (&sim_core::Content, &bridge::Frame),
     positions: &[Option<Pos2>],
     (event, start, end): (&sim_core::Event, u64, u64),
     placed: &mut Vec<egui::Rect>,
@@ -1061,27 +1032,23 @@ fn speak(
         return (false, false);
     };
     let line = &event.said[at];
-    let Some(head) = positions.get(line.who).copied().flatten() else {
-        return (false, false);
-    };
-    let Some(rect) = speech_bubble(painter, head, &line.text, 1., placed) else {
-        return (false, false);
-    };
     // The words are for the other person in the event even when the
     // simulation has not paired them, as with someone called to in passing.
     let other = if line.who == event.actor { event.peer } else { Some(event.actor) };
-    mark_line(ctx, event.id, at, line, frame.poses[line.who].partner.or(other));
-    let mut hit = click.is_some_and(|p| rect.contains(p));
-    // The line it answers stays up, faded, over the one who said it.
-    if at > 0
-        && let previous = &event.said[at - 1]
-        && previous.who != line.who
-        && let Some(head) = positions.get(previous.who).copied().flatten()
-        && let Some(rect) = speech_bubble(painter, head, &previous.text, 0.5, placed)
-    {
-        hit |= click.is_some_and(|p| rect.contains(p));
+    let heads: Vec<_> = [Some(line.who), other]
+        .into_iter()
+        .flatten()
+        .filter_map(|who| positions.get(who).copied().flatten().map(|head| (who, head)))
+        .collect();
+    if heads.first().is_none_or(|(who, head)| *who != line.who || !painter.clip_rect().contains(*head)) {
+        return (false, false);
     }
-    (true, hit)
+    let said = voices::of_event(data, &event.said[..=at]);
+    let Some(rect) = voices::stack(ctx, painter, event.id, &said, &heads, voices::PASSING, 1., Some(placed)) else {
+        return (false, false);
+    };
+    mark_line(ctx, event.id, at, line, frame.poses[line.who].partner.or(other));
+    (true, click.is_some_and(|p| rect.contains(p)))
 }
 
 fn conversation_cues(
@@ -1175,11 +1142,11 @@ fn spoken_cues(
             .flatten()
             .filter_map(|p| positions.get(p).copied().flatten().map(|head| (p, head)))
             .collect();
-        // A speaker cropped by a close shot still has the words: the card
-        // moves to the foot of the scene instead of going away.
-        let over = heads.first().is_some_and(|(id, _)| *id == who)
-            && talk::card(painter, &feed.data, &heard, said, &heads, placed).is_some();
-        let visible = over || talk::card(painter, &feed.data, &heard, said, &[], placed).is_some();
+        // A speaker cropped by a close shot still has the words: with no
+        // head in the picture they rest in the lower third.
+        let lines = voices::of_event(&feed.data, &heard.said[..said.min(heard.said.len())]);
+        let visible =
+            voices::stack(ctx, painter, heard.event, &lines, &heads, voices::NEAR, 1., Some(placed)).is_some();
         if visible && near && said > 0 {
             let line = &heard.said[said - 1];
             mark_line(ctx, heard.event, said - 1, line, frame.poses[line.who].partner);
@@ -1209,7 +1176,7 @@ fn spoken_cues(
         }
         let (topic, source) = conversation_topic(frame, i, j);
         if let Some(words) = live_words(frame, i) {
-            let (spoken, clicked) = speak(ctx, painter, frame, &positions, words, placed, click);
+            let (spoken, clicked) = speak(ctx, painter, (&feed.data, frame), positions, words, placed, click);
             if clicked {
                 hit = Some((i, Some(words.0.id)));
             }
@@ -1311,7 +1278,7 @@ fn spoken_cues(
             if positions[i].is_some()
                 && social_partner(frame, i).is_none()
                 && let Some(words) = live_words(frame, i)
-                && speak(ctx, painter, frame, &positions, words, placed, click).1
+                && speak(ctx, painter, (&feed.data, frame), positions, words, placed, click).1
             {
                 hit = Some((i, Some(words.0.id)));
             }
@@ -2031,23 +1998,14 @@ fn subtitle_bounds(ctx: &egui::Context, question: Option<egui::Rect>) -> egui::R
     bounds
 }
 
-/// A voice in the street can point to its source. The film camera instead
-/// reserves the same space below the actors throughout the exchange.
-enum CaptionPosition {
-    Street(Option<Pos2>),
-    Film(egui::Rect),
-}
-
+/// A voice calling to the bot points to its source when that is in view.
 fn story_caption(
     ctx: &egui::Context,
     name: &str,
     text: &str,
-    position: CaptionPosition,
+    head: Option<Pos2>,
 ) {
-    let (head, bounds) = match position {
-        CaptionPosition::Street(at) => (at, ctx.available_rect().shrink(10.)),
-        CaptionPosition::Film(bounds) => (None, bounds),
-    };
+    let bounds = ctx.available_rect().shrink(10.);
     let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(bounds);
     let width = (bounds.width() - 24.).clamp(1., 410.);
     let title = painter.layout(name.to_owned(), FontId::proportional(15.), GOLD, width);
@@ -2058,13 +2016,7 @@ fn story_caption(
         let y = p.y;
         (y - 14. - size.y >= bounds.top()).then_some(pos2(p.x, y - 14.))
     });
-    let base = anchor.unwrap_or_else(|| {
-        if matches!(position, CaptionPosition::Street(_)) {
-            return bounds.center_bottom();
-        }
-        let y = ctx.content_rect().top() + ctx.content_rect().height() * 0.76 + size.y * 0.5;
-        pos2(bounds.center().x, y.min(bounds.bottom()).max(bounds.top() + size.y))
-    });
+    let base = anchor.unwrap_or_else(|| bounds.center_bottom());
     let x = (base.x - size.x / 2.).max(bounds.left()).min(bounds.right() - size.x);
     let rect = egui::Rect::from_min_size(pos2(x, base.y - size.y), size);
     painter.rect_filled(rect, 9., theme::NIGHT);
@@ -2087,8 +2039,7 @@ fn story_caption_stays_inside_the_shot() {
     for head in [None, Some(pos2(20., 10.)), Some(pos2(465., 235.))] {
         let input = egui::RawInput { screen_rect: Some(screen), ..default() };
         let output = ctx.run(input, |ctx| {
-            story_caption(ctx, "Ari", "Can you wait until the next boat gets in?",
-                CaptionPosition::Street(head));
+            story_caption(ctx, "Ari", "Can you wait until the next boat gets in?", head);
         });
         let words = output.shapes.iter().find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.text().starts_with("Can") => Some(t.visual_bounding_rect()),
@@ -2192,18 +2143,36 @@ fn watch_strip(
         });
 }
 
-fn film_dialogue(ctx: &egui::Context, watch: &observer::Watch, feed: &Feed, question: Option<egui::Rect>) {
+/// The film camera's exchange: every line so far between the two actors,
+/// or in the lower third when a close shot crops them.
+fn film_dialogue(
+    ctx: &egui::Context,
+    watch: &observer::Watch,
+    feed: &Feed,
+    question: Option<egui::Rect>,
+    head: impl Fn(usize) -> Option<Pos2>,
+) {
     let bounds = subtitle_bounds(ctx, question);
+    let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(bounds);
+    let heads = |people: &[usize]| -> Vec<(usize, Pos2)> {
+        people.iter().filter_map(|&who| head(who).map(|at| (who, at))).collect()
+    };
     if let Some((event, at)) = watch.subtitle() {
         let line = &event.said[at];
         let partner = feed.view.poses[line.who].partner;
+        let other = if line.who == event.actor { event.peer } else { Some(event.actor) };
+        let mut said = voices::of_event(&feed.data, &event.said[..=at]);
         // Someone talking to an empty place: say whom the words are for.
-        let title = watch.missed_note(feed).filter(|(who, ..)| *who == line.who)
-            .map_or_else(|| feed.data.people[line.who].name.clone(), |(_, title, _)| title);
-        story_caption(ctx, &title, &line.text, CaptionPosition::Film(bounds));
+        let note = watch.missed_note(feed).filter(|(who, ..)| *who == line.who);
+        if let (Some((_, title, _)), Some(last)) = (&note, said.last_mut()) {
+            last.name = title;
+        }
+        let people: Vec<usize> = [Some(line.who), partner.or(other)].into_iter().flatten().collect();
+        voices::stack(ctx, &painter, event.id, &said, &heads(&people), voices::FILM, 1., None);
         mark_line(ctx, event.id, at, line, partner);
-    } else if let Some((_, title, Some(text))) = watch.missed_note(feed) {
-        story_caption(ctx, &title, &text, CaptionPosition::Film(bounds));
+    } else if let Some((who, title, Some(text))) = watch.missed_note(feed) {
+        let said = [voices::Voice { who, name: &title, text: &text }];
+        voices::stack(ctx, &painter, ("missed", who), &said, &heads(&[who]), voices::FILM, 1., None);
     }
 }
 
@@ -2232,7 +2201,7 @@ fn story_opening_strip() {
         ctx.run(input, |ctx| {
             let (headline, subject) = watch.compact_story(&feed, &v);
             watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed);
-            film_dialogue(ctx, &watch, &feed, None);
+            film_dialogue(ctx, &watch, &feed, None, |_| None);
         }).shapes.into_iter().filter_map(|s| match s.shape {
             Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
             _ => None,
@@ -2315,7 +2284,7 @@ pub fn panel(
                 Some(_) => name.clone(),
                 None => format!("{name} · {}", v.rover.whereabouts(&feed, who)),
             };
-            story_caption(ctx, &name, &text, CaptionPosition::Street(at));
+            story_caption(ctx, &name, &text, at);
         }
         if let Some(asked) = asked.as_deref_mut() {
             asked::show(ctx, asked, v, &feed, &mut watch);
@@ -2366,7 +2335,7 @@ pub fn panel(
     }
     if v.quiet_ui && watch.auto && !flight.active() {
         let question = asked.as_deref().and_then(|a| asked::question_rect(ctx, a));
-        film_dialogue(ctx, &watch, &feed, question);
+        film_dialogue(ctx, &watch, &feed, question, head);
     }
     if cinema {
         v.pointer = ctx.is_pointer_over_area();

@@ -62,6 +62,7 @@ impl Rover {
             ("T", "Hold to let time pass".into(), still && self.lift.is_none() && self.hand.idle()),
             ("M", "Map".into(), false),
             ("V", if self.cockpit { "See the bot" } else { "Bot’s eye" }.into(), false),
+            ("L", "Leave it working".into(), self.can_leave(feed)),
             ("Esc", "Park and watch".into(), false),
         ]);
         keys

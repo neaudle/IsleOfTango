@@ -646,6 +646,7 @@ impl Sim {
                 rover_grounded: None,
                 rover_kit: Default::default(),
                 town_bots: vec![],
+                rover_shift: None,
                 larder_lots: BTreeMap::new(),
                 data,
                 stats: Stats::default(),

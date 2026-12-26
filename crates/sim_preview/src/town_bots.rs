@@ -400,15 +400,21 @@ pub fn helper_pose(
         (gap.length_squared() > 1e-4).then(|| f64::from(gap.z.atan2(gap.x)))
     };
     let spot = |xyz: sim_core::Waypoint, heading: f64| ground(feed, world(xyz) - ahead(heading) * 1.0);
-    for bot in &feed.view.town_bots {
+    // The kitchens' bots, and the driver's own while it is out by itself.
+    let town = feed.view.town_bots.iter().map(|b| (b.trip.as_ref(), b.pushed, None));
+    let own = feed.view.rover_shift.iter().filter(|s| s.placed()).map(|s| (s.trip.as_ref(), s.pushed, Some(s)));
+    for (trip, pushed, own) in town.chain(own) {
         // On the way over, and at it.
-        if let Some(snag) = bot.trip.as_ref().and_then(|t| t.snag)
+        if let Some(snag) = trip.and_then(|t| t.snag)
             && snag.freed.is_none()
             && let Some((helper, since)) = snag.helper
             && helper == who
             && now >= since as f64
         {
-            let at = town_bot_pose(&feed.data, bot, now);
+            let at = match own {
+                Some(shift) => sim_core::shift_pose(&feed.data, shift, now),
+                None => sim_core::trip_pose(&feed.data, 0, trip, now),
+            };
             let behind = spot(at.xyz, at.heading);
             if behind.distance(sim.0) > FAR {
                 return None;
@@ -423,7 +429,7 @@ pub fn helper_pose(
         }
         // Done: a moment to watch it go, then after their own errand at a
         // brisk pace until they are where the island has them.
-        if let Some(p) = bot.pushed.filter(|p| p.by == who && now >= p.freed as f64) {
+        if let Some(p) = pushed.filter(|p| p.by == who && now >= p.freed as f64) {
             let behind = spot(p.at, p.heading);
             let since = (now - p.freed as f64) as f32;
             let gap = sim.0 - behind;
@@ -488,6 +494,7 @@ fn caption(feed: &Feed, bot: &TownBot, driving: bool) -> (String, bool) {
         },
         sim_core::BotErrand::Fetch { .. } => format!("{} · fetching a plate", bot.name),
         sim_core::BotErrand::Home => format!("{} · going home", bot.name),
+        _ => bot.name.clone(),
     };
     (text, false)
 }
@@ -537,6 +544,25 @@ pub fn labels(
             top = tag(&painter, top, &format!("{who}: “{}”", line.text), crate::theme::PARCHMENT, 14.);
         }
         let _ = top;
+    }
+    // The driver's own bot, out by itself.
+    if let Some((bot, text, trouble)) = view.rover.alone_label(&feed)
+        && bot.distance(eye) < if trouble { NAMED * 3. } else { NAMED * 2. }
+        && !view.atlas
+        && let Ok(p) = cam.world_to_viewport(transform, bot + Vec3::Y * 1.5)
+        && area.contains(egui::pos2(p.x, p.y))
+    {
+        let color = if trouble { crate::theme::TROUBLE } else { crate::theme::LAMP };
+        let top = tag(&painter, egui::pos2(p.x, p.y), &text, color, 13.);
+        let said = feed.view.events.iter().rev().find(|e| {
+            matches!(e.kind.as_str(), "pushed the bot free" | "wheeled the bot home")
+                && now.saturating_sub(e.time) <= PUSH
+                && e.detail.contains("visiting delivery bot")
+        });
+        if let Some(line) = said.and_then(|e| e.said.first()) {
+            let who = first(&feed.data.people[line.who].name);
+            tag(&painter, top, &format!("{who}: “{}”", line.text), crate::theme::PARCHMENT, 14.);
+        }
     }
     Ok(())
 }
