@@ -12,7 +12,7 @@ The North Star defines the destination. [Current playtest feedback (private; aut
 
 **[Short-story references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/tree/main/refs/stories)** are examples of the narrative and emotional experience Tango should make possible, not scripts to reproduce.
 
-[Creative, visual, character and world references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star. They are not another source of direction, and private reference material must remain private.
+[Creative, visual and character references (private; authorized collaborators only)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/README.md) provide examples and context for furthering the North Star, not another source of direction. The [world wiki (private)](https://github.com/neaudle/IsleOfTango-private/blob/main/refs/world/README.md) defines the setting Tango should faithfully embody; draw on it to make the island and its inhabitants recognizably themselves, not as a feature checklist. Private reference material must remain private.
 
 These are the outcomes Tango should work toward, in roughly the order that matters most. They are not a feature checklist, an architecture specification, or a sequence of jobs. Favor changes that make the island more worth spending time with, and judge them through actual play. Draw on the latest relevant research wherever it can meaningfully improve Tango.
 
