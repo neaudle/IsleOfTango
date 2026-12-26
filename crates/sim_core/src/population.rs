@@ -258,23 +258,43 @@ impl Content {
             .unwrap_or_else(|| panic!("no housing lot near {} for {surname}", hub.name));
         let fall = Self::fall(ground, [x, y], [hub.x, hub.y]);
         let key = format!("{}-home-{}", hub.town, surname.to_ascii_lowercase());
+        // One house in three is a wartime hut the family never left: narrow
+        // and deep, its door in the end wall (`Room::hut`).
+        let roll = key.bytes().fold(17_u32, |hash, byte| {
+            hash.wrapping_mul(37).wrapping_add(u32::from(byte))
+        });
+        let hut = roll % 3 == 0;
+        let (width, depth, door_x) = if hut {
+            (Room::HUT_WIDTH, Room::LONG_HUT_DEPTH, Room::HUT_DOOR)
+        } else {
+            (WIDTH, DEPTH, DOOR)
+        };
+        // A hut's door is in its end, which reaches further down the lot
+        // than a cottage's front: it stands a little back, so the step
+        // still has the lot's open ground in front of it.
+        let (x, y) = if hut { (x - fall[0] * 2., y - fall[1] * 2.) } else { (x, y) };
         Room {
             // A row along the back wall from the left, as in every cottage
-            // (`school::cot_place`, `sim_preview::furniture`).
-            beds: (0..=PER_HOME)
-                .map(|k| [-WIDTH / 2. + 2.9 + 2.2 * k as f64, -(DEPTH / 2. - 2.1)])
-                .collect(),
+            // (`school::cot_place`, `sim_preview::furniture`); a hut's two
+            // rows across its far end.
+            beds: if hut {
+                Room::hut_beds(depth, PER_HOME + 1)
+            } else {
+                (0..=PER_HOME)
+                    .map(|k| [-WIDTH / 2. + 2.9 + 2.2 * k as f64, -(DEPTH / 2. - 2.1)])
+                    .collect()
+            },
             ferry: None,
             entry: None,
-            door_x: DOOR,
+            door_x,
             // The door and the long front look down the fall of the land,
             // towards the water.
             face: Some([x + fall[0] * 30., y + fall[1] * 30.]),
             key: key.clone(),
             town: hub.town.clone(),
             outdoor: false,
-            width: WIDTH,
-            depth: DEPTH,
+            width,
+            depth,
             building: key,
             private: true,
             portal: Portal::Door,
@@ -328,9 +348,44 @@ mod tests {
         assert!(trades.values().any(|bodies| bodies.len() >= 3));
     }
 
+    /// Houses are not all one house. Some are wartime huts: narrow, deep,
+    /// the door in the end wall right of its middle, the beds in rows behind
+    /// a partition at the far end with the way between them, and the stove
+    /// in the long room in front. Every sleeper has a bed they can walk to.
+    #[test]
+    fn some_houses_are_huts_with_the_beds_at_the_far_end() {
+        let sim = Sim::new(42, ISLAND);
+        let d = &sim.s.data;
+        let homes: Vec<&Room> = d
+            .rooms
+            .iter()
+            .filter(|r| r.private && !r.beds.is_empty() && r.z == 0. && r.is_cottage())
+            .collect();
+        let huts: Vec<&Room> = homes.iter().copied().filter(|r| r.is_hut()).collect();
+        assert!(huts.len() >= 20 && huts.len() * 2 < homes.len(), "{} huts", huts.len());
+        assert!(huts.iter().any(|r| r.beds.len() <= 2) && huts.iter().any(|r| r.beds.len() == 5));
+        let towns: BTreeSet<&str> = huts.iter().map(|r| r.town.as_str()).collect();
+        assert!(towns.len() >= 4, "{towns:?}");
+        for r in &huts {
+            let screen = Room::hut_partition(r.depth);
+            let [stove_x, stove_z] = Room::stove_anchor(r.width, r.depth);
+            assert!(r.door_x > 1.5 && r.door_x + 1.5 < r.width / 2., "{}", r.key);
+            assert!(stove_z > screen && stove_x > 1.5, "{}", r.key);
+            for &[x, y] in &r.beds {
+                assert!(y + 1.75 < screen, "{}: a bed in the front room", r.key);
+                assert!(x == 0. || x.abs() > 1.45, "{}: a bed in the way through", r.key);
+            }
+        }
+        for p in d.active_residents().filter(|p| p.machine.is_none()) {
+            if d.rooms[p.home].is_hut() {
+                assert!(d.bed_location(p.id).is_some(), "{} has no bed", p.name);
+            }
+        }
+    }
+
     /// Kettle Reach is built along its cove, not round its market: most
     /// houses stand just above the natural shoreline with the sea close
-    /// by, they are cottages, and none stands in another.
+    /// by, they are cottages or huts, and none stands in another.
     #[test]
     fn a_town_is_strung_along_its_shore() {
         let sim = Sim::new(42, ISLAND);

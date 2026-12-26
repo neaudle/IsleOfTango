@@ -3045,7 +3045,10 @@ pub fn panel(
                 hover_anchor = Some((head, subject || marked));
             }
         }
-        if subject && !marked {
+        // In a film-close shot the person is most of the picture: no pin
+        // on their chest, and their caption rides above their head.
+        let close = v.span < 14. && !flying;
+        if subject && !marked && !close {
             painter.circle_stroke(c, 10., (2., GOLD));
         }
         if v.span > 120. && subject {
@@ -3068,7 +3071,12 @@ pub fn panel(
             {
                 painter.line_segment([c - egui::vec2(0., 8.), chair], (1., GOLD));
             }
-            map_labels.resident(&painter, c - egui::vec2(0., 17.), &feed, i);
+            let anchor = if close {
+                project(pos + Vec3::Y * (figure_top(&feed.data, i) + 0.2)).unwrap_or(c)
+            } else {
+                c
+            };
+            map_labels.resident(&painter, anchor - egui::vec2(0., 17.), &feed, i);
         }
     }
     if let Some((at, text)) = supply {

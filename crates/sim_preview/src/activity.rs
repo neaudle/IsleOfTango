@@ -1194,6 +1194,15 @@ pub fn swing(
         } else {
             target
         };
+        // Out at a shop's pad for what the bot is bringing: both arms held
+        // out for the bag, then round it.
+        let target = match view.rover.holding(*i) {
+            Some((angle, weight)) if !relay => target.slerp(
+                Quat::from_rotation_z(*side * 0.1) * Quat::from_rotation_x(angle),
+                weight,
+            ),
+            _ => target,
+        };
         // Only the change of speaker is eased; every other pose is exact.
         tr.rotation = if eased {
             tr.rotation.slerp(target, ease)
@@ -1399,7 +1408,7 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
             .iter()
             .filter(|b| b.room == a.room && b.stove_rest)
             .count();
-        let &[x, z] = sim_core::thermal::STOVE_SEATS.get(rank)?;
+        let &[x, z] = sim_core::Room::stove_seats(r.width, r.depth).get(rank)?;
         let [sx, sz] = sim_core::Room::stove_anchor(r.width, r.depth);
         (
             Vec2::new(sx as f32, sz as f32),

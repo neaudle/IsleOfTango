@@ -267,6 +267,13 @@ impl Content {
         let r = &self.rooms[room];
         let y = r.beds.first().map_or(-4., |b| b[1]);
         let reach = r.width / 2. - 1.5;
+        if r.is_hut() {
+            // The next place in the hut's own rows, if one is left.
+            return Room::hut_beds(r.depth, 5)
+                .into_iter()
+                .find(|at| r.beds.iter().all(|b| b != at))
+                .map(|at| (room, at));
+        }
         if r.is_cottage() {
             // Beds stand in a row along the back wall from the left; one
             // more goes on the end while it stays clear of the stove's chairs.

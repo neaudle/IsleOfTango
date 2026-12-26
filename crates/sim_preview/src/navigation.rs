@@ -253,10 +253,31 @@ pub(crate) fn go(
         if watching {
             watch.stop_tour(v);
         }
+        let followed = match &target {
+            Destination::Follow(id, _) => Some(*id),
+            _ => None,
+        };
         show(v, feed, watch, target);
         if watching {
             v.inspect = false;
             v.atlas = false;
+        }
+        // "Watch now" is a story shot, not a map pin: stand where a film
+        // would, close on the person and what they are doing.
+        if matches!(source, Source::WatchActivity)
+            && let Some(id) = followed
+            && v.follow
+            && feed.view.poses[id].voyage.is_none()
+            && feed.fleet.passenger(id).is_none()
+        {
+            crate::observer::lens::person(feed, id, 0).cut(v, true);
+            // Following keeps its own aim on the person; only the angle and
+            // distance are the film's.
+            let mut at = crate::location(feed, id);
+            at.y += if feed.data.people[id].machine.is_some() { 5.6 } else { 1. };
+            v.aim = at;
+            v.focus = at;
+            open_interior(v, &feed.data, feed.view.poses[id].room);
         }
     });
     if inspect {

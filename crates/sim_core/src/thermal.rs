@@ -79,12 +79,70 @@ impl Room {
     /// the lofts and keepers' quarters that are halls with beds in. Its
     /// furniture stands closer together (`sim_preview::furniture`).
     pub fn is_cottage(&self) -> bool {
-        !self.outdoor && self.depth < 11.
+        !self.outdoor && (self.depth < 11. || Self::hut(self.width, self.depth))
     }
 
-    /// Shared room-local position for the kitchen stove and its radiated heat.
+    /// A wartime sheet hut somebody moved into: narrow and deep under one
+    /// vault, the door in an end wall. People sleep at the far end behind a
+    /// partition and live in the long room in front of it.
+    pub fn hut(width: f64, depth: f64) -> bool {
+        width <= 9. && depth >= width + 3.
+    }
+
+    pub fn is_hut(&self) -> bool {
+        !self.outdoor && Self::hut(self.width, self.depth)
+    }
+
+    /// From this depth a hut has two rows of beds.
+    pub const LONG_HUT: f64 = 15.;
+    /// From one row of beds to the next.
+    pub const BED_ROW: f64 = 3.6;
+    /// A hut's door stands right of the middle of its end wall, so the way
+    /// in passes the table on its left.
+    pub const HUT_DOOR: f64 = 1.8;
+    /// The huts people live in: across, and from the door to the far end
+    /// with one row of beds or with two.
+    pub const HUT_WIDTH: f64 = 8.;
+    pub const HUT_DEPTH: f64 = 13.5;
+    pub const LONG_HUT_DEPTH: f64 = 17.;
+
+    /// A hut's beds: three across the far end, heads to the wall, and in
+    /// the long hut two more in a second row either side of the way through.
+    pub fn hut_beds(depth: f64, count: usize) -> Vec<[f64; 2]> {
+        let back = -depth / 2. + 2.1;
+        let mut places = vec![[-2.2, back], [2.2, back], [0., back]];
+        if depth >= Self::LONG_HUT {
+            places.extend([[-2.2, back + Self::BED_ROW], [2.2, back + Self::BED_ROW]]);
+        }
+        places.truncate(count);
+        places
+    }
+
+    /// Where a hut's bedroom partition crosses it.
+    pub fn hut_partition(depth: f64) -> f64 {
+        let rows = if depth >= Self::LONG_HUT { Self::BED_ROW } else { 0. };
+        -depth / 2. + 4.3 + rows
+    }
+
+    /// Shared room-local position for the kitchen stove and its radiated
+    /// heat: the back right corner of a cottage; in a hut, backed onto the
+    /// bedroom partition right of its doorway.
     pub fn stove_anchor(width: f64, depth: f64) -> [f64; 2] {
-        [width / 2. - 1.55, -depth / 2. + 1.38]
+        if Self::hut(width, depth) {
+            [width / 2. - 1.25, Self::hut_partition(depth) + 0.9]
+        } else {
+            [width / 2. - 1.55, -depth / 2. + 1.38]
+        }
+    }
+
+    /// The two seats by the stove, from its anchor: to its left in a
+    /// cottage; in a hut, in front of it along the wall.
+    pub fn stove_seats(width: f64, depth: f64) -> [[f64; 2]; 2] {
+        if Self::hut(width, depth) {
+            [[0.45, 1.95], [-0.5, 2.55]]
+        } else {
+            STOVE_SEATS
+        }
     }
 }
 

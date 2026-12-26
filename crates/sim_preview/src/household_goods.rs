@@ -59,7 +59,8 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
     };
     // Stove: centre (x - 1.55, -z + 1.38), front +Z, kettle on the right
     // plate, flue at the back left. The pot takes the free left plate.
-    let stove = Vec2::new(x - 1.55, -z + 1.38);
+    let [stove_x, stove_z] = sim_core::Room::stove_anchor(size.x.into(), size.y.into());
+    let stove = Vec2::new(stove_x as f32, stove_z as f32);
     // Split wood stacks on the floor left of the stove, cut ends out, unless
     // a bed stands there in a narrow home; then in front of the stove's
     // right side, by the wall.

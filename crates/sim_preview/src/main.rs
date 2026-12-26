@@ -1287,6 +1287,12 @@ fn control(
         } else {
             wheel_span(v.zoom, wheel)
         };
+        // A film shot sits low. Pulling back from one climbs as it goes, so
+        // a wide view never ends up grazing the ground from far away.
+        if v.embodiment.is_none() {
+            let wide = ((v.zoom / 12.).ln() / (90f32 / 12.).ln()).clamp(0., 1.);
+            v.tilt = v.tilt.max(0.15 + 0.47 * wide);
+        }
     }
     let alpha = 1. - (-12. * dt).exp();
     watch.direct(real.elapsed_secs_f64(), &feed, &mut v);
@@ -1345,6 +1351,8 @@ fn control(
         }
     } else if v.follow
         && v.ferry.is_none()
+        // A close shot already looks past the watcher at what they see.
+        && v.zoom > 12.
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =
             wildlife::observed(&feed.view, v.selected)
     {
@@ -1509,6 +1517,9 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     pose.0 = roadbed::stand(feed, pose.0);
     if let Some(helping) = town_bots::helper_pose(feed, i, pose) {
         return helping;
+    }
+    if let Some(out) = rover::taking(feed, i) {
+        return (out.at, Some(out.heading), out.walking);
     }
     match rover::halted(feed, i) {
         Some(halt) => halt.pose(feed, pose),
@@ -2114,6 +2125,8 @@ fn animate(
             }
             _ if stitching => (0., 0.),
             _ if dragon_seat => (0., 0.),
+            // Bent to the bag the bot has set down for them.
+            _ if let Some(stoop) = v.rover.stooping(i) => (stoop, 0.),
             // Bent over the grow bed, shifting as the hands move along it.
             _ if !walking && hydroponics::tending(&feed, i).is_some() => {
                 (0.30 + (now * 0.9 + i as f32).sin() * 0.07, 0.)

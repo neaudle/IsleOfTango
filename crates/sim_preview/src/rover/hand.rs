@@ -211,6 +211,8 @@ impl Rover {
             if (at - self.target(feed)).xz().length() < HANDS {
                 return Some("hand it over");
             }
+        } else if self.hands_out(feed).is_some_and(|(_, hands)| (at - hands).xz().length() < HANDS) {
+            return Some("hand it over");
         } else if (at - dock(feed, f.salt_stops[self.stop].station)).xz().length() < PAD {
             return Some("drop it on the pad");
         }
@@ -225,6 +227,11 @@ impl Rover {
         if feed.view.rover_meal.is_some() && (at - self.target(feed)).xz().length() < HANDS {
             // Held up to them: whether they take it is theirs to say.
             self.plate_finish(feed);
+            self.hand.sent = Some((at, 1.5));
+        } else if self.hands_out(feed).is_some_and(|(_, hands)| (at - hands).xz().length() < HANDS) {
+            // Held out to whoever came out for it: straight into their arms.
+            self.finish(feed, true);
+            self.handed_over();
             self.hand.sent = Some((at, 1.5));
         } else {
             self.launch(at, throw);
