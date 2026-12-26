@@ -1322,6 +1322,9 @@ pub struct State {
     /// Tips, fitted parts, charge and tyre wear (`bot_kit.rs`).
     #[serde(default)]
     pub rover_kit: crate::Kit,
+    /// The island's own delivery bots (`town_bots.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub town_bots: Vec<crate::TownBot>,
     /// When each batch of perishable food in a home larder came in, keyed by
     /// larder container (`freshness.rs`). The counts stay in
     /// `container_inventory`; older saves start every batch fresh.

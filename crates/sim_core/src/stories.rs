@@ -420,6 +420,24 @@ impl Stories {
                 self.taught.insert((e.actor, *specialty), e.id);
                 e.id
             }
+            // A town bot pushed out of trouble opens a story; the plate it
+            // was carrying and anything its rescuer leaves on it carry it on
+            // (`town_bots.rs`).
+            Payload::Bot if e.kind == "pushed the bot free" => e.id,
+            Payload::Bot if e.kind == "decorated the bot" => {
+                match e.parents.iter().find(|id| self.threads.contains_key(id)) {
+                    Some(&rescue) => rescue,
+                    None => e.id,
+                }
+            }
+            Payload::Item { .. } if e.kind == "bot brought a bowl" => {
+                let Some(&rescue) = e.parents.iter().find(|id| {
+                    self.threads.get(id).is_some_and(|chain| matches!(chain[0].payload, Payload::Bot))
+                }) else {
+                    return;
+                };
+                rescue
+            }
             _ => return,
         };
         self.threads.entry(root).or_default().push(e.clone());
@@ -1500,6 +1518,46 @@ impl Stories {
             };
             let mut outcome = 0;
             let (category, rank, headline, story) = match &subject.payload {
+                // One of the island's own bots, stuck and helped on its way.
+                _ if matches!(first.payload, Payload::Bot) => {
+                    let bot = sim
+                        .town_bots()
+                        .iter()
+                        .find(|b| first.detail.contains(&b.name))
+                        .map_or("the bot", |b| b.name.as_str());
+                    let helper = name(first.actor).split(' ').next().unwrap_or_default();
+                    let plate = chain.iter().find(|e| e.kind == "bot brought a bowl");
+                    let trim = chain.iter().find(|e| e.kind == "decorated the bot");
+                    let rank = 1 + 2 * u64::from(plate.is_some()) + 4 * u64::from(trim.is_some());
+                    let headline = match (trim, plate) {
+                        (Some(t), _) if t.id == first.id => format!("{helper} left {bot} something to wear"),
+                        (Some(_), _) => format!("{helper} is tired of rescuing {bot}, and fond of it"),
+                        (_, Some(p)) => format!(
+                            "{bot} got {}’s plate there in the end",
+                            name(p.actor).split(' ').next().unwrap_or_default()
+                        ),
+                        _ => format!("{helper} got {bot} going again"),
+                    };
+                    let mut story = String::new();
+                    for (k, e) in chain.iter().enumerate() {
+                        // Told once already: who it belongs to, and the wait.
+                        let mut detail = e.detail.as_str();
+                        if let Some(cut) = detail.find(" On the way it had sat stuck") {
+                            detail = &detail[..cut];
+                        }
+                        let named = "delivery bot, ";
+                        match detail.find(named).filter(|_| k > 0 && detail.starts_with(bot)) {
+                            Some(at) => write!(story, " {bot} {}", &detail[at + named.len()..]).unwrap(),
+                            None => write!(story, "{}{detail}", if k > 0 { " " } else { "" }).unwrap(),
+                        }
+                        if let Some(l) = e.said.first() {
+                            let who = name(l.who).split(' ').next().unwrap_or_default();
+                            write!(story, " {who} said, “{}”", l.text).unwrap();
+                        }
+                    }
+                    outcome = rank;
+                    ("The bots", rank, headline, story)
+                }
                 Payload::Pastime {
                     trial: t, hobby, lift, ..
                 } if matches!(e.kind.as_str(), "adopted" | "resumed") => {

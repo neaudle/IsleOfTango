@@ -566,7 +566,8 @@ fn stories_for(
             // somebody made; taking it from the table is the step before.
             ("kitchen", "carried a bowl" | "bot brought a bowl" | "bot spilled a bowl") => Highlights,
             // The street's answer to a bot that drives into people.
-            ("street", "bot bumped") => Local,
+            // One of the island's own bots on an ordinary round.
+            ("street", "bot bumped" | "bot round") => Local,
             ("street", _) => Highlights,
             // So is a bowl given up to someone else at the table, or split
             // with them. An offer that was refused is local colour.
@@ -779,7 +780,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("spirit", "meal")
         | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
         | ("kitchen", "bot brought a bowl")
-        | ("street", "belled the bot" | "sent the bot home" | "bell came off" | "mended the bot" | "fitted the bot")
+        | ("street", "belled the bot" | "sent the bot home" | "bell came off" | "mended the bot" | "fitted the bot" | "decorated the bot")
         | ("kitchen", "pot caught" | "pot fine" | "praised the pot")
         | ("meetup", "stood up" | "said sorry" | "birthday plans" | "birthday outing")
         | (sim_core::angling::SYSTEM, "landed a big one" | "lost a big one")

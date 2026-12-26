@@ -62,6 +62,7 @@ impl Sim {
         {
             return Err("invalid rover knock history".into());
         }
+        s.validate_town_bots()?;
         let kit = &s.rover_kit;
         if kit.charge > crate::CELL * 2
             || kit.ledger.iter().any(|t| t.who >= people)

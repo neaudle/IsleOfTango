@@ -111,7 +111,7 @@ impl Sim {
 
     /// Whether someone is kept at their work, hungry, with nobody already
     /// on the way to them with a bowl.
-    fn working_hungry(&self, j: Id) -> bool {
+    pub(super) fn working_hungry(&self, j: Id) -> bool {
         let now = self.s.clock.now;
         let a = self.get(j);
         a.act == Work
@@ -192,6 +192,41 @@ impl Sim {
             event,
         });
         true
+    }
+
+    /// A plate off a pot ends up with someone: in their hands to eat where
+    /// they stand, or put by for later. Shared by every bot that carries one.
+    pub(super) fn plate_lands(&mut self, meal: &RoverMeal, to: Id, eats: bool) {
+        let now = self.s.clock.now;
+        let here = self.get(to).room;
+        self.edit(to).inventory[meal.dish].count += 1;
+        if eats {
+            let last = self.get(to).last_chat;
+            self.account_for_interrupted_chat(to, now);
+            self.edit(to).last_chat = last;
+            self.start(to, Eat, here, 15);
+            let a = self.edit(to);
+            a.packed = Some(meal.dish);
+            a.plate = Some(crate::plate::Plate {
+                item: meal.dish,
+                made: None,
+                batch: None,
+            });
+            a.bowl = Some(Bowl {
+                pot: meal.pot,
+                cook: meal.cook,
+                dish: meal.dish,
+                at: now,
+                told: meal.cook == to,
+                by: None,
+            });
+            if let Some(p) = self.s.kitchen.pots.iter_mut().rev().find(|p| p.serial == meal.pot)
+                && !p.eaters.contains(&to)
+            {
+                let at = p.eaters.len().saturating_sub(usize::from(p.done.is_some()));
+                p.eaters.insert(at, to);
+            }
+        }
     }
 
     /// The bot holds its plate out to someone. They may eat it, keep it or
@@ -323,34 +358,7 @@ impl Sim {
                 text: text.clone(),
             }];
         }
-        self.edit(to).inventory[meal.dish].count += 1;
-        if eats {
-            let last = self.get(to).last_chat;
-            self.account_for_interrupted_chat(to, now);
-            self.edit(to).last_chat = last;
-            self.start(to, Eat, here, 15);
-            let a = self.edit(to);
-            a.packed = Some(meal.dish);
-            a.plate = Some(crate::plate::Plate {
-                item: meal.dish,
-                made: None,
-                batch: None,
-            });
-            a.bowl = Some(Bowl {
-                pot: meal.pot,
-                cook: meal.cook,
-                dish: meal.dish,
-                at: now,
-                told: meal.cook == to,
-                by: None,
-            });
-            if let Some(p) = self.s.kitchen.pots.iter_mut().rev().find(|p| p.serial == meal.pot)
-                && !p.eaters.contains(&to)
-            {
-                let at = p.eaters.len().saturating_sub(usize::from(p.done.is_some()));
-                p.eaters.insert(at, to);
-            }
-        }
+        self.plate_lands(&meal, to, eats);
         let a = self.edit(to);
         a.emotion = (a.emotion + if eats { 25 } else { 10 }).min(1000);
         self.s.stats.changes += 1;

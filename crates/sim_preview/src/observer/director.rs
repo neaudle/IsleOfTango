@@ -144,6 +144,16 @@ impl Episode {
                 });
                 (3, mooring)
             }
+            // Someone on their way to a stuck bot, or with their hands on it.
+            Payload::Bot if event.kind == "pushed the bot free" => {
+                let at_it = frame.town_bots.iter().any(|b| {
+                    b.trip
+                        .as_ref()
+                        .and_then(|t| t.stuck(frame.minute))
+                        .is_some_and(|s| s.helper.is_some_and(|(who, _)| who == event.actor))
+                });
+                (3, at_it.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Wildlife { species, .. } if event.kind == "observed" => {
                 let watching = pose(event.actor).is_some_and(|pose| pose.start == event.time)
                     && crate::wildlife::observed(frame, event.actor).is_some_and(|(site, view)| {

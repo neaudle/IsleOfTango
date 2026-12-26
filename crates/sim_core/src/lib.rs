@@ -65,6 +65,8 @@ pub use bot_knocks::{BENT, Bell, Bench, Grounded, Knock};
 mod bot_kit;
 pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, Tip};
 mod hot_plate;
+mod town_bots;
+pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, TownBot, Trim, Trip, PUSH, town_bot_pose};
 pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;
 pub mod kitchen;
@@ -386,7 +388,8 @@ impl Sim {
                     .min(self.field_deadline())
                     .min(self.range_deadline())
                     .min(self.cups_deadline())
-                    .min(self.stove_deadline()),
+                    .min(self.stove_deadline())
+                    .min(self.town_bot_deadline()),
             );
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
@@ -403,6 +406,7 @@ impl Sim {
             self.expire_lost_thanks();
             self.update_rover_bench();
             self.update_rover_kit();
+            self.update_town_bots();
             self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
@@ -501,6 +505,14 @@ impl Sim {
             // If two people chose the last seat, the first can take it and
             // the second must recheck. See the parallel_batch parity tests.
             for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
+                // Someone earlier in this batch has already started this
+                // resident on something shared (a friend arriving at the
+                // place they were waiting, say). Their own old wake-up must
+                // not replace it.
+                let a = self.get(i);
+                if a.start == self.s.clock.now && a.end > self.s.clock.now {
+                    continue;
+                }
                 self.edit(i).plan = None;
                 // A scenario's assignment stands in for the resident's own
                 // choice; the default world never makes one.

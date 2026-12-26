@@ -76,6 +76,8 @@ pub enum Cmd {
     RoverServe(Id),
     /// The bot drove into this resident, hard or not (`sim_core::bot_knocks`).
     RoverKnock(Id, bool),
+    /// The bot drove up against this stuck town bot (`sim_core::town_bots`).
+    TownBotShunt(usize),
     /// The bot hit something solid hard enough to dent.
     RoverCrash,
     /// A crash tipped the plate out of the tray.
@@ -631,6 +633,8 @@ pub struct Frame {
     pub rover_bench: Option<sim_core::Bench>,
     pub rover_grounded: Option<sim_core::Grounded>,
     pub rover_kit: sim_core::Kit,
+    /// The island's own delivery bots (`sim_core::town_bots`).
+    pub town_bots: Vec<sim_core::TownBot>,
     /// Whoever is working at the depot and could fit a part.
     pub rover_mechanic: Option<Id>,
     pub(crate) whisper: WhisperView,
@@ -1770,6 +1774,7 @@ impl Frame {
             rover_bench: s.state().rover_bench,
             rover_grounded: s.state().rover_grounded,
             rover_kit: s.state().rover_kit.clone(),
+            town_bots: s.town_bots().to_vec(),
             rover_mechanic: s.rover_mechanic(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
@@ -2435,6 +2440,9 @@ impl Feed {
                                 }
                                 Cmd::RoverKnock(who, hard) => {
                                     sim.rover_knock(who, hard);
+                                }
+                                Cmd::TownBotShunt(k) => {
+                                    sim.town_bot_shunt(k);
                                 }
                                 Cmd::RoverCrash => {
                                     sim.rover_crash();

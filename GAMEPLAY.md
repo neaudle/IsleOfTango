@@ -125,6 +125,16 @@ The cell runs down as you drive: about two kilometres on the stock bot. The bott
 
 **Climbing with the claw** — The cooler leans with the ground. Loaded wheels lose their grip sooner on steep climbs. Try crossing the slope diagonally or reverse to flatter ground. Or put the claw on dry ground ahead and shut it: the claw bites and stays where it is. Now **F** draws the arm in and hauls the cooler up to the claw, and **R** pushes it away. You can haul sideways or backwards, too. Right click lets go. Driving off against a planted claw drags it free.
 
+### The island’s own bots
+
+Yours is not the only cooler on wheels. A kitchen that has a pot on and somebody in its town gone hungry gets a bot of its own, up to four on the island: **Biscuit**, **Number Nine**, **Limpet** and **Old Pim**, each a different colour and mended by somebody different. A bot waits beside its kitchen door. When someone has worked through a meal, or has gone properly hungry somewhere there is nothing to eat, it lifts one real serving off the pot and sets out along the streets with a covered dish on its lid. It never goes indoors. It hands the plate over at the door, goes home, and sits on its lead for the best part of an hour before going out again. Come close and a small tag names it and says what it is carrying and for whom.
+
+Nobody is driving them. A bot weaves as it goes and follows its route to the letter, so now and then the island gets the better of it: a doorstep, wet ground, a slope, a rut, or it simply loses its bearings and stands turning from side to side. Wet weather and darkness make this likelier. It stays exactly where it stuck, wheels turning, until someone who is really close by notices, walks over, says what they think of it and pushes it free. At night that can take hours, and the plate under its lid goes cold. Whoever gets the plate hears about it. The story camera will cut to a rescue while it is going on, News reports it, and a rescue that ends with the plate arriving is told in the Chronicle under **The bots**. Ordinary rounds stay out of the highlights.
+
+People leave things on a bot they have to do with. The third plate it brings someone, or the second time the same person has had to push it, earns it a red ribbon, a paper star, a sprig of lupin, an old knitted cap or a little pennant, in that order, one from each person. They stay on.
+
+While you are driving your own bot, a stuck bot that nobody has come for yet can be knocked loose: drive up against it. Its plate then goes on to whoever was waiting, and News says who that was.
+
 ### Watching a whisper
 
 In **Now**, tick **Follow and pause at each turn** before choosing a suggestion. The camera moves in for the first reaction. If the resident takes the idea to heart, choose **Watch what happens**. The whole island runs quickly while they’re busy, then slows for the walk. **Skip walk** speeds up the rest of the trip. Time pauses at each development, even if the person they wanted to see just left.

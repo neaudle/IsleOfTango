@@ -52,6 +52,7 @@ mod road_rides;
 mod render_guard;
 mod rod;
 mod rover;
+mod town_bots;
 mod roof_cutaway;
 mod room_cutaway;
 mod ruins;
@@ -555,7 +556,8 @@ fn main() {
                     .before(bevy::transform::TransformSystems::Propagate),
             ),
         )
-        .add_systems(Startup, rover::build)
+        .add_systems(Startup, (rover::build, town_bots::build))
+        .add_systems(Update, town_bots::update.after(control))
         .add_systems(Update, (rover::draw, rover::sight).after(control))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
@@ -720,6 +722,7 @@ fn main() {
             (
                 panel::panel,
                 observer::ui,
+                town_bots::labels,
             )
                 .chain(),
         );
@@ -1434,6 +1437,9 @@ fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
 
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let pose = island_pose(feed, i);
+    if let Some(helping) = town_bots::helper_pose(feed, i, pose) {
+        return helping;
+    }
     match rover::halted(feed, i) {
         Some(halt) => halt.pose(feed, pose),
         None => pose,
