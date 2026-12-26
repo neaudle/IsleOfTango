@@ -1553,6 +1553,16 @@ pub fn setup(
             } else {
                 0.
             };
+            // A hut somebody lives in has its door in an end wall: its
+            // vault runs from front to back, and the roof is built a
+            // quarter turn round.
+            let turned = role == Role::Home && r.is_hut();
+            let turn = if turned {
+                Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+            } else {
+                Quat::IDENTITY
+            };
+            let (w, l) = if turned { (l, w) } else { (w, l) };
             let l = l + rear;
             // A long ridge, with both slopes meeting the walls at the same height.
             let angle = role.pitch(r);
@@ -1560,7 +1570,7 @@ pub fn setup(
             let run = l / 2. + 0.48;
             let slope = run / angle.cos();
             let mut cover = |mesh, c, pos, rot, size| {
-                put(mesh, c, pos - Vec3::Z * (rear / 2.), rot, size, true, false)
+                put(mesh, c, turn * (pos - Vec3::Z * (rear / 2.)), turn * rot, size, true, false)
             };
             // Workshops, and the homes made of them, keep the wartime hut's
             // vaulted sheet roof.
@@ -1610,7 +1620,7 @@ pub fn setup(
                     }
                     // A framed bank high on the sunnier flank.
                     let cols = ((w * 0.65) / 1.25).min(12.) as i32;
-                    if side == (q * Vec3::Z).z.signum() && cols >= 3 {
+                    if side == (q * turn * Vec3::Z).z.signum() && cols >= 3 {
                         let t = 0.62 * std::f32::consts::FRAC_PI_2;
                         let tilt = lie(Vec3::new(0., rise * t.cos(), -side * run * t.sin()));
                         let (width, height) = (cols as f32 * 1.25, if run > 7. { 3.4 } else { 1.7 });
@@ -1639,7 +1649,7 @@ pub fn setup(
                 }
                 // A bank on the sunnier slope, set clear of the ridge, flues
                 // and (on workshops) the central strip of roof lights.
-                let south = (q * Vec3::Z).z;
+                let south = (q * turn * Vec3::Z).z;
                 if side == south.signum() && role != Role::Other {
                     let workshop = role == Role::Workshop;
                     let depth = if workshop { slope * 0.5 - 2.8 } else { slope - 2. };
