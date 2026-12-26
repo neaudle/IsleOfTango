@@ -1079,7 +1079,7 @@ pub struct Spray {
 }
 
 /// A tileable RGBA texture (sRGB) with a full mip chain, from `f(u, v)`.
-fn texture(n: usize, f: impl Fn(f64, f64) -> [f64; 4]) -> Image {
+pub(crate) fn texture(n: usize, f: impl Fn(f64, f64) -> [f64; 4]) -> Image {
     let mut level: Vec<[f64; 4]> = (0..n * n)
         .map(|i| f((i % n) as f64 / n as f64, (i / n) as f64 / n as f64))
         .collect();
@@ -1134,7 +1134,7 @@ fn texture(n: usize, f: impl Fn(f64, f64) -> [f64; 4]) -> Image {
 }
 
 /// Periodic noise in 0..1 over u (period 1): a sum of whole-number sines.
-fn wave(u: f64, salt: f64) -> f64 {
+pub(crate) fn wave(u: f64, salt: f64) -> f64 {
     let s = [(3., 0.5), (7., 0.3), (13., 0.2), (23., 0.12)]
         .iter()
         .enumerate()

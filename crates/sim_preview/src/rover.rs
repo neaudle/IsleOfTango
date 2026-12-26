@@ -521,6 +521,11 @@ pub enum Part {
     /// A piece of a fitted part; the flag is set for one that turns with
     /// the wheels.
     Fitted(sim_core::Fit, Vec3, bool),
+    /// Road it is carrying about, shown from that level of grime up; the
+    /// flag is set for a piece that turns with the wheels.
+    Mud(Vec3, u8, bool),
+    /// A piece of something a resident left on it, and how it leans.
+    Worn(sim_core::Trim, Vec3, f32),
 }
 
 pub fn build(
@@ -683,6 +688,82 @@ pub fn build(
     spawn(Patch(Vec3::new(-0.347, 0.38, 0.12), 1), &cube, &rust, Vec3::new(0.012, 0.17, 0.24));
     spawn(Patch(Vec3::new(0.347, 0.33, -0.2), 2), &cube, &cream, Vec3::new(0.012, 0.14, 0.2));
     spawn(Patch(Vec3::new(0.12, 0.637, -0.2), 3), &cube, &rust, Vec3::new(0.22, 0.012, 0.18));
+    // The road it carries about (`sim_core::bot_looks`): a film of dust
+    // along the skirts and over the hubs, then splashes thrown up behind
+    // each wheel, then clods, packed tread and a coat to the waist.
+    let dust = paint([150, 132, 100]);
+    let mud = paint([98, 78, 54]);
+    let clod = paint([66, 54, 41]);
+    for side in [-1., 1.] {
+        spawn(Mud(Vec3::new(side * 0.347, 0.215, 0.), 1, false), &cube, &dust, Vec3::new(0.012, 0.11, 0.94));
+        spawn(Mud(Vec3::new(0., 0.215, side * 0.482), 1, false), &cube, &dust, Vec3::new(0.67, 0.11, 0.012));
+        for z in [-0.33, 0.33] {
+            spawn(Mud(Vec3::new(side * 0.494, 0.19, z), 1, true), &wheel, &dust, Vec3::new(0.21, 0.02, 0.21));
+            spawn(Mud(Vec3::new(side * 0.349, 0.34, z + 0.1), 2, false), &ball, &mud, Vec3::new(0.03, 0.3, 0.3));
+            spawn(Mud(Vec3::new(side * 0.35, 0.44, z + 0.19), 2, false), &ball, &mud, Vec3::new(0.026, 0.13, 0.11));
+            spawn(Mud(Vec3::new(side * 0.352, 0.49, z + 0.05), 2, false), &ball, &mud, Vec3::new(0.02, 0.07, 0.06));
+            spawn(Mud(Vec3::new(side * 0.41, 0.19, z), 3, true), &wheel, &clod, Vec3::new(0.405, 0.1, 0.405));
+            spawn(Mud(Vec3::new(side * 0.37, 0.31, z), 3, false), &ball, &clod, Vec3::new(0.07, 0.17, 0.44));
+        }
+    }
+    for (x, y, z, w, h) in [(0.12, 0.3, -0.484, 0.3, 0.2), (-0.2, 0.25, -0.484, 0.22, 0.15), (-0.05, 0.31, 0.484, 0.36, 0.24), (0.22, 0.4, 0.484, 0.12, 0.1)] {
+        spawn(Mud(Vec3::new(x, y, z), 2, false), &ball, &mud, Vec3::new(w, h, 0.03));
+    }
+    for (x, z, w, d) in [(0.27, 0.36, 0.1, 0.08), (-0.29, -0.08, 0.07, 0.11), (0.12, -0.42, 0.09, 0.06), (-0.1, 0.44, 0.06, 0.07)] {
+        spawn(Mud(Vec3::new(x, 0.637, z), 2, false), &ball, &mud, Vec3::new(w, 0.012, d));
+    }
+    spawn(Mud(Vec3::new(0., 0.24, 0.), 3, false), &cube, &clod, Vec3::new(0.705, 0.17, 0.975));
+    spawn(Mud(Vec3::new(-0.2, 0.639, 0.26), 3, false), &ball, &mud, Vec3::new(0.24, 0.02, 0.3));
+    spawn(Mud(Vec3::new(-0.08, 0.64, 0.02), 3, false), &ball, &mud, Vec3::new(0.2, 0.018, 0.22));
+    spawn(Mud(Vec3::new(0.2, 0.639, -0.2), 3, false), &ball, &dust, Vec3::new(0.24, 0.016, 0.3));
+    spawn(Mud(Vec3::new(0.2, 0.42, -0.5), 3, false), &ball, &clod, Vec3::new(0.2, 0.13, 0.07));
+    // What people have left on it, each piece where its giver put it.
+    {
+        use sim_core::Trim::*;
+        let red = paint([190, 44, 40]);
+        let gold = paint([242, 204, 78]);
+        let leaf = paint([96, 142, 84]);
+        let lupin = paint([112, 96, 196]);
+        let navy = paint([44, 58, 96]);
+        let white = paint([240, 238, 230]);
+        let steel = paint([120, 126, 132]);
+        let straw = paint([224, 192, 122]);
+        let pieces: [(sim_core::Trim, &Handle<Mesh>, &Handle<StandardMaterial>, [f32; 3], [f32; 3], f32); 24] = [
+            // A bow on the end of the lamp bar, tails hanging.
+            (Ribbon, &ball, &red, [0.27, 0.47, -0.545], [0.07, 0.07, 0.07], 0.),
+            (Ribbon, &cube, &red, [0.215, 0.47, -0.55], [0.1, 0.07, 0.02], 0.5),
+            (Ribbon, &cube, &red, [0.325, 0.47, -0.55], [0.1, 0.07, 0.02], -0.5),
+            (Ribbon, &cube, &red, [0.245, 0.39, -0.552], [0.03, 0.14, 0.012], 0.25),
+            (Ribbon, &cube, &red, [0.295, 0.39, -0.552], [0.03, 0.14, 0.012], -0.25),
+            // A paper star stuck flat on the lid.
+            (Star, &cube, &gold, [0.24, 0.638, -0.36], [0.17, 0.008, 0.06], 0.),
+            (Star, &cube, &gold, [0.24, 0.639, -0.36], [0.06, 0.008, 0.17], 0.),
+            (Star, &wheel, &gold, [0.24, 0.64, -0.36], [0.11, 0.006, 0.11], 0.),
+            // Lupin under the lid strap, nodding out over the side.
+            (Sprig, &cube, &leaf, [0.37, 0.7, 0.02], [0.014, 0.2, 0.014], -0.5),
+            (Sprig, &ball, &lupin, [0.43, 0.76, 0.02], [0.06, 0.07, 0.06], 0.),
+            (Sprig, &ball, &lupin, [0.455, 0.8, 0.02], [0.05, 0.06, 0.05], 0.),
+            (Sprig, &ball, &lupin, [0.475, 0.835, 0.02], [0.035, 0.05, 0.035], 0.),
+            (Sprig, &ball, &leaf, [0.35, 0.665, 0.05], [0.1, 0.012, 0.05], 0.),
+            // A knitted cap pulled down over the left lamp.
+            (Cap, &ball, &navy, [-0.16, 0.49, -0.535], [0.15, 0.14, 0.13], 0.),
+            (Cap, &wheel, &white, [-0.16, 0.455, -0.535], [0.16, 0.035, 0.14], 0.),
+            (Cap, &ball, &white, [-0.16, 0.57, -0.535], [0.05, 0.05, 0.05], 0.),
+            // A pennant on a wire at the back.
+            (Pennant, &cube, &steel, [0.3, 0.98, 0.47], [0.012, 0.7, 0.012], 0.),
+            (Pennant, &cube, &gold, [0.3, 1.27, 0.55], [0.012, 0.11, 0.16], 0.),
+            (Pennant, &cube, &red, [0.3, 1.27, 0.66], [0.012, 0.06, 0.08], 0.),
+            // A straw hat in the tray, or on top of whatever is in it.
+            (Hat, &wheel, &straw, [0., 0.652, 0.2], [0.52, 0.016, 0.52], 0.),
+            (Hat, &ball, &straw, [0., 0.7, 0.2], [0.29, 0.22, 0.29], 0.),
+            (Hat, &wheel, &red, [0., 0.682, 0.2], [0.295, 0.035, 0.295], 0.),
+            (Hat, &wheel, &straw, [0., 0.76, 0.2], [0.2, 0.06, 0.2], 0.),
+            (Hat, &cube, &red, [0.1, 0.664, 0.36], [0.03, 0.012, 0.09], 0.),
+        ];
+        for (kind, mesh, color, at, size, lean) in pieces {
+            spawn(Worn(kind, Vec3::from(at), lean), mesh, color, Vec3::from(size));
+        }
+    }
     // Parts the depot can bolt on (`sim_core::bot_kit`).
     use sim_core::Fit;
     for side in [-1., 1.] {
@@ -875,6 +956,7 @@ pub fn draw(
             fish_pin = true;
         }
     }
+    let grime = sim_core::Grime::of(feed.view.rover_kit.soil) as u8;
     for (part, mut t, mut vis) in &mut parts {
         use Part::*;
         let mut show = true;
@@ -928,6 +1010,22 @@ pub fn draw(
             Patch(p, n) => {
                 show = feed.view.rover_mends >= n;
                 local(p)
+            }
+            Mud(p, level, turns) => {
+                show = grime >= level;
+                if turns {
+                    t.rotation = rotation
+                        * Quat::from_rotation_x(r.wheel)
+                        * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                }
+                local(p)
+            }
+            Worn(kind, p, lean) => {
+                show = feed.view.rover_looks.wears(kind);
+                t.rotation = rotation * Quat::from_rotation_z(lean);
+                // The hat rides on top of whatever is in the tray.
+                let lift = if kind == sim_core::Trim::Hat && (feed.view.rover_loaded || serving) { 0.31 } else { 0. };
+                local(p + Vec3::Y * lift)
             }
             Fitted(fit, p, turns) => {
                 show = feed.view.rover_kit.has(fit);

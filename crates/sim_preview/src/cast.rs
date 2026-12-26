@@ -83,14 +83,14 @@ impl Design {
             "human-c" => -0.144,
             "human-d" => -0.118,
             "wolf" => -0.112,
-            "fox" => -0.129,
+            "fox" => -0.132,
             "fox-c" => -0.143,
             "lynx" => -0.152,
             "wolf-b" => -0.148,
             "lynx-c" => -0.136,
-            "wolf-c" => -0.126,
-            "fox-b" => -0.117,
-            "lynx-b" => -0.148,
+            "wolf-c" => -0.136,
+            "fox-b" => -0.126,
+            "lynx-b" => -0.143,
             "otter" => -0.140,
             "seal" => -0.204,
             _ => self.shoulder()[2] - 0.2,
@@ -267,6 +267,21 @@ pub(crate) struct Dress {
     pub ink: Handle<StandardMaterial>,
     /// A modelled colour and the one this resident wears instead: `trim`.
     pub trim: Option<(u32, u32)>,
+    /// The bands at their collar, cuffs and hems: `seam`.
+    pub seam: u32,
+}
+
+/// The colour every design's seam bands are modelled in
+/// (`assets/blender-cast.py` `SEAM`); nobody wears it.
+pub(crate) const SEAM: u32 = 0xacce57;
+
+/// The band sewn on where resident `id`'s garments end, in one of the
+/// colours of the old seam yarns, clear of what it is sewn to.
+pub(crate) fn seam(id: usize, coat: u32, cloth: u32) -> u32 {
+    const YARNS: [u32; 7] = [
+        0xb5382e, 0x2f5d9a, 0x1f2126, 0xd9a531, 0x6b4a8c, 0x3f7d55, 0xf0e8d6,
+    ];
+    pick(&YARNS, id, 0x5ea3, &[coat, cloth])
 }
 
 /// Legs hang from `Limb`, which `animate` moves as if the hip were 0.7 m up
@@ -400,6 +415,7 @@ pub(crate) fn spawn(
         Paint::Slot(Slot::Body) => dress.body.clone(),
         Paint::Slot(Slot::Pale) => dress.pale.clone(),
         Paint::Slot(Slot::Ink) => dress.ink.clone(),
+        Paint::Hex(SEAM) => mat(dress.seam),
         Paint::Hex(c) => mat(match dress.trim {
             Some((modelled, own)) if modelled == *c => own,
             _ => *c,

@@ -1,4 +1,4 @@
-//! The corridor's built crossings, drawn where the sim fitted them
+//! The island's built crossings, drawn where the sim fitted them
 //! (`sim_core::crossings`). A stream bridge is a timber deck with rails, a
 //! river bridge a stone deck with parapets, each on stone abutments set back
 //! on the banks, with the stream ribbon running on beneath. A ford is a line
@@ -43,18 +43,13 @@ fn cross(a: DVec2, b: DVec2, p: DVec2, q: DVec2) -> Option<DVec2> {
 fn drawn_site(feed: &Feed, lines: &[Vec<[f64; 3]>], c: &BuiltCrossing) -> (DVec2, DVec2) {
     let [p, q] = c.channel;
     let (start, end) = (DVec2::new(p.0, p.1), DVec2::new(q.0, q.1));
-    let rows: Vec<DVec2> = match feed.view.drainage.spillway(p) {
-        Some(bed) => bed.samples().map(|(t, _)| start.lerp(end, t)).collect(),
-        None => {
-            let steps = (start.distance(end) / 8.).ceil().max(1.) as usize;
-            (0..=steps)
-                .map(|k| {
-                    let (x, z) = crate::streams::course(p, q, k as f64 / steps as f64);
-                    DVec2::new(x, z)
-                })
-                .collect()
-        }
-    };
+    let steps = (start.distance(end) / 8.).ceil().max(1.) as usize;
+    let rows: Vec<DVec2> = (0..=steps)
+        .map(|k| {
+            let (x, z) = crate::streams::course(p, q, k as f64 / steps as f64);
+            DVec2::new(x, z)
+        })
+        .collect();
     let at = DVec2::new(c.at.0, c.at.1);
     let street = &feed.data.streets()[c.section];
     let own = vec![street.a, street.b];

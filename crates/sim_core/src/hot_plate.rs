@@ -379,6 +379,7 @@ impl Sim {
             };
             self.rover_tip(to, tip, thanks);
         }
+        self.rover_helped(to, Some(event), crate::Earned::Plates);
         let delivery = self.s.rover_deliveries + 1;
         self.s.rover_deliveries = delivery;
         let favors = &mut self.s.rover_meals;
