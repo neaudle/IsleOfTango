@@ -304,6 +304,11 @@ impl Script {
             match (next..scenes.len()).find(|&k| quotes(k, &sentence)) {
                 Some(k) => {
                     script.leads[k].append(&mut waiting);
+                    // “Tali told Jen Hsu: …” leads into the scene with who
+                    // told whom, and leaves the words to Tali.
+                    if let Some((head, _)) = sentence.split_once(": “") {
+                        script.leads[k].push(format!("{head}."));
+                    }
                     next = k + 1;
                 }
                 None => waiting.push(sentence),
@@ -1143,5 +1148,34 @@ mod tests {
         assert!(screening.showing().is_none() && feed.screened.is_none());
         assert_eq!(feed.view.minute, minute);
         assert_eq!((v.aim, v.span, v.follow, v.selected), before);
+    }
+
+    /// The game opens with a falling-out that has been going round for
+    /// days, and it can be watched: the row, then each telling of it where
+    /// it was said, with the account told between them.
+    #[test]
+    fn word_going_round_is_a_film_of_its_tellings() {
+        let minute = 3 * 1440 + 740;
+        let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::EVERYONE), minute);
+        let told = feed
+            .view
+            .tales
+            .published()
+            .find(|t| t.category == "Word going round")
+            .cloned()
+            .expect("word of a quarrel has got round by the fourth day");
+        let filmed = feed.takes.lock().unwrap().filmed();
+        assert!(told.cited.len() >= 2 && told.cited.iter().all(|id| filmed.contains(id)), "{told:?}");
+        let (mut v, mut watch, mut screening) = (View::default(), Watch::default(), Screening::default());
+        assert!(screening.start(told.clone(), &mut feed, &mut v, &mut watch, 0.));
+        let show = screening.showing().unwrap();
+        assert_eq!(show.scenes.len(), told.cited.len());
+        // Every scene after the row has the news said aloud in it, and the
+        // account leads into each and closes on how things stand.
+        for take in &show.scenes[1..] {
+            assert!(take.event.said.iter().any(|l| l.text.contains("fallen out")), "{:?}", take.event.said);
+        }
+        assert!(show.script.leads.iter().all(|lead| !lead.is_empty()), "{:?}", show.script);
+        assert!(!show.script.tail.is_empty());
     }
 }

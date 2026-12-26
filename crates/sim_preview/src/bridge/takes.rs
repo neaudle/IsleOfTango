@@ -41,20 +41,29 @@ const ROUTINE: usize = 24;
 const SCENES: usize = 48;
 /// Takes a told story stands on.
 const KEPT: usize = 72;
+/// A falling-out and each telling of it wait this long: word takes days
+/// to get round before there is an account of it (`stories/word.rs`).
+const WORD: usize = 40;
 /// A fast run takes at most one scene in this many island minutes.
 pub(super) const FAST_GAP: u64 = 30;
+/// Given as the gap: film nothing but a falling-out and the tellings of it.
+/// Those are a handful a day, and an account of them needs days of them.
+pub(super) const WORD_ONLY: u64 = u64::MAX;
 /// The game opens with this much of the island's past on film, taken
 /// this many island minutes apart at the closest.
 pub(super) const OPENING_REACH: u64 = 1440;
 pub(super) const OPENING_GAP: u64 = 3;
 /// A long skip is filmed only this close to its end.
 pub(super) const FAST_REACH: u64 = 2 * 1440;
+/// And for word going round, this close.
+pub(super) const WORD_REACH: u64 = 7 * 1440;
 
 #[derive(Default)]
 pub struct Takes {
     routine: VecDeque<Take>,
     scenes: VecDeque<Take>,
     kept: VecDeque<Take>,
+    word: VecDeque<Take>,
 }
 
 /// Whether an event is a moment to keep, and if so whether it is the
@@ -79,6 +88,14 @@ pub(crate) fn take_worthy(e: &Event) -> Option<bool> {
         ("dice cups", "called right") => true,
         _ => false,
     })
+}
+
+/// Where a take waits for a story to claim it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ring {
+    Routine,
+    Scenes,
+    Word,
 }
 
 /// What the simulation thread remembers between minutes of filming.
@@ -121,15 +138,32 @@ impl Filming {
                 continue;
             }
             let now = sim.state().clock.now;
-            let spoken: Vec<(Event, bool)> = sim
+            // The talks in which news of a falling-out was passed on.
+            let carried: BTreeSet<u64> = sim
                 .state()
                 .events
                 .iter()
                 .rev()
                 .take_while(|e| e.id > self.seen)
-                .filter_map(|e| Some((e, take_worthy(e)?)))
-                .filter(|(_, routine)| gap.is_none_or(|gap| !routine && now >= self.last + gap))
-                .map(|(e, routine)| (e.clone(), routine))
+                .filter(|e| matches!(e.payload, sim_core::Payload::Tell { tale: sim_core::Tale::Quarrel, .. }))
+                .filter_map(|e| e.parents.get(1).copied())
+                .collect();
+            let word = |e: &Event| carried.contains(&e.id) || (e.system == "social" && e.kind == "quarrel");
+            let spoken: Vec<(Event, Ring)> = sim
+                .state()
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.id > self.seen)
+                .filter_map(|e| {
+                    let routine = take_worthy(e)?;
+                    Some((e, if word(e) { Ring::Word } else if routine { Ring::Routine } else { Ring::Scenes }))
+                })
+                .filter(|(_, ring)| {
+                    *ring == Ring::Word
+                        || gap.is_none_or(|gap| gap != WORD_ONLY && *ring != Ring::Routine && now >= self.last + gap)
+                })
+                .map(|(e, ring)| (e.clone(), ring))
                 .collect();
             self.seen = newest;
             if spoken.is_empty() {
@@ -159,8 +193,8 @@ impl Filming {
                 self.partings.drain(..extra);
             }
             if let Ok(mut store) = store.lock() {
-                for (event, routine) in spoken {
-                    store.add(Take { event, frame: frame.clone(), data: data.clone(), after: None }, routine);
+                for (event, ring) in spoken {
+                    store.add(Take { event, frame: frame.clone(), data: data.clone(), after: None }, ring);
                 }
             }
         }
@@ -222,8 +256,12 @@ impl Filming {
 }
 
 impl Takes {
-    pub(super) fn add(&mut self, take: Take, routine: bool) {
-        let (ring, room) = if routine { (&mut self.routine, ROUTINE) } else { (&mut self.scenes, SCENES) };
+    pub(super) fn add(&mut self, take: Take, ring: Ring) {
+        let (ring, room) = match ring {
+            Ring::Routine => (&mut self.routine, ROUTINE),
+            Ring::Scenes => (&mut self.scenes, SCENES),
+            Ring::Word => (&mut self.word, WORD),
+        };
         ring.push_back(take);
         while ring.len() > room {
             ring.pop_front();
@@ -232,7 +270,7 @@ impl Takes {
 
     /// Hold on to every take a told story cites.
     pub(super) fn keep(&mut self, cited: &BTreeSet<u64>) {
-        for ring in [&mut self.routine, &mut self.scenes] {
+        for ring in [&mut self.routine, &mut self.scenes, &mut self.word] {
             let mut at = 0;
             while at < ring.len() {
                 if cited.contains(&ring[at].event.id) {
@@ -250,7 +288,7 @@ impl Takes {
 
     /// The takes of these events have their parting.
     fn parted(&mut self, events: &[u64], after: &Arc<Frame>) {
-        for ring in [&mut self.routine, &mut self.scenes, &mut self.kept] {
+        for ring in [&mut self.routine, &mut self.scenes, &mut self.word, &mut self.kept] {
             for take in ring.iter_mut().filter(|take| events.contains(&take.event.id)) {
                 take.after = Some(after.clone());
             }
@@ -267,7 +305,7 @@ impl Takes {
     }
 
     fn all(&self) -> impl Iterator<Item = &Take> {
-        self.kept.iter().chain(&self.scenes).chain(&self.routine)
+        self.kept.iter().chain(&self.scenes).chain(&self.word).chain(&self.routine)
     }
 }
 
@@ -304,11 +342,11 @@ mod tests {
         assert_eq!(take_worthy(&quiet), None);
 
         let mut takes = Takes::default();
-        takes.add(take(3, "social", "quarrel"), false);
-        takes.add(take(5, "social", "accepted"), true);
+        takes.add(take(3, "social", "quarrel"), Ring::Scenes);
+        takes.add(take(5, "social", "accepted"), Ring::Routine);
         takes.keep(&BTreeSet::from([5]));
         for id in 10..10 + ROUTINE as u64 + 5 {
-            takes.add(take(id, "social", "accepted"), true);
+            takes.add(take(id, "social", "accepted"), Ring::Routine);
         }
         // The favour a story stands on is still there; the first of the
         // uncited ones has gone, and the quarrel waits in its own ring.

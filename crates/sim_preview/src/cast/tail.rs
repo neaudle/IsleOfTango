@@ -334,6 +334,10 @@ pub(crate) fn carriage(cue: Option<acting::Cue>, mood: Mood, id: usize) -> Carri
         Tone::Think => c(0.05, 0.12, 1.2, 0., 0.3, 0.),
         Tone::Point => c(0.12, 0., 1., 0., 0., 0.),
         Tone::Count => c(0.08, 0., 1., 0., 0., 0.15),
+        // Low and slow, with the tip going: enjoying it.
+        Tone::Confide => c(0.02, 0.1, 1.8, 0., 0.3, 0.3),
+        // Up and stiff, one slow sweep.
+        Tone::Doubt => c(0.18, 0.12, 1.2, 0.4, 0., 0.),
     };
     let mut want = match cue.part {
         Part::Speaking => said(cue.tone),
@@ -354,6 +358,9 @@ pub(crate) fn carriage(cue: Option<acting::Cue>, mood: Mood, id: usize) -> Carri
             Tone::Refuse => c(-0.18, 0., 1., 0., 0.05, 0.),
             Tone::Ask | Tone::Think => c(0.12, 0.04, 2., 0., 0.25, 0.),
             Tone::Gripe => c(0.06, 0.1, 2., 0.3, 0., 0.),
+            // Still while it is said, then up when it lands.
+            Tone::Confide if cue.age < 2.2 => c(0.1, 0., 1., 0., 0.2, 0.),
+            Tone::Confide => c(0.3, 0.1, 3., 0., 0.4, 0.2),
             _ => c(0.05, 0.06, 2., 0., 0., 0.),
         },
     };

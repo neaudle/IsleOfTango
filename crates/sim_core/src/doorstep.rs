@@ -57,7 +57,7 @@ const BURIED: f64 = 4.;
 
 impl Sim {
     /// Whether the island's sky lets anyone sit out at all this minute.
-    fn sitting_sky(&self) -> bool {
+    pub(crate) fn sitting_sky(&self) -> bool {
         let w = self.weather();
         let light = self.daylight();
         let minute = (self.s.clock.now % 1440) as u32;
@@ -70,7 +70,7 @@ impl Sim {
     }
 
     /// Whether the air is warm enough for this resident's body.
-    fn hardy_enough(&self, i: Id) -> bool {
+    pub(crate) fn hardy_enough(&self, i: Id) -> bool {
         let p = &self.s.data.people[i];
         self.weather().celsius + HARDY >= self.s.data.bodies[p.body].ideal && !self.snowed_in(i)
     }

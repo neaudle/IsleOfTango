@@ -1039,6 +1039,9 @@ impl Director {
             return Some("MISSED CONNECTION".into());
         }
         if let Some(scene) = &self.exchange {
+            if scene.working() {
+                return Some("LIVE".into());
+            }
             return Some(format!("LIVE · {} of {}", scene.line + 1, scene.event.said.len()));
         }
         if self.activity.is_some() {
@@ -1124,6 +1127,11 @@ impl Director {
                 let day = if m.made / 1440 == e.time / 1440 { "Later" } else { "Next day" };
                 subject.push_str(&format!(" · {day} at {} · planned for {}",
                     super::clock(e.time), super::clock(m.at)));
+            }
+            if scene.working()
+                && let Some(doing) = crate::haul::caption(feed, e.actor)
+            {
+                return Some((doing, subject));
             }
             return Some((format!("{} · {}", d.people[line.who].name, line.text), subject));
         }

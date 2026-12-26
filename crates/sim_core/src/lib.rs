@@ -94,6 +94,7 @@ mod lives;
 mod lost_found;
 pub mod narrative;
 pub mod custom;
+pub mod nook;
 mod doorstep;
 pub use doorstep::Doorstep;
 mod neighbourly;
@@ -499,6 +500,7 @@ impl Sim {
             self.update_wishes();
             self.update_legends();
             self.update_custom();
+            self.update_nooks();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));

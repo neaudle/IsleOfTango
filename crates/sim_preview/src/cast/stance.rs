@@ -97,7 +97,12 @@ pub(crate) fn target(cue: Option<Cue>, id: usize, hand: f32, clock: f32) -> Targ
         (Part::Hearing, Tone::Warm | Tone::Weary | Tone::Worry) => stepped(hand, 0.11, 0.5),
         // An apology is heard from where they stand, weight held back.
         (Part::Hearing, Tone::Sorry) => Target { forward: -0.02, ..settled(-hand) },
+        // News of somebody else brings the listener in to catch it.
+        (Part::Hearing, Tone::Confide) => stepped(hand, 0.14, 0.5),
         (Part::Hearing, _) => idle(id, clock),
+        // Telling it steps in close; not having it settles back.
+        (_, Tone::Confide) => stepped(hand, 0.2, 0.55),
+        (_, Tone::Doubt) => Target { forward: -0.03, ..settled(-hand) },
         // A question leans in over one foot.
         (_, Tone::Ask) => stepped(hand, 0.13, 0.5),
         (_, Tone::Warm) => Target { sway: 0.015 * hand, ..stepped(hand, 0.17, 0.55) },

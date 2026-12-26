@@ -20,6 +20,7 @@ use super::*;
 
 mod body;
 mod company;
+mod corner;
 mod housework;
 mod leanings;
 mod leisure;
@@ -203,6 +204,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &NeighbourlyCall,
     &company::SittingWith,
     &company::StandingDown,
+    &corner::Corner,
     &company::Welcoming(crate::welcome::INVITE),
     &company::Welcoming(crate::welcome::FETCH),
     &company::Welcoming(crate::welcome::SUPPER),
