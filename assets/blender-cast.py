@@ -485,6 +485,18 @@ class Rigging:
         arm, down = (0.0, 0.0) if spread is None else self.arm_share(p, side, spread)
         s = (hip - p[1]) / hip
         leg = smoothstep(-0.04, 0.12, s) * max(smoothstep(0.0, 0.05, abs(p[0])), smoothstep(0.13, 0.19, s)) * (1 - arm)
+        skirt = getattr(self, "skirt", None)
+        if skirt and arm < 1e-6 and s > -0.04 and skirt(p):
+            # The skirt of a tunic lies on both thighs: its middle goes
+            # halfway with each, so it neither hangs behind as a tongue in
+            # a stride nor stays down when its wearer sits.
+            both = smoothstep(-0.04, 0.12, s) * (1 - arm)
+            right = smoothstep(-0.09, 0.09, p[0])
+            w = {j: v * (1 - arm) * (1 - both) for j, v in w.items()}
+            w[3], w[7] = both * (1 - right), both * right
+            best = sorted(w.items(), key=lambda jv: -jv[1])[:4]
+            total = sum(v for _, v in best)
+            return [(j, v / total) for j, v in best]
         w = {j: v * (1 - arm) * (1 - leg) for j, v in w.items()}
         elbow = smoothstep(0.41, 0.59, down / d["arm"])
         j = 11 if side < 0 else 13
@@ -641,6 +653,7 @@ def seamless(key, d, body):
         return hem + (top_hem + 0.03 - hem) * smoothstep(0.84, 0.985, -nz / max(1e-6, math.hypot(nx, nz)))
 
     if tunic > 0.05:
+        rig.skirt = lambda p: p[1] > hem_y(p) - 0.008
         bm, loops, around = bmesh.new(), [], 48
         for y, cz, rx, rz in skirt:
             loop = []
