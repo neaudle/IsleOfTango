@@ -365,6 +365,42 @@ impl Rover {
         }
     }
 
+    /// A development rig for stills (`rehearse.rs`, `drive=`): the bot is
+    /// driven from its bay with these keys held (W A S D, B to brake) for
+    /// one frame. Gives where it is, which way it faces and the view from
+    /// behind it.
+    pub fn stage_drive(&mut self, feed: &Feed, keys: &str, dt: f32) -> Option<(Vec3, Vec3, Transform)> {
+        if feed.view.salt_stops.is_empty() {
+            return None;
+        }
+        self.init(feed);
+        let mut input = ButtonInput::default();
+        for key in keys.chars() {
+            input.press(match key.to_ascii_uppercase() {
+                'W' => KeyCode::KeyW,
+                'A' => KeyCode::KeyA,
+                'S' => KeyCode::KeyS,
+                'D' => KeyCode::KeyD,
+                'B' => KeyCode::Space,
+                _ => continue,
+            });
+        }
+        let seat = self.frame(feed, &input, dt);
+        Some((self.pos, self.heading(), seat))
+    }
+
+    /// How the rig's bot is riding, for the rehearsal's one printed line.
+    pub fn stage_report(&self) -> String {
+        format!(
+            "{:.1} m/s, body nose {:+.3} roll {:+.3} heave {:+.3}, eye {:.1} m back",
+            self.speed,
+            self.springs.at.x,
+            self.springs.at.y,
+            self.springs.at.z,
+            self.chase_back()
+        )
+    }
+
     /// A development rig for stills (`rehearse.rs`, `handoff=1`): the bot
     /// stands loaded in front of a shop with someone in, and on `deliver`
     /// its bag goes down on the pad. Gives where the bot and the pad are

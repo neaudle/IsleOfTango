@@ -121,11 +121,11 @@ impl Rover {
     }
 
     pub(super) fn to_world(&self, local: Vec3) -> Vec3 {
-        self.pos + self.body * local
+        self.seat() + self.body * local
     }
 
     pub(super) fn to_local(&self, world: Vec3) -> Vec3 {
-        self.body.inverse() * (world - self.pos)
+        self.body.inverse() * (world - self.seat())
     }
 
     /// The wrist, in the world.

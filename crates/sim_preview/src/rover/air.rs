@@ -164,6 +164,7 @@ impl Rover {
                 || self.find_aboard(feed).is_some());
         // The nose goes down onto the springs and comes back.
         self.bumps.jolt_v.x -= (closing * 0.9).min(6.);
+        self.springs_land(closing);
         let mut how = sim_core::Landing::Clean;
         if closing > 2. {
             self.speed *= 1. - (closing * 0.035).min(0.3);

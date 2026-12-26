@@ -124,7 +124,7 @@ impl Rover {
     fn pile_at(&self, feed: &Feed, j: usize) -> Vec3 {
         let level = j + usize::from(self.pile_base(feed));
         let slid: Vec2 = self.pile.off[..=j.min(SLOTS - 1)].iter().sum();
-        self.pos
+        self.seat()
             + self.body
                 * (Vec3::new(slid.x, 0.8 + GAP * level as f32, 0.18 + slid.y) + self.shift)
     }

@@ -202,6 +202,7 @@ impl Rover {
         self.wheel -= spin * dt;
         self.speed = 0.;
         self.bumps.jolt = jolt;
+        self.springs_step(feed, dt);
         self.settle(feed);
     }
 
