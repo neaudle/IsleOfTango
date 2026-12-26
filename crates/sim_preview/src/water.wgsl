@@ -1,12 +1,15 @@
-// Stylised sea: depth tint, wind-driven ripples, travelling swell, a narrow
-// shoreline foam line and wind-streaked whitecaps. Vertex colour red carries
-// the water depth in metres (negative over land) from the shared seabed.
+// Stylised sea: depth colour, wind-driven ripples, travelling swell, waves
+// that shoal and break along the shore, and wind-streaked whitecaps. Vertex
+// colour red carries the water depth in metres at mean sea level (negative
+// over land) from the shared seabed; green how open the water is to the
+// ocean, which scales swell, chop and surf; blue how steeply the bed falls,
+// which is where kelp finds rock to hold.
 // Presentation only.
 #import bevy_pbr::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_view_bindings::globals,
+    mesh_view_bindings::{globals, view},
 }
 
 // Keep field order and types in sync with water.rs's Sea uniform block.
@@ -19,19 +22,22 @@ struct SeaParams {
     shallow: vec4<f32>,
     deep: vec4<f32>,
     foam: vec4<f32>,
-    bay_shore: vec4<f32>,
+    // Open-ocean colour (rgb).
+    abyss: vec4<f32>,
+    // The first metre of water over the bed (rgb).
+    clear: vec4<f32>,
+    // A kelp canopy lying on the surface (rgb).
+    kelp: vec4<f32>,
     // Zone centre xz, radius and mean energy; then each rock's position,
     // radius, energy and seaward direction. Unused rocks have zero energy.
     cape: vec4<f32>,
     rocks: array<vec4<f32>, 8>,
     rock_sea: array<vec4<f32>, 8>,
     // x: chart 0 (the sea itself) .. 1 (the island map's drawn sheet).
+    // y: the tide over mean sea level, metres. z: rain falling, 0..1.
     chart: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sea: SeaParams;
-
-// Foam line width at the waterline, metres.
-const FOAM_M: f32 = 3.0;
 
 // A whole-number hash of a lattice cell; see turf.wgsl for why not fract().
 fn hash(p: vec2<f32>) -> f32 {
@@ -85,16 +91,39 @@ fn qnoise(p: vec2<f32>) -> f32 {
     return mix(mix(cell(i), cell(i + vec2<f32>(1.0, 0.0)), u.x),
                mix(cell(i + vec2<f32>(0.0, 1.0)), cell(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
-fn noise_slope(a: vec2<f32>, e: f32) -> vec2<f32> {
-    return vec2<f32>(qnoise(a + vec2<f32>(e, 0.0)) - qnoise(a - vec2<f32>(e, 0.0)),
-                     qnoise(a + vec2<f32>(0.0, e)) - qnoise(a - vec2<f32>(0.0, e)));
+// Gradient noise: a slope taken from value noise shows the lattice as
+// flat-topped boxes; this has no plateaux to show.
+fn lean(i: vec2<f32>) -> vec2<f32> {
+    let a = cell(i) * 6.2831853;
+    return vec2<f32>(cos(a), sin(a));
 }
-// Crests a few metres apart and several times longer across the wind.
-fn crests(q: vec2<f32>, t: f32) -> vec2<f32> {
-    let a = vec2<f32>(q.x * 0.26, q.y * 0.075) - vec2<f32>(t * 0.33, t * 0.02);
+fn gnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let a = dot(lean(i), f);
+    let b = dot(lean(i + vec2<f32>(1.0, 0.0)), f - vec2<f32>(1.0, 0.0));
+    let c = dot(lean(i + vec2<f32>(0.0, 1.0)), f - vec2<f32>(0.0, 1.0));
+    let d = dot(lean(i + vec2<f32>(1.0, 1.0)), f - vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+fn noise_slope(a: vec2<f32>, e: f32) -> vec2<f32> {
+    return vec2<f32>(gnoise(a + vec2<f32>(e, 0.0)) - gnoise(a - vec2<f32>(e, 0.0)),
+                     gnoise(a + vec2<f32>(0.0, e)) - gnoise(a - vec2<f32>(0.0, e)));
+}
+// Crests a few metres apart and two or three times longer across the wind,
+// and an older sea crossing them at about forty degrees. `lean` (0..1)
+// says which of the two has this stretch of water, and wanders from place
+// to place, so the crests never all lie one way like hatching.
+fn crests(q: vec2<f32>, t: f32, lean: f32) -> vec2<f32> {
+    let a = vec2<f32>(q.x * 0.23, q.y * 0.1) - vec2<f32>(t * 0.33, t * 0.02);
     let b = vec2<f32>(q.x * 0.11 + q.y * 0.03, q.y * 0.05 - q.x * 0.02) - vec2<f32>(t * 0.17, -t * 0.03);
-    return noise_slope(a, 0.5) * vec2<f32>(0.26, 0.075) * 0.55
-        + noise_slope(b, 0.5) * vec2<f32>(0.11, 0.05) * 1.3;
+    let r = vec2<f32>(q.x * 0.77 + q.y * 0.64, q.y * 0.77 - q.x * 0.64);
+    let c = vec2<f32>(r.x * 0.18, r.y * 0.085) - vec2<f32>(t * 0.21, -t * 0.015);
+    let cs = noise_slope(c, 0.5) * vec2<f32>(0.18, 0.085);
+    return noise_slope(a, 0.5) * vec2<f32>(0.23, 0.1) * (0.2 + 0.75 * lean)
+        + noise_slope(b, 0.5) * vec2<f32>(0.11, 0.05) * 1.3
+        + vec2<f32>(cs.x * 0.77 - cs.y * 0.64, cs.x * 0.64 + cs.y * 0.77) * (0.95 - 0.75 * lean);
 }
 fn fine(q: vec2<f32>, t: f32) -> vec2<f32> {
     let a = q * 0.9 + vec2<f32>(-t * 0.7, t * 0.31);
@@ -110,7 +139,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let chop = sea.v.x;
     // Sample the seabed directly below the water. The prepass measures
     // along the camera ray, which can pick up dry ground at shallow angles.
-    let depth = max(in.color.r, 0.0);
+    // The mesh carries depth at mean sea level; the tide lifts the plane,
+    // so the water is that much deeper and the waterline moves up the shore.
+    let depth = max(in.color.r + sea.chart.y, 0.0);
+    // How open this water is to the ocean (`water::exposure`): 0 in a cove,
+    // 1 on a straight ocean coast and offshore. Swell, chop and surf all
+    // scale with it, so a harbour lies glassy and a headland works.
+    let expo = clamp(in.color.g, 0.0, 1.0);
+    let lee = mix(0.3, 1.0, expo);
 
     let dw = vec2<f32>(cos(sea.v.z), sin(sea.v.z));
     let crosswind = vec2<f32>(-dw.y, dw.x);
@@ -136,39 +172,109 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let px = length(fwidth(p));
     let crest_w = 1.0 - smoothstep(1.2, 5.0, px);
     let fine_w = (1.0 - smoothstep(0.25, 1.4, px)) * (0.35 + 0.65 * chop);
-    let rough = vec3<f32>(0.0, crests(q, t) * crest_w + fine(q, t) * fine_w);
-    let surface = swell * 0.16 + chop_wave * ((0.12 + 0.5 * chop) * far_chop) + ripple * (0.15 * chop)
-        + rough;
+    // Neither is worked out from further off than it can be seen.
+    var rough = vec3<f32>(0.0);
+    if crest_w > 0.0 {
+        rough = vec3<f32>(0.0, crests(q, t, 0.5 + 0.5 * sin(wander * 0.9 + 0.6)) * crest_w);
+    }
+    if fine_w > 0.0 {
+        rough += vec3<f32>(0.0, fine(q, t) * fine_w);
+    }
+    let surface = (swell * 0.16 + chop_wave * ((0.12 + 0.5 * chop) * far_chop) + ripple * (0.15 * chop)
+        + rough) * lee;
     let gradient = surface.y * dw + surface.z * crosswind;
     // Gentle: under a low sun a steep facet falls wholly into shade, and the
     // sea broke into teal and navy blotches.
     let slope = gradient * (0.3 + 0.9 * chop);
     pbr_input.N = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
 
-    // Depth colour: a dark, greyed shallow tint at the waterline easing into
-    // the open-sea colour, using the same depth inside and outside ports.
-    let tint_d = depth;
-    var col = mix(sea.shallow.rgb, sea.deep.rgb, smoothstep(0.0, sea.shallow.a, tint_d));
-    let patches = vnoise(p * 0.12) - 0.5;
-    col *= 1.0 + 0.025 * patches;
+    // Depth colour. Over the first metre the water is glass with a green
+    // cast and the bed shows through; then jade, teal, the bay's blue, and
+    // the darker slate of deep water offshore, so the seabed's shape reads
+    // from above as it does from a hill.
+    var col = mix(sea.clear.rgb, sea.shallow.rgb, smoothstep(0.3, 4.0, depth));
+    col = mix(col, sea.deep.rgb, smoothstep(2.5, sea.shallow.a, depth));
+    col = mix(col, sea.abyss.rgb, smoothstep(22.0, 110.0, depth));
+    // Cat's-paws: gusts ruffle the open water in drifting patches a little
+    // darker than the slicks between them, and wider lanes show from far up.
+    let gust = qnoise(q * vec2<f32>(0.021, 0.034) - vec2<f32>(t * 0.11, t * 0.013))
+        + 0.6 * qnoise(q * vec2<f32>(0.0043, 0.0071) + vec2<f32>(-t * 0.021, 17.0)) - 0.8;
+    col *= 1.0 - 0.085 * gust * expo * smoothstep(1.5, 8.0, depth);
+    // Kelp. Off open shores, where the bottom is three to a dozen metres
+    // down, the forest reaches the surface and lies along it in ragged
+    // olive beds, combed out by the swell. Sheltered sand grows none, and
+    // the surf keeps the first few metres clear. The fronds damp the water
+    // they lie on, so a bed is also a slick.
+    var canopy = 0.0;
+    let kelp_zone = smoothstep(2.4, 4.2, depth) * (1.0 - smoothstep(9.0, 15.0, depth))
+        * smoothstep(0.32, 0.62, expo) * smoothstep(0.03, 0.075, in.color.b);
+    if kelp_zone > 0.0 {
+        let sway = 0.22 * vec2<f32>(sin(t * 0.52 + p.x * 0.05), cos(t * 0.43 + p.y * 0.05));
+        let bed = gnoise(p * 0.0093 + vec2<f32>(31.7, 4.1)) + 0.55 * gnoise(p * 0.031 + vec2<f32>(5.3, 19.9));
+        let ragged = gnoise(p * 0.19 + sway) * 0.3 + (vnoise(p * 0.8 + sway * 2.0) - 0.5) * 0.22;
+        canopy = smoothstep(0.14, 0.27, bed + ragged * (1.0 - smoothstep(0.5, 3.0, px))) * kelp_zone;
+        // Fronds streaming one way, with water showing between them.
+        let strand = vnoise(vec2<f32>(q.x * 0.33 + sway.x, q.y * 1.7 + sway.y * 3.0));
+        let gaps = mix(0.5, 1.0, smoothstep(0.3, 0.62, strand));
+        let cover = canopy * mix(gaps, 0.8, smoothstep(0.3, 1.5, px));
+        col = mix(col, sea.kelp.rgb * (0.85 + 0.3 * strand), cover * 0.78);
+    }
     // The hour and the weather: tint the water, then let open water mirror the sky.
     col *= sea.tint.rgb;
-    col = mix(col, sea.sky.rgb, sea.sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, tint_d)));
-    // Wave crests catch light.
-    col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, surface.x) * (0.4 + chop);
+    // Windward faces of the waves stand a shade lighter than their backs.
+    // Seen from above there is no glint to show them, only this.
+    let steep = surface.y * 9.0;
+    let emboss = steep / (1.0 + abs(steep));
+    col *= 1.0 + 0.15 * emboss * smoothstep(0.6, 3.0, depth) * clamp(0.55 + 0.9 * gust, 0.2, 1.3)
+        * (1.0 - 0.7 * canopy);
+    // Still water mirrors more than worked water, and all water mirrors the
+    // sky when looked along rather than down into.
+    let view_dir = normalize(view.world_position.xyz - in.world_position.xyz);
+    let grazing = pow(1.0 - clamp(dot(pbr_input.N, view_dir), 0.0, 1.0), 5.0);
+    let mirror = sea.sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, depth)) * mix(1.25, 1.0, expo)
+        + 0.7 * grazing;
+    col = mix(col, sea.sky.rgb, clamp(mirror, 0.0, 0.9));
 
-    // Shoreline foam: a narrow broken line at most FOAM_M metres out from the
-    // waterline, breathing with the surge. Distance from the waterline is the
-    // depth over the local seabed slope, so a gentle shelf does not widen it.
+    // Waves feel the bottom. Inside a few metres of water the crests turn
+    // to lie along the shore, close up and run in: their phase follows the
+    // depth itself (the square root, as shallow-water speed goes), so every
+    // line follows the seabed's contours and the lines bunch as they shoal.
     let run = max(length(fwidth(p)), 1e-3);
     let seabed_slope = max(fwidth(depth) / run, 0.03);
     let dist = depth / seabed_slope;
-    let surge = 0.5 + 0.5 * sin(t * (0.7 + chop) + vnoise(p * 0.05) * 6.0);
-    let width = FOAM_M * (0.45 + 0.55 * surge);
-    let edge = (1.0 - smoothstep(0.0, width, dist)) * step(0.001, depth)
-        * (1.0 - smoothstep(0.8, 1.6, depth));
+    let wobble = (vnoise(p * 0.045) - 0.5) * 3.2 + (vnoise(p * 0.011 + vec2<f32>(7.0, 3.0)) - 0.5) * 6.0;
+    let shoal_phase = 7.5 * sqrt(depth + 0.04) + t * (0.75 + 0.35 * chop) + wobble;
+    let shoal_px = wave_filter(fwidth(shoal_phase));
+    let roll = sin(shoal_phase);
+    // A gale on an open shore breaks in a fathom of water; a calm day in a
+    // cove barely wets the stones.
+    let energy = (0.18 + 0.82 * expo) * (0.5 + 0.75 * chop);
+    let shoaling = (1.0 - smoothstep(2.5, 7.0, depth)) * smoothstep(0.05, 0.5, depth) * shoal_px;
+    // A steep bright face, a long dark back.
+    col *= 1.0 + shoaling * energy * (0.16 * smoothstep(0.35, 1.0, roll) - 0.05);
+
+    // Surf. A crest breaks where the water is about as deep as the wave is
+    // high and runs on in as a line of foam, leaving lace behind it that
+    // thins until the next one. On a sheltered shore that is a hand's width
+    // of wash at the edge; on an open one, two or three white lines.
+    let break_depth = 0.12 + 1.25 * energy;
+    let surf_zone = (1.0 - smoothstep(break_depth * 0.55, break_depth, depth)) * step(0.001, depth);
     let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
-    var foam_band = edge * smoothstep(0.35, 0.7, lace + edge * 0.3);
+    let lace_wide = vnoise(p * 0.31 - vec2<f32>(0.0, t * 0.17));
+    let lace_fine = vnoise(p * 2.3 + vec2<f32>(-t * 0.2, t * 0.25));
+    let weave = lace * 0.45 + lace_fine * 0.3 + lace_wide * 0.4;
+    let bore = smoothstep(0.45, 0.95, roll) * shoal_px;
+    // Behind the bore the foam is torn into holes that widen as it ages.
+    let age = 0.5 - 0.5 * cos(shoal_phase - 1.2);
+    let torn = smoothstep(0.28 + 0.5 * age, 0.42 + 0.5 * age, weave);
+    let spent = torn * (1.0 - 0.75 * age);
+    // The last of each wave slides up the sand as a thin bright edge, wider
+    // here and narrower there, and gone where the lace has holes.
+    let swash_reach = (0.03 + 0.14 * energy * (0.5 + 0.5 * sin(t * (0.75 + 0.35 * chop) + wobble + 1.5)))
+        * (0.35 + 1.3 * lace_wide);
+    let swash = (1.0 - smoothstep(swash_reach * 0.4, swash_reach, depth)) * step(0.001, depth)
+        * smoothstep(0.2, 0.5, weave);
+    var foam_band = clamp(max(surf_zone * max(bore * smoothstep(0.25, 0.5, weave + 0.2), spent), swash), 0.0, 1.0);
 
     // Breakers on an exposed coast (Storm Cape Light). Surf gathers on each
     // projecting rock: a white core where the sea bursts on it, then sets of
@@ -209,35 +315,47 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         col *= 1.0 - 0.18 * gap * (1.0 - smoothstep(0.0, 25.0, dist));
     }
 
-    // Sheltered wash on Lantern Bay's natural bank. The blend ends before
-    // the worked slip. Keep the gaps fixed to the shore as the wash moves.
-    let shelter = sea.bay_shore.z * (1.0 - smoothstep(105.0, 150.0, distance(p, sea.bay_shore.xy)));
-    if shelter > 0.0 {
-        let q = p - sea.bay_shore.xy;
-        let patches = vnoise(q * 0.14) * 0.72 + vnoise(q * 0.39) * 0.28;
-        let pulse = 0.5 + 0.5 * sin(t * (0.7 + chop) + patches * 5.0);
-        let reach = mix(0.45, 1.65, pulse) * mix(0.65, 1.15, patches);
-        let wash = (1.0 - smoothstep(reach * 0.25, reach, dist))
-            * (1.0 - smoothstep(0.22, 0.85, depth)) * step(0.001, depth);
-        let broken = smoothstep(0.38, 0.65, patches) * mix(0.55, 1.0, lace);
-        foam_band = mix(foam_band, wash * broken * 0.60, shelter);
-    }
-
-    // Whitecaps follow resolved chop crests. Two oblique wave phases
-    // break the foam into patches elongated downwind.
+    // Whitecaps. A crest breaks where its lee face is steepest, so each
+    // cap is a short ragged line lying across the wind, never longer than
+    // the crest it rides, with torn foam trailing off its back. They come
+    // in lanes where the gusts are and thin toward sheltered water.
     let cover = sea.v.y;
-    let streak = wave(q, t, vec2<f32>(0.009, 0.083), 0.29, vec2<f32>(0.025, -0.041), 0.13, wander * 0.4);
-    let lanes = smoothstep(0.1, 0.77, streak.x + patches * 0.24);
-    let caps = lanes * smoothstep(1.0 - 0.55 * cover, 1.03 - 0.23 * cover, chop_wave.x)
-        * cover * smoothstep(8.0, 40.0, depth);
+    var caps = 0.0;
+    if cover > 0.0 && crest_w > 0.0 {
+        let lanes = smoothstep(-0.25, 0.35, gust);
+        let steepness = -rough.y / max(crest_w, 0.05);
+        let brink = 0.112 - 0.055 * cover;
+        let breaking = smoothstep(brink, brink + 0.02, steepness);
+        let trail = smoothstep(brink - 0.025, brink, steepness) * smoothstep(0.5, 0.8, weave) * 0.45;
+        caps = expo * lanes * max(breaking, trail) * smoothstep(0.0, 0.2, cover)
+            * smoothstep(5.0, 25.0, depth) * crest_w;
+    }
     let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
     col = mix(col, sea.foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
-    // Clear over the first half metre, then the water's own colour: a long
-    // fade smeared wet sand far out into the bays.
-    let alpha = max(0.35 + 0.65 * smoothstep(0.0, 2.2, depth), foam) * step(0.001, depth);
+    // Rain: each drop a ring that widens and fades, seen from close to;
+    // from further off the rings only dull the water and grey it.
+    let rain = sea.chart.z;
+    if rain > 0.01 {
+        let close = 1.0 - smoothstep(0.03, 0.14, px);
+        var rings = 0.0;
+        for (var layer = 0; layer < 2; layer++) {
+            let g = p * (1.25 + 0.4 * f32(layer)) + vec2<f32>(17.3, 9.1) * f32(layer);
+            let i = floor(g);
+            let centre = (vec2<f32>(cell(i + vec2<f32>(7.7, 1.3)), cell(i + vec2<f32>(3.1, 8.9))) - 0.5) * 0.5;
+            let age = fract(t * 1.15 + cell(i) * 7.0);
+            let r = length(fract(g) - 0.5 - centre);
+            rings += (1.0 - smoothstep(0.0, 0.045, abs(r - age * 0.4))) * (1.0 - age) * (1.0 - age);
+        }
+        col += sea.foam.rgb * (0.2 * rings * rain * close * (1.0 - sea.v.w * 0.6));
+        col = mix(col, col * 0.9 + vec3<f32>(0.02), rain * (1.0 - close) * 0.8);
+    }
+
+    // Glass over the first hand's depth, then quickly the water's own
+    // colour: a long fade smeared wet sand far out into the bays.
+    let alpha = max(1.0 - 0.82 * exp(-depth * 1.7), foam) * step(0.001, depth);
     pbr_input.material.base_color = vec4<f32>(col, alpha);
-    pbr_input.material.perceptual_roughness = mix(0.08, 0.7, foam);
+    pbr_input.material.perceptual_roughness = mix(0.08 + 0.3 * rain + 0.25 * canopy, 0.7, foam);
     pbr_input.material.reflectance = vec3<f32>(0.5);
 
     var out: FragmentOutput;

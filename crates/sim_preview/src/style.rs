@@ -50,8 +50,14 @@ pub const FRESH_WATER: u32 = 0x2c4f55;
 /// The sea (`water.wgsl`). Shallow water at the shoreline is a dark, greyed
 /// teal that fades into the open-sea slate within about 20 m of depth; the
 /// harbour basins wear the open-sea colour. Foam is an off-white, never pure.
-pub const SEA_SHALLOW: u32 = 0x3d6a6a;
-pub const SEA_DEEP: u32 = 0x285f7c;
+/// The sea by depth: glass-green over the first metre of sand, jade, the
+/// bay's blue, then the slate of deep water offshore.
+pub const SEA_CLEAR: u32 = 0x7fb5a0;
+pub const SEA_SHALLOW: u32 = 0x3f8a86;
+pub const SEA_DEEP: u32 = 0x2a6283;
+pub const SEA_ABYSS: u32 = 0x1e4a68;
+/// Kelp lying on the surface over a forest: olive brown.
+pub const SEA_KELP: u32 = 0x4b4a24;
 pub const SEA_FOAM: u32 = 0xd9e2e1;
 /// The seabed seen through the shallows (`terrain::paint`): wet grey-olive
 /// sand that darkens toward the open-sea colour with depth.

@@ -312,6 +312,25 @@ pub(crate) fn film_pair(v: &mut View, feed: &Feed, id: usize, other: Option<usiz
     }
 }
 
+/// Close on `id` as they speak or listen to `other`, from the side their
+/// face is turned to.
+pub(crate) fn film_face(v: &mut View, feed: &Feed, id: usize, other: Option<usize>) {
+    film_beat(v, feed, id, 1);
+    let people = feed.view.poses.len().min(feed.data.people.len());
+    if id < people
+        && feed.view.poses[id].voyage.is_none()
+        && feed.fleet.passenger(id).is_none()
+        && let Some(shot) = other
+            .filter(|&other| other < people && other != id)
+            .and_then(|other| crate::observer::lens::toward(feed, id, other))
+    {
+        let aim = v.aim;
+        shot.cut(v, false);
+        v.aim = aim;
+        v.focus = aim;
+    }
+}
+
 /// The same, for a later shot of the scene: an odd `beat` comes in close
 /// on the face, as a film cuts to whoever is speaking or listening. Only
 /// the first shot of a scene opens wide on the place.
