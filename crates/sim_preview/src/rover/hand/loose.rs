@@ -7,19 +7,19 @@ const HEIGHT: f32 = 0.16;
 const RADIUS: f32 = 0.24;
 const BUMPER: f32 = 0.55 + RADIUS;
 
-fn rebound(v: &mut Vec3, normal: Vec3, surface: Vec3, restitution: f32) {
+pub(in crate::rover) fn rebound(v: &mut Vec3, normal: Vec3, surface: Vec3, restitution: f32) {
     let closing = (surface - *v).dot(normal);
     if closing > 0. {
         *v += normal * ((1. + restitution) * closing);
     }
 }
 
-fn floor_normal(feed: &Feed, at: Vec3) -> Vec3 {
+pub(in crate::rover) fn floor_normal(feed: &Feed, at: Vec3) -> Vec3 {
     let rise = |axis| ground(feed, at + axis * RADIUS).y - ground(feed, at - axis * RADIUS).y;
     Vec3::new(-rise(Vec3::X), 2. * RADIUS, -rise(Vec3::Z)).normalize()
 }
 
-fn skid(v: &mut Vec3, n: Vec3) -> bool {
+pub(in crate::rover) fn skid(v: &mut Vec3, n: Vec3) -> bool {
     let speed_in = -v.dot(n);
     if speed_in < 0. {
         return false;
@@ -51,6 +51,7 @@ impl Rover {
             let drift = (self.body * self.drift).with_y(0.);
             let across = (drift - out * drift.dot(out)).clamp_length_max(2.);
             let kick = 1.65 + self.speed.abs().min(8.) * 0.12;
+            self.pile_dump(feed, out);
             self.launch(self.tray(), out * kick + across + Vec3::Y * 1.65);
         }
     }

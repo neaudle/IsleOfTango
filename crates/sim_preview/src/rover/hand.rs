@@ -4,7 +4,7 @@
 //! then swings, falls and lands where it is let go, or the ground itself,
 //! which the arm can haul the chassis towards. Stock only changes when a
 //! bag leaves its pad or comes to rest on one.
-mod loose;
+pub(super) mod loose;
 use super::gestures::Sign;
 use super::*;
 
@@ -46,8 +46,8 @@ pub(super) enum Source {
 }
 
 /// A person, to the arm: a column this wide and this tall.
-const TORSO: f32 = 0.3;
-const TALL: f32 = 1.7;
+pub(super) const TORSO: f32 = 0.3;
+pub(super) const TALL: f32 = 1.7;
 /// What the arm itself weighs at the claw, kilograms.
 const ARM: f32 = 6.;
 

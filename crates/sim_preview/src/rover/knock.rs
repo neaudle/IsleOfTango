@@ -114,6 +114,11 @@ pub(super) fn off_cars(cars: &[scene::Footprint], p: Vec3, margin: f32) -> bool 
 
 impl Rover {
     /// Everyone within a few steps of the bot, as of the last frame.
+    /// Something worth looking round at happened here.
+    pub(super) fn turn_heads(&mut self, at: Vec3) {
+        self.bumps.bang = Some((at, Instant::now()));
+    }
+
     pub(super) fn near(&self) -> &[(usize, Vec3)] {
         &self.bumps.seen
     }

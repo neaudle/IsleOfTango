@@ -1294,6 +1294,11 @@ pub struct State {
     /// A bag off the depot shelf stays in the rover even while parked.
     #[serde(default)]
     pub rover_loaded: bool,
+    /// Bags piled on top of the one in the tray (`bot_pile`).
+    #[serde(default)]
+    pub rover_pile: u8,
+    #[serde(default)]
+    pub rover_pile_praised: Minute,
     #[serde(default)]
     pub rover_deliveries: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
