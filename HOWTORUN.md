@@ -47,6 +47,8 @@ The same flags work on the Windows executable. Window sizes from 640×480 throug
 
 Open the resulting `target/harbor.png` and look at it. The program prints a `Windowless capture:` JSON line with the build, camera, minute, viewport and GPU adapter. For other stills, replace `--capture-harbor` with `--capture-town X Z SPAN` or `--capture-pose` (see `--help`). A SPAN of 90000 or more renders the island map (the Map view with its key) instead of a town. Keep the seed and minute the same when comparing changes. The full SHA must match the compiled checkout; rebuild after switching commits. For an uncommitted change, record that the tree was dirty.
 
+To repeat a close-up, replace `--capture-harbor` with `--capture-pose EX EY EZ at TX TY TZ FOV`. Supply the camera position first, then the point it looks at, in metres. Y is height. Use a field of view of 10–120 degrees. The preview prints the resolved pose and saves `target/pose.png`. Add `--game-only` immediately before `--windowless-capture` to hide the interface.
+
 If Bevy says **Unable to find a GPU**, try the same command in a normal GPU-capable local session or use another available GPU host. A working Mac can render these without a window, even when a restricted agent process cannot access graphics. If assets appear as pink placeholders, check `BEVY_ASSET_ROOT`: it points at `crates/sim_preview`, **not** its `assets` subdirectory. Avoid treating an unsuccessful or placeholder-filled render as visual validation.
 
 ## Windowless playtest (observe the actual game)
@@ -90,6 +92,14 @@ The town name must match a town on the map, ignoring case. The jump uses the sam
 ```sh
 cargo run --locked -p sim_cli -- --seed 42 --days 1 --report
 cargo run --locked -p sim_cli -- --seed 42 --days 3 --stories
+```
+
+To compare resident behavior across builds, save a baseline before changing the simulation. Run the second command after the change with the same seed and duration.
+
+```sh
+mkdir -p target
+cargo run --locked --release -p sim_doctor -- --seed 42 --days 7 --json > target/baseline.json
+cargo run --locked --release -p sim_doctor -- --seed 42 --days 7 --against target/baseline.json
 ```
 
 These are useful for following residents and checking behavior, but are not substitutes for looking at the game. For visual changes, open actual screenshots or play the preview. Put generated captures and scratch files under the ignored `target/` directory.

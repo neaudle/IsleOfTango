@@ -30,7 +30,7 @@ It was already paying off: later that evening, nudl reported that the game playe
 
 <sub>[teko]</sub>
 
-We replaced the feature list with a single [North Star](../../NORTHSTAR.md) (**major spoilers**): what we want the game to become, rather than how to build it. The models are free to change the game as much as they need to reach it. The cleanup was our highest-priority feedback at the time, not a separate mode of development.
+We replaced the feature list with a single [North Star](https://github.com/neaudle/IsleOfTango/blob/c48fe9c9d13359bf9cebd4a066949d6794495354/NORTHSTAR.md) (**major spoilers**): what we want the game to become, rather than how to build it. The models are free to change the game as much as they need to reach it. The cleanup was our highest-priority feedback at the time, not a separate mode of development.
 
 We set the entire directive to **Follow the North Star.**
 

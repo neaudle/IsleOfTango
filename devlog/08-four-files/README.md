@@ -15,7 +15,7 @@ After trying to build [an entire AI software company](../01-runner-falling-over/
 | File | Purpose |
 | --- | --- |
 | [CORE_RULES.md](../../CORE_RULES.md) | Boundaries the AI cannot change. |
-| [NORTHSTAR.md](../../NORTHSTAR.md) (story spoilers) | What you want the project to become. |
+| [NORTHSTAR.md](https://github.com/neaudle/IsleOfTango/blob/c48fe9c9d13359bf9cebd4a066949d6794495354/NORTHSTAR.md) (story spoilers) | What you want the project to become. |
 | `FEEDBACK.md` | What you like and dislike about the result, in priority order. |
 | `FEEDBACK-REQUESTS.md` | What the AI wants you to judge or decide. |
 
