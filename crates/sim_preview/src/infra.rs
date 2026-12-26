@@ -109,6 +109,20 @@ impl Soup {
         self.col.extend(other.col);
         self.idx.extend(other.idx.iter().map(|i| base + i));
     }
+    /// Loose triangles, three positions each, with flat normals.
+    pub(crate) fn tris(&mut self, positions: &[[f32; 3]], rgb: [f32; 4]) {
+        for t in positions.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(Vec3::from);
+            let n = (b - a).cross(c - a).normalize_or(Vec3::Y);
+            let base = self.pos.len() as u32;
+            for p in [a, b, c] {
+                self.pos.push(p.to_array());
+                self.nor.push(n.to_array());
+                self.col.push(rgb);
+            }
+            self.idx.extend([base, base + 1, base + 2]);
+        }
+    }
     /// A flat four-cornered patch, wound to face up whatever the corner order.
     pub(crate) fn quad(&mut self, c: [Vec3; 4], rgb: [f32; 4]) {
         let n = (c[1] - c[0]).cross(c[2] - c[0]);

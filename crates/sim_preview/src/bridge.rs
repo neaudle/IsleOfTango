@@ -1224,17 +1224,10 @@ impl Frame {
                     icon_charge_caption: if p.machine.is_some()
                         && sim_core::icon_power::feeder(&d.rooms[p.home].key).is_some()
                     {
-                        if sim_core::icon_power::charging(
-                            a,
-                            p.home,
-                            &d.rooms[p.home].key,
-                            &s.state().power,
-                        ) {
+                        if sim_core::icon_power::charging(d, p, a, &s.state().power) {
                             Some("Charging")
-                        } else if sim_core::icon_power::docked(a, p.home) {
-                            let powered = sim_core::icon_power::feeder(&d.rooms[p.home].key)
-                                .is_some_and(|key| s.state().power.dock_powered(key));
-                            if powered {
+                        } else if let Some(key) = sim_core::icon_power::docked(d, p, a) {
+                            if s.state().power.dock_powered(key) {
                                 Some("Docked")
                             } else {
                                 Some("Docked · waiting for power")
@@ -2049,6 +2042,8 @@ pub struct Feed {
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     /// People standing still for the delivery bot, by resident.
     pub halts: crate::rover::Halts,
+    /// People out at a shop's pad for what the bot is bringing, by resident.
+    pub takers: crate::rover::Takers,
     /// People pushed off their balance, by resident.
     pub tumbles: crate::tumble::Tumbles,
     /// The island's own delivery bots as bodies in the street.
@@ -2908,6 +2903,7 @@ impl Feed {
             latest,
             service_arrivals: Default::default(),
             halts: Default::default(),
+            takers: Default::default(),
             tumbles: Default::default(),
             bots: Default::default(),
             roads: Default::default(),

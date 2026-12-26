@@ -12,7 +12,6 @@ use crate::scene::color;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
-use bevy::math::DVec2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -1391,60 +1390,6 @@ impl HillsideGround {
             .zip(weights)
             .map(|(i, w)| self.heights[i] * w)
             .sum()
-    }
-
-    /// Cut the polygon at the terrain triangle boundaries before projecting
-    /// it. Sampling only the centre or edges can bridge a dip or clip a crest.
-    pub fn pave(&self, polygon: &[DVec2], lift: f32, positions: &mut Vec<[f32; 3]>) {
-        let min = polygon.iter().copied().reduce(DVec2::min).unwrap();
-        let max = polygon.iter().copied().reduce(DVec2::max).unwrap();
-        let cell = |p: DVec2| ((p - DVec2::new(X0, Y0)) / CELL).floor();
-        let (min, max) = (cell(min), cell(max));
-        for j in min.y as usize..=max.y as usize {
-            for i in min.x as usize..=max.x as usize {
-                let corner = DVec2::new(X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
-                let [ha, hb, hc, hd] = [0, 1, self.columns, self.columns + 1]
-                    .map(|offset| self.heights[j * self.columns + i + offset]);
-                let [a, b, c, d] =
-                    [DVec2::ZERO, DVec2::X, DVec2::Y, DVec2::ONE].map(|p| corner + p * CELL);
-                for (triangle, upper) in [([a, c, b], false), ([b, c, d], true)] {
-                    let mut clipped = polygon.to_vec();
-                    for k in 0..3 {
-                        let start = triangle[k];
-                        let edge = triangle[(k + 1) % 3] - start;
-                        let side = |p: DVec2| edge.perp_dot(p - start);
-                        let mut next = Vec::new();
-                        for n in 0..clipped.len() {
-                            let p = clipped[n];
-                            let q = clipped[(n + 1) % clipped.len()];
-                            let (dp, dq) = (side(p), side(q));
-                            if dp <= 0. {
-                                next.push(p);
-                            }
-                            if (dp < 0. && dq > 0.) || (dp > 0. && dq < 0.) {
-                                next.push(p.lerp(q, dp / (dp - dq)));
-                            }
-                        }
-                        clipped = next;
-                    }
-                    let vertex = |p: DVec2| {
-                        let DVec2 { x, y: z } = (p - corner) / CELL;
-                        let height = if upper {
-                            hd + (hc - hd) * (1. - x) + (hb - hd) * (1. - z)
-                        } else {
-                            ha + (hb - ha) * x + (hc - ha) * z
-                        };
-                        [p.x as f32, height as f32 + lift, p.y as f32]
-                    };
-                    for k in 1..clipped.len().saturating_sub(1) {
-                        let [a, b, c] = [clipped[0], clipped[k], clipped[k + 1]];
-                        if (b - a).perp_dot(c - a) < -1e-7 {
-                            positions.extend([a, b, c].map(vertex));
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

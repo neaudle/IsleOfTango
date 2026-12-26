@@ -248,7 +248,11 @@ pub struct Piece {
 pub const HOME_TABLE: f32 = 2.6;
 
 pub fn home_table(size: Vec2) -> Vec2 {
-    if cottage(size) {
+    if let Some(screen) = hut(size) {
+        // Against the left wall of the long front room, nearer the door
+        // than the stove: the way in passes it on the right.
+        Vec2::new(-1.5, screen + 6.65)
+    } else if cottage(size) {
         // Front left, clear of the wash stand on the left wall and of the
         // door, which a cottage has right of centre.
         Vec2::new(-size.x / 2. + 4.1, size.y / 2. - 2.25)
@@ -263,12 +267,25 @@ pub fn home_table(size: Vec2) -> Vec2 {
 /// the stove in the back right corner, the table front left and the
 /// cupboard on the right wall inside the door.
 pub fn cottage(size: Vec2) -> bool {
-    size.y < 11.
+    size.y < 11. || hut(size).is_some()
+}
+
+/// A wartime hut lived in (`sim_core::Room::hut`): narrow and deep, the
+/// door in the end wall. Returns where its bedroom partition crosses it.
+/// From the door back: coats and the cupboard, the table on the left, the
+/// fridge and stove seats on the right, the wash stand and linen line on
+/// the left, the stove backed onto the partition, and the beds behind it.
+pub fn hut(size: Vec2) -> Option<f32> {
+    sim_core::Room::hut(size.x.into(), size.y.into())
+        .then(|| sim_core::Room::hut_partition(size.y.into()) as f32)
 }
 
 /// Where the wash stand and the linen line stand along the left wall.
 fn left_wall(size: Vec2) -> [f32; 2] {
-    if cottage(size) {
+    if let Some(screen) = hut(size) {
+        // Past the settle's corner by the stove.
+        [screen + 3.4, screen + 5.05]
+    } else if cottage(size) {
         // The linen line is in the bedroom, beside the first bed; the wash
         // stand is in the front room, clear of the bedroom partition.
         let linen = -size.y / 2. + 1.7;
@@ -284,7 +301,12 @@ fn left_wall(size: Vec2) -> [f32; 2] {
 pub fn home_shelf(size: Vec2) -> (Vec2, Vec2) {
     // In a cottage it stands by the front wall, leaving the right wall
     // between it and the stove for the settle.
-    let along = if cottage(size) { size.y / 2. - 1.6 } else { 1.5 };
+    let along = match hut(size) {
+        // Past the fridge, on the way out.
+        Some(screen) => screen + 6.55,
+        None if cottage(size) => size.y / 2. - 1.6,
+        None => 1.5,
+    };
     (Vec2::new(size.x / 2. - 1.05, along), Vec2::NEG_X)
 }
 
@@ -650,6 +672,18 @@ fn bedside_rug(fit: &mut Fit, beds: &[[f64; 2]]) {
 fn wall_spots(size: Vec2, off: f32, half: f32) -> Vec<(Vec2, Vec2)> {
     let (x, z) = (size.x / 2., size.y / 2.);
     let mut spots = Vec::new();
+    if let Some(screen) = hut(size) {
+        // Against the partition across the doorway from the stove, then
+        // the side walls of the front room, from the door back.
+        spots.push((Vec2::new(-x + 1.74, screen + off), Vec2::Y));
+        let mut along = z - half - 0.5;
+        while along >= screen + half + 0.4 {
+            spots.push((Vec2::new(x - off, along), Vec2::NEG_X));
+            spots.push((Vec2::new(-x + off, along), Vec2::X));
+            along -= 0.2;
+        }
+        return spots;
+    }
     // A cottage has less wall to choose from: look closer, and along the
     // whole of each side wall.
     let (pace, side) = if cottage(size) { (0.2, 2. * z - 2. * half - 1.) } else { (0.8, z - half - 0.6) };
@@ -724,11 +758,16 @@ pub struct Bedroom {
     /// Where its return to the back wall stands, closing the bedroom off
     /// from the kitchen; `None` where the beds reach too near the stove.
     pub side: Option<f32>,
+    /// In a hut the partition runs from wall to wall.
+    pub across: bool,
 }
 
 pub fn bedroom(size: Vec2, beds: &[[f64; 2]]) -> Option<Bedroom> {
     if !cottage(size) || beds.is_empty() {
         return None;
+    }
+    if let Some(front) = hut(size) {
+        return Some(Bedroom { front, side: None, across: true });
     }
     // Every bed's foot stays behind the aisle the sleepers walk.
     if beds.iter().any(|b| b[1] as f32 + 1.3 > -0.5) {
@@ -745,6 +784,7 @@ pub fn bedroom(size: Vec2, beds: &[[f64; 2]]) -> Option<Bedroom> {
     Some(Bedroom {
         front: -0.15,
         side: (side >= nearest).then_some(side),
+        across: false,
     })
 }
 
@@ -764,6 +804,13 @@ impl Bedroom {
             (Item::Post, Vec2::new(-post, self.front), Vec2::Y),
             (Item::Post, Vec2::new(post, self.front), Vec2::Y),
         ];
+        if self.across {
+            set.push((
+                Item::HomeWall(x - jamb),
+                Vec2::new((x + jamb) / 2., self.front),
+                Vec2::Y,
+            ));
+        }
         if let Some(side) = self.side {
             set.push((
                 Item::HomeWall(side + 0.08 - jamb),
@@ -784,6 +831,10 @@ impl Bedroom {
 /// ends out, unless a bed stands there in a narrow home; then in front of
 /// the stove's right side, by the wall.
 pub fn wood_stack(size: Vec2, beds: &[[f64; 2]]) -> Vec2 {
+    if hut(size).is_some() {
+        // Inside the door, in the front corner on the table's side.
+        return Vec2::new(-size.x / 2. + 1., size.y / 2. - 0.85);
+    }
     let (x, z) = (size.x / 2., size.y / 2.);
     let clear = |p: Vec2| {
         beds.iter().all(|&[bx, bz]| {
@@ -808,6 +859,18 @@ fn kitchen_spots(
     plan: Option<&Bedroom>,
 ) -> Vec<(Vec2, Vec2)> {
     let (x, z) = (size.x / 2., size.y / 2.);
+    if let Some(screen) = hut(size) {
+        // On the right wall past the stove's seats, then further toward
+        // the door, then on the left wall by the door.
+        let mut spots = Vec::new();
+        let mut along = screen + 4.55;
+        while along <= z - 0.8 {
+            spots.push((Vec2::new(x - 0.74, along), Vec2::NEG_X));
+            along += 0.2;
+        }
+        spots.push((Vec2::new(-x + 0.74, z - 0.8), Vec2::X));
+        return spots;
+    }
     let [stove_x, stove_z] = sim_core::Room::stove_anchor(size.x.into(), size.y.into());
     let (stove_x, stove_z) = (stove_x as f32, stove_z as f32);
     let last = beds.iter().map(|b| b[0] as f32).fold(-x, f32::max);
@@ -1051,7 +1114,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             }
             let [stove_x, stove_z] = sim_core::Room::stove_anchor(size.x.into(), size.y.into());
             put(Stove, Vec2::new(stove_x as f32, stove_z as f32), Vec2::Y);
-            for [x, z] in sim_core::thermal::STOVE_SEATS {
+            for [x, z] in sim_core::Room::stove_seats(size.x.into(), size.y.into()) {
                 let offset = Vec2::new(x as f32, z as f32);
                 put(
                     Stool,
@@ -2013,6 +2076,17 @@ mod cottage_tests {
             let mut ways = vec![(door, inner), (inner, Vec2::ZERO)];
             for &[bx, bz] in beds {
                 let foot = Vec2::new(bx as f32, bz as f32 + 1.3);
+                if let Some(screen) = hut(size) {
+                    // Through the partition's doorway and along the feet
+                    // of the bed's own row.
+                    let row = bz as f32 + 1.5;
+                    let through = Vec2::new(0., screen);
+                    ways.push((Vec2::ZERO, through));
+                    ways.push((through, Vec2::new(0., row)));
+                    ways.push((Vec2::new(0., row), Vec2::new(foot.x, row)));
+                    assert!(foot.y < screen, "{}: a bed in the front room", r.key);
+                    continue;
+                }
                 // The aisle `sim_core` walks (`Content::build_beds`).
                 ways.push((Vec2::ZERO, Vec2::new(0., -0.45)));
                 ways.push((Vec2::new(0., -0.45), Vec2::new(foot.x, -0.45)));

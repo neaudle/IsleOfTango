@@ -67,7 +67,7 @@ impl Role {
     pub fn form(self, room: &Room) -> Form {
         match self {
             Self::Workshop => Form::Hut,
-            Self::Home if !bespoke(&room.key) && roll(&room.key) % 5 == 0 => Form::Hut,
+            Self::Home if room.is_hut() => Form::Hut,
             _ => Form::Gable,
         }
     }
@@ -195,7 +195,9 @@ impl Role {
     }
 
     pub fn rise(self, room: &Room) -> f32 {
-        room.depth as f32 * 0.5 * self.pitch(room).tan()
+        // A lived-in hut's vault spans its width; every other roof its depth.
+        let span = if self == Self::Home && room.is_hut() { room.width } else { room.depth };
+        span as f32 * 0.5 * self.pitch(room).tan()
     }
 
     // Width, projection beyond the wall. Keep the three metre walk opening clear.
