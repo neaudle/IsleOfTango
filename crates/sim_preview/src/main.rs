@@ -598,6 +598,7 @@ fn main() {
         .init_resource::<cast::face::Faces>()
         .init_resource::<cast::acting::Stage>()
         .init_resource::<cast::acting::Folds>()
+        .init_resource::<cast::tail::Tails>()
         .init_resource::<labour::Labours>()
         .add_systems(First, tempo::tick)
         .init_resource::<cast::stance::Stances>()

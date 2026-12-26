@@ -257,7 +257,10 @@ pub(crate) fn pose(
             };
             for (id, side) in ears.into_iter().zip([-1., 1.]) {
                 if let Ok(mut ear) = joints.get_mut(id) {
-                    let target = rotate(side, phase, step, a.act, face, cue);
+                    let felt = lined.map_or(Quat::IDENTITY, |cue| {
+                        super::ears::felt(kind, side * crate::cast::acting::hand(i), side, cue)
+                    });
+                    let target = rotate(side, phase, step, a.act, face, cue) * felt;
                     let blend = 1. - (-15. * time.delta_secs()).exp();
                     ear.rotation = ear.rotation.slerp(target, blend);
                 }

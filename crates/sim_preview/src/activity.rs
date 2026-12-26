@@ -1172,29 +1172,41 @@ pub fn swing(
                     let cue = stage.cue(*i).filter(|_| free)?;
                     Some(cue.part == crate::cast::acting::Part::Speaking)
                 });
+            // What the hands do when they have nothing to say is each
+            // person's own: folded, on the hips, behind the back. Anything
+            // in a hand leaves the arms hanging, and in a seat the hands
+            // keep to the lap and the table as they always did.
+            let sitting = free
+                && (seat(&feed, *i).is_some() || crate::dining_settle(&feed, a).is_some());
+            let hearing = stage
+                .cue(*i)
+                .filter(|cue| cue.part == crate::cast::acting::Part::Hearing)
+                .map(|cue| (cue.tone, cue.age));
+            // One person, one way of standing: the habit they are in just
+            // now (`business`) is the one they talk out of.
+            let standing = if sitting || !crate::business::idle(&feed, *i) {
+                None
+            } else {
+                crate::business::chosen(*i, now, crate::business::cold(&feed, a), hearing)
+            };
+            let habit = crate::cast::acting::Habit::of(standing);
+            let phase = now + *i as f32 * 0.37;
             match cue {
                 Some(speaking) => {
                     eased = true;
-                    let phase = now + *i as f32 * 0.37;
-                    acted = stage.acted(*i).map(|cue| {
-                        crate::cast::acting::pose(cue, *i, phase)
+                    let plain = crate::cast::acting::Tone::Plain;
+                    acted = stage.cue(*i).filter(|cue| !sitting || cue.tone != plain).map(|cue| {
+                        crate::cast::acting::pose_as(cue, *i, phase, habit)
                             .arm(*side, crate::cast::acting::hand(*i))
                     });
-                    // A listener with nothing to answer in the arms, or
-                    // someone saying a plain thing with the other hand,
-                    // stands the way they always stand (`business`).
+                    // An arm the line leaves at rest is held exactly as
+                    // the habit holds it (`business`): pouch, hug and all.
                     let hand = crate::cast::acting::hand(*i);
-                    if (!speaking || *side < 0.)
-                        && acted.is_none_or(|limb| limb == crate::cast::acting::Limb::REST)
-                        && crate::business::idle(&feed, *i)
+                    let rest = crate::cast::acting::idle(habit, phase).arm(*side, hand);
+                    if let Some(own) = standing
+                        && acted.is_none_or(|limb| limb == rest)
                     {
-                        let hearing = stage.cue(*i).filter(|_| !speaking).map(|cue| (cue.tone, cue.age));
-                        let habit = crate::business::limb(
-                            *i, *side, hand, now, crate::business::cold(&feed, a), hearing, None,
-                        );
-                        // Speaking, one hand marks the words and the other
-                        // stays where the habit had it only if it is low.
-                        acted = habit.filter(|limb| !speaking || limb.raise > -0.6).or(acted);
+                        acted = crate::business::limb(*i, *side, hand, now, false, None, Some(own));
                     }
                     turn = talk_sweep(speaking, *side > 0., phase);
                     talk_arm(speaking, *side > 0., phase)
@@ -1202,7 +1214,6 @@ pub fn swing(
                 None if !w && crate::business::idle(&feed, *i) => {
                     eased = true;
                     let hand = crate::cast::acting::hand(*i);
-                    let phase = now + *i as f32 * 0.37;
                     // A talk nobody is reading goes on all the same: one
                     // of the two has the word for a few seconds, then the
                     // other, and whoever listens stands as they do.

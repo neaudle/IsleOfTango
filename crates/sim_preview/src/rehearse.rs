@@ -12,7 +12,11 @@
 //! `pair` counts outward from the aim, `swap=1` lets the other one speak,
 //! `around` swings the camera in degrees round the pair, `settle` is how
 //! many real seconds they get to step into the pose, and `part=spoke` shows
-//! the pose held after the words. `close=1` is a portrait of the speaker's
+//! the pose held after the words. `tone` also takes the gestures (`greet`,
+//! `yes`, `no`, `shrug`, `think`, `point`, `count`); `habit=folded` gives
+//! everyone with idle hands that way of standing (`folded`, `hips`, `pouch`,
+//! `clasped`, `hip`, `chin`, `nape`, `hug`) in place of their own, and
+//! `quiet=1` stages no line, to see how they stand between lines. `close=1` is a portrait of the speaker's
 //! face from where the listener stands and `close=2` of the listener's
 //! (`height` is then the height of the face; capture with a small `span`,
 //! since the overview draws people larger than life). `walk=1.5` rehearses the feet instead:
@@ -71,6 +75,9 @@ pub struct Rehearsal {
     /// it from the seat behind the bot that the player has.
     pub drive: String,
     pub chase: bool,
+    /// Stage no line at all (`quiet=1`), to see how they stand between
+    /// lines.
+    pub quiet: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -101,6 +108,7 @@ impl Default for Rehearsal {
             close: 0,
             drive: String::new(),
             chase: false,
+            quiet: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -146,6 +154,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "habit" => crate::business::force(value)?,
             "drive" => r.drive = value.to_string(),
             "chase" => r.chase = number()? != 0.,
+            "quiet" => r.quiet = number()? != 0.,
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -336,7 +345,7 @@ pub fn held(r: &Rehearsal) -> bool {
 
 /// The staged line, laid over whatever the interface says is on screen.
 pub fn cues(r: &Rehearsal, stage: &mut [Option<Cue>]) {
-    let Some((speaker, listener)) = r.pair.filter(|_| r.walk == 0.) else { return };
+    let Some((speaker, listener)) = r.pair.filter(|_| r.walk == 0. && !r.quiet) else { return };
     if let Some(slot) = stage.get_mut(speaker) {
         *slot = Some(Cue { part: r.part, tone: r.tone, age: r.age, with: Some(listener) });
     }

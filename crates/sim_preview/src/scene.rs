@@ -154,6 +154,8 @@ pub fn sway(
     mut clock: Local<SwayClock>,
     walk: Res<crate::activity::Walking>,
     stances: Res<crate::cast::stance::Stances>,
+    stage: Res<crate::cast::acting::Stage>,
+    mut tails: ResMut<crate::cast::tail::Tails>,
     mut parts: Query<(
         &Sway,
         &mut Transform,
@@ -164,7 +166,9 @@ pub fn sway(
     )>,
     mut bones: Query<&mut Transform, Without<Sway>>,
 ) {
+    let before = clock.seconds;
     let now = clock.tick(feed.view.visual_time(), feed.view.speed, time.delta_secs());
+    let beat = now - before;
     for (s, mut tr, sunbeam, relay, dragon_tail, tail) in &mut parts {
         let phase = s.id as f32 * 1.37;
         if relay {
@@ -199,28 +203,45 @@ pub fn sway(
                         0.
                     }
                 });
+            let sleeping = matches!(pose.act, Act::Sleep | Act::Wake);
+            // The tail carries the feeling of the line its owner is in, or
+            // their own mood when there is none. A stride or sleep has it.
+            let felt = if walking || sleeping {
+                default()
+            } else {
+                let mood = crate::cast::tail::Mood {
+                    pleased: pose.pleased,
+                    drowsy: pose.drowsy,
+                    spirits: pose.spirits,
+                };
+                crate::cast::tail::carriage(stage.cue(s.id), mood, s.id)
+            };
+            let (felt, swing) = tails.step(s.id, felt, time.delta_secs(), beat);
             if let Some(tail) = tail {
                 let stride = walking.then(|| walk.1[s.id]);
-                let sleeping = matches!(pose.act, Act::Sleep | Act::Wake);
                 let turns = crate::cast::tail::bend(now, phase, stride, seated, sleeping);
+                let acted = felt.bones(swing, now, seated);
                 // Left behind by a turn of the hips, more toward the tip,
                 // unless it is folded beside a seat or a sleeper.
                 let trail = if sleeping { 0. } else { whip * (1. - seated) };
                 for (k, (&bone, rotation)) in tail.0.iter().zip(turns).enumerate() {
                     if let Ok(mut joint) = bones.get_mut(bone) {
                         let share = [0.2, 0.3, 0.3, 0.25, 0.2][k.min(4)];
-                        joint.rotation = Quat::from_rotation_y(trail * share) * rotation;
+                        joint.rotation =
+                            Quat::from_rotation_y(trail * share) * acted[k.min(4)] * rotation;
                     }
                 }
                 continue;
             }
+            let (wag, lift) = felt.stiff(swing, seated);
             let sweep = whip * (1. - seated)
+                + wag
                 + (now * 1.45 + phase).sin() * if walking { 0.10 } else { 0.045 };
             // Swing at the pelvis. When the hip lowers, angle the tail
             // beside the seat and lift the tip clear of the floor.
             tr.translation = s.home;
             tr.rotation = Quat::from_rotation_y(sweep - 0.28 * seated)
-                * Quat::from_rotation_x(if walking { 0.045 } else { 0.27 * seated });
+                * Quat::from_rotation_x(lift + if walking { 0.045 } else { 0.27 * seated });
             continue;
         }
         tr.translation = s.home

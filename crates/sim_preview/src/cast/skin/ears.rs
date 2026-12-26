@@ -175,6 +175,43 @@ pub(super) fn rotation(
     Quat::from_rotation_z(-side * spread) * Quat::from_rotation_x(pitch)
 }
 
+/// What the feeling of a line adds to an ear: laid back in anger, let fall
+/// in apology, pricked for a laugh, one cocked for a question. `lead` is
+/// positive for the ear on the side of the leading hand.
+pub(super) fn felt(kind: Ears, lead: f32, side: f32, cue: crate::cast::acting::Cue) -> Quat {
+    use crate::cast::acting::{Part, TAKE_IN, Tone};
+    let near = lead > 0.;
+    // How far the ear falls outward, and how far it tips forward.
+    let (spread, pitch): (f32, f32) = match (cue.part, cue.tone) {
+        (Part::Hearing, _) if cue.age < TAKE_IN => (0., 0.),
+        (Part::Hearing, Tone::Cross) => (0.45, -0.5),
+        (Part::Hearing, Tone::Refuse) => (0.3, -0.2),
+        (Part::Hearing, Tone::Sorry) => (0.1, -0.05),
+        (Part::Hearing, Tone::Warm | Tone::Merry | Tone::Greet) => (-0.05, 0.1),
+        (Part::Hearing, _) => (0., 0.),
+        (_, Tone::Cross) => (0.3, -0.45),
+        (_, Tone::Gripe) => (0.2, -0.2),
+        (_, Tone::Sorry) => (0.5, -0.25),
+        (_, Tone::Weary) => (0.4, -0.2),
+        (_, Tone::Worry) => (0.3, -0.3),
+        (_, Tone::Refuse) => (0.15, -0.25),
+        (_, Tone::Merry | Tone::Greet) => (-0.06, 0.14),
+        (_, Tone::Warm) => (0.08, 0.05),
+        (_, Tone::Shrug) => (0.26, -0.05),
+        // One ear forward and the other let go.
+        (_, Tone::Ask) => if near { (-0.08, 0.2) } else { (0.25, -0.05) },
+        (_, Tone::Think) => if near { (0.3, -0.15) } else { (-0.04, 0.1) },
+        _ => (0., 0.),
+    };
+    let ease = if cue.part == Part::Spoke { 0.6 } else { 1. };
+    let (spread, pitch) = (spread * ease, pitch * ease);
+    match kind {
+        Ears::Pricked(_) => Quat::from_rotation_z(-side * spread) * Quat::from_rotation_x(pitch),
+        // A hanging ear has less to say: it lifts a little or trails back.
+        Ears::Lop => Quat::from_rotation_z(-side * 0.35 * spread) * Quat::from_rotation_x(-0.5 * pitch),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

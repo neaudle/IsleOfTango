@@ -207,7 +207,9 @@ pub(crate) fn face_for(part: Part, tone: Tone) -> Face {
         (_, Tone::Cross | Tone::Refuse | Tone::Gripe) => Face::Stern,
         (_, Tone::Sorry | Tone::Weary | Tone::Worry) => Face::Soft,
         (_, Tone::Ask) => Face::Wide,
-        (_, Tone::Plain) => Face::Open,
+        // A greeting is glad; the other gestures keep the plain face.
+        (_, Tone::Greet) => Face::Happy,
+        (_, _) => Face::Open,
     }
 }
 

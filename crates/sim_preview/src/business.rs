@@ -46,7 +46,7 @@ impl Habit {
     ];
 
     /// The ones a resident can have as their own.
-    const OWN: [Habit; 5] = [Habit::Folded, Habit::Hips, Habit::Pouch, Habit::Clasped, Habit::Hip];
+    pub(crate) const OWN: [Habit; 5] = [Habit::Folded, Habit::Hips, Habit::Pouch, Habit::Clasped, Habit::Hip];
 
     /// The leading arm and the other one, `t` real seconds into anything
     /// that moves.
@@ -164,6 +164,14 @@ fn heard(id: usize, tone: Tone, age: f32) -> Option<Habit> {
 
 /// The arm on `side` of resident `id`, whose leading hand is on `hand`,
 /// while their hands are idle. `hearing` is the line they are listening to.
+/// The habit `id` stands in just now, if any: the rehearsed one, one that
+/// answers what they hear, or their own.
+pub(crate) fn chosen(id: usize, clock: f32, cold: bool, hearing: Option<(Tone, f32)>) -> Option<Habit> {
+    forced()
+        .or_else(|| hearing.and_then(|(tone, age)| heard(id, tone, age)))
+        .or_else(|| current(id, clock, cold))
+}
+
 pub(crate) fn limb(
     id: usize,
     side: f32,
@@ -173,10 +181,7 @@ pub(crate) fn limb(
     hearing: Option<(Tone, f32)>,
     wanted: Option<Habit>,
 ) -> Option<Limb> {
-    let habit = wanted
-        .or_else(forced)
-        .or_else(|| hearing.and_then(|(tone, age)| heard(id, tone, age)))
-        .or_else(|| current(id, clock, cold))?;
+    let habit = wanted.or_else(|| chosen(id, clock, cold, hearing))?;
     let (lead, off) = habit.arms(clock + id as f32 * 0.61);
     Some(if side * hand > 0. { lead } else { off })
 }
