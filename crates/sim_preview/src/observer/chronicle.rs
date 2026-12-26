@@ -64,6 +64,8 @@ enum Go {
     Result(u64),
     /// Back to the search the observer came from.
     Results,
+    /// Show this story again where it happened (`screening`).
+    Screen(Box<Told>),
 }
 
 /// Keep the diary tied to the day on the page, even as the live scene changes.
@@ -170,6 +172,7 @@ impl Chronicle {
             _ => book::title(b, page, name),
         };
         let mut go = None;
+        let filmed = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
         // A resident's days are folded on the simulation thread; ask for
         // the one on screen once.
         if let Page::Life { who, .. } = self.trail.current()
@@ -194,13 +197,13 @@ impl Chronicle {
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 go = match page {
-                    Page::Overview => overview(ui, b, &f.tales),
+                    Page::Overview => overview(ui, b, &f.tales, &filmed),
                     Page::Day(n) => day(ui, d, b, n),
                     Page::Pair(a, b) => people::pair_page(ui, feed, a, b),
                     Page::Object(serial) => object(ui, feed, serial),
                     Page::Search => search(ui, d, feed, &mut self.search),
                     Page::Event(id) => event(ui, d, feed, id, &self.search),
-                    Page::Stories(who) => stories(ui, d, &f.tales, who),
+                    Page::Stories(who) => stories(ui, d, &f.tales, who, &filmed),
                     Page::Story { category, opening } => {
                         let mut link = None;
                         if let Some(story) = f
@@ -208,7 +211,7 @@ impl Chronicle {
                             .published()
                             .find(|t| t.category == category && t.opening == opening)
                         {
-                            told(ui, feed, story, &mut link);
+                            told(ui, feed, story, &filmed, &mut link);
                         } else {
                             ui.weak("This story is no longer in the published collection.");
                         }
@@ -223,6 +226,7 @@ impl Chronicle {
             Some(Go::Result(id)) => self.open_result(id),
             Some(Go::Results) => self.back_to_results(),
             Some(Go::Resident(who)) => return Some(who),
+            Some(Go::Screen(told)) => v.screen = Some(*told),
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
             Some(Go::LocateObject(serial)) => super::locate_object(v, feed, serial),
             None => {}
@@ -260,7 +264,7 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
     });
 }
 
-fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
+fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales, filmed: &Filmed) -> Option<Go> {
     const SHOWN: usize = 8;
     let mut go = None;
     let today = b.now / book::DAY;
@@ -290,7 +294,7 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales) -> Option<Go> {
         );
     }
     for t in tales.island.iter().rev().take(SHOWN) {
-        story_link(ui, t, &mut go);
+        story_link(ui, t, filmed, &mut go);
     }
     if tales.island.len() > SHOWN
         && ui
@@ -785,7 +789,7 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     go
 }
 
-fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
+fn story_link(ui: &mut egui::Ui, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
     if ui.link(crate::theme::headline(&t.headline))
         .on_hover_text("Open the story and its recorded events").clicked()
     {
@@ -793,16 +797,32 @@ fn story_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
     }
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
     ui.label(&t.story);
+    watch_it(ui, t, filmed, go);
     ui.add_space(8.);
+}
+
+/// The moments that were kept whole and can be shown again.
+type Filmed = std::collections::BTreeSet<u64>;
+
+/// The way into a story that can be shown again where it happened.
+fn watch_it(ui: &mut egui::Ui, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
+    if crate::screening::Screening::filmed(t, filmed)
+        && crate::icons::tinted(ui, crate::icons::Icon::Play, "Watch it", crate::theme::LAMP)
+            .on_hover_text("See it again where it happened: the same people, the same hour, their own words")
+            .clicked()
+    {
+        *go = Some(Go::Screen(Box::new(t.clone())));
+    }
 }
 
 /// One story: its day and kind, the sentence, and links to the residents,
 /// places and recorded events it stands on.
-fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, go: &mut Option<Go>) {
+fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
     let d = &feed.data;
     ui.label(crate::theme::headline(&t.headline));
     ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
     ui.label(&t.story);
+    watch_it(ui, t, filmed, go);
     for &who in &t.people {
         resident_row(ui, feed, who, Some(t.day), go);
     }
@@ -828,7 +848,7 @@ fn told(ui: &mut egui::Ui, feed: &Feed, t: &Told, go: &mut Option<Go>) {
 }
 
 /// The island's stories, newest first, or one resident's.
-fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option<Go> {
+fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>, filmed: &Filmed) -> Option<Go> {
     let mut go = None;
     let name = |i: Id| d.people.get(i).map_or("Someone", |p| p.name.as_str());
     match who {
@@ -856,7 +876,7 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option
                 );
             }
             for x in t.island.iter().rev() {
-                story_link(ui, x, &mut go);
+                story_link(ui, x, filmed, &mut go);
             }
         }
         Some(w) => {
@@ -873,7 +893,7 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option
                 ui.label(format!("No story names {} yet.", name(w)));
             }
             for x in mine.iter().rev() {
-                story_link(ui, x, &mut go);
+                story_link(ui, x, filmed, &mut go);
             }
         }
     }
@@ -1073,8 +1093,9 @@ fn life(
     if !came.is_empty() {
         ui.add_space(6.);
         ui.strong("Stories that came to a head this day");
+        let filmed = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
         for x in came {
-            story_link(ui, x, &mut go);
+            story_link(ui, x, &filmed, &mut go);
         }
     }
     let moments: Vec<&Entry> = b

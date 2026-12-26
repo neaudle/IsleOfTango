@@ -10,6 +10,7 @@ mod reading;
 mod run_until;
 mod talk;
 mod toolbar;
+mod screened;
 mod voices;
 mod whispered;
 
@@ -2251,6 +2252,7 @@ pub fn panel(
     mut reading: Local<reading::Dock>,
     mut choices: Local<Option<crate::scene_pick::Choices>>,
     mut flight: ResMut<crate::free_camera::Flight>,
+    mut screening: ResMut<crate::screening::Screening>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     if *styled == 0 {
@@ -2258,6 +2260,12 @@ pub fn panel(
         *styled = 1;
     }
     let v = &mut *view;
+    if let Some(told) = v.screen.take() {
+        let now = ctx.input(|i| i.time);
+        if screening.start(told, &mut feed, v, &mut watch, now) && flight.active() {
+            flight.request = Some(false);
+        }
+    }
     let (cam, transform) = *camera;
     let project = |x: Vec3| {
         cam.world_to_viewport(transform, x)
@@ -2270,6 +2278,14 @@ pub fn panel(
         })?;
         project(transform.translation() + Vec3::Y * figure_top(&feed.data, who))
     };
+    if let Some(cast) = screening.showing().map(|show| show.cast()) {
+        // The head positions are read before the showing may change frames.
+        let heads: Vec<(usize, Option<Pos2>)> = cast.into_iter().map(|who| (who, head(who))).collect();
+        screened::show(ctx, &mut screening, &mut feed, v, &mut watch, |who| {
+            heads.iter().find(|(id, _)| *id == who).and_then(|(_, at)| *at)
+        });
+        return Ok(());
+    }
     if v.rover.active {
         crate::rover::hud(ctx, &feed, &v.rover, project);
         // The mouse works the bot's arm wherever it is over the world.

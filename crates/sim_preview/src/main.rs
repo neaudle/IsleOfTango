@@ -48,6 +48,7 @@ mod panel;
 mod parcels;
 mod playtest;
 mod ports;
+mod presence;
 mod power;
 mod props;
 mod road_rides;
@@ -67,6 +68,7 @@ mod ruins;
 mod plot;
 mod scene;
 mod scene_pick;
+mod screening;
 mod services;
 mod smoke;
 #[cfg(target_os = "macos")]
@@ -124,6 +126,8 @@ struct View {
     sequence_resident: Option<usize>,
     inspect: bool,
     quiet_ui: bool,
+    /// A Chronicle story the player asked to be shown again (`screening`).
+    screen: Option<sim_core::stories::Told>,
     conversation_cues: bool,
     show_upper: bool,
     roofs: bool,
@@ -178,6 +182,7 @@ impl Default for View {
             sequence_resident: None,
             inspect: false,
             quiet_ui: false,
+            screen: None,
             conversation_cues: true,
             show_upper: true,
             roofs: true,
@@ -469,7 +474,9 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = Feed::from_sim(seed, sim_core::Sim::new(seed, sim_core::EVERYONE), minute);
+    // A still needs no past; a game opens with yesterday's stories on film.
+    let world = sim_core::Sim::new(seed, sim_core::EVERYONE);
+    let feed = if capturing { Feed::from_sim(seed, world, minute) } else { Feed::from_sim_filmed(seed, world, minute) };
     if capturing {
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
@@ -510,7 +517,8 @@ fn main() {
     let playtesting = playtest.is_some();
     if let Some(session) = playtest {
         app.insert_resource(playtest::Link::start(session, mailbox))
-            .add_systems(Update, playtest::drive.after(control));
+            .add_systems(Update, playtest::drive.after(control))
+            .add_systems(Update, screening::rig.after(playtest::drive));
     }
     let mut watch = observer::Watch::new(!capturing && !playtesting);
     if ordinary_launch(&given)
@@ -527,6 +535,7 @@ fn main() {
     }
     app.insert_resource(feed)
         .insert_resource(view)
+        .init_resource::<screening::Screening>()
         .init_resource::<activity::Walking>()
         .init_resource::<belongings::Kept>()
         .init_resource::<balance::Stoop>()
@@ -539,6 +548,7 @@ fn main() {
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
         .insert_resource(watch)
+        .insert_resource(presence::Presence::new(exact_capture))
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .insert_resource(Windowless(windowless.then_some(resolution)))
@@ -769,6 +779,7 @@ fn main() {
                 observer::ui,
                 town_bots::labels,
                 belongings::labels,
+                presence::speak,
             )
                 .chain(),
         );

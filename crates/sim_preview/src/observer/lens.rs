@@ -146,6 +146,28 @@ pub(crate) fn company(feed: &Feed, who: usize) -> Option<usize> {
         })
 }
 
+/// Across two people, both faces in profile: the shot for `who` and
+/// someone they are with or speaking to. None when they stand on one spot.
+pub(crate) fn pair(feed: &Feed, who: usize, other: usize) -> Option<Framing> {
+    let pose = &feed.view.poses[who];
+    let tall = feed.data.people[who].machine.is_some();
+    let head = Vec3::Y * if tall { 3.2 } else { 1.05 };
+    let scale = if tall { 2.4 } else { 1. };
+    let tilt = if feed.data.rooms[pose.room].outdoor { 0.27 } else { 0.42 };
+    let (at, there) = (sample_pose(feed, who).0, location(feed, other));
+    let delta = (there - at).with_y(0.);
+    (delta.length_squared() > 0.04).then(|| {
+        let shot = Framing {
+            aim: at.lerp(there, 0.5) + head * 1.15,
+            span: (delta.length() * 0.95 + 2.2).max(3.8 * scale),
+            yaw: 0.,
+            tilt,
+        };
+        let broadside = (-delta.z).atan2(delta.x);
+        clearest(feed, pose.room, &[who, other], shot, broadside, &[0., 0.45])
+    })
+}
+
 /// The shot for one resident, from what they are doing this minute.
 ///
 /// `beat` counts the shots already spent on them in this scene. The first
@@ -163,20 +185,8 @@ pub(crate) fn person(feed: &Feed, who: usize, beat: u8) -> Framing {
     let room = pose.room;
 
     // With someone: across the pair, both faces in profile.
-    let company = company(feed, who);
-    if let Some(other) = company {
-        let there = location(feed, other);
-        let delta = (there - at).with_y(0.);
-        if delta.length_squared() > 0.04 {
-            let shot = Framing {
-                aim: at.lerp(there, 0.5) + head * 1.15,
-                span: (delta.length() * 0.95 + 2.2).max(3.8 * scale),
-                yaw: 0.,
-                tilt,
-            };
-            let broadside = (-delta.z).atan2(delta.x);
-            return clearest(feed, room, &[who, other], shot, broadside, &[0., 0.45]);
-        }
+    if let Some(shot) = company(feed, who).and_then(|other| pair(feed, who, other)) {
+        return shot;
     }
 
     // Looking at something far off: over the shoulder, the person large in
