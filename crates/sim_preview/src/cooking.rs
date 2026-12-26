@@ -24,6 +24,7 @@ fn ease(skill: u32) -> f32 {
 }
 
 mod batch;
+mod board;
 mod simmer;
 use batch::Batch;
 
@@ -41,10 +42,6 @@ fn clock(at: u64) -> String {
 
 fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, pot: &crate::bridge::StovePot, step: usize) {
     let ctx = ui.ctx();
-    let id = egui::Id::new("stove-game");
-    let mut batch: Batch = ctx.data(|d| d.get_temp(id))
-        .filter(|b: &Batch| b.key == (i, pot.serial, step) && b.large() == pot.stretch.is_some())
-        .unwrap_or_else(|| Batch::new(i, pot.serial, step, feed.view.stove.skill, pot.fire, pot.stretch.is_some()));
     let mut space = ctx.available_rect();
     space.max.x = space.right().min(ui.clip_rect().left());
     let size = (space.width() - 16.).min(space.height() - 16.).clamp(180., 440.);
@@ -53,13 +50,21 @@ fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, pot: &crate::bridge::StovePot,
         .movable(false)
         .fixed_pos(space.center() - egui::Vec2::splat(size / 2.))
         .show(ctx, |ui| {
+            if step == 0 && board::uses_stock(pot) {
+                board::play(ui, size, feed, i, pot);
+                return;
+            }
+            let id = egui::Id::new("stove-game");
+            let mut batch: Batch = ctx.data(|d| d.get_temp(id))
+                .filter(|b: &Batch| b.key == (i, pot.serial, step) && b.large() == pot.stretch.is_some())
+                .unwrap_or_else(|| Batch::new(i, pot.serial, step, feed.view.stove.skill, pot.fire, pot.stretch.is_some()));
             if let Some(command) = batch.show(ui, size, pot)
                 && feed.input.try_send(Cmd::Stove(command)).is_ok()
             {
                 batch.sent = true;
             }
+            ctx.data_mut(|d| d.insert_temp(id, batch));
         });
-    ctx.data_mut(|d| d.insert_temp(id, batch));
     ctx.request_repaint();
 }
 
@@ -200,7 +205,9 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         if ui.button(format!("Take {n}'s spoon")).clicked() {
             let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Take(i)));
         }
-        let action = if pot.fire == Fire::Pot {
+        let action = if board::uses_stock(pot) {
+            "Slice the salted stock and drag it into the broth. Then stir to keep it simmering."
+        } else if pot.fire == Fire::Pot {
             "Season the food, then stir to keep it simmering."
         } else {
             "Season each piece and lift it off the heat when ready."

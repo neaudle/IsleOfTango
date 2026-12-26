@@ -52,7 +52,7 @@ impl Simmer {
         else { 1 }
     }
 
-    pub fn paint(&self, p: &egui::Painter, c: Pos2, size: f32, time: f32, dish: &str) {
+    pub fn broth(&self, p: &egui::Painter, c: Pos2, size: f32, time: f32, dish: &str) {
         let rgb = Ink::from_rgb;
         let at = |v: Vec2| c + v * size;
         let dot = |v, r, color| p.circle_filled(at(v), size * r, color);
@@ -123,6 +123,24 @@ impl Simmer {
             let v = Vec2::angled(k * 2.4 + self.angle * 0.33) * (0.105 + 0.17 * (k * 0.71).fract());
             p.circle_stroke(at(v), size * age * 0.032, Stroke::new(size * 0.005, cream.gamma_multiply(1. - age)));
         }
+        for j in 0..8 {
+            let k = j as f32;
+            let age = (time * 0.75 + k * 0.38).fract();
+            let start = Vec2::angled(k * 2.4) * 0.195;
+            let offset = vec2(0.024 * (age * 7. + k).sin(), -0.24 * age);
+            let opacity = self.heat * (age * TAU * 0.5).sin() * 0.31;
+            dot(start + offset, 0.019 + age * 0.063, cream.gamma_multiply(opacity));
+        }
+    }
+
+    pub fn paint(&self, p: &egui::Painter, c: Pos2, size: f32, time: f32, dish: &str) {
+        self.broth(p, c, size, time, dish);
+        let rgb = Ink::from_rgb;
+        let at = |v: Vec2| c + v * size;
+        let dot = |v, r, color| p.circle_filled(at(v), size * r, color);
+        let line = |a, b, w, color| p.line_segment([at(a), at(b)], Stroke::new(size * w, color));
+        let cream = rgb(255, 239, 201);
+        let dark = rgb(48, 30, 26);
         // Keep the handle clear of the thermometer.
         let v = self.spoon.unwrap_or(vec2(0.13, 0.12));
         let end = vec2(0.402, 0.26);
@@ -135,14 +153,6 @@ impl Simmer {
         dot(v, 0.033, rgb(145, 76, 40));
         line(v + (end - v) * 0.18 - vec2(0., 0.006), end - vec2(0., 0.006), 0.006, rgb(246, 185, 106));
         dot(end, 0.009, dark);
-        for j in 0..8 {
-            let k = j as f32;
-            let age = (time * 0.75 + k * 0.38).fract();
-            let start = Vec2::angled(k * 2.4) * 0.195;
-            let offset = vec2(0.024 * (age * 7. + k).sin(), -0.24 * age);
-            let opacity = self.heat * (age * TAU * 0.5).sin() * 0.31;
-            dot(start + offset, 0.019 + age * 0.063, cream.gamma_multiply(opacity));
-        }
         let level = |t| vec2(-0.413, 0.28 - 0.56 * t);
         let bar = |lo, hi, color| p.rect_filled(Rect::from_two_pos(at(level(lo) - vec2(0.017, 0.)), at(level(hi) + vec2(0.017, 0.))), 2., color);
         bar(0., 1., rgb(107, 161, 187));
