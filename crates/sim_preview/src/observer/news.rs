@@ -236,6 +236,9 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             }
             Act::Rest if pose.hall_warming => "is warming up indoors",
             Act::Rest if pose.hall_chair.is_some() => "is taking a seated break",
+            Act::Rest if pose.icon_charge_caption == Some("Gone quiet") => {
+                "has gone quiet and stood down, waiting for company"
+            }
             Act::Rest => "is resting",
             Act::Wait => "is waiting",
             Act::Service => match pose.icon_charge_caption {

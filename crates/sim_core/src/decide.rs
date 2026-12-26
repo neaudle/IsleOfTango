@@ -198,6 +198,8 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Festival,
     &Company,
     &NeighbourlyCall,
+    &company::SittingWith,
+    &company::StandingDown,
     &company::Welcoming(crate::welcome::INVITE),
     &company::Welcoming(crate::welcome::FETCH),
     &company::Welcoming(crate::welcome::SUPPER),

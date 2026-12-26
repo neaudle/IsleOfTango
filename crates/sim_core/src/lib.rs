@@ -91,6 +91,7 @@ mod layout;
 mod lives;
 mod lost_found;
 pub mod narrative;
+pub mod custom;
 mod neighbourly;
 mod objects;
 mod outposts;
@@ -488,6 +489,7 @@ impl Sim {
             self.update_treks();
             self.update_birthday();
             self.update_wishes();
+            self.update_custom();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));

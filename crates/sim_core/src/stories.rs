@@ -2378,6 +2378,8 @@ impl Stories {
         rows.extend(sim.trek_told(&needle));
         // So is a wish that came true (`wishes.rs`).
         rows.extend(sim.wish_told(&needle));
+        // And each time somebody kept the old custom (`custom.rs`).
+        rows.extend(sim.custom_told(&needle));
         rows.sort_by_key(|r| r.last);
         rows
     }
