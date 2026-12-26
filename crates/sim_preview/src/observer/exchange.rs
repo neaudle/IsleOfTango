@@ -142,6 +142,13 @@ impl Exchange {
                         balance += depth.signum() as i32;
                     }
                 }
+                // A counter or a table between the lens and the pair hides
+                // them to the chest: stand on the side with open floor.
+                let floor = crate::screening::clear_floor(&feed.data, self.event.room);
+                let middle = a.lerp(b, 0.5);
+                for reach in [0.9, 1.5, 2.1, 2.7] {
+                    balance += 2 * (i32::from(!floor(middle + back * reach)) - i32::from(!floor(middle - back * reach)));
+                }
                 view.yaw = if balance > 0 || (balance == 0 && (yaw - view.yaw).cos() < 0.) {
                     yaw + std::f32::consts::PI
                 } else {
@@ -149,6 +156,17 @@ impl Exchange {
                 };
             }
             view.tilt = 0.31;
+            // Furniture on both sides (two people behind a shop counter
+            // with the wall at their backs): look down over it instead of
+            // through it.
+            let out = Vec3::new(view.yaw.sin(), 0., view.yaw.cos());
+            let floor = crate::screening::clear_floor(&feed.data, self.event.room);
+            let middle = a.lerp(b, 0.5);
+            if [0.9, 1.5, 2.1].iter().filter(|&&reach| !floor(middle + out * reach)).count() >= 2 {
+                view.tilt = 0.66;
+                view.aim.y -= 0.25;
+                view.focus = view.aim;
+            }
             view.clearance = default();
         }
     }

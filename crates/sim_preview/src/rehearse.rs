@@ -142,6 +142,8 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "handoff" => r.handoff = number()? != 0.,
             "deliver" => r.deliver = number()?.clamp(0., 60.),
             "close" => r.close = number()? as u8,
+            // Everyone with idle hands stands in this one habit (`business`).
+            "habit" => crate::business::force(value)?,
             "drive" => r.drive = value.to_string(),
             "chase" => r.chase = number()? != 0.,
             _ => return Err(format!("{key}: unknown field")),

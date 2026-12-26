@@ -210,7 +210,7 @@ impl Action {
                 settle(0.5),
                 still(),
             ],
-            Self::WatchNow => vec![Command::WatchNow, settle(0.2), still()],
+            Self::WatchNow => vec![Command::WatchNow, settle(2.5), still()],
             Self::Still => vec![still()],
             Self::Motion {
                 seconds: seconds @ 1..=6,

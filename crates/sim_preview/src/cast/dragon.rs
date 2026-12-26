@@ -723,7 +723,7 @@ pub(crate) fn act(
         use crate::activity::{Kind, arm, grip_pose};
         let using_tool = matches!(held, Some(Kind::Hammer | Kind::Rod | Kind::Book | Kind::OpenComic));
         let pitch = if grip_pose(&feed.data, pose, moving).is_some() || (!moving && using_tool) {
-            arm(&feed.data, pose, i, 1., moving, feed.view.visual_time() as f32)
+            arm(&feed.data, pose, i, 1., moving, crate::tempo::beat())
                 * (1. - rig.sit)
         } else {
             0.

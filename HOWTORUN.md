@@ -70,7 +70,7 @@ mv "$mailbox/.request-1.tmp" "$mailbox/request-1.json"
 # Wait for response-1.json, then open its listed PNG(s).
 ```
 
-Continue with `request-2.json`, `request-3.json`, etc. Each gets a matching `response-N.json`. Useful actions: `{"action":"still"}`, `{"action":"find","query":"NAME"}`, `{"action":"follow","target":"resident:INDEX"}`, `{"action":"watch-now"}`, and `{"action":"observe","speed":"1x","seconds":5}`. The mailbox currently supports observation at `1x` or `MAX`, not 2x/4x. A response marked `unavailable` is not successful evidence. Use `kill "$preview_pid"` to stop your own session when finished. On Windows use the same arguments with `sim_preview.exe` and a fresh absolute mailbox directory; create the numbered JSON request files and stop your own Preview process.
+Continue with `request-2.json`, `request-3.json`, etc. Each gets a matching `response-N.json`. Useful actions: `{"action":"still"}`, `{"action":"find","query":"NAME"}`, `{"action":"follow","target":"resident:INDEX"}`, `{"action":"watch-now"}` (starts Play stories, the view the game itself opens on; asked again it is Next story), and `{"action":"observe","speed":"1x","seconds":5}`. The mailbox currently supports observation at `1x` or `MAX`, not 2x/4x. A response marked `unavailable` is not successful evidence. Use `kill "$preview_pid"` to stop your own session when finished. On Windows use the same arguments with `sim_preview.exe` and a fresh absolute mailbox directory; create the numbered JSON request files and stop your own Preview process.
 
 ### Repeating a map and Chronicle visit
 

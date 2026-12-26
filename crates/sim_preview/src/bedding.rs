@@ -254,7 +254,7 @@ pub fn tuck(
             }
         });
     }
-    let now = feed.view.visual_time() as f32;
+    let now = crate::tempo::beat();
     let lies = |i: usize| {
         i < feed.view.poses.len()
             && i < d.people.len()

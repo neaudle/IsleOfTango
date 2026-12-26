@@ -1,91 +1,9 @@
-//! A short, read-only list drawn from the same frame as the island.
-use super::{director, news};
-use crate::{activity, bridge::Feed, finder::Target};
-use sim_core::{Act, Event};
+//! What is going on right now that the story camera could stand beside.
+use super::news;
+use crate::{activity, bridge::Feed};
+use sim_core::Act;
 
-type StoryLink<'a> = ((bool, u8, u64), &'a Event, Target, usize);
-
-pub(crate) fn first(feed: &Feed) -> Option<Target> {
-    let mut first = None;
-    visit(feed, |target, _, _| {
-        first.get_or_insert(target);
-    });
-    first
-}
-
-fn visit(feed: &Feed, mut row: impl FnMut(Target, String, Option<String>)) {
-    let (d, frame) = (&feed.data, &feed.view);
-    let mut rooms = Vec::new();
-    let mut live_story: Option<StoryLink<'_>> = None;
-    let mut recent_story: Option<StoryLink<'_>> = None;
-    for event in director::story_candidates(frame) {
-        let (cue, subject) = director::story_subject(feed, event);
-        let live = cue.live;
-        let target = match (live, subject) {
-            (true, director::Subject::Resident(who)) => Target::Resident(who),
-            (true, director::Subject::Site(room)) => Target::Place(room),
-            (false, _) => Target::Place(news::place(event)),
-        };
-        let room = match target {
-            Target::Resident(who) => frame.poses.get(who).map(|pose| pose.room),
-            Target::Place(room) => Some(room),
-        };
-        let Some(room) = room.filter(|room| *room < d.rooms.len()) else {
-            continue;
-        };
-        let rank = director::rank(cue);
-        let slot = if live {
-            &mut live_story
-        } else if frame
-            .minute
-            .checked_sub(event.time)
-            .is_some_and(|age| age <= 90)
-        {
-            &mut recent_story
-        } else {
-            continue;
-        };
-        if slot.as_ref().is_none_or(|(old, ..)| rank > *old) {
-            *slot = Some((rank, event, target, room));
-        }
-    }
-
-    if let Some((_, event, target, room)) = live_story {
-        rooms.push(room);
-        let caption = match target {
-            Target::Resident(who) => {
-                format!("{} {}", d.people[who].name, news::doing(d, frame, who))
-            }
-            Target::Place(_) => news::headline(d, &frame.events, event, &frame.vessels),
-        };
-        row(target, format!("Live · {caption}"), None);
-    }
-
-    for activity in activities(feed) {
-        if rooms.len() == 3 || rooms.contains(&activity.room) {
-            continue;
-        }
-        rooms.push(activity.room);
-        row(
-            Target::Resident(activity.who),
-            format!("Live · {}", activity.caption(feed)),
-            None,
-        );
-    }
-
-    if let Some((_, event, target, room)) =
-        recent_story.filter(|(_, _, _, room)| !rooms.contains(room))
-    {
-        let caption = news::headline(d, &frame.events, event, &frame.vessels);
-        row(
-            target,
-            format!("Recent · {caption}"),
-            Some(format!("See {} as it looks now", d.rooms[room].name)),
-        );
-    }
-}
-
-/// The same live choices feed both the manual menu and the story camera.
+/// One live choice for the story camera.
 /// Remember the start so a new shift in the same room cannot inherit a caption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Activity {

@@ -108,7 +108,7 @@ pub(crate) fn show(
                     .play(node)
                     .repeat()
                     .pause()
-                    .set_seek_time((feed.view.visual_time() % 2.4) as f32);
+                    .set_seek_time((crate::tempo::seconds() % 2.4) as f32);
                 showing = true;
             } else {
                 player.stop_all();

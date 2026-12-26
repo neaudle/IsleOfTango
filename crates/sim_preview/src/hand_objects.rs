@@ -120,7 +120,7 @@ pub fn update(
         .iter()
         .map(|(entity, grip)| (grip.0, entity))
         .collect();
-    let now = feed.view.visual_time() as f32;
+    let now = crate::tempo::beat();
     let data = &feed.data;
     for (index, record) in records.iter().enumerate() {
         let key = record.item.map(|item| data.items[item].key.as_str());
