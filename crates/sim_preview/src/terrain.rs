@@ -208,8 +208,27 @@ fn detail(burn: &Catchment, x: f64, z: f64, h: f64, gap: f64) -> f64 {
 
 static HARBOURS: std::sync::OnceLock<Vec<[f64; 4]>> = std::sync::OnceLock::new();
 
+/// Each settlement's own strand (centre x, z and radius): the beach people
+/// walk and seals lie on, sand from the water to where the ground rises.
+static STRANDS: std::sync::OnceLock<Vec<[f64; 3]>> = std::sync::OnceLock::new();
+
+/// How far a point is on a named strand, 0 (not) to 1 (on it).
+fn strand(x: f64, z: f64) -> f64 {
+    STRANDS.get().into_iter().flatten().fold(0., |best: f64, &[cx, cz, r]| {
+        best.max(1. - smooth(r, r + 30., (x - cx).hypot(z - cz)))
+    })
+}
+
 /// Refine the mesh around working waterfronts without cutting the ground.
 pub fn detail_ports(data: &sim_core::Content) {
+    let _ = STRANDS.get_or_init(|| {
+        data.settlements
+            .iter()
+            .filter_map(|t| t.shore.as_ref())
+            .filter_map(|key| data.rooms.iter().find(|r| &r.key == key))
+            .map(|r| [r.x, r.y, r.width.max(r.depth) * 0.9 + 25.])
+            .collect()
+    });
     let _ = HARBOURS.get_or_init(|| {
         data.settlements
             .iter()
@@ -816,13 +835,27 @@ impl Tone {
             r[0] + grass[0] * self.heath + shrub[0] * self.shrub,
             r[1] + grass[1] * self.heath + shrub[1] * self.shrub,
             r[2] + grass[2] * self.heath + shrub[2] * self.shrub,
-            1.,
+            r[3],
         ]
     }
 }
 
 fn rgb(c: LinearRgba) -> [f32; 3] {
     [c.red, c.green, c.blue]
+}
+
+/// Whether the sea lies within `cells` lattice steps of a vertex, sampled on
+/// three rings. Low ground with no sea beside it (a burn's flat, a hollow
+/// behind the town) is not a beach.
+fn sea_within(at: impl Fn(isize, isize) -> f64, cells: f64) -> bool {
+    let level = f64::from(crate::water::LEVEL);
+    [0.35, 0.7, 1.].iter().any(|ring| {
+        (0..12).any(|k| {
+            let a = k as f64 / 12. * std::f64::consts::TAU;
+            let r = cells * ring;
+            at((r * a.cos()).round() as isize, (r * a.sin()).round() as isize) < level
+        })
+    })
 }
 
 /// Ground colour of one vertex: the cover `ground_cover` picks, with
@@ -867,7 +900,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let tuft = vnoise(x / 31. + patch, z / 19. - broad);
     let damp = wet.unwrap_or(0.);
     let shade = (0.88 + 0.24 * field + 0.12 * (tuft - 0.5)) as f32;
-    let (mut rest, mut heath, mut shrub) = if cover == Cover::Heath {
+    let (mut rest, mut heath, shrub) = if cover == Cover::Heath {
         // Wet flushes hold a little green turf all year; the rest is grass or
         // shrub heath, and those two turn with the season, each its own way.
         let turf = smooth(0.40, 0.74, field * 0.7 + damp * 0.3) * (1. - smooth(0.22, 0.55, slope));
@@ -898,14 +931,19 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     // coastline away from it. Submerged points already returned above.
     let beach = (1. - smooth(3.5, 6.5, h + (fine - 0.5) * 1.4))
         * (1. - smooth(0.24, 0.55, slope))
-        * smooth(0., 38., gap)
+        * smooth(0., 38., gap).max(strand(x, z))
         * (1. - behind_shore);
-    let sand = mix(wet_sand, lin(0xb3a18a), smooth(0.10, 2.5 + fine, h));
-    for (channel, sand) in rest[..3].iter_mut().zip(rgb(sand)) {
-        *channel += (sand * shade - *channel) * beach as f32;
+    // The shore itself is drawn per pixel from the real height (`turf.wgsl`):
+    // a 40 m lattice cannot hold a tide line. Alpha says how far this ground
+    // may be beach (0) or keeps its turf down to high water (1). Shingle
+    // gives way to whatever grows above the beach.
+    if cover == Cover::Shingle {
+        let turf = rgb(lin(0x55704a)).map(|v| v * shade * 0.2);
+        rest = [turf[0], turf[1], turf[2], 1.];
+        heath = shade * 0.8;
     }
-    heath *= 1. - beach as f32;
-    shrub *= 1. - beach as f32;
+    // 1 turf, 0.5 an ordinary beach, 0 a settlement's own sandy strand.
+    rest[3] = 1. - (beach * (0.5 + 0.5 * strand(x, z))) as f32;
     (
         Tone {
             rest,
@@ -981,7 +1019,7 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
             for k in 0..3 {
                 c[k] = v[k] + (wet[k] - v[k]) * wet_alpha;
             }
-            c[3] = 1.;
+            c[3] = f[3];
             c
         };
         // Every vertex is independent; `collect` keeps index order.
@@ -1072,7 +1110,7 @@ fn paint_rows(
                 };
                 let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
                 let gap = gaps[k];
-                let (tone, w) = paint(
+                let (mut tone, w) = paint(
                     x,
                     z,
                     h - f64::from(crate::water::LEVEL),
@@ -1080,6 +1118,9 @@ fn paint_rows(
                     gap,
                     wet.map(|w| w.at(x, z)),
                 );
+                if tone.rest[3] < 1. && !sea_within(|di, dj| at(di, dj), 70. / CELL) {
+                    tone.rest[3] = 1.;
+                }
                 r.tone.push(tone);
                 r.near.push(w);
                 let cut = holes
@@ -1291,7 +1332,7 @@ pub fn build(
                 let slope = (at(ai + 1, bi) - at(ai - 1, bi))
                     .hypot(at(ai, bi + 1) - at(ai, bi - 1))
                     / (2. * p.step);
-                let (t, n) = paint(
+                let (mut t, n) = paint(
                     x,
                     z,
                     h - f64::from(crate::water::LEVEL),
@@ -1299,6 +1340,9 @@ pub fn build(
                     ground.kernel.gap(x, z),
                     Some(wetness.at(x, z)),
                 );
+                if t.rest[3] < 1. && !sea_within(|da, db| at(ai + da, bi + db), 70. / p.step) {
+                    t.rest[3] = 1.;
+                }
                 col.push(t.on(summer.0, summer.1));
                 tone.push(t);
                 near.push(n);

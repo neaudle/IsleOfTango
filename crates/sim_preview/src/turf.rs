@@ -12,7 +12,8 @@ use bevy::shader::ShaderRef;
 pub struct Turf {
     /// x: bloom, 0 (no flowers) to 1 (midsummer).
     /// y: chart, 0 (the ground itself) to 1 (the island map's drawn sheet).
-    /// z: the height of the sea.
+    /// z: the height of the sea's datum.
+    /// w: the tide, metres above it.
     #[uniform(100)]
     pub v: Vec4,
     /// Centimetres of lying snow at every 100 m of height (`snow.rs`).
@@ -89,13 +90,31 @@ fn flower(
     }
 }
 
+/// The tide wets the foreshore as far as the water has come.
+fn tide(
+    feed: Res<crate::Feed>,
+    handle: Option<Res<TurfHandle>>,
+    mut materials: ResMut<Assets<TurfMaterial>>,
+    mut seen: Local<Option<i32>>,
+) {
+    let cm = (sim_core::tide_height(feed.view.minute) * 50.).round() as i32;
+    let Some(handle) = handle else { return };
+    if *seen == Some(cm) {
+        return;
+    }
+    if let Some(material) = materials.get_mut(&handle.0) {
+        *seen = Some(cm);
+        material.extension.v.w = cm as f32 / 50.;
+    }
+}
+
 pub struct TurfPlugin;
 impl Plugin for TurfPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "turf.wgsl");
         app.add_plugins(MaterialPlugin::<TurfMaterial>::default())
             .init_resource::<Sheet>()
-            .add_systems(Update, (flower, draw_sheet));
+            .add_systems(Update, (flower, draw_sheet, tide));
     }
 }
 

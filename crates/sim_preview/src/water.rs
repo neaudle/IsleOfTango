@@ -1,6 +1,10 @@
-//! The sea: one animated material over the whole region. Depth tint and
-//! shoreline foam come from the kernel's `Ground` height under each vertex; the
-//! swell, ripples and chop come from the kernel's wind. Presentation only.
+//! The sea: one animated material over the whole region. Each vertex
+//! carries what the shader needs to know about the place: the depth of water
+//! over the kernel's `Ground` (red), how open it is to the ocean (green) and
+//! how steeply the bed falls (blue). Colour, shoaling waves, surf and kelp
+//! follow from those; the swell, ripples and chop come from the kernel's
+//! wind, the waterline from its tide and rain rings from its weather.
+//! Presentation only.
 use crate::{Feed, View};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -47,6 +51,86 @@ pub fn base_colour(depth: f32) -> LinearRgba {
     let deep = crate::style::color(crate::style::SEA_DEEP).to_linear();
     let t = crate::style::fade(0., SHALLOW_FADE, depth);
     shallow.mix(&deep, t)
+}
+
+/// How open each point of the sea lattice is to the ocean, 0 (a cove, a
+/// harbour, a lake) to 1 (a straight ocean coast, a headland, open water).
+/// Sixteen rays run out over the depth lattice to about two kilometres; each
+/// scores how far it runs before land. The shader scales swell, chop and
+/// surf by it, so sheltered water lies quiet without being told where the
+/// harbours are.
+struct Exposure<'a> {
+    depth: &'a [f32],
+    nx: usize,
+    ny: usize,
+}
+impl<'a> Exposure<'a> {
+    /// Ray sample distances in lattice cells: close together near the
+    /// point, where a spit or a breakwater matters most.
+    const REACH: [f32; 12] = [1., 2., 3., 4., 6., 8., 11., 15., 20., 27., 36., 48.];
+    const RAYS: usize = 16;
+
+    fn new(depth: &'a [f32], nx: usize, ny: usize) -> Self {
+        Self { depth, nx, ny }
+    }
+
+    fn at(&self, i: usize, j: usize) -> f32 {
+        let mut sum = 0.;
+        for k in 0..Self::RAYS {
+            let a = k as f32 / Self::RAYS as f32 * std::f32::consts::TAU;
+            let (dx, dz) = (a.cos(), a.sin());
+            // How far the ray ran over water, in cells.
+            let far = Self::REACH[Self::REACH.len() - 1];
+            let mut got = far;
+            let mut last = 0.;
+            for r in Self::REACH.iter() {
+                let (x, z) = (
+                    (i as f32 + dx * r).round() as isize,
+                    (j as f32 + dz * r).round() as isize,
+                );
+                // Beyond the lattice is ocean.
+                if x < 0 || z < 0 || x as usize >= self.nx || z as usize >= self.ny {
+                    break;
+                }
+                if self.depth[z as usize * self.nx + x as usize] < 0.5 {
+                    got = last;
+                    break;
+                }
+                last = *r;
+            }
+            sum += got / far;
+        }
+        // A straight open coast keeps about half its rays whole; the head
+        // of a cove a fifth of that.
+        crate::style::fade(0.1, 0.45, sum / Self::RAYS as f32)
+    }
+
+    /// How steeply the seabed falls at a lattice point, metres per metre.
+    /// Kelp holds on to rock, and a steep bottom is a rocky one; a wide
+    /// flat shelf is sand and grows none.
+    fn steep(&self, i: usize, j: usize) -> f32 {
+        let d = |i: usize, j: usize| self.depth[j.min(self.ny - 1) * self.nx + i.min(self.nx - 1)];
+        let dx = d(i + 1, j) - d(i.saturating_sub(1), j);
+        let dz = d(i, j + 1) - d(i, j.saturating_sub(1));
+        dx.hypot(dz) / (2. * CELL as f32)
+    }
+
+    /// Bilinear between lattice points, for the fine windows; `u`, `v` in cells.
+    fn sample(&self, u: f64, v: f64) -> f32 {
+        self.between(u, v, &|i, j| self.at(i, j))
+    }
+
+    fn between(&self, u: f64, v: f64, of: &dyn Fn(usize, usize) -> f32) -> f32 {
+        let (u, v) = (
+            u.clamp(0., (self.nx - 1) as f64),
+            v.clamp(0., (self.ny - 1) as f64),
+        );
+        let (i, j) = ((u as usize).min(self.nx - 2), (v as usize).min(self.ny - 2));
+        let (fu, fv) = ((u - i as f64) as f32, (v - j as f64) as f32);
+        let top = of(i, j) * (1. - fu) + of(i + 1, j) * fu;
+        let bottom = of(i, j + 1) * (1. - fu) + of(i + 1, j + 1) * fu;
+        top * (1. - fv) + bottom * fv
+    }
 }
 
 /// Runs `(i0, i1, j)` of consecutive cells in row `j` (columns `i0..i1`) that are
@@ -109,9 +193,15 @@ pub struct Sea {
     /// Foam colour (rgb); a unused.
     #[uniform(100)]
     pub foam: Vec4,
-    /// Centre of the natural Lantern Bay shore (xz metres) and enable weight (z).
+    /// Open-ocean colour (rgb), reached by about 110 m of water.
     #[uniform(100)]
-    pub bay_shore: Vec4,
+    pub abyss: Vec4,
+    /// The colour of the first metre of water over the bed (rgb).
+    #[uniform(100)]
+    pub clear: Vec4,
+    /// A kelp canopy lying on the surface (rgb).
+    #[uniform(100)]
+    pub kelp: Vec4,
     /// Exposed-coast breakers (`surf`): the zone the rocks share (centre xz,
     /// radius, mean energy), then per rock `(x, z, radius, energy)` and its
     /// seaward direction.
@@ -122,6 +212,7 @@ pub struct Sea {
     #[uniform(100)]
     pub rock_sea: [Vec4; crate::surf::MAX_ROCKS],
     /// x: how far the sea is drawn as the island map's sheet, 0..1.
+    /// y: the tide over mean sea level, metres. z: rain on the water, 0..1.
     #[uniform(100)]
     pub chart: Vec4,
 }
@@ -167,14 +258,6 @@ pub fn build(
     let (rock_at, rock_sea, cape) =
         crate::surf::uniforms(&rocks, wind_kmh(&feed), crate::smoke::drift(&feed));
     commands.insert_resource(crate::surf::Breakers(rocks));
-    let bay_shore = feed
-        .data
-        .settlements
-        .iter()
-        .find(|town| town.key == "bay")
-        .map_or(Vec4::ZERO, |town| {
-            Vec4::new(town.origin_x as f32 + 30., 600., 1., 0.)
-        });
     let handle = materials.add(ExtendedMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
@@ -191,7 +274,18 @@ pub fn build(
                 .to_linear()
                 .to_vec3()
                 .extend(1.),
-            bay_shore,
+            abyss: crate::style::color(crate::style::SEA_ABYSS)
+                .to_linear()
+                .to_vec3()
+                .extend(1.),
+            clear: crate::style::color(crate::style::SEA_CLEAR)
+                .to_linear()
+                .to_vec3()
+                .extend(1.),
+            kelp: crate::style::color(crate::style::SEA_KELP)
+                .to_linear()
+                .to_vec3()
+                .extend(1.),
             cape,
             rocks: rock_at,
             rock_sea,
@@ -232,6 +326,7 @@ pub fn build(
             }
         }
     }
+    let open = Exposure::new(&depth, nx, ny);
     let cuts = crate::terrain::patches(&feed.ground);
     let cut_cell = |i: usize, j: usize| {
         cuts.iter()
@@ -248,7 +343,7 @@ pub fn build(
                 LEVEL,
                 (y0 + j as f64 * CELL) as f32,
             ]);
-            col.push([depth[k].min(OPEN_DEPTH), 0., 0., 1.]);
+            col.push([depth[k].min(OPEN_DEPTH), open.at(i, j), open.steep(i, j), 1.]);
         }
         remap[k]
     };
@@ -285,7 +380,7 @@ pub fn build(
         let (za, zb) = (y0 + j as f64 * CELL, y0 + (j + 1) as f64 * CELL);
         for (x, z) in [(xa, za), (xb, za), (xa, zb), (xb, zb)] {
             pos.push([x as f32, LEVEL, z as f32]);
-            col.push([OPEN_DEPTH, 0., 0., 1.]);
+            col.push([OPEN_DEPTH, 1., 0., 1.]);
         }
         idx.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
     }
@@ -302,7 +397,10 @@ pub fn build(
                 pos.push([x as f32, LEVEL, z as f32]);
                 // Use the dug seabed's real depth. Artificially tinting
                 // only the channel draws a blue stripe across the sea.
-                col.push([-(p.h[b * wd + a] as f32 - LEVEL), 0., 0., 1.]);
+                let (u, v) = ((x - x0) / CELL, (z - y0) / CELL);
+                let e = open.sample(u, v);
+                let steep = open.between(u, v, &|i, j| open.steep(i, j));
+                col.push([-(p.h[b * wd + a] as f32 - LEVEL), e, steep, 1.]);
             }
         }
         for b in 0..dp - 1 {
@@ -363,7 +461,7 @@ pub fn build(
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, spos)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; sn])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[OPEN_DEPTH, 0., 0., 1.]; sn])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[OPEN_DEPTH, 1., 0., 1.]; sn])
     .with_inserted_indices(Indices::U32(sidx));
     for m in [mesh, slab].into_iter().chain(windows) {
         commands.spawn((
@@ -403,6 +501,7 @@ pub fn update(
     feed: Res<Feed>,
     view: Res<View>,
     sheet: Res<crate::turf::Sheet>,
+    time: Res<Time<Real>>,
     sea: Option<Res<SeaHandle>>,
     breakers: Option<Res<crate::surf::Breakers>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
@@ -439,8 +538,22 @@ pub fn update(
     if m.extension.params != p {
         m.extension.params = p;
     }
-    if m.extension.chart.x != sheet.0 {
+    // Rain comes on and eases off over a few seconds. Snow settles on the
+    // sea without a mark.
+    let wet = crate::ambient::raining(&feed.view) && !crate::ambient::freezing(&feed.view);
+    let rain = m.extension.chart.z;
+    let rain_now = if wet {
+        (rain + time.delta_secs() * 0.4).min(1.)
+    } else {
+        (rain - time.delta_secs() * 0.25).max(0.)
+    };
+    if m.extension.chart.x != sheet.0
+        || (m.extension.chart.y - tide).abs() > 0.004
+        || rain_now != rain
+    {
         m.extension.chart.x = sheet.0;
+        m.extension.chart.y = tide;
+        m.extension.chart.z = rain_now;
     }
     if let Some(breakers) = breakers {
         let (rocks, rock_sea, cape) = crate::surf::uniforms(&breakers.0, wind, down);
@@ -449,5 +562,41 @@ pub fn update(
             m.extension.rocks = rocks;
             m.extension.rock_sea = rock_sea;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A square sea 120 cells across with a straight coast along the top
+    /// and, cut into it, a cove six cells wide and ten deep.
+    fn coast() -> (Vec<f32>, usize, usize) {
+        let (nx, ny) = (120, 120);
+        let mut depth = vec![30.; nx * ny];
+        for j in 0..40 {
+            for i in 0..nx {
+                let cove = (57..63).contains(&i) && j >= 30;
+                depth[j * nx + i] = if cove { 3. } else { -5. };
+            }
+        }
+        (depth, nx, ny)
+    }
+
+    #[test]
+    fn a_cove_lies_quiet_and_the_open_coast_and_the_offing_do_not() {
+        let (depth, nx, ny) = coast();
+        let open = Exposure::new(&depth, nx, ny);
+        let cove = open.at(60, 32);
+        let mouth = open.at(60, 40);
+        let shore = open.at(20, 41);
+        let offing = open.at(60, 100);
+        assert!(cove < 0.3, "head of the cove {cove}");
+        assert!(mouth > cove && mouth <= shore, "mouth {mouth}, shore {shore}");
+        assert!(shore > 0.8, "straight open coast {shore}");
+        assert_eq!(offing, 1., "open water");
+        // The fine windows read the same lattice between its points.
+        let between = open.sample(60., 36.);
+        assert!(between >= cove && between <= mouth, "{cove} {between} {mouth}");
     }
 }
