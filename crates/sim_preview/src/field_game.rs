@@ -49,6 +49,14 @@ struct Stepped {
 }
 
 static STEPPED: Mutex<Option<Stepped>> = Mutex::new(None);
+/// Ticks a still is taken past its minute (`rehearse.txt`, `pitch=SECONDS`):
+/// a frozen capture otherwise only ever sees the pitch on the minute.
+static AHEAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn ahead(seconds: f32) {
+    let ticks = (seconds.clamp(0., 59.) * play::TICKS as f32) as u32;
+    AHEAD.store(ticks, std::sync::atomic::Ordering::Relaxed);
+}
 /// Collisions the picture has reached and not yet shown: slot and push.
 static KNOCKS: Mutex<Vec<(usize, Vec2)>> = Mutex::new(Vec::new());
 
@@ -57,7 +65,8 @@ fn seen<R>(feed: &Feed, game: &FieldGame, f: impl FnOnce(&Play, &Play, f32) -> R
     if !game.phase.running() {
         return f(&game.play, &game.play, 0.);
     }
-    let ticks = ((feed.view.visual_time() - game.opened as f64) * f64::from(MINUTE))
+    let ahead = f64::from(AHEAD.load(std::sync::atomic::Ordering::Relaxed));
+    let ticks = ((feed.view.visual_time() - game.opened as f64) * f64::from(MINUTE) + ahead)
         .clamp(f64::from(game.play.tick), f64::from(game.play.tick + MINUTE));
     let whole = ticks.floor();
     let (target, blend) = (whole as u32, (ticks - whole) as f32);
@@ -195,6 +204,9 @@ pub fn arms(feed: &Feed, who: Id, side: f32) -> Option<f32> {
             // The arm comes through after a throw.
             return Some(-2.5 * f32::from(man.wait - 8) / 12.);
         }
+        if let Some(r) = now.rite.filter(|_| game.phase == FieldPhase::Finished) {
+            return rite_arms(now, &r, slot, side, wave);
+        }
         match now.stage {
             Stage::Goal { side: scored, since, .. }
                 if !now.kickabout && now.tick - since < 100 && scored == man.side =>
@@ -209,6 +221,65 @@ pub fn arms(feed: &Feed, who: Id, side: f32) -> Option<f32> {
             }
             _ => None,
         }
+    })
+}
+
+/// What the arms are doing in whatever Hill path does after the whistle.
+fn rite_arms(now: &Play, r: &play::Rite, slot: usize, side: f32, wave: impl Fn() -> f32) -> Option<f32> {
+    use play::{Act as Rite, Beat, End};
+    let t = now.tick as f32;
+    let me = &now.men[slot];
+    let subject = &now.men[r.subject as usize];
+    let mine = slot == r.subject as usize;
+    let there = r.there(slot, now.tick);
+    let near = (subject.at - me.at).len();
+    let glad = matches!(r.end, End::Kept | End::Scored) && now.tick - r.since < 5 * play::TICKS;
+    match (r.act, r.beat) {
+        (_, Beat::Done) if glad && (there || mine) => Some(wave()),
+        (Rite::LastKick, Beat::Done) if r.end == End::Saved && slot == r.keeper as usize => Some(wave()),
+        // Hands on head.
+        (Rite::LastKick, Beat::Done) if r.end == End::Missed && mine => Some(-2.9),
+        (_, Beat::Done) => None,
+        // In the air: arms and legs anywhere.
+        (Rite::Toss, Beat::Aloft | Beat::Dropped) if mine => {
+            Some(-2.1 + 0.7 * (t * 0.45 + side).sin())
+        }
+        (Rite::Toss, Beat::Hoist | Beat::Caught | Beat::Lower) if mine => Some(-1.9),
+        (Rite::Toss, Beat::Gather) if there && near < 1.6 => Some(-1.1),
+        (Rite::Toss, Beat::Dropped) if there => Some(-0.9),
+        // Straight up under the weight, and reaching after it.
+        (Rite::Toss, _) if there && r.lifting() && near < 1.4 => {
+            Some(-2.85 + 0.12 * (subject.air - play::HELD).clamp(-1., 1.))
+        }
+        (Rite::Heap, Beat::Chase) if there => Some(-1.35),
+        (Rite::Heap, Beat::Chase) if mine => Some(-0.5 * side.signum() * (t * 0.6).sin()),
+        // Clapping, and a slap on the back as they pass.
+        (Rite::Tunnel, Beat::Gather | Beat::Walk) if there => Some(if near < 1.3 && r.beat == Beat::Walk {
+            -2.0 + 0.5 * (t * 0.9 + slot as f32).sin()
+        } else {
+            -1.05 + 0.22 * (t * 0.8 + slot as f32).sin() * side.signum()
+        }),
+        // Whoever only watches claps along, some of them.
+        (Rite::Toss | Rite::Tunnel, Beat::Aloft | Beat::Caught | Beat::Walk) if !there && !mine && slot % 3 != 0 => {
+            Some(-1.0 + 0.2 * (t * 0.7 + slot as f32 * 1.3).sin() * side.signum())
+        }
+        _ => None,
+    }
+}
+
+/// How high other people's hands have somebody, and how far onto their
+/// back they have gone (0 upright, 1 flat).
+pub fn aloft(feed: &Feed, who: Id) -> Option<(f32, f32)> {
+    let (game, slot) = player(&feed.view, who)?;
+    if game.phase != FieldPhase::Finished {
+        return None;
+    }
+    seen(feed, &game, |before, now, blend| {
+        let r = now.rite.filter(|r| r.subject as usize == slot && r.act == play::Act::Toss)?;
+        let (a, b) = (before.men[slot].air, now.men[slot].air);
+        let air = a + (b - a) * blend;
+        let down = r.beat == play::Beat::Dropped;
+        (air > 0.01 && !down || air > 0.5).then(|| (air, (air / play::HELD).clamp(0., 1.)))
     })
 }
 
@@ -546,6 +617,40 @@ pub fn show(
     }
 }
 
+/// What Hill path is doing after the whistle, in a line.
+fn rite_caption(data: &Content, game: &FieldGame, now: &Play) -> Option<String> {
+    use play::{Act as Rite, Beat, End};
+    let (called, r) = (game.called?, now.rite?);
+    let short = |i: Id| data.people[i].name.split(' ').next().unwrap_or_default();
+    let (lead, me) = (short(called.lead), short(called.subject));
+    let keeper = game.players[r.keeper as usize].map_or("the keeper", short);
+    let what = match (r.act, r.beat, r.end) {
+        (Rite::Toss, Beat::Gather, _) => format!("{lead}: “Up with {me}!”"),
+        (Rite::Toss, Beat::Dropped, _) | (Rite::Toss, _, End::Dropped) => format!("{me} is dropped"),
+        (Rite::Toss, _, End::Kept) => format!("{me} caught every time"),
+        (Rite::Toss, _, End::Open) => {
+            format!("{me} goes up · {} of {}", (r.done + 1).min(r.want), r.want)
+        }
+        (Rite::Toss, ..) => "Not enough hands to throw anybody".into(),
+        (Rite::Heap, Beat::Gather, _) => format!("{lead}: “Get {me}!”"),
+        (Rite::Heap, Beat::Chase, _) => format!("{me} runs for it"),
+        (Rite::Heap, _, End::Away) => format!("Nobody can catch {me}"),
+        (Rite::Heap, ..) => format!("{me} is under {}", r.done),
+        (Rite::LastKick, _, End::Scored) => format!("{me} puts the last kick away"),
+        (Rite::LastKick, _, End::Saved) => format!("{keeper} keeps out {me}’s last kick"),
+        (Rite::LastKick, _, End::Missed) => format!("{me}’s last kick goes wide"),
+        (Rite::LastKick, ..) => format!("One more kick for {me}, against {keeper}"),
+        (Rite::Tunnel, _, End::Kept) => format!("{me} is clapped through"),
+        (Rite::Tunnel, _, End::Fizzled) => "Nobody lines up".into(),
+        (Rite::Tunnel, ..) => format!("Two lines for {me}"),
+    };
+    Some(if called.founding {
+        format!("{what} · a first for Hill path")
+    } else {
+        format!("{what} · done here since day {}", called.born + 1)
+    })
+}
+
 pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
     let data = &feed.data;
     let name = |slot: u8| {
@@ -607,12 +712,11 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
         FieldPhase::Finished => {
             let [gold, blue] = game.score();
             let score = format!("Gold {gold}–{blue} Blue");
+            let after = seen(feed, &game, |_, now, _| rite_caption(data, &game, now))
+                .unwrap_or_else(|| "Handshakes in the middle".into());
             match game.winner() {
-                Some(winner) => (
-                    format!("{} wins · {score}", SIDES[winner]),
-                    "Handshakes in the middle".into(),
-                ),
-                None => (format!("Draw · {score}"), "Handshakes in the middle".into()),
+                Some(winner) => (format!("{} wins · {score}", SIDES[winner]), after),
+                None => (format!("Draw · {score}"), after),
             }
         }
         FieldPhase::RainedOff => (

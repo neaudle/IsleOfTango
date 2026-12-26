@@ -1554,7 +1554,22 @@ impl Stories {
                         .iter()
                         .filter(|e| e.kind == "joined")
                         .find(|j| goals.iter().any(|g| g.actor == j.actor && g.id > j.id));
+                    // What they did with one another after the whistle
+                    // (`field_game/customs.rs`), when it was a first, a
+                    // change, or went wrong.
+                    let rite = chain.iter().rev().find(|e| {
+                        matches!(e.kind.as_str(), "rite born" | "rite changed" | "rite dropped" | "rite away")
+                    });
                     let (headline, kind) = match (late, star) {
+                        _ if let Some(r) = rite => {
+                            let who = short(r.actor);
+                            match r.kind.as_str() {
+                                "rite born" => (format!("{who} started something at Hill path"), 5),
+                                "rite changed" => (format!("{who} changed how Hill path does it"), 6),
+                                "rite dropped" => (format!("{who} was thrown in the air and dropped"), 7),
+                                _ => (format!("Nobody at Hill path could catch {who}"), 8),
+                            }
+                        }
                         (Some(j), _) => (format!("{} turned up late and scored", short(j.actor)), 1),
                         _ if level && end.kind == "won" => {
                             (format!("{} settled it on the next goal", short(end.actor)), 2)
@@ -1570,13 +1585,20 @@ impl Stories {
                     let mut story = String::new();
                     for e in chain.iter().filter(|e| {
                         matches!(e.kind.as_str(), "kickoff" | "joined" | "knock" | "level" | "won" | "draw")
+                            || e.kind.starts_with("rite")
                             || e.kind == "goal"
                                 && goals.iter().position(|g| g.id == e.id).is_none_or(|k| k >= told_goals)
                     }) {
                         write!(story, "{}{}", if story.is_empty() { "" } else { " " }, e.detail).unwrap();
                     }
                     outcome = kind;
-                    ("Football", 3 + goals.len().min(4) as u64, headline, story)
+                    // A first or a mishap after the whistle is the week's story.
+                    let after = match kind {
+                        5 | 7 => 5,
+                        6 | 8 => 3,
+                        _ => 0,
+                    };
+                    ("Football", 3 + goals.len().min(4) as u64 + after, headline, story)
                 }
                 // Somebody watched the delivery bot leave the ground and
                 // land it, further than anyone had seen before.

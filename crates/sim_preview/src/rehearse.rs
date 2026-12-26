@@ -24,7 +24,9 @@
 //! `settle` picks the moment (the walk begins at 0.4). `handoff=1` stages
 //! the delivery bot instead: it stands loaded at a shop with someone in,
 //! `deliver=8` sets its bag down eight seconds in, and `settle` picks the
-//! moment (the run prints where the pad is, to aim the capture at). The file is `rehearse.txt` in the working
+//! moment (the run prints where the pad is, to aim the capture at). `pitch=4`
+//! alone stages nothing and takes an ordinary capture with the football
+//! pitch four seconds past the minute, for what happens after the whistle. The file is `rehearse.txt` in the working
 //! directory (git ignores it; the render sandbox does not see `target`) or
 //! `target/rehearse.txt`. Nothing reads it outside a town capture, and with
 //! no file a capture is what it always was.
@@ -63,6 +65,8 @@ pub struct Rehearsal {
     /// talk (`handoff=1`), with the bag set down `deliver` seconds in
     /// (0 for never).
     pub handoff: bool,
+    /// `pitch=SECONDS` only moves the football pitch on past the minute.
+    pub pitch: bool,
     pub deliver: f32,
     /// A portrait instead of the two-shot: 1 looks at the speaker's face
     /// from where the listener stands, 2 at the listener's. `height` is
@@ -104,6 +108,7 @@ impl Default for Rehearsal {
             settle: 1.8,
             walk: 0.,
             handoff: false,
+            pitch: false,
             deliver: 0.,
             close: 0,
             drive: String::new(),
@@ -155,6 +160,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "drive" => r.drive = value.to_string(),
             "chase" => r.chase = number()? != 0.,
             "quiet" => r.quiet = number()? != 0.,
+            // The pitch this many seconds past the minute, and nothing else staged.
+            "pitch" => {
+                crate::field_game::ahead(number()?);
+                r.pitch = true;
+            }
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -168,6 +178,7 @@ pub fn load(args: &[String]) -> Option<Rehearsal> {
     }
     let text = FILES.iter().find_map(|file| std::fs::read_to_string(file).ok())?;
     match parse(&text) {
+        Ok(r) if r.pitch => None,
         Ok(r) => Some(r),
         Err(why) => {
             eprintln!("{FILE}: {why}");
