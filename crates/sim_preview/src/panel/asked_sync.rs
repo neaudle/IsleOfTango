@@ -128,19 +128,36 @@ fn make_home(home: &Path) -> io::Result<()> {
 
 fn fetch_first(home: &Path, sources: &[String]) -> Result<(), String> {
     make_home(home).map_err(|_| "Cannot make a folder for the questions".to_owned())?;
+    let list = home.join(CHECKOUT);
+    // Never clean up the player's list path, even after a failed clone.
+    // Only a directory created exclusively for this attempt is ours to remove.
+    let occupied = "Cannot create the questions checkout: the list path is already in use";
+    if std::fs::symlink_metadata(&list).is_ok() {
+        return Err(occupied.to_owned());
+    }
     let mut why = "No address for the questions".to_owned();
     for source in sources {
         // Top-level files only: the list is a few pages of a large repository.
         for thin in [&["--filter=blob:none", "--sparse"][..], &[]] {
+            let name = format!(".list-{:016x}", rand::random::<u64>());
+            let staging = home.join(&name);
+            std::fs::create_dir(&staging)
+                .map_err(|_| "Cannot create a temporary folder for the questions".to_owned())?;
             let mut args = vec!["clone", "--quiet", "--depth", "1"];
             args.extend(thin);
-            args.extend(["--", source.as_str(), CHECKOUT]);
+            args.extend(["--", source.as_str(), name.as_str()]);
             match git(home, &args) {
-                Ok(_) if home.join(CHECKOUT).join(FILE).is_file() => return Ok(()),
+                Ok(_) if staging.join(FILE).is_file() => {
+                    if std::fs::symlink_metadata(&list).is_ok() || std::fs::rename(&staging, &list).is_err() {
+                        let _ = std::fs::remove_dir_all(&staging);
+                        return Err(occupied.to_owned());
+                    }
+                    return Ok(());
+                }
                 Ok(_) => why = "The questions are not at that address".to_owned(),
                 Err(e) => why = e,
             }
-            let _ = std::fs::remove_dir_all(home.join(CHECKOUT));
+            let _ = std::fs::remove_dir_all(&staging);
         }
     }
     Err(why)
@@ -366,6 +383,45 @@ pub(crate) mod tests {
         run(&dev, &["commit", "--quiet", "-m", "list"]);
         run(&dev, &["push", "--quiet", "origin", "HEAD:main"]);
         (root, address, dev)
+    }
+
+    #[test]
+    fn first_sync_preserves_existing_non_git_files() {
+        let (root, address, _) = server("preserve-list");
+        let home = root.join("player");
+        let list = home.join(CHECKOUT);
+        std::fs::create_dir_all(list.join("notes")).unwrap();
+        let saved = list.join("notes/keep.txt");
+        std::fs::write(&saved, b"keep this").unwrap();
+        let missing = root.join("missing.git").display().to_string();
+        assert!(fetch_first(&home, &[missing]).is_err());
+        assert_eq!(std::fs::read(&saved).unwrap(), b"keep this");
+        assert!(sync(&home, &[address], fill).trouble.is_some());
+        assert_eq!(std::fs::read(&saved).unwrap(), b"keep this");
+        assert!(!known(&home));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_first_sync_can_retry_from_a_clean_folder() {
+        let (root, address, dev) = server("retry-first");
+        let home = root.join("player");
+        let missing = root.join("missing.git").display().to_string();
+        assert!(fetch_first(&home, &[missing]).is_err());
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
+        run(&dev, &["rm", "--quiet", FILE]);
+        run(&dev, &["commit", "--quiet", "-m", "missing list"]);
+        run(&dev, &["push", "--quiet", "origin", "HEAD:main"]);
+        assert!(fetch_first(&home, std::slice::from_ref(&address)).is_err());
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
+        std::fs::write(dev.join(FILE), LIST).unwrap();
+        run(&dev, &["add", FILE]);
+        run(&dev, &["commit", "--quiet", "-m", "restore list"]);
+        run(&dev, &["push", "--quiet", "origin", "HEAD:main"]);
+        let report = sync(&home, &[address], fill);
+        assert_eq!(report.file.as_deref(), Some(LIST));
+        assert!(known(&home));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
