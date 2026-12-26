@@ -1,0 +1,7 @@
+key = "mast-relay-cells"
+room = "mast-relay-hut"
+name = "Topping up the cells"
+line = "carried water out to the relay cells"
+stance = "carry"
+minutes = 60
+effort = 90

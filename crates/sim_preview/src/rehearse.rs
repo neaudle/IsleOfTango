@@ -12,7 +12,9 @@
 //! `pair` counts outward from the aim, `swap=1` lets the other one speak,
 //! `around` swings the camera in degrees round the pair, `settle` is how
 //! many real seconds they get to step into the pose, and `part=spoke` shows
-//! the pose held after the words. The file is `rehearse.txt` in the working
+//! the pose held after the words. `walk=1.5` rehearses the feet instead:
+//! the speaker walks away for that many seconds, stops and turns back, and
+//! `settle` picks the moment (the walk begins at 0.4). The file is `rehearse.txt` in the working
 //! directory (git ignores it; the render sandbox does not see `target`) or
 //! `target/rehearse.txt`. Nothing reads it outside a town capture, and with
 //! no file a capture is what it always was.
@@ -44,6 +46,11 @@ pub struct Rehearsal {
     pub pair: Option<(usize, usize)>,
     /// Real seconds the pair is given to step into the pose.
     pub settle: f32,
+    /// Seconds the speaker walks away before stopping and turning back to
+    /// the listener; 0 for a line said standing. The shot follows them.
+    pub walk: f32,
+    /// The way they walk, once found.
+    pub away: Vec3,
     /// The shot may be taken.
     pub ready: bool,
     waited: u32,
@@ -66,6 +73,8 @@ impl Default for Rehearsal {
             ui: false,
             pair: None,
             settle: 1.8,
+            walk: 0.,
+            away: Vec3::ZERO,
             ready: false,
             waited: 0,
             held: 0.,
@@ -102,6 +111,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "fov" => r.fov = number()?.clamp(5., 90.),
             "ui" => r.ui = number()? != 0.,
             "settle" => r.settle = number()?.clamp(0., 20.),
+            "walk" => r.walk = number()?.clamp(0., 10.),
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -147,11 +157,13 @@ pub fn frame(
     feed: Res<Feed>,
     view: Res<crate::View>,
     figures: Query<(&Figure, &GlobalTransform)>,
-    time: Res<Time<Real>>,
+    time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if r.pair.is_some() {
-        r.held += time.delta_secs();
+        // The clock the bodies move by, so a slow frame skips nothing.
+        // It stops at the moment asked for, however long the shot then takes.
+        r.held = (r.held + time.delta_secs().min(crate::cast::stance::LONGEST)).min(r.settle);
         r.ready = r.held >= r.settle;
         return;
     }
@@ -189,16 +201,45 @@ pub fn frame(
         from.distance(to),
     );
     r.pair = Some((speaker, listener));
-    // The camera keeps its side whoever speaks.
-    commands.insert_resource(camera(&r, p, q));
+    if r.walk > 0. {
+        // Beside the spot where the walk will end.
+        r.away = (from - to).with_y(0.).normalize_or(Vec3::X);
+        let stop = from + r.away * (PACE * r.walk);
+        commands.insert_resource(camera(&r, stop + r.away * 0.5, stop - r.away * 0.5));
+    } else {
+        // The camera keeps its side whoever speaks.
+        commands.insert_resource(camera(&r, p, q));
+    }
     if !r.ui {
         commands.insert_resource(crate::free_camera::GameOnly);
     }
 }
 
+/// Walking pace in a rehearsed walk, metres a second, and how long they
+/// stand before setting off.
+const PACE: f32 = 1.4;
+const WAIT: f32 = 0.4;
+
+/// A rehearsed walk: the speaker, who stands at `from`, sets off away from
+/// the listener, walks for `walk` seconds and stops. Returns who it is and
+/// where they are now, which way they go, and whether they are walking.
+pub fn walker(r: &Rehearsal, from: impl Fn(usize) -> Vec3) -> Option<(usize, (Vec3, Option<f64>, bool))> {
+    let (speaker, _) = r.pair.filter(|_| r.walk > 0.)?;
+    let t = r.held - WAIT;
+    let gone = r.away * (PACE * t.clamp(0., r.walk));
+    let walking = t > 0. && t < r.walk;
+    let heading = walking.then(|| f64::from(r.away.z.atan2(r.away.x)));
+    Some((speaker, (from(speaker) + gone, heading, walking)))
+}
+
+/// The moment asked for has come: the bodies hold it for the shot.
+pub fn held(r: &Rehearsal) -> bool {
+    r.pair.is_some() && r.walk > 0. && r.held >= r.settle
+}
+
 /// The staged line, laid over whatever the interface says is on screen.
 pub fn cues(r: &Rehearsal, stage: &mut [Option<Cue>]) {
-    let Some((speaker, listener)) = r.pair else { return };
+    let Some((speaker, listener)) = r.pair.filter(|_| r.walk == 0.) else { return };
     if let Some(slot) = stage.get_mut(speaker) {
         *slot = Some(Cue { part: r.part, tone: r.tone, age: r.age, with: Some(listener) });
     }

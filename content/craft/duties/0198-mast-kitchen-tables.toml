@@ -1,0 +1,7 @@
+key = "mast-kitchen-tables"
+room = "mast-kitchen"
+name = "Setting the table"
+line = "wiped the long table and set out bowls"
+stance = "rounds"
+minutes = 60
+effort = 80

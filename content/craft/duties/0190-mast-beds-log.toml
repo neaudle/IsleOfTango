@@ -1,0 +1,7 @@
+key = "mast-beds-log"
+room = "mast-bunker-beds"
+name = "Writing up the bay book"
+line = "wrote the day's cut and the lamp hours in the bay book"
+stance = "desk"
+minutes = 60
+effort = 80

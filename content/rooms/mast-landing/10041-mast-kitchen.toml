@@ -1,0 +1,15 @@
+key = "mast-kitchen"
+name = "Landing kitchen"
+town = "mast-landing"
+building = "mast-kitchen"
+parent = "mast-yard"
+outdoor = false
+width = 22.0
+depth = 18.0
+portal = "door"
+private = false
+x = -5972.0
+y = -3410.0
+z = 0.0
+capacity = 18
+temperature = 19

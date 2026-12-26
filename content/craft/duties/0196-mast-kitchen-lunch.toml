@@ -1,0 +1,7 @@
+key = "mast-kitchen-lunch"
+room = "mast-kitchen"
+name = "Serving the landing"
+line = "set out a hot meal at the kitchen table"
+stance = "counter"
+minutes = 100
+effort = 100

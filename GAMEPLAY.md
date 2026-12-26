@@ -56,6 +56,8 @@ Kettle Reach and Lantern Bay are built along their water. Homes are small cottag
 
 Reach has children and a school. On weekdays they gather in the fenced yard beside the blue Schoolhouse before the nine o'clock bell, sit two to a desk for lessons, run out again at noon and go home after three. Find **Schoolhouse** and open its roof to watch a lesson. A child's Life page tells what they put a hand up for and what they showed the grown-up at home that evening.
 
+Watch someone arrive and stop. A walk begins with a short first step that lengthens, and ends with the feet where the last stride left them: the foot in the air comes down, and the other is brought up beside it. Anyone left standing rests on one leg and changes legs now and then. Someone turning to face a friend picks their feet up and puts them down round the turn, and a tail swings out behind the turn and settles.
+
 In the rain, watch a resident walking with an umbrella. They tuck one elbow in and keep the canopy upright as they walk.
 
 Watch two residents talking side by side on a settle. They turn their heads to meet each other’s gaze, nodding as they listen even while their knees point into the room.
@@ -265,6 +267,14 @@ The clock holds after each catch or miss. Cast again with a **scrap** for a quic
 A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
 
 **Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.
+
+### Mast Landing and the hill above it
+
+The north-west coast of the main island is a long way from anywhere. A road leaves Kettle Reach and ends eleven kilometres later at **Mast Landing**: three people, a kitchen, a relay mast with a red light, and three old magazines dug into the hill. One is lit violet and grows the station's greens, one is shut, and one was bricked up before anyone now living arrived. Rusted rails run from the yard down to the strand where the stores used to come ashore.
+
+Find it on the **Map** (it is in the town list) and choose it to fly there. It is best at dusk. Residents of Kettle Reach sometimes walk out for the day and come back with a crate of greens and something they were told about the place.
+
+Above the towns, **Radar Mast Hill** now has what its name promised: the mast lies where it fell, beside a roofless hut with the cable still hung on its wall.
 
 ### What the island is made of
 

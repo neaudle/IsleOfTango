@@ -107,7 +107,7 @@ mod tests {
             for running in [false, true] {
                 for i in 0..1000 {
                     let phase = i as f32 / 1000.;
-                    let step = Frame { phase, hip: h, running, lean: 0. };
+                    let step = Frame { phase, hip: h, running, lean: 0., gain: 1. };
                     let body = Quat::from_rotation_x(step.pitch());
                     let mut limb = Transform::IDENTITY;
                     step.place_leg(&mut limb, 1., false);

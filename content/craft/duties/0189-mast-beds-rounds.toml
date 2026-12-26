@@ -1,0 +1,7 @@
+key = "mast-beds-rounds"
+room = "mast-bunker-beds"
+name = "Walking the bays"
+line = "walked the bays checking every drip line"
+stance = "rounds"
+minutes = 100
+effort = 100

@@ -341,6 +341,20 @@ const SPOTS: &[Spot] = &[
         steep: false,
         roof: false,
     },
+    Spot {
+        key: "mast-yard",
+        kind: Kind::Shore,
+        wish: "wanted to walk over to Mast Landing and see who lives out there",
+        afternoon: "They were given soup at the landing kitchen and shown round the old magazines.",
+        lore: [
+            "One magazine is lit violet day and night, and green leaves grow in it in trays; the next is shut, and the third was bricked up before anyone now living came.",
+            "Two rusted rails run from the yard down into the sand, where the mast for the hill was hauled ashore a length at a time.",
+            "The relay keeper logs the hour the freighter shows off the west coast, and has every one written down since the old mast fell.",
+        ],
+        haul: Some("a crate of bunker greens"),
+        steep: false,
+        roof: true,
+    },
 ];
 
 fn spot(key: &str) -> Option<&'static Spot> {
@@ -626,6 +640,7 @@ impl Sim {
             | "outpost-old-airstrip"
             | "outpost-south-pillbox-line"
             | "outpost-ribbon-beds" => format!("the {}", r.name),
+            "mast-yard" => "Mast Landing".into(),
             _ => r.spoken(),
         }
     }

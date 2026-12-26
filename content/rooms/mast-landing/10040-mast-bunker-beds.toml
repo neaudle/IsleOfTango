@@ -1,0 +1,16 @@
+key = "mast-bunker-beds"
+name = "Bunker beds"
+town = "mast-landing"
+building = "mast-bunker-beds"
+parent = "mast-yard"
+outdoor = false
+width = 24.0
+depth = 30.0
+portal = "door"
+private = false
+x = -5872.0
+y = -3428.0
+z = 0.0
+capacity = 18
+temperature = 19
+domain = "craft"

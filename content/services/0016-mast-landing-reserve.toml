@@ -1,0 +1,8 @@
+key = "mast-landing-reserve"
+name = "bunker bench lunch"
+location = "mast-bunker-beds"
+meals = ["pantry-fried-rice", "berry-potato-pancakes"]
+supply = 1
+tables = [[-5.0, -3.0]]
+slots = 6
+minutes = 20
