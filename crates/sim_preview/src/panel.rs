@@ -2366,8 +2366,14 @@ pub fn panel(
             *choices = None;
         }
     }
+    // While the bot is being directed, a click on the world is an order.
+    let directing = crate::rover::direct(
+        ctx, v, &feed, &watch, v.pointer || overview_click || flight.active(),
+        |at| cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok(),
+        project,
+    );
     let click = ctx.input(|i| {
-        if !overview_click && !v.pointer && i.pointer.primary_clicked() {
+        if !directing && !overview_click && !v.pointer && i.pointer.primary_clicked() {
             i.pointer.interact_pos()
         } else {
             None

@@ -1188,8 +1188,10 @@ fn control(
                 || v.peek.is_some()
                 || v.peek_ferry.is_some()
                 || v.ferry.is_some()
-                || v.room.is_some();
+                || v.room.is_some()
+                || v.rover.directing();
             if busy {
+                v.rover.stop_directing();
                 watch.stop_tour(&mut v);
                 v.release_follow();
                 v.inspect = false;

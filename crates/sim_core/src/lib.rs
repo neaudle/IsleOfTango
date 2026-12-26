@@ -67,7 +67,7 @@ pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, 
 mod hot_plate;
 mod town_bots;
 mod bot_shift;
-pub use bot_shift::{Shift, ShiftEnd, ShiftNote, shift_pose};
+pub use bot_shift::{Shift, ShiftEnd, ShiftNote, shift_berth, shift_pose, shift_route};
 pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, TownBot, Trim, Trip, PUSH, town_bot_pose, trip_pose};
 pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;

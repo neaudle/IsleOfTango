@@ -97,6 +97,30 @@ pub fn shift_pose(data: &Content, shift: &Shift, time: f64) -> BotPose {
     }
 }
 
+/// Where the bot stands when it is at a place.
+pub fn shift_berth(data: &Content, room: Id) -> Waypoint {
+    berth(data, room).0
+}
+
+/// The way still ahead of a bot on a trip: points along the ground from
+/// where it is now to where it is going. Empty when it is standing.
+pub fn shift_route(data: &Content, shift: &Shift, time: f64) -> Vec<Waypoint> {
+    let Some(trip) = &shift.trip else { return vec![] };
+    let clock = trip.clock(time);
+    let mut way = vec![];
+    for h in trip.hops.iter().filter(|h| clock < h.end as f64) {
+        let span = (h.end - h.start).max(1) as f64;
+        let done = ((clock - h.start as f64) / span).clamp(0., 1.);
+        let leg = data.leg(h.from, h.to);
+        const STEPS: usize = 16;
+        for k in 0..=STEPS {
+            let u = done + (1. - done) * k as f64 / STEPS as f64;
+            way.push(leg.sample(h.t0 + (h.t1 - h.t0) * u).0);
+        }
+    }
+    way
+}
+
 fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
 }
