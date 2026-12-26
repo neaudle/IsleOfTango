@@ -581,6 +581,8 @@ pub enum Payload {
     },
     TableGame,
     FieldGame,
+    /// Something a resident had been after came true (`wishes.rs`).
+    Wish,
     Exercise,
     /// A departure the access answer refused (`access/journey.rs`): where
     /// they stood, where they meant to go, and the typed reason. The event's

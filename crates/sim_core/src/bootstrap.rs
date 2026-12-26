@@ -691,6 +691,7 @@ impl Sim {
                 visits: Default::default(),
                 inn_stays: BTreeMap::new(),
                 treks: Default::default(),
+                wishes: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),
                 visit_pins: Default::default(),

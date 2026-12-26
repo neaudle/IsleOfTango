@@ -697,6 +697,10 @@ pub struct Frame {
     pub(crate) cups: CupsView,
     /// Who is at each pursuit this minute.
     pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
+    /// What each resident is after this month (`sim_core::wishes`).
+    pub wishes: Vec<Option<sim_core::wishes::Wish>>,
+    /// The wishes the island remembers coming true, oldest first.
+    pub granted: Vec<sim_core::wishes::Granted>,
     /// A search in progress.
     pub seek: Option<Seek>,
     /// The plan picked by the last story search, through its closing shot.
@@ -1934,6 +1938,8 @@ impl Frame {
                 .filter(|p| *p != sim_core::pursuits::Pursuit::Conversation)
                 .map(|p| (p, s.pursuing(p)))
                 .collect(),
+            wishes: s.wishes().to_vec(),
+            granted: s.wishes_granted().cloned().collect(),
             seek: None,
             steady: s.steady_hand(),
             filmed_plan: None,

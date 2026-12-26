@@ -51,7 +51,7 @@ fn seasonal_flowers(feed: Res<Feed>, mut flowers: Query<&mut Visibility, With<Fl
     }
 }
 
-/// Bushes and rocks on the crowberry heath, stumps, logs and (in summer only)
+/// Rocks on the crowberry heath, stumps, logs and (in summer only)
 /// flowers among the flowering tufts. Trees are `woodland.rs`. `--no-models`
 /// skips it.
 fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<Scatter>>) {
@@ -81,10 +81,16 @@ fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<S
             // Kit units to metres: about a metre each. The kit's trees are not used.
             let (set, scale): (&[&str], f32) = match form {
                 0 => continue,
-                1 => (&HEATH, 5.0),
+                1 => (&HEATH, 3.2),
                 _ => (&BLOOM, 3.5),
             };
             let name = pick(set, n, form);
+            // The kit's bushes are five-metre balls of summer green that
+            // no gale has touched: on this moor the shrubs are the low
+            // heath `flora.rs` grows, so only the kit's rocks stand here.
+            if name.starts_with("plant_bush") {
+                continue;
+            }
             let mut e = commands.spawn((
                 SceneRoot(scene(&server, &format!("nature/{name}"))),
                 Transform::from_translation(p)
