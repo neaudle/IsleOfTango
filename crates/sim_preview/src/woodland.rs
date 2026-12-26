@@ -526,12 +526,16 @@ fn grow(feed: &crate::Feed, heights: &[f64], site: &Site, wetness: &super::Wetne
             if s.road { 10. } else { 7. },
         );
     }
-    for ((x, z), (u, w), cells) in feed.view.drainage.channels() {
-        lines.add(
-            Vec2::new(x as f32, z as f32),
-            Vec2::new(u as f32, w as f32),
-            4. + 5. * smooth(20., 400., f64::from(cells)) as f32,
-        );
+    for (a, b, cells) in feed.view.drainage.channels() {
+        // Keep trees out of the water along its winding course.
+        let at = |k: u32| {
+            let (x, z) = crate::streams::course(a, b, f64::from(k) / 6.);
+            Vec2::new(x as f32, z as f32)
+        };
+        let clear = 4. + crate::streams::width(cells) as f32 * 0.5;
+        for k in 0..6 {
+            lines.add(at(k), at(k + 1), clear);
+        }
     }
     for (x, z) in feed.view.drainage.pools().flat_map(|p| p.wet_vertices()) {
         let at = Vec2::new(x as f32, z as f32);

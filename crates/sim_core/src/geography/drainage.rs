@@ -249,14 +249,28 @@ const SPILLWAY_BASINS: [(Point, [f64; 4]); 2] = [
 const MIN_BED_SLOPE: f64 = 0.0005;
 const BANK_REACH: f64 = 50.;
 
-/// A piecewise linear bed along an existing drainage reach.
+/// A piecewise linear bed along an existing drainage reach, following the
+/// reach's own winding course.
 pub struct Spillway {
     pub a: Point,
     pub b: Point,
+    /// Points down the course, and the bed's height at each.
+    course: Vec<Point>,
     heights: Vec<f64>,
 }
 
 impl Spillway {
+    /// Where the bed's centreline is at `t`, from 0 at `a` to 1 at `b`.
+    pub fn at(&self, t: f64) -> Point {
+        let end = self.course.len() - 1;
+        let k = t.clamp(0., 1.) * end as f64;
+        let i = k as usize;
+        let p = self.course[i];
+        self.course.get(i + 1).map_or(p, |q| {
+            (p.0 + (q.0 - p.0) * k.fract(), p.1 + (q.1 - p.1) * k.fract())
+        })
+    }
+
     pub fn samples(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
         let steps = self.heights.len() - 1;
         self.heights
@@ -275,15 +289,38 @@ impl Spillway {
             .map_or(a, |b| a + (b - a) * k.fract())
     }
 
+    /// Distance from a point to the bed's centreline, and how far down the
+    /// bed the nearest point is.
     fn project(&self, x: f64, y: f64) -> (f64, f64) {
-        let (dx, dy) = (self.b.0 - self.a.0, self.b.1 - self.a.1);
-        let (x, y) = (x - self.a.0, y - self.a.1);
-        let t = ((x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
-        ((x - dx * t).hypot(y - dy * t), t)
+        let near = |p: Point, q: Point| {
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let (u, v) = (x - p.0, y - p.1);
+            let s = ((u * dx + v * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0., 1.);
+            ((u - dx * s).hypot(v - dy * s), s)
+        };
+        // The course strays a few tens of metres from its chord at most.
+        if near(self.a, self.b).0 > BANK_REACH + 60. {
+            return (f64::MAX, 0.);
+        }
+        let steps = (self.course.len() - 1) as f64;
+        self.course
+            .windows(2)
+            .enumerate()
+            .map(|(k, w)| {
+                let (distance, s) = near(w[0], w[1]);
+                (distance, (k as f64 + s) / steps)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or((f64::MAX, 0.))
     }
 }
 
-fn spillways(seed: u64, area: &[u32], downstream: &[usize]) -> BTreeMap<usize, Spillway> {
+fn spillways(
+    seed: u64,
+    area: &[u32],
+    downstream: &[usize],
+    bends: &BTreeMap<usize, Bend>,
+) -> BTreeMap<usize, Spillway> {
     let mut beds = BTreeMap::new();
     for (head, [left, right, north, south]) in SPILLWAY_BASINS {
         let start = node_index(head);
@@ -313,15 +350,24 @@ fn spillways(seed: u64, area: &[u32], downstream: &[usize]) -> BTreeMap<usize, S
             let run = dx.hypot(dy);
             let steps = (run / 4.).ceil() as usize;
             let fall = MIN_BED_SLOPE * run / steps as f64;
-            let mut heights = vec![last];
+            let (mut course, mut heights) = (vec![a], vec![last]);
             for k in 1..=steps {
-                let t = k as f64 / steps as f64;
+                let at = curve(bends.get(&i), a, b, k as f64 / steps as f64);
                 // Carry the previous low point through the next saddle. A
                 // small minimum fall avoids a level reach even in a hollow.
-                last = natural((a.0 + dx * t, a.1 + dy * t)).min(last - fall);
+                last = natural(at).min(last - fall);
+                course.push(at);
                 heights.push(last);
             }
-            beds.insert(i, Spillway { a, b, heights });
+            beds.insert(
+                i,
+                Spillway {
+                    a,
+                    b,
+                    course,
+                    heights,
+                },
+            );
         }
     }
     beds
@@ -331,7 +377,93 @@ fn node_index((x, y): Point) -> usize {
     ((y + 13000.) / STEP).round() as usize * W + ((x + 11000.) / STEP).round() as usize
 }
 
+/// Drainage cells a channel must gather before it is a stream anyone sees.
+pub const STREAM_CELLS: u32 = 28;
+
+/// How one channel bends between its two lattice nodes: Hermite tangents
+/// shared with its neighbours, so a watercourse turns through a node instead
+/// of kinking at it, and the flow it widens towards.
+#[derive(Clone, Copy)]
+struct Bend {
+    m0: Point,
+    m1: Point,
+    /// Cells of the channel this one runs into, when it is that channel's
+    /// main stem; its own cells otherwise.
+    cells_out: u32,
+}
+
+fn wobble(x: f64, z: f64) -> f64 {
+    ((x * 0.043).sin() + (z * 0.037 + 1.3).sin() + (x * 0.011 + z * 0.017).sin()) * 0.5
+}
+
+/// The line water takes from `a` to `b`: the channel's sweep through its
+/// nodes when it has one, with small meanders on top.
+fn curve(bend: Option<&Bend>, a: Point, b: Point, t: f64) -> Point {
+    let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dz).max(1.);
+    let (px, pz) = match bend {
+        Some(bend) => {
+            let (t2, t3) = (t * t, t * t * t);
+            let (h00, h10) = (2. * t3 - 3. * t2 + 1., t3 - 2. * t2 + t);
+            let (h01, h11) = (-2. * t3 + 3. * t2, t3 - t2);
+            (
+                h00 * a.0 + h10 * bend.m0.0 + h01 * b.0 + h11 * bend.m1.0,
+                h00 * a.1 + h10 * bend.m0.1 + h01 * b.1 + h11 * bend.m1.1,
+            )
+        }
+        None => (a.0 + dx * t, a.1 + dz * t),
+    };
+    let scale = len.min(200.) * 0.045;
+    let envelope = (std::f64::consts::PI * t).sin().powi(2);
+    let off = wobble(a.0 + dx * t, a.1 + dz * t) * scale * envelope;
+    (px - dz / len * off, pz + dx / len * off)
+}
+
+fn bends(area: &[u32], downstream: &[usize]) -> BTreeMap<usize, Bend> {
+    // The main stem into each node: its largest tributary.
+    let mut main = vec![usize::MAX; area.len()];
+    for i in 0..area.len() {
+        let j = downstream[i];
+        if j != i && j != usize::MAX && (main[j] == usize::MAX || area[i] > area[main[j]]) {
+            main[j] = i;
+        }
+    }
+    let mut out = BTreeMap::new();
+    for i in 0..area.len() {
+        let j = downstream[i];
+        if j == i || j == usize::MAX || area[i] < 20 {
+            continue;
+        }
+        let (a, b) = (node(i), node(j));
+        let chord = (b.0 - a.0, b.1 - a.1);
+        let len = chord.0.hypot(chord.1).max(1.);
+        let m0 = if main[i] == usize::MAX {
+            chord
+        } else {
+            let p = node(main[i]);
+            ((b.0 - p.0) / 2., (b.1 - p.1) / 2.)
+        };
+        let k = downstream[j];
+        let onward = (k != j && k != usize::MAX).then(|| node(k));
+        let (m1, cells_out) = match onward {
+            None => (chord, area[i]),
+            Some(c) if main[j] == i => (((c.0 - a.0) / 2., (c.1 - a.1) / 2.), area[j]),
+            // A tributary swings downstream as it comes in.
+            Some(c) => {
+                let next = (c.0 - b.0, c.1 - b.1);
+                let n = next.0.hypot(next.1).max(1.);
+                let d = (chord.0 / len + next.0 / n, chord.1 / len + next.1 / n);
+                let dl = d.0.hypot(d.1).max(0.2);
+                ((d.0 / dl * len, d.1 / dl * len), area[i])
+            }
+        };
+        out.insert(i, Bend { m0, m1, cells_out });
+    }
+    out
+}
+
 pub struct Drainage {
+    bends: BTreeMap<usize, Bend>,
     area: Vec<u32>,
     downstream: Vec<usize>,
     spillways: BTreeMap<usize, Spillway>,
@@ -411,8 +543,10 @@ impl Drainage {
             .enumerate()
             .filter_map(|(i, &z)| (z > 0 && flood.level[i] - z >= 150).then_some(i))
             .collect();
-        let spillways = spillways(seed, &area, &flood.downstream);
+        let bends = bends(&area, &flood.downstream);
+        let spillways = spillways(seed, &area, &flood.downstream, &bends);
         Self {
+            bends,
             area,
             spillways,
             downstream: flood.downstream,
@@ -428,6 +562,48 @@ impl Drainage {
             let j = self.downstream[i];
             (n >= 20 && i != j).then(|| (node(i), node(j), n))
         })
+    }
+
+    fn bend(&self, a: Point, b: Point) -> Option<&Bend> {
+        let i = node_index(a);
+        (i < W * H && node(i) == a && node(self.downstream[i]) == b)
+            .then(|| self.bends.get(&i))
+            .flatten()
+    }
+
+    /// The line the water takes from `a` to `b`, at `t` from 0 to 1. A
+    /// channel of this drainage curves through its nodes in one continuous
+    /// sweep with small meanders on top; any other pair of points gets the
+    /// meanders alone. Banks, falls, crossings and the catchment's relief all
+    /// follow this one line.
+    pub fn course(&self, a: Point, b: Point, t: f64) -> Point {
+        curve(self.bend(a, b), a, b, t)
+    }
+
+    /// Width of the water at `t` along the channel from `a` to `b`, in
+    /// metres: a main stem widens steadily into the reach below it.
+    pub fn width_at(&self, a: Point, b: Point, cells: u32, t: f64) -> f64 {
+        let own = crate::crossings::stream_width(cells);
+        let steady = match self.bend(a, b) {
+            Some(bend) if bend.cells_out > cells => {
+                let out = crate::crossings::stream_width(bend.cells_out);
+                own + (out - own) * smooth(t)
+            }
+            _ => own,
+        };
+        // Uneven banks: the water ebbs and widens against the land. Both
+        // ends keep the steady width so reaches meet exactly.
+        let (x, z) = self.course(a, b, t);
+        let envelope = (std::f64::consts::PI * t).sin().powi(2);
+        steady * (1. + 0.2 * wobble(x * 2.3, z * 2.3) * envelope)
+    }
+
+    /// For a tributary, the width of the bigger water it runs into at `b`.
+    pub fn joins(&self, a: Point, b: Point) -> Option<f64> {
+        let bend = self.bend(a, b)?;
+        let (i, j) = (node_index(a), node_index(b));
+        (self.downstream[j] != j && bend.cells_out == self.area[i] && self.area[j] >= STREAM_CELLS)
+            .then(|| crate::crossings::stream_width(self.area[j]))
     }
 
     pub fn spillways(&self) -> impl Iterator<Item = &Spillway> {
@@ -567,4 +743,43 @@ pub fn rain_mm(seed: u64, day: u64) -> u32 {
         35..=79 => 1 + (roll as u32 - 35) / 9,
         _ => 6 + (roll as u32 - 80),
     }
+}
+
+#[cfg(test)]
+mod course_tests {
+    use super::*;
+
+    #[test]
+    fn watercourses_turn_through_their_nodes_without_a_kink() {
+        let d = Drainage::new(42);
+        let (mut joins, mut widest) = (0, 0u32);
+        let streams: Vec<_> = d.channels().filter(|c| c.2 >= STREAM_CELLS).collect();
+        for &(a, b, cells) in &streams {
+            widest = widest.max(cells);
+            assert_eq!(d.course(a, b, 0.), a);
+            let end = d.course(a, b, 1.);
+            assert!((end.0 - b.0).hypot(end.1 - b.1) < 1e-6);
+            let Some(&(_, c, below)) = streams.iter().find(|n| n.0 == b) else {
+                continue;
+            };
+            let (here, next) = (d.bend(a, b).unwrap(), d.bend(b, c).unwrap());
+            // The main stem leaves a node heading the way it arrived, as wide.
+            if here.cells_out == below {
+                joins += 1;
+                assert_eq!(here.m1, next.m0);
+                let gap = d.width_at(a, b, cells, 1.) - d.width_at(b, c, below, 0.);
+                assert!(gap.abs() < 1e-9);
+            }
+        }
+        assert!(joins > 50, "{joins} continuous joins");
+        // A river is several times the width of the burns that feed it.
+        assert!(crate::crossings::stream_width(widest) > 3. * crate::crossings::stream_width(STREAM_CELLS));
+        assert!(streams.iter().any(|&(a, b, _)| d.joins(a, b).is_some()));
+    }
+}
+
+/// A gently wandering line between two points that are not a channel of any
+/// drainage: the meanders of `Drainage::course` on a straight chord.
+pub fn plain_course(a: Point, b: Point, t: f64) -> Point {
+    curve(None, a, b, t)
 }

@@ -724,6 +724,7 @@ fn main() {
                 water::update,
                 clouds::drift,
                 falls::flow,
+                streams::flow,
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,

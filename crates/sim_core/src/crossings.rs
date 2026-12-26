@@ -1,6 +1,6 @@
-//! Built crossings in the Hot Springs–Alder Cut corridor. Where a walked road
-//! or trail meets a drawn stream, the crossing is fitted to that stream
-//! instead of the water running straight over the way.
+//! Built crossings, everywhere on the island. Where a walked road or trail
+//! meets a drawn stream, the crossing is fitted to that stream instead of the
+//! water running straight over the way.
 //!
 //! Nothing is authored. A site is a street section that some room's approach
 //! uses, crossed by a channel big enough for Preview to draw. Each site is
@@ -17,9 +17,6 @@
 use super::*;
 use geography::ground::Ground;
 
-/// The corridor surveyed and built so far, on the map: Lantern Bay, Alder
-/// Cut and the trail south to Hot Springs.
-const CORRIDOR: [[f64; 2]; 2] = [[12_500., -2_600.], [21_500., 2_000.]];
 /// Each abutment stands this far back from the water's edge on its bank.
 const BANK_SETBACK: f64 = 1.5;
 /// A span at least this long between abutments is a river bridge.
@@ -39,7 +36,7 @@ const SPILLWAY_WIDTH: f64 = 7.;
 /// Width of the water a stream draining `cells` lattice cells carries, in
 /// metres. Preview draws its stream ribbons at this width.
 pub fn stream_width(cells: u32) -> f64 {
-    1.6 + (cells as f64 / 60.).sqrt().min(6.)
+    1.2 + 0.48 * (cells as f64).sqrt().min(32.)
 }
 
 /// Depth of a stream's ordinary base flow, in metres.
@@ -99,7 +96,7 @@ pub struct BuiltCrossing {
 /// Smallest drained channel, in lattice cells, that counts as a stream. It
 /// matches the size Preview draws, so a crossing is always at a stream an
 /// observer can see.
-const STREAM_CELLS: u32 = 28;
+use geography::STREAM_CELLS;
 
 /// A place where a stream crosses a street section.
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +123,25 @@ pub(crate) fn crosses(
     let t = ((p.0 - a.0) * s.1 - (p.1 - a.1) * s.0) / denom;
     let u = ((p.0 - a.0) * r.1 - (p.1 - a.1) * r.0) / denom;
     ((0. ..=1.).contains(&t) && (0. ..=1.).contains(&u)).then(|| (a.0 + r.0 * t, a.1 + r.1 * t))
+}
+
+/// Where the way `a` to `b` meets the water running from `p` to `q` along its
+/// winding course, the direction the water runs there and how far down the
+/// channel that is, from 0 to 1.
+fn meets(
+    d: &geography::Drainage,
+    a: (f64, f64),
+    b: (f64, f64),
+    p: (f64, f64),
+    q: (f64, f64),
+) -> Option<((f64, f64), (f64, f64), f64)> {
+    const STEPS: usize = 24;
+    let at = |k: usize| d.course(p, q, k as f64 / STEPS as f64);
+    (0..STEPS).find_map(|k| {
+        let (u, v) = (at(k), at(k + 1));
+        let down = (k as f64 + 0.5) / STEPS as f64;
+        crosses(a, b, u, v).map(|hit| (hit, unit(v.0 - u.0, v.1 - u.1), down))
+    })
 }
 
 /// Every street section that a drawn stream crosses, on this seed's ground.
@@ -157,7 +173,7 @@ fn survey(sim: &Sim) -> Vec<StreamSite> {
         let (a, b) = ((street.a[0], street.a[1]), (street.b[0], street.b[1]));
         let best = streams
             .iter()
-            .filter_map(|&(p, q, n)| crosses(a, b, p, q).map(|at| (n, at)))
+            .filter_map(|&(p, q, n)| meets(&sim.drainage, a, b, p, q).map(|(at, ..)| (n, at)))
             .max_by_key(|&(n, _)| n);
         if let Some((cells, at)) = best {
             sites.push(StreamSite {
@@ -170,25 +186,17 @@ fn survey(sim: &Sim) -> Vec<StreamSite> {
     sites
 }
 
-fn in_corridor(at: (f64, f64)) -> bool {
-    let [[x0, y0], [x1, y1]] = CORRIDOR;
-    (x0..=x1).contains(&at.0) && (y0..=y1).contains(&at.1)
-}
-
 fn unit(dx: f64, dy: f64) -> (f64, f64) {
     let len = dx.hypot(dy).max(1e-9);
     (dx / len, dy / len)
 }
 
-/// Fit a crossing to every surveyed stream site in the corridor.
+/// Fit a crossing to every surveyed stream site on the island.
 fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
     let d = &sim.s.data;
     let ground = Ground::new(sim.s.seed, d);
     let mut out: Vec<BuiltCrossing> = vec![];
     for site in sim.stream_sites() {
-        if !in_corridor(site.at) {
-            continue;
-        }
         // Two sections meeting on the stream's line share one crossing.
         if out
             .iter()
@@ -198,20 +206,19 @@ fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
         }
         let street = &d.streets()[site.section];
         let (a, b) = ((street.a[0], street.a[1]), (street.b[0], street.b[1]));
-        let Some((p, q)) = sim
+        let Some((p, q, flow, down)) = sim
             .drainage
             .channels()
             .filter(|&(_, _, n)| n == site.cells)
             .find_map(|(p, q, _)| {
-                crosses(a, b, p, q)
-                    .filter(|at| (at.0 - site.at.0).hypot(at.1 - site.at.1) < 0.5)
-                    .map(|_| (p, q))
+                meets(&sim.drainage, a, b, p, q)
+                    .filter(|(at, ..)| (at.0 - site.at.0).hypot(at.1 - site.at.1) < 0.5)
+                    .map(|(_, flow, down)| (p, q, flow, down))
             })
         else {
             continue;
         };
         let along = unit(b.0 - a.0, b.1 - a.1);
-        let flow = unit(q.0 - p.0, q.1 - p.1);
         // A way meeting the water at a slant crosses more of it. Past about
         // 70 degrees off square a builder would turn the approach instead.
         let square = (along.0 * flow.1 - along.1 * flow.0).abs().max(0.3);
@@ -219,7 +226,7 @@ fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
         let water_m = if spill {
             SPILLWAY_WIDTH
         } else {
-            stream_width(site.cells)
+            sim.drainage.width_at(p, q, site.cells, down)
         };
         let depth_m = base_depth(site.cells);
         let span_m = water_m / square + 2. * BANK_SETBACK;
@@ -265,7 +272,7 @@ impl Sim {
         self.stream_sites.get_or_init(|| survey(self))
     }
 
-    /// Every crossing built in the corridor, in survey order.
+    /// Every crossing built on the island, in survey order.
     pub fn built_crossings(&self) -> &[BuiltCrossing] {
         self.built_crossings.get_or_init(|| plan(self))
     }
@@ -280,5 +287,61 @@ impl Sim {
         self.built_crossing(section)
             .is_some_and(|c| c.kind == CrossingKind::Ford)
             && geography::rain_mm(self.s.seed, self.s.clock.now / 1440) >= FORD_HIGH_MM
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_crossing_is_built_where_the_winding_water_meets_the_way() {
+        let sim = Sim::new(42, VILLAGE);
+        let built = sim.built_crossings();
+        assert!(!built.is_empty());
+        // Wherever a walked way meets a stream, something carries it over.
+        for s in sim.stream_sites() {
+            let near = |c: &BuiltCrossing| (c.at.0 - s.at.0).hypot(c.at.1 - s.at.1) < 4.;
+            assert!(built.iter().any(near), "nothing built at {:?}", s.at);
+        }
+        for c in built {
+            let [p, q] = c.channel;
+            // The site lies on the stream's drawn course, not on the straight
+            // line between its two drainage nodes.
+            let off = (0..=200)
+                .map(|k| {
+                    let (x, y) = sim.drainage.course(p, q, f64::from(k) / 200.);
+                    (x - c.at.0).hypot(y - c.at.1)
+                })
+                .fold(f64::MAX, f64::min);
+            let what = c.kind.name();
+            assert!(off < 1., "{what} at {:?} is {off:.1} m off the water", c.at);
+            // The abutments stand back from water as wide as is drawn there.
+            assert!(c.span_m >= c.water_m + 2. * BANK_SETBACK - 1e-9);
+            assert!(c.kind != CrossingKind::Ford || c.depth_m <= FORD_DEPTH);
+        }
+    }
+
+    #[test]
+    fn no_stream_runs_under_a_roof() {
+        let sim = Sim::new(42, VILLAGE);
+        let mut wet = vec![];
+        for (p, q, cells) in sim.drainage.channels().filter(|c| c.2 >= STREAM_CELLS) {
+            for k in 0..=40 {
+                let t = f64::from(k) / 40.;
+                let (x, y) = sim.drainage.course(p, q, t);
+                let half = match sim.drainage.spillway(p) {
+                    Some(_) => SPILLWAY_WIDTH,
+                    None => sim.drainage.width_at(p, q, cells, t),
+                } / 2.;
+                for r in sim.s.data.rooms.iter().filter(|r| !r.outdoor) {
+                    let (dx, dy) = ((x - r.x).abs(), (y - r.y).abs());
+                    if dx < r.width / 2. + half && dy < r.depth / 2. + half && !wet.contains(&&r.key) {
+                        wet.push(&r.key);
+                    }
+                }
+            }
+        }
+        assert!(wet.is_empty(), "streams run through {wet:?}");
     }
 }
