@@ -137,8 +137,8 @@ struct Game {
 const WOOD: egui::Color32 = egui::Color32::from_rgb(74, 48, 33);
 const CREAM: egui::Color32 = egui::Color32::from_rgb(245, 227, 184);
 const REDC: egui::Color32 = egui::Color32::from_rgb(184, 41, 36);
-const GOOD: egui::Color32 = egui::Color32::from_rgb(120, 210, 150);
-const WARN: egui::Color32 = egui::Color32::from_rgb(255, 208, 114);
+const GOOD: egui::Color32 = crate::theme::GLASS;
+const WARN: egui::Color32 = crate::theme::LAMP;
 
 fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
