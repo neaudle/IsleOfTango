@@ -1285,6 +1285,12 @@ fn control(
         } else {
             wheel_span(v.zoom, wheel)
         };
+        // A film shot sits low. Pulling back from one climbs as it goes, so
+        // a wide view never ends up grazing the ground from far away.
+        if v.embodiment.is_none() {
+            let wide = ((v.zoom / 12.).ln() / (90f32 / 12.).ln()).clamp(0., 1.);
+            v.tilt = v.tilt.max(0.15 + 0.47 * wide);
+        }
     }
     let alpha = 1. - (-12. * dt).exp();
     watch.direct(real.elapsed_secs_f64(), &feed, &mut v);
@@ -1343,6 +1349,8 @@ fn control(
         }
     } else if v.follow
         && v.ferry.is_none()
+        // A close shot already looks past the watcher at what they see.
+        && v.zoom > 12.
         && let Some((site, sim_core::ecology::Visibility::Visible(_))) =
             wildlife::observed(&feed.view, v.selected)
     {

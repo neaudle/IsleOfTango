@@ -359,6 +359,7 @@ impl Missed {
                 view.focus = view.aim;
                 view.zoom = 5.;
                 view.span = view.zoom;
+                view.tilt = 0.4;
                 view.clearance = default();
             }
             return true;
@@ -379,6 +380,7 @@ impl Missed {
             view.focus = view.aim;
             view.zoom = if self.goodbye.is_some() { 4. } else { 18. };
             view.span = view.zoom;
+            view.tilt = if self.goodbye.is_some() { 0.31 } else { WIDE_TILT };
             view.clearance = default();
         }
         true
@@ -398,6 +400,11 @@ pub(super) struct Director {
     camp_cut: Option<(u32, sim_core::trek::Scene)>,
     shot: Shot,
     aim: Option<Vec3>,
+    /// The person the film lens is on, where the aim sits relative to them,
+    /// and whether they were walking when the shot was chosen.
+    film: Option<(usize, Vec3, bool)>,
+    /// Which shot of this subject is up, and when it began (wall seconds).
+    beat: (u8, f64),
     pending_jump: Option<(f64, Vec3)>,
     frame_note: String,
     scanned: Option<(u64, u64)>,
@@ -413,6 +420,13 @@ pub(super) struct Director {
     /// different homes instead of returning to the same table.
     homes_aired: std::collections::VecDeque<(f64, usize)>,
 }
+
+/// The angle of a shot of a whole place, after the low close shots of people.
+const WIDE_TILT: f32 = 0.58;
+
+/// How long one angle on a resident is held before the lens comes round
+/// to another. Half a shot, so each subject gets the action and the face.
+const BEAT_SECONDS: f64 = 4.;
 
 /// How long, in wall seconds, a household rests before it can be shown again.
 const HOME_REST_SECONDS: f64 = 40.;
@@ -552,7 +566,7 @@ impl Director {
                 return;
             }
             self.camp_cut = None;
-            self.frame_resident(feed, view, j.actor, room);
+            self.frame_resident(feed, view, j.actor, room, now);
             return;
         }
         self.trip = None;
@@ -784,14 +798,27 @@ impl Director {
 
         let Some(episode) = &mut self.episode else {
             if let Some((routine, live)) = self.routine {
-                self.frame_routine(feed, view, routine, live);
+                self.frame_routine(feed, view, routine, live, now);
             } else if let Some(activity) = self.activity {
-                self.frame_resident(feed, view, activity.who, activity.room);
+                self.frame_resident(feed, view, activity.who, activity.room, now);
             }
             return;
         };
         if !episode.cue.live {
             view.story_room = Some(episode.last_room);
+            return;
+        }
+        if view.quiet_ui
+            && let Subject::Resident(i) = episode.subject
+            && frame.poses[i].voyage.is_none()
+            && feed.fleet.passenger(i).is_none()
+        {
+            let room = frame.poses[i].room;
+            episode.last_room = room;
+            view.story_room = Some(room);
+            self.pending_jump = None;
+            self.frame_note = "With the residents".into();
+            self.film(feed, view, i, now);
             return;
         }
         let (mut target, mut span, mut room, mut note) = match episode.subject {
@@ -867,6 +894,14 @@ impl Director {
         }
         episode.last_room = room;
         view.story_room = Some(room);
+        if self.aim.is_none() {
+            // A wide shot after a close one: stand back up, and cut there.
+            view.tilt = WIDE_TILT;
+            view.clearance = default();
+            view.focus = target;
+            view.span = span;
+            self.film = None;
+        }
         self.aim = Some(target);
         self.frame_note = note;
         view.aim = target;
@@ -875,19 +910,24 @@ impl Director {
         }
     }
 
-    fn frame_routine(&mut self, feed: &Feed, view: &mut View, routine: Routine, live: bool) {
+    fn frame_routine(&mut self, feed: &Feed, view: &mut View, routine: Routine, live: bool, now: f64) {
         view.story_room = Some(routine.room);
         if !live {
             self.frame_note = "At home · the action ended".into();
             return;
         }
         self.frame_note = "At home".into();
-        self.frame_resident(feed, view, routine.who, routine.room);
+        self.frame_resident(feed, view, routine.who, routine.room, now);
     }
 
-    fn frame_resident(&mut self, feed: &Feed, view: &mut View, who: usize, room: usize) {
+    fn frame_resident(&mut self, feed: &Feed, view: &mut View, who: usize, room: usize, now: f64) {
         view.story_room = Some(room);
         let at = location(feed, who);
+        let pose = &feed.view.poses[who];
+        if view.quiet_ui && pose.voyage.is_none() && feed.fleet.passenger(who).is_none() {
+            self.film(feed, view, who, now);
+            return;
+        }
         let (target, span) = if view.quiet_ui {
             (at + Vec3::Y, resident_span(feed, who))
         } else if at.y > 1. {
@@ -895,6 +935,11 @@ impl Director {
         } else {
             (at + Vec3::Y, 30.)
         };
+        if self.aim.is_none() {
+            view.tilt = WIDE_TILT;
+            view.clearance = default();
+            self.film = None;
+        }
         if self.aim.is_none_or(|aim| aim.distance(target) > span) {
             view.focus = target;
         }
@@ -903,6 +948,53 @@ impl Director {
         if !self.shot.manual_zoom {
             view.zoom = span;
         }
+    }
+
+    /// Hold a film shot on one resident (`lens`). The angle is chosen once,
+    /// at the cut, and again when they set off or arrive, the way an editor
+    /// cuts on a change of action; between cuts the lens only travels with
+    /// them, and the angle and distance stay in the player's hands.
+    fn film(&mut self, feed: &Feed, view: &mut View, who: usize, now: f64) {
+        let (at, _, walking) = crate::sample_pose(feed, who);
+        let moving = walking || feed.view.poses[who].act == Act::Travel;
+        let same = self.film.is_some_and(|(subject, ..)| subject == who) && self.aim.is_some();
+        if !same {
+            self.beat = (0, now);
+        } else if self.beat.0 == 0
+            && now - self.beat.1 >= BEAT_SECONDS
+            && feed.view.speed != 0
+            && !self.shot.manual_zoom
+            && !moving
+        {
+            // Second half of the shot: come round to the face.
+            self.beat = (self.beat.0.saturating_add(1), now);
+            self.film = None;
+        }
+        let held = self
+            .film
+            .filter(|&(subject, _, was)| subject == who && was == moving && self.aim.is_some());
+        let offset = match held {
+            Some((_, offset, _)) => offset,
+            None => {
+                let shot = super::lens::person(feed, who, self.beat.0);
+                let keep = self.shot.manual_zoom.then_some(view.zoom);
+                shot.cut(view, self.beat.0 == 0);
+                if let Some(zoom) = keep {
+                    view.zoom = zoom;
+                    view.span = zoom;
+                }
+                let offset = shot.aim - at;
+                self.film = Some((who, offset, moving));
+                offset
+            }
+        };
+        let target = at + offset;
+        // A subject who jumps (a ferry landing, a door) is cut to, not chased.
+        if self.aim.is_some_and(|aim| aim.distance(target) > view.zoom.max(4.)) {
+            view.focus = target;
+        }
+        self.aim = Some(target);
+        view.aim = target;
     }
 
     /// Whether the broadcast has anything on screen: a story or a home routine.
