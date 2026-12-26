@@ -867,7 +867,9 @@ mod tests {
             let mut draw = || ctx.run(egui::RawInput { screen_rect: Some(screen), ..default() }, |ctx| {
                 show(ctx, &mut asked, &mut v, &feed, &mut watch);
                 let bounds = subtitle_bounds(ctx, question_rect(ctx, &asked));
-                story_caption(ctx, "Ari", line, CaptionPosition::Film(bounds));
+                let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(bounds);
+                let said = [voices::Voice { who: 0, name: "Ari", text: line }];
+                voices::stack(ctx, &painter, 1_u64, &said, &[], voices::FILM, 1., None);
             });
             draw();
             let output = draw();

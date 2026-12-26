@@ -93,6 +93,12 @@ pub enum BotErrand {
     Fetch { pot: u32 },
     Deliver { to: Id },
     Home,
+    /// The driver's own bot, working alone (`bot_shift.rs`): to the depot
+    /// for a bag meant for a shop, to the shop with it, or wherever it was
+    /// sent.
+    Load { station: Id },
+    Stock { station: Id },
+    Go,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -107,7 +113,7 @@ pub struct Trip {
 
 impl Trip {
     /// The trip's own clock: it stands still while the bot is stuck.
-    fn clock(&self, time: f64) -> f64 {
+    pub(crate) fn clock(&self, time: f64) -> f64 {
         match self.snag {
             Some(s) if time >= s.at as f64 => match s.freed {
                 Some(f) if time >= f as f64 => time - (f - s.at) as f64,
@@ -128,7 +134,7 @@ impl Trip {
     pub fn stuck(&self, now: Minute) -> Option<Snag> {
         self.snag.filter(|s| s.freed.is_none() && now >= s.at)
     }
-    fn hop_at(&self, minute: Minute) -> Option<&Hop> {
+    pub(crate) fn hop_at(&self, minute: Minute) -> Option<&Hop> {
         self.hops.iter().rev().find(|h| h.start < minute).or(self.hops.first())
     }
 }
@@ -207,6 +213,31 @@ fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
 }
 
+/// How a bot was found stuck, and what whoever found it did about it.
+pub(crate) fn snag_words(cause: Snagged, place: &str, person: &Person) -> (String, &'static str) {
+    let how = match cause {
+        Snagged::Step => format!("wedged against the step at {place} with its wheels still turning"),
+        Snagged::Mud => format!("bogged to the axles in the wet on the way to {place}"),
+        Snagged::Slope => format!("stalled on the slope up to {place}, rolling back each time it tried"),
+        Snagged::Rut => format!("going round in a slow circle with one wheel down a rut, short of {place}"),
+        Snagged::Lost => format!("stopped dead short of {place}, turning from side to side as if it had forgotten the way"),
+    };
+    let did = if person.machine.is_some() {
+        "picked it up in one hand and set it down facing the right way"
+    } else if person.is_child() {
+        "shoved it free with a good deal of shouting"
+    } else {
+        match cause {
+            Snagged::Step => "tipped it back and lifted its front wheels over",
+            Snagged::Mud => "put a boot behind it and heaved it out",
+            Snagged::Slope => "walked it up the slope with a hand on its lid",
+            Snagged::Rut => "lifted the wheel out",
+            Snagged::Lost => "turned it round by the handle and gave it a pat to send it off",
+        }
+    };
+    (how, did)
+}
+
 fn local(data: &Content, room: Id, x: f64, y: f64) -> Waypoint {
     let r = &data.rooms[room];
     let (s, c) = data.yaw(room).sin_cos();
@@ -214,7 +245,7 @@ fn local(data: &Content, room: Id, x: f64, y: f64) -> Waypoint {
 }
 
 /// Where a bot waits at a room: beside the door, out of the doorway.
-fn berth(data: &Content, room: Id) -> (Waypoint, f64) {
+pub(crate) fn berth(data: &Content, room: Id) -> (Waypoint, f64) {
     let r = &data.rooms[room];
     if data.door(room).is_some() {
         let (s, c) = data.yaw(room).sin_cos();
@@ -245,12 +276,17 @@ fn kerb(data: &Content, leg: &Leg, room: Id) -> f64 {
 
 /// Where the bot is at `time` (minutes, fractional for whoever draws it).
 pub fn town_bot_pose(data: &Content, bot: &TownBot, time: f64) -> BotPose {
+    trip_pose(data, bot.room, bot.trip.as_ref(), time)
+}
+
+/// Where any bot is that stands at `room` or is out on `trip`.
+pub fn trip_pose(data: &Content, room: Id, trip: Option<&Trip>, time: f64) -> BotPose {
     let parked = |room: Id| {
         let (xyz, heading) = berth(data, room);
         BotPose { xyz, heading, rolling: false, stuck: None, helper: None }
     };
-    let Some(trip) = &bot.trip else { return parked(bot.room) };
-    let Some(last) = trip.hops.last() else { return parked(bot.room) };
+    let Some(trip) = trip else { return parked(room) };
+    let Some(last) = trip.hops.last() else { return parked(room) };
     let stuck = trip.snag.filter(|s| s.freed.is_none() && time >= s.at as f64);
     let clock = trip.clock(time);
     let hop = trip
@@ -369,7 +405,7 @@ impl Sim {
                     room != pot.room
                         && d.district(room) == d.district(pot.room)
                         && self.bot_wanted(j)
-                        && self.bot_hops(j, pot.room, room, 0).is_some()
+                        && self.bot_hops(j, pot.room, room, 0, SPEED).is_some()
                 })
             {
                 continue;
@@ -465,12 +501,12 @@ impl Sim {
         let depart = self.s.clock.now + HAND;
         calls
             .into_iter()
-            .find_map(|j| Some((j, self.bot_hops(j, from, self.get(j).room, depart)?)))
+            .find_map(|j| Some((j, self.bot_hops(j, from, self.get(j).room, depart, SPEED)?)))
     }
 
     /// The way from one room's door to another's, along the walks people
     /// use. A bot does not go indoors, over water or up a trail.
-    fn bot_hops(&self, pass: Id, from: Id, to: Id, depart: Minute) -> Option<Vec<Hop>> {
+    pub(super) fn bot_hops(&self, pass: Id, from: Id, to: Id, depart: Minute, speed: f64) -> Option<Vec<Hop>> {
         let d = &self.s.data;
         if from == to {
             return Some(vec![]);
@@ -496,7 +532,7 @@ impl Sim {
             let stop = indoors(b);
             let t1 = if stop { kerb(d, leg, b) } else { 1. };
             if t1 > t0 {
-                let minutes = ((leg.length() * (t1 - t0) / SPEED).ceil() as Minute).max(1);
+                let minutes = ((leg.length() * (t1 - t0) / speed).ceil() as Minute).max(1);
                 hops.push(Hop { from: a, to: b, t0, t1, start: clock, end: clock + minutes });
                 clock += minutes;
             }
@@ -552,7 +588,7 @@ impl Sim {
             .active_residents()
             .map(|p| p.id)
             .find(|&j| self.s.data.route_for(j, room, home).is_some());
-        match pass.and_then(|j| self.bot_hops(j, room, home, depart)) {
+        match pass.and_then(|j| self.bot_hops(j, room, home, depart, SPEED)) {
             Some(hops) if !hops.is_empty() => self.bot_sets_off(k, BotErrand::Home, home, hops),
             _ => {
                 let b = &mut self.s.town_bots[k];
@@ -587,7 +623,7 @@ impl Sim {
                 return false;
             };
             if pot.room != room {
-                let Some(way) = self.bot_hops(pot.cook, room, pot.room, now + HAND) else { return false };
+                let Some(way) = self.bot_hops(pot.cook, room, pot.room, now + HAND, SPEED) else { return false };
                 self.bot_sets_off(k, BotErrand::Fetch { pot: pot.serial }, pot.room, way);
                 return true;
             }
@@ -647,6 +683,7 @@ impl Sim {
         self.s.town_bots[k].room = trip.to;
         match trip.errand {
             BotErrand::Home => self.s.town_bots[k].rested = self.s.clock.now + REST,
+            BotErrand::Load { .. } | BotErrand::Stock { .. } | BotErrand::Go => {}
             BotErrand::Fetch { pot } => {
                 if let Some((to, hops)) = self.bot_call(k, trip.to)
                     && self.bot_takes(k, pot, to)
@@ -829,6 +866,13 @@ impl Sim {
         let trip = bot.trip.as_ref()?;
         let at = town_bot_pose(d, bot, now as f64).xyz;
         let door = trip.snag.filter(|s| s.cause == Snagged::Step).map(|_| trip.to);
+        self.bot_passerby(at, door, k)
+    }
+
+    /// Someone near `at` who is free to walk over to a bot in trouble.
+    pub(super) fn bot_passerby(&self, at: Waypoint, door: Option<Id>, k: usize) -> Option<Id> {
+        let now = self.s.clock.now;
+        let d = &self.s.data;
         self.active_residents()
             .map(|p| p.id)
             .filter(|&j| {
@@ -867,26 +911,7 @@ impl Sim {
         let place = hop.map_or_else(|| d.rooms[trip.to].spoken(), |h| d.rooms[h.to].spoken());
         let pushed = bot.friends.iter().find(|f| f.who == who).map_or(0, |f| f.pushed);
         let person = &d.people[who];
-        let how = match snag.cause {
-            Snagged::Step => format!("wedged against the step at {place} with its wheels still turning"),
-            Snagged::Mud => format!("bogged to the axles in the wet on the way to {place}"),
-            Snagged::Slope => format!("stalled on the slope up to {place}, rolling back each time it tried"),
-            Snagged::Rut => format!("going round in a slow circle with one wheel down a rut, short of {place}"),
-            Snagged::Lost => format!("stopped dead short of {place}, turning from side to side as if it had forgotten the way"),
-        };
-        let did = if person.machine.is_some() {
-            "picked it up in one hand and set it down facing the right way"
-        } else if person.is_child() {
-            "shoved it free with a good deal of shouting"
-        } else {
-            match snag.cause {
-                Snagged::Step => "tipped it back and lifted its front wheels over",
-                Snagged::Mud => "put a boot behind it and heaved it out",
-                Snagged::Slope => "walked it up the slope with a hand on its lid",
-                Snagged::Rut => "lifted the wheel out",
-                Snagged::Lost => "turned it round by the handle and gave it a pat to send it off",
-            }
-        };
+        let (how, did) = snag_words(snag.cause, &place, person);
         let roll = |n: usize| (draw(self.s.seed, who * 317 + k, now) % n as u64) as usize;
         let text = if person.machine.is_some() {
             format!("Up you come, small cousin. That way, {b}.")

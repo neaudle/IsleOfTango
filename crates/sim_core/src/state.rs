@@ -1322,6 +1322,9 @@ pub struct State {
     /// Tips, fitted parts, charge and tyre wear (`bot_kit.rs`).
     #[serde(default)]
     pub rover_kit: crate::Kit,
+    /// The driver's bot left working by itself (`bot_shift.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rover_shift: Option<crate::Shift>,
     /// The island's own delivery bots (`town_bots.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub town_bots: Vec<crate::TownBot>,

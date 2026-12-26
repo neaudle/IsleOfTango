@@ -92,6 +92,13 @@ pub enum Cmd {
     RoverFit(sim_core::Fit, bool),
     /// A new set of tyres at the depot.
     RoverTyres,
+    /// Leave the bot working by itself where it stands (`sim_core::bot_shift`),
+    /// or with `None` take it back.
+    RoverShift(Option<(sim_core::Waypoint, f64)>),
+    /// Send the working bot to a room to wait, or tell it to carry on.
+    RoverSend(Option<Id>),
+    /// The driver has read what happened while they were away.
+    RoverShiftRead,
     Rate(u32),
     /// Run at Max up to an absolute island minute, then pause.
     RunUntil(u64),
@@ -635,6 +642,8 @@ pub struct Frame {
     pub rover_kit: sim_core::Kit,
     /// The island's own delivery bots (`sim_core::town_bots`).
     pub town_bots: Vec<sim_core::TownBot>,
+    /// The driver's bot left working by itself (`sim_core::bot_shift`).
+    pub rover_shift: Option<sim_core::Shift>,
     /// Whoever is working at the depot and could fit a part.
     pub rover_mechanic: Option<Id>,
     pub(crate) whisper: WhisperView,
@@ -1775,6 +1784,7 @@ impl Frame {
             rover_grounded: s.state().rover_grounded,
             rover_kit: s.state().rover_kit.clone(),
             town_bots: s.town_bots().to_vec(),
+            rover_shift: s.rover_shift().cloned(),
             rover_mechanic: s.rover_mechanic(),
             stock: s.state().stock.clone(),
             specialty_shops: (0..s.state().data.rooms.len())
@@ -2472,6 +2482,18 @@ impl Feed {
                                 }
                                 Cmd::RoverTyres => {
                                     sim.rover_tyres();
+                                }
+                                Cmd::RoverShift(Some((at, heading))) => {
+                                    sim.rover_shift_start(at, heading);
+                                }
+                                Cmd::RoverShift(None) => {
+                                    sim.rover_shift_end();
+                                }
+                                Cmd::RoverSend(room) => {
+                                    sim.rover_shift_send(room);
+                                }
+                                Cmd::RoverShiftRead => {
+                                    sim.rover_shift_clear();
                                 }
                                 Cmd::AdviseTrip(id, advice) => {
                                     if journey == Some(id) {
