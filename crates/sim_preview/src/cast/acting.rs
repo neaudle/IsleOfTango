@@ -22,13 +22,42 @@ pub(crate) enum Tone {
     Sorry,
     Refuse,
     Worry,
+    /// A greeting or a goodbye: a hand goes up.
+    Greet,
+    /// Agreement, with the head.
+    Yes,
+    /// A plain no, without the retreat of a refusal.
+    No,
+    /// Not knowing, or not minding.
+    Shrug,
+    /// Turning something over before saying it.
+    Think,
+    /// Naming a place that is somewhere else.
+    Point,
+    /// Numbers and turns, told off on the fingers.
+    Count,
 }
 
 impl Tone {
-    pub(crate) const ALL: [Tone; 10] = [
+    pub(crate) const ALL: [Tone; 17] = [
         Tone::Plain, Tone::Ask, Tone::Warm, Tone::Merry, Tone::Weary, Tone::Gripe, Tone::Cross,
-        Tone::Sorry, Tone::Refuse, Tone::Worry,
+        Tone::Sorry, Tone::Refuse, Tone::Worry, Tone::Greet, Tone::Yes, Tone::No, Tone::Shrug,
+        Tone::Think, Tone::Point, Tone::Count,
     ];
+
+    /// A line that is said with a gesture more than with a feeling: the
+    /// face and the feet stay as they are for a plain remark.
+    pub(crate) fn gesture(self) -> bool {
+        matches!(
+            self,
+            Tone::Greet | Tone::Yes | Tone::No | Tone::Shrug | Tone::Think | Tone::Point | Tone::Count
+        )
+    }
+
+    /// The feeling the face and feet act: a gesture has none of its own.
+    pub(crate) fn feeling(self) -> Tone {
+        if self.gesture() { Tone::Plain } else { self }
+    }
 }
 
 fn any(text: &str, words: &[&str]) -> bool {
@@ -99,8 +128,58 @@ pub(crate) fn tone(line: &str) -> Tone {
     ]) {
         return Tone::Warm;
     }
+    if any(text, &[
+        "hello", "good morning", "morning,", "morning.", "morning!", "good evening", "evening,",
+        "good night", "goodbye", "see you then", "see you at", "see you.", "see you,", "see you tomorrow", "we've met", "welcome back", "there you are",
+        "you came", "you made it",
+    ]) {
+        return Tone::Greet;
+    }
     if text.contains('!') || any(text, &["funny", "laugh", "thick as thieves", "eat the table", "ha,"]) {
         return Tone::Merry;
+    }
+    if any(text, &[
+        "don't know", "wouldn't know", "who knows", "no idea", "couldn't say", "can't say",
+        "search me", "no telling", "if you like", "suit yourself", "either way",
+        "what can you do", "same as ever", "same as yesterday", "no occasion", "nothing much",
+        "not much", "there it is", "it's said now", "there, i've said it", "can't be helped",
+    ]) {
+        return Tone::Shrug;
+    }
+    if any(text, &[
+        "i wonder", "wondering", "wondered", "let me think", "time to think", "i suppose",
+        "perhaps", "maybe", "not sure", "wasn't sure", "i think", "thinking", "hm,", "hm.",
+        "come to think", "trying to think", "i'd noticed", "in my head", "how to say",
+    ]) {
+        return Tone::Think;
+    }
+    let first = text.trim_start();
+    if ["no,", "no.", "not really", "never", "i didn't", "i haven't", "i wasn't", "nothing"]
+        .iter()
+        .any(|w| first.starts_with(w))
+    {
+        return Tone::No;
+    }
+    if ["yes", "aye", "i know", "of course", "that's right", "so it is", "true", "all right",
+        "agreed", "right", "i do.", "i have.", "don't i know it", "sure", "good to know",
+        "getting there", "i'll be there", "both,", "so i", "it is", "it does", "it was"]
+        .iter()
+        .any(|w| first.starts_with(w))
+    {
+        return Tone::Yes;
+    }
+    if any(text, &[
+        " first", "first,", "twice", " two ", " three", " both", " second ", " third", " four ",
+        " five ", " half ", "one more", " dozen", "take turns", " each ",
+    ]) {
+        return Tone::Count;
+    }
+    if any(text, &[
+        "over in ", "over at ", "over there", "out at ", "up at ", "down at ", "down by ",
+        "back at ", "out there", "that way", "the whole way", " at the ", " from the ",
+        " to the ", "out past ", "up the ", "down the ",
+    ]) {
+        return Tone::Point;
     }
     Tone::Plain
 }
@@ -135,10 +214,6 @@ impl Stage {
         self.0.get(id).copied().flatten()
     }
 
-    /// The cue, when it asks for more than ordinary talking.
-    pub(crate) fn acted(&self, id: usize) -> Option<Cue> {
-        self.cue(id).filter(|cue| cue.tone != Tone::Plain)
-    }
 }
 
 pub(crate) fn read(
@@ -232,22 +307,253 @@ fn swell(age: f32, span: f32) -> f32 {
     }
 }
 
+/// How someone holds themselves when their hands have nothing to say:
+/// listening, between lines, and under a plain remark. It is theirs for
+/// life, so a familiar figure can be known across a yard by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Habit {
+    /// Arms hanging.
+    Loose,
+    /// Arms folded across the chest.
+    Folded,
+    /// Both fists on the hips.
+    Hips,
+    /// One fist on the hip, the leading hand free.
+    OneHip,
+    /// Hands clasped behind the back.
+    Behind,
+    /// One hand holding the other, low in front.
+    Clasp,
+    /// Chin in the leading hand, the elbow propped on the other arm.
+    Chin,
+}
+
+impl Habit {
+    pub(crate) const ALL: [Habit; 7] = [
+        Habit::Loose, Habit::Folded, Habit::Hips, Habit::OneHip, Habit::Behind, Habit::Clasp,
+        Habit::Chin,
+    ];
+}
+
+/// The habit resident `id` was born with.
+pub(crate) fn habit(id: usize) -> Habit {
+    const DEAL: [Habit; 13] = [
+        Habit::Loose, Habit::Folded, Habit::OneHip, Habit::Behind, Habit::Clasp, Habit::Loose,
+        Habit::Chin, Habit::Folded, Habit::Hips, Habit::Clasp, Habit::OneHip, Habit::Behind,
+        Habit::Loose,
+    ];
+    DEAL[(id.wrapping_mul(2_654_435_761) >> 7) % DEAL.len()]
+}
+
+const HIP: Limb = Limb { raise: 0.3, out: 0.52, twist: 1.3, fold: -1.45 };
+const ACROSS: Limb = Limb { raise: -0.28, out: 0.03, twist: 1.3, fold: -1.5 };
+const CHIN: Limb = Limb { raise: -0.58, out: 0.04, twist: 0.9, fold: -1.88 };
+
+/// The two arms of a habit at rest, leading hand first. `phase` gives the
+/// held arms the little life of someone breathing and shifting.
+fn held(habit: Habit, phase: f32) -> (Limb, Limb) {
+    let drift = 0.02 * (phase * 0.7).sin();
+    match habit {
+        Habit::Loose => (
+            Limb { raise: Limb::REST.raise + drift, ..Limb::REST },
+            Limb { raise: Limb::REST.raise - drift, ..Limb::REST },
+        ),
+        Habit::Folded => (
+            Limb { raise: -0.44 + drift, out: 0.05, twist: 1.3, fold: -1.62 },
+            Limb { raise: -0.3 + drift, out: 0.05, twist: 1.32, fold: -1.5 },
+        ),
+        Habit::Hips => (HIP, Limb { out: HIP.out + drift, ..HIP }),
+        Habit::OneHip => (Limb { raise: Limb::REST.raise + drift, ..Limb::REST }, HIP),
+        Habit::Behind => (
+            Limb { raise: 0.3, out: 0.1, twist: 2.5, fold: -0.85 + drift },
+            Limb { raise: 0.3, out: 0.1, twist: 2.5, fold: -0.8 },
+        ),
+        Habit::Clasp => (
+            Limb { raise: -0.2 + drift, out: 0., twist: 0.75, fold: -0.62 },
+            Limb { raise: -0.19 + drift, out: 0., twist: 0.75, fold: -0.58 },
+        ),
+        Habit::Chin => (Limb { fold: CHIN.fold + 2. * drift.abs(), ..CHIN }, ACROSS),
+    }
+}
+
+/// The hands of a plain remark: each habit talks in its own way.
+fn talk(habit: Habit, phase: f32) -> (Limb, Limb) {
+    let beat = (phase * 4.1).sin() * (0.6 + 0.4 * (phase * 1.3).sin());
+    let open = ((phase * 1.3).sin() * 0.5 + 0.5).powi(2);
+    let join = ((phase * 0.55).sin() * 2.).clamp(0., 1.);
+    let (lead, off) = held(habit, phase);
+    // An open hand that marks the words and travels out and back.
+    let marking = Limb {
+        raise: -0.52 + 0.2 * beat,
+        out: 0.1 + 0.28 * open,
+        twist: 0.25 - 0.5 * open,
+        fold: -0.95 - 0.25 * beat,
+    };
+    match habit {
+        // Both hands: the other joins for some phrases and hangs for the rest.
+        Habit::Loose | Habit::Clasp => (
+            marking,
+            off.towards(
+                Limb { raise: -0.4 + 0.15 * beat, out: 0.08 + 0.2 * open, twist: 0.2, fold: -0.9 },
+                join,
+            ),
+        ),
+        // One hand comes out of the fold and turns over, the other stays tucked.
+        Habit::Folded => (
+            Limb {
+                raise: -0.5 + 0.08 * beat,
+                out: 0.12 + 0.12 * open,
+                twist: 0.75 - 0.3 * open,
+                fold: -1.4 - 0.15 * beat,
+            },
+            off,
+        ),
+        // A fist stays on the hip while the free hand chops the points out.
+        Habit::Hips | Habit::OneHip => (
+            Limb {
+                raise: -0.62 + 0.26 * beat,
+                out: 0.14 + 0.1 * open,
+                twist: 0.2,
+                fold: -0.8 - 0.3 * beat,
+            },
+            HIP,
+        ),
+        // Hands stay behind; now and then one comes round to make a point.
+        Habit::Behind => (lead.towards(marking, join), off),
+        // The hand leaves the chin and gives the thought away from the elbow.
+        Habit::Chin => (
+            Limb {
+                raise: -0.74,
+                out: 0.08 + 0.1 * open,
+                twist: 0.6 - 0.3 * open,
+                fold: -1.55 + 0.3 * beat,
+            },
+            off,
+        ),
+    }
+}
+
+/// Standing in a talk while nobody's line is up.
+pub(crate) fn idle(habit: Habit, phase: f32) -> Pose {
+    let (lead, off) = held(habit, phase);
+    Pose { lead, off, ..default() }
+}
+
 /// How long a listener takes to answer what they hear with their body.
 pub(crate) const TAKE_IN: f32 = 0.35;
 
-fn speak(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
+fn speak(tone: Tone, age: f32, phase: f32, hand: f32, habit: Habit) -> Pose {
     // The stress of the words, and the slower travel of a phrase.
     let beat = (phase * 4.1).sin() * (0.6 + 0.4 * (phase * 1.3).sin());
     let slow = (phase * 1.3).sin();
+    let (talk_lead, talk_off) = talk(habit, phase);
+    let (rest_lead, rest_off) = held(habit, phase);
     match tone {
-        Tone::Plain => Pose { lead: Limb::REST, off: Limb::REST, ..default() },
+        Tone::Plain => Pose { lead: talk_lead, off: talk_off, ..default() },
+        // A hand goes up and waves, then comes down into ordinary talk.
+        Tone::Greet => {
+            let up = 1. - ((age - 1.5) / 0.8).clamp(0., 1.);
+            let wave = (age * 9.5).sin() * up;
+            Pose {
+                lift: 0.012 * up,
+                nod: -0.05 * up,
+                tilt: 0.07 * hand * up,
+                lead: talk_lead.towards(
+                    // The forearm stands up beside the head and wags from the elbow.
+                    Limb { raise: -1.25, out: 0.1, twist: -0.45 - 0.28 * wave, fold: -1.4 },
+                    up,
+                ),
+                off: rest_off,
+                brow_lift: 0.22 * up,
+                smile: age < 1.8,
+                ..default()
+            }
+        }
+        // Two or three nods that die away, under ordinary talking hands.
+        Tone::Yes => Pose {
+            nod: 0.04 + 0.24 * (age * 7.5).sin().max(0.) * (-age * 0.9).exp(),
+            lead: talk_lead,
+            off: talk_off,
+            brow_lift: 0.1,
+            ..default()
+        },
+        // The head goes from side to side and a low flat hand wipes it away.
+        Tone::No => {
+            let shake = (age * 8.).sin() * (-age * 0.8).exp();
+            Pose {
+                lean: -0.04,
+                nod: 0.03,
+                turn: 0.2 * shake,
+                lead: Limb { raise: -0.42, out: 0.36 + 0.14 * shake, twist: 0.1, fold: -1.05 },
+                off: rest_off,
+                brow: 0.1,
+                ..default()
+            }
+        }
+        // Shoulders up, both palms turned out and up, the head on one side.
+        Tone::Shrug => {
+            let up = 0.3 + 0.7 * swell(age, 1.9);
+            Pose {
+                lift: 0.024 * up,
+                roll: 0.02 * hand * up,
+                nod: -0.03,
+                tilt: 0.14 * hand * up,
+                lead: rest_lead
+                    .towards(Limb { raise: -0.16, out: 0.3, twist: -1.0, fold: -1.25 }, up),
+                off: rest_off
+                    .towards(Limb { raise: -0.13, out: 0.28, twist: -1.0, fold: -1.15 }, up),
+                brow_lift: 0.35 * up,
+                ..default()
+            }
+        }
+        // Chin in the hand, eyes gone off somewhere, a finger tapping.
+        Tone::Think => Pose {
+            lean: -0.02,
+            nod: -0.07,
+            tilt: 0.09 * hand,
+            turn: 0.2 * hand,
+            lead: Limb { fold: CHIN.fold + 0.07 * beat.max(0.), ..CHIN },
+            off: ACROSS,
+            brow: 0.1,
+            brow_lift: 0.08,
+            ..default()
+        },
+        // The whole arm goes out toward the place, and the eyes go after it.
+        Tone::Point => {
+            let look = swell(age, 1.7);
+            let hold = 1. - 0.45 * ((age - 1.7) / 0.9).clamp(0., 1.);
+            Pose {
+                twist: 0.09 * hand * hold,
+                turn: 0.27 * hand * look,
+                nod: -0.03,
+                lead: rest_lead.towards(
+                    Limb { raise: -0.55 + 0.04 * beat, out: 1.15, twist: 0., fold: -0.12 },
+                    hold,
+                ),
+                off: rest_off,
+                brow_lift: 0.1,
+                ..default()
+            }
+        }
+        // One hand held up, the other telling the fingers off one by one.
+        Tone::Count => {
+            let tick = if age < 2. { swell(age.rem_euclid(0.6), 0.32) } else { 0. };
+            Pose {
+                lean: 0.03,
+                nod: 0.05 + 0.07 * tick,
+                lead: Limb { raise: -0.86, out: 0.1, twist: 0.55, fold: -1.62 + 0.14 * tick },
+                off: Limb { raise: -0.62, out: 0., twist: 0.95, fold: -1.32 - 0.14 * tick },
+                brow_lift: 0.06,
+                ..default()
+            }
+        }
         // Leaning in with the head on one side and an open hand held out.
         Tone::Ask => Pose {
             lean: 0.07,
             nod: -0.05,
             tilt: 0.15 * hand,
             lead: Limb { raise: -0.58 + 0.06 * beat, out: 0.3, twist: -0.35, fold: -0.8 },
-            off: Limb::REST,
+            off: rest_off,
             brow: -0.08,
             brow_lift: 0.3,
             ..default()
@@ -344,7 +650,7 @@ fn speak(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
                 nod: 0.02,
                 turn: 0.22 * shake,
                 lead: Limb { raise: -0.95, out: 0.12 + 0.07 * shake, twist: 0.15, fold: -1.3 },
-                off: Limb::REST,
+                off: rest_off,
                 brow: 0.1,
                 ..default()
             }
@@ -367,14 +673,31 @@ fn speak(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
     }
 }
 
-fn hear(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
-    let rest = Pose { lead: Limb::REST, off: Limb::REST, ..default() };
+fn hear(tone: Tone, age: f32, phase: f32, hand: f32, habit: Habit, from: f32) -> Pose {
+    let rest = idle(habit, phase);
     if age < TAKE_IN {
         return rest;
     }
     let nod = (phase * 1.6).sin().max(0.).powi(3);
     match tone {
-        Tone::Plain => rest,
+        Tone::Plain | Tone::Count => rest,
+        // A hand comes up in answer, lower and later than the one it answers.
+        Tone::Greet => {
+            let up = swell(age - 0.5, 1.5);
+            Pose {
+                nod: 0.1 * up,
+                lead: rest.lead.towards(Limb { raise: -0.95, out: 0.1, twist: -0.4, fold: -1.45 }, up),
+                smile: (0.6..2.2).contains(&age),
+                brow_lift: 0.15 * up,
+                ..rest
+            }
+        }
+        Tone::Yes => Pose { nod: 0.1 * nod, ..rest },
+        Tone::No | Tone::Shrug => Pose { tilt: -0.1 * hand, brow_lift: 0.1, ..rest },
+        // Waits it out with the head on one side.
+        Tone::Think => Pose { lean: 0.03, tilt: -0.12 * hand, brow_lift: 0.08, ..rest },
+        // Looks where the hand is pointing, then back.
+        Tone::Point => Pose { turn: -0.28 * from * swell(age - 0.45, 1.8), ..rest },
         Tone::Ask => Pose { lean: 0.04, nod: 0.02, tilt: -0.12 * hand, brow_lift: 0.12, ..rest },
         Tone::Warm => Pose {
             lean: 0.04,
@@ -396,12 +719,17 @@ fn hear(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
         // Rocked back with the chin tucked, hands coming up, eyes half away.
         Tone::Cross => {
             let guard = Limb { raise: -0.22, out: 0.14, twist: 0.2, fold: -0.6 };
+            // Folded arms and fists on hips stand their ground.
+            let (lead, off) = match habit {
+                Habit::Folded | Habit::Hips => (rest.lead, rest.off),
+                _ => (guard, guard),
+            };
             Pose {
                 lean: -0.1,
                 nod: 0.1,
                 turn: -0.1 * hand,
-                lead: guard,
-                off: guard,
+                lead,
+                off,
                 brow: -0.22,
                 brow_lift: 0.15,
                 ..rest
@@ -420,19 +748,31 @@ fn hear(tone: Tone, age: f32, phase: f32, hand: f32) -> Pose {
 
 /// The figure of resident `id` for their place in the line.
 pub(crate) fn pose(cue: Cue, id: usize, phase: f32) -> Pose {
+    pose_as(cue, id, phase, habit(id))
+}
+
+/// The same, for someone whose habit is not free to them just now.
+pub(crate) fn pose_as(cue: Cue, id: usize, phase: f32, habit: Habit) -> Pose {
     let hand = hand(id);
     match cue.part {
-        Part::Speaking => speak(cue.tone, cue.age, phase, hand),
-        Part::Hearing => hear(cue.tone, cue.age, phase, hand),
+        Part::Speaking => speak(cue.tone, cue.age, phase, hand, habit),
+        Part::Hearing => {
+            let from = cue.with.map_or(1., self::hand);
+            hear(cue.tone, cue.age, phase, hand, habit, from)
+        }
         Part::Spoke => {
             // The feeling stays in the chest and head; the hands come
-            // halfway down and stop marking words.
-            let held = speak(cue.tone, 4., 0., hand);
+            // halfway back to where they live and stop marking words. A
+            // gesture is over when it is made.
+            let held = speak(cue.tone, 4., 0., hand, habit);
+            let rest = idle(habit, phase);
+            let back = if cue.tone.gesture() || cue.tone == Tone::Plain { 1. } else { 0.5 };
             Pose {
-                lead: held.lead.towards(Limb::REST, 0.5),
-                off: held.off.towards(Limb::REST, 0.5),
+                lead: if back < 1. { held.lead.towards(rest.lead, back) } else { rest.lead },
+                off: if back < 1. { held.off.towards(rest.off, back) } else { rest.off },
                 lift: 0.,
                 roll: 0.,
+                turn: held.turn * (1. - back),
                 smile: false,
                 ..held
             }
@@ -502,7 +842,25 @@ mod tests {
             ("No. I'm about ready to eat the table.", Tone::Merry),
             ("You and Pell still thick as thieves?", Tone::Ask),
             ("I worked aboard the ferry.", Tone::Plain),
-            ("At work, same as ever.", Tone::Plain),
+            ("The nets came in heavy.", Tone::Plain),
+            // A line with no feeling to act may still have a gesture in it.
+            ("At work, same as ever.", Tone::Shrug),
+            ("I don't know how you manage to mend nets.", Tone::Shrug),
+            ("Can we start over? Hello, Mako.", Tone::Greet),
+            ("I don't think we've met. I'm Luz.", Tone::Greet),
+            ("Morning, Pell.", Tone::Greet),
+            ("I wonder how Niko is getting on. I'll go see.", Tone::Think),
+            ("Give me a little time to think.", Tone::Think),
+            ("I know. I do.", Tone::Yes),
+            ("Getting there, Hana.", Tone::Yes),
+            ("No, the stew.", Tone::No),
+            ("I counted them twice and got two answers.", Tone::Count),
+            ("How about we take turns? You go first.", Tone::Count),
+            ("I saw your note at the Net Loft. I picked up your knife there.", Tone::Point),
+            ("I could see you coming the whole way up.", Tone::Point),
+            // A feeling still comes before a gesture.
+            ("I don't know why, Kira, but I'm sorry.", Tone::Sorry),
+            ("Hello! I've missed you.", Tone::Warm),
         ] {
             assert_eq!(tone(line), want, "{line}");
         }
@@ -512,10 +870,99 @@ mod tests {
         Cue { part, tone, age, with: None }
     }
 
-    const TONES: [Tone; 9] = [
+    const TONES: [Tone; 16] = [
         Tone::Ask, Tone::Warm, Tone::Merry, Tone::Weary, Tone::Gripe, Tone::Cross, Tone::Sorry,
-        Tone::Refuse, Tone::Worry,
+        Tone::Refuse, Tone::Worry, Tone::Greet, Tone::Yes, Tone::No, Tone::Shrug, Tone::Think,
+        Tone::Point, Tone::Count,
     ];
+
+    #[test]
+    fn everyone_has_a_way_of_standing_and_keeps_it() {
+        // All seven habits turn up among the first few dozen residents, and
+        // no one of them is most of the island.
+        let mut count = [0; 7];
+        for id in 0..300 {
+            assert_eq!(habit(id), habit(id));
+            count[Habit::ALL.iter().position(|h| *h == habit(id)).unwrap()] += 1;
+        }
+        assert!(count.iter().all(|n| (15..110).contains(n)), "{count:?}");
+        // Each is a different shape of the two arms.
+        let hands = |h: Habit| {
+            let p = idle(h, 0.);
+            (reach(p.lead, 1.), reach(p.off, -1.))
+        };
+        for (i, a) in Habit::ALL.into_iter().enumerate() {
+            for b in &Habit::ALL[i + 1..] {
+                let apart = (hands(a).0 - hands(*b).0).length() + (hands(a).1 - hands(*b).1).length();
+                assert!(apart > 0.2, "{a:?} stands like {b:?}: {apart}");
+            }
+        }
+        // Folded arms are across the chest, fists on the hips are out at
+        // the sides and low, clasped hands are behind the spine.
+        let (lead, off) = hands(Habit::Folded);
+        assert!(lead.x < 0.1 && off.x > -0.1 && lead.z > 0.05 && lead.y > -0.75, "{lead} {off}");
+        let (lead, off) = hands(Habit::Hips);
+        assert!(lead.z.abs() < 0.3 && off.z.abs() < 0.3 && lead.y < -0.3, "{lead} {off}");
+        let (lead, off) = hands(Habit::Behind);
+        assert!(lead.z < -0.05 && off.z < -0.05, "{lead} {off}");
+        // The chin hand is the highest of any resting hand.
+        assert!(hands(Habit::Chin).0.y > hands(Habit::Folded).0.y);
+        // A plain remark moves the leading hand of every habit, and each
+        // keeps something of where it rests.
+        for h in Habit::ALL {
+            let at = |phase: f32| pose_as(cue(Part::Speaking, Tone::Plain, 1.), 1, phase, h);
+            let travel = (0..80)
+                .map(|k| reach(at(k as f32 * 0.1).lead, 1.))
+                .fold((Vec3::splat(9.), Vec3::splat(-9.)), |(lo, hi), p| (lo.min(p), hi.max(p)));
+            assert!((travel.1 - travel.0).length() > 0.1, "{h:?}");
+            // Listening and between lines it is the habit itself.
+            assert_eq!(pose_as(cue(Part::Hearing, Tone::Plain, 1.), 1, 2., h), idle(h, 2.));
+            // After a plain line or a gesture the hands go home.
+            for tone in [Tone::Plain, Tone::Point, Tone::Greet] {
+                let after = pose_as(cue(Part::Spoke, tone, 5.), 1, 2., h);
+                assert_eq!((after.lead, after.off), (idle(h, 2.).lead, idle(h, 2.).off), "{h:?} {tone:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_gesture_is_made_once_and_answered() {
+        let said = |tone, age| pose_as(cue(Part::Speaking, tone, age), 1, 1., Habit::Loose);
+        // A greeting's hand is up beside the head, then comes down.
+        let up = reach(said(Tone::Greet, 0.6).lead, 1.);
+        let down = reach(said(Tone::Greet, 3.).lead, 1.);
+        assert!(up.y > 0.1 && up.x > 0.1 && up.y > down.y + 0.3, "{up} {down}");
+        // Whoever is greeted raises a hand back, later and lower.
+        let heard = |tone, age| {
+            pose_as(Cue { part: Part::Hearing, tone, age, with: Some(3) }, 1, 1., Habit::Loose)
+        };
+        let back = reach(heard(Tone::Greet, 1.2).lead, 1.);
+        assert!(back.y > -0.3 && back.y < up.y, "{back}");
+        assert_eq!(heard(Tone::Greet, 0.2), idle(Habit::Loose, 1.));
+        // A pointing arm is nearly straight and well out to its own side.
+        let point = said(Tone::Point, 0.8);
+        assert!(point.lead.fold > -0.3 && reach(point.lead, 1.).x > 0.4);
+        // The speaker looks along it, and the listener looks the same way:
+        // resident 3 leads with the other hand, so it is to this one's +x.
+        assert!(point.turn > 0.15);
+        assert!(heard(Tone::Point, 1.3).turn > 0.15, "{}", heard(Tone::Point, 1.3).turn);
+        // A shrug lifts the chest and both hands, and lets them drop.
+        let (high, low) = (said(Tone::Shrug, 0.9), said(Tone::Shrug, 4.));
+        assert!(high.lift > 0.015 && high.lift > low.lift);
+        assert!(reach(high.lead, 1.).y > reach(low.lead, 1.).y + 0.1);
+        assert!(reach(high.off, -1.).x < -0.3 && reach(high.lead, 1.).x > 0.3);
+        // A yes nods more than once and then stops; a no turns the head both ways.
+        let nods = |from: f32| (0..40).map(|k| said(Tone::Yes, from + k as f32 * 0.05).nod).fold(0., f32::max);
+        assert!(nods(0.) > 0.2 && nods(4.) < 0.06);
+        let turns = (0..40).map(|k| said(Tone::No, k as f32 * 0.05).turn);
+        assert!(turns.clone().fold(0., f32::max) > 0.1 && turns.fold(0., f32::min) < -0.1);
+        // Thinking takes the eyes off the listener and a hand to the chin.
+        let think = said(Tone::Think, 1.);
+        assert!(think.turn.abs() > 0.15 && reach(think.lead, 1.).y > -0.2);
+        // The face and the feet treat a gesture as a plain remark.
+        assert!(TONES[9..].iter().all(|t| t.gesture() && t.feeling() == Tone::Plain));
+        assert!(TONES[..9].iter().all(|t| !t.gesture() && t.feeling() == *t));
+    }
 
     /// Where the hand of an arm ends up, from the shoulder, in arm lengths.
     fn reach(limb: Limb, side: f32) -> Vec3 {
@@ -531,7 +978,8 @@ mod tests {
                 for step in 0..600 {
                     let (age, phase) = (step as f32 * 0.02, step as f32 * 0.031 + id as f32);
                     for part in [Part::Speaking, Part::Spoke, Part::Hearing] {
-                        let p = pose(cue(part, tone, age), id, phase);
+                      for habit in Habit::ALL {
+                        let p = pose_as(cue(part, tone, age), id, phase, habit);
                         // Nobody folds in half, snaps the neck or bends an elbow backwards.
                         assert!(p.lean.abs() < 0.3 && p.twist.abs() < 0.2 && p.roll.abs() < 0.1, "{tone:?}");
                         assert!(p.nod.abs() < 0.4 && p.tilt.abs() < 0.2 && p.turn.abs() < 0.3, "{tone:?}");
@@ -544,10 +992,11 @@ mod tests {
                             let hand = reach(limb, side);
                             assert!(hand.x * side > -0.5, "{tone:?} {part:?} {hand}");
                         }
+                      }
                     }
                 }
             }
-            let settled = pose(cue(Part::Speaking, tone, 2.), 1, 0.);
+            let settled = pose_as(cue(Part::Speaking, tone, 1.), 1, 0., Habit::Loose);
             for (other, figure) in &seen {
                 let apart = (settled.lean - figure.lean).abs()
                     + (settled.nod - figure.nod).abs()

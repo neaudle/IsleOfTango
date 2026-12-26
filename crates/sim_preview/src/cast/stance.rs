@@ -86,7 +86,7 @@ fn stepped(side: f32, step: f32, share: f32) -> Target {
 pub(crate) fn target(cue: Option<Cue>, id: usize, hand: f32, clock: f32) -> Target {
     let Some(cue) = cue else { return idle(id, clock) };
     match (cue.part, cue.tone) {
-        (_, Tone::Plain) => idle(id, clock),
+        (_, tone) if tone.gesture() || tone == Tone::Plain => idle(id, clock),
         // Until it has sunk in, the listener stands as they stood.
         (Part::Hearing, _) if cue.age < 0.35 => idle(id, clock),
         // Shouted at: back onto the rear foot.
@@ -121,6 +121,7 @@ pub(crate) fn target(cue: Option<Cue>, id: usize, hand: f32, clock: f32) -> Targ
             let side = if (clock * 2.6 + id as f32).sin() > 0. { 1. } else { -1. };
             Target { sway: 0.03 * side, ..default() }
         }
+        _ => idle(id, clock),
     }
 }
 

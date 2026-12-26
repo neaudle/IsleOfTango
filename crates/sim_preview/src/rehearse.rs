@@ -12,7 +12,11 @@
 //! `pair` counts outward from the aim, `swap=1` lets the other one speak,
 //! `around` swings the camera in degrees round the pair, `settle` is how
 //! many real seconds they get to step into the pose, and `part=spoke` shows
-//! the pose held after the words. `close=1` is a portrait of the speaker's
+//! the pose held after the words. `tone` also takes the gestures (`greet`,
+//! `yes`, `no`, `shrug`, `think`, `point`, `count`); `habit=folded` gives both
+//! that way of standing (`loose`, `folded`, `hips`, `onehip`, `behind`,
+//! `clasp`, `chin`) in place of their own, and `quiet=1` stages no line, to
+//! see how they stand between lines. `close=1` is a portrait of the speaker's
 //! face from where the listener stands and `close=2` of the listener's
 //! (`height` is then the height of the face; capture with a small `span`,
 //! since the overview draws people larger than life). `walk=1.5` rehearses the feet instead:
@@ -71,6 +75,11 @@ pub struct Rehearsal {
     /// it from the seat behind the bot that the player has.
     pub drive: String,
     pub chase: bool,
+    /// Give both of them this way of standing instead of their own
+    /// (`habit=folded`), and stage no line at all (`quiet=1`) to see it
+    /// between lines.
+    pub habit: Option<crate::cast::acting::Habit>,
+    pub quiet: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -101,6 +110,8 @@ impl Default for Rehearsal {
             close: 0,
             drive: String::new(),
             chase: false,
+            habit: None,
+            quiet: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -144,6 +155,15 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "close" => r.close = number()? as u8,
             "drive" => r.drive = value.to_string(),
             "chase" => r.chase = number()? != 0.,
+            "quiet" => r.quiet = number()? != 0.,
+            "habit" => {
+                r.habit = Some(
+                    crate::cast::acting::Habit::ALL
+                        .into_iter()
+                        .find(|habit| format!("{habit:?}").eq_ignore_ascii_case(value))
+                        .ok_or_else(|| format!("{value}: no such habit"))?,
+                )
+            }
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -332,9 +352,14 @@ pub fn held(r: &Rehearsal) -> bool {
     r.pair.is_some() && r.walk > 0. && r.held >= r.settle
 }
 
+/// The way of standing the rehearsal gives resident `id`, if it gives one.
+pub fn habit(r: &Rehearsal, id: usize) -> Option<crate::cast::acting::Habit> {
+    r.habit.filter(|_| r.pair.is_some_and(|(a, b)| a == id || b == id))
+}
+
 /// The staged line, laid over whatever the interface says is on screen.
 pub fn cues(r: &Rehearsal, stage: &mut [Option<Cue>]) {
-    let Some((speaker, listener)) = r.pair.filter(|_| r.walk == 0.) else { return };
+    let Some((speaker, listener)) = r.pair.filter(|_| r.walk == 0. && !r.quiet) else { return };
     if let Some(slot) = stage.get_mut(speaker) {
         *slot = Some(Cue { part: r.part, tone: r.tone, age: r.age, with: Some(listener) });
     }

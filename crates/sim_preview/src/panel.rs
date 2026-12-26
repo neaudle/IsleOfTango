@@ -974,7 +974,7 @@ fn delivery_stops_on_a_lingering_line_and_switches_speakers() {
             use crate::cast::acting::{Part, Tone};
             let said = line_act(ctx, who, None).unwrap();
             assert_eq!(said.part == Part::Speaking, expected);
-            assert_eq!((said.tone, said.with), (Tone::Plain, Some(3 - who)));
+            assert_eq!((said.tone, said.with), (Tone::Greet, Some(3 - who)));
             let heard = line_act(ctx, 3 - who, None).unwrap();
             assert_eq!((heard.part, heard.with), (Part::Hearing, Some(who)));
         });

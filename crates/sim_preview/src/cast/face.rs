@@ -220,7 +220,7 @@ fn sides(id: usize) -> (usize, usize) {
 fn said(l: &mut Look, n: &Nature, id: usize, tone: Tone, age: f32, t: f32, aloud: bool) {
     let (lead, off) = sides(id);
     match tone {
-        Tone::Plain => {}
+        Tone::Plain | Tone::Greet | Tone::Yes | Tone::No | Tone::Shrug | Tone::Think | Tone::Point | Tone::Count => {}
         // Eyes wide, one brow well up.
         Tone::Ask => {
             l.lid = l.lid.map(|lid| lid * 0.4);
@@ -323,7 +323,7 @@ fn said(l: &mut Look, n: &Nature, id: usize, tone: Tone, age: f32, t: f32, aloud
 fn heard(l: &mut Look, n: &Nature, id: usize, tone: Tone, age: f32, t: f32) {
     let (lead, off) = sides(id);
     match tone {
-        Tone::Plain => {}
+        Tone::Plain | Tone::Greet | Tone::Yes | Tone::No | Tone::Shrug | Tone::Think | Tone::Point | Tone::Count => {}
         Tone::Ask => {
             l.lid = l.lid.map(|lid| lid * 0.5);
             l.brow_lift = l.brow_lift.map(|b| b + 0.15);

@@ -1042,6 +1042,7 @@ pub fn swing(
     stage: Res<crate::cast::acting::Stage>,
     mut folds: ResMut<crate::cast::acting::Folds>,
     labours: Res<crate::labour::Labours>,
+    rehearsal: Option<Res<crate::rehearse::Rehearsal>>,
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
@@ -1165,16 +1166,53 @@ pub fn swing(
                     let cue = stage.cue(*i).filter(|_| free)?;
                     Some(cue.part == crate::cast::acting::Part::Speaking)
                 });
+            // What the hands do when they have nothing to say is each
+            // person's own: folded, on the hips, behind the back. Anything
+            // in a hand leaves the arms hanging, and in a seat the hands
+            // keep to the lap and the table as they always did.
+            let sitting = free
+                && (seat(&feed, *i).is_some() || crate::dining_settle(&feed, a).is_some());
+            let habit = || {
+                use crate::cast::acting::Habit;
+                if let Some(given) = rehearsal.as_deref().and_then(|r| crate::rehearse::habit(r, *i)) {
+                    return given;
+                }
+                let own = crate::cast::acting::habit(*i);
+                let full = held(d, a).is_some()
+                    || a.hand_object.is_some()
+                    || a.umbrella_open
+                    || feed.view.household_hands[*i].iter().any(Option::is_some);
+                if full || sitting {
+                    Habit::Loose
+                } else if own == Habit::Behind
+                    && matches!(crate::keepsakes::bag_of(d, *i), Some((_, false)))
+                {
+                    // A pack on the back leaves no room for the hands there.
+                    Habit::Clasp
+                } else {
+                    own
+                }
+            };
+            let phase = now + *i as f32 * 0.37;
             match cue {
                 Some(speaking) => {
                     eased = true;
-                    let phase = now + *i as f32 * 0.37;
-                    acted = stage.acted(*i).map(|cue| {
-                        crate::cast::acting::pose(cue, *i, phase)
+                    let plain = crate::cast::acting::Tone::Plain;
+                    acted = stage.cue(*i).filter(|cue| !sitting || cue.tone != plain).map(|cue| {
+                        crate::cast::acting::pose_as(cue, *i, phase, habit())
                             .arm(*side, crate::cast::acting::hand(*i))
                     });
                     turn = talk_sweep(speaking, *side > 0., phase);
                     talk_arm(speaking, *side > 0., phase)
+                }
+                // Between lines the hands go back to where they live.
+                None if free && !sitting && a.act == Act::Talk => {
+                    eased = true;
+                    acted = Some(
+                        crate::cast::acting::idle(habit(), phase)
+                            .arm(*side, crate::cast::acting::hand(*i)),
+                    );
+                    0.
                 }
                 None => arm(d, a, *i, *side, w, now),
             }
