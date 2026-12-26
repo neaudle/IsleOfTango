@@ -118,14 +118,11 @@ fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
     ).clicked() {
         v.join = !v.join;
     }
-    for (flag, icon, title, hint) in [
-        (&mut watch.chronicle.open, Icon::Book, "Chronicle", "Finished stories, diaries and island history"),
-        (&mut watch.news, Icon::News, "News", "What is happening on the island now"),
-    ] {
-        if icons::rail(ui, icon, title, hint, *flag).clicked() {
-            *flag = !*flag;
-            v.quiet_ui = false;
-        }
+    // The News feed is off the rail (it reads as routine chatter); it is
+    // still under View.
+    if icons::rail(ui, Icon::Book, "Chronicle", "Finished stories, diaries and island history", watch.chronicle.open).clicked() {
+        watch.chronicle.open = !watch.chronicle.open;
+        v.quiet_ui = false;
     }
     if watch.auto {
         if icons::rail(ui, Icon::Lamp, "Stop tour", "Keep this view and let the island run", true).clicked() {
@@ -145,6 +142,26 @@ fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
         watch.list_open = !watch.list_open;
         v.quiet_ui = false;
     }
+}
+
+/// The delivery bot: find it, drive it, leave it working or direct it.
+fn bot_control(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    if feed.view.salt_stops.is_empty() {
+        return;
+    }
+    let status = crate::rover::status(feed);
+    let trouble = status.as_ref().is_some_and(|s| s.1);
+    let hint = match &status {
+        Some((text, _)) => format!("Your delivery bot · {text}"),
+        None => "Your delivery bot: find it, drive it, or leave it working".to_string(),
+    };
+    let tint = if trouble { Some(theme::TROUBLE) } else { status.is_some().then_some(theme::GLASS) };
+    let r = icons::rail_button(ui, Some(Icon::Bot), None, "Bot", &hint, v.rover.active, true, tint);
+    menu_beside(&r).show(|ui| {
+        if crate::rover::menu(ui, v, feed, watch) {
+            ui.close();
+        }
+    });
 }
 
 fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_camera::Flight) {
@@ -193,6 +210,7 @@ pub(super) fn bar(
         travel_controls(ui, v, feed, watch);
         gap(ui);
         story_controls(ui, v, feed, watch);
+        bot_control(ui, v, feed, watch);
         gap(ui);
         camera_controls(ui, v, flight);
         let r = icons::rail(ui, Icon::Eye, "View", "Destinations, display settings, and controls", false);
@@ -260,6 +278,9 @@ fn go_to_menu(
 fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch,
     arrivals: Option<&crate::landmark::Arrivals>) {
     go_to_menu(ui, v, feed, watch, arrivals);
+    if ui.checkbox(&mut watch.news, "News feed").on_hover_text("What is happening on the island now").changed() {
+        v.quiet_ui = false;
+    }
     ui.checkbox(&mut watch.pip, "Follow view").on_hover_text("Keep a second camera on the selected resident");
     ui.separator();
     ambience_toggle(ui, v);
