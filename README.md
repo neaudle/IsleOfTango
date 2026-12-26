@@ -31,6 +31,7 @@ The story of a dumbass and their AI assistant trying to eliminate software devel
 - [6 — Ugly Ass](devlog/06-refining-feedback/README.md)
 - [7 — What Even Is Software Development Anymore?](devlog/07-from-implementation-to-feedback/README.md)
 - [8 — Four Files.](devlog/08-four-files/README.md)
+- [9 — We Made Runner 2](devlog/09-we-made-runner-2/README.md)
 
 ## Development
 
