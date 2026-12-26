@@ -1022,7 +1022,9 @@ fn drive_route(manual: bool) {
     drive(&mut pass, &feed, None);
     assert!(pass.caption(&feed).unwrap().1.contains("No worries"));
     pass.frame(&feed, &ButtonInput::default(), 8.);
-    assert!(pass.caption(&feed).is_none());
+    // Turned down, they do not ask for that again; another shelf, or a
+    // neighbour on the quay, is a different matter.
+    assert!(pass.caption(&feed).is_none_or(|(_, again)| again != line), "{:?}", pass.caption(&feed));
     assert!(rover.caption(&feed).unwrap().1.contains("dip the arm"));
     rover.cue = Some(gestures::Sign::Nod);
     drive(&mut rover, &feed, None);
@@ -1123,7 +1125,13 @@ fn drive_route(manual: bool) {
     drive(&mut returning, &feed, None);
     let (familiar, greeting) = returning.caption(&feed).expect("a greeting with stocked shelves");
     assert_eq!(familiar, who);
-    assert!(greeting.contains(if shed { "salt dry" } else { "little fish" }) && !greeting.contains("dip the arm"));
+    if greeting.contains("dip the arm") {
+        // Another shelf is short today, so the same person asks again, and
+        // as someone who knows the bot rather than as a stranger.
+        assert!(greeting.contains("Remember"), "{greeting}");
+        return;
+    }
+    assert!(greeting.contains(if shed { "salt dry" } else { "little fish" }), "{greeting}");
     returning.frame(&feed, &ButtonInput::default(), 8.);
     assert!(returning.caption(&feed).is_none());
     assert_eq!(rover.caption(&feed).unwrap().0, who);

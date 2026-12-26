@@ -12,6 +12,9 @@ use std::collections::BTreeMap;
 
 /// Distance over which the relief rises from a foundation to its natural height.
 pub const BLEND: f64 = 300.;
+/// The same over the natural seabed: how far fill slopes out from made
+/// ground before the bottom is its own depth again.
+pub const SEA_BLEND: f64 = 75.;
 /// Mean water plane used by the coast and its rendered shoreline.
 pub const SEA_LEVEL: f64 = -3.2;
 /// Beyond this distance from any foundation the ground is wholly natural.
@@ -169,7 +172,11 @@ impl Ground {
         if gap == 0. {
             return 0.;
         }
-        let h = self.natural(x, y) * super::smooth(gap / BLEND);
+        let natural = self.natural(x, y);
+        // Made ground runs out into the sea only a little way: the water
+        // comes back close under a waterfront, where a hillside is cut
+        // back gently for a long way behind a town.
+        let h = natural * super::smooth(gap / if natural < 0. { SEA_BLEND } else { BLEND });
         if cape_gap >= 70. {
             return h;
         }

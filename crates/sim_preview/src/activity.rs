@@ -1018,6 +1018,13 @@ pub fn swing(
             continue;
         }
         tr.scale.y = 1.;
+        if let Some(angle) = crate::tumble::arm(&feed, *i, *side, time.elapsed_secs()) {
+            // Thrown off balance, the arms belong to staying up.
+            let ease = (time.delta_secs() * 14.).min(1.);
+            let from = tr.rotation;
+            tr.rotation = from.slerp(Quat::from_rotation_x(angle), ease);
+            continue;
+        }
         let a = &feed.view.poses[*i];
         let w = walking.0.get(*i).copied().unwrap_or(false);
         let chore = a.chore.map(|k| d.chores[k].kind.as_str());

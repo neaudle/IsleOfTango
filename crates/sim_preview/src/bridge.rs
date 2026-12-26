@@ -2014,6 +2014,8 @@ pub struct Feed {
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     /// People standing still for the delivery bot, by resident.
     pub halts: crate::rover::Halts,
+    /// People pushed off their balance, by resident.
+    pub tumbles: crate::tumble::Tumbles,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
 }
@@ -2830,6 +2832,7 @@ impl Feed {
             latest,
             service_arrivals: Default::default(),
             halts: Default::default(),
+            tumbles: Default::default(),
         }
     }
 }
@@ -2885,30 +2888,63 @@ mod playback_tests {
 
     #[test]
     fn a_whisper_walk_can_be_skipped_without_skipping_the_arrival() {
-        let mut sim = Sim::new(42, VILLAGE);
-        sim.advance(600);
-        let who = 23;
-        let c = sim.whisper_choices(who).remove(0);
-        assert!(sim.whisper(who, c.nudge, c.peer).unwrap());
-        let t = &sim.whispers()[0];
-        let watch = WhisperWatch { serial: t.serial, seen: t.steps.len(), skip_walk: false };
-        let fast = WhisperWatch { skip_walk: true, ..watch };
-        let mut walked = false;
-        while watch.speed(&sim) != 0 {
-            assert!(sim.state().clock.now < 1000);
-            walked |= watch.speed(&sim) == 100;
-            assert_eq!(fast.speed(&sim), 3000);
-            sim.advance(sim.state().clock.now + 1);
+        // Whoever heeds a thought that takes them somewhere on foot: who that
+        // is depends on where everyone happens to be at ten in the morning.
+        let people = Sim::new(42, VILLAGE).state().data.people.len();
+        let mut tried = 0;
+        for who in 0..people {
+            let mut sim = Sim::new(42, VILLAGE);
+            sim.advance(600);
+            let Some(c) = sim.whisper_choices(who).into_iter().next() else { continue };
+            if sim.whisper(who, c.nudge, c.peer) != Ok(true) {
+                continue;
+            }
+            tried += 1;
+            let t = &sim.whispers()[0];
+            let watch = WhisperWatch { serial: t.serial, seen: t.steps.len(), skip_walk: false };
+            let fast = WhisperWatch { skip_walk: true, ..watch };
+            let mut walked = false;
+            while watch.speed(&sim) != 0 && sim.state().clock.now < 1000 {
+                walked |= watch.speed(&sim) == 100;
+                assert_eq!(fast.speed(&sim), 3000);
+                sim.advance(sim.state().clock.now + 1);
+            }
+            if !walked || watch.speed(&sim) != 0 {
+                continue;
+            }
+            assert_eq!(fast.speed(&sim), 0);
+            assert_eq!(sim.whispers()[0].steps[watch.seen].0, sim.state().clock.now);
+            return;
         }
-        assert!(walked);
-        assert_eq!(fast.speed(&sim), 0);
-        assert_eq!(sim.whispers()[0].steps[watch.seen].0, sim.state().clock.now);
+        panic!("none of {tried} heeded whispers led to a walk");
     }
 
     #[test]
     fn a_refused_whisper_holds_even_on_a_stale_continue() {
+        // Someone who will not hear of a visit just now: found on a second
+        // island run to the same minute, asking nobody twice.
+        let mut reference = Sim::new(42, VILLAGE);
+        reference.advance(600);
+        let mut asked = std::collections::BTreeSet::new();
+        let mut refused = None;
+        'find: for who in 0..reference.state().data.people.len() {
+            for c in reference.whisper_choices(who) {
+                if c.nudge != sim_core::whisper::Nudge::Visit
+                    || asked.contains(&who)
+                    || asked.contains(&c.peer)
+                {
+                    continue;
+                }
+                asked.extend([who, c.peer]);
+                if reference.whisper(who, c.nudge, c.peer) == Ok(false) {
+                    refused = Some((who, c.peer));
+                    break 'find;
+                }
+            }
+        }
+        let (who, peer) = refused.expect("somebody refuses a visit");
         let feed = Feed::at(42, 600);
-        feed.input.send(Cmd::Whisper(3, sim_core::whisper::Nudge::Visit, 2, true)).unwrap();
+        feed.input.send(Cmd::Whisper(who, sim_core::whisper::Nudge::Visit, peer, true)).unwrap();
         let paused = wait_for(&feed, |f| f.whisper.watching.is_some());
         let t = &paused.whisper.told[0];
         assert!(!t.heeded && !t.open);

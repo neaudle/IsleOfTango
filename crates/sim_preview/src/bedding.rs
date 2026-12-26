@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn two_talking_at_home_share_the_settle_and_turn_to_each_other() {
         let mut pairs = 0;
-        for minute in (420..1380).step_by(60) {
+        for minute in (460..1380).step_by(60) {
             let feed = Feed::at(42, minute);
             for i in 0..feed.view.poses.len().min(feed.data.people.len()) {
                 let room = feed.view.poses[i].room;

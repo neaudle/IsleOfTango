@@ -1,7 +1,8 @@
 //! Contact. The bot is a small, light body among heavier ones: people it
-//! can stagger, people who shoulder it aside, trucks that do not move for
-//! it and Icons that do not notice. Closing speed decides what happens;
-//! the simulation decides what anyone makes of it (`sim_core::bot_knocks`).
+//! can stagger or bowl over, people who shoulder it aside, trucks that do
+//! not move for it and Icons that do not notice. A collision shares out
+//! momentum by weight; what the person's body does with their share is
+//! `crate::tumble`, and what anyone makes of it is `sim_core::bot_knocks`.
 use super::*;
 use std::time::Instant;
 
@@ -18,29 +19,22 @@ const DENT: f32 = 2.8;
 const WALL_DENT: f32 = 4.5;
 /// Above this the load leaves the tray.
 const SPILL: f32 = 4.;
-/// How a knocked person's feet swing out and come back: a damped spring.
-const SWAY: f32 = 5.;
-const DAMP: f32 = 0.5;
-/// How long a stumble, and the look that follows it, lasts.
-const STUMBLE: f32 = 3.5;
-
-struct Stagger {
-    who: usize,
-    /// Away from the bumper.
-    dir: Vec3,
-    speed: f32,
-    /// Where the bot was: where they look once they have their feet.
-    from: Vec3,
-    at: Instant,
-}
-
-/// What a knocked figure does this frame.
-pub struct Reel {
-    pub shift: Vec3,
-    pub lean: Quat,
-    /// Once steady they turn on whatever hit them.
-    pub face: Option<Vec3>,
-}
+/// The bot's own weight, and a load's, in kilograms.
+const MASS: f32 = 45.;
+pub(super) const LOAD: f32 = 12.;
+/// How much of a knock's closing speed comes back as bounce.
+const BOUNCE: f32 = 0.25;
+/// Slower than this, pressing on someone does not move them.
+const PRESS: f32 = 0.35;
+/// Someone lying in the road, as circles along them.
+const LYING: f32 = 0.24;
+/// Seconds before the same person can be knocked into again.
+const AGAIN: f32 = 1.5;
+/// How fast the bot must be coming, how soon it would arrive and how near
+/// it would pass, for someone to step out of its way.
+const BEARING: f32 = 2.2;
+const NOTICE: std::ops::Range<f32> = 0.15..0.8;
+const BERTH: f32 = 0.75;
 
 #[derive(Default)]
 pub(super) struct Bumps {
@@ -50,7 +44,7 @@ pub(super) struct Bumps {
     /// Pitch and roll of the body on its springs after a hit.
     pub jolt: Vec2,
     jolt_v: Vec2,
-    staggers: Vec<Stagger>,
+    recent: Vec<(usize, f32)>,
     seen: Vec<(usize, Vec3)>,
     cars: Vec<Vec3>,
     cool: f32,
@@ -61,22 +55,11 @@ pub(super) struct Bumps {
     walled: Option<u64>,
     #[cfg(test)]
     pub knocks: Vec<(usize, bool)>,
+    /// Whether anyone sees the bot coming, when a test must know.
+    #[cfg(test)]
+    pub looking: Option<bool>,
     #[cfg(test)]
     pub dents: u32,
-}
-
-fn reel(s: &Stagger, t: f32) -> Reel {
-    let wd = SWAY * (1. - DAMP * DAMP).sqrt();
-    let fade = (-DAMP * SWAY * t).exp();
-    let x = s.speed / wd * fade * (wd * t).sin();
-    let v = s.speed * fade * ((wd * t).cos() - DAMP * SWAY / wd * (wd * t).sin());
-    // Feet go with the bumper, the rest of them follows late.
-    let axis = Vec3::Y.cross(s.dir).normalize_or(Vec3::X);
-    Reel {
-        shift: s.dir * x,
-        lean: Quat::from_axis_angle(axis, (-v * 0.11).clamp(-0.5, 0.5)),
-        face: (t > 0.45).then_some(s.from),
-    }
 }
 
 /// Parked and moving vehicles as boxes on the ground.
@@ -234,7 +217,10 @@ impl Rover {
     pub(super) fn contact(&mut self, feed: &Feed, dt: f32) {
         let b = &mut self.bumps;
         b.cool -= dt;
-        b.staggers.retain(|s| s.at.elapsed().as_secs_f32() < STUMBLE);
+        b.recent.retain_mut(|(_, left)| {
+            *left -= dt;
+            *left > 0.
+        });
         if let Some((_, t)) = &mut b.note {
             *t -= dt;
             if *t <= 0. {
@@ -301,6 +287,8 @@ impl Rover {
         let h = self.handling(feed);
         let seen = std::mem::take(&mut self.bumps.seen);
         let mut now = Vec::new();
+        // A stiffer front (`hard` below 1) lands like a heavier bot.
+        let mine = (MASS + if feed.view.rover_loaded || feed.view.rover_meal.is_some() { LOAD } else { 0. }) / h.hard;
         for (i, person) in d.people.iter().enumerate() {
             let pose = &feed.view.poses[i];
             // A cheap test first: who is in a room far from here.
@@ -320,56 +308,123 @@ impl Rover {
             }
             now.push((i, at));
             let icon = person.machine.is_some();
-            let reach = BOT + if icon { ICON } else { SHINS };
-            let dist = gap.length();
-            if dist >= reach {
-                continue;
-            }
-            let n = if dist > 1e-3 { gap / dist } else { -self.heading() };
+            let lying = crate::tumble::lying(feed, i);
+            let spots: Vec<(Vec3, f32)> = match lying {
+                Some(along) => along.into_iter().map(|p| (p, LYING)).collect(),
+                None => vec![(at, if icon { ICON } else { SHINS })],
+            };
             let walk = seen
                 .iter()
                 .find(|s| s.0 == i)
                 .map_or(Vec3::ZERO, |s| ((at - s.1) / dt.max(1e-3)).with_y(0.).clamp_length_max(2.5));
-            let v = self.velocity();
-            let closing = -v.dot(n);
-            let recent = self.bumps.staggers.iter().any(|s| s.who == i && s.at.elapsed().as_secs_f32() < 1.5);
-            if closing > KNOCK {
-                self.set_velocity(v + n * closing * if icon { 1.5 } else { 1.35 });
-                self.shake(n, closing);
-                self.bumps.spin += self.heading().cross(n).y * closing * 0.4;
-                if closing > SPILL * h.spill {
-                    self.drop_load(feed, n);
+            let mut touched = false;
+            for (spot, radius) in spots {
+                let gap = (self.pos - spot).with_y(0.);
+                let reach = BOT + radius;
+                let dist = gap.length();
+                if dist >= reach {
+                    continue;
                 }
-                if !recent {
-                    let hard = closing > HARD * h.hard;
+                touched = true;
+                let n = if dist > 1e-3 { gap / dist } else { -self.heading() };
+                let v = self.velocity();
+                let closing = -v.dot(n);
+                let knock = closing > KNOCK;
+                if knock {
+                    self.shake(n, closing);
+                    self.bumps.spin += self.heading().cross(n).y * closing * 0.4;
+                    if closing > SPILL * h.spill {
+                        self.drop_load(feed, n);
+                    }
+                }
+                let mut hard = closing > HARD * h.hard;
+                if icon {
+                    // An Icon does not move.
+                    self.set_velocity(v + n * closing.max(0.) * if knock { 1.5 } else { 1. });
+                } else if lying.is_some() {
+                    // Nobody is driven over: the bot stops against them.
+                    self.set_velocity(v + n * closing.max(0.));
+                    hard = true;
+                    if knock {
+                        crate::tumble::push(feed, i, -n * closing * 0.5, self.pos);
+                    }
+                } else if closing > PRESS {
+                    // Two bodies share the blow by their weights.
+                    let theirs = crate::tumble::mass(feed, i);
+                    let spring = 1. + if knock { BOUNCE } else { 0. };
+                    self.set_velocity(v + n * spring * closing * theirs / (mine + theirs));
+                    let dv = -n * spring * closing * mine / (mine + theirs);
+                    hard = crate::tumble::would_fall(feed, i, dv);
+                    crate::tumble::push(feed, i, dv, self.pos);
+                } else {
+                    // Leaning on someone, or in their way: they do not give,
+                    // and somebody walking simply moves the bot aside.
+                    let along = walk.dot(n).max(0.);
+                    let mut v = v + n * closing.max(0.);
+                    if along > 0.2 {
+                        v += n * (along + 0.4 - v.dot(n)).max(0.);
+                    }
+                    self.set_velocity(v);
+                }
+                if knock && !self.bumps.recent.iter().any(|r| r.0 == i) {
                     let _ = feed.input.try_send(Cmd::RoverKnock(i, hard));
                     #[cfg(test)]
                     self.bumps.knocks.push((i, hard));
-                    self.bumps.staggers.retain(|s| s.who != i);
-                    self.bumps.staggers.push(Stagger {
-                        who: i,
-                        dir: -n,
-                        speed: if icon { 0. } else { closing.min(4.5) },
-                        from: self.pos,
-                        at: Instant::now(),
-                    });
+                    self.bumps.recent.push((i, AGAIN));
                     if hard {
                         self.bumps.bang = Some((at, Instant::now()));
                     }
                 }
-            } else {
-                // Leaning on someone, or in their way: they do not give,
-                // and somebody walking simply moves the bot aside.
-                let along = walk.dot(n).max(0.);
-                let mut v = v + n * closing.max(0.);
-                if along > 0.2 {
-                    v += n * (along + 0.4 - v.dot(n)).max(0.);
-                }
-                self.set_velocity(v);
+                self.step_out(feed, n * (reach - dist));
             }
-            self.step_out(feed, n * (reach - dist));
+            if !touched && !icon && lying.is_none() {
+                self.warn(feed, i, at);
+            }
         }
         self.bumps.seen = now;
+    }
+
+    /// Something of the bot's other than its bumper hit someone: the claw,
+    /// or a bag it threw.
+    pub(super) fn struck(&mut self, feed: &Feed, who: usize, hard: bool, at: Vec3) {
+        if self.bumps.recent.iter().any(|r| r.0 == who) {
+            return;
+        }
+        let _ = feed.input.try_send(Cmd::RoverKnock(who, hard));
+        #[cfg(test)]
+        self.bumps.knocks.push((who, hard));
+        self.bumps.recent.push((who, AGAIN));
+        if hard {
+            self.bumps.bang = Some((at, Instant::now()));
+        }
+    }
+
+    /// Someone who sees the bot bearing down on them steps out of its way.
+    /// With a bell on, everyone hears it coming.
+    fn warn(&self, feed: &Feed, who: usize, at: Vec3) {
+        let v = self.velocity();
+        let speed = v.length();
+        if speed < BEARING || crate::tumble::busy(feed, who) {
+            return;
+        }
+        let to = (at - self.pos).with_y(0.);
+        let arrives = to.dot(v) / (speed * speed);
+        let miss = to - v * arrives;
+        if !NOTICE.contains(&arrives) || miss.length() > BERTH {
+            return;
+        }
+        // Whether they were looking: the same answer for the whole approach.
+        let looking = feed.view.rover_bell.is_some() || (who as u64 * 7 + feed.view.minute / 2) % 4 != 0;
+        #[cfg(test)]
+        let looking = self.bumps.looking.unwrap_or(looking);
+        if !looking {
+            return;
+        }
+        let side = miss.try_normalize().unwrap_or_else(|| {
+            let across = Vec3::Y.cross(v / speed);
+            if who % 2 == 0 { across } else { -across }
+        });
+        crate::tumble::step_aside(feed, who, side * (BOT + SHINS + 0.2 - miss.length()).clamp(0.35, 0.95));
     }
 
     /// The bot may not drive: it is on the bench or facing the wall.
@@ -384,7 +439,6 @@ impl Rover {
                 self.yaw = yaw + std::f32::consts::PI;
             }
             self.bumps.push = Vec3::ZERO;
-            self.bumps.staggers.clear();
             self.lift = None;
             self.let_go(feed);
             self.overview = false;
@@ -447,39 +501,12 @@ impl Rover {
         }
     }
 
-    /// How a figure the bot knocked is thrown, for whoever draws it.
-    pub fn stagger(&self, who: usize) -> Option<Reel> {
-        let s = self.bumps.staggers.iter().find(|s| s.who == who)?;
-        let t = s.at.elapsed().as_secs_f32();
-        (t < STUMBLE).then(|| reel(s, t))
-    }
-
     /// A crash close by that someone standing at `p` would turn to.
     pub fn bang(&self, p: Vec3) -> Option<Vec3> {
         let (at, when) = self.bumps.bang?;
         let t = when.elapsed().as_secs_f32();
         ((0.25..3.).contains(&t) && (1.5..144.).contains(&at.distance_squared(p))).then_some(at)
     }
-}
-
-#[test]
-fn a_knocked_figure_reels_and_recovers() {
-    let s = Stagger {
-        who: 0,
-        dir: Vec3::X,
-        speed: 4.,
-        from: Vec3::ZERO,
-        at: Instant::now(),
-    };
-    let peak = (1..40).map(|i| reel(&s, i as f32 * 0.05).shift.x).fold(0., f32::max);
-    assert!((0.3..0.7).contains(&peak), "{peak}");
-    // Feet first: the head is still behind them.
-    let early = reel(&s, 0.05);
-    assert!((early.lean * Vec3::Y).x < -0.2);
-    assert!(early.face.is_none());
-    let late = reel(&s, 3.);
-    assert!(late.shift.length() < 0.01 && late.lean.angle_between(Quat::IDENTITY) < 0.01);
-    assert!(late.face.is_some());
 }
 
 #[test]
@@ -515,6 +542,7 @@ fn bumps() {
             keys.press(k);
         }
         assert!(r.frame(f, &keys, 0.02).translation.is_finite());
+        crate::tumble::step(f, 0.02);
     };
     let wait = |f: &mut Feed, done: &dyn std::ops::Fn(&Feed) -> bool| {
         for _ in 0..500 {
@@ -578,14 +606,46 @@ fn bumps() {
     r.yaw = std::f32::consts::FRAC_PI_2;
     r.speed = 0.;
     r.bumps.knocks.clear();
+    // They see it coming, a little to one side of them, and step clear.
+    r.bumps.looking = Some(true);
+    r.pos = ground(&feed, stood + Vec3::X * 6. + Vec3::Z * 0.3);
+    for _ in 0..100 {
+        step(&mut r, &feed, Some(KeyW));
+    }
+    assert!(r.pos.x < stood.x - 1., "the bot went by");
+    assert!(r.bumps.knocks.is_empty(), "and touched nobody: {:?}", r.bumps.knocks);
+    let aside = crate::tumble::body(&feed, who).expect("they stepped aside");
+    assert!(aside.root().y < stood.z - 0.4 && aside.falls == 0, "{aside:?}");
+    for _ in 0..600 {
+        crate::tumble::step(&feed, 0.02);
+    }
+    assert_eq!(crate::location(&feed, who), stood, "and stepped back");
+    // Looking the other way, they are hit.
+    r.bumps.looking = Some(false);
+    r.pos = ground(&feed, stood + Vec3::X * 3.);
+    r.speed = 0.;
     for _ in 0..60 {
         step(&mut r, &feed, Some(KeyW));
-        assert!(r.pos.with_y(0.).distance(stood.with_y(0.)) > BOT + SHINS - 0.12, "never through them");
+        let them = crate::location(&feed, who);
+        assert!(r.pos.with_y(0.).distance(them.with_y(0.)) > BOT + SHINS - 0.12, "never through them");
     }
     assert_eq!(r.bumps.knocks.len(), 1, "one knock, not one a frame");
     assert_eq!(r.bumps.knocks[0].0, who);
-    let thrown = r.stagger(who).expect("they reel");
-    assert!(thrown.shift.x <= 0. && r.stagger(who + 1).is_none());
+    for _ in 0..40 {
+        step(&mut r, &feed, None);
+    }
+    // The blow moved them: the way the bot was going, stepping or falling.
+    let thrown = crate::tumble::body(&feed, who).expect("they are thrown");
+    assert!(thrown.root().x < stood.x - 0.2, "{thrown:?}");
+    assert!(thrown.steps + thrown.falls >= 1 && !crate::tumble::busy(&feed, who + 1));
+    assert!(!r.bumps.knocks[0].1 || thrown.falls > 0, "a hard knock is one that floors them");
+    println!("{} steps, {} falls", thrown.steps, thrown.falls);
+    // Left alone they get up, look, walk back and are where they were.
+    for _ in 0..1500 {
+        crate::tumble::step(&feed, 0.02);
+    }
+    assert!(!crate::tumble::busy(&feed, who));
+    assert_eq!(crate::location(&feed, who), stood);
     wait(&mut feed, &|f| f.view.rover_word.who == who && f.view.rover_word.serial > 0);
     step(&mut r, &feed, None);
     let (speaker, line) = r.caption(&feed).expect("they say so");

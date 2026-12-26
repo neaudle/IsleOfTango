@@ -123,12 +123,12 @@ impl Sim {
             1 if hard => (
                 "bot bumped",
                 [
-                    "Ow! That’s my shin, you tin menace!",
-                    "What in the— who is driving that thing?",
-                    "Oi! I was standing here first!",
+                    "Ow! Down I go. That’s my shin, you tin menace!",
+                    "Oof! Flat on my back. Who is driving that thing?",
+                    "Oi! I was standing there, and now I’m lying here!",
                 ][roll(3)]
                 .to_string(),
-                format!("The delivery bot drove hard into {name} at {place}."),
+                format!("The delivery bot knocked {name} off their feet at {place}."),
             ),
             1 => (
                 "bot bumped",
