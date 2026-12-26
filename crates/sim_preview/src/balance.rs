@@ -167,6 +167,70 @@ pub(crate) fn split(lean: Vec2, yaw: f32) -> (f32, f32) {
     (lean.x * sin + lean.y * cos, -lean.x * cos + lean.y * sin)
 }
 
+/// Which way a figure is drawn facing. Bodies come round to a new heading
+/// on their feet instead of snapping to it, so two people who start to talk
+/// are seen turning to each other.
+#[derive(Clone, Copy, Default, Debug)]
+pub(crate) struct Facing {
+    yaw: f32,
+    at: Vec3,
+    seen: bool,
+}
+
+impl Facing {
+    /// Fastest turn on the spot and in stride, radians a second.
+    const STANDING: f32 = 4.4;
+    const WALKING: f32 = 10.;
+
+    /// Turn towards `want` for `dt` seconds and say where to face now.
+    /// `cut` places the body outright: lying down, out of sight, or moved
+    /// by the camera's story rather than by its own feet.
+    pub(crate) fn turn(&mut self, want: f32, at: Vec3, walking: bool, cut: bool, dt: f32) -> f32 {
+        let moved = at.distance(self.at) > 1.5 + dt * 30.;
+        if cut || !self.seen || moved || !(0. ..0.5).contains(&dt) {
+            self.yaw = want;
+        } else {
+            let (pull, limit) = if walking { (16., Self::WALKING) } else { (9., Self::STANDING) };
+            let turn = want - self.yaw;
+            let turn = turn.sin().atan2(turn.cos());
+            let step = (turn * (1. - (-dt * pull).exp())).clamp(-limit * dt, limit * dt);
+            self.yaw = (self.yaw + step).rem_euclid(std::f32::consts::TAU);
+        }
+        self.at = at;
+        self.seen = !cut;
+        self.yaw
+    }
+}
+
+#[test]
+fn bodies_come_round_instead_of_snapping() {
+    use std::f32::consts::PI;
+    let mut facing = Facing::default();
+    // First seen, they simply stand as they are.
+    assert_eq!(facing.turn(0.3, Vec3::ZERO, false, false, 0.016), 0.3);
+    // Asked to face the other way, the first frame barely moves them...
+    let first = facing.turn(0.3 + PI * 0.9, Vec3::ZERO, false, false, 0.016);
+    assert!((first - 0.3).abs() < 0.1, "{first}");
+    // ...and well under a second later they are round, the short way.
+    let mut last = first;
+    let mut most = 0_f32;
+    for _ in 0..55 {
+        let now = facing.turn(0.3 + PI * 0.9, Vec3::ZERO, false, false, 0.016);
+        most = most.max((now - last).abs());
+        last = now;
+    }
+    assert!((last - (0.3 + PI * 0.9)).abs() < 0.08, "{last}");
+    assert!(most < 0.08);
+    // Across the wrap they take the short way round.
+    let mut facing = Facing::default();
+    facing.turn(0.1, Vec3::ZERO, false, false, 0.016);
+    let next = facing.turn(std::f32::consts::TAU - 0.1, Vec3::ZERO, false, false, 0.016);
+    assert!(!(0.1..6.).contains(&next), "{next}");
+    // A cut to somewhere else, or lying down, places them outright.
+    assert_eq!(facing.turn(2., Vec3::X * 40., false, false, 0.016), 2.);
+    assert_eq!(facing.turn(1., Vec3::X * 40., false, true, 0.016), 1.);
+}
+
 /// A standing bend at the waist with the feet under the body's weight.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) struct Hinge {
