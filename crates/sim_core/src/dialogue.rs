@@ -562,6 +562,11 @@ impl Cx<'_> {
         if pb.likes.is_empty() {
             topics.remove(0);
         }
+        // What they are after this month, or have just got (`wishes.rs`).
+        if self.wish_talk().is_some() {
+            topics.push("wish");
+            topics.push("wish");
+        }
         if self.housemate().is_some() {
             topics.push("home");
         }
@@ -572,6 +577,7 @@ impl Cx<'_> {
             return self.greet();
         }
         match topics[self.roll(11, topics.len())] {
+            "wish" => self.wish_talk().unwrap(),
             "home" => self.ask_after_home(),
             "friend" => self.ask_after_friend(),
             "task" => (
@@ -642,6 +648,66 @@ impl Cx<'_> {
         }
     }
 
+    /// Asking after what the other is hoping for, or has just had come
+    /// true. Never asked by the very person it is about.
+    fn wish_talk(&self) -> Option<(String, String)> {
+        let sim = self.sim;
+        if let Some(g) = sim.wish_granted(self.j).filter(|g| g.at + 3 * 1440 > self.now && g.at < self.now) {
+            if g.peer == Some(self.i) || g.wish.with == Some(self.i) {
+                return None;
+            }
+            let did = sim.granted_words(g).replace("their own", "your own");
+            return Some((
+                self.fill(
+                    [
+                        "I hear you DID, {you}.",
+                        "Is it true, {you}? You DID?",
+                        "They're saying you DID.",
+                    ][self.roll(31, 3)],
+                )
+                .replace("DID", &did),
+                self.say(
+                    32,
+                    &[
+                        "I did. Ask me again tomorrow, I'm not tired of saying it.",
+                        "It's true. I'm trying not to go on about it.",
+                        "I did, {me}. I keep checking it happened.",
+                        "True. I don't know what to want next.",
+                    ],
+                ),
+            ));
+        }
+        let w = sim.wish(self.j)?;
+        if w.with == Some(self.i) || w.since + 720 > self.now {
+            return None;
+        }
+        let text = sim.wish_text(self.j)?;
+        let (yours, mine) = (text.replace("their own", "your own"), text.replace("their own", "my own"));
+        let tries = w.tries;
+        Some(match self.roll(33, 3) {
+            0 => (
+                format!("Do you still want to {yours}?"),
+                if tries > 2 {
+                    self.say(34, &["More than I did the first time I tried.", "Don't ask how it's going, {me}.", "I'm closer. I can tell."])
+                } else {
+                    self.say(34, &["I haven't given up on it.", "I do. Don't tell anyone, {me}.", "I think about it more than I let on."])
+                },
+            ),
+            1 => (
+                self.say(34, &["What are you after these days, {you}?", "Is there something you're hoping for, {you}?"]),
+                [format!("I want to {mine}. That's all."), format!("To {mine}. It isn't much to ask.")][self.roll(35, 2)].clone(),
+            ),
+            _ => (
+                format!("Any nearer to it, {}? You wanted to {yours}.", first(&self.p(self.j).name)),
+                if tries > 2 {
+                    self.say(34, &["I've lost count of the tries. That's a kind of nearer.", "Nearer. Not near."])
+                } else {
+                    self.say(34, &["Not yet. But I haven't started worrying.", "Ask me after the weekend, {me}."])
+                },
+            ),
+        })
+    }
+
     fn question(&self) -> (String, String) {
         let pb = self.p(self.j);
         let past = own_past(&pb.history);
@@ -654,6 +720,9 @@ impl Cx<'_> {
         }
         if !pb.likes.is_empty() {
             topics.push("likes");
+        }
+        if self.wish_talk().is_some() {
+            topics.push("wish");
         }
         if !pb.dislikes.is_empty() {
             topics.push("dislikes");
@@ -674,6 +743,7 @@ impl Cx<'_> {
             return self.greet();
         }
         match topics[self.roll(21, topics.len())] {
+            "wish" => self.wish_talk().unwrap(),
             "home" => self.ask_after_home(),
             "friend" => self.ask_after_friend(),
             "past" => (

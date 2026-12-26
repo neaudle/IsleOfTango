@@ -670,7 +670,12 @@ impl Sim {
                 | "painting"
                 | "gardening"
         );
-        ((draw(self.s.seed, i, 7711) % 60) as i32 + if outdoors { 25 } else { 0 } + p.social / 6)
+        // Someone who has been wanting a night out says yes to one (`wishes.rs`).
+        let wished = self.wish(i).is_some_and(|w| w.want == crate::wishes::Want::NightOut);
+        ((draw(self.s.seed, i, 7711) % 60) as i32
+            + if outdoors { 25 } else { 0 }
+            + if wished { 30 } else { 0 }
+            + p.social / 6)
             .clamp(0, 100)
     }
 

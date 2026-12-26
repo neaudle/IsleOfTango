@@ -2376,6 +2376,8 @@ impl Stories {
         // A trip to a far place is told whole, like a storm: there are only
         // a few in a week, and each is its own account (`trek.rs`).
         rows.extend(sim.trek_told(&needle));
+        // So is a wish that came true (`wishes.rs`).
+        rows.extend(sim.wish_told(&needle));
         rows.sort_by_key(|r| r.last);
         rows
     }
