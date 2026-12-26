@@ -385,6 +385,7 @@ impl Sim {
         if self.s.clock.now == 0 && end > 0 {
             self.refresh_thermal();
         }
+        self.s.data.refresh_owners();
         while self.s.clock.now < end {
             let previous = self.s.clock.now;
             let previous_day = previous / 1440;

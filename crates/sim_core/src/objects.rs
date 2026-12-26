@@ -6,7 +6,7 @@
 //! Moving or lending an object updates its one record and records what happened.
 
 use super::*;
-use crate::things::{Handled, Instance, Lent, Owned};
+use crate::things::{Handled, Instance, Owned};
 
 /// Household and personal objects a resident can hold at once.
 pub const HANDS: usize = 2;
@@ -354,7 +354,7 @@ impl Sim {
         self.things.set::<Owned>(serial, |o| o.0 = owner);
     }
     pub(super) fn set_loan(&mut self, serial: u32, loan: Option<Loan>) {
-        self.things.set::<Lent>(serial, |l| l.0 = loan);
+        self.things.set_loan(serial, loan);
     }
 
     /// The benefit of a tool as it is now worn.

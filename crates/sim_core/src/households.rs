@@ -97,10 +97,7 @@ impl Content {
 impl Sim {
     /// The people who live in a home room.
     pub fn household(&self, home: Id) -> Vec<Id> {
-        self.active_residents()
-            .filter(|p| p.home == home && p.machine.is_none())
-            .map(|p| p.id)
-            .collect()
+        self.s.data.household(home)
     }
     pub fn larder(&self, room: Id) -> Option<Id> {
         self.s.data.index.larders.get(room).copied().flatten()

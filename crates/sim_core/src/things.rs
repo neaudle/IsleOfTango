@@ -189,6 +189,8 @@ pub(super) struct Things {
     pub(super) index: BTreeMap<u32, Entity>,
     // Derived from Whereabouts. Keep serial order for deterministic choices.
     by_place: BTreeMap<Place, BTreeSet<u32>>,
+    // Derived from Lent: the few things signed out for a trip to a far site.
+    trips: BTreeSet<u32>,
     /// The next serial to hand out. Serials are never reused.
     pub(super) next: u32,
 }
@@ -224,6 +226,9 @@ impl Things {
         }
         self.index.insert(r.serial, e);
         self.by_place.entry(r.place).or_default().insert(r.serial);
+        if r.loan.is_some_and(|l| l.trip.is_some()) {
+            self.trips.insert(r.serial);
+        }
         self.next = self.next.max(r.serial + 1);
     }
     /// A new thing: it takes the next serial.
@@ -236,6 +241,7 @@ impl Things {
         if let Some(e) = self.index.remove(&serial) {
             let place = self.world.get::<Whereabouts>(e).unwrap().0;
             self.remove_from_place(serial, place);
+            self.trips.remove(&serial);
             self.world.despawn(e);
         }
     }
@@ -245,6 +251,29 @@ impl Things {
         if serials.is_empty() {
             self.by_place.remove(&place);
         }
+    }
+
+    pub(super) fn set_loan(&mut self, serial: u32, loan: Option<Loan>) {
+        if loan.is_some_and(|l| l.trip.is_some()) {
+            self.trips.insert(serial);
+        } else {
+            self.trips.remove(&serial);
+        }
+        self.set::<Lent>(serial, |l| l.0 = loan);
+    }
+    /// Things signed out for a trip, in serial order.
+    pub(super) fn on_trips(&self) -> impl Iterator<Item = u32> + '_ {
+        self.trips.iter().copied()
+    }
+    /// Where a thing is and whose it is, without copying its whole record.
+    pub(super) fn place(&self, serial: u32) -> Option<Place> {
+        Some(self.world.get::<Whereabouts>(*self.index.get(&serial)?)?.0)
+    }
+    pub(super) fn owner(&self, serial: u32) -> Option<Owner> {
+        Some(self.world.get::<Owned>(*self.index.get(&serial)?)?.0)
+    }
+    pub(super) fn loan(&self, serial: u32) -> Option<Loan> {
+        self.world.get::<Lent>(*self.index.get(&serial)?)?.0
     }
 
     pub(super) fn at(&self, place: Place) -> impl Iterator<Item = u32> + '_ {

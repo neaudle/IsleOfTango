@@ -239,6 +239,7 @@ impl Sim {
             })
             .collect();
         data.people.push(child);
+        data.index_owners();
         data.index.beds = data
             .build_beds(&data.index.walks)
             .expect("birth has a spare bed");

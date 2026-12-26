@@ -123,6 +123,7 @@ impl State {
         });
         self.container_inventory
             .push(vec![ItemStack::default(); self.data.items.len()]);
+        self.data.index_owners();
         id
     }
 
@@ -300,12 +301,7 @@ impl State {
 
 impl Sim {
     pub(super) fn worn_pocket(&self, resident: Id) -> Option<Id> {
-        let mount = PocketMount::Coat(self.worn_outerwear(resident)?);
-        self.s
-            .data
-            .containers
-            .iter()
-            .position(|c| c.pocket == Some(mount))
+        self.s.data.coat_pocket(self.worn_outerwear(resident)?)
     }
 
     pub(super) fn too_long_for_coat_pocket(&self, item: Option<Id>) -> bool {

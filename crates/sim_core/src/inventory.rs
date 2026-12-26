@@ -60,21 +60,11 @@ impl State {
 
 impl Sim {
     pub(super) fn bags(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
-        self.s
-            .data
-            .containers
-            .iter()
-            .enumerate()
-            .filter_map(move |(k, c)| {
-                (c.owner == Some(i) && matches!(c.category.as_str(), "bag" | "backpack"))
-                    .then_some(k)
-            })
+        self.s.data.bags_of(i).into_iter()
     }
     pub(super) fn bag_pockets(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
         self.bags(i).flat_map(move |bag| {
-            std::iter::once(bag).chain(self.s.data.containers.iter().enumerate().filter_map(
-                move |(id, c)| (c.pocket.and_then(PocketMount::bag) == Some(bag)).then_some(id),
-            ))
+            std::iter::once(bag).chain(self.s.data.pockets_of(bag))
         })
     }
     pub(super) fn bag_with(&self, i: Id, item: Id) -> Option<Id> {

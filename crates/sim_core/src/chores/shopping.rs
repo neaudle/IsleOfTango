@@ -28,7 +28,7 @@ impl Sim {
         match key {
             "stove-wood" => 2,
             "smoked-fish" | "dried-kelp" | "berry-preserve" | "potato-flour" | "rice"
-                if self.household(home).len() >= 3 =>
+                if self.s.data.household_size(home) >= 3 =>
             {
                 2
             }

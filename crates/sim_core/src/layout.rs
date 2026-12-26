@@ -25,6 +25,114 @@ pub struct Index {
     /// Shared room-route trees; starts cold on clone and checks the room
     /// graph on every lookup (`access/cache.rs`).
     pub(super) routes: crate::access::RouteCache,
+    owners: Owners,
+}
+
+/// Who lives where and whose bag is whose. These are asked many times a
+/// minute and change only with a birth or a new pocket, so they are kept
+/// rather than searched for. Anything asked while the roster or the
+/// containers have changed size is searched for the old way.
+#[derive(Default, Clone, Debug)]
+struct Owners {
+    sizes: (usize, usize),
+    homes: BTreeMap<Id, Vec<Id>>,
+    bags: Vec<Vec<Id>>,
+    pockets: BTreeMap<Id, Vec<Id>>,
+    coats: BTreeMap<u32, Id>,
+}
+
+impl Content {
+    pub(super) fn index_owners(&mut self) {
+        let mut o = Owners { sizes: (self.people.len(), self.containers.len()), ..Default::default() };
+        o.bags = vec![vec![]; self.people.len()];
+        for p in self.active_residents().filter(|p| p.machine.is_none()) {
+            o.homes.entry(p.home).or_default().push(p.id);
+        }
+        for (k, c) in self.containers.iter().enumerate() {
+            if let Some(i) = c.owner.filter(|&i| i < o.bags.len() && matches!(c.category.as_str(), "bag" | "backpack")) {
+                o.bags[i].push(k);
+            }
+            match c.pocket {
+                Some(crate::pockets::PocketMount::Coat(serial)) => {
+                    o.coats.entry(serial).or_insert(k);
+                }
+                Some(mount) => o.pockets.entry(mount.bag().unwrap()).or_default().push(k),
+                None => {}
+            }
+        }
+        self.index.owners = o;
+    }
+
+    /// Catches a roster or a set of containers changed outside the simulation.
+    pub(super) fn refresh_owners(&mut self) {
+        if self.owners().is_none() {
+            self.index_owners();
+        }
+    }
+
+    fn owners(&self) -> Option<&Owners> {
+        let o = &self.index.owners;
+        (o.sizes == (self.people.len(), self.containers.len())).then_some(o)
+    }
+
+    /// The people who live in a home room, in resident order.
+    pub fn household(&self, home: Id) -> Vec<Id> {
+        match self.owners() {
+            Some(o) => o.homes.get(&home).cloned().unwrap_or_default(),
+            None => self
+                .active_residents()
+                .filter(|p| p.home == home && p.machine.is_none())
+                .map(|p| p.id)
+                .collect(),
+        }
+    }
+
+    /// How many live there, without the list.
+    pub fn household_size(&self, home: Id) -> usize {
+        match self.owners() {
+            Some(o) => o.homes.get(&home).map_or(0, Vec::len),
+            None => self.household(home).len(),
+        }
+    }
+
+    /// A resident's own bags, in container order.
+    pub(super) fn bags_of(&self, i: Id) -> Vec<Id> {
+        match self.owners() {
+            Some(o) => o.bags.get(i).cloned().unwrap_or_default(),
+            None => self
+                .containers
+                .iter()
+                .enumerate()
+                .filter_map(|(k, c)| {
+                    (c.owner == Some(i) && matches!(c.category.as_str(), "bag" | "backpack")).then_some(k)
+                })
+                .collect(),
+        }
+    }
+
+    /// The pockets sewn to a bag, in container order.
+    pub(super) fn pockets_of(&self, bag: Id) -> Vec<Id> {
+        match self.owners() {
+            Some(o) => o.pockets.get(&bag).cloned().unwrap_or_default(),
+            None => self
+                .containers
+                .iter()
+                .enumerate()
+                .filter_map(|(id, c)| (c.pocket.and_then(crate::pockets::PocketMount::bag) == Some(bag)).then_some(id))
+                .collect(),
+        }
+    }
+
+    /// The pocket of one coat.
+    pub(super) fn coat_pocket(&self, serial: u32) -> Option<Id> {
+        match self.owners() {
+            Some(o) => o.coats.get(&serial).copied(),
+            None => {
+                let mount = crate::pockets::PocketMount::Coat(serial);
+                self.containers.iter().position(|c| c.pocket == Some(mount))
+            }
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub(super) struct Resolved {
@@ -811,6 +919,7 @@ impl Content {
             }
         }
         self.index = index;
+        self.index_owners();
         self.index.sites = self.resolve_sites();
         self.validate_access()
     }

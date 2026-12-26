@@ -204,8 +204,9 @@ impl Sim {
         let home = self.s.data.people[i].home;
         let mut found = vec![];
         for t in self.things.serials() {
+            // Most things are put away: look at the whole record of the few lying about.
+            let Some(Place::Room(room)) = self.things.place(t) else { continue };
             let Some(r) = self.thing(t) else { continue };
-            let Place::Room(room) = r.place else { continue };
             let Some(item) = self.item_of(t) else {
                 continue;
             };

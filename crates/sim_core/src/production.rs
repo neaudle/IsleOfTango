@@ -258,13 +258,11 @@ impl Sim {
                 .index
                 .keys()
                 .filter(|&&serial| {
-                    self.thing(serial).is_some_and(|tool| {
-                        tool.owner == Owner::Workplace(recipe.work_room)
-                            && tool.place != Place::Stored(container)
-                            && self.item_of(serial).is_some_and(|item| {
-                                item.category == "tool" && item.work_room == Some(recipe.work_room)
-                            })
-                    })
+                    self.things.owner(serial) == Some(Owner::Workplace(recipe.work_room))
+                        && self.things.place(serial) != Some(Place::Stored(container))
+                        && self.item_of(serial).is_some_and(|item| {
+                            item.category == "tool" && item.work_room == Some(recipe.work_room)
+                        })
                 })
                 .count();
             if self
@@ -755,7 +753,11 @@ impl Sim {
         let Some(field) = self.s.data.resources[resource].field else {
             return 0;
         };
-        (0..self.agents.len())
+        // Everyone with a tool out, once each and in resident order.
+        let holders: BTreeSet<Id> =
+            self.things.on_trips().filter_map(|t| Some(self.things.loan(t)?.to)).collect();
+        holders
+            .into_iter()
             .filter_map(|i| self.checked_out(i))
             .filter_map(|t| self.thing(t)?.loan?.trip)
             .filter(|trip| trip.field == field)

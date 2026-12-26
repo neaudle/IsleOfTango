@@ -10,6 +10,11 @@ const CHISEL: &str = "stone-chisel";
 impl Sim {
     /// The workplace tool this resident has signed out for the far site.
     pub(super) fn checked_out(&self, i: Id) -> Option<u32> {
+        // Hardly anyone has one: ask the few tools that are out before
+        // turning out every pocket.
+        if !self.things.on_trips().any(|t| self.things.loan(t).is_some_and(|l| l.to == i)) {
+            return None;
+        }
         self.things
             .at(Place::Carried(i))
             .chain(
@@ -96,15 +101,7 @@ impl Sim {
 
     /// Whether a tool of this item is out at the far site on a checkout.
     pub(super) fn signed_out(&self, item: Id) -> bool {
-        let world = &self.things.world;
-        self.things.index.values().any(|&e| {
-            world
-                .get::<crate::things::Lent>(e)
-                .is_some_and(|l| l.0.is_some_and(|l| l.trip.is_some()))
-                && world
-                    .get::<crate::things::Instance>(e)
-                    .is_some_and(|x| x.0 == Some(item))
-        })
+        self.things.on_trips().any(|t| self.thing_item(t) == Some(item))
     }
 
     /// Give a fresh chisel its first cut before choosing the heavier sledge.
