@@ -734,6 +734,12 @@ fn main() {
                 show_activity.after(animate),
                 bedding::tuck.after(animate),
                 (scene::sway, cast::skin::spine::pose).after(animate),
+                tumble::apply
+                    .after(animate)
+                    .after(scene::sway)
+                    .after(cast::skin::spine::pose)
+                    .after(cast::skin::bend)
+                    .after(activity::swing),
             ),
         )
         .add_systems(
@@ -2287,6 +2293,7 @@ fn animate(
             tr.translation += Quat::from_rotation_y(yaw) * hips * leg;
         }
         if let Some(k) = knocked {
+            tumble::faced(&feed, i, yaw);
             tr.rotation = k.lean * tr.rotation;
             tr.translation += k.shift;
         }
@@ -2311,8 +2318,6 @@ fn animate(
             {
                 0.
             }
-            // Getting up off the ground, the legs fold under and push.
-            _ if let Some(fold) = tumble::fold(&feed, l.0) => -1.25 * fold,
             _ if let Some(held) = camp::posture(&feed, l.0) => match held {
                 camp::Posture::Sit(_) => -1.32,
                 _ => 0.,

@@ -161,6 +161,11 @@ pub(crate) fn applies(design: &str) -> bool {
     )
 }
 
+/// How far down the leg a design's knee is.
+pub(crate) fn knee_at(design: &str) -> f32 {
+    if Paw::applies(design) { paw::KNEE } else { MID }
+}
+
 /// Designs whose torso, arms and legs are one skin in the GLB, weighed by
 /// `assets/blender-cast.py`. Their arm and leg parts are joints only.
 pub(crate) fn whole(design: &str) -> bool {

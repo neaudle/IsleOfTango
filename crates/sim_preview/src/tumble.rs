@@ -24,6 +24,10 @@ use bevy::prelude::*;
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 
+mod fallen;
+pub mod rag;
+pub use fallen::apply;
+
 const G: f32 = 9.81;
 /// How hard the ankles work to bring the weight back over the feet.
 const ANKLE: f32 = 2.2;
@@ -33,7 +37,7 @@ const PAST: f32 = 0.05;
 const TOPPLE: f32 = 0.62;
 /// Seconds on the ground before trying to get up, and getting up.
 const STUNNED: f32 = 1.6;
-const RISE: f32 = 2.4;
+const RISE: f32 = 3.4;
 /// Steady this long, they have their feet again.
 const STEADY: f32 = 0.5;
 /// How long they look at whatever hit them before going back.
@@ -130,6 +134,8 @@ pub struct Body {
     /// How far the look at the bot has come round, 0 to 1.
     turned: f32,
     way: Vec2,
+    /// Which way they faced when last drawn on their feet.
+    yaw: f32,
     pub steps: u32,
     pub falls: u32,
 }
@@ -153,6 +159,7 @@ impl Body {
             calm: 0.,
             turned: 0.,
             way: Vec2::X,
+            yaw: 0.,
             steps: 0,
             falls: 0,
         }
@@ -291,7 +298,8 @@ impl Body {
                 };
             }
             State::Rising { dir, rest, t } => {
-                let t = t + h / RISE;
+                // The old take their time over it, the young are up at once.
+                let t = t + h / (RISE * (b.quick / 0.3).powf(1.5));
                 self.state = if t >= 1. {
                     self.com = self.feet;
                     self.calm = STEADY;
@@ -347,6 +355,8 @@ pub struct Shown {
 #[derive(Default)]
 pub struct Store {
     bodies: HashMap<usize, Body>,
+    /// The jointed body of whoever is on the ground.
+    rags: HashMap<usize, rag::Rag>,
     walls: Option<std::sync::Arc<Vec<Footprint>>>,
 }
 
@@ -358,8 +368,11 @@ fn walls(feed: &Feed, store: &mut Store) -> std::sync::Arc<Vec<Footprint>> {
 
 fn open(feed: &Feed, walls: &[Footprint], y: f32, p: Vec2) -> bool {
     let ground = crate::terrain::surface(&feed.ground, p.x as f64, p.y as f64) as f32;
+    // Where people walk is not always the bare ground: a yard or a road
+    // bed is built up over it, and they stand on that.
+    let walked = crate::ground_walker(feed, Vec3::new(p.x, y, p.y)).y;
     ground > crate::water::LEVEL + 0.1
-        && (ground - y).abs() < 0.7
+        && (walked - y).abs() < 0.7
         && !walls.iter().any(|f| {
             let q = Quat::from_rotation_y(-f.yaw) * (Vec3::new(p.x, 0., p.y) - f.centre);
             q.x.abs() < f.half.x + 0.3 && q.z.abs() < f.half.y + 0.3
@@ -390,6 +403,18 @@ pub fn push(feed: &Feed, who: usize, dv: Vec3, from: Vec3) {
     let Ok(mut store) = feed.tumbles.lock() else { return };
     let build = build(feed, who);
     store.bodies.entry(who).or_insert_with(|| Body::new(build, at)).shove(dv.xz(), Some(from));
+    if let Some(rag) = store.rags.get_mut(&who) {
+        rag.kick(dv.with_y(0.) * 0.5);
+    }
+}
+
+/// Which way this person is drawn facing, while they are on their feet.
+pub fn faced(feed: &Feed, who: usize, yaw: f32) {
+    if let Ok(mut store) = feed.tumbles.lock()
+        && let Some(b) = store.bodies.get_mut(&who).filter(|b| !b.floored())
+    {
+        b.yaw = yaw;
+    }
 }
 
 /// This person steps out of something's way, if they are free to.
@@ -417,6 +442,9 @@ pub fn floored(feed: &Feed, who: usize) -> bool {
 pub fn lying(feed: &Feed, who: usize) -> Option<[Vec3; 3]> {
     let store = feed.tumbles.lock().ok()?;
     let b = store.bodies.get(&who).filter(|b| b.floored())?;
+    if let Some(rag) = store.rags.get(&who) {
+        return Some(rag.lying());
+    }
     let (dir, angle) = b.tilt();
     let along = dir * b.build.tall * angle.sin();
     let at = |k: f32| {
@@ -434,6 +462,7 @@ pub fn body(feed: &Feed, who: usize) -> Option<Body> {
 pub fn clear(feed: &Feed) {
     if let Ok(mut store) = feed.tumbles.lock() {
         store.bodies.clear();
+        store.rags.clear();
     }
 }
 
@@ -441,6 +470,10 @@ pub fn clear(feed: &Feed) {
 pub fn pose(feed: &Feed, who: usize, base: (Vec3, Option<f64>, bool)) -> (Vec3, Option<f64>, bool) {
     let Ok(store) = feed.tumbles.lock() else { return base };
     let Some(b) = store.bodies.get(&who) else { return base };
+    if let Some(rag) = store.rags.get(&who).filter(|_| b.floored()) {
+        // On the ground they are where they lie, turned as they will get up.
+        return (rag.at(), Some(f64::from(FRAC_PI_2 - rag.heading())), false);
+    }
     let root = b.root();
     let at = Vec3::new(root.x, b.y, root.y);
     match b.state {
@@ -458,18 +491,12 @@ pub fn shown(feed: &Feed, who: usize) -> Option<Shown> {
     let dir3 = Vec3::new(dir.x, 0., dir.y);
     let axis = Vec3::Y.cross(dir3).normalize_or(Vec3::X);
     let lean = Quat::from_axis_angle(axis, angle);
-    let squat = match b.state {
-        State::Rising { t, .. } => (std::f32::consts::PI * smooth(t)).sin().max(0.) * 0.38 * b.build.height,
-        _ => 0.,
-    };
-    // Lying, the body rests on its side of the ground, not in it.
-    let shift = Vec3::Y * (THICK * angle.sin() - squat * angle.cos());
+    // On the ground the figure is drawn from its jointed body (`fallen`);
+    // this only leans someone still on their feet.
+    let shift = Vec3::Y * (THICK * angle.sin());
     let flail = match b.state {
         State::Up => (angle / 0.35).min(1.),
-        State::Falling { .. } => 1.,
-        State::Down { .. } => 0.55,
-        State::Rising { t, .. } => 0.55 * (1. - smooth(t * 1.5)),
-        State::Back => 0.,
+        _ => 0.,
     };
     Some(Shown {
         lean,
@@ -490,26 +517,8 @@ pub fn arm(feed: &Feed, who: usize, side: f32, now: f32) -> Option<f32> {
         return None;
     }
     let b = body(feed, who)?;
-    Some(match b.state {
-        // Arms go up and out against the lean, wheeling.
-        State::Up => -s.flail * (1.25 + 0.5 * (now * 14. + side * 1.9).sin()),
-        State::Falling { .. } => -1.9 - 0.3 * side,
-        State::Down { .. } => -2.3 + 0.35 * side,
-        _ => -1.2 * s.flail,
-    })
-}
-
-/// How far the legs fold under someone getting up.
-pub fn fold(feed: &Feed, who: usize) -> Option<f32> {
-    if !busy(feed, who) {
-        return None;
-    }
-    let b = body(feed, who)?;
-    match b.state {
-        State::Rising { t, .. } => Some((std::f32::consts::PI * smooth(t)).sin().max(0.)),
-        State::Down { .. } | State::Falling { .. } => Some(0.),
-        _ => None,
-    }
+    // Arms go up and out against the lean, wheeling.
+    (b.state == State::Up).then(|| -s.flail * (1.25 + 0.5 * (now * 14. + side * 1.9).sin()))
 }
 
 mod contact;
@@ -588,6 +597,7 @@ pub fn run(feed: Res<Feed>, time: Res<Time<Real>>) {
         return clear(&feed);
     }
     step(&feed, time.delta_secs());
+    fallen::step(&feed, time.delta_secs());
 }
 
 #[cfg(test)]

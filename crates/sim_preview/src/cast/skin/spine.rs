@@ -21,6 +21,11 @@ impl Spine {
     pub(crate) fn waist_height(&self) -> f32 {
         self.waist.y
     }
+
+    /// The chest and the head on it.
+    pub(crate) fn joints(&self) -> [Entity; 2] {
+        [self.chest, self.head]
+    }
 }
 
 pub(crate) fn spawn(c: &mut ChildSpawnerCommands, design: &Design) -> Rig {
