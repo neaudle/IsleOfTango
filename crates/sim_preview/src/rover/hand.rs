@@ -4,6 +4,7 @@
 //! then swings, falls and lands where it is let go, or the ground itself,
 //! which the arm can haul the chassis towards. Stock only changes when a
 //! bag leaves its pad or comes to rest on one.
+mod loose;
 use super::gestures::Sign;
 use super::*;
 
@@ -62,8 +63,9 @@ pub(super) struct Hand {
     swing: Vec3,
     pub shut: bool,
     pub hold: Option<Hold>,
-    /// Cargo in the air: where and how fast.
+    /// Cargo in flight or sliding along the ground.
     pub fall: Option<(Vec3, Vec3)>,
+    pub loose_rotation: Quat,
     /// Cargo put where it was wanted, until the island has counted it.
     pub sent: Option<(Vec3, f32)>,
     /// Cargo taken off a pad, until the island has counted it.
@@ -84,6 +86,7 @@ impl Default for Hand {
             shut: false,
             hold: None,
             fall: None,
+            loose_rotation: Quat::IDENTITY,
             sent: None,
             wait: 0.,
             strokes: default(),
@@ -224,28 +227,22 @@ impl Rover {
             self.plate_finish(feed);
             self.hand.sent = Some((at, 1.5));
         } else {
-            self.hand.fall = Some((at, throw.clamp_length_max(7.)));
+            self.launch(at, throw);
         }
     }
 
     /// Stop work, as on parking or being carried off: a held load goes
-    /// back in the tray, and one in the air comes down where it is.
+    /// back in the tray. Finish a throw even if the driver leaves midair.
     pub(super) fn let_go(&mut self, feed: &Feed) {
         self.hand.hold = None;
         self.hand.shut = false;
+        if self.hand.fall.is_some() {
+            self.loose_step(feed, 2.);
+        }
+        // Bound the work on long slopes.
         if let Some((at, _)) = self.hand.fall.take() {
             self.landed(feed, ground(feed, at));
         }
-    }
-
-    /// A hard knock shakes a held load out of the jaws.
-    pub(super) fn jolted(&mut self, away: Vec3) -> bool {
-        if !self.hand.carrying() {
-            return false;
-        }
-        self.hand.hold = None;
-        self.hand.fall = Some((self.claw() - Vec3::Y * HANG, away.normalize_or_zero() * 1.5 + Vec3::Y));
-        true
     }
 
     fn landed(&mut self, feed: &Feed, at: Vec3) {
@@ -263,50 +260,6 @@ impl Rover {
             self.hand.sent = Some((at + Vec3::Y * 0.16, 1.5));
         } else {
             self.spill = Some(at);
-        }
-    }
-
-    fn airborne(&mut self, feed: &Feed, dt: f32) {
-        let Some((p, mut v)) = self.hand.fall else { return };
-        v.y -= 9.8 * dt;
-        let mut next = p + v * dt;
-        if !self.clear(ground(feed, next)) {
-            // Off a wall and straight down, on the side it came from.
-            v = Vec3::Y * v.y.min(0.);
-            next = p + v * dt;
-        }
-        // A thrown bag that meets someone gives them what it was carrying
-        // and drops at their feet.
-        let met = self.near().iter().copied().find(|&(who, at)| {
-            feed.data.people[who].machine.is_none()
-                && !crate::tumble::floored(feed, who)
-                && (next - at).xz().length() < TORSO - 0.03
-                && next.y < at.y + TALL
-                && next.y > at.y
-        });
-        if let Some((who, at)) = met {
-            let flat = v.with_y(0.);
-            if flat.length() > 0.5 {
-                let weight = if feed.view.rover_meal.is_some() { 1. } else { knock::LOAD };
-                let dv = flat * 1.3 * weight / (weight + crate::tumble::mass(feed, who));
-                let hard = crate::tumble::would_fall(feed, who, dv);
-                crate::tumble::push(feed, who, dv, self.pos);
-                if dv.length() > 0.5 {
-                    self.struck(feed, who, hard, at);
-                }
-            }
-            v = Vec3::Y * v.y.min(0.);
-            next = p + v * dt;
-        }
-        let l = self.to_local(next);
-        let floor = ground(feed, next);
-        if v.y <= 0. && l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52 && l.y <= 0.82 && l.y > 0.3 {
-            self.hand.fall = None;
-        } else if next.y <= floor.y + 0.16 {
-            self.hand.fall = None;
-            self.landed(feed, floor);
-        } else {
-            self.hand.fall = Some((next, v));
         }
     }
 
@@ -353,7 +306,7 @@ impl Rover {
         let p = std::mem::take(&mut self.pointer);
         self.cam_look(p.look.then_some(p.delta), dt);
         self.counted(feed, dt);
-        self.airborne(feed, dt);
+        self.loose_step(feed, dt);
         let free = self.lift.is_none()
             && feed.view.rover_grounded.is_none()
             && feed.view.rover_bench.is_none()

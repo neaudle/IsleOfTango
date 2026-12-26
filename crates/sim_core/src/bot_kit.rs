@@ -33,10 +33,28 @@ pub enum Fit {
     Fender,
     /// A second cell: twice the range, and the weight of it.
     SecondCell,
+    /// Wire feelers off a crab pot: left to work alone it feels its way
+    /// round steps, ruts and people. They catch on everything.
+    Feelers,
+    /// A lamp that knows the depot: left alone it goes home to the lead
+    /// before the cell is flat. The lamp never goes out.
+    Homing,
+    /// A lidded hot box: left alone it carries plates as well as salt.
+    /// It sits high.
+    HotBox,
 }
 
 impl Fit {
-    pub const ALL: [Fit; 5] = [Fit::Knobbly, Fit::Overwound, Fit::Rails, Fit::Fender, Fit::SecondCell];
+    pub const ALL: [Fit; 8] = [
+        Fit::Feelers,
+        Fit::Homing,
+        Fit::HotBox,
+        Fit::Knobbly,
+        Fit::Overwound,
+        Fit::Rails,
+        Fit::Fender,
+        Fit::SecondCell,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -45,6 +63,9 @@ impl Fit {
             Fit::Rails => "Tray rails",
             Fit::Fender => "Skiff fender",
             Fit::SecondCell => "Second cell",
+            Fit::Feelers => "Kerb feelers",
+            Fit::Homing => "Homing lamp",
+            Fit::HotBox => "Hot box",
         }
     }
 
@@ -56,6 +77,18 @@ impl Fit {
             Fit::Rails => ("The load stays in through a hard knock", "Heavy: slow to pick up speed"),
             Fit::Fender => ("Takes a crash without a dent", "Anyone you bump feels it more"),
             Fit::SecondCell => ("Twice the range", "Slower, and worse on a slope"),
+            Fit::Feelers => (
+                "Left working alone, it seldom sticks and stops for people",
+                "The wires catch: the load tips out sooner",
+            ),
+            Fit::Homing => (
+                "Left working alone, it goes home to charge before it runs flat",
+                "The lamp never goes out: a fifth less range",
+            ),
+            Fit::HotBox => (
+                "Left working alone, it carries hot plates as well as salt",
+                "It sits high: worse on a slope",
+            ),
         }
     }
 
@@ -66,6 +99,9 @@ impl Fit {
             Fit::Rails => 4,
             Fit::Fender => 4,
             Fit::SecondCell => 6,
+            Fit::Feelers => 4,
+            Fit::Homing => 5,
+            Fit::HotBox => 5,
         }
     }
 }
@@ -180,6 +216,9 @@ impl Kit {
         if self.has(Fit::Knobbly) {
             t = t * 6 / 5;
         }
+        if self.has(Fit::Homing) {
+            t = t * 5 / 4;
+        }
         t
     }
 
@@ -230,6 +269,9 @@ impl Kit {
                     h.top *= 0.9;
                     h.grade -= 0.05;
                 }
+                Fit::Feelers => h.spill *= 0.8,
+                Fit::Homing => {}
+                Fit::HotBox => h.grade -= 0.04,
             }
         }
         // Worn tyres let go sooner and take longer to stop.
@@ -343,6 +385,9 @@ impl Sim {
             Fit::Rails => "Bit of bed frame and a cargo strap. Nothing’s leaving that tray.",
             Fit::Fender => "A fender off the old skiff. You’ll bounce. So will whoever you hit.",
             Fit::SecondCell => "It’s heavy and it’s flat. Sit on the lead a while after.",
+            Fit::Feelers => "Whiskers, off a crab pot. It’ll feel the step before it hits it. Mostly.",
+            Fit::Homing => "This lamp knows where the lead is. When it gets hungry it’ll come home by itself.",
+            Fit::HotBox => "Lid off my mother’s stew pot. Now it can do the supper round without you.",
         };
         self.rover_to_bench(by, Job::On(fit), text);
         true
@@ -401,7 +446,7 @@ impl Sim {
                     format!(
                         "fitted {} to the delivery bot at the depot, paid for out of its tips. {gain}. {loss}.",
                         match fit {
-                            Fit::Knobbly | Fit::Rails => what.clone(),
+                            Fit::Knobbly | Fit::Rails | Fit::Feelers => what.clone(),
                             _ => format!("a {what}"),
                         }
                     ),

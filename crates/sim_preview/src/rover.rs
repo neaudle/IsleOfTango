@@ -8,6 +8,7 @@ use crate::{
 use bevy::prelude::*;
 use bevy_egui::egui;
 
+mod alone;
 mod gestures;
 mod board;
 mod calls;
@@ -22,6 +23,7 @@ mod pace;
 mod plate;
 mod traction;
 mod wait;
+pub use alone::{menu, status};
 pub use camera::sight;
 pub use wait::{Halts, halted};
 
@@ -91,6 +93,7 @@ pub struct Rover {
     signals: gestures::Signals,
     gear: kit::Gear,
     pace: pace::Pace,
+    alone: alone::Alone,
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
 }
@@ -102,6 +105,16 @@ struct Lift {
 
 impl Rover {
     fn start(&mut self, feed: &Feed) {
+        self.init(feed);
+        if let Some(index) = self.requested_stop.take() {
+            self.stop = index;
+        }
+        self.settle(feed);
+        self.active = true;
+    }
+
+    /// Put the bot in the world, at the depot, the first time it is wanted.
+    fn init(&mut self, feed: &Feed) {
         if !self.initialized {
             self.walls = scene::ground_footprints(&feed.data);
             self.stop = feed
@@ -165,12 +178,8 @@ impl Rover {
             }
             self.bumps.home = Some((self.pos, self.yaw));
             self.initialized = true;
+            self.settle(feed);
         }
-        if let Some(index) = self.requested_stop.take() {
-            self.stop = index;
-        }
-        self.settle(feed);
-        self.active = true;
     }
 
     fn target(&self, feed: &Feed) -> Vec3 {
@@ -403,6 +412,12 @@ pub fn drive(
         v.atlas = false;
         v.peek = None;
         v.quiet_ui = false;
+        // The island had it working: it is the driver's again, from where
+        // it stands and with whatever is in its tray.
+        if feed.view.rover_shift.as_ref().is_some_and(|s| s.placed()) {
+            v.rover.alone_step(feed, 0.);
+            let _ = feed.input.try_send(Cmd::RoverShift(None));
+        }
         v.rover.start(feed);
         v.rover.pace_start(feed);
         v.rover.chase_reset();
@@ -414,9 +429,16 @@ pub fn drive(
         });
     }
     if !v.rover.active {
+        v.rover.alone_step(feed, dt);
         return false;
     }
-    if std::mem::take(&mut v.rover.park) || keys.just_pressed(KeyCode::Escape) {
+    // Leaving the wheel is a choice: Esc parks it, L leaves it working.
+    let leave = !v.keyboard && keys.just_pressed(KeyCode::KeyL) && v.rover.can_leave(feed);
+    if leave {
+        v.rover.let_go(feed);
+        v.rover.leave(feed);
+    }
+    if leave || std::mem::take(&mut v.rover.park) || keys.just_pressed(KeyCode::Escape) {
         v.rover.active = false;
         v.rover.overview = false;
         v.rover.speed = 0.;
@@ -460,6 +482,7 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
         r.legend(ui, feed);
     });
     r.guide(ctx, feed, project);
+    r.report(ctx, feed);
 }
 
 #[derive(Component, Clone, Copy)]
@@ -637,6 +660,7 @@ pub fn build(
     let brass = paint([232, 186, 70]);
     let rust = paint([168, 92, 58]);
     let soot = paint([16, 62, 72]);
+    let lamp = paint([255, 214, 120]);
     spawn(Bell(Vec3::new(-0.3, 0.70, -0.42)), &cube, &rubber, Vec3::new(0.02, 0.18, 0.02));
     spawn(Bell(Vec3::new(-0.3, 0.82, -0.42)), &ball, &brass, Vec3::new(0.13, 0.14, 0.13));
     spawn(Bell(Vec3::new(-0.3, 0.76, -0.42)), &ball, &rubber, Vec3::splat(0.035));
@@ -735,6 +759,47 @@ pub fn build(
         &brass,
         Vec3::new(0.012, 0.06, 0.3),
     );
+    // Crab-pot wire feelers out past the front corners, a bead on each.
+    for side in [-1., 1.] {
+        spawn(
+            Fitted(Fit::Feelers, Vec3::new(side * 0.39, 0.2, -0.66), false),
+            &cube,
+            &brass,
+            Vec3::new(0.014, 0.014, 0.4),
+        );
+        spawn(
+            Fitted(Fit::Feelers, Vec3::new(side * 0.39, 0.2, -0.87), false),
+            &ball,
+            &orange,
+            Vec3::splat(0.05),
+        );
+    }
+    // The homing lamp on its mast at the back.
+    spawn(
+        Fitted(Fit::Homing, Vec3::new(-0.3, 0.9, 0.47), false),
+        &cube,
+        &soot,
+        Vec3::new(0.025, 0.56, 0.025),
+    );
+    spawn(
+        Fitted(Fit::Homing, Vec3::new(-0.3, 1.2, 0.47), false),
+        &ball,
+        &lamp,
+        Vec3::splat(0.1),
+    );
+    // The hot box slung on the left flank, with a pot-lid knob.
+    spawn(
+        Fitted(Fit::HotBox, Vec3::new(-0.41, 0.44, 0.12), false),
+        &cube,
+        &rust,
+        Vec3::new(0.13, 0.22, 0.38),
+    );
+    spawn(
+        Fitted(Fit::HotBox, Vec3::new(-0.41, 0.57, 0.12), false),
+        &ball,
+        &brass,
+        Vec3::new(0.06, 0.05, 0.06),
+    );
     spawn(Pad, &cube, &orange, Vec3::new(0.8, 0.12, 0.8));
     for x in [-0.32, 0.32] {
         for z in [-0.34, 0.34] {
@@ -760,7 +825,12 @@ pub fn draw(
     }
     let rotation = r.body;
     let local = |offset| r.pos + rotation * offset;
-    let pad = r.target(&feed);
+    // Keep the destination visible for a second shot with the bumper.
+    let pad = if r.spill.is_some() {
+        dock(&feed, feed.view.salt_stops[r.stop].station)
+    } else {
+        r.target(&feed)
+    };
     let stowed = r.tray();
     let plating = r.spill.is_none() && r.plating(&feed);
     let serving = plating && feed.view.rover_meal.is_some();
@@ -867,9 +937,7 @@ pub fn draw(
                 local(p)
             }
             Pad | Flag => {
-                show = r.active
-                    && !serving
-                    && r.spill.is_none();
+                show = r.active && !serving;
                 pad + if matches!(part, Flag) {
                     Vec3::new(0.38, 0.825, 0.38)
                 } else {
@@ -880,8 +948,9 @@ pub fn draw(
                 show = !plating
                     && (feed.view.rover_loaded
                         || r.active && feed.view.salt_stops[r.stop].available > 0);
-                if !feed.view.rover_loaded
-                    || r.spill.is_some()
+                if r.lift.is_none() && (r.hand.fall.is_some() || r.spill.is_some() || r.hand.sent.is_some()) {
+                    t.rotation = r.hand.loose_rotation;
+                } else if !feed.view.rover_loaded
                     || r.lift.is_some()
                     || !r.hand.idle()
                 {
@@ -1058,8 +1127,12 @@ fn drive_route(manual: bool) {
         half: Vec2::splat(1.),
     });
     drive(&mut crash, &feed, Some(KeyW));
-    assert!(crash.spill.is_some());
+    assert!(crash.hand.fall.is_some());
     crash.speed = 0.;
+    for _ in 0..40 {
+        drive(&mut crash, &feed, None);
+    }
+    assert!(crash.spill.is_some());
     guide::check_hud(&crash, &feed, "E recover bag");
     drive(&mut crash, &feed, Some(KeyE));
     for _ in 0..26 {
