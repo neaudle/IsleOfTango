@@ -55,13 +55,13 @@ pub(crate) fn washing(frame: &Frame, resident: usize) -> Option<&Laundry> {
         .find(|load| load.owner == resident && frame.minute < load.washed_at)
 }
 
-pub(crate) fn motion(frame: &Frame) -> Option<Motion> {
+pub(crate) fn motion(_frame: &Frame) -> Option<Motion> {
     let rows = &MOTION.as_ref()?.rows;
     if rows.len() < 2 {
         return None;
     }
     // The exported loop samples every two frames at 30 fps.
-    let sample = (frame.visual_time() * 15.).rem_euclid((rows.len() - 1) as f64);
+    let sample = (crate::tempo::seconds() * 15.).rem_euclid((rows.len() - 1) as f64);
     let index = sample as usize;
     let t = sample.fract() as f32;
     let (a, b) = (rows[index], rows[index + 1]);

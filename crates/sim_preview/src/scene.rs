@@ -2001,7 +2001,15 @@ pub fn setup(
                 }
                 free
             };
-            for piece in crate::plot::home(&lot, &mut claim) {
+            let (pieces, marks) = crate::plot::plan(&lot, &mut claim);
+            crate::yard::record(j, marks.into_iter().map(|mark| {
+                let mut at = base + q * mark.at;
+                if mark.ground {
+                    at.y = crate::terrain::surface(ground, f64::from(at.x), f64::from(at.z)) as f32;
+                }
+                crate::yard::Spot { what: mark.what, at, face: q * mark.face, seat: !mark.ground }
+            }));
+            for piece in pieces {
                 use crate::plot::Shape;
                 let mut p = base + q * piece.at;
                 if piece.ground {

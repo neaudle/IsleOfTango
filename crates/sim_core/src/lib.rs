@@ -94,6 +94,8 @@ mod lives;
 mod lost_found;
 pub mod narrative;
 pub mod custom;
+mod doorstep;
+pub use doorstep::Doorstep;
 mod neighbourly;
 mod objects;
 mod outposts;

@@ -658,7 +658,7 @@ pub fn show(
             Visibility::Hidden
         });
     }
-    let now = feed.view.visual_time() as f32;
+    let now = crate::tempo::beat();
     for (Moving(trade, room), mut tr) in &mut moving {
         if !working(*trade, *room) {
             continue;

@@ -170,7 +170,7 @@ pub(crate) struct Limb {
 }
 
 impl Limb {
-    const REST: Limb = Limb { raise: -0.03, out: 0.02, twist: 0.1, fold: -0.2 };
+    pub(crate) const REST: Limb = Limb { raise: -0.03, out: 0.02, twist: 0.1, fold: -0.2 };
 
     fn towards(self, other: Limb, t: f32) -> Limb {
         Limb {

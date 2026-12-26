@@ -189,6 +189,9 @@ fn script<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
     {
         return None;
     }
+    if let Some(task) = a.yard.filter(|_| crate::yard::outdoors(d, a)) {
+        return crate::yard::script(a.room, task);
+    }
     if let Some(chore) = a.chore {
         return match d.chores[chore].kind.as_str() {
             "sweep" => Some("sweep"),
@@ -625,7 +628,7 @@ pub fn act(
     mut labours: ResMut<Labours>,
 ) {
     let d = &feed.data;
-    let now = feed.view.visual_time();
+    let now = crate::tempo::seconds();
     labours.0.clear();
     labours.0.extend(feed.view.poses.iter().enumerate().map(|(i, a)| {
         let person = &d.people[i];
