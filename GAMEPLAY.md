@@ -224,7 +224,7 @@ Use "Skip to" to reach your turn. Give the cup back at any time to let the resid
 
 ### Cooking for the table
 
-Take the cook's spoon. If several dishes are available and the pot hasn't been seasoned yet, you can change the menu. Hold to pour salt and release in the marked band. Then hold to raise the heat and release to let it fall. The pot takes time to respond. A burnt dish costs servings, and diners can tell the cook what they thought.
+Take the cook's spoon. If several dishes are available and the pot hasn't been seasoned yet, you can change the menu. Hold over each piece to season it until its ring turns green or gold. Tap Finish in the centre. At the heat step, tap Start and lift each piece as its ring closes. Gold gives the best result. Red means too much salt or heat. You can still save the batch after one mistake. A burnt dish costs servings, and diners can tell the cook what they thought.
 
 ### The target range
 
