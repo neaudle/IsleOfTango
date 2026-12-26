@@ -173,8 +173,9 @@ impl Rover {
     }
 
     pub fn wave_back(&self, who: usize) -> Option<(Vec3, f32, f32)> {
-        let (id, t) = self.signals.reply?;
-        if !self.active || who != id || t < 0.32 { return None; }
+        // A wave returned, or thanks for what the bot just brought.
+        let (_, t) = [self.signals.reply, self.thanking()].into_iter().flatten().find(|r| r.0 == who)?;
+        if !self.active || t < 0.32 { return None; }
         let weight = ease((t - 0.32) * 2.5) * ease((2.2 - t) * 2.5);
         Some((self.pos, weight, (TAU * 1.6 * t).sin()))
     }
@@ -186,7 +187,7 @@ impl Rover {
         if self.salt_offer() || self.plate.offer.is_some() {
             ui.label("Answer with the arm: dip it up and down for yes, swing it side to side for no");
         } else if self.speed.abs() < 5. && self.hand.idle() {
-            ui.label("Swing the arm side to side to wave at someone ahead");
+            ui.label("Swing the arm side to side to wave at someone ahead, or at whoever asked to call a run off");
         }
     }
 }

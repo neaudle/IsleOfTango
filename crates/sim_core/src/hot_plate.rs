@@ -50,7 +50,16 @@ pub struct RoverMeal {
     pub took: Minute,
     /// The event in which it was lifted.
     pub event: u64,
+    /// How much of it has slopped out on the road, in hundredths. The
+    /// plate is open: only the driving keeps the food on it.
+    #[serde(default)]
+    pub spilt: u8,
 }
+
+/// With this much gone, whoever gets the plate remarks on it.
+pub const SLOPPED: u8 = 25;
+/// With this much gone there is hardly a meal left, and no tip.
+pub const SCRAPED: u8 = 65;
 
 /// One record per person the bot has fed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,8 +199,17 @@ impl Sim {
             dish: p.dish,
             took: self.s.clock.now,
             event,
+            spilt: 0,
         });
         true
+    }
+
+    /// The driver braked, cornered or hit something: this much of the
+    /// plate, in hundredths, is on the road by now. It never goes back.
+    pub fn rover_meal_slop(&mut self, spilt: u8) {
+        if let Some(meal) = &mut self.s.rover_meal {
+            meal.spilt = meal.spilt.max(spilt.min(100));
+        }
     }
 
     /// A plate off a pot ends up with someone: in their hands to eat where
@@ -274,7 +292,28 @@ impl Sim {
             };
             return false;
         }
-        let text = if !eats {
+        let spilt = meal.spilt;
+        let text = if eats && spilt >= SCRAPED {
+            [
+                "There’s more of it down your side than on the plate. Did you come by the rocks?".to_string(),
+                "Three spoonfuls and a clean rim. I’ll take them, mind.".to_string(),
+                format!("That was {cook}’s {dish} once. You’re wearing most of it, little one."),
+            ][roll(3)]
+            .clone()
+        } else if eats && spilt >= SLOPPED {
+            [
+                "Lost some on the road, did you? Half a plate is still half a plate. Thank you.".to_string(),
+                format!("{cook}’s {dish}, what’s left of it. I’ll not complain."),
+                "Easy on the brake next time. Still, it’s hot and it’s here.".to_string(),
+            ][roll(3)]
+            .clone()
+        } else if eats && spilt == 0 && !cold && meal.cook != to && roll(3) == 0 {
+            [
+                "Hot, and not a drop over the rim. You drive better than the ferry.".to_string(),
+                format!("Full to the edge! {cook} couldn’t have carried it steadier."),
+            ][roll(2)]
+            .clone()
+        } else if !eats {
             if busy && hunger >= 120 {
                 "I can’t stop just now. Set it down by me. I’ll have it after.".to_string()
             } else {
@@ -333,6 +372,11 @@ impl Sim {
                 first(&name)
             )
         };
+        let detail = match spilt {
+            SCRAPED.. => format!("{detail} Most of it had slopped out on the road."),
+            SLOPPED.. => format!("{detail} Some of it had slopped out on the road."),
+            _ => detail,
+        };
         let pot = self.s.kitchen.pot(meal.pot).cloned();
         let mut parents = vec![meal.event];
         if let Some(p) = &pot {
@@ -376,6 +420,13 @@ impl Sim {
                 (true, true) => (3, crate::Thanks::Plate),
                 (true, _) => (2, crate::Thanks::Plate),
                 _ => (1, crate::Thanks::Kept),
+            };
+            // A plate that arrives half empty is worth less; one scraped
+            // clean on the way is thanks and nothing more.
+            let tip = match spilt {
+                SCRAPED.. => 0,
+                SLOPPED.. => tip - 1,
+                _ => tip,
             };
             self.rover_tip(to, tip, thanks);
         }
@@ -458,6 +509,32 @@ mod tests {
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
         assert_eq!(restored.s.rover_meals, meals);
+    }
+
+    #[test]
+    fn a_plate_slopped_on_the_road_is_remarked_on_and_earns_less() {
+        let run = |spilt: u8| {
+            let (mut sim, call, pot) = a_call(42);
+            sim.edit(call.who).money = 5;
+            assert!(sim.rover_meal_take(pot.serial));
+            sim.rover_meal_slop(spilt);
+            sim.rover_meal_slop(spilt / 2);
+            assert_eq!(sim.s.rover_meal.unwrap().spilt, spilt, "what is on the road stays there");
+            assert!(sim.rover_meal_give(call.who));
+            let told = sim.s.events.iter().rev().find(|e| e.kind == "bot brought a bowl").unwrap().detail.clone();
+            let tip = if pot.cook == call.who { None } else { Some(sim.s.rover_kit.tips) };
+            (sim.s.rover_word.text.clone(), told, tip)
+        };
+        let (_, whole, full) = run(0);
+        let (_, some, less) = run(SLOPPED);
+        let (said, most, none) = run(SCRAPED);
+        assert!(!whole.contains("slopped"));
+        assert!(some.contains("Some of it had slopped out"), "{some}");
+        assert!(most.contains("Most of it had slopped out"), "{most}");
+        assert!(said.contains("plate") || said.contains("rim") || said.contains("wearing"), "{said}");
+        if let (Some(full), Some(less), Some(none)) = (full, less, none) {
+            assert!(full > less && none == 0, "{full} {less} {none}");
+        }
     }
 
     #[test]

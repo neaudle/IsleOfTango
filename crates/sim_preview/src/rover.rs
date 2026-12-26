@@ -14,6 +14,7 @@ mod board;
 mod calls;
 mod camera;
 mod chart;
+mod console;
 mod direct;
 mod guide;
 mod hand;
@@ -102,6 +103,7 @@ pub struct Rover {
     alone: alone::Alone,
     direct: direct::Direct,
     pile: pile::Pile,
+    console: console::Console,
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
 }
@@ -342,8 +344,12 @@ impl Rover {
         self.gear_step(feed, keys, dt);
         self.halt_step(feed, dt);
         self.pile_step(feed, dt);
+        self.plate_ride(feed, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
+        }
+        if keys.just_pressed(KeyH) {
+            self.console.help = !self.console.help;
         }
         if keys.just_pressed(KeyV) {
             self.cockpit = !self.cockpit;
@@ -479,24 +485,23 @@ pub fn drive(
 }
 
 pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -> Option<egui::Pos2>) {
-    let f = &feed.view;
-    let s = f.salt_stops[r.stop];
+    // One strip: trouble when there is some, then the gauges and the keys
+    // that do something now. Everything else is behind H.
     let frame = egui::Frame::new()
-        .fill(crate::theme::NIGHT)
-        .inner_margin(10);
-    egui::TopBottomPanel::bottom("rover").frame(frame).show(ctx, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{:.1} m/s   ·   {} delivered", r.speed.abs(), f.rover_deliveries));
-            ui.label(format!("·   {}   ·   Depot {} bags of salt", r.gear_status(feed), s.available));
-        });
+        .fill(crate::theme::NIGHT.gamma_multiply(0.9))
+        .inner_margin(egui::Margin::symmetric(12, 7));
+    egui::TopBottomPanel::bottom("rover").frame(frame).show_separator_line(false).show(ctx, |ui| {
         r.pace_row(ui, feed);
         r.gear_rows(ui, feed);
-        r.calls.reminder(ui, feed, r.stop);
         r.plate_rows(ui, feed);
-        r.signal_hint(ui, feed);
         r.knock_rows(ui, feed);
-        r.legend(ui, feed);
+        if r.console.help {
+            r.calls.reminder(ui, feed, r.stop);
+            r.signal_hint(ui, feed);
+        }
+        r.strip(ui, feed);
     });
+    r.thanks_float(ctx, feed, &project);
     r.guide(ctx, feed, project);
     r.report(ctx, feed);
 }
@@ -518,8 +523,14 @@ pub enum Part {
     Corner(Vec3),
     Flower(Vec3, u64),
     Pin(Vec3, bool, f32),
-    /// A covered dish: each piece by its height above the dish's middle.
+    /// An open plate: each piece by its height above the plate's middle.
     Dish(f32),
+    /// The food on it, which leans, sinks and goes over the rim.
+    Stew,
+    /// A lump riding in the food, by where it sits on the plate.
+    Lump(Vec3),
+    /// A spoonful that has left the plate, in the air or on the road.
+    Drop(usize),
     /// The bowl charm earned by the first plate brought to someone.
     Charm(Vec3),
     /// The bell someone tied on after one knock too many.
@@ -669,9 +680,21 @@ pub fn build(
         spawn(Piled(slot), &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
         spawn(Piled(slot), &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
     }
-    spawn(Dish(-0.07), &wheel, &rubber, Vec3::new(0.42, 0.19, 0.42));
-    spawn(Dish(0.04), &wheel, &orange, Vec3::new(0.46, 0.04, 0.46));
-    spawn(Dish(0.085), &ball, &cream, Vec3::splat(0.085));
+    // An open enamel plate with a rolled rim, and what is on it.
+    let stew = paint([186, 104, 44]);
+    let potato = paint([236, 214, 150]);
+    let leek = paint([118, 150, 84]);
+    spawn(Dish(-0.085), &wheel, &rubber, Vec3::new(0.3, 0.05, 0.3));
+    spawn(Dish(-0.04), &wheel, &cream, Vec3::new(0.5, 0.06, 0.5));
+    spawn(Dish(-0.015), &wheel, &blue, Vec3::new(0.53, 0.022, 0.53));
+    spawn(Stew, &wheel, &stew, Vec3::new(0.44, 0.05, 0.44));
+    spawn(Lump(Vec3::new(0.07, 0.03, 0.04)), &ball, &potato, Vec3::new(0.11, 0.07, 0.1));
+    spawn(Lump(Vec3::new(-0.09, 0.03, -0.05)), &ball, &potato, Vec3::new(0.09, 0.06, 0.1));
+    spawn(Lump(Vec3::new(-0.01, 0.03, 0.11)), &ball, &leek, Vec3::new(0.06, 0.04, 0.09));
+    spawn(Lump(Vec3::new(0.03, 0.03, -0.12)), &ball, &leek, Vec3::new(0.08, 0.04, 0.05));
+    for i in 0..plate::DROPS {
+        spawn(Drop(i), &ball, &stew, Vec3::splat(0.06));
+    }
     spawn(
         Charm(Vec3::new(0., 0.60, 0.52)),
         &ball,
@@ -1009,6 +1032,40 @@ pub fn draw(
                 t.rotation = Quat::from_rotation_y(r.yaw);
                 sack + Vec3::Y * height
             }
+            Stew | Lump(_) => {
+                let (left, lean) = if serving { r.plate_surface() } else { (1., Quat::IDENTITY) };
+                show = (serving || r.active && plating && r.plate_ready(&feed)) && left > 0.02;
+                let turn = Quat::from_rotation_y(r.yaw);
+                // It sinks and draws in from the rim as it goes.
+                let level = 0.004 + 0.012 * left;
+                let width = 0.26 + 0.18 * left;
+                match *part {
+                    Lump(at) => {
+                        show &= left > 0.35 + at.x.abs() * 3.;
+                        t.rotation = turn * lean;
+                        sack + turn * (lean * (at * Vec3::new(width / 0.44, 1., width / 0.44)) + Vec3::Y * level)
+                    }
+                    _ => {
+                        t.scale = Vec3::new(width, 0.012 + 0.03 * left, width);
+                        t.rotation = turn * lean;
+                        sack + Vec3::Y * level
+                    }
+                }
+            }
+            Drop(i) => match r.plate.drops.get(i) {
+                Some(d) => {
+                    t.rotation = Quat::IDENTITY;
+                    t.scale = match d.lain {
+                        Some(age) => Vec3::new(0.15, 0.012, 0.13) * (1. - (age / 40.).powi(4)).max(0.),
+                        None => Vec3::splat(0.06),
+                    };
+                    d.p
+                }
+                None => {
+                    show = false;
+                    r.pos
+                }
+            },
             Charm(p) => {
                 show = !feed.view.rover_meals.is_empty();
                 local(p)

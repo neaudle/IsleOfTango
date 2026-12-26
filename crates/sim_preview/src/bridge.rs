@@ -80,6 +80,8 @@ pub enum Cmd {
     RoverPlate(u32),
     /// The bot holds its plate out to this resident.
     RoverServe(Id),
+    /// How much of the open plate is on the road by now, in hundredths.
+    RoverSlop(u8),
     /// The bot drove into this resident, hard or not (`sim_core::bot_knocks`).
     RoverKnock(Id, bool),
     /// The bot drove up against this stuck town bot (`sim_core::town_bots`).
@@ -2467,6 +2469,9 @@ impl Feed {
                                 }
                                 Cmd::RoverServe(who) => {
                                     sim.rover_meal_give(who);
+                                }
+                                Cmd::RoverSlop(spilt) => {
+                                    sim.rover_meal_slop(spilt);
                                 }
                                 Cmd::RoverKnock(who, hard) => {
                                     sim.rover_knock(who, hard);

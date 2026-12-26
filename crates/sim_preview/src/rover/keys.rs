@@ -4,7 +4,7 @@ use super::*;
 use crate::theme::*;
 use egui::{FontId, Sense, Stroke, vec2};
 
-fn cap(ui: &mut egui::Ui, key: &str, does: &str, lit: bool) {
+pub(super) fn cap(ui: &mut egui::Ui, key: &str, does: &str, lit: bool) {
     let ink = if lit { NIGHT } else { BRIGHT };
     let face = if lit { LAMP } else { PRESSED };
     let text = ui.painter().layout_no_wrap(key.into(), FontId::proportional(14.), ink);
@@ -71,13 +71,22 @@ impl Rover {
         keys
     }
 
-    pub(super) fn legend(&self, ui: &mut egui::Ui, feed: &Feed) {
-        ui.add_space(3.);
+    /// The strip: gauges, then the keys that would do something now. H
+    /// turns it over to every key there is.
+    pub(super) fn strip(&self, ui: &mut egui::Ui, feed: &Feed) {
+        let all = self.console.help;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 5.;
+            self.gauges(ui, feed);
             for (key, does, lit) in self.keys(feed) {
-                cap(ui, key, &does, lit);
+                // Time, the lead and the parts shelf have their own places
+                // (the board, the depot); they are not the thing to do now.
+                let now = lit && !matches!(key, "T" | "P" | "C");
+                if all || now || matches!(key, "W A S D" | "Esc") {
+                    cap(ui, key, &does, lit);
+                }
             }
+            cap(ui, "H", if all { "Fewer keys" } else { "All keys" }, false);
         });
     }
 }
