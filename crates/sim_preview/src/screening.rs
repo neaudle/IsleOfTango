@@ -14,8 +14,184 @@ use crate::{
 use bevy::prelude::*;
 use sim_core::stories::Told;
 
-/// Seconds the place and the hour stand alone before anyone speaks.
-pub(crate) const SLUG: f64 = 2.6;
+/// Seconds the place and the hour stand alone before anyone speaks: long
+/// enough for whoever came up to the other to walk the last steps.
+pub(crate) const SLUG: f64 = 3.2;
+/// Seconds of those the walk in takes.
+const ARRIVE: f64 = 2.9;
+/// Seconds the film stays on how the two parted.
+pub(crate) const PARTING: f64 = 5.5;
+
+/// Someone walking into a scene being shown again: where the film has
+/// them this instant, instead of where they stood when they spoke.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Entrance {
+    pub at: Vec3,
+    pub heading: Option<f64>,
+    pub walking: bool,
+}
+pub type Entrances = std::sync::Mutex<std::collections::HashMap<usize, Entrance>>;
+
+/// Whether `who` is walking into the scene on screen.
+pub(crate) fn entering(feed: &Feed, who: usize) -> Option<Entrance> {
+    feed.entrances.try_lock().ok()?.get(&who).copied()
+}
+
+/// The last steps of whoever came up to speak: from a little way off,
+/// along the line between the two, to where they stood.
+#[derive(Clone, Copy, Debug)]
+struct Arrival {
+    who: usize,
+    from: Vec3,
+    to: Vec3,
+    outdoor: bool,
+}
+
+impl Arrival {
+    /// The one who spoke first walked up to the other (`sim_core::dialogue`
+    /// has it so). Only for two people standing a few steps apart in one
+    /// place: nobody is walked through a wall, out of a chair or off a boat.
+    fn of(feed: &Feed, take: &Take) -> Option<Self> {
+        let (who, peer) = (take.event.actor, take.event.peer?);
+        let poses = &take.frame.poses;
+        let (a, b) = (poses.get(who)?, poses.get(peer)?);
+        let standing = a.act == sim_core::Act::Talk
+            && a.seat.is_none()
+            && a.hall_chair.is_none()
+            && a.voyage.is_none()
+            && feed.fleet.passenger(who).is_none();
+        if who == peer || a.room != b.room || !standing || take.data.people.get(who)?.machine.is_some() {
+            return None;
+        }
+        let (to, other) = (crate::location(feed, who), crate::location(feed, peer));
+        let gap = Vec3::new(to.x - other.x, 0., to.z - other.z);
+        let apart = gap.length();
+        if !(0.5..9.).contains(&apart) {
+            return None;
+        }
+        let outdoor = take.data.rooms.get(a.room)?.outdoor;
+        let back = if outdoor { 4. } else { 1.4 };
+        let from = to + gap / apart * back;
+        floor_free(&take.data, a.room, from).then_some(Self { who, from, to, outdoor })
+    }
+
+    /// Where they are `t` seconds into the scene, while still on the way.
+    fn at(&self, feed: &Feed, t: f64) -> Option<Entrance> {
+        if t >= ARRIVE {
+            return None;
+        }
+        // A steady walk that eases over the last step.
+        let k = (t / ARRIVE).clamp(0., 1.) as f32;
+        let k = 1. - (1. - k).powf(1.6);
+        let mut at = self.from.lerp(self.to, k);
+        if self.outdoor {
+            at = crate::ground_walker(feed, at);
+        }
+        let step = self.to - self.from;
+        Some(Entrance { at, heading: Some(f64::from(step.z.atan2(step.x))), walking: true })
+    }
+}
+
+/// How far from the listener someone held for their lines stands.
+const NEAR: f32 = 1.5;
+
+/// Whether someone could stand at `at` in `room`: inside its walls and
+/// clear of everything on its floor. Open ground is always free.
+fn floor_free(d: &sim_core::Content, room: usize, at: Vec3) -> bool {
+    let r = &d.rooms[room];
+    if r.outdoor || r.building == "outside" {
+        return true;
+    }
+    let local = crate::scene::facing(d, room).inverse() * (at - crate::scene::center(r));
+    let p = Vec2::new(local.x, local.z);
+    let half = Vec2::new(r.width as f32, r.depth as f32) / 2. - Vec2::splat(0.45);
+    if p.x.abs() > half.x || p.y.abs() > half.y {
+        return false;
+    }
+    crate::furniture::solids(d, room).iter().all(|(foot, _)| {
+        let reach = foot.half_size() + Vec2::splat(0.32);
+        let off = (p - foot.center()).abs();
+        off.x > reach.x || off.y > reach.y
+    })
+}
+
+/// Clear floor a couple of steps from `other`, as near as can be to the
+/// side `from` lies on.
+fn beside(d: &sim_core::Content, room: usize, other: Vec3, from: Vec3) -> Option<Vec3> {
+    let gap = Vec3::new(from.x - other.x, 0., from.z - other.z);
+    let ahead = gap.z.atan2(gap.x);
+    // Fan out from the straight line, a little either way at a time.
+    (0..9)
+        .flat_map(|k| [k as f32, -(k as f32)])
+        .flat_map(|k| [(k, NEAR), (k, NEAR - 0.35), (k, NEAR + 0.4)])
+        .map(|(k, reach)| {
+            let angle = ahead + k * 0.38;
+            other + Vec3::new(angle.cos(), 0., angle.sin()) * reach
+        })
+        .find(|&at| floor_free(d, room, at))
+}
+
+/// The people of a scene who had already set off by the minute it was
+/// kept: the island moves on within the minute, so whoever spoke and left
+/// is filmed leaving. Each is held where the walk began, turned to the
+/// other, until the last line has been heard; then the walk is let go and
+/// is the scene's parting.
+fn stays(feed: &Feed, take: &Take) -> Vec<(usize, Entrance)> {
+    let poses = &take.frame.poses;
+    let mut cast = vec![take.event.actor];
+    cast.extend(take.event.peer.filter(|&peer| peer != take.event.actor));
+    cast.retain(|&who| who < poses.len() && who < take.data.people.len());
+    let spots: Vec<Vec3> = cast.iter().map(|&who| crate::location(feed, who)).collect();
+    let mut held = vec![];
+    for (n, &who) in cast.iter().enumerate() {
+        let pose = &poses[who];
+        let afoot = pose.act == sim_core::Act::Travel
+            && pose.voyage.is_none()
+            && feed.fleet.passenger(who).is_none()
+            && take.data.people[who].machine.is_none();
+        // Someone only standing and waiting turns to whoever they are with,
+        // where they stand.
+        let waiting = pose.act == sim_core::Act::Wait
+            && pose.seat.is_none()
+            && pose.hall_chair.is_none()
+            && pose.voyage.is_none()
+            && feed.fleet.passenger(who).is_none()
+            && take.data.people[who].machine.is_none();
+        if !afoot && !waiting {
+            continue;
+        }
+        // The other one, when they were in the same place to be spoken to.
+        let other = cast
+            .iter()
+            .enumerate()
+            .find(|&(m, &them)| m != n && poses[them].room == pose.room)
+            .map(|(m, _)| spots[m]);
+        let mut at = spots[n];
+        let mut heading = None;
+        if let Some(other) = other {
+            let gap = Vec3::new(at.x - other.x, 0., at.z - other.z);
+            let apart = gap.length();
+            if apart > 0.3 {
+                // Words are said beside the one they are for, not from the
+                // door: a couple of steps off, on the side they left by,
+                // where there is floor to stand on.
+                if afoot
+                    && apart > NEAR + 0.6
+                    && let Some(mut near) = beside(&take.data, pose.room, other, at)
+                {
+                    near.y = at.y;
+                    if take.data.rooms[pose.room].outdoor {
+                        near = crate::ground_walker(feed, near);
+                    }
+                    at = near;
+                }
+                heading = Some(f64::from((other.z - at.z).atan2(other.x - at.x)));
+            }
+        }
+        held.push((who, Entrance { at, heading, walking: false }));
+    }
+    held
+}
 /// Seconds a scene is held after its last line.
 pub(crate) const TAIL: f64 = 2.8;
 /// Seconds a cut takes to come up out of the dark.
@@ -74,6 +250,13 @@ pub(crate) struct Showing {
     /// The scene has cut away to the other person in it, who was somewhere
     /// else at that minute.
     pub aside: Option<usize>,
+    /// The scene has gone on to how the two parted, a few minutes later,
+    /// and the camera is with this one of them.
+    pub parting: Option<usize>,
+    /// Whoever is walking into the scene on screen.
+    arrival: Option<Arrival>,
+    /// Whoever had already set off, held where they spoke (`stays`).
+    stays: Vec<(usize, Entrance)>,
     /// The line the camera last cut for; one past the last line is the
     /// listener's reaction.
     framed: Option<usize>,
@@ -112,6 +295,8 @@ impl Showing {
     pub fn beat(&self, now: f64) -> Beat {
         if self.ended {
             Beat::Held
+        } else if self.parting.is_some() {
+            if self.clock(now) < PARTING { Beat::Held } else { Beat::Over }
         } else if self.aside.is_some() {
             if self.clock(now) < MEANWHILE { Beat::Held } else { Beat::Over }
         } else {
@@ -123,7 +308,7 @@ impl Showing {
     /// is said in the opening shot of the place, each later one close on
     /// whoever says it, and the scene is held on the one who heard the last.
     fn close_up(&self, beat: Beat) -> Option<(usize, usize)> {
-        if self.aside.is_some() {
+        if self.aside.is_some() || self.parting.is_some() {
             return None;
         }
         let take = self.scene();
@@ -151,6 +336,28 @@ impl Showing {
         let (a, b) = (poses.get(actor)?, poses.get(peer)?);
         let apart = a.room != b.room && take.data.people.get(peer)?.is_active();
         (apart && peer != actor && self.aside.is_none()).then_some(peer)
+    }
+
+    /// Whoever was held mid-walk for their lines, as against only turned.
+    fn afoot(&self) -> Option<&(usize, Entrance)> {
+        let poses = &self.scene().frame.poses;
+        self.stays.iter().find(|(who, _)| poses[*who].act == sim_core::Act::Travel)
+    }
+
+    /// Whom to stay with for the parting, if it was filmed: whoever set off
+    /// first, else whoever had turned to something else.
+    fn leaver(&self) -> Option<usize> {
+        if let Some((who, _)) = self.afoot() {
+            return Some(*who);
+        }
+        let take = self.scene();
+        let after = take.after.as_ref()?;
+        let mut cast = vec![take.event.actor];
+        cast.extend(take.event.peer.filter(|&peer| peer != take.event.actor));
+        cast.retain(|&who| who < after.poses.len() && who < take.frame.poses.len());
+        let walking = |who: &usize| after.poses[*who].act == sim_core::Act::Travel;
+        let turned = |who: &usize| after.poses[*who].act != take.frame.poses[*who].act;
+        cast.iter().copied().find(walking).or_else(|| cast.iter().copied().find(turned))
     }
 }
 
@@ -224,7 +431,8 @@ impl Screening {
             return false;
         }
         self.0 = Some(Showing {
-            told, scenes, missing, at: 0, since: now, seen: now, held: false, aside: None, framed: None, ended: false, resume, touring, tales,
+            told, scenes, missing, at: 0, since: now, seen: now, held: false, aside: None, parting: None, arrival: None,
+            stays: vec![], framed: None, ended: false, resume, touring, tales,
         });
         self.cut(feed, v, now);
         true
@@ -237,6 +445,9 @@ impl Screening {
         show.seen = now;
         show.ended = false;
         show.aside = None;
+        show.parting = None;
+        show.arrival = None;
+        show.stays.clear();
         show.framed = None;
         let take = show.scene().clone();
         if let Some(clock) = &take.frame.take_clock
@@ -245,9 +456,37 @@ impl Screening {
             *clock = std::time::Instant::now();
         }
         let (who, with) = (take.event.actor, take.event.peer);
-        feed.screened = Some(take);
+        // The shot is set for where they stood to speak; the one who came
+        // up to the other then walks into it.
+        if let Ok(mut entering) = feed.entrances.lock() {
+            entering.clear();
+        }
+        feed.screened = Some(take.clone());
         feed.refresh();
+        show.stays = stays(feed, &take);
+        Self::walk_in(show, feed, now);
         navigation::film_pair(v, feed, who, with);
+        show.arrival = Arrival::of(feed, &take);
+        Self::walk_in(show, feed, now);
+    }
+
+    /// Put whoever is arriving where the scene's clock has them.
+    fn walk_in(show: &Showing, feed: &Feed, now: f64) {
+        let Ok(mut entering) = feed.entrances.lock() else { return };
+        entering.clear();
+        // Once the scene has gone on to the parting, everyone is let go.
+        if show.parting.is_some() {
+            return;
+        }
+        entering.extend(show.stays.iter().copied());
+        if show.ended || show.aside.is_some() {
+            return;
+        }
+        if let Some(arrival) = &show.arrival
+            && let Some(step) = arrival.at(feed, show.clock(now))
+        {
+            entering.insert(arrival.who, step);
+        }
     }
 
     /// Move the showing along. Call once a frame with real time.
@@ -263,6 +502,7 @@ impl Screening {
             show.since += now - show.seen;
         }
         show.seen = now;
+        Self::walk_in(show, feed, now);
         if show.ended {
             return;
         }
@@ -283,7 +523,7 @@ impl Screening {
         }
         let lines = &show.scene().event.said;
         let upcoming = match show.beat(now) {
-            _ if show.aside.is_some() => None,
+            _ if show.aside.is_some() || show.parting.is_some() => None,
             Beat::Slug => Some(0),
             Beat::Line(at, _) => Some(at + 1),
             Beat::Held | Beat::Over => None,
@@ -296,12 +536,41 @@ impl Screening {
 
     fn next(&mut self, feed: &mut Feed, v: &mut View, now: f64) {
         let Some(show) = &mut self.0 else { return };
-        if let Some(other) = show.elsewhere() {
+        if show.parting.is_none()
+            && let Some(other) = show.elsewhere()
+        {
             // Meanwhile: the same minute, where the other one was.
             show.aside = Some(other);
             // A held showing is not left standing in the dark of the cut.
             show.since = if show.held { now - 2. * FADE } else { now };
             navigation::film(v, feed, other);
+        } else if show.parting.is_none()
+            && let Some(who) = show.leaver()
+        {
+            // Afterwards: how the two parted. Whoever had set off within
+            // the minute is let go from where they spoke; otherwise the
+            // island is shown a few minutes on, when one of them turned
+            // away. Either runs on in its own time, so a walker walks.
+            show.parting = Some(who);
+            show.aside = None;
+            show.since = if show.held { now - 2. * FADE } else { now };
+            let mut take = show.scene().clone();
+            if show.afoot().is_none()
+                && let Some(after) = take.after.clone()
+            {
+                take.frame = after;
+            }
+            if let Some(clock) = &take.frame.take_clock
+                && let Ok(mut clock) = clock.lock()
+            {
+                *clock = std::time::Instant::now();
+            }
+            if let Ok(mut entering) = feed.entrances.lock() {
+                entering.clear();
+            }
+            feed.screened = Some(take);
+            feed.refresh();
+            navigation::film(v, feed, who);
         } else if show.at + 1 < show.scenes.len() {
             show.at += 1;
             self.cut(feed, v, now);
@@ -367,6 +636,9 @@ impl Screening {
     /// Give the live island back, at the view and pace it was left at.
     pub(crate) fn leave(&mut self, feed: &mut Feed, v: &mut View, watch: &mut Watch) {
         let Some(show) = self.0.take() else { return };
+        if let Ok(mut entering) = feed.entrances.lock() {
+            entering.clear();
+        }
         feed.screened = None;
         feed.refresh();
         navigation::back(v, feed, watch);

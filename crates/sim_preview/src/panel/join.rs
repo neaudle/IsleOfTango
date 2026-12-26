@@ -134,6 +134,23 @@ fn invitation_words(pursuit: Pursuit) -> Option<&'static str> {
     })
 }
 
+/// The pursuit this resident's wish could be helped along by (`sim_core::wishes`).
+fn wished(feed: &Feed, who: usize) -> Option<Pursuit> {
+    feed.view.wishes.get(who)?.as_ref()?.want.pursuit()
+}
+
+/// "Help Mako land the big one": what taking a hand means to someone who
+/// has been wishing for exactly this.
+fn help_words(pursuit: Pursuit, name: &str) -> Option<String> {
+    Some(match pursuit {
+        Pursuit::Fishing => format!("Help {name} land the big one"),
+        Pursuit::Cups => format!("Help {name} win at dice cups"),
+        Pursuit::Range => format!("Help {name} win at the range"),
+        Pursuit::Cooking => format!("Help {name} cook one worth praising"),
+        _ => return None,
+    })
+}
+
 /// The one thing worth doing right now: something `prefer` is in the middle
 /// of, else the first thing anyone on the island is doing that a visitor can
 /// take a hand in.
@@ -144,6 +161,12 @@ pub(super) fn opportunity(feed: &Feed, prefer: Option<usize>) -> Option<(Pursuit
     let playable = |p: &Pursuit| p.playable() && invitation_words(*p).is_some();
     prefer
         .and_then(|who| available(feed, who).filter(playable).map(|p| (p, who)))
+        // Somebody at the very thing they have been wishing for comes first.
+        .or_else(|| {
+            feed.view.pursuits.iter().filter(|(p, _)| playable(p)).find_map(|(p, people)| {
+                people.iter().copied().find(|&who| wished(feed, who) == Some(*p)).map(|who| (*p, who))
+            })
+        })
         .or_else(|| {
             feed.view.pursuits.iter().find_map(|(p, people)| {
                 people.first().filter(|_| playable(p)).map(|&who| (*p, who))
@@ -159,7 +182,12 @@ pub(super) fn offer(
     let Some((pursuit, who)) = opportunity(feed, prefer) else { return false };
     let Some(words) = invitation_words(pursuit) else { return false };
     let name = feed.data.people[who].name.split_whitespace().next().unwrap_or_default();
-    let title = if prefer == Some(who) { words.to_owned() } else { format!("{words} with {name}") };
+    let wish = (wished(feed, who) == Some(pursuit)).then(|| help_words(pursuit, name)).flatten();
+    let title = match wish {
+        Some(help) => help,
+        None if prefer == Some(who) => words.to_owned(),
+        None => format!("{words} with {name}"),
+    };
     let button = icons::action(ui, activity_icon(pursuit), &title, Some(theme::ON_LAMP), Some(theme::LAMP));
     if button.on_hover_text(pursuit.blurb()).clicked() {
         watch.cinema = false;

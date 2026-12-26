@@ -4,7 +4,7 @@
 //! Presentation only: it reads `sim_core::geography::relief` and never writes.
 #[path = "flora.rs"]
 mod flora;
-pub use flora::{Petals as HeathPetals, Seasonal as HeathMaterials};
+pub use flora::{Petals as HeathPetals, Seasonal as HeathMaterials, bush as heath_bush, stone as basalt_stone};
 #[path = "woodland.rs"]
 pub mod woodland;
 

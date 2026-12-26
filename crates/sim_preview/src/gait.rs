@@ -15,6 +15,9 @@ pub(crate) struct Cursor {
     seen: bool,
     /// The stride as it was when the walk ended, until someone takes it.
     stopped: Option<Frame>,
+    /// How far the legs are sunk in what is being walked through, in leg
+    /// lengths (`tracks`). Set before `observe`.
+    pub deep: f32,
 }
 
 /// How open the first step is: half a stride. Its foot leaves the ground
@@ -33,6 +36,10 @@ pub(crate) struct Frame {
     /// How open the stride is: 0 standing, 1 in full stride. A walk begins
     /// with a short step and lengthens.
     pub gain: f32,
+    /// How far the legs are sunk in lying snow, in leg lengths: 0 on firm
+    /// ground. Someone wading takes shorter steps, lifts each knee to get
+    /// the foot clear, leans into it and works the arms.
+    pub deep: f32,
 }
 
 impl Cursor {
@@ -49,14 +56,14 @@ impl Cursor {
         if !walking {
             if self.previous.take().is_some() {
                 let phase = self.phase;
-                self.stopped = Some(Frame { phase, hip, running, lean: 0., gain: self.gain });
+                self.stopped = Some(Frame { phase, hip, running, lean: 0., gain: self.gain, deep: self.deep });
             }
             self.phase = 0.25;
             self.gain = 0.;
-            return Frame { phase: 0.25, hip, running: false, lean: 0., gain: 0. };
+            return Frame { phase: 0.25, hip, running: false, lean: 0., gain: 0., deep: self.deep };
         }
         self.stopped = None;
-        let frame = Frame { hip, running, phase: self.phase, lean: 0., gain: 1. };
+        let frame = Frame { hip, running, phase: self.phase, lean: 0., gain: 1., deep: self.deep };
         let cycle = (frame.stride() * drawn_scale).max(0.01);
         match self.previous.replace(at) {
             Some(last) if at.distance_squared(last) < 10_000.0 => {
@@ -103,7 +110,7 @@ impl Frame {
 
     fn stride(self) -> f32 {
         let reach = if self.running { 0.45 } else { 0.32 };
-        2. * reach * self.hip / self.stance()
+        2. * reach * (1. - 0.55 * self.deep) * self.hip / self.stance()
     }
 
     /// Thigh angle, vertical offset of the leg mount and ground clearance
@@ -123,9 +130,35 @@ impl Frame {
         let reach = offset * self.stride() / self.hip * self.gain;
         let angle = -reach.asin();
         let clearance = self.clearance();
+        // Wading, the thigh comes up and forward to carry the foot out of
+        // the snow; the hip stays where the standing leg holds it, except
+        // that a leg swung through upright is not driven into the ground.
+        let raised = angle - self.wade(side);
         // Allow for the toe of a rigid boot as it rolls onto the ground.
-        let height = angle.cos() - 1. + reach.abs() * 0.12 + swing * clearance;
-        (angle, self.hip * height, self.hip * swing * clearance)
+        let toe = reach.abs().max(raised.sin().abs()) * 0.12;
+        let height = angle.cos().max(raised.cos()) - 1. + toe + swing * clearance;
+        (raised, self.hip * height, self.hip * swing * clearance)
+    }
+
+    /// How far the thigh is raised ahead of its ordinary swing to lift the
+    /// foot out of what it is sunk in, radians. Nothing on the planted foot.
+    pub fn wade(self, side: f32) -> f32 {
+        let p = (self.phase + if side < 0. { 0.5 } else { 0. }).fract();
+        let stance = self.stance();
+        if self.deep <= 0. || p < stance {
+            return 0.;
+        }
+        let u = (p - stance) / (1. - stance);
+        // Up early, held, and down late: the foot is pulled out, carried
+        // over and pushed in again.
+        let carry = (PI * u).sin().powf(0.7);
+        self.up() * (2.6 * self.deep).min(1.15) * carry
+    }
+
+    /// How high the foot is carried above its ordinary swing while wading,
+    /// in model units.
+    pub fn wade_lift(self, side: f32) -> f32 {
+        self.wade(side) / 1.15 * 0.5 * self.hip
     }
 
     /// How far the knee folds through the stride, the shin swinging back:
@@ -140,7 +173,8 @@ impl Frame {
         } else {
             let u = (p - stance) / (1. - stance);
             let fold = if self.running { 1.35 } else { 0.8 };
-            self.up() * fold * (PI * u.powf(0.8)).sin()
+            // The shin hangs under a knee lifted to wade.
+            self.up() * fold * (PI * u.powf(0.8)).sin() + self.wade(side) * 1.25
         }
     }
 
@@ -168,12 +202,13 @@ impl Frame {
         if self.running {
             -0.28 * self.gain - self.foot(side).0 * 1.15
         } else {
-            -self.foot(side).0 * 0.68
+            // Wading is worked at with the whole body: the arms drive.
+            -(self.foot(side).0 + self.wade(side)) * (0.68 + 1.1 * self.deep) - 0.3 * self.deep * self.gain
         }
     }
 
     pub fn pitch(self) -> f32 {
-        self.lean + if self.running { 0.20 * self.gain } else { 0. }
+        self.lean + if self.running { 0.20 * self.gain } else { 0. } + 0.55 * self.deep * self.gain
     }
 
     fn rise(self) -> f32 {
@@ -184,7 +219,8 @@ impl Frame {
             * if self.running {
                 self.hip * (-0.025 - 0.045 * wave)
             } else {
-                self.hip * 0.012 * (wave - 1.)
+                // Each step into snow drops the body onto it.
+                self.hip * (0.012 + 0.09 * self.deep) * (wave - 1.)
             }
     }
 
@@ -210,12 +246,36 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::prelude::default;
+
+    #[test]
+    fn wading_shortens_the_step_lifts_the_knee_and_leans_in() {
+        let firm = Frame { phase: 0.75, hip: 0.9, running: false, lean: 0., gain: 1., deep: 0. };
+        let snow = Frame { deep: 0.4, ..firm };
+        // On firm ground nothing is different.
+        assert_eq!(firm.wade(1.), 0.);
+        assert_eq!(firm.wade_lift(1.), 0.);
+        assert!(snow.stride() < firm.stride() * 0.85);
+        assert!(snow.pitch() > firm.pitch() + 0.15);
+        // The foot in the air (side 1 at this phase) comes up under a knee
+        // lifted well ahead; the one in the snow is where it would be.
+        assert!(snow.wade(1.) > 0.8 && snow.wade_lift(1.) > 0.3);
+        assert!(snow.foot(1.).0 < firm.foot(1.).0 - 0.8);
+        assert!(snow.knee(1.) > firm.knee(1.) + 0.8);
+        assert_eq!(snow.wade(-1.), 0.);
+        // The lift comes and goes with the swing: none at toe-off or landing.
+        for phase in [0.5, 0.999] {
+            assert!(Frame { phase, ..snow }.wade(1.) < 0.12);
+        }
+        // The first short step of a walk does not kick up out of the snow.
+        assert_eq!(Frame { gain: START, ..snow }.wade(1.), 0.);
+    }
 
     #[test]
     fn planted_feet_hold_their_ground_at_different_sizes() {
-        for running in [false, true] {
+        for (running, deep) in [(false, 0.), (true, 0.), (false, 0.2), (false, 0.45)] {
             for (hip, scale) in [(0.6, 0.52), (0.91, 1.), (1.16, 2.5)] {
-                let mut cursor = Cursor::default();
+                let mut cursor = Cursor { deep, ..default() };
                 let mut planted = [None::<f32>; 2];
                 let mut contacts = [0; 2];
                 let mut airborne = false;

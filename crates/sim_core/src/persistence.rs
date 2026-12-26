@@ -308,7 +308,7 @@ impl Sim {
             }
         }
         let things = Sim::things_from(&s);
-        let sim = Self {
+        let mut sim = Self {
             thermal: thermal::Zones::new(&s.data, s.power.home_service()),
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
@@ -353,6 +353,7 @@ impl Sim {
             batches: Default::default(),
             open_ground_tally: Default::default(),
         };
+        sim.seed_wishes();
         sim.check();
         Ok(sim)
     }

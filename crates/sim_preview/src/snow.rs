@@ -131,7 +131,7 @@ pub fn rover_drag(feed: &Feed, at: Vec3) -> f32 {
 }
 
 /// The settlement whose centre is nearest a point, as a district.
-fn nearest_town(d: &sim_core::Content, at: Vec3) -> Option<usize> {
+pub(crate) fn nearest_town(d: &sim_core::Content, at: Vec3) -> Option<usize> {
     (0..d.settlements.len())
         .map(|t| (t, center(&d.rooms[d.center(t)]).distance_squared(at)))
         .min_by(|a, b| a.1.total_cmp(&b.1))

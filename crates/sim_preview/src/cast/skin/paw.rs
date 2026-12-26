@@ -72,8 +72,11 @@ pub(super) fn stride(step: Frame, side: f32) -> [f32; 3] {
     // Tuck the hock up and back in swing. Ease out before contact so
     // the pad is moving backwards at ground speed when it lands.
     let tuck = clearance * clearance / h;
+    // Wading, the paw is drawn up under the lifted knee, out of the snow.
+    let wade = step.wade_lift(side);
     let target = Quat::from_rotation_x(-angle)
-        * (Vec3::new(0., 2. * tuck - rock, -2.5 * tuck) + Quat::from_rotation_x(toe) * pad);
+        * (Vec3::new(0., 2. * tuck - rock + wade, -2.5 * tuck - 0.25 * wade)
+            + Quat::from_rotation_x(toe) * pad);
     let a = heel - knee;
     let b = pad - heel;
     let reach = target - knee;
@@ -107,7 +110,7 @@ mod tests {
             for running in [false, true] {
                 for i in 0..1000 {
                     let phase = i as f32 / 1000.;
-                    let step = Frame { phase, hip: h, running, lean: 0., gain: 1. };
+                    let step = Frame { phase, hip: h, running, lean: 0., gain: 1., deep: 0. };
                     let body = Quat::from_rotation_x(step.pitch());
                     let mut limb = Transform::IDENTITY;
                     step.place_leg(&mut limb, 1., false);
