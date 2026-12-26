@@ -84,6 +84,7 @@ mod spirit;
 mod storage_scenes;
 mod storefront;
 mod streams;
+mod sunbeam;
 mod style;
 mod shore;
 mod surf;
@@ -821,6 +822,7 @@ fn main() {
                 show_activity.after(animate),
                 bedding::tuck.after(animate),
                 (scene::sway, cast::skin::spine::pose).after(animate),
+                (sunbeam::kindle, sunbeam::act.after(scene::sway)),
                 tumble::apply
                     .after(animate)
                     .after(scene::sway)

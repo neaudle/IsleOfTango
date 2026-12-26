@@ -263,7 +263,11 @@ impl Claims {
             let mut first = 0;
             let mut overflow = HALL_YARD_PLACES;
             for i in people {
-                let downtime = yard && hall_yard_downtime(poses[i].act);
+                // An Icon is twice the width of a bench place: it stands in
+                // the yard among the tables instead of sitting at one.
+                let downtime = yard
+                    && hall_yard_downtime(poses[i].act)
+                    && d.people[i].machine.is_none();
                 let cursor = if yard && !downtime {
                     &mut overflow
                 } else {
@@ -298,6 +302,9 @@ impl Claims {
             else {
                 continue;
             };
+            if venue == HALL_YARD && (d.people[i].machine.is_some() || d.people[j].machine.is_some()) {
+                continue;
+            }
             // In the café the two original spots can be across the whole
             // dining room. Prefer to move just one person into earshot.
             let pair = if venue == sim_core::table_game::VENUE {

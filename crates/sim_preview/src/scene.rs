@@ -176,11 +176,7 @@ pub fn sway(
             continue;
         }
         if sunbeam {
-            tr.translation = s.home;
-            let scan = crate::activity::sunbeam_watch(&feed.data, &feed.view.poses[s.id], s.id);
-            tr.rotation =
-                Quat::from_rotation_y((now * 0.87 + phase).sin() * if scan { 0.20 } else { 0.07 })
-                    * Quat::from_rotation_x((now * 1.12 + phase).sin() * 0.027);
+            // The Sunbeam's head is turned by `sunbeam::act`.
             continue;
         }
         if dragon_tail || tail.is_some() {

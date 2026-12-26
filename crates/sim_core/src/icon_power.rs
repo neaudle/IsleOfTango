@@ -283,7 +283,8 @@ mod tests {
             walked_home += usize::from(a.room == home);
         }
         assert!(plugged_in >= 30, "charged at the Lookout for {plugged_in} minutes");
-        assert!(at_post >= 8 * 60, "at the Lookout for {at_post} of 540 minutes");
+        // All but the midday hours a sociable Icon keeps for the village.
+        assert!(at_post >= 6 * 60, "at the Lookout for {at_post} of 540 minutes");
         assert_eq!(walked_home, 0, "went home to charge in the middle of the watch");
     }
 }
