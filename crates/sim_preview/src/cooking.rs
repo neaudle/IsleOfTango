@@ -1,5 +1,5 @@
-//! Close-up of the cook's real batch. Season the pieces, then lift each
-//! one as it cooks. The island owns the clock, handoff and consequences.
+//! Close-up of the cook's real batch. Season the pieces, then tend the heat.
+//! The island owns the clock, handoff and consequences.
 
 use bevy_egui::egui;
 use sim_core::stove::{CookLog, DISH, Fire, STEPS};
@@ -24,6 +24,7 @@ fn ease(skill: u32) -> f32 {
 }
 
 mod batch;
+mod simmer;
 use batch::Batch;
 
 const GOOD: egui::Color32 = egui::Color32::from_rgb(120, 230, 158);
@@ -199,8 +200,13 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         if ui.button(format!("Take {n}'s spoon")).clicked() {
             let _ = feed.input.try_send(Cmd::Stove(StoveCmd::Take(i)));
         }
+        let action = if pot.fire == Fire::Pot {
+            "Season the food, then stir to keep it simmering."
+        } else {
+            "Season each piece and lift it off the heat when ready."
+        };
         ui.weak(format!(
-            "Season each piece and lift it off the heat when ready. A burnt {} loses servings. Give the spoon back whenever you like.",
+            "{action} A burnt {} loses servings. Give the spoon back whenever you like.",
             pot.fire.vessel()
         ));
     }
