@@ -2,6 +2,8 @@
 //! snapshots; it never changes resident decisions or reserves seats itself.
 
 pub(crate) mod crossings;
+pub(crate) mod takes;
+pub(crate) use takes::{Take, Takes};
 
 use bevy::prelude::Resource;
 use sim_core::{Act, Agent, Content, Event, Id, Sim};
@@ -751,6 +753,9 @@ pub struct Frame {
     pub minute: u64,
     pub fraction: f64,
     pub created: Instant,
+    /// Set on a take (`takes`): when its showing began, so the minute it
+    /// holds plays out in real time each time it is shown.
+    pub take_clock: Option<Mutex<Instant>>,
     pub speed: u32,
     pub resume_speed: u32,
     pub stop_at: Option<u64>,
@@ -1666,6 +1671,7 @@ impl Frame {
             minute: s.state().clock.now,
             fraction: 0.,
             created: Instant::now(),
+            take_clock: None,
             speed: 0,
             resume_speed: 10,
             stop_at: None,
@@ -2031,7 +2037,8 @@ impl Frame {
         let dt = if self.speed == u32::MAX {
             0.
         } else {
-            self.created.elapsed().as_secs_f64() * self.speed as f64 / 60.
+            let since = self.take_clock.as_ref().map_or(self.created, |clock| *clock.lock().unwrap());
+            since.elapsed().as_secs_f64() * self.speed as f64 / 60.
         };
         self.minute as f64 + (self.fraction + dt).min(1.)
     }
@@ -2059,16 +2066,23 @@ pub struct Feed {
     /// The built roads, once laid: what wheels and feet stand on there.
     pub roads: Arc<std::sync::OnceLock<Arc<crate::roadbed::RoadBed>>>,
     pub input: SyncSender<Cmd>,
+    /// Spoken moments kept whole, to be shown again (`takes`).
+    pub takes: Arc<Mutex<Takes>>,
+    /// The take on screen instead of the live island, while a story is
+    /// being shown again (`screening`).
+    pub screened: Option<Take>,
     latest: Arc<Mutex<PublishedFrame>>,
 }
 impl Feed {
     pub fn refresh(&mut self) {
         // Don't stop drawing if the simulation is publishing right now.
         // Keep the old frame and try again on the next draw.
-        if let Ok(published) = self.latest.try_lock() {
-            let took = !Arc::ptr_eq(&self.view, &published.0);
-            let (view, data) = published.clone();
-            drop(published);
+        let shown = match &self.screened {
+            Some(take) => Some((take.frame.clone(), take.data.clone())),
+            None => self.latest.try_lock().ok().map(|published| published.clone()),
+        };
+        if let Some((view, data)) = shown {
+            let took = !Arc::ptr_eq(&self.view, &view);
             if took {
                 let mut arrivals = std::mem::take(&mut self.service_arrivals);
                 crate::services::arrivals(self, &view, &mut arrivals);
@@ -2085,15 +2099,38 @@ impl Feed {
         Self::from_sim(seed, Sim::new(seed, VILLAGE), minute)
     }
 
-    pub fn from_sim(seed: u64, mut sim: Sim, minute: u64) -> Self {
+    pub fn from_sim(seed: u64, sim: Sim, minute: u64) -> Self {
+        Self::opened(seed, sim, minute, false)
+    }
+
+    /// The same, keeping takes of the last day before `minute`, so the
+    /// stories already in the Chronicle when the game opens can be shown.
+    pub fn from_sim_filmed(seed: u64, sim: Sim, minute: u64) -> Self {
+        Self::opened(seed, sim, minute, true)
+    }
+
+    fn opened(seed: u64, mut sim: Sim, minute: u64, film: bool) -> Self {
         let mut tales = crate::chronicle::stories::TaleCache::new(&sim);
+        let takes = Mutex::new(Takes::default());
+        let (mut cache, mut claims) = (FrameCache::default(), crate::occupancy::Claims::default());
+        let mut data = Arc::new(sim.state().data.clone());
+        let mut filming = takes::Filming::default();
         // Read along with a pre-advanced Preview so early social exchanges do
         // not fall out of the event ring before the observer can record them.
         while sim.state().clock.now < minute {
-            sim.advance(minute.min(sim.state().clock.now + 60));
+            let end = minute.min(sim.state().clock.now + 60);
+            if film && end + takes::OPENING_REACH > minute {
+                if filming.seen == 0 {
+                    filming = takes::Filming::from(&sim);
+                }
+                let gap = Some(takes::OPENING_GAP);
+                filming.advance(&mut sim, end, gap, 0, &mut cache, &mut claims, &mut data, &takes);
+            } else {
+                sim.advance(end);
+            }
             tales.absorb(&sim);
         }
-        Self::from_ready(seed, sim, tales)
+        Self::from_ready(seed, sim, tales, takes.into_inner().unwrap_or_default())
     }
 
     /// Starts Preview on a world already advanced to its opening minute, with a
@@ -2102,6 +2139,7 @@ impl Feed {
         seed: u64,
         mut sim: Sim,
         mut tales: crate::chronicle::stories::TaleCache,
+        mut kept: Takes,
     ) -> Self {
         let data = Arc::new(sim.state().data.clone());
         crate::terrain::detail_ports(&data);
@@ -2113,12 +2151,15 @@ impl Feed {
         claims.assign(&sim.state().data, &mut first.poses);
         first.chronicle = books.get(&sim, false);
         first.tales = tales.get(&sim, false);
+        kept.keep(&first.tales.published().flat_map(|t| t.cited.iter().copied()).collect());
         let view = Arc::new(first);
         // Publish the frame with its matching content; a newer frame can
         // replace it before Preview reads it without skipping any sim actions.
         let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
         let mut live_data = data.clone();
         let output = latest.clone();
+        let takes = Arc::new(Mutex::new(kept));
+        let filmed = takes.clone();
         let (input, rx) = mpsc::sync_channel(32);
         let initial_speed = view.resume_speed;
         thread::spawn(move || {
@@ -2152,6 +2193,10 @@ impl Feed {
             let mut achieved = 0.;
             let mut retry = false;
             let mut cost = 0.;
+            // What has been looked at for takes, and the stories whose takes
+            // were last held on to.
+            let mut filming = takes::Filming::from(&sim);
+            let mut film_told: Option<Arc<crate::chronicle::stories::Tales>> = None;
             loop {
                 let mut dirty = false;
                 let mut steps = 0;
@@ -2696,7 +2741,18 @@ impl Feed {
                 if story.is_some() { steps = steps.min(1); }
                 if steps > 0 {
                     let start = Instant::now();
-                    sim.advance(sim.state().clock.now + steps);
+                    let end = sim.state().clock.now + steps;
+                    let fast = speed == u32::MAX;
+                    // A long skip is lived through, not filmed, until its last days.
+                    if fast && stop_at.is_some_and(|target| target > end + takes::FAST_REACH) {
+                        sim.advance(end);
+                        filming.skipped(&sim);
+                    } else {
+                        let gap = fast.then_some(takes::FAST_GAP);
+                        filming.advance(
+                            &mut sim, end, gap, selected, &mut cache, &mut claims, &mut live_data, &filmed,
+                        );
+                    }
                     cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
                     tales.absorb(&sim);
                     if let Some(w) = story {
@@ -2831,6 +2887,13 @@ impl Feed {
                     claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
                     f.tales = tales.get(&sim, speed != 0);
+                    if film_told.as_ref().is_none_or(|told| !Arc::ptr_eq(told, &f.tales)) {
+                        let cited = f.tales.published().flat_map(|t| t.cited.iter().copied()).collect();
+                        if let Ok(mut store) = filmed.lock() {
+                            store.keep(&cited);
+                        }
+                        film_told = Some(f.tales.clone());
+                    }
                     f.whisper.note = whisper_note.clone();
                     f.fishing.note = rod_note.clone();
                     f.fishing.skipping = rod_prev.is_some() && speed == u32::MAX;
@@ -2914,6 +2977,8 @@ impl Feed {
             ground,
             view,
             input,
+            takes,
+            screened: None,
             latest,
             service_arrivals: Default::default(),
             halts: Default::default(),

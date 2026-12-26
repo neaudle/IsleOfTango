@@ -285,6 +285,55 @@ pub(crate) fn go(
     }
 }
 
+/// Stand where a film would for `id` in the frame on screen, without
+/// adding a stop to Back: the next scene of a story being shown again.
+pub(crate) fn film(v: &mut View, feed: &Feed, id: usize) {
+    film_beat(v, feed, id, 0);
+}
+
+/// The opening shot of a scene between `id` and `other`: across the two
+/// when they are within a few steps of each other, else `id` alone.
+pub(crate) fn film_pair(v: &mut View, feed: &Feed, id: usize, other: Option<usize>) {
+    film(v, feed, id);
+    let people = feed.view.poses.len().min(feed.data.people.len());
+    let Some(other) = other.filter(|&other| other < people && id < people && other != id) else { return };
+    let (a, b) = (&feed.view.poses[id], &feed.view.poses[other]);
+    let near = a.room == b.room && crate::location(feed, id).distance(crate::location(feed, other)) < 9.;
+    if near
+        && a.voyage.is_none()
+        && feed.fleet.passenger(id).is_none()
+        && let Some(shot) = crate::observer::lens::pair(feed, id, other)
+    {
+        let aim = v.aim;
+        shot.cut(v, true);
+        // Following keeps its own aim on the person.
+        v.aim = aim;
+        v.focus = aim;
+    }
+}
+
+/// The same, for a later shot of the scene: an odd `beat` comes in close
+/// on the face, as a film cuts to whoever is speaking or listening. Only
+/// the first shot of a scene opens wide on the place.
+pub(crate) fn film_beat(v: &mut View, feed: &Feed, id: usize, beat: u8) {
+    if id >= feed.view.poses.len().min(feed.data.people.len()) {
+        return;
+    }
+    panel::select_resident(v, feed, id);
+    v.follow = true;
+    v.inspect = false;
+    v.atlas = false;
+    v.fridge = None;
+    if feed.view.poses[id].voyage.is_none() && feed.fleet.passenger(id).is_none() {
+        crate::observer::lens::person(feed, id, beat).cut(v, beat == 0);
+        let mut at = crate::location(feed, id);
+        at.y += if feed.data.people[id].machine.is_some() { 5.6 } else { 1. };
+        v.aim = at;
+        v.focus = at;
+        open_interior(v, &feed.data, feed.view.poses[id].room);
+    }
+}
+
 pub(crate) fn open_interior(v: &mut View, data: &sim_core::Content, room: usize) {
     let r = &data.rooms[room];
     if !r.outdoor && r.building != "outside" {
@@ -376,6 +425,14 @@ pub(crate) fn change_camera(v: &mut View, apply: impl FnOnce(&mut View)) {
         v.forward.clear();
         push(&mut v.navigation, before);
     }
+}
+
+/// Keep the view and the open pages as they are now for Back, whatever
+/// comes next.
+pub(crate) fn mark(v: &mut View, watch: &Watch) {
+    v.forward.clear();
+    let stop = snapshot(v, watch);
+    push(&mut v.navigation, stop);
 }
 
 pub(crate) fn remember(v: &mut View) {
