@@ -63,7 +63,7 @@ pub(super) struct Bumps {
 }
 
 /// Parked and moving vehicles as boxes on the ground.
-pub(super) fn cars(feed: &Feed) -> Vec<scene::Footprint> {
+pub(crate) fn cars(feed: &Feed) -> Vec<scene::Footprint> {
     let turn = |heading: f64| (std::f64::consts::FRAC_PI_2 - heading) as f32;
     let f = &feed.view;
     let trucks = f.freight.iter().map(|truck| {
@@ -84,7 +84,7 @@ pub(super) fn cars(feed: &Feed) -> Vec<scene::Footprint> {
 }
 
 /// How far a circle at `p` is inside a box, and the way out.
-pub(super) fn into(f: &scene::Footprint, p: Vec3, radius: f32) -> Option<(Vec3, f32)> {
+pub(crate) fn into(f: &scene::Footprint, p: Vec3, radius: f32) -> Option<(Vec3, f32)> {
     let q = Quat::from_rotation_y(-f.yaw) * (p - f.centre);
     let q = Vec2::new(q.x, q.z);
     let near = q.clamp(-f.half, f.half);
@@ -213,6 +213,7 @@ impl Rover {
         }
         self.vehicles(feed, dt);
         self.people(feed, dt);
+        self.bots(feed);
         // The skid, and the body rocking on its springs.
         let slide = self.bumps.push * dt;
         if slide.length_squared() > 1e-8 {
@@ -264,6 +265,27 @@ impl Rover {
             self.step_out(feed, n * depth);
         }
         self.bumps.cars = boxes.iter().map(|f| f.centre).collect();
+    }
+
+    /// The island's own bots are bodies too: lighter than this one, thrown
+    /// by it and, hit hard enough, put on their sides (`town_bots/body.rs`).
+    fn bots(&mut self, feed: &Feed) {
+        let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
+        let mine = MASS + if laden { LOAD } else { 0. };
+        let Some(hit) = crate::town_bots::strike(feed, self.pos, self.velocity(), mine, BOT) else { return };
+        if hit.closing > KNOCK {
+            let h = self.handling(feed);
+            self.shake(hit.normal, hit.closing);
+            self.bumps.spin += self.heading().cross(hit.normal).y * hit.closing * 0.4;
+            if hit.closing > SPILL * h.spill {
+                self.drop_load(feed, hit.normal);
+            }
+            if hit.closing > DENT * h.dent {
+                self.bumps.bang = Some((self.pos - hit.normal * BOT, Instant::now()));
+            }
+        }
+        self.set_velocity(hit.velocity);
+        self.step_out(feed, hit.normal * hit.depth);
     }
 
     fn people(&mut self, feed: &Feed, dt: f32) {

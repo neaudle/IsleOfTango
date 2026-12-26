@@ -107,6 +107,7 @@ const HOME: Batch = &[
     ("home/wash_stand.glb", [1.0, 1.0, 0.6]),
     ("home/linen_line.glb", [3.0, 2.0, 0.3]),
     ("home/peg_rail.glb", [1.6, 1.9, 0.3]),
+    ("home/home_fridge.glb", [0.96, 2.14, 0.92]),
 ];
 
 /// Batch 2: groceries and meal dishes, at most 150 triangles each.

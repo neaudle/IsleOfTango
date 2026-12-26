@@ -1,0 +1,1368 @@
+//! The match itself: a ball with weight and up to ten people who each decide
+//! for themselves, thirty times a second. Nothing here is scripted. A goal
+//! is a ball that crossed the line between the posts.
+//!
+//! The island steps this a minute at a time; the picture steps a copy of the
+//! same state between minutes, so what is seen is what the island records.
+use serde::{Deserialize, Serialize};
+use std::ops::{Add, Mul, Sub};
+
+pub const TICKS: u32 = 30;
+/// Ticks in one island minute.
+pub const MINUTE: u32 = 60 * TICKS;
+const DT: f32 = 1. / TICKS as f32;
+pub const HALF_LENGTH: f32 = 18.;
+pub const HALF_WIDTH: f32 = 11.;
+pub const GOAL_HALF: f32 = 2.;
+pub const GOAL_HEIGHT: f32 = 2.;
+pub const GOAL_DEPTH: f32 = 1.7;
+/// Radius of the ball.
+pub const BALL: f32 = 0.12;
+pub const MOST: usize = 10;
+/// How far the rough ground round the pitch lets a ball or a player go.
+pub const APRON: P2 = P2::new(5., 4.);
+const REACH: f32 = 0.8;
+const G: f32 = 9.81;
+/// What turf takes off a rolling ball, m/s².
+const TURF: f32 = 2.4;
+const BOX: P2 = P2::new(5.5, 6.);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct P2 {
+    pub x: f32,
+    pub z: f32,
+}
+
+impl P2 {
+    pub const fn new(x: f32, z: f32) -> Self {
+        Self { x, z }
+    }
+    pub fn len(self) -> f32 {
+        self.x.hypot(self.z)
+    }
+    pub fn dot(self, o: Self) -> f32 {
+        self.x * o.x + self.z * o.z
+    }
+    pub fn unit(self) -> Self {
+        let l = self.len();
+        if l > 1e-5 { self * (1. / l) } else { Self::default() }
+    }
+    pub fn angle(self) -> f32 {
+        self.z.atan2(self.x)
+    }
+    pub fn turned(self, by: f32) -> Self {
+        let (s, c) = by.sin_cos();
+        Self::new(self.x * c - self.z * s, self.x * s + self.z * c)
+    }
+    pub fn lerp(self, to: Self, t: f32) -> Self {
+        self + (to - self) * t
+    }
+    fn capped(self, most: f32) -> Self {
+        let l = self.len();
+        if l > most { self * (most / l) } else { self }
+    }
+}
+impl Add for P2 {
+    type Output = Self;
+    fn add(self, o: Self) -> Self {
+        Self::new(self.x + o.x, self.z + o.z)
+    }
+}
+impl Sub for P2 {
+    type Output = Self;
+    fn sub(self, o: Self) -> Self {
+        Self::new(self.x - o.x, self.z - o.z)
+    }
+}
+impl Mul<f32> for P2 {
+    type Output = Self;
+    fn mul(self, k: f32) -> Self {
+        Self::new(self.x * k, self.z * k)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Strike {
+    #[default]
+    Pass,
+    Shot,
+    Clear,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Man {
+    pub on: bool,
+    pub side: u8,
+    /// Order of arrival. The earliest on a side keeps goal.
+    pub order: u8,
+    pub at: P2,
+    pub vel: P2,
+    /// Heading, radians from +x towards +z.
+    pub face: f32,
+    /// Top speed when fresh, m/s.
+    pub pace: f32,
+    /// Touch and aim, 0 to 1.
+    pub skill: f32,
+    /// Readiness to shoot or take someone on, 0 to 1.
+    pub nerve: f32,
+    /// What is left in the legs, 0 to 1.
+    pub wind: f32,
+    pub left_footed: bool,
+    /// Length of the wind-up now under way and the ticks of it left.
+    pub windup: u8,
+    pub swing: u8,
+    /// Ticks since the boot last swung through.
+    pub swung: u8,
+    pub kind: Strike,
+    /// Whether that swing met the ball.
+    pub met: bool,
+    aim: P2,
+    speed: f32,
+    loft: f32,
+    err: f32,
+    /// Ticks before this player can play the ball again.
+    pub wait: u8,
+    /// Ticks until they have their feet again after a collision.
+    pub dazed: u8,
+    /// When they were last knocked, and the change of velocity it gave them.
+    pub hit: (u32, P2),
+    /// Ticks left of a keeper's dive.
+    pub dive: u8,
+    pub goals: u8,
+    pub saves: u8,
+    pub touches: u16,
+    target: P2,
+    sprint: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Happening {
+    Goal { side: u8, scorer: u8, assist: Option<u8>, own: bool },
+    Save { keeper: u8, shooter: u8 },
+    Post { shooter: u8 },
+    Knock { down: u8, by: u8 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stage {
+    Live,
+    /// The ball is dead and `side` plays it from wherever it lies. After a
+    /// goal, and to begin with, both sides wait in their own halves.
+    Out { side: u8, restart: bool, since: u32 },
+    Goal { side: u8, scorer: u8, since: u32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Play {
+    pub tick: u32,
+    pub men: [Man; MOST],
+    pub ball: P2,
+    /// Height of the ball's centre.
+    pub height: f32,
+    pub roll: P2,
+    pub rise: f32,
+    /// The keeper with the ball in their hands.
+    pub held: Option<u8>,
+    held_for: u16,
+    pub last: Option<u8>,
+    before: Option<u8>,
+    /// Who struck the shot now on its way.
+    pub shot: Option<u8>,
+    pub stage: Stage,
+    pub score: [u8; 2],
+    /// Before the sides are picked: everyone plays towards one goal.
+    pub kickabout: bool,
+    /// The whistle has gone. People walk in to the middle.
+    pub over: bool,
+    /// Wind over the pitch, m/s.
+    pub wind: P2,
+    /// The last thing worth saying, and when.
+    pub said: Option<(u32, Happening)>,
+    rng: u64,
+}
+
+pub fn dir(side: u8) -> f32 {
+    if side == 0 { 1. } else { -1. }
+}
+
+/// What a newcomer brings onto the pitch.
+#[derive(Clone, Copy, Debug)]
+pub struct Legs {
+    pub pace: f32,
+    pub skill: f32,
+    pub nerve: f32,
+    pub wind: f32,
+    pub left_footed: bool,
+}
+
+impl Play {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            tick: 0,
+            men: [Man::default(); MOST],
+            ball: P2::new(-4., 0.),
+            height: BALL,
+            roll: P2::default(),
+            rise: 0.,
+            held: None,
+            held_for: 0,
+            last: None,
+            before: None,
+            shot: None,
+            stage: Stage::Live,
+            score: [0, 0],
+            kickabout: true,
+            over: false,
+            wind: P2::default(),
+            said: None,
+            rng: seed | 1,
+        }
+    }
+
+    /// Someone steps over the touchline nearest the path.
+    pub fn enter(&mut self, slot: usize, side: u8, legs: Legs) {
+        let order = self.men.iter().filter(|m| m.on).map(|m| m.order + 1).max().unwrap_or(0);
+        let at = P2::new(-dir(side) * (3. + 2. * slot as f32), -HALF_WIDTH - 1.5);
+        self.men[slot] = Man {
+            on: true,
+            side,
+            order,
+            at,
+            target: at,
+            face: std::f32::consts::FRAC_PI_2,
+            pace: legs.pace,
+            skill: legs.skill,
+            nerve: legs.nerve,
+            wind: legs.wind,
+            left_footed: legs.left_footed,
+            swung: u8::MAX,
+            ..Man::default()
+        };
+    }
+
+    pub fn leave(&mut self, slot: usize) {
+        self.men[slot].on = false;
+        if self.held == Some(slot as u8) {
+            self.held = None;
+        }
+    }
+
+    /// The sides are picked and the match begins from wherever the ball lies.
+    pub fn kick_off(&mut self, sides: [u8; MOST]) {
+        for (m, side) in self.men.iter_mut().zip(sides) {
+            m.side = side;
+            m.goals = 0;
+            m.saves = 0;
+            m.touches = 0;
+            m.swing = 0;
+        }
+        // Slowest goes in goal, as on any green.
+        let mut by_pace: Vec<usize> = (0..MOST).filter(|&i| self.men[i].on).collect();
+        by_pace.sort_by(|&a, &b| self.men[a].pace.total_cmp(&self.men[b].pace).then(a.cmp(&b)));
+        for (order, i) in by_pace.into_iter().enumerate() {
+            self.men[i].order = order as u8;
+        }
+        self.kickabout = false;
+        self.score = [0, 0];
+        self.held = None;
+        self.shot = None;
+        self.last = None;
+        self.before = None;
+        self.said = None;
+        self.stage = Stage::Out { side: 0, restart: true, since: self.tick };
+    }
+
+    pub fn count(&self, side: u8) -> usize {
+        self.men.iter().filter(|m| m.on && m.side == side).count()
+    }
+
+    fn rank(&self, i: usize) -> usize {
+        let me = &self.men[i];
+        self.men.iter().filter(|m| m.on && m.side == me.side && m.order < me.order).count()
+    }
+
+    pub fn keeper(&self, i: usize) -> bool {
+        !self.kickabout && self.men[i].on && self.rank(i) == 0
+    }
+
+    fn roll_die(&mut self) -> f32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        (self.rng >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// Roughly bell shaped about zero, mostly within one either way.
+    fn bell(&mut self) -> f32 {
+        (self.roll_die() + self.roll_die() + self.roll_die() - 1.5) * 1.3
+    }
+
+    fn top(&self, i: usize) -> f32 {
+        let m = &self.men[i];
+        m.pace * (0.6 + 0.4 * m.wind)
+    }
+
+    /// Where the ball will be in `t` seconds if nobody touches it.
+    pub fn ball_at(&self, t: f32) -> P2 {
+        let v = self.roll.len();
+        if self.held.is_some() || v < 0.05 {
+            return self.ball;
+        }
+        let slow = TURF + 0.4;
+        let t = t.min(v / slow);
+        let p = self.ball + self.roll.unit() * (v * t - 0.5 * slow * t * t);
+        P2::new(
+            p.x.clamp(-HALF_LENGTH - APRON.x, HALF_LENGTH + APRON.x),
+            p.z.clamp(-HALF_WIDTH - APRON.z, HALF_WIDTH + APRON.z),
+        )
+    }
+
+    /// When and where this player could first meet the ball.
+    fn meet(&self, i: usize) -> (f32, P2) {
+        let m = &self.men[i];
+        let top = self.top(i).max(1.);
+        for s in 0..30 {
+            let t = s as f32 * 0.1;
+            let p = self.ball_at(t);
+            if ((p - m.at).len() - REACH * 0.6).max(0.) / top <= t {
+                return (t, p);
+            }
+        }
+        let p = self.ball_at(3.);
+        (3. + (p - m.at).len() / top, p)
+    }
+
+    fn in_box(&self, p: P2, side: u8) -> bool {
+        (p.x + dir(side) * HALF_LENGTH).abs() < BOX.x && p.z.abs() < BOX.z
+    }
+
+    /// The player of each side best placed to go for the ball.
+    fn chasers(&self) -> [Option<usize>; 2] {
+        let mut best: [Option<(f32, usize)>; 2] = [None, None];
+        let soon = self.ball_at(0.5);
+        for (i, m) in self.men.iter().enumerate() {
+            if !m.on || m.dazed > 0 || m.wait > 8 {
+                continue;
+            }
+            if self.keeper(i) && !self.in_box(soon, m.side) {
+                continue;
+            }
+            let t = self.meet(i).0;
+            let slot = &mut best[m.side as usize];
+            if slot.is_none_or(|(b, _)| t < b) {
+                *slot = Some((t, i));
+            }
+        }
+        best.map(|b| b.map(|(_, i)| i))
+    }
+
+    fn outfield(&self, i: usize) -> (usize, usize) {
+        let m = &self.men[i];
+        let keeper = usize::from(!self.kickabout);
+        (self.rank(i).saturating_sub(keeper), self.count(m.side).saturating_sub(keeper).max(1))
+    }
+
+    /// This player's place in the side's shape, which moves with the ball.
+    fn anchor(&self, i: usize, attacking: bool, own_half: bool) -> P2 {
+        let m = &self.men[i];
+        let d = dir(m.side);
+        let (r, n) = self.outfield(i);
+        const SHAPES: [&[(f32, f32)]; 4] = [
+            &[(0.15, 0.)],
+            &[(-0.35, -0.25), (0.4, 0.3)],
+            &[(-0.45, 0.), (0.2, -0.6), (0.35, 0.6)],
+            &[(-0.5, 0.), (0., -0.65), (0.1, 0.65), (0.55, 0.)],
+        ];
+        let (depth, width) = if n <= 4 {
+            SHAPES[n - 1][r.min(n - 1)]
+        } else {
+            (-0.5 + 1.05 * r as f32 / (n - 1) as f32, [0., -0.6, 0.6, -0.3, 0.3][r % 5])
+        };
+        let mut x = depth * 0.62 * HALF_LENGTH;
+        if own_half {
+            // Spread through the half, the forwards up near the middle line.
+            x = (depth * 0.5 - 0.6) * 0.5 * HALF_LENGTH;
+        } else {
+            x += d * self.ball.x * 0.4 + if attacking { 3. } else { -3. };
+        }
+        let x = x.clamp(-HALF_LENGTH + 3., HALF_LENGTH - 3.);
+        let z = width * HALF_WIDTH * 0.88 + if own_half { 0. } else { self.ball.z * 0.2 };
+        P2::new(d * x, z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.))
+    }
+
+    fn nearest_foe(&self, p: P2, side: u8) -> Option<(f32, usize)> {
+        self.men
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.on && m.side != side && m.dazed == 0)
+            .map(|(i, m)| ((m.at - p).len(), i))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    /// Where this player means to go, and whether at a run.
+    fn plan(&self, i: usize, chasers: [Option<usize>; 2]) -> (P2, bool) {
+        let m = &self.men[i];
+        let d = dir(m.side);
+        let own_goal = P2::new(-d * HALF_LENGTH, 0.);
+        if self.over {
+            let a = i as f32 * std::f32::consts::TAU / MOST as f32;
+            return (P2::new(a.cos(), a.sin()) * 2.6, false);
+        }
+        if m.swing > 0 {
+            return (self.ball, true);
+        }
+        let chasing = chasers[m.side as usize] == Some(i);
+        match self.stage {
+            Stage::Goal { side, scorer, since } => {
+                let fresh = self.tick - since < 75;
+                if side == m.side && !self.kickabout && fresh {
+                    let star = &self.men[scorer as usize];
+                    return if scorer as usize == i {
+                        (P2::new(d * (HALF_LENGTH - 5.), (HALF_WIDTH - 3.) * m.at.z.signum()), true)
+                    } else if self.keeper(i) {
+                        (own_goal + P2::new(d * 1.5, 0.), false)
+                    } else {
+                        (star.at, true)
+                    };
+                }
+                if self.keeper(i) {
+                    return (own_goal + P2::new(d * 1.5, 0.), false);
+                }
+                (self.anchor(i, false, true), false)
+            }
+            Stage::Out { side, restart, .. } => {
+                if side == m.side {
+                    // Whoever is nearest fetches it.
+                    let taker = self
+                        .men
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, o)| o.on && o.side == side && o.dazed == 0)
+                        .min_by(|a, b| {
+                            (a.1.at - self.ball).len().total_cmp(&(b.1.at - self.ball).len())
+                        })
+                        .map(|(j, _)| j);
+                    if taker == Some(i) {
+                        return (self.ball, (self.ball - m.at).len() > 4.);
+                    }
+                }
+                if self.keeper(i) {
+                    return (own_goal + P2::new(d * 1.5, 0.), false);
+                }
+                let mut to = self.anchor(i, side == m.side, restart);
+                let gap = to - self.ball;
+                if side != m.side && gap.len() < 4.5 {
+                    to = self.ball + (if gap.len() > 0.1 { gap.unit() } else { P2::new(-d, 0.) }) * 4.5;
+                }
+                (to, false)
+            }
+            Stage::Live => {
+                if self.keeper(i) {
+                    return self.keep_goal(i, chasing);
+                }
+                if chasing {
+                    // Someone running at you with the ball is not charged:
+                    // get goal side of them first, then go in for it.
+                    if let Some(l) = self.last.map(usize::from)
+                        && self.held.is_none()
+                        && self.men[l].side != m.side
+                        && self.men[l].dazed == 0
+                        && (self.men[l].at - self.ball).len() < 2.2
+                    {
+                        let goal_side = (m.at - own_goal).len() < (self.ball - own_goal).len();
+                        if !goal_side || (m.at - self.ball).len() > 1.7 {
+                            return (self.ball + (own_goal - self.ball).unit() * 1.3, true);
+                        }
+                    }
+                    return (self.meet(i).1, true);
+                }
+                let ours = self
+                    .held
+                    .or(self.last)
+                    .is_some_and(|l| self.men[l as usize].side == m.side);
+                let anchor = self.anchor(i, ours, false);
+                let to = if ours {
+                    // Find room, and keep moving so a pass has somewhere to go.
+                    let drift = P2::new(
+                        d * 2. * (self.tick as f32 * 0.021 + i as f32 * 1.7).sin(),
+                        2.5 * (self.tick as f32 * 0.013 + i as f32 * 2.3).sin(),
+                    );
+                    let mut to = anchor + drift;
+                    if let Some((far, j)) = self.nearest_foe(to, m.side)
+                        && far < 4.5
+                    {
+                        to = to + (to - self.men[j].at).unit() * 2.5;
+                    }
+                    to
+                } else if self.covers(i, chasers[m.side as usize]) {
+                    // The last one back stays between the ball and the goal,
+                    // and steps up to meet it when it comes close.
+                    let out = self.ball - own_goal;
+                    if out.len() < 10. {
+                        self.ball + (own_goal - self.ball).unit() * 1.4
+                    } else {
+                        own_goal + out * 0.45
+                    }
+                } else {
+                    // Pick up whoever is nearest this place, goal side of them.
+                    let mark = self
+                        .men
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, o)| o.on && o.side != m.side && !self.keeper(*j))
+                        .min_by(|a, b| {
+                            (a.1.at - anchor).len().total_cmp(&(b.1.at - anchor).len())
+                        })
+                        .map(|(_, o)| o.at + (own_goal - o.at).unit() * 1.6);
+                    mark.map_or(anchor, |p| anchor.lerp(p, 0.5))
+                };
+                (to, (to - m.at).len() > 6.)
+            }
+        }
+    }
+
+    /// Whether this is the outfielder nearest their own goal, the chaser aside.
+    fn covers(&self, i: usize, chaser: Option<usize>) -> bool {
+        let m = &self.men[i];
+        let goal = P2::new(-dir(m.side) * HALF_LENGTH, 0.);
+        let back = self
+            .men
+            .iter()
+            .enumerate()
+            .filter(|(j, o)| o.on && o.side == m.side && o.dazed == 0 && Some(*j) != chaser && !self.keeper(*j))
+            .min_by(|a, b| (a.1.at - goal).len().total_cmp(&(b.1.at - goal).len()))
+            .map(|(j, _)| j);
+        back == Some(i)
+    }
+
+    fn keep_goal(&self, i: usize, chasing: bool) -> (P2, bool) {
+        let m = &self.men[i];
+        let d = dir(m.side);
+        let goal = P2::new(-d * HALF_LENGTH, 0.);
+        // A ball on its way to the goal: get across to where it will arrive.
+        let toward = -d * self.roll.x;
+        if self.held.is_none() && toward > 5. {
+            let line = goal.x + d * 0.7;
+            let t = (line - self.ball.x) / self.roll.x;
+            let z = self.ball.z + self.roll.z * t;
+            if (0. ..1.6).contains(&t) && z.abs() < GOAL_HALF + 1. {
+                return (P2::new(line, z.clamp(-GOAL_HALF, GOAL_HALF)), true);
+            }
+        }
+        if chasing {
+            return (self.meet(i).1, true);
+        }
+        let out = self.ball - goal;
+        let stand = goal + out.unit() * (0.12 * out.len()).clamp(0.8, 3.);
+        (P2::new(stand.x, stand.z.clamp(-GOAL_HALF, GOAL_HALF)), false)
+    }
+
+    fn touched(&mut self, i: usize) {
+        let i8 = i as u8;
+        if self.last != Some(i8) {
+            self.before = self.last;
+        }
+        self.last = Some(i8);
+        self.shot = None;
+        self.men[i].touches += 1;
+        if let Stage::Out { side, .. } = self.stage
+            && side == self.men[i].side
+        {
+            self.stage = Stage::Live;
+        }
+    }
+
+    /// How close any opponent stands to the line from `a` to `b`.
+    fn lane(&self, a: P2, b: P2, side: u8) -> f32 {
+        let ab = b - a;
+        let l2 = ab.dot(ab).max(1e-4);
+        self.men
+            .iter()
+            .filter(|m| m.on && m.side != side && m.dazed == 0)
+            .map(|m| {
+                let t = ((m.at - a).dot(ab) / l2).clamp(0., 1.);
+                // Someone beside the passer matters less than someone in the way.
+                (m.at - (a + ab * t)).len() + (1. - t) * 0.3
+            })
+            .fold(f32::MAX, f32::min)
+    }
+
+    fn wind_up(&mut self, i: usize, kind: Strike, aim: P2, speed: f32, loft: f32, err: f32, ticks: u8) {
+        let m = &mut self.men[i];
+        m.kind = kind;
+        m.aim = aim;
+        m.speed = speed;
+        m.loft = loft;
+        m.err = err;
+        m.windup = ticks;
+        m.swing = ticks;
+    }
+
+    /// A player with the ball at their feet chooses what to do with it.
+    fn decide(&mut self, i: usize) {
+        let me = self.men[i];
+        let d = dir(me.side);
+        let goal = P2::new(d * HALF_LENGTH, 0.);
+        let to_goal = goal - self.ball;
+        let far = to_goal.len();
+        let press = self.nearest_foe(self.ball, me.side).map_or(99., |(f, _)| f);
+        let wobble = 0.22 * (1.4 - me.skill);
+        let dead = matches!(self.stage, Stage::Out { .. });
+
+        // A first touch on a fast ball can get away from anyone.
+        let pace = (self.roll - me.vel).len();
+        if !dead && pace > 9. && self.roll_die() > 0.35 + 0.75 * me.skill {
+            let off = self.bell();
+            self.roll = (self.roll * -0.25).turned(off) + me.vel * 0.5;
+            self.rise = 1.2;
+            self.touched(i);
+            self.men[i].wait = 9;
+            return;
+        }
+
+        // Shoot.
+        let mut best = (f32::MIN, 0u8, 0usize);
+        if !dead && far < 17. && to_goal.x * d > 1.5 {
+            let crowd = (1.2 - self.lane(self.ball, goal, me.side)).max(0.);
+            let open = (to_goal.x.abs() / far).powi(2);
+            let q = (1. - far / 17.) * 1.25 + open * 0.3 + me.nerve * 0.35 - crowd * 0.5
+                + if far < 8. { 0.2 } else { 0. }
+                + if press < 1.5 { 0.15 } else { 0. }
+                + self.roll_die() * wobble
+                - 0.1;
+            best = (q, 1, 0);
+        }
+        // Pass.
+        for j in 0..MOST {
+            let o = self.men[j];
+            if j == i || !o.on || o.side != me.side || o.dazed > 0 {
+                continue;
+            }
+            let gap = o.at - self.ball;
+            let l = gap.len();
+            if l < 3. || self.lane(self.ball, o.at, me.side) < 1. {
+                continue;
+            }
+            let space = self.nearest_foe(o.at, me.side).map_or(5., |(f, _)| f.min(5.));
+            let back = if self.keeper(j) { if press < 2. { 0.25 } else { 0.7 } } else { 0. };
+            let q = 0.3 + 0.55 * gap.x * d / HALF_LENGTH + 0.4 * space / 5. - back
+                - if l > 20. { 0.4 } else { 0. }
+                + (1. - me.nerve) * 0.2
+                + if press < 2. { 0.25 } else { 0. }
+                + if dead { 1. } else { 0. }
+                + self.roll_die() * wobble;
+            if q > best.0 {
+                best = (q, 2, j);
+            }
+        }
+        // Carry it. Look for the widest gap among a fan of ways forward.
+        let mut way = (f32::MIN, to_goal.unit());
+        for turn in [0., -0.6, 0.6, -1.2, 1.2] {
+            let w = to_goal.unit().turned(turn);
+            let ahead = self.ball + w * 3.;
+            if ahead.x.abs() > HALF_LENGTH - 0.5 || ahead.z.abs() > HALF_WIDTH - 0.8 {
+                continue;
+            }
+            let room = self.nearest_foe(ahead, me.side).map_or(5., |(f, _)| f.min(5.));
+            let s = room - turn.abs() * 1.1;
+            if s > way.0 {
+                way = (s, w);
+            }
+        }
+        if way.0 > f32::MIN {
+            let q = 0.3 + me.nerve * 0.3 + 0.4 * (way.0.max(0.) / 5.)
+                - if press < 1.5 { 0.3 } else { 0. }
+                + self.roll_die() * wobble
+                - if dead && best.1 == 2 { 9. } else { 0. };
+            if q > best.0 {
+                best = (q, 3, 0);
+            }
+        }
+        // Hoof it away from our own goal when hemmed in.
+        if !dead && press < 2. && (self.ball.x + d * HALF_LENGTH).abs() < 12. {
+            let q = 0.45 + self.roll_die() * wobble;
+            if q > best.0 {
+                best = (q, 4, 0);
+            }
+        }
+
+        let tired = 1. - me.wind;
+        match best.1 {
+            1 => {
+                // Away from the keeper, low or high as the nerve takes them.
+                let keeper = (0..MOST)
+                    .find(|&j| self.men[j].side != me.side && self.keeper(j))
+                    .map(|j| self.men[j].at);
+                // The corner whose line passes the keeper by the wider margin.
+                let corner = |side: f32| goal + P2::new(0., side * (GOAL_HALF - 0.45));
+                let margin = |side: f32| {
+                    keeper.map_or(0., |k| {
+                        let way = (corner(side) - self.ball).unit();
+                        let off = k - self.ball;
+                        (off.x * way.z - off.z * way.x).abs()
+                    })
+                };
+                let gap = margin(1.) - margin(-1.);
+                let side = if gap.abs() < 0.3 {
+                    if self.roll_die() < 0.5 { 1. } else { -1. }
+                } else {
+                    gap.signum()
+                };
+                let aim = corner(side);
+                let speed = 14. + 5. * me.nerve + 3. * self.roll_die();
+                let hurried = 1. + (2. - press).max(0.) * 0.5;
+                let err = self.bell() * (0.07 + 0.18 * (1. - me.skill) + 0.05 * tired) * hurried;
+                let height = 0.25 + 1.4 * self.roll_die() + (1. - me.skill) * self.roll_die();
+                self.wind_up(i, Strike::Shot, aim, speed, height, err, 8);
+            }
+            2 => {
+                let o = self.men[best.2];
+                let l = (o.at - self.ball).len();
+                let speed = (16. + 2. * TURF * l).sqrt().min(17.);
+                let lead = o.at + o.vel * (l / speed);
+                let aim = P2::new(
+                    lead.x.clamp(-HALF_LENGTH + 1., HALF_LENGTH - 1.),
+                    lead.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.),
+                );
+                let err = self.bell() * (0.03 + 0.1 * (1. - me.skill) + 0.03 * tired);
+                let loft = if l > 13. { 1. } else { 0. };
+                self.wind_up(i, Strike::Pass, aim, speed, loft, err, 5);
+            }
+            3 => {
+                let push = me.vel.len().max(2.5) * 1.15 + 1.2;
+                let off = self.bell() * 0.12 * (1.3 - me.skill);
+                self.roll = way.1.turned(off) * push;
+                self.rise = 0.;
+                self.touched(i);
+                self.men[i].wait = 5;
+            }
+            4 => {
+                let aim = self.ball + P2::new(d * 20., self.bell() * 10.);
+                let err = self.bell() * 0.2;
+                self.wind_up(i, Strike::Clear, aim, 15., 0., err, 6);
+            }
+            _ => {
+                // Nothing on: shield it and turn away from the nearest opponent.
+                let away = self.nearest_foe(self.ball, me.side).map_or(P2::new(d, 0.), |(_, j)| {
+                    (self.ball - self.men[j].at).unit()
+                });
+                self.roll = away * 2.5;
+                self.touched(i);
+                self.men[i].wait = 6;
+            }
+        }
+    }
+
+    /// The end of a wind-up: the boot comes through, and meets the ball if it is still there.
+    fn strike(&mut self, i: usize) {
+        let me = self.men[i];
+        self.men[i].swung = 0;
+        let near = (self.ball - me.at).len() < REACH + 0.3 && self.height < 1. && self.held.is_none();
+        let allowed = match self.stage {
+            Stage::Live => true,
+            Stage::Out { side, .. } => side == me.side,
+            Stage::Goal { .. } => false,
+        };
+        self.men[i].met = near && allowed;
+        if !(near && allowed) {
+            self.men[i].wait = 10;
+            return;
+        }
+        let gap = me.aim - self.ball;
+        let l = gap.len().max(0.5);
+        let way = gap.unit().turned(me.err);
+        self.roll = way * me.speed;
+        let flight = l / me.speed;
+        self.rise = match me.kind {
+            Strike::Shot => ((me.loft - self.height + 0.5 * G * flight * flight) / flight).clamp(0., 9.),
+            Strike::Pass if me.loft > 0. => 0.5 * G * flight * 0.8,
+            Strike::Pass => 0.,
+            Strike::Clear => 6.,
+        };
+        self.touched(i);
+        self.shot = (me.kind == Strike::Shot).then_some(i as u8);
+        self.men[i].wait = 16;
+    }
+
+    /// A keeper gets hands to the ball in their own box.
+    fn handle(&mut self, i: usize) -> Option<Happening> {
+        let me = self.men[i];
+        let d = dir(me.side);
+        let speed = self.roll.len().hypot(self.rise);
+        let shooter = self.shot.filter(|&s| self.men[s as usize].side != me.side);
+        let hold = (1.15 - speed / 26. + 0.3 * me.skill).clamp(0.15, 1.);
+        self.touched(i);
+        self.shot = None;
+        if self.roll_die() < hold {
+            self.held = Some(i as u8);
+            self.held_for = 0;
+        } else {
+            let wide = if self.roll_die() < 0.5 { 1. } else { -1. };
+            self.roll = P2::new(d * (3. + 4. * self.roll_die()), wide * (3. + 5. * self.roll_die()));
+            self.rise = 2. + 3. * self.roll_die();
+            self.men[i].wait = 12;
+        }
+        shooter.map(|shooter| {
+            self.men[i].saves += 1;
+            Happening::Save { keeper: i as u8, shooter }
+        })
+    }
+
+    /// The keeper sends the ball out to whoever is in most room.
+    fn distribute(&mut self, i: usize) {
+        let me = self.men[i];
+        let d = dir(me.side);
+        let mut best: Option<(f32, P2)> = None;
+        for (j, o) in self.men.iter().enumerate() {
+            if j == i || !o.on || o.side != me.side {
+                continue;
+            }
+            let l = (o.at - me.at).len();
+            let room = self.nearest_foe(o.at, me.side).map_or(5., |(f, _)| f.min(5.));
+            let q = room + 0.1 * (o.at.x - me.at.x) * d - if l > 22. { 3. } else { 0. };
+            if best.is_none_or(|(b, _)| q > b) {
+                best = Some((q, o.at + o.vel * 0.8));
+            }
+        }
+        let aim = best.map_or(me.at + P2::new(d * 14., 0.), |(_, p)| p);
+        let gap = aim - me.at;
+        let l = gap.len().max(1.);
+        let speed = (l * 0.9 + 5.).clamp(8., 16.);
+        let off = self.bell() * (0.04 + 0.08 * (1. - me.skill));
+        self.held = None;
+        self.ball = me.at + gap.unit() * 0.5;
+        // Thrown from overhead, clear of anyone standing close.
+        self.height = 2.05;
+        self.roll = gap.unit().turned(off) * speed;
+        self.rise = 0.5 * G * (l / speed) * 0.85;
+        self.touched(i);
+        let m = &mut self.men[i];
+        m.wait = 20;
+    }
+
+    /// Feet first: someone nicks it off the player who has it, or is beaten.
+    fn tackle(&mut self, i: usize, from: usize) {
+        let me = self.men[i];
+        let other = self.men[from];
+        let wins = 0.58 + 0.5 * (me.skill - other.skill);
+        if self.roll_die() < wins {
+            let off = self.bell() * 0.7;
+            let away = (self.ball - other.at).unit().lerp(P2::new(dir(me.side), 0.), 0.4).unit();
+            self.roll = away.turned(off) * (4.5 + 3. * self.roll_die());
+            self.rise = 0.;
+            self.touched(i);
+            self.men[i].wait = 6;
+            self.men[from].wait = self.men[from].wait.max(14);
+            self.men[from].swing = 0;
+        } else {
+            self.men[i].wait = 18;
+        }
+    }
+
+    fn touches(&mut self) -> Option<Happening> {
+        let mut said = None;
+        for k in 0..MOST {
+            let i = (k + self.tick as usize) % MOST;
+            let me = self.men[i];
+            if !me.on || me.dazed > 0 {
+                continue;
+            }
+            if me.swing > 0 {
+                self.men[i].swing -= 1;
+                if me.swing == 1 {
+                    self.strike(i);
+                }
+                continue;
+            }
+            if me.wait > 0 || self.held.is_some() || self.over {
+                continue;
+            }
+            let dead = match self.stage {
+                Stage::Live => false,
+                Stage::Out { side, .. } if side == me.side => true,
+                _ => continue,
+            };
+            let far = (self.ball - me.at).len();
+            let reach = if me.dive > 0 { 1.0 } else { 0.7 };
+            if !dead && self.keeper(i) && self.in_box(self.ball, me.side) && far < reach && self.height < 2.3 {
+                said = self.handle(i).or(said);
+            } else if far < REACH && self.height < 1. {
+                let holder = self.last.map(usize::from).filter(|&l| {
+                    let o = &self.men[l];
+                    !dead && !self.kickabout && o.side != me.side && o.dazed == 0
+                        && (o.at - self.ball).len() < 1.6
+                });
+                match holder {
+                    Some(from) => self.tackle(i, from),
+                    None => self.decide(i),
+                }
+            } else if !dead && far < 0.6 && (1. ..2.).contains(&self.height) {
+                // Head it on towards goal.
+                let d = dir(me.side);
+                let goal = P2::new(d * HALF_LENGTH, 0.);
+                let off = self.bell() * 0.3;
+                self.roll = (goal - self.ball).unit().turned(off) * 7.;
+                self.rise = 1.5;
+                self.touched(i);
+                self.men[i].wait = 10;
+            }
+        }
+        said
+    }
+
+    fn bodies(&mut self, chasers: [Option<usize>; 2]) -> Option<Happening> {
+        let mut said = None;
+        for i in 0..MOST {
+            if !self.men[i].on {
+                continue;
+            }
+            if (self.tick as usize + i) % 5 == 0 || self.men[i].swing > 0 {
+                let (target, sprint) = self.plan(i, chasers);
+                self.men[i].target = target;
+                self.men[i].sprint = sprint;
+                // A keeper throws themselves at a shot they cannot walk to.
+                if self.keeper(i) && sprint && self.held.is_none()
+                    && -dir(self.men[i].side) * self.roll.x > 9.
+                    && (target - self.men[i].at).len() > 0.8
+                    && self.men[i].dive == 0
+                {
+                    self.men[i].dive = 14;
+                }
+            }
+            let ball = self.ball;
+            // Nobody runs as fast with a ball at their feet.
+            let carrying = self.last == Some(i as u8) && (ball - self.men[i].at).len() < 3.;
+            let top = self.top(i) * if carrying { 0.8 } else { 1. };
+            let m = &mut self.men[i];
+            m.wait = m.wait.saturating_sub(1);
+            m.swung = m.swung.saturating_add(1);
+            if m.dazed > 0 {
+                m.dazed -= 1;
+                m.vel = m.vel * 0.86;
+            } else {
+                let diving = m.dive > 0;
+                m.dive = m.dive.saturating_sub(1);
+                let top = if diving { 5.5 } else if m.sprint { top } else { top * 0.62 };
+                let to = m.target - m.at;
+                let far = to.len();
+                let want = if far < 0.05 { P2::default() } else { to.unit() * top.min(far * 3.) };
+                let grip = if diving { 11. } else { 8. };
+                m.vel = m.vel + (want - m.vel).capped(grip * DT);
+            }
+            m.at = m.at + m.vel * DT;
+            m.at.x = m.at.x.clamp(-HALF_LENGTH - APRON.x, HALF_LENGTH + APRON.x);
+            m.at.z = m.at.z.clamp(-HALF_WIDTH - APRON.z, HALF_WIDTH + APRON.z);
+            let speed = m.vel.len();
+            let effort = speed / m.pace.max(1.);
+            m.wind = if effort > 0.7 {
+                (m.wind - 0.0035 * effort * effort * DT).max(0.2)
+            } else {
+                (m.wind + 0.0012 * DT).min(1.)
+            };
+            let look = if m.swing > 0 {
+                (m.aim - m.at).angle()
+            } else if speed > 1.2 {
+                m.vel.angle()
+            } else {
+                (ball - m.at).angle()
+            };
+            let turn = look - m.face;
+            let turn = turn.sin().atan2(turn.cos());
+            m.face += turn.clamp(-9. * DT, 9. * DT);
+        }
+        // Bodies are solid to one another, and a hard meeting takes someone's feet.
+        for i in 0..MOST {
+            for j in i + 1..MOST {
+                let (a, b) = (self.men[i], self.men[j]);
+                if !a.on || !b.on {
+                    continue;
+                }
+                let gap = b.at - a.at;
+                let l = gap.len();
+                if l >= 0.55 || l < 1e-4 {
+                    continue;
+                }
+                let n = gap * (1. / l);
+                let apart = n * ((0.55 - l) * 0.5);
+                self.men[i].at = a.at - apart;
+                self.men[j].at = b.at + apart;
+                let closing = (a.vel - b.vel).dot(n);
+                // Teammates get in each other's way but do not clatter
+                // into one another going for the ball.
+                if closing < 5.2 || a.side == b.side || a.dazed > 0 || b.dazed > 0 || self.over {
+                    continue;
+                }
+                let holding = |k: usize| self.held == Some(k as u8);
+                let (down, by, push) = if holding(i) || (!holding(j) && a.vel.len() > b.vel.len()) {
+                    (j, i, n)
+                } else {
+                    (i, j, n * -1.)
+                };
+                let dv = push * (closing * 0.6);
+                let m = &mut self.men[down];
+                m.dazed = (18. + closing * 4.).min(70.) as u8;
+                m.vel = m.vel + dv;
+                m.hit = (self.tick, dv);
+                m.swing = 0;
+                self.men[by].vel = self.men[by].vel * 0.5;
+                if closing > 6.5 {
+                    said = Some(Happening::Knock { down: down as u8, by: by as u8 });
+                }
+            }
+        }
+        said
+    }
+
+    fn fly(&mut self) -> Option<Happening> {
+        if let Some(k) = self.held {
+            let m = self.men[k as usize];
+            let hands = m.at + P2::new(m.face.cos(), m.face.sin()) * 0.38;
+            self.ball = P2::new(
+                hands.x.clamp(-HALF_LENGTH - APRON.x, HALF_LENGTH + APRON.x),
+                hands.z.clamp(-HALF_WIDTH - APRON.z, HALF_WIDTH + APRON.z),
+            );
+            self.height = 1.1;
+            self.roll = m.vel;
+            self.rise = 0.;
+            self.held_for += 1;
+            if self.held_for > 55 && !self.over {
+                self.distribute(k as usize);
+            }
+            return None;
+        }
+        let before = self.ball;
+        let on_pitch = before.x.abs() <= HALF_LENGTH && before.z.abs() <= HALF_WIDTH;
+        let in_net = before.x.abs() > HALF_LENGTH && before.z.abs() < GOAL_HALF && self.height < GOAL_HEIGHT;
+        self.rise -= G * DT;
+        self.height += self.rise * DT;
+        let grounded = self.height <= BALL + 0.005;
+        if self.height <= BALL {
+            self.height = BALL;
+            if self.rise < -1.4 {
+                self.rise *= if on_pitch { -0.55 } else { -0.3 };
+                self.roll = self.roll * 0.82;
+            } else {
+                self.rise = 0.;
+            }
+        }
+        let speed = self.roll.len();
+        if speed > 0. {
+            let slow = if !grounded {
+                0.12 * speed
+            } else if on_pitch {
+                TURF + 0.25 * speed
+            } else {
+                // Tundra: tussocks stop a ball in a few metres.
+                12.
+            };
+            self.roll = self.roll * ((speed - slow * DT).max(0.) / speed);
+        }
+        self.roll = self.roll + self.wind * (if grounded { 0.03 } else { 0.14 } * DT);
+        if in_net {
+            self.roll = self.roll * 0.6;
+        }
+        self.ball = before + self.roll * DT;
+        let mut said = None;
+
+        // The goal line.
+        let end = self.ball.x.signum();
+        if before.x.abs() <= HALF_LENGTH && self.ball.x.abs() > HALF_LENGTH {
+            let t = (HALF_LENGTH - before.x.abs()) / (self.ball.x.abs() - before.x.abs()).max(1e-6);
+            let z = before.z + (self.ball.z - before.z) * t;
+            let low = self.height < GOAL_HEIGHT - BALL;
+            let striker = self.shot.or(self.last);
+            if z.abs() < GOAL_HALF - BALL && low {
+                if self.stage == Stage::Live {
+                    said = self.goal(if end > 0. { 0 } else { 1 });
+                }
+            } else if (z.abs() - GOAL_HALF).abs() <= BALL + 0.07 && self.height < GOAL_HEIGHT + BALL
+                || z.abs() < GOAL_HALF && (self.height - GOAL_HEIGHT).abs() <= BALL + 0.07
+            {
+                // Woodwork.
+                self.ball.x = end * (HALF_LENGTH - 0.02);
+                self.roll = P2::new(-self.roll.x * 0.55, self.roll.z + self.bell() * 2.);
+                if let Some(shooter) = striker.filter(|_| self.stage == Stage::Live) {
+                    said = Some(Happening::Post { shooter });
+                }
+            } else if self.stage == Stage::Live {
+                self.dead(end, true);
+            }
+        }
+        // The touchlines.
+        if before.z.abs() <= HALF_WIDTH && self.ball.z.abs() > HALF_WIDTH && self.stage == Stage::Live {
+            self.dead(end, false);
+        }
+        // The net holds what goes in; the banks hold the rest.
+        if self.ball.x.abs() > HALF_LENGTH && in_net {
+            self.ball.x = self.ball.x.clamp(-HALF_LENGTH - GOAL_DEPTH + BALL, HALF_LENGTH + GOAL_DEPTH - BALL);
+            self.ball.z = self.ball.z.clamp(-GOAL_HALF + BALL, GOAL_HALF - BALL);
+            self.height = self.height.min(GOAL_HEIGHT - BALL);
+        }
+        let (far_x, far_z) = (HALF_LENGTH + APRON.x - 0.5, HALF_WIDTH + APRON.z - 0.5);
+        if self.ball.x.abs() > far_x || self.ball.z.abs() > far_z {
+            self.ball = P2::new(self.ball.x.clamp(-far_x, far_x), self.ball.z.clamp(-far_z, far_z));
+            self.roll = P2::default();
+        }
+        said
+    }
+
+    /// The ball has left the pitch: the side that did not put it out plays it.
+    fn dead(&mut self, end: f32, goal_line: bool) {
+        let side = match self.last {
+            _ if self.kickabout => 0,
+            Some(l) => 1 - self.men[l as usize].side,
+            // Nobody touched it: the side defending that end.
+            None => u8::from(end > 0.),
+        };
+        let _ = goal_line;
+        self.shot = None;
+        self.stage = Stage::Out { side, restart: false, since: self.tick };
+    }
+
+    fn goal(&mut self, side: u8) -> Option<Happening> {
+        let last = self.last?;
+        let on_side = |k: u8| self.men[k as usize].side == side;
+        let (scorer, own) = if self.kickabout || on_side(last) {
+            (last, false)
+        } else if let Some(s) = self.shot.or(self.before).filter(|&s| on_side(s)) {
+            (s, false)
+        } else {
+            (last, true)
+        };
+        let assist = self.before.filter(|&b| !own && scorer == last && b != scorer && on_side(b));
+        self.stage = Stage::Goal { side, scorer, since: self.tick };
+        self.shot = None;
+        if self.kickabout {
+            return None;
+        }
+        self.score[side as usize] = self.score[side as usize].saturating_add(1);
+        if !own {
+            self.men[scorer as usize].goals += 1;
+        }
+        Some(Happening::Goal { side, scorer, assist, own })
+    }
+
+    /// One thirtieth of a second.
+    pub fn step(&mut self) -> Option<Happening> {
+        self.tick += 1;
+        match self.stage {
+            Stage::Goal { side, since, .. } if self.tick - since > 150 => {
+                let side = if self.kickabout { 0 } else { 1 - side };
+                self.stage = Stage::Out { side, restart: true, since: self.tick };
+            }
+            // Nobody has got to it: fetch a spare ball rather than stand about.
+            Stage::Out { since, .. } if self.tick - since > 20 * TICKS => {
+                self.ball = P2::new(
+                    self.ball.x.clamp(-HALF_LENGTH + 1., HALF_LENGTH - 1.),
+                    self.ball.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.),
+                );
+                self.roll = P2::default();
+                self.stage = Stage::Live;
+            }
+            _ => {}
+        }
+        let chasers = self.chasers();
+        let knock = self.bodies(chasers);
+        let touch = self.touches();
+        let flight = self.fly();
+        let said = flight.or(touch).or(knock);
+        if let Some(h) = said {
+            self.said = Some((self.tick, h));
+        }
+        said
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn squad(seed: u64, a_side: usize) -> Play {
+        let mut play = Play::new(seed);
+        let mut sides = [0u8; MOST];
+        for slot in 0..2 * a_side {
+            let k = slot as f32;
+            sides[slot] = (slot % 2) as u8;
+            play.enter(slot, 0, Legs {
+                pace: 5.2 + 0.25 * (k * 1.7).sin(),
+                skill: 0.55 + 0.25 * (k * 2.9).sin(),
+                nerve: 0.5 + 0.3 * (k * 4.1).cos(),
+                wind: 0.9,
+                left_footed: slot % 4 == 0,
+            });
+        }
+        for _ in 0..MINUTE {
+            play.step();
+        }
+        play.kick_off(sides);
+        play
+    }
+
+    #[derive(Default, Debug)]
+    struct Tally {
+        goals: u32,
+        saves: u32,
+        posts: u32,
+        knocks: u32,
+        outs: u32,
+        dead: u32,
+        touches: u32,
+        passes: u32,
+        /// Mean distance from an outfield player to their nearest teammate, in tenths of a metre.
+        spread: u32,
+    }
+
+    fn run(play: &mut Play, minutes: u32) -> Tally {
+        let mut t = Tally::default();
+        let mut live = true;
+        let mut last = None;
+        let mut spread = 0f64;
+        for _ in 0..minutes * MINUTE {
+            match play.step() {
+                Some(Happening::Goal { .. }) => t.goals += 1,
+                Some(Happening::Save { .. }) => t.saves += 1,
+                Some(Happening::Post { .. }) => t.posts += 1,
+                Some(Happening::Knock { .. }) => t.knocks += 1,
+                None => {}
+            }
+            let now = play.stage == Stage::Live;
+            if live && matches!(play.stage, Stage::Out { .. }) {
+                t.outs += 1;
+            }
+            live = now;
+            t.dead += u32::from(!now);
+            let (mut sum, mut n) = (0., 0.);
+            for (i, m) in play.men.iter().enumerate().filter(|(i, m)| m.on && !play.keeper(*i)) {
+                let near = play
+                    .men
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, o)| *j != i && o.on && o.side == m.side && !play.keeper(*j))
+                    .map(|(_, o)| (o.at - m.at).len())
+                    .fold(f32::MAX, f32::min);
+                if near < f32::MAX {
+                    sum += near;
+                    n += 1.;
+                }
+            }
+            if n > 0. {
+                spread += f64::from(sum / n);
+            }
+            if play.last != last {
+                if let (Some(a), Some(b)) = (last, play.last)
+                    && play.men[a as usize].side == play.men[b as usize].side
+                {
+                    t.passes += 1;
+                }
+                last = play.last;
+            }
+            assert!(play.ball.x.is_finite() && play.ball.z.is_finite() && play.height.is_finite());
+            assert!(play.height >= BALL - 1e-3 && play.height < 30.);
+            assert!(play.ball.x.abs() <= HALF_LENGTH + APRON.x && play.ball.z.abs() <= HALF_WIDTH + APRON.z);
+            for m in play.men.iter().filter(|m| m.on) {
+                assert!(m.at.x.is_finite() && m.at.z.is_finite());
+                assert!(m.vel.len() < 9., "nobody runs at {}", m.vel.len());
+            }
+        }
+        t.touches = play.men.iter().map(|m| u32::from(m.touches)).sum();
+        t.spread = (spread / f64::from(minutes * MINUTE) * 10.) as u32;
+        t
+    }
+
+    /// cargo test -p sim_core --lib field_game::play -- --nocapture
+    #[test]
+    fn matches_are_played_not_recited() {
+        let mut results = std::collections::BTreeSet::new();
+        let mut goals = 0;
+        let mut passes = 0;
+        for seed in 1..=12u64 {
+            for a_side in [2usize, 3, 5] {
+                let mut play = squad(seed * 7919 + a_side as u64, a_side);
+                let t = run(&mut play, 10);
+                println!("{a_side} a side, seed {seed}: {:?} {t:?}", play.score);
+                assert_eq!(u32::from(play.score[0] + play.score[1]), t.goals);
+                // The ball is in play most of the time and both sides see it.
+                assert!(t.dead < 10 * MINUTE * 6 / 10, "mostly dead ball: {t:?}");
+                for side in 0..2u8 {
+                    let seen: u32 = play.men.iter().filter(|m| m.on && m.side == side).map(|m| u32::from(m.touches)).sum();
+                    assert!(seen > 20, "side {side} hardly touched it: {seen}");
+                }
+                results.insert(play.score);
+                goals += t.goals;
+                passes += t.passes;
+            }
+        }
+        // Thirty-six matches: goals happen, not by the dozen, and no two days alike.
+        assert!((36..=36 * 9).contains(&goals), "{goals} goals in 36 matches");
+        assert!(passes > 36 * 20, "{passes} passes in 36 matches");
+        assert!(results.len() >= 8, "only {} different scores", results.len());
+    }
+
+    /// cargo test -p sim_core --lib how_goals_come -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn how_goals_come() {
+        let mut play = squad(3, 5);
+        let mut struck: Option<(u32, P2, f32)> = None;
+        for _ in 0..10 * MINUTE {
+            let shot = play.shot;
+            let h = play.step();
+            if play.shot.is_some() && shot.is_none() {
+                struck = Some((play.tick, play.ball, play.roll.len()));
+            }
+            if let Some(Happening::Save { keeper, shooter }) = h {
+                let km = play.men[keeper as usize];
+                println!(
+                    "t{} save from {shooter}: struck {:?} keeper at ({:.1},{:.1}) dive {} ball ({:.1},{:.1}) h {:.1} held {:?}",
+                    play.tick, struck.map(|(t, p, v)| (play.tick - t, (p.x * 10.).round() / 10., (p.z * 10.).round() / 10., v.round())),
+                    km.at.x, km.at.z, km.dive, play.ball.x, play.ball.z, play.height, play.held
+                );
+            }
+            if let Some(Happening::Goal { side, scorer, .. }) = h {
+                let k = (0..MOST).find(|&j| play.men[j].side != side && play.keeper(j)).unwrap();
+                let km = play.men[k];
+                let l = play.men[play.last.unwrap() as usize];
+                println!(
+                    "t{} goal by {scorer}: last at ({:.1},{:.1}) kind {:?} swung {} shot {:?} keeper at ({:.1},{:.1}) dive {} wait {} ball z {:.1} h {:.1}",
+                    play.tick, l.at.x, l.at.z, l.kind, l.swung, struck.map(|(t, p, v)| (play.tick - t, (p.x * 10.).round() / 10., (p.z * 10.).round() / 10., v.round())),
+                    km.at.x, km.at.z, km.dive, km.wait, play.ball.z, play.height
+                );
+                struck = None;
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_start_gives_the_same_match() {
+        let mut a = squad(99, 4);
+        let mut b = a;
+        run(&mut a, 3);
+        run(&mut b, 3);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_ball_over_the_line_between_the_posts_is_a_goal() {
+        let mut play = squad(5, 2);
+        play.stage = Stage::Live;
+        play.ball = P2::new(HALF_LENGTH - 0.3, 0.4);
+        play.height = 0.5;
+        play.roll = P2::new(14., 0.);
+        play.rise = 0.;
+        play.last = Some(0);
+        play.held = None;
+        let scored = (0..10).find_map(|_| play.fly());
+        assert!(matches!(scored, Some(Happening::Goal { side: 0, scorer: 0, .. })));
+        assert_eq!(play.score, [1, 0]);
+        // And one that is wide is not.
+        let mut wide = squad(5, 2);
+        wide.stage = Stage::Live;
+        wide.ball = P2::new(HALF_LENGTH - 0.3, GOAL_HALF + 1.);
+        wide.roll = P2::new(14., 0.);
+        wide.last = Some(0);
+        wide.held = None;
+        assert!((0..10).all(|_| wide.fly().is_none()));
+        assert_eq!(wide.score, [0, 0]);
+        assert!(matches!(wide.stage, Stage::Out { side: 1, .. }));
+    }
+}

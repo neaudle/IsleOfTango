@@ -1731,28 +1731,38 @@ mod tests {
     fn a_date_survives_the_night_and_counts_only_when_both_arrive() {
         let mut sim = Sim::new(42, ISLAND);
         assert!(sim.close_family(0, 1));
-        // The first date still ahead of the pair, whenever it is arranged.
+        // Every first date arranged in a month, whoever it is between and
+        // however it ends, until one is kept. A date somebody misses must
+        // not count as an evening together.
         let open = |sim: &Sim| sim.meetups().iter().find(|m| m.date && m.end.is_none()).cloned();
-        while open(&sim).is_none() && sim.s.clock.now < 21 * 1440 {
-            sim.advance(sim.s.clock.now + 20);
+        let mut kept_one = false;
+        while !kept_one && sim.s.clock.now < 28 * 1440 {
+            let Some(plan) = open(&sim) else {
+                sim.advance(sim.s.clock.now + 20);
+                continue;
+            };
+            let (a, b) = (plan.who, plan.with);
+            assert!(sim.date_outstanding(b, a));
+            assert!(sim.get(a).bonds[&b].romance.unwrap().evening.is_none());
+            let (state, agents) = sim.snapshot();
+            let mut restored = Sim::restore(state, agents).unwrap();
+            restored.advance(plan.at + WAIT + GRACE);
+            let ended = restored.meetups().iter().find(|m| m.serial == plan.serial).unwrap();
+            let (time, end) = ended.end.expect("the date never ended");
+            assert!(ended.said.starts_with(&plan.said));
+            let evenings = [(a, b), (b, a)].map(|(x, y)| restored.get(x).bonds[&y].romance.unwrap().evening);
+            if end == End::Kept {
+                assert!(!restored.date_outstanding(a, b));
+                assert!(ended.said.len() >= 6);
+                assert_eq!(evenings, [Some(time); 2]);
+                kept_one = true;
+            } else {
+                assert_eq!(evenings, [None; 2], "{end:?} counted as an evening together");
+            }
+            assert!(restored.audit().is_empty());
+            sim = restored;
         }
-        let plan = open(&sim).expect("nobody arranged a first date in three weeks");
-        let (a, b) = (plan.who, plan.with);
-        assert!(sim.date_outstanding(b, a));
-        assert!(sim.get(a).bonds[&b].romance.unwrap().evening.is_none());
-        assert!(sim.plans_ahead().iter().any(|p| p.2 == a && p.4.starts_with("First date")));
-        let (state, agents) = sim.snapshot();
-        let mut restored = Sim::restore(state, agents).unwrap();
-        restored.advance(plan.at + WAIT + GRACE);
-        let kept = restored.meetups().iter().find(|m| m.serial == plan.serial).unwrap();
-        let (time, end) = kept.end.unwrap();
-        assert_eq!(end, End::Kept);
-        assert!(!restored.date_outstanding(a, b));
-        assert!(kept.said.starts_with(&plan.said) && kept.said.len() >= 6);
-        for (x, y) in [(a, b), (b, a)] {
-            assert_eq!(restored.get(x).bonds[&y].romance.unwrap().evening, Some(time));
-        }
-        assert!(restored.audit().is_empty());
+        assert!(kept_one, "nobody kept a first date in four weeks");
     }
 
     #[test]

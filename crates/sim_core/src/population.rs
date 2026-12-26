@@ -48,6 +48,12 @@ impl Content {
             !hobbies.is_empty(),
             "civilian households need authored hobbies"
         );
+        // Sample the island's mix independently of the local job list.
+        // Otherwise a village with one trade can be full of lookalikes.
+        let lines: Vec<_> = self.people.iter()
+            .filter(|p| p.machine.is_none())
+            .map(|p| p.body)
+            .collect();
         let mut house = 0;
         for town in 0..self.settlements.len() {
             let center = self.center(town);
@@ -77,7 +83,8 @@ impl Content {
                     recruits += 1;
                     p.id = first + member;
                     p.family = Family::default();
-                    // These are friends sharing a house. Only its first tenant
+                    p.body = lines[draw(seed, p.id, 39) as usize % lines.len()];
+                    // Everyone keeps their own name. Only the first tenant
                     // gives the house a name. Stagger the other three across
                     // the list so adjacent houses don't repeat the same cast.
                     let stride = FAMILY_NAMES.len() / PER_HOME;
@@ -117,10 +124,35 @@ impl Content {
                     });
                     self.people.push(p);
                 }
+                self.settle_family(seed, first);
                 house += 1;
             }
         }
         assert_eq!(self.people.len(), ISLAND);
+    }
+
+    /// Some of the adults sharing a cottage are two generations under
+    /// one roof. Keep their separate work, friends and interests. A pupil
+    /// joining later can grow up alongside a grandparent.
+    fn settle_family(&mut self, seed: u64, first: Id) {
+        let tenants = &self.people[first..];
+        let mut pairs = Vec::new();
+        for parent in tenants {
+            for child in tenants {
+                if (21..=39).contains(&parent.age.saturating_sub(child.age)) {
+                    pairs.push((parent.id, child.id));
+                }
+            }
+        }
+        if pairs.is_empty() {
+            return;
+        }
+        let (parent, child) = pairs[draw(seed, first, 40) as usize % pairs.len()];
+        self.people[child].family.parents.push(parent);
+        let older = self.people[parent].name.clone();
+        let younger = self.people[child].name.clone();
+        self.people[child].history = format!("Shares a house with their parent, {older}");
+        self.people[parent].history = format!("Shares a kitchen with their grown child, {younger}");
     }
 
     /// Where a town could put a house, best first. People here build along
@@ -254,6 +286,35 @@ impl Content {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn growing_up_with_family_keeps_the_line_but_not_the_job() {
+        let sim = Sim::new(42, EVERYONE);
+        let data = &sim.s.data;
+        let mut homes = BTreeSet::new();
+        let mut trades = BTreeMap::<_, BTreeSet<_>>::new();
+        let mut humans = 0;
+        for p in &data.people {
+            if data.bodies[p.body].key == "human" {
+                humans += 1;
+            }
+            if (VILLAGE..ISLAND).contains(&p.id) {
+                trades.entry(p.job).or_default().insert(p.body);
+                if let Some(parent) = p.body_parent() {
+                    let older = &data.people[parent];
+                    assert!(homes.insert(p.home));
+                    assert_eq!(p.home, older.home);
+                    assert!((21..=39).contains(&(older.age - p.age)));
+                    assert!(sim.close_family(p.id, parent));
+                    assert_eq!(p.body_tone_source(), parent);
+                    assert_eq!(sim.get(parent).bonds[&p.id].familiar, 24);
+                }
+            }
+        }
+        assert!(!homes.is_empty());
+        assert!(humans > 0 && humans < EVERYONE / 5, "{humans} humans");
+        assert!(trades.values().any(|bodies| bodies.len() >= 3));
+    }
 
     /// Kettle Reach is built along its cove, not round its market: most
     /// houses stand just above the natural shoreline with the sea close

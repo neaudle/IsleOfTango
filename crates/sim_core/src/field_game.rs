@@ -1,72 +1,90 @@
 //! Pickup football at the Reach's Hill path.
+//!
+//! Whoever turns up kicks a ball about until there are enough for sides.
+//! The match is played out by `play`: nothing about it is decided here except
+//! who came, how long it lasts and what the island remembers of it.
 use super::*;
+
+pub mod play;
+use play::{Happening, Legs, MINUTE, MOST, P2, Play};
 
 pub const VENUE: &str = "reach-hill-path";
 pub const OFFER: &str = "field football";
 pub const SIDES: [&str; 2] = ["Gold", "Blue"];
-const WAIT: u64 = 42;
-const BEAT: u64 = 4;
-const RESET: u64 = 3;
-const SHOW: u64 = 12;
-const POSSESSIONS: u8 = 4;
-const MATCH: u64 = (2 * BEAT + RESET) * POSSESSIONS as u64 - RESET;
-// Reserve through the result display, even for the earliest arrival.
-const SESSION: u64 = WAIT + MATCH + RESET + SHOW + 1;
+/// How long the first to arrive waits for a game.
+const WAIT: u64 = 30;
+/// Once there are enough for sides, how much longer they give latecomers.
+const SOON: u64 = 8;
+const MATCH: u64 = 10;
+/// Level at time: next goal wins, for this long.
+const EXTRA: u64 = 3;
+const SHOW: u64 = 2;
+const FEWEST: usize = 4;
+// Reserve through the handshakes, even for the earliest arrival.
+const SESSION: u64 = WAIT + MATCH + EXTRA + SHOW + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FieldPhase {
+    /// A kick-about while people arrive.
     Gathering,
+    Play,
+    Finished,
+    /// Too few came for sides.
     Practice,
-    Pass,
-    Shot { goal: bool },
-    Restart { goal: bool },
-    Finished { goal: bool },
     RainedOff,
     Interrupted,
 }
 
 impl FieldPhase {
     pub fn live(self) -> bool {
-        matches!(
-            self,
-            Self::Gathering
-                | Self::Practice
-                | Self::Pass
-                | Self::Shot { .. }
-                | Self::Restart { .. }
-        )
+        matches!(self, Self::Gathering | Self::Play)
+    }
+
+    /// Whether the ball is still being stepped.
+    pub fn running(self) -> bool {
+        matches!(self, Self::Gathering | Self::Play | Self::Finished | Self::Practice)
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FieldGame {
     pub room: Id,
-    /// Arrival order. Slots 0 and 2 are Gold, slots 1 and 3 are Blue.
-    pub players: [Option<Id>; 4],
-    pub started: [u64; 4],
+    /// By slot, which is also the player's index in `play.men`.
+    pub players: [Option<Id>; MOST],
+    pub started: [u64; MOST],
     pub phase: FieldPhase,
     pub phase_start: u64,
     pub deadline: u64,
-    pub possession: u8,
-    pub score: [u8; 2],
+    /// The minute of the ball's tick zero.
+    pub opened: u64,
+    /// Level when time ran out: the next goal wins.
+    pub extra: bool,
+    pub play: Play,
+    knocks: u8,
     event: u64,
 }
 
 impl FieldGame {
-    pub fn attack(self) -> usize {
-        usize::from(self.possession % 2)
+    pub fn score(&self) -> [u8; 2] {
+        self.play.score
     }
 
-    /// All four players share one clock, excluding the wait and final reactions.
-    pub fn match_clock(self) -> Option<std::ops::Range<u64>> {
-        let kickoff = self.started[3];
-        matches!(self.phase, FieldPhase::Pass | FieldPhase::Shot { .. } | FieldPhase::Restart { .. })
-            .then(|| kickoff..kickoff + MATCH)
+    pub fn side(&self, slot: usize) -> usize {
+        usize::from(self.play.men[slot].side)
     }
 
-    pub fn winner(self) -> Option<usize> {
-        (matches!(self.phase, FieldPhase::Finished { .. }) && self.score[0] != self.score[1])
-            .then_some(usize::from(self.score[1] > self.score[0]))
+    pub fn count(&self) -> usize {
+        self.players.iter().flatten().count()
+    }
+
+    /// Everyone on the pitch shares one clock, from kickoff to the whistle.
+    pub fn match_clock(&self) -> Option<std::ops::Range<u64>> {
+        (self.phase == FieldPhase::Play).then(|| self.phase_start..self.deadline)
+    }
+
+    pub fn winner(&self) -> Option<usize> {
+        let [gold, blue] = self.play.score;
+        (self.phase == FieldPhase::Finished && gold != blue).then_some(usize::from(blue > gold))
     }
 
     fn set_phase(&mut self, now: u64, phase: FieldPhase, minutes: u64) {
@@ -74,12 +92,16 @@ impl FieldGame {
         self.phase_start = now;
         self.deadline = now + minutes;
     }
+
+    fn slot(&self, i: Id) -> Option<usize> {
+        self.players.iter().position(|&p| p == Some(i))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct FieldGames {
     pub game: Option<FieldGame>,
-    // One gathering per day, even if the players only manage practice.
+    // One gathering per day, even if the players only manage a kick-about.
     fixture_day: Option<u64>,
     // A win encourages a return. A loss makes the next fixture less inviting.
     form: BTreeMap<Id, (u64, i32)>,
@@ -103,24 +125,16 @@ impl FieldGames {
         if Some(g.room) != venue(data)
             || g.deadline <= now
             || g.phase_start > now
-            || g.possession >= POSSESSIONS
-            || g.players[0].is_none()
-            || g.score.iter().any(|&n| n > POSSESSIONS / 2)
-            || matches!(
-                g.phase,
-                FieldPhase::Pass
-                    | FieldPhase::Shot { .. }
-                    | FieldPhase::Restart { .. }
-                    | FieldPhase::Finished { .. }
-            ) && g.players.contains(&None)
+            || g.opened > now
+            || g.count() == 0
         {
             return Err(invalid());
         }
         for (slot, player) in g.players.into_iter().enumerate() {
             let Some(i) = player else { continue };
             let a = agents.get(i).ok_or_else(invalid)?;
-            if g.players[..slot].contains(&None)
-                || g.players[..slot].contains(&Some(i))
+            if g.players[..slot].contains(&Some(i))
+                || !g.play.men[slot].on
                 || g.phase.live()
                     && (a.room != g.room
                         || a.act != Personal
@@ -143,15 +157,12 @@ impl Sim {
         let Some(game) = self.field_game() else {
             return u64::MAX;
         };
-        if !game.phase.live() {
-            return game.deadline;
+        // The ball is stepped a minute at a time while anyone is out there.
+        if game.phase.running() {
+            self.s.clock.now + 1
+        } else {
+            game.deadline
         }
-        let now = self.s.clock.now;
-        let wind = (now / 180 + 1) * 180;
-        let rain = (now / 240 + 1) * 240;
-        let storm = storms::spell_ahead(self.s.seed, now, game.deadline - now)
-            .map_or(u64::MAX, |spell| spell.starts);
-        game.deadline.min(wind).min(rain).min(storm)
     }
 
     pub(super) fn on_field(&self, i: Id) -> bool {
@@ -183,15 +194,17 @@ impl Sim {
             || self.s.data.district(a.room) != self.s.data.district(room)
             || self.field_closed_at(now)
             || game.map_or(self.s.field_games.fixture_day == Some(day), |g| {
-                g.phase != FieldPhase::Gathering || g.players.contains(&Some(i))
+                !g.phase.live() || g.players.contains(&Some(i)) || g.count() == MOST
             })
         {
             return None;
         }
         let travel = self.walk_estimate(i, a.room, room)?;
         if travel > 24
-            || game.map_or(minute + travel + SESSION > 1320, |g| {
-                now + travel >= g.deadline
+            || game.map_or(minute + travel + SESSION > 1320, |g| match g.phase {
+                // Worth joining a match under way only with some of it left.
+                FieldPhase::Play => now + travel + 3 > g.deadline,
+                _ => now + travel >= g.deadline,
             })
         {
             return None;
@@ -205,13 +218,35 @@ impl Sim {
             .map_or(0, |&(_, lift)| lift);
         Some((
             room,
-            p.social / 3 + p.community / 5 + if game.is_some() { 44 } else { 14 },
+            p.social / 3 + p.community / 5 + if game.is_some() { 60 } else { 14 },
             form,
             travel,
         ))
     }
 
-    // A trip reserves a slot, but only arrival fills it.
+    /// What this resident's body and temper bring to a game.
+    fn field_legs(&self, i: Id) -> Legs {
+        let p = &self.s.data.people[i];
+        let seed = self.s.seed;
+        let gift = |salt: u64, span: u64| (draw(seed, i, salt) % span) as f32 / 100.;
+        let prime = match p.age {
+            ..=9 => 3.6,
+            10..=15 => 4.7,
+            16..=39 => 6.,
+            40..=54 => 5.4,
+            55..=69 => 4.6,
+            _ => 3.8,
+        };
+        Legs {
+            pace: prime - 0.45 + gift(7001, 90),
+            skill: (0.35 + gift(7002, 50) + if p.likes == "football" { 0.1 } else { 0. }).min(1.),
+            nerve: 0.2 + gift(7003, 70),
+            wind: (1. - self.get(i).fatigue as f32 / 1400.).clamp(0.35, 1.),
+            left_footed: draw(seed, i, 7004) % 7 == 0,
+        }
+    }
+
+    // A trip reserves a place, but only arrival fills it.
     pub(super) fn take_field_plan(&mut self, i: Id, plan: &Plan) -> bool {
         let now = self.s.clock.now;
         let Some(room) = self.field_venue.filter(|&room| room == plan.to) else {
@@ -234,15 +269,13 @@ impl Sim {
             return true;
         }
         if here != room {
-            let arrived = self
-                .field_game()
-                .map_or(0, |g| g.players.iter().flatten().count());
+            let arrived = self.field_game().map_or(0, |g| g.count());
             let inbound = self
                 .agents
                 .iter()
                 .filter(|a| a.act == Travel && a.plan.as_ref().is_some_and(Self::field_plan))
                 .count();
-            if arrived + inbound < 4 {
+            if arrived + inbound < MOST {
                 return false;
             }
             self.start(i, Rest, here, 8);
@@ -254,19 +287,66 @@ impl Sim {
             self.start_field_action(i, plan, room);
             game.players[slot] = Some(i);
             game.started[slot] = now;
-            if slot == 3 {
-                game.set_phase(now, FieldPhase::Pass, BEAT);
-                let [a, b, c, d] = game.players.map(|p| &self.s.data.people[p.unwrap()].name);
+            let playing = game.phase == FieldPhase::Play;
+            // A latecomer makes up the numbers, or joins whoever is behind.
+            let side = if playing {
+                let (gold, blue) = (game.play.count(0), game.play.count(1));
+                let [g, b] = game.play.score;
+                u8::from(blue < gold || blue == gold && b < g)
+            } else {
+                0
+            };
+            game.play.enter(slot, side, self.field_legs(i));
+            if playing {
                 let line = format!(
-                    "Gold ({a} and {c}) kicks off against Blue ({b} and {d}) at Hill path."
+                    "{} turns up late at Hill path and goes on for {}.",
+                    self.s.data.people[i].name, SIDES[side as usize]
                 );
-                game.event = self.field_event(i, "kickoff", line, vec![game.event]);
+                game.event = self.field_event(i, "joined", line, vec![game.event]);
+            } else if game.count() == MOST {
+                game = self.kick_off(game);
+            } else if game.count() >= FEWEST {
+                game.deadline = game.deadline.min(now + SOON);
             }
             self.s.field_games.game = Some(game);
         } else {
             self.open_field(i, plan, room);
         }
         true
+    }
+
+    /// Pick sides the way people do: the two best first, then turn about.
+    fn kick_off(&mut self, mut game: FieldGame) -> FieldGame {
+        let now = self.s.clock.now;
+        let mut order: Vec<usize> = (0..MOST).filter(|&s| game.players[s].is_some()).collect();
+        let worth = |s: usize| {
+            let m = &game.play.men[s];
+            m.pace / 6. + m.skill
+        };
+        order.sort_by(|&a, &b| worth(b).total_cmp(&worth(a)).then(a.cmp(&b)));
+        let mut sides = [0u8; MOST];
+        for (pick, &slot) in order.iter().enumerate() {
+            sides[slot] = [0, 1, 1, 0][pick % 4];
+        }
+        game.play.kick_off(sides);
+        game.set_phase(now, FieldPhase::Play, MATCH);
+        let names = |side: u8| {
+            let people = &self.s.data.people;
+            let list: Vec<&str> = (0..MOST)
+                .filter(|&s| sides[s] == side)
+                .filter_map(|s| game.players[s])
+                .map(|i| people[i].name.as_str())
+                .collect();
+            list.join(", ")
+        };
+        let line = format!(
+            "Sides are picked at Hill path. Gold ({}) kicks off against Blue ({}).",
+            names(0),
+            names(1)
+        );
+        let actor = game.players.into_iter().flatten().next().unwrap();
+        game.event = self.field_event(actor, "kickoff", line, vec![game.event]);
+        game
     }
 
     fn start_field_action(&mut self, i: Id, plan: &Plan, room: Id) {
@@ -286,27 +366,49 @@ impl Sim {
         let now = self.s.clock.now;
         self.start_field_action(i, plan, room);
         let line = format!(
-            "{} brings a football to Hill path and waits for three more players.",
+            "{} brings a football to Hill path and kicks it about, hoping for a game.",
             self.s.data.people[i].name
         );
         let event = self.field_event(i, "gathering", line, vec![]);
         self.s.field_games.fixture_day = Some(now / 1440);
+        let mut play = Play::new(draw(self.s.seed, i, now));
+        play.enter(0, 0, self.field_legs(i));
+        let mut players = [None; MOST];
+        players[0] = Some(i);
+        let mut started = [0; MOST];
+        started[0] = now;
         self.s.field_games.game = Some(FieldGame {
             room,
-            players: [Some(i), None, None, None],
-            started: [now, 0, 0, 0],
+            players,
+            started,
             phase: FieldPhase::Gathering,
             phase_start: now,
             deadline: now + WAIT,
-            possession: 0,
-            score: [0, 0],
+            opened: now,
+            extra: false,
+            play,
+            knocks: 0,
             event,
         });
     }
 
+    /// Someone walks off. The game goes on if there are still sides.
     pub(super) fn leave_field_game(&mut self, i: Id) {
-        if self.on_field(i) {
-            self.close_field_except(self.field_game().unwrap(), FieldPhase::Interrupted, Some(i));
+        if !self.on_field(i) {
+            return;
+        }
+        let mut game = self.field_game().unwrap();
+        let slot = game.slot(i).unwrap();
+        game.players[slot] = None;
+        game.play.leave(slot);
+        if game.count() == 0 {
+            self.s.field_games.game = None;
+        } else if game.phase == FieldPhase::Play
+            && (game.play.count(0) < 2 || game.play.count(1) < 2)
+        {
+            self.close_field(game, FieldPhase::Interrupted);
+        } else {
+            self.s.field_games.game = Some(game);
         }
     }
 
@@ -319,61 +421,65 @@ impl Sim {
             self.close_field(game, FieldPhase::RainedOff);
             return;
         }
+        if game.phase.running() {
+            let due = (now - game.opened) as u32 * MINUTE;
+            let mut seen = Vec::new();
+            while game.play.tick < due {
+                seen.extend(game.play.step());
+            }
+            // The wind for the minute to come. Set after stepping, so the
+            // picture, which runs ahead from this state, steps the same minute.
+            // Bearings run clockwise from north and the map's y runs south.
+            let from = self.wind_from_deg_at(now).to_radians();
+            let speed = self.weather_at(now).wind_kmh as f32 / 3.6;
+            game.play.wind = P2::new(-from.sin() as f32, from.cos() as f32) * speed;
+            if game.phase == FieldPhase::Play {
+                // Several goals can fall in one minute: tell each at its own score.
+                let mut score = game.play.score;
+                for h in &seen {
+                    if let Happening::Goal { side, .. } = h {
+                        score[*side as usize] -= 1;
+                    }
+                }
+                for h in seen {
+                    self.field_happening(&mut game, h, &mut score);
+                }
+                if game.extra && game.play.score[0] != game.play.score[1] {
+                    self.close_field(game, FieldPhase::Finished);
+                    return;
+                }
+            }
+        }
         if now < game.deadline {
+            self.s.field_games.game = Some(game);
             return;
         }
         match game.phase {
+            FieldPhase::Gathering if game.count() >= FEWEST => {
+                game = self.kick_off(game);
+            }
             FieldPhase::Gathering => {
                 let line = format!(
-                    "Only {} reached Hill path. A few practice touches will do for today.",
-                    game.players.iter().flatten().count()
+                    "Only {} reached Hill path. No sides today, just a kick-about.",
+                    game.count()
                 );
-                game.event =
-                    self.field_event(game.players[0].unwrap(), "practice", line, vec![game.event]);
-                game.set_phase(now, FieldPhase::Practice, 3 * BEAT);
-                self.release_field_players(game, None, game.deadline);
+                let actor = game.players.into_iter().flatten().next().unwrap();
+                game.event = self.field_event(actor, "practice", line, vec![game.event]);
+                game.set_phase(now, FieldPhase::Practice, SHOW);
+                self.release_field_players(game, game.deadline);
             }
-            FieldPhase::Pass => {
-                let side = game.attack();
-                let shooter = game.players[side + 2].unwrap();
-                let keeper = game.players[1 - side].unwrap();
-                let chance = (60 + (self.get(keeper).fatigue - self.get(shooter).fatigue) / 30)
-                    .clamp(25, 85);
-                let goal = draw(self.s.seed, shooter, now) % 100 < chance as u64;
-                game.set_phase(now, FieldPhase::Shot { goal }, BEAT);
+            FieldPhase::Play if !game.extra && game.play.score[0] == game.play.score[1] => {
+                let [gold, blue] = game.play.score;
+                game.extra = true;
+                game.deadline = now + EXTRA;
+                let line =
+                    format!("Gold {gold}–{blue} Blue when time is up at Hill path. Next goal wins.");
+                let actor = game.players.into_iter().flatten().next().unwrap();
+                game.event = self.field_event(actor, "level", line, vec![game.event]);
             }
-            FieldPhase::Shot { goal } => {
-                let side = game.attack();
-                let shooter = game.players[side + 2].unwrap();
-                let name = &self.s.data.people[shooter].name;
-                let team = SIDES[side];
-                let (actor, kind, line) = if goal {
-                    game.score[side] += 1;
-                    let [gold, blue] = game.score;
-                    (
-                        shooter,
-                        "goal",
-                        format!("{name} scores for {team}. Gold {gold}–{blue} Blue."),
-                    )
-                } else {
-                    let keeper = game.players[1 - side].unwrap();
-                    let keeper_name = &self.s.data.people[keeper].name;
-                    (
-                        keeper,
-                        "save",
-                        format!("{keeper_name} saves {name}'s shot for {team}."),
-                    )
-                };
-                game.event = self.field_event(actor, kind, line, vec![game.event]);
-                if game.possession + 1 == POSSESSIONS {
-                    self.close_field(game, FieldPhase::Finished { goal });
-                    return;
-                }
-                game.set_phase(now, FieldPhase::Restart { goal }, RESET);
-            }
-            FieldPhase::Restart { .. } => {
-                game.possession += 1;
-                game.set_phase(now, FieldPhase::Pass, BEAT);
+            FieldPhase::Play => {
+                self.close_field(game, FieldPhase::Finished);
+                return;
             }
             _ => {
                 self.s.field_games.game = None;
@@ -383,66 +489,129 @@ impl Sim {
         self.s.field_games.game = Some(game);
     }
 
-    fn close_field(&mut self, game: FieldGame, phase: FieldPhase) {
-        self.close_field_except(game, phase, None);
+    fn field_happening(&mut self, game: &mut FieldGame, h: Happening, score: &mut [u8; 2]) {
+        let who = |slot: u8| game.players[slot as usize];
+        match h {
+            Happening::Goal { side, scorer, assist, own } => {
+                let Some(i) = who(scorer) else { return };
+                let name = self.s.data.people[i].name.clone();
+                let team = SIDES[side as usize];
+                score[side as usize] += 1;
+                let [gold, blue] = *score;
+                let score = format!("Gold {gold}–{blue} Blue.");
+                let helper = assist.and_then(who);
+                let line = if own {
+                    format!("{name} turns the ball into their own net. {score}")
+                } else if let Some(j) = helper {
+                    let from = &self.s.data.people[j].name;
+                    format!("{name} scores for {team} from {from}'s pass. {score}")
+                } else {
+                    format!("{name} scores for {team}. {score}")
+                };
+                game.event = self.field_event(i, "goal", line, vec![game.event]);
+                let a = self.edit(i);
+                a.emotion = (a.emotion + if own { -8 } else { 8 }).clamp(-1000, 1000);
+                // A goal made together is remembered by both.
+                if let Some(j) = helper {
+                    for (a, b) in [(i, j), (j, i)] {
+                        let bond = self.edit(a).bonds.entry(b).or_default();
+                        bond.familiar += 2;
+                        bond.trust = (bond.trust + 1).min(40);
+                    }
+                }
+            }
+            Happening::Knock { down, by } if game.knocks < 2 => {
+                let (Some(i), Some(j)) = (who(down), who(by)) else { return };
+                game.knocks += 1;
+                let people = &self.s.data.people;
+                let line = format!(
+                    "{} and {} go for the same ball at Hill path and {} is sent sprawling.",
+                    people[j].name, people[i].name, people[i].name
+                );
+                game.event = self.field_event(i, "knock", line, vec![game.event]);
+            }
+            _ => {}
+        }
     }
 
-    fn close_field_except(&mut self, mut game: FieldGame, phase: FieldPhase, leaving: Option<Id>) {
+    fn close_field(&mut self, mut game: FieldGame, phase: FieldPhase) {
         let now = self.s.clock.now;
         game.set_phase(now, phase, SHOW);
-        let [gold, blue] = game.score;
+        game.play.over = true;
+        let [gold, blue] = game.play.score;
         let (kind, line) = match phase {
-            FieldPhase::Finished { .. } => match game.winner() {
-                Some(winner) => {
-                    let [cheers, sighs] = [SIDES[winner], SIDES[1 - winner]];
-                    (
-                        "won",
-                        format!(
-                            "{cheers} wins at Hill path. Gold {gold}–{blue} Blue. {cheers} cheers. {sighs} leaves the next fixture to think over."
-                        ),
-                    )
+            FieldPhase::Finished => {
+                // The afternoon belonged to whoever scored most, or kept most out.
+                let star = (0..MOST)
+                    .filter(|&s| game.players[s].is_some())
+                    .max_by_key(|&s| (game.play.men[s].goals, game.play.men[s].saves, MOST - s))
+                    .and_then(|s| {
+                        let m = &game.play.men[s];
+                        let name = &self.s.data.people[game.players[s]?].name;
+                        match (m.goals, m.saves) {
+                            (3.., _) => Some(format!(" {name} scored {}.", m.goals)),
+                            (2, _) => Some(format!(" {name} scored twice.")),
+                            (_, 4..) => Some(format!(" {name} kept out {} shots.", m.saves)),
+                            _ => None,
+                        }
+                    })
+                    .unwrap_or_default();
+                match game.winner() {
+                    Some(winner) => {
+                        let how = if game.extra { " on the next goal" } else { "" };
+                        (
+                            "won",
+                            format!(
+                                "{} wins{how} at Hill path. Gold {gold}–{blue} Blue.{star}",
+                                SIDES[winner]
+                            ),
+                        )
+                    }
+                    None => (
+                        "draw",
+                        format!("Gold {gold}–{blue} Blue at Hill path. Honours even.{star}"),
+                    ),
                 }
-                None => (
-                    "draw",
-                    format!("Gold {gold}–{blue} Blue at Hill path. Both sides applaud the draw."),
-                ),
-            },
+            }
             FieldPhase::RainedOff => (
                 "canceled",
                 "Rain or strong wind closes the Hill path pitch. Fixture called off.".into(),
             ),
             _ => (
                 "canceled",
-                "A player has to leave Hill path. Fixture called off.".into(),
+                "Too many have had to leave Hill path. Fixture called off.".into(),
             ),
         };
-        let actor = game.players[game.winner().unwrap_or(0)].unwrap();
+        let winner = game.winner();
+        let actor = (0..MOST)
+            .filter(|&s| winner.is_none_or(|w| game.side(s) == w))
+            .find_map(|s| game.players[s])
+            .or_else(|| game.players.into_iter().flatten().next())
+            .unwrap();
         game.event = self.field_event(actor, kind, line, vec![game.event]);
-        if matches!(phase, FieldPhase::Finished { .. }) {
-            for (slot, i) in game.players.into_iter().enumerate() {
-                let i = i.unwrap();
-                let (mood, appeal) = match game.winner() {
-                    Some(winner) if winner == slot % 2 => (18, 26),
+        if phase == FieldPhase::Finished {
+            for slot in 0..MOST {
+                let Some(i) = game.players[slot] else { continue };
+                let (mood, appeal) = match winner {
+                    Some(w) if w == game.side(slot) => (18, 26),
                     Some(_) => (-10, -48),
                     None => (6, 0),
                 };
+                // Ten minutes of running is felt in the legs afterwards.
+                let spent = ((1. - game.play.men[slot].wind) * 160.) as i32;
                 let a = self.edit(i);
                 a.emotion = (a.emotion + mood).clamp(-1000, 1000);
-                self.s
-                    .field_games
-                    .form
-                    .insert(i, (now / 1440 + 1, appeal));
+                a.fatigue = (a.fatigue + 30 + spent).min(1000);
+                self.s.field_games.form.insert(i, (now / 1440 + 1, appeal));
             }
         }
-        self.release_field_players(game, leaving, game.deadline);
+        self.release_field_players(game, game.deadline);
         self.s.field_games.game = Some(game);
     }
 
-    fn release_field_players(&mut self, game: FieldGame, leaving: Option<Id>, until: u64) {
+    fn release_field_players(&mut self, game: FieldGame, until: u64) {
         for (slot, i) in game.players.into_iter().enumerate() {
-            let Some(i) = i.filter(|&i| Some(i) != leaving) else {
-                continue;
-            };
+            let Some(i) = i else { continue };
             let a = self.get(i);
             let end = a.end;
             if a.act == Personal
@@ -489,5 +658,70 @@ mod tests {
         assert!(sim.field_offer(i).is_none());
         sim.s.clock.now = evening(day + 1);
         assert!(sim.field_offer(i).is_some());
+    }
+
+    /// What a month of evenings at Hill path looks like:
+    /// cargo test -p sim_core --lib a_month_of_fixtures -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_month_of_fixtures() {
+        for (name, content) in [("village", VILLAGE), ("island", crate::EVERYONE)] {
+            // The roster the game is played with, so these minutes are the
+            // ones a capture or a player will find.
+            let mut sim = Sim::new(5, content);
+            let mut seen = 0;
+            for minute in 1..=14 * 1440 {
+                sim.advance(minute);
+                let fresh: Vec<_> = sim
+                    .s
+                    .events
+                    .iter()
+                    .filter(|e| e.id >= seen && e.system == OFFER)
+                    .map(|e| (e.id, e.time, e.kind.clone(), e.detail.clone()))
+                    .collect();
+                for (id, t, kind, detail) in fresh {
+                    seen = id + 1;
+                    if kind != "goal" {
+                        println!("{name} day {} {:02}:{:02} {kind}: {detail}", t / 1440, t % 1440 / 60, t % 60);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_match_is_played_to_a_result_the_island_records() {
+        // Find an evening on which sides are picked, whatever day that is.
+        let mut sim = Sim::new(5, VILLAGE);
+        let mut kicked_off = None;
+        let mut most = 0;
+        for minute in 1..=10 * 1440 {
+            sim.advance(minute);
+            let Some(game) = sim.field_game() else {
+                if kicked_off.is_some() {
+                    break;
+                }
+                continue;
+            };
+            assert_eq!(game.play.tick, (minute - game.opened) as u32 * MINUTE);
+            if game.phase == FieldPhase::Play {
+                kicked_off.get_or_insert(minute);
+                most = most.max(game.count());
+                assert!(game.play.count(0) >= 2 && game.play.count(1) >= 2);
+                assert!(game.play.count(0).abs_diff(game.play.count(1)) <= 1);
+            }
+            if game.phase == FieldPhase::Finished {
+                let goals = sim
+                    .s
+                    .events
+                    .iter()
+                    .filter(|e| e.system == OFFER && e.kind == "goal" && e.time >= kicked_off.unwrap())
+                    .count();
+                assert_eq!(goals, usize::from(game.play.score[0] + game.play.score[1]));
+                assert!(most >= FEWEST);
+                return;
+            }
+        }
+        panic!("no match was finished in ten days (kickoff: {kicked_off:?})");
     }
 }

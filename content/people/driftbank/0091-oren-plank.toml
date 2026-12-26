@@ -3,7 +3,7 @@ key = "oren-plank"
 [identity]
 name = "Oren Plank"
 age = 43
-body = "human"
+body = "engineered-seal"
 role = "driftwood sorter"
 
 [place]

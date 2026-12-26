@@ -25,6 +25,7 @@ mod traction;
 mod wait;
 pub use alone::{menu, status};
 pub use camera::sight;
+pub(crate) use knock::{cars, into};
 pub use wait::{Halts, halted};
 
 fn ground(feed: &Feed, p: Vec3) -> Vec3 {

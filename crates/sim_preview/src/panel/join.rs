@@ -46,7 +46,7 @@ pub(super) fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Wa
         v.conversation_cues = true;
     }
     if pursuit == Pursuit::FieldGame && let Some(game) = feed.view.field_game {
-        focus(v, crate::field_game::pitch(&feed.data, game.room), 46.);
+        focus(v, crate::field_game::pitch(&feed.data, game.room), 58.);
         v.inspect = false;
     }
 }
@@ -68,9 +68,14 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
         Pursuit::Cups => {
             let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Take(who)));
         }
-        Pursuit::BoardGame | Pursuit::FieldGame => {
+        Pursuit::BoardGame => {
             v.join = false;
             let _ = feed.input.try_send(Cmd::Rate(60));
+        }
+        // A match is played in real time: ten minutes of it is ten minutes.
+        Pursuit::FieldGame => {
+            v.join = false;
+            let _ = feed.input.try_send(Cmd::Rate(1));
         }
         Pursuit::Exercise | Pursuit::Conversation => {}
     }
@@ -279,7 +284,7 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                         _ => title,
                     });
                 } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
-                    let (title, detail) = crate::field_game::caption(&feed.data, g);
+                    let (title, detail) = crate::field_game::caption(feed, g);
                     ui.weak(if g.phase == sim_core::field_game::FieldPhase::Gathering { detail } else { title });
                 }
             } else if *pursuit == Pursuit::BoardGame {
@@ -298,10 +303,10 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                 }
             } else if *pursuit == Pursuit::FieldGame && let Some(g) = f.field_game {
                 ui.horizontal_wrapped(|ui| {
-                    if icons::button(ui, Icon::Eye, "Watch").on_hover_text("Watch the pitch at 60×").clicked() {
+                    if icons::button(ui, Icon::Eye, "Watch").on_hover_text("Watch the match as it is played").clicked() {
                         join(v, feed, watch, *pursuit, people[0]);
                     }
-                    ui.label(crate::field_game::caption(&feed.data, g).0);
+                    ui.label(crate::field_game::caption(feed, g).0);
                 });
             } else if *pursuit == Pursuit::Exercise {
                 use sim_core::exercise::Exercise;

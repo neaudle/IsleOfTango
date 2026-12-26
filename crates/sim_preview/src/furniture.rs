@@ -9,7 +9,8 @@ use sim_core::{Content, Object};
 
 #[derive(Clone, Copy)]
 pub enum Kind<'a> {
-    Home(&'a [[f64; 2]]),
+    /// Its beds, and where the door is on the front wall.
+    Home(&'a [[f64; 2]], f32),
     /// A private room that opens off another room of the same household (a
     /// cottage bedroom or bathroom off its hall). The household's kitchen,
     /// table and cupboard stay in the hall; the annex keeps its own beds and
@@ -22,6 +23,8 @@ pub enum Kind<'a> {
         beer_hall: bool,
         island_hall: bool,
         capacity: usize,
+        /// The café that keeps a powered cold store has its fridge indoors.
+        cold: bool,
         /// Where the door is on the front wall, and the floor kept clear in front of it.
         door_x: f32,
         entry: Rect,
@@ -67,13 +70,14 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
             beer_hall: r.key == sim_core::BEER_HALL,
             island_hall: r.key == sim_core::ISLAND_HALL,
             capacity: r.capacity,
+            cold: r.key == sim_core::power::CAFE,
             door_x: r.door_x as f32,
             entry: entry_clearance(d, j),
         }
     } else if sim_core::inn::is_guest_room(r) || r.private && d.household_room(j) != j {
         Kind::Annex(&r.beds)
     } else if r.private || !r.beds.is_empty() {
-        Kind::Home(&r.beds)
+        Kind::Home(&r.beds, r.door_x as f32)
     } else if r.key == "reach-prep-room" {
         Kind::Inspection
     } else if r.key == "reach-repair-room" {
@@ -215,6 +219,17 @@ enum Item {
     Dresser,
     /// A woven rug on the floor beside a bed. Flat: it takes no floor.
     Rug,
+    /// The household fridge, indoors against a kitchen wall. Where the
+    /// simulation keeps a cold store it is drawn as the authored appliance
+    /// (`fridge_scene`); elsewhere the stand-in is a screened larder
+    /// cupboard of the same footprint.
+    Fridge,
+    /// A boarded partition inside a home, this long, running along its
+    /// right. Drawn cut down to `HOME_WALL` so the room behind it shows
+    /// when the roof is off.
+    HomeWall(f32),
+    /// A door post of the bedroom doorway, to the ceiling.
+    Post,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -251,8 +266,10 @@ pub fn cottage(size: Vec2) -> bool {
 /// Where the wash stand and the linen line stand along the left wall.
 fn left_wall(size: Vec2) -> [f32; 2] {
     if cottage(size) {
+        // The linen line is in the bedroom, beside the first bed; the wash
+        // stand is in the front room, clear of the bedroom partition.
         let linen = -size.y / 2. + 1.7;
-        [linen + 2.9, linen]
+        [0.9, linen]
     } else {
         [1.2, -2.]
     }
@@ -279,6 +296,10 @@ pub const HOME_SHELF_TOP: f32 = 1.9;
 pub const HOME_STOVE_SCALE: f32 = 0.7;
 /// Top of the authored stove's flue, where it meets the ceiling.
 const STOVE_FLUE_TOP: f32 = 3.48;
+
+/// The household fridge: 0.96 m wide, 0.91 m deep with its handles and
+/// coil, 1.92 m to its top, origin on the floor, doors toward +Z.
+pub const FRIDGE_MODEL: &str = "models/tango/home/home_fridge.glb#Scene0";
 
 pub struct HomeFixture {
     pub model: &'static str,
@@ -683,6 +704,270 @@ fn sitting_corner(fit: &mut Fit, size: Vec2) {
     }
 }
 
+/// Height a home's inner partitions are drawn to. They are cut down, as a
+/// doll's house is, so beds and people behind them stay in view.
+pub const HOME_WALL: f32 = 1.25;
+/// Width of the bedroom doorway between its posts.
+pub const BEDROOM_DOOR: f32 = 1.3;
+
+/// The bedroom of a cottage: the back of the house behind a boarded
+/// partition, entered by a doorway in the middle of the house, where
+/// `sim_core`'s walk to the beds crosses (`Content::build_beds`: in from the
+/// door, down the middle to the aisle at the beds' feet).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bedroom {
+    /// Where the partition runs across the house, in room depth.
+    pub front: f32,
+    /// Where its return to the back wall stands, closing the bedroom off
+    /// from the kitchen; `None` where the beds reach too near the stove.
+    pub side: Option<f32>,
+}
+
+pub fn bedroom(size: Vec2, beds: &[[f64; 2]]) -> Option<Bedroom> {
+    if !cottage(size) || beds.is_empty() {
+        return None;
+    }
+    // Every bed's foot stays behind the aisle the sleepers walk.
+    if beds.iter().any(|b| b[1] as f32 + 1.3 > -0.5) {
+        return None;
+    }
+    let last = beds.iter().map(|b| b[0] as f32).fold(f32::MIN, f32::max);
+    let stove = sim_core::Room::stove_anchor(size.x.into(), size.y.into())[0] as f32;
+    // The return wall stands clear of the last bed by a bedside table's
+    // width where it can, and always short of the chairs 1.8 m left of the
+    // stove; a full house leaves it a hand's breadth between the two.
+    let nearest = (last + 0.77).max(0.83);
+    let farthest = stove - 2.3;
+    let side = (last + 1.35).max(0.95).min(farthest);
+    Some(Bedroom {
+        front: -0.15,
+        side: (side >= nearest).then_some(side),
+    })
+}
+
+impl Bedroom {
+    fn pieces(&self, size: Vec2) -> Vec<(Item, Vec2, Vec2)> {
+        // Just short of the inner face of the outer walls.
+        let (x, z) = (size.x / 2. - 0.28, size.y / 2. - 0.28);
+        // Each post stands outside the opening; the boards start past it.
+        let post = BEDROOM_DOOR / 2. + 0.07;
+        let jamb = post + 0.07;
+        let mut set = vec![
+            (
+                Item::HomeWall(x - jamb),
+                Vec2::new((-x - jamb) / 2., self.front),
+                Vec2::Y,
+            ),
+            (Item::Post, Vec2::new(-post, self.front), Vec2::Y),
+            (Item::Post, Vec2::new(post, self.front), Vec2::Y),
+        ];
+        if let Some(side) = self.side {
+            set.push((
+                Item::HomeWall(side + 0.08 - jamb),
+                Vec2::new((side + 0.08 + jamb) / 2., self.front),
+                Vec2::Y,
+            ));
+            set.push((
+                Item::HomeWall(self.front - 0.04 + z),
+                Vec2::new(side + 0.04, (self.front - 0.04 - z) / 2.),
+                Vec2::X,
+            ));
+        }
+        set
+    }
+}
+
+/// Where the split wood is stacked: on the floor left of the stove, cut
+/// ends out, unless a bed stands there in a narrow home; then in front of
+/// the stove's right side, by the wall.
+pub fn wood_stack(size: Vec2, beds: &[[f64; 2]]) -> Vec2 {
+    let (x, z) = (size.x / 2., size.y / 2.);
+    let clear = |p: Vec2| {
+        beds.iter().all(|&[bx, bz]| {
+            (p.x - bx as f32).abs() > 1.0 + 0.5 || (p.y - bz as f32).abs() > 1.75 + 0.3
+        })
+    };
+    let by_wall = Vec2::new(x - 0.6, -z + 2.85);
+    [Vec2::new(x - 3.2, -z + 0.55), by_wall]
+        .into_iter()
+        .find(|&p| clear(p))
+        .unwrap_or(by_wall)
+}
+
+/// Places for a home's fridge, best first: on the back wall of the kitchen
+/// beside the bedroom partition, then on the front wall right of the door,
+/// then in the front corner of the left wall, then along the right wall in
+/// front of the stove.
+fn kitchen_spots(
+    size: Vec2,
+    beds: &[[f64; 2]],
+    door_x: f32,
+    plan: Option<&Bedroom>,
+) -> Vec<(Vec2, Vec2)> {
+    let (x, z) = (size.x / 2., size.y / 2.);
+    let [stove_x, stove_z] = sim_core::Room::stove_anchor(size.x.into(), size.y.into());
+    let (stove_x, stove_z) = (stove_x as f32, stove_z as f32);
+    let last = beds.iter().map(|b| b[0] as f32).fold(-x, f32::max);
+    let from = plan
+        .and_then(|p| p.side)
+        .map_or(last + 1.45, |side| side + 0.6);
+    let mut spots = Vec::new();
+    let mut at = from;
+    while at <= stove_x - 1.3 {
+        spots.push((Vec2::new(at, -z + 0.74), Vec2::Y));
+        at += 0.15;
+    }
+    // Inside the door on its right, facing into the room, a straight walk
+    // from the stove.
+    let mut at = door_x + 2.;
+    while at <= x - 0.8 {
+        spots.push((Vec2::new(at, z - 0.74), Vec2::NEG_Y));
+        at += 0.15;
+    }
+    // The right wall in front of the stove is the settle's in a small home,
+    // so the front corner of the left wall comes before it.
+    let mut along = z - 0.8;
+    while along >= 0.5 {
+        spots.push((Vec2::new(-x + 0.74, along), Vec2::X));
+        along -= 0.2;
+    }
+    let mut along = stove_z + 1.5;
+    while along <= z - 0.8 {
+        spots.push((Vec2::new(x - 0.74, along), Vec2::NEG_X));
+        along += 0.2;
+    }
+    spots
+}
+
+/// Stand the fridge at the first spot where it and the floor its door
+/// opens over are free.
+fn place_fridge(fit: &mut Fit, spots: &[(Vec2, Vec2)]) {
+    for &(at, front) in spots {
+        let piece = Piece {
+            item: Item::Fridge,
+            at,
+            front,
+        };
+        let across = Vec2::new(front.y, -front.x).abs();
+        let open = Rect::from_center_size(at + front * 0.8, across * 0.96 + front.abs() * 0.7)
+            .union(piece.footprint());
+        if fit.clear(open) {
+            fit.taken.push(open);
+            fit.pieces.push(piece);
+            return;
+        }
+    }
+}
+
+/// Where a room's fridge stands and the way its door faces, in the room's
+/// frame; `None` for a room without one. Remembered per room.
+pub fn fridge_spot(d: &Content, room: usize) -> Option<(Vec2, Vec2)> {
+    type Key = (usize, u64, u64, usize, u64);
+    thread_local! {
+        static KNOWN: std::cell::RefCell<std::collections::HashMap<Key, Option<(Vec2, Vec2)>>> =
+            Default::default();
+    }
+    let r = &d.rooms[room];
+    let first = r.beds.first().map_or(0, |b| b[0].to_bits() ^ b[1].to_bits());
+    let key = (
+        room,
+        r.width.to_bits(),
+        r.depth.to_bits(),
+        r.beds.len(),
+        first,
+    );
+    KNOWN.with_borrow_mut(|known| {
+        *known.entry(key).or_insert_with(|| {
+            layout(kind(d, room), Vec2::new(r.width as f32, r.depth as f32))
+                .into_iter()
+                .find(|p| p.item == Item::Fridge)
+                .map(|p| (p.at, p.front))
+        })
+    })
+}
+
+/// How far in front of the fridge or the stove its user stands.
+pub const APPLIANCE_STAND: f32 = 0.95;
+
+/// The cook's walk from the fridge to the stove in a home: the way the
+/// fridge's door faces, and the corners of the walk from where they stand
+/// at the fridge to where they stand at the stove. `None` where there is no
+/// fridge, or where the furniture leaves no simple way between the two.
+pub fn fridge_trip(d: &Content, room: usize) -> Option<(Vec2, [Vec2; 4])> {
+    type Key = (usize, u64, u64, usize, u64);
+    type Trip = Option<(Vec2, [Vec2; 4])>;
+    thread_local! {
+        static KNOWN: std::cell::RefCell<std::collections::HashMap<Key, Trip>> =
+            Default::default();
+    }
+    let r = &d.rooms[room];
+    let first = r.beds.first().map_or(0, |b| b[0].to_bits() ^ b[1].to_bits());
+    let key = (
+        room,
+        r.width.to_bits(),
+        r.depth.to_bits(),
+        r.beds.len(),
+        first,
+    );
+    KNOWN.with_borrow_mut(|known| {
+        *known.entry(key).or_insert_with(|| {
+            let Kind::Home(beds, door_x) = kind(d, room) else {
+                return None;
+            };
+            let size = Vec2::new(r.width as f32, r.depth as f32);
+            let pieces = layout(Kind::Home(beds, door_x), size);
+            let fridge = pieces.iter().find(|p| p.item == Item::Fridge)?;
+            let [x, z] = sim_core::Room::stove_anchor(r.width, r.depth);
+            let from = fridge.at + fridge.front * APPLIANCE_STAND;
+            let to = Vec2::new(x as f32, z as f32 + APPLIANCE_STAND);
+            let solid: Vec<Rect> = pieces
+                .iter()
+                .filter(|p| p.item != Item::Rug)
+                .map(|p| p.footprint())
+                .collect();
+            let open = |a: Vec2, b: Vec2| {
+                (0..=24).all(|step| {
+                    let body =
+                        Rect::from_center_size(a.lerp(b, step as f32 / 24.), Vec2::splat(0.5));
+                    solid.iter().all(|o| body.intersect(*o).is_empty())
+                })
+            };
+            // Straight across; or round to the stove's front, clear of the
+            // two chairs on its left; or between those chairs, the way in
+            // from a fridge on the kitchen's back wall.
+            let front = Vec2::new(to.x, to.y + 1.75);
+            let gap = to.y - 0.205;
+            [
+                [from, from, to, to],
+                [from, front, to, to],
+                [from, Vec2::new(from.x, front.y), front, to],
+                [from, Vec2::new(from.x, gap), Vec2::new(to.x - 0.6, gap), to],
+            ]
+            .into_iter()
+            .find(|way| way.windows(2).all(|leg| open(leg[0], leg[1])))
+            .map(|way| (fridge.front, way))
+        })
+    })
+}
+
+/// What a home has standing on its floor that the older standing places do
+/// not know of: the bedroom partition, its posts and the fridge. Centres
+/// and half sizes in the room's frame.
+pub fn home_obstacles(d: &Content, room: usize) -> Vec<(Vec2, Vec2)> {
+    let r = &d.rooms[room];
+    let Kind::Home(beds, door_x) = kind(d, room) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for piece in layout(Kind::Home(beds, door_x), Vec2::new(r.width as f32, r.depth as f32)) {
+        if matches!(piece.item, Item::Fridge | Item::HomeWall(_) | Item::Post) {
+            let foot = piece.footprint();
+            found.push((foot.center(), foot.half_size()));
+        }
+    }
+    found
+}
+
 /// Where a home's settle stands and the way it faces, in the room's frame;
 /// `None` for a home too small to have one. Remembered per room, since
 /// resting residents ask every frame.
@@ -703,10 +988,10 @@ pub fn home_settle(d: &Content, room: usize) -> Option<(Vec2, Vec2)> {
     );
     KNOWN.with_borrow_mut(|known| {
         *known.entry(key).or_insert_with(|| {
-            let Kind::Home(beds) = kind(d, room) else {
+            let Kind::Home(beds, door_x) = kind(d, room) else {
                 return None;
             };
-            layout(Kind::Home(beds), Vec2::new(r.width as f32, r.depth as f32))
+            layout(Kind::Home(beds, door_x), Vec2::new(r.width as f32, r.depth as f32))
                 .into_iter()
                 .find(|p| p.item == Item::HomeSettle)
                 .map(|p| (p.at, p.front))
@@ -720,7 +1005,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
     let mut put = |item, at, front| pieces.push(Piece { item, at, front });
     let (x, z) = (size.x / 2., size.y / 2.);
     match kind {
-        Kind::Home(beds) => {
+        Kind::Home(beds, door_x) => {
             for &[bx, bz] in beds {
                 put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
             }
@@ -749,10 +1034,24 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             for wall_z in left_wall(size) {
                 fit.taken.push(Rect::from_center_size(
                     Vec2::new(-x + 0.9, wall_z),
-                    Vec2::new(1.8, 2.4),
+                    Vec2::new(1.8, if cottage(size) { 1.7 } else { 2.4 }),
                 ));
             }
+            // The wood stacked on the back wall keeps its floor. Where a
+            // bed has sent it to the right wall it shares that wall with
+            // the settle, as it always has.
+            let wood = wood_stack(size, beds);
+            if wood.y < -z + 1. {
+                fit.taken.push(Rect::from_center_size(wood, Vec2::new(1.3, 1.1)));
+            }
+            let plan = bedroom(size, beds);
+            if let Some(plan) = &plan {
+                for (item, at, front) in plan.pieces(size) {
+                    fit.put(item, at, front);
+                }
+            }
             nightstands(&mut fit, beds);
+            place_fridge(&mut fit, &kitchen_spots(size, beds, door_x, plan.as_ref()));
             sitting_corner(&mut fit, size);
             bedside_rug(&mut fit, beds);
             pieces.extend(fit.pieces);
@@ -799,6 +1098,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             game_table,
             beer_hall,
             island_hall,
+            cold,
             door_x,
             entry,
         } => {
@@ -871,6 +1171,36 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 ],
             );
             fit.pieces.extend(seated);
+            if cold {
+                // The cold store stands in the kitchen end of the room, as
+                // near the range as the tables and shelves allow.
+                let range = range_at(size, door_x);
+                // The side wall the range is nearer, outward from the range;
+                // then the back wall; then the far side wall.
+                let side = if range.x < 0. { -1. } else { 1. };
+                let along_wall = |side: f32| {
+                    let mut spots: Vec<(Vec2, Vec2)> = (0..((2. * z - 2.) / 0.4) as i32)
+                        .map(|k| {
+                            (Vec2::new(side * (x - 0.74), -z + 1. + k as f32 * 0.4), Vec2::X * -side)
+                        })
+                        .collect();
+                    spots.sort_by(|a, b| {
+                        (a.0.y - range.y).abs().total_cmp(&(b.0.y - range.y).abs())
+                    });
+                    spots
+                };
+                let mut spots = along_wall(side);
+                for k in 0..((2. * x) / 0.5) as i32 {
+                    for s in [1., -1.] {
+                        let at = range.x + s * k as f32 * 0.5;
+                        if at.abs() < x - 0.8 {
+                            spots.push((Vec2::new(at, -z + 0.74), Vec2::Y));
+                        }
+                    }
+                }
+                spots.extend(along_wall(-side));
+                place_fridge(&mut fit, &spots);
+            }
 
             if island_hall {
                 // Keep the centre aisle and the approach to the dining tables open.
@@ -1064,6 +1394,18 @@ impl Piece {
                 .with_rotation(rotation)
                 .with_scale(Vec3::splat(scale)),
         ))
+    }
+
+    /// The authored fridge on the stand-in's footprint, door toward the
+    /// piece's front. The caller shows it only where there is a cold store.
+    pub fn fridge_scene(self) -> Option<(&'static str, Transform)> {
+        (self.item == Item::Fridge).then(|| {
+            (
+                FRIDGE_MODEL,
+                Transform::from_xyz(self.at.x, 0., self.at.y)
+                    .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
+            )
+        })
     }
 
     /// The length of pipe that carries the scaled-down home stove's flue on
@@ -1430,6 +1772,30 @@ impl Piece {
                 block(oak, 0.62, 1.28, -0.2, 0.3, 0.34, 0.04);
                 block(0xc4ac7c, 0.62, 1.28, -0.175, 0.22, 0.26, 0.02);
             }
+            Fridge => {
+                // A larder cupboard with screened doors, for a home whose
+                // food keeps without power. The plinth is the footprint the
+                // authored fridge shares.
+                block(oak, 0., 0.04, 0., 0.96, 0.08, 0.9);
+                block(WOOD, 0., 0.93, 0.02, 0.9, 1.7, 0.74);
+                block(oak, 0., 1.81, 0.02, 0.96, 0.07, 0.8);
+                for s in [-1., 1.] {
+                    block(0x8f9a93, s * 0.215, 1.22, 0.395, 0.36, 0.92, 0.02);
+                    block(oak, s * 0.215, 0.42, 0.395, 0.36, 0.5, 0.02);
+                    block(0xbf9462, s * 0.05, 1.05, 0.415, 0.03, 0.12, 0.03);
+                }
+                // A crock and a tin kept on top.
+                block(CREAM, -0.2, 1.96, 0., 0.26, 0.24, 0.26);
+                block(teal, 0.22, 1.92, 0.05, 0.3, 0.14, 0.22);
+            }
+            HomeWall(len) => {
+                block(0xd9ccb2, 0., HOME_WALL / 2., 0., len, HOME_WALL, 0.08);
+                block(oak, 0., 0.09, 0., len, 0.18, 0.08);
+                block(0x5e4434, 0., HOME_WALL + 0.02, 0., len, 0.04, 0.08);
+            }
+            Post => {
+                block(oak, 0., 1.25, 0., 0.14, 2.5, 0.08);
+            }
             Rug => {
                 let (field, band) = if self.at.x < 0. {
                     (teal, 0xc4ac7c)
@@ -1551,15 +1917,15 @@ mod cottage_tests {
     fn a_cottage_holds_a_household_with_room_to_walk() {
         let sim = sim_core::Sim::new(42, sim_core::EVERYONE);
         let d = &sim.state().data;
-        let mut seen = 0;
+        let (mut seen, mut walled, mut trips) = (0, 0, 0);
         for (j, r) in d.rooms.iter().enumerate() {
             let size = Vec2::new(r.width as f32, r.depth as f32);
-            let Kind::Home(beds) = kind(d, j) else { continue };
+            let Kind::Home(beds, door_x) = kind(d, j) else { continue };
             if !cottage(size) || beds.is_empty() {
                 continue;
             }
             seen += 1;
-            let pieces = layout(Kind::Home(beds), size);
+            let pieces = layout(Kind::Home(beds, door_x), size);
             let inside = Rect::from_center_size(Vec2::ZERO, size - Vec2::splat(0.54));
             let mut solid: Vec<(String, Rect)> = pieces
                 .iter()
@@ -1615,11 +1981,52 @@ mod cottage_tests {
             }
             assert!(
                 pieces.iter().any(|p| p.item == Item::HomeSettle),
-                "{}: no settle in a room of {size}",
+                "{}: no settle in a room of {size}: {:?}",
+                r.key,
+                solid
+            );
+            assert!(
+                pieces.iter().any(|p| p.item == Item::Fridge),
+                "{}: no wall for a fridge in a room of {size}",
                 r.key
             );
+            // The beds are behind the partition and nothing else is.
+            let plan = bedroom(size, beds).unwrap_or_else(|| panic!("{}: no bedroom", r.key));
+            walled += usize::from(plan.side.is_some());
+            trips += usize::from(fridge_trip(d, j).is_some());
+            if sim.has_cold_store(j) {
+                assert!(fridge_spot(d, j).is_some(), "{}: cold store without a fridge", r.key);
+            }
+            for p in &pieces {
+                let behind = p.at.y < plan.front
+                    && plan.side.is_none_or(|side| p.at.x < side);
+                match p.item {
+                    Item::Bed | Item::Nightstand => {
+                        assert!(behind, "{}: {:?} outside the bedroom", r.key, p.item)
+                    }
+                    Item::Table(_) | Item::HomeShelf => {
+                        assert!(!behind, "{}: {:?} in the bedroom", r.key, p.item)
+                    }
+                    // Without a return wall the stove shares the back of
+                    // the house with the beds.
+                    Item::Stove | Item::Fridge if plan.side.is_some() => {
+                        assert!(!behind, "{}: {:?} in the bedroom", r.key, p.item)
+                    }
+                    _ => {}
+                }
+            }
         }
         assert!(seen > 30, "{seen} cottages");
+        assert!(walled * 2 > seen, "{walled} of {seen} bedrooms are closed off");
+        // In most homes the cook can walk straight from fridge to stove.
+        assert!(trips * 2 > seen, "{trips} of {seen} fridges are a clear walk from the stove");
+        // The café's cold store is indoors too.
+        let cafe = d
+            .rooms
+            .iter()
+            .position(|r| r.key == sim_core::power::CAFE)
+            .expect("the café");
+        assert!(fridge_spot(d, cafe).is_some(), "no fridge in the café");
     }
 }
 

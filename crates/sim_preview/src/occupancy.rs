@@ -675,6 +675,8 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
             });
         }
     }
+    // A home's bedroom partition and fridge are not places to stand.
+    furniture.extend(crate::furniture::home_obstacles(d, room));
     let circle = if r.key == HALL_YARD {
         Vec::new()
     } else {

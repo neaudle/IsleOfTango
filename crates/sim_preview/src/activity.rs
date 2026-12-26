@@ -252,6 +252,12 @@ fn route(points: &[(f32, f32)], loops: f32) -> ((f32, f32), (f32, f32), bool) {
     ((a.0 + dir.0 * k, a.1 + dir.1 * k), dir, f < 0.7)
 }
 
+/// Island minutes a home cook stands at the open fridge before cooking.
+const FRIDGE_VISIT: f32 = 0.3;
+/// Metres per island minute carrying food from the fridge to the stove: a
+/// careful indoor walk of about one metre a second.
+const FRIDGE_WALK_PACE: f32 = 60.;
+
 /// The place and heading (kernel convention) of a resident working, and
 /// whether they are on their feet moving. A duty decides which: the bench on
 /// the back wall, a desk on the side wall, the front of the room for the
@@ -276,6 +282,30 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         } else {
             Vec3::Z * 0.95
         };
+        // The cook begins at the fridge, taking out what the dish needs,
+        // and carries it across to the stove.
+        let elapsed = (feed.view.visual_time() - a.start as f64) as f32;
+        if !helping_at_stove
+            && let Some((front, way)) = crate::furniture::fridge_trip(d, a.room)
+        {
+            let local = |p: Vec2| center(room) + q * Vec3::new(p.x, 0., p.y);
+            let heading = |toward: Vec2| {
+                let toward = q * Vec3::new(toward.x, 0., toward.y);
+                f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z))
+            };
+            if elapsed < FRIDGE_VISIT {
+                return Some((local(way[0]), heading(-front), false));
+            }
+            let mut walked = (elapsed - FRIDGE_VISIT) * FRIDGE_WALK_PACE;
+            for leg in way.windows(2) {
+                let length = leg[0].distance(leg[1]);
+                if walked < length {
+                    let at = leg[0].lerp(leg[1], walked / length);
+                    return Some((local(at), heading(leg[1] - leg[0]), true));
+                }
+                walked -= length;
+            }
+        }
         let toward = q * -offset;
         let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
         return Some((
@@ -1104,7 +1134,12 @@ pub fn swing(
             let cue = ctx
                 .as_deref()
                 .filter(|_| free)
-                .and_then(|ctx| crate::cast::mouth::cue(ctx, *i, a.partner));
+                .and_then(|ctx| crate::cast::mouth::cue(ctx, *i, a.partner))
+                // A rehearsed line is on the stage without being on screen.
+                .or_else(|| {
+                    let cue = stage.cue(*i).filter(|_| free)?;
+                    Some(cue.part == crate::cast::acting::Part::Speaking)
+                });
             match cue {
                 Some(speaking) => {
                     eased = true;

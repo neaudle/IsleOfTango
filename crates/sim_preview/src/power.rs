@@ -93,7 +93,9 @@ fn at_ground(feed: &Feed, mut at: Vec3) -> Vec3 {
     at
 }
 
-const CABINET: Vec3 = Vec3::new(3., 3., 2.5);
+/// The box a click on the fridge is tested against: a little larger than
+/// the appliance whichever wall it stands on.
+const CABINET: Vec3 = Vec3::new(1.2, 2.2, 1.2);
 
 fn cabinet_center(foot: Vec3) -> Vec3 {
     foot + Vec3::Y * (CABINET.y / 2.)
@@ -116,15 +118,17 @@ impl Cabinets {
     }
 }
 
-pub fn fridge(feed: &Feed, room: usize) -> Vec3 {
+/// Where a room's fridge stands on its floor, and the way its doors face.
+/// The fridge is furniture (`furniture::fridge_spot`): indoors, against a
+/// kitchen wall. `None` for a room whose floor has no place for one.
+pub fn fridge(feed: &Feed, room: usize) -> Option<(Vec3, Quat)> {
     let place = &feed.data.rooms[room];
-    let side = crate::scene::facing(&feed.data, room)
-        * Vec3::new(
-            place.width as f32 * 0.5 + 2.2,
-            0.,
-            place.depth as f32 * 0.33,
-        );
-    at_ground(feed, center(place) + side)
+    let (at, front) = crate::furniture::fridge_spot(&feed.data, room)?;
+    let q = crate::scene::facing(&feed.data, room);
+    Some((
+        center(place) + q * Vec3::new(at.x, crate::interior::FLOOR, at.y),
+        q * Quat::from_rotation_y(front.x.atan2(front.y)),
+    ))
 }
 
 pub fn build(
@@ -136,7 +140,6 @@ pub fn build(
 ) {
     let Some(base) = plant(&feed) else { return };
     let cube = meshes.add(Cuboid::default());
-    let steel = materials.add(raw(0x34434a));
     commands.spawn((
         SceneRoot(server.load("models/tango/infrastructure/relay_yard_generator.glb#Scene0")),
         Transform::from_translation(base),
@@ -151,47 +154,25 @@ pub fn build(
         unlit: true,
         ..default()
     });
-    let mut block = |at: Vec3, scale, material: &Handle<StandardMaterial>| {
-        commands.spawn((
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(material.clone()),
-            Transform::from_translation(at).with_scale(scale),
-        ));
-    };
     let mut cabinets = Cabinets::default();
     let mut fridge_pilots = Vec::new();
-    let white = materials.add(raw(0xb5cdd3));
+    // The fridge itself is drawn with the room's furniture
+    // (`interior::build`). Here: where a click finds it, and its pilot lamp,
+    // a strip under the maker's badge on the freezer door.
     for (room, stock) in feed.view.cold_stores.iter().enumerate() {
         if stock.is_none() {
             continue;
         }
-        let foot = fridge(&feed, room);
+        let Some((foot, turn)) = fridge(&feed, room) else {
+            continue;
+        };
         fridge_pilots.push((
-            foot + Vec3::Y * 3.12,
+            Transform::from_translation(foot + turn * Vec3::new(0.18, 1.7, 0.455))
+                .with_rotation(turn)
+                .with_scale(Vec3::new(0.2, 0.035, 0.02)),
             feed.data.rooms[room].key == sim_core::power::CAFE,
         ));
         cabinets.add(room, cabinet_center(foot));
-        block(cabinet_center(foot), CABINET, &white);
-        // A dark seal under the freezer, a pair of pulls and a vented kickplate.
-        block(
-            foot + Vec3::new(0., 2.1, 0.),
-            Vec3::new(3.03, 0.065, 2.53),
-            &steel,
-        );
-        for (height, length) in [(1.47, 0.87), (2.53, 0.48)] {
-            block(
-                foot + Vec3::new(-1.14, height, 1.33),
-                Vec3::new(0.15, length, 0.21),
-                &steel,
-            );
-        }
-        for height in [0.14, 0.26, 0.38] {
-            block(
-                foot + Vec3::new(0., height, 1.26),
-                Vec3::new(2.55, 0.055, 0.045),
-                &steel,
-            );
-        }
     }
     commands.insert_resource(cabinets);
     for (room, place) in feed.data.rooms.iter().enumerate() {
@@ -223,7 +204,7 @@ pub fn build(
             Glow::FridgePilot(cafe),
             Mesh3d(cube.clone()),
             MeshMaterial3d(pilot.clone()),
-            Transform::from_translation(at).with_scale(Vec3::new(1., 0.3, 0.65)),
+            at,
             Visibility::Hidden,
             NotShadowCaster,
         ));
@@ -245,6 +226,6 @@ fn pick_nearest_cabinet_and_miss_the_gap() {
     cabinets.add(1, Vec3::ZERO);
     cabinets.add(2, Vec3::Z * 5.);
     let ray = |x| Ray3d::new(Vec3::new(x, 0., 10.), Dir3::NEG_Z);
-    assert_eq!(cabinets.pick(ray(0.)), Some((2, 3.75)));
-    assert_eq!(cabinets.pick(ray(1.6)), None);
+    assert_eq!(cabinets.pick(ray(0.)), Some((2, 4.4)));
+    assert_eq!(cabinets.pick(ray(0.7)), None);
 }

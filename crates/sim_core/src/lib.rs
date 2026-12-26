@@ -68,7 +68,7 @@ mod hot_plate;
 mod town_bots;
 mod bot_shift;
 pub use bot_shift::{Shift, ShiftEnd, ShiftNote, shift_pose};
-pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, TownBot, Trim, Trip, PUSH, town_bot_pose, trip_pose};
+pub use town_bots::{BotFriend, BotPose, BotTrim, BotErrand, Hop, Pushed, Rescue, Snag, Snagged, Struck, TownBot, Trim, Trip, PUSH, town_bot_pose, trip_pose};
 pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;
 pub mod kitchen;
