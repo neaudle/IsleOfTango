@@ -269,6 +269,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(at) = crate::snow::stand(feed, i) {
         return Some(at);
     }
+    // A hand lent with nothing else to put it to is a stack to shift.
+    if let Some(at) = crate::haul::stand(feed, i) {
+        return Some(at);
+    }
     // So is an hour at the yard bench, and a hand on the breaker box.
     if let Some(at) = crate::cords::stand(feed, i) {
         return Some(at);
@@ -738,6 +742,11 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
         return arm;
     }
     match a.act {
+        // A hand lent to a friend, between the offer and the work (`haul`
+        // has the arms while there is a crate in them): nothing is held out.
+        Act::Assist if tool.is_none() && a.partner.is_some() && a.duty.is_none() && a.bench.is_none() => {
+            idle_arm(phase, side)
+        }
         Act::Work | Act::Assist => match (tool, right) {
             (Some(Kind::Hammer), true) => -1.1 + 0.6 * (phase * 7.).sin().max(-0.4),
             (Some(Kind::Rod), true) => -1.0 + 0.12 * (phase * 1.3).sin(),

@@ -30,6 +30,7 @@ mod furniture;
 mod gait;
 mod goods;
 mod hand_objects;
+mod haul;
 mod hall_yard;
 mod hot_springs;
 mod household_goods;
@@ -730,6 +731,7 @@ fn main() {
                 roadbed::refresh,
                 terrain::narrow_roads,
                 (labour::act, labour::equip).chain(),
+                haul::loads,
                 (
                     spawn_residents.after(control),
                     tumble::run,
