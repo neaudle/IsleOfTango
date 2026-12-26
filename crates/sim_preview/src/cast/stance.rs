@@ -1,4 +1,4 @@
-//! How someone stands while they talk: where the weight is, and the steps
+//! How someone stands on their own feet: where the weight is, and the steps
 //! a line makes them take.
 //!
 //! The upper body acts a line in `acting`. This is the half below the
@@ -28,6 +28,19 @@ const TOE: f32 = 0.012;
 const SWAY: f32 = 0.045;
 /// How fast the hips follow, per second.
 const FOLLOW: f32 = 5.5;
+/// The longest frame the feet are moved by, seconds: a stall is not a stride.
+pub(crate) const LONGEST: f32 = 0.05;
+/// How much of a turn of the hips the tail is left behind by, the furthest
+/// it trails (radians), and how fast it swings back (radians a second).
+const TRAIL: f32 = 0.7;
+const WHIP: f32 = 0.7;
+const SWING: f32 = 6.5;
+/// Half the distance between the hips, in leg lengths.
+const HALF: f32 = 0.12;
+/// Further from its hip than this a foot was not left there by a step.
+const REACH: f32 = 0.6;
+/// How far ahead of the hips the last step of a walk comes down.
+const LAST: f32 = 0.02;
 
 /// Where a line would like the feet and hips.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -111,15 +124,26 @@ pub(crate) fn target(cue: Option<Cue>, id: usize, hand: f32, clock: f32) -> Targ
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+/// One foot, in leg lengths from where it hangs under its own hip: `x`
+/// toward the +x arm and `y` forward.
+#[derive(Clone, Copy, Debug)]
 struct Foot {
-    at: f32,
-    from: f32,
-    to: f32,
+    at: Vec2,
+    from: Vec2,
+    to: Vec2,
     /// 0 to 1 through a step; 1 on the ground.
     air: f32,
+    /// Seconds this step takes, and how high it is carried.
+    time: f32,
+    arc: f32,
     /// How far it is drawn up onto the toe.
     toe: f32,
+}
+
+impl Default for Foot {
+    fn default() -> Self {
+        Foot { at: Vec2::ZERO, from: Vec2::ZERO, to: Vec2::ZERO, air: 1., time: STEP, arc: 0., toe: 0. }
+    }
 }
 
 impl Foot {
@@ -131,8 +155,22 @@ impl Foot {
         if self.planted() {
             return self.toe;
         }
-        let reach = (self.to - self.from).abs();
-        self.toe + (0.012 + 0.2 * reach).min(0.06) * (std::f32::consts::PI * self.air).sin()
+        self.toe + self.arc * (std::f32::consts::PI * self.air).sin()
+    }
+
+    /// Pick the foot up and carry it to `to`.
+    fn lift(&mut self, to: Vec2) {
+        let reach = self.at.distance(to);
+        // A long way to go is a quick, high step: catching up, not strolling.
+        let hurry = ((reach - 0.12) / 0.2).clamp(0., 1.);
+        *self = Foot {
+            from: self.at,
+            to,
+            air: 0.,
+            time: STEP - 0.12 * hurry,
+            arc: (0.012 + 0.2 * reach).min(0.06),
+            ..*self
+        };
     }
 }
 
@@ -211,14 +249,101 @@ pub(crate) struct Body {
     forward: f32,
     sway: f32,
     sink: f32,
-    /// Standing in talk this frame, so that the legs are solved here.
+    /// Standing on their own feet this frame, so that the legs are solved here.
     live: bool,
+    /// Which way they faced and where they stood last frame.
+    stood: Option<(f32, Vec3)>,
+    /// How far the tail trails to one side of the hips after a turn,
+    /// radians, and how fast it is swinging.
+    whip: f32,
+    whip_rate: f32,
 }
 
 impl Body {
+    /// The body has turned to `yaw` and its spot is now `at` (metres, with
+    /// a leg `leg` metres long): feet on the ground stay on the ground
+    /// where they were, so a turn or a shove leaves them behind the hips
+    /// until they are picked up and put back under them.
+    pub(crate) fn carried(&mut self, yaw: f32, at: Vec3, leg: f32) {
+        let Some((was, from)) = self.stood.replace((yaw, at)) else { return };
+        let turn = yaw - was;
+        let turn = turn.sin().atan2(turn.cos());
+        if turn.abs() < 0.5 && at.distance_squared(from) < 4. {
+            // The tail has weight: it stays behind when the hips turn.
+            self.whip = (self.whip - TRAIL * turn).clamp(-WHIP, WHIP);
+        }
+        if !self.live {
+            return;
+        }
+        let (sin, cos) = (-was).sin_cos();
+        let gone = (at - from) / leg.max(0.1);
+        // The move in the body's own axes as it stood.
+        let moved = Vec2::new(gone.x * cos + gone.z * sin, -gone.x * sin + gone.z * cos);
+        if moved.length() > REACH || (at.y - from.y).abs() > 0.5 {
+            // Put there, not walked there.
+            self.feet = default();
+            return;
+        }
+        let (sin, cos) = turn.sin_cos();
+        for (k, foot) in self.feet.iter_mut().enumerate() {
+            let home = if k == 0 { -HALF } else { HALF };
+            let keep = |p: Vec2| {
+                let (x, z) = (home + p.x - moved.x, p.y - moved.y);
+                Vec2::new(x * cos - z * sin - home, x * sin + z * cos)
+            };
+            if foot.planted() {
+                foot.at = keep(foot.at);
+            } else {
+                foot.from = keep(foot.from);
+            }
+            if foot.at.length() > REACH {
+                *foot = default();
+            }
+        }
+    }
+
+    /// A walk has just ended in `stride`: the feet are where it left them,
+    /// one of them still in the air, and standing begins from there.
+    pub(crate) fn land(&mut self, stride: crate::gait::Frame) {
+        if self.live {
+            return;
+        }
+        self.live = true;
+        for (k, side) in [-1., 1.].into_iter().enumerate() {
+            let (reach, swing) = stride.planted(side);
+            let at = Vec2::new(0., reach);
+            self.feet[k] = match swing {
+                Some(u) if u < 0.92 => {
+                    // Carried on down to the ground just ahead of the hips.
+                    let air = u.max(0.5);
+                    let t = air * air * (3. - 2. * air);
+                    let to = Vec2::new(0., LAST);
+                    let top = (std::f32::consts::PI * air).sin().max(0.05);
+                    Foot {
+                        at,
+                        from: (at - to * t) / (1. - t),
+                        to,
+                        air,
+                        time: STEP,
+                        arc: stride.clearance() * (std::f32::consts::PI * u).sin() / top,
+                        toe: 0.,
+                    }
+                }
+                _ => Foot { at, ..default() },
+            };
+        }
+    }
+
     /// Move toward `target` over `dt` seconds; `None` when the resident is
-    /// not standing in talk, and the hips come back under them.
+    /// not standing on their own feet, and the hips come back under them.
     pub(crate) fn step(&mut self, target: Option<Target>, dt: f32) {
+        let dt = dt.min(LONGEST);
+        // The tail swings back behind the hips, and a little past.
+        for _ in 0..4 {
+            let h = dt / 4.;
+            self.whip_rate -= (self.whip * SWING * SWING + self.whip_rate * 2. * 0.4 * SWING) * h;
+            self.whip += self.whip_rate * h;
+        }
         let ease = |rate: f32| 1. - (-rate * dt).exp();
         let Some(target) = target else {
             // Walking off or sitting down: the gait owns the feet at once.
@@ -229,26 +354,21 @@ impl Body {
             self.sink -= self.sink * ease(10.);
             return;
         };
-        if !self.live {
-            self.live = true;
-            for foot in &mut self.feet {
-                foot.air = 1.;
-            }
-        }
+        self.live = true;
         for foot in &mut self.feet {
             if !foot.planted() {
-                foot.air = (foot.air + dt / STEP).min(1.);
+                foot.air = (foot.air + dt / foot.time).min(1.);
                 let t = foot.air * foot.air * (3. - 2. * foot.air);
                 foot.at = foot.from + (foot.to - foot.from) * t;
             }
         }
         // One foot at a time, and the one with furthest to go first.
         if self.feet.iter().all(Foot::planted) {
-            let want = |k: usize| (target.feet[k] - self.feet[k].at).abs();
+            let goal = |k: usize| Vec2::new(0., target.feet[k]);
+            let want = |k: usize| goal(k).distance(self.feet[k].at);
             let k = if want(0) > want(1) { 0 } else { 1 };
             if want(k) > WORTH {
-                let foot = &mut self.feet[k];
-                (foot.from, foot.to, foot.air) = (foot.at, target.feet[k], 0.);
+                self.feet[k].lift(goal(k));
             }
         }
         for (k, foot) in self.feet.iter_mut().enumerate() {
@@ -259,8 +379,8 @@ impl Body {
         }
         // The hips never go beyond the feet that carry them.
         let (back, front) = (
-            self.feet[0].at.min(self.feet[1].at),
-            self.feet[0].at.max(self.feet[1].at),
+            self.feet[0].at.y.min(self.feet[1].at.y),
+            self.feet[0].at.y.max(self.feet[1].at.y),
         );
         let forward = target.forward.clamp(back - 0.03, front + 0.03);
         self.forward += (forward - self.forward) * ease(FOLLOW);
@@ -284,7 +404,7 @@ impl Body {
             return self.sink;
         }
         self.feet.iter().fold(self.sink, |drop, foot| {
-            let out = (foot.at - self.forward).hypot(self.sway);
+            let out = (foot.at.y - self.forward).hypot(foot.at.x - self.sway);
             drop.max(1. - (1. - out * out).max(0.).sqrt() - foot.height())
         })
     }
@@ -293,6 +413,11 @@ impl Body {
     /// (negative) and forward.
     pub(crate) fn root(&self) -> Vec3 {
         Vec3::new(self.sway, -self.drop(), self.forward)
+    }
+
+    /// How far the tail trails round behind the hips, radians about the spine.
+    pub(crate) fn whip(&self) -> f32 {
+        self.whip
     }
 
     /// How far the chest tips back the other way to stay over the feet.
@@ -304,7 +429,7 @@ impl Body {
     pub(crate) fn leg(&self, side: f32, bones: Bones) -> Option<Leg> {
         let foot = self.live.then(|| self.feet[index(side)])?;
         let hip = self.root();
-        Some(bones.solve(Vec3::new(-hip.x, foot.height() - (1. + hip.y), foot.at - hip.z)))
+        Some(bones.solve(Vec3::new(foot.at.x - hip.x, foot.height() - (1. + hip.y), foot.at.y - hip.z)))
     }
 
     #[cfg(test)]
@@ -411,7 +536,7 @@ mod tests {
         // One step did it: the leading foot is out in front and the hips
         // have come most of the way after it, lower than they stood.
         assert_eq!(steps, 1);
-        assert!((body.feet[1].at - 0.3).abs() < 1e-3 && body.feet[0].at == 0.);
+        assert!((body.feet[1].at.y - 0.3).abs() < 1e-3 && body.feet[0].at == Vec2::ZERO);
         assert!(body.root().z > 0.14 && body.root().y < -0.005);
         // Leaving the talk hands the feet back at once and the hips soon after.
         body.step(None, 0.01);
@@ -474,10 +599,10 @@ mod tests {
             let body = settle(part, tone, 1.);
             assert!(body.root().z < -0.03, "{tone:?}");
             // The foot that went back is the one away from the leading hand.
-            assert!(body.feet[0].at < -0.1 && body.feet[1].at == 0., "{tone:?}");
+            assert!(body.feet[0].at.y < -0.1 && body.feet[1].at == Vec2::ZERO, "{tone:?}");
         }
         // The other hand leads with the other foot.
-        assert!(settle(Part::Speaking, Tone::Cross, -1.).feet[0].at > 0.25);
+        assert!(settle(Part::Speaking, Tone::Cross, -1.).feet[0].at.y > 0.25);
         // Weariness sinks onto one leg with both knees soft.
         let weary = settle(Part::Speaking, Tone::Weary, 1.);
         assert!(weary.root().y < -0.006 && weary.sway.abs() > 0.03);
@@ -490,6 +615,105 @@ mod tests {
             target(cue(Part::Spoke, Tone::Cross, 5.), 1, 1., 0.),
             target(cue(Part::Speaking, Tone::Cross, 1.), 1, 1., 0.),
         );
+        nothing_overreaches();
+    }
+
+    /// The soles on the ground, in leg lengths, for a body that stands at
+    /// `at` facing `yaw`.
+    fn soles(body: &Body, yaw: f32, at: Vec2) -> [Vec2; 2] {
+        [0, 1].map(|k| {
+            let home = if k == 0 { -HALF } else { HALF };
+            let local = Vec2::new(home + body.feet[k].at.x, body.feet[k].at.y);
+            let (sin, cos) = yaw.sin_cos();
+            at + Vec2::new(local.x * cos + local.y * sin, -local.x * sin + local.y * cos)
+        })
+    }
+
+    #[test]
+    fn a_walk_ends_in_a_last_step_and_a_turn_is_stepped_round() {
+        // Mid-stride: one foot ahead on the ground, the other in the air.
+        let stride = crate::gait::Frame { phase: 0.1, hip: 0.9, running: false, lean: 0., gain: 1. };
+        let mut body = Body::default();
+        body.carried(0., Vec3::ZERO, 0.9);
+        body.land(stride);
+        assert!(body.feet[1].planted() && body.feet[1].at.y > 0.08, "{:?}", body.feet[1]);
+        assert!(!body.feet[0].planted() && body.feet[0].height() > 0.03);
+        let was = body.feet[0].at;
+        body.step(Some(Target::default()), 0.001);
+        assert!(body.feet[0].at.distance(was) < 0.01);
+        let mut ground = soles(&body, 0., Vec2::ZERO);
+        let (mut steps, mut lifted) = (0, Some(0));
+        let mut count = |body: &Body| {
+            let now = body.feet.iter().position(|f| !f.planted());
+            let begun = now.is_some() && now != lifted;
+            lifted = now;
+            usize::from(begun)
+        };
+        for _ in 0..200 {
+            body.carried(0., Vec3::ZERO, 0.9);
+            body.step(Some(Target::default()), 0.01);
+            steps += count(&body);
+            let now = soles(&body, 0., Vec2::ZERO);
+            for k in 0..2 {
+                // A foot on the ground does not slide, and no leg is overstretched.
+                assert!(!body.feet[k].planted() || now[k].distance(ground[k]) < 0.035);
+                assert!(body.leg([-1., 1.][k], Bones::DIGITIGRADE).unwrap().knee > -0.02);
+            }
+            ground = now;
+        }
+        // The swinging foot came down, then the other was brought up beside it.
+        assert_eq!(steps, 1);
+        assert!(body.feet.iter().all(|f| f.planted() && f.at.length() < 0.04), "{:?}", body.feet);
+
+        // Turning a quarter round on the spot: the feet are left where they
+        // stood and then picked up, one at a time, and put back under the hips.
+        let mut yaw = 0.;
+        let (mut steps, mut furthest) = (0, 0_f32);
+        for tick in 0..250 {
+            let old = yaw;
+            yaw = (yaw + 0.04_f32).min(std::f32::consts::FRAC_PI_2);
+            let before = soles(&body, old, Vec2::ZERO);
+            let planted = [body.feet[0].planted(), body.feet[1].planted()];
+            body.carried(yaw, Vec3::ZERO, 0.9);
+            let after = soles(&body, yaw, Vec2::ZERO);
+            for k in 0..2 {
+                assert!(!planted[k] || before[k].distance(after[k]) < 1e-3, "tick {tick} foot {k} slid");
+            }
+            body.step(Some(Target::default()), 0.01);
+            steps += count(&body);
+            furthest = furthest.max(body.feet[0].at.length()).max(body.feet[1].at.length());
+        }
+        assert!((2..=6).contains(&steps), "{steps}");
+        assert!(furthest > 0.05 && furthest < 0.3, "{furthest}");
+        assert!(body.feet.iter().all(|f| f.planted() && f.at.length() < 0.04), "{:?}", body.feet);
+
+        // Shoved a short pace sideways, they catch themselves with a step
+        // and are standing on both feet again a moment later.
+        body.carried(yaw, Vec3::X * 0.25, 0.9);
+        assert!(body.feet.iter().all(|f| f.at.length() > 0.2));
+        for _ in 0..150 {
+            body.carried(yaw, Vec3::X * 0.25, 0.9);
+            body.step(Some(Target::default()), 0.01);
+        }
+        assert!(body.feet.iter().all(|f| f.planted() && f.at.length() < 0.04));
+        // The quarter turn left the tail behind; it has swung back by now,
+        // and never trailed further than it can bend.
+        let mut turner = Body::default();
+        let (mut most, mut yaw) = (0_f32, 0_f32);
+        for tick in 0..300 {
+            yaw = (yaw + 0.03).min(std::f32::consts::FRAC_PI_2);
+            turner.carried(yaw, Vec3::ZERO, 0.9);
+            turner.step(None, 0.01);
+            most = most.max(-turner.whip());
+            assert!(turner.whip().abs() <= WHIP + 0.05, "tick {tick}");
+        }
+        assert!(most > 0.25 && turner.whip().abs() < 0.02, "{most} {}", turner.whip());
+        // Picked up and put down somewhere else, they simply stand there.
+        body.carried(yaw, Vec3::X * 30., 0.9);
+        assert!(body.feet.iter().all(|f| f.at == Vec2::ZERO));
+    }
+
+    fn nothing_overreaches() {
         // Nothing asks for a stride longer than a walking step or hips beyond the feet.
         for tone in Tone::ALL {
             for part in [Part::Speaking, Part::Spoke, Part::Hearing] {

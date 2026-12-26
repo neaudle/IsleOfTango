@@ -1,0 +1,17 @@
+key = "mast-stay-house"
+name = "Stay House"
+town = "mast-landing"
+building = "mast-stay-house"
+parent = "mast-yard"
+outdoor = false
+width = 10.0
+depth = 8.0
+portal = "door"
+private = true
+x = -5900.0
+y = -3384.0
+z = 0.0
+capacity = 2
+temperature = 19
+beds = [[-2.1, -1.9]]
+door_x = 2.3

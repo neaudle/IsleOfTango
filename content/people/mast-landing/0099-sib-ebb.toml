@@ -1,0 +1,38 @@
+key = "sib-ebb"
+
+[identity]
+name = "Sib Ebb"
+age = 27
+body = "engineered-seal"
+role = "landing cook"
+
+[place]
+home = "mast-ebb-house"
+job = "mast-kitchen"
+
+[personality]
+social = 71
+duty = 62
+community = 74
+trust = 16
+likes = "swimming"
+dislikes = "a cold pot"
+favorite_meal = "seaweed-soup"
+
+[story]
+task = "keep a pot on for whoever comes down off the hill"
+goal = "have the landing kitchen known for its soup as far as Lantern Bay"
+history = "Walked the west coast one summer and never went back for her things"
+memory = "Odo brought her the first tray of greens before the kitchen had a door"
+
+[relations]
+friend = "odo-tray"
+
+[craft]
+skill = "broth"
+hours = ["day", "day", "off"]
+
+[style]
+favorite_colour = "teal"
+favorite_fabric = "wool"
+favorite_brand = "Fogbank"

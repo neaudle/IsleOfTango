@@ -1,0 +1,17 @@
+key = "mast-tray-house"
+name = "Tray Cottage"
+town = "mast-landing"
+building = "mast-tray-house"
+parent = "mast-kitchen"
+outdoor = false
+width = 10.0
+depth = 8.0
+portal = "door"
+private = true
+x = -5972.0
+y = -3372.0
+z = 0.0
+capacity = 2
+temperature = 19
+beds = [[-2.1, -1.9]]
+door_x = 2.3

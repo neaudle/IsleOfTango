@@ -308,9 +308,10 @@ mod tests {
             let [p, q] = c.channel;
             // The site lies on the stream's drawn course, not on the straight
             // line between its two drainage nodes.
-            let off = (0..=200)
+            // Sampled finely enough for the longest reach between two nodes.
+            let off = (0..=2000)
                 .map(|k| {
-                    let (x, y) = sim.drainage.course(p, q, f64::from(k) / 200.);
+                    let (x, y) = sim.drainage.course(p, q, f64::from(k) / 2000.);
                     (x - c.at.0).hypot(y - c.at.1)
                 })
                 .fold(f64::MAX, f64::min);

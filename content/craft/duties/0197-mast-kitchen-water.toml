@@ -1,0 +1,7 @@
+key = "mast-kitchen-water"
+room = "mast-kitchen"
+name = "Fetching water"
+line = "carried water up from the burn"
+stance = "carry"
+minutes = 60
+effort = 90

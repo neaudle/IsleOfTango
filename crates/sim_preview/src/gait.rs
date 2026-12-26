@@ -9,7 +9,19 @@ use std::f32::consts::{PI, TAU};
 pub(crate) struct Cursor {
     previous: Option<Vec2>,
     phase: f32,
+    /// How far the stride has opened since the walk began, 0 to 1.
+    gain: f32,
+    /// Seen at least once, so a walk that begins now begins from standing.
+    seen: bool,
+    /// The stride as it was when the walk ended, until someone takes it.
+    stopped: Option<Frame>,
 }
+
+/// How open the first step is: half a stride. Its foot leaves the ground
+/// as the stride opens further.
+const START: f32 = 0.5;
+/// Strides of ground over which a walk opens out from standing.
+const OPEN: f32 = 0.5;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Frame {
@@ -18,6 +30,9 @@ pub(crate) struct Frame {
     pub running: bool,
     /// Extra forward lean the body is balancing with (`balance`), radians.
     pub lean: f32,
+    /// How open the stride is: 0 standing, 1 in full stride. A walk begins
+    /// with a short step and lengthens.
+    pub gain: f32,
 }
 
 impl Cursor {
@@ -30,28 +45,51 @@ impl Cursor {
         drawn_scale: f32,
         running: bool,
     ) -> Frame {
+        let first = !std::mem::replace(&mut self.seen, true);
         if !walking {
-            self.previous = None;
+            if self.previous.take().is_some() {
+                let phase = self.phase;
+                self.stopped = Some(Frame { phase, hip, running, lean: 0., gain: self.gain });
+            }
             self.phase = 0.25;
-            return Frame {
-                phase: 0.25,
-                hip,
-                running: false,
-                lean: 0.,
-            };
+            self.gain = 0.;
+            return Frame { phase: 0.25, hip, running: false, lean: 0., gain: 0. };
         }
-        let frame = Frame { hip, running, phase: self.phase, lean: 0. };
+        self.stopped = None;
+        let frame = Frame { hip, running, phase: self.phase, lean: 0., gain: 1. };
         let cycle = (frame.stride() * drawn_scale).max(0.01);
         match self.previous.replace(at) {
             Some(last) if at.distance_squared(last) < 10_000.0 => {
+                let ground = at.distance(last) / cycle;
+                let opened = (self.gain + ground / OPEN).min(1.) - self.gain;
+                self.gain += opened;
+                // The foot on the ground stays where it is while the stride
+                // lengthens under it: the cycle turns by the ground covered
+                // and by what the longer stride would otherwise drag.
+                let stance = frame.stance();
+                let held = [0., 0.5]
+                    .map(|lag| (self.phase + lag).fract())
+                    .into_iter()
+                    .find(|p| *p < stance)
+                    .map_or(0., |p| stance * 0.5 - p);
+                let turn = (ground + held * opened) / self.gain;
                 // At map-fast rates a full cycle can pass between rendered
                 // frames. Do not alias back to the same pose every frame.
-                self.phase = (self.phase + (at.distance(last) / cycle).min(0.23)).fract();
+                self.phase = (self.phase + turn.clamp(0., 0.23)).fract();
             }
-            // New traveling pose, timeline jump, or a reposition.
-            _ => self.phase = 0.25,
+            // First sight of someone already under way, or a timeline jump.
+            Some(_) => (self.phase, self.gain) = (0.25, 1.),
+            None if first => (self.phase, self.gain) = (0.25, 1.),
+            // Setting off from standing: the feet are together, and the
+            // foot that is free swings out into a first short step.
+            None => (self.phase, self.gain) = (0.25, START),
         }
-        Frame { phase: self.phase, ..frame }
+        Frame { phase: self.phase, gain: self.gain, ..frame }
+    }
+
+    /// The stride a walk ended in, once: where the feet were left.
+    pub fn take_stop(&mut self) -> Option<Frame> {
+        self.stopped.take()
     }
 }
 
@@ -82,9 +120,9 @@ impl Frame {
             let u = (p - stance) / (1. - stance);
             (stance * 0.5 - p + u * u * (3. - 2. * u), (PI * u).sin())
         };
-        let reach = offset * self.stride() / self.hip;
+        let reach = offset * self.stride() / self.hip * self.gain;
         let angle = -reach.asin();
-        let clearance = if self.running { 0.19 } else { 0.10 };
+        let clearance = self.clearance();
         // Allow for the toe of a rigid boot as it rolls onto the ground.
         let height = angle.cos() - 1. + reach.abs() * 0.12 + swing * clearance;
         (angle, self.hip * height, self.hip * swing * clearance)
@@ -98,35 +136,56 @@ impl Frame {
         let stance = self.stance();
         if p < stance {
             let give = if self.running { 0.15 } else { 0.06 };
-            give * (PI * p / stance).sin()
+            self.up() * give * (PI * p / stance).sin()
         } else {
             let u = (p - stance) / (1. - stance);
             let fold = if self.running { 1.35 } else { 0.8 };
-            fold * (PI * u.powf(0.8)).sin()
+            self.up() * fold * (PI * u.powf(0.8)).sin()
         }
+    }
+
+    /// Where the foot on `side` is: how far ahead of the hip in leg lengths,
+    /// and how far through its swing if it is off the ground.
+    pub fn planted(self, side: f32) -> (f32, Option<f32>) {
+        let p = (self.phase + if side < 0. { 0.5 } else { 0. }).fract();
+        let stance = self.stance();
+        let reach = -self.foot(side).0.sin();
+        (reach, (p >= stance).then(|| (p - stance) / (1. - stance)))
+    }
+
+    /// How high a foot is carried at the top of its swing, in leg lengths.
+    pub fn clearance(self) -> f32 {
+        self.up() * if self.running { 0.19 } else { 0.10 }
+    }
+
+    /// How much of a full step's lift and knee fold this one has: the
+    /// first of a walk barely leaves the ground.
+    fn up(self) -> f32 {
+        self.gain * ((self.gain - START) / 0.3).clamp(0., 1.)
     }
 
     pub fn arm(self, side: f32) -> f32 {
         if self.running {
-            -0.28 - self.foot(side).0 * 1.15
+            -0.28 * self.gain - self.foot(side).0 * 1.15
         } else {
             -self.foot(side).0 * 0.68
         }
     }
 
     pub fn pitch(self) -> f32 {
-        self.lean + if self.running { 0.20 } else { 0. }
+        self.lean + if self.running { 0.20 * self.gain } else { 0. }
     }
 
     fn rise(self) -> f32 {
         // Walking peaks over the supporting foot. Running compresses
         // there and peaks between toe-off and the next landing.
         let wave = (TAU * (2. * self.phase - self.stance())).cos();
-        if self.running {
-            self.hip * (-0.025 - 0.045 * wave)
-        } else {
-            self.hip * 0.012 * (wave - 1.)
-        }
+        self.gain
+            * if self.running {
+                self.hip * (-0.025 - 0.045 * wave)
+            } else {
+                self.hip * 0.012 * (wave - 1.)
+            }
     }
 
     pub fn body_offset(self, rotation: Quat) -> Vec3 {
@@ -193,5 +252,57 @@ mod tests {
                 assert!(contacts.into_iter().all(|n| n > 100));
             }
         }
+    }
+
+    #[test]
+    fn a_walk_opens_out_of_standing_and_leaves_its_feet_where_it_stops() {
+        let hip = 0.9;
+        let mut cursor = Cursor::default();
+        // Seen standing first, so the walk that follows begins here.
+        let still = cursor.observe(Vec2::ZERO, false, hip, 1., false);
+        assert_eq!((still.foot(1.), still.foot(-1.)), ((0., 0., 0.), (0., 0., 0.)));
+        assert!(cursor.take_stop().is_none());
+        let mut last = still;
+        let mut slip = 0.;
+        let mut anchor = [None::<f32>; 2];
+        let mut frames = 0;
+        for i in 1..=180 {
+            let z = i as f32 * 1.4 / 60.;
+            let frame = cursor.observe(Vec2::Y * z, true, hip, 1., false);
+            for (k, side) in [1., -1.].into_iter().enumerate() {
+                // Nothing jumps between two frames: not the thigh, the
+                // knee, the lift of the foot or the swing of the arm.
+                let (now, was) = (frame.foot(side), last.foot(side));
+                assert!((now.0 - was.0).abs() < 0.09, "frame {i} thigh {} {}", was.0, now.0);
+                assert!((now.2 - was.2).abs() < 0.02 * hip, "frame {i} lift");
+                let fold = if i < 4 { 0.08 } else { 0.25 };
+                assert!((frame.knee(side) - last.knee(side)).abs() < fold, "frame {i} knee");
+                assert!((frame.arm(side) - last.arm(side)).abs() < 0.07, "frame {i} arm");
+                // How far a foot on the ground was dragged along it.
+                let (reach, swing) = frame.planted(side);
+                let ground = z + reach * hip;
+                if let (None, Some(held)) = (swing, anchor[k]) {
+                    slip += f32::abs(ground - held);
+                }
+                anchor[k] = swing.is_none().then_some(ground);
+            }
+            if frame.gain < 1. {
+                frames = i;
+            }
+            last = frame;
+        }
+        // In full stride within a step, and no foot was dragged to get there.
+        assert!((8..40).contains(&frames), "{frames}");
+        assert!(slip < 0.005, "{slip}");
+        assert_eq!(last.gain, 1.);
+        // Stopping hands over the stride as it stood, once.
+        cursor.observe(Vec2::Y * 4.2, false, hip, 1., false);
+        let stop = cursor.take_stop().unwrap();
+        assert_eq!((stop.phase, stop.gain), (last.phase, 1.));
+        assert!(cursor.take_stop().is_none());
+        let (a, b) = (stop.planted(1.), stop.planted(-1.));
+        assert!(a.1.is_some() != b.1.is_some());
+        // Someone first seen already walking is in full stride.
+        assert_eq!(Cursor::default().observe(Vec2::ZERO, true, hip, 1., false).gain, 1.);
     }
 }

@@ -56,6 +56,8 @@ Kettle Reach and Lantern Bay are built along their water. Homes are small cottag
 
 Reach has children and a school. On weekdays they gather in the fenced yard beside the blue Schoolhouse before the nine o'clock bell, sit two to a desk for lessons, run out again at noon and go home after three. Find **Schoolhouse** and open its roof to watch a lesson. A child's Life page tells what they put a hand up for and what they showed the grown-up at home that evening.
 
+Watch someone arrive and stop. A walk begins with a short first step that lengthens, and ends with the feet where the last stride left them: the foot in the air comes down, and the other is brought up beside it. Anyone left standing rests on one leg and changes legs now and then. Someone turning to face a friend picks their feet up and puts them down round the turn, and a tail swings out behind the turn and settles.
+
 In the rain, watch a resident walking with an umbrella. They tuck one elbow in and keep the canopy upright as they walk.
 
 Watch two residents talking side by side on a settle. They turn their heads to meet each other’s gaze, nodding as they listen even while their knees point into the room.
@@ -81,6 +83,12 @@ Hover over a resident to see what they're doing. Click to open **Now**, where yo
 In Reach, inspect the **Relay yard** to see what’s powering the café and workshop. Roof panels run the machinery and use spare power to pump water uphill. After dark the turbines draw down that reservoir, then a biodiesel generator takes over. The green lamp on the generator lights when the engine runs. The fuel works uses its own solar panels to turn kelp trimmings and spoiled food into biodiesel. At 06:00 it sends only what it has made and the yard can hold. Expand the fuel works line to check the next load or follow the residents who supplied scraps. Watch the reserves over a stretch of wet weather. Charging docks cut out first when reserves run low, then the workshop benches stop so the café can keep food cold. A broken workshop feeder still needs a repair even in full sun.
 
 Click a place to see who is there now and what it offers: meals, the ferry, the clinic, a shop, a workbench. Under **On the table**, click a dish to see who cooked it, where the ingredients came from and who ate it. Click it again to fold the history away. Check the greenhouse or a grower’s home to see how the crops are doing. The hall yard shows who asked for shelter and who is using it in the rain. Open **Upkeep and supply** for materials, supplies, heating, power, fuel and deliveries. Click the fridge or cold store there to see inside.
+
+### At home
+
+Open a home (click it, or follow someone indoors) and it is dressed for the people who live there. Each resident's pastime has left one thing of theirs in the house, in the colour of the coat they wear: crossed oars on the wall for a rower, a chess table with a game half played, a loom with cloth on it, an easel, a bicycle, a kite, a crate of comics, a shelf of pots. There are some forty kinds. Point at one and a line says whose it is and what they like; the home's own page lists them under **Kept here**, each with a link to its owner. A blanket in the same colour lies folded at the foot of their bed, and by the door there is a coat on the rail and a pair of boots under it for each of the household, smaller for a child.
+
+The house itself is a refuge from the weather: curtains drawn back at every window in the household's own cloth, jars, a plant or a candle end along the sills, a carpet in the bedroom, a mat inside the door and a few pictures where there is wall left. Seats at the table and by the stove are backless stools, so a tail has somewhere to go. On the posts of the bedroom doorway and the jambs of the front door the paint is worn away at tail height. Whatever hangs on a wall goes with it when the view cuts that wall away.
 
 ### Drive a delivery bot
 
@@ -261,6 +269,14 @@ The clock holds after each catch or miss. Cast again with a **scrap** for a quic
 A broken line costs a hook and five minutes. After a late miss the angler may stay for one last quick cast. A full creel or two broken lines end the outing.
 
 **Give back** lets the resident carry on. Whatever you land goes into their creel and can end up in the café kitchen.
+
+### Mast Landing and the hill above it
+
+The north-west coast of the main island is a long way from anywhere. A road leaves Kettle Reach and ends eleven kilometres later at **Mast Landing**: three people, a kitchen, a relay mast with a red light, and three old magazines dug into the hill. One is lit violet and grows the station's greens, one is shut, and one was bricked up before anyone now living arrived. Rusted rails run from the yard down to the strand where the stores used to come ashore.
+
+Find it on the **Map** (it is in the town list) and choose it to fly there. It is best at dusk. Residents of Kettle Reach sometimes walk out for the day and come back with a crate of greens and something they were told about the place.
+
+Above the towns, **Radar Mast Hill** now has what its name promised: the mast lies where it fell, beside a roofless hut with the cable still hung on its wall.
 
 ### What the island is made of
 

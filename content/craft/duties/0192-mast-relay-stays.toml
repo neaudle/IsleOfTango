@@ -1,0 +1,7 @@
+key = "mast-relay-stays"
+room = "mast-relay-hut"
+name = "Going round the stays"
+line = "went round the mast stays with a spanner"
+stance = "rounds"
+minutes = 100
+effort = 100

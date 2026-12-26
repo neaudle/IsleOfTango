@@ -150,6 +150,7 @@ pub fn sway(
     feed: Res<Feed>,
     mut clock: Local<SwayClock>,
     walk: Res<crate::activity::Walking>,
+    stances: Res<crate::cast::stance::Stances>,
     mut parts: Query<(
         &Sway,
         &mut Transform,
@@ -182,6 +183,7 @@ pub fn sway(
         if dragon_tail || tail.is_some() {
             let pose = &feed.view.poses[s.id];
             let walking = walk.0.get(s.id).copied().unwrap_or(false);
+            let whip = stances.get(s.id).map_or(0., |body| body.whip());
             let seated = crate::table_game::seated(&feed, s.id)
                 .or_else(|| crate::dice::seated(&feed, s.id))
                 .map(|_| 1.)
@@ -202,14 +204,19 @@ pub fn sway(
                 let stride = walking.then(|| walk.1[s.id]);
                 let sleeping = matches!(pose.act, Act::Sleep | Act::Wake);
                 let turns = crate::cast::tail::bend(now, phase, stride, seated, sleeping);
-                for (&bone, rotation) in tail.0.iter().zip(turns) {
+                // Left behind by a turn of the hips, more toward the tip,
+                // unless it is folded beside a seat or a sleeper.
+                let trail = if sleeping { 0. } else { whip * (1. - seated) };
+                for (k, (&bone, rotation)) in tail.0.iter().zip(turns).enumerate() {
                     if let Ok(mut joint) = bones.get_mut(bone) {
-                        joint.rotation = rotation;
+                        let share = [0.2, 0.3, 0.3, 0.25, 0.2][k.min(4)];
+                        joint.rotation = Quat::from_rotation_y(trail * share) * rotation;
                     }
                 }
                 continue;
             }
-            let sweep = (now * 1.45 + phase).sin() * if walking { 0.10 } else { 0.045 };
+            let sweep = whip * (1. - seated)
+                + (now * 1.45 + phase).sin() * if walking { 0.10 } else { 0.045 };
             // Swing at the pelvis. When the hip lowers, angle the tail
             // beside the seat and lift the tip clear of the floor.
             tr.translation = s.home;

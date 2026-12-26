@@ -211,7 +211,9 @@ mod tests {
             frame(&feed);
             if up.is_none() && !crate::tumble::floored(&feed, who) {
                 up = Some(crate::location(&feed, who));
-                assert!(feed.tumbles.lock().unwrap().rags.is_empty());
+                // Their own body is whole again; someone they fell against
+                // may still be down.
+                assert!(!feed.tumbles.lock().unwrap().rags.contains_key(&who));
             }
         }
         let up = up.expect("they got up");

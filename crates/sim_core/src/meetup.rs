@@ -171,6 +171,7 @@ const VENUES: &[(&str, &str, &str, Kind)] = &[
     ("alder-road-yard", "Sit out in the Road yard with me", "the Road yard", Kind::Sit),
     ("drift-strand", "Walk along Driftbank strand with me", "Driftbank strand", Kind::Shore),
     ("switch-yard", "Sit out in the Switchback yard with me", "the Switchback yard", Kind::Sit),
+    ("mast-yard", "Sit out in the Landing yard with me", "the Landing yard", Kind::Sit),
 ];
 
 fn first(name: &str) -> &str {

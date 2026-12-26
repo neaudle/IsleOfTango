@@ -1,0 +1,38 @@
+key = "ragna-stay"
+
+[identity]
+name = "Ragna Stay"
+age = 63
+body = "engineered-wolf"
+role = "relay keeper"
+
+[place]
+home = "mast-stay-house"
+job = "mast-relay-hut"
+
+[personality]
+social = 22
+duty = 81
+community = 58
+trust = 14
+likes = "radio"
+dislikes = "slack stays"
+favorite_meal = "shellfish-potato-broth"
+
+[story]
+task = "keep the relay passing traffic along the west coast"
+goal = "see the fallen mast on the hill stand again"
+history = "Was on the hill the night the old mast came down, and coiled its stays herself"
+memory = "Rui Lane answered her first call from the new relay"
+
+[relations]
+friend = "rui-lane"
+
+[craft]
+skill = "radio"
+hours = ["day", "day", "off"]
+
+[style]
+favorite_colour = "ochre"
+favorite_fabric = "oilskin"
+favorite_brand = "Fogbank"
