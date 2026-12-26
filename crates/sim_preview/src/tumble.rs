@@ -512,6 +512,8 @@ pub fn fold(feed: &Feed, who: usize) -> Option<f32> {
     }
 }
 
+mod contact;
+
 /// One frame for everyone who has been pushed.
 pub fn step(feed: &Feed, dt: f32) {
     let Ok((mut bodies, walls)) = feed.tumbles.lock().map(|mut s| {
@@ -524,47 +526,7 @@ pub fn step(feed: &Feed, dt: f32) {
     let dt = dt.min(0.1);
     let n = (dt * 240.).ceil().max(1.) as usize;
     let h = dt / n as f32;
-    // Someone reeling into someone else passes the push on.
-    let mut passed = Vec::new();
-    for (&who, b) in bodies.iter_mut() {
-        let y = b.y;
-        let clear = |p: Vec2| open(feed, &walls, y, p);
-        for _ in 0..n {
-            b.advance(h, &clear);
-        }
-        let root = b.root();
-        b.y = crate::ground_walker(feed, Vec3::new(root.x, b.y, root.y)).y;
-        if b.state == State::Up && b.vel.length() > 0.8 {
-            passed.push((who, b.com, b.vel, b.build.mass));
-        }
-    }
-    for (who, com, vel, mass) in passed {
-        for other in 0..feed.data.people.len() {
-            if other == who || !meetable(feed, other) {
-                continue;
-            }
-            let at = bodies.get(&other).map_or_else(|| crate::base_pose(feed, other).0, |b| {
-                let r = b.root();
-                Vec3::new(r.x, b.y, r.y)
-            });
-            let gap = at.xz() - com;
-            if gap.length() > 0.5 || (at.y - bodies[&who].y).abs() > 1. || gap.length() < 1e-3 {
-                continue;
-            }
-            let n = gap.normalize();
-            let closing = vel.dot(n);
-            if closing < 0.5 {
-                continue;
-            }
-            let theirs = build(feed, other);
-            let share = closing * mass / (mass + theirs.mass);
-            let from = bodies[&who].from;
-            bodies.entry(other).or_insert_with(|| Body::new(theirs, at)).shove(n * share, from);
-            if let Some(b) = bodies.get_mut(&who) {
-                b.vel -= n * closing * theirs.mass / (mass + theirs.mass);
-            }
-        }
-    }
+    contact::advance(feed, &walls, &mut bodies, n, h);
     // On their feet and steady: a look at what did it, then back to the day.
     bodies.retain(|&who, b| {
         let base = crate::base_pose(feed, who);
