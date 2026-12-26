@@ -106,6 +106,9 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(out) = crate::yard::doing(d, pose) {
         return out;
     }
+    if let Some(out) = crate::nook::doing(d, frame, who) {
+        return out;
+    }
     if let Some((game, slot)) = crate::field_game::player(frame, who) {
         use sim_core::field_game::{FieldPhase, SIDES};
         return match game.phase {
@@ -532,6 +535,12 @@ fn stories_for(
             | ("health", "ill")
             | ("vessel", "fault")
             | ("work", "dark") => Highlights,
+            // A corner made over for someone (`sim_core::nook`): making up
+            // one's mind is private, and the words after are told with the
+            // finding. Someone out working on it who has told nobody why,
+            // and what the other did on finding it, lead.
+            (sim_core::nook::SYSTEM, "begun" | "told" | "answered") => continue,
+            (sim_core::nook::SYSTEM, _) => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
             ("social", "shared supper") => continue,

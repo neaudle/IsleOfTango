@@ -78,6 +78,10 @@ pub struct Rehearsal {
     /// Stage no line at all (`quiet=1`), to see how they stand between
     /// lines.
     pub quiet: bool,
+    /// Look at two people shifting crates instead of two talking
+    /// (`haul=40` holds every such job forty seconds in, and `haul=1000.5`
+    /// half a second after a handle first gets away; see `haul`).
+    pub haul: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -109,6 +113,7 @@ impl Default for Rehearsal {
             drive: String::new(),
             chase: false,
             quiet: false,
+            haul: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -155,6 +160,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "drive" => r.drive = value.to_string(),
             "chase" => r.chase = number()? != 0.,
             "quiet" => r.quiet = number()? != 0.,
+            "haul" => {
+                crate::haul::hold(number()?);
+                r.haul = true;
+                r.quiet = true;
+            }
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -282,7 +292,11 @@ pub fn frame(
         .filter_map(|(i, a)| {
             let j = a.partner.filter(|&j| j > i)?;
             let b = poses.get(j)?;
-            (a.act == Act::Talk && b.act == Act::Talk && b.partner == Some(i)).then_some(())?;
+            let wanted = if r.haul { Act::Assist } else { Act::Talk };
+            (a.act == wanted && b.act == wanted && b.partner == Some(i)).then_some(())?;
+            if r.haul && crate::haul::plan(&feed, i).is_none() {
+                return None;
+            }
             let (p, q) = (at(i)?, at(j)?);
             Some((p.midpoint(q).xz().distance(view.aim.xz()), i, j, p, q))
         })
@@ -303,6 +317,9 @@ pub fn frame(
         feed.data.people[listener].name,
         from.distance(to),
     );
+    if r.haul && let Some(plan) = crate::haul::plan(&feed, i) {
+        println!("rehearsal: the job is at {:?}; a handle first gets away at {:?} s", plan.stage(), plan.first_slip());
+    }
     r.pair = Some((speaker, listener));
     if r.walk > 0. {
         // Beside the spot where the walk will end.

@@ -631,6 +631,11 @@ pub enum Payload {
     Legend {
         thing: u32,
     },
+    /// A turn of work on a corner made over for someone, or what came of
+    /// it (`nook.rs`).
+    Nook {
+        serial: u32,
+    },
 }
 
 /// Where a request to repair a broken personal tool stands.

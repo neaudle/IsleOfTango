@@ -68,6 +68,14 @@ pub fn blocked(x: f64, y: f64) -> bool {
         })
 }
 
+/// Whether a yard-local point is within `reach` of one of the posts that
+/// hold the Loft up, for a lens choosing where to stand.
+pub fn post(x: f64, y: f64, reach: f64) -> bool {
+    POSTS_X
+        .iter()
+        .any(|&px| POSTS_Y.iter().any(|&py| (x - f64::from(px)).hypot(y - f64::from(py)) < reach))
+}
+
 /// The bowl in front of a bench seat, shown while whoever sits there eats.
 #[derive(Component)]
 pub struct Serving(usize);

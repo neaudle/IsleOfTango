@@ -472,6 +472,9 @@ pub struct Pose {
     /// What the resident has taken out of doors at home
     /// (`sim_core::Doorstep`): the yard, not the room, is where they are.
     pub yard: Option<sim_core::Doorstep>,
+    /// The corner they are working on, looking at or sitting out at
+    /// (`sim_core::nook`), by its serial.
+    pub nook: Option<(u32, sim_core::nook::Part)>,
     /// The meal item the resident is eating right now, from the kernel's
     /// reserved serving (`packed`). Set for home and carried meals, not for a
     /// counter meal served at a dining-room seat.
@@ -746,6 +749,8 @@ pub struct Frame {
     pub field_game: Option<sim_core::field_game::FieldGame>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
+    /// Corners made over for someone, as far as each has got.
+    pub nooks: Vec<sim_core::nook::Nook>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
     pub table_game: Option<sim_core::table_game::TableGame>,
@@ -1375,6 +1380,7 @@ impl Frame {
                     }),
                     chore: a.chore_run,
                     yard: yards.get(p.id).copied().flatten(),
+                    nook: s.nook_part(p.id).map(|(n, part)| (n.serial, part)),
                     eating: a.packed.filter(|_| a.act == Act::Eat),
                     plate: a
                         .plate
@@ -1667,6 +1673,7 @@ impl Frame {
             chase: s.school().tag.clone().map(crate::school::Chase::new),
             field_game: s.field_game(),
             camps: s.camps(),
+            nooks: s.nooks().to_vec(),
             table_hand: None,
             table_game: s.table_game(),
             range_visit: s.range_visit(),

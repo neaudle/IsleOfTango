@@ -260,6 +260,14 @@ The Kettle Reach Workshop and the Lantern Bay Forge are working repair shops, no
 
 When people overlap, right-click to choose a name or follow someone. The list holds still while people move. You can also pick the room, a fridge or a generator under the pointer. In free flight the right mouse button controls the camera.
 
+### Lending a hand
+
+When someone says "I've come to lend a hand" or "Let me help" and the other takes them up on it, you can now watch the help itself. If neither of them is on a shift, the two walk to a stack of six rope-handled crates, take a handle each, heave, and carry the crates one at a time across the floor to a new stack. They catch their breath after each one and walk back for the next. The crate hangs between their two hands, so it tips toward the shorter carrier.
+
+Now and then a handle gets away from someone. That end hits the boards, the other carrier is left bent over holding theirs, and the one who let go shakes out a paw before they take it up again. It happens at least once in every job, in one of the first few carries.
+
+In **Stories**, the camera no longer leaves when the offer has been made. It comes round to the front of the two, drops the speech bubbles, and stays for about half a minute of carrying, or a little longer if a handle is about to slip. The line under the picture keeps count ("Two across, four to go.") and says who lost the handle. **Next story** moves on at any time. Help given during someone's shift is still shown at their workplace as before.
+
 ### Returning a favor
 
 When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.
@@ -281,6 +289,16 @@ Some of the island's things have a reputation. None of them does anything: a thi
 A resident's own thing (spectacles, a field roll) that was on them for three strokes of luck (a win at the cups, a first fish, a pot got exactly right, a new friend) becomes **their lucky one** in their own telling, and they notice the day something goes wrong without it.
 
 Each day's doings of a named thing are a **Legends** story in the Chronicle. Find lists the mug by name; its page gives where it is now, everything said of it, and the several versions of why it is called that. Tanny mentions it when it has just been blamed or moved, with **Show me**.
+
+### A corner made over for someone
+
+Every so often a resident decides, without telling anyone, to make something of a bit of rough ground nobody uses: the far end of a strand, the back of the hill path, a corner of the ridge. They do it for one person they are close to (a partner, a parent or grown child, a friend), on ground that person already spends time at when there is such a place, otherwise near their home.
+
+It takes four visits on four different dry days, each most of an hour, and you can watch each one. A thicket of rough growth stands there first. The first visit cuts it to the ground and stacks the cuttings. The second beds flat stones in a patch of bare earth. The third sets a plank across two stones for a seat with no back. The fourth adds one thing chosen from what the other person likes doing: a forked stick for a rod, a seed tin on a post, a slab at elbow height, a tub of earth, a second lower seat, a low wall on the weather side and so on. Nothing happens in rain, in the dark or while snow lies.
+
+When it is finished the maker tells the other only to go and look, and will not say why. The other walks out alone. Some sit down and stay; some look for a while and go back to where the people are, and then the maker is the one who sits there. Later the two exchange a line about it. Whoever the seat turned out to belong to goes back to sit on fine days. Someone who took to the seat and has sat there a few times leaves a small thing on the maker's end of the plank (a white shell, a knot of blue cord), and the maker finds it on their next visit and leaves it where it lies.
+
+Nothing announces any of this while it is going on: the beginning, the telling and the answer are not in the news. The work, the finding and the thing left behind are. Each corner is one **Places** story in the Chronicle, whose headline changes as it goes, from "Somebody is clearing…" to whose seat it became. There are at most four corners in a town, and a town begins a new one no more often than every twelve days.
 
 ### Growing families
 
