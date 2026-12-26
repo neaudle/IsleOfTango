@@ -63,6 +63,7 @@ pub fn status(feed: &Feed) -> Option<(String, bool)> {
             Snagged::Slope => "Can’t get up the slope",
             Snagged::Rut => "Wheel in a rut",
             Snagged::Lost => "Lost",
+            Snagged::Tipped => "On its side",
         };
         let tail = match snag.helper {
             Some((who, since)) if now >= since + 2 => format!("{} has got it", name(who)),
@@ -176,7 +177,7 @@ impl Rover {
             Some(Snagged::Lost) => {
                 yaw += 1.1 * (t * 0.7).sin() * (0.6 + 0.4 * (t * 0.23).sin());
             }
-            None => {}
+            Some(Snagged::Tipped) | None => {}
         }
         let at = ground(feed, at);
         if !self.alone.live || self.pos.distance(at) > 25. {

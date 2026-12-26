@@ -55,6 +55,17 @@ pub enum Snagged {
     Slope,
     Rut,
     Lost,
+    /// Knocked over by something that ran into it.
+    Tipped,
+}
+
+/// What ran into a bot hard enough to matter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Struck {
+    /// The visitor's own delivery bot.
+    Visitor,
+    /// A truck, van or shuttle.
+    Vehicle,
 }
 
 /// Something a resident left on a bot.
@@ -65,6 +76,9 @@ pub enum Trim {
     Sprig,
     Cap,
     Pennant,
+    /// Tied on by someone it has run into once too often. People hear it
+    /// coming.
+    Bell,
 }
 
 /// One stretch of a trip: part of the walk between two neighbouring rooms.
@@ -145,6 +159,9 @@ pub struct BotFriend {
     pub who: Id,
     pub fed: u32,
     pub pushed: u32,
+    /// Times it has run into them.
+    #[serde(default)]
+    pub bumped: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +213,12 @@ pub struct TownBot {
     pub shunts: u32,
     #[serde(default)]
     pub pushed: Option<Pushed>,
+    /// What last knocked it over, until someone has set it up again.
+    #[serde(default)]
+    pub struck: Option<Struck>,
+    /// When it last ran into somebody.
+    #[serde(default)]
+    pub bumped: Minute,
 }
 
 /// Where a bot is and what it is doing, for whoever draws or meets it.
@@ -221,9 +244,12 @@ pub(crate) fn snag_words(cause: Snagged, place: &str, person: &Person) -> (Strin
         Snagged::Slope => format!("stalled on the slope up to {place}, rolling back each time it tried"),
         Snagged::Rut => format!("going round in a slow circle with one wheel down a rut, short of {place}"),
         Snagged::Lost => format!("stopped dead short of {place}, turning from side to side as if it had forgotten the way"),
+        Snagged::Tipped => format!("lying on its side on the way to {place} with its wheels turning in the air"),
     };
     let did = if person.machine.is_some() {
         "picked it up in one hand and set it down facing the right way"
+    } else if cause == Snagged::Tipped {
+        "heaved it back onto its wheels"
     } else if person.is_child() {
         "shoved it free with a good deal of shouting"
     } else {
@@ -233,9 +259,14 @@ pub(crate) fn snag_words(cause: Snagged, place: &str, person: &Person) -> (Strin
             Snagged::Slope => "walked it up the slope with a hand on its lid",
             Snagged::Rut => "lifted the wheel out",
             Snagged::Lost => "turned it round by the handle and gave it a pat to send it off",
+            Snagged::Tipped => "heaved it back onto its wheels",
         }
     };
     (how, did)
+}
+
+fn person_can_bell(person: &Person) -> bool {
+    person.machine.is_none() && !person.is_child()
 }
 
 fn local(data: &Content, room: Id, x: f64, y: f64) -> Waypoint {
@@ -309,7 +340,7 @@ pub fn trip_pose(data: &Content, room: Id, trip: Option<&Trip>, time: f64) -> Bo
 impl TownBot {
     fn friend(&mut self, who: Id) -> &mut BotFriend {
         let at = self.friends.iter().position(|f| f.who == who).unwrap_or_else(|| {
-            self.friends.push(BotFriend { who, fed: 0, pushed: 0 });
+            self.friends.push(BotFriend { who, fed: 0, pushed: 0, bumped: 0 });
             self.friends.len() - 1
         });
         &mut self.friends[at]
@@ -425,6 +456,8 @@ impl Sim {
                 rested: 0,
                 shunts: 0,
                 pushed: None,
+                struck: None,
+                bumped: 0,
             });
         }
     }
@@ -449,6 +482,7 @@ impl Sim {
                         s.freed = Some(now);
                     }
                     bot.snags += 1;
+                    bot.struck = None;
                     bot.pushed = Some(Pushed { by, freed: now, at: at.xyz, heading: at.heading });
                     true
                 }
@@ -915,6 +949,13 @@ impl Sim {
         let roll = |n: usize| (draw(self.s.seed, who * 317 + k, now) % n as u64) as usize;
         let text = if person.machine.is_some() {
             format!("Up you come, small cousin. That way, {b}.")
+        } else if snag.cause == Snagged::Tipped {
+            match bot.struck {
+                Some(Struck::Visitor) if person.is_child() => format!("The other bot knocked {b} over! I saw it!"),
+                Some(Struck::Visitor) => format!("That visiting bot did this, didn’t it, {b}? Up you come."),
+                Some(Struck::Vehicle) => format!("You don’t argue with a truck, {b}. Up you come. Nothing broken."),
+                None => format!("Who put you on your side, {b}? Up you come."),
+            }
         } else if person.is_child() {
             [format!("{b}’s stuck! {b}’s stuck! I’ve got it!"), format!("Go on, {b}! Go! Go!")][roll(2)].clone()
         } else if pushed >= 2 {
@@ -933,7 +974,13 @@ impl Sim {
                 Snagged::Slope => format!("Too steep for you, {b}? Come on. I’ve got you."),
                 Snagged::Rut => format!("Round and round, {b}. There. Off you go."),
                 Snagged::Lost => format!("Lost, are you, {b}? It’s that way. That way."),
+                Snagged::Tipped => format!("Up you come, {b}."),
             }
+        };
+        let blame = match bot.struck.filter(|_| snag.cause == Snagged::Tipped) {
+            Some(Struck::Visitor) => " The visiting delivery bot had run into it.",
+            Some(Struck::Vehicle) => " It had been in the way of something a good deal bigger.",
+            None => "",
         };
         let cargo = bot.plate.map(|m| {
             let cook = self.name(m.cook);
@@ -941,7 +988,7 @@ impl Sim {
         });
         let after = if waited >= 3 { format!(" It had been there {waited} minutes.") } else { String::new() };
         let detail = format!(
-            "{name} found {} {how}, and {did}.{after}{}",
+            "{name} found {} {how}, and {did}.{blame}{after}{}",
             self.bot_title(k),
             cargo.unwrap_or_default()
         );
@@ -995,15 +1042,134 @@ impl Sim {
         true
     }
 
+    /// Something ran into a bot on its way, hard enough to put it on its
+    /// side. It lies where it fell until someone close by sets it up
+    /// again, exactly as for any other trouble it gets into. Whoever draws
+    /// the island calls this when it really happens there.
+    pub fn town_bot_upset(&mut self, k: usize, by: Struck) -> bool {
+        let now = self.s.clock.now;
+        let Some(bot) = self.s.town_bots.get(k) else { return false };
+        let Some(trip) = &bot.trip else { return false };
+        let rolling = trip.hops.first().is_some_and(|h| now >= h.start) && trip.arrives().is_some_and(|t| now < t);
+        // A trip keeps one piece of trouble: one it has not met yet gives
+        // way to this, one it has already had does not.
+        if !rolling || trip.snag.is_some_and(|s| s.at <= now) {
+            return false;
+        }
+        if let (BotErrand::Deliver { to }, Some(meal)) = (trip.errand, bot.plate) {
+            let d = &self.s.data;
+            let cook = self.name(meal.cook);
+            let what = match by {
+                Struck::Visitor => "The visiting delivery bot ran into",
+                Struck::Vehicle => "A truck caught",
+            };
+            let detail = format!(
+                "{what} {} and left it on its side, with {}’s {} for {} still under its lid.",
+                self.bot_title(k),
+                first(&cook),
+                dish_name(d, meal.dish),
+                self.name(to)
+            );
+            self.log(to, "street", "knocked the bot over", Some(meal.cook).filter(|&c| c != to), detail, Payload::Bot, vec![meal.event]);
+        }
+        let bot = &mut self.s.town_bots[k];
+        if let Some(t) = bot.trip.as_mut() {
+            t.snag = Some(Snag { at: now, cause: Snagged::Tipped, helper: None, freed: None });
+        }
+        bot.struck = Some(by);
+        true
+    }
+
+    /// A bot ran into someone in the street. They say what they think of
+    /// it, and the second time it happens to the same person they tie a
+    /// bell on it.
+    pub fn town_bot_bump(&mut self, k: usize, who: Id, hard: bool) -> bool {
+        let now = self.s.clock.now;
+        let Some(bot) = self.s.town_bots.get(k) else { return false };
+        if self.active_resident(who).is_none_or(|p| p.born_at.is_some())
+            || matches!(self.get(who).act, Sleep)
+            || (!hard && bot.bumped > 0 && now < bot.bumped + 2)
+        {
+            return false;
+        }
+        let d = &self.s.data;
+        let person = &d.people[who];
+        let b = bot.name.clone();
+        let name = self.name(who);
+        let place = d.rooms[self.get(who).room].spoken();
+        let friend = bot.friends.iter().find(|f| f.who == who).copied();
+        let (before, fed) = friend.map_or((0, 0), |f| (f.bumped, f.fed));
+        let belled = bot.trims.iter().any(|t| t.kind == Trim::Bell);
+        let roll = |n: usize| (draw(self.s.seed, who * 331 + k, now) % n as u64) as usize;
+        let text = if person.machine.is_some() {
+            format!("Mind yourself, {b}. I am not a doorstep.")
+        } else if person.is_child() {
+            [format!("{b} got me! {b} got me!"), format!("Hey! {b}! That’s my foot!")][roll(2)].clone()
+        } else if hard {
+            [
+                format!("Ow! {b}! Right behind the knees."),
+                format!("{b}! You great daft box. Help me up, somebody."),
+            ][roll(2)]
+            .clone()
+        } else if belled {
+            format!("You’ve a bell on, {b}, and I still didn’t hear you. That one’s mine.")
+        } else if before >= 1 {
+            format!("Twice now, {b}. Right. You’re getting a bell.")
+        } else if fed >= 2 {
+            format!("Steady, {b}. I’m fond of you, but those are my shins.")
+        } else {
+            [
+                format!("Oi! Mind my shins, {b}."),
+                format!("Look where you’re going, {b}."),
+                format!("Was I in your way, {b}? I was standing still."),
+            ][roll(3)]
+            .clone()
+        };
+        let how = if person.machine.is_some() {
+            "and stopped dead"
+        } else if hard {
+            "and knocked them off their feet"
+        } else {
+            "from behind"
+        };
+        let detail = format!("{} ran into {name} at {place} {how}.", self.bot_title(k));
+        let parents: Vec<u64> = bot.plate.map(|m| m.event).into_iter().collect();
+        let can_bell = person_can_bell(person);
+        let event = self.log(who, "street", "town bot bumped", None, detail, Payload::Bot, parents);
+        if let Some(e) = self.s.event_mut(event) {
+            e.said = vec![Line { who, text }];
+        }
+        let a = self.edit(who);
+        a.emotion = (a.emotion - if hard { 15 } else { 4 }).max(-1000);
+        if hard {
+            self.remember(who, event, format!("{b} the delivery bot knocked me clean off my feet."));
+        }
+        let bot = &mut self.s.town_bots[k];
+        bot.bumped = now;
+        let f = bot.friend(who);
+        f.bumped += 1;
+        let again = f.bumped == 2;
+        if again && !belled && can_bell && !bot.trims.iter().any(|t| t.by == who) {
+            let detail = format!(
+                "{name} tied a bell to {b}’s handle, having been run into by it twice, “so the next one hears it coming”."
+            );
+            let tied = self.log(who, "street", "decorated the bot", None, detail, Payload::Bot, vec![event]);
+            self.remember(who, tied, format!("I tied a bell to {b}’s handle."));
+            self.s.town_bots[k].trims.push(BotTrim { kind: Trim::Bell, by: who, at: now });
+        }
+        true
+    }
+
     /// Someone who has to do with the bot leaves something on it.
     fn bot_trimmed(&mut self, k: usize, by: Id, because: u64, rescuer: bool) {
         let now = self.s.clock.now;
         let bot = &self.s.town_bots[k];
         let person = &self.s.data.people[by];
-        if bot.trims.len() >= TRIMS || person.machine.is_some() || bot.trims.iter().any(|t| t.by == by) {
+        let worn = bot.trims.iter().filter(|t| t.kind != Trim::Bell).count();
+        if worn >= TRIMS || person.machine.is_some() || bot.trims.iter().any(|t| t.by == by) {
             return;
         }
-        let kind = [Trim::Ribbon, Trim::Star, Trim::Sprig, Trim::Cap, Trim::Pennant][bot.trims.len()];
+        let kind = [Trim::Ribbon, Trim::Star, Trim::Sprig, Trim::Cap, Trim::Pennant][worn];
         let b = &bot.name;
         let did = match kind {
             Trim::Ribbon => format!("tied a red ribbon round {b}’s handle"),
@@ -1011,6 +1177,7 @@ impl Sim {
             Trim::Sprig => format!("tucked a sprig of lupin under {b}’s lid strap"),
             Trim::Cap => format!("pulled an old knitted cap down over {b}’s lamp"),
             Trim::Pennant => format!("fixed a little pennant on a wire to {b}’s back"),
+            Trim::Bell => format!("tied a bell to {b}’s handle"),
         };
         let why = if rescuer {
             format!("having pushed it out of trouble twice now, “so the next one knows it’s somebody’s”")
@@ -1089,6 +1256,59 @@ mod tests {
             return;
         }
         panic!("no bot stuck alone in three days");
+    }
+
+    /// Something that knocks a rolling bot over leaves it lying until
+    /// someone sets it up, and a bot that keeps running into the same
+    /// person is given a bell.
+    #[test]
+    fn a_bot_knocked_over_lies_there_until_someone_rights_it() {
+        let mut sim = Sim::new(42, crate::EVERYONE);
+        let mut upset = None;
+        for minute in 1..=6 * 1440 {
+            sim.advance(minute);
+            sim.s.validate_town_bots().unwrap();
+            let Some((k, at)) = upset else {
+                let rolling = sim.town_bots().iter().position(|b| {
+                    b.trip.as_ref().is_some_and(|t| t.snag.is_none())
+                        && town_bot_pose(&sim.s.data, b, minute as f64).rolling
+                });
+                let Some(k) = rolling else { continue };
+                assert!(!sim.town_bot_upset(k + 9, Struck::Visitor));
+                assert!(sim.town_bot_upset(k, Struck::Visitor));
+                assert!(!sim.town_bot_upset(k, Struck::Vehicle), "it is already down");
+                let pose = town_bot_pose(&sim.s.data, &sim.town_bots()[k], minute as f64);
+                assert_eq!((pose.stuck, pose.rolling), (Some(Snagged::Tipped), false));
+                upset = Some((k, pose.xyz));
+                continue;
+            };
+            let bot = &sim.town_bots()[k];
+            if bot.snags == 0 {
+                // It has not moved from where it fell.
+                let pose = town_bot_pose(&sim.s.data, bot, minute as f64);
+                assert_eq!(pose.xyz, at);
+                continue;
+            }
+            assert_eq!(bot.struck, None);
+            let found = sim.s.events.iter().rev().find(|e| e.kind == "pushed the bot free").unwrap();
+            println!("{} {} {:?}", found.time, found.detail, found.said.first().map(|l| &l.text));
+            assert!(found.detail.contains("on its side") && found.detail.contains("visiting delivery bot"));
+            // The same person run into twice ties a bell on it.
+            let who = found.actor;
+            let trims = bot.trims.len();
+            assert!(sim.town_bot_bump(k, who, false));
+            assert!(!sim.town_bot_bump(k, who, false), "one grumble, not one a frame");
+            assert!(sim.town_bot_bump(k, who, true));
+            let bot = &sim.town_bots()[k];
+            let adult = person_can_bell(&sim.s.data.people[who]);
+            assert_eq!(bot.trims.iter().any(|t| t.kind == Trim::Bell), adult);
+            assert_eq!(bot.trims.len(), trims + usize::from(adult));
+            let said = sim.s.events.iter().rev().find(|e| e.kind == "town bot bumped").unwrap();
+            println!("{} {:?}", said.detail, said.said.first().map(|l| &l.text));
+            sim.s.validate_town_bots().unwrap();
+            return;
+        }
+        panic!("no bot was knocked over and set up again in six days");
     }
 
     /// A stuck bot stays exactly where it stuck until it is freed, then

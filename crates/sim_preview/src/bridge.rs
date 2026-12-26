@@ -78,6 +78,10 @@ pub enum Cmd {
     RoverKnock(Id, bool),
     /// The bot drove up against this stuck town bot (`sim_core::town_bots`).
     TownBotShunt(usize),
+    /// Something really knocked this town bot onto its side.
+    TownBotUpset(usize, sim_core::Struck),
+    /// This town bot really ran into this resident; whether it floored them.
+    TownBotBump(usize, Id, bool),
     /// The bot hit something solid hard enough to dent.
     RoverCrash,
     /// A crash tipped the plate out of the tray.
@@ -2026,6 +2030,8 @@ pub struct Feed {
     pub halts: crate::rover::Halts,
     /// People pushed off their balance, by resident.
     pub tumbles: crate::tumble::Tumbles,
+    /// The island's own delivery bots as bodies in the street.
+    pub bots: crate::town_bots::Bodies,
     /// The built roads, once laid: what wheels and feet stand on there.
     pub roads: Arc<std::sync::OnceLock<Arc<crate::roadbed::RoadBed>>>,
     pub input: SyncSender<Cmd>,
@@ -2458,6 +2464,12 @@ impl Feed {
                                 Cmd::TownBotShunt(k) => {
                                     sim.town_bot_shunt(k);
                                 }
+                                Cmd::TownBotUpset(k, by) => {
+                                    sim.town_bot_upset(k, by);
+                                }
+                                Cmd::TownBotBump(k, who, hard) => {
+                                    sim.town_bot_bump(k, who, hard);
+                                }
                                 Cmd::RoverCrash => {
                                     sim.rover_crash();
                                 }
@@ -2857,6 +2869,7 @@ impl Feed {
             service_arrivals: Default::default(),
             halts: Default::default(),
             tumbles: Default::default(),
+            bots: Default::default(),
             roads: Default::default(),
         }
     }

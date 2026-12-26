@@ -8,6 +8,9 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::{PUSH, Snagged, TownBot, Trim, town_bot_pose};
 
+mod body;
+pub use body::{Bodies, strike};
+
 /// Bots the scene has bodies for.
 const BODIES: usize = 4;
 /// Minutes someone stands to watch the bot go before turning away.
@@ -20,8 +23,6 @@ const LOST: f32 = 500.;
 const AT_IT: f32 = 0.3;
 /// Further than this from where the island has them, nobody is drawn coming.
 const FAR: f32 = 90.;
-/// How close the visitor's bot must drive to knock a stuck one loose.
-const SHUNT: f32 = 1.3;
 /// How close the camera must be for a bot to be named.
 const NAMED: f32 = 70.;
 
@@ -38,12 +39,9 @@ pub struct Dish(usize);
 pub struct Seen {
     live: bool,
     at: Vec3,
-    yaw: f32,
-    pitch: f32,
-    odometer: f32,
 }
 
-/// Where each bot was drawn last, for the weave, the wheels and the label.
+/// Where each bot was drawn last, for its label.
 #[derive(Resource, Default)]
 pub struct Shown([Seen; BODIES]);
 
@@ -240,6 +238,14 @@ pub fn build(
                     ],
                 );
                 trim(
+                    Trim::Bell,
+                    &[
+                        (&cube, &steel, Vec3::new(-0.14, 0.705, 0.), Vec3::new(0.012, 0.04, 0.012), 0.),
+                        (&ball, &gold, Vec3::new(-0.14, 0.665, 0.), Vec3::new(0.085, 0.075, 0.085), 0.),
+                        (&ball, &rubber, Vec3::new(-0.14, 0.628, 0.), Vec3::splat(0.03), 0.),
+                    ],
+                );
+                trim(
                     Trim::Pennant,
                     &[
                         (&cube, &steel, Vec3::new(0.3, 0.98, 0.44), Vec3::new(0.012, 0.7, 0.012), 0.),
@@ -251,9 +257,9 @@ pub fn build(
     }
 }
 
-/// Where a bot is drawn: its place on the island, weaving as it rolls and
-/// fidgeting where it stuck.
-fn stance(feed: &Feed, k: usize, bot: &TownBot, seen: &Seen, seconds: f32) -> (Vec3, f32, f32, f32, f32) {
+/// Where a bot means to be: its place on the island, weaving as it rolls
+/// and fidgeting where it stuck. Its body (`body.rs`) drives after this.
+fn stance(feed: &Feed, k: usize, bot: &TownBot, odometer: f32, seconds: f32) -> (Vec3, f32, f32, f32, f32) {
     let now = feed.view.visual_time();
     let pose = town_bot_pose(&feed.data, bot, now);
     let dir = ahead(pose.heading);
@@ -264,7 +270,7 @@ fn stance(feed: &Feed, k: usize, bot: &TownBot, seen: &Seen, seconds: f32) -> (V
     let t = seconds + k as f32 * 1.7;
     if pose.rolling {
         // Nobody is steering: it corrects late, and too much.
-        let swing = seen.odometer * 0.33 + k as f32;
+        let swing = odometer * 0.33 + k as f32;
         at += side * (0.3 * swing.sin() + 0.12 * (swing * 2.3).sin());
         yaw += 0.2 * swing.cos();
         roll = 0.03 * (swing * 2.3).cos();
@@ -299,9 +305,10 @@ fn stance(feed: &Feed, k: usize, bot: &TownBot, seen: &Seen, seconds: f32) -> (V
         Some(Snagged::Lost) => {
             yaw += 1.1 * (t * 0.7).sin() * (0.6 + 0.4 * (t * 0.23).sin());
         }
-        None => {}
+        // On its side: nothing it does with its wheels moves it.
+        Some(Snagged::Tipped) | None => {}
     }
-    if pushed {
+    if pushed && pose.stuck != Some(Snagged::Tipped) {
         at += dir * 0.08 * (t * 6.).sin().abs();
         pitch -= 0.05;
     }
@@ -311,67 +318,37 @@ fn stance(feed: &Feed, k: usize, bot: &TownBot, seen: &Seen, seconds: f32) -> (V
 pub fn update(
     feed: Res<Feed>,
     view: Res<crate::View>,
-    mut shunted: Local<[f32; BODIES]>,
     time: Res<Time>,
     mut shown: ResMut<Shown>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
     mut bodies: Query<(&Body, &mut Transform, &mut Visibility), (Without<Wheel>, Without<Dish>, Without<Trimmed>)>,
     mut wheels: Query<(&Wheel, &mut Transform), (Without<Body>, Without<Dish>, Without<Trimmed>)>,
     mut dishes: Query<(&Dish, &mut Visibility), (Without<Body>, Without<Trimmed>)>,
     mut trims: Query<(&Trimmed, &mut Visibility), (Without<Body>, Without<Dish>)>,
 ) {
     let bots = &feed.view.town_bots;
-    let dt = time.delta_secs();
-    let seconds = time.elapsed_secs();
+    let eyes: Vec<Vec3> = cameras.iter().map(|c| c.translation()).chain([view.aim]).collect();
+    body::step(&feed, &eyes, time.delta_secs(), time.elapsed_secs());
     let mut spins = [0f32; BODIES];
+    let mut over = [false; BODIES];
     for (body, mut transform, mut vis) in &mut bodies {
-        let k = body.0;
-        let Some(bot) = bots.get(k) else {
+        let Some(p) = body::seen(&feed, body.0) else {
             *vis = Visibility::Hidden;
-            shown.0[k].live = false;
+            shown.0[body.0].live = false;
             continue;
         };
-        let seen = shown.0[k];
-        let (at, yaw, pitch, roll, spin) = stance(&feed, k, bot, &seen, seconds);
-        let mut next = seen;
-        if !seen.live || seen.at.distance(at) > 25. {
-            next = Seen { live: true, at, yaw, pitch: 0., odometer: seen.odometer };
-        } else {
-            let ease = 1. - (-dt * 7.).exp();
-            next.at = seen.at.lerp(at, ease);
-            let turn = (yaw - seen.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-            next.yaw = seen.yaw + turn * ease;
-            let moved = (next.at - seen.at).with_y(0.).length();
-            next.odometer += moved;
-            spins[k] = moved / 0.19;
-        }
-        // Lie along the ground it stands on.
-        let nose = Quat::from_rotation_y(next.yaw) * Vec3::NEG_Z * 0.4;
-        let fall = ground(&feed, next.at + nose).y - ground(&feed, next.at - nose).y;
-        let slope = (fall / 0.8).clamp(-0.5, 0.5).atan();
-        next.pitch += (slope + pitch - next.pitch) * (1. - (-dt * 9.).exp());
-        spins[k] += spin * dt;
-        // The visitor's bot, driven up against a stuck one, knocks it loose.
-        shunted[k] = (shunted[k] - dt).max(0.);
-        let alone = bot
-            .trip
-            .as_ref()
-            .and_then(|t| t.stuck(feed.view.minute))
-            .is_some_and(|s| s.helper.is_none());
-        if alone && view.rover.active && shunted[k] == 0. && view.aim.distance(next.at) < SHUNT {
-            let _ = feed.input.try_send(Cmd::TownBotShunt(k));
-            shunted[k] = 3.;
-        }
-        shown.0[k] = next;
-        transform.translation = next.at;
-        transform.rotation =
-            Quat::from_rotation_y(next.yaw) * Quat::from_rotation_x(next.pitch) * Quat::from_rotation_z(roll);
+        shown.0[body.0] = Seen { live: true, at: p.at };
+        spins[body.0] = p.turned;
+        over[body.0] = p.over();
+        transform.translation = p.origin();
+        transform.rotation = p.rotation();
         *vis = Visibility::Inherited;
     }
     for (wheel, mut transform) in &mut wheels {
         transform.rotate_local_x(-spins[wheel.0]);
     }
     for (dish, mut vis) in &mut dishes {
-        let carrying = bots.get(dish.0).is_some_and(|b| b.plate.is_some());
+        let carrying = bots.get(dish.0).is_some_and(|b| b.plate.is_some()) && !over[dish.0];
         *vis = if carrying { Visibility::Inherited } else { Visibility::Hidden };
     }
     for (trim, mut vis) in &mut trims {
@@ -466,12 +443,13 @@ fn caption(feed: &Feed, bot: &TownBot, driving: bool) -> (String, bool) {
             Snagged::Slope => "can’t get up the slope",
             Snagged::Rut => "wheel in a rut",
             Snagged::Lost => "lost",
+            Snagged::Tipped => "knocked over",
         };
         let waited = now.saturating_sub(snag.at);
         let tail = match snag.helper {
             Some((who, since)) if now >= since + 2 => format!("{} has got it", names(who)),
             Some((who, _)) => format!("{} is coming", names(who)),
-            None if driving => "drive up against it to knock it loose".to_string(),
+            None if driving && snag.cause != Snagged::Tipped => "drive up against it to knock it loose".to_string(),
             None if waited >= 2 => format!("{waited} min"),
             None => String::new(),
         };
@@ -536,8 +514,14 @@ pub fn labels(
         let color = if trouble { crate::theme::TROUBLE } else { crate::theme::BRIGHT };
         let mut top = tag(&painter, at, &text, color, 13.);
         // Whoever has just freed it, or is at it now, says their piece here.
+        // So does whoever it has just run into.
         let said = feed.view.events.iter().rev().find(|e| {
-            e.kind == "pushed the bot free" && now.saturating_sub(e.time) <= PUSH && e.detail.contains(&bot.name)
+            let fresh = match e.kind.as_str() {
+                "pushed the bot free" => PUSH,
+                "town bot bumped" => 1,
+                _ => return false,
+            };
+            now.saturating_sub(e.time) <= fresh && e.detail.contains(&bot.name)
         });
         if let Some(line) = said.and_then(|e| e.said.first()) {
             let who = first(&feed.data.people[line.who].name);

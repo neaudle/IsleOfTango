@@ -557,6 +557,7 @@ impl Sim {
             Snagged::Slope => "on a slope",
             Snagged::Rut => "in a rut",
             Snagged::Lost => "lost",
+            Snagged::Tipped => "on its side",
         };
         let event = self.log(who, "street", "pushed the bot free", None, detail, Payload::Bot, parents);
         if let Some(e) = self.s.event_mut(event) {
