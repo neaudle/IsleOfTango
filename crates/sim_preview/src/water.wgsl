@@ -25,6 +25,8 @@ struct SeaParams {
     cape: vec4<f32>,
     rocks: array<vec4<f32>, 8>,
     rock_sea: array<vec4<f32>, 8>,
+    // x: chart 0 (the sea itself) .. 1 (the island map's drawn sheet).
+    chart: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sea: SeaParams;
 
@@ -238,5 +240,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     out.color = apply_pbr_lighting(pbr_input);
     out.color.a = alpha;
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    if sea.chart.x > 0.0 {
+        // The island map's sea: flat layer tints stepping down with depth, an
+        // inked coast, and a fine line at each step as on a sounding chart.
+        var sheet = vec3<f32>(0.740, 0.870, 0.890);
+        sheet = mix(sheet, vec3<f32>(0.630, 0.800, 0.850), smoothstep(1.5, 3.0, depth));
+        sheet = mix(sheet, vec3<f32>(0.530, 0.730, 0.810), smoothstep(8.0, 11.0, depth));
+        sheet = mix(sheet, vec3<f32>(0.460, 0.670, 0.770), smoothstep(26.0, 32.0, depth));
+        let dw = max(fwidth(depth), 1e-5);
+        let soundings = (1.0 - smoothstep(0.0, 1.2 * dw, abs(depth - 10.0)))
+            + (1.0 - smoothstep(0.0, 1.2 * dw, abs(depth - 30.0)));
+        sheet = mix(sheet, vec3<f32>(0.160, 0.330, 0.450), clamp(soundings, 0.0, 1.0) * 0.35);
+        let coast = (1.0 - smoothstep(0.0, 1.6 * dw, depth)) * step(0.001, depth);
+        sheet = mix(sheet, vec3<f32>(0.060, 0.130, 0.200), coast * 0.9);
+        out.color = vec4<f32>(mix(out.color.rgb, sheet, sea.chart.x),
+            mix(alpha, step(0.001, depth), sea.chart.x));
+    }
     return out;
 }

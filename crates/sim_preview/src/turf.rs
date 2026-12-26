@@ -11,6 +11,7 @@ use bevy::shader::ShaderRef;
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct Turf {
     /// x: bloom, 0 (no flowers) to 1 (midsummer).
+    /// y: chart, 0 (the ground itself) to 1 (the island map's drawn sheet).
     #[uniform(100)]
     pub v: Vec4,
 }
@@ -30,6 +31,41 @@ pub struct TurfHandle(pub Handle<TurfMaterial>);
 pub fn bloom(day_of_year: u32) -> f32 {
     let from_peak = (day_of_year as f32 - 192.).abs();
     (1.25 - from_peak / 56.).clamp(0., 1.)
+}
+
+/// How far the land and sea are drawn as the island map's sheet instead of
+/// as themselves: 1 over the whole island, 0 once the map is zoomed down to a
+/// town, where the real ground is the better map.
+#[derive(Resource, Default)]
+pub struct Sheet(pub f32);
+
+/// The sheet for a view: only the map has one, and it gives way to the ground
+/// between a district's width and a town's.
+pub fn sheet(atlas: bool, span: f32) -> f32 {
+    if !atlas {
+        return 0.;
+    }
+    let t = ((span - 1200.) / (4200. - 1200.)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+fn draw_sheet(
+    view: Res<crate::View>,
+    handle: Option<Res<TurfHandle>>,
+    mut sheet_now: ResMut<Sheet>,
+    mut materials: ResMut<Assets<TurfMaterial>>,
+) {
+    // Opening the map is a cut, so the sheet is too; zooming blends it.
+    let want = sheet(view.atlas, view.span);
+    if let Some(handle) = handle
+        && let Some(material) = materials.get_mut(&handle.0)
+        && material.extension.v.y != want
+    {
+        material.extension.v.y = want;
+    }
+    if sheet_now.0 != want {
+        sheet_now.0 = want;
+    }
 }
 
 fn flower(
@@ -54,13 +90,23 @@ impl Plugin for TurfPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "turf.wgsl");
         app.add_plugins(MaterialPlugin::<TurfMaterial>::default())
-            .add_systems(Update, flower);
+            .init_resource::<Sheet>()
+            .add_systems(Update, (flower, draw_sheet));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::bloom;
+
+    #[test]
+    fn only_the_wide_map_is_a_drawn_sheet() {
+        use super::sheet;
+        assert_eq!(sheet(false, 40_000.), 0.);
+        assert_eq!(sheet(true, 40_000.), 1.);
+        assert_eq!(sheet(true, 600.), 0.);
+        assert!(sheet(true, 2500.) > 0. && sheet(true, 2500.) < 1.);
+    }
 
     #[test]
     fn flowers_belong_to_summer() {

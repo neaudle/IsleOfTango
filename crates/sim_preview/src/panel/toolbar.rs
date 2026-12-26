@@ -104,7 +104,7 @@ fn travel_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
         finder::open(v);
     }
     let (icon, name) = if v.atlas { (Icon::Back, "Return") } else { (Icon::Map, "Map") };
-    if icons::rail(ui, icon, name, "Island overview / Return (M)", v.atlas).clicked() {
+    if icons::rail(ui, icon, name, "Island map / Return (M)", v.atlas).clicked() {
         toggle_overview(v, feed, watch);
     }
 }

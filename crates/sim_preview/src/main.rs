@@ -985,6 +985,13 @@ fn capture(
             // A span wider than any island asks for the island map instead.
             if span >= 90000. {
                 panel::frame_overview(&mut v, &feed);
+                // 90000 + S: the map itself, S metres across at X,Z.
+                if span > 90000. && span < 100000. {
+                    v.aim = Vec3::new(x, 0., z);
+                    v.focus = v.aim;
+                    v.zoom = span - 90000.;
+                    v.span = v.zoom;
+                }
             }
         }
         "target/town.png"

@@ -4,14 +4,6 @@ use super::*;
 use crate::bridge::crossings;
 use crate::navigation::{self, Destination, Source};
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Layer {
-    #[default]
-    Towns,
-    Routes,
-    Nature,
-}
-
 /// One invitation per district. Prefer a shared moment to a routine job,
 /// and avoid sending the viewer to someone already leaving the scene.
 pub(super) fn scenes(feed: &Feed) -> Vec<Option<usize>> {
@@ -116,86 +108,42 @@ pub(super) fn window(
         .collect();
     let mut map_rect = ctx.available_rect();
     map_rect.max.x = ui.max_rect().left();
-    let key = ui.id().with("island map layer");
-    let mut layer = ctx.data(|m| m.get_temp::<Layer>(key)).unwrap_or_default();
-    ui.horizontal_wrapped(|ui| {
-        for (tab, name) in [(Layer::Towns,"Towns"), (Layer::Routes,"Routes"), (Layer::Nature,"Nature")] {
-            ui.selectable_value(&mut layer, tab, name);
-        }
-    });
-    ctx.data_mut(|m| m.insert_temp(key, layer));
-    ui.add_space(6.);
     let footpaths = v.span < FOOTPATH_SPAN;
     let mut highlighted = None;
     let mut landmark_jump = None;
-    egui::ScrollArea::vertical().id_salt(layer as u8).show(ui, |ui| {
+    let section = |ui: &mut egui::Ui, title: &str| {
+        ui.add_space(10.);
+        ui.label(RichText::new(title).size(12.).color(theme::BRIGHT.gamma_multiply(0.6)));
+        ui.add_space(2.);
+    };
+    egui::ScrollArea::vertical().show(ui, |ui| {
         if let Some((name, _)) = &subject {
             ui.colored_label(GOLD, format!("Gold ring · {name}"));
         }
-        if layer == Layer::Towns {
-            ui.weak("Visit a town or follow someone there.");
-            for (town, scene) in scenes(feed).into_iter().enumerate() {
-                ui.add_space(6.);
-                let title = ui.link(RichText::new(&d.settlements[town].name).size(18.).color(MINT));
-                let mut over = title.hovered();
-                if title.clicked() {
-                    town_jump = Some(town);
-                }
-                if let Some(i) = scene {
-                    let row = ui.add(egui::Label::new(invitation(feed, i)).wrap().sense(egui::Sense::click()))
-                        .on_hover_text(format!("Follow {}", d.people[i].name));
-                    over |= row.hovered();
-                    if row.clicked() {
-                        follow_resident = Some(i);
-                    }
-                }
-                if over {
-                    highlighted = Some(Pin::Town(town));
-                }
+        ui.weak("Click a name on the map or here to go there.");
+        for (town, scene) in scenes(feed).into_iter().enumerate() {
+            ui.add_space(6.);
+            let title = ui.link(RichText::new(&d.settlements[town].name).size(18.).color(MINT));
+            let mut over = title.hovered();
+            if title.clicked() {
+                town_jump = Some(town);
             }
-            ui.separator();
-            for id in place_names(feed) {
-                let row = ui.link(RichText::new(&d.rooms[id].name).color(GOLD));
-                if row.hovered() {
-                    highlighted = Some(Pin::Place(id));
-                }
+            if let Some(i) = scene {
+                let row = ui.add(egui::Label::new(invitation(feed, i)).wrap().sense(egui::Sense::click()))
+                    .on_hover_text(format!("Follow {}", d.people[i].name));
+                over |= row.hovered();
                 if row.clicked() {
-                    landing_jump = Some(id);
+                    follow_resident = Some(i);
                 }
             }
-            return;
+            if over {
+                highlighted = Some(Pin::Town(town));
+            }
         }
-        if layer == Layer::Nature {
-            ui.heading("Wildlife");
-            for &(habitat, visibility) in &feed.view.wildlife {
-                let row = ui.link(format!("{} · {}", habitat.fauna.display_name(), visibility.caption()));
-                if row.hovered() {
-                    highlighted = Some(Pin::Wild(habitat.room));
-                }
-                if row.clicked() {
-                    landing_jump = Some(habitat.room);
-                }
-            }
-            ui.heading("Landmarks");
-            for (id, mark) in d.landmarks.iter().enumerate() {
-                let row = ui.link(&mark.name);
-                if row.hovered() {
-                    highlighted = Some(Pin::Landmark(id));
-                }
-                if row.clicked() {
-                    landmark_jump = Some(id);
-                }
-            }
-            return;
-        }
-        ui.weak("Point to a route to see where it leads.");
-        let closed = ferries.iter().any(|(id, _)| departure_status(d, &feed.view, *id).0 == CLOSED);
-        legend(ui, closed, footpaths);
+        section(ui, "FERRIES");
         for &(id, room) in &ferries {
-            ui.separator();
             let (tint, status) = departure_status(d, &feed.view, id);
             let trips = feed.fleet.live.values().filter(|s| s.id.service == id);
-            let aboard: usize = trips.clone().map(|s| s.riders.len()).sum();
             ui.colored_label(
                 tint,
                 format!(
@@ -204,9 +152,6 @@ pub(super) fn window(
                     d.settlements[d.district(id)].name
                 ),
             );
-            if aboard == 0 {
-                ui.weak("Nobody is crossing just now.");
-            }
             for s in trips.filter(|s| !s.riders.is_empty()) {
                 ui.horizontal_wrapped(|ui| {
                     if ui
@@ -227,6 +172,40 @@ pub(super) fn window(
                 });
             }
         }
+        section(ui, "PLACES");
+        ui.horizontal_wrapped(|ui| {
+            for id in place_names(feed) {
+                let row = ui.link(RichText::new(&d.rooms[id].name).color(GOLD));
+                if row.hovered() {
+                    highlighted = Some(Pin::Place(id));
+                }
+                if row.clicked() {
+                    landing_jump = Some(id);
+                }
+            }
+            for (id, mark) in d.landmarks.iter().enumerate() {
+                let row = ui.link(&mark.name);
+                if row.hovered() {
+                    highlighted = Some(Pin::Landmark(id));
+                }
+                if row.clicked() {
+                    landmark_jump = Some(id);
+                }
+            }
+        });
+        section(ui, "WILDLIFE");
+        for &(habitat, visibility) in &feed.view.wildlife {
+            let row = ui.link(format!("{} · {}", habitat.fauna.display_name(), visibility.caption()));
+            if row.hovered() {
+                highlighted = Some(Pin::Wild(habitat.room));
+            }
+            if row.clicked() {
+                landing_jump = Some(habitat.room);
+            }
+        }
+        section(ui, "KEY");
+        let closed = ferries.iter().any(|(id, _)| departure_status(d, &feed.view, *id).0 == CLOSED);
+        legend(ui, closed, footpaths);
     });
     let p = ctx
         .layer_painter(egui::LayerId::background())
@@ -257,7 +236,7 @@ pub(super) fn window(
     };
     let mut hover_text = None;
     let mut road_hit = None;
-    if layer == Layer::Routes {
+    {
         // Trails lie under the roads: where a road took the old line, the road shows.
         for (id, room) in d
             .rooms
@@ -273,11 +252,11 @@ pub(super) fn window(
                 .iter()
                 .filter_map(|&[x, y, z]| project(crate::world([x, y, z])))
                 .collect();
-            dashed(&p, &points, 5., 4., (1.8, TRAIL));
+            dashed_plain(&p, &points, 2.5, 3.5, (1.6, TRAIL));
             if let Some(pt) = hover
                 && near_line(&points, pt) < 5.
             {
-                hover_text = Some((format!("Trail to {}", room.name), TRAIL));
+                hover_text = Some((format!("Trail to {}", room.name), FAINT));
             }
             // The dashes are drawn above; this registers the click.
             route(id, points, egui::Stroke::NONE);
@@ -292,14 +271,14 @@ pub(super) fn window(
             .collect();
         for (class, points, _) in &roads {
             if points.len() >= 2 {
-                p.add(egui::Shape::line(points.clone(), (road_width(*class) + 2.2, CASING)));
+                p.add(egui::Shape::line(points.clone(), (road_width(*class) + 2., CASING)));
             }
         }
         for (class, points, r) in &roads {
             if points.len() < 2 {
                 continue;
             }
-            p.add(egui::Shape::line(points.clone(), (road_width(*class), ROAD)));
+            p.add(egui::Shape::line(points.clone(), (road_width(*class), road_ink(*class))));
             if let Some(pt) = hover
                 && near_line(points, pt) < 5.
             {
@@ -309,7 +288,7 @@ pub(super) fn window(
                 let kind = if *class == Class::Road { "Road" } else { "Track" };
                 hover_text = Some((
                     format!("{kind} · {} to {} · {:.1} km", r.from, r.to, r.length_m / 1000.),
-                    ROAD,
+                    C::WHITE,
                 ));
             }
         }
@@ -376,7 +355,7 @@ pub(super) fn window(
         }
     }
 
-    if layer == Layer::Routes {
+    {
         for &(id, room) in &ferries {
             let lane = ferry::lane(d, &feed.fleet.piers, id);
             let points: Vec<Pos2> = lane
@@ -386,7 +365,8 @@ pub(super) fn window(
                 .collect();
             let (tint, status) = departure_status(d, &feed.view, id);
 
-            dashed(&p, &points, 9., 6., (2.2, tint));
+            let ink = if tint == CLOSED { CLOSED_INK } else { SEA_INK };
+            dashed_plain(&p, &points, 7., 5., (1.8, ink));
             if let Some(pt) = hover
                 && near_line(&points, pt) < 5.
             {
@@ -405,38 +385,59 @@ pub(super) fn window(
             }
         }
     }
-    if layer == Layer::Nature {
-        for &(habitat, visibility) in &feed.view.wildlife {
-            let [x, y, _] = habitat.center;
-            if let Some(at) = xy(x, y) {
-                pins.push((
-                    Pin::Wild(habitat.room),
-                    at,
-                    habitat.fauna.display_name().to_string(),
-                    Some(visibility.caption()),
-                ));
+    // Buildings as a printed map shows them: small dark blocks, from where a
+    // town is more than a dot until the real roofs take over.
+    let sheet = crate::turf::sheet(true, v.span);
+    if sheet > 0. && v.span < 16000. {
+        let ink = BUILT.gamma_multiply(sheet.min(1.));
+        for (id, room) in d.rooms.iter().enumerate() {
+            if room.outdoor || room.z != 0. {
+                continue;
             }
-        }
-        for (id, mark) in d.landmarks.iter().enumerate() {
-            if let Some(at) = xy(mark.x, mark.y) {
-                pins.push((Pin::Landmark(id), at, mark.name.clone(), None));
-            }
-        }
-    } else {
-        for (id, town) in d.settlements.iter().enumerate() {
-            if let Some(at) = project(center(&d.rooms[d.center(id)])) {
-                pins.push((Pin::Town(id), at, town.name.clone(), None));
-            }
-        }
-        if layer == Layer::Towns {
-            for id in place_names(feed) {
-                let r = &d.rooms[id];
-                if let Some(at) = xy(r.x, r.y) {
-                    pins.push((Pin::Place(id), at, r.name.clone(), None));
-                }
+            let at = center(room);
+            let turn = facing(d, id);
+            let (w, l) = (room.width as f32 / 2., room.depth as f32 / 2.);
+            let corners: Vec<Pos2> = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
+                .into_iter()
+                .filter_map(|(x, z)| project(at + turn * Vec3::new(x * w, 0., z * l)))
+                .collect();
+            if corners.len() == 4 && corners.iter().any(|c| map_rect.contains(*c)) {
+                p.add(egui::Shape::convex_polygon(corners, ink, (0.8, ink)));
             }
         }
     }
+    // Most important first: a name that cannot be fitted is left to its mark.
+    // Pointing at a town says what is happening there right now.
+    let live = scenes(feed);
+    for (id, town) in d.settlements.iter().enumerate() {
+        if let Some(at) = project(center(&d.rooms[d.center(id)])) {
+            let now = live[id].map(|i| invitation(feed, i));
+            pins.push((Pin::Town(id), at, town.name.clone(), now));
+        }
+    }
+    for id in place_names(feed) {
+        let r = &d.rooms[id];
+        if let Some(at) = xy(r.x, r.y) {
+            pins.push((Pin::Place(id), at, r.name.clone(), None));
+        }
+    }
+    for (id, mark) in d.landmarks.iter().enumerate() {
+        if let Some(at) = xy(mark.x, mark.y) {
+            pins.push((Pin::Landmark(id), at, mark.name.clone(), None));
+        }
+    }
+    for &(habitat, visibility) in &feed.view.wildlife {
+        let [x, y, _] = habitat.center;
+        if let Some(at) = xy(x, y) {
+            pins.push((
+                Pin::Wild(habitat.room),
+                at,
+                habitat.fauna.display_name().to_string(),
+                Some(visibility.caption().to_string()),
+            ));
+        }
+    }
+    furniture(&p, map_rect, v, &project);
     if let Some(pin) = draw_pins(&p, &pins, hover, highlighted) {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         hover_text = None;
@@ -497,27 +498,111 @@ pub(super) fn window(
 
 /// Past this span the worn footpaths between neighbours are too small to read.
 const FOOTPATH_SPAN: f32 = 6000.;
-const CASING: C = C::from_rgb(22, 28, 38);
-const ROAD: C = C::from_rgb(246, 242, 230);
-const TRAIL: C = C::from_rgb(240, 196, 120);
+/// The sheet's inks: every line and name on the map is drawn in one of these,
+/// with the paper showing round it, as on a printed map.
+const CASING: C = C::from_rgb(54, 38, 30);
+const PAPER: C = C::from_rgb(246, 240, 220);
+const INK: C = C::from_rgb(36, 30, 28);
+const ROAD: C = C::from_rgb(238, 126, 66);
+const TRACK: C = C::from_rgb(252, 244, 222);
+const TRAIL: C = C::from_rgb(96, 58, 36);
+const SEA_INK: C = C::from_rgb(22, 74, 130);
+const CLOSED_INK: C = C::from_rgb(176, 40, 30);
+const WILD_INK: C = C::from_rgb(16, 88, 66);
+const PLACE_INK: C = C::from_rgb(112, 52, 18);
+const BUILT: C = C::from_rgb(84, 62, 56);
 
 fn road_width(class: sim_core::geography::network::Class) -> f32 {
-    if class == sim_core::geography::network::Class::Road { 2.8 } else { 1.4 }
+    if class == sim_core::geography::network::Class::Road { 2.8 } else { 1.2 }
 }
 
-/// A broken line along `points`: `on` points drawn, `off` points skipped,
-/// carried round the corners so the rhythm stays even.
-fn dashed(p: &egui::Painter, points: &[Pos2], on: f32, off: f32, stroke: impl Into<egui::Stroke>) {
-    let stroke = stroke.into();
-    let dashes = dashes(points, on, off);
-    for &[a, b] in &dashes {
-        p.line_segment([a, b], (stroke.width + 2., CASING));
+fn road_ink(class: sim_core::geography::network::Class) -> C {
+    if class == sim_core::geography::network::Class::Road { ROAD } else { TRACK }
+}
+
+/// A name written straight onto the sheet: the paper shows round each letter
+/// so it stays readable across contours, roads and the coast.
+fn inked(p: &egui::Painter, at: Pos2, text: &std::sync::Arc<egui::Galley>, ink: C, paper: C) {
+    for k in 0..12 {
+        let a = k as f32 * std::f32::consts::TAU / 12.;
+        p.galley_with_override_text_color(at + 1.5 * egui::vec2(a.cos(), a.sin()), text.clone(), paper);
     }
-    for &[a, b] in &dashes {
+    p.galley_with_override_text_color(at, text.clone(), ink);
+}
+
+fn lettering(p: &egui::Painter, text: &str, size: f32, italics: bool, spacing: f32) -> std::sync::Arc<egui::Galley> {
+    let mut format = egui::TextFormat::simple(FontId::proportional(size), INK);
+    format.italics = italics;
+    format.extra_letter_spacing = spacing;
+    let mut job = egui::text::LayoutJob::default();
+    job.append(text, 0., format);
+    p.layout_job(job)
+}
+
+/// The longest round distance (1, 2 or 5 times a power of ten metres) that
+/// fits in `room` points at `per_m` points a metre.
+fn scale_length(per_m: f32, room: f32) -> f32 {
+    let most = room / per_m.max(1e-6);
+    let decade = 10_f32.powf(most.log10().floor());
+    [5., 2., 1.].into_iter().map(|k| k * decade).find(|m| *m <= most).unwrap_or(decade)
+}
+
+/// What a sheet carries besides the land: its title, a north point and a
+/// scale bar that keeps to round distances as the map is zoomed.
+fn furniture(p: &egui::Painter, frame: egui::Rect, v: &View, project: &impl Fn(Vec3) -> Option<Pos2>) {
+    let title = lettering(p, "ISLE OF TANGO", 15., false, 4.);
+    let at = frame.left_top() + egui::vec2(26., 18.);
+    inked(p, at, &title, INK, PAPER);
+    let rule = at.y + title.size().y + 3.;
+    let end = at.x + title.size().x - 4.;
+    p.line_segment([pos2(at.x, rule), pos2(end, rule)], (1.2, INK));
+    p.line_segment([pos2(at.x, rule + 3.), pos2(end, rule + 3.)], (0.6, INK));
+
+    let here = v.focus.with_y(0.);
+    let (Some(a), Some(b)) = (project(here), project(here + Vec3::X * 100.)) else { return };
+    let per_m = a.distance(b) / 100.;
+    if !per_m.is_finite() || per_m <= 0. {
+        return;
+    }
+    let metres = scale_length(per_m, 150.);
+    let half = metres * per_m / 2.;
+    let left = pos2(frame.left() + 26., frame.bottom() - 26.);
+    let bar = |x0: f32, x1: f32, fill: C| {
+        let r = egui::Rect::from_min_max(pos2(left.x + x0, left.y - 5.), pos2(left.x + x1, left.y));
+        p.rect_filled(r.expand(1.), 0., INK);
+        p.rect_filled(r, 0., fill);
+    };
+    bar(0., half, INK);
+    bar(half, 2. * half, PAPER);
+    let text = if metres >= 1000. { format!("{} km", metres / 1000.) } else { format!("{metres} m") };
+    let name = lettering(p, &text, 12., false, 0.);
+    inked(p, pos2(left.x + 2. * half + 7., left.y - 3. - name.size().y / 2.), &name, INK, PAPER);
+    // The map is always square to the island: north is up the sheet.
+    let north = pos2(left.x + 8., left.y - 30.);
+    let arrow = vec![
+        north + egui::vec2(0., -14.),
+        north + egui::vec2(6., 6.),
+        north + egui::vec2(0., 2.),
+        north + egui::vec2(-6., 6.),
+    ];
+    p.add(egui::Shape::closed_line(arrow.clone(), (3.4, PAPER)));
+    p.add(egui::Shape::convex_polygon(vec![arrow[0], arrow[1], arrow[2]], INK, egui::Stroke::NONE));
+    p.add(egui::Shape::closed_line(arrow, (1.1, INK)));
+    let n = lettering(p, "N", 11., false, 0.);
+    inked(p, north + egui::vec2(-n.size().x / 2., -31.), &n, INK, PAPER);
+}
+
+/// A broken line with no casing, for the thin dotted and dashed lines of
+/// trails and ferry routes.
+fn dashed_plain(p: &egui::Painter, points: &[Pos2], on: f32, off: f32, stroke: impl Into<egui::Stroke>) {
+    let stroke = stroke.into();
+    for [a, b] in dashes(points, on, off) {
         p.line_segment([a, b], stroke);
     }
 }
 
+/// The drawn stretches of a broken line along `points`: `on` points drawn,
+/// `off` points skipped, carried round the corners so the rhythm stays even.
 fn dashes(points: &[Pos2], on: f32, off: f32) -> Vec<[Pos2; 2]> {
     let mut out = Vec::new();
     // Distance into the current on-off period.
@@ -552,19 +637,19 @@ enum Pin {
     Wild(usize),
 }
 
-type Marker = (Pin, Pos2, String, Option<&'static str>);
+type Marker = (Pin, Pos2, String, Option<String>);
 
 /// Reserve the dots before laying out any text. For a group of neighbours
 /// fan the names out in rows, joining each to its own location.
 fn badge(at: Pos2, size: egui::Vec2, clip: egui::Rect, taken: &[egui::Rect], dots: usize) -> Option<egui::Rect> {
-    let dx = size.x * 0.5 + 14.;
-    let dy = size.y * 0.5 + 14.;
+    let dx = size.x * 0.5 + 11.;
+    let dy = size.y * 0.5 + 11.;
     let mut fallback = None;
     for row in 0..5 {
         let y = dy + row as f32 * (size.y + 5.);
         let side = y - dy;
         for (x, y) in [
-            (0., -y), (0., y), (dx, side), (-dx, side), (dx, -side), (-dx, -side),
+            (dx, side), (-dx, side), (0., -y), (0., y), (dx, -side), (-dx, -side),
             (dx + 28., y), (-dx - 28., y), (dx + 28., -y), (-dx - 28., -y),
         ] {
             let rect = egui::Rect::from_center_size(at + egui::vec2(x, y), size);
@@ -582,6 +667,21 @@ fn badge(at: Pos2, size: egui::Vec2, clip: egui::Rect, taken: &[egui::Rect], dot
     fallback
 }
 
+/// How a kind of name is lettered: towns large and spaced, places in brown,
+/// natural features and wildlife in italics, as a printed map tells them apart.
+fn name_galley(p: &egui::Painter, pin: Pin, name: &str) -> (std::sync::Arc<egui::Galley>, C) {
+    let (ink, size, italics, spacing) = match pin {
+        Pin::Town(_) => (INK, 17., false, 0.8),
+        Pin::Place(_) => (PLACE_INK, 13., false, 0.),
+        Pin::Landmark(_) => (INK, 12.5, true, 0.),
+        Pin::Wild(_) => (WILD_INK, 12.5, true, 0.),
+    };
+    (lettering(p, name, size, italics, spacing), ink)
+}
+
+/// Room kept round a name so its paper edge never touches a neighbour's.
+const NAME_PAD: egui::Vec2 = egui::vec2(8., 4.);
+
 fn draw_pins(
     p: &egui::Painter,
     pins: &[Marker],
@@ -589,7 +689,7 @@ fn draw_pins(
     highlighted: Option<Pin>,
 ) -> Option<Pin> {
     let clip = p.clip_rect().shrink(3.);
-    let mut taken: Vec<_> = pins.iter().map(|(_, at, ..)| egui::Rect::from_center_size(*at, egui::vec2(18., 18.))).collect();
+    let mut taken: Vec<_> = pins.iter().map(|(_, at, ..)| egui::Rect::from_center_size(*at, egui::vec2(14., 14.))).collect();
     let mut hit = hover.and_then(|pt| pins.iter().enumerate()
         .filter(|(_, (_, at, ..))| at.distance(pt) <= 10.)
         .min_by(|(_, a), (_, b)| a.1.distance(pt).total_cmp(&b.1.distance(pt)))
@@ -599,47 +699,59 @@ fn draw_pins(
         if !clip.contains(*at) {
             continue;
         }
-        let (ink, size) = match pin {
-            Pin::Town(_) => (MINT, 17.),
-            Pin::Place(_) => (GOLD, 14.),
-            Pin::Landmark(_) => (C::WHITE, 14.),
-            Pin::Wild(_) => (MINT, 16.),
-        };
-        let text = p.layout_no_wrap(name.clone(), FontId::proportional(size), ink);
-        if let Some(rect) = badge(*at, text.size() + egui::vec2(16., 8.), clip, &taken, pins.len()) {
+        let (text, ink) = name_galley(p, *pin, name);
+        if let Some(rect) = badge(*at, text.size() + NAME_PAD, clip, &taken, pins.len()) {
+            // A name beside its mark needs no line; one pushed away gets a
+            // hairline if it is a town or a place of work. A hill or a
+            // colony that has no room for its name keeps only its mark,
+            // and says what it is when pointed at.
+            let edge = rect.clamp(*at);
+            let far = edge.distance(*at) > 18.;
+            let adrift = edge.distance(*at) > 60. && !matches!(pin, Pin::Town(_));
+            if adrift || far && matches!(pin, Pin::Landmark(_) | Pin::Wild(_)) {
+                continue;
+            }
             taken.push(rect);
             if hover.is_some_and(|pt| rect.contains(pt)) {
                 hit = Some(i);
             }
-            let line = [*at, rect.clamp(*at)];
-            p.line_segment(line, (3., CASING));
-            p.line_segment(line, (1.4, ink));
-            labels.push((i, rect, text));
+            if far {
+                p.line_segment([*at, edge], (2.6, PAPER));
+                p.line_segment([*at, edge], (0.9, ink));
+            }
+            labels.push((i, rect, text, ink));
         }
     }
     let active = |i: usize| hit == Some(i) || highlighted == Some(pins[i].0);
     for (i, (pin, at, ..)) in pins.iter().enumerate() {
+        if active(i) {
+            p.circle_filled(*at, 11., GOLD);
+            p.circle_stroke(*at, 11., (1.2, INK));
+        }
         match pin {
             Pin::Town(_) => map_labels::town_mark(p, *at),
             Pin::Place(_) => place_mark(p, *at),
             Pin::Landmark(_) => landmark_mark(p, *at),
             Pin::Wild(_) => wildlife_mark(p, *at),
         }
-        if active(i) {
-            p.circle_stroke(*at, 9., (2., C::WHITE));
-        }
     }
-    for (i, rect, text) in &labels {
+    for (i, rect, text, ink) in &labels {
+        let at = rect.center() - text.size() * 0.5;
         if active(*i) {
-            p.rect_filled(rect.expand(2.), 7., C::WHITE);
+            p.rect_filled(rect.shrink2(egui::vec2(1., 0.)), 4., GOLD);
+            p.galley_with_override_text_color(at, text.clone(), INK);
+        } else {
+            inked(p, at, text, *ink, PAPER);
+            // Towns are set heavier than anything else on the sheet.
+            if matches!(pins[*i].0, Pin::Town(_)) {
+                p.galley_with_override_text_color(at + egui::vec2(0.6, 0.), text.clone(), *ink);
+            }
         }
-        p.rect_filled(*rect, 6., theme::NIGHT);
-        p.galley(rect.center() - text.size() * 0.5, text.clone(), C::WHITE);
     }
     if let (Some(i), Some(pt)) = (hit, hover) {
         let (_, _, name, detail) = &pins[i];
         if detail.is_some() || !labels.iter().any(|(j, ..)| *j == i) {
-            let caption = detail.map_or_else(|| name.clone(), |s| format!("{name} · {s}"));
+            let caption = detail.as_ref().map_or_else(|| name.clone(), |s| format!("{name} · {s}"));
             label(p, pt - egui::vec2(0., 24.), &caption, C::WHITE);
         }
     }
@@ -647,23 +759,24 @@ fn draw_pins(
 }
 
 fn place_mark(p: &egui::Painter, c: Pos2) {
-    let square = egui::Rect::from_center_size(c, egui::vec2(8., 8.));
-    p.rect_filled(square.expand(1.5), 2., CASING);
-    p.rect_filled(square, 1., GOLD);
+    let square = egui::Rect::from_center_size(c, egui::vec2(6., 6.));
+    p.rect_filled(square.expand(1.6), 1., PAPER);
+    p.rect_filled(square, 0., PLACE_INK);
 }
 
+/// A natural feature: the small solid triangle of a summit or viewpoint.
 fn landmark_mark(p: &egui::Painter, c: Pos2) {
-    let diamond = |r: f32| {
-        vec![c + egui::vec2(0., -r), c + egui::vec2(r, 0.), c + egui::vec2(0., r), c + egui::vec2(-r, 0.)]
+    let peak = |r: f32| {
+        vec![c + egui::vec2(0., -r), c + egui::vec2(r * 0.95, r * 0.7), c + egui::vec2(-r * 0.95, r * 0.7)]
     };
-    p.add(egui::Shape::convex_polygon(diamond(5.5), CASING, egui::Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(diamond(3.5), C::WHITE, egui::Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(peak(6.2), PAPER, egui::Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(peak(4.2), INK, egui::Stroke::NONE));
 }
 
 fn wildlife_mark(p: &egui::Painter, c: Pos2) {
-    p.circle_stroke(c, 6., (4., CASING));
-    p.circle_stroke(c, 6., (2., MINT));
-    p.circle_filled(c, 1.8, MINT);
+    p.circle_filled(c, 6.4, PAPER);
+    p.circle_stroke(c, 4.6, (1.4, WILD_INK));
+    p.circle_filled(c, 1.6, WILD_INK);
 }
 
 fn boat_mark(p: &egui::Painter, c: Pos2) {
@@ -675,18 +788,24 @@ fn boat_mark(p: &egui::Painter, c: Pos2) {
             c + egui::vec2(-r * 0.55, r * 0.6),
         ]
     };
-    p.add(egui::Shape::convex_polygon(hull(8.), CASING, egui::Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(hull(6.), GOLD, egui::Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(hull(8.), PAPER, egui::Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(hull(6.), SEA_INK, egui::Stroke::NONE));
 }
 
 fn watching_mark(p: &egui::Painter, c: Pos2, r: f32) {
-    p.circle_stroke(c, r, (4., CASING));
-    p.circle_stroke(c, r, (2., GOLD));
+    p.circle_stroke(c, r, (4.5, INK));
+    p.circle_stroke(c, r, (2.5, GOLD));
 }
 
+/// The key: each sample is drawn on a slip of the sheet's own paper, in the
+/// inks the map uses.
 fn legend(ui: &mut egui::Ui, closed: bool, footpaths: bool) {
     #[derive(Clone, Copy)]
     enum Key {
+        Town,
+        Place,
+        Landmark,
+        Wild,
         Road,
         Track,
         Trail,
@@ -694,8 +813,13 @@ fn legend(ui: &mut egui::Ui, closed: bool, footpaths: bool) {
         Ferry,
         Closed,
         Boat,
+        Contour,
     }
     let mut rows = vec![
+        (Key::Town, "Town"),
+        (Key::Place, "Place of work"),
+        (Key::Landmark, "Landmark"),
+        (Key::Wild, "Wildlife"),
         (Key::Road, "Road"),
         (Key::Track, "Track"),
         (Key::Trail, "Trail"),
@@ -708,8 +832,11 @@ fn legend(ui: &mut egui::Ui, closed: bool, footpaths: bool) {
         rows.push((Key::Closed, "Ferry not sailing"));
     }
     rows.push((Key::Boat, "Ferry under way"));
-    const ROW: f32 = 20.;
+    rows.push((Key::Contour, "Contours, 20 m and 100 m"));
+    const ROW: f32 = 22.;
     const SAMPLE: f32 = 34.;
+    const LAND: C = C::from_rgb(222, 214, 170);
+    const SEA: C = C::from_rgb(176, 208, 220);
     let font = FontId::proportional(13.);
     let p = ui.painter();
     let galleys: Vec<_> = rows
@@ -722,20 +849,32 @@ fn legend(ui: &mut egui::Ui, closed: bool, footpaths: bool) {
         let mid = frame.top() + 7. + ROW * (n as f32 + 0.5);
         let (a, b) = (pos2(frame.left() + 10., mid), pos2(frame.left() + 10. + SAMPLE, mid));
         let c = a.lerp(b, 0.5);
+        let slip = egui::Rect::from_min_max(a, b).expand2(egui::vec2(6., 8.));
+        let water = matches!(key, Key::Ferry | Key::Closed | Key::Boat);
+        p.rect_filled(slip, 2., if water { SEA } else { LAND });
         let solid = |width: f32, ink: C| {
-            p.line_segment([a, b], (width + 2.2, CASING));
+            p.line_segment([a, b], (width + 2., CASING));
             p.line_segment([a, b], (width, ink));
         };
         match key {
+            Key::Town => map_labels::town_mark(p, c),
+            Key::Place => place_mark(p, c),
+            Key::Landmark => landmark_mark(p, c),
+            Key::Wild => wildlife_mark(p, c),
             Key::Road => solid(2.8, ROAD),
-            Key::Track => solid(1.4, ROAD),
-            Key::Trail => dashed(p, &[a, b], 5., 4., (1.8, TRAIL)),
+            Key::Track => solid(1.2, TRACK),
+            Key::Trail => dashed_plain(p, &[a, b], 2.5, 3.5, (1.6, TRAIL)),
             Key::Footpath => solid(3., DESIRE),
-            Key::Ferry => dashed(p, &[a, b], 9., 6., (2.2, BLUE)),
-            Key::Closed => dashed(p, &[a, b], 9., 6., (2.2, CLOSED)),
+            Key::Ferry => dashed_plain(p, &[a, b], 7., 5., (1.8, SEA_INK)),
+            Key::Closed => dashed_plain(p, &[a, b], 7., 5., (1.8, CLOSED_INK)),
             Key::Boat => boat_mark(p, c),
+            Key::Contour => {
+                let brown = C::from_rgb(150, 110, 70);
+                p.line_segment([a + egui::vec2(0., -3.), b + egui::vec2(0., -3.)], (0.8, brown));
+                p.line_segment([a + egui::vec2(0., 3.), b + egui::vec2(0., 3.)], (1.6, brown));
+            }
         }
-        p.galley(pos2(b.x + 10., mid - galley.size().y / 2.), galley, theme::BRIGHT);
+        p.galley(pos2(b.x + 14., mid - galley.size().y / 2.), galley, theme::BRIGHT);
     }
 }
 
@@ -757,6 +896,15 @@ mod tests {
     }
 
     #[test]
+    fn the_scale_bar_keeps_to_round_distances() {
+        // 150 points of room: the whole island, a district, a town.
+        assert_eq!(scale_length(0.0232, 150.), 5000.);
+        assert_eq!(scale_length(0.1125, 150.), 1000.);
+        assert_eq!(scale_length(0.9, 150.), 100.);
+        assert_eq!(scale_length(4.0, 150.), 20.);
+    }
+
+    #[test]
     fn a_road_click_lands_at_the_visible_distance_along_the_deck() {
         let road = [[0., 0., 0.], [8., 0., 4.], [8., 20., 4.]];
         let project = |p: Vec3| Some(pos2(p.x, p.z));
@@ -775,12 +923,11 @@ mod tests {
         let _ = ctx.run(Default::default(), |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let mut taken: Vec<_> = targets.iter()
-                .map(|(_, at, ..)| egui::Rect::from_center_size(*at, egui::vec2(18., 18.)))
+                .map(|(_, at, ..)| egui::Rect::from_center_size(*at, egui::vec2(14., 14.)))
                 .collect();
             for (pin, at, name, _) in &targets {
-                let size = if *pin == Pin::Town(0) { 17. } else { 14. };
-                let text = painter.layout_no_wrap(name.clone(), FontId::proportional(size), MINT);
-                let rect = badge(*at, text.size() + egui::vec2(16., 8.), painter.clip_rect(), &taken, targets.len()).unwrap();
+                let (text, _) = name_galley(&painter, *pin, name);
+                let rect = badge(*at, text.size() + NAME_PAD, painter.clip_rect().shrink(3.), &taken, targets.len()).unwrap();
                 taken.push(rect);
                 assert_eq!(draw_pins(&painter, &targets, Some(rect.center()), None), Some(*pin));
             }

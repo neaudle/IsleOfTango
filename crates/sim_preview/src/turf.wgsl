@@ -11,6 +11,7 @@
 // Keep in sync with turf.rs's Turf uniform.
 struct Turf {
     // x: bloom 0 (no flowers) .. 1 (midsummer).
+    // y: chart 0 (the ground itself) .. 1 (the island map's drawn sheet).
     v: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> turf: Turf;
@@ -57,6 +58,42 @@ fn tussock(q: vec2<f32>) -> f32 {
     let id = vec2<f32>(hit.y, hit.z);
     let size = 0.22 + 0.2 * hash(id);
     return step(0.42, hash(id + 3.0)) * (1.0 - smoothstep(size * 0.2, size, hit.x));
+}
+
+// The island map's land: layer tints by height, relief shaded from the
+// north-west as on a printed sheet, and contours every 20 m with a heavier
+// one each 100 m. Colours are linear.
+fn chart_land(h: f32, normal: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
+    let low = vec3<f32>(0.640, 0.740, 0.420);
+    let mid = vec3<f32>(0.840, 0.800, 0.500);
+    let high = vec3<f32>(0.760, 0.600, 0.400);
+    let top = vec3<f32>(0.930, 0.920, 0.900);
+    var col = mix(low, mid, smoothstep(5.0, 120.0, h));
+    col = mix(col, high, smoothstep(120.0, 380.0, h));
+    col = mix(col, top, smoothstep(480.0, 700.0, h));
+    // What actually covers the ground still shows through a little: bog,
+    // bare rock, sand and winter snow.
+    let hi = max(base.r, max(base.g, base.b));
+    col = mix(col, col * (0.55 + 0.9 * hi) + (base - hi) * 0.35, 0.3);
+    // Relief, exaggerated: these hills are gentle from straight above.
+    let n = normalize(vec3<f32>(normal.x * 3.5, normal.y, normal.z * 3.5));
+    let lit = dot(n, normalize(vec3<f32>(-0.62, 0.55, -0.56)));
+    col *= 0.62 + 0.62 * clamp(lit, 0.0, 1.0);
+    let c = h / 20.0;
+    let w = max(fwidth(c), 1e-5);
+    let fine = (1.0 - smoothstep(0.0, 1.3 * w, abs(fract(c - 0.5) - 0.5)))
+        * (1.0 - smoothstep(0.07, 0.2, w));
+    // Low ground gets a 10 m line once the map is close enough to space them.
+    let c1 = h / 10.0;
+    let w1 = max(fwidth(c1), 1e-5);
+    let close = (1.0 - smoothstep(0.0, 1.2 * w1, abs(fract(c1 - 0.5) - 0.5)))
+        * (1.0 - smoothstep(0.03, 0.09, w1));
+    let c5 = h / 100.0;
+    let w5 = max(fwidth(c5), 1e-5);
+    let index = (1.0 - smoothstep(0.0, 2.2 * w5, abs(fract(c5 - 0.5) - 0.5)))
+        * (1.0 - smoothstep(0.3, 0.7, w5));
+    let ink = vec3<f32>(0.20, 0.11, 0.05);
+    return mix(col, ink, clamp(close * 0.16 + fine * 0.3 + index * 0.5, 0.0, 0.7) * step(1.0, h));
 }
 
 @fragment
@@ -152,5 +189,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    // After tone mapping: a sheet is printed in its own colours, not lit.
+    if turf.v.y > 0.0 {
+        let sheet = chart_land(in.world_position.y, in.world_normal, base);
+        out.color = vec4<f32>(mix(out.color.rgb, sheet, turf.v.y), 1.0);
+    }
     return out;
 }
