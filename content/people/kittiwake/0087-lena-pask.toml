@@ -3,7 +3,7 @@ key = "lena-pask"
 [identity]
 name = "Lena Pask"
 age = 44
-body = "human"
+body = "engineered-lynx"
 role = "storekeeper"
 
 [place]

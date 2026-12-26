@@ -2533,9 +2533,9 @@ pub fn panel(
     if !v.quiet_ui
         && let Some(game) = f.field_game
         && v.span < 125.
-        && let Some(at) = project(crate::field_game::pitch(d, game.room) + Vec3::new(0., 4., -10.))
+        && let Some(at) = project(crate::field_game::pitch(d, game.room) + Vec3::new(0., 4., -13.))
     {
-        let (summary, detail) = crate::field_game::caption(d, game);
+        let (summary, detail) = crate::field_game::caption(&feed, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
         label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
     }
@@ -2613,7 +2613,7 @@ pub fn panel(
         .filter(|_| !v.pointer && !overview_click);
     let pointed_room = probe.filter(|_| v.span < 650.).and_then(|at| {
         let ray = cam.viewport_to_world(transform, Vec2::new(at.x, at.y)).ok()?;
-        let (room, distance) = scene_pick::room(d, ray, v.show_upper, v.roofs, cutaway_room)?;
+        let (room, distance) = scene_pick::room(d, ray, v.upper(d), v.roofs, cutaway_room)?;
         if flying && (distance > scene_pick::FLIGHT_RANGE || !scene_pick::clear_ground(&feed, ray.origin, ray.get_point(distance))) {
             return None;
         }
@@ -2621,7 +2621,7 @@ pub fn panel(
     });
     let room_hit = pointed_room.filter(|_| click.is_some());
     for (j, r) in d.rooms.iter().enumerate() {
-        if r.z > 0. && !v.show_upper {
+        if r.z > 0. && !v.upper(d) {
             continue;
         }
         let p = center(r);
@@ -2866,13 +2866,14 @@ pub fn panel(
     let mut hover_anchor = probe.map(|at| (at, false));
     let mut nearest = if hit.is_some() || cabinet.is_some() || generator { 0. } else { 1. };
     let mut supply = None;
+    let upper = v.upper(d);
     for (i, a) in f.poses.iter().enumerate() {
         if !d.people[i].is_active() {
             continue;
         }
         let pos = location(&feed, i);
         let tending_lamp = crate::landmark::tending_lamp(d, a, i);
-        if pos.y > 3.9 && !v.show_upper && !tending_lamp {
+        if pos.y > 3.9 && !upper && !tending_lamp {
             continue;
         }
         let Some(c) = project(
@@ -3422,7 +3423,7 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
             ui.label(reason);
         }
         let clock = if let Some((game, _)) = crate::field_game::player(f, i) {
-            let (title, detail) = crate::field_game::caption(d, game);
+            let (title, detail) = crate::field_game::caption(feed, game);
             ui.label(format!("{title} · {detail}"));
             game.match_clock()
         } else {

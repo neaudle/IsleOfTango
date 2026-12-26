@@ -53,6 +53,8 @@ pub struct Stories {
     pots: BTreeMap<u64, Event>,
     /// The scene still open between two people, by its kind.
     open: BTreeMap<(Scene, Id, Id), u64>,
+    /// The evening's football, by the event of the first to bring a ball.
+    fixture: Option<u64>,
 }
 
 /// The kinds of small scene that can gain an aftermath.
@@ -419,6 +421,15 @@ impl Stories {
                 }
                 self.taught.insert((e.actor, *specialty), e.id);
                 e.id
+            }
+            // An evening's football is one account, from the first ball
+            // brought to Hill path to the handshakes (`field_game.rs`).
+            Payload::FieldGame => {
+                if e.kind == "gathering" {
+                    self.fixture = Some(e.id);
+                }
+                let Some(root) = self.fixture else { return };
+                root
             }
             // A town bot pushed out of trouble opens a story; the plate it
             // was carrying and anything its rescuer leaves on it carry it on
@@ -1518,6 +1529,52 @@ impl Stories {
             };
             let mut outcome = 0;
             let (category, rank, headline, story) = match &subject.payload {
+                // A match that had something to it: won on the next goal,
+                // turned by a latecomer, or one person's evening.
+                _ if matches!(first.payload, Payload::FieldGame) => {
+                    let Some(end) = chain.iter().find(|e| matches!(e.kind.as_str(), "won" | "draw"))
+                    else {
+                        continue;
+                    };
+                    let short = |i: Id| name(i).split(' ').next().unwrap_or_default();
+                    let goals: Vec<&Event> = chain
+                        .iter()
+                        .filter(|e| e.kind == "goal" && !e.detail.contains("own net"))
+                        .collect();
+                    let mut tally = BTreeMap::<Id, usize>::new();
+                    for g in &goals {
+                        *tally.entry(g.actor).or_default() += 1;
+                    }
+                    let star = tally.iter().max_by_key(|&(&i, &n)| (n, std::cmp::Reverse(i)));
+                    let level = chain.iter().any(|e| e.kind == "level");
+                    let late = chain
+                        .iter()
+                        .filter(|e| e.kind == "joined")
+                        .find(|j| goals.iter().any(|g| g.actor == j.actor && g.id > j.id));
+                    let (headline, kind) = match (late, star) {
+                        (Some(j), _) => (format!("{} turned up late and scored", short(j.actor)), 1),
+                        _ if level && end.kind == "won" => {
+                            (format!("{} settled it on the next goal", short(end.actor)), 2)
+                        }
+                        _ if level => ("Nobody could find the next goal".to_string(), 3),
+                        (_, Some((&i, &n))) if n >= 3 => {
+                            (format!("{} scored {n} at Hill path", short(i)), 4)
+                        }
+                        _ => continue,
+                    };
+                    // The sides, each arrival, the goals that mattered and the result.
+                    let told_goals = goals.len().saturating_sub(4);
+                    let mut story = String::new();
+                    for e in chain.iter().filter(|e| {
+                        matches!(e.kind.as_str(), "kickoff" | "joined" | "knock" | "level" | "won" | "draw")
+                            || e.kind == "goal"
+                                && goals.iter().position(|g| g.id == e.id).is_none_or(|k| k >= told_goals)
+                    }) {
+                        write!(story, "{}{}", if story.is_empty() { "" } else { " " }, e.detail).unwrap();
+                    }
+                    outcome = kind;
+                    ("Football", 3 + goals.len().min(4) as u64, headline, story)
+                }
                 // One of the island's own bots, stuck and helped on its way.
                 _ if matches!(first.payload, Payload::Bot) => {
                     let bot = sim

@@ -391,7 +391,7 @@ pub fn build(
                 &mut room,
                 size,
                 r.z > 0.,
-                matches!(kind, furniture::Kind::Home(_)),
+                matches!(kind, furniture::Kind::Home(..)),
             );
         }
         if light_cottage_annex(&r.key) {
@@ -426,11 +426,31 @@ pub fn build(
         } else {
             furniture::layout(kind, size)
         };
+        // A cold store's fridge is the authored appliance; a home without
+        // one keeps a larder cupboard in its place, and a café nothing.
+        let cold = feed.view.cold_stores.get(j).is_some_and(Option::is_some);
+        if let furniture::Kind::Home(beds, _) = kind
+            && let Some(plan) = furniture::bedroom(size, beds)
+        {
+            // The bedroom doorway's head, and its curtain drawn back to
+            // the right-hand post.
+            let jamb = furniture::BEDROOM_DOOR / 2.;
+            room.add(0x74503d, 0., FLOOR + 2.5, plan.front, 2. * jamb + 0.28, 0.12, 0.08);
+            room.add(0x8a5a50, jamb - 0.1, FLOOR + 1.5, plan.front - 0.07, 0.2, 1.9, 0.07);
+            room.add(0xc4ac7c, jamb - 0.1, FLOOR + 1.35, plan.front - 0.07, 0.22, 0.06, 0.08);
+        }
         for piece in fixtures {
+            if !cold
+                && !matches!(kind, furniture::Kind::Home(..))
+                && piece.fridge_scene().is_some()
+            {
+                continue;
+            }
             if let Some(server) = &assets
                 && let Some((path, local)) = piece
                     .shop_shelf_scene(&r.key)
                     .or_else(|| piece.appliance_scene())
+                    .or_else(|| piece.fridge_scene().filter(|_| cold))
                     .or_else(|| piece.smoker_scene())
                     .or_else(|| piece.smokehouse_rack_scene())
                     .or_else(|| piece.console_scene())

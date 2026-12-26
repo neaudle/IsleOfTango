@@ -16,6 +16,7 @@ pub(crate) mod mouth;
 pub(crate) mod muzzle;
 pub(crate) mod net_stitch;
 pub(crate) mod skin;
+pub(crate) mod stance;
 pub(crate) mod tail;
 pub(crate) mod watch_cap;
 

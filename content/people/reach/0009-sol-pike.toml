@@ -3,7 +3,7 @@ key = "sol-pike"
 [identity]
 name = "Sol Pike"
 age = 30
-body = "human"
+body = "engineered-otter"
 role = "Tutor"
 
 [place]

@@ -1,0 +1,242 @@
+//! A rehearsal: a development rig for looking at acting in a still.
+//!
+//! A still capture freezes the world, so no line is ever on screen in one
+//! and nobody acts. When `target/rehearse.txt` exists, a `--capture-town`
+//! run takes the talking pair nearest its aim, gives one of them a line of
+//! the named feeling at the named moment, and photographs the two from
+//! beside them instead of from overhead. The file is one line of
+//! `key=value` fields, all optional:
+//!
+//! `tone=sorry age=0.8 pair=0 swap=0 dist=4.5 side=1 around=0 height=1.2 fov=24 ui=0 settle=1.8`
+//!
+//! `pair` counts outward from the aim, `swap=1` lets the other one speak,
+//! `around` swings the camera in degrees round the pair, `settle` is how
+//! many real seconds they get to step into the pose, and `part=spoke` shows
+//! the pose held after the words. The file is `rehearse.txt` in the working
+//! directory (git ignores it; the render sandbox does not see `target`) or
+//! `target/rehearse.txt`. Nothing reads it outside a town capture, and with
+//! no file a capture is what it always was.
+use crate::bridge::Feed;
+use crate::cast::acting::{Cue, Part, Tone};
+use crate::scene::Figure;
+use bevy::prelude::*;
+use sim_core::Act;
+
+/// The second is for a render sandbox that does not share `target`; git
+/// ignores it.
+pub const FILES: [&str; 2] = ["target/rehearse.txt", "rehearse.txt"];
+const FILE: &str = FILES[0];
+
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct Rehearsal {
+    pub tone: Tone,
+    pub age: f32,
+    pub part: Part,
+    pub nth: usize,
+    pub swap: bool,
+    pub dist: f32,
+    pub side: f32,
+    pub around: f32,
+    pub height: f32,
+    pub fov: f32,
+    pub ui: bool,
+    /// Speaker and listener, once found.
+    pub pair: Option<(usize, usize)>,
+    /// Real seconds the pair is given to step into the pose.
+    pub settle: f32,
+    /// The shot may be taken.
+    pub ready: bool,
+    waited: u32,
+    held: f32,
+}
+
+impl Default for Rehearsal {
+    fn default() -> Self {
+        Self {
+            tone: Tone::Plain,
+            age: 0.8,
+            part: Part::Speaking,
+            nth: 0,
+            swap: false,
+            dist: 4.5,
+            side: 1.,
+            around: 0.,
+            height: 1.2,
+            fov: 24.,
+            ui: false,
+            pair: None,
+            settle: 1.8,
+            ready: false,
+            waited: 0,
+            held: 0.,
+        }
+    }
+}
+
+pub fn parse(text: &str) -> Result<Rehearsal, String> {
+    let mut r = Rehearsal::default();
+    for field in text.split_whitespace() {
+        let (key, value) = field.split_once('=').ok_or_else(|| format!("{field}: want key=value"))?;
+        let number = || value.parse::<f32>().map_err(|_| format!("{field}: not a number"));
+        match key {
+            "tone" => {
+                r.tone = Tone::ALL
+                    .into_iter()
+                    .find(|tone| format!("{tone:?}").eq_ignore_ascii_case(value))
+                    .ok_or_else(|| format!("{value}: no such feeling"))?
+            }
+            "part" => {
+                r.part = match value {
+                    "speaking" => Part::Speaking,
+                    "spoke" => Part::Spoke,
+                    _ => return Err(format!("{value}: want speaking or spoke")),
+                }
+            }
+            "age" => r.age = number()?,
+            "pair" => r.nth = number()? as usize,
+            "swap" => r.swap = number()? != 0.,
+            "dist" => r.dist = number()?.clamp(1., 40.),
+            "side" => r.side = if number()? < 0. { -1. } else { 1. },
+            "around" => r.around = number()?,
+            "height" => r.height = number()?,
+            "fov" => r.fov = number()?.clamp(5., 90.),
+            "ui" => r.ui = number()? != 0.,
+            "settle" => r.settle = number()?.clamp(0., 20.),
+            _ => return Err(format!("{key}: unknown field")),
+        }
+    }
+    Ok(r)
+}
+
+/// The rehearsal asked for, in a town capture only.
+pub fn load(args: &[String]) -> Option<Rehearsal> {
+    if !args.iter().any(|a| a == "--capture-town") {
+        return None;
+    }
+    let text = FILES.iter().find_map(|file| std::fs::read_to_string(file).ok())?;
+    match parse(&text) {
+        Ok(r) => Some(r),
+        Err(why) => {
+            eprintln!("{FILE}: {why}");
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Where the camera stands for two people at `a` (speaking) and `b`.
+pub fn camera(r: &Rehearsal, a: Vec3, b: Vec3) -> crate::free_camera::Pose {
+    let mid = a.midpoint(b);
+    let along = (a - b).with_y(0.).normalize_or(Vec3::X);
+    let across = Vec3::new(-along.z, 0., along.x) * r.side;
+    let out = Quat::from_rotation_y(r.around.to_radians() * r.side) * across;
+    let target = mid + Vec3::Y * r.height;
+    let eye = target + out * r.dist + Vec3::Y * 0.25;
+    crate::free_camera::Pose {
+        eye,
+        forward: (target - eye).normalize(),
+        target,
+        fov_deg: r.fov,
+        form: "at",
+    }
+}
+
+/// Find the pair and put the camera beside them. The capture waits for it.
+pub fn frame(
+    mut commands: Commands,
+    mut r: ResMut<Rehearsal>,
+    feed: Res<Feed>,
+    view: Res<crate::View>,
+    figures: Query<(&Figure, &GlobalTransform)>,
+    time: Res<Time<Real>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if r.pair.is_some() {
+        r.held += time.delta_secs();
+        r.ready = r.held >= r.settle;
+        return;
+    }
+    r.waited += 1;
+    if r.waited < 12 {
+        return;
+    }
+    let at = |i: usize| figures.iter().find(|(f, _)| f.0 == i).map(|(_, t)| t.translation());
+    let poses = &feed.view.poses;
+    let mut pairs: Vec<(f32, usize, usize, Vec3, Vec3)> = poses
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            let j = a.partner.filter(|&j| j > i)?;
+            let b = poses.get(j)?;
+            (a.act == Act::Talk && b.act == Act::Talk && b.partner == Some(i)).then_some(())?;
+            let (p, q) = (at(i)?, at(j)?);
+            Some((p.midpoint(q).xz().distance(view.aim.xz()), i, j, p, q))
+        })
+        .collect();
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let Some(&(away, i, j, p, q)) = pairs.get(r.nth.min(pairs.len().saturating_sub(1))) else {
+        if r.waited > 400 {
+            eprintln!("rehearsal: nobody is talking at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+        }
+        return;
+    };
+    let ((speaker, from), (listener, to)) = if r.swap { ((j, q), (i, p)) } else { ((i, p), (j, q)) };
+    println!(
+        "rehearsal: {} ({speaker}) says something {:?} to {} ({listener}), {away:.1} m from the aim, {:.2} m apart",
+        feed.data.people[speaker].name,
+        r.tone,
+        feed.data.people[listener].name,
+        from.distance(to),
+    );
+    r.pair = Some((speaker, listener));
+    // The camera keeps its side whoever speaks.
+    commands.insert_resource(camera(&r, p, q));
+    if !r.ui {
+        commands.insert_resource(crate::free_camera::GameOnly);
+    }
+}
+
+/// The staged line, laid over whatever the interface says is on screen.
+pub fn cues(r: &Rehearsal, stage: &mut [Option<Cue>]) {
+    let Some((speaker, listener)) = r.pair else { return };
+    if let Some(slot) = stage.get_mut(speaker) {
+        *slot = Some(Cue { part: r.part, tone: r.tone, age: r.age, with: Some(listener) });
+    }
+    if let Some(slot) = stage.get_mut(listener) {
+        *slot = Some(Cue { part: Part::Hearing, tone: r.tone, age: r.age, with: Some(speaker) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_file_names_a_feeling_and_a_camera() {
+        let r = parse("tone=sorry age=1.2 pair=2 swap=1 around=30 side=-1").unwrap();
+        assert_eq!((r.tone, r.age, r.nth, r.swap, r.side), (Tone::Sorry, 1.2, 2, true, -1.));
+        assert_eq!(parse("").unwrap(), Rehearsal::default());
+        assert!(parse("tone=purple").is_err() && parse("zoom=3").is_err() && parse("age").is_err());
+    }
+
+    #[test]
+    fn the_camera_stands_beside_the_pair_and_the_line_reaches_both() {
+        let mut r = Rehearsal::default();
+        let (a, b) = (Vec3::new(10., 2., 5.), Vec3::new(11., 2., 5.));
+        let pose = camera(&r, a, b);
+        // Square on: as far from one as from the other, looking level-ish at chest height.
+        assert!((pose.eye.distance(a) - pose.eye.distance(b)).abs() < 1e-4);
+        assert!((pose.target.y - 3.2).abs() < 1e-5 && pose.forward.y.abs() < 0.1);
+        assert!((pose.eye.xz().distance(a.midpoint(b).xz()) - r.dist).abs() < 1e-4);
+        r.around = 40.;
+        let turned = camera(&r, a, b);
+        assert!(turned.eye.distance(a) < turned.eye.distance(b));
+        r.pair = Some((3, 1));
+        r.tone = Tone::Cross;
+        let mut stage = vec![None; 4];
+        cues(&r, &mut stage);
+        assert_eq!(stage[3].map(|c| (c.part, c.tone, c.with)), Some((Part::Speaking, Tone::Cross, Some(1))));
+        assert_eq!(stage[1].map(|c| (c.part, c.with)), Some((Part::Hearing, Some(3))));
+        assert_eq!(stage[0], None);
+    }
+}

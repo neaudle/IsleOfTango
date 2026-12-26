@@ -63,21 +63,13 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
     // Split wood stacks on the floor left of the stove, cut ends out, unless
     // a bed stands there in a narrow home; then in front of the stove's
     // right side, by the wall.
-    let clear = |p: Vec2| {
-        beds.iter().all(|&[bx, bz]| {
-            (p.x - bx as f32).abs() > 1.0 + 0.5 || (p.y - bz as f32).abs() > 1.75 + 0.3
-        })
-    };
-    let wood = [Vec2::new(x - 3.2, -z + 0.55), Vec2::new(x - 0.6, -z + 2.85)]
-        .into_iter()
-        .find(|&p| clear(p))
-        .unwrap_or(Vec2::new(x - 0.6, -z + 2.85));
+    let wood = furniture::wood_stack(size, beds);
     // The broom leans by the door on the side away from the peg rail.
     let broom_x = (door_x - 2.0).max(-x + 0.5);
     let left_wall = -x + 0.6;
     let table = furniture::home_table(size);
     // The shelf's long side runs along +Z and its front faces -X.
-    let shelf = Vec2::new(x - 1.05, 1.5);
+    let shelf = furniture::home_shelf(size).0;
     let wash_stand = furniture::home_fixtures(size, door_x)[0].pose;
     [
         at(
@@ -87,8 +79,15 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()]
             0.,
         ),
         at(broom_x, 0., z - 0.25, PI),
-        // A tin basin on the floor between the wash stand and linen line.
-        at(left_wall, 0., 0., FRAC_PI_2),
+        // A tin basin on the floor between the wash stand and linen line;
+        // in a cottage, where the bedroom partition stands between those,
+        // on the door side of the wash stand.
+        at(
+            left_wall,
+            0.,
+            if furniture::cottage(size) { wash_stand.translation.z + 1.05 } else { 0. },
+            FRAC_PI_2,
+        ),
         at(table.x + 0.62, TABLE_TOP, table.y + 0.27, 0.),
         at(shelf.x, SHELF_TOP, shelf.y - 0.75, -FRAC_PI_2),
         at(wood.x, 0., wood.y, 0.),
@@ -115,7 +114,7 @@ fn placements(data: &Content) -> Vec<(usize, [Option<usize>; 2], [Transform; GOO
             if room.outdoor || room.building == "outside" {
                 return None;
             }
-            let furniture::Kind::Home(beds) = furniture::kind(data, j) else {
+            let furniture::Kind::Home(beds, _) = furniture::kind(data, j) else {
                 return None;
             };
             let stores = [

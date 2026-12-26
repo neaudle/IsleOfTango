@@ -25,15 +25,25 @@ impl Sim {
         };
         let mut bonds = BTreeMap::new();
         for q in data.active_residents() {
+            // Pupils have IDs beyond the adult roster even when they
+            // share a kitchen with their parents and grandparents.
+            let family = p.family.parents.contains(&q.id) || q.family.parents.contains(&i);
+            let carer = p.family.caregivers.contains(&q.id) || q.family.caregivers.contains(&i);
             if q.id != i
-                && (q.id == p.friend
+                && (family || carer || q.id == p.friend
                     || ((q.job == p.job || q.home == p.home) && q.id / ISLAND == i / ISLAND))
             {
                 bonds.insert(
                     q.id,
                     Bond {
-                        trust: if q.id == p.friend { p.trust } else { 3 },
-                        familiar: 6,
+                        trust: if q.id == p.friend {
+                            p.trust
+                        } else if family || carer {
+                            12
+                        } else {
+                            3
+                        },
+                        familiar: if family || carer { 24 } else { 6 },
                         owed: if q.id == p.friend && p.trust > 8 {
                             1
                         } else {

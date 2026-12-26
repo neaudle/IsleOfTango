@@ -165,6 +165,7 @@ pub(crate) fn pose(
     walk: Res<crate::activity::Walking>,
     stage: Res<crate::cast::acting::Stage>,
     stoops: Res<crate::balance::Stoop>,
+    stances: Res<crate::cast::stance::Stances>,
     figures: Query<(&Figure, &Spine, &Transform)>,
     mut dragons: Query<(&Figure, &mut crate::cast::dragon::Rig, &Transform)>,
     mut joints: Query<&mut Transform, Without<Figure>>,
@@ -223,6 +224,13 @@ pub(crate) fn pose(
             let bend = Quat::from_rotation_x(stoop);
             trunk.translation = spine.waist + bend * (trunk.translation - spine.waist);
             trunk.rotation = bend * trunk.rotation;
+        }
+        if let Some(tip) = stances.get(i).map(|body| body.counter()).filter(|tip| tip.abs() > 1e-4) {
+            // Hips over one leg: the chest tips back the other way, so the
+            // head stays over the feet and the shoulders cross the hips.
+            let tip = Quat::from_rotation_z(tip);
+            trunk.translation = spine.waist + tip * (trunk.translation - spine.waist);
+            trunk.rotation = tip * trunk.rotation;
         }
         if let Some(kick) = crate::field_game::kick(&feed, i) {
             // Turn the opposite shoulder through the strike while keeping
