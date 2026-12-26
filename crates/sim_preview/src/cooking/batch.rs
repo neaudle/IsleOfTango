@@ -241,10 +241,10 @@ impl Batch {
             if self.elapsed > 0. {
                 let (cue, color) = simmer.cue();
                 label(0.4, &format!("{cue}   {:.0}s", (TIME - self.elapsed).ceil()), color, 0.042);
-                label(0.45, "Circle to cool • pause to warm", CREAM, 0.036);
+                label(0.45, "Stir to cool • pause to warm", CREAM, 0.036);
                 return None;
             }
-            label(-0.373, "Drag circles in the soup to start", CREAM, 0.034);
+            label(-0.373, "Drag the spoon through the soup", CREAM, 0.034);
         } else if heat {
             let held = contact.is_some_and(|v| v.length() < 0.1);
             let hurry = self.until_ready() > 0.;
@@ -297,7 +297,7 @@ impl Batch {
             }
         }
         let (action, tip) = if self.simmer.is_some() {
-            ("Keep the heat in the green", "Circle to cool • pause to warm")
+            ("Keep the heat in the green", "Stir to cool • pause to warm")
         } else if heat {
             let action = if self.elapsed > 0. {
                 "Watch the rings close"

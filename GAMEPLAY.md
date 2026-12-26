@@ -282,7 +282,7 @@ For savory soups and stews, swipe down through the block of salted stock. Drag a
 
 Before heating, mix in more food if the kitchen has enough to spare. This can save an oversalted dish. A larger batch feeds more people and tastes milder. It gives you a heavier pot to stir or eight pieces to lift instead of six. If you hand back the spoon, a practiced cook can spot too much salt and rescue the dish too.
 
-To simmer a pot, drag the spoon in circles. Stir faster to cool the bottom, then ease off to let it warm. Keep the marker in the green.
+To simmer a pot, drag the spoon in circles. Stir faster to cool the bottom, then ease off to let it warm. Keep the marker in the green. If colored bubbles gather around a piece, drag the spoon through it to scrape it free. A green ripple means you caught it in time. You can still save dinner if one piece burns.
 
 For pans and trays, tap Start or hold it to heat faster. Lift each piece as its ring closes. Gold gives the best result. Red means too much salt or heat. You can still save the batch after one mistake. A burnt dish costs servings, and diners can tell the cook what they thought.
 
