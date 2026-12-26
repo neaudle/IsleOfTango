@@ -123,16 +123,18 @@ impl Rover {
     /// With nobody at the wheel the island moves it: follow where the
     /// island has it, weaving as it rolls and fidgeting where it stuck.
     pub(super) fn alone_step(&mut self, feed: &Feed, dt: f32) {
-        let Some(shift) = placed(feed) else {
-            self.alone.live = false;
-            return;
-        };
+        // The bot is on the island whether or not anyone has asked for it
+        // yet: it stands in its bay at the depot from the first morning.
         if !self.initialized {
             if feed.view.salt_stops.is_empty() {
                 return;
             }
             self.init(feed);
         }
+        let Some(shift) = placed(feed) else {
+            self.alone.live = false;
+            return;
+        };
         let now = feed.view.visual_time();
         let pose = shift_pose(&feed.data, shift, now);
         let dir = Vec3::new(pose.heading.cos() as f32, 0., pose.heading.sin() as f32);
@@ -257,6 +259,29 @@ impl Rover {
     }
 }
 
+/// How dirty it is, who last cleaned it, and what people have left on it.
+fn looks(ui: &mut egui::Ui, feed: &Feed) {
+    let f = &feed.view;
+    let grime = sim_core::Grime::of(f.rover_kit.soil);
+    let mut line = grime.words().to_string();
+    if let Some(c) = f.rover_looks.cleaned {
+        let who = first(&feed.data.people[c.by].name);
+        let day = c.at / 1440 + 1;
+        let how = if c.hose { "hosed it down" } else { "wiped it down" };
+        line += &format!(" · {who} {how} on day {day}");
+    } else if grime != sim_core::Grime::Clean {
+        line += " · the depot will hose it off";
+    }
+    let ink = if grime == sim_core::Grime::Caked { LAMP } else { FADED };
+    ui.label(egui::RichText::new(line).size(12.5).color(ink));
+    if !f.rover_wear.is_empty() {
+        ui.label(egui::RichText::new("Wearing").size(12.5).color(GLASS));
+        for text in &f.rover_wear {
+            ui.label(egui::RichText::new(text).size(12.5).color(PARCHMENT));
+        }
+    }
+}
+
 fn notes(ui: &mut egui::Ui, feed: &Feed, s: &Shift, most: usize) {
     let skip = s.notes.len().saturating_sub(most);
     for n in s.notes.iter().skip(skip) {
@@ -283,7 +308,7 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
     let line = match status(feed) {
         Some((text, trouble)) => egui::RichText::new(text).color(if trouble { TROUBLE } else { GLASS }),
         None if v.rover.active => egui::RichText::new("You are driving it").color(GLASS),
-        None if v.rover.exists() => egui::RichText::new("Parked where you left it").color(FADED),
+        None if v.rover.exists() && !v.rover.at_bay() => egui::RichText::new("Parked where you left it").color(FADED),
         None => egui::RichText::new("Waiting at the salt depot").color(FADED),
     };
     ui.label(line.size(13.5));
@@ -298,6 +323,7 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
         .size(12.5)
         .color(FADED),
     );
+    looks(ui, feed);
     ui.separator();
     if v.rover.exists() && !v.rover.active && ui.button("Find it").on_hover_text("Bring the camera over the bot").clicked() {
         let at = v.rover.place();

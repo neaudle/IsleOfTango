@@ -76,6 +76,9 @@ pub enum Trim {
     Sprig,
     Cap,
     Pennant,
+    /// A straw hat nobody will own up to. Only the visitor's bot has
+    /// turned up in one so far (`bot_looks.rs`).
+    Hat,
     /// Tied on by someone it has run into once too often. People hear it
     /// coming.
     Bell,
@@ -1178,6 +1181,7 @@ impl Sim {
             Trim::Cap => format!("pulled an old knitted cap down over {b}’s lamp"),
             Trim::Pennant => format!("fixed a little pennant on a wire to {b}’s back"),
             Trim::Bell => format!("tied a bell to {b}’s handle"),
+            Trim::Hat => format!("left a straw hat on {b}"),
         };
         let why = if rescuer {
             format!("having pushed it out of trouble twice now, “so the next one knows it’s somebody’s”")

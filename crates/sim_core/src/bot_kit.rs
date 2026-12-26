@@ -131,6 +131,8 @@ pub enum Job {
     On(Fit),
     Off(Fit),
     Tyres,
+    /// Hosed down round the back (`bot_looks.rs`).
+    Wash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +181,9 @@ pub struct Kit {
     pub ledger: Vec<Tip>,
     pub fitting: Option<Fitting>,
     pub plugged: bool,
+    /// The road it is carrying about, up to `FILTH` (`bot_looks.rs`).
+    #[serde(default)]
+    pub soil: u32,
 }
 
 impl Default for Kit {
@@ -194,6 +199,7 @@ impl Default for Kit {
             ledger: vec![],
             fitting: None,
             plugged: false,
+            soil: 0,
         }
     }
 }
@@ -283,6 +289,11 @@ impl Kit {
             h.grade -= 0.04;
             h.brake = 14.;
         }
+        // Tread packed with mud is no tread at all.
+        if crate::Grime::of(self.soil) == crate::Grime::Caked {
+            h.grade -= 0.05;
+            h.top *= 0.9;
+        }
         if self.flat() {
             // The reserve gets it home, at a walk.
             h.top = 1.3;
@@ -342,6 +353,7 @@ impl Sim {
         kit.odometer += u64::from(metres);
         kit.tread = kit.tread.saturating_add(metres * if kit.has(Fit::Overwound) { 2 } else { 1 });
         kit.charge = kit.charge.saturating_sub(metres * kit.thirst());
+        self.rover_soiled(metres);
     }
 
     /// Put the bot on the depot lead, or take it off.
@@ -417,6 +429,14 @@ impl Sim {
         true
     }
 
+    /// Put the bot on the bench for a job that costs nothing, if someone
+    /// is in to do it.
+    pub(super) fn rover_bench_job(&mut self, job: Job, text: &str) -> bool {
+        let Some(by) = self.rover_bench_free() else { return false };
+        self.rover_to_bench(by, job, text);
+        true
+    }
+
     fn rover_to_bench(&mut self, by: Id, job: Job, text: &str) {
         let now = self.s.clock.now;
         self.s.rover_kit.plugged = false;
@@ -458,6 +478,7 @@ impl Sim {
                 kit.charge = kit.charge.min(kit.cell());
                 return;
             }
+            Job::Wash => self.rover_washed(f.by),
             Job::Tyres => {
                 kit.tread = 0;
                 (
@@ -470,15 +491,24 @@ impl Sim {
             return;
         }
         let name = self.name(f.by);
-        let event = self.log(f.by, "street", "fitted the bot", None, format!("{name} {did}"), Payload::Bot, vec![]);
+        let kind = if f.job == Job::Wash { "washed the bot" } else { "fitted the bot" };
+        let event = self.log(f.by, "street", kind, None, format!("{name} {did}"), Payload::Bot, vec![]);
         let serial = self.s.rover_word.serial + 1;
         let roll = (draw(self.s.seed, f.by * 67 + 9, now) % 3) as usize;
-        let text = [
-            "There. Mind how it handles now. It won’t be what you’re used to.",
-            "Done. Bring it back if you hate it. I’ll keep the old bits.",
-            "Off you go. Try it somewhere quiet first.",
-        ][roll]
-            .to_string();
+        let text = if f.job == Job::Wash {
+            [
+                "There. I can see what colour you are again.",
+                "That’s the road back where it belongs. Try to stay off the moor.",
+                "Clean as the day you came. It won’t last. Off you go.",
+            ][roll]
+        } else {
+            [
+                "There. Mind how it handles now. It won’t be what you’re used to.",
+                "Done. Bring it back if you hate it. I’ll keep the old bits.",
+                "Off you go. Try it somewhere quiet first.",
+            ][roll]
+        }
+        .to_string();
         if let Some(e) = self.s.event_mut(event) {
             e.said = vec![Line { who: f.by, text: text.clone() }];
         }

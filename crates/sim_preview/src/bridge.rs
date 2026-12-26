@@ -96,6 +96,8 @@ pub enum Cmd {
     RoverFit(sim_core::Fit, bool),
     /// A new set of tyres at the depot.
     RoverTyres,
+    /// Ask the depot to hose the bot down (`sim_core::bot_looks`).
+    RoverWash,
     /// Leave the bot working by itself where it stands (`sim_core::bot_shift`),
     /// or with `None` take it back.
     RoverShift(Option<(sim_core::Waypoint, f64)>),
@@ -641,6 +643,10 @@ pub struct Frame {
     pub rover_bench: Option<sim_core::Bench>,
     pub rover_grounded: Option<sim_core::Grounded>,
     pub rover_kit: sim_core::Kit,
+    /// What people have left on the bot and who last cleaned it.
+    pub rover_looks: sim_core::Looks,
+    /// One line for each thing it wears: what, who and why.
+    pub rover_wear: Vec<String>,
     /// The island's own delivery bots (`sim_core::town_bots`).
     pub town_bots: Vec<sim_core::TownBot>,
     /// The driver's bot left working by itself (`sim_core::bot_shift`).
@@ -1780,6 +1786,8 @@ impl Frame {
             rover_bench: s.state().rover_bench,
             rover_grounded: s.state().rover_grounded,
             rover_kit: s.state().rover_kit.clone(),
+            rover_looks: s.state().rover_looks.clone(),
+            rover_wear: s.state().rover_looks.worn.iter().map(|k| s.keepsake_line(k)).collect(),
             town_bots: s.town_bots().to_vec(),
             rover_shift: s.rover_shift().cloned(),
             rover_mechanic: s.rover_mechanic(),
@@ -2479,6 +2487,9 @@ impl Feed {
                                 }
                                 Cmd::RoverTyres => {
                                     sim.rover_tyres();
+                                }
+                                Cmd::RoverWash => {
+                                    sim.rover_wash();
                                 }
                                 Cmd::RoverShift(Some((at, heading))) => {
                                     sim.rover_shift_start(at, heading);

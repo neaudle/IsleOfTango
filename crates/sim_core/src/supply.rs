@@ -1232,6 +1232,7 @@ impl Sim {
                 }
                 // An empty shelf was costing them trade.
                 self.rover_tip(who, if bags == 0 { 3 } else { 2 }, crate::Thanks::Asked);
+                self.rover_helped(who, None, crate::Earned::Salt);
             } else {
                 self.rover_shelf_tip(station);
             }

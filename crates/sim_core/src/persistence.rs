@@ -69,6 +69,8 @@ impl Sim {
             || kit.ledger.iter().any(|t| t.who >= people)
             || kit.fitting.is_some_and(|f| f.by >= people)
             || kit.fitted.iter().any(|f| !kit.owned.contains(f))
+            || kit.soil > crate::FILTH
+            || !s.rover_looks.valid(people, s.clock.now)
         {
             return Err("invalid rover kit".into());
         }

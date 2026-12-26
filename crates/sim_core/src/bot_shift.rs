@@ -164,7 +164,7 @@ impl Sim {
         (f64::from(h.top) * 9.5 * dents).max(8.)
     }
 
-    fn shift_note(&mut self, text: String, bad: bool) {
+    pub(super) fn shift_note(&mut self, text: String, bad: bool) {
         let minute = self.s.clock.now;
         if let Some(s) = &mut self.s.rover_shift {
             // The same trouble twice running is said once.
@@ -367,7 +367,9 @@ impl Sim {
         let odds = if careful { 4 } else { 22 }
             + if wet { if careful { 4 } else { 12 } } else { 0 }
             + if dark { if careful { 2 } else { 8 } } else { 0 }
-            + if kit.bald() { 10 } else { 0 };
+            + if kit.bald() { 10 } else { 0 }
+            // Lamps under a crust of mud see less of the road.
+            + if crate::Grime::of(kit.soil) == crate::Grime::Caked { 8 } else { 0 };
         if hops.is_empty() || roll % 100 >= odds {
             return None;
         }
@@ -590,6 +592,10 @@ impl Sim {
         let a = self.edit(who);
         a.emotion = (a.emotion + 8).min(1000);
         self.remember(who, event, "I found the visiting delivery bot stuck and got it going again.".to_string());
+        if snag.cause == Snagged::Mud {
+            self.rover_bogged();
+        }
+        self.rover_pushed_free(who, event);
         let wait = if waited >= 3 { format!(" after {waited} min") } else { String::new() };
         self.shift_note(format!("Stuck {short}. {} pushed it free{wait}", first(&name)), true);
         if let Some(g) = self.s.rover_shift.as_mut().and_then(|s| s.trip.as_mut()).and_then(|t| t.snag.as_mut()) {
@@ -739,7 +745,9 @@ impl Sim {
                 }
             }
             BotErrand::Home => {
-                if self.rover_plug(true) {
+                if crate::Grime::of(self.s.rover_kit.soil) >= crate::Grime::Muddy && self.rover_wash() {
+                    self.shift_note("Came home muddy and got itself hosed down".to_string(), false);
+                } else if self.rover_plug(true) {
                     self.shift_note("Went home and put itself on the lead".to_string(), false);
                 }
             }
@@ -784,12 +792,34 @@ impl Sim {
         }
         if kit.has(Fit::Homing) && kit.charge * 4 < kit.cell() {
             if room == depot {
+                // Home anyway: a bot that knows the depot gets itself
+                // cleaned up there when someone is in to do it.
+                if crate::Grime::of(self.s.rover_kit.soil) >= crate::Grime::Muddy && self.rover_wash() {
+                    self.shift_note("Came home muddy and got itself hosed down".to_string(), false);
+                    return false;
+                }
                 if self.rover_plug(true) {
                     self.shift_note("Low on charge: put itself on the lead".to_string(), false);
                 }
                 return false;
             }
             return self.shift_go(BotErrand::Home, depot);
+        }
+        // The lamp knows where the hose is too: caked, with nothing in the
+        // tray and someone in at the depot, it goes home to be cleaned.
+        if kit.has(Fit::Homing)
+            && crate::Grime::of(kit.soil) == crate::Grime::Caked
+            && self.s.rover_meal.is_none()
+            && !self.s.rover_loaded
+            && self.rover_mechanic().is_some()
+        {
+            if room != depot {
+                return self.shift_go(BotErrand::Home, depot);
+            }
+            if self.rover_wash() {
+                self.shift_note("Caked in mud: got itself hosed down".to_string(), false);
+            }
+            return false;
         }
         if let Some(meal) = self.s.rover_meal {
             if now >= meal.took + STALE {
