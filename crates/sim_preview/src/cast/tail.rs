@@ -79,6 +79,10 @@ impl Shape {
     fn section(self, t: f32) -> (Vec3, Vec3, f32) {
         let [a, b, c] = self.curve.map(|[back, up]| Vec3::new(0., up, -back));
         let [r, s, u, v] = self.radius;
+        // A plume or a rudder leaves the body as thick as a limb: part of
+        // the figure's outline, not something tied on behind. A whip, a bob
+        // and a cat's thin tail stay as slight as they are.
+        let r = if self.tip == RINGS { r.max(0.136) } else if s >= 0.15 { r.max(0.112) } else { r };
         let h = 1. - t;
         let center = 3. * h * h * t * a + 3. * h * t * t * b + t * t * t * c;
         let tangent = h * h * a + 2. * h * t * (b - a) + t * t * (c - b);
@@ -108,7 +112,15 @@ impl Shape {
             let w = bone.fract();
             for k in 0..SIDES {
                 let (sin, cos) = (TAU * k as f32 / SIDES as f32).sin_cos();
-                positions.push((center + radius * (wide * cos * Vec3::X + deep * sin * up)).to_array());
+                // A rudder is not a tube: a rounded ridge along the top, the
+                // widest part low on the sides and a broad, nearly flat
+                // underside.
+                let (across, rise) = if self.tip == RINGS {
+                    if sin > 0. { (cos * (1. - 0.3 * sin * sin), sin) } else { (cos, 0.42 * sin) }
+                } else {
+                    (cos, sin)
+                };
+                positions.push((center + radius * (wide * across * Vec3::X + deep * rise * up)).to_array());
                 joints.push([j, (j + 1).min(BONES as u16 - 1), 0, 0]);
                 weights.push([1. - w, w, 0., 0.]);
                 // Painted like the body it grows from: darker along the

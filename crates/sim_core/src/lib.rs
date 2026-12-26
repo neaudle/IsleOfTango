@@ -69,6 +69,8 @@ mod bot_kit;
 pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, Tip};
 mod hot_plate;
 mod town_bots;
+mod bot_pile;
+pub use bot_pile::PILE;
 mod bot_looks;
 pub use bot_looks::{Cleaned, FILTH, Fond, Grime, Keepsake, Earned, Looks, keepsake_name};
 mod bot_shift;

@@ -5,7 +5,7 @@ use super::*;
 fn ambience_toggle(_ui: &mut egui::Ui, _v: &mut View) {
     #[cfg(target_os = "macos")]
     {
-        _ui.checkbox(&mut _v.ambience, "Island ambience")
+        theme::tick(_ui, &mut _v.ambience, "Island ambience")
             .on_hover_text("Wind, water and nearby actions. Fades out above 10× speed.");
         if _v.ambience {
             _ui.add(egui::Slider::new(&mut _v.ambience_gain, 0. ..=1.).text("Volume"));
@@ -22,10 +22,10 @@ fn menu_beside<'a>(r: &'a egui::Response) -> egui::Popup<'a> {
 fn clock(ui: &mut egui::Ui, feed: &Feed) {
     let f = &feed.view;
     let day = format!("Day {}", crate::chronicle::day_number(f.minute / crate::chronicle::DAY));
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(icons::RAIL, 34.), egui::Sense::hover());
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(icons::RAIL, 40.), egui::Sense::hover());
     let p = ui.painter();
-    p.text(rect.center_top(), egui::Align2::CENTER_TOP, &day, egui::FontId::proportional(10.5), theme::FADED);
-    p.text(rect.center_bottom(), egui::Align2::CENTER_BOTTOM, time_of_day(f.minute), egui::FontId::proportional(14.5), theme::BRIGHT);
+    p.text(rect.center_top(), egui::Align2::CENTER_TOP, &day, egui::FontId::proportional(11.5), theme::FADED);
+    p.text(rect.center_bottom(), egui::Align2::CENTER_BOTTOM, time_of_day(f.minute), egui::FontId::proportional(17.5), theme::BRIGHT);
     if r.hovered() {
         let date = calendar(f.minute);
         icons::flyout(
@@ -112,7 +112,7 @@ fn travel_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
 /// The things to do and read: one click each, never inside a menu.
 fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     if icons::rail_button(
-        ui, Some(Icon::Spirit), Some("Join"), "Join in",
+        ui, Some(Icon::Spirit), None, "Join in",
         "Play along with residents or watch them",
         v.join, true, (!v.join).then_some(GOLD),
     ).clicked() {
@@ -186,8 +186,9 @@ fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_cam
 }
 
 fn gap(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(icons::RAIL, 9.), egui::Sense::hover());
-    ui.painter().hline(rect.shrink2(egui::vec2(9., 0.)).x_range(), rect.center().y, egui::Stroke::new(1_f32, theme::EDGE));
+    // Space alone parts the groups: no rule to catch the eye.
+    let roomy = ui.ctx().content_rect().height() >= 800.;
+    ui.allocate_exact_size(egui::vec2(icons::RAIL, if roomy { 11. } else { 5. }), egui::Sense::hover());
 }
 
 /// The control rail down the left edge: large pictograms, top to bottom
@@ -278,7 +279,7 @@ fn view_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
     go_to_menu(ui, v, feed, watch, arrivals);
     ui.separator();
     ambience_toggle(ui, v);
-    ui.checkbox(&mut v.conversation_cues, "Speech");
+    theme::tick(ui, &mut v.conversation_cues, "Speech");
     if ui.button("Reset camera angle").clicked() {
         crate::navigation::jump(v, watch, |v, watch| {
             watch.stop_tour(v);

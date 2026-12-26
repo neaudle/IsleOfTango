@@ -280,13 +280,22 @@ impl Watch {
                 if ui.button("Stop searching").clicked() {
                     let _ = feed.input.try_send(Cmd::Rate(0));
                 }
-            } else if ui.button("Skip to next talk")
-                .on_hover_text("Run the island forward to a new conversation and watch from the first line")
-                .clicked()
-            {
-                view.join = false;
-                view.conversation_cues = true;
-                let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::Conversation));
+            } else {
+                if ui.button("Next story").on_hover_text("Cut to something else happening now").clicked() {
+                    self.next_story();
+                }
+                // The searches read as one group: each runs the island
+                // forward until that kind of story begins.
+                ui.add_space(10.);
+                ui.label(egui::RichText::new("Skip ahead to").color(crate::theme::FADED));
+                if ui.button("Next talk")
+                    .on_hover_text("Run the island forward to a new conversation and watch from the first line")
+                    .clicked()
+                {
+                    view.join = false;
+                    view.conversation_cues = true;
+                    let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::Conversation));
+                }
             }
             if feed.view.seek.is_none() {
                 // A naturally filmed conversation can make a promise too.
@@ -317,7 +326,7 @@ impl Watch {
                     )
                 } else {
                     (
-                        Promise::Invitation, "Watch a promise".into(),
+                        Promise::Invitation, "A promise".into(),
                         "Skip to two residents making plans. You can then skip to see if they keep them.".into(),
                     )
                 };
@@ -337,9 +346,7 @@ impl Watch {
                     let _ = feed.input.try_send(Cmd::Promise(action));
                 }
             }
-            if feed.view.seek.is_none() && ui.button("Next story").clicked() {
-                self.next_story();
-            }
+            ui.add_space(10.);
             if feed.view.seek.is_none() && !view.join && view.reading_width == 0.
                 && view.menu.is_none() && ui.link("Hide controls").clicked()
             {

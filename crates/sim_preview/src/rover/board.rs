@@ -58,9 +58,15 @@ impl Rover {
                     pick: Pick::Salt(i),
                     title: if f.rover_loaded { format!("Salt to {name}") } else { format!("Salt for {name}") },
                     detail: format!(
-                        "{} {} · {state}{asked} · {}",
+                        "{} {} · {state}{}{asked} · {}",
                         s.bags,
                         if s.bags == 1 { "bag" } else { "bags" },
+                        // How many it would take to see them right: the
+                        // reason to pile more than one on.
+                        match s.low.saturating_sub(s.bags) {
+                            0 => String::new(),
+                            n => format!(" · {n} short"),
+                        },
                         metres(dock(feed, s.station))
                     ),
                     on: !plating && self.stop == i,

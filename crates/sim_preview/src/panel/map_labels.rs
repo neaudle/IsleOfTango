@@ -16,7 +16,7 @@ impl Labels {
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = (clip.width() - 16.).min(280.);
         job.halign = egui::Align::Center;
-        for (text, color) in [(name.as_str(), GOLD), (" ", GOLD), (&doing, C::WHITE)] {
+        for (text, color) in [(name.as_str(), GOLD), (" ", GOLD), (&doing, theme::BRIGHT)] {
             job.append(text, 0., egui::TextFormat::simple(FontId::proportional(14.), color));
         }
         let galley = painter.layout_job(job);
@@ -33,7 +33,7 @@ impl Labels {
                 let tip = at + egui::vec2(0., 12.);
                 painter.line_segment([badge.center_bottom(), tip], (1.5, GOLD));
                 painter.rect_filled(badge, 6., theme::NIGHT);
-                painter.galley(pos2(x, badge.top() + 4.), galley, C::WHITE);
+                painter.galley(pos2(x, badge.top() + 4.), galley, theme::BRIGHT);
                 return;
             }
         }
