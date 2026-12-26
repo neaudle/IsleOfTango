@@ -309,8 +309,20 @@ impl Content {
             let [x, y] = r.beds[slot];
             let link = &links[room];
             let mut points = vec![link.anchor];
+            // Across the room to the bed's own aisle: behind the stairs in
+            // a loft, and in a cottage between the beds' feet and the table.
+            let aisle = if r.z > 0. {
+                -5.
+            } else if r.is_cottage() {
+                -0.45
+            } else {
+                0.
+            };
             if x != 0. {
-                points.push(r.local(link.yaw, x, if r.z > 0. { -5. } else { 0. }));
+                if aisle != 0. && r.z == 0. {
+                    points.push(r.local(link.yaw, 0., aisle));
+                }
+                points.push(r.local(link.yaw, x, aisle));
             }
             points.push(r.local(link.yaw, x, y + 1.3));
             beds[p.id] = Some((room, slot, Leg::new(points)));

@@ -243,6 +243,12 @@ impl Content {
         let r = &self.rooms[room];
         let y = r.beds.first().map_or(-4., |b| b[1]);
         let reach = r.width / 2. - 1.5;
+        if r.is_cottage() {
+            // Beds stand in a row along the back wall from the left; one
+            // more goes on the end while it stays clear of the stove's chairs.
+            let x = r.beds.iter().map(|b| b[0]).fold(-r.width / 2. + 0.7, f64::max) + 2.2;
+            return (x <= r.width / 2. - 4.5).then_some((room, [x, y]));
+        }
         [0_f64, -2.5, 2.5, -7.5, 7.5, -5., 5.]
             .into_iter()
             .find(|&x| x.abs() <= reach && r.beds.iter().all(|b| (b[0] - x).abs() >= 2.2))

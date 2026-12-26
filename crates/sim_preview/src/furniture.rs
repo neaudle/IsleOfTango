@@ -230,14 +230,42 @@ pub struct Piece {
 pub const HOME_TABLE: f32 = 2.6;
 
 pub fn home_table(size: Vec2) -> Vec2 {
-    Vec2::new(-size.x * 0.12, size.y / 2. - 5.)
+    if cottage(size) {
+        // Front left, clear of the wash stand on the left wall and of the
+        // door, which a cottage has right of centre.
+        Vec2::new(-size.x / 2. + 4.1, size.y / 2. - 2.25)
+    } else {
+        Vec2::new(-size.x * 0.12, size.y / 2. - 5.)
+    }
+}
+
+/// A home of ordinary size, a single room some eight metres deep, as
+/// against the lofts and keepers' quarters that are halls with beds in.
+/// Its furniture stands closer: beds along the back wall from the left,
+/// the stove in the back right corner, the table front left and the
+/// cupboard on the right wall inside the door.
+pub fn cottage(size: Vec2) -> bool {
+    size.y < 11.
+}
+
+/// Where the wash stand and the linen line stand along the left wall.
+fn left_wall(size: Vec2) -> [f32; 2] {
+    if cottage(size) {
+        let linen = -size.y / 2. + 1.7;
+        [linen + 2.9, linen]
+    } else {
+        [1.2, -2.]
+    }
 }
 
 /// The household cupboard shelf on a home's right-hand wall: where it
 /// stands and the way its open front faces. Straightening the cupboard is
 /// done standing at it (`activity::station`).
 pub fn home_shelf(size: Vec2) -> (Vec2, Vec2) {
-    (Vec2::new(size.x / 2. - 1.05, 1.5), Vec2::NEG_X)
+    // In a cottage it stands by the front wall, leaving the right wall
+    // between it and the stove for the settle.
+    let along = if cottage(size) { size.y / 2. - 1.6 } else { 1.5 };
+    (Vec2::new(size.x / 2. - 1.05, along), Vec2::NEG_X)
 }
 
 /// Length of the home shelf along its wall.
@@ -259,22 +287,26 @@ pub struct HomeFixture {
 }
 
 pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
+    let along = self::left_wall(size);
     let left_wall = -size.x / 2. + 0.6;
     let inward = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    // The coat rail hangs beside the door, on whichever side has the wall.
+    // In a cottage the cupboard has the wall right of the door.
+    let rail = if cottage(size) { door_x - 2.65 } else { door_x + 2.65 };
     [
         HomeFixture {
             model: "models/tango/home/wash_stand.glb#Scene0",
-            pose: Transform::from_xyz(left_wall, 0., 1.2).with_rotation(inward),
+            pose: Transform::from_xyz(left_wall, 0., along[0]).with_rotation(inward),
             chore: Some("wash-up"),
         },
         HomeFixture {
             model: "models/tango/home/linen_line.glb#Scene0",
-            pose: Transform::from_xyz(left_wall, 0., -2.).with_rotation(inward),
+            pose: Transform::from_xyz(left_wall, 0., along[1]).with_rotation(inward),
             chore: Some("wash-linen"),
         },
         HomeFixture {
             model: "models/tango/home/peg_rail.glb#Scene0",
-            pose: Transform::from_xyz(door_x + 2.65, 0., size.y / 2. - 0.35)
+            pose: Transform::from_xyz(rail, 0., size.y / 2. - 0.35)
                 .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
             chore: None,
         },
@@ -594,13 +626,16 @@ fn bedside_rug(fit: &mut Fit, beds: &[[f64; 2]]) {
 fn wall_spots(size: Vec2, off: f32, half: f32) -> Vec<(Vec2, Vec2)> {
     let (x, z) = (size.x / 2., size.y / 2.);
     let mut spots = Vec::new();
-    let steps = |span: f32| (0..=(span.max(0.) / 0.8) as i32).map(|k| k as f32 * 0.8);
+    // A cottage has less wall to choose from: look closer, and along the
+    // whole of each side wall.
+    let (pace, side) = if cottage(size) { (0.2, 2. * z - 2. * half - 1.) } else { (0.8, z - half - 0.6) };
+    let steps = |span: f32| (0..=(span.max(0.) / pace) as i32).map(move |k| k as f32 * pace);
     for d in steps(x - half - 0.4) {
         for s in [1., -1.] {
             spots.push((Vec2::new(s * d, -z + off), Vec2::Y));
         }
     }
-    for d in steps(z - half - 0.6) {
+    for d in steps(side) {
         spots.push((Vec2::new(x - off, -z + half + 0.4 + d), Vec2::NEG_X));
         spots.push((Vec2::new(-x + off, -z + half + 0.4 + d), Vec2::X));
     }
@@ -612,7 +647,12 @@ fn wall_spots(size: Vec2, off: f32, half: f32) -> Vec<(Vec2, Vec2)> {
 /// Each needs open floor in front, so a small home stays as it was.
 fn sitting_corner(fit: &mut Fit, size: Vec2) {
     for (item, off, half, reach) in [
-        (Item::HomeSettle, 0.75, HOME_SETTLE_LENGTH / 2. + 0.05, 2.1),
+        (
+            Item::HomeSettle,
+            0.75,
+            HOME_SETTLE_LENGTH / 2. + 0.05,
+            if cottage(size) { 1.7 } else { 2.1 },
+        ),
         (Item::Dresser, 0.66, 0.9, 1.2),
     ] {
         for (at, front) in wall_spots(size, off, half) {
@@ -706,7 +746,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             // the wash stand and linen line on the left wall.
             let mut fit = Fit::new(size, Rect::EMPTY);
             fit.taken = pieces.iter().map(|p| p.footprint()).collect();
-            for wall_z in [1.2, -2.] {
+            for wall_z in left_wall(size) {
                 fit.taken.push(Rect::from_center_size(
                     Vec2::new(-x + 0.9, wall_z),
                     Vec2::new(1.8, 2.4),
@@ -1497,6 +1537,89 @@ impl Piece {
                 block(iron, 0.55, 1.13, -0.1, 0.1, 0.1, 0.1);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod cottage_tests {
+    use super::*;
+
+    /// Every single-room home: its furniture stands inside the walls,
+    /// nothing stands in anything else, the walk in from the door and the
+    /// way to each bed are open, and there is a settle to talk on.
+    #[test]
+    fn a_cottage_holds_a_household_with_room_to_walk() {
+        let sim = sim_core::Sim::new(42, sim_core::EVERYONE);
+        let d = &sim.state().data;
+        let mut seen = 0;
+        for (j, r) in d.rooms.iter().enumerate() {
+            let size = Vec2::new(r.width as f32, r.depth as f32);
+            let Kind::Home(beds) = kind(d, j) else { continue };
+            if !cottage(size) || beds.is_empty() {
+                continue;
+            }
+            seen += 1;
+            let pieces = layout(Kind::Home(beds), size);
+            let inside = Rect::from_center_size(Vec2::ZERO, size - Vec2::splat(0.54));
+            let mut solid: Vec<(String, Rect)> = pieces
+                .iter()
+                .filter(|p| p.item != Item::Rug)
+                .map(|p| (format!("{:?}", p.item), p.footprint()))
+                .collect();
+            for f in &home_fixtures(size, r.door_x as f32)[..2] {
+                let at = f.pose.translation.xz();
+                solid.push((
+                    f.model.into(),
+                    Rect::from_center_size(at + Vec2::X * 0.2, Vec2::new(1.0, 1.6)),
+                ));
+            }
+            for (k, (name, rect)) in solid.iter().enumerate() {
+                assert!(
+                    inside.contains(rect.min) && inside.contains(rect.max),
+                    "{}: {name} at {rect:?} leaves a room of {size}",
+                    r.key
+                );
+                for (other, o) in &solid[..k] {
+                    let both = rect.intersect(*o);
+                    assert!(
+                        both.is_empty() || both.width().min(both.height()) < 0.06,
+                        "{}: {name} at {rect:?} stands in {other} at {o:?}",
+                        r.key
+                    );
+                }
+            }
+            // A walker is 0.5 m wide. In from the door to the middle of the
+            // floor, and from there to the foot of every bed.
+            let door = Vec2::new(r.door_x as f32, size.y / 2.);
+            let inner = Vec2::new(door.x, size.y / 2. - 3.);
+            let mut ways = vec![(door, inner), (inner, Vec2::ZERO)];
+            for &[bx, bz] in beds {
+                let foot = Vec2::new(bx as f32, bz as f32 + 1.3);
+                // The aisle `sim_core` walks (`Content::build_beds`).
+                ways.push((Vec2::ZERO, Vec2::new(0., -0.45)));
+                ways.push((Vec2::new(0., -0.45), Vec2::new(foot.x, -0.45)));
+                assert!(foot.y < -0.45, "{}: the bed's foot is in the aisle", r.key);
+            }
+            for (a, b) in ways {
+                for step in 0..=20 {
+                    let p = a.lerp(b, step as f32 / 20.);
+                    let body = Rect::from_center_size(p, Vec2::splat(0.5));
+                    for (name, o) in &solid {
+                        assert!(
+                            body.intersect(*o).is_empty(),
+                            "{}: walking {a} to {b} meets {name} at {o:?}",
+                            r.key
+                        );
+                    }
+                }
+            }
+            assert!(
+                pieces.iter().any(|p| p.item == Item::HomeSettle),
+                "{}: no settle in a room of {size}",
+                r.key
+            );
+        }
+        assert!(seen > 30, "{seen} cottages");
     }
 }
 

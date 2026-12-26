@@ -75,6 +75,13 @@ impl Zones {
 }
 
 impl Room {
+    /// A home of ordinary size: one room some eight metres deep, as against
+    /// the lofts and keepers' quarters that are halls with beds in. Its
+    /// furniture stands closer together (`sim_preview::furniture`).
+    pub fn is_cottage(&self) -> bool {
+        !self.outdoor && self.depth < 11.
+    }
+
     /// Shared room-local position for the kitchen stove and its radiated heat.
     pub fn stove_anchor(width: f64, depth: f64) -> [f64; 2] {
         [width / 2. - 1.55, -depth / 2. + 1.38]

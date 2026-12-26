@@ -48,6 +48,8 @@ Labels over the island mean something is out of the ordinary: an empty salt coun
 
 **Weather** never hides what you are watching. In free flight, look up to see cloud banks gathering on the hills and drifting with the wind. At night you can see stars between them and watch moonlight catch their edges. Once the camera rises to the cloud or over it, the cloud thins to a veil on the ground and sea beneath, so the island stays readable from any height; only far ground toward the horizon sinks into it. Rain is drawn under the cloud, not above it. Clouds drift at a calm pace even when time runs fast.
 
+Kettle Reach and Lantern Bay are built along their water. Homes are small cottages in a row or two round the cove, each facing down to the shore with its own entry, shed and yard; the larger houses are shared by four friends. The halls, shops and workshops stand behind them on the made ground round the market. Zoom in on a cottage and its roof lifts: beds along the back wall, the stove in the corner with two chairs, the table by the door.
+
 Reach has children and a school. On weekdays they gather in the fenced yard beside the blue Schoolhouse before the nine o'clock bell, sit two to a desk for lessons, run out again at noon and go home after three. Find **Schoolhouse** and open its roof to watch a lesson. News tells the noon game and a note sent home for lateness; a child's Life page tells what they put a hand up for and what they showed the grown-up at home that evening.
 
 In the rain, watch a resident walking with an umbrella. They tuck one elbow in and keep the canopy upright as they walk.

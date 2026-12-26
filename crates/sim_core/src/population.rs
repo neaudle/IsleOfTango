@@ -5,8 +5,21 @@ use super::*;
 use geography::ground::Ground;
 
 const PER_HOME: usize = 4;
-const WIDTH: f64 = 16.;
-const DEPTH: f64 = 12.;
+/// Four sharing a house, with a fifth bed spare: the longest cottage.
+const WIDTH: f64 = 16.5;
+const DEPTH: f64 = 9.;
+/// In a house this long the table stands clear of a door in the middle
+/// of the front (`sim_preview::furniture::home_table`).
+const DOOR: f64 = 0.;
+/// Open ground kept between a new house and anything standing.
+const GAP: f64 = 5.;
+/// How far from a town's centre a house may be built, and the grid the
+/// lots are looked for on.
+const SEARCH: f64 = 420.;
+const STEP: f64 = 8.;
+/// Natural height above the sea, in metres, that a house is happiest at:
+/// just above the beach.
+const SHORE: f64 = 3.;
 
 pub(super) const GIVEN_NAMES: [&str; 24] = [
     "Alba", "Amir", "Anya", "Bex", "Cato", "Cora", "Dina", "Eli", "Etta", "Hana", "Ivo", "Juno",
@@ -49,11 +62,12 @@ impl Content {
                 .map(|p| (*p).clone())
                 .collect();
             let mut recruits = 0;
+            let lots = self.housing_lots(center, ground);
             for remaining in (0..count).step_by(PER_HOME) {
                 let occupancy = (count - remaining).min(PER_HOME);
                 let room_id = self.rooms.len();
                 self.rooms
-                    .push(self.civilian_home(town, center, FAMILY_NAMES[house], ground));
+                    .push(self.civilian_home(town, center, FAMILY_NAMES[house], ground, &lots));
 
                 let first = self.people.len();
                 for member in 0..occupancy {
@@ -109,23 +123,75 @@ impl Content {
         assert_eq!(self.people.len(), ISLAND);
     }
 
-    fn civilian_home(&self, town: Id, parent: Id, surname: &str, ground: &Ground) -> Room {
+    /// Where a town could put a house, best first. People here build along
+    /// the water: a lot is good for lying near the natural shoreline and
+    /// for being near the centre, so houses string out round the cove in a
+    /// row or two rather than ringing the market square.
+    fn housing_lots(&self, parent: Id, ground: &Ground) -> Vec<[f64; 2]> {
         let hub = &self.rooms[parent];
-        // Pin small infill lots to the established town centre. A circumscribed
-        // radius avoids overlaps regardless of the angle of nearby buildings.
+        let mut lots = Vec::new();
+        let reach = (SEARCH / STEP) as i32;
+        for i in -reach..=reach {
+            for j in -reach..=reach {
+                // Off the grid by a few metres, so a row is not a ruled line.
+                let nudge = |k: i32| f64::from((i * 7 + j * 13 + k * 5).rem_euclid(9) - 4) * 0.45;
+                let x = hub.x + f64::from(i) * STEP + nudge(0);
+                let y = hub.y + f64::from(j) * STEP + nudge(1);
+                let away = (x - hub.x).hypot(y - hub.y);
+                if !(24. ..=SEARCH).contains(&away) {
+                    continue;
+                }
+                let natural = ground.natural(x, y);
+                if natural < -1. {
+                    continue;
+                }
+                // A walk matters more than a view: a house a hundred metres
+                // further out has to be twelve metres nearer the beach's
+                // level, and nobody goes much over that for the shore.
+                let cost = 0.55 * away + 4.5 * (natural - SHORE).abs().min(14.);
+                lots.push((cost, [x, y]));
+            }
+        }
+        lots.sort_by(|a, b| a.0.total_cmp(&b.0));
+        lots.into_iter().map(|(_, at)| at).collect()
+    }
+
+    /// The way the natural ground falls at a point, or towards `hub` on a
+    /// flat.
+    fn fall(ground: &Ground, [x, y]: [f64; 2], hub: [f64; 2]) -> [f64; 2] {
+        let slope = [
+            ground.natural(x - 20., y) - ground.natural(x + 20., y),
+            ground.natural(x, y - 20.) - ground.natural(x, y + 20.),
+        ];
+        let steep = slope[0].hypot(slope[1]);
+        if steep > 0.8 {
+            [slope[0] / steep, slope[1] / steep]
+        } else {
+            let away = (hub[0] - x).hypot(hub[1] - y).max(1.);
+            [(hub[0] - x) / away, (hub[1] - y) / away]
+        }
+    }
+
+    fn civilian_home(
+        &self,
+        town: Id,
+        parent: Id,
+        surname: &str,
+        ground: &Ground,
+        lots: &[[f64; 2]],
+    ) -> Room {
+        let hub = &self.rooms[parent];
+        // A circumscribed radius avoids overlaps regardless of the angle of
+        // nearby buildings.
         let lot_radius = WIDTH.hypot(DEPTH) / 2.;
-        let [x, y] = (1_i32..=40)
-            .flat_map(|ring| {
-                (-ring..=ring).flat_map(move |x| (-ring..=ring).map(move |y| (ring, x, y)))
-            })
-            .filter(|&(ring, x, y)| x.abs().max(y.abs()) == ring)
-            .map(|(_, x, y)| [hub.x + f64::from(x) * 20., hub.y + f64::from(y) * 20.])
-            .find(|&[x, y]| {
+        let &[x, y] = lots
+            .iter()
+            .find(|&&[x, y]| {
                 !self.rooms.iter().any(|r| {
                     r.town == hub.town
                         && (!r.outdoor || r.key == crate::school::SCHOOL_YARD)
                         && r.z == hub.z
-                        && (r.x - x).hypot(r.y - y) < r.width.hypot(r.depth) / 2. + lot_radius + 6.
+                        && (r.x - x).hypot(r.y - y) < r.width.hypot(r.depth) / 2. + lot_radius + GAP
                 }) && !self
                     .streets()
                     .iter()
@@ -146,16 +212,20 @@ impl Content {
                         }))
             })
             .unwrap_or_else(|| panic!("no housing lot near {} for {surname}", hub.name));
+        let fall = Self::fall(ground, [x, y], [hub.x, hub.y]);
         let key = format!("{}-home-{}", hub.town, surname.to_ascii_lowercase());
         Room {
-            beds: [-5., -2., 2., 5., 0.]
-                .into_iter()
-                .map(|bx| [bx, -3.5])
+            // A row along the back wall from the left, as in every cottage
+            // (`school::cot_place`, `sim_preview::furniture`).
+            beds: (0..=PER_HOME)
+                .map(|k| [-WIDTH / 2. + 2.9 + 2.2 * k as f64, -(DEPTH / 2. - 2.1)])
                 .collect(),
             ferry: None,
             entry: None,
-            door_x: 0.,
-            face: Some([hub.x, hub.y]),
+            door_x: DOOR,
+            // The door and the long front look down the fall of the land,
+            // towards the water.
+            face: Some([x + fall[0] * 30., y + fall[1] * 30.]),
             key: key.clone(),
             town: hub.town.clone(),
             outdoor: false,
@@ -184,6 +254,48 @@ impl Content {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    /// Kettle Reach is built along its cove, not round its market: most
+    /// houses stand just above the natural shoreline with the sea close
+    /// by, they are cottages, and none stands in another.
+    #[test]
+    fn a_town_is_strung_along_its_shore() {
+        let sim = Sim::new(42, ISLAND);
+        let d = &sim.s.data;
+        let ground = Ground::new(42, d);
+        let homes: Vec<&Room> = d
+            .rooms
+            .iter()
+            .filter(|r| r.town == "reach" && r.private && !r.beds.is_empty() && r.z == 0.)
+            .collect();
+        assert!(homes.len() > 35, "{} homes", homes.len());
+        assert!(homes.iter().all(|r| r.is_cottage() && r.width * r.depth < 150.));
+        // Open water within `reach` metres of a house, on some bearing.
+        let sea_within = |r: &Room, reach: u32| {
+            (0..16).any(|k| {
+                let (s, c) = (f64::from(k) * std::f64::consts::TAU / 16.).sin_cos();
+                (2..=reach / 10).any(|step| {
+                    let away = f64::from(step) * 10.;
+                    ground.height(r.x + c * away, r.y + s * away) < geography::ground::SEA_LEVEL
+                })
+            })
+        };
+        // A waterfront row at the beach's own level, and the rest of the
+        // town in sight of the cove behind it.
+        let front = homes
+            .iter()
+            .filter(|r| (-1. ..12.).contains(&ground.natural(r.x, r.y)) && sea_within(r, 100))
+            .count();
+        let near = homes.iter().filter(|r| sea_within(r, 220)).count();
+        assert!(front * 3 >= homes.len(), "{front} of {} on the waterfront", homes.len());
+        assert!(near * 4 >= homes.len() * 3, "{near} of {} near the water", homes.len());
+        for (k, a) in homes.iter().enumerate() {
+            for b in &homes[..k] {
+                let apart = (a.x - b.x).hypot(a.y - b.y);
+                assert!(apart > 11., "{} and {} are {apart:.1} m apart", a.key, b.key);
+            }
+        }
+    }
 
     #[test]
     fn housemates_have_distinct_names() {
