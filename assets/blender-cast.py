@@ -24,7 +24,12 @@
 # cast/watch_cap.rs repeat. After a run, paste the printed Design blocks into
 # cast_data.rs and each "// back" figure into cast.rs `back`. CAST_ONLY=a,b
 # builds some designs, CAST_TURNS=0,0.7 chooses the sheet's views and
-# CAST_HEADS=0 skips the head close-ups (two minutes for the whole cast).
+# CAST_HEADS=0 skips the head close-ups (two minutes for the whole cast) and
+# CAST_SHEET=0 every render.
+#
+# Each mesh also carries a painted tone in COLOR_0 (`shade`): a grey that
+# multiplies whatever colours the resident wears. Garments end in a band of
+# the SEAM colour, which the game swaps for the resident's own.
 #
 # All shapes are written in figure space: metres, x to the figure's left hand
 # side as seen from the front (+x is side 1), y up, z forward.
@@ -131,7 +136,41 @@ def melt(meshes, voxel, tris, smoothing=4):
     dg = bpy.context.evaluated_depsgraph_get()
     out = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
     bpy.data.objects.remove(ob)
+    # The few triangles left keep the round surface's own normals, so a
+    # sleeve is lit as a sleeve and not as the flats it was cut down to.
+    from mathutils import kdtree
+    kd = kdtree.KDTree(len(dense.vertices))
+    for v in dense.vertices:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    round_n = [0.0] * (3 * len(dense.vertices))
+    dense.vertex_normals.foreach_get("vector", round_n)
+    layer = out.attributes.new(SMOOTH, "FLOAT_VECTOR", "POINT")
+    kept = []
+    for v in out.vertices:
+        n = Vector()
+        for _, i, dist in kd.find_n(v.co, 4):
+            n += Vector(round_n[3 * i:3 * i + 3]) / (dist + 0.002)
+        kept += n.normalized()[:]
+    layer.data.foreach_set("vector", kept)
     return out
+
+
+SMOOTH = "smooth_n"
+# The bands sewn on where a garment ends (collar, cuffs, hems), after the
+# coloured yarn worked into the seams of Aleutian parkas. The game gives
+# each resident their own colour for this one (cast.rs `SEAM`).
+SEAM = "hex:acce57"
+BAND = 0.028
+
+
+def smooth_normals(me):
+    """The normals `melt` kept for each vertex of `me`, or None."""
+    layer = me.attributes.get(SMOOTH)
+    if not layer:
+        return [None] * len(me.vertices)
+    out = [Vector(item.vector) for item in layer.data]
+    return [n.normalized() if n.length > 0.5 else None for n in out]
 
 
 PREVIEW = {}
@@ -146,6 +185,17 @@ def material(name, tint):
         b = m.node_tree.nodes["Principled BSDF"]
         b.inputs["Base Color"].default_value = (*[c ** 2.2 for c in rgb], 1)
         b.inputs["Roughness"].default_value = 0.85
+        # The painted shading (`shade`) multiplies the flat colour, as it
+        # does in the game.
+        tree = m.node_tree
+        paint = tree.nodes.new("ShaderNodeVertexColor")
+        paint.layer_name = "Col"
+        mix = tree.nodes.new("ShaderNodeMix")
+        mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+        mix.inputs["Factor"].default_value = 1.0
+        mix.inputs["A"].default_value = b.inputs["Base Color"].default_value
+        tree.links.new(paint.outputs["Color"], mix.inputs["B"])
+        tree.links.new(mix.outputs["Result"], b.inputs["Base Color"])
         PREVIEW[key] = m
     return PREVIEW[key]
 
@@ -156,18 +206,22 @@ class Piece:
         # A seamless body carries its joints: `weigh` gives a point's shares.
         self.weigh = None
 
-    def put(self, me, paint, painter=None, inset=None, skin=None):
+    def put(self, me, paint, painter=None, inset=None, skin=None, plain=False):
         """`paint` is a name, or a list of names by the faces' material index;
-        `skin` the joint shares of each vertex, where `weigh` would be wrong."""
-        self.frags.append((me, paint, painter, inset, skin))
+        `skin` the joint shares of each vertex, where `weigh` would be wrong;
+        `plain` keeps a drawn detail (an eye, a lash) out of the painted shading."""
+        self.frags.append((me, paint, painter, inset, skin, plain))
         return me
 
     def build(self, key, tints):
         bm = bmesh.new()
         names, shares = [], []
-        for me, paint, painter, inset, skin in self.frags:
+        self.plain, kept = [], []
+        for me, paint, painter, inset, skin, plain in self.frags:
             n0 = len(bm.faces)
             bm.from_mesh(me)
+            self.plain += [plain] * len(me.vertices)
+            kept += smooth_normals(me)
             bm.faces.ensure_lookup_table()
             if self.weigh:
                 shares += skin or [self.weigh(to_fig(v.co)) for v in me.vertices]
@@ -202,8 +256,13 @@ class Piece:
         bm.to_mesh(me)
         bm.free()
         me.shade_smooth()
+        if any(kept):
+            me.normals_split_custom_set_from_vertices(
+                [tuple(kept[v.index] or v.normal) for v in me.vertices])
         for name in order:
             tint = int(name[4:], 16) if name.startswith("hex:") else tints[name[5:]]
+            if name == SEAM:
+                tint = tints.get("seam", 0xe9dfc8)
             me.materials.append(material(name, tint))
         ob = bpy.data.objects.new(f"{key}-{self.name}", me)
         ob.location = to_b(self.pivot)
@@ -288,7 +347,7 @@ def almond_eye(head, tree, d, r, s, centre, fur):
         me = bpy.data.meshes.new("frag")
         bm.to_mesh(me)
         bm.free()
-        head.put(me, paint)
+        head.put(me, paint, plain=True)
 
     cols = [-1 + 2 * i / 16 for i in range(17)]
     # The white of the eye.
@@ -328,7 +387,7 @@ def almond_eye(head, tree, d, r, s, centre, fur):
 
     def stroke(points, paint):
         for (a, ra), (b, rb) in zip(points, points[1:]):
-            head.put(hull((tuple(to_fig(a)), ra, 1), (tuple(to_fig(b)), rb, 1)), paint)
+            head.put(hull((tuple(to_fig(a)), ra, 1), (tuple(to_fig(b)), rb, 1)), paint, plain=True)
 
     # The upper lash: thick over the middle, drawn out past the outer corner.
     lash = []
@@ -644,34 +703,58 @@ def seamless(key, d, body):
     bm = bmesh.new()
     bm.from_mesh(skin)
     cuts = [((0, hem - 0.004, 0), (0, 1, 0)), ((0, ny - 0.03, 0), (0, 1, 0)), ((0, ankle, 0), (0, 1, 0))]
-    if leg_hem > ankle + 0.01:
-        cuts.append(((0, leg_hem, 0), (0, 1, 0)))
+    cuts += [((0, hem - 0.004 + BAND, 0), (0, 1, 0)), ((0, ny - 0.03 - BAND, 0), (0, 1, 0))]
+    banded = leg_hem > ankle + 0.01
+    if banded:
+        cuts += [((0, leg_hem, 0), (0, 1, 0)), ((0, leg_hem + BAND, 0), (0, 1, 0))]
     # A human in shorts wears socks turned down over the boots.
     sock = ankle + 0.075 if human and shorts else ankle
     if sock > ankle:
         cuts.append(((0, sock, 0), (0, 1, 0)))
     for s in (-1, 1):
         c, sn = math.cos(s * SPREAD), math.sin(s * SPREAD)
-        for down in (cuff, wrist) if bare else (cuff,):
+        for down in (cuff, cuff - BAND, wrist) if bare else (cuff, cuff - BAND):
             cuts.append(((s * sx + down * sn, sy - down * c, 0), (sn, -c, 0)))
+    # Mending: a knee patched with wool from an old jumper, an elbow with
+    # trouser cloth. `patch` lists (where, side).
+    knee_y = hip * (1 - (MID if straight else KNEE))
+    knee = lambda p, s: (not shorts and abs(p[0] - s * hx) < 0.06 and knee_y - 0.07 < p[1] < knee_y + 0.075
+                         and p[2] > (0.0 if straight else kz * 0.45))
+    elbow = lambda p, down: not bare and 0.4 * arm_len < down < 0.6 * arm_len and p[2] < -0.012
+    patches = [(where, s) for where, s in d.get("patch", ()) if not (where == "knee" and shorts)
+               and not (where == "elbow" and bare)]
+    for where, s in patches:
+        if where == "knee":
+            cuts += [((0, knee_y - 0.07, 0), (0, 1, 0)), ((0, knee_y + 0.075, 0), (0, 1, 0)),
+                     ((s * hx - 0.06, 0, 0), (1, 0, 0)), ((s * hx + 0.06, 0, 0), (1, 0, 0))]
+        else:
+            c, sn = math.cos(s * SPREAD), math.sin(s * SPREAD)
+            cuts += [((s * sx + down * sn, sy - down * c, 0), (sn, -c, 0)) for down in (0.4 * arm_len, 0.6 * arm_len)]
+            cuts.append(((0, 0, -0.012), (0, 0, 1)))
     for co, no in cuts:
         bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
                                plane_co=to_b(co), plane_no=to_b(no), dist=0.0001)
     paints = ["slot:coat", "slot:cloth", d.get("paw", "slot:pale"), fur,
               "hex:%06x" % d["shoe"] if straight and not barefoot else d.get("paw", "slot:pale"),
-              "hex:%06x" % d.get("sock", 0xe4dccb)]
+              "hex:%06x" % d.get("sock", 0xe4dccb), SEAM]
     for f in bm.faces:
         p = to_fig(f.calc_center_median())
         side = 1 if p[0] > 0 else -1
         share, down = rig.arm_share(p, side, SPREAD)
         if share > 0.5:
-            f.material_index = 0 if down < cuff else 3 if bare and down < wrist else 2
+            f.material_index = 0 if down < cuff - BAND else 6 if down < cuff else 3 if bare and down < wrist else 2
         elif p[1] > ny - 0.03:
             f.material_index = 3
         elif p[1] > hem - 0.004:
-            f.material_index = 0
+            f.material_index = 6 if p[1] > ny - 0.03 - BAND or p[1] < hem - 0.004 + BAND else 0
+        elif banded and leg_hem < p[1] < leg_hem + BAND:
+            f.material_index = 6
         else:
             f.material_index = 1 if p[1] > leg_hem else 3 if p[1] > sock else 5 if p[1] > ankle else 4
+        if share > 0.5 and ("elbow", side) in patches and elbow(p, down):
+            f.material_index = 1
+        if share <= 0.5 and ("knee", side) in patches and knee(p, side):
+            f.material_index = 0
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     skin = bpy.data.meshes.new("frag")
     bm.to_mesh(skin)
@@ -679,10 +762,21 @@ def seamless(key, d, body):
     def hung(me):
         """Each point's joints; then the arms are let hang."""
         shares = []
+        layer = me.attributes.get(SMOOTH)
         for v in me.vertices:
             p = to_fig(v.co)
             w = rig.weigh(p, SPREAD)
             shares.append(w)
+            if layer:
+                # The kept normal turns with the arm.
+                for side, joints in ((-1, (11, 12)), (1, (13, 14))):
+                    m = sum(share for j, share in w if j in joints)
+                    n = to_fig(Vector(layer.data[v.index].vector))
+                    if m > 0 and n.length > 0.5:
+                        hang = SPREAD - math.radians(d.get("arm_out", 2.5 if human else 4.5))
+                        c, sn = math.cos(side * hang), math.sin(side * hang)
+                        q = Vector((n[0] * c + n[1] * sn, -n[0] * sn + n[1] * c, n[2]))
+                        layer.data[v.index].vector = to_b(n.lerp(q, m).normalized())
             for side, joints in ((-1, (11, 12)), (1, (13, 14))):
                 m = sum(share for j, share in w if j in joints)
                 if m > 0:
@@ -731,6 +825,95 @@ def lock(points, width):
     bm.faces.new(rows[0])
     bm.faces.new(rows[-1])
     return finish(bm)
+
+
+def shade(pieces, objects, d):
+    """Paint the finished figure: every corner gets a tone that multiplies
+    its flat colour in the game. Creases and overhangs are darkened by how
+    much of the sky the rest of the figure hides from them (under the chin
+    and the fringe, between the fingers, behind a hem), fur is darker along
+    the back and the crown and mottled, cloth is faintly uneven, and
+    whatever is near the ground carries the island's mud."""
+    from mathutils import noise
+    points, faces, spans = [], [], {}
+    for name, ob in objects.items():
+        me, plain, off = ob.data, pieces[name].plain, len(points)
+        spans[name] = off
+        points += [ob.matrix_world @ v.co for v in me.vertices]
+        for p in me.polygons:
+            if not all(plain[i] for i in p.vertices):
+                faces.append([off + i for i in p.vertices])
+    tree = BVHTree.FromPolygons(points, faces)
+    # Rays over the hemisphere, more of them near its pole.
+    count, reach = 28, 0.2
+    rays = []
+    for i in range(count):
+        z = math.sqrt(1 - (i + 0.5) / count)
+        a = i * 2.39996
+        rr = math.sqrt(1 - z * z)
+        rays.append((rr * math.cos(a), rr * math.sin(a), z))
+    hip = d["hip"]
+    fur = {"slot:body", "slot:pale", d.get("paw", "slot:pale"), d.get("tail_end", "slot:pale")}
+    human = d.get("human", False)
+
+    def tone(paint, p, n):
+        """`p` and `n` in figure space."""
+        t = 1.0
+        q = Vector(p)
+        if paint in fur and not human:
+            # Darker where the weather falls, and never one flat colour.
+            over = max(n[1], -n[2])
+            t *= 1 - 0.13 * smoothstep(-0.1, 0.9, over)
+            t *= 0.955 + 0.045 * noise.noise(q * 7.0) + 0.03 * noise.noise(Vector((q.x * 31, q.y * 5, q.z * 31)))
+        elif paint in ("slot:coat", "slot:cloth") or (paint.startswith("hex:") and not human):
+            t *= 0.97 + 0.03 * noise.noise(q * 11.0)
+        if paint == "slot:cloth":
+            # Trouser legs darken towards the hem.
+            t *= 1 - 0.13 * (1 - smoothstep(0.34 * hip, 0.34 * hip + 0.2, p[1]))
+        # Mud on whatever walks the island.
+        t *= 1 - 0.16 * (1 - smoothstep(0.015, 0.13, p[1]))
+        return t
+
+    for name, ob in objects.items():
+        me, plain, off = ob.data, pieces[name].plain, spans[name]
+        paints = pieces[name].paints
+        light = []
+        for v in me.vertices:
+            if plain[v.index]:
+                light.append(1.0)
+                continue
+            n = v.normal
+            side = n.orthogonal().normalized()
+            up = n.cross(side)
+            at = points[off + v.index] + n * 0.005
+            hidden = 0.0
+            for x, y, z in rays:
+                hit = tree.ray_cast(at, side * x + up * y + n * z, reach)
+                if hit[0] is not None:
+                    hidden += 1 - hit[3] / reach
+            light.append(1 - 0.72 * min(1.0, 1.9 * hidden / count))
+        # Soften: one pass over the edges, so no single vertex is a spot.
+        near = [[] for _ in me.vertices]
+        for e in me.edges:
+            a, b = e.vertices
+            near[a].append(b)
+            near[b].append(a)
+        light = [0.5 * light[i] + 0.5 * sum(light[j] for j in near[i]) / len(near[i]) if near[i] and not plain[i] else light[i]
+                 for i in range(len(light))]
+        # Read everything before the layer exists: writing to it makes
+        # Blender work the normals out again at every read.
+        facing = [to_fig(v.normal) for v in me.vertices]
+        tones = [1.0] * (4 * len(me.loops))
+        for p in me.polygons:
+            paint = paints[p.material_index]
+            for li, vi in zip(p.loop_indices, p.vertices):
+                if not plain[vi]:
+                    c = light[vi] * tone(paint, to_fig(points[off + vi]), facing[vi])
+                    tones[4 * li:4 * li + 3] = (c, c, c)
+        layer = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+        layer.data.foreach_set("color", tones)
+        me.color_attributes.active_color = layer
+        me.color_attributes.render_color_index = me.color_attributes.find("Col")
 
 
 def figure(key, d):
@@ -1278,6 +1461,7 @@ def figure(key, d):
 
     objects = {name: piece.build(key, d["tints"]) for name, piece in pieces.items() if piece.frags}
     bpy.context.view_layer.update()
+    shade(pieces, objects, d)
     top = max((ob.matrix_world @ Vector(co)).z for ob in objects.values() for co in ob.bound_box)
     low = min((ob.matrix_world @ Vector(co)).z for ob in objects.values() for co in ob.bound_box)
     back = max((objects["body"].matrix_world @ v.co).y for v in objects["body"].data.vertices
@@ -1291,6 +1475,7 @@ TINTS = {"coat": 0x3f7f86, "cloth": 0x3a3d45, "body": 0x8d949b, "pale": 0xf2ece0
 DESIGNS = {
     # A tall, lean canine: long snout, high ears, hair over one eye.
     "wolf": dict(
+        patch=[("knee", -1)],
         hip=0.95, hip_x=0.1, thigh=0.108, shoulder=1.44, shoulder_x=0.205, neck=1.57, skull=0.19, arm=0.6,
         muzzle=0.80, ear=1.18, ear_w=1.32, ear_lean=0.46, ear_in=0x2c3350, iris=0x4fa3c4, hair=0xc9d2d6, lid=0.3, eye=0.32,
         locks=[(-0.55, -1.02, -0.28, 0.67), (-0.12, -0.86, 0.15, 0.78), (0.29, -0.17, 0.26, 1.05), (0.55, 0.91, 0.18, 0.65)],
@@ -1302,6 +1487,7 @@ DESIGNS = {
     ),
     # A short fox with a wide face, enormous ears and a big ruff.
     "fox": dict(
+        patch=[("elbow", 1)],
         hip=0.64, hip_x=0.105, thigh=0.112, shoulder=1.06, shoulder_x=0.19, neck=1.18, skull=0.2, arm=0.5,
         muzzle=0.62, muzzle_w=0.92, ear=1.56, ear_w=1.56, ear_lean=0.61, ruff=1.2, ear_in=0x3b2a26, iris=0xd9a23a,
         hair=0xb5522a, lid=0.57, eye=0.37, eye_y=0.09, eye_x=0.46, bulk=1.02, paw="slot:ink", foot=0.95,
@@ -1312,6 +1498,7 @@ DESIGNS = {
     ),
     # A broad-cheeked cat: short blunt snout, tufted ears, bobbed tail.
     "lynx": dict(
+        patch=[("knee", -1)],
         hip=0.78, hip_x=0.115, thigh=0.12, shoulder=1.25, shoulder_x=0.23, neck=1.37, skull=0.2, arm=0.56,
         muzzle=0.22, muzzle_w=1.25, ear=1.01, ear_w=1.25, ear_lean=0.41, ear_tuft=True, ruff=1.15, ear_in=0xf2ece0,
         iris=0x8fb04a, hair=0x8a6a45, lid=0.46, eye=0.38, eye_x=0.47, eye_y=0.06, bulk=1.14, foot=1.12,
@@ -1344,6 +1531,7 @@ DESIGNS = {
     ),
     # A tall, slender dark fox: narrow snout, long hair down the back, a long brush.
     "fox-b": dict(
+        patch=[("elbow", -1)],
         hip=0.86, hip_x=0.095, thigh=0.1, shoulder=1.3, shoulder_x=0.185, neck=1.42, skull=0.185, arm=0.56,
         muzzle=0.85, muzzle_w=0.8, ear=1.49, ear_w=1.26, ear_lean=0.39, ruff=0.95, ear_in=0x976969, iris=0x6fb7c9,
         hair=0x2a2628, lid=0.31, eye=0.34, eye_y=0.08, eye_x=0.45, bulk=0.95, paw="slot:ink", foot=0.95,
@@ -1355,6 +1543,7 @@ DESIGNS = {
     ),
     # Winter fox: a stocky sailor with windblown silver hair and a high brush.
     "fox-c": dict(
+        patch=[("knee", 1)],
         hip=0.72, hip_x=0.122, thigh=0.125, shoulder=1.17, shoulder_x=0.235, neck=1.305, skull=0.21, arm=0.555,
         muzzle=0.55, muzzle_w=1.09, ear=0.98, ear_w=1.47, ear_lean=0.85, ruff=1.08, ear_in=0x785356, iris=0x30877c,
         hair=0x727d91, lid=0.42, eye=0.355, bulk=1.18, foot=1.07, eye_y=0.07, eye_x=0.47,
@@ -1377,6 +1566,7 @@ DESIGNS = {
     ),
     # A big long-haired cat: a wide mane and ruff, sleepy eyes, a plume held high.
     "lynx-c": dict(
+        patch=[("knee", 1), ("elbow", -1)],
         hip=0.84, hip_x=0.118, thigh=0.122, shoulder=1.34, shoulder_x=0.24, neck=1.47, skull=0.21, arm=0.58,
         muzzle=0.25, muzzle_w=1.2, ear=0.86, ear_w=1.53, ear_lean=0.92, ruff=1.06, ear_in=0xe7b9a5,
         iris=0x4f9fd0, hair=0xe9dcc2, lid=0.32, eye=0.39, eye_x=0.46, eye_y=0.04, mop=1.24, bulk=1.2, foot=1.15,
@@ -1390,6 +1580,7 @@ DESIGNS = {
     # `pale` slot, so each family has its own hair colour, and hands are skin.
     # A neat short cut with a fringe swept to one side.
     "human": dict(
+        patch=[("elbow", 1)],
         human=True, hip=0.84, hip_x=0.088, thigh=0.098, shoulder=1.27, shoulder_x=0.185, neck=1.385, skull=0.158,
         arm=0.54, muzzle=0, ear=0, iris=0x6b4a2e, hair=0, temple=-0.26, eye=0.29, eye_x=0.42, eye_y=-0.08, bulk=0.9,
         eye_upper=0.36, eye_lower=0.42, eye_slant=0.08, iris_r=0.68, pupil=0.44, pupil_tall=1.1, lash=0.05,
@@ -1400,6 +1591,7 @@ DESIGNS = {
     ),
     # Tall and slender, long hair down the back, parted in the middle.
     "human-b": dict(
+        patch=[("knee", 1)],
         human=True, hip=0.9, hip_x=0.082, thigh=0.09, shoulder=1.33, shoulder_x=0.17, neck=1.445, skull=0.152,
         arm=0.56, muzzle=0, ear=0, iris=0x4f7f5a, hair=0, temple=-0.68, eye=0.30, eye_x=0.42, eye_y=-0.08, bulk=0.82,
         eye_upper=0.30, eye_lower=0.38, eye_slant=0.2, iris_r=0.64, pupil=0.42, pupil_tall=1.15,
@@ -1411,6 +1603,7 @@ DESIGNS = {
     ),
     # Short and sturdy: a round face, hair tied up in a knot, sleeves rolled.
     "human-c": dict(
+        patch=[("knee", -1)],
         human=True, hip=0.76, hip_x=0.1, thigh=0.112, shoulder=1.17, shoulder_x=0.205, neck=1.285, skull=0.165,
         arm=0.5, muzzle=0, ear=0, iris=0x8a5a30, hair=0, temple=-0.16, eye=0.29, eye_x=0.43, eye_y=-0.06, bulk=1.12,
         eye_upper=0.46, eye_lower=0.46, eye_slant=0.04, iris_r=0.72, pupil=0.46, pupil_tall=1.0, lash=0.05,
@@ -1521,7 +1714,8 @@ def main(designs=DESIGNS, builder=figure):
             ob.select_set(ob in objects.values())
         path = os.path.join(OUT, key + ".glb")
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
-                                  export_texcoords=True, export_animations=False)
+                                  export_texcoords=True, export_animations=False,
+                                  export_vertex_color="ACTIVE", export_all_vertex_colors=False)
         meshes = written(path)
         print(f"    Design {{\n        key: \"{key}\",\n        triangles: {sum(p.triangles for p in pieces.values() if p.frags)},")
         print(f"        // back {facts['back']:.3f}")
@@ -1555,6 +1749,8 @@ def main(designs=DESIGNS, builder=figure):
         report[key]["frame"] = (x0, x, facts["top"])
     with open(os.path.join(OUT, "cast.json"), "w") as f:
         json.dump(report, f, indent=1)
+    if os.environ.get("CAST_SHEET", "1") == "0":
+        return
     sc = bpy.context.scene
     cam = bpy.data.cameras.new("c")
     co = bpy.data.objects.new("c", cam)

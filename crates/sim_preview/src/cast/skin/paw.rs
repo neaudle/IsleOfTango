@@ -33,13 +33,13 @@ impl Paw {
             .map(|y| Vec3::new(0., y, Self::profile(h, y)))
     }
 
-    pub(super) fn shape(h: f32, (mut p, mut n): Corner) -> Corner {
+    pub(super) fn shape(h: f32, (mut p, mut n, tone): Corner) -> Corner {
         // Inverse transpose of the shear, including on the divided
         // triangles along the trouser seam.
         let slope = (Self::profile(h, p.y + 0.001) - Self::profile(h, p.y - 0.001)) / 0.002;
         n.y -= slope * n.z;
         p.z += Self::profile(h, p.y);
-        (p, n.normalize_or_zero())
+        (p, n.normalize_or_zero(), tone)
     }
 
     pub(super) fn weights(h: f32, s: f32) -> ([u16; 4], [f32; 4]) {
