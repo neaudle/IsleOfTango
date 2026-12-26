@@ -419,6 +419,9 @@ SPREAD = math.radians(24)
 # hock and pad of the left (-x) and the right leg, then upper arm and elbow
 # of each arm. The leg's bends are those of skin/paw.rs.
 KNEE, HOCK, PAD = 0.41, 0.71, 0.075
+# How far the knee stands forward of the hip and the hock behind the pad,
+# in hip heights (skin/paw.rs `profile` has the same two numbers).
+FORE, AFT = 0.12, 0.17
 # A human's knee is halfway down (skin.rs MID); the hock and pad joints of a
 # human frame are the knee again and lead nothing.
 MID = 0.5
@@ -495,8 +498,8 @@ class Rigging:
         """Where each joint rests, in figure space."""
         d = self.d
         hip, hx, sx, sy = d["hip"], d["hip_x"], d["shoulder_x"], d["shoulder"]
-        lean = lambda s: hip * (0.085 * smoothstep(0.04, KNEE, s) - 0.19 * smoothstep(KNEE, HOCK, s)
-                                + 0.105 * smoothstep(HOCK, 1 - PAD / hip, s))
+        lean = lambda s: hip * (FORE * smoothstep(0.04, KNEE, s) - (FORE + AFT) * smoothstep(KNEE, HOCK, s)
+                                + AFT * smoothstep(HOCK, 1 - PAD / hip, s))
         out = [(0, 0, 0), (0, 0, 0), (0, d["neck"], 0.02)]
         for side in (-1, 1):
             if d.get("human") or d.get("straight"):
@@ -600,7 +603,7 @@ def seamless(key, d, body):
         # The pelvis: wide hips, deep behind for the tail's root.
         lumps += [hull(((0, hip + 0.0, -0.012), (hw * 0.9, 0.085, 0.138 * b))),
                   hull(((0, hip - 0.065, -0.06), (hw * 0.6, 0.07, 0.092 * b)))]
-    kz, hz = 0.085 * hip, -0.105 * hip
+    kz, hz = FORE * hip, -AFT * hip
     cuff = d.get("sleeve", 0.83) * arm_len
     a = (0.054 if human else 0.058) * b
     # A short sleeve leaves a furred forearm, shorts a furred shin.
@@ -621,14 +624,19 @@ def seamless(key, d, body):
         x = s * hx
         if straight:
             lumps += human_leg(d, s, shorts, leg_hem)
-        # The leg: a heavy haunch, a forward knee, a lean shank and a raised hock.
-        leg = [((x + s * 0.006, hip - 0.03, -0.022), (th * 1.0, th * 0.9, th * 1.32)),
-               ((x + s * 0.006, hip * 0.84, 0.012), (th * 0.98, th * 0.8, th * 1.24)),
-               ((x + s * 0.002, hip * 0.72, 0.042), (th * 0.8, th * 0.7, th * 1.0)),
-               ((x, hip * 0.59, kz * 0.9), (th * 0.58, th * 0.58, th * 0.68)),
-               ((x, hip * 0.47, 0.0), (th * 0.5, th * 0.56, th * 0.66)),
-               ((x, hip * 0.29, hz * 0.8), th * 0.43),
-               ((x, 0.2, -0.045), th * 0.4)]
+        # The leg of something that walks on its toes: a heavy haunch
+        # carried forward to the knee, a shank that runs back to a hock
+        # well off the ground, and a slim cannon down to the paw.
+        hock_y = hip * (1 - HOCK)
+        cannon = lambda y: hz * 0.86 * (y - PAD) / (hock_y - PAD)
+        leg = [((x + s * 0.006, hip - 0.03, -0.024), (th * 1.0, th * 0.9, th * 1.42)),
+               ((x + s * 0.006, hip * 0.84, 0.3 * kz), (th * 1.0, th * 0.8, th * 1.36)),
+               ((x + s * 0.003, hip * 0.72, 0.66 * kz), (th * 0.86, th * 0.7, th * 1.12)),
+               ((x, hip * 0.59, kz * 0.93), (th * 0.6, th * 0.58, th * 0.72)),
+               ((x, hip * 0.47, 0.1 * kz), (th * 0.5, th * 0.56, th * 0.7)),
+               ((x, hip * 0.38, hz * 0.5), (th * 0.42, th * 0.5, th * 0.56)),
+               ((x, hock_y, hz * 0.86), th * 0.4),
+               ((x, 0.2, cannon(0.2)), th * 0.34)]
         if straight:
             leg = []
         else:
@@ -643,16 +651,17 @@ def seamless(key, d, body):
                     lumps.append(hull(((x, leg_hem + 0.03, z), (rx * 1.12, 0.03, rz * 1.12)),
                                       ((x, leg_hem + 0.008, z), (rx * 1.2, 0.012, rz * 1.2))))
         lumps += [hull(p, q) for p, q in zip(leg, leg[1:])]
-        # A big paw: a furred ankle, a broad pad and three round toes.
+        # A paw, not a foot: the cannon comes down onto a broad pad that
+        # is all there is on the ground, and three round toes.
         f = d.get("foot", 1.0) * 1.2
         fx = x + s * 0.014
         if not straight:
-            lumps += [hull(((x, 0.22, -0.045), 0.045), ((x, 0.075, -0.012), 0.056)),
-                      hull(((x, 0.06, -0.025), 0.06), ((fx, 0.048 * f, 0.1 * f), (0.074 * f, 0.048 * f, 0.075 * f)))]
-        for dx in () if straight else (-0.046, 0.0, 0.046):
-            tz = (0.19 - abs(dx) * 0.4) * f
-            lumps.append(hull(((fx + dx * f, 0.042 * f, 0.11 * f), 0.036 * f),
-                              ((fx + dx * 1.16 * f, 0.034 * f, tz), 0.032 * f)))
+            lumps += [hull(((x, 0.22, cannon(0.22)), 0.04), ((x, 0.1, -0.03), 0.05)),
+                      hull(((x, 0.09, -0.024), 0.046), ((fx, 0.05 * f, 0.062 * f), (0.08 * f, 0.05 * f, 0.062 * f)))]
+        for dx in () if straight else (-0.05, 0.0, 0.05):
+            tz = (0.15 - abs(dx) * 0.4) * f
+            lumps.append(hull(((fx + dx * f, 0.044 * f, 0.09 * f), 0.04 * f),
+                              ((fx + dx * 1.16 * f, 0.036 * f, tz), 0.035 * f)))
             # A blunt claw at the end of each toe, pointing at the ground.
             claws.append(hull(((fx + dx * 1.16 * f, 0.034 * f, tz + 0.016 * f), 0.013 * f, 1),
                               ((fx + dx * 1.2 * f, 0.012 * f, tz + 0.05 * f), 0.004 * f, 1)))
@@ -718,15 +727,15 @@ def seamless(key, d, body):
     # Mending: a knee patched with wool from an old jumper, an elbow with
     # trouser cloth. `patch` lists (where, side).
     knee_y = hip * (1 - (MID if straight else KNEE))
-    knee = lambda p, s: (not shorts and abs(p[0] - s * hx) < 0.06 and knee_y - 0.07 < p[1] < knee_y + 0.075
-                         and p[2] > (0.0 if straight else kz * 0.45))
+    knee = lambda p, s: (not shorts and abs(p[0] - s * hx) < 0.05 and knee_y - 0.055 < p[1] < knee_y + 0.06
+                         and p[2] > (0.02 if straight else kz * 0.8))
     elbow = lambda p, down: not bare and 0.4 * arm_len < down < 0.6 * arm_len and p[2] < -0.012
     patches = [(where, s) for where, s in d.get("patch", ()) if not (where == "knee" and shorts)
                and not (where == "elbow" and bare)]
     for where, s in patches:
         if where == "knee":
-            cuts += [((0, knee_y - 0.07, 0), (0, 1, 0)), ((0, knee_y + 0.075, 0), (0, 1, 0)),
-                     ((s * hx - 0.06, 0, 0), (1, 0, 0)), ((s * hx + 0.06, 0, 0), (1, 0, 0))]
+            cuts += [((0, knee_y - 0.055, 0), (0, 1, 0)), ((0, knee_y + 0.06, 0), (0, 1, 0)),
+                     ((s * hx - 0.05, 0, 0), (1, 0, 0)), ((s * hx + 0.05, 0, 0), (1, 0, 0))]
         else:
             c, sn = math.cos(s * SPREAD), math.sin(s * SPREAD)
             cuts += [((s * sx + down * sn, sy - down * c, 0), (sn, -c, 0)) for down in (0.4 * arm_len, 0.6 * arm_len)]
@@ -1667,6 +1676,9 @@ def refit(d):
     out["shoulder"] = round(out["hip"] + (d["shoulder"] - d["hip"]) * (s - 0.035), 3)
     out["neck"] = round(out["shoulder"] + (d["neck"] - d["shoulder"]) * s, 3)
     out["arm"] = round(d["arm"] * s, 3)
+    if not (d.get("human") or d.get("straight")):
+        # Haunches: the hips of the beasts are as broad as their shoulders.
+        out["thigh"] = round(d["thigh"] * 1.12, 3)
     if "hem" in d:
         out["hem"] = round(d["hem"] * (s + 0.035), 3)
     ny = out["neck"]
