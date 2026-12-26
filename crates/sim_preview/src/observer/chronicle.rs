@@ -406,7 +406,41 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
     let (d, f) = (&feed.data, &feed.view);
     let mut go = None;
     if let Some(thing) = f.story_object(serial) {
-        ui.heading(format!("{} · #{}", thing.name, thing.serial));
+        let legend = f.legends.iter().find(|l| l.thing == serial);
+        match legend.and_then(|l| l.name.as_deref()) {
+            Some(name) => {
+                let mut c = name.chars();
+                let name = c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str());
+                ui.heading(name);
+            }
+            None => {
+                ui.heading(format!("{} · #{}", thing.name, thing.serial));
+            }
+        }
+        if let Some(l) = legend {
+            let blamed = l.marks.iter().filter(|m| m.ill).count();
+            if l.ill {
+                ui.label(match blamed {
+                    0 => "Nothing has been laid at its door lately. People are watching it.".to_string(),
+                    1 => "One thing has been laid at its door lately.".to_string(),
+                    n => format!("{n} things have been laid at its door lately."),
+                });
+            } else if let Some(who) = l.named_by {
+                ui.label(format!(
+                    "{} swears by it: it was on them for {} good things.",
+                    d.people[who].name,
+                    l.marks.iter().filter(|m| !m.ill).count()
+                ));
+            }
+            if f.mug == Some(serial) {
+                ui.add_space(4.);
+                ui.weak("Why it is called that, depending on whom you ask:");
+                for tale in sim_core::legends::TALES {
+                    ui.label(format!("“{tale}”"));
+                }
+                ui.add_space(4.);
+            }
+        }
         if let Some(e) = f
             .chronicle
             .accounts

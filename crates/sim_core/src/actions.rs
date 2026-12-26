@@ -675,6 +675,7 @@ impl Sim {
             self.notice_rider_accident(i, slot);
         }
         self.lost_found_here(i);
+        self.legend_here(i);
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)
         }

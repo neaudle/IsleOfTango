@@ -753,6 +753,56 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
             Some(Go::Room(game.room)),
         ));
     }
+    // The mug, when it has just been blamed or moved (`sim_core::legends`).
+    if let Some(l) = v.mug.and_then(|mug| v.legends.iter().find(|l| l.thing == mug))
+        && let Some(thing) = v.story_object(l.thing)
+    {
+        use sim_core::Place;
+        let fresh = |at: u64| at + 300 > v.minute && at <= v.minute;
+        let (go, place) = match thing.place {
+            Place::Carried(who) | Place::Worn(who) => (Go::Person(who), format!("in {}'s hands", first(d, who))),
+            Place::Room(room) => (Go::Room(room), format!("at {}", d.rooms[room].spoken())),
+            Place::Stored(c) => match d.containers[c].room {
+                Some(room) => (Go::Room(room), format!("shut in a cupboard at {}", d.rooms[room].spoken())),
+                None => (Go::Room(0), String::new()),
+            },
+        };
+        if !place.is_empty() {
+            if let Some(m) = l.marks.back().filter(|m| m.ill && fresh(m.at)) {
+                let text = choose(m.event, &[
+                    "{by} has just put something down to the Mug That Breaks the World. It was {place}. It is a mug. I have told them it is a mug.",
+                    "The Mug is {place}, and {by} says it has done it again. I keep a tally. I don't believe the tally.",
+                ])
+                .replace("{by}", first(d, m.by))
+                .replace("{place}", &place);
+                facts.push(island("mug blamed", m.event, text, Some(go)));
+            } else if let Some(p) = l.passes.back().filter(|p| fresh(p.at)) {
+                let text = if p.took {
+                    choose(p.event, &[
+                        "{who} has picked up the Mug That Breaks the World and is walking about with it. Everyone is being very casual.",
+                        "The Mug is on the move: {who} has it. Watch where it gets put down. People will.",
+                    ])
+                } else {
+                    choose(p.event, &[
+                        "{who} has just left the Mug That Breaks the World {place}. Nobody saw anything. Everybody knows.",
+                        "The Mug is {place} now. {who} set it down and walked off quite fast.",
+                    ])
+                }
+                .replace("{who}", first(d, p.who))
+                .replace("{place}", &place);
+                facts.push(island("mug moved", p.event, text, Some(go)));
+            } else {
+                facts.push(island(
+                    "mug",
+                    today / 3,
+                    format!(
+                        "If you want something to keep an eye on: the Mug That Breaks the World is {place}. Ask three people why it's called that. You'll get four answers."
+                    ),
+                    Some(go),
+                ));
+            }
+        }
+    }
     for camp in &v.camps {
         use sim_core::trek::Scene;
         if let (Scene::Pitching | Scene::Settled | Scene::Supper | Scene::Evening, Some(&lead)) =

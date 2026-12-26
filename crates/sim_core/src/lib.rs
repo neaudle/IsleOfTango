@@ -134,6 +134,7 @@ mod visits;
 pub mod welcome;
 pub mod whisper;
 pub mod wishes;
+pub mod legends;
 mod road_rides;
 mod voyage;
 pub use road_rides::{
@@ -488,6 +489,7 @@ impl Sim {
             self.update_treks();
             self.update_birthday();
             self.update_wishes();
+            self.update_legends();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));

@@ -1,0 +1,7 @@
+key = "world-mug"
+name = "the Mug That Breaks the World"
+category = "equipment"
+stack = 1
+hunger = 0
+functions = ["hold-tea"]
+uses = 100000

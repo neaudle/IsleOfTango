@@ -701,6 +701,9 @@ pub struct Frame {
     pub wishes: Vec<Option<sim_core::wishes::Wish>>,
     /// The wishes the island remembers coming true, oldest first.
     pub granted: Vec<sim_core::wishes::Granted>,
+    /// What is said of particular things (`sim_core::legends`), and the mug's serial.
+    pub legends: Vec<sim_core::legends::Legend>,
+    pub mug: Option<u32>,
     /// A search in progress.
     pub seek: Option<Seek>,
     /// The plan picked by the last story search, through its closing shot.
@@ -1942,6 +1945,8 @@ impl Frame {
                 .collect(),
             wishes: s.wishes().to_vec(),
             granted: s.wishes_granted().cloned().collect(),
+            legends: s.legends().iter().filter(|l| l.name.is_some()).cloned().collect(),
+            mug: s.world_mug(),
             seek: None,
             steady: s.steady_hand(),
             filmed_plan: None,

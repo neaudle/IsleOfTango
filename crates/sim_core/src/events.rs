@@ -619,6 +619,10 @@ pub enum Payload {
     IconCharge {
         dock: Id,
     },
+    /// Something said of, or done with, a thing that has a name (`legends.rs`).
+    Legend {
+        thing: u32,
+    },
 }
 
 /// Where a request to repair a broken personal tool stands.

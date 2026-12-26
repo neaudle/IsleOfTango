@@ -244,6 +244,16 @@ When someone lends a hand in public, the person they helped may go back around t
 
 Watch **Courting** in the Chronicle. After a first date, one of the pair may tell a trusted friend when the other is out of earshot. If someone asks a friend out and gets a no, they may turn to another friend instead. Follow either friend to see who shows up and what they say. If one leaves the other waiting, they can still seek them out and apologize.
 
+### Things with a name
+
+Some of the island's things have a reputation. None of them does anything: a thing only happens to be there when something goes wrong or goes well, and somebody who saw it says so.
+
+**The Mug That Breaks the World** is one chipped enamel mug, on a table at the Cafe on the first morning. When a pot burns, a meeting is missed, a fish gets away or two people fall out in the room where it is, the wariest person there puts it down to the mug, and whoever it happened to (or someone who does not hold with any of it) answers. Once enough has been laid at its door in one place, or it has simply been looked at for three days, someone who lives or works there carries it out and leaves it on a table somewhere public "for somebody braver"; a sceptic may instead take it home to see what it does. It only ever moves in somebody's hands, so it really is where the story says: on the household table in a home, on a fish crate of its own by the front wall anywhere else, or in the carrier's hand. People ask one another about it in ordinary talk, and each has their own account of how it got its name.
+
+A resident's own thing (spectacles, a field roll) that was on them for three strokes of luck (a win at the cups, a first fish, a pot got exactly right, a new friend) becomes **their lucky one** in their own telling, and they notice the day something goes wrong without it.
+
+Each day's doings of a named thing are a **Legends** story in the Chronicle. Find lists the mug by name; its page gives where it is now, everything said of it, and the several versions of why it is called that. Tanny mentions it when it has just been blamed or moved, with **Show me**.
+
 ### Growing families
 
 A couple who share a home with a spare bed can decide to raise a child. Look for **New residents** in the Chronicle. Both parents stay with the newborn on the first night. After that, one can take the evening turn while the other gets time to themselves. A housemate may save the last helping for a hungry parent on duty. If the larder is bare, a friend in the room can give them a spare portion instead.

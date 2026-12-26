@@ -567,6 +567,11 @@ impl Cx<'_> {
             topics.push("wish");
             topics.push("wish");
         }
+        // A thing with a name that the other has had to do with (`legends.rs`).
+        let legend = self.sim.legend_talk(self.i, self.j, self.now, self.roll(41, 30) as u64);
+        if legend.is_some() {
+            topics.extend(["legend"; 3]);
+        }
         if self.housemate().is_some() {
             topics.push("home");
         }
@@ -578,6 +583,7 @@ impl Cx<'_> {
         }
         match topics[self.roll(11, topics.len())] {
             "wish" => self.wish_talk().unwrap(),
+            "legend" => legend.unwrap(),
             "home" => self.ask_after_home(),
             "friend" => self.ask_after_friend(),
             "task" => (

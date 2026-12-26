@@ -36,6 +36,7 @@ mod icons;
 mod infra;
 mod interior;
 mod keepsakes;
+mod legend_mug;
 mod kenney;
 mod landmark;
 mod school;
@@ -658,7 +659,7 @@ fn main() {
                 services::build,
                 hand_objects::build,
                 (household_goods::build, household_goods::build_mess),
-                keepsakes::build,
+                (keepsakes::build, legend_mug::build),
                 wind_grass::build,
                 work_tools::build,
                 workbenches::build,
@@ -731,7 +732,7 @@ fn main() {
                     services::update,
                 )
                     .chain(),
-                (cast::acting::read, activity::swing, hand_objects::update)
+                (cast::acting::read, activity::swing, hand_objects::update, legend_mug::update)
                     .chain()
                     .after(spawn_residents),
                 (activity::carry, props::update_apron).chain(),
