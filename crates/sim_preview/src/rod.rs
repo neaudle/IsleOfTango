@@ -135,6 +135,10 @@ pub struct Reel {
     end: f32,
     runs: u32,
     end_of_last_run: f32,
+    last_heading: f32,
+    // Sustained sideways pressure while giving line can break a run early.
+    pressure: f32,
+    turned: bool,
     /// Where the fish is across the water, -1 to 1 along the bank.
     pub side: f32,
     /// Which way this run goes.
@@ -153,6 +157,7 @@ pub struct Reel {
     clean: bool,
 }
 
+const TURN_WINDOW: f32 = 0.85;
 const TELL: f32 = 0.55;
 const SLACK: f32 = 0.1;
 /// Past this the fish is in the weed.
@@ -196,6 +201,9 @@ impl Reel {
             end: 1.4,
             runs: 0,
             end_of_last_run: 0.,
+            last_heading: 0.,
+            pressure: 0.,
+            turned: false,
             side: 0.,
             heading: -kelp.signum(),
             stamina: 1.,
@@ -275,6 +283,10 @@ impl Reel {
         self.fight * (0.3 + 0.7 * self.stamina) / (1. + 0.3 * self.runs as f32)
     }
 
+    fn on_turn(&self) -> bool {
+        self.turned && self.runs > 0 && self.t - self.end_of_last_run < TURN_WINDOW
+    }
+
     fn recovering(&self) -> bool {
         self.runs > 0 && self.t - self.end_of_last_run < 1.15
     }
@@ -327,21 +339,20 @@ impl Reel {
             ("Slack! Reel", WARN)
         } else if self.running() && self.movement == Move::Leap {
             ("Jump! Reel", GOOD)
+        } else if self.on_turn() && self.tension < 0.72 {
+            ("Turned! Reel", GOOD)
         } else if self.tension > high {
             ("Ease off", WARN)
         } else if self.turning() || self.running() {
             match self.movement {
                 Move::Leap => ("Jump coming! Reel", GOOD),
                 _ if self.tension < low => ("Reel", GOOD),
-                _ if self.turning() => ("Ease off", WARN),
-                _ => ("Let it run", BAD),
+                _ => ("Ease off", WARN),
             }
         } else if self.spent() {
             ("Spent! Reel", GOOD)
         } else if self.recovering() {
             ("Tiring! Reel", GOOD)
-        } else if near_kelp {
-            ("Reel", GOOD)
         } else {
             ("Reel", GOOD)
         };
@@ -360,7 +371,28 @@ impl Reel {
     pub fn step(&mut self, dt: f32, reeling: bool, lean: f32) -> Option<Play> {
         self.t += dt;
         self.lean = lean.clamp(-1., 1.);
+        // Give line and brace against the pull. The fish pivots around the
+        // hook once it has worked against the rod for long enough. Slack,
+        // cranking or leaning with it lets it straighten out again.
+        let mut turned = false;
+        if self.running() && self.lateral() && self.t < self.end {
+            let brace = (-self.lean * self.heading).max(0.);
+            let purchase = ((self.tension - SLACK) / 0.2).clamp(0., 1.);
+            if !reeling && brace > 0.45 && !self.in_kelp() {
+                self.pressure += dt * brace * purchase;
+            } else {
+                self.pressure = (self.pressure - dt * 2.).max(0.);
+            }
+            if self.pressure >= 0.18 + 0.22 * self.strength() {
+                turned = true;
+                self.end = self.t;
+                self.stamina = (self.stamina - 0.18).max(0.);
+            }
+        }
         if self.t >= self.end {
+            self.last_heading = self.heading();
+            self.turned = turned;
+            self.pressure = 0.;
             self.end_of_last_run = self.end;
             self.runs += 1;
             self.next_run();
@@ -384,6 +416,7 @@ impl Reel {
             (true, _, true) => (drag * 0.23, 0.1 + 1.02 * f),
             // Side strain holds the line tight without the crank.
             (true, _, false) => (drag, -0.3 + 0.24 * against),
+            (false, _, true) if self.on_turn() => (-0.38, 0.04),
             (false, _, true) if self.recovering() => (-0.24, 0.12),
             (false, _, true) => (reel_in, 0.06 + 0.3 * f),
             (false, _, false) => (0.008, -0.55),
@@ -561,13 +594,9 @@ pub fn bank(
                 let p = ctx
                     .layer_painter(egui::LayerId::background())
                     .with_clip_rect(screen);
-                let strain = match &game.stage {
-                    Stage::Reel(r) => Some(r.tension),
-                    Stage::Strike(_) => None,
-                };
                 let lean = if mirror { -cue.lean } else { cue.lean };
                 let t = ctx.input(|i| i.time) as f32;
-                prompt(&p, at, &cue, lean, strain, game.note, t);
+                prompt(&p, at, &cue, lean, game.note, t);
             }
         }
         return;
@@ -772,14 +801,12 @@ fn legend(ui: &mut egui::Ui, cue: &Cue, mirror: bool, down: bool, pressed: f32) 
     ui.label("lean the rod");
 }
 
-/// The one thing drawn over the fight: what to do, said beside the fish,
-/// with the line's strain as a thread underneath.
+/// A short cue clear of the fish. The line itself carries the strain.
 fn prompt(
     p: &egui::Painter,
     fish: egui::Pos2,
     cue: &Cue,
     lean: f32,
-    strain: Option<f32>,
     note: Option<(&'static str, egui::Color32)>,
     t: f32,
 ) {
@@ -809,23 +836,6 @@ fn prompt(
                 egui::Stroke::new(1.5_f32, shade),
             ));
         }
-    }
-    if let Some(strain) = strain {
-        // Slack at the left end, parting at the right.
-        let bar = Rect::from_center_size(pos2(center.x, pill.bottom() + 8.), vec2(96., 5.));
-        let x = |v: f32| bar.left() + bar.width() * v;
-        p.rect_filled(bar.expand(1.5), 3., shade);
-        p.rect_filled(Rect::from_x_y_ranges(x(0.)..=x(SLACK), bar.y_range()), 2., WARN.gamma_multiply(0.55));
-        p.rect_filled(Rect::from_x_y_ranges(x(0.8)..=x(1.), bar.y_range()), 2., BAD.gamma_multiply(0.7));
-        let colour = if strain > 0.8 {
-            BAD
-        } else if strain > 0.6 || strain < SLACK {
-            WARN
-        } else {
-            GOOD
-        };
-        let at = pos2(x(strain.clamp(0., 1.)), bar.center().y);
-        p.rect_filled(Rect::from_center_size(at, vec2(6., 12.)), 2., colour);
     }
     if let Some((words, colour)) = note {
         let galley = p.layout_no_wrap(words.into(), egui::FontId::proportional(14.), colour);
@@ -1172,6 +1182,8 @@ enum Part {
     Cap,
     Catch,
     Tail,
+    // A dark plan view on the tidal plane keeps a diving fish visible.
+    Shadow(bool),
     Lantern,
     Kelp(usize),
     /// A drop of spray thrown up by a fish at the surface.
@@ -1180,8 +1192,8 @@ enum Part {
     Ring(usize),
 }
 
-const DROPS: usize = 9;
-const RINGS: usize = 3;
+const DROPS: usize = 16;
+const RINGS: usize = 5;
 
 /// Where a fish is breaking the surface, and how hard, 0 to 1.
 #[derive(Clone, Copy)]
@@ -1234,6 +1246,30 @@ const FRONDS: usize = 12;
 pub struct Tackle {
     stand: usize,
     part: Part,
+    phase: f32,
+    origin: Option<Splash>,
+}
+
+impl Tackle {
+    // A ripple stays where it started as the fish runs past. Each pooled
+    // drop also keeps its launch force until the next stroke.
+    fn emission(&mut self, source: Option<Splash>) -> Option<Splash> {
+        let (rate, offset) = match self.part {
+            Part::Spray(i) => (1.9, i as f32 / DROPS as f32),
+            Part::Ring(i) => (0.8, i as f32 / RINGS as f32),
+            _ => return None,
+        };
+        let Some(s) = source else {
+            self.origin = None;
+            return None;
+        };
+        let cycle = |t: f32| (t * rate + offset).floor();
+        let origin = self.origin.get_or_insert(s);
+        if s.clock < origin.clock || cycle(s.clock) != cycle(origin.clock) {
+            *origin = s;
+        }
+        Some(Splash { clock: s.clock, ..*origin })
+    }
 }
 
 const ROD: f32 = 2.7;
@@ -1271,6 +1307,14 @@ pub fn build(
         metallic: 0.12,
         ..default()
     });
+    let shadow = materials.add(StandardMaterial {
+        base_color: raw(0x103638).with_alpha(0.46),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        double_sided: true,
+        ..default()
+    });
     let flame = materials.add(StandardMaterial {
         base_color: raw(0xffd9a0),
         emissive: LinearRgba::rgb(9., 5.5, 2.2),
@@ -1288,7 +1332,7 @@ pub fn build(
     });
     // A thin flat hoop, lying on the water.
     let hoop = meshes.add(
-        Mesh::from(Annulus::new(0.86, 1.))
+        Mesh::from(Annulus::new(0.954, 1.))
             .rotated_by(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
     );
     let catches = Catches::new(&mut meshes);
@@ -1298,6 +1342,8 @@ pub fn build(
             (Part::Float, &ball, &cork),
             (Part::Catch, catches.mesh(Kind::Cod, false), &scales),
             (Part::Tail, catches.mesh(Kind::Cod, true), &scales),
+            (Part::Shadow(false), catches.mesh(Kind::Cod, false), &shadow),
+            (Part::Shadow(true), catches.mesh(Kind::Cod, true), &shadow),
             (Part::Lantern, &ball, &flame),
         ].into_iter().chain((0..SECTIONS).flat_map(|i| {
             [(Part::Rod(i), &stick, &cane), (Part::Line(i), &stick, &gut)]
@@ -1305,7 +1351,7 @@ pub fn build(
             .chain((0..DROPS).map(|i| (Part::Spray(i), &ball, &foam)))
             .chain((0..RINGS).map(|i| (Part::Ring(i), &hoop, &foam))) {
             let mut e = commands.spawn((
-                Tackle { stand, part },
+                Tackle { stand, part, phase: 0., origin: None },
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 Transform::default(),
@@ -1501,6 +1547,23 @@ fn tackle(
     let tip = rod[SECTIONS];
     let bob = (now * 2.1 + g.stand as f32).sin() * 0.03;
     let near = foot + flat * 2.4 * size;
+    // At ebb the exposed shingle can cover over half the cast. Locate
+    // swimmable water along this stand's cast, including enough depth to
+    // turn a fish. The last fifth of the retrieve lifts it to the rod.
+    let mut shallow = near.with_y(level);
+    let mut deep = out;
+    for _ in 0..6 {
+        let mid = shallow.lerp(deep, 0.5);
+        if terrain::surface(&feed.ground, mid.x.into(), mid.z.into()) as f32 > level - 0.65 {
+            shallow = mid;
+        } else {
+            deep = mid;
+        }
+    }
+    let retrieve = |line: f32| {
+        let swim = deep.lerp(out, ((line - 0.2) / 0.8).max(0.));
+        near.with_y(level).lerp(swim, crate::style::fade(0., 0.2, line))
+    };
     let float = match g.phase {
         Phase::Cast => {
             let fly = crate::style::fade(0.45, 1., t);
@@ -1525,30 +1588,37 @@ fn tackle(
             };
             let arc = 4. * k * (1. - k);
             let movement = g.fish.map_or(Move::Dive, |f| Move::of(f.kind));
-            let (sweep, height) = match movement {
+            let (sweep, height): (f32, f32) = match movement {
                 Move::Leap => (0.35, 1.05),
                 Move::Dart => (1.7, 0.18),
                 Move::Dive => (0.15, -0.48),
             };
             // On a falling tide the bank can extend well beyond the rod.
             // Lift out of the shallows before hauling across the shingle.
-            let at = near.with_y(level).lerp(out, line);
+            let at = retrieve(line);
             let bed = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
             let lift = crate::style::fade(0.78, 1., 1. - line)
                 .max(crate::style::fade(-0.65, 0., bed - level));
             let sway = (clock * 2.8).sin() * (0.38 + sweep * arc);
             let pitch = if movement == Move::Leap {
-                1.35 - (k * std:: f32::consts::TAU).sin() * 0.85
+                1.54 - (k * std:: f32::consts::TAU).sin() * 0.85
             } else {
-                1.35
+                1.54
             };
             let tilt = pitch * (1. - lift);
             // Dragged, it faces the bank. Running, it turns out and along it.
             let bolt = fight.map_or(0., |r| r.bolt());
-            let away = fight.map_or(flat, |r| flat * 0.55 + side * r.heading());
-            let toward = (-flat + side * (clock * 2.8).cos() * sweep)
-                .lerp(away, bolt)
-                .normalize_or_zero();
+            // Turn through an angle. Blending opposite vectors could
+            // collapse the body during a leap, or flip it when the next
+            // run picked a new heading before the previous one settled.
+            let toward = if let Some(r) = fight {
+                let heading = if r.turning() || r.running() { r.heading() } else { r.last_heading };
+                let yaw = (clock * 2.8).cos() * sweep.atan() * (1. - bolt)
+                    + heading * 2.08 * bolt;
+                -flat * yaw.cos() + side * yaw.sin()
+            } else {
+                (-flat + side * (clock * 2.8).cos() * sweep).normalize_or_zero()
+            };
             let direction = Vec3::Y * tilt.cos() + toward * tilt.sin();
             let across = toward.cross(Vec3::Y);
             fish = Some(Quat::from_mat3(&Mat3::from_cols(across, direction, across.cross(direction))));
@@ -1561,7 +1631,11 @@ fn tackle(
             let place = at + side * across * (1. - lift) + tug * (1. - lift);
             // How hard it is breaking the surface: thrashing on a run or in
             // the weed, rolling in the shallows, barely stirring when spent.
+            let roll = fight.filter(|r| r.on_turn()).map_or(0., |r| {
+                ((r.t - r.end_of_last_run) / TURN_WINDOW * std::f32::consts::PI).sin()
+            });
             let force = match fight {
+                Some(r) if r.on_turn() => 1. - 0.7 * (r.t - r.end_of_last_run) / TURN_WINDOW,
                 Some(r) if r.spent() => 0.22,
                 Some(r) if r.in_kelp() => 0.85,
                 Some(r) if r.running() => 1.,
@@ -1571,8 +1645,11 @@ fn tackle(
             if force > 0.02 {
                 splash = Some(Splash { at: place.with_y(level + 0.02), force, clock });
             }
+            // Set the mouth on the surface together with the end of the
+            // line, so the coloured flank shows except during a dive.
+            let ride = (0.07 + 0.045 * bolt * (clock * 9.).sin()) * size * (1. - lift);
             place
-                + Vec3::Y * (bob - 0.09 + height * arc * (1. - lift)
+                + Vec3::Y * (bob + ride + (height * arc + 0.26 * roll) * (1. - lift)
                     + lift * (near.y.max(bed) - level + 1.05 * size))
         }
         Phase::Landed => hand + flat * 0.52 * size,
@@ -1592,14 +1669,15 @@ fn tackle(
     let hook = if g.phase == Phase::Reel { float.with_y(float.y.max(level + 0.03)) } else { float };
     let line = std::array::from_fn(|i| {
         let k = i as f32 / SECTIONS as f32;
-        tip.lerp(hook, k) - Vec3::Y * (4. * k * (1. - k) * sag)
+        let bow = 4. * k * (1. - k) * sag;
+        tip.lerp(hook, k) + (side * 0.65 - Vec3::Y) * bow
     });
     // The bed runs out along one side of the cast, wherever it is wet.
     let bed = kelp_side(g.stand);
     let kelp = std::array::from_fn(|i| {
         let k = i as f32 / (FRONDS - 1) as f32;
         let wobble = (i as f32 * 2.4 + f32::from(g.stand)).sin();
-        let at = near.with_y(level).lerp(out, 0.34 + 0.74 * k)
+        let at = retrieve(0.34 + 0.74 * k)
             + side * bed * (REACH * (1.02 + 0.1 * wobble) + 0.5 + 1.4 * (i % 2) as f32);
         let floor = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
         let swell = (now * 1.3 + i as f32 * 1.7).sin();
@@ -1628,7 +1706,7 @@ pub fn update(
     catches: Res<Catches>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut parts: Query<(
-        &Tackle,
+        &mut Tackle,
         &mut Transform,
         &mut Visibility,
         &mut Mesh3d,
@@ -1651,8 +1729,9 @@ pub fn update(
             *slot = Some((g, tackle(&feed, g, t, now, size, view.rod_game.as_ref())));
         }
     }
-    for (piece, mut transform, mut visibility, mut mesh, mut material) in &mut parts {
+    for (mut piece, mut transform, mut visibility, mut mesh, mut material) in &mut parts {
         let Some((g, rig)) = stands[piece.stand] else {
+            piece.origin = None;
             *visibility = Visibility::Hidden;
             continue;
         };
@@ -1679,6 +1758,7 @@ pub fn update(
             None if g.held => FIGHT_SIZE,
             None => show,
         };
+        let splash = piece.emission(splash);
         let shown = match piece.part {
             Part::Rod(i) => {
                 *transform = span(rod[i], rod[i + 1], size * (0.026 - i as f32 * 0.0025));
@@ -1690,7 +1770,7 @@ pub fn update(
                 fish.is_none()
             }
             Part::Line(i) => {
-                *transform = span(line[i], line[i + 1], if g.held { 0.009 } else { 0.006 } * size);
+                *transform = span(line[i], line[i + 1], if g.held { 0.013 } else { 0.006 } * size);
                 // The line itself shows its strain: pale, then amber, then red.
                 let wanted = &strain.0[match fight.map(|r| r.tension) {
                     Some(t) if t > 0.8 => 2,
@@ -1707,9 +1787,9 @@ pub fn update(
                     .with_scale(Vec3::new(0.085, 0.16, 0.085) * size);
                 fish.is_none()
             }
-            Part::Catch | Part::Tail => {
+            Part::Catch | Part::Tail | Part::Shadow(_) => {
                 if let (Some(fish), Some(pose)) = (g.fish, fish) {
-                    let tail = piece.part == Part::Tail;
+                    let tail = matches!(piece.part, Part::Tail | Part::Shadow(true));
                     let model = catches.mesh(fish.kind, tail);
                     if &mesh.0 != model { mesh.0 = model.clone(); }
                     let far = if g.phase == Phase::Reel { show } else { 1. };
@@ -1718,24 +1798,41 @@ pub fn update(
                     // comes in on its side once it has nothing left.
                     let (rate, swing, roll) = match fight {
                         Some(r) if r.spent() => (5., 0.4, 1.25),
-                        Some(r) => (11. + 13. * r.bolt(), 0.8 + 0.7 * r.bolt(), 0.),
+                        Some(r) => {
+                            let bank = if r.on_turn() {
+                                r.last_heading * ((r.t - r.end_of_last_run) * std::f32::consts::PI / TURN_WINDOW).sin()
+                            } else { 0. };
+                            (11. + 13. * r.bolt(), 0.8 + 0.7 * r.bolt(), bank)
+                        }
                         None => (14., 1., 0.),
                     };
-                    let beat = now * rate;
+                    // Integrate the beat so changing speed cannot skip a stroke.
+                    let beat = piece.phase + time.delta_secs() * rate;
+                    piece.phase = beat % std::f32::consts::TAU;
                     let body = pose
                         * Quat::from_rotation_y(roll + (now * 3.1).sin() * 0.12)
                         * Quat::from_rotation_z(beat.sin() * 0.15 * swing);
-                    let (at, rotation) = if tail {
-                        (float - body * Vec3::Y * long * catch::HINGE,
-                         body * Quat::from_rotation_z(beat.cos() * 0.63 * swing.min(1.2)))
-                    } else { (float, body) };
-                    // Its back breaks the surface, more so as it thrashes.
-                    let ride = Vec3::Y * long * match fight {
-                        Some(r) => 0.07 + 0.05 * r.bolt() * (now * 9.).sin(),
-                        None => 0.,
+                    let (mouth, pose, scale) = if matches!(piece.part, Part::Shadow(_)) {
+                        let level = water::surface_height(f.minute);
+                        let forward = (body * Vec3::Y).with_y(0.).normalize_or_zero();
+                        if g.phase != Phase::Reel || float.y > level + 0.48 || forward == Vec3::ZERO {
+                            *visibility = Visibility::Hidden;
+                            continue;
+                        }
+                        let flat = Quat::from_mat3(&Mat3::from_cols(
+                            forward.cross(Vec3::Y), forward, Vec3::Y,
+                        ));
+                        (float.with_y(level + 0.009), flat, Vec3::new(1., 1., 0.012))
+                    } else {
+                        (float, body, Vec3::ONE)
                     };
-                    let at = at + ride;
-                    *transform = Transform::from_translation(at).with_rotation(rotation).with_scale(Vec3::splat(long));
+                    let (at, rotation) = if tail {
+                        (mouth - pose * Vec3::Y * long * catch::HINGE,
+                         pose * Quat::from_rotation_z(beat.cos() * 0.63 * swing.min(1.2)))
+                    } else { (mouth, pose) };
+                    *transform = Transform::from_translation(at)
+                        .with_rotation(rotation)
+                        .with_scale(scale * long);
                     true
                 } else { false }
             }
@@ -1759,7 +1856,7 @@ pub fn update(
                 Some(s) => {
                     // Up close the rings stay life size and faint, so the
                     // fish is what the eye goes to.
-                    let (ring_size, strength) = if g.held { (size * 1.3, 0.38) } else { (size * show, 0.8) };
+                    let (ring_size, strength) = if g.held { (size * 1.05, 0.69) } else { (size * show, 0.8) };
                     let (radius, left) = s.ring(i, ring_size);
                     *transform = Transform::from_translation(s.at + Vec3::Y * 0.01 * i as f32)
                         .with_scale(Vec3::new(radius, 1., radius));
@@ -1961,6 +2058,20 @@ mod tests {
     }
 
     #[test]
+    fn a_wake_stays_where_the_fish_broke_water() {
+        for part in [Part::Ring(0), Part::Spray(0)] {
+            let mut piece = Tackle { stand: 0, part, phase: 0., origin: None };
+            let start = Splash { at: Vec3::ZERO, force: 1., clock: 0. };
+            piece.emission(Some(start));
+            let away = Splash { at: Vec3::X, force: 0.2, clock: 0.3 };
+            let wake = piece.emission(Some(away)).unwrap();
+            assert_eq!((wake.at, wake.force, wake.clock), (start.at, start.force, away.clock));
+            let next = piece.emission(Some(Splash { clock: 1.3, ..away })).unwrap();
+            assert_eq!(next.at, away.at);
+        }
+    }
+
+    #[test]
     fn a_running_fish_throws_more_spray_than_a_spent_one() {
         let count = |force: f32| {
             (0..200)
@@ -2132,6 +2243,30 @@ mod tests {
         }
         println!("small fish landed without steering: {small} of 300");
         assert!(small >= 255, "{small} of 300");
+    }
+
+    #[test]
+    fn a_braced_rod_turns_a_run_and_opens_a_short_window_to_wind() {
+        let mut r = Reel::new(&fish(80, 77), 1., 0.5);
+        r.t = r.start;
+        r.heading = 1.;
+        r.line = 0.65;
+        r.tension = 0.55;
+        let mut loose = r.clone();
+        loose.tension = 0.;
+        let mut free = r.clone();
+        for _ in 0..26 {
+            r.step(1. / 60., false, -1.);
+            loose.step(1. / 60., false, -1.);
+            free.step(1. / 60., false, 0.);
+        }
+        assert!(r.on_turn() && r.cue(false).reel());
+        assert!(loose.running() && free.running());
+        let before = r.line;
+        for _ in 0..36 {
+            assert_eq!(r.step(1. / 60., true, 0.), None);
+        }
+        assert!(before - r.line > 0.21);
     }
 
     #[test]

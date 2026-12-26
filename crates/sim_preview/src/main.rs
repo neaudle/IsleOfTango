@@ -1430,7 +1430,7 @@ fn control(
             // Stand behind the angler's shoulder, whichever way this bank
             // faces, far enough round that the catch comes in beside them.
             v.yaw = (-out.x).atan2(-out.z) + 0.5;
-            v.tilt = 0.32;
+            v.tilt = 0.59;
             v.zoom = wide;
         }
         let size = cast::ground_scale(1.24, v.span, false, v.follow);
