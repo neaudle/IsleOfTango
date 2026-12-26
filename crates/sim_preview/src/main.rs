@@ -719,6 +719,12 @@ fn main() {
                 show_activity.after(animate),
                 bedding::tuck.after(animate),
                 (scene::sway, cast::skin::spine::pose).after(animate),
+                tumble::apply
+                    .after(animate)
+                    .after(scene::sway)
+                    .after(cast::skin::spine::pose)
+                    .after(cast::skin::bend)
+                    .after(activity::swing),
             ),
         )
         .add_systems(
@@ -2206,6 +2212,7 @@ fn animate(
             tr.translation += (Quat::from_rotation_y(yaw) * Vec3::Z * h.step - Vec3::Y * h.drop) * size;
         }
         if let Some(k) = knocked {
+            tumble::faced(&feed, i, yaw);
             tr.rotation = k.lean * tr.rotation;
             tr.translation += k.shift;
         }
@@ -2230,8 +2237,6 @@ fn animate(
             {
                 0.
             }
-            // Getting up off the ground, the legs fold under and push.
-            _ if let Some(fold) = tumble::fold(&feed, l.0) => -1.25 * fold,
             Act::Travel => road_rides::rider(&feed, l.0)
                 .zip(road_rides::rider_phase(&feed, l.0))
                 .map_or(0., |((_, _, seated, _), (phase, _))| {

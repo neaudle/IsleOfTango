@@ -364,8 +364,8 @@ fn deck_fit(key: &str, id: usize) -> Option<usize> {
     }
 }
 
-const LIMB_HIP: f32 = 0.7;
-const LIMB_REACH: f32 = 0.35;
+pub(crate) const LIMB_HIP: f32 = 0.7;
+pub(crate) const LIMB_REACH: f32 = 0.35;
 
 /// Spawn resident `id` as `design`. Returns the root, the right arm, to
 /// which the caller attaches the tools, and the left arm, if the design has
