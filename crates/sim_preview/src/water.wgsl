@@ -315,13 +315,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         col *= 1.0 - 0.18 * gap * (1.0 - smoothstep(0.0, 25.0, dist));
     }
 
-    // Whitecaps follow resolved chop crests. Two oblique wave phases
-    // break the foam into patches elongated downwind.
+    // Whitecaps. A crest breaks where its lee face is steepest, so each
+    // cap is a short ragged line lying across the wind, never longer than
+    // the crest it rides, with torn foam trailing off its back. They come
+    // in lanes where the gusts are and thin toward sheltered water.
     let cover = sea.v.y;
-    let streak = wave(q, t, vec2<f32>(0.009, 0.083), 0.29, vec2<f32>(0.025, -0.041), 0.13, wander * 0.4);
-    let lanes = smoothstep(0.1, 0.77, streak.x + (lace_wide - 0.5) * 0.24);
-    let caps = expo * lanes * smoothstep(1.0 - 0.55 * cover, 1.03 - 0.23 * cover, chop_wave.x)
-        * cover * smoothstep(8.0, 40.0, depth);
+    var caps = 0.0;
+    if cover > 0.0 && crest_w > 0.0 {
+        let lanes = smoothstep(-0.25, 0.35, gust);
+        let steepness = -rough.y / max(crest_w, 0.05);
+        let brink = 0.112 - 0.055 * cover;
+        let breaking = smoothstep(brink, brink + 0.02, steepness);
+        let trail = smoothstep(brink - 0.025, brink, steepness) * smoothstep(0.5, 0.8, weave) * 0.45;
+        caps = expo * lanes * max(breaking, trail) * smoothstep(0.0, 0.2, cover)
+            * smoothstep(5.0, 25.0, depth) * crest_w;
+    }
     let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
     col = mix(col, sea.foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
