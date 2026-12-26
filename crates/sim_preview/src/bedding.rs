@@ -345,9 +345,18 @@ mod tests {
 
     #[test]
     fn two_talking_at_home_share_the_settle_and_turn_to_each_other() {
+        // The assertions only read the current content and posed frame. Advance
+        // one village through the day, with fresh placement claims at each sample
+        // just like a newly opened Preview. Never poll the live simulation thread.
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let mut feed = Feed::at(42, 0);
         let mut pairs = 0;
         for minute in (460..1380).step_by(60) {
-            let feed = Feed::at(42, minute);
+            sim.advance(minute);
+            let mut frame = crate::bridge::Frame::read_cached(&sim, 0, &mut Default::default());
+            crate::occupancy::Claims::default().assign(&sim.state().data, &mut frame.poses);
+            feed.data = sim.state().data.clone().into();
+            feed.view = frame.into();
             for i in 0..feed.view.poses.len().min(feed.data.people.len()) {
                 let room = feed.view.poses[i].room;
                 let Some((a, b)) = talkers(&feed, room) else { continue };
