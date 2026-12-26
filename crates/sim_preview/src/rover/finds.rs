@@ -216,7 +216,7 @@ impl Rover {
     /// The bot's eye on the dark: the searchlight is fitted.
     pub(crate) fn find_beam(&self, feed: &Feed) -> Option<(Vec3, Quat)> {
         (self.initialized && feed.view.rover_kit.has(Fit::Searchlight))
-            .then(|| (self.pos + self.body * Vec3::new(0.3, 0.98, -0.3), self.body * Quat::from_rotation_x(-0.2)))
+            .then(|| (self.seat() + self.body * Vec3::new(0.3, 0.98, -0.3), self.body * Quat::from_rotation_x(-0.2)))
     }
 
     /// The fat tyres are on: soft ground is no drag, and it turns slowly.

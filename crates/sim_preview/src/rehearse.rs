@@ -57,6 +57,12 @@ pub struct Rehearsal {
     /// (0 for never).
     pub handoff: bool,
     pub deliver: f32,
+    /// Take the wheel of the bot instead (`drive=W,W,WA,B`): the keys held
+    /// for each half second in turn, W A S D, B for the brake and a dot
+    /// for none; the last are held until `settle`. `chase=1` photographs
+    /// it from the seat behind the bot that the player has.
+    pub drive: String,
+    pub chase: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -84,6 +90,8 @@ impl Default for Rehearsal {
             walk: 0.,
             handoff: false,
             deliver: 0.,
+            drive: String::new(),
+            chase: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -124,6 +132,8 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "walk" => r.walk = number()?.clamp(0., 10.),
             "handoff" => r.handoff = number()? != 0.,
             "deliver" => r.deliver = number()?.clamp(0., 60.),
+            "drive" => r.drive = value.to_string(),
+            "chase" => r.chase = number()? != 0.,
             _ => return Err(format!("{key}: unknown field")),
         }
     }
@@ -172,6 +182,33 @@ pub fn frame(
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    if !r.drive.is_empty() {
+        if r.held < r.settle {
+            let dt = time.delta_secs().min(0.05);
+            let steps: Vec<&str> = r.drive.split(',').collect();
+            let keys = steps[((r.held / 0.5) as usize).min(steps.len() - 1)];
+            let Some((bot, ahead, seat)) = view.rover.stage_drive(&feed, keys, dt) else { return };
+            let pose = if r.chase {
+                let forward = seat.rotation * Vec3::NEG_Z;
+                crate::free_camera::Pose { eye: seat.translation, forward, target: seat.translation + forward * 4., fov_deg: 67.6, form: "at" }
+            } else {
+                camera(&r, bot + ahead * 0.5, bot - ahead * 0.5)
+            };
+            commands.insert_resource(pose);
+            if r.pair.is_none() {
+                r.pair = Some((usize::MAX, usize::MAX));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            r.held += dt;
+            if r.held >= r.settle {
+                println!("rehearsal: the bot is at x {:.1} z {:.1}, {}", bot.x, bot.z, view.rover.stage_report());
+            }
+        }
+        r.ready = r.held >= r.settle;
+        return;
+    }
     if r.handoff {
         let dt = if r.held < r.settle { time.delta_secs().min(0.1) } else { 0. };
         let deliver = r.deliver > 0. && r.held >= r.deliver;

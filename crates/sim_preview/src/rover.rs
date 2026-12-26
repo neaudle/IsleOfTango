@@ -12,6 +12,7 @@ mod air;
 mod alone;
 mod gestures;
 mod board;
+mod body;
 mod calls;
 mod camera;
 mod chart;
@@ -122,6 +123,9 @@ pub struct Rover {
     handoff: handoff::Handoff,
     air: air::Air,
     finds: finds::Finds,
+    springs: traction::Springs,
+    /// The brake is on, or the motor is pulling against the way it rolls.
+    stopping: bool,
 }
 
 struct Lift {
@@ -260,6 +264,7 @@ impl Rover {
         // Lying snow drags at the wheels anywhere nobody has dug.
         let top = top * crate::snow::rover_drag(feed, self.pos);
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
+        self.stopping = brake || throttle * self.speed < -0.2;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
         let acceleration = if brake {
             h.brake
@@ -364,7 +369,7 @@ impl Rover {
     }
 
     fn tray(&self) -> Vec3 {
-        self.pos + self.body * (Vec3::new(0., 0.8, 0.18) + self.shift)
+        self.seat() + self.body * (Vec3::new(0., 0.8, 0.18) + self.shift)
     }
 
     fn pad_bag(&self, feed: &Feed) -> Vec3 {
@@ -449,12 +454,14 @@ impl Rover {
                 });
             }
         }
+        self.springs_step(feed, dt);
         self.settle(feed);
         if !self.cockpit || self.lift.is_some() {
-            self.chase_view(feed, dt)
+            let driven = held(KeyW) + held(KeyS) + held(KeyA) + held(KeyD) > 0. || self.speed.abs() > 0.6;
+            self.chase_view(feed, driven, dt)
         } else {
             let turn = self.body * Quat::from_rotation_y(self.cam.look.x);
-            Transform::from_translation(self.pos + self.body * Vec3::new(0., 1.02, -0.36))
+            Transform::from_translation(self.seat() + self.body * Vec3::new(0., 1.02, -0.36))
                 .looking_to(turn * Vec3::NEG_Z - Vec3::Y * (0.18 + self.cam.look.y * 0.5), Vec3::Y)
         }
     }
@@ -511,6 +518,7 @@ pub fn drive(
     if leave || std::mem::take(&mut v.rover.park) || keys.just_pressed(KeyCode::Escape) {
         v.rover.active = false;
         v.rover.overview = false;
+        v.rover.stopping = false;
         v.rover.speed = 0.;
         v.rover.lift = None;
         // Let go of the wheel in mid-air and it is on the ground under it.
@@ -561,11 +569,24 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
 #[derive(Component, Clone, Copy)]
 pub enum Part {
     Body(Vec3),
-    Wheel(Vec3),
-    Spoke(Vec3),
+    /// A tyre or its rim at this wheel: the set it came with, or a set
+    /// the island fitted.
+    Tyre(Vec3, Option<sim_core::Fit>),
+    /// What holds this wheel on: the swing arm, the coil, the damper's
+    /// body under the tub and the rod that runs up into it.
+    Swing(Vec3),
+    Coil(Vec3),
+    Damper(Vec3),
+    Rod(Vec3),
     Link(bool),
     Joint,
     Claw(f32),
+    /// The bar across the wrist that the two jaws slide on.
+    Palm,
+    /// A tail lamp, lit: shown while the bot is braking.
+    Brake(Vec3),
+    /// The whip aerial on the lid: its foot, its wire and the bead on top.
+    Whip(u8),
     Sack,
     Stripe,
     /// The bag once someone has come out for it: on the ground, then in
@@ -609,13 +630,14 @@ pub enum Part {
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let cube = meshes.add(Cuboid::default());
     let wheel = meshes.add(Cylinder::new(0.5, 1.));
     let ball = meshes.add(Sphere::new(0.5));
-    let mut paint = |rgb: [u8; 3]| {
-        materials.add(StandardMaterial {
+    let materials = std::cell::RefCell::new(materials);
+    let paint = |rgb: [u8; 3]| {
+        materials.borrow_mut().add(StandardMaterial {
             base_color: Color::srgb_u8(rgb[0], rgb[1], rgb[2]),
             perceptual_roughness: 0.65,
             ..default()
@@ -636,53 +658,70 @@ pub fn build(
             ));
         };
     use Part::*;
-    spawn(
-        Body(Vec3::Y * 0.36),
-        &cube,
-        &blue,
-        Vec3::new(0.69, 0.4, 0.96),
-    );
-    spawn(
-        Body(Vec3::Y * 0.59),
-        &cube,
-        &cream,
-        Vec3::new(0.74, 0.09, 1.01),
-    );
-    spawn(
-        Body(Vec3::new(0., 0.45, -0.49)),
-        &cube,
-        &rubber,
-        Vec3::new(0.54, 0.15, 0.06),
-    );
-    for side in [-1., 1.] {
-        spawn(
-            Body(Vec3::new(side * 0.16, 0.45, -0.53)),
-            &ball,
-            &cream,
-            Vec3::splat(0.095),
-        );
-        for z in [-0.33, 0.33] {
-            spawn(
-                Wheel(Vec3::new(side * 0.41, 0.19, z)),
-                &wheel,
-                &rubber,
-                Vec3::new(0.38, 0.15, 0.38),
-            );
-            spawn(
-                Spoke(Vec3::new(side * 0.505, 0.19, z)),
-                &cube,
-                &cream,
-                Vec3::new(0.014, 0.04, 0.29),
-            );
-            spawn(
-                Wheel(Vec3::new(side * 0.49, 0.19, z)),
-                &wheel,
-                &orange,
-                Vec3::new(0.18, 0.02, 0.18),
-            );
-        }
-        spawn(Claw(side), &cube, &rubber, Vec3::new(0.05, 0.24, 0.16));
+    // The cooler itself, modelled (`body.rs`): its colours are in the
+    // meshes, so each kind of surface is one plain material.
+    let mut made = body::pieces();
+    let mut piece = |name: &str| meshes.add(made.remove(name).expect("a piece of the bot"));
+    let surface = |tint: [u8; 3], rough: f32, metal: f32, glow: f32| {
+        let colour = Color::srgb_u8(tint[0], tint[1], tint[2]);
+        materials.borrow_mut().add(StandardMaterial {
+            base_color: colour,
+            perceptual_roughness: rough,
+            metallic: metal,
+            emissive: LinearRgba::from(colour) * glow,
+            ..default()
+        })
+    };
+    let plain = surface([255, 255, 255], 0.6, 0., 0.);
+    let steel = surface([255, 255, 255], 0.45, 0.7, 0.);
+    let tyre = surface([255, 255, 255], 0.95, 0., 0.);
+    let lit = surface([255, 240, 205], 0.25, 0., 0.5);
+    for (name, paint) in [("body", &plain), ("body_metal", &steel), ("body_rubber", &tyre), ("lamp", &lit)] {
+        spawn(Body(Vec3::ZERO), &piece(name), paint, Vec3::ONE);
     }
+    // Three rims in the cream it left the works with, and one off
+    // something else.
+    let rims = [
+        surface([244, 228, 188], 0.55, 0.1, 0.),
+        surface([244, 228, 188], 0.55, 0.1, 0.),
+        surface([196, 110, 70], 0.7, 0.1, 0.),
+        surface([244, 228, 188], 0.55, 0.1, 0.),
+    ];
+    let alloy = surface([226, 226, 218], 0.4, 0.6, 0.);
+    let (tread, rim) = (piece("wheel_tyre"), piece("wheel_hub"));
+    let (swing, coil, damper, rod) = (piece("swing_arm"), piece("spring"), piece("damper"), piece("rod"));
+    let jaw = piece("jaw");
+    use traction::{AXLE, RADIUS, TRACK};
+    for (i, (x, z)) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)].into_iter().enumerate() {
+        // The same tyre in three sizes: as it came, knobbly, and the fat
+        // aircraft ones that stand well out from the body.
+        for (fit, size, out) in [
+            (None, Vec3::ONE, TRACK),
+            (Some(sim_core::Fit::Knobbly), Vec3::new(1.25, 1.3, 1.3), TRACK + 0.02),
+            (Some(sim_core::Fit::Balloons), Vec3::new(1.9, 1.58, 1.58), 0.5),
+        ] {
+            let at = Vec3::new(x * out, RADIUS * size.y, z * AXLE);
+            spawn(Tyre(at, fit), &tread, &tyre, size);
+            spawn(Tyre(at, fit), &rim, if fit == Some(sim_core::Fit::Balloons) { &alloy } else { &rims[i] }, size);
+        }
+        let hub = Vec3::new(x * TRACK, RADIUS, z * AXLE);
+        spawn(Swing(hub), &swing, &steel, Vec3::ONE);
+        spawn(Coil(hub), &coil, &plain, Vec3::ONE);
+        spawn(Damper(hub), &damper, &plain, Vec3::ONE);
+        spawn(Rod(hub), &rod, &steel, Vec3::ONE);
+    }
+    for side in [-1., 1.] {
+        spawn(Claw(side), &jaw, &plain, Vec3::ONE);
+    }
+    spawn(Palm, &piece("palm"), &plain, Vec3::ONE);
+    let glow = surface([255, 60, 40], 0.3, 0., 6.);
+    for side in [-1., 1.] {
+        spawn(Brake(Vec3::new(side * 0.29, 0.475, 0.491)), &ball, &glow, Vec3::new(0.054, 0.054, 0.026));
+    }
+    spawn(Whip(0), &wheel, &tyre, Vec3::new(0.05, 0.03, 0.05));
+    spawn(Whip(1), &rod, &steel, Vec3::new(0.7, 0.62, 0.7));
+    spawn(Whip(2), &ball, &orange, Vec3::splat(0.045));
+    let (link, joint) = (piece("link"), piece("joint"));
     // Enamel pins on the rear lid, above the orange delivery studs.
     let green = paint([123, 209, 98]);
     let mut pin = |x, y, z, fish, angle, color, width, height| {
@@ -728,9 +767,9 @@ pub fn build(
             Vec3::new(0.095, 0.095, 0.04),
         );
     }
-    spawn(Link(false), &cube, &orange, Vec3::splat(0.09));
-    spawn(Link(true), &cube, &cream, Vec3::splat(0.075));
-    spawn(Joint, &ball, &rubber, Vec3::splat(0.15));
+    spawn(Link(false), &link, &orange, Vec3::splat(0.09));
+    spawn(Link(true), &link, &cream, Vec3::splat(0.075));
+    spawn(Joint, &joint, &plain, Vec3::splat(0.13));
     spawn(Sack, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
     spawn(Stripe, &ball, &blue, Vec3::new(0.49, 0.33, 0.10));
     spawn(Handed, &ball, &cream, Vec3::new(0.48, 0.32, 0.55));
@@ -796,11 +835,10 @@ pub fn build(
         spawn(Mud(Vec3::new(side * 0.347, 0.215, 0.), 1, false), &cube, &dust, Vec3::new(0.012, 0.11, 0.94));
         spawn(Mud(Vec3::new(0., 0.215, side * 0.482), 1, false), &cube, &dust, Vec3::new(0.67, 0.11, 0.012));
         for z in [-0.33, 0.33] {
-            spawn(Mud(Vec3::new(side * 0.494, 0.19, z), 1, true), &wheel, &dust, Vec3::new(0.21, 0.02, 0.21));
             spawn(Mud(Vec3::new(side * 0.349, 0.34, z + 0.1), 2, false), &ball, &mud, Vec3::new(0.03, 0.3, 0.3));
             spawn(Mud(Vec3::new(side * 0.35, 0.44, z + 0.19), 2, false), &ball, &mud, Vec3::new(0.026, 0.13, 0.11));
             spawn(Mud(Vec3::new(side * 0.352, 0.49, z + 0.05), 2, false), &ball, &mud, Vec3::new(0.02, 0.07, 0.06));
-            spawn(Mud(Vec3::new(side * 0.41, 0.19, z), 3, true), &wheel, &clod, Vec3::new(0.405, 0.1, 0.405));
+            spawn(Mud(Vec3::new(side * 0.43, 0.19, z), 3, true), &wheel, &clod, Vec3::new(0.405, 0.1, 0.405));
             spawn(Mud(Vec3::new(side * 0.37, 0.31, z), 3, false), &ball, &clod, Vec3::new(0.07, 0.17, 0.44));
         }
     }
@@ -865,22 +903,6 @@ pub fn build(
     // Parts the depot can bolt on (`sim_core::bot_kit`).
     use sim_core::Fit;
     for side in [-1., 1.] {
-        for z in [-0.33, 0.33] {
-            spawn(
-                Fitted(Fit::Knobbly, Vec3::new(side * 0.43, 0.22, z), true),
-                &wheel,
-                &rubber,
-                Vec3::new(0.5, 0.2, 0.5),
-            );
-            for turn in 0..3 {
-                spawn(
-                    Fitted(Fit::Knobbly, Vec3::new(side * 0.43, 0.22, z), true),
-                    &cube,
-                    &soot,
-                    Vec3::new(0.56, 0.22, 0.07 + 0.001 * turn as f32),
-                );
-            }
-        }
         spawn(
             Fitted(Fit::Rails, Vec3::new(side * 0.33, 0.74, 0.18), false),
             &cube,
@@ -946,24 +968,6 @@ pub fn build(
         &brass,
         Vec3::new(0.012, 0.06, 0.3),
     );
-    // Found parts (`sim_core::bot_finds`). Four fat aircraft tyres with
-    // pale alloy hubs, standing well out from the body.
-    for side in [-1., 1.] {
-        for z in [-0.33, 0.33] {
-            spawn(
-                Fitted(Fit::Balloons, Vec3::new(side * 0.5, 0.27, z), true),
-                &wheel,
-                &rubber,
-                Vec3::new(0.6, 0.3, 0.6),
-            );
-            spawn(
-                Fitted(Fit::Balloons, Vec3::new(side * 0.5, 0.27, z), true),
-                &wheel,
-                &cream,
-                Vec3::new(0.24, 0.31, 0.24),
-            );
-        }
-    }
     // The start-cart bottle slung under the tail, nozzle down, with its
     // yellow band and the lever that fires it.
     spawn(
@@ -1069,13 +1073,27 @@ pub fn draw(
     v: Res<crate::View>,
     feed: Res<Feed>,
     mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
+    time: Option<Res<Time>>,
+    mut jaws: Local<f32>,
 ) {
     let r = &v.rover;
     if !r.initialized {
         return;
     }
     let rotation = r.body;
-    let local = |offset: Vec3| r.pos + rotation * offset;
+    let local = |offset: Vec3| r.seat() + rotation * offset;
+    // The jaws take a moment to run along their bar: they do not jump.
+    let gap = if r.hand.planted() {
+        0.12
+    } else if r.hand.shut || r.lift.is_some() {
+        0.245
+    } else {
+        0.33
+    };
+    *jaws = match time {
+        Some(time) if *jaws > 0. => *jaws + (gap - *jaws).clamp(-time.delta_secs() * 1.1, time.delta_secs() * 1.1),
+        _ => gap,
+    };
     // Keep the destination visible for a second shot with the bumper.
     let pad = if r.spill.is_some() {
         dock(&feed, feed.view.salt_stops[r.stop].station)
@@ -1134,15 +1152,52 @@ pub fn draw(
                 show = feed.view.rover_deliveries >= n;
                 local(p)
             }
-            Spoke(p) => {
-                t.rotation *= Quat::from_rotation_x(r.wheel);
-                local(p)
+            Tyre(p, fit) => {
+                use sim_core::Fit::{Balloons, Knobbly};
+                let kit = &feed.view.rover_kit;
+                show = match fit {
+                    None => !kit.has(Knobbly) && !kit.has(Balloons),
+                    Some(Knobbly) => !kit.has(Balloons) && kit.has(Knobbly),
+                    Some(other) => kit.has(other),
+                };
+                let (at, turn) = r.wheel_frame(p);
+                // One rim, made for the right: the left wears it turned about.
+                t.rotation = if p.x < 0. { turn * Quat::from_rotation_y(std::f32::consts::PI) } else { turn };
+                at
             }
-            Wheel(p) => {
-                t.rotation = rotation
-                    * Quat::from_rotation_x(r.wheel)
-                    * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
-                local(p)
+            Swing(hub) | Coil(hub) | Damper(hub) | Rod(hub) => {
+                // The arm swings on the frame between the axles and holds
+                // the hub; the coil stands on it, near the wheel, and runs
+                // up to its seat under the tub.
+                let (x, z) = (hub.x.signum(), hub.z.signum());
+                let pivot = local(Vec3::new(x * 0.3, 0.235, z * 0.16));
+                let (end, _) = r.wheel_frame(Vec3::new(x * 0.31, hub.y, hub.z));
+                let foot = pivot.lerp(end, 0.8) + rotation * Vec3::Y * 0.02;
+                let top = local(Vec3::new(x * 0.322, 0.35, hub.z - z * 0.035));
+                let reach = (top - foot).length().max(0.02);
+                let stand = Quat::from_rotation_arc(Vec3::Y, (top - foot) / reach);
+                match *part {
+                    Swing(_) => {
+                        let level = Quat::from_rotation_y(if z < 0. { std::f32::consts::PI } else { 0. });
+                        let way = (rotation.inverse() * (end - pivot)).normalize_or(level * Vec3::Z);
+                        t.rotation = rotation * Quat::from_rotation_arc(level * Vec3::Z, way) * level;
+                        pivot
+                    }
+                    Coil(_) => {
+                        t.rotation = stand;
+                        t.scale.y = reach;
+                        foot
+                    }
+                    Damper(_) => {
+                        t.rotation = stand;
+                        top
+                    }
+                    _ => {
+                        t.rotation = stand;
+                        t.scale.y = (reach - 0.05).max(0.01);
+                        foot
+                    }
+                }
             }
             Corner(offset) => {
                 show = r.active && r.lift.is_none() && !r.hand.planted();
@@ -1210,11 +1265,12 @@ pub fn draw(
             Mud(p, level, turns) => {
                 show = grime >= level;
                 if turns {
-                    t.rotation = rotation
-                        * Quat::from_rotation_x(r.wheel)
-                        * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                    let (at, turn) = r.wheel_frame(p);
+                    t.rotation = turn * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                    at
+                } else {
+                    local(p)
                 }
-                local(p)
             }
             Worn(kind, p, lean) => {
                 show = feed.view.rover_looks.wears(kind);
@@ -1226,17 +1282,12 @@ pub fn draw(
             Fitted(fit, p, turns) => {
                 show = feed.view.rover_kit.has(fit);
                 if turns {
-                    // Lugs are bars across the tread, a third of a turn apart.
-                    let lug = if t.scale.y > 0.21 {
-                        (t.scale.z - 0.07) * 1000. * std::f32::consts::FRAC_PI_3
-                    } else {
-                        0.
-                    };
-                    t.rotation = rotation
-                        * Quat::from_rotation_x(r.wheel + lug)
-                        * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                    let (at, turn) = r.wheel_frame(p);
+                    t.rotation = turn * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                    at
+                } else {
+                    local(p)
                 }
-                local(p)
             }
             Pad | Flag => {
                 show = r.active && !serving;
@@ -1299,17 +1350,27 @@ pub fn draw(
                 t.rotation = Quat::from_rotation_arc(Vec3::Y, (end - elbow).normalize());
                 elbow.lerp(end, 0.5)
             }
+            Palm => grip + rotation * Vec3::Y * 0.125,
+            Brake(p) => {
+                show = r.stopping;
+                local(p)
+            }
+            Whip(piece) => {
+                let foot = Vec3::new(-0.3, 0.645, 0.2);
+                let whip = r.springs.whip;
+                let lean = rotation * Quat::from_rotation_x(whip.x) * Quat::from_rotation_z(whip.y);
+                t.rotation = lean;
+                match piece {
+                    0 => local(foot),
+                    1 => local(foot),
+                    _ => local(foot) + lean * Vec3::Y * 0.62,
+                }
+            }
             Claw(side) => {
-                grip + rotation
-                    * Vec3::X
-                    * side
-                    * if r.hand.planted() {
-                        0.12
-                    } else if r.hand.shut || r.lift.is_some() {
-                        0.215
-                    } else {
-                        0.31
-                    }
+                if side < 0. {
+                    t.rotation = rotation * Quat::from_rotation_y(std::f32::consts::PI);
+                }
+                grip + rotation * Vec3::X * side * *jaws
             }
         };
         *vis = if show {

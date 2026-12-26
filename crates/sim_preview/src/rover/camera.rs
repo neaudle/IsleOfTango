@@ -1,16 +1,21 @@
-//! The view from behind the bot. It trails the turn, comes in close rather
-//! than look at the back of a truck, a wall or a passer-by, and swings round
-//! to whoever is speaking to the bot so the player sees who it was.
+//! The view from behind the bot, low and near enough to see the machine
+//! work. It trails the turn, comes in close rather
+//! than look at the back of a truck or a wall, looks over the head of anyone
+//! standing behind, and while the bot stands still swings round once
+//! to whoever is speaking to it so the player sees who it was. Driving
+//! always has the view behind the bot.
 use super::*;
 use std::f32::consts::{PI, TAU};
 
 /// How far back and how high the eye rides with nothing in the way.
-const BACK: f32 = 3.6;
-const UP: f32 = 2.45;
+const BACK: f32 = 2.7;
+const UP: f32 = 1.65;
 /// The closest the eye comes, looking down over the lid.
 const NEAR: f32 = 1.3;
 /// A speaker this near is worth turning to.
 const HEARD: f32 = 16.;
+/// How long the view stays on someone who spoke before it comes back.
+const LOOK: f32 = 4.5;
 
 #[derive(Default)]
 pub(super) struct Chase {
@@ -27,6 +32,11 @@ pub(super) struct Chase {
     /// The nearest clear seat among the scenery, measured on the drawn
     /// meshes: how far back and how much higher.
     scene: Option<(f32, f32)>,
+    /// Seconds since the player last steered, whom the view last turned
+    /// to and for how long it has been on them.
+    idle: f32,
+    heard: Option<Vec3>,
+    looked: f32,
     /// Alt held: how far the player has turned and tipped the view.
     pub(super) look: Vec2,
 }
@@ -78,6 +88,11 @@ impl Rover {
         }
     }
 
+    /// How far behind the bot the eye is riding.
+    pub(super) fn chase_back(&self) -> f32 {
+        self.cam.back
+    }
+
     /// Start again from straight behind, as on taking the wheel.
     pub(super) fn chase_reset(&mut self) {
         self.cam = Chase::default();
@@ -123,18 +138,35 @@ impl Rover {
                 free = free.min(at - 0.2);
             }
         }
-        for &(_, at) in self.near() {
-            let gap = (at - from).with_y(0.);
-            let along = gap.dot(dir);
-            if along > 0.5 && along < free + 0.4 && (gap - dir * along).length() < 0.55 {
-                free = free.min(along - 0.45);
-            }
-        }
         free.max(NEAR)
     }
 
-    pub(super) fn chase_view(&mut self, feed: &Feed, dt: f32) -> Transform {
-        let speaker = self.speaker(feed).filter(|_| self.speed.abs() < 2.5);
+    /// Someone is standing between the bot and the eye `back` metres
+    /// behind it along `dir`. A person is not a wall: the eye looks over
+    /// their head instead of diving in on top of the lid.
+    fn someone_behind(&self, dir: Vec3, back: f32) -> bool {
+        self.near().iter().any(|&(_, at)| {
+            let gap = (at - self.pos).with_y(0.);
+            let along = gap.dot(dir);
+            along > 0.5 && along < back + 0.4 && (gap - dir * along).length() < 0.55
+        })
+    }
+
+    /// `driven` is set while the player is steering or the bot is under
+    /// way: the view then stays behind the bot, whoever is talking.
+    pub(super) fn chase_view(&mut self, feed: &Feed, driven: bool, dt: f32) -> Transform {
+        // Turn to a speaker only once the bot has stood a moment, and only
+        // for one look: a long caption does not keep the view sideways.
+        let c = &mut self.cam;
+        c.idle = if driven { 0. } else if c.live { c.idle + dt } else { 1. };
+        let speaker = self.speaker(feed);
+        let c = &mut self.cam;
+        match speaker {
+            Some(at) if c.heard.is_some_and(|was| was.distance(at) < 3.) => c.looked += dt,
+            Some(at) => (c.heard, c.looked) = (Some(at), 0.),
+            None => c.heard = None,
+        }
+        let speaker = speaker.filter(|_| c.idle > 0.7 && c.looked < LOOK);
         let ease = |rate: f32| 1. - (-rate * dt).exp();
         let mut want_yaw = self.yaw;
         let mut want_back = BACK;
@@ -157,6 +189,7 @@ impl Rover {
         let behind = Quat::from_rotation_y(yaw) * Vec3::Z;
         let (seat, lift) = self.cam.scene.unwrap_or((want_back, 0.));
         let room = self.room_behind(behind, want_back).min(seat);
+        let over = if self.someone_behind(behind, room) { 0.9 } else { 0. };
         let c = &mut self.cam;
         c.want = want_back;
         c.speaker = speaker;
@@ -166,7 +199,16 @@ impl Rover {
         } else {
             c.back += (room - c.back).min(dt * 2.5);
         }
-        c.lift = if !c.live || lift > c.lift { lift } else { c.lift - (c.lift - lift).min(dt * 1.8) };
+        let wanted = lift.max(over);
+        c.lift = if !c.live {
+            wanted
+        } else if lift > c.lift {
+            lift
+        } else if wanted > c.lift {
+            c.lift + (wanted - c.lift).min(dt * 3.)
+        } else {
+            c.lift - (c.lift - wanted).min(dt * 1.8)
+        };
         c.live = true;
         self.chase_pose(feed, self.cam.back, self.cam.lift)
     }
@@ -177,12 +219,13 @@ impl Rover {
         let behind = Quat::from_rotation_y(c.yaw + c.look.x) * Vec3::Z;
         let glance = c.glance * c.glance * (3. - 2. * c.glance);
         // Shorter means steeper, until it is looking down over the lid.
-        let rise = UP + lift + c.look.y * 2.2 + (BACK - back).max(0.) * 0.8 + (back - BACK).max(0.) * 0.35;
+        // Squeezed in, it stays low enough to see the way ahead.
+        let rise = UP + lift + c.look.y * 2.2 + (BACK - back).max(0.) * 0.3 + (back - BACK).max(0.) * 0.35;
         // Close in, the bot itself stays in the picture.
         let glance = glance * ((back - NEAR) / (BACK - NEAR)).clamp(0., 1.);
         let eye = self.pos + behind * back + Vec3::Y * rise;
         let eye = eye.with_y(eye.y.max(ground(feed, eye).y + 0.5));
-        let mut look = self.pos - behind * 1.1 + Vec3::Y * 0.45;
+        let mut look = self.pos - behind * 1.7 + Vec3::Y * 0.5;
         if let Some(at) = c.speaker {
             let both = (self.pos + Vec3::Y * 0.6).lerp(at + Vec3::Y * 1.25, 0.6);
             look = look.lerp(both, glance);
@@ -227,7 +270,10 @@ pub fn sight(
             let centre = pose.transform_point(bounds.center.into());
             // Not posts and wires too thin to hide anything, nor the
             // island-wide sheets (shore lines, tracks) that enclose the bot.
+            // Nor anything that lies lower than the lid: a kerb, a road
+            // bed or a tussock hides nothing from an eye above it.
             shown.get()
+                && centre.y + half.y > from.y - 0.1
                 && centre.distance(from) < want + 6. + half.length()
                 && (0.3..60.).contains(&half.max_element())
         })
