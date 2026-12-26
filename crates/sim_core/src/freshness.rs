@@ -31,7 +31,7 @@ pub struct Lot {
     pub made: Minute,
     pub count: usize,
     #[serde(default)]
-    warm_age: Minute,
+    pub(crate) warm_age: Minute,
     /// The pot these portions came from, for a cooked lot that was traced
     /// (`plate.rs`). Opening stock, gifts and older saves have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

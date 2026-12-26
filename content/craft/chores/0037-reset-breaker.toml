@@ -1,0 +1,11 @@
+key = "reset-breaker"
+name = "Throw the breaker"
+verb = "at the breaker box"
+line = "threw the breaker back on"
+kind = "breaker"
+venue = "home"
+minutes = 3
+domain = "craft"
+wear = 0
+from = 0
+until = 1440

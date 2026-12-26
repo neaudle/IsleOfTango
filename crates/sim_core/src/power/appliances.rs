@@ -92,7 +92,8 @@ impl Sim {
     /// The home's stove has the full supply it needs to cook. Homes off the
     /// grid cook on their own fire and always can.
     pub fn stove_live(&self, home: Id) -> bool {
-        !self.on_home_circuit(home) || self.s.power.home_service() == Service::Normal
+        !self.on_home_circuit(home)
+            || (self.s.power.home_service() == Service::Normal && !self.breaker_off(home))
     }
 
     /// Every appliance in the home holding `room`, or `None` for a room that
@@ -104,6 +105,26 @@ impl Sim {
         let d = &self.s.data;
         let hall = d.household_room(room);
         let grid = &self.s.power;
+        if let Some(trip) = self.breaker_trip(hall) {
+            let why = format!(
+                "The house breaker tripped at {:02}:{:02} with {} on it.",
+                trip.at % 1440 / 60,
+                trip.at % 60,
+                trip.words()
+            );
+            return Some(
+                [Appliance::Lights, Appliance::Fridge, Appliance::Heater, Appliance::Stove]
+                    .into_iter()
+                    .map(|appliance| Reading {
+                        appliance,
+                        running: Running::Disconnected,
+                        watts: 0,
+                        why: why.clone(),
+                        user: None,
+                    })
+                    .collect(),
+            );
+        }
         let service = grid.home_service();
         let rooms: Vec<Id> = std::iter::once(hall).chain(d.home_annexes(hall)).collect();
         let awake = rooms.iter().find_map(|&r| {
@@ -246,7 +267,7 @@ impl Sim {
     /// The supply has dropped: a pot on a Reach home's stove comes off it.
     /// The cook keeps the minutes already done and can take the pot up again
     /// once the stove is live, while the task is still fresh.
-    pub(super) fn stop_unpowered_stoves(&mut self) {
+    pub(crate) fn stop_unpowered_stoves(&mut self) {
         let now = self.s.clock.now;
         for i in 0..self.s.data.people.len() {
             let a = self.get(i);

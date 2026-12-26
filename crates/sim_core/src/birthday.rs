@@ -1089,7 +1089,8 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
             .any(|choice| choice.label.contains("belated birthday"))
     );
     stories.observe(last);
-    let rows = stories.told(&sim, None, 10);
+    let mut rows = stories.told(&sim, None, 10);
+    rows.retain(|row| row.category != "Households");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].cited, [root, last.id]);
     assert!(rows[0].story.contains(&lines[3].text));

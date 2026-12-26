@@ -436,6 +436,37 @@ impl Provider for SnowPlay {
     }
 }
 
+/// Somebody of the house goes and throws its breaker back (`cords.rs`).
+pub(super) struct BreakerReset;
+impl Provider for BreakerReset {
+    fn name(&self) -> &'static str {
+        crate::cords::RESET
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((chore, score)) = sim.reset_offer(cx.i) {
+            out.add(Need::Order, Personal, cx.p.home, score, None)
+                .chore = Some(chore);
+        }
+    }
+}
+
+/// A walk over to a friend at their yard bench, with the kettle (`cords.rs`).
+pub(super) struct BenchCall;
+impl Provider for BenchCall {
+    fn name(&self) -> &'static str {
+        crate::cords::CALL
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.bedtime {
+            return;
+        }
+        if let Some((chore, friend, door, score)) = sim.call_offer(cx.i) {
+            out.add(Need::Play, Personal, door, score, Some(friend))
+                .chore = Some(chore);
+        }
+    }
+}
+
 /// The school yard at the noon break and after the last lesson (`school.rs`).
 pub(super) struct SchoolYard;
 impl Provider for SchoolYard {

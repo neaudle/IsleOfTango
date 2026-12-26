@@ -215,6 +215,8 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Mending,
     &leisure::SchoolYard,
     &leisure::SnowPlay,
+    &leisure::BreakerReset,
+    &leisure::BenchCall,
 ];
 
 /// Every bias, applied in order.
