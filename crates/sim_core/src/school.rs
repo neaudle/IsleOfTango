@@ -19,6 +19,7 @@
 
 use super::*;
 mod homework;
+pub mod tag;
 
 pub const SCHOOLHOUSE: &str = "reach-schoolhouse";
 pub const SCHOOL_YARD: &str = "reach-school-yard";
@@ -69,14 +70,6 @@ const CHILD_NAMES: [&str; 28] = [
 const CHILD_HOBBIES: [&str; 8] = [
     "kites", "sketching", "comics", "puzzles", "swimming", "cycling", "singing", "birding",
 ];
-const GAMES: [(&str, &str); 5] = [
-    ("tag", "was it for tag and caught everyone but"),
-    ("skipping", "turned the long rope; nobody out-skipped"),
-    ("marbles", "lost three marbles and won back two from"),
-    ("kick the can", "guarded the can and was beaten to it by"),
-    ("hopscotch", "chalked the squares and was out-hopped by"),
-];
-
 /// One pupil's record: the day it is for, and the running count of late mornings.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PupilDay {
@@ -98,8 +91,13 @@ pub struct PupilDay {
     pub late: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct School {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<tag::Game>,
+    /// Who wants to return a rescue, to whom, and the recess they remember.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    returns: BTreeMap<Id, (Id, u64, u64)>,
     /// The last day the bell was rung and the noon game told.
     #[serde(default)]
     pub bell_day: Option<u64>,
@@ -536,58 +534,19 @@ impl Sim {
     pub(super) fn update_school(&mut self) {
         let now = self.s.clock.now;
         let (day, minute) = (now / 1440, now % 1440);
-        if !(RECESS_FROM + 12..RECESS_UNTIL + 50).contains(&minute)
-            && !(SHOW_FROM..SHOW_UNTIL).contains(&minute)
-        {
+        if self.s.school.tag.is_some() {
+            self.play_tag();
             return;
         }
-        let Some((_, yard)) = self.school_rooms() else {
+        if (RECESS_FROM + 12..RECESS_UNTIL + 50).contains(&minute) {
+            if self.s.school.recess_day != Some(day)
+                && let Some((_, yard)) = self.school_rooms()
+            {
+                self.begin_tag(yard);
+            }
             return;
-        };
-        if minute < SHOW_FROM {
-            if self.s.school.recess_day == Some(day) {
-                return;
-            }
-            let out: Vec<Id> = self.present[yard]
-                .iter()
-                .copied()
-                .filter(|&j| self.is_child(j) && self.get(j).act == Personal)
-                .collect();
-            // Wait for the yard to fill; settle for three once the break is old.
-            let enough = if minute < RECESS_UNTIL { 5 } else { 3 };
-            if out.len() < enough {
-                return;
-            }
-            self.s.school.recess_day = Some(day);
-            let lead = out[draw(self.s.seed, day as usize, 61) as usize % out.len()];
-            let rest: Vec<Id> = out.iter().copied().filter(|&j| j != lead).collect();
-            let other = rest[draw(self.s.seed, day as usize, 62) as usize % rest.len()];
-            let (game, told) = GAMES[draw(self.s.seed, day as usize, 63) as usize % GAMES.len()];
-            let (who, whom) = (
-                self.s.data.people[lead].name.clone(),
-                self.s.data.people[other].name.clone(),
-            );
-            self.log(
-                lead,
-                SYSTEM,
-                RECESS,
-                Some(other),
-                format!(
-                    "At the noon break {} children had the School yard for {game}. {who} {told} {whom}.",
-                    out.len()
-                ),
-                Payload::School,
-                vec![],
-            );
-            for &j in &out {
-                self.edit(j).mood += 6;
-                self.edit(j).last_chat = now;
-            }
-            for (k, &a) in out.iter().enumerate() {
-                for &b in &out[k + 1..] {
-                    self.warm(a, b, if (a == lead && b == other) || (b == lead && a == other) { 2 } else { 0 });
-                }
-            }
+        }
+        if !(SHOW_FROM..SHOW_UNTIL).contains(&minute) {
             return;
         }
         let waiting: Vec<Id> = self
@@ -709,6 +668,12 @@ mod tests {
             for e in sim.s.events.iter().rev().take(400) {
                 if e.system == SYSTEM {
                     kinds.insert(e.kind.clone());
+                    if e.kind == RECESS {
+                        assert_eq!(e.said.len(), 2);
+                        assert_eq!(e.said[0].who, e.peer.unwrap());
+                        assert_eq!(e.said[1].who, e.actor);
+                        assert!(!e.parents.is_empty());
+                    }
                 }
                 if pupils.contains(&e.actor) {
                     assert!(!grown_up.contains(&e.system.as_str()), "{}", e.detail);

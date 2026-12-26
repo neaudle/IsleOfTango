@@ -727,6 +727,7 @@ pub struct Frame {
     pub welcomes: Vec<sim_core::welcome::Welcome>,
     pub charging_docks: u64,
     pub reach_power: sim_core::power::Grid,
+    pub chase: Option<crate::school::Chase>,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
@@ -1639,6 +1640,7 @@ impl Frame {
             welcomes: s.welcomes().to_vec(),
             charging_docks: s.icon_dock_load(),
             reach_power: s.state().power.clone(),
+            chase: s.school().tag.clone().map(crate::school::Chase::new),
             field_game: s.field_game(),
             camps: s.camps(),
             table_hand: None,

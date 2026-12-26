@@ -100,6 +100,9 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         }
         .into();
     }
+    if let Some(action) = crate::school::tag_action(frame, who) {
+        return action;
+    }
     if let Some((game, slot)) = crate::field_game::player(frame, who) {
         use sim_core::field_game::{FieldPhase, SIDES};
         return match game.phase {

@@ -70,7 +70,7 @@ pub fn show_activity(
         marker.set_if_neq(at);
         // Use the existing ring for the team so the feet stay visible.
         let c = field_game::side(&feed.view, *i).map_or_else(
-            || crate::style::activity(p.act),
+            || crate::school::ring(&feed.view, *i).unwrap_or_else(|| crate::style::activity(p.act)),
             |side| field_game::TEAM_COLORS[side],
         );
         let h = inks

@@ -390,3 +390,91 @@ mod tests {
         }
     }
 }
+
+use sim_core::school::tag::{Game, HZ};
+use std::sync::Mutex;
+
+/// One advancing copy per published minute, shared by movement and acting.
+pub struct Chase {
+    start: Game,
+    seen: Mutex<(Game, Vec<Vec2>)>,
+}
+
+impl Chase {
+    pub fn new(start: Game) -> Self {
+        let at = start.kids.iter().map(|k| Vec2::new(k.at.x, k.at.z)).collect();
+        Self { seen: Mutex::new((start.clone(), at)), start }
+    }
+}
+
+pub fn playing(frame: &crate::bridge::Frame, i: usize) -> Option<usize> {
+    let g = &frame.chase.as_ref()?.start;
+    let a = &frame.poses[i];
+    if a.room != g.yard || a.act != Act::Personal { return None; }
+    g.kids.iter().position(|k| k.who == i)
+}
+
+fn sample<T>(frame: &crate::bridge::Frame, i: usize, f: impl FnOnce(&Game, usize, Vec2) -> T) -> Option<T> {
+    let slot = playing(frame, i)?;
+    let chase = frame.chase.as_ref()?;
+    let t = (frame.visual_time() - chase.start.minute as f64).clamp(0., 1.) * 60. * HZ as f64;
+    let target = chase.start.tick + t.floor() as u32 + 1;
+    let mut lock = chase.seen.lock().unwrap_or_else(|e| e.into_inner());
+    let (g, previous) = &mut *lock;
+    if g.tick > target { g.clone_from(&chase.start); }
+    while g.tick < target {
+        for (at, k) in previous.iter_mut().zip(&g.kids) {
+            *at = Vec2::new(k.at.x, k.at.z);
+        }
+        g.step();
+    }
+    let p = g.kids[slot].at;
+    let at = previous[slot].lerp(Vec2::new(p.x, p.z), t.fract() as f32);
+    Some(f(g, slot, at))
+}
+
+pub fn chase_pose(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
+    sample(&feed.view, i, |g, slot, at| {
+        let kid = &g.kids[slot];
+        let turn = crate::scene::facing(&feed.data, g.yard);
+        let pos = center(&feed.data.rooms[g.yard]) + turn * Vec3::new(at.x, 0., at.y);
+        let facing = f64::from(kid.face) - feed.data.yaw(g.yard);
+        (crate::ground_walker(feed, pos), facing, kid.vel.len() > 0.45)
+    })
+}
+
+pub fn arms(feed: &Feed, i: usize, side: f32) -> Option<f32> {
+    sample(&feed.view, i, |g, slot, _| {
+        let kid = &g.kids[slot];
+        if kid.frozen {
+            Some(-2.85 + 0.15 * (g.tick as f32 * 0.35 + side).sin())
+        } else if side > 0. && g.it == slot {
+            Some(-2.5 + kid.reach)
+        } else if side > 0. && kid.reach > 0. {
+            Some(-1.55 * kid.reach.sqrt())
+        } else {
+            None
+        }
+    })?
+}
+
+pub fn tag_action(frame: &crate::bridge::Frame, i: usize) -> Option<String> {
+    sample(frame, i, |g, slot, _| {
+        if g.kids[slot].frozen {
+            "is frozen in tag, waiting for a hand".into()
+        } else if slot == g.it {
+            "is it in the schoolyard game of freeze tag".into()
+        } else {
+            "is playing freeze tag in the School yard".into()
+        }
+    })
+}
+
+/// Use the existing activity rings so the chase reads at yard scale too.
+pub fn ring(frame: &crate::bridge::Frame, i: usize) -> Option<u32> {
+    sample(frame, i, |g, slot, _| {
+        if slot == g.it { 0xff7a27 }
+        else if g.kids[slot].frozen { 0x68dbff }
+        else { 0xffedbc }
+    })
+}

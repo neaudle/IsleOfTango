@@ -1745,7 +1745,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         at += boat::offshore_offset(v.boat);
         return (at, None, false);
     }
-    if let Some((at, heading, walking)) = field_game::pose(feed, i) {
+    if let Some((at, heading, walking)) = field_game::pose(feed, i).or_else(|| school::chase_pose(feed, i)) {
         return (at, Some(heading), walking);
     }
     if let Some(at) = target_range::pose(feed, i) {
@@ -2036,6 +2036,7 @@ fn animate(
             .and_then(|c| c.1.get(i).copied())
             .unwrap_or(0.7);
         let running = walking && (feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
+            || school::playing(&feed.view, i).is_some()
             || field_game::player(&feed.view, i).is_some());
         walk.1.push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn, running));
         stops.push(cursors[i].take_stop());
@@ -2394,6 +2395,7 @@ fn animate(
             && !ferry
             && !matches!(a.act, Act::Sleep | Act::Wake)
             && !bench
+            && school::playing(&feed.view, i).is_none()
             && field_game::player(&feed.view, i).is_none();
         let want = standing.then(|| {
             cast::stance::target(acting.stage.cue(i), i, cast::acting::hand(i), acting.stances.clock)

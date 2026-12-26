@@ -411,7 +411,8 @@ pub fn show(
         .collect();
     for (bag, mut v, mut tr) in &mut bags {
         let at_home = poses[bag.owner].room == data.people[bag.owner].home;
-        let playing = crate::field_game::player(&feed.view, bag.owner).is_some();
+        let playing = crate::field_game::player(&feed.view, bag.owner).is_some()
+            || crate::school::playing(&feed.view, bag.owner).is_some();
         v.set_if_neq(vis(at_home != bag.worn && !playing));
         if let Some((bare, over)) = bag.over_coat {
             let worn = if coated.contains(&bag.owner) {

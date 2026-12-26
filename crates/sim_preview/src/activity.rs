@@ -1088,6 +1088,8 @@ pub fn swing(
             && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)
         {
             angle
+        } else if let Some(angle) = crate::school::arms(&feed, *i, *side) {
+            angle
         } else if let Some(angle) = crate::field_game::arms(&feed, *i, *side) {
             angle
         } else if let Some(slot) = crate::table_game::seated(&feed, *i) {

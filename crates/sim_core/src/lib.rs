@@ -405,6 +405,7 @@ impl Sim {
                 deadline
                     .min(self.table_deadline())
                     .min(self.field_deadline())
+                    .min(self.s.school.tag.as_ref().map_or(u64::MAX, |g| g.minute + 1))
                     .min(self.range_deadline())
                     .min(self.cups_deadline())
                     .min(self.stove_deadline())
